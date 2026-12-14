@@ -1,6 +1,6 @@
 ---
 title: Infrastructure
-description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, private and encrypted databases, roles that reach only the app's own resources, CloudTrail to CloudWatch Logs with the 14 CIS alarms, and the account's password policy and root-user alarm.
+description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, private and encrypted databases, roles that reach only the app's own resources, CloudTrail to CloudWatch Logs with the 14 CIS alarms, GuardDuty and AWS Config, and the account's password policy and root-user alarm.
 ---
 # Infrastructure
 
@@ -11,7 +11,7 @@ A compliance platform reads the live AWS account through a read-only role and te
 - every database is private, encrypted and backed up, and its password is generated in AWS Secrets Manager rather than written into the config,
 - the roles an app's servers and containers run as reach the app's own buckets, mail domain and parameters, not the whole account.
 
-None of it is behind the [compliance profile](/compliance/profile), and an app without a profile gets the same account. The profile adds two things: under `soc2` and `hipaa`, the stack includes a [CloudTrail trail to CloudWatch Logs with all 14 CIS alarms](#cloudtrail-and-the-cis-alarms), and under `hipaa`, each database keeps a standby in a second availability zone.
+None of it is behind the [compliance profile](/compliance/profile), and an app without a profile gets the same account. The profile adds three things: under `soc2` and `hipaa`, the stack includes a [CloudTrail trail to CloudWatch Logs with all 14 CIS alarms](#cloudtrail-and-the-cis-alarms) plus [GuardDuty and AWS Config](#guardduty-and-aws-config) with findings routed to alerts, and under `hipaa`, each database keeps a standby in a second availability zone.
 
 Two more tests are about the account, not about anything a deploy creates: the IAM password policy, and an alarm that tells someone when the root user is used. [`buddy cloud:harden`](#the-account-itself) sets those, once for each account.
 
@@ -34,6 +34,8 @@ This page is about AWS. A server on Hetzner, or a host reached over SSH, has no 
 | Logs outlive the stack that wrote them | CC7.2 | 164.312(b) | | `retain: true` on a bucket |
 | AWS API activity is recorded in every Region | CC7.2 | 164.312(b), 164.316(b)(2)(i) | 3.1, 3.2, 3.4, 3.6, 3.7 in v3.0.0 | `infrastructure.security.cloudtrail`, on by default under `soc2` and `hipaa` |
 | Suspicious AWS account changes raise alarms | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) | 4.1 to 4.14 in v3.0.0 (Security Hub CloudWatch.1 to CloudWatch.14) | 14 metric filters and alarms generated with `infrastructure.security.cloudtrail` |
+| Threat detection monitors the AWS account | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) | Security Hub GuardDuty.1 | `infrastructure.security.guardDuty`, on by default under `soc2` and `hipaa` |
+| AWS resource configurations are recorded continuously | CC7.1, CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) | 3.5 in v3.0.0 (Security Hub Config.1) | `infrastructure.security.awsConfig`, on by default under `soc2` and `hipaa` |
 | IAM passwords are long, mixed and not reused | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(d) | 1.8 and 1.9 in v3.0.0, 1.7 and 1.8 in v5.0.0 | `buddy cloud:harden` |
 | Someone is told when the root user is used | CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) | 3.3 in v1.2.0, 4.3 in v1.4.0 | `buddy cloud:harden` |
 
@@ -337,6 +339,55 @@ Set `cloudtrail: false` (or `{ enabled: false }`) to opt out under a profile, or
 
 Run `buddy compliance:check --cloud` to synthesize the CloudFormation template locally and verify the trail, encryption, retention, bucket policies and all 14 CIS alarms before deploying.
 
+## GuardDuty and AWS Config
+
+Without a [compliance profile](/compliance/profile), the generated AWS stack creates neither GuardDuty nor AWS Config resources (so a personal or staging stack does not pay for threat detection or configuration recording it did not ask for). Under `soc2` or `hipaa`, `withComplianceDefaults()` turns both `infrastructure.security.guardDuty` and `infrastructure.security.awsConfig` on automatically before the template is generated.
+
+You can also enable either explicitly without a profile, tune their options, or opt out under a profile in `config/cloud.ts`:
+
+```ts
+// config/cloud.ts
+export const tsCloud: TsCloudConfig = {
+  infrastructure: {
+    security: {
+      guardDuty: {
+        enabled: true,
+        // FIFTEEN_MINUTES (default), ONE_HOUR, or SIX_HOURS
+        findingPublishingFrequency: 'FIFTEEN_MINUTES',
+        // Route Medium (4.0) and above to alerts by default; set 0 for all findings
+        minSeverity: 4,
+        alarmEmails: ['security@example.com'],
+      },
+      awsConfig: {
+        enabled: true,
+        // CONTINUOUS (default) or DAILY
+        recordingFrequency: 'CONTINUOUS',
+        // TwentyFour_Hours (default), Twelve_Hours, Six_Hours, Three_Hours, or One_Hour
+        deliveryFrequency: 'TwentyFour_Hours',
+        alarmEmails: ['security@example.com'],
+      },
+    },
+  },
+}
+```
+
+Set `guardDuty: false` or `awsConfig: false` (or `{ enabled: false }`) to opt out under a profile, or set them under `environments.staging.infrastructure.security` to keep them on in production only.
+
+### What the stack creates
+
+When CloudTrail, GuardDuty and AWS Config run together in one stack, they share a single rotating KMS key and a single KMS-encrypted SNS alert topic (`<slug>-<environment>-security-alarms`), with email subscriptions deduplicated across all three. Any of the three also works standalone, creating its own rotating KMS key and alert topic unless `kmsKeyArn` or `alarmTopicArn` names an existing one.
+
+| Resource | Configuration | Why |
+| --- | --- | --- |
+| GuardDuty detector | `Enable: true`, `FIFTEEN_MINUTES` publishing cadence, with `S3_DATA_EVENTS`, `EBS_MALWARE_PROTECTION`, `RDS_LOGIN_EVENTS` and `LAMBDA_NETWORK_LOGS` enabled | Meets AWS Security Hub `GuardDuty.1` and monitors S3, EC2/EBS, RDS and Lambda activity. |
+| GuardDuty EventBridge rule | Enabled rule matching `aws.guardduty` / `GuardDuty Finding` at `severity >= minSeverity` (default `4`), targeting the security alert SNS topic | Delivers Medium, High and Critical threat findings to alerts without manual polling. |
+| AWS Config recorder | `AllSupported: true`, `IncludeGlobalResourceTypes: true`, `RecordingFrequency: CONTINUOUS`, with an IAM role using `AWS_ConfigRole` plus least-privilege bucket and KMS permissions | Meets CIS AWS Foundations 3.5 and Security Hub `Config.1` by recording every supported resource and global IAM changes continuously. |
+| AWS Config delivery channel and buckets | `S3KmsKeyArn` set, delivering to a retained, versioned, KMS-encrypted, public-access-blocked, TLS-only S3 bucket with server access logging to a retained SSE-S3 (`AES256`) access-logs bucket | Protects configuration history and snapshots against tampering, deletion and plain-HTTP access while keeping server access logging working on SSE-S3. |
+| AWS Config EventBridge rule | Enabled rule matching `aws.config` / `Config Rules Compliance Change` where `newEvaluationResult.complianceType` is `NON_COMPLIANT`, targeting the security alert SNS topic | Routes non-compliant resource evaluations to alerts without flooding subscribers with raw configuration stream updates. |
+| SNS topic policy and KMS grants | `AWS::SNS::TopicPolicy` allowing `events.amazonaws.com` (`sns:Publish`) scoped to rules in the same account and Region, plus KMS key grants for `events.amazonaws.com` and `config.amazonaws.com` | Allows EventBridge to publish encrypted alerts and AWS Config to write KMS-encrypted snapshots. |
+
+A CloudFormation stack creates GuardDuty and AWS Config in its own AWS Region. If your account runs resources in additional Regions, enable GuardDuty and AWS Config in every Region in scope (or via AWS Organizations delegated administration). Run `buddy compliance:check --cloud` to verify `cloud-guardduty` and `cloud-aws-config` against the synthesized template before deploying.
+
 ## The account itself
 
 Two of the benchmark's tests are about the AWS account and nothing a deploy creates, so no deploy can pass them: the IAM password policy, and an alarm that tells someone when the root user is used. `buddy cloud:harden` sets both. A person runs it once for each account, and again whenever they want to check.
@@ -457,7 +508,7 @@ A read that AWS refuses stops the command before it changes anything, and the me
 ## What stays your job
 
 - **The rest of the account.** A deploy hardens what it creates, and `buddy cloud:harden` sets the password policy and the root-user alarm. IAM users, access keys, MFA on the root user and resources made in the console are yours. [Access Reviews](/compliance/access-reviews) covers the app's own accounts.
-- **What is not covered yet.** GuardDuty and AWS Config, VPC flow logs, and a web application firewall on the load balancer are separate pieces of work. Until they land, turn them on in the account yourself: a compliance platform tests for each.
+- **What is not covered yet.** VPC flow logs and a web application firewall on the load balancer are separate pieces of work. Until they land, turn them on in the account yourself: a compliance platform tests for each. GuardDuty and AWS Config are generated in the stack's own Region; enable them in any other Regions your account uses.
 - **Other roles in a stack.** A function's role, and the serverless realtime handler's, are as they were.
 - **A database's password after it is made.** Secrets Manager generates it once and nothing rotates it, so a check that wants secrets rotated reports the database's secret. Postgres 15 and later on RDS refuse a connection without TLS by default. MySQL accepts one unless its parameter group sets `require_secure_transport`, and the stack does not set parameters yet. A container the deploy connects uses TLS either way, through `DB_SSL`.
 - **A box that is already running.** Its metadata setting and its role's agent policy change when it is replaced, or with the commands above.

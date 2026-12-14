@@ -125,8 +125,10 @@ Pass `--cloud` to also synthesize the AWS CloudFormation template from `config/c
 | --- | --- | --- | --- |
 | `cloud-cloudtrail` | The synthesized template has a multi-region, log-validated, KMS-encrypted CloudTrail trail (with annual key rotation on an in-stack KMS key) delivering to a KMS-encrypted, retained CloudWatch Logs group (kept at least 365 days for SOC 2 or 2,192 days for HIPAA), a retained, versioned, KMS-encrypted, public-access-blocked, TLS-only trail S3 bucket with server access logging, and a retained, public-access-blocked, TLS-only SSE-S3 (`AES256`) access-logs bucket. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 | `cloud-cis-alarms` | All 14 CIS AWS Foundations metric filters and alarms (Security Hub `CloudWatch.1` through `CloudWatch.14`) watch the trail's CloudWatch Logs group and notify an alert topic (KMS-encrypted when created in-stack). | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) |
+| `cloud-guardduty` | The synthesized template has an enabled `AWS::GuardDuty::Detector` and an enabled EventBridge rule routing `aws.guardduty` findings to an alert channel (KMS-encrypted with an EventBridge publish policy when the SNS topic is created in-stack). | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) |
+| `cloud-aws-config` | The synthesized template has an `AWS::Config::ConfigurationRecorder` recording all supported and global resources, an `AWS::Config::DeliveryChannel` with `S3KmsKeyArn` backed by a retained, versioned, KMS-encrypted, public-access-blocked, TLS-only S3 bucket with SSE-S3 (`AES256`) server access logging, and an enabled EventBridge rule routing `aws.config` findings to an alert channel. | CC7.1, CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) |
 
-See [CloudTrail and the CIS alarms](/compliance/infrastructure#cloudtrail-and-the-cis-alarms) for what a compliance profile generates and how to override it in `config/cloud.ts`.
+See [CloudTrail and the CIS alarms](/compliance/infrastructure#cloudtrail-and-the-cis-alarms) and [GuardDuty and AWS Config](/compliance/infrastructure#guardduty-and-aws-config) for what a compliance profile generates and how to override it in `config/cloud.ts`.
 
 ## The JSON report
 

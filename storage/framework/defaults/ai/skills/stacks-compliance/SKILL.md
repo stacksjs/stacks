@@ -117,6 +117,8 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | `audit-retention` | audit prune retention (env, `logging.auditRetentionDays`, the app's profile) vs the same minimum; 0 passes | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 | `cloud-cloudtrail` | (`--cloud` only) synthesized CloudFormation template has multi-region, log-validated, KMS-encrypted CloudTrail delivering to KMS-encrypted retained CloudWatch Logs (`>= 365`d SOC 2, `>= 2192`d HIPAA), retained/versioned/KMS/TLS-only trail S3 bucket with server access logging, and retained/TLS-only SSE-S3 (`AES256`) access-logs bucket | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 | `cloud-cis-alarms` | (`--cloud` only) all 14 CIS AWS Foundations metric filters and alarms (CloudWatch.1 to CloudWatch.14) watch the trail's log group and notify a KMS-encrypted alert topic | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) |
+| `cloud-guardduty` | (`--cloud` only) enabled `AWS::GuardDuty::Detector` with an EventBridge rule routing findings to a KMS-encrypted alert topic (with an EventBridge `sns:Publish` topic policy when in-stack) | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) |
+| `cloud-aws-config` | (`--cloud` only) `AWS::Config::ConfigurationRecorder` (all supported + global resources), `AWS::Config::DeliveryChannel` with `S3KmsKeyArn` to a retained/versioned/KMS/TLS-only S3 bucket with SSE-S3 access logging, and an EventBridge rule routing `aws.config` findings to alerts | CC7.1, CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) |
 
 `DB_SSL` is read from the raw env as `'true'` or `'1'`, the way
 bun-query-builder reads it. The `@stacksjs/env` proxy coerces it to a boolean.
@@ -243,8 +245,10 @@ page CSP, a strict CSP on JSON responses, security headers that
 `STACKS_SECURITY_HEADERS_DISABLE` cannot turn off where the app is deployed,
 and, in the AWS stack via `withComplianceDefaults()` from `@stacksjs/cloud`,
 CloudTrail to CloudWatch Logs with all 14 CIS alarms (`cloudTrail`,
-`cloudTrailLogRetentionDays`: 365d under `soc2`, 2192d under `hipaa`) and,
-under `hipaa` only, a Multi-AZ standby for each RDS database (`multiAzDatabases`).
+`cloudTrailLogRetentionDays`: 365d under `soc2`, 2192d under `hipaa`),
+GuardDuty threat detection (`guardDuty`) and AWS Config recording (`awsConfig`)
+with findings routed to alerts, and, under `hipaa` only, a Multi-AZ standby for
+each RDS database (`multiAzDatabases`).
 Its database TLS does not check the server's certificate.
 
 `buddy deploy` sets IMDSv2, buckets that refuse plain HTTP, roles scoped to
