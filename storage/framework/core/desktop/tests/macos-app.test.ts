@@ -380,4 +380,21 @@ describe('development signing identity', () => {
     expect(problems.some(p => p.includes('must start with "/"'))).toBe(true)
     expect(problems.some(p => p.includes('MissingScreen'))).toBe(true)
   })
+
+  test('writes loopback apiUrl into craft-app.json when macos.agent declares a fixed port', () => {
+    const withPort = resolveMacosDesktop({
+      ...base,
+      agent: { entry: 'app/Desktop/NativeAgent.ts', port: 47903 },
+    }, '1.0.0')
+    const hostCfg = JSON.parse(renderHostConfig(withPort, 'developer-id'))
+    expect(hostCfg.apiUrl).toBe('http://127.0.0.1:47903')
+    expect(hostCfg.session).toBe(true)
+
+    const withoutPort = resolveMacosDesktop({
+      ...base,
+      agent: { entry: 'app/Desktop/NativeAgent.ts' },
+    }, '1.0.0')
+    const ephemeralCfg = JSON.parse(renderHostConfig(withoutPort, 'developer-id'))
+    expect(ephemeralCfg.apiUrl).toBeUndefined()
+  })
 })

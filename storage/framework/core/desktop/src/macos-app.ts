@@ -267,8 +267,12 @@ function menuBarProblems(config: ResolvedMacosDesktop, screens: string[]): strin
 export function renderHostConfig(config: ResolvedMacosDesktop, distribution?: MacosDistribution): string {
   const window = { ...MACOS_DEFAULTS.window, ...config.window }
   return `${JSON.stringify({
-    // An agent app's origin is a port chosen at launch, which the launcher passes as --api-url.
-    ...(config.agent ? {} : { apiUrl: config.url.replace(/\/+$/, '') }),
+    // An agent app with a fixed port bakes its loopback apiUrl into craft-app.json so
+    // hardened Release builds (where Craft ignores --api-url overrides) still connect
+    // cleanly to the local agent. Ephemeral-port agents rely on --api-url from the launcher.
+    ...(config.agent
+      ? (config.agent.port ? { apiUrl: `http://127.0.0.1:${config.agent.port}` } : {})
+      : { apiUrl: config.url.replace(/\/+$/, '') }),
     title: config.appName,
     route: config.initialScreen,
     ...(config.routes && Object.keys(config.routes).length ? { routes: { ...config.routes } } : {}),
