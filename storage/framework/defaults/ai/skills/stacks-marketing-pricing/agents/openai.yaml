@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Pricing"
-  short_description: "the user wants help with pricing decisions, packaging, or monetization strategy"
+  short_description: "Wants help with pricing decisions, packaging, or monetization strategy."
 policy:
   allow_implicit_invocation: false

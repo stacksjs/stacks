@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Ads"
-  short_description: "the user wants help with paid advertising campaigns on Google Ads, Meta..."
+  short_description: "Wants help with paid advertising campaigns on Google Ads, Meta (Facebook/Instagram), LinkedIn, Twitter/X."
 policy:
   allow_implicit_invocation: false

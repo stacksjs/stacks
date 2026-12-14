@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Strings"
-  short_description: "string helpers - case conversion, pluralization, email/URL/UUID checks, random/template..."
+  short_description: "String helpers - case conversion, pluralization, email/URL/UUID checks, random/template helpers, Str facade."
 policy:
   allow_implicit_invocation: false

@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Setup Engineering"
-  short_description: "Configure tracker conventions, triage roles, and domain documentation for Stacks engineering..."
+  short_description: "Configure tracker conventions, triage roles, and domain documentation for Stacks engineering workflows."
 policy:
   allow_implicit_invocation: false

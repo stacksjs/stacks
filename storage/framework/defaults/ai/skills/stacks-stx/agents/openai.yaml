@@ -1,3 +1,3 @@
 interface:
   display_name: "Stacks STX"
-  short_description: "stx templates - syntax, components, directives, signals, SSR, streaming, hydration, and..."
+  short_description: "STX templates, components, directives, signals, SSR, streaming, hydration, and debugging."

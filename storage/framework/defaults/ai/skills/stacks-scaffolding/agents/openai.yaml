@@ -1,3 +1,3 @@
 interface:
   display_name: "Stacks Scaffolding"
-  short_description: "buddy make:* code generation and stx component/page/store/layout templates"
+  short_description: "Scaffold code via buddy make:* generators and stx component, page, store, and layout templates."

@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Calendar"
-  short_description: "calendar links, ICS export, subscribable event feeds, and recurrence expansion"
+  short_description: "Calendar links, ICS export, subscribable event feeds, and recurrence expansion."
 policy:
   allow_implicit_invocation: false

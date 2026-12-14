@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Design Output"
-  short_description: "generating complete, runnable stx components with zero placeholders or truncation. Composes..."
+  short_description: "Generating complete, runnable stx components with zero placeholders or truncation."
 policy:
   allow_implicit_invocation: false

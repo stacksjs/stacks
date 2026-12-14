@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Content Strategy"
-  short_description: "the user wants to plan a content strategy, decide what content to create, or figure out what..."
+  short_description: "Plan a content strategy, decide what content to create, or figure out what topics to cover."
 policy:
   allow_implicit_invocation: false

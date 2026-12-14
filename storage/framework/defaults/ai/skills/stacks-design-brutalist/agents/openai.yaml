@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Design Brutalist"
-  short_description: "industrial/brutalist UI preset (Swiss print, high contrast, rigid grids, telemetry)..."
+  short_description: "Industrial and brutalist UI preset (Swiss print, high contrast, rigid grids) in stx and ts-css."
 policy:
   allow_implicit_invocation: false

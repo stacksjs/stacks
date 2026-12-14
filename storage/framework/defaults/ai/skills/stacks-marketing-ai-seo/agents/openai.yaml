@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing AI SEO"
-  short_description: "the user wants to optimize content for AI search engines, get cited by LLMs, or appear in..."
+  short_description: "Optimize content for AI search engines, get cited by LLMs, or appear in AI-generated answers."
 policy:
   allow_implicit_invocation: false

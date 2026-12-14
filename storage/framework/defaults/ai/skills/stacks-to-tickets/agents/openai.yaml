@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks To Tickets"
-  short_description: "Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each..."
+  short_description: "Break a plan, spec, or the current conversation into a set of tracer-bullet tickets."
 policy:
   allow_implicit_invocation: false

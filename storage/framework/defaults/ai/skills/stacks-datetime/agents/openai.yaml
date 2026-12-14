@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Datetime"
-  short_description: "dates and times - Carbon-like DateTime arithmetic/formatting, DST wall-clock zones, and..."
+  short_description: "Dates and times - Carbon-like DateTime arithmetic/formatting, DST wall-clock zones."
 policy:
   allow_implicit_invocation: false

@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Reverse Engineer Marketing"
-  short_description: "researching a competitor marketing system - channels, funnels, historical moves and..."
+  short_description: "Researching a competitor marketing system - channels, funnels, historical moves and evidence-backed teardown."
 policy:
   allow_implicit_invocation: false

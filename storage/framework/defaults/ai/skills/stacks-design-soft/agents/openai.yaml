@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Design Soft"
-  short_description: "high-end soft luxury UI preset (generous whitespace, diffused shadows, spring motion)..."
+  short_description: "Soft luxury UI preset (generous whitespace, diffused shadows, refined surfaces) in stx and ts-css."
 policy:
   allow_implicit_invocation: false

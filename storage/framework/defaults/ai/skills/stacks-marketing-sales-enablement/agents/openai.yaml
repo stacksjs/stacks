@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Sales Enablement"
-  short_description: "the user wants to create sales collateral, pitch decks, one-pagers, objection handling docs,..."
+  short_description: "Create sales collateral, pitch decks, one-pagers, objection handling docs, or demo scripts."
 policy:
   allow_implicit_invocation: false

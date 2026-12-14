@@ -1,5 +1,5 @@
 interface:
-  display_name: "Stacks Commshq"
-  short_description: "transactional/audience email via CommsHQ or Stacks Mail Server - CommsHqDriver,..."
+  display_name: "Stacks CommsHQ"
+  short_description: "Transactional/audience email via CommsHQ or Stacks Mail Server."
 policy:
   allow_implicit_invocation: false

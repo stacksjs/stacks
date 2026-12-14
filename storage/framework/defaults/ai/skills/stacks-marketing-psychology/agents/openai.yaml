@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Psychology"
-  short_description: "the user wants to apply psychological principles, mental models, or behavioral science to..."
+  short_description: "Apply psychological principles, mental models, or behavioral science to marketing."
 policy:
   allow_implicit_invocation: false

@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Social"
-  short_description: "the user wants help creating, scheduling, or optimizing social media content for LinkedIn,..."
+  short_description: "Wants help creating, scheduling, or optimizing social media content for LinkedIn, Twitter/X, Instagram."
 policy:
   allow_implicit_invocation: false

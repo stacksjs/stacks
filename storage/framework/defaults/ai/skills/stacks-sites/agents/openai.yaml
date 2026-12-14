@@ -1,3 +1,3 @@
 interface:
   display_name: "Stacks Sites"
-  short_description: "multi-site host tenant resolution, provisioning, scoped queries, and authorization"
+  short_description: "Multi-site host tenant resolution, provisioning, scoped queries, and authorization."

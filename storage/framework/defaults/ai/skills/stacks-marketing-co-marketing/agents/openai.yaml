@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Co Marketing"
-  short_description: "the user wants to find co-marketing partners, plan joint campaigns, or brainstorm..."
+  short_description: "Find co-marketing partners, plan joint campaigns, or brainstorm partnership opportunities."
 policy:
   allow_implicit_invocation: false

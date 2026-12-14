@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Events"
-  short_description: "the user wants to plan, run, sponsor, speak at, or get pipeline from events - webinars,..."
+  short_description: "Plan, run, sponsor, speak at, or get pipeline from events."
 policy:
   allow_implicit_invocation: false

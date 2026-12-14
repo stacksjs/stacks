@@ -159,15 +159,39 @@ describe('validateSkill', () => {
         continue
       }
       const yaml = readFileSync(openaiPath, 'utf8')
+      let parsedYaml: { interface?: { display_name?: string, short_description?: string }, policy?: { allow_implicit_invocation?: boolean } }
       try {
-        Bun.YAML.parse(yaml)
+        parsedYaml = Bun.YAML.parse(yaml) as typeof parsedYaml
       }
       catch (err) {
         missing.push(`${name}: invalid agents/openai.yaml (${err instanceof Error ? err.message : String(err)})`)
         continue
       }
-      if (userOnly && !/allow_implicit_invocation:\s*false/.test(yaml))
+      if (userOnly && parsedYaml?.policy?.allow_implicit_invocation !== false)
         missing.push(`${name}: agents/openai.yaml must set allow_implicit_invocation: false`)
+      const displayName = parsedYaml?.interface?.display_name ?? ''
+      const shortDesc = parsedYaml?.interface?.short_description ?? ''
+      if (!displayName.trim())
+        missing.push(`${name}: agents/openai.yaml missing interface.display_name`)
+      if (!shortDesc.trim() || shortDesc.length > 120 || shortDesc.endsWith('...') || /^[a-z]/.test(shortDesc))
+        missing.push(`${name}: agents/openai.yaml short_description must be capitalized, <= 120 chars, and not truncated`)
+    }
+
+    expect(missing).toEqual([])
+  })
+
+  test('every bundled SKILL.md declares license, compatibility, and allowed-tools', async () => {
+    const { bundledSkillsPath, listSkills } = await import('../src/index')
+    const root = bundledSkillsPath()
+    const missing: string[] = []
+
+    for (const name of listSkills()) {
+      const content = readFileSync(join(root, name, 'SKILL.md'), 'utf8')
+      const fm = content.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''
+      for (const field of ['license', 'compatibility', 'allowed-tools']) {
+        if (!new RegExp(`^${field}:\\s*\\S`, 'm').test(fm))
+          missing.push(`${name}: missing ${field}`)
+      }
     }
 
     expect(missing).toEqual([])

@@ -1,5 +1,5 @@
 interface:
-  display_name: "Stacks Loghq"
-  short_description: "LogHQ structured log aggregation - buddy hq:connect loghq, createLogHqTransport, dashboard..."
+  display_name: "Stacks LogHQ"
+  short_description: "LogHQ structured log aggregation - buddy hq:connect loghq, createLogHqTransport, dashboard logs, archive APIs."
 policy:
   allow_implicit_invocation: false

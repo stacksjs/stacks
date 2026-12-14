@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Scaffold Exercises"
-  short_description: "scaffolding course exercises, problem/solution stubs, and explainers verified with Bun and..."
+  short_description: "Scaffolding course exercises, problem/solution stubs, and explainers verified with Bun and Pickier."
 policy:
   allow_implicit_invocation: false
