@@ -21,6 +21,8 @@
  * CloudFront needs `cloudfront:CreateInvalidation` on the distribution.
  */
 
+import { existsSync } from 'node:fs'
+
 export interface CdnPurgeRequest {
   /** Full URLs to drop. */
   urls?: string[]
@@ -332,46 +334,102 @@ export async function purgeCloudflareDnsCache(
 }
 
 let configured: CdnPurger | null | undefined
+/** Why `configured` is null, when the config asked for a CDN this process cannot reach. */
+let unavailable: string | undefined
+
+const NO_CDN = 'No CDN is configured: set up Cloudflare CDN or proxied Cloudflare DNS in config/cloud.ts, or CLOUDFRONT_DISTRIBUTION_ID.'
 
 /** Use this purger for `purgeCdn` (tests, or an app wiring its own). `null` resets to config. */
 export function useCdnPurger(purger: CdnPurger | null): void {
   configured = purger ?? undefined
+  unavailable = undefined
+}
+
+/** What {@link cdnPurgerFromConfig} needs from `@stacksjs/ts-cloud`. */
+export interface CdnPurgeProviders {
+  resolveCloudflareCdnPlan?: (config: any, options?: { env?: (key: string) => string | undefined }) => { plan: { apiToken: string, zone: string, zoneId?: string, accountId?: string } | null, errors: string[] }
+  CloudflareProvider?: new (apiToken: string, options: { zoneId?: string, accountId?: string }) => CloudflarePurgeClient
+  CloudFrontClient?: new () => CloudFrontPurgeClient
+}
+
+export interface CdnPurgerResolution {
+  purger: CdnPurger | null
+  /**
+   * Set when `config/cloud.ts` puts the app behind a CDN and this process
+   * still cannot purge it: what is missing, in words a log line can carry.
+   * Null when no CDN is configured at all.
+   */
+  reason: string | null
+}
+
+/**
+ * The purger `tsCloud` describes for a process with `env`, or why there is
+ * none.
+ *
+ * Telling the two apart is the point. An app fronted by Cloudflare that calls
+ * `purgeCdn` from its running process has no `CLOUDFLARE_API_TOKEN` there by
+ * default, because `buddy deploy` keeps it off the server as a deploy-only
+ * key. Both Cloudflare paths then resolved to nothing, and the purge said "No
+ * CDN is configured" about an app whose every response carries `cf-ray`.
+ */
+export function cdnPurgerFromConfig(tsCloud: unknown, env: Record<string, string | undefined>, providers: CdnPurgeProviders): CdnPurgerResolution {
+  const reasons: string[] = []
+
+  if (tsCloud && typeof providers.resolveCloudflareCdnPlan === 'function' && typeof providers.CloudflareProvider === 'function') {
+    const { plan, errors } = providers.resolveCloudflareCdnPlan(tsCloud, { env: key => env[key] })
+    if (plan)
+      return { purger: cloudflarePurger({ client: new providers.CloudflareProvider(plan.apiToken, { zoneId: plan.zoneId, accountId: plan.accountId }), zone: plan.zone }), reason: null }
+    if (errors.length > 0)
+      reasons.push(`The Cloudflare CDN in config/cloud.ts (infrastructure.compute.proxy.cdn) cannot be purged from this process: ${errors.join(' ')}`)
+  }
+
+  if (tsCloud && typeof providers.CloudflareProvider === 'function') {
+    const { target, error } = resolveCloudflareDnsPurgeTarget(tsCloud, env, { forDeploy: false })
+    if (target)
+      return { purger: cloudflarePurger({ client: new providers.CloudflareProvider(target.apiToken, { zoneId: target.zoneId, accountId: target.accountId }), zone: target.zone }), reason: null }
+    if (error && reasons.length === 0)
+      reasons.push(`The Cloudflare zone in config/cloud.ts (infrastructure.dns) cannot be purged from this process: ${error}`)
+  }
+
+  const distributionId = env.CLOUDFRONT_DISTRIBUTION_ID
+  if (distributionId && typeof providers.CloudFrontClient === 'function')
+    return { purger: cloudfrontPurger({ client: new providers.CloudFrontClient(), distributionId }), reason: null }
+
+  if (reasons.length === 0)
+    return { purger: null, reason: null }
+
+  // The token is missing on the server for a reason, so say what it is
+  // rather than leave the next reader to find it in deploy-only-env.ts.
+  const tokenMissing = !(env.CLOUDFLARE_API_TOKEN ?? '').trim()
+  const hint = tokenMissing
+    ? ' `buddy deploy` keeps CLOUDFLARE_API_TOKEN off the server (a deploy-only key); an app that purges at run time needs a token there, named in `deployOnlyEnv.keep` in config/cloud.ts.'
+    : ''
+  return { purger: null, reason: `${reasons.join(' ')}${hint}` }
 }
 
 /** The purger `config/cloud.ts` describes, or null when it describes none. */
 export async function resolveCdnPurger(): Promise<CdnPurger | null> {
   if (configured !== undefined)
     return configured
-  const cloud = await import('@stacksjs/ts-cloud') as Record<string, any>
+  const cloud = await import('@stacksjs/ts-cloud') as CdnPurgeProviders
   let tsCloud: unknown
-  try {
-    const { path } = await import('@stacksjs/path')
-    tsCloud = (await import(path.projectPath('config/cloud.ts'))).tsCloud
-  }
-  catch {
-    tsCloud = undefined
+  let loadError: string | undefined
+  const { path } = await import('@stacksjs/path')
+  const configFile = path.projectPath('config/cloud.ts')
+  // No config/cloud.ts is an app without one, not a failure; one that throws
+  // on import is, and hides whatever CDN it describes.
+  if (existsSync(configFile)) {
+    try {
+      tsCloud = (await import(configFile)).tsCloud
+    }
+    catch (error) {
+      loadError = `config/cloud.ts could not be loaded, so the CDN it describes is unknown: ${message(error)}`
+    }
   }
 
-  if (typeof cloud.resolveCloudflareCdnPlan === 'function' && tsCloud) {
-    const { plan } = cloud.resolveCloudflareCdnPlan(tsCloud)
-    if (plan) {
-      configured = cloudflarePurger({ client: new cloud.CloudflareProvider(plan.apiToken, { zoneId: plan.zoneId, accountId: plan.accountId }), zone: plan.zone })
-      return configured
-    }
-  }
-  if (typeof cloud.CloudflareProvider === 'function' && tsCloud) {
-    const { target } = resolveCloudflareDnsPurgeTarget(tsCloud, process.env, { forDeploy: false })
-    if (target) {
-      configured = cloudflarePurger({ client: new cloud.CloudflareProvider(target.apiToken, { zoneId: target.zoneId, accountId: target.accountId }), zone: target.zone })
-      return configured
-    }
-  }
-  const distributionId = process.env.CLOUDFRONT_DISTRIBUTION_ID
-  if (distributionId) {
-    configured = cloudfrontPurger({ client: new cloud.CloudFrontClient(), distributionId })
-    return configured
-  }
-  configured = null
+  const { purger, reason } = cdnPurgerFromConfig(tsCloud, process.env, cloud)
+  configured = purger
+  unavailable = purger ? undefined : (reason ?? loadError)
   return configured
 }
 
@@ -385,7 +443,7 @@ export async function purgeCdn(request: CdnPurgeRequest): Promise<CdnPurgeResult
     const [kind, items]: [CdnPurgeKind, string[]] = request.everything
       ? ['everything', []]
       : request.urls?.length ? ['url', request.urls] : request.tags?.length ? ['tag', request.tags] : ['prefix', request.prefixes ?? []]
-    return { provider: 'none', ok: false, results: [{ kind, items, ok: false, error: 'No CDN is configured: set up Cloudflare CDN or proxied Cloudflare DNS in config/cloud.ts, or CLOUDFRONT_DISTRIBUTION_ID.' }] }
+    return { provider: 'none', ok: false, results: [{ kind, items, ok: false, error: unavailable ?? NO_CDN }] }
   }
   const results = await purger.purge(request)
   if (results.length === 0) {
