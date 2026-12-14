@@ -1,4 +1,5 @@
 import type { LibraryConfig, LibraryReleaseOptions } from '@stacksjs/types/library'
+import { existsSync } from 'node:fs'
 import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { incrementVersion, isReleaseType, isValidVersion } from '@stacksjs/bumpx'
@@ -27,6 +28,11 @@ export function isLibraryPrereleaseVersion(version: string): boolean {
 
 /** Read-only validation used BEFORE generation, Bump, tags or provider writes. */
 export async function planNativeLibraryRelease(options: { cwd: string, config?: LibraryConfig, bump?: string, preid?: string, validateWorkflow?: boolean, which?: (bin: string) => string | null }): Promise<LibraryReleasePlan | undefined> {
+  // An app without its own `config/library.ts` (for example a `--minimal` app)
+  // must not inherit the framework's sample `hello-world` library config and
+  // fail `buddy release:prepare` in CI.
+  if (options.config === undefined && !existsSync(join(options.cwd, 'config', 'library.ts')))
+    return undefined
   const config = options.config ?? await configuredLibrary()
   if (config?.releaseable === false) return undefined
   const packages = (await resolveLibraryPackages(config, { onUnmatched: 'skip' })).filter(pkg => !pkg.private)
