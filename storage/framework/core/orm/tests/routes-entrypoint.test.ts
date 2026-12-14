@@ -85,9 +85,13 @@ describe('the ORM routes entrypoint', () => {
   it('is the router last resort, so a stale vendored shim still recovers', () => {
     // An app scaffolded before this fix keeps its broken shim until it upgrades
     // its own files. The router should not leave it without endpoints.
+    // The route import lives in route-discovery.ts, which the router loads
+    // on first use rather than at startup (perf: split cold router modules).
     const router = readFileSync(join(framework, 'core', 'router', 'src', 'stacks-router.ts'), 'utf8')
+    const discovery = readFileSync(join(framework, 'core', 'router', 'src', 'route-discovery.ts'), 'utf8')
 
-    expect(router).toContain(`'@stacksjs/orm/routes'`)
+    expect(router).toContain(`require('./route-discovery')`)
+    expect(discovery).toContain(`'@stacksjs/orm/routes'`)
   })
 
   it('resolves the source route entry through each runtime TypeScript configuration', () => {
