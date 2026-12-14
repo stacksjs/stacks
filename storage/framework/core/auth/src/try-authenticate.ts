@@ -1,10 +1,17 @@
-import type { UserModel } from '@stacksjs/orm'
 import type { TokenBearingRequest } from './request-token'
 import { Auth } from './authentication'
 import { requestToken } from './request-token'
 
+/**
+ * The user `Auth.getUserFromToken` resolves: the row `User.find` returns, with
+ * the app's own columns. Not `@stacksjs/orm`'s `UserModel`, which is a
+ * different type and does not accept that row, so naming it here failed the
+ * framework's typecheck.
+ */
+export type TokenUser = NonNullable<Awaited<ReturnType<typeof Auth.getUserFromToken>>>
+
 export interface AuthenticableRequest extends TokenBearingRequest {
-  _authenticatedUser?: UserModel
+  _authenticatedUser?: TokenUser
 }
 
 /**
@@ -15,7 +22,7 @@ export interface AuthenticableRequest extends TokenBearingRequest {
  * a machine read key OR a signed-in user session and therefore cannot run
  * strict `.middleware('auth')` before checking the machine key).
  */
-export async function tryAuthenticateRequest(request: AuthenticableRequest | null | undefined): Promise<UserModel | null> {
+export async function tryAuthenticateRequest(request: AuthenticableRequest | null | undefined): Promise<TokenUser | null> {
   if (!request)
     return null
   if (request._authenticatedUser)
