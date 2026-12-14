@@ -89,6 +89,13 @@ application action. Normalization, idempotent zone lookup and provider API error
 are defined by their implementations; use real results instead of assuming
 await means a record was published.
 
+## Gotchas
+
+- `config/dns.ts` uses typed record fields (`address` for A/AAAA, `target` for CNAME, `content` for TXT, `mailServer`/`priority` for MX) rather than a generic `value` field.
+- Declaration sync (`buddy deploy`) is strictly additive and never deletes existing provider records; conflicts are reported instead of silently overwritten.
+- Route53 zone helpers in `@stacksjs/dns` return `Result` values; inspect `result.isOk` rather than assuming `await` means publication succeeded.
+- `@stacksjs/dns` does not re-export `dnsx`; use the exported planner/driver APIs or `node:dns/promises`.
+
 ## Boundaries and evidence
 
 `@stacksjs/dns` does not currently re-export dnsx: the dependency's missing

@@ -14,16 +14,31 @@ contracts; do not substitute one for the other.
 
 ## Resolution and explicit scoping
 
-Use siteResolver with configured resolver/store behavior. normalizeHost,
-classifyHost, requestHost and resolveSiteByHost own host parsing and lookup.
-currentSite, currentSiteId, requireSite and runWithSite serve API request context.
+```ts
+import { currentSiteId, forSite, provisionSite, requireSite, siteResolver } from '@stacksjs/sites'
+
+// Inside an API action: fail closed when no tenant resolved
+const site = requireSite()
+const pages = await forSite(Page.query(), 'site_id', site.id).get()
+```
+
+Use `siteResolver` with configured resolver/store behavior. `normalizeHost`,
+`classifyHost`, `requestHost` and `resolveSiteByHost` own host parsing and lookup.
+`currentSite`, `currentSiteId`, `requireSite` and `runWithSite` serve API request context.
 An unresolved site fails a required-site operation rather than silently selecting
 another tenant. Respect platform hosts and configured forwarded-host trust.
 
-forSite(query, column, siteId) adds an explicit predicate. Defining a Site model
+`forSite(query, column, siteId)` adds an explicit predicate. Defining a `Site` model
 does not globally scope every raw query. A site id in an arbitrary request body
-is not an authenticated or host-resolved tenant. siteOwnership governs admin
+is not an authenticated or host-resolved tenant. `siteOwnership` governs admin
 resources using the caller's real team membership; public reads scope by host.
+
+## Gotchas
+
+- Host tenancy (`@stacksjs/sites`) and authenticated team ownership are separate boundaries; never substitute one for the other.
+- Defining a `Site` model does not auto-scope raw queries; pass `forSite(query, 'site_id', site.id)` explicitly.
+- Never trust a client-supplied `site_id` in a request body as proof of tenancy.
+- API AsyncLocalStorage (`currentSite()`) is separate from STX server-rendered page context (`requestContext.site()`); background jobs have no implicit request site and must pass `siteId` explicitly.
 
 API AsyncLocalStorage is not the snapshot read by every stx server render.
 Templates use requestContext.site() through the serving layer's per-request

@@ -52,11 +52,26 @@ that handler. The mapping table, ordering rules and message contract are in
 
 ## Store preparation and publication
 
+```ts
+import { buildExtension, scaffoldExtensionProject } from '@stacksjs/browser-extension'
+import { buildWebKitLists } from '@stacksjs/browser-extension/webkit'
+
+await buildExtension({ target: 'chrome' })
+const { lists, report } = buildWebKitLists(dnrRules, { maxRulesPerList: 50_000 })
+```
+
 The package includes publish plans and adapters for Chrome Web Store, Firefox
 Add-ons/previews and App Store Connect submission. Prepare a reviewable plan,
 credentials prerequisites and the actual artifacts before an authorized upload.
 Do not upload or submit merely because the build finished. Never put store
 credentials into the extension's public files.
+
+## Gotchas
+
+- Never substitute Chrome, Firefox, Safari, or WebKit packages for one another; manifest permissions and APIs differ per target.
+- Always inspect `report.unsupported` and `report.approximated` from `buildWebKitLists` - WebKit drops redirects, header edits, and lookaround regexes that Chrome DNR supports.
+- WebKit refuses content-blocker lists exceeding 150,000 rules; keep `maxRulesPerList` at or below 50,000.
+- Safari container builds require macOS and `xcodebuild`; a clean local Chrome bundle does not prove Safari or store acceptance.
 
 Verify generated manifests, CSP, permissions, scripts, packaged file lists,
 and target-specific tests. Device and store outcomes need their own evidence.

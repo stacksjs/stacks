@@ -108,6 +108,13 @@ removes by identity; `off(name)` clears that bucket.
 without creating another bus. Read their prefix composition in the source
 before combining them with an application's named events.
 
+## Gotchas
+
+- The application event bus is in-process only (shared across copies via a global symbol); use `stacks-queue` or `stacks-realtime` for cross-process or multi-worker delivery.
+- Model `before` hooks (`saving`, `creating`, `updating`, `deleting`) receive the model object (row under `.attributes`) and cancel the write only when returning strictly `false`; `after` hooks receive the row.
+- Adding a new listener under `app/Listeners/` or `app/Events.ts` requires a process restart because `registerAppListeners()` runs at boot.
+- `listenerCount(name)` counts only the exact event bucket, not wildcard/glob matches.
+
 ## Source and verification
 
 - Public API and async behavior: `storage/framework/core/events/src/index.ts`.

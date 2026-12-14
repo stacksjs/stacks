@@ -157,6 +157,14 @@ Use `stacks-env` for validated/coerced environment variables, encrypted files
 and shared-box tenant isolation. Config files hold expressions referencing env;
 editing a nested live object is not the same as persisting that source file.
 
+## Gotchas
+
+- Fresh `--minimal` apps omit optional `config/*.ts` files and fall back to framework defaults; run `buddy config:publish <name>` to materialize an app-safe copy before customizing.
+- `config/code-style.ts` replaced `config/lint.ts` (see `stacks-lint`).
+- `complianceProfile()` throws on unknown profile names instead of treating them as unset; explicit app settings (`false` and `0` included) override `complianceDefault(...)`.
+- Never cache `useRequestEvent()` or request-scoped config snapshots in module globals; they belong strictly to the active request scope.
+- Editing a live `config.*` object at runtime does not persist changes back to `config/*.ts`.
+
 ## Sources and verification
 
 Public contract: `storage/framework/core/config/src/index.ts`,

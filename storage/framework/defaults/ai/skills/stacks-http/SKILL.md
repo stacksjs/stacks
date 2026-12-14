@@ -109,6 +109,14 @@ Import helpers explicitly in a TypeScript module; a manifest declaration alone
 does not inject a browser binding. Cookie writes need the native CSRF/request
 flow in stacks-browser, not an ad hoc fetch that forgets credentials or headers.
 
+## Gotchas
+
+- `httx` returns `Promise<Result<...>>` where `result.isOk` / `result.isErr` are boolean properties, not methods (`if (result.isOk)`).
+- Always call `restoreFetch()` in test teardown when using `httx.fake(...)`; fake state is process-global.
+- Retrying a non-idempotent POST/PUT still requires an explicit provider idempotency key.
+- For untrusted user-supplied URLs, use `fetchPublicUrl` from `@stacksjs/security` rather than raw `fetch` or `httx` so redirect hops and DNS rebinding cannot reach private IPs.
+- For browser requests needing cookies/CSRF, use the native flow in `stacks-browser` / `stacks-composables`, not server-side `httx`.
+
 ## CLI and evidence
 
 buddy http makes an outbound diagnostic request; use its help for options.

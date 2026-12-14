@@ -25,6 +25,22 @@ shaped GitHub source and optional npm package; discovery reads a package's actua
 stacks metadata. An umbrella extension can provide core and UI packages without
 manually copying all resources into app/.
 
+```ts
+import { registry } from '@stacksjs/registry'
+import type { Registry } from '@stacksjs/registry'
+
+// Narrow string shorthand vs object entries before reading fields
+const entries = registry.map(item =>
+  typeof item === 'string' ? { name: item } : item,
+)
+```
+
+## Gotchas
+
+- `Registry` permits string shorthand entries alongside objects; always narrow `typeof item === 'string'` before reading `.github` or `.package`.
+- Presence in `@stacksjs/registry` means an extension is *known*, not installed; inspect `config/stacks.ts` and `storage/framework/discovered-packages.json` for installed extensions.
+- Use `stacks-plugins` for install/uninstall, resource precedence, and checksum locks.
+
 Source: `storage/framework/core/registry/src/index.ts` and
 `core/types/src/stack-extensions.ts`. Evidence:
 `core/registry/tests/registry.test.ts`. Read the registry at runtime rather than

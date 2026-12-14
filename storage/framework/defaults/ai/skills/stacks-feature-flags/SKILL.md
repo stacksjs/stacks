@@ -14,15 +14,36 @@ surface; read stacks-features.
 
 ## Define, scope, and evaluate
 
-Import Feature or createFeatureFlags from @stacksjs/feature-flags. Definitions
-can be fixed values or resolvers. Feature.for(scope) returns a scoped facade
-with async value/values/all, active/inactive, activate/deactivate/forget and
-when/unless. Await evaluations and writes; they are not synchronous booleans.
+```ts
+import { Feature, percentage, variants } from '@stacksjs/feature-flags'
 
-percentage(percent) and variants(weights) deterministically bucket a flag name
+// Fixed or probabilistic rollout
+Feature.define('new-checkout', percentage(25))
+Feature.define('pricing-tier', variants({ control: 50, annualFirst: 50 }))
+
+// Always await scoped evaluations
+const scoped = Feature.for({ id: user.id })
+if (await scoped.active('new-checkout')) {
+  const bucket = await scoped.value('pricing-tier')
+}
+```
+
+Import `Feature` or `createFeatureFlags` from `@stacksjs/feature-flags`. Definitions
+can be fixed values or resolvers. `Feature.for(scope)` returns a scoped facade
+with async `value`/`values`/`all`, `active`/`inactive`, `activate`/`deactivate`/`forget` and
+`when`/`unless`. Await evaluations and writes; they are not synchronous booleans.
+
+`percentage(percent)` and `variants(weights)` deterministically bucket a flag name
 and scope key. Keep scope identities stable to preserve cohort assignment.
 The manager supports explicit missing-flag behavior and evaluation listeners.
-Changing a definition is not the same as forgetting already-persisted values.
+
+## Gotchas
+
+- `Feature.for(scope).active(...)` is async; forgetting `await` makes every flag truthy (a Promise object).
+- Changing a flag's definition does not erase values already persisted for existing scopes; call `forget()` when resetting cohorts.
+- SQL store failures throw `FeatureFlagStoreError` instead of silently falling back to process-local memory.
+- Never use a feature flag as the sole authorization check or leak private cohort inputs to the browser.
+- Framework bundle toggles live in `@stacksjs/config` (`feature()`), not `@stacksjs/feature-flags` (see `stacks-features`).
 
 ## Drivers and boundaries
 

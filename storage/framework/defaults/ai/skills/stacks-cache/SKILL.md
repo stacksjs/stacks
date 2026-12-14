@@ -113,6 +113,13 @@ CacheLock, CircuitBreaker, memoize and RateLimiter from ts-cache. Read the
 installed upstream types before using these advanced classes; their signatures
 are distinct from StacksCache and auth's RateLimiter.
 
+## Gotchas
+
+- Keep the Redis cache prefix (`stacks:cache`) disjoint from queue (`stacks:queue`), failed jobs (`stacks:failed`), batches (`stacks:batches`), and realtime (`stacks:realtime:`); using bare `stacks` flushes your job queue when the cache flushes.
+- Tags label shared entries for grouped invalidation; they do not enforce tenant isolation. Include tenant/owner scope in `cacheKey(namespace, deps)` as well.
+- `@stacksjs/cache/key` is pure and browser-bundleable; the root `@stacksjs/cache` entrypoint pulls in server drivers (Redis/SQLite).
+- Re-exported `ts-cache` classes (`RateLimiter`, `CacheLock`, `CircuitBreaker`) have distinct signatures from `StacksCache` and `@stacksjs/auth`'s `RateLimiter`.
+
 ## Source and verification
 
 `storage/framework/core/cache/src/drivers/index.ts` is the facade/factory
