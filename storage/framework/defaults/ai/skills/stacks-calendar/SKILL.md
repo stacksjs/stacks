@@ -76,6 +76,13 @@ day). Weeks start on WKST, Monday by default, as clients expand them. YEARLY
 repeats dtstart's date, skipping years without it (Feb 29). Callers own
 timezone interpretation and DST policy.
 
+## Gotchas
+
+- `exportCalendarIcs` returns a base64 `data:` URL for an anchor tag; use `exportCalendarIcsBody` when returning raw `text/calendar` from an HTTP route or email attachment.
+- `parseRRule` returns `null` for unsupported RFC 5545 parts (`BYMONTH`, `BYSETPOS`, `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`); treat `null` as "cannot expand", never as partial expansion.
+- `expandRecurrence` caps output at 1,000 UTC instants and leaves DST/timezone interpretation to the caller.
+- Single-event links derive their UID from title and timestamps; use `buildCalendarFeed` with stable `uid` and incrementing `sequence` for updatable subscriptions.
+
 ## Sources and evidence
 
 `storage/framework/core/calendar-api/src/index.ts`, types.ts, feed.ts,

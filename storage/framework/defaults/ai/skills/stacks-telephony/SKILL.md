@@ -87,6 +87,14 @@ These primitives do not supply a WebSocket host, STT, TTS, an AI orchestration
 loop, consent policy or billing. Claim a live voice agent only after those
 layers and real provider approval have been tested end to end.
 
+## Gotchas
+
+- Every write requires a workspace-scoped `operationKey`; never expire a pending/uncertain journal entry into a fresh attempt because Twilio may have already committed before a crash.
+- `MemoryOperationJournal` is process-local (tests/dev only); production requires a durable atomic `OperationJournal`.
+- Never trust `X-Forwarded-*` headers when computing the public HTTPS URL for `parseVoiceWebhook` / `verifyTwilioSignature`; use the configured canonical origin.
+- `AudioQueue` explicitly rejects overflow and Media Streams expects raw 8 kHz mono mu-law (no WAV headers or PCM transcoding); fail/close on overflow rather than silently dropping audio.
+- Never purchase numbers or place live calls in automated CI tests; use `FakeTelephony` from `@stacksjs/telephony/testing`.
+
 ## Completion evidence
 
 From the package: `bun run build`, `bun test ./tests`, `bun run typecheck`.

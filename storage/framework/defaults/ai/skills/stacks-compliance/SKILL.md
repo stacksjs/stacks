@@ -258,3 +258,10 @@ or explicit `infrastructure.security.cloudtrail`) CloudTrail to CloudWatch Logs
 with the 14 CIS alarms (`buddy compliance:check --cloud` audits the synthesized
 template). `buddy cloud:harden` sets the account's IAM password policy and an
 alarm on use of the root user, once for each account, showing every change first.
+
+## Gotchas
+
+- `complianceProfile()` throws on an unknown profile name instead of silently falling back to unset; valid values are `'soc2'` and `'hipaa'`.
+- Explicit app settings (`false` or `0` included) override `complianceDefault(...)`; turning `scrub.enabled: false` in `config/logging.ts` fails the `log-redaction` check.
+- GuardDuty, AWS Config, and CloudTrail with 14 CIS alarms are enabled automatically under `soc2` and `hipaa` via `withComplianceDefaults()` and verified by `buddy compliance:check --cloud`.
+- Database TLS under the current driver does not verify the server's certificate; document compensating controls where required by your audit scope.

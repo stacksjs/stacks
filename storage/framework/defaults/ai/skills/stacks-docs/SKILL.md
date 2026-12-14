@@ -130,5 +130,12 @@ saved output against source, config and file hashes. Failed or excluded
 screens remain visible in the manifest. `buddy docs:stories` is the separate
 tool for recorded journeys. Read `docs/guide/screenshots.md` for rules, the CI
 workflow that commits the output, troubleshooting and the reference.
+## Gotchas
+
+- `buddy dev` only starts the docs dev server when the app actually has a `docs/` directory.
+- Every bundled skill in `storage/framework/defaults/ai/skills/` must have a matching `docs/skills/<section>/<slug>.md` page and sidebar entry in `config/docs.ts` (`skills-docs-contract.test.ts`).
+- Always quote YAML frontmatter values containing `: ` (a colon plus space); unquoted colons silently blank out the rendered page title and description.
+- Screenshot captures (`config/screenshots.ts`) must use seeded accounts, keep real credentials out of committed artifacts, and never substitute phone-width web captures for native mobile app verification.
+
 Use seeded accounts, keep credentials out of artifacts, review every image, and
 verify native apps separately from phone-width web captures.

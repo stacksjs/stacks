@@ -100,3 +100,9 @@ const monitors = await hq.uptime.monitors()
 - `GET /api/v1/usage`: Monitor allowance (`Authorization: Bearer <STATUSHQ_READ_KEY>`).
 - `POST /api/v1/routes/sync`: Sync the app's route manifest (`Authorization: Bearer <STATUSHQ_KEY>`).
 - `GET/POST /ping/{token}` and `/ping/{token}/{start|fail}`: Cron and job heartbeats.
+
+## Gotchas
+
+- Keep `STATUSHQ_KEY` and `STATUSHQ_READ_KEY` server-only; heartbeat ping tokens should be stored in encrypted env files rather than committed in `app/Scheduler.ts`.
+- Call `POST /api/v1/routes/sync` after adding or removing public routes so uptime monitors stay aligned with your live route manifest.
+- Distinguish `/ping/{token}/start`, `/ping/{token}` (success), and `/ping/{token}/fail` so hung cron jobs alert on timeout rather than silently looking healthy.

@@ -102,6 +102,13 @@ Prepare a draft or analysis within the request. Sending or scheduling a campaign
 requires authorization for its recipients and scope. Reuse existing authorization
 without asking again for each already-approved step.
 
+## Gotchas
+
+- Public forms must pass `publicOnly: true` (as `SubscriberEmailAction` does) so clients cannot subscribe to private/internal lists.
+- Never return a distinct `already` outcome on public signups; returning the same `subscribed` / `pending` response prevents email enumeration.
+- `subscribe()` normalizes emails to trimmed lowercase; never bypass it with raw SQL inserts that skip opt-out suppression or double opt-in state transitions.
+- Queuing a campaign is not proof of delivery; track provider outcomes and webhooks, and require explicit authorization before sending or scheduling to real recipients.
+
 Source: core/newsletter/src/{newsletter,lists,subscriptions,campaigns,delivery,
 headers,sync,usage}.ts. Tests cover subscriptions, transition races, idempotency,
 delivery usage and failure behavior.

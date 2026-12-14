@@ -79,3 +79,9 @@ AnalyticsHQ supports mobile/desktop Craft apps and server-side conversion tracki
 - `GET /api/v1/usage`: Monthly event allowance (`Authorization: Bearer <ANALYTICSHQ_READ_KEY>`).
 - `POST /collect` / `/api/collect`: Privacy-first page views, custom events, and conversions.
 - `GET /api/sites/{siteId}/*`: Site overview, pages, referrers, geo, and conversion reports.
+
+## Gotchas
+
+- `ANALYTICSHQ_READ_KEY` and `ANALYTICSHQ_APP_SECRET` are server-only secrets; only `ANALYTICSHQ_SITE_ID` and `ANALYTICSHQ_URL` are safe for browser embeds.
+- Mobile/desktop Craft apps and server-side conversion tracking require `appMode: true` on the site before collection requests are accepted.
+- Read `stacks-hq` for the shared CLI connect handshake and usage-quota headers.

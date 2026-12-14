@@ -103,3 +103,9 @@ const usage = await hq.getUsage('loghq')
 - `GET /api/projects/{projectId}/logs`: Paginated log query.
 - `GET /api/projects/{projectId}/analytics/{volume,levels,facets}`: Log volume, severity breakdown, and facet aggregations.
 - `GET /api/projects/{projectId}/archive/{status,search}`: Long-term archive status and search.
+
+## Gotchas
+
+- Keep `LOGHQ_KEY` and `LOGHQ_READ_KEY` server-only; LogHQ transport is imported from `@stacksjs/logging/loghq`.
+- Always call `await log.flush()` (or `log.exit()`) before explicit `process.exit()` in CLI commands or short-lived workers so buffered LogHQ batches ship before termination.
+- Sensitive keys are scrubbed before reaching transports unless `scrub.enabled: false` (which violates compliance checks); do not disable scrubbing to debug payloads.

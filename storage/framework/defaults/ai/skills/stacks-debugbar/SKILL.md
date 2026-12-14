@@ -129,6 +129,12 @@ first and synchronously in the server's hook, and `onResponse` last.
 `installApiDebugbar(route)` registers the API middleware and returns false,
 registering nothing, when disabled.
 
+## Gotchas
+
+- Never enable the debugbar or "Sign in as" impersonation in production; both are gated to local development (`config/debugbar.ts`).
+- When wiring `createViewsDebugbar(options)` by hand, call `onRequest` first and synchronously in the request hook, and `onResponse` last; both return `undefined` when disabled.
+- Sensitive fields and credentials are redacted through the debugbar redactor, but custom collectors must avoid capturing raw secrets or full bearer tokens.
+
 Source: core/debugbar/src/{index,state,runtime,context,collectors,api,
 storage,endpoints,guard,inject,middleware,views,redact,sql,frames}.ts,
 collectors/ and client/. Retained evidence: the state, storage, redact, sql,

@@ -232,6 +232,13 @@ credential writes or a consent flow. Use the task's explicit authorization for
 those actions. Local driver/request tests establish behavior, not live platform
 conformance or successful publication for arbitrary accounts.
 
+## Gotchas
+
+- Social OAuth state (`issueOAuthFlow` / `consumeOAuthFlow`) is single-use, browser-bound, and stored as a digest; callbacks hand over a one-use `createSessionHandoff` code, never tokens in a URL.
+- Never log or return raw OAuth access/refresh tokens in API responses or diagnostic payloads.
+- Drafting or reviewing social copy never authorizes `publishAs`, post deletion, or credential writes; wait for explicit task authorization.
+- Local driver tests verify request framing and error mapping, not live third-party API approval or rate-limit quotas.
+
 ## Source and evidence
 
 `storage/framework/core/socials/src/index.ts`, registry.ts, abstract.ts, flows.ts,

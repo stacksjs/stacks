@@ -72,3 +72,9 @@ STACKS_MAIL_TENANT=tipami
 - `POST /api/v1/app/contacts`: Add or update an audience contact.
 - `POST /api/v1/app/signup-form`: Provision or read the app's hosted signup form.
 - `POST /api/v1/sending-domain` and `POST /api/v1/sending-domain/verify`: Register and verify sending domain DKIM records.
+
+## Gotchas
+
+- `COMMSHQ_KEY`, `COMMSHQ_READ_KEY`, and `STACKS_MAIL_API_KEY` are server-only secrets; never pass them to browser code.
+- Sending domain DNS/DKIM verification must pass before live transactional delivery succeeds; verify with `buddy mail:status` / `POST /api/v1/sending-domain/verify`.
+- Self-hosted `github.com/stacksjs/mail` uses the exact same `/api/v1/send` JSON contract via the `stacks-mail` (`mail`) driver in `@stacksjs/email`.

@@ -332,3 +332,10 @@ challenge expiry and one free workspace per owning account. Framework metadata i
 a self-reported eligibility signal, not an unforgeable attestation. Free includes
 2 agents, 100 monthly conversations with 20% grace, 10 hosted text AI conversations,
 300 MB storage and 10 MB per file. Keep all integration keys server-side.
+
+## Gotchas
+
+- Every HQ service (`analyticshq`, `bughq`, `commshq`, `loghq`, `statushq`, `hq.support`) owns independent accounts, billing, and keys; connecting one never grants access to another.
+- Keep `*_KEY` and `*_READ_KEY` strictly server-side; only explicit public site/project IDs belong in browser bundles.
+- Production/staging telemetry is gated by the shared environment gate; having credentials in `.env` alone does not authorize sending local or CI events.
+- Do not write app-local connect-return shims; use `@stacksjs/hq/connect-return`.

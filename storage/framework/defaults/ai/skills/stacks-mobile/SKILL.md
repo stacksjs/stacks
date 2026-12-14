@@ -401,6 +401,12 @@ Inspect `buddy workflow:runs`, `workflow:show <number>` and
 `REVIEWOS_TOKEN` in CI or the installed ReviewOS CLI's normal login locally.
 Never import a forge's private database or keychain implementation into an app.
 
+## Gotchas
+
+- Keep mobile runtime secrets (`DOTENV_PRIVATE_KEY_PRODUCTION`, Apple signing keys) isolated in protected CI environments; never fall back from web env files to native signing env files.
+- Phone-width browser captures do not substitute for real Craft iOS/Android device or simulator testing (especially Bluetooth, HealthKit, Apple Watch, Passkeys, and safe-area insets).
+- Never import a forge's private database or keychain implementation into an app; use `buddy workflow:runs` / `workflow:show` / `workflow:artifacts` via the public API.
+
 ## Disclosed References
 
 Load these reference files only when the task touches their scope:

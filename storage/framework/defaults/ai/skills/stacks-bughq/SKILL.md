@@ -118,3 +118,9 @@ const usage = await hq.getUsage('bughq')
 - `GET /api/projects/{projectId}/issues`: List triaged issues.
 - `PUT /api/projects/{projectId}/repository`: Link GitHub repo for autofix workflows.
 - Every 2xx ingest response returns `X-HQ-Usage: errors;used;limit;state;upgrade=<url>`.
+
+## Gotchas
+
+- Keep `BUGHQ_KEY` and `BUGHQ_READ_KEY` strictly server-side; never expose them in browser error handlers.
+- Exception deduplication runs by Error object identity at the reporter layer; always call `await flushErrorReporters()` before explicit process exit in CLI/worker scripts.
+- Respect the shared environment gate so local dev and CI test exceptions do not flood production BugHQ quotas.

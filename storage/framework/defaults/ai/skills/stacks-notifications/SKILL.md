@@ -278,6 +278,13 @@ Notification model adds the User relation and timestamps; keep it aligned with
 `database/src/notification-tables.ts`. Provider attempts belong in the separate
 delivery log, not extra columns on the inbox.
 
+## Gotchas
+
+- Always pass `idempotencyKey` (1-255 chars) to `useDatabase().send()` when dispatching from retries or jobs so concurrent retries return the original row without duplicate broadcasts.
+- Pass the authenticated `userId` to single-row `markAsRead(id, userId)` and `deleteNotification(id, userId)` mutations so callers cannot alter another user's inbox row.
+- `useDatabase()` stores `data` as a JSON string and uses `read_at === null` for unread; parse `data` on read and keep provider delivery attempts in the separate delivery log.
+- SMS STOP opt-outs are never bypassed by `ignorePreferences`; only explicit `ignoreOptOut` for legally required messages overrides them.
+
 ## Sources and evidence
 
 `storage/framework/core/notifications/src/index.ts` defines the real
