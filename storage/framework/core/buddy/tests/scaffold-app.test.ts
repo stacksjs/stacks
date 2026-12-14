@@ -212,6 +212,9 @@ describe('buddy new wiring', () => {
       writeFileSync(join(app, 'database', 'migrations', '0000000001-create-users-table.sql'), 'CREATE TABLE users (id INTEGER);\n')
       writeFileSync(join(app, 'database', 'migrations', '0000000002-create-teams-table.sql'), 'CREATE TABLE teams (id INTEGER);\n')
       writeFileSync(join(app, 'database', 'schema', 'sqlite-schema.sql'), 'CREATE TABLE legacy (id INTEGER);\n')
+      writeFileSync(join(app, 'database', 'stacks.sqlite'), 'stale-sqlite-from-ensureEnv')
+      writeFileSync(join(app, 'database', 'stacks.sqlite-wal'), 'stale-wal')
+      writeFileSync(join(app, 'database', 'stacks.sqlite-shm'), 'stale-shm')
       writeFileSync(join(app, 'storage', 'framework', 'database', 'model-snapshot.sqlite.json'), '{"tables":{}}\n')
       writeFileSync(join(app, 'config', 'database.ts'), `export default {\n  default: 'sqlite',\n}\n`)
 
@@ -225,6 +228,9 @@ describe('buddy new wiring', () => {
 
       expect(readdirSync(join(app, 'database', 'migrations'))).toEqual(['0000000001-create-users-table.ts'])
       expect(existsSync(join(app, 'database', 'schema'))).toBe(false)
+      expect(existsSync(join(app, 'database', 'stacks.sqlite'))).toBe(false)
+      expect(existsSync(join(app, 'database', 'stacks.sqlite-wal'))).toBe(false)
+      expect(existsSync(join(app, 'database', 'stacks.sqlite-shm'))).toBe(false)
       expect(existsSync(join(app, 'storage', 'framework', 'database', 'model-snapshot.sqlite.json'))).toBe(false)
 
       const tsMig = readFileSync(join(app, MINIMAL_INITIAL_MIGRATION_FILE), 'utf8')

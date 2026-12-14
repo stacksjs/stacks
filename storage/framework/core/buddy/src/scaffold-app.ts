@@ -237,9 +237,14 @@ export function installMinimalSchemaMigration(root: string): {
     mkdirSync(migrationsDir, { recursive: true })
   }
 
-  // Drop any SQLite schema dump left behind — minimal apps start from the
-  // clean TypeScript Schema migration instead of an 850-line SQL dump.
+  // Drop any SQLite schema dump and pre-minimal SQLite database left behind by
+  // ensureEnv()'s pantry post-database-setup migration against the old SQL chain.
+  // Without clearing the stale sqlite file, the first `./buddy migrate` after
+  // `buddy new --minimal` fails with `table "users" already exists`.
   rmSync(join(root, 'database', 'schema'), { recursive: true, force: true })
+  for (const sqliteFile of ['stacks.sqlite', 'stacks.sqlite-wal', 'stacks.sqlite-shm']) {
+    rmSync(join(root, 'database', sqliteFile), { force: true })
+  }
 
   // Drop the framework's 407 KB 119-model snapshot so minimal apps start clean.
   const snapshotPath = join(root, 'storage', 'framework', 'database', 'model-snapshot.sqlite.json')
