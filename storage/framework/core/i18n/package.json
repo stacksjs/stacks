@@ -1,6 +1,6 @@
 {
   "name": "@stacksjs/i18n",
-  "version": "0.75.836",
+  "version": "0.75.837",
   "description": "Internationalization system for Stacks.js applications",
   "type": "module",
   "sideEffects": false,

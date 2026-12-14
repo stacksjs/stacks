@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.836...v0.75.837)
+
+## 🐛 Bug Fixes
+
+- **events**: write the listener boot's info line to stderr, not stdout ([88d5233](https://github.com/stacksjs/stacks/commit/88d5233)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.835...v0.75.836)
 
 ## 🐛 Bug Fixes
