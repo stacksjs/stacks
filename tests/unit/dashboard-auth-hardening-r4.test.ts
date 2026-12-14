@@ -95,6 +95,15 @@ describe('Round 4 Phase 1c: Auth actions, PAT RBAC, passkey CSRF, logout, MagicL
     const reset = read('storage/framework/defaults/resources/components/Dashboard/Auth/ResetPasswordDashboard.stx')
     expect(reset).toContain('DashboardApiError')
     expect(reset).toContain('err.status === 400 || err.status === 404 || err.status === 422')
+    expect(reset).toContain("searchParams.get('token')")
+    expect(reset).toContain(':email="email()"')
+
+    const resetView = read('storage/framework/defaults/resources/components/Dashboard/Auth/ResetPassword.stx')
+    expect(resetView).toContain("useReactiveProp<string>('email', '')")
+    expect(resetView).toContain('autocomplete="username"')
+
+    const resetQueryPage = read('storage/framework/defaults/resources/views/reset-password.stx')
+    expect(resetQueryPage).toContain('<ResetPasswordDashboard')
 
     const banner = read('storage/framework/defaults/resources/components/Dashboard/ImpersonationBanner.stx')
     expect(banner).toContain('if (authStore.unauthenticated())')

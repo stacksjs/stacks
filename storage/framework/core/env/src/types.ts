@@ -359,6 +359,7 @@ export interface FrameworkEnv {
   AUTH_TOKEN_EXPIRY: number | undefined
   AUTH_REFRESH_TOKEN_EXPIRY: number | undefined
   AUTH_TOKEN_ROTATION: number | undefined
+  AUTH_PASSWORD_RESET_URL: string | undefined
   AUTH_PASSWORD_RESET_EXPIRE: number | undefined
   AUTH_PASSWORD_RESET_THROTTLE: number | undefined
 
