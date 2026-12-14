@@ -3,7 +3,7 @@
   "type": "module",
   "sideEffects": false,
   "version": "0.75.843",
-  "description": "Reads the Stacks framework's agent skills, following the agentskills.io standard. The skills themselves ship in storage/framework/defaults/ai/skills.",
+  "description": "Reads and resolves Stacks agent skills (agentskills.io) across app/Skills, @stacksjs/* core packages, and @stacksjs/defaults without duplication.",
   "author": "Chris Breuer",
   "contributors": [
     "Chris Breuer <chris@stacksjs.com>"
@@ -50,7 +50,8 @@
   "types": "dist/index.d.ts",
   "files": [
     "README.md",
-    "dist"
+    "dist",
+    "skills"
   ],
   "scripts": {
     "build": "bun build.ts",

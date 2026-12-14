@@ -11,6 +11,7 @@
  * package, including the AI skills and editor guidance. `project/` carries the
  * root/support files that live outside the defaults tree.
  */
+import { existsSync } from 'node:fs'
 import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
@@ -45,6 +46,29 @@ for (const entry of await readdir(defaults)) {
   // eslint-disable-next-line no-console
   console.log(`@stacksjs/defaults: copied ${entry} from ${source}`)
 }
+
+// Mirror core package skills into `@stacksjs/defaults/ai/skills/` at package
+// build time (gitignored) so package-based apps still have fallback guidance
+// for optional `@stacksjs/*` packages that are not installed in `node_modules`.
+// Installed packages take precedence via `@stacksjs/skills`, with zero
+// duplication in git or at runtime.
+const coreRoot = join(here, '..')
+let mirroredPackageSkills = 0
+for (const pkg of (await readdir(coreRoot)).sort()) {
+  if (pkg === 'defaults') continue
+  const pkgSkillsDir = join(coreRoot, pkg, 'skills')
+  if (!existsSync(pkgSkillsDir)) continue
+  for (const skill of (await readdir(pkgSkillsDir)).sort()) {
+    const skillSource = join(pkgSkillsDir, skill)
+    if (!existsSync(join(skillSource, 'SKILL.md'))) continue
+    const skillDest = join(here, 'ai/skills', skill)
+    await rm(skillDest, { recursive: true, force: true })
+    await cp(skillSource, skillDest, { recursive: true, filter: shipsToApps })
+    mirroredPackageSkills++
+  }
+}
+// eslint-disable-next-line no-console
+console.log(`@stacksjs/defaults: mirrored ${mirroredPackageSkills} core package skills as fallback`)
 
 const projectFiles: Array<{ source: string, destination: string }> = [
   { source: join(here, '../../../../buddy'), destination: join(here, 'project/buddy') },

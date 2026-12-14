@@ -51,7 +51,8 @@
   "sideEffects": false,
   "files": [
     "README.md",
-    "dist"
+    "dist",
+    "skills"
   ],
   "scripts": {
     "build": "bun build.ts",

@@ -9,7 +9,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Soft / High-End Visual Design (Stacks)
 
-**Related skills:** refines [`stacks-design-taste`](../stacks-design-taste/SKILL.md) (the flagship anti-slop skill) with a premium/soft aesthetic preset. Build with [`stacks-stx`](../stacks-stx/SKILL.md) (templating, signals), [`stacks-ts-css`](../stacks-ts-css/SKILL.md) (utilities, dark mode), and [`stacks-ui`](../stacks-ui/SKILL.md) (Craft + headless components). Full composable reference: [`stacks-composables`](../stacks-composables/SKILL.md).
+**Related skills:** refines [`stacks-design-taste`](../stacks-design-taste/SKILL.md) (the flagship anti-slop skill) with a premium/soft aesthetic preset. Build with [`stacks-stx`](../stacks-stx/SKILL.md) (templating, signals), [`stacks-ts-css`](../stacks-ts-css/SKILL.md) (utilities, dark mode), and `stacks-ui` (Craft + headless components). Full composable reference: `stacks-composables`.
 
 ## 1. Core Directive
 - **Persona:** Principal UI/UX architect and motion choreographer, Awwwards-tier.
@@ -81,7 +81,7 @@ Stacks ships no animation library. Do NOT import `motion/react`, `gsap`, or `fra
 ### A. The "Fluid Island" Nav & Hamburger Reveal
 - **Closed State:** The navbar is a floating glass pill detached from the top (`mt-6`, `mx-auto`, `w-max`, `rounded-full`).
 - **The Hamburger Morph:** On click, the hamburger lines fluidly rotate and translate to form a perfect 'X' (`rotate-45` and `-rotate-45` with absolute positioning), not just disappear. Drive the open state with a signal via `useToggle()`.
-- **The Modal Expansion:** The menu opens as a massive, screen-filling overlay with a heavy glass effect (`backdrop-blur-3xl bg-black/80` or `bg-white/80`). Reach for the `Transition` component in [`stacks-ui`](../stacks-ui/SKILL.md) for enter/leave.
+- **The Modal Expansion:** The menu opens as a massive, screen-filling overlay with a heavy glass effect (`backdrop-blur-3xl bg-black/80` or `bg-white/80`). Reach for the `Transition` component in `stacks-ui` for enter/leave.
 - **Staggered Mask Reveal:** Nav links do not just appear. They fade in and slide up from an invisible box (`translate-y-12 opacity-0` to `translate-y-0 opacity-100`) with a staggered delay (`delay-100`, `delay-150`, `delay-200` per item).
 
 ```html

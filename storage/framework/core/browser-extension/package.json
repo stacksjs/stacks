@@ -55,7 +55,8 @@
   "files": [
     "README.md",
     "dist",
-    "safari-template"
+    "safari-template",
+    "skills"
   ],
   "scripts": {
     "build": "bun build.ts",

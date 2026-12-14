@@ -112,7 +112,8 @@
   "files": [
     "README.md",
     "dist",
-    "src"
+    "src",
+    "skills"
   ],
   "scripts": {
     "build": "bun build.ts",

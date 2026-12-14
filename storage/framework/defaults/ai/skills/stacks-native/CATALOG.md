@@ -7,106 +7,111 @@ retained tests, not a promise that every export or remote provider is fully
 supported. Read the selected skill and implementation before choosing an API.
 Wildcard re-exports and type-only exports are not expanded by the source scan.
 Browser runtime bindings are documented separately in `stacks-auto-imports`.
+Each publishable `@stacksjs/*` package ships its own `skills/<skill>/SKILL.md`
+and `@stacksjs/defaults` mirrors fallback copies for optional packages absent
+from `node_modules`; `@stacksjs/skills` resolves `app/Skills` -> workspace
+core packages -> `node_modules/@stacksjs/*/skills` -> defaults with zero
+duplication.
 
 | Package | Task guidance | Source entry | Retained tests |
 |---|---|---|---|
-| `@stacksjs/action-runner` | [`stacks-actions`](../stacks-actions/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/action-runner/src/index.ts) | 3 |
-| `@stacksjs/actions` | [`stacks-actions`](../stacks-actions/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/actions/src/index.ts) | 163 |
-| `@stacksjs/ai` | [`stacks-ai`](../stacks-ai/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ai/src/index.ts) | 37 |
-| `@stacksjs/alias` | [`stacks-alias`](../stacks-alias/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/alias/src/index.ts) | 5 |
-| `@stacksjs/analytics` | [`stacks-analytics`](../stacks-analytics/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/analytics/src/index.ts) | 14 |
-| `@stacksjs/api` | [`stacks-api`](../stacks-api/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/api/src/index.ts) | 23 |
-| `@stacksjs/arrays` | [`stacks-arrays`](../stacks-arrays/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/src/index.ts) | 14 |
-| `@stacksjs/audio` | [`stacks-audio`](../stacks-audio/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/audio/src/index.ts) | 7 |
-| `@stacksjs/auth` | [`stacks-auth`](../stacks-auth/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/src/index.ts) | 173 |
-| `@stacksjs/browser` | [`stacks-browser`](../stacks-browser/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser/src/index.ts) | 14 |
-| `@stacksjs/browser-extension` | [`stacks-browser-extension`](../stacks-browser-extension/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser-extension/src/index.ts) | 11 |
-| `@stacksjs/buddy` | [`stacks-buddy`](../stacks-buddy/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/index.ts) | 273 |
-| `@stacksjs/build` | [`stacks-build`](../stacks-build/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/src/index.ts) | 9 |
-| `@stacksjs/cache` | [`stacks-cache`](../stacks-cache/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/src/index.ts) | 35 |
-| `@stacksjs/calendar-api` | [`stacks-calendar`](../stacks-calendar/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/calendar-api/src/index.ts) | 8 |
-| `@stacksjs/charts` | [`stacks-charts`](../stacks-charts/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/charts/src/index.ts) | 6 |
-| `@stacksjs/chat` | [`stacks-chat`](../stacks-chat/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/chat/src/index.ts) | 14 |
-| `@stacksjs/cli` | [`stacks-cli`](../stacks-cli/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cli/src/index.ts) | 21 |
-| `@stacksjs/cloud` | [`stacks-cloud`](../stacks-cloud/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/src/index.ts) | 21 |
-| `@stacksjs/cms` | [`stacks-cms`](../stacks-cms/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cms/src/index.ts) | 12 |
-| `@stacksjs/collections` | [`stacks-collections`](../stacks-collections/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/collections/src/index.ts) | 7 |
-| `@stacksjs/commerce` | [`stacks-commerce`](../stacks-commerce/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/commerce/src/index.ts) | 23 |
-| `@stacksjs/compliance` | [`stacks-compliance`](../stacks-compliance/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts) | 6 |
-| `@stacksjs/composables` | [`stacks-composables`](../stacks-composables/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/composables/src/index.ts) | 23 |
-| `@stacksjs/config` | [`stacks-config`](../stacks-config/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/config/src/index.ts) | 25 |
-| `@stacksjs/cron` | [`stacks-cron`](../stacks-cron/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cron/src/index.ts) | 10 |
-| `@stacksjs/database` | [`stacks-database`](../stacks-database/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/database/src/index.ts) | 187 |
-| `@stacksjs/datetime` | [`stacks-datetime`](../stacks-datetime/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/datetime/src/index.ts) | 26 |
-| `@stacksjs/debugbar` | [`stacks-debugbar`](../stacks-debugbar/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/debugbar/src/index.ts) | 18 |
-| `@stacksjs/defaults` | [`stacks-build`](../stacks-build/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/defaults/package.json) | 5 |
-| `@stacksjs/deploy` | [`stacks-deploy`](../stacks-deploy/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/deploy/package.json) | 3 |
-| `@stacksjs/desktop-build` | [`stacks-desktop`](../stacks-desktop/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/desktop/src/index.ts) | 30 |
-| `@stacksjs/development` | [`stacks-development`](../stacks-development/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/development/package.json) | 1 |
-| `@stacksjs/dns` | [`stacks-dns`](../stacks-dns/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/dns/src/index.ts) | 7 |
-| `@stacksjs/docs` | [`stacks-docs`](../stacks-docs/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/docs/src/index.ts) | 11 |
-| `@stacksjs/email` | [`stacks-email`](../stacks-email/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/src/index.ts) | 41 |
-| `@stacksjs/enums` | [`stacks-enums`](../stacks-enums/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/enums/src/index.ts) | 5 |
-| `@stacksjs/env` | [`stacks-env`](../stacks-env/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/env/src/index.ts) | 36 |
-| `@stacksjs/error-handling` | [`stacks-error-handling`](../stacks-error-handling/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/error-handling/src/index.ts) | 16 |
-| `@stacksjs/events` | [`stacks-events`](../stacks-events/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/src/index.ts) | 19 |
-| `@stacksjs/faker` | [`stacks-faker`](../stacks-faker/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/faker/src/index.ts) | 2 |
-| `@stacksjs/feature-flags` | [`stacks-feature-flags`](../stacks-feature-flags/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/feature-flags/src/index.ts) | 15 |
-| `@stacksjs/features` | [`stacks-features`](../stacks-features/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/features/src/index.ts) | 5 |
-| `@stacksjs/forms` | [`stacks-forms`](../stacks-forms/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/forms/src/index.ts) | 13 |
-| `@stacksjs/git` | [`stacks-git`](../stacks-git/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/git/src/index.ts) | 3 |
-| `@stacksjs/github` | [`stacks-git`](../stacks-git/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/github/src/index.ts) | 10 |
-| `@stacksjs/health` | [`stacks-health`](../stacks-health/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/health/src/index.ts) | 8 |
-| `@stacksjs/hq` | [`stacks-hq`](../stacks-hq/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/hq/src/index.ts) | 18 |
-| `@stacksjs/http` | [`stacks-http`](../stacks-http/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/http/src/index.ts) | 12 |
-| `@stacksjs/i18n` | [`stacks-i18n`](../stacks-i18n/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/i18n/src/index.ts) | 13 |
-| `@stacksjs/image` | [`stacks-image`](../stacks-image/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/image/src/index.ts) | 10 |
-| `@stacksjs/lint` | [`stacks-lint`](../stacks-lint/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/lint/src/index.ts) | 4 |
-| `@stacksjs/logging` | [`stacks-logging`](../stacks-logging/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/logging/src/index.ts) | 24 |
-| `@stacksjs/malware` | [`stacks-malware`](../stacks-malware/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/index.ts) | 7 |
-| `@stacksjs/maps` | [`stacks-maps`](../stacks-maps/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/maps/src/index.ts) | 3 |
-| `@stacksjs/mobile` | [`stacks-mobile`](../stacks-mobile/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/mobile/src/index.ts) | 26 |
-| `@stacksjs/model-meta` | [`stacks-models`](../stacks-models/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/model-meta/src/index.ts) | 3 |
-| `@stacksjs/newsletter` | [`stacks-newsletter`](../stacks-newsletter/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/newsletter/src/index.ts) | 16 |
-| `@stacksjs/notifications` | [`stacks-notifications`](../stacks-notifications/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/notifications/src/index.ts) | 28 |
-| `@stacksjs/objects` | [`stacks-objects`](../stacks-objects/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/objects/src/index.ts) | 14 |
-| `@stacksjs/orm` | [`stacks-orm`](../stacks-orm/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/orm/src/index.ts) | 105 |
-| `@stacksjs/pagination` | [`stacks-pagination`](../stacks-pagination/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/pagination/src/index.ts) | 5 |
-| `@stacksjs/path` | [`stacks-path`](../stacks-path/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/path/src/index.ts) | 16 |
-| `@stacksjs/payments` | [`stacks-payments`](../stacks-payments/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/payments/src/index.ts) | 55 |
-| `@stacksjs/push` | [`stacks-push`](../stacks-push/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/push/src/index.ts) | 15 |
-| `@stacksjs/query-builder` | [`stacks-query-builder`](../stacks-query-builder/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/query-builder/src/index.ts) | 13 |
-| `@stacksjs/queue` | [`stacks-queue`](../stacks-queue/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/src/index.ts) | 76 |
-| `@stacksjs/realtime` | [`stacks-realtime`](../stacks-realtime/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/realtime/src/index.ts) | 30 |
-| `@stacksjs/registry` | [`stacks-registry`](../stacks-registry/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/registry/src/index.ts) | 2 |
-| `@stacksjs/repl` | [`stacks-repl`](../stacks-repl/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/repl/src/index.ts) | 3 |
-| `@stacksjs/router` | [`stacks-router`](../stacks-router/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/router/src/index.ts) | 139 |
-| `@stacksjs/scheduler` | [`stacks-scheduler`](../stacks-scheduler/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/scheduler/src/index.ts) | 35 |
-| `@stacksjs/search-engine` | [`stacks-search-engine`](../stacks-search-engine/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/search-engine/src/index.ts) | 29 |
-| `@stacksjs/security` | [`stacks-security`](../stacks-security/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/security/src/index.ts) | 22 |
-| `@stacksjs/server` | [`stacks-server`](../stacks-server/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/server/src/index.ts) | 43 |
-| `@stacksjs/settings` | [`stacks-config`](../stacks-config/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/src/index.ts) | 1 |
-| `@stacksjs/shell` | [`stacks-shell`](../stacks-shell/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/shell/src/index.ts) | 2 |
-| `@stacksjs/sites` | [`stacks-sites`](../stacks-sites/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sites/src/index.ts) | 6 |
-| `@stacksjs/skills` | [`stacks-skills`](../stacks-skills/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/skills/src/index.ts) | 2 |
-| `@stacksjs/slug` | [`stacks-slug`](../stacks-slug/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/slug/src/index.ts) | 8 |
-| `@stacksjs/sms` | [`stacks-sms`](../stacks-sms/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sms/src/index.ts) | 12 |
-| `@stacksjs/socials` | [`stacks-socials`](../stacks-socials/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/socials/src/index.ts) | 27 |
-| `@stacksjs/storage` | [`stacks-storage`](../stacks-storage/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/src/index.ts) | 68 |
-| `@stacksjs/strings` | [`stacks-strings`](../stacks-strings/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/src/index.ts) | 17 |
-| `@stacksjs/support` | [`stacks-support`](../stacks-support/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/src/index.ts) | 9 |
-| `@stacksjs/support-elements` | [`stacks-support`](../stacks-support/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/src/index.ts) | 3 |
-| `@stacksjs/telephony` | [`stacks-telephony`](../stacks-telephony/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/src/index.ts) | 7 |
-| `@stacksjs/testing` | [`stacks-testing`](../stacks-testing/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/testing/src/index.ts) | 44 |
-| `@stacksjs/tinker` | [`stacks-repl`](../stacks-repl/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tinker/src/index.ts) | 9 |
-| `@stacksjs/tunnel` | [`stacks-tunnel`](../stacks-tunnel/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/src/index.ts) | 4 |
-| `@stacksjs/types` | [`stacks-types`](../stacks-types/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/types/src/index.ts) | 3 |
-| `@stacksjs/ui` | [`stacks-ui`](../stacks-ui/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ui/src/index.ts) | 8 |
-| `@stacksjs/utils` | [`stacks-utils`](../stacks-utils/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/utils/src/index.ts) | 35 |
-| `@stacksjs/validation` | [`stacks-validation`](../stacks-validation/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/src/index.ts) | 38 |
-| `@stacksjs/video` | [`stacks-video`](../stacks-video/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/src/index.ts) | 9 |
-| `@stacksjs/waf` | [`stacks-security`](../stacks-security/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/index.ts) | 6 |
-| `@stacksjs/whois` | [`stacks-whois`](../stacks-whois/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/index.ts) | 8 |
+| `@stacksjs/action-runner` | `stacks-actions` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/actions/skills/stacks-actions/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/action-runner/src/index.ts) | 3 |
+| `@stacksjs/actions` | `stacks-actions` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/actions/skills/stacks-actions/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/actions/src/index.ts) | 163 |
+| `@stacksjs/ai` | `stacks-ai` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ai/skills/stacks-ai/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ai/src/index.ts) | 37 |
+| `@stacksjs/alias` | `stacks-alias` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/alias/skills/stacks-alias/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/alias/src/index.ts) | 5 |
+| `@stacksjs/analytics` | `stacks-analytics` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/analytics/skills/stacks-analytics/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/analytics/src/index.ts) | 14 |
+| `@stacksjs/api` | `stacks-api` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/api/skills/stacks-api/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/api/src/index.ts) | 23 |
+| `@stacksjs/arrays` | `stacks-arrays` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/skills/stacks-arrays/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/src/index.ts) | 14 |
+| `@stacksjs/audio` | `stacks-audio` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/audio/skills/stacks-audio/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/audio/src/index.ts) | 7 |
+| `@stacksjs/auth` | `stacks-auth` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/skills/stacks-auth/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/src/index.ts) | 173 |
+| `@stacksjs/browser` | `stacks-browser` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser/skills/stacks-browser/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser/src/index.ts) | 14 |
+| `@stacksjs/browser-extension` | `stacks-browser-extension` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser-extension/skills/stacks-browser-extension/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser-extension/src/index.ts) | 11 |
+| `@stacksjs/buddy` | `stacks-buddy` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/skills/stacks-buddy/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/index.ts) | 273 |
+| `@stacksjs/build` | `stacks-build` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/skills/stacks-build/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/src/index.ts) | 9 |
+| `@stacksjs/cache` | `stacks-cache` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/skills/stacks-cache/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/src/index.ts) | 35 |
+| `@stacksjs/calendar-api` | `stacks-calendar` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/calendar-api/skills/stacks-calendar/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/calendar-api/src/index.ts) | 8 |
+| `@stacksjs/charts` | `stacks-charts` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/charts/skills/stacks-charts/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/charts/src/index.ts) | 6 |
+| `@stacksjs/chat` | `stacks-chat` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/chat/skills/stacks-chat/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/chat/src/index.ts) | 14 |
+| `@stacksjs/cli` | `stacks-cli` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cli/skills/stacks-cli/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cli/src/index.ts) | 21 |
+| `@stacksjs/cloud` | `stacks-cloud` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/skills/stacks-cloud/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/src/index.ts) | 21 |
+| `@stacksjs/cms` | `stacks-cms` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cms/skills/stacks-cms/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cms/src/index.ts) | 12 |
+| `@stacksjs/collections` | `stacks-collections` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/collections/skills/stacks-collections/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/collections/src/index.ts) | 7 |
+| `@stacksjs/commerce` | `stacks-commerce` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/commerce/skills/stacks-commerce/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/commerce/src/index.ts) | 23 |
+| `@stacksjs/compliance` | `stacks-compliance` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/skills/stacks-compliance/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts) | 6 |
+| `@stacksjs/composables` | `stacks-composables` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/composables/skills/stacks-composables/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/composables/src/index.ts) | 23 |
+| `@stacksjs/config` | `stacks-config` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/config/skills/stacks-config/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/config/src/index.ts) | 25 |
+| `@stacksjs/cron` | `stacks-cron` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cron/skills/stacks-cron/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cron/src/index.ts) | 10 |
+| `@stacksjs/database` | `stacks-database` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/database/skills/stacks-database/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/database/src/index.ts) | 187 |
+| `@stacksjs/datetime` | `stacks-datetime` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/datetime/skills/stacks-datetime/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/datetime/src/index.ts) | 26 |
+| `@stacksjs/debugbar` | `stacks-debugbar` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/debugbar/skills/stacks-debugbar/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/debugbar/src/index.ts) | 18 |
+| `@stacksjs/defaults` | `stacks-build` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/skills/stacks-build/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/defaults/package.json) | 5 |
+| `@stacksjs/deploy` | `stacks-deploy` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-deploy/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/deploy/package.json) | 3 |
+| `@stacksjs/desktop-build` | `stacks-desktop` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/desktop/skills/stacks-desktop/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/desktop/src/index.ts) | 30 |
+| `@stacksjs/development` | `stacks-development` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-development/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/development/package.json) | 1 |
+| `@stacksjs/dns` | `stacks-dns` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/dns/skills/stacks-dns/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/dns/src/index.ts) | 7 |
+| `@stacksjs/docs` | `stacks-docs` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/docs/skills/stacks-docs/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/docs/src/index.ts) | 11 |
+| `@stacksjs/email` | `stacks-email` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/skills/stacks-email/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/src/index.ts) | 41 |
+| `@stacksjs/enums` | `stacks-enums` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/enums/skills/stacks-enums/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/enums/src/index.ts) | 5 |
+| `@stacksjs/env` | `stacks-env` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/env/skills/stacks-env/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/env/src/index.ts) | 36 |
+| `@stacksjs/error-handling` | `stacks-error-handling` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/error-handling/skills/stacks-error-handling/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/error-handling/src/index.ts) | 16 |
+| `@stacksjs/events` | `stacks-events` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/skills/stacks-events/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/src/index.ts) | 19 |
+| `@stacksjs/faker` | `stacks-faker` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/faker/skills/stacks-faker/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/faker/src/index.ts) | 2 |
+| `@stacksjs/feature-flags` | `stacks-feature-flags` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/feature-flags/skills/stacks-feature-flags/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/feature-flags/src/index.ts) | 15 |
+| `@stacksjs/features` | `stacks-features` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/features/skills/stacks-features/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/features/src/index.ts) | 5 |
+| `@stacksjs/forms` | `stacks-forms` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/forms/skills/stacks-forms/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/forms/src/index.ts) | 13 |
+| `@stacksjs/git` | `stacks-git` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/git/skills/stacks-git/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/git/src/index.ts) | 3 |
+| `@stacksjs/github` | `stacks-git` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/git/skills/stacks-git/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/github/src/index.ts) | 10 |
+| `@stacksjs/health` | `stacks-health` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/health/skills/stacks-health/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/health/src/index.ts) | 8 |
+| `@stacksjs/hq` | `stacks-hq` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/hq/skills/stacks-hq/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/hq/src/index.ts) | 18 |
+| `@stacksjs/http` | `stacks-http` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/http/skills/stacks-http/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/http/src/index.ts) | 12 |
+| `@stacksjs/i18n` | `stacks-i18n` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/i18n/skills/stacks-i18n/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/i18n/src/index.ts) | 13 |
+| `@stacksjs/image` | `stacks-image` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/image/skills/stacks-image/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/image/src/index.ts) | 10 |
+| `@stacksjs/lint` | `stacks-lint` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/lint/skills/stacks-lint/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/lint/src/index.ts) | 4 |
+| `@stacksjs/logging` | `stacks-logging` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/logging/skills/stacks-logging/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/logging/src/index.ts) | 24 |
+| `@stacksjs/malware` | `stacks-malware` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/skills/stacks-malware/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/index.ts) | 7 |
+| `@stacksjs/maps` | `stacks-maps` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/maps/skills/stacks-maps/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/maps/src/index.ts) | 3 |
+| `@stacksjs/mobile` | `stacks-mobile` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/mobile/skills/stacks-mobile/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/mobile/src/index.ts) | 26 |
+| `@stacksjs/model-meta` | `stacks-models` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-models/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/model-meta/src/index.ts) | 3 |
+| `@stacksjs/newsletter` | `stacks-newsletter` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/newsletter/skills/stacks-newsletter/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/newsletter/src/index.ts) | 16 |
+| `@stacksjs/notifications` | `stacks-notifications` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/notifications/skills/stacks-notifications/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/notifications/src/index.ts) | 28 |
+| `@stacksjs/objects` | `stacks-objects` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/objects/skills/stacks-objects/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/objects/src/index.ts) | 14 |
+| `@stacksjs/orm` | `stacks-orm` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/orm/skills/stacks-orm/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/orm/src/index.ts) | 105 |
+| `@stacksjs/pagination` | `stacks-pagination` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/pagination/skills/stacks-pagination/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/pagination/src/index.ts) | 5 |
+| `@stacksjs/path` | `stacks-path` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/path/skills/stacks-path/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/path/src/index.ts) | 16 |
+| `@stacksjs/payments` | `stacks-payments` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/payments/skills/stacks-payments/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/payments/src/index.ts) | 55 |
+| `@stacksjs/push` | `stacks-push` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/push/skills/stacks-push/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/push/src/index.ts) | 15 |
+| `@stacksjs/query-builder` | `stacks-query-builder` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/query-builder/skills/stacks-query-builder/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/query-builder/src/index.ts) | 13 |
+| `@stacksjs/queue` | `stacks-queue` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/skills/stacks-queue/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/src/index.ts) | 76 |
+| `@stacksjs/realtime` | `stacks-realtime` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/realtime/skills/stacks-realtime/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/realtime/src/index.ts) | 30 |
+| `@stacksjs/registry` | `stacks-registry` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/registry/skills/stacks-registry/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/registry/src/index.ts) | 2 |
+| `@stacksjs/repl` | `stacks-repl` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/repl/skills/stacks-repl/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/repl/src/index.ts) | 3 |
+| `@stacksjs/router` | `stacks-router` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/router/skills/stacks-router/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/router/src/index.ts) | 139 |
+| `@stacksjs/scheduler` | `stacks-scheduler` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/scheduler/skills/stacks-scheduler/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/scheduler/src/index.ts) | 35 |
+| `@stacksjs/search-engine` | `stacks-search-engine` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/search-engine/skills/stacks-search-engine/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/search-engine/src/index.ts) | 29 |
+| `@stacksjs/security` | `stacks-security` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/security/skills/stacks-security/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/security/src/index.ts) | 22 |
+| `@stacksjs/server` | `stacks-server` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/server/skills/stacks-server/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/server/src/index.ts) | 43 |
+| `@stacksjs/settings` | `stacks-config` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/config/skills/stacks-config/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/src/index.ts) | 1 |
+| `@stacksjs/shell` | `stacks-shell` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/shell/skills/stacks-shell/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/shell/src/index.ts) | 2 |
+| `@stacksjs/sites` | `stacks-sites` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sites/skills/stacks-sites/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sites/src/index.ts) | 6 |
+| `@stacksjs/skills` | `stacks-skills` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/skills/skills/stacks-skills/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/skills/src/index.ts) | 2 |
+| `@stacksjs/slug` | `stacks-slug` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/slug/skills/stacks-slug/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/slug/src/index.ts) | 8 |
+| `@stacksjs/sms` | `stacks-sms` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sms/skills/stacks-sms/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sms/src/index.ts) | 12 |
+| `@stacksjs/socials` | `stacks-socials` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/socials/skills/stacks-socials/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/socials/src/index.ts) | 27 |
+| `@stacksjs/storage` | `stacks-storage` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/skills/stacks-storage/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/src/index.ts) | 68 |
+| `@stacksjs/strings` | `stacks-strings` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/skills/stacks-strings/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/src/index.ts) | 17 |
+| `@stacksjs/support` | `stacks-support` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/skills/stacks-support/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/src/index.ts) | 9 |
+| `@stacksjs/support-elements` | `stacks-support` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/skills/stacks-support/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/src/index.ts) | 3 |
+| `@stacksjs/telephony` | `stacks-telephony` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/skills/stacks-telephony/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/src/index.ts) | 7 |
+| `@stacksjs/testing` | `stacks-testing` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/testing/skills/stacks-testing/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/testing/src/index.ts) | 44 |
+| `@stacksjs/tinker` | `stacks-repl` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/repl/skills/stacks-repl/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tinker/src/index.ts) | 9 |
+| `@stacksjs/tunnel` | `stacks-tunnel` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/skills/stacks-tunnel/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/src/index.ts) | 4 |
+| `@stacksjs/types` | `stacks-types` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/types/skills/stacks-types/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/types/src/index.ts) | 3 |
+| `@stacksjs/ui` | `stacks-ui` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ui/skills/stacks-ui/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ui/src/index.ts) | 8 |
+| `@stacksjs/utils` | `stacks-utils` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/utils/skills/stacks-utils/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/utils/src/index.ts) | 35 |
+| `@stacksjs/validation` | `stacks-validation` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/skills/stacks-validation/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/src/index.ts) | 38 |
+| `@stacksjs/video` | `stacks-video` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/skills/stacks-video/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/src/index.ts) | 9 |
+| `@stacksjs/waf` | `stacks-security` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/security/skills/stacks-security/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/index.ts) | 6 |
+| `@stacksjs/whois` | `stacks-whois` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/skills/stacks-whois/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/index.ts) | 8 |
 
 ## Source surfaces
 
@@ -115,7 +120,7 @@ An exported name is not evidence that an operation supports every driver.
 
 ### @stacksjs/action-runner
 
-Guidance: [`stacks-actions`](../stacks-actions/SKILL.md). Source: [storage/framework/core/action-runner/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/action-runner/src/index.ts).
+Guidance: `stacks-actions` ([storage/framework/core/actions/skills/stacks-actions/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/actions/skills/stacks-actions/SKILL.md)). Source: [storage/framework/core/action-runner/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/action-runner/src/index.ts).
 
 Declared runtime exports: `getActionRunner`, `resetActionRunner`, `runNamedAction`, `setActionRunner`.
 
@@ -123,7 +128,7 @@ Evidence directory: [3 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/actions
 
-Guidance: [`stacks-actions`](../stacks-actions/SKILL.md). Source: [storage/framework/core/actions/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/actions/src/index.ts).
+Guidance: `stacks-actions` ([skills/stacks-actions/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/actions/skills/stacks-actions/SKILL.md)). Source: [storage/framework/core/actions/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/actions/src/index.ts).
 
 Declared runtime exports: `BlogAdminError`, `DEFAULT_IOS_DEPENDENCIES`, `DEFAULT_STX_LINT_CONFIG`, `IosToolchainError`, `PUBLICATION_CHECK_SCRIPT`, `XCODE_NOTE`, `assertPublicationAllowed`, `blogSlugify`, `buildCrudMigrationSql`, `craftSupportsMaps`, `craftSupportsUpdater`, `craftSupportsWebkit`, `createComponent`, `createDatabase`, `createFactory`, `createFunction`, `createLanguage`, `createMail`, `createMiddleware`, `createMigration`, `createModel`, `createNotification`, `createPage`, `deleteBlogPost`, `describeDanglingRouteActions`, `describeGitHubRelease`, `discoverPackages`, `ensureDiscoveredPackages`, `evaluateReviewOsEvidence`, `findDanglingRouteActions`, `formatProject`, `generateProjectKeys`, `getBlogPost`, `inspectReviewOsEvidence`, `installStack`, `isDryRunActive`, `lintFix`, `lintProject`, `listBlogPosts`, `listStacks`, `loadIosDependencies`, `loadStxLintConfig`, `macosAgentActionFiles`, `macosAgentDevFiles`, `macosAgentDevManifest`, `macosAgentEntry`, `macosAgentRouteFiles`, `makeAction`, `makeCertificate`, `makeCommand`, `makeComponent`, `makeDatabase`, `makeFunction`, `makeJob`, `makeLanguage`, `makeMail`, `makeNotification`, `makePage`, `makePolicy`, `makeQueueTable`, `makeResource`, `makeStack`, `measureDefaultsDrift`, `modelTableName`, `pantryExecutable`, `pantryInstallArgs`, `parseFields`, `parseGitHubRemote`, `parseScaffoldName`, `pluralizeWord`, `prepareMacosAgent`, `prepareMacosNative`, `publicationChannels`, `publishGitHubRelease`, `registerPolicyInGatesContent`, `renderStubTemplate`, `resolveScaffoldPath`, `resolveStxSource`, `resolveXcodegen`, `reviewOsWorkflows`, `runAdd`, `runCommit`, `runMake`, `runStxLint`, `saveBlogPost`, `scaffoldCrud`, `setDryRun`, `summarizeStructureChanges`, `uninstallStack`, `validateDomainName`, `validateReleaseEvidencePlan`, `verifyReleaseEvidence`, `xcodeDeveloperDir`.
 
@@ -133,7 +138,7 @@ Evidence directory: [163 retained tests](https://github.com/stacksjs/stacks/blob
 
 ### @stacksjs/ai
 
-Guidance: [`stacks-ai`](../stacks-ai/SKILL.md). Source: [storage/framework/core/ai/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ai/src/index.ts).
+Guidance: `stacks-ai` ([skills/stacks-ai/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ai/skills/stacks-ai/SKILL.md)). Source: [storage/framework/core/ai/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ai/src/index.ts).
 
 Declared runtime exports: `RealtimeError`, `assistantTurn`, `buildMessageWithImages`, `clearUsageReporters`, `connectRealtime`, `estimateMessageTokens`, `estimateTokens`, `fetchWithRetry`, `listUsageReporters`, `normalizeMessagesForProvider`, `onUsage`, `recordUsage`, `sanitizePrompt`, `toolResultsTurn`.
 
@@ -143,7 +148,7 @@ Evidence directory: [37 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/alias
 
-Guidance: [`stacks-alias`](../stacks-alias/SKILL.md). Source: [storage/framework/core/alias/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/alias/src/index.ts).
+Guidance: `stacks-alias` ([skills/stacks-alias/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/alias/skills/stacks-alias/SKILL.md)). Source: [storage/framework/core/alias/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/alias/src/index.ts).
 
 Declared runtime exports: `alias`, `workspacePackages`, `workspaceSourceAliases`, `workspaceSourcePaths`.
 
@@ -153,7 +158,7 @@ Evidence directory: [5 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/analytics
 
-Guidance: [`stacks-analytics`](../stacks-analytics/SKILL.md). Source: [storage/framework/core/analytics/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/analytics/src/index.ts).
+Guidance: `stacks-analytics` ([skills/stacks-analytics/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/analytics/skills/stacks-analytics/SKILL.md)). Source: [storage/framework/core/analytics/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/analytics/src/index.ts).
 
 Declared runtime exports: `DEFAULT_INJECT_HEAD_EXCEPT`, `UTM_PARAM_KEYS`, `analyticsCspSources`, `classifyAgent`, `dailyVisitorHash`, `extractUtmParams`, `injectAnalyticsHead`, `injectsAnalyticsHead`, `inlineScriptCspSource`, `insertAnalyticsHead`, `isPageviewRequest`, `matchesPathPattern`, `pruneAnalyticsEvents`, `recordPageview`, `referrerHost`, `resetAnalyticsHeadWarnings`, `resolveClientIpFromHeaders`, `rollupDailyAnalytics`, `trackEvent`.
 
@@ -163,7 +168,7 @@ Evidence directory: [14 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/api
 
-Guidance: [`stacks-api`](../stacks-api/SKILL.md). Source: [storage/framework/core/api/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/api/src/index.ts).
+Guidance: `stacks-api` ([skills/stacks-api/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/api/skills/stacks-api/SKILL.md)). Source: [storage/framework/core/api/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/api/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -173,7 +178,7 @@ Evidence directory: [23 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/arrays
 
-Guidance: [`stacks-arrays`](../stacks-arrays/SKILL.md). Source: [storage/framework/core/arrays/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/src/index.ts).
+Guidance: `stacks-arrays` ([skills/stacks-arrays/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/skills/stacks-arrays/SKILL.md)). Source: [storage/framework/core/arrays/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/src/index.ts).
 
 Declared runtime exports: `arr`.
 
@@ -183,7 +188,7 @@ Evidence directory: [14 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/audio
 
-Guidance: [`stacks-audio`](../stacks-audio/SKILL.md). Source: [storage/framework/core/audio/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/audio/src/index.ts).
+Guidance: `stacks-audio` ([skills/stacks-audio/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/audio/skills/stacks-audio/SKILL.md)). Source: [storage/framework/core/audio/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/audio/src/index.ts).
 
 Declared runtime exports: `AudioBuilder`, `assertAudioPlanExecutable`, `audio`, `audioAssetHeaders`, `audioContentType`, `audioFileResponse`, `audioResponseHeaders`, `createProtectedAudioPlaylist`, `createWaveform`, `inspectAudio`, `negotiateAudioOutput`, `normalizeTranscript`, `parseAudioByteRange`, `prepareSpeechAudio`, `processAudioPlan`, `recommendAudioBitrate`, `signAudioAsset`, `verifyAudioAsset`.
 
@@ -193,7 +198,7 @@ Evidence directory: [7 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/auth
 
-Guidance: [`stacks-auth`](../stacks-auth/SKILL.md). Source: [storage/framework/core/auth/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/src/index.ts).
+Guidance: `stacks-auth` ([skills/stacks-auth/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/skills/stacks-auth/SKILL.md)). Source: [storage/framework/core/auth/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/src/index.ts).
 
 Declared runtime exports: `DEFAULT_ROLE_PACKS`, `accessReview`, `adminEmails`, `createBqbRbacStore`, `databaseAdminAccounts`, `generateTOTP`, `generateTOTPSecret`, `nameFromEmail`, `provisionAdmins`, `recordSignIn`, `requestImpersonation`, `seedDefaultRoles`, `totpKeyUri`, `verifyTOTP`.
 
@@ -203,7 +208,7 @@ Evidence directory: [173 retained tests](https://github.com/stacksjs/stacks/blob
 
 ### @stacksjs/browser
 
-Guidance: [`stacks-browser`](../stacks-browser/SKILL.md). Source: [storage/framework/core/browser/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser/src/index.ts).
+Guidance: `stacks-browser` ([skills/stacks-browser/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser/skills/stacks-browser/SKILL.md)). Source: [storage/framework/core/browser/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser/src/index.ts).
 
 Declared runtime exports: `BrowserQueryBuilder`, `BrowserQueryError`, `browserQuery`, `configureBrowser`, `createBrowserDb`, `createBrowserModel`, `getBrowserConfig`, `isBrowser`.
 
@@ -213,7 +218,7 @@ Evidence directory: [14 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/browser-extension
 
-Guidance: [`stacks-browser-extension`](../stacks-browser-extension/SKILL.md). Source: [storage/framework/core/browser-extension/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser-extension/src/index.ts).
+Guidance: `stacks-browser-extension` ([skills/stacks-browser-extension/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser-extension/skills/stacks-browser-extension/SKILL.md)). Source: [storage/framework/core/browser-extension/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser-extension/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -223,7 +228,7 @@ Evidence directory: [11 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/buddy
 
-Guidance: [`stacks-buddy`](../stacks-buddy/SKILL.md). Source: [storage/framework/core/buddy/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/index.ts).
+Guidance: `stacks-buddy` ([skills/stacks-buddy/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/skills/stacks-buddy/SKILL.md)). Source: [storage/framework/core/buddy/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/index.ts).
 
 Declared runtime exports: `checkAppKeyEntropy`, `checkConfigValidity`, `checkDiskSpace`, `checkEnvParity`, `checkModelSnapshotFreshness`, `downloadOffsiteBackup`, `evaluateMigrationLedgerCheck`, `handleProductionLiveness`, `listOffsiteBackups`, `parseEnvKeyMap`, `parseOffsiteBackupSource`, `pruneOffsiteBackups`.
 
@@ -233,7 +238,7 @@ Evidence directory: [273 retained tests](https://github.com/stacksjs/stacks/blob
 
 ### @stacksjs/build
 
-Guidance: [`stacks-build`](../stacks-build/SKILL.md). Source: [storage/framework/core/build/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/src/index.ts).
+Guidance: `stacks-build` ([skills/stacks-build/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/skills/stacks-build/SKILL.md)). Source: [storage/framework/core/build/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/src/index.ts).
 
 Declared runtime exports: `buildWorkspacePackages`, `dependencyLayers`, `frameworkExternal`, `intro`, `outro`, `rewriteRelativeTsSpecifiers`, `transpilePackage`, `validateDeclarations`, `validateRuntimeExports`, `workspaceBuildTargets`.
 
@@ -243,7 +248,7 @@ Evidence directory: [9 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/cache
 
-Guidance: [`stacks-cache`](../stacks-cache/SKILL.md). Source: [storage/framework/core/cache/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/src/index.ts).
+Guidance: `stacks-cache` ([skills/stacks-cache/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/skills/stacks-cache/SKILL.md)). Source: [storage/framework/core/cache/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/src/index.ts).
 
 Declared runtime exports: `AtomicLock`, `CACHE_OPERATION_CHANNEL`, `CacheAtomicLock`, `LOCK_KEY_PREFIX`, `LockTimeoutException`, `MemoizedCache`, `createMemoizedCache`, `onCacheOperation`, `runWithCacheMemoScope`.
 
@@ -253,7 +258,7 @@ Evidence directory: [35 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/calendar-api
 
-Guidance: [`stacks-calendar`](../stacks-calendar/SKILL.md). Source: [storage/framework/core/calendar-api/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/calendar-api/src/index.ts).
+Guidance: `stacks-calendar` ([skills/stacks-calendar/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/calendar-api/skills/stacks-calendar/SKILL.md)). Source: [storage/framework/core/calendar-api/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/calendar-api/src/index.ts).
 
 Declared runtime exports: `buildCalendarFeed`, `calendarFeedHeaders`, `escapeIcsText`, `exclusiveAllDayEnd`, `expandRecurrence`, `exportCalendarGoogle`, `exportCalendarIcs`, `exportCalendarIcsBody`, `exportCalendarOutlook`, `exportCalendarYahoo`, `foldIcsLine`, `isValidCalendarDate`, `parseRRule`.
 
@@ -263,7 +268,7 @@ Evidence directory: [8 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/charts
 
-Guidance: [`stacks-charts`](../stacks-charts/SKILL.md). Source: [storage/framework/core/charts/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/charts/src/index.ts).
+Guidance: `stacks-charts` ([skills/stacks-charts/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/charts/skills/stacks-charts/SKILL.md)). Source: [storage/framework/core/charts/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/charts/src/index.ts).
 
 Declared runtime exports: `Chart`, `DEFAULT_PALETTE`, `default`, `formatTick`, `niceTicks`, `paletteColor`, `registerables`, `withAlpha`.
 
@@ -273,7 +278,7 @@ Evidence directory: [6 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/chat
 
-Guidance: [`stacks-chat`](../stacks-chat/SKILL.md). Source: [storage/framework/core/chat/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/chat/src/index.ts).
+Guidance: `stacks-chat` ([skills/stacks-chat/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/chat/skills/stacks-chat/SKILL.md)). Source: [storage/framework/core/chat/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/chat/src/index.ts).
 
 Declared runtime exports: `ChatTransportError`, `MessagingError`, `MetaMessagingClient`, `configureDiscord`, `configureSlack`, `configureTeams`, `createChatCommandRouter`, `createMessenger`, `discord`, `inbox`, `messagingChannel`, `send`, `sendToDiscord`, `sendToSlack`, `sendToTeams`, `slack`, `teams`, `verifyDiscordInteraction`, `verifySlackInteraction`.
 
@@ -283,7 +288,7 @@ Evidence directory: [14 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/cli
 
-Guidance: [`stacks-cli`](../stacks-cli/SKILL.md). Source: [storage/framework/core/cli/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cli/src/index.ts).
+Guidance: `stacks-cli` ([skills/stacks-cli/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cli/skills/stacks-cli/SKILL.md)). Source: [storage/framework/core/cli/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cli/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -293,7 +298,7 @@ Evidence directory: [21 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/cloud
 
-Guidance: [`stacks-cloud`](../stacks-cloud/SKILL.md). Source: [storage/framework/core/cloud/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/src/index.ts).
+Guidance: `stacks-cloud` ([skills/stacks-cloud/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/skills/stacks-cloud/SKILL.md)). Source: [storage/framework/core/cloud/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/src/index.ts).
 
 Declared runtime exports: `AWSClient`, `S3Client`, `SecretsManagerClient`, `buildQueryParams`.
 
@@ -303,7 +308,7 @@ Evidence directory: [21 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/cms
 
-Guidance: [`stacks-cms`](../stacks-cms/SKILL.md). Source: [storage/framework/core/cms/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cms/src/index.ts).
+Guidance: `stacks-cms` ([skills/stacks-cms/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cms/skills/stacks-cms/SKILL.md)). Source: [storage/framework/core/cms/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cms/src/index.ts).
 
 Declared runtime exports: `PageDocumentError`, `STATIC_ASSET_EXTENSIONS`, `VALID_REDIRECT_STATUS_CODES`, `allBlocks`, `authors`, `buildCmsAtomFeed`, `buildCmsRssFeed`, `buildCmsSitemap`, `buildCommentTree`, `categorizable`, `cms`, `cmsNotFoundFallback`, `cmsPageFallback`, `comments`, `createPageDocument`, `createRedirect`, `default`, `defaultBlocks`, `defineBlock`, `diffRevisions`, `escapeXml`, `fetchMenuTree`, `fetchPageDocument`, `fetchPostRevisions`, `fetchRevisions`, `generateAtomFeed`, `generateRssFeed`, `generateXmlSitemap`, `getBlock`, `isStaticAssetPath`, `listEntityRevisions`, `listPostRevisions`, `normalizePath`, `onBeforeComment`, `pages`, `parseStoredBlocks`, `posts`, `publishDueContent`, `publishDuePages`, `publishDuePosts`, `recordRedirectHit`, `recordSlugChangeRedirects`, `registerBlocks`, `registerDefaultBlocks`, `renderCmsPage`, `renderSafeMarkdown`, `resolvePageTemplate`, `resolvePreviewPage`, `resolvePreviewPost`, `resolvePublishedPage`, `resolveRedirect`, `resolveRedirectDetailed`, `restoreEntityRevision`, `restorePostRevision`, `restoreRevision`, `safeUrl`, `sanitizeRichText`, `sanitizeTemplateName`, `signPreviewToken`, `storeEntityRevision`, `storePostRevision`, `storeRevision`, `tags`, `updatePageDocument`, `validateBlocks`, `verifyPreviewToken`.
 
@@ -313,7 +318,7 @@ Evidence directory: [12 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/collections
 
-Guidance: [`stacks-collections`](../stacks-collections/SKILL.md). Source: [storage/framework/core/collections/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/collections/src/index.ts).
+Guidance: `stacks-collections` ([skills/stacks-collections/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/collections/skills/stacks-collections/SKILL.md)). Source: [storage/framework/core/collections/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/collections/src/index.ts).
 
 Declared runtime exports: `ItemNotFoundError`, `LazyCollection`, `MultipleItemsFoundError`, `chunkWhile`, `collect`, `dot`, `enhanceCollection`, `ensure`, `multiply`, `pipeInto`, `pipeThrough`, `select`, `sliding`, `splitIn`, `undot`, `value`.
 
@@ -323,7 +328,7 @@ Evidence directory: [7 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/commerce
 
-Guidance: [`stacks-commerce`](../stacks-commerce/SKILL.md). Source: [storage/framework/core/commerce/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/commerce/src/index.ts).
+Guidance: `stacks-commerce` ([skills/stacks-commerce/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/commerce/skills/stacks-commerce/SKILL.md)). Source: [storage/framework/core/commerce/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/commerce/src/index.ts).
 
 Declared runtime exports: `DEFAULT_CART_MAX_AGE_MS`, `DEFAULT_DELIVERY_FEE_SCHEDULE`, `DEFAULT_PRIORITY_FEE_CENTS`, `DEFAULT_RIDE_MINUTES`, `INVENTORY_HOLDS_SCHEMA_SQL`, `InvalidOrderTransitionError`, `MINUTES_PER_DAY`, `PIN_RANGE_METERS`, `PriceFormatError`, `REFUNDS_SCHEMA_SQL`, `addCalendarDays`, `aggregateDishSentiment`, `allocateByWeight`, `allocateSequentialShares`, `applyModifierPreset`, `arrival`, `arrivalWindow`, `auctions`, `availability`, `availableStock`, `bayesianRating`, `boundingBox`, `breakdownFor`, `buildConfiguredLine`, `buildCourierOfferSummary`, `buildReservationQuery`, `cadence`, `calculateDistanceDeliveryFee`, `calculateLineItemRefund`, `calculatePeakIncentiveCents`, `calculatePromoDiscount`, `calculateReceiptsSummary`, `calculateSubstitutionDelta`, `carts`, `catalog`, `catalogImport`, `classifyModifierGroupLayout`, `commerce`, `configuredLineCents`, `configuredSelectionCents`, `confirmInventoryHold`, `coupons`, `createCartRecoveryToken`, `createDatabaseInventoryHoldStore`, `createMemoryInventoryHoldStore`, `currencyExponent`, `customers`, `decimalToMinor`, `decodeAvailabilityWindows`, `default`, `defaultModifierChoices`, `deliveryPins`, `devices`, `discounts`, `dispatch`, `dispatchAbandonedCartRecovery`, `distanceInMeters`, `downloadReceipts`, `encodeStoredPins`, `errors`, `evaluateBatchEligibility`, `evaluateBuyerIssueRisk`, `evaluateCatalogAvailability`, `evaluateKitchenTiming`, `evaluateLocalsSeal`, `evaluateMembershipPass`, `evaluateMenuPhotoReward`, `evaluateMerchantReferral`, `evaluatePromoEligibility`, `evaluatePunchCard`, `evaluateReferralReward`, `evaluateReservationCashback`, `evaluateSurplusBag`, `exportReceipts`, `exportReceiptsToCsv`, `exportReceiptsToJson`, `faultPartyForIssue`, `filterUpcomingReservations`, `findRecoverableCarts`, `firstEstimateMinutes`, `firstUnansweredModifierGroup`, `formatCurrency`, `formatDistance`, `formatMinor`, `formatMinuteOfDay`, `formatPopularPresetCount`, `formatReservationTime`, `formatStoreNextAvailable`, `generateReservationSlots`, `geo`, `getInventoryHoldStore`, `giftCards`, `hours`, `indexCatalogItems`, `isAvailableAt`, `isEligibleForChaining`, `isKitchenPaused`, `isPickupWindowExpired`, `isWithinRadius`, `issues`, `kitchenStatus`, `licensing`, `localMidnightUnixSeconds`, `localTime`, `loyalty`, `marketplaceLineTotalCents`, `marketplacePricing`, `matchTaxRates`, `menuImport`, `minorToDecimal`, `minorToInput`, `minorToMajor`, `modifierGroupProgress`, `modifiers`, `money`, `moneyInputError`, `moneyInputStep`, `multiCart`, `multiplierOf`, `nextCadenceDate`, `nextWeekday`, `nextWeekdayAfter`, `normalizePromoCode`, `openMinutesRemaining`, `openStatus`, `orderLedgerShares`, `orders`, `overnightClose`, `parseAvailabilityWindows`, `parseMoneyInput`, `parseMoneyTextToCents`, `parseOrderInstant`, `parsePickupMinutes`, `parseRawMenuText`, `parseReservationQuery`, `parseSalesTaxSetup`, `parseStoredPins`, `parseTaxRateWriteData`, `pauseUntilForMinutes`, `payments`, `predictiveDispatchDelaySeconds`, `prepareReceiptsForExport`, `priceMarketplaceOrder`, `priceRangeForTier`, `products`, `promo`, `rankPopularModifierPresets`, `ranking`, `readDeliveryPins`, `receiptLinesText`, `receipts`, `refundOrder`, `register`, `releaseExpiredHolds`, `releaseInventoryHold`, `releases`, `reservations`, `reserveInventory`, `resolveDiningMetadata`, `restaurant`, `restockedQuantity`, `sanitizeCsvCell`, `scoreDiscoveryCandidate`, `selectCrossSellGroups`, `setInventoryHoldStore`, `shippings`, `shouldEscalateUnacknowledgedOrder`, `splitEvenly`, `splits`, `storeReceiptsExport`, `summarizeCartLines`, `summarizeMerchantCarts`, `surplus`, `tax`, `toggleModifierChoice`, `totalCartItemCount`, `upsells`, `validateReservationRequest`, `verifyCartRecoveryToken`, `waitLabel`, `waitlists`, `zonedCalendarDate`.
 
@@ -333,7 +338,7 @@ Evidence directory: [23 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/compliance
 
-Guidance: [`stacks-compliance`](../stacks-compliance/SKILL.md). Source: [storage/framework/core/compliance/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts).
+Guidance: `stacks-compliance` ([skills/stacks-compliance/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/skills/stacks-compliance/SKILL.md)). Source: [storage/framework/core/compliance/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts).
 
 Declared runtime exports: `CLOUD_COMPLIANCE_CHECKS`, `COMPLIANCE_CHECKS`, `EVIDENCE_ITEMS`, `REQUIRED_CIS_CLOUDTRAIL_CONTROLS`, `complianceExitCode`, `evaluateAwsConfigTemplate`, `evaluateCisAlarmsTemplate`, `evaluateCloudTrailTemplate`, `evaluateGuardDutyTemplate`, `evidenceCriteria`, `evidenceFile`, `evidenceReadme`, `formatComplianceReport`, `runComplianceChecks`.
 
@@ -343,7 +348,7 @@ Evidence directory: [6 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/composables
 
-Guidance: [`stacks-composables`](../stacks-composables/SKILL.md). Source: [storage/framework/core/composables/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/composables/src/index.ts).
+Guidance: `stacks-composables` ([skills/stacks-composables/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/composables/skills/stacks-composables/SKILL.md)). Source: [storage/framework/core/composables/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/composables/src/index.ts).
 
 Declared runtime exports: `OPTIONAL_CATEGORIES`, `SESSION_HANDOFF_CODE_KEY`, `SESSION_HANDOFF_KEY`, `TransitionPresets`, `and`, `asyncComputed`, `autoResetRef`, `breakpointsAntDesign`, `breakpointsBootstrap`, `breakpointsBootstrapV5`, `breakpointsMasterCss`, `breakpointsMaterialDesign`, `breakpointsQuasar`, `breakpointsSematic`, `breakpointsTailwind`, `buildSessionHandoffCodeUrl`, `buildSessionHandoffUrl`, `cloneFnJSON`, `computedAsync`, `computedEager`, `createEventHook`, `createFetch`, `createGlobalState`, `createQueryClient`, `createSharedComposable`, `customStorageEventName`, `debouncedRef`, `debouncedWatch`, `decodeSessionHandoff`, `defaultDocument`, `defaultNavigator`, `defaultWindow`, `dispatchToast`, `eagerComputed`, `emptyCategories`, `encodeSessionHandoff`, `executeTransition`, `extendRef`, `formatTimeAgo`, `getSSRHandler`, `ignorableWatch`, `isDefined`, `isRef`, `logicNot`, `logicOr`, `makeDestructurable`, `noop`, `onClickOutside`, `onKeyDown`, `onKeyStroke`, `onKeyUp`, `onLongPress`, `onStartTyping`, `or`, `parseDecision`, `pausableWatch`, `queryClient`, `readSessionHandoff`, `readSessionHandoffCode`, `refAutoReset`, `refDebounced`, `refDefault`, `refThrottled`, `resolveRef`, `setSSRHandler`, `stripSessionHandoff`, `syncRef`, `syncRefs`, `throttledRef`, `throttledWatch`, `toValue`, `tryOnBeforeMount`, `tryOnBeforeUnmount`, `tryOnMounted`, `tryOnScopeDispose`, `tryOnUnmounted`, `unref`, `unrefElement`, `until`, `useAbs`, `useActiveElement`, `useAnimate`, `useArrayDifference`, `useArrayEvery`, `useArrayFilter`, `useArrayFind`, `useArrayFindIndex`, `useArrayIncludes`, `useArrayMap`, `useArrayReduce`, `useArraySome`, `useArrayUnique`, `useAsyncQueue`, `useAsyncState`, `useAverage`, `useBase64`, `useBattery`, `useBreakpoints`, `useBroadcastChannel`, `useBrowserLocation`, `useCeil`, `useClamp`, `useClipboard`, `useClipboardItems`, `useCloned`, `useColorMode`, `useConfirmDialog`, `useCookieConsent`, `useCounter`, `useCssVar`, `useCycleList`, `useDark`, `useDateFormat`, `useDebounce`, `useDebounceFn`, `useDebouncedRef`, `useDebouncedRefHistory`, `useDeviceMotion`, `useDeviceOrientation`, `useDevicePixelRatio`, `useDocumentVisibility`, `useDraggable`, `useDropZone`, `useElementBounding`, `useElementByPoint`, `useElementHover`, `useElementSize`, `useElementVisibility`, `useEventBus`, `useEventListener`, `useEventSource`, `useEyeDropper`, `useFavicon`, `useFetch`, `useFileDialog`, `useFloor`, `useFocus`, `useFocusWithin`, `useForm`, `useFps`, `useFullscreen`, `useGeolocation`, `useIdle`, `useImage`, `useInfiniteScroll`, `useIntersectionObserver`, `useInterval`, `useIntervalFn`, `useKeyModifier`, `useLastChanged`, `useLocalStorage`, `useMagicKeys`, `useManualRefHistory`, `useMax`, `useMediaQuery`, `useMemoize`, `useMin`, `useMounted`, `useMouse`, `useMouseInElement`, `useMousePressed`, `useMutation`, `useMutationObserver`, `useNavigatorLanguage`, `useNetwork`, `useNow`, `useObjectUrl`, `useOffsetPagination`, `useOnline`, `useOptimistic`, `usePageLeave`, `useParallax`, `useParentElement`, `usePermission`, `usePointer`, `usePointerLock`, `usePointerSwipe`, `usePoll`, `usePrecision`, `usePreferredColorScheme`, `usePreferredContrast`, `usePreferredDark`, `usePreferredLanguages`, `usePreferredReducedMotion`, `usePrefetch`, `usePrevious`, `useQuery`, `useRafFn`, `useReadAloud`, `useRefHistory`, `useResizeObserver`, `useRound`, `useScreenOrientation`, `useScreenSafeArea`, `useScriptTag`, `useScroll`, `useScrollLock`, `useSessionStorage`, `useShare`, `useSorted`, `useStepper`, `useStorage`, `useStyleTag`, `useSum`, `useSupported`, `useSwipe`, `useTextDirection`, `useTextSelection`, `useTextareaAutosize`, `useThrottle`, `useThrottleFn`, `useThrottledRef`, `useThrottledRefHistory`, `useTimeAgo`, `useTimeout`, `useTimeoutFn`, `useTimeoutPoll`, `useTimestamp`, `useTitle`, `useToNumber`, `useToString`, `useToast`, `useToggle`, `useTransition`, `useTrunc`, `useUnsavedChanges`, `useUrlSearchParams`, `useVibrate`, `useVirtualList`, `useWakeLock`, `useWebNotification`, `useWebSocket`, `useWebWorker`, `useWebWorkerFn`, `useWindowFocus`, `useWindowScroll`, `useWindowSize`, `watchArray`, `watchAtMost`, `watchDebounced`, `watchDeep`, `watchIgnorable`, `watchImmediate`, `watchOnce`, `watchPausable`, `watchThrottled`, `watchTriggerable`, `watchWithFilter`, `whenever`.
 
@@ -353,7 +358,7 @@ Evidence directory: [23 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/config
 
-Guidance: [`stacks-config`](../stacks-config/SKILL.md). Source: [storage/framework/core/config/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/config/src/index.ts).
+Guidance: `stacks-config` ([skills/stacks-config/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/config/skills/stacks-config/SKILL.md)). Source: [storage/framework/core/config/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/config/src/index.ts).
 
 Declared runtime exports: `COMPLIANCE_PROFILES`, `DEFAULT_VIEWS_ALWAYS`, `DEFAULT_VIEW_ROUTE_BUNDLES`, `DEFAULT_VIEW_TEMPLATES`, `FORM_FLASH_COOKIE`, `FORM_FLASH_MAX_BYTES`, `FORM_FLASH_SECONDS`, `FRAMEWORK_DEFAULTS`, `clearConfigCache`, `clearShownFormFlash`, `complianceDefault`, `complianceProfile`, `configSource`, `createRequestContext`, `defaultConfigCachePath`, `deployedComplianceProfile`, `describeConfigSource`, `disableFeature`, `enableFeature`, `enterRequestScope`, `expiredFormFlashCookie`, `feature`, `flashableField`, `flashableInput`, `formFlashCookie`, `hasConfigCache`, `installRequestContext`, `installRequestScope`, `isDeployedEnvironment`, `isLocalHost`, `listFeatures`, `openFormFlash`, `packageComponentRoots`, `packageJobRoots`, `packageMigrationRoots`, `packageModelRoots`, `packageViewRoots`, `parseCookieHeader`, `readConfigCache`, `registerBundledConfig`, `reportConfigIssues`, `resetFeature`, `resolveViewPatterns`, `scopeStxServeContext`, `scopedRequestSnapshot`, `sealFormFlash`, `securityHeadersDisabled`, `serializeConfigSnapshot`, `setScopedStxContext`, `settledConfigSource`, `useRequestEvent`, `userConfigFileNames`, `validateConfig`, `withheldDefaultViews`, `writeConfigCache`.
 
@@ -363,7 +368,7 @@ Evidence directory: [25 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/cron
 
-Guidance: [`stacks-cron`](../stacks-cron/SKILL.md). Source: [storage/framework/core/cron/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cron/src/index.ts).
+Guidance: `stacks-cron` ([skills/stacks-cron/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cron/skills/stacks-cron/SKILL.md)). Source: [storage/framework/core/cron/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cron/src/index.ts).
 
 Declared runtime exports: `parse`, `parseCron`, `register`, `remove`.
 
@@ -373,7 +378,7 @@ Evidence directory: [10 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/database
 
-Guidance: [`stacks-database`](../stacks-database/SKILL.md). Source: [storage/framework/core/database/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/database/src/index.ts).
+Guidance: `stacks-database` ([skills/stacks-database/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/database/skills/stacks-database/SKILL.md)). Source: [storage/framework/core/database/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/database/src/index.ts).
 
 Declared runtime exports: `Column`, `Database`, `EntityQueryBuilder`, `Table`, `WEBHOOK_TABLES`, `__flushAfterCommitNow`, `__pendingAfterCommitCount`, `addColumnSafely`, `auditForeignKeys`, `auditSchemaDrift`, `auditUniqueIndexes`, `backfillInBatches`, `buildKey`, `classifyDeclaredFKs`, `comparableIndexKey`, `createDatabase`, `createDynamo`, `createMysqlDatabase`, `createPostgresDatabase`, `createQueryBuilder`, `createSqliteDatabase`, `createTursoDatabase`, `defaultListMemberships`, `describeIgnoreRule`, `detectDriver`, `driverDefaults`, `dynamo`, `enqueueAfterCommit`, `enqueueAfterTransaction`, `ensureNotificationForeignKeys`, `ensureUserRolesScopeKey`, `findFkOrphans`, `findIgnoredMigrations`, `fkKey`, `formatIgnoredMigrations`, `formatSchemaDrift`, `frameworkRouteAdmission`, `generateKeyPattern`, `getConfigFromEnv`, `getConnectionString`, `getDeclaredFKs`, `getDeclaredUniques`, `getLiveFKs`, `getLiveTables`, `getLiveUniqueIndexes`, `isInTransaction`, `logQuery`, `marshall`, `matchedRows`, `mergeWithDefaults`, `migrateNewsletterTables`, `migrateNotificationTables`, `migrateRbacTables`, `migrateWebhookTables`, `mutationCount`, `parseKeyPattern`, `postgresIndexStatement`, `readCommittedTransactionOptions`, `renameColumnSafely`, `runInTransactionScope`, `sealTwoFactorSecrets`, `setConfig`, `setQueryTracker`, `sqliteWriteOptions`, `trackIgnoredGeneratedMigrations`, `trackIgnoredSchemaDump`, `unmarshall`, `validateDriverConfig`.
 
@@ -383,7 +388,7 @@ Evidence directory: [187 retained tests](https://github.com/stacksjs/stacks/blob
 
 ### @stacksjs/datetime
 
-Guidance: [`stacks-datetime`](../stacks-datetime/SKILL.md). Source: [storage/framework/core/datetime/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/datetime/src/index.ts).
+Guidance: `stacks-datetime` ([skills/stacks-datetime/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/datetime/skills/stacks-datetime/SKILL.md)). Source: [storage/framework/core/datetime/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/datetime/src/index.ts).
 
 Declared runtime exports: `CarbonInterval`, `CarbonPeriod`, `DateInterval`, `DatePeriod`, `DateTime`, `addCalendarMonths`, `addDays`, `dateFormat`, `daysBetween`, `format`, `isCalendarDate`, `isTimeZone`, `isoInZone`, `localDateTime`, `minutesUntil`, `now`, `parse`, `startOfIsoWeek`, `todayIn`, `zoneOffsetMinutes`, `zonedTimeToUtc`.
 
@@ -393,7 +398,7 @@ Evidence directory: [26 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/debugbar
 
-Guidance: [`stacks-debugbar`](../stacks-debugbar/SKILL.md). Source: [storage/framework/core/debugbar/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/debugbar/src/index.ts).
+Guidance: `stacks-debugbar` ([skills/stacks-debugbar/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/debugbar/skills/stacks-debugbar/SKILL.md)). Source: [storage/framework/core/debugbar/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/debugbar/src/index.ts).
 
 Declared runtime exports: `BUILT_IN_COLLECTOR_NAMES`, `Collection`, `DASHBOARD_CSP`, `DEBUGBAR_ASSET_PATH`, `DEBUGBAR_ID_HEADER`, `DEBUGBAR_PREFIX`, `MAX_COMPRESSED_HTML_BYTES`, `PULSE_PREFIX`, `Pulse`, `REDACTED`, `TELESCOPE_PREFIX`, `addMeasure`, `addMessage`, `analyzeQueries`, `authorizeDebugbarRequest`, `bootDebugbar`, `clientBundle`, `collectors`, `createApiDebugbarMiddleware`, `createPulseRecorder`, `createRecordId`, `createStore`, `createViewsDebugbar`, `currentCollection`, `debug`, `debugbar`, `debugbarEnabled`, `debugbarRuntime`, `debugbarScriptTag`, `default`, `error`, `extractCspScriptNonce`, `getDebugbarEntry`, `handleDebugbarRequest`, `handlePulseRequest`, `info`, `injectDebugbar`, `injectDebugbarResponse`, `installApiDebugbar`, `isDebugbarEnabled`, `isDebugbarPath`, `isInjectableDocument`, `isIpAllowed`, `isLocalHostname`, `isLocalRequest`, `isLoopbackAddress`, `isLuhnValid`, `isProductionEnvironment`, `isRecordId`, `isSameOriginRequest`, `isSensitiveName`, `looksLikeSecret`, `measure`, `normalizeSql`, `pruneDebugbarEntries`, `queryDebugbarEntries`, `recordCommandExecution`, `recordJobExecution`, `recordScheduledTask`, `redact`, `redactBindings`, `redactHeaders`, `redactQuery`, `redactString`, `redactUrl`, `registerCollector`, `renderPulseDashboardHtml`, `renderTelescopeDashboardHtml`, `resetClientBundle`, `resolveDebugbarConfig`, `resolveEntryStatus`, `resolveEntryTags`, `resolveEntryType`, `runWithCollection`, `sanitizePulsePath`, `sanitizePulseSql`, `sanitizePulseText`, `sanitizePulseUrl`, `shutdownDebugbar`, `signInAsUsers`, `startMeasure`, `stopMeasure`, `warn`, `withExecutionRecording`, `withRecordId`, `withoutCollection`.
 
@@ -403,7 +408,7 @@ Evidence directory: [18 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/defaults
 
-Guidance: [`stacks-build`](../stacks-build/SKILL.md). Source: [storage/framework/core/defaults/package.json](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/defaults/package.json).
+Guidance: `stacks-build` ([storage/framework/core/build/skills/stacks-build/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/skills/stacks-build/SKILL.md)). Source: [storage/framework/core/defaults/package.json](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/defaults/package.json).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -411,7 +416,7 @@ Evidence directory: [5 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/deploy
 
-Guidance: [`stacks-deploy`](../stacks-deploy/SKILL.md). Source: [storage/framework/core/deploy/package.json](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/deploy/package.json).
+Guidance: `stacks-deploy` ([storage/framework/defaults/ai/skills/stacks-deploy/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-deploy/SKILL.md)). Source: [storage/framework/core/deploy/package.json](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/deploy/package.json).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -419,7 +424,7 @@ Evidence directory: [3 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/desktop-build
 
-Guidance: [`stacks-desktop`](../stacks-desktop/SKILL.md). Source: [storage/framework/core/desktop/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/desktop/src/index.ts).
+Guidance: `stacks-desktop` ([skills/stacks-desktop/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/desktop/skills/stacks-desktop/SKILL.md)). Source: [storage/framework/core/desktop/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/desktop/src/index.ts).
 
 Declared runtime exports: `BUN_EXECUTABLE_MARKER`, `RESERVED_PLIST_KEYS`, `USERLAND_LAUNCHER`, `bundleDirectoryFor`, `codesignArgs`, `craftDevCommand`, `createUpdateManifestUrl`, `describeRuntimeDuplication`, `desktopAppVersion`, `desktopLauncherCompileArgs`, `developerIdProblem`, `dmgVolumeName`, `hasUserlandDesktopLauncher`, `isCraftActivationScript`, `isMachO`, `looksLikeBunExecutable`, `notarizationOutcome`, `notarytoolAuthArgs`, `openDevWindow`, `plistValue`, `renderInfoPlist`, `renderUserlandPlistEntries`, `resolveCraftBinary`, `resolveCraftExecutable`, `resolveDesktopLauncher`, `resolveDevWindowUrl`, `resolveDmgPackaging`, `xmlEscape`.
 
@@ -429,7 +434,7 @@ Evidence directory: [30 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/development
 
-Guidance: [`stacks-development`](../stacks-development/SKILL.md). Source: [storage/framework/core/development/package.json](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/development/package.json).
+Guidance: `stacks-development` ([storage/framework/defaults/ai/skills/stacks-development/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-development/SKILL.md)). Source: [storage/framework/core/development/package.json](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/development/package.json).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -437,7 +442,7 @@ Evidence directory: [1 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/dns
 
-Guidance: [`stacks-dns`](../stacks-dns/SKILL.md). Source: [storage/framework/core/dns/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/dns/src/index.ts).
+Guidance: `stacks-dns` ([skills/stacks-dns/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/dns/skills/stacks-dns/SKILL.md)). Source: [storage/framework/core/dns/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/dns/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -447,7 +452,7 @@ Evidence directory: [7 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/docs
 
-Guidance: [`stacks-docs`](../stacks-docs/SKILL.md). Source: [storage/framework/core/docs/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/docs/src/index.ts).
+Guidance: `stacks-docs` ([skills/stacks-docs/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/docs/skills/stacks-docs/SKILL.md)). Source: [storage/framework/core/docs/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/docs/src/index.ts).
 
 Declared runtime exports: `docsConfig`, `frameworkDefaults`.
 
@@ -457,7 +462,7 @@ Evidence directory: [11 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/email
 
-Guidance: [`stacks-email`](../stacks-email/SKILL.md). Source: [storage/framework/core/email/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/src/index.ts).
+Guidance: `stacks-email` ([skills/stacks-email/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/skills/stacks-email/SKILL.md)). Source: [storage/framework/core/email/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/src/index.ts).
 
 Declared runtime exports: `MAIL_SENT_CHANNEL`, `discoverMailables`, `inlineCss`, `loadSampleProps`, `onMailSent`, `renderIndexHtml`, `renderMailablePreview`, `renderPreviewHtml`, `shouldInlineByDefault`.
 
@@ -467,7 +472,7 @@ Evidence directory: [41 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/enums
 
-Guidance: [`stacks-enums`](../stacks-enums/SKILL.md). Source: [storage/framework/core/enums/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/enums/src/index.ts).
+Guidance: `stacks-enums` ([skills/stacks-enums/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/enums/skills/stacks-enums/SKILL.md)). Source: [storage/framework/core/enums/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/enums/src/index.ts).
 
 Declared runtime exports: `Action`, `NpmScript`.
 
@@ -475,7 +480,7 @@ Evidence directory: [5 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/env
 
-Guidance: [`stacks-env`](../stacks-env/SKILL.md). Source: [storage/framework/core/env/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/env/src/index.ts).
+Guidance: `stacks-env` ([skills/stacks-env/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/env/skills/stacks-env/SKILL.md)). Source: [storage/framework/core/env/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/env/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -485,7 +490,7 @@ Evidence directory: [36 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/error-handling
 
-Guidance: [`stacks-error-handling`](../stacks-error-handling/SKILL.md). Source: [storage/framework/core/error-handling/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/error-handling/src/index.ts).
+Guidance: `stacks-error-handling` ([skills/stacks-error-handling/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/error-handling/skills/stacks-error-handling/SKILL.md)). Source: [storage/framework/core/error-handling/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/error-handling/src/index.ts).
 
 Declared runtime exports: `ERROR_ILLUSTRATIONS`, `ERROR_PAGE_CSS`, `ErrorPageHandler`, `HTTP_ERRORS`, `buildEditorUrl`, `buildErrorMarkdown`, `buildErrorPageViewModel`, `createErrorHandler`, `err`, `errorIllustration`, `errorResponse`, `fromPromise`, `illustrationForStatus`, `ok`, `readVisibleContext`, `renderError`, `renderErrorPage`, `renderHttpErrorHints`, `renderProductionErrorPage`.
 
@@ -495,7 +500,7 @@ Evidence directory: [16 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/events
 
-Guidance: [`stacks-events`](../stacks-events/SKILL.md). Source: [storage/framework/core/events/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/src/index.ts).
+Guidance: `stacks-events` ([skills/stacks-events/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/skills/stacks-events/SKILL.md)). Source: [storage/framework/core/events/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/src/index.ts).
 
 Declared runtime exports: `Event`, `all`, `appListenersBooted`, `bootAppListeners`, `createEmitter`, `default`, `deferEvents`, `defineEvents`, `defineListener`, `discoverListeners`, `dispatch`, `dispatchAndCollect`, `dispatchAndCollectInPlace`, `dispatchAsync`, `emitter`, `events`, `listen`, `matchGlobPattern`, `mitt`, `off`, `once`, `registerAppListeners`, `registerListener`, `resetListenerRegistry`, `resetNameRegistries`, `scope`, `scopedEvents`, `useEvent`, `useEvents`, `useListen`.
 
@@ -505,7 +510,7 @@ Evidence directory: [19 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/faker
 
-Guidance: [`stacks-faker`](../stacks-faker/SKILL.md). Source: [storage/framework/core/faker/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/faker/src/index.ts).
+Guidance: `stacks-faker` ([skills/stacks-faker/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/faker/skills/stacks-faker/SKILL.md)). Source: [storage/framework/core/faker/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/faker/src/index.ts).
 
 Declared runtime exports: `faker`.
 
@@ -513,7 +518,7 @@ Evidence directory: [2 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/feature-flags
 
-Guidance: [`stacks-feature-flags`](../stacks-feature-flags/SKILL.md). Source: [storage/framework/core/feature-flags/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/feature-flags/src/index.ts).
+Guidance: `stacks-feature-flags` ([skills/stacks-feature-flags/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/feature-flags/skills/stacks-feature-flags/SKILL.md)). Source: [storage/framework/core/feature-flags/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/feature-flags/src/index.ts).
 
 Declared runtime exports: `Feature`, `featureFlags`, `runWithFeatureCache`.
 
@@ -523,7 +528,7 @@ Evidence directory: [15 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/features
 
-Guidance: [`stacks-features`](../stacks-features/SKILL.md). Source: [storage/framework/core/features/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/features/src/index.ts).
+Guidance: `stacks-features` ([skills/stacks-features/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/features/skills/stacks-features/SKILL.md)). Source: [storage/framework/core/features/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/features/src/index.ts).
 
 Declared runtime exports: `FEATURE_FILES`, `FEATURE_NAMES`, `FEATURE_TABLES`, `appModelClaimsTable`, `appModelFiles`, `migrationFeature`, `migrationFeatureFromSql`, `migrationSqlTables`, `migrationTable`.
 
@@ -533,7 +538,7 @@ Evidence directory: [5 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/forms
 
-Guidance: [`stacks-forms`](../stacks-forms/SKILL.md). Source: [storage/framework/core/forms/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/forms/src/index.ts).
+Guidance: `stacks-forms` ([skills/stacks-forms/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/forms/skills/stacks-forms/SKILL.md)). Source: [storage/framework/core/forms/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/forms/src/index.ts).
 
 Declared runtime exports: `InMemoryFormDraftStore`, `activeFormSteps`, `checkFieldValue`, `checkSubmissionSpam`, `checkUpload`, `coerceFieldValue`, `completeSubmissionPayment`, `computeAmountCents`, `createForm`, `createFormDraftToken`, `createTurnstileVerifier`, `deliverFormWebhook`, `dispatchSubmissionNotifications`, `evaluateConditions`, `exportSubmissionsCsv`, `exportSubmissionsCsvStream`, `extensionOf`, `fetchSubmissions`, `fileFieldNamed`, `formUploadPrefix`, `isOwnedUploadPath`, `isStepVisible`, `loadFormByHandle`, `loadFormByUuid`, `malwareUploadRefusal`, `nameContainsLink`, `publicDefinition`, `resolveFormSigningSecret`, `resolveFormSteps`, `resolveUploadLimits`, `resumeFormDraft`, `saveFormDraft`, `signFormRenderTimestamp`, `signWebhookPayload`, `submissionIdentity`, `submitForm`, `toCreateFields`, `validateFormStep`, `validateSubmission`, `verifyFormDraftToken`, `verifyFormRenderTimestamp`, `verifyTurnstileToken`, `verifyWebhookSignature`, `visibleFields`.
 
@@ -543,7 +548,7 @@ Evidence directory: [13 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/git
 
-Guidance: [`stacks-git`](../stacks-git/SKILL.md). Source: [storage/framework/core/git/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/git/src/index.ts).
+Guidance: `stacks-git` ([skills/stacks-git/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/git/skills/stacks-git/SKILL.md)). Source: [storage/framework/core/git/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/git/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -553,7 +558,7 @@ Evidence directory: [3 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/github
 
-Guidance: [`stacks-git`](../stacks-git/SKILL.md). Source: [storage/framework/core/github/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/github/src/index.ts).
+Guidance: `stacks-git` ([storage/framework/core/git/skills/stacks-git/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/git/skills/stacks-git/SKILL.md)). Source: [storage/framework/core/github/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/github/src/index.ts).
 
 Declared runtime exports: `DEFAULT_TIMEOUT_MS`, `GITHUB_API`, `GITHUB_API_VERSION`, `classifyRunConclusion`, `clearDashboardCache`, `createPullRequestWithFiles`, `detectNewlyFailedRuns`, `detectRunnerPressure`, `fetchAllRepos`, `fetchBotPRCounts`, `fetchFailedJobs`, `fetchGitHubNotifications`, `fetchGitHubViewer`, `fetchPullRequestCounts`, `fetchRepoActiveRuns`, `fetchRepoStatus`, `fetchRepositoryFile`, `fetchRepositoryTree`, `fetchRunJobs`, `fetchWorkflowRuns`, `getDashboardData`, `ghFetch`, `ghHeaders`, `githubHeaders`, `githubJson`, `githubRequest`, `mapWithConcurrency`, `searchGitHubIssues`, `searchGitHubRepositories`.
 
@@ -563,7 +568,7 @@ Evidence directory: [10 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/health
 
-Guidance: [`stacks-health`](../stacks-health/SKILL.md). Source: [storage/framework/core/health/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/health/src/index.ts).
+Guidance: `stacks-health` ([skills/stacks-health/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/health/skills/stacks-health/SKILL.md)). Source: [storage/framework/core/health/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/health/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -573,7 +578,7 @@ Evidence directory: [8 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/hq
 
-Guidance: [`stacks-hq`](../stacks-hq/SKILL.md). Source: [storage/framework/core/hq/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/hq/src/index.ts).
+Guidance: `stacks-hq` ([skills/stacks-hq/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/hq/skills/stacks-hq/SKILL.md)). Source: [storage/framework/core/hq/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/hq/src/index.ts).
 
 Declared runtime exports: `HQ_SERVICE_ENV_KEYS`, `HQ_SERVICE_LABELS`, `HQ_SERVICE_NAMES`, `HQ_SERVICE_REGISTRY`, `hqService`, `hqServiceConnectionDefaults`, `isHqServiceName`.
 
@@ -583,7 +588,7 @@ Evidence directory: [18 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/http
 
-Guidance: [`stacks-http`](../stacks-http/SKILL.md). Source: [storage/framework/core/http/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/http/src/index.ts).
+Guidance: `stacks-http` ([skills/stacks-http/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/http/skills/stacks-http/SKILL.md)). Source: [storage/framework/core/http/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/http/src/index.ts).
 
 Declared runtime exports: `HTTP_INTERCEPTOR_SYMBOL`, `Http`, `HttpRequest`, `HttpRequestException`, `HttpResponse`, `PendingRequest`, `Pool`, `Response`, `ResponseSequence`, `StrayRequestException`, `createHttpTransferObservation`, `fetchWithBudget`, `http`, `matchUrlPattern`, `retryAfterMilliseconds`.
 
@@ -593,7 +598,7 @@ Evidence directory: [12 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/i18n
 
-Guidance: [`stacks-i18n`](../stacks-i18n/SKILL.md). Source: [storage/framework/core/i18n/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/i18n/src/index.ts).
+Guidance: `stacks-i18n` ([skills/stacks-i18n/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/i18n/skills/stacks-i18n/SKILL.md)). Source: [storage/framework/core/i18n/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/i18n/src/index.ts).
 
 Declared runtime exports: `I18n`, `addTranslations`, `applyRequestLocale`, `createI18n`, `createLocaleSwitchResponse`, `createSimpleTranslator`, `ensureLocalesLoaded`, `formatCurrency`, `formatDate`, `formatDateTime`, `formatList`, `formatNumber`, `formatPercent`, `formatPlural`, `formatRelativeTime`, `formatTime`, `generateI18nSampleConfig`, `generateI18nTypes`, `generateI18nTypesFromModule`, `getAvailableLocales`, `getLocale`, `hasTranslation`, `loadTranslations`, `loadTranslationsFromDisk`, `localizePath`, `resolveRequestLocale`, `setLocale`, `stripLocalePrefix`, `t`, `tc`, `te`, `tm`, `trans`, `useI18n`, `writeI18nOutputs`.
 
@@ -603,7 +608,7 @@ Evidence directory: [13 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/image
 
-Guidance: [`stacks-image`](../stacks-image/SKILL.md). Source: [storage/framework/core/image/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/image/src/index.ts).
+Guidance: `stacks-image` ([skills/stacks-image/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/image/skills/stacks-image/SKILL.md)). Source: [storage/framework/core/image/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/image/src/index.ts).
 
 Declared runtime exports: `ImageBuilder`, `image`, `imageResponseHeaders`, `negotiateImageVariant`, `probeImageHeaderDimensions`, `resolveImageSource`.
 
@@ -613,7 +618,7 @@ Evidence directory: [10 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/lint
 
-Guidance: [`stacks-lint`](../stacks-lint/SKILL.md). Source: [storage/framework/core/lint/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/lint/src/index.ts).
+Guidance: `stacks-lint` ([skills/stacks-lint/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/lint/skills/stacks-lint/SKILL.md)). Source: [storage/framework/core/lint/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/lint/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -621,7 +626,7 @@ Evidence directory: [4 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/logging
 
-Guidance: [`stacks-logging`](../stacks-logging/SKILL.md). Source: [storage/framework/core/logging/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/logging/src/index.ts).
+Guidance: `stacks-logging` ([skills/stacks-logging/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/logging/skills/stacks-logging/SKILL.md)). Source: [storage/framework/core/logging/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/logging/src/index.ts).
 
 Declared runtime exports: `DEFAULT_LOG_RETENTION_DAYS`, `DEFAULT_SCRUB_KEYS`, `REDACTED_VALUE`, `TRACE_CONTEXT_STORAGE_KEY`, `addProcessor`, `addScrubFields`, `addScrubKeys`, `buildOtlpTracePayload`, `channel`, `clearChannels`, `clearProcessors`, `clearScrubFields`, `clearSharedContext`, `configureTracing`, `createDiscordTransport`, `createSlackTransport`, `createWebhookTransport`, `currentLevel`, `currentTraceContext`, `dd`, `defaultLogDirectory`, `dump`, `echo`, `flushTraces`, `formatMessage`, `formatTraceparent`, `generateSpanId`, `generateTraceId`, `getChannel`, `getLogContext`, `getProcessors`, `getScrubFields`, `getScrubKeys`, `getSharedContext`, `hasChannel`, `isScrubField`, `isScrubbingEnabled`, `isSensitiveKey`, `isTracingExporterEnabled`, `listChannels`, `log`, `logger`, `normalizeContext`, `normalizeError`, `parseLogFormat`, `parseLogLevel`, `parseTraceparent`, `pruneDailyLogs`, `readScrubSettings`, `registerChannel`, `registerTransport`, `renderNormalizedError`, `report`, `resetScrubKeys`, `resetTracing`, `resolveLogSettings`, `runProcessors`, `runWithTraceContext`, `scrubRecord`, `scrubValue`, `setScrubbing`, `shareContext`, `stack`, `struct`, `suppressedAtCurrentLevel`, `transports`, `unregisterChannel`, `withLogContext`, `withSpan`.
 
@@ -631,7 +636,7 @@ Evidence directory: [24 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/malware
 
-Guidance: [`stacks-malware`](../stacks-malware/SKILL.md). Source: [storage/framework/core/malware/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/index.ts).
+Guidance: `stacks-malware` ([skills/stacks-malware/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/skills/stacks-malware/SKILL.md)). Source: [storage/framework/core/malware/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/index.ts).
 
 Declared runtime exports: `DEFAULT_ZAVD_SOCKET`, `EICAR`, `FRAME_BYTES`, `MalwareDetectedError`, `MalwareScanError`, `PROBED_SOCKETS`, `assertClean`, `clamdDriver`, `configureMalware`, `deleteQuarantined`, `eicarBytes`, `eicarDriver`, `health`, `isClean`, `isMalwareRefusal`, `listQuarantine`, `malwareConfig`, `malwareScanCount`, `noneDriver`, `parseScanReply`, `pruneQuarantine`, `quarantine`, `quarantineRoot`, `registerMalwareDriver`, `rememberVerdict`, `rememberedVerdict`, `resetMalwareConfig`, `restoreQuarantined`, `scan`, `scanEnabled`, `toChunks`.
 
@@ -641,7 +646,7 @@ Evidence directory: [7 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/maps
 
-Guidance: [`stacks-maps`](../stacks-maps/SKILL.md). Source: [storage/framework/core/maps/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/maps/src/index.ts).
+Guidance: `stacks-maps` ([skills/stacks-maps/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/maps/skills/stacks-maps/SKILL.md)). Source: [storage/framework/core/maps/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/maps/src/index.ts).
 
 Declared runtime exports: `Geocoder`, `GeocodingConfigError`, `GeocodingProviderError`, `MAPSHQ_API_URL`, `UnsupportedGeocodingOperationError`, `createGeocoder`, `createTtlCache`, `fakeGeocodingDriver`, `geocodingDriverFromConfig`, `getJson`, `mapshqDriver`, `nominatimDriver`, `nominatimPrecision`, `photonDriver`, `serialized`.
 
@@ -651,7 +656,7 @@ Evidence directory: [3 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/mobile
 
-Guidance: [`stacks-mobile`](../stacks-mobile/SKILL.md). Source: [storage/framework/core/mobile/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/mobile/src/index.ts).
+Guidance: `stacks-mobile` ([skills/stacks-mobile/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/mobile/skills/stacks-mobile/SKILL.md)). Source: [storage/framework/core/mobile/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/mobile/src/index.ts).
 
 Declared runtime exports: `appReview`, `biometrics`, `brightness`, `camera`, `createVoiceRecorder`, `deepLinks`, `device`, `getNativeMobileBridge`, `haptics`, `health`, `heartRate`, `isNativeMobile`, `keepAwake`, `lifecycle`, `liveActivities`, `location`, `mobile`, `music`, `network`, `normalizeDeepLinkURL`, `notifications`, `onMobileReady`, `permissions`, `pushNotifications`, `secureStorage`, `share`, `snapshots`, `speech`, `splash`, `voiceRecordingFormData`, `watchConnectivity`, `whenNativeMobile`, `withNativeFeedback`.
 
@@ -661,7 +666,7 @@ Evidence directory: [26 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/model-meta
 
-Guidance: [`stacks-models`](../stacks-models/SKILL.md). Source: [storage/framework/core/model-meta/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/model-meta/src/index.ts).
+Guidance: `stacks-models` ([storage/framework/defaults/ai/skills/stacks-models/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-models/SKILL.md)). Source: [storage/framework/core/model-meta/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/model-meta/src/index.ts).
 
 Declared runtime exports: `extractDate`, `extractFields`, `fetchOtherModelRelations`, `findCoreModel`, `findUserModel`, `formatDate`, `getFillableAttributes`, `getGuardedAttributes`, `getHiddenAttributes`, `getModelName`, `getPivotTableName`, `getPivotTables`, `getRelationCount`, `getRelationType`, `getRelations`, `getTableName`, `hasRelations`, `mapEntity`, `modelTableName`, `toTimestamp`.
 
@@ -669,7 +674,7 @@ Evidence directory: [3 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/newsletter
 
-Guidance: [`stacks-newsletter`](../stacks-newsletter/SKILL.md). Source: [storage/framework/core/newsletter/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/newsletter/src/index.ts).
+Guidance: `stacks-newsletter` ([skills/stacks-newsletter/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/newsletter/skills/stacks-newsletter/SKILL.md)). Source: [storage/framework/core/newsletter/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/newsletter/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -679,7 +684,7 @@ Evidence directory: [16 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/notifications
 
-Guidance: [`stacks-notifications`](../stacks-notifications/SKILL.md). Source: [storage/framework/core/notifications/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/notifications/src/index.ts).
+Guidance: `stacks-notifications` ([skills/stacks-notifications/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/notifications/skills/stacks-notifications/SKILL.md)). Source: [storage/framework/core/notifications/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/notifications/src/index.ts).
 
 Declared runtime exports: `BroadcastNotificationDriver`, `DEFAULT_SMS_OPT_OUT`, `DEFAULT_UNSUBSCRIBE_NOTICE`, `DatabaseNotificationDriver`, `NOTIFICATION_FRAME_STRINGS`, `Notification`, `SMS_SENDER_MAX_LENGTH`, `WEBHOOK_TEST_EVENT`, `WebhookError`, `accountNotificationTemplates`, `advanceSequence`, `alertBody`, `alertDestinations`, `alertOnFailure`, `alertSubject`, `assertCount`, `assertNotSentTo`, `assertNothingSent`, `assertSentOnDemand`, `assertSentTo`, `assertSentToTimes`, `bulkSetPreferences`, `commerceNotificationTemplates`, `configureWebhooks`, `configuredChatDriver`, `createNotificationTemplates`, `createWebhookEndpoint`, `databaseWebhookStore`, `defaultWebhookBackoff`, `defineNotificationTemplates`, `deleteWebhookEndpoint`, `deliverWebhook`, `disableWebhookEndpoint`, `dispatchWebhook`, `emailParagraphs`, `enableWebhookEndpoint`, `ensureSuccessfulEmailResult`, `ensureSuccessfulNotificationResults`, `fakeNotifications`, `filterChannelsByPreferences`, `findWebhookDelivery`, `findWebhookEndpoint`, `getNotificationPreferences`, `interpolateNotificationText`, `isNotificationsFaked`, `isQuietTime`, `listUnsubscribeHeaders`, `makeDeliveryRecord`, `memoryWebhookStore`, `nextSendableTime`, `notification`, `notificationChannel`, `notificationEmailHtml`, `notificationEmailMessage`, `notificationEmailText`, `notificationFrameStrings`, `notificationLanguageTag`, `notificationSmsBody`, `notificationTemplateVariables`, `notificationUnsubscribeLinks`, `notificationUnsubscribeToken`, `notify`, `notifyLater`, `notifyQueue`, `onWebhookEndpointDisabled`, `parseNotificationUnsubscribeToken`, `pruneWebhookDeliveries`, `recordFakeNotification`, `recordNotificationDelivery`, `redeliverWebhook`, `renderNotificationTemplate`, `resetWebhooks`, `resolveDeliveryRecipient`, `resolveNotificationLocale`, `resolveRecipientLocale`, `restoreNotifications`, `rotateWebhookSecret`, `sendAlert`, `sendTestWebhook`, `sentNotifications`, `sequenceTimeline`, `setNotificationPreference`, `setNotificationQueueDispatcher`, `signingSecrets`, `smsSenderPrefix`, `subscriptionNotificationTemplates`, `unsubscribeTokenFromRequest`, `unsubscribeWithToken`, `updateWebhookEndpoint`, `useBroadcast`, `useChat`, `useDatabase`, `useEmail`, `useNotification`, `usePush`, `useSMS`, `webhookDeliveries`, `webhookEndpoints`, `webhookEventCatalogue`, `wherePreferenceCategory`.
 
@@ -689,7 +694,7 @@ Evidence directory: [28 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/objects
 
-Guidance: [`stacks-objects`](../stacks-objects/SKILL.md). Source: [storage/framework/core/objects/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/objects/src/index.ts).
+Guidance: `stacks-objects` ([skills/stacks-objects/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/objects/skills/stacks-objects/SKILL.md)). Source: [storage/framework/core/objects/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/objects/src/index.ts).
 
 Declared runtime exports: `clearUndefined`, `deepMerge`, `hasOwnProperty`, `isKeyOf`, `objectEntries`, `objectKeys`, `objectMap`, `objectPick`.
 
@@ -699,7 +704,7 @@ Evidence directory: [14 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/orm
 
-Guidance: [`stacks-orm`](../stacks-orm/SKILL.md). Source: [storage/framework/core/orm/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/orm/src/index.ts).
+Guidance: `stacks-orm` ([skills/stacks-orm/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/orm/skills/stacks-orm/SKILL.md)). Source: [storage/framework/core/orm/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/orm/src/index.ts).
 
 Declared runtime exports: `Activity`, `AnalyticsEvent`, `ApiKey`, `Auction`, `AuctionItem`, `Author`, `Automation`, `AutomationRun`, `BILLABLE_INSTANCE_METHODS`, `Bid`, `Board`, `BoardColumn`, `Campaign`, `CampaignSend`, `CampaignVariant`, `Card`, `CardAttachment`, `CardComment`, `Cart`, `CartItem`, `Categorizable`, `Category`, `Comment`, `CommunicationSuppression`, `ConsentEvent`, `Coupon`, `Courier`, `CourierPing`, `Customer`, `DashboardPreference`, `DashboardSetupToken`, `DeliveryRoute`, `DeliveryStop`, `Deployment`, `DigitalDelivery`, `Discount`, `EmailIdempotency`, `EmailList`, `EmailListSubscriber`, `EmailSuppression`, `EmailWebhookEvent`, `EncryptedAttributeError`, `ErrorModel`, `FailedJob`, `FeedbackToken`, `Form`, `FormField`, `FormSubmission`, `GdprRequest`, `GiftCard`, `Job`, `Label`, `LicenseActivation`, `LicenseKey`, `LicenseSeat`, `Log`, `LoyaltyPoint`, `LoyaltyReward`, `MagicLinkToken`, `MailPreference`, `Manufacturer`, `Menu`, `MenuItem`, `ModelUnavailableError`, `MorphMapViolationError`, `Notification`, `NotificationDelivery`, `Order`, `OrderIdempotency`, `OrderItem`, `OutboundWebhookDelivery`, `OutboundWebhookEndpoint`, `Page`, `PageRevision`, `Payment`, `PaymentMethod`, `PaymentProduct`, `PaymentTransaction`, `PaymentWebhookEvent`, `PersonalAccessToken`, `Pledge`, `Post`, `PostPurchaseOffer`, `PostPurchaseOfferResponse`, `PrintDevice`, `Product`, `ProductUnit`, `ProductVariant`, `QuarantinedFile`, `QueryLog`, `QueueWorker`, `Receipt`, `Redirect`, `Referral`, `ReferralCode`, `Release`, `Request`, `Review`, `SenderDomain`, `ShippingMethod`, `ShippingRate`, `ShippingZone`, `Site`, `SiteDomain`, `SmsOptOut`, `SocialAccount`, `SocialPost`, `StorageItem`, `StorageItemTask`, `Subscriber`, `SubscriberEmail`, `Subscription`, `SubscriptionNotOwnedError`, `Tag`, `TaxRate`, `Team`, `TeamInvitation`, `TeamMember`, `Transaction`, `UsageEvent`, `User`, `WaitlistProduct`, `WaitlistRestaurant`, `Websocket`, `applyStateDefaultsToPayload`, `auditAt`, `auditsModelReads`, `buildDatabaseSchema`, `buildPaginationLinks`, `clearMorphMap`, `clearStateHistory`, `collectEncryptedAttributes`, `createAuditMethods`, `createCategorizableMethods`, `createCommentableMethods`, `createLikeableMethods`, `createModelStateMachineHelper`, `createTaggableMethods`, `customerOwnership`, `decryptRow`, `decryptRows`, `decryptValue`, `decryptValueInPlace`, `deserializeCursor`, `diffAuditSnapshots`, `diffAudits`, `encryptRow`, `encryptValue`, `encryptedColumns`, `enforceMorphMap`, `enrichPaginatorUrls`, `filterFillable`, `frameworkModelFeature`, `getMorphMap`, `getRecordedStateHistory`, `getWritableFields`, `isBillable`, `isCursorPaginator`, `isEncrypted`, `isMorphMapEnforced`, `isPaginator`, `isSimplePaginator`, `isUniqueViolation`, `loadMissingRelations`, `loadRelations`, `logActivity`, `mapWriteError`, `modelGlobalNames`, `ormReady`, `parentOwnership`, `parseCursor`, `qualifySqlWhereColumns`, `quoteSqlIdent`, `recordModelRead`, `reencryptAttribute`, `registerMorphMap`, `renderDatabaseTypeFile`, `resetMorphMap`, `resolveCursorArgs`, `resolveDefaultStateField`, `resolveMorphAlias`, `resolvePageArgs`, `restoreAuditTo`, `selfOwnership`, `serializeCursor`, `setAuditUser`, `siteOwnership`, `teamMembershipOwnership`, `toCursorPaginator`, `toPaginator`, `toSimplePaginator`, `toSnakeCaseKeys`, `withAuditUser`, `withPaginationUrls`.
 
@@ -709,7 +714,7 @@ Evidence directory: [105 retained tests](https://github.com/stacksjs/stacks/blob
 
 ### @stacksjs/pagination
 
-Guidance: [`stacks-pagination`](../stacks-pagination/SKILL.md). Source: [storage/framework/core/pagination/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/pagination/src/index.ts).
+Guidance: `stacks-pagination` ([skills/stacks-pagination/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/pagination/skills/stacks-pagination/SKILL.md)). Source: [storage/framework/core/pagination/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/pagination/src/index.ts).
 
 Declared runtime exports: `buildPaginationLinks`, `deserializeCursor`, `isCursorPaginator`, `isPaginator`, `isSimplePaginator`, `serializeCursor`, `toCursorPaginator`, `toPaginator`, `toSimplePaginator`, `withPaginationUrls`.
 
@@ -717,7 +722,7 @@ Evidence directory: [5 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/path
 
-Guidance: [`stacks-path`](../stacks-path/SKILL.md). Source: [storage/framework/core/path/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/path/src/index.ts).
+Guidance: `stacks-path` ([skills/stacks-path/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/path/skills/stacks-path/SKILL.md)). Source: [storage/framework/core/path/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/path/src/index.ts).
 
 Declared runtime exports: `DEFAULTS_SYNC_MARKER`, `actionRunnerPath`, `actionsPath`, `aiPath`, `aliasPath`, `analyticsPath`, `appPath`, `applyRuntimeDirectoryEnv`, `arraysPath`, `assetsPath`, `authPath`, `basename`, `browserPath`, `buddyPath`, `buildEnginePath`, `buildPath`, `builtUserActionsPath`, `cachePath`, `chartsPath`, `chatPath`, `clearProjectService`, `cliPath`, `cloudPath`, `cloudStatePath`, `collectionsPath`, `commandsPath`, `componentsPath`, `configPath`, `coreApiPath`, `coreEnvPath`, `corePath`, `coreStoragePath`, `customElementsDataPath`, `databasePath`, `datetimePath`, `debugbarPath`, `defaultsAppPath`, `defaultsPackagePath`, `defaultsPath`, `defaultsResourcesPath`, `delimiter`, `desktopPath`, `developmentPath`, `dirname`, `dnsPath`, `docsPath`, `emailPath`, `ensureRuntimeDirectories`, `enumsPath`, `errorHandlingPath`, `eslintPluginPath`, `eventsPath`, `examplesPath`, `extname`, `fakerPath`, `featureFlagsPath`, `featuresPath`, `findProject`, `findProjectPath`, `findProjectRoot`, `forgetProject`, `frameworkCloudPath`, `frameworkDefaultsRoot`, `frameworkPath`, `frameworkRuntimePath`, `functionsPath`, `gitPath`, `healthPath`, `homeDir`, `inspectDefaultsProvenance`, `installedDefaultsVersion`, `isAbsolute`, `isCompiledBinary`, `isInstalledDefaultsRoot`, `isProcessAlive`, `isProjectRoot`, `isTransientCheckout`, `isVisitingCli`, `jobsPath`, `join`, `langPath`, `layoutsPath`, `libraryPackagePath`, `libsEntriesPath`, `libsPath`, `linkPackagedDefaults`, `lintPath`, `listProjectServiceInstances`, `listProjects`, `listenersPath`, `loggingPath`, `logsPath`, `mergeDirectoryInto`, `modelMetaPath`, `modelsPath`, `modulesPath`, `newsletterPath`, `normalize`, `noteProjectUsed`, `notificationsPath`, `objectsPath`, `onboardingPath`, `ormPath`, `packagedDefaultsRoot`, `paginationPath`, `path`, `pathPath`, `paymentsPath`, `projectCliEntry`, `projectConfigPath`, `projectPath`, `pruneProjects`, `publicPath`, `pushPath`, `queryBuilderPath`, `queuePath`, `readProjectService`, `realtimePath`, `recordProjectService`, `registerProject`, `relative`, `relativeActionsPath`, `replPath`, `reserveProjectPort`, `resolve`, `resolveModulePath`, `resolveUserLibBase`, `resourcesPath`, `routerPath`, `routesPath`, `runtimeDirectoryEnv`, `runtimePath`, `schedulerPath`, `scriptsPath`, `searchEnginePath`, `securityPath`, `sep`, `serverPath`, `serverlessPath`, `settingsPath`, `shellPath`, `siteConfigPath`, `skillsPath`, `slugPath`, `smsPath`, `socialsPath`, `stacksBackupPath`, `stacksHome`, `stacksLockPath`, `stacksPath`, `storagePath`, `storesPath`, `stringsPath`, `stxPath`, `testingPath`, `testsPath`, `tinkerPath`, `toNamespacedPath`, `typesPath`, `uiPath`, `userActionsPath`, `userComponentsPath`, `userControllersPath`, `userDatabasePath`, `userEmailsPath`, `userEventsPath`, `userFunctionsPath`, `userJobsPath`, `userLibsPath`, `userListenersPath`, `userMailPath`, `userMiddlewarePath`, `userMigrationsPath`, `userModelsPath`, `userNotificationsPath`, `userServerPath`, `userViewsPath`, `usesVendoredDefaults`, `utilsPath`, `validationPath`, `viewsPath`.
 
@@ -727,7 +732,7 @@ Evidence directory: [16 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/payments
 
-Guidance: [`stacks-payments`](../stacks-payments/SKILL.md). Source: [storage/framework/core/payments/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/payments/src/index.ts).
+Guidance: `stacks-payments` ([skills/stacks-payments/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/payments/skills/stacks-payments/SKILL.md)). Source: [storage/framework/core/payments/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/payments/src/index.ts).
 
 Declared runtime exports: `DEFAULT_USAGE_METERS`, `Payment`, `billableKeyParts`, `freshIdempotencyKey`, `isUsageMeter`, `stacksIdempotencyKey`, `subscriptionGrantsAccess`, `subscriptionPeriod`, `usageMeters`.
 
@@ -737,7 +742,7 @@ Evidence directory: [55 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/push
 
-Guidance: [`stacks-push`](../stacks-push/SKILL.md). Source: [storage/framework/core/push/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/push/src/index.ts).
+Guidance: `stacks-push` ([skills/stacks-push/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/push/skills/stacks-push/SKILL.md)). Source: [storage/framework/core/push/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/push/src/index.ts).
 
 Declared runtime exports: `apns`, `apnsPoolSize`, `buildVapidHeaders`, `closeApnsPool`, `configureAPNS`, `configureApnsPool`, `configureExpo`, `configureFCM`, `configureWebPush`, `craftActivityState`, `encryptPayload`, `expo`, `fcm`, `generateVapidKeys`, `isDeadPushToken`, `isUnregisteredApplePush`, `resetWebPushConfiguration`, `resolvePushType`, `send`, `sendLiveActivity`, `sendWebPush`.
 
@@ -747,7 +752,7 @@ Evidence directory: [15 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/query-builder
 
-Guidance: [`stacks-query-builder`](../stacks-query-builder/SKILL.md). Source: [storage/framework/core/query-builder/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/query-builder/src/index.ts).
+Guidance: `stacks-query-builder` ([skills/stacks-query-builder/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/query-builder/skills/stacks-query-builder/SKILL.md)). Source: [storage/framework/core/query-builder/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/query-builder/src/index.ts).
 
 Declared runtime exports: `InvalidCursorError`, `MODEL_QUERY_CHANNEL`, `QueryBuilder`, `SQLITE_BOOTSTRAP_PRAGMAS`, `applySqlitePragmas`, `assertSafeIdentifier`, `assertSafeOperator`, `attachWithExistsToQueryBuilder`, `bootstrapModelExecutorPragmas`, `buildExistsSqlExpression`, `configureOrm`, `createQueryBuilder`, `ensureModelQueryObservation`, `isSafeOperator`, `keysetPage`, `observeModelQueries`, `registerModel`, `registerPersistentQueryHooks`, `resetConnection`, `saveMigrationSnapshot`, `setConfig`, `validateIdentifier`.
 
@@ -757,7 +762,7 @@ Evidence directory: [13 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/queue
 
-Guidance: [`stacks-queue`](../stacks-queue/SKILL.md). Source: [storage/framework/core/queue/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/src/index.ts).
+Guidance: `stacks-queue` ([skills/stacks-queue/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/skills/stacks-queue/SKILL.md)). Source: [storage/framework/core/queue/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/src/index.ts).
 
 Declared runtime exports: `Batch`, `Bus`, `ChainBuilder`, `DatabaseWorkflowStore`, `DispatchedBatch`, `FailOnException`, `FailOnExceptionMiddlewareImpl`, `FailedJobNotifier`, `FakeQueue`, `JOB_ENVELOPE_VERSION`, `Job`, `JobPermanentFailError`, `JobReleasedError`, `Jobs`, `MemoryQueue`, `MemoryWorkflowStore`, `OnQueueEvent`, `PendingBatch`, `QueueEvents`, `QueueMetrics`, `QueueSupervisor`, `QueueTester`, `RateLimited`, `RateLimitedMiddlewareImpl`, `Skip`, `SkipMiddlewareImpl`, `SqsError`, `SqsQueue`, `ThrottlesExceptions`, `ThrottlesExceptionsMiddlewareImpl`, `WithoutOverlapping`, `WithoutOverlappingMiddlewareImpl`, `WorkerTracker`, `Workflow`, `WorkflowCancelledError`, `WorkflowTimeoutError`, `acquireUniqueLock`, `advanceJobChain`, `aggregateWorkerMetrics`, `assertEnvelopeSerializable`, `batchable`, `cancelJob`, `captureContextSnapshot`, `captureProcessLeaseOwner`, `checkQueueHealth`, `claimDispatchKey`, `clearEnvelopeWarnings`, `clearInlineJobs`, `clearJobState`, `clearQueueRestartSignal`, `computeBalancedProcesses`, `configureFailedJobNotifications`, `createEnvelope`, `createHealthCheckHandler`, `createQueueSupervisor`, `createQueueTester`, `createSqsQueue`, `decryptEnvelopePayload`, `defaultQueueRestartFilePath`, `defineWorkflow`, `describeReservation`, `discoverJobs`, `drainMemoryQueue`, `emitQueueEvent`, `encryptEnvelopePayload`, `executeFailedJobs`, `executeJob`, `expectJobToFail`, `failJobChain`, `fake`, `forgetFailedJob`, `getActionRunner`, `getActiveJobCount`, `getAllJobs`, `getBatchCallbacks`, `getConfiguredSqsQueue`, `getFailedJobNotifier`, `getFakeQueue`, `getGlobalMetrics`, `getInlineJob`, `getJob`, `getJobProgress`, `getMemoryQueue`, `getQueueEvents`, `getQueueRestartTimestamp`, `getRedisQueue`, `getRegisteredJobs`, `getReservationTtlSec`, `getScheduledJobs`, `getSchedulerStatus`, `getWorkerTracker`, `hasDispatchedKey`, `hasQueueEventListeners`, `hashPayload`, `heartbeat`, `isBatchCancelled`, `isCircuitOpen`, `isFaked`, `isJobCancelled`, `isQuarantined`, `isQueueHealthy`, `isSchedulerRunning`, `isWorkerRunning`, `job`, `jobBatch`, `jobChain`, `jobRegistry`, `listCircuitState`, `listDeadLetterJobs`, `listQuarantined`, `moveToDeadLetter`, `notifyJobFailed`, `onQueueEvent`, `parseEnvelope`, `pauseQueue`, `processLeaseOwnerStatus`, `processNextMemoryJob`, `pruneFailedJobs`, `pruneJobBatches`, `purgeDeadLetterJobs`, `quarantineJob`, `queuedJobState`, `readWorkerSnapshots`, `recordBatchJobCompletion`, `recordBatchJobFailure`, `recordCircuitFailure`, `recordCircuitSuccess`, `recordDispatchedKey`, `recordFailureForPoison`, `recordJobObservability`, `registerInlineJob`, `releaseDispatchKey`, `releaseUniqueLock`, `renewUniqueLock`, `resetMemoryQueues`, `resetMiddlewareStores`, `resolveQueueDriver`, `restore`, `resumeQueue`, `retryDeadLetterJob`, `retryFailedJob`, `runInJobScopes`, `runJob`, `runJobMiddleware`, `runTestJob`, `runWithContextSnapshot`, `serializeEnvelope`, `setActionRunner`, `setJobProgress`, `shouldWorkerRestart`, `signAwsV4Request`, `signalQueueRestart`, `startProcessor`, `startScheduler`, `stopProcessor`, `stopScheduler`, `toJobOptions`, `triggerJob`, `uniqueLockClaim`, `unlockUniqueJob`, `unquarantineJob`, `unregisterInlineJob`, `withEvents`.
 
@@ -767,7 +772,7 @@ Evidence directory: [76 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/realtime
 
-Guidance: [`stacks-realtime`](../stacks-realtime/SKILL.md). Source: [storage/framework/core/realtime/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/realtime/src/index.ts).
+Guidance: `stacks-realtime` ([skills/stacks-realtime/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/realtime/skills/stacks-realtime/SKILL.md)). Source: [storage/framework/core/realtime/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/realtime/src/index.ts).
 
 Declared runtime exports: `DEFAULT_MAX_DURABLE_REPLAY_CHANNELS`, `DEFAULT_WS_IDLE_TIMEOUT`, `DEFAULT_WS_MAX_CONNECTIONS_PER_IP`, `DEFAULT_WS_MAX_PAYLOAD_LENGTH`, `DEFAULT_WS_RATE_LIMIT`, `DEFAULT_WS_SEND_PINGS`, `DurableReplayError`, `InvalidationError`, `LegacyBroadcast`, `StacksChannel`, `broadcastToCluster`, `channel`, `createBroadcastHub`, `createBroadcastResponse`, `createBunRedisClusterTransport`, `createChannel`, `createDurableReplayResponse`, `createMemoryClusterBroker`, `createMemoryDurableReplayStore`, `createMemoryInvalidationBus`, `createRedisClusterFanout`, `createRedisInvalidationBus`, `createServer`, `createSqlDurableReplayStore`, `debugSnapshot`, `dispatchBroadcast`, `emit`, `emitToUser`, `emitToUsers`, `getClusterFanout`, `getReplayBuffer`, `getServer`, `getWsAuthenticator`, `pruneExpired`, `publishDurableReplay`, `recordBroadcast`, `replaySince`, `resolveHardenedServerConfig`, `runBroadcast`, `setClusterFanout`, `setReplayBuffer`, `setServer`, `setWsAuthenticator`, `stopServer`, `storeWebSocketEvent`.
 
@@ -777,7 +782,7 @@ Evidence directory: [30 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/registry
 
-Guidance: [`stacks-registry`](../stacks-registry/SKILL.md). Source: [storage/framework/core/registry/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/registry/src/index.ts).
+Guidance: `stacks-registry` ([skills/stacks-registry/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/registry/skills/stacks-registry/SKILL.md)). Source: [storage/framework/core/registry/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/registry/src/index.ts).
 
 Declared runtime exports: `default`, `registry`.
 
@@ -785,7 +790,7 @@ Evidence directory: [2 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/repl
 
-Guidance: [`stacks-repl`](../stacks-repl/SKILL.md). Source: [storage/framework/core/repl/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/repl/src/index.ts).
+Guidance: `stacks-repl` ([skills/stacks-repl/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/repl/skills/stacks-repl/SKILL.md)). Source: [storage/framework/core/repl/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/repl/src/index.ts).
 
 Declared runtime exports: `appendHistory`, `clearHistory`, `getHistoryPath`, `readHistory`, `startBunRepl`, `startRepl`, `startTinker`, `tinkerEval`, `tinkerPrint`.
 
@@ -793,7 +798,7 @@ Evidence directory: [3 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/router
 
-Guidance: [`stacks-router`](../stacks-router/SKILL.md). Source: [storage/framework/core/router/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/router/src/index.ts).
+Guidance: `stacks-router` ([skills/stacks-router/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/router/skills/stacks-router/SKILL.md)). Source: [storage/framework/core/router/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/router/src/index.ts).
 
 Declared runtime exports: `CSP_NONCE_STORAGE_KEY`, `CSP_PRESETS`, `CSRF_COOKIE_NAME`, `CacheRateLimitStorage`, `DASHBOARD_ADMIN_ROLES`, `DASHBOARD_ROUTE_GROUPS`, `DEFAULT_ROUTE_BUNDLE_FEATURES`, `DEFAULT_ROUTE_REGISTRY`, `DEFER_ACTIVE_PROMISES_KEY`, `DEFER_FALLBACK_KEY`, `DEFER_STORAGE_KEY`, `DatabaseSessionStore`, `DeferredCallback`, `EarlyHintsResponse`, `EncryptedSessionStore`, `FLASH_DATA_COOKIE`, `FLASH_ERRORS_COOKIE`, `FLASH_INPUT_COOKIE`, `FORM_REFUSAL`, `FileSessionStore`, `HealthProbeFailure`, `INTENDED_URL_COOKIE`, `JSON_CONTENT_TYPE`, `MAX_LIMITER_CACHE`, `MemoryIdempotencyStore`, `MemorySessionStore`, `Middleware`, `NPlusOneQueryError`, `PathParamError`, `ROUTE_CACHE_VERSION`, `ROUTE_MATCHED_CHANNEL`, `RedirectResponse`, `RedisSessionStore`, `RequestBodyError`, `URL`, `UrlHelpers`, `appRouteRegistry`, `applyCachePolicy`, `applyDeprecationHeaders`, `applyHealthConfig`, `applySecurityHeaders`, `applySecurityHeadersToRecord`, `assertRouteMiddlewareResolvable`, `back`, `buildContentDisposition`, `buildCspHeader`, `bundleMounts`, `bundleRouteUrl`, `cacheControlValue`, `cacheHealthComponent`, `cacheHealthProbe`, `cachePolicyOf`, `cacheRedisConnection`, `cacheRequestQuery`, `canonicalQueryRedirect`, `cdnCacheControlValue`, `checkApplicationComponents`, `checkApplicationHealth`, `checkReadiness`, `clearCsrfModuleCache`, `clearCurrentRequest`, `clearMiddlewareCache`, `clearRateLimit`, `clearRouteCache`, `clearRouteModelBindings`, `clearTrackedQueries`, `clearUrlDefaults`, `clientAddress`, `configureHealth`, `configureN1Detection`, `configureViewDirectories`, `configuredHealthComponents`, `createApiVersionMiddleware`, `createConvertEmptyStringsToNullMiddleware`, `createCspReportHandler`, `createCsrfCookie`, `createEarlyHintsResponse`, `createErrorResponse`, `createIdempotencyMiddleware`, `createMiddlewareErrorResponse`, `createModelClassResolver`, `createNotFoundResponse`, `createSecurityHeadersMiddleware`, `createSessionStore`, `createSetCacheHeadersMiddleware`, `createStacksRouter`, `createStacksSessionStore`, `createTrimStringsMiddleware`, `createTrustHostsMiddleware`, `createTrustProxiesMiddleware`, `createTypedRouter`, `createValidationErrorResponse`, `cspNonce`, `cspOptionsUseNonce`, `csrfCookieToken`, `dashboardGroupMiddleware`, `databaseHealthComponent`, `databaseHealthProbe`, `defaultRouteCachePath`, `defer`, `defineMiddleware`, `defineRouteModelBinding`, `describeUnknownDashboardGroups`, `disableViewRouting`, `downloadResponse`, `drainDeferredCallbacks`, `encodeRfc5987Value`, `enhanceRequest`, `extractApiVersion`, `fallbackStorage`, `fileExistsHealthProbe`, `fileResponse`, `findUnresolvableRouteMiddleware`, `flushDeferred`, `formRefusalOf`, `formatEarlyHintsLinks`, `generateCspNonce`, `generateCsrfToken`, `generateWayfinderRoutes`, `getCspNonce`, `getCurrentRequest`, `getDeferredCallbacks`, `getLimiterCacheSize`, `getN1DetectionConfig`, `getPendingDeferredCount`, `getQueryShapeCounts`, `getRouteModelColumn`, `getTraceId`, `getUrlDefaults`, `hasRouteCache`, `hasRouteModelBindings`, `healthReport`, `healthReportStatusCode`, `ifNoneMatchMatches`, `installMiddlewareHotReload`, `isApiRequest`, `isRouterAction`, `isSameOriginUrl`, `isSecureCsrfOrigin`, `isSharedCachePolicy`, `isSoftDeletedModel`, `isUnmatchedRouteResponse`, `listNamedRoutes`, `listRedirectRoutes`, `listRegisteredRoutes`, `listRootMountedAppRoutes`, `livenessReport`, `loadHealthConfig`, `loadMiddlewareHandlers`, `loadRoutes`, `mountedDefaultRouteBundles`, `normalizeCacheQuery`, `normalizeDeprecation`, `normalizeVersionPrefix`, `objectStorageHealthProbe`, `onRouteMatched`, `parseJsonText`, `parseRouteParamBindings`, `peerSocket`, `provideActions`, `provideMiddleware`, `queueHealthComponent`, `queueHealthProbe`, `rateLimit`, `rateLimitScale`, `rateLimitStatus`, `readJsonBody`, `readRouteCache`, `readTextBody`, `redirect`, `refuse`, `registerHealthProbe`, `registerPeerSource`, `registerRouteModelColumn`, `registeredHealthProbes`, `renderRouterRefusalResponse`, `request`, `resetBootHooks`, `resetHealthProbes`, `resetN1DetectionConfig`, `resetRateLimiters`, `resetRouterIdempotencyStore`, `resetSharedRateLimitStorage`, `resetShutdownHooks`, `resolveActionHandler`, `resolveActionValidations`, `resolveDashboardAccess`, `resolveRouteModel`, `response`, `route`, `routeModelBindings`, `routeParams`, `runBootHooks`, `runDeferredCallbacks`, `runHealthProbes`, `runShutdownHooks`, `runWithCspNonce`, `runWithDeferredScope`, `runWithQueryTracking`, `runWithRequest`, `safePathParam`, `sanitizePathParam`, `scaledLimit`, `serializeRouteManifest`, `serve`, `serverResponse`, `setCurrentRequest`, `setRouteModelFallback`, `setUrlDefaults`, `setValidationResponse`, `sharedRateLimitStorage`, `signUrl`, `signedUrl`, `sse`, `stampHtmlCspNonces`, `stream`, `streamDownload`, `streamJson`, `streamResponse`, `temporarySignedRoute`, `trackDeferredPromise`, `trackQuery`, `trustedProxies`, `unregisterHealthProbe`, `url`, `useRateLimitStorage`, `validateCachePolicy`, `verifyScopedBinding`, `verifySignedUrl`, `verifySignedUrlMiddleware`, `warnOnMultipleRouterInstances`, `withCachePolicy`, `withDeprecationHeaders`, `withPreloadHints`, `withRouteAdmission`, `withTraceId`, `withoutDefer`, `wrapAction`, `writeRouteCache`.
 
@@ -803,7 +808,7 @@ Evidence directory: [139 retained tests](https://github.com/stacksjs/stacks/blob
 
 ### @stacksjs/scheduler
 
-Guidance: [`stacks-scheduler`](../stacks-scheduler/SKILL.md). Source: [storage/framework/core/scheduler/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/scheduler/src/index.ts).
+Guidance: `stacks-scheduler` ([skills/stacks-scheduler/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/scheduler/skills/stacks-scheduler/SKILL.md)). Source: [storage/framework/core/scheduler/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/scheduler/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -813,7 +818,7 @@ Evidence directory: [35 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/search-engine
 
-Guidance: [`stacks-search-engine`](../stacks-search-engine/SKILL.md). Source: [storage/framework/core/search-engine/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/search-engine/src/index.ts).
+Guidance: `stacks-search-engine` ([skills/stacks-search-engine/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/search-engine/skills/stacks-search-engine/SKILL.md)). Source: [storage/framework/core/search-engine/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/search-engine/src/index.ts).
 
 Declared runtime exports: `castAsTextExpr`, `clearCollectionStore`, `configureDatabaseSearch`, `quoteDatabaseSearchIdent`, `resetSearchEngineDriver`, `searchEngineReady`, `setSearchEngineDriver`, `useAlgolia`, `useCollectionSearch`, `useDatabaseSearch`, `useMeilisearch`, `useNullSearch`, `useOpensearch`, `useSearchEngine`, `useTypesense`.
 
@@ -823,7 +828,7 @@ Evidence directory: [29 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/security
 
-Guidance: [`stacks-security`](../stacks-security/SKILL.md). Source: [storage/framework/core/security/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/security/src/index.ts).
+Guidance: `stacks-security` ([skills/stacks-security/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/security/skills/stacks-security/SKILL.md)). Source: [storage/framework/core/security/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/security/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -833,7 +838,7 @@ Evidence directory: [22 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/server
 
-Guidance: [`stacks-server`](../stacks-server/SKILL.md). Source: [storage/framework/core/server/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/server/src/index.ts).
+Guidance: `stacks-server` ([skills/stacks-server/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/server/skills/stacks-server/SKILL.md)). Source: [storage/framework/core/server/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/server/src/index.ts).
 
 Declared runtime exports: `server`.
 
@@ -843,7 +848,7 @@ Evidence directory: [43 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/settings
 
-Guidance: [`stacks-config`](../stacks-config/SKILL.md). Source: [storage/framework/core/settings/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/src/index.ts).
+Guidance: `stacks-config` ([storage/framework/core/config/skills/stacks-config/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/config/skills/stacks-config/SKILL.md)). Source: [storage/framework/core/settings/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/src/index.ts).
 
 Declared runtime exports: `DatabaseSettingsStore`, `MemorySettingsStore`, `REDACTED_VALUE`, `Settings`, `SettingsEncryptionError`, `SettingsError`, `SettingsManager`, `SettingsValidationError`, `decryptSettingPayload`, `defineSettings`, `encryptSettingPayload`, `isEncryptedPayload`.
 
@@ -853,7 +858,7 @@ Evidence directory: [1 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/shell
 
-Guidance: [`stacks-shell`](../stacks-shell/SKILL.md). Source: [storage/framework/core/shell/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/shell/src/index.ts).
+Guidance: `stacks-shell` ([skills/stacks-shell/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/shell/skills/stacks-shell/SKILL.md)). Source: [storage/framework/core/shell/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/shell/src/index.ts).
 
 Declared runtime exports: `$`.
 
@@ -861,7 +866,7 @@ Evidence directory: [2 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/sites
 
-Guidance: [`stacks-sites`](../stacks-sites/SKILL.md). Source: [storage/framework/core/sites/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sites/src/index.ts).
+Guidance: `stacks-sites` ([skills/stacks-sites/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sites/skills/stacks-sites/SKILL.md)). Source: [storage/framework/core/sites/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sites/src/index.ts).
 
 Declared runtime exports: `SiteNotResolvedError`, `classifyHost`, `clearSiteCache`, `currentSite`, `currentSiteId`, `databaseSiteStore`, `forSite`, `isPlatformHost`, `normalizeHost`, `provisionSite`, `requestHost`, `requireSite`, `resolveSiteByHost`, `runWithSite`, `setCurrentSite`, `siteOwnership`, `siteResolver`, `sitesOptions`, `toSiteSnapshot`.
 
@@ -871,9 +876,9 @@ Evidence directory: [6 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/skills
 
-Guidance: [`stacks-skills`](../stacks-skills/SKILL.md). Source: [storage/framework/core/skills/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/skills/src/index.ts).
+Guidance: `stacks-skills` ([skills/stacks-skills/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/skills/skills/stacks-skills/SKILL.md)). Source: [storage/framework/core/skills/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/skills/src/index.ts).
 
-Declared runtime exports: `bundledSkillsPath`, `getSkill`, `listSkills`, `loadSkillMetadata`, `projectSkillsPath`, `resolveSkillPath`, `validateSkill`.
+Declared runtime exports: `bundledSkillsPath`, `getSkill`, `listSkills`, `loadSkillMetadata`, `packageSkillPaths`, `projectSkillsPath`, `resolveSkillPath`, `skillSources`, `validateSkill`.
 
 Local source modules: [src/skills.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/skills/src/skills.ts).
 
@@ -881,7 +886,7 @@ Evidence directory: [2 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/slug
 
-Guidance: [`stacks-slug`](../stacks-slug/SKILL.md). Source: [storage/framework/core/slug/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/slug/src/index.ts).
+Guidance: `stacks-slug` ([skills/stacks-slug/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/slug/skills/stacks-slug/SKILL.md)). Source: [storage/framework/core/slug/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/slug/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -891,7 +896,7 @@ Evidence directory: [8 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/sms
 
-Guidance: [`stacks-sms`](../stacks-sms/SKILL.md). Source: [storage/framework/core/sms/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sms/src/index.ts).
+Guidance: `stacks-sms` ([skills/stacks-sms/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sms/skills/stacks-sms/SKILL.md)). Source: [storage/framework/core/sms/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sms/src/index.ts).
 
 Declared runtime exports: `SMS`, `TwilioDriver`, `VonageDriver`, `WhatsAppCloudClient`, `buildWhatsAppTemplatePayload`, `createTwilioDriver`, `createVonageDriver`, `twilioPriceMicros`, `verifyWhatsAppWebhookChallenge`, `verifyWhatsAppWebhookSignature`.
 
@@ -901,7 +906,7 @@ Evidence directory: [12 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/socials
 
-Guidance: [`stacks-socials`](../stacks-socials/SKILL.md). Source: [storage/framework/core/socials/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/socials/src/index.ts).
+Guidance: `stacks-socials` ([skills/stacks-socials/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/socials/skills/stacks-socials/SKILL.md)). Source: [storage/framework/core/socials/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/socials/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -911,7 +916,7 @@ Evidence directory: [27 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/storage
 
-Guidance: [`stacks-storage`](../stacks-storage/SKILL.md). Source: [storage/framework/core/storage/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/src/index.ts).
+Guidance: `stacks-storage` ([skills/stacks-storage/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/skills/stacks-storage/SKILL.md)). Source: [storage/framework/core/storage/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/src/index.ts).
 
 Declared runtime exports: `DirectoryListingChangedError`, `FakeStorageDisk`, `LocalTusUploadStore`, `MalwareDetectedError`, `MalwareScanError`, `MemoryTusUploadStore`, `PathSanitizeError`, `S3MultipartTusUploadStore`, `SCAN_STAGING_DIR`, `Storage`, `StorageManager`, `TUS_CHECKSUM_ALGORITHM`, `TUS_EXTENSIONS`, `TUS_PATCH_CONTENT_TYPE`, `TUS_VERSION`, `TusStoreError`, `UploadSessionError`, `UploadedFile`, `azureDisk`, `backblazeDisk`, `clearRevokedSignedStorageTokens`, `configFromEnv`, `confirmStagedUpload`, `createSignedStorageToken`, `createTusHandler`, `createUploadSessions`, `detectMimeFromMagicBytes`, `encodeTusMetadata`, `ensureBucket`, `ensureConfiguredBuckets`, `fileInfo`, `fileInfoFromBytes`, `fileKind`, `filebaseDisk`, `finalPathFor`, `gcsDisk`, `handleUploadSessionRequest`, `hetznerDisk`, `isMalwareRefusal`, `isPreviewable`, `isSignedStorageTokenRevoked`, `localDisk`, `localDiskRoot`, `locateFile`, `lockstepTee`, `nativeGcsDisk`, `parseDiskPath`, `parseTusMetadata`, `pruneStagedUploads`, `r2Disk`, `receiveUpload`, `resolveMime`, `revokeSignedStorageToken`, `s3Disk`, `sanitizePresignedDir`, `sanitizePresignedFilename`, `scanUploadBytes`, `scanningPutStream`, `serveFile`, `sftpDisk`, `shouldScan`, `signS3PresignedPost`, `stagedPresignedUploadPolicy`, `stagedPresignedUploadUrl`, `stagedUploadStatus`, `stagingPrefix`, `storage`, `uploadSessionResponse`, `uploadedFile`, `uploadedFiles`, `verifySignedStorageToken`, `verifyUploadedMime`.
 
@@ -921,7 +926,7 @@ Evidence directory: [68 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/strings
 
-Guidance: [`stacks-strings`](../stacks-strings/SKILL.md). Source: [storage/framework/core/strings/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/src/index.ts).
+Guidance: `stacks-strings` ([skills/stacks-strings/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/skills/stacks-strings/SKILL.md)). Source: [storage/framework/core/strings/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/src/index.ts).
 
 Declared runtime exports: `string`.
 
@@ -931,7 +936,7 @@ Evidence directory: [17 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/support
 
-Guidance: [`stacks-support`](../stacks-support/SKILL.md). Source: [storage/framework/core/support/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/src/index.ts).
+Guidance: `stacks-support` ([skills/stacks-support/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/skills/stacks-support/SKILL.md)). Source: [storage/framework/core/support/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/src/index.ts).
 
 Declared runtime exports: `SupportError`, `createAuthenticatedSupportSession`, `createSupportClient`, `signSupportWebhookPayload`, `verifySupportWebhookSignature`.
 
@@ -941,7 +946,7 @@ Evidence directory: [9 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/support-elements
 
-Guidance: [`stacks-support`](../stacks-support/SKILL.md). Source: [storage/framework/core/support-elements/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/src/index.ts).
+Guidance: `stacks-support` ([storage/framework/core/support/skills/stacks-support/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/skills/stacks-support/SKILL.md)). Source: [storage/framework/core/support-elements/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/src/index.ts).
 
 Declared runtime exports: `createSupport`, `default`, `messengerDate`, `messengerDirection`, `messengerLocale`, `messengerText`, `support`, `supportElementTags`, `supportLayoutCss`.
 
@@ -951,7 +956,7 @@ Evidence directory: [3 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/telephony
 
-Guidance: [`stacks-telephony`](../stacks-telephony/SKILL.md). Source: [storage/framework/core/telephony/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/src/index.ts).
+Guidance: `stacks-telephony` ([skills/stacks-telephony/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/skills/stacks-telephony/SKILL.md)). Source: [storage/framework/core/telephony/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/src/index.ts).
 
 Declared runtime exports: `MemoryOperationJournal`.
 
@@ -961,7 +966,7 @@ Evidence directory: [7 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/testing
 
-Guidance: [`stacks-testing`](../stacks-testing/SKILL.md). Source: [storage/framework/core/testing/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/testing/src/index.ts).
+Guidance: `stacks-testing` ([skills/stacks-testing/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/testing/skills/stacks-testing/SKILL.md)). Source: [storage/framework/core/testing/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/testing/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -971,7 +976,7 @@ Evidence directory: [44 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/tinker
 
-Guidance: [`stacks-repl`](../stacks-repl/SKILL.md). Source: [storage/framework/core/tinker/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tinker/src/index.ts).
+Guidance: `stacks-repl` ([storage/framework/core/repl/skills/stacks-repl/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/repl/skills/stacks-repl/SKILL.md)). Source: [storage/framework/core/tinker/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tinker/src/index.ts).
 
 Declared runtime exports: `REPL_DOT_COMMANDS`, `appendHistory`, `buildReplCompleter`, `buildReplHelpText`, `clearHistory`, `executeReplDotCommand`, `getHistoryPath`, `isIncompleteSnippet`, `readHistory`, `renderValue`, `startTinker`, `tinkerEval`, `tinkerPrint`.
 
@@ -981,7 +986,7 @@ Evidence directory: [9 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/tunnel
 
-Guidance: [`stacks-tunnel`](../stacks-tunnel/SKILL.md). Source: [storage/framework/core/tunnel/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/src/index.ts).
+Guidance: `stacks-tunnel` ([skills/stacks-tunnel/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/skills/stacks-tunnel/SKILL.md)). Source: [storage/framework/core/tunnel/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/src/index.ts).
 
 Declared runtime exports: `closeLocalTunnel`, `createLocalTunnel`, `createLocalTunnelHandle`, `deployTunnelServer`, `destroyTunnelServer`, `localTunnel`, `resolveTunnelPort`, `validateTunnelOptions`.
 
@@ -991,7 +996,7 @@ Evidence directory: [4 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/types
 
-Guidance: [`stacks-types`](../stacks-types/SKILL.md). Source: [storage/framework/core/types/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/types/src/index.ts).
+Guidance: `stacks-types` ([skills/stacks-types/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/types/skills/stacks-types/SKILL.md)). Source: [storage/framework/core/types/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/types/src/index.ts).
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
@@ -1001,7 +1006,7 @@ Evidence directory: [3 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/ui
 
-Guidance: [`stacks-ui`](../stacks-ui/SKILL.md). Source: [storage/framework/core/ui/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ui/src/index.ts).
+Guidance: `stacks-ui` ([skills/stacks-ui/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ui/skills/stacks-ui/SKILL.md)). Source: [storage/framework/core/ui/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ui/src/index.ts).
 
 Declared runtime exports: `CssEngine`, `buildPageSequence`, `paginatorVariant`, `renderFontFaceCss`, `renderFontHead`, `renderFontPreloads`, `ui`, `urlForPage`.
 
@@ -1011,7 +1016,7 @@ Evidence directory: [8 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/utils
 
-Guidance: [`stacks-utils`](../stacks-utils/SKILL.md). Source: [storage/framework/core/utils/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/utils/src/index.ts).
+Guidance: `stacks-utils` ([skills/stacks-utils/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/utils/skills/stacks-utils/SKILL.md)). Source: [storage/framework/core/utils/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/utils/src/index.ts).
 
 Declared runtime exports: `browserUtils`, `clamp`, `notNullish`, `retry`, `useOnline`.
 
@@ -1021,7 +1026,7 @@ Evidence directory: [35 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/validation
 
-Guidance: [`stacks-validation`](../stacks-validation/SKILL.md). Source: [storage/framework/core/validation/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/src/index.ts).
+Guidance: `stacks-validation` ([skills/stacks-validation/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/skills/stacks-validation/SKILL.md)). Source: [storage/framework/core/validation/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/src/index.ts).
 
 Declared runtime exports: `applyConditionals`, `evaluateFieldConditions`, `excludeIf`, `excludeUnless`, `expandWildcardTargets`, `isArray`, `isBoolean`, `isFunction`, `isNull`, `isNullOrUndefined`, `isNumber`, `isObject`, `isString`, `isUndefined`, `isValuePresent`, `objectWithContext`, `prohibited`, `prohibitedIf`, `prohibitedUnless`, `requiredIf`, `requiredUnless`, `requiredWith`, `requiredWithAll`, `requiredWithout`, `requiredWithoutAll`, `schema`, `shouldApplyConditional`, `validateObjectWithContext`, `withConditionals`.
 
@@ -1031,7 +1036,7 @@ Evidence directory: [38 retained tests](https://github.com/stacksjs/stacks/blob/
 
 ### @stacksjs/video
 
-Guidance: [`stacks-video`](../stacks-video/SKILL.md). Source: [storage/framework/core/video/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/src/index.ts).
+Guidance: `stacks-video` ([skills/stacks-video/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/skills/stacks-video/SKILL.md)). Source: [storage/framework/core/video/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/src/index.ts).
 
 Declared runtime exports: `VideoBuilder`, `assertVideoPlanExecutable`, `createDashManifest`, `createHlsMaster`, `createPreviewVtt`, `createProtectedVideoPlaylist`, `deriveVideoLadder`, `inspectVideo`, `inspectVideoFile`, `isFaststart`, `parseByteRange`, `processVideoPlan`, `rfc6381AudioCodec`, `rfc6381CodecString`, `rfc6381VideoCodec`, `signVideoAsset`, `verifyVideoAsset`, `video`, `videoAssetHeaders`, `videoContentType`, `videoFileResponse`, `videoResponseHeaders`, `webReadyProblems`.
 
@@ -1041,7 +1046,7 @@ Evidence directory: [9 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/waf
 
-Guidance: [`stacks-security`](../stacks-security/SKILL.md). Source: [storage/framework/core/waf/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/index.ts).
+Guidance: `stacks-security` ([storage/framework/core/security/skills/stacks-security/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/security/skills/stacks-security/SKILL.md)). Source: [storage/framework/core/waf/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/index.ts).
 
 Declared runtime exports: `DEFAULT_ALLOWED_METHODS`, `Waf`, `escapeSecLang`, `findWafLibrary`, `libraryFileName`, `normalizeBypassPath`, `renderWafRules`.
 
@@ -1051,7 +1056,7 @@ Evidence directory: [6 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 ### @stacksjs/whois
 
-Guidance: [`stacks-whois`](../stacks-whois/SKILL.md). Source: [storage/framework/core/whois/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/index.ts).
+Guidance: `stacks-whois` ([skills/stacks-whois/SKILL.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/skills/stacks-whois/SKILL.md)). Source: [storage/framework/core/whois/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/index.ts).
 
 Declared runtime exports: `SocksClient`, `WhoIsParser`, `batchWhois`, `encodeIPv6`, `extractWhoisReferral`, `findWhoIsServer`, `getParameters`, `getTLD`, `getWhoIsServer`, `lookup`, `parseIanaWhoisServer`, `rdapLookup`, `tcpWhois`, `validateWhoisTarget`, `whois`.
 

@@ -83,7 +83,8 @@
   "types": "dist/index.d.ts",
   "files": [
     "README.md",
-    "dist"
+    "dist",
+    "skills"
   ],
   "scripts": {
     "build": "bun build.ts",

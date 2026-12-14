@@ -73,7 +73,8 @@
   },
   "files": [
     "README.md",
-    "dist"
+    "dist",
+    "skills"
   ],
   "scripts": {
     "buddy": "bunx --bun ./src/cli.ts",

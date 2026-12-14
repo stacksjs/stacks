@@ -50,7 +50,8 @@
   "module": "dist/index.js",
   "files": [
     "README.md",
-    "dist"
+    "dist",
+    "skills"
   ],
   "scripts": {
     "build": "bun build.ts",

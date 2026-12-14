@@ -12,7 +12,7 @@ describe('native skill discovery coverage', () => {
     const packages = nativePackageCatalog()
     expect(packages.length).toBeGreaterThan(80)
     for (const entry of packages) {
-      expect(existsSync(join(skillRoot, entry.skill, 'SKILL.md'))).toBe(true)
+      expect(existsSync(join(root, entry.skillPath))).toBe(true)
       expect(existsSync(join(root, entry.entry))).toBe(true)
       for (const path of [...entry.dependencies, ...entry.tests])
         expect(existsSync(join(root, path))).toBe(true)

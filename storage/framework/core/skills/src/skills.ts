@@ -1,8 +1,8 @@
 import type { Skill, SkillMetadata } from './types'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { appPath, frameworkPath, isAbsolute, join, projectPath, resolve, sep } from '@stacksjs/path'
 
-function collectPackageSkillDirs(parentDir: string, seenRealpaths: Set<string>): string[] {
+function collectPackageSkillDirs(parentDir: string, seenRealpaths: Set<string>, checkDedupe: boolean): string[] {
   if (!existsSync(parentDir))
     return []
 
@@ -19,14 +19,23 @@ function collectPackageSkillDirs(parentDir: string, seenRealpaths: Set<string>):
     if (entry === 'defaults')
       continue
 
-    const skillsDir = join(parentDir, entry, 'skills')
+    const pkgDir = join(parentDir, entry)
+    const skillsDir = join(pkgDir, 'skills')
+    if (!existsSync(skillsDir))
+      continue
+
     try {
       if (!statSync(skillsDir).isDirectory())
         continue
-      const canonical = realpathSync(skillsDir)
-      if (seenRealpaths.has(canonical))
-        continue
-      seenRealpaths.add(canonical)
+      if (checkDedupe) {
+        const canonical = realpathSync(skillsDir)
+        if (seenRealpaths.has(canonical))
+          continue
+        seenRealpaths.add(canonical)
+      }
+      else if (seenRealpaths.size > 0 || lstatSync(pkgDir).isSymbolicLink()) {
+        seenRealpaths.add(realpathSync(skillsDir))
+      }
       dirs.push(skillsDir)
     }
     catch {
@@ -53,10 +62,20 @@ export function packageSkillPaths(root?: string): string[] {
   const coreRoot = root ? join(root, 'storage/framework/core') : frameworkPath('core')
   const nodeModulesRoot = root ? join(root, 'node_modules/@stacksjs') : projectPath('node_modules/@stacksjs')
 
-  return [
-    ...collectPackageSkillDirs(coreRoot, seen),
-    ...collectPackageSkillDirs(nodeModulesRoot, seen),
-  ]
+  const coreDirs = collectPackageSkillDirs(coreRoot, seen, false)
+  if (coreDirs.length > 0 && existsSync(nodeModulesRoot)) {
+    for (const dir of coreDirs) {
+      try {
+        seen.add(realpathSync(dir))
+      }
+      catch {
+        // Ignore transient entries.
+      }
+    }
+  }
+
+  const installedDirs = collectPackageSkillDirs(nodeModulesRoot, seen, coreDirs.length > 0)
+  return [...coreDirs, ...installedDirs]
 }
 
 /**
@@ -98,18 +117,66 @@ function isSkillFile(filePath: string): boolean {
   }
 }
 
-function resolveSkillDir(name: string, sources: readonly string[] = skillSources()): string | null {
+function candidatePackageSlugs(name: string): string[] {
+  if (name === 'stacks-calendar')
+    return ['calendar-api', 'calendar']
+  if (name.startsWith('stacks-') && name.length > 'stacks-'.length)
+    return [name.slice('stacks-'.length)]
+  return []
+}
+
+function resolveInSource(source: string, name: string): string | null {
+  const canonicalSource = resolve(source)
+  const dir = resolve(canonicalSource, name)
+  if (dir === canonicalSource || !dir.startsWith(`${canonicalSource}${sep}`))
+    return null
+
+  return isSkillFile(join(dir, 'SKILL.md')) ? dir : null
+}
+
+function resolveSkillDir(name: string, sources?: readonly string[]): string | null {
   if (!name || name.includes('\0') || isAbsolute(name) || name.includes('/') || name.includes('\\') || name === '.' || name === '..')
     return null
 
-  for (const source of sources) {
-    const canonicalSource = resolve(source)
-    const dir = resolve(canonicalSource, name)
-    if (dir === canonicalSource || !dir.startsWith(`${canonicalSource}${sep}`))
-      continue
+  if (sources) {
+    for (const source of sources) {
+      const hit = resolveInSource(source, name)
+      if (hit)
+        return hit
+    }
+    return null
+  }
 
-    if (isSkillFile(join(dir, 'SKILL.md')))
-      return dir
+  // Fast path matching the default precedence without scanning every package directory:
+  // 1. app/Skills/<name>
+  const appHit = resolveInSource(appPath('Skills'), name)
+  if (appHit)
+    return appHit
+
+  // 2. Direct package slug match in storage/framework/core/<slug>/skills/<name>
+  const coreRoot = frameworkPath('core')
+  const slugs = candidatePackageSlugs(name)
+  for (const slug of slugs) {
+    const coreHit = resolveInSource(join(coreRoot, slug, 'skills'), name)
+    if (coreHit)
+      return coreHit
+  }
+
+  // 3. Direct package slug match in node_modules/@stacksjs/<slug>/skills/<name>
+  //    when not in a workspace checkout that might host a cross-named skill.
+  if (!existsSync(coreRoot)) {
+    const nodeModulesRoot = projectPath('node_modules/@stacksjs')
+    for (const slug of slugs) {
+      const pkgHit = resolveInSource(join(nodeModulesRoot, slug, 'skills'), name)
+      if (pkgHit)
+        return pkgHit
+    }
+  }
+
+  for (const source of skillSources()) {
+    const hit = resolveInSource(source, name)
+    if (hit)
+      return hit
   }
 
   return null
@@ -194,7 +261,7 @@ export function listSkills(sources: readonly string[] = skillSources()): string[
   return [...names].sort()
 }
 
-export function getSkill(name: string, sources: readonly string[] = skillSources()): Skill | null {
+export function getSkill(name: string, sources?: readonly string[]): Skill | null {
   const skillDir = resolveSkillDir(name, sources)
 
   if (!skillDir)
@@ -224,7 +291,7 @@ export function getSkill(name: string, sources: readonly string[] = skillSources
   }
 }
 
-export function loadSkillMetadata(name: string, sources: readonly string[] = skillSources()): SkillMetadata | null {
+export function loadSkillMetadata(name: string, sources?: readonly string[]): SkillMetadata | null {
   const skill = getSkill(name, sources)
   return skill?.metadata ?? null
 }
@@ -232,12 +299,13 @@ export function loadSkillMetadata(name: string, sources: readonly string[] = ski
 /**
  * Checks a skill against the agentskills.io frontmatter rules.
  */
-export function validateSkill(name: string, sources: readonly string[] = skillSources()): { valid: boolean, errors: string[] } {
+export function validateSkill(name: string, sources?: readonly string[]): { valid: boolean, errors: string[] } {
   const errors: string[] = []
   const skillDir = resolveSkillDir(name, sources)
 
   if (!skillDir) {
-    errors.push(`Skill not found in any source: ${sources.map(source => join(source, name)).join(', ')}`)
+    const searched = sources ?? skillSources()
+    errors.push(`Skill not found in any source: ${searched.map(source => join(source, name)).join(', ')}`)
     return { valid: false, errors }
   }
 
@@ -290,6 +358,6 @@ export function projectSkillsPath(): string {
  * Resolves a skill to its directory on disk, or `null` if no source has it.
  * Exposed so `buddy setup:ai` can link/copy the winning directory per skill.
  */
-export function resolveSkillPath(name: string, sources: readonly string[] = skillSources()): string | null {
+export function resolveSkillPath(name: string, sources?: readonly string[]): string | null {
   return resolveSkillDir(name, sources)
 }

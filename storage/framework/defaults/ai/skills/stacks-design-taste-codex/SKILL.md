@@ -9,7 +9,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Stacks Design Taste (Codex): Award-Level Design Engineering
 
-Related skills: [stacks-design-taste](../stacks-design-taste) (the flagship anti-slop skill this refines), [stacks-design-soft](../stacks-design-soft), [stacks-design-minimalist](../stacks-design-minimalist), [stacks-design-brutalist](../stacks-design-brutalist), [stacks-image-to-code](../stacks-image-to-code), [stacks-stx](../stacks-stx) (templating, directives, signals, SSR/hydration), [stacks-ts-css](../stacks-ts-css) (utilities, dark mode, theming), [stacks-ui](../stacks-ui) (Craft native + headless components, Transition).
+Related skills: [stacks-design-taste](../stacks-design-taste) (the flagship anti-slop skill this refines), [stacks-design-soft](../stacks-design-soft), [stacks-design-minimalist](../stacks-design-minimalist), [stacks-design-brutalist](../stacks-design-brutalist), [stacks-image-to-code](../stacks-image-to-code), [stacks-stx](../stacks-stx) (templating, directives, signals, SSR/hydration), [stacks-ts-css](../stacks-ts-css) (utilities, dark mode, theming), `stacks-ui` (Craft native + headless components, Transition).
 
 > This is the **stricter, Codex/GPT-oriented sibling** of [stacks-design-taste](../stacks-design-taste). It **composes with, and does not replace,** the flagship. Where the flagship reads the room and picks a direction, this variant clamps the dials higher, enforces AIDA page structure, forces real layout variance, and prescribes deterministic scroll-driven motion.
 > **It defers to the flagship for shared rules** (the three dials, the full AI-Tells catalogue, the em-dash ban, the redesign protocol, the glassmorphism appendix). It does NOT restate all of them. When a rule here says "see the flagship," go read that section there rather than expecting a copy.
@@ -231,7 +231,7 @@ For pointer / magnetic physics, drive a CSS custom property from `useMouse()` in
 * `requestAnimationFrame` loops that write signal state on every frame - banned. Drive one CSS custom property per frame from in its subscription callback, or let a CSS timeline do it.
 * Custom scroll-progress math written into signal state - banned. Use a `scroll()` timeline, or `useScroll()` reading into a CSS var.
 
-Allowed composables are the flagship's list PLUS `useScroll` (scroll state), `useParallax` (device-orientation parallax), and `usePreferredReducedMotion` (reduced-motion signal, the composable form of `useMediaQuery('(prefers-reduced-motion: reduce)')`). Do NOT invent any others; if you need something else, use plain CSS / a standard web API through a composable and defer to [stacks-composables](../stacks-composables).
+Allowed composables are the flagship's list PLUS `useScroll` (scroll state), `useParallax` (device-orientation parallax), and `usePreferredReducedMotion` (reduced-motion signal, the composable form of `useMediaQuery('(prefers-reduced-motion: reduce)')`). Do NOT invent any others; if you need something else, use plain CSS / a standard web API through a composable and defer to `stacks-composables`.
 
 ---
 

@@ -25,10 +25,33 @@ interface PackageEntry {
   name: string
   directory: string
   skill: string
+  skillPath: string
   entry: string
   exports: string[]
   dependencies: string[]
   tests: string[]
+}
+
+function resolveCanonicalSkillPath(projectRoot: string, directory: string, skill: string): string | null {
+  const packageSkill = join(directory, 'skills', skill, 'SKILL.md')
+  if (existsSync(join(projectRoot, packageSkill)))
+    return packageSkill
+
+  const defaultSkill = join('storage/framework/defaults/ai/skills', skill, 'SKILL.md')
+  if (existsSync(join(projectRoot, defaultSkill)))
+    return defaultSkill
+
+  // Fallback for packages mapped to another core package's skill
+  const coreDir = join(projectRoot, core)
+  if (existsSync(coreDir)) {
+    for (const slug of readdirSync(coreDir).sort()) {
+      const candidate = join(core, slug, 'skills', skill, 'SKILL.md')
+      if (existsSync(join(projectRoot, candidate)))
+        return candidate
+    }
+  }
+
+  return null
 }
 
 function localSource(projectRoot: string, entry: string, specifier: string): string {
@@ -48,7 +71,8 @@ export function nativePackageCatalog(projectRoot = root): PackageEntry[] {
       const directory = join(core, slug)
       const manifest = JSON.parse(readFileSync(join(projectRoot, directory, 'package.json'), 'utf8'))
       const skill = PACKAGE_SKILLS[slug] ?? `stacks-${slug}`
-      if (!existsSync(join(projectRoot, 'storage/framework/defaults/ai/skills', skill, 'SKILL.md')))
+      const skillPath = resolveCanonicalSkillPath(projectRoot, directory, skill)
+      if (!skillPath)
         throw new Error(`Native package ${manifest.name} needs a skill or an explicit package-to-skill mapping`)
 
       const source = join(directory, 'src/index.ts')
@@ -63,6 +87,7 @@ export function nativePackageCatalog(projectRoot = root): PackageEntry[] {
         name: manifest.name,
         directory,
         skill,
+        skillPath,
         entry,
         exports: scan?.exports.sort() ?? [],
         dependencies: [...new Set(scan?.imports.map(item => item.path).filter(path => path.startsWith('.')) ?? [])]
@@ -88,26 +113,35 @@ export function renderNativeCatalog(projectRoot = root): string {
     'supported. Read the selected skill and implementation before choosing an API.',
     'Wildcard re-exports and type-only exports are not expanded by the source scan.',
     'Browser runtime bindings are documented separately in `stacks-auto-imports`.',
+    'Each publishable `@stacksjs/*` package ships its own `skills/<skill>/SKILL.md`',
+    'and `@stacksjs/defaults` mirrors fallback copies for optional packages absent',
+    'from `node_modules`; `@stacksjs/skills` resolves `app/Skills` -> workspace',
+    'core packages -> `node_modules/@stacksjs/*/skills` -> defaults with zero',
+    'duplication.',
     '',
     '| Package | Task guidance | Source entry | Retained tests |',
     '|---|---|---|---|',
-    ...packages.map(entry => `| \`${entry.name}\` | [\`${entry.skill}\`](../${entry.skill}/SKILL.md) | ${sourceLink(entry.entry, 'entrypoint')} | ${entry.tests.length} |`),
+    ...packages.map(entry => `| \`${entry.name}\` | \`${entry.skill}\` (${sourceLink(entry.skillPath, 'skill')}) | ${sourceLink(entry.entry, 'entrypoint')} | ${entry.tests.length} |`),
     '',
     '## Source surfaces',
     '',
     'Use these pointers to discover the current implementation and exact signatures.',
     'An exported name is not evidence that an operation supports every driver.',
     '',
-    ...packages.flatMap(entry => [
-      `### ${entry.name}`,
-      '',
-      `Guidance: [\`${entry.skill}\`](../${entry.skill}/SKILL.md). Source: ${sourceLink(entry.entry)}.`,
-      '',
-      entry.exports.length ? `Declared runtime exports: ${entry.exports.map(name => `\`${name}\``).join(', ')}.` : 'Read the entrypoint and package export map for re-exported or type-only surfaces.',
-      '',
-      ...(entry.dependencies.length ? [`Local source modules: ${entry.dependencies.map(path => sourceLink(path, relative(entry.directory, path))).join(', ')}.`, ''] : []),
-      ...(entry.tests.length ? [`Evidence directory: ${sourceLink(`${entry.directory}/tests`, `${entry.tests.length} retained tests`)}. These files are evidence pointers, not a claim that all tests were run for this catalog.`, ''] : []),
-    ]),
+    ...packages.flatMap((entry) => {
+      const relSkill = relative(entry.directory, entry.skillPath)
+      const skillLabel = relSkill.startsWith('..') ? entry.skillPath : relSkill
+      return [
+        `### ${entry.name}`,
+        '',
+        `Guidance: \`${entry.skill}\` (${sourceLink(entry.skillPath, skillLabel)}). Source: ${sourceLink(entry.entry)}.`,
+        '',
+        entry.exports.length ? `Declared runtime exports: ${entry.exports.map(name => `\`${name}\``).join(', ')}.` : 'Read the entrypoint and package export map for re-exported or type-only surfaces.',
+        '',
+        ...(entry.dependencies.length ? [`Local source modules: ${entry.dependencies.map(path => sourceLink(path, relative(entry.directory, path))).join(', ')}.`, ''] : []),
+        ...(entry.tests.length ? [`Evidence directory: ${sourceLink(`${entry.directory}/tests`, `${entry.tests.length} retained tests`)}. These files are evidence pointers, not a claim that all tests were run for this catalog.`, ''] : []),
+      ]
+    }),
   ].join('\n')
 }
 

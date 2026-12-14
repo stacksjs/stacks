@@ -62,9 +62,10 @@ describe('skill sources', () => {
     expect(projectSkillsPath()).toEndWith('/app/Skills')
   })
 
-  test('resolveSkillPath points at a real directory for a bundled skill', async () => {
+  test('resolveSkillPath points at the owning package for a core package skill and defaults for a framework skill', async () => {
     const { bundledSkillsPath, resolveSkillPath } = await import('../src/index')
-    expect(resolveSkillPath('stacks-orm')).toBe(`${bundledSkillsPath()}/stacks-orm`)
+    expect(resolveSkillPath('stacks-orm')).toEndWith('/storage/framework/core/orm/skills/stacks-orm')
+    expect(resolveSkillPath('stacks-native')).toBe(`${bundledSkillsPath()}/stacks-native`)
   })
 
   test('resolveSkillPath returns null for an unknown skill', async () => {
@@ -111,16 +112,18 @@ describe('validateSkill', () => {
   })
 
   test('every bundled skill passes validation', async () => {
-    const { listSkills, validateSkill } = await import('../src/index')
-    const failures = listSkills()
-      .map(name => ({ name, ...validateSkill(name) }))
+    const { listSkills, skillSources, validateSkill } = await import('../src/index')
+    const sources = skillSources()
+    const failures = listSkills(sources)
+      .map(name => ({ name, ...validateSkill(name, sources) }))
       .filter(result => !result.valid)
 
     expect(failures.map(f => `${f.name}: ${f.errors.join('; ')}`)).toEqual([])
   })
 
   test('every bundled skill markdown file stays free of em-dashes and en-dashes', async () => {
-    const { listSkills, resolveSkillPath } = await import('../src/index')
+    const { listSkills, resolveSkillPath, skillSources } = await import('../src/index')
+    const sources = skillSources()
     const offenders: string[] = []
 
     const walk = (dir: string, skillName: string, base: string): void => {
@@ -136,8 +139,8 @@ describe('validateSkill', () => {
       }
     }
 
-    for (const name of listSkills()) {
-      const dir = resolveSkillPath(name)
+    for (const name of listSkills(sources)) {
+      const dir = resolveSkillPath(name, sources)
       if (dir)
         walk(dir, name, dir)
     }
@@ -146,11 +149,12 @@ describe('validateSkill', () => {
   })
 
   test('every bundled skill ships valid Codex agents/openai.yaml with invocation parity', async () => {
-    const { listSkills, resolveSkillPath } = await import('../src/index')
+    const { listSkills, resolveSkillPath, skillSources } = await import('../src/index')
+    const sources = skillSources()
     const missing: string[] = []
 
-    for (const name of listSkills()) {
-      const dir = resolveSkillPath(name)
+    for (const name of listSkills(sources)) {
+      const dir = resolveSkillPath(name, sources)
       if (!dir) {
         missing.push(`${name}: unresolved skill directory`)
         continue
@@ -187,11 +191,12 @@ describe('validateSkill', () => {
   })
 
   test('every bundled SKILL.md declares license, compatibility, and allowed-tools', async () => {
-    const { listSkills, resolveSkillPath } = await import('../src/index')
+    const { listSkills, resolveSkillPath, skillSources } = await import('../src/index')
+    const sources = skillSources()
     const missing: string[] = []
 
-    for (const name of listSkills()) {
-      const dir = resolveSkillPath(name)
+    for (const name of listSkills(sources)) {
+      const dir = resolveSkillPath(name, sources)
       if (!dir)
         continue
       const content = readFileSync(join(dir, 'SKILL.md'), 'utf8')
@@ -206,10 +211,11 @@ describe('validateSkill', () => {
   })
 
   test('every bundled SKILL.md stays within the 500-line progressive disclosure ceiling', async () => {
-    const { listSkills, resolveSkillPath } = await import('../src/index')
-    const oversized = listSkills()
+    const { listSkills, resolveSkillPath, skillSources } = await import('../src/index')
+    const sources = skillSources()
+    const oversized = listSkills(sources)
       .map((name) => {
-        const dir = resolveSkillPath(name)
+        const dir = resolveSkillPath(name, sources)
         return { name, lines: dir ? readFileSync(join(dir, 'SKILL.md'), 'utf8').split('\n').length : 0 }
       })
       .filter(entry => entry.lines > 500)
@@ -218,12 +224,13 @@ describe('validateSkill', () => {
   })
 
   test('model-invoked skill descriptions stay within cross-agent prompt budget', async () => {
-    const { listSkills, loadSkillMetadata, resolveSkillPath } = await import('../src/index')
+    const { listSkills, loadSkillMetadata, resolveSkillPath, skillSources } = await import('../src/index')
+    const sources = skillSources()
     const oversized: string[] = []
     let totalDescChars = 0
 
-    for (const name of listSkills()) {
-      const dir = resolveSkillPath(name)
+    for (const name of listSkills(sources)) {
+      const dir = resolveSkillPath(name, sources)
       if (!dir)
         continue
       const content = readFileSync(join(dir, 'SKILL.md'), 'utf8')
@@ -231,7 +238,7 @@ describe('validateSkill', () => {
       if (/^disable-model-invocation:\s*true\s*$/m.test(fm))
         continue
 
-      const meta = loadSkillMetadata(name)
+      const meta = loadSkillMetadata(name, sources)
       const desc = meta?.description ?? ''
       totalDescChars += desc.length
       if (desc.length > 220)
@@ -243,7 +250,8 @@ describe('validateSkill', () => {
   })
 
   test('local relative markdown links across all bundled skill files resolve', async () => {
-    const { listSkills, resolveSkillPath } = await import('../src/index')
+    const { listSkills, resolveSkillPath, skillSources } = await import('../src/index')
+    const sources = skillSources()
     const broken: string[] = []
 
     const walk = (dir: string, skillName: string, base: string): void => {
@@ -270,8 +278,8 @@ describe('validateSkill', () => {
       }
     }
 
-    for (const name of listSkills()) {
-      const dir = resolveSkillPath(name)
+    for (const name of listSkills(sources)) {
+      const dir = resolveSkillPath(name, sources)
       if (dir)
         walk(dir, name, dir)
     }

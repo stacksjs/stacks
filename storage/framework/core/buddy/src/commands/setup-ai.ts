@@ -2,7 +2,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rm
 import process from 'node:process'
 import { dim, green, log, yellow } from '@stacksjs/cli'
 import { frameworkPath, join, projectPath, relative } from '@stacksjs/path'
-import { listSkills, resolveSkillPath } from '@stacksjs/skills'
+import { listSkills, resolveSkillPath, skillSources } from '@stacksjs/skills'
 
 /**
  * `buddy setup:ai` - wires a project up for an AI coding agent.
@@ -117,7 +117,8 @@ function materializeFile(source: string, path: string, options: SetupAiOptions):
  * the agent's directory.
  */
 function installSkills(destination: string, options: SetupAiOptions): { installed: number, skipped: number } {
-  const names = listSkills()
+  const sources = skillSources()
+  const names = listSkills(sources)
   let installed = 0
   let skipped = 0
 
@@ -134,7 +135,7 @@ function installSkills(destination: string, options: SetupAiOptions): { installe
   }
 
   for (const name of names) {
-    const source = resolveSkillPath(name)
+    const source = resolveSkillPath(name, sources)
     if (!source)
       continue
 

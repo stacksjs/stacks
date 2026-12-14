@@ -32,7 +32,8 @@
   },
   "files": [
     "src/buddy.plugin.zsh",
-    "dist"
+    "dist",
+    "skills"
   ],
   "scripts": {
     "build": "bun build.ts",

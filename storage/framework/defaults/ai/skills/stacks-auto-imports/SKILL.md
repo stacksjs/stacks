@@ -37,7 +37,7 @@ getCachedSignalsRuntime. That list is one delivery path, not the entire API.
 Current STX also supplies useMediaQuery/usePreferredReducedMotion through
 runtime/compiler bindings, and useForm/useIntersectionObserver/useScroll/
 useMouse/useParallax through demand delivery. Read
-[BROWSER.md](../stacks-composables/BROWSER.md) for exact signatures, supported
+`stacks-composables` (`BROWSER.md`) for exact signatures, supported
 installation versions, signal adapters and cleanup. Imported Stacks composables
 can have different Ref contracts from the same-name bare client helpers.
 

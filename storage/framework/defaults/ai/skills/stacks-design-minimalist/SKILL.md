@@ -9,7 +9,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Editorial / Minimalist UI (Stacks)
 
-**Related skills:** refines [`stacks-design-taste`](../stacks-design-taste/SKILL.md) (the flagship anti-slop skill) with a restrained editorial preset. Build with [`stacks-stx`](../stacks-stx/SKILL.md) (templating, signals), [`stacks-ts-css`](../stacks-ts-css/SKILL.md) (utilities, dark mode, custom rules), and [`stacks-ui`](../stacks-ui/SKILL.md) (Craft + headless components). Full composable reference: [`stacks-composables`](../stacks-composables/SKILL.md).
+**Related skills:** refines [`stacks-design-taste`](../stacks-design-taste/SKILL.md) (the flagship anti-slop skill) with a restrained editorial preset. Build with [`stacks-stx`](../stacks-stx/SKILL.md) (templating, signals), [`stacks-ts-css`](../stacks-ts-css/SKILL.md) (utilities, dark mode, custom rules), and `stacks-ui` (Craft + headless components). Full composable reference: `stacks-composables`.
 
 ## 1. Protocol Overview
 Premium utilitarian minimalism and editorial UI. A frontend engineering directive for generating highly refined, ultra-minimalist, "document-style" web interfaces analogous to top-tier workspace platforms, built with stx + ts-css. This protocol strictly enforces a high-contrast warm monochrome palette, bespoke typographic hierarchies, meticulous structural macro-whitespace, bento-grid layouts, and an ultra-flat component architecture with deliberate muted pastel accents. It actively rejects standard generic SaaS design trends.
@@ -61,7 +61,7 @@ Expose these as ts-css theme tokens or CSS custom properties in `config/css.ts` 
   - Background uses the defined muted pastels. (Pills are allowed on small badges, never on large containers.)
 - Accordions (FAQ):
   - Strip all container boxes. Separate items only with `border-b border-[#EAEAEA]`.
-  - Use a clean, sharp `+` and `-` toggle. Reach for the headless `Disclosure` component in [`stacks-ui`](../stacks-ui/SKILL.md) and toggle state with a signal.
+  - Use a clean, sharp `+` and `-` toggle. Reach for the headless `Disclosure` component in `stacks-ui` and toggle state with a signal.
 - Keystroke Micro-UIs:
   - Render shortcuts as physical keys using `<kbd>`: `border border-[#EAEAEA] rounded bg-[#F7F6F3]` in the monospace font.
 - Faux-OS Window Chrome:

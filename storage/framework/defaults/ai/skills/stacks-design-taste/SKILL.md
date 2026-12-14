@@ -9,7 +9,7 @@ argument-hint: "[page, section, or visual brief]"
 
 # Stacks Design Taste: Anti-Slop Frontend Skill
 
-Related skills: [stacks-stx](../stacks-stx) (templating, directives, signals, SSR/hydration), [stacks-composables](../stacks-composables) (full composable reference), [stacks-ts-css](../stacks-ts-css) (utilities, dark mode, theming), [stacks-ui](../stacks-ui) (Craft native + headless components, Transition). Companions: [stacks-design-soft](../stacks-design-soft), [stacks-design-minimalist](../stacks-design-minimalist), [stacks-design-brutalist](../stacks-design-brutalist), [stacks-redesign](../stacks-redesign), [stacks-design-output](../stacks-design-output).
+Related skills: [stacks-stx](../stacks-stx) (templating, directives, signals, SSR/hydration), `stacks-composables` (full composable reference), [stacks-ts-css](../stacks-ts-css) (utilities, dark mode, theming), `stacks-ui` (Craft native + headless components, Transition). Companions: [stacks-design-soft](../stacks-design-soft), [stacks-design-minimalist](../stacks-design-minimalist), [stacks-design-brutalist](../stacks-design-brutalist), [stacks-redesign](../stacks-redesign), [stacks-design-output](../stacks-design-output).
 
 > Landing pages, portfolios, and redesigns in Stacks. Not dashboards, not data tables, not multi-step product UI (see Section 13).
 > Every rule below is **contextual**. None of it fires automatically. First read the brief, then pull only what fits.
@@ -95,7 +95,7 @@ The React skill's "reach for Fluent / Carbon / Material / shadcn" advice does **
 
 | Layer | What to use | Notes |
 |---|---|---|
-| Components | **Stacks UI** (`@stacksjs/ui/components`) | Typed component exports backed by `@stacksjs/components`; STX tags resolve through the configured component plugin. Native applications use the mobile/desktop bridges and components appropriate to their host. See [stacks-ui](../stacks-ui). |
+| Components | **Stacks UI** (`@stacksjs/ui/components`) | Typed component exports backed by `@stacksjs/components`; STX tags resolve through the configured component plugin. Native applications use the mobile/desktop bridges and components appropriate to their host. See `stacks-ui`. |
 | Styling | **ts-css** utilities | Tailwind-compatible syntax, `dark:` variant, arbitrary values. See [stacks-ts-css](../stacks-ts-css). |
 | Icons | **Iconify** `i-{collection}-{name}` | hugeicons default. See Section 3.C. |
 | Templating | **stx** SFC | `<script>` / `<template>` / `<style>`. See [stacks-stx](../stacks-stx). |
@@ -280,9 +280,9 @@ When you deliver, hand off cleanly. For the full output-format contract (file pl
 ## 13. OUT OF SCOPE
 
 This skill is NOT for:
-* Dashboards / dense product UI / admin panels -> use [stacks-dashboard](../stacks-dashboard) and [stacks-ui](../stacks-ui).
-* Data tables -> use [stacks-ui](../stacks-ui) table primitives and [stacks-dashboard](../stacks-dashboard).
-* Multi-step forms / wizards -> Craft form components in [stacks-ui](../stacks-ui); this skill won't make them better.
+* Dashboards / dense product UI / admin panels -> use [stacks-dashboard](../stacks-dashboard) and `stacks-ui`.
+* Data tables -> use `stacks-ui` table primitives and [stacks-dashboard](../stacks-dashboard).
+* Multi-step forms / wizards -> Craft form components in `stacks-ui`; this skill won't make them better.
 * Realtime collab UIs (presence, cursors) -> different problem class.
 
 If the brief is one of the above, **say so explicitly**, point to the right skill, and only apply this skill's marketing-page / landing-page / about-page parts to the surfaces where they apply.
