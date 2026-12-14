@@ -1487,9 +1487,77 @@ function extractSnippet(content: string, tokens: string[], phrase: string): stri
   return `${start > 0 ? '...' : ''}${snippet}${end < content.length ? '...' : ''}`
 }
 
+async function discoverSkillRoots(projectRoot: string, explicitSkillsDir?: string): Promise<string[]> {
+  if (explicitSkillsDir)
+    return [explicitSkillsDir]
+
+  const roots: string[] = [join(projectRoot, 'app/Skills')]
+
+  for (const parent of [join(projectRoot, 'storage/framework/core'), join(projectRoot, 'node_modules/@stacksjs')]) {
+    if (!existsSync(parent))
+      continue
+    let entries: string[]
+    try {
+      entries = (await readdir(parent)).sort()
+    }
+    catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (entry === 'defaults')
+        continue
+      const skillsDir = join(parent, entry, 'skills')
+      try {
+        if (statSync(skillsDir).isDirectory())
+          roots.push(skillsDir)
+      }
+      catch {
+        // Ignore broken symlinks or unreadable entries.
+      }
+    }
+  }
+
+  roots.push(join(projectRoot, 'storage/framework/defaults/ai/skills'))
+  return roots
+}
+
+async function collectDeduplicatedSkillFiles(roots: readonly string[]): Promise<string[]> {
+  const seenSkills = new Set<string>()
+  const files: string[] = []
+
+  for (const root of roots) {
+    if (!existsSync(root))
+      continue
+    let entries: string[]
+    try {
+      entries = (await readdir(root)).sort()
+    }
+    catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (seenSkills.has(entry))
+        continue
+      const skillDir = join(root, entry)
+      try {
+        if (!statSync(skillDir).isDirectory() || !statSync(join(skillDir, 'SKILL.md')).isFile())
+          continue
+      }
+      catch {
+        continue
+      }
+      seenSkills.add(entry)
+      const skillFiles = await walkFiles(skillDir, f => f.endsWith('.md') || f.endsWith('.mdx'))
+      files.push(...skillFiles)
+    }
+  }
+
+  return files
+}
+
 async function defaultSearchDocs(
   docsDir: string,
-  skillsDir: string,
+  explicitSkillsDir: string | undefined,
   projectRoot: string,
   params: { query: string, scope: 'all' | 'docs' | 'skills', limit: number },
 ): Promise<DevMCPDocsSearchResult> {
@@ -1504,7 +1572,8 @@ async function defaultSearchDocs(
       targets.push({ file, source: 'docs' })
   }
   if (params.scope === 'all' || params.scope === 'skills') {
-    const skillFiles = await walkFiles(skillsDir, f => f.endsWith('.md') || f.endsWith('.mdx'))
+    const skillRoots = await discoverSkillRoots(projectRoot, explicitSkillsDir)
+    const skillFiles = await collectDeduplicatedSkillFiles(skillRoots)
     for (const file of skillFiles)
       targets.push({ file, source: 'skills' })
   }
@@ -1716,7 +1785,7 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
   const appModelsDir = options.appModelsDir ?? join(projectRoot, 'app/Models')
   const defaultModelsDir = options.defaultModelsDir ?? join(projectRoot, 'storage/framework/defaults/app/Models')
   const docsDir = options.docsDir ?? join(projectRoot, 'docs')
-  const skillsDir = options.skillsDir ?? join(projectRoot, 'storage/framework/defaults/ai/skills')
+  const explicitSkillsDir = options.skillsDir
   const logsDir = options.logsDir ?? join(projectRoot, 'storage/logs')
   const debugbarDir = options.debugbarDir ?? join(projectRoot, 'storage/framework/debugbar')
   const env = options.env ?? process.env
@@ -2117,7 +2186,7 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
     {
       name: 'search_docs',
       title: 'Search Docs',
-      description: 'Full-text keyword search across local Stacks documentation (docs/) and bundled AI skills (storage/framework/defaults/ai/skills/).',
+      description: 'Full-text keyword search across local Stacks documentation (docs/) and resolved AI skills (app, installed @stacksjs/* packages, core packages, and bundled defaults).',
       inputSchema: {
         type: 'object',
         properties: {
@@ -2137,7 +2206,7 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
         }
         const result = options.searchDocs
           ? await options.searchDocs(params)
-          : await defaultSearchDocs(docsDir, skillsDir, projectRoot, params)
+          : await defaultSearchDocs(docsDir, explicitSkillsDir, projectRoot, params)
         return mcpTextResult(result as unknown as Record<string, unknown>)
       },
     },

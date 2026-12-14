@@ -521,4 +521,28 @@ export default {
     expect(skillsOnly.totalMatches).toBe(1)
     expect(skillsOnly.results[0].source).toBe('skills')
   })
+
+  it('search_docs discovers skills in node_modules/@stacksjs/*/skills and deduplicates against defaults', async () => {
+    const root = makeTempProject()
+    const defaultsSkill = join(root, 'storage/framework/defaults/ai/skills/stacks-orm')
+    const pkgSkill = join(root, 'node_modules/@stacksjs/orm/skills/stacks-orm')
+    const standalonePkgSkill = join(root, 'node_modules/@stacksjs/waf/skills/stacks-waf')
+    mkdirSync(defaultsSkill, { recursive: true })
+    mkdirSync(pkgSkill, { recursive: true })
+    mkdirSync(standalonePkgSkill, { recursive: true })
+
+    writeFileSync(join(defaultsSkill, 'SKILL.md'), '# Stacks ORM Fallback\n\nStale ormquerymarker fallback text.\n')
+    writeFileSync(join(pkgSkill, 'SKILL.md'), '# Stacks ORM Package\n\nFresh ormquerymarker from installed package.\n')
+    writeFileSync(join(standalonePkgSkill, 'SKILL.md'), '# Stacks WAF Package\n\nSecLang owaspwafmarker rules.\n')
+
+    const server = createDevMCPServer({ projectRoot: root })
+
+    const orm = (await callTool(server, 'search_docs', { query: 'ormquerymarker', scope: 'skills', limit: 5 })).structuredContent!
+    expect(orm.totalMatches).toBe(1)
+    expect(orm.results[0].path).toContain('node_modules/@stacksjs/orm/skills/stacks-orm/SKILL.md')
+
+    const waf = (await callTool(server, 'search_docs', { query: 'owaspwafmarker', scope: 'skills', limit: 5 })).structuredContent!
+    expect(waf.totalMatches).toBe(1)
+    expect(waf.results[0].path).toContain('node_modules/@stacksjs/waf/skills/stacks-waf/SKILL.md')
+  })
 })

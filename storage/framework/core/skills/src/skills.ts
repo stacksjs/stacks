@@ -1,23 +1,85 @@
 import type { Skill, SkillMetadata } from './types'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { appPath, frameworkPath, isAbsolute, join, resolve, sep } from '@stacksjs/path'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { appPath, frameworkPath, isAbsolute, join, projectPath, resolve, sep } from '@stacksjs/path'
+
+function collectPackageSkillDirs(parentDir: string, seenRealpaths: Set<string>): string[] {
+  if (!existsSync(parentDir))
+    return []
+
+  const dirs: string[] = []
+  let entries: string[]
+  try {
+    entries = readdirSync(parentDir).sort()
+  }
+  catch {
+    return []
+  }
+
+  for (const entry of entries) {
+    if (entry === 'defaults')
+      continue
+
+    const skillsDir = join(parentDir, entry, 'skills')
+    try {
+      if (!statSync(skillsDir).isDirectory())
+        continue
+      const canonical = realpathSync(skillsDir)
+      if (seenRealpaths.has(canonical))
+        continue
+      seenRealpaths.add(canonical)
+      dirs.push(skillsDir)
+    }
+    catch {
+      // Ignore broken symlinks or unreadable package directories.
+    }
+  }
+
+  return dirs
+}
 
 /**
- * Where skills are looked up, in precedence order.
+ * Discovers `skills/` directories shipped by Stacks core packages, in
+ * precedence order:
  *
- * The framework ships its skills in `storage/framework/defaults/ai/skills`. A
- * project adds its own - or shadows a bundled one by reusing its directory
- * name - under `app/Skills`, exactly the app-overrides-defaults model the rest
- * of the framework uses.
+ * 1. `storage/framework/core/<pkg>/skills` (workspace / vendored checkouts)
+ * 2. `node_modules/@stacksjs/<pkg>/skills` (installed package versions)
  *
- * `buddy setup:ai` materializes the merged result into whatever directory the
- * chosen agent reads (`.claude/skills` for Claude Code), one entry per skill,
- * so a project skill wins there too.
+ * Duplicate canonical targets (for example workspace symlinks under
+ * `node_modules/@stacksjs/*` pointing back to `storage/framework/core/*`) are
+ * deduplicated so each package skill tree is scanned once.
  */
-function skillSources(): string[] {
+export function packageSkillPaths(root?: string): string[] {
+  const seen = new Set<string>()
+  const coreRoot = root ? join(root, 'storage/framework/core') : frameworkPath('core')
+  const nodeModulesRoot = root ? join(root, 'node_modules/@stacksjs') : projectPath('node_modules/@stacksjs')
+
   return [
-    appPath('Skills'),
-    frameworkPath('defaults/ai/skills'),
+    ...collectPackageSkillDirs(coreRoot, seen),
+    ...collectPackageSkillDirs(nodeModulesRoot, seen),
+  ]
+}
+
+/**
+ * Where skills are looked up, in strict precedence order (first match wins):
+ *
+ * 1. `app/Skills` - project skills and overrides
+ * 2. `storage/framework/core/<pkg>/skills` - workspace / vendored core package skills
+ * 3. `node_modules/@stacksjs/<pkg>/skills` - installed `@stacksjs/*` package skills
+ * 4. `storage/framework/defaults/ai/skills` - framework skills and fallback copies
+ *    for optional packages that are not installed in `node_modules`
+ *
+ * `listSkills()` deduplicates by skill directory name and `buddy setup:ai`
+ * materializes one entry per skill from the winning source, so installed
+ * packages and `@stacksjs/defaults` never produce duplicate skills.
+ */
+export function skillSources(root?: string): string[] {
+  const projectSkills = root ? join(root, 'app/Skills') : appPath('Skills')
+  const bundledSkills = root ? join(root, 'storage/framework/defaults/ai/skills') : frameworkPath('defaults/ai/skills')
+
+  return [
+    projectSkills,
+    ...packageSkillPaths(root),
+    bundledSkills,
   ]
 }
 

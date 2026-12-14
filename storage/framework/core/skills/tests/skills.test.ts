@@ -120,40 +120,46 @@ describe('validateSkill', () => {
   })
 
   test('every bundled skill markdown file stays free of em-dashes and en-dashes', async () => {
-    const { bundledSkillsPath, listSkills } = await import('../src/index')
-    const root = bundledSkillsPath()
+    const { listSkills, resolveSkillPath } = await import('../src/index')
     const offenders: string[] = []
 
-    const walk = (dir: string): void => {
+    const walk = (dir: string, skillName: string, base: string): void => {
       for (const entry of readdirSync(dir)) {
         const full = join(dir, entry)
         if (statSync(full).isDirectory()) {
-          walk(full)
+          walk(full, skillName, base)
         }
         else if (entry.endsWith('.md') && entry !== 'NOTICE.md' && entry !== 'THIRD_PARTY_NOTICES.md') {
           if (/[\u2014\u2013]/.test(readFileSync(full, 'utf8')))
-            offenders.push(full.slice(root.length + 1))
+            offenders.push(`${skillName}/${full.slice(base.length + 1)}`)
         }
       }
     }
 
-    for (const name of listSkills())
-      walk(join(root, name))
+    for (const name of listSkills()) {
+      const dir = resolveSkillPath(name)
+      if (dir)
+        walk(dir, name, dir)
+    }
 
     expect(offenders).toEqual([])
   })
 
   test('every bundled skill ships valid Codex agents/openai.yaml with invocation parity', async () => {
-    const { bundledSkillsPath, listSkills } = await import('../src/index')
-    const root = bundledSkillsPath()
+    const { listSkills, resolveSkillPath } = await import('../src/index')
     const missing: string[] = []
 
     for (const name of listSkills()) {
-      const content = readFileSync(join(root, name, 'SKILL.md'), 'utf8')
+      const dir = resolveSkillPath(name)
+      if (!dir) {
+        missing.push(`${name}: unresolved skill directory`)
+        continue
+      }
+      const content = readFileSync(join(dir, 'SKILL.md'), 'utf8')
       const fm = content.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''
       const userOnly = /^disable-model-invocation:\s*true\s*$/m.test(fm)
 
-      const openaiPath = join(root, name, 'agents/openai.yaml')
+      const openaiPath = join(dir, 'agents/openai.yaml')
       if (!existsSync(openaiPath)) {
         missing.push(`${name}: missing agents/openai.yaml`)
         continue
@@ -181,12 +187,14 @@ describe('validateSkill', () => {
   })
 
   test('every bundled SKILL.md declares license, compatibility, and allowed-tools', async () => {
-    const { bundledSkillsPath, listSkills } = await import('../src/index')
-    const root = bundledSkillsPath()
+    const { listSkills, resolveSkillPath } = await import('../src/index')
     const missing: string[] = []
 
     for (const name of listSkills()) {
-      const content = readFileSync(join(root, name, 'SKILL.md'), 'utf8')
+      const dir = resolveSkillPath(name)
+      if (!dir)
+        continue
+      const content = readFileSync(join(dir, 'SKILL.md'), 'utf8')
       const fm = content.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''
       for (const field of ['license', 'compatibility', 'allowed-tools']) {
         if (!new RegExp(`^${field}:\\s*\\S`, 'm').test(fm))
@@ -198,23 +206,27 @@ describe('validateSkill', () => {
   })
 
   test('every bundled SKILL.md stays within the 500-line progressive disclosure ceiling', async () => {
-    const { bundledSkillsPath, listSkills } = await import('../src/index')
-    const root = bundledSkillsPath()
+    const { listSkills, resolveSkillPath } = await import('../src/index')
     const oversized = listSkills()
-      .map(name => ({ name, lines: readFileSync(join(root, name, 'SKILL.md'), 'utf8').split('\n').length }))
+      .map((name) => {
+        const dir = resolveSkillPath(name)
+        return { name, lines: dir ? readFileSync(join(dir, 'SKILL.md'), 'utf8').split('\n').length : 0 }
+      })
       .filter(entry => entry.lines > 500)
 
     expect(oversized).toEqual([])
   })
 
   test('model-invoked skill descriptions stay within cross-agent prompt budget', async () => {
-    const { bundledSkillsPath, listSkills, loadSkillMetadata } = await import('../src/index')
-    const root = bundledSkillsPath()
+    const { listSkills, loadSkillMetadata, resolveSkillPath } = await import('../src/index')
     const oversized: string[] = []
     let totalDescChars = 0
 
     for (const name of listSkills()) {
-      const content = readFileSync(join(root, name, 'SKILL.md'), 'utf8')
+      const dir = resolveSkillPath(name)
+      if (!dir)
+        continue
+      const content = readFileSync(join(dir, 'SKILL.md'), 'utf8')
       const fm = content.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''
       if (/^disable-model-invocation:\s*true\s*$/m.test(fm))
         continue
@@ -231,15 +243,14 @@ describe('validateSkill', () => {
   })
 
   test('local relative markdown links across all bundled skill files resolve', async () => {
-    const { bundledSkillsPath, listSkills } = await import('../src/index')
-    const root = bundledSkillsPath()
+    const { listSkills, resolveSkillPath } = await import('../src/index')
     const broken: string[] = []
 
-    const walk = (dir: string): void => {
+    const walk = (dir: string, skillName: string, base: string): void => {
       for (const entry of readdirSync(dir)) {
         const full = join(dir, entry)
         if (statSync(full).isDirectory()) {
-          walk(full)
+          walk(full, skillName, base)
         }
         else if (entry.endsWith('.md')) {
           const stripped = readFileSync(full, 'utf8')
@@ -253,14 +264,17 @@ describe('validateSkill', () => {
             if (!clean)
               continue
             if (!existsSync(resolve(dirname(full), clean)))
-              broken.push(`${full.slice(root.length + 1)} -> ${target}`)
+              broken.push(`${skillName}/${full.slice(base.length + 1)} -> ${target}`)
           }
         }
       }
     }
 
-    for (const name of listSkills())
-      walk(join(root, name))
+    for (const name of listSkills()) {
+      const dir = resolveSkillPath(name)
+      if (dir)
+        walk(dir, name, dir)
+    }
 
     expect(broken).toEqual([])
   })
@@ -354,6 +368,49 @@ describe('security, CRLF frontmatter, and broken symlink handling', () => {
     try {
       const skills = listSkills([root])
       expect(skills).toEqual(['good-skill'])
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('resolves app > workspace core > node_modules/@stacksjs/* > defaults with zero duplicates', async () => {
+    const { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { getSkill, listSkills, packageSkillPaths, resolveSkillPath, skillSources } = await import('../src/index')
+
+    const root = mkdtempSync(join(tmpdir(), 'stacks-skills-precedence-'))
+    const writeSkill = (rel: string, name: string, sourceLabel: string): void => {
+      const dir = join(root, rel, name)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: From ${sourceLabel}\n---\n# ${sourceLabel}\n`)
+    }
+
+    try {
+      // Fallback-only skill (package not installed in node_modules)
+      writeSkill('storage/framework/defaults/ai/skills', 'stacks-commerce', 'defaults-fallback')
+      // Installed package skill + defaults fallback (installed package must win)
+      writeSkill('storage/framework/defaults/ai/skills', 'stacks-orm', 'defaults-fallback')
+      writeSkill('node_modules/@stacksjs/orm/skills', 'stacks-orm', 'node-modules-package')
+      // Workspace core skill + workspace symlink in node_modules (core wins, symlink deduplicated)
+      writeSkill('storage/framework/core/queue/skills', 'stacks-queue', 'workspace-core')
+      mkdirSync(join(root, 'node_modules/@stacksjs'), { recursive: true })
+      symlinkSync(join(root, 'storage/framework/core/queue'), join(root, 'node_modules/@stacksjs/queue'))
+      // App override shadows every lower source
+      writeSkill('storage/framework/defaults/ai/skills', 'stacks-cache', 'defaults-fallback')
+      writeSkill('node_modules/@stacksjs/cache/skills', 'stacks-cache', 'node-modules-package')
+      writeSkill('app/Skills', 'stacks-cache', 'app-override')
+
+      const sources = skillSources(root)
+      expect(listSkills(sources)).toEqual(['stacks-cache', 'stacks-commerce', 'stacks-orm', 'stacks-queue'])
+      expect(getSkill('stacks-cache', sources)?.metadata.description).toBe('From app-override')
+      expect(getSkill('stacks-orm', sources)?.metadata.description).toBe('From node-modules-package')
+      expect(getSkill('stacks-queue', sources)?.metadata.description).toBe('From workspace-core')
+      expect(getSkill('stacks-commerce', sources)?.metadata.description).toBe('From defaults-fallback')
+      expect(resolveSkillPath('stacks-orm', sources)).toBe(join(root, 'node_modules/@stacksjs/orm/skills/stacks-orm'))
+      expect(resolveSkillPath('stacks-queue', sources)).toBe(join(root, 'storage/framework/core/queue/skills/stacks-queue'))
+      // Workspace symlink for queue must be deduplicated out of packageSkillPaths
+      expect(packageSkillPaths(root).filter(dir => dir.includes('queue'))).toHaveLength(1)
     }
     finally {
       rmSync(root, { recursive: true, force: true })
