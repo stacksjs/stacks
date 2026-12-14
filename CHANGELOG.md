@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.840...v0.75.841)
+
+## ✨ Features
+
+- **auth**: support query-param reset links, display target email, and ship default reset-password view ([69cb9bb](https://github.com/stacksjs/stacks/commit/69cb9bb)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.839...v0.75.840)
 
 ## ✨ Features
