@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/faker",
   "type": "module",
-  "version": "0.75.838",
+  "version": "0.75.839",
   "description": "Faker functions.",
   "author": "Chris Breuer",
   "contributors": [

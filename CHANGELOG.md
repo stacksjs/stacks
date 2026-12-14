@@ -1,5 +1,21 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.838...v0.75.839)
+
+## ✨ Features
+
+- **buddy**: verify public HTTPS reachability after deploy and guard attached host hint ([e433525](https://github.com/stacksjs/stacks/commit/e433525)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- harden payments, security, hq, desktop, auth, and database helpers ([106af8d](https://github.com/stacksjs/stacks/commit/106af8d)) _(by Chris Breuer)_
+- **actions**: treat missing config/library.ts as a no-op in planNativeLibraryRelease ([935f7f8](https://github.com/stacksjs/stacks/commit/935f7f8)) _(by Chris Breuer)_
+- **buddy**: clear stale SQLite files when installing minimal schema migration ([7475c62](https://github.com/stacksjs/stacks/commit/7475c62)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.837...v0.75.838)
 
 ## 🐛 Bug Fixes
