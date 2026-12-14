@@ -27,7 +27,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-dns
 ```
 
-Source: [`stacks-dns/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-dns/SKILL.md).
+Source: [`stacks-dns/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/dns/skills/stacks-dns/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

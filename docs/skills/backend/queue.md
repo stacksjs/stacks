@@ -35,7 +35,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Supporting references
 
-- [DURABLE-WORKFLOWS.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-queue/DURABLE-WORKFLOWS.md)
+- [DURABLE-WORKFLOWS.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/skills/stacks-queue/DURABLE-WORKFLOWS.md)
 
 ## Using it
 
@@ -45,7 +45,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-queue
 ```
 
-Source: [`stacks-queue/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-queue/SKILL.md).
+Source: [`stacks-queue/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/skills/stacks-queue/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

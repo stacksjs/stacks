@@ -1363,8 +1363,9 @@ export function schedulerPath(path?: string): string {
 /**
  * Returns the path to the `skills` directory within the core directory.
  *
- * That is the `@stacksjs/skills` package. The skills it reads ship from
- * `storage/framework/defaults/ai/skills`, not from here.
+ * That is the `@stacksjs/skills` package. Package-specific skills ship inside
+ * each core package under `storage/framework/core/<pkg>/skills/`, and framework
+ * skills plus fallback copies ship from `storage/framework/defaults/ai/skills`.
  *
  * @param path - The relative path to the file or directory within the skills directory.
  * @returns The absolute path to the specified file or directory within the skills directory.

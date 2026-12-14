@@ -32,7 +32,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-analytics
 ```
 
-Source: [`stacks-analytics/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-analytics/SKILL.md).
+Source: [`stacks-analytics/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/analytics/skills/stacks-analytics/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

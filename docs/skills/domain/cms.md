@@ -30,7 +30,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Supporting references
 
-- [PAGES.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-cms/PAGES.md)
+- [PAGES.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cms/skills/stacks-cms/PAGES.md)
 
 ## Using it
 
@@ -40,7 +40,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-cms
 ```
 
-Source: [`stacks-cms/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-cms/SKILL.md).
+Source: [`stacks-cms/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cms/skills/stacks-cms/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

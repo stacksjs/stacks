@@ -33,7 +33,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Supporting references
 
-- [DELIVERY-CONTROLS.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-email/DELIVERY-CONTROLS.md)
+- [DELIVERY-CONTROLS.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/skills/stacks-email/DELIVERY-CONTROLS.md)
 
 ## Using it
 
@@ -43,7 +43,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-email
 ```
 
-Source: [`stacks-email/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-email/SKILL.md).
+Source: [`stacks-email/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/skills/stacks-email/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

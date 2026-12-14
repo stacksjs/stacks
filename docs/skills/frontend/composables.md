@@ -23,7 +23,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Supporting references
 
-- [BROWSER.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-composables/BROWSER.md)
+- [BROWSER.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/composables/skills/stacks-composables/BROWSER.md)
 
 ## Using it
 
@@ -33,7 +33,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-composables
 ```
 
-Source: [`stacks-composables/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-composables/SKILL.md).
+Source: [`stacks-composables/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/composables/skills/stacks-composables/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

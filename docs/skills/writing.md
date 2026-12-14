@@ -127,7 +127,7 @@ Reuse the bundled name and yours wins:
 
 ```bash
 mkdir -p app/Skills/stacks-auth
-cp storage/framework/defaults/ai/skills/stacks-auth/SKILL.md app/Skills/stacks-auth/
+cp storage/framework/core/auth/skills/stacks-auth/SKILL.md app/Skills/stacks-auth/
 ```
 
 Now every agent in the repo reads your version. This is the right move when your

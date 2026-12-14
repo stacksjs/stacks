@@ -37,7 +37,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-chat
 ```
 
-Source: [`stacks-chat/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-chat/SKILL.md).
+Source: [`stacks-chat/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/chat/skills/stacks-chat/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

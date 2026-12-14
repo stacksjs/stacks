@@ -24,7 +24,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-video
 ```
 
-Source: [`stacks-video/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-video/SKILL.md).
+Source: [`stacks-video/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/skills/stacks-video/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

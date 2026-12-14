@@ -24,6 +24,6 @@ This skill is **model-invoked**. Your agent can select it for matching tasks.
 /stacks-telephony
 ```
 
-Source: [`stacks-telephony/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-telephony/SKILL.md).
+Source: [`stacks-telephony/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/skills/stacks-telephony/SKILL.md).
 
 It ships in `@stacksjs/defaults`. Run `buddy setup:ai` to refresh the agent setup.

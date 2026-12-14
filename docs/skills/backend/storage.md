@@ -29,7 +29,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Supporting references
 
-- [UPLOADS-AND-DISKS.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-storage/UPLOADS-AND-DISKS.md)
+- [UPLOADS-AND-DISKS.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/skills/stacks-storage/UPLOADS-AND-DISKS.md)
 
 ## Using it
 
@@ -39,7 +39,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-storage
 ```
 
-Source: [`stacks-storage/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-storage/SKILL.md).
+Source: [`stacks-storage/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/skills/stacks-storage/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

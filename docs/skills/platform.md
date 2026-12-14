@@ -9,7 +9,7 @@ Config, env, dependencies, auto-imports, paths and types.
 The layer under the application: configuration, environment, dependency
 management, auto-imports, path resolution and generated types.
 
-13 skills.
+14 skills.
 
 | Skill | What it is for |
 |---|---|
@@ -21,6 +21,7 @@ management, auto-imports, path resolution and generated types.
 | [Enums](/skills/platform/enums) | The framework's enumerated constants, used across the build system, the CLI and the actions. |
 | [Env](/skills/platform/env) | The typed env proxy with automatic coercion, `.env` loading, encryption and decryption of individual values, runtime and CI detection, and the `buddy env:*` commands. |
 | [Path](/skills/platform/path) | The 100+ framework-aware path builders, one per directory in the project, plus the standard path utilities. |
+| [Settings](/skills/platform/settings) | Mutable typed runtime settings (`@stacksjs/settings`) with schema validation, transparent AES-GCM encryption at rest, cache-aside invalidation, tenant scoping, and redacted audit events. |
 | [Types](/skills/platform/types) | The generated and hand-written type definitions: model types, request types, environment variables, event types and the ambient globals. |
 | [Feature Flags](/skills/platform/feature-flags) | implementing per-user or per-team feature rollouts, persisted flag values, percentage experiments, or weighted variants.. |
 | [Features](/skills/platform/features) | installing or disabling optional Stacks bundles, understanding model/migration/view gates, or choosing default route bundles.. |

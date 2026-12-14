@@ -74,19 +74,21 @@ Either kind can be called by name:
 
 ## Override one for your project
 
-`@stacksjs/skills` resolves a skill name against two sources, in order:
+`@stacksjs/skills` resolves a skill name in strict precedence order (first hit wins, zero duplicates):
 
-1. `app/Skills/<name>/SKILL.md`
-2. `storage/framework/defaults/ai/skills/<name>/SKILL.md`
+1. `app/Skills/<name>/SKILL.md` - project skills and overrides
+2. `storage/framework/core/<pkg>/skills/<name>/SKILL.md` - workspace / vendored core package skills
+3. `node_modules/@stacksjs/<pkg>/skills/<name>/SKILL.md` - installed `@stacksjs/*` package skills
+4. `storage/framework/defaults/ai/skills/<name>/SKILL.md` - framework skills and fallback copies mirrored into `@stacksjs/defaults` for optional packages absent from `node_modules`
 
 First hit wins, the same app-overrides-defaults model as `app/Actions/` and
 `app/Models/`. So to change what an agent reads about, say, authentication in
-your project, create `app/Skills/stacks-auth/SKILL.md` and it shadows the bundled
-one everywhere, including in the directory `setup:ai` links.
+your project, create `app/Skills/stacks-auth/SKILL.md` and it shadows the
+package and bundled copies everywhere, including in the directory `setup:ai` links.
 
 ```bash
 mkdir -p app/Skills/stacks-auth
-cp storage/framework/defaults/ai/skills/stacks-auth/SKILL.md app/Skills/stacks-auth/
+cp storage/framework/core/auth/skills/stacks-auth/SKILL.md app/Skills/stacks-auth/
 # edit it, then
 buddy setup:ai claude
 ```

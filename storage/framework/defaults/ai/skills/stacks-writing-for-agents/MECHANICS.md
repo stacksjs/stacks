@@ -6,26 +6,34 @@ reference next door.
 
 ## Where a skill lives
 
-`@stacksjs/skills` resolves a skill name against two sources, in order:
+`@stacksjs/skills` resolves a skill name in strict precedence order (first hit
+wins, zero duplicates):
 
-1. `app/Skills/<name>/SKILL.md` - the project's own skills
-2. `storage/framework/defaults/ai/skills/<name>/SKILL.md` - the bundled ones
+1. `app/Skills/<name>/SKILL.md` - the project's own skills and overrides
+2. `storage/framework/core/<pkg>/skills/<name>/SKILL.md` - core package skills in workspace / vendored checkouts
+3. `node_modules/@stacksjs/<pkg>/skills/<name>/SKILL.md` - installed `@stacksjs/*` package skills
+4. `storage/framework/defaults/ai/skills/<name>/SKILL.md` - framework skills (workflows, craft, marketing, design) plus fallback copies mirrored into `@stacksjs/defaults` at build time for optional packages not in `node_modules`
 
 First hit wins, which is the same app-overrides-defaults model as
-`app/Actions/` and `app/Models/`. To shadow a bundled skill, create a directory
-with **the same name** under `app/Skills/`. To add a new one, pick a name no
-bundled skill uses.
+`app/Actions/` and `app/Models/`. To shadow any skill, create a directory with
+**the same name** under `app/Skills/`. To add a new one, pick a name no bundled
+or package skill uses.
 
-`buddy setup:ai <agent>` materializes the merged set into whatever directory the
-agent reads (`.claude/skills` for Claude Code; `.agents/skills` for OpenAI
-Codex, Antigravity, and Gemini CLI), symlinking by default so an upgrade keeps
-them in sync, or copying with `--copy` when you want to edit them per project.
-The generated directories are gitignored. Only `AGENTS.md` is committed, because
-which agent you use is a personal choice.
+In the Stacks framework repository, each publishable core package owns its own
+skill under `storage/framework/core/<pkg>/skills/<name>/` and ships `"skills"`
+in its `package.json` `files` array. Never commit a duplicate copy in
+`storage/framework/defaults/ai/skills/`.
 
-Nothing writes into `storage/framework/defaults/ai/skills`. A project skill goes
-in `app/Skills/`. Edit the bundled directory only when you are working on the
-framework itself.
+`buddy setup:ai <agent>` materializes the deduplicated merged set into whatever
+directory the agent reads (`.claude/skills` for Claude Code; `.agents/skills`
+for OpenAI Codex, Antigravity, and Gemini CLI), symlinking by default so an
+upgrade keeps them in sync, or copying with `--copy` when you want to edit them
+per project. The generated directories are gitignored. Only `AGENTS.md` is
+committed, because which agent you use is a personal choice.
+
+Nothing writes into `storage/framework/defaults/ai/skills` or package `skills/`
+directories in an app. A project skill goes in `app/Skills/`. Edit framework or
+core package skills only when working on the framework itself.
 
 ## Frontmatter
 

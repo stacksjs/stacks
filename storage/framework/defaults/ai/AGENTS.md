@@ -65,8 +65,12 @@ same path under `app/` and it wins.
 
 ## Skills
 
-The framework ships task-specific skills under
-`storage/framework/defaults/ai/skills`.
+Every publishable `@stacksjs/*` core package ships its own canonical skill under
+`skills/<skill>/SKILL.md`, and framework workflow/craft/marketing skills (plus
+fallback copies for optional packages absent from `node_modules`) ship in
+`storage/framework/defaults/ai/skills`. `buddy setup:ai` and `@stacksjs/skills`
+resolve `app/Skills` -> installed `@stacksjs/*` packages -> `defaults/ai/skills`
+with zero duplication.
 
 Start with `stacks-native` when implementing a feature or checking what Stacks
 already provides. Its catalog maps every core package to the appropriate skill,

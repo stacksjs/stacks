@@ -24,7 +24,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-audio
 ```
 
-Source: [`stacks-audio/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-audio/SKILL.md).
+Source: [`stacks-audio/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/audio/skills/stacks-audio/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

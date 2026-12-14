@@ -28,7 +28,7 @@ This skill is **user-invoked**. Call it directly by name, or reach it through it
 /stacks-collections
 ```
 
-Source: [`stacks-collections/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-collections/SKILL.md).
+Source: [`stacks-collections/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/collections/skills/stacks-collections/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

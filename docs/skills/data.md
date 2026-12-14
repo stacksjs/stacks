@@ -10,7 +10,7 @@ Stacks derives migrations from your models rather than the other way round, so
 the model is the source of truth for the schema. These cover that loop end to
 end, plus the query surface and the search indexing that hangs off it.
 
-8 skills.
+9 skills.
 
 | Skill | What it is for |
 |---|---|
@@ -18,6 +18,7 @@ end, plus the query surface and the search indexing that hangs off it.
 | [Faker](/skills/data/faker) | Fake data generation for seeders and tests, wrapping `ts-mocker`. |
 | [Migrations](/skills/data/migrations) | Migrations here are derived from your models rather than hand-written. |
 | [Models](/skills/data/models) | The `defineModel()` surface in full: attributes with validation and factories, relationships, the behaviour traits, computed properties, and the 50+ models the framework ships. |
+| [Model Meta](/skills/data/model-meta) | Model metadata and relationship introspector (`@stacksjs/model-meta`) shared by ORM and migrations for table names, relations, pivot tables, and attribute rules. |
 | [ORM](/skills/data/orm) | The ORM itself: how `defineModel()` becomes a queryable model, how relationships resolve, what the traits attach, which system fields appear on their own, and the naming conventions the rest of the framework infers from. |
 | [Query builder](/skills/data/query-builder) | The fluent query surface, backed by `bun-query-builder`. Chainable conditions, ordering, eager loading, pagination and transactions, plus the configuration in `config/query-builder.ts`. |
 | [Search engine](/skills/data/search-engine) | Full-text search over Meilisearch or Algolia, and the `useSearch` trait that keeps a model indexed without a line of glue code. |

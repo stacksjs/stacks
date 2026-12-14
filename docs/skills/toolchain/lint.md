@@ -32,7 +32,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-lint
 ```
 
-Source: [`stacks-lint/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-lint/SKILL.md).
+Source: [`stacks-lint/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/lint/skills/stacks-lint/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

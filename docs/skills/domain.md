@@ -9,7 +9,7 @@ Commerce, payments, CMS, dashboard and i18n.
 Whole product surfaces the framework ships ready to use, each with its own
 models, actions, routes and dashboard views.
 
-16 skills.
+17 skills.
 
 | Skill | What it is for |
 |---|---|
@@ -29,6 +29,7 @@ models, actions, routes and dashboard views.
 | [StatusHQ](/skills/domain/statushq) | configuring, connecting, or syncing StatusHQ uptime monitoring, route health checks, and cron heartbeats. |
 | [Licensing](/skills/domain/licensing) | selling software licenses: issuing a key from a payment webhook, device activations, team seats, refund revocation, the signed offline token, and the desktop license client. |
 | [Support](/skills/domain/support) | connecting an application to HQ.support, issuing customer sessions, creating support conversations, forwarding customer events, or controlling its stx messenger. |
+| [Support Elements](/skills/domain/support-elements) | Framework-independent HQ.support custom elements (`@stacksjs/support-elements`), hosted Shadow DOM controller, and locale/RTL helpers. |
 
 Every page here describes one `SKILL.md` under
 [`storage/framework/defaults/ai/skills`](https://github.com/stacksjs/stacks/tree/main/storage/framework/defaults/ai/skills).

@@ -15,7 +15,11 @@ against source. The **Gotcha** is the mistake that section most often causes.
 Companion files, loaded only when needed:
 [RECIPES.md](RECIPES.md) has end-to-end tracer bullets.
 [CATALOG.md](CATALOG.md) maps every core package to its skill, entrypoint and
-tests (browse one section, don't load all of it).
+tests (browse one section, don't load all of it). Each publishable
+`@stacksjs/*` package ships its own `skills/<skill>/SKILL.md` in its release,
+and `@stacksjs/defaults` mirrors fallback copies for optional packages absent
+from `node_modules`; `@stacksjs/skills` and `buddy setup:ai` deduplicate them
+so installed package skills win without duplicating context.
 [CAPABILITIES.md](CAPABILITIES.md) records which drivers are supported, partial
 or experimental.
 

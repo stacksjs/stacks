@@ -29,7 +29,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-hq
 ```
 
-Source: [`stacks-hq/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-hq/SKILL.md).
+Source: [`stacks-hq/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/hq/skills/stacks-hq/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

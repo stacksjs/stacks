@@ -73,8 +73,11 @@ the app (e.g. `app/Actions/MyAction.ts` is referenced as `'Actions/MyAction'` in
 
 ## Building features: feature → skill index
 
-Read the skill before building. The full list lives in `storage/framework/defaults/ai/skills/`; run
-`buddy setup:ai` to expose it to your agent, and add project-specific skills in `app/Skills/`.
+Read the skill before building. Publishable core packages ship their own canonical skills under
+`storage/framework/core/<pkg>/skills/` (and in each npm release), while framework workflow, craft,
+and marketing skills (plus fallback copies for optional packages absent from `node_modules`) ship in
+`storage/framework/defaults/ai/skills/`; run `buddy setup:ai` to expose the deduplicated merged set
+to your agent, and add project-specific skills in `app/Skills/`.
 Every skill also has a docs page at https://stacksjs.com/docs/skills, one per skill, grouped by section
 (`docs/skills/` in the framework repository; a scaffolded app's `docs/` is its own).
 
@@ -94,7 +97,7 @@ package coverage and stale references.
 | Data models: `defineModel()`, attributes, relationships, traits, factories, computed | `stacks-models`, `stacks-orm` |
 | Database: connections, queries, SQL helpers, SQLite/MySQL/Postgres/DynamoDB | `stacks-database`, `stacks-query-builder` |
 | Migrations (create, run, fresh, seed) | `stacks-migrations` |
-| Auth: authn/z, passkeys, TOTP/2FA, RBAC, gates (`app/Gates.ts`), policies, sessions, tokens | `stacks-auth`, `stacks-security` |
+| Auth, security, and in-process WAF: authn/z, passkeys, TOTP/2FA, RBAC, gates (`app/Gates.ts`), policies, sessions, tokens, zig-waf | `stacks-auth`, `stacks-security`, `stacks-waf` |
 | Middleware in `app/Middleware/` and the `app/Middleware.ts` registry | `stacks-middleware` |
 | Background jobs in `app/Jobs/`, queues, workers, batches, drivers | `stacks-jobs`, `stacks-queue` |
 | Scheduling (`app/Scheduler.ts`), cron | `stacks-scheduler`, `stacks-cron` |
@@ -108,7 +111,7 @@ package coverage and stale references.
 | Realtime / WebSockets / channels | `stacks-realtime` |
 | Full-text search (Meilisearch/Algolia, `useSearch` trait) | `stacks-search-engine` |
 | Validation, error handling (Result type, error pages) | `stacks-validation`, `stacks-error-handling` |
-| Env vars, config helpers, logging | `stacks-env`, `stacks-config`, `stacks-logging` |
+| Env vars, static config, mutable runtime settings, logging | `stacks-env`, `stacks-config`, `stacks-settings`, `stacks-logging` |
 | AI (Anthropic/OpenAI/Bedrock/Ollama), RAG, embeddings, MCP | `stacks-ai` |
 
 ### Domain packages

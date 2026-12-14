@@ -28,7 +28,7 @@ This skill is **user-invoked**. Call it directly by name, or reach it through it
 /stacks-faker
 ```
 
-Source: [`stacks-faker/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-faker/SKILL.md).
+Source: [`stacks-faker/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/faker/skills/stacks-faker/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

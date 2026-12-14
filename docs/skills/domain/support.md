@@ -22,6 +22,6 @@ This skill is **model-invoked**. Your agent can select it for matching tasks.
 /stacks-support
 ```
 
-Source: [`stacks-support/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-support/SKILL.md).
+Source: [`stacks-support/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/skills/stacks-support/SKILL.md).
 
 It ships in `@stacksjs/defaults`. Run `buddy setup:ai` to refresh the agent setup.

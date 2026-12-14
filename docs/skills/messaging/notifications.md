@@ -28,7 +28,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-notifications
 ```
 
-Source: [`stacks-notifications/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-notifications/SKILL.md).
+Source: [`stacks-notifications/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/notifications/skills/stacks-notifications/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

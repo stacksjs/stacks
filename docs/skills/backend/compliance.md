@@ -38,7 +38,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-compliance
 ```
 
-Source: [`stacks-compliance/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-compliance/SKILL.md).
+Source: [`stacks-compliance/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/skills/stacks-compliance/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

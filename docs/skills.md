@@ -1,17 +1,20 @@
 ---
 title: Skills
-description: "The 223 agent skills Stacks ships, what each one is for, and how to wire them into your AI coding agent."
+description: "The 230 agent skills Stacks ships, what each one is for, and how to wire them into your AI coding agent."
 ---
 # Skills
 
-Stacks ships **223 agent skills**. Each one is a `SKILL.md` that documents part
+Stacks ships **230 agent skills**. Each one is a `SKILL.md` that documents part
 of the framework, or part of the craft of working in it, authoritatively enough
 that an agent reads it instead of guessing at an API.
 
-They are not a chat feature. They are files in your repository, under
-`storage/framework/defaults/ai/skills`, and `buddy setup:ai` links them into
-whatever directory your agent reads. Claude Code, OpenAI Codex CLI, Cursor,
-GitHub Copilot and Gemini CLI all work.
+They are not a chat feature. Every publishable `@stacksjs/*` core package ships
+its own canonical skill under `skills/<skill>/SKILL.md` in its release, and
+framework workflow, craft, and marketing skills (plus fallback copies for
+optional packages absent from `node_modules`) ship in
+`storage/framework/defaults/ai/skills`. `buddy setup:ai` links the deduplicated
+merged set into whatever directory your agent reads. Claude Code, OpenAI Codex
+CLI, Antigravity, Cursor, GitHub Copilot and Gemini CLI all work.
 
 ```bash
 buddy setup:ai claude
@@ -49,14 +52,14 @@ package cannot silently lack guidance.
 | [Engineering craft](/skills/craft) | How the work happens: planning, building, debugging, reviewing, handing off, and editing prose. 38 skills. |
 | [Marketing](/skills/marketing) | Positioning, channels, conversion, retention, and measurement. 54 skills. |
 | [Productivity and writing](/skills/productivity) | Writing, learning, workflow design, and coordination. 8 skills. |
-| [Data layer](/skills/data) | Models, the ORM, queries, migrations, seeding and search. 8 skills. |
-| [Backend and API](/skills/backend) | Routes, actions, auth, jobs, events, caching and storage. 24 skills. |
+| [Data layer](/skills/data) | Models, the ORM, queries, migrations, seeding and search. 9 skills. |
+| [Backend and API](/skills/backend) | Routes, actions, auth, jobs, events, caching and storage. 27 skills. |
 | [Messaging](/skills/messaging) | Email, SMS, push, chat, notifications and calendars. 9 skills. |
 | [Frontend](/skills/frontend) | stx templates, ts-css, composables, desktop and mobile. 9 skills. |
 | [Design](/skills/design) | Premium UI work, aesthetic presets, image-first pipelines and diagrams. 12 skills. |
-| [Domain packages](/skills/domain) | Commerce, payments, CMS, dashboard and i18n. 15 skills. |
-| [Toolchain](/skills/toolchain) | The buddy CLI, building, serving, deploying, testing and linting. 21 skills. |
-| [Platform](/skills/platform) | Config, env, dependencies, auto-imports, paths and types. 13 skills. |
+| [Domain packages](/skills/domain) | Commerce, payments, CMS, dashboard and i18n. 17 skills. |
+| [Toolchain](/skills/toolchain) | The buddy CLI, building, serving, deploying, testing and linting. 23 skills. |
+| [Platform](/skills/platform) | Config, env, dependencies, auto-imports, paths and types. 14 skills. |
 | [Utilities](/skills/utilities) | Strings, arrays, collections, objects, dates and slugs. 10 skills. |
 
 ## Why they are files

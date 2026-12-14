@@ -31,7 +31,7 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { assertFrameworkRepo } from './framework-repo'
@@ -105,11 +105,29 @@ export function countFiles(dir: string, extension: string, options: { recursive?
   return files.filter(file => !ignored.has(file)).length
 }
 
-function countDirs(dir: string): number {
-  return readdirSync(abs(dir)).filter(entry => statSync(join(abs(dir), entry)).isDirectory()).length
+function countSkills(): number {
+  const names = new Set<string>()
+  const addFrom = (dir: string): void => {
+    if (!existsSync(dir))
+      return
+    for (const entry of readdirSync(dir)) {
+      if (existsSync(join(dir, entry, 'SKILL.md')))
+        names.add(entry)
+    }
+  }
+
+  addFrom(abs(SKILLS))
+  for (const pkg of readdirSync(abs(CORE))) {
+    if (pkg === 'defaults')
+      continue
+    addFrom(join(abs(CORE), pkg, 'skills'))
+  }
+
+  return names.size
 }
 
 const SKILLS = 'storage/framework/defaults/ai/skills'
+const CORE = 'storage/framework/core'
 const AGENTS = 'AGENTS.md'
 
 /**
@@ -134,7 +152,7 @@ const CLAIMS: Claim[] = [
     sites: [
       { file: AGENTS, pattern: /(\d+) built-in models you can use or override/ },
       { file: AGENTS, pattern: /All (\d+) models \(`User`/ },
-      { file: `${SKILLS}/stacks-orm/SKILL.md`, pattern: /(\d+) models/ },
+      { file: `${CORE}/orm/skills/stacks-orm/SKILL.md`, pattern: /(\d+) models/ },
       { file: `${SKILLS}/stacks-auto-imports/SKILL.md`, pattern: /\((\d+) models\)/ },
       // Both said `60+` while the sentence between them said 102, which is the
       // exact disagreement this file exists to make impossible.
@@ -146,14 +164,14 @@ const CLAIMS: Claim[] = [
       // pinned here is the sentence naming the total.
       { file: `${SKILLS}/stacks-models/SKILL.md`, pattern: /holds (\d+), and that/ },
       { file: `${SKILLS}/stacks-models/SKILL.md`, pattern: /the (\d+) built-in framework models/ },
-      { file: `${SKILLS}/stacks-orm/SKILL.md`, pattern: /(\d+) built-in models/ },
+      { file: `${CORE}/orm/skills/stacks-orm/SKILL.md`, pattern: /(\d+) built-in models/ },
     ],
   },
   {
     what: 'commerce models',
     measure: () => countFiles('storage/framework/defaults/app/Models/commerce', '.ts'),
     sites: [
-      { file: `${SKILLS}/stacks-commerce/SKILL.md`, pattern: /and (\d+) models/ },
+      { file: `${CORE}/commerce/skills/stacks-commerce/SKILL.md`, pattern: /and (\d+) models/ },
     ],
   },
   {
@@ -173,7 +191,7 @@ const CLAIMS: Claim[] = [
       .split('\n').filter(line => /^\s+'/.test(line)).length,
     sites: [
       { file: AGENTS, pattern: /(\d+) default actions/ },
-      { file: `${SKILLS}/stacks-actions/SKILL.md`, pattern: /(\d+) default framework actions/ },
+      { file: `${CORE}/actions/skills/stacks-actions/SKILL.md`, pattern: /(\d+) default framework actions/ },
     ],
   },
   {
@@ -188,7 +206,7 @@ const CLAIMS: Claim[] = [
       { file: AGENTS, pattern: /(\d+) migrations ship for/ },
       { file: `${SKILLS}/stacks-migrations/SKILL.md`, pattern: /(\d+) built-in migration files/ },
       { file: `${SKILLS}/stacks-migrations/SKILL.md`, pattern: /(\d+) migration files exist by default/ },
-      { file: `${SKILLS}/stacks-database/SKILL.md`, pattern: /\((\d+) migration files/ },
+      { file: `${CORE}/database/skills/stacks-database/SKILL.md`, pattern: /\((\d+) migration files/ },
     ],
   },
   /*
@@ -223,7 +241,7 @@ const CLAIMS: Claim[] = [
   },
   {
     what: 'skills',
-    measure: () => countDirs(SKILLS),
+    measure: () => countSkills(),
     sites: [
       { file: `${SKILLS}/stacks-writing-for-agents/SKILL.md`, pattern: /ships (\d+) skills/ },
       { file: `docs/skills.md`, pattern: /The (\d+) agent skills Stacks ships/ },

@@ -43,7 +43,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Supporting references
 
-- [ACCOUNT-WORKFLOWS.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-auth/ACCOUNT-WORKFLOWS.md)
+- [ACCOUNT-WORKFLOWS.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/skills/stacks-auth/ACCOUNT-WORKFLOWS.md)
 
 ## Using it
 
@@ -53,7 +53,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-auth
 ```
 
-Source: [`stacks-auth/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-auth/SKILL.md).
+Source: [`stacks-auth/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/skills/stacks-auth/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

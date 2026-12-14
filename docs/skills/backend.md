@@ -9,11 +9,12 @@ Routes, actions, auth, jobs, events, caching and storage.
 The request path and everything behind it: routes, actions, middleware, auth,
 background work, events, caching and storage.
 
-25 skills.
+27 skills.
 
 | Skill | What it is for |
 |---|---|
 | [Actions](/skills/backend/actions) | Actions are the unit of work behind a route. This covers writing them in `app/Actions/`, the ones the `useApi` trait generates for free, and the 80+ default actions the framework ships that you can call or override. |
+| [Action Runner](/skills/backend/action-runner) | Cycle-breaking runner hook (`@stacksjs/action-runner`) for invoking named actions from queue, scheduler, DNS, or standalone packages without circular imports. |
 | [AI](/skills/backend/ai) | The AI layer: Anthropic, OpenAI, Ollama and AWS Bedrock drivers, image generation, vision, RAG and embeddings, MCP clients, and the higher-level helpers for summarization, sentiment and classification. |
 | [API](/skills/backend/api) | Everything about the API surface: defining endpoints, handling requests and responses, API middleware, the outbound HTTP client, API resources, and OpenAPI generation. |
 | [Auth](/skills/backend/auth) | Authentication and authorization end to end: passkeys, TOTP and 2FA, RBAC, gates in `app/Gates.ts`, policies, sessions, tokens, email verification, password resets and rate limiting. |
@@ -38,6 +39,7 @@ background work, events, caching and storage.
 | [Socials](/skills/backend/socials) | OAuth2 sign-in with GitHub, Google, Facebook and Twitter. Covers the provider base class, PKCE, state handling, scopes and the social profile shape. |
 | [Storage](/skills/backend/storage) | Files, local or on S3, behind one `Storage` facade: put, get, delete, copy, move and list, plus uploads, visibility, checksums, temporary URLs and the disk configuration. |
 | [Validation](/skills/backend/validation) | Type guards, numeric checks, and the schema builder that model attributes and request validation are both written against. |
+| [WAF](/skills/backend/waf) | In-process `zig-waf` OWASP CRS firewall (`@stacksjs/waf`) via `bun:ffi` for local dev and serverless request inspection, SecLang rendering, bypass paths, and exclusions. |
 
 Every page here describes one `SKILL.md` under
 [`storage/framework/defaults/ai/skills`](https://github.com/stacksjs/stacks/tree/main/storage/framework/defaults/ai/skills).

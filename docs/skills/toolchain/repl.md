@@ -33,7 +33,7 @@ This skill is **user-invoked**. Call it directly by name, or reach it through it
 /stacks-repl
 ```
 
-Source: [`stacks-repl/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-repl/SKILL.md).
+Source: [`stacks-repl/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/repl/skills/stacks-repl/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

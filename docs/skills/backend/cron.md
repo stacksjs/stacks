@@ -30,7 +30,7 @@ This skill is **user-invoked**. Call it directly by name, or reach it through it
 /stacks-cron
 ```
 
-Source: [`stacks-cron/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-cron/SKILL.md).
+Source: [`stacks-cron/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cron/skills/stacks-cron/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

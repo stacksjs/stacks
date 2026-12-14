@@ -9,7 +9,7 @@ The buddy CLI, building, serving, deploying, testing and linting.
 The commands you actually run: building, serving, deploying, testing, linting and
 releasing.
 
-21 skills.
+23 skills.
 
 | Skill | What it is for |
 |---|---|
@@ -24,6 +24,7 @@ releasing.
 | [DNS](/skills/toolchain/dns) | DNS through Route53: hosted zones, records and nameserver management. |
 | [Docs](/skills/toolchain/docs) | The documentation site: BunPress setup, generation, navigation and sidebar structure, and the page metadata that feeds SEO. |
 | [Git](/skills/toolchain/git) | Commit conventions, hooks, changelog generation, the scope and type vocabulary, and resolving an in-progress merge or rebase conflict by intent. |
+| [GitHub](/skills/toolchain/github) | GitHub REST API client (`@stacksjs/github`) for org CI dashboards, workflow failure alerts, runner pressure detection, repo search, and programmatic multi-file PRs. |
 | [Lint](/skills/toolchain/lint) | Linting and formatting, which in a Stacks project means pickier and never eslint directly. |
 | [Plugins](/skills/toolchain/plugins) | The preload chain: the env plugin, the framework preloader, how auto-imports reach `globalThis`, and why a given command does or does not see the framework globals. |
 | [Registry](/skills/toolchain/registry) | The extension registry: framework extension metadata and package discovery. |
@@ -32,6 +33,7 @@ releasing.
 | [Server](/skills/toolchain/server) | The server itself, in development and production: configuration, middleware and startup. |
 | [Shell](/skills/toolchain/shell) | Running system commands and managing processes, wrapping Bun's native `$` operator. |
 | [Testing](/skills/toolchain/testing) | The test utilities and setup: the database helpers, DynamoDB testing, feature test patterns, the CLI flags and the `bunfig.toml` preload. |
+| [Tinker](/skills/toolchain/tinker) | Stateful TypeScript evaluation engine (`@stacksjs/tinker`) powering `buddy tinker`, MCP `tinker_eval`, sandboxed SQL runs, and the stdio frame protocol. |
 | [Tunnel](/skills/toolchain/tunnel) | Tunnels for webhook testing locally, and custom tunnels deployed to your own EC2, with event callbacks and subdomain configuration. |
 | [WHOIS](/skills/toolchain/whois) | WHOIS lookups: single and batch queries, TLD server discovery, response parsing and SOCKS proxy support. |
 

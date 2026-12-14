@@ -26,7 +26,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Supporting references
 
-- [NOTICE.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-git/NOTICE.md)
+- [NOTICE.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/git/skills/stacks-git/NOTICE.md)
 
 ## Using it
 
@@ -36,7 +36,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-git
 ```
 
-Source: [`stacks-git/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-git/SKILL.md).
+Source: [`stacks-git/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/git/skills/stacks-git/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

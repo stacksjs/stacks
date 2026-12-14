@@ -37,7 +37,7 @@ This skill is **user-invoked**. Call it directly by name, or reach it through it
 /stacks-whois
 ```
 
-Source: [`stacks-whois/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-whois/SKILL.md).
+Source: [`stacks-whois/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/skills/stacks-whois/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

@@ -39,7 +39,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-sms
 ```
 
-Source: [`stacks-sms/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-sms/SKILL.md).
+Source: [`stacks-sms/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sms/skills/stacks-sms/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with

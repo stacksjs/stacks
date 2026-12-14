@@ -36,7 +36,7 @@ This skill is **model-invoked**. Your agent can select it for matching tasks, an
 /stacks-validation
 ```
 
-Source: [`stacks-validation/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-validation/SKILL.md).
+Source: [`stacks-validation/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/skills/stacks-validation/SKILL.md).
 
 It ships in `@stacksjs/defaults` with its supporting files. Run
 `buddy setup:ai` to refresh the agent setup. Override it per project with
