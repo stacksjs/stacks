@@ -10,8 +10,10 @@
 export { COMPLIANCE_CHECKS } from './checks'
 export {
   CLOUD_COMPLIANCE_CHECKS,
+  evaluateAwsConfigTemplate,
   evaluateCisAlarmsTemplate,
   evaluateCloudTrailTemplate,
+  evaluateGuardDutyTemplate,
   REQUIRED_CIS_CLOUDTRAIL_CONTROLS,
 } from './cloud'
 export { complianceExitCode, formatComplianceReport, runComplianceChecks, type RunComplianceOptions } from './report'

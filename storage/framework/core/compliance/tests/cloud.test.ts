@@ -1,13 +1,15 @@
 /**
  * Pure CloudFormation template compliance checks for `buddy compliance:check --cloud`
- * (stacksjs/stacks#3619).
+ * (stacksjs/stacks#3619, stacksjs/stacks#3620).
  */
 import type { ComplianceInputs } from '../src'
 import { describe, expect, it } from 'bun:test'
 import {
   CLOUD_COMPLIANCE_CHECKS,
+  evaluateAwsConfigTemplate,
   evaluateCisAlarmsTemplate,
   evaluateCloudTrailTemplate,
+  evaluateGuardDutyTemplate,
   REQUIRED_CIS_CLOUDTRAIL_CONTROLS,
   runComplianceChecks,
 } from '../src'
@@ -119,6 +121,155 @@ function compliantTemplate(overrides: { retentionInDays?: number } = {}): Record
         KmsMasterKeyId: { 'Fn::GetAtt': ['TrailKmsKey', 'Arn'] },
       },
     },
+    AlertTopicPolicy: {
+      Type: 'AWS::SNS::TopicPolicy',
+      Properties: {
+        Topics: [{ Ref: 'AlertTopic' }],
+        PolicyDocument: {
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Sid: 'AllowEventBridgePublishSecurityFindings',
+              Effect: 'Allow',
+              Principal: { Service: 'events.amazonaws.com' },
+              Action: 'sns:Publish',
+              Resource: { Ref: 'AlertTopic' },
+            },
+          ],
+        },
+      },
+    },
+    GuardDutyDetector: {
+      Type: 'AWS::GuardDuty::Detector',
+      Properties: {
+        Enable: true,
+        FindingPublishingFrequency: 'FIFTEEN_MINUTES',
+        Features: [
+          { Name: 'S3_DATA_EVENTS', Status: 'ENABLED' },
+          { Name: 'EBS_MALWARE_PROTECTION', Status: 'ENABLED' },
+          { Name: 'RDS_LOGIN_EVENTS', Status: 'ENABLED' },
+          { Name: 'LAMBDA_NETWORK_LOGS', Status: 'ENABLED' },
+        ],
+      },
+    },
+    GuardDutyFindingsRule: {
+      Type: 'AWS::Events::Rule',
+      Properties: {
+        State: 'ENABLED',
+        EventPattern: {
+          source: ['aws.guardduty'],
+          'detail-type': ['GuardDuty Finding'],
+          detail: { severity: [{ numeric: ['>=', 4] }] },
+        },
+        Targets: [{ Id: 'GuardDutyFindingsToSns', Arn: { Ref: 'AlertTopic' } }],
+      },
+    },
+    ConfigAccessLogsBucket: {
+      Type: 'AWS::S3::Bucket',
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+      Properties: {
+        BucketName: 'my-app-production-aws-config-access-logs',
+        VersioningConfiguration: { Status: 'Enabled' },
+        PublicAccessBlockConfiguration: {
+          BlockPublicAcls: true,
+          BlockPublicPolicy: true,
+          IgnorePublicAcls: true,
+          RestrictPublicBuckets: true,
+        },
+        BucketEncryption: {
+          ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: 'AES256' } }],
+        },
+      },
+    },
+    ConfigAccessLogsBucketPolicy: {
+      Type: 'AWS::S3::BucketPolicy',
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+      Properties: {
+        Bucket: { Ref: 'ConfigAccessLogsBucket' },
+        PolicyDocument: {
+          Version: '2012-10-17',
+          Statement: [
+            { Effect: 'Deny', Principal: '*', Action: 's3:*', Resource: '*', Condition: { Bool: { 'aws:SecureTransport': 'false' } } },
+          ],
+        },
+      },
+    },
+    ConfigBucket: {
+      Type: 'AWS::S3::Bucket',
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+      Properties: {
+        BucketName: 'my-app-production-aws-config-logs',
+        VersioningConfiguration: { Status: 'Enabled' },
+        PublicAccessBlockConfiguration: {
+          BlockPublicAcls: true,
+          BlockPublicPolicy: true,
+          IgnorePublicAcls: true,
+          RestrictPublicBuckets: true,
+        },
+        BucketEncryption: {
+          ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: 'aws:kms', KMSMasterKeyID: { 'Fn::GetAtt': ['TrailKmsKey', 'Arn'] } } }],
+        },
+        LoggingConfiguration: {
+          DestinationBucketName: { Ref: 'ConfigAccessLogsBucket' },
+          LogFilePrefix: 'aws-config-access-logs/',
+        },
+      },
+    },
+    ConfigBucketPolicy: {
+      Type: 'AWS::S3::BucketPolicy',
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+      Properties: {
+        Bucket: { Ref: 'ConfigBucket' },
+        PolicyDocument: {
+          Version: '2012-10-17',
+          Statement: [
+            { Effect: 'Deny', Principal: '*', Action: 's3:*', Resource: '*', Condition: { Bool: { 'aws:SecureTransport': 'false' } } },
+          ],
+        },
+      },
+    },
+    ConfigRecorder: {
+      Type: 'AWS::Config::ConfigurationRecorder',
+      Properties: {
+        Name: 'my-app-production-config-recorder',
+        RoleARN: { 'Fn::GetAtt': ['ConfigRecorderRole', 'Arn'] },
+        RecordingGroup: {
+          AllSupported: true,
+          IncludeGlobalResourceTypes: true,
+        },
+        RecordingMode: {
+          RecordingFrequency: 'CONTINUOUS',
+        },
+      },
+    },
+    ConfigDeliveryChannel: {
+      Type: 'AWS::Config::DeliveryChannel',
+      Properties: {
+        Name: 'my-app-production-config-delivery',
+        S3BucketName: { Ref: 'ConfigBucket' },
+        S3KmsKeyArn: { 'Fn::GetAtt': ['TrailKmsKey', 'Arn'] },
+        ConfigSnapshotDeliveryProperties: { DeliveryFrequency: 'TwentyFour_Hours' },
+      },
+    },
+    ConfigFindingsRule: {
+      Type: 'AWS::Events::Rule',
+      Properties: {
+        State: 'ENABLED',
+        EventPattern: {
+          source: ['aws.config'],
+          'detail-type': ['Config Rules Compliance Change'],
+          detail: {
+            messageType: ['ComplianceChangeNotification'],
+            newEvaluationResult: { complianceType: ['NON_COMPLIANT'] },
+          },
+        },
+        Targets: [{ Id: 'AwsConfigFindingsToSns', Arn: { Ref: 'AlertTopic' } }],
+      },
+    },
   }
 
   for (const control of REQUIRED_CIS_CLOUDTRAIL_CONTROLS) {
@@ -176,9 +327,14 @@ function cleanAppInputs(cloud?: ComplianceInputs['cloud']): ComplianceInputs {
   }
 }
 
-describe('cloud compliance checks (stacksjs/stacks#3619)', () => {
-  it('catalogs cloud-cloudtrail and cloud-cis-alarms with criteria and no dashes in titles', () => {
-    expect(CLOUD_COMPLIANCE_CHECKS.map(check => check.id)).toEqual(['cloud-cloudtrail', 'cloud-cis-alarms'])
+describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620)', () => {
+  it('catalogs all cloud checks with criteria and no dashes in titles', () => {
+    expect(CLOUD_COMPLIANCE_CHECKS.map(check => check.id)).toEqual([
+      'cloud-cloudtrail',
+      'cloud-cis-alarms',
+      'cloud-guardduty',
+      'cloud-aws-config',
+    ])
     for (const check of CLOUD_COMPLIANCE_CHECKS) {
       expect(check.soc2.length).toBeGreaterThan(0)
       expect(check.hipaa.length).toBeGreaterThan(0)
@@ -189,6 +345,8 @@ describe('cloud compliance checks (stacksjs/stacks#3619)', () => {
   it('passes a fully compliant template under soc2 (365d) and hipaa (2192d)', () => {
     expect(evaluateCloudTrailTemplate(compliantTemplate({ retentionInDays: 365 }), 'soc2').status).toBe('pass')
     expect(evaluateCisAlarmsTemplate(compliantTemplate({ retentionInDays: 365 })).status).toBe('pass')
+    expect(evaluateGuardDutyTemplate(compliantTemplate({ retentionInDays: 365 })).status).toBe('pass')
+    expect(evaluateAwsConfigTemplate(compliantTemplate({ retentionInDays: 365 })).status).toBe('pass')
 
     // 365 days fails HIPAA (which asks for 2192 days / 6 years); 2192 days passes.
     const tooShortForHipaa = evaluateCloudTrailTemplate(compliantTemplate({ retentionInDays: 365 }), 'hipaa')
@@ -241,16 +399,77 @@ describe('cloud compliance checks (stacksjs/stacks#3619)', () => {
     expect(resTopic.detail).toContain('AlertTopic')
   })
 
+  it('catches GuardDuty detector, EventBridge routing, and SNS alert topic gaps (stacksjs/stacks#3620)', () => {
+    expect(evaluateGuardDutyTemplate({ Resources: {} }).status).toBe('fail')
+
+    const disabledDetector = compliantTemplate()
+    disabledDetector.Resources.GuardDutyDetector.Properties.Enable = false
+    expect(evaluateGuardDutyTemplate(disabledDetector)).toMatchObject({ status: 'fail', detail: expect.stringContaining('Enable: true') })
+
+    const noRule = compliantTemplate()
+    delete noRule.Resources.GuardDutyFindingsRule
+    expect(evaluateGuardDutyTemplate(noRule)).toMatchObject({ status: 'fail', detail: expect.stringContaining('EventBridge rule') })
+
+    const disabledRule = compliantTemplate()
+    disabledRule.Resources.GuardDutyFindingsRule.Properties.State = 'DISABLED'
+    expect(evaluateGuardDutyTemplate(disabledRule)).toMatchObject({ status: 'fail', detail: expect.stringContaining('EventBridge rule') })
+
+    const noTopicPolicy = compliantTemplate()
+    delete noTopicPolicy.Resources.AlertTopicPolicy
+    expect(evaluateGuardDutyTemplate(noTopicPolicy)).toMatchObject({ status: 'fail', detail: expect.stringContaining('TopicPolicy') })
+
+    const unencryptedTopic = compliantTemplate()
+    delete unencryptedTopic.Resources.AlertTopic.Properties.KmsMasterKeyId
+    expect(evaluateGuardDutyTemplate(unencryptedTopic)).toMatchObject({ status: 'fail', detail: expect.stringContaining('KMS encryption') })
+  })
+
+  it('catches AWS Config recorder, delivery channel, S3 hardening, and finding alert gaps (stacksjs/stacks#3620)', () => {
+    expect(evaluateAwsConfigTemplate({ Resources: {} }).status).toBe('fail')
+
+    const noGlobal = compliantTemplate()
+    noGlobal.Resources.ConfigRecorder.Properties.RecordingGroup.IncludeGlobalResourceTypes = false
+    expect(evaluateAwsConfigTemplate(noGlobal)).toMatchObject({ status: 'fail', detail: expect.stringContaining('IncludeGlobalResourceTypes') })
+
+    const noChannel = compliantTemplate()
+    delete noChannel.Resources.ConfigDeliveryChannel
+    expect(evaluateAwsConfigTemplate(noChannel)).toMatchObject({ status: 'fail', detail: expect.stringContaining('DeliveryChannel') })
+
+    const noKmsDelivery = compliantTemplate()
+    delete noKmsDelivery.Resources.ConfigDeliveryChannel.Properties.S3KmsKeyArn
+    expect(evaluateAwsConfigTemplate(noKmsDelivery)).toMatchObject({ status: 'fail', detail: expect.stringContaining('S3KmsKeyArn') })
+
+    const noTlsBucket = compliantTemplate()
+    delete noTlsBucket.Resources.ConfigBucketPolicy
+    expect(evaluateAwsConfigTemplate(noTlsBucket)).toMatchObject({ status: 'fail', detail: expect.stringContaining('insecure HTTP') })
+
+    const kmsAccessLogs = compliantTemplate()
+    kmsAccessLogs.Resources.ConfigAccessLogsBucket.Properties.BucketEncryption.ServerSideEncryptionConfiguration[0].ServerSideEncryptionByDefault.SSEAlgorithm = 'aws:kms'
+    expect(evaluateAwsConfigTemplate(kmsAccessLogs)).toMatchObject({ status: 'fail', detail: expect.stringContaining('AES256') })
+
+    const noFindingsRule = compliantTemplate()
+    delete noFindingsRule.Resources.ConfigFindingsRule
+    expect(evaluateAwsConfigTemplate(noFindingsRule)).toMatchObject({ status: 'fail', detail: expect.stringContaining('EventBridge rule') })
+  })
+
   it('only appends cloud checks to runComplianceChecks when inputs.cloud is supplied', () => {
     const appOnly = runComplianceChecks(cleanAppInputs(), { profile: 'soc2' })
     expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-cloudtrail')
+    expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-guardduty')
+    expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-aws-config')
 
     const withCloud = runComplianceChecks(cleanAppInputs({ environment: 'production', template: compliantTemplate() }), { profile: 'soc2' })
     expect(withCloud.checks.map(c => c.id)).toContain('cloud-cloudtrail')
     expect(withCloud.checks.map(c => c.id)).toContain('cloud-cis-alarms')
+    expect(withCloud.checks.map(c => c.id)).toContain('cloud-guardduty')
+    expect(withCloud.checks.map(c => c.id)).toContain('cloud-aws-config')
     expect(withCloud.summary.fail).toBe(0)
 
     const withError = runComplianceChecks(cleanAppInputs({ environment: 'production', synthesisError: 'missing tsCloud' }), { profile: 'soc2' })
-    expect(withError.checks.filter(c => c.status === 'fail').map(c => c.id)).toEqual(['cloud-cloudtrail', 'cloud-cis-alarms'])
+    expect(withError.checks.filter(c => c.status === 'fail').map(c => c.id)).toEqual([
+      'cloud-cloudtrail',
+      'cloud-cis-alarms',
+      'cloud-guardduty',
+      'cloud-aws-config',
+    ])
   })
 })

@@ -1,13 +1,14 @@
 /**
  * CloudFormation template compliance checks for `buddy compliance:check --cloud`
- * (stacksjs/stacks#3619).
+ * (stacksjs/stacks#3619, stacksjs/stacks#3620).
  *
  * Inspects a synthesized AWS CloudFormation template (plain JSON) rather than
  * re-reading `config/cloud.ts`, so the check proves what CloudFormation will
  * actually create: multi-region log-validated KMS-encrypted CloudTrail
  * delivered to CloudWatch Logs, retained/versioned/logged S3 storage, an
- * SSE-S3 access-logs bucket, TLS-only bucket policies, and all 14 CIS AWS
- * Foundations metric filters and alarms.
+ * SSE-S3 access-logs bucket, TLS-only bucket policies, all 14 CIS AWS
+ * Foundations metric filters and alarms, GuardDuty threat detection with
+ * alert routing, and AWS Config recording with a hardened delivery channel.
  */
 import type { ComplianceCheck, ComplianceFinding, ComplianceStandard } from './types'
 import { COMPLIANCE_PROFILES } from '@stacksjs/config'
@@ -338,6 +339,185 @@ export function evaluateCisAlarmsTemplate(template: CfTemplate | undefined): Com
   return pass('All 14 CIS AWS Foundations metric filters and alarms (CloudWatch.1 through CloudWatch.14) watch the CloudTrail log group and notify an alert channel.')
 }
 
+function hasEventBridgePublishTopicPolicy(template: CfTemplate, topicId: string): boolean {
+  const policies = resourcesOf(template, 'AWS::SNS::TopicPolicy')
+  for (const [, policy] of policies) {
+    const topics = policy.Properties?.Topics
+    if (!Array.isArray(topics)) continue
+    const matchesTopic = topics.some(target => referencedLogicalId(target) === topicId)
+    if (!matchesTopic) continue
+
+    const statements = policy.Properties?.PolicyDocument?.Statement
+    if (!Array.isArray(statements)) continue
+    for (const stmt of statements) {
+      if (stmt?.Effect !== 'Allow') continue
+      const service = stmt?.Principal?.Service
+      const allowsEvents = service === 'events.amazonaws.com'
+        || (Array.isArray(service) && service.includes('events.amazonaws.com'))
+      const action = stmt?.Action
+      const allowsPublish = action === 'sns:Publish'
+        || (Array.isArray(action) && action.includes('sns:Publish'))
+      if (allowsEvents && allowsPublish)
+        return true
+    }
+  }
+  return false
+}
+
+function checkAlertTargets(template: CfTemplate, targets: unknown, label: string, problems: string[]): void {
+  if (!Array.isArray(targets) || targets.length === 0) {
+    problems.push(`${label} EventBridge rule has no alert targets`)
+    return
+  }
+
+  for (const target of targets) {
+    const arn = (target as Record<string, unknown> | null)?.Arn
+    const topicId = referencedLogicalId(arn)
+    if (!topicId) continue
+    const topic = template.Resources?.[topicId]
+    if (topic?.Type !== 'AWS::SNS::Topic') continue
+    if (!topic.Properties?.KmsMasterKeyId)
+      problems.push(`alert SNS topic ${topicId} lacks KMS encryption`)
+    if (!hasEventBridgePublishTopicPolicy(template, topicId))
+      problems.push(`alert SNS topic ${topicId} lacks an AWS::SNS::TopicPolicy allowing events.amazonaws.com to publish`)
+  }
+}
+
+/** Check GuardDuty detector and EventBridge finding alert routing. */
+export function evaluateGuardDutyTemplate(template: CfTemplate | undefined): ComplianceFinding {
+  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.security.guardDuty: true` in config/cloud.ts.'
+  const detectors = resourcesOf(template, 'AWS::GuardDuty::Detector')
+  if (!template || detectors.length === 0) {
+    return fail('The synthesized CloudFormation stack has no AWS::GuardDuty::Detector resource.', enableFix)
+  }
+
+  const [, detector] = detectors[0]!
+  const props = detector.Properties ?? {}
+  const problems: string[] = []
+
+  if (props.Enable !== true)
+    problems.push('GuardDuty detector does not set Enable: true')
+
+  const validFrequencies = new Set(['FIFTEEN_MINUTES', 'ONE_HOUR', 'SIX_HOURS'])
+  if (props.FindingPublishingFrequency !== undefined && !validFrequencies.has(props.FindingPublishingFrequency))
+    problems.push(`GuardDuty detector has an unexpected FindingPublishingFrequency (${props.FindingPublishingFrequency})`)
+
+  const rules = resourcesOf(template, 'AWS::Events::Rule').filter(([, rule]) => {
+    if (rule.Properties?.State === 'DISABLED') return false
+    const pattern = rule.Properties?.EventPattern
+    const sources = pattern?.source
+    const detailTypes = pattern?.['detail-type']
+    const matchesSource = Array.isArray(sources) && sources.includes('aws.guardduty')
+    const matchesDetail = !detailTypes || (Array.isArray(detailTypes) && detailTypes.includes('GuardDuty Finding'))
+    return matchesSource && matchesDetail
+  })
+
+  if (rules.length === 0) {
+    problems.push('no enabled EventBridge rule routes aws.guardduty findings to an alert channel')
+  }
+  else {
+    checkAlertTargets(template, rules[0]![1].Properties?.Targets, 'GuardDuty', problems)
+  }
+
+  if (problems.length > 0) {
+    return fail(`GuardDuty stack gaps: ${problems.join('; ')}.`, enableFix)
+  }
+
+  const freq = typeof props.FindingPublishingFrequency === 'string' ? props.FindingPublishingFrequency : 'default cadence'
+  return pass(`GuardDuty detector is enabled (${freq}) with findings routed via EventBridge to a KMS-encrypted alert channel.`)
+}
+
+/** Check AWS Config recorder, hardened delivery channel, and NON_COMPLIANT finding alert routing. */
+export function evaluateAwsConfigTemplate(template: CfTemplate | undefined): ComplianceFinding {
+  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.security.awsConfig: true` in config/cloud.ts.'
+  const recorders = resourcesOf(template, 'AWS::Config::ConfigurationRecorder')
+  if (!template || recorders.length === 0) {
+    return fail('The synthesized CloudFormation stack has no AWS::Config::ConfigurationRecorder resource.', enableFix)
+  }
+
+  const [, recorder] = recorders[0]!
+  const recorderProps = recorder.Properties ?? {}
+  const problems: string[] = []
+
+  if (!recorderProps.RoleARN)
+    problems.push('AWS Config recorder has no RoleARN')
+  if (recorderProps.RecordingGroup?.AllSupported !== true)
+    problems.push('AWS Config recorder does not record all supported resource types (AllSupported)')
+  if (recorderProps.RecordingGroup?.IncludeGlobalResourceTypes !== true)
+    problems.push('AWS Config recorder does not record global resource types (IncludeGlobalResourceTypes)')
+
+  const channels = resourcesOf(template, 'AWS::Config::DeliveryChannel')
+  if (channels.length === 0) {
+    problems.push('the synthesized template has no AWS::Config::DeliveryChannel resource')
+  }
+  else {
+    const [, channel] = channels[0]!
+    const channelProps = channel.Properties ?? {}
+    if (!channelProps.S3KmsKeyArn)
+      problems.push('AWS Config delivery channel does not encrypt deliveries with KMS (S3KmsKeyArn)')
+
+    const configBucketEntry = findBucket(template, channelProps.S3BucketName)
+    if (!configBucketEntry) {
+      problems.push('AWS Config delivery S3 bucket resource is missing from the template')
+    }
+    else {
+      const [configBucketId, configBucket] = configBucketEntry
+      if (configBucket.Properties?.VersioningConfiguration?.Status !== 'Enabled')
+        problems.push('AWS Config delivery bucket does not enable versioning')
+      if (!isRetained(configBucket))
+        problems.push('AWS Config delivery bucket is not retained on stack delete and replace')
+      if (!hasAllPublicAccessBlocked(configBucket))
+        problems.push('AWS Config delivery bucket does not block all public access')
+      if (bucketSseAlgorithm(configBucket) !== 'aws:kms')
+        problems.push('AWS Config delivery bucket does not use KMS encryption (aws:kms)')
+      if (!hasTlsOnlyBucketPolicy(template, configBucketId, configBucket.Properties?.BucketName))
+        problems.push('AWS Config delivery bucket policy does not deny insecure HTTP transport')
+
+      const destination = configBucket.Properties?.LoggingConfiguration?.DestinationBucketName
+      if (!destination) {
+        problems.push('AWS Config delivery bucket does not enable server access logging')
+      }
+      else {
+        const accessBucketEntry = findBucket(template, destination)
+        if (!accessBucketEntry) {
+          problems.push('AWS Config server access-logs bucket resource is missing from the template')
+        }
+        else {
+          const [accessBucketId, accessBucket] = accessBucketEntry
+          if (bucketSseAlgorithm(accessBucket) !== 'AES256')
+            problems.push('AWS Config access-logs bucket must use SSE-S3 (AES256) so S3 server access logs can be delivered')
+          if (!isRetained(accessBucket))
+            problems.push('AWS Config access-logs bucket is not retained on stack delete and replace')
+          if (!hasAllPublicAccessBlocked(accessBucket))
+            problems.push('AWS Config access-logs bucket does not block all public access')
+          if (!hasTlsOnlyBucketPolicy(template, accessBucketId, accessBucket.Properties?.BucketName))
+            problems.push('AWS Config access-logs bucket policy does not deny insecure HTTP transport')
+        }
+      }
+    }
+  }
+
+  const rules = resourcesOf(template, 'AWS::Events::Rule').filter(([, rule]) => {
+    if (rule.Properties?.State === 'DISABLED') return false
+    const pattern = rule.Properties?.EventPattern
+    const sources = pattern?.source
+    return Array.isArray(sources) && sources.includes('aws.config')
+  })
+
+  if (rules.length === 0) {
+    problems.push('no enabled EventBridge rule routes aws.config findings to an alert channel')
+  }
+  else {
+    checkAlertTargets(template, rules[0]![1].Properties?.Targets, 'AWS Config', problems)
+  }
+
+  if (problems.length > 0) {
+    return fail(`AWS Config stack gaps: ${problems.join('; ')}.`, enableFix)
+  }
+
+  return pass('AWS Config records all supported and global resources to a retained, versioned, KMS-encrypted, TLS-only, access-logged S3 delivery channel and routes NON_COMPLIANT findings to an alert channel.')
+}
+
 /** Checks run when `buddy compliance:check --cloud` synthesizes the AWS CloudFormation stack. */
 export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
   {
@@ -364,6 +544,32 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
       return evaluateCisAlarmsTemplate(cloud.template as CfTemplate | undefined)
+    },
+  },
+  {
+    id: 'cloud-guardduty',
+    title: 'GuardDuty threat detection is enabled and routes findings to an alert channel',
+    soc2: ['CC7.2', 'CC7.3'],
+    hipaa: ['164.308(a)(1)(ii)(D)', '164.312(b)'],
+    run: ({ cloud }) => {
+      if (!cloud)
+        return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
+      if (cloud.synthesisError)
+        return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+      return evaluateGuardDutyTemplate(cloud.template as CfTemplate | undefined)
+    },
+  },
+  {
+    id: 'cloud-aws-config',
+    title: 'AWS Config records all supported resources to hardened storage and routes non-compliant findings to alerts',
+    soc2: ['CC7.1', 'CC7.2'],
+    hipaa: ['164.308(a)(1)(ii)(D)', '164.312(b)'],
+    run: ({ cloud }) => {
+      if (!cloud)
+        return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
+      if (cloud.synthesisError)
+        return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+      return evaluateAwsConfigTemplate(cloud.template as CfTemplate | undefined)
     },
   },
 ]

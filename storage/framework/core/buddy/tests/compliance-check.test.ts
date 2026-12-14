@@ -335,7 +335,7 @@ describe('buddy compliance:check', () => {
     expect(misspelled.code).toBe(9)
     expect(misspelled.stdout + misspelled.stderr).toContain("compliance.profile must be false, 'soc2' or 'hipaa'")
   }, 60_000)
-  it('synthesizes the AWS stack and checks CloudTrail and the 14 CIS alarms with --cloud (stacksjs/stacks#3619)', () => {
+  it('synthesizes the AWS stack and checks CloudTrail, 14 CIS alarms, GuardDuty, and AWS Config with --cloud (stacksjs/stacks#3619, #3620)', () => {
     const cloudConfig = `export const tsCloud = {
   project: { name: 'Fixture', slug: 'fixture', region: 'us-east-1' },
   mode: 'serverless',
@@ -344,37 +344,47 @@ describe('buddy compliance:check', () => {
 }
 export default {}
 `
-    // Under soc2, withComplianceDefaults turns CloudTrail on with 365-day log retention and all 14 CIS alarms.
+    // Under soc2, withComplianceDefaults turns CloudTrail (365d + 14 CIS alarms), GuardDuty, and AWS Config on.
     const soc2Cloud = project({ 'config/cloud.ts': cloudConfig })
     const passSoc2 = check(soc2Cloud, ['--cloud', '--json'])
     const soc2Report = report(passSoc2)
     expect([passSoc2.code, failed(passSoc2)]).toEqual([0, []])
     expect(soc2Report.checks.find(c => c.id === 'cloud-cloudtrail')?.status).toBe('pass')
     expect(soc2Report.checks.find(c => c.id === 'cloud-cis-alarms')?.status).toBe('pass')
+    expect(soc2Report.checks.find(c => c.id === 'cloud-guardduty')?.status).toBe('pass')
+    expect(soc2Report.checks.find(c => c.id === 'cloud-aws-config')?.status).toBe('pass')
 
-    // Under hipaa, retention is 2192 days (6 years).
+    // Under hipaa, retention is 2192 days (6 years) and GuardDuty + AWS Config pass too.
     const hipaaCloud = project({
       'config/compliance.ts': "export default { profile: 'hipaa' }\n",
       'config/logging.ts': 'export default { retentionDays: 2200 }\n',
       'config/cloud.ts': cloudConfig,
     })
     const passHipaa = check(hipaaCloud, ['--cloud', '--profile', 'hipaa', '--json'])
+    const hipaaReport = report(passHipaa)
     expect([passHipaa.code, failed(passHipaa)]).toEqual([0, []])
-    expect(report(passHipaa).checks.find(c => c.id === 'cloud-cloudtrail')?.detail).toContain('2192 days')
+    expect(hipaaReport.checks.find(c => c.id === 'cloud-cloudtrail')?.detail).toContain('2192 days')
+    expect(hipaaReport.checks.find(c => c.id === 'cloud-guardduty')?.status).toBe('pass')
+    expect(hipaaReport.checks.find(c => c.id === 'cloud-aws-config')?.status).toBe('pass')
 
-    // Explicitly turning CloudTrail off fails both cloud checks.
+    // Explicitly turning CloudTrail, GuardDuty, or AWS Config off fails its cloud check.
     const disabledCloud = project({
       'config/cloud.ts': `export const tsCloud = {
   project: { name: 'Fixture', slug: 'fixture', region: 'us-east-1' },
   mode: 'serverless',
   environments: { production: { type: 'production' } },
-  infrastructure: { containers: { api: { port: 3000 } }, security: { cloudtrail: false } },
+  infrastructure: { containers: { api: { port: 3000 } }, security: { cloudtrail: false, guardDuty: false, awsConfig: false } },
 }
 export default {}
 `,
     })
     const failDisabled = check(disabledCloud, ['--cloud', '--json'])
-    expect([failDisabled.code, failed(failDisabled)]).toEqual([1, ['cloud-cloudtrail', 'cloud-cis-alarms']])
+    expect([failDisabled.code, failed(failDisabled)]).toEqual([1, [
+      'cloud-cloudtrail',
+      'cloud-cis-alarms',
+      'cloud-guardduty',
+      'cloud-aws-config',
+    ]])
   }, 120_000)
 })
 

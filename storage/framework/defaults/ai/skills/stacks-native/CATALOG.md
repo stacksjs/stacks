@@ -335,7 +335,7 @@ Evidence directory: [23 retained tests](https://github.com/stacksjs/stacks/blob/
 
 Guidance: [`stacks-compliance`](../stacks-compliance/SKILL.md). Source: [storage/framework/core/compliance/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts).
 
-Declared runtime exports: `CLOUD_COMPLIANCE_CHECKS`, `COMPLIANCE_CHECKS`, `EVIDENCE_ITEMS`, `REQUIRED_CIS_CLOUDTRAIL_CONTROLS`, `complianceExitCode`, `evaluateCisAlarmsTemplate`, `evaluateCloudTrailTemplate`, `evidenceCriteria`, `evidenceFile`, `evidenceReadme`, `formatComplianceReport`, `runComplianceChecks`.
+Declared runtime exports: `CLOUD_COMPLIANCE_CHECKS`, `COMPLIANCE_CHECKS`, `EVIDENCE_ITEMS`, `REQUIRED_CIS_CLOUDTRAIL_CONTROLS`, `complianceExitCode`, `evaluateAwsConfigTemplate`, `evaluateCisAlarmsTemplate`, `evaluateCloudTrailTemplate`, `evaluateGuardDutyTemplate`, `evidenceCriteria`, `evidenceFile`, `evidenceReadme`, `formatComplianceReport`, `runComplianceChecks`.
 
 Local source modules: [src/checks.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/checks.ts), [src/cloud.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/cloud.ts), [src/evidence.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/evidence.ts), [src/report.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/report.ts).
 
