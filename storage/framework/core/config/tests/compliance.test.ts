@@ -161,6 +161,22 @@ describe('the profiles', () => {
     expect(complianceDefault('cloudTrail', undefined, false, false)).toBe(false)
     expect(complianceDefault('cloudTrailLogRetentionDays', undefined, 365, false)).toBe(365)
   })
+
+  test('both turn GuardDuty and AWS Config on, and an app that turned either off keeps it off (stacksjs/stacks#3620)', () => {
+    expect(COMPLIANCE_PROFILES.soc2.guardDuty).toBe(true)
+    expect(COMPLIANCE_PROFILES.hipaa.guardDuty).toBe(true)
+    expect(COMPLIANCE_PROFILES.soc2.awsConfig).toBe(true)
+    expect(COMPLIANCE_PROFILES.hipaa.awsConfig).toBe(true)
+
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(complianceDefault('guardDuty', undefined, false, profile)).toBe(true)
+      expect(complianceDefault('guardDuty', false, false, profile)).toBe(false)
+      expect(complianceDefault('awsConfig', undefined, false, profile)).toBe(true)
+      expect(complianceDefault('awsConfig', false, false, profile)).toBe(false)
+    }
+    expect(complianceDefault('guardDuty', undefined, false, false)).toBe(false)
+    expect(complianceDefault('awsConfig', undefined, false, false)).toBe(false)
+  })
 })
 
 describe('where a profile\'s production rules apply (stacksjs/stacks#3616)', () => {

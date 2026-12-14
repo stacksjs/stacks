@@ -179,6 +179,21 @@ export interface ComplianceDefaults {
    * (1 year) under `soc2` and 2192 days (6 years) under `hipaa`.
    */
   cloudTrailLogRetentionDays: number
+  /**
+   * Whether the AWS stack generated from `config/cloud.ts` enables an AWS
+   * GuardDuty detector and routes findings to security alerts
+   * (`infrastructure.security.guardDuty`, stacksjs/stacks#3620). Off without a
+   * profile; on under `soc2` and `hipaa` unless the app explicitly disables it.
+   */
+  guardDuty: boolean
+  /**
+   * Whether the AWS stack generated from `config/cloud.ts` enables an AWS
+   * Config recorder and hardened delivery channel with non-compliant finding
+   * alerts (`infrastructure.security.awsConfig`, stacksjs/stacks#3620). Off
+   * without a profile; on under `soc2` and `hipaa` unless the app explicitly
+   * disables it.
+   */
+  awsConfig: boolean
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -213,6 +228,8 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   apiKeyMaxLifetime: 90 * DAY,
   cloudTrail: true,
   cloudTrailLogRetentionDays: 365,
+  guardDuty: true,
+  awsConfig: true,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
