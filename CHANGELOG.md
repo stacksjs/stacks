@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.842...v0.75.843)
+
+## ✨ Features
+
+- **server**: gate password-reset views server-side before rendering ([d1096c3](https://github.com/stacksjs/stacks/commit/d1096c3)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.841...v0.75.842)
 
 ## 🐛 Bug Fixes

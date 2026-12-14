@@ -1,7 +1,7 @@
 {
   "name": "stacks-docs",
   "type": "module",
-  "version": "0.75.842",
+  "version": "0.75.843",
   "scripts": {
     "dev": "bunpress dev",
     "build": "bunpress build",
