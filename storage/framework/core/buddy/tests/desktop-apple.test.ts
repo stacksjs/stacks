@@ -731,4 +731,54 @@ describe('TestFlight groups and testers', () => {
     expect(invite.body.data).toMatchObject({ type: 'betaTesters', attributes: { email: 'new@example.com' } })
     expect(invite.body.data.relationships.betaGroups.data[0].id).toBe('g1')
   })
+
+  test('falls back to iOS-style APP_STORE_CONNECT_KEY_ID/ISSUER_ID and auto-discovers AuthKey .p8', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-asc-key-'))
+    const keyFile = join(dir, 'AuthKey_KEY999.p8')
+    writeFileSync(keyFile, '-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n')
+    const saved = {
+      apiKeyId: process.env.APP_STORE_CONNECT_API_KEY_ID,
+      keyId: process.env.APP_STORE_CONNECT_KEY_ID,
+      apiIssuerId: process.env.APP_STORE_CONNECT_API_ISSUER_ID,
+      issuerId: process.env.APP_STORE_CONNECT_ISSUER_ID,
+      apiKeyPath: process.env.APP_STORE_CONNECT_API_KEY_PATH,
+      privateKeyPath: process.env.APP_STORE_CONNECT_PRIVATE_KEY_PATH,
+      apiKey: process.env.APP_STORE_CONNECT_API_KEY,
+      privateKey: process.env.APP_STORE_CONNECT_PRIVATE_KEY,
+      keysDir: process.env.API_PRIVATE_KEYS_DIR,
+    }
+    try {
+      delete process.env.APP_STORE_CONNECT_API_KEY_ID
+      delete process.env.APP_STORE_CONNECT_API_ISSUER_ID
+      delete process.env.APP_STORE_CONNECT_API_KEY_PATH
+      delete process.env.APP_STORE_CONNECT_PRIVATE_KEY_PATH
+      delete process.env.APP_STORE_CONNECT_API_KEY
+      delete process.env.APP_STORE_CONNECT_PRIVATE_KEY
+      process.env.APP_STORE_CONNECT_KEY_ID = 'KEY999'
+      process.env.APP_STORE_CONNECT_ISSUER_ID = 'issuer-999'
+      process.env.API_PRIVATE_KEYS_DIR = dir
+
+      const resolved = resolveAppleDesktopConfig()
+      expect(resolved.apiKeyId).toBe('KEY999')
+      expect(resolved.apiIssuerId).toBe('issuer-999')
+      expect(resolved.apiKeyPath).toBe(resolve(keyFile))
+    }
+    finally {
+      for (const [k, v] of Object.entries({
+        APP_STORE_CONNECT_API_KEY_ID: saved.apiKeyId,
+        APP_STORE_CONNECT_KEY_ID: saved.keyId,
+        APP_STORE_CONNECT_API_ISSUER_ID: saved.apiIssuerId,
+        APP_STORE_CONNECT_ISSUER_ID: saved.issuerId,
+        APP_STORE_CONNECT_API_KEY_PATH: saved.apiKeyPath,
+        APP_STORE_CONNECT_PRIVATE_KEY_PATH: saved.privateKeyPath,
+        APP_STORE_CONNECT_API_KEY: saved.apiKey,
+        APP_STORE_CONNECT_PRIVATE_KEY: saved.privateKey,
+        API_PRIVATE_KEYS_DIR: saved.keysDir,
+      })) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

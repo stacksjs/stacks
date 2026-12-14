@@ -21,6 +21,7 @@ import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import type { ResolvedMacosDesktop, ResolvedWebviewDesktop } from '@stacksjs/desktop-build'
 import { projectPath, storagePath } from '@stacksjs/path'
+import { appStoreConnectKeyLocations } from '../app-store-connect'
 import { resultFailed } from '../result'
 
 interface AppleDesktopOptions {
@@ -141,7 +142,13 @@ function packageMetadata(): { name: string, version: string } {
 export function resolveAppleDesktopConfig(options: AppleDesktopOptions = {}, native?: ResolvedMacosDesktop | null, launcher?: DesktopLauncherConfig, webview?: ResolvedWebviewDesktop | null): AppleDesktopConfig {
   const metadata = packageMetadata()
   const provisioningProfile = options.provisioningProfile || env('APPLE_PROVISIONING_PROFILE')
-  const apiKeyPath = options.apiKeyPath || env('APP_STORE_CONNECT_API_KEY_PATH')
+  const apiKeyId = options.apiKeyId || env('APP_STORE_CONNECT_API_KEY_ID') || env('APP_STORE_CONNECT_KEY_ID')
+  const apiIssuerId = options.apiIssuerId || env('APP_STORE_CONNECT_API_ISSUER_ID') || env('APP_STORE_CONNECT_ISSUER_ID')
+  const explicitKeyPath = options.apiKeyPath || env('APP_STORE_CONNECT_API_KEY_PATH') || env('APP_STORE_CONNECT_PRIVATE_KEY_PATH')
+  const discoveredKeyPath = !explicitKeyPath && apiKeyId && /^[A-Za-z0-9]+$/.test(apiKeyId) && !env('APP_STORE_CONNECT_API_KEY') && !env('APP_STORE_CONNECT_PRIVATE_KEY')
+    ? appStoreConnectKeyLocations(apiKeyId, process.env, projectPath()).find(candidate => existsSync(candidate)) || ''
+    : ''
+  const apiKeyPath = explicitKeyPath || discoveredKeyPath
   const craftArm64 = options.craftArm64 || env('CRAFT_BIN_ARM64')
   const craftX64 = options.craftX64 || env('CRAFT_BIN_X64')
   const keychain = options.keychain || env('APPLE_KEYCHAIN')
@@ -156,8 +163,8 @@ export function resolveAppleDesktopConfig(options: AppleDesktopOptions = {}, nat
     appSigningIdentity: options.appSigningIdentity || env('APPLE_APP_SIGNING_IDENTITY'),
     installerSigningIdentity: options.installerSigningIdentity || env('APPLE_INSTALLER_SIGNING_IDENTITY'),
     provisioningProfile: provisioningProfile ? resolve(provisioningProfile) : '',
-    apiKeyId: options.apiKeyId || env('APP_STORE_CONNECT_API_KEY_ID'),
-    apiIssuerId: options.apiIssuerId || env('APP_STORE_CONNECT_API_ISSUER_ID'),
+    apiKeyId,
+    apiIssuerId,
     apiKeyPath: apiKeyPath ? resolve(apiKeyPath) : '',
     icon: options.icon || env('APPLE_APP_ICON') || (native?.icon ? projectPath(native.icon) : launcher?.appStore?.icon ? projectPath(launcher.appStore.icon) : undefined),
     universal: Boolean(options.universal) || env('APPLE_UNIVERSAL') === 'true',
@@ -180,7 +187,7 @@ export function resolveAppleDesktopConfig(options: AppleDesktopOptions = {}, nat
  * are accepted.
  */
 export function withApiKeyFile(config: AppleDesktopConfig): AppleDesktopConfig {
-  const pem = env('APP_STORE_CONNECT_API_KEY').replaceAll('\\n', '\n')
+  const pem = (env('APP_STORE_CONNECT_API_KEY') || env('APP_STORE_CONNECT_PRIVATE_KEY')).replaceAll('\\n', '\n')
   if (config.apiKeyPath || !pem || !config.apiKeyId) return config
   if (!pem.includes('-----BEGIN PRIVATE KEY-----'))
     throw new Error('APP_STORE_CONNECT_API_KEY must hold the PEM text of the .p8 key')
