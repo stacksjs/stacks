@@ -14,9 +14,11 @@
  *
  * Sources rather than a nonce on the tag, for three reasons:
  *
- * - There is usually no nonce to give. The policy names one only when the
- *   page sent `X-CSP-Nonce`, which stx does not, or when the app turned on
- *   `stampHtmlNonces`. Under plain `csp: true` nothing on the page has one.
+ * - There is often no nonce to give. The policy names one only when the page
+ *   sent `X-CSP-Nonce`, which stx does from 0.2.1035 when the app sets
+ *   `csp.useNonce` in `stx.config.ts`, or when the app turned on
+ *   `stampHtmlNonces`. Under plain `csp: true` nothing on the page has one,
+ *   and the tag has to load there too.
  * - A nonce makes the response `private, no-store`. The injected page is the
  *   same for every visitor so that a shared cache can serve it, and a policy
  *   that names an origin keeps it that way.
