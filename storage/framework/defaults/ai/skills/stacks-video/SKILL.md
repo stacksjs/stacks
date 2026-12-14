@@ -34,6 +34,21 @@ video.test.ts, process.test.ts and files.test.ts.
 
 ## Uploads: convert on the device, check on the server
 
+```ts
+// Browser (import from the browser-only subpath)
+import { canPrepareVideoUpload, prepareVideoUpload } from '@stacksjs/video/browser'
+
+const prepared = await prepareVideoUpload(file, { onProgress })
+// prepared.video is an upright 720p H.264/AAC faststart MP4 when WebCodecs succeeded,
+// or the original file with prepared.converter === null otherwise.
+
+// Server verification (never trust a client "converted" flag)
+import { inspectVideoFile, isFaststart, videoFileResponse, webReadyProblems } from '@stacksjs/video'
+
+const info = await inspectVideoFile(savedPath)
+const problems = webReadyProblems(info, isFaststart(headBytes))
+```
+
 A picked clip is converted in the browser before it is sent, and the server
 reads what arrived instead of believing the client.
 
@@ -55,9 +70,10 @@ reads what arrived instead of believing the client.
   `@stacksjs/storage`, `uploadInParts` in `@stacksjs/browser`), then inspect
   the finished file by path.
 
-There is no server-side encoder in this package: a Bun process has no
-WebCodecs. Do not promise a transcode on upload; convert on the device. A
-server-side encode would be new work in ts-videos (`stacks-upstream`): Stacks
-does not shell out to ffmpeg.
-Source: core/video/src/browser.ts and upload.ts. Tests: upload.test.ts, with a
-real phone clip and the clip a browser made of it as fixtures.
+## Gotchas
+
+- There is no server-side encoder in `@stacksjs/video` (Bun has no WebCodecs, and Stacks does not shell out to ffmpeg); convert on the device via `@stacksjs/video/browser`.
+- Never import the root `@stacksjs/video` entrypoint in browser bundles; always use `@stacksjs/video/browser`.
+- A generated `VideoPlan` is a plan, not finished bytes; call `assertVideoPlanExecutable(plan)` and verify real target runtime codecs.
+- Always serve video byte ranges through `videoFileResponse` / `parseByteRange` rather than writing a custom range parser.
+- Source: `core/video/src/{index,files,inspect,browser,upload}.ts`. Tests: `video.test.ts`, `process.test.ts`, `files.test.ts`, `upload.test.ts`.

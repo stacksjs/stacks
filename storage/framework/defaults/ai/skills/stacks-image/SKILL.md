@@ -13,16 +13,45 @@ bytes; it is separate from AI-generated image references or marketing strategy.
 
 ## Responsive variants
 
-The builder supports widths, formats, named presets, original inclusion and
-generation. Source roots and authorization constrain source access; never join
-an untrusted path outside the configured root. Content-addressed variants and
-codec-version keys support caching without silently reusing obsolete encodings.
-Output can publish through a storage adapter with actual metadata/public URLs.
+```ts
+import {
+  image,
+  imageResponseHeaders,
+  negotiateImageVariant,
+  sanitizeImageUpload,
+} from '@stacksjs/image'
 
-negotiateImageVariant respects accepted formats and q-values. Use
-imageResponseHeaders for delivery and signImageTransform/verifyImageTransform
-for protected transforms. Signing access is not the same as model ownership.
-Check installed encoders/format support rather than promising every codec works.
+// 1. Responsive derivatives
+const manifest = await image('public/images/hero.png', { root: process.cwd() })
+  .widths([640, 1280])
+  .formats(['avif', 'webp', 'jpeg'])
+  .generate()
+const best = negotiateImageVariant(manifest.variants, request.headers.get('accept') ?? '*/*', 1280)
+
+// 2. Private upload sanitization (strips EXIF, enforces pixel/byte caps)
+const clean = await sanitizeImageUpload(rawBytes, {
+  maxDimension: 1600,
+  format: 'webp',
+  quality: 85,
+  keepIfSmaller: true,
+  thumbnail: { maxDimension: 320, format: 'webp' },
+})
+```
+
+The builder supports widths, formats, named presets (`avatar`, `content`, `hero`, `thumbnail`),
+original inclusion, and storage-adapter publishing. Source roots and `authorize`
+constrain source access; never join an untrusted path outside the configured root.
+
+`negotiateImageVariant` respects accepted formats and q-values. Use
+`imageResponseHeaders` for delivery and `signImageTransform`/`verifyImageTransform`
+for protected transforms.
+
+## Gotchas
+
+- `sanitizeImageUpload` defaults to 12 MiB and 40 million pixels and strips EXIF by re-encoding pixels; never store raw untrusted uploads.
+- `keepIfSmaller: true` falls back to the source format re-encoded at quality 90, never the raw un-sanitized upload bytes.
+- Signed transform URLs prove request integrity, not model/tenant ownership; enforce authorization separately.
+- STX uses native `<img>` tags and the asset pipeline, never a React image wrapper.
 
 ## Generated assets
 

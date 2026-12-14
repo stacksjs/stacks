@@ -80,6 +80,14 @@ global list. Editor web-types/custom-elements metadata is separate from runtime
 components and package discovery. buddy generate and its typed registry commands
 refresh declared resources; it cannot conjure a missing runtime export.
 
+## Gotchas
+
+- Ambient `.d.ts` files (including legacy browser manifests) are not proof of runtime globals; check `stacks-auto-imports` and `stacks-composables`.
+- `RequestInstance<TFields, TParams>` in `@stacksjs/types` takes a fields type first, while the ambient `RequestInstance<typeof Model>` compatibility alias maps a model to `ModelRow` - do not confuse the two generics.
+- `UserRequest` and `UserRequestModel` do not exist anywhere in Stacks; prefer `ModelRow<typeof User>` over legacy `UserModel`.
+- `Error` and `Request` models are never injected as globals because they would shadow JS built-ins; import them explicitly.
+- Relative type imports that escape a core package degrade published consumers to `any`.
+
 ## Source and checks
 
 `storage/framework/core/types/src/index.ts` exports shared declarations;

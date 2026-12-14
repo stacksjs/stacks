@@ -52,7 +52,25 @@ STX's `@stacksjs/desktop` keep normal package resolution; `core/desktop` owns
 
 ## Verification
 
+```ts
+import { alias, workspacePackages, workspaceSourceAliases } from '@stacksjs/alias'
+
+// Inspect mapped source entry for a core package
+const ormEntry = alias['@stacksjs/orm']
+```
+
+```bash
+# Regenerate and check workspace tsconfig path aliases after editing package exports
+bun .github/scripts/generate-workspace-aliases.ts
+bun .github/scripts/generate-workspace-aliases.ts --check
+```
+
+## Gotchas
+
+- Importing `@stacksjs/alias` only gives you metadata; it does not register a runtime module loader.
+- Do not invent a subpath import just because a source file exists behind a wildcard alias; published consumers only resolve declared `package.json` `exports`.
+- `@stacksjs/desktop` (STX bridge) and `@stacksjs/desktop-build` (`core/desktop`) are separate packages with different resolution rules.
+- Aliases fix module resolution, not missing ambient globals (see `stacks-auto-imports`).
+
 Source: `core/alias/src/index.ts`, active tsconfig.json and the build/runtime
 consumer reading the map. Retained coverage: `core/alias/tests/alias.test.ts`.
-For missing globals, read stacks-auto-imports; aliases solve module resolution,
-not injection of ambient names into a browser or server request.

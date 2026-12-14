@@ -14,21 +14,41 @@ promise of complete Chart.js plugin, animation or chart-type parity.
 
 ## Lifecycle and supported behavior
 
-Mount a chart once its canvas is available; update data/options and call update,
-then destroy it when the view is removed. Use stx refs and lifecycle helpers
-rather than global DOM lookups in a template. Keep dimensions and device pixel
-ratio under the renderer's sizing contract to avoid compounding canvas resize.
+```ts
+import { Chart, paletteColor, withAlpha } from '@stacksjs/charts'
 
-Line, bar, pie and doughnut have their native rendering paths. Radar currently
-falls back to a line layout. Advanced animation/plugin options are not a full
-implementation; inspect the chosen option before promising a visual effect.
-Chart.register/registerables are compatibility shims, not a third-party plugin
-registry. Scales, legend, colors, ticks and tooltip callbacks have native helpers.
+const chart = new Chart(canvasEl, {
+  type: 'line',
+  data: {
+    labels: ['Mon', 'Tue', 'Wed'],
+    datasets: [{
+      label: 'Revenue',
+      data: [120, 190, 240],
+      borderColor: paletteColor(0),
+      backgroundColor: withAlpha(paletteColor(0), 0.15),
+    }],
+  },
+  options: { responsive: true },
+})
 
-Read ChartConfig/ChartData/ChartOptions from the package types and reuse the
-dashboard's established chart integration. Test zero/negative values, sizing,
-dual axes where used, updates and destruction. Provide meaningful accessible
-text or tabular data alongside a canvas chart.
+// Later on reactive updates or teardown:
+chart.update()
+chart.destroy()
+```
 
-Source: core/charts/src/{chart,types,colors,ticks,sizing}.ts. Retained tests:
-scales.test.ts, ticks.test.ts and sizing.test.ts.
+Mount a chart once its canvas is available; update data/options and call `update()`,
+then `destroy()` when the view unmounts. Use stx refs (`useRef`) and lifecycle
+helpers (`onMount`/`onDestroy`) rather than global DOM lookups in a template.
+
+Line, bar, pie and doughnut have native rendering paths. Radar currently falls
+back to a line layout. `Chart.register` and `registerables` are compatibility
+shims, not a third-party Chart.js plugin registry. Scales, legend, colors, ticks
+(`niceTicks`, `formatTick`) and tooltip callbacks have native helpers.
+
+## Gotchas
+
+- Never resize the canvas directly outside the renderer's DPR sizing contract; compounding `devicePixelRatio` scales blurs or overflows the chart.
+- Always call `chart.destroy()` in `onDestroy` to release resize observers and event listeners.
+- Do not promise third-party Chart.js plugins or advanced animations without verifying the option in `core/charts/src/chart.ts`.
+- Pair every canvas chart with accessible summary text or tabular fallback data.
+- Source: `core/charts/src/{chart,types,colors,ticks,sizing}.ts`. Tests: `scales.test.ts`, `ticks.test.ts`, `sizing.test.ts`.

@@ -75,6 +75,14 @@ flushErrorReporters drains buffers. Configured monitoring reporters and BugHQ
 use the shared environment gate; see stacks-env and config/monitoring.ts.
 The logging report() chokepoint filters ordinary 4xx from incident reporting.
 
+## Gotchas
+
+- `result.isOk` and `result.isErr` are boolean properties, not methods (`if (result.isOk)`, never `result.isOk()`).
+- `fromPromise` returns `Promise<Result<T, E>>`; always `await` before narrowing.
+- `renderProductionErrorPage(status)` is synchronous and takes only a status code, whereas `renderHttpError` / `renderErrorPage` are async.
+- Never pass `shouldExit: true` inside an HTTP action; return or throw an `HttpError` and let the router render it.
+- Call `await flushErrorReporters()` before explicit process exit so buffered BugHQ/database error reports drain.
+
 ## Evidence
 
 Source: `storage/framework/core/error-handling/src/index.ts`, handler.ts,
