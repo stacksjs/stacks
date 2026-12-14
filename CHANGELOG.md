@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.841...v0.75.842)
+
+## 🐛 Bug Fixes
+
+- **desktop**: write loopback apiUrl in craft-app.json for fixed-port macOS agents ([57b4191](https://github.com/stacksjs/stacks/commit/57b4191)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.840...v0.75.841)
 
 ## ✨ Features
