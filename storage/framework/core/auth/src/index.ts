@@ -96,6 +96,7 @@ export * from './cookie-auth'
 export * from './browser-session'
 export * from './browser-session-store'
 export * from './request-token'
+export * from './try-authenticate'
 
 // The stx page gate (`middleware: ['auth' | 'guest']`), token-validating.
 export * from './page-gate'

@@ -407,3 +407,51 @@ export function sqlHelpers(driver: string, options: DialectCapabilityOptions = {
     },
   }
 }
+
+/**
+ * Rewrite positional `?` placeholders to `$1, $2, ...` when running against
+ * PostgreSQL, skipping `?` inside single-quoted SQL string literals.
+ */
+export function rewritePlaceholders(sql: string, isPostgres: boolean): string {
+  if (!isPostgres)
+    return sql
+  let index = 0
+  let inSingleQuote = false
+  let out = ''
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i]!
+    if (ch === '\'') {
+      out += ch
+      if (inSingleQuote && sql[i + 1] === '\'') {
+        out += '\''
+        i++
+      }
+      else {
+        inSingleQuote = !inSingleQuote
+      }
+      continue
+    }
+    if (ch === '?' && !inSingleQuote) {
+      out += `$${++index}`
+      continue
+    }
+    out += ch
+  }
+  return out
+}
+
+/** Coerce a database row boolean across Postgres (`true`/`'t'`), MySQL/SQLite (`1`/`'1'`), and falsey values (`false`/`'f'`/`0`/`'0'`). */
+export function rowBool(value: unknown): boolean {
+  return value === true || value === 't' || value === 1 || value === '1'
+}
+
+/** Coerce a database row column to a string, defaulting null/undefined to `''`. */
+export function rowText(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value)
+}
+
+/** Coerce a database row column to a finite number, defaulting invalid/null values to `0`. */
+export function rowNum(value: unknown): number {
+  const n = Number(value ?? 0)
+  return Number.isFinite(n) ? n : 0
+}

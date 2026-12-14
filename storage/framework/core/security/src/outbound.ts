@@ -112,8 +112,24 @@ function privateIpv6(address: string): boolean {
     || (g[0]! & 0xFFC0) === 0xFEC0 // deprecated site-local fec0::/10
     || (g[0]! & 0xFF00) === 0xFF00 // multicast
     || (g[0] === 0x2001 && g[1] === 0x0DB8) // documentation
+    || (g[0] === 0x2001 && g[1] === 0x0002) // benchmarking (RFC 5180)
     || (g[0] === 0x2001 && g[1]! < 0x0200) // Teredo and other IETF assignments
     || g[0] === 0x0100 // discard-only
+}
+
+/**
+ * Strip path, query, fragment, and credentials from an outbound URL before
+ * writing it to logs. Webhook URLs (e.g. Slack incoming webhooks) carry
+ * bearer secrets in their path or query string.
+ */
+export function redactUrlSecrets(url: string): string {
+  try {
+    const parsed = new URL(url)
+    return parsed.origin
+  }
+  catch {
+    return '[invalid-url]'
+  }
 }
 
 /**
@@ -133,7 +149,7 @@ export function isPrivateAddress(address: string): boolean {
   return true
 }
 
-const LOCAL_SUFFIXES = ['.localhost', '.local', '.internal', '.localdomain', '.home.arpa']
+const LOCAL_SUFFIXES = ['.localhost', '.local', '.internal', '.localdomain', '.arpa']
 
 /**
  * What is wrong with an outbound URL before any lookup: not a URL, a scheme

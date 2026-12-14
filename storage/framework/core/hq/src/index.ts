@@ -1,5 +1,6 @@
 export * from './client'
 export * from './meter'
+export * from './rate-limit'
 export * from './service'
 export { HQ_SERVICE_ENV_KEYS, HQ_SERVICE_LABELS, HQ_SERVICE_NAMES, HQ_SERVICE_REGISTRY, hqService, hqServiceConnectionDefaults, isHqServiceName } from './registry'
 export type { HqServiceCapability, HqServiceConnectionDefaults, HqServiceDefinition, HqServiceEnvKeys } from './registry'

@@ -46,3 +46,22 @@ export function withConnectReturn(page: '/login' | '/register', code: unknown): 
   const path = connectPath(code)
   return path ? `${page}?next=${encodeURIComponent(path)}` : page
 }
+
+/**
+ * Validate a relative post-auth return path against an explicit allowlist of
+ * patterns (for example `/cli/connect?code=...` or `/invite?token=...`).
+ * Rejects absolute URLs, protocol-relative URLs (`//evil.example`), and any
+ * path outside the allowlist.
+ */
+export function safeReturnPath(next: unknown, allowed: readonly RegExp[] = [CONNECT_PATH]): string {
+  const raw = Array.isArray(next) ? String(next[0] ?? '') : String(next ?? '')
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//'))
+    return ''
+  return allowed.some(pattern => pattern.test(raw)) ? raw : ''
+}
+
+/** Build a `/login` or `/register` URL carrying a pre-validated relative return path. */
+export function withReturnPath(page: '/login' | '/register', path: string, allowed: readonly RegExp[] = [CONNECT_PATH]): string {
+  const valid = safeReturnPath(path, allowed)
+  return valid ? `${page}?next=${encodeURIComponent(valid)}` : page
+}

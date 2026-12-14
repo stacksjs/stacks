@@ -295,18 +295,32 @@ export async function processWebhook(
   payload: string | Buffer,
   signature: string,
   config: WebhookConfig,
-): Promise<{ success: boolean, eventType?: string, error?: string, duplicate?: boolean }> {
+): Promise<{ success: boolean, eventType?: string, error?: string, duplicate?: boolean, stage?: 'signature' | 'handler', statusCode?: 400 | 500 }> {
+  let event: Stripe.Event
   try {
-    const event = await constructEvent(payload, signature, config.secret, config.tolerance)
+    event = await constructEvent(payload, signature, config.secret, config.tolerance)
+  }
+  catch (error) {
+    return {
+      success: false,
+      stage: 'signature',
+      statusCode: 400,
+      error: error instanceof Error ? error.message : 'Invalid signature',
+    }
+  }
+
+  try {
     const result = await handleWebhookEvent(event, { dedupe: config.dedupe, store: config.store })
 
-    // A verified event whose handler threw is NOT a success — returning 200
+    // A verified event whose handler threw is NOT a success - returning 200
     // here would tell Stripe to stop retrying while the local state never
-    // synced. Surface the handler error so the caller can respond non-2xx.
+    // synced. Surface 500 so Stripe retries while bad signatures stay 400.
     if (result.errors && result.errors.length > 0) {
       return {
         success: false,
         eventType: result.eventType,
+        stage: 'handler',
+        statusCode: 500,
         error: result.errors.join('; '),
       }
     }
@@ -320,7 +334,10 @@ export async function processWebhook(
   catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      eventType: event.type,
+      stage: 'handler',
+      statusCode: 500,
+      error: error instanceof Error ? error.message : 'Webhook handler failed',
     }
   }
 }

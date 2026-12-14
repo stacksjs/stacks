@@ -20,6 +20,34 @@ interface CheckoutOptions {
  * site impersonating the brand. We compare origins (scheme+host+port)
  * so subdomains and paths are still flexible within the trust boundary.
  */
+/**
+ * Resolve a checkout redirect URL against `config.app.url` when given a
+ * root-relative path or a scheme-less host (such as `analyticshq.org/pricing`).
+ */
+export function resolveCheckoutUrl(url: string | undefined): string | undefined {
+  if (!url)
+    return undefined
+  const trimmed = url.trim()
+  if (!trimmed)
+    return undefined
+  if (/^https?:\/\//i.test(trimmed))
+    return trimmed
+  const appUrl = (config as { app?: { url?: string } })?.app?.url?.trim()
+  if (trimmed.startsWith('/')) {
+    if (!appUrl)
+      return trimmed
+    const base = /^https?:\/\//i.test(appUrl)
+      ? appUrl
+      : (/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(appUrl) ? `http://${appUrl}` : `https://${appUrl}`)
+    return new URL(trimmed, base).toString()
+  }
+  if (appUrl && !/^https?:\/\//i.test(appUrl) && (trimmed === appUrl || trimmed.startsWith(`${appUrl}/`) || trimmed.startsWith(`${appUrl}?`))) {
+    const scheme = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(appUrl) ? 'http' : 'https'
+    return `${scheme}://${trimmed}`
+  }
+  return trimmed
+}
+
 export function assertSameOriginUrl(url: string | undefined, label: string): void {
   if (!url) return
   let parsed: URL
@@ -77,17 +105,24 @@ export const manageCheckout: Checkout = (() => {
       throw new Error('User has no Stripe customer')
     }
 
-    assertSameOriginUrl(params.success_url, 'success_url')
-    assertSameOriginUrl(params.cancel_url, 'cancel_url')
+    const successUrl = resolveCheckoutUrl(params.success_url)
+    const cancelUrl = resolveCheckoutUrl(params.cancel_url)
+    assertSameOriginUrl(successUrl, 'success_url')
+    assertSameOriginUrl(cancelUrl, 'cancel_url')
 
     const defaultParams: Partial<Stripe.Checkout.SessionCreateParams> = {
       customer: customerId,
       mode: 'payment',
-      success_url: params.success_url,
-      cancel_url: params.cancel_url,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
     }
 
-    const mergedParams = { ...defaultParams, ...params }
+    const mergedParams = {
+      ...defaultParams,
+      ...params,
+      ...(successUrl !== undefined ? { success_url: successUrl } : {}),
+      ...(cancelUrl !== undefined ? { cancel_url: cancelUrl } : {}),
+    }
 
     // Apps that persist an attempt can retry it after losing Stripe's reply.
     // Preserve a fresh key for every caller that starts a new attempt.

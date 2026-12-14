@@ -268,6 +268,8 @@ export function renderUserlandPlistEntries(
   return { xml, ignored }
 }
 
+export * from './hq-client'
+
 export interface InfoPlistOptions {
   /** `CFBundleName` and `CFBundleDisplayName`: the name a person sees. */
   appName: string
@@ -281,6 +283,8 @@ export interface InfoPlistOptions {
   executable: string
   /** `AppIcon`, or nothing when the project supplied no square PNG. */
   iconFile?: string
+  /** `LSMinimumSystemVersion`, defaulting to `11.0` unless overridden in `declared`. */
+  minimumSystemVersion?: string
   /**
    * Whether the window opens something this application started on loopback,
    * which is what decides its App Transport Security exception.
@@ -337,7 +341,8 @@ export function renderInfoPlist(options: InfoPlistOptions): { xml: string, ignor
     <key>NSAllowsLocalNetworking</key><true/>
   </dict>`
 
-  const minimumSystem = overridden('LSMinimumSystemVersion') ? '' : '  <key>LSMinimumSystemVersion</key><string>11.0</string>\n'
+  const minVersion = xmlEscape(options.minimumSystemVersion || '11.0')
+  const minimumSystem = overridden('LSMinimumSystemVersion') ? '' : `  <key>LSMinimumSystemVersion</key><string>${minVersion}</string>\n`
   const highResolution = overridden('NSHighResolutionCapable') ? '' : '  <key>NSHighResolutionCapable</key><true/>\n'
   const transportSecurity = overridden('NSAppTransportSecurity')
     ? ''

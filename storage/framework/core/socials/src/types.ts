@@ -19,6 +19,11 @@ export interface SocialUser {
   raw?: any
 }
 
+/** Strict fail-closed check: only explicit boolean `true` counts as verified. */
+export function isVerifiedSocialEmail(user: Pick<SocialUser, 'emailVerified'> | null | undefined): boolean {
+  return user?.emailVerified === true
+}
+
 /**
  * GitHub-specific user type from their API response
  */

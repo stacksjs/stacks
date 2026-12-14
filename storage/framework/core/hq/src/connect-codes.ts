@@ -187,6 +187,15 @@ export async function ensureConnectCodesTable(client: SqlClient, options: Connec
 }
 
 /**
+ * Idempotent additive migration for older `hq_connect_codes` tables that were
+ * created before `failed_attempts` existed. Safe to run on fresh databases too.
+ */
+export function connectCodesAddFailedAttemptsMigrationSql(options: ConnectCodesSchemaOptions = {}): string {
+  const table = tableName(options.table ?? CONNECT_CODES_TABLE)
+  return `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0;`
+}
+
+/**
  * A `ConnectCodeStore` over `hq_connect_codes`.
  *
  * `approve` and `consume` each win or lose by writing a random claim in a
