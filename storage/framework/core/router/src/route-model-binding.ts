@@ -77,14 +77,18 @@ interface SharedRouteModelBindingState {
 }
 
 const ROUTE_MODEL_BINDING_STATE_KEY = Symbol.for('stacks.router.routeModelBindingState')
+let cachedBindingState: SharedRouteModelBindingState | undefined
 
 function getBindingState(): SharedRouteModelBindingState {
+  if (cachedBindingState)
+    return cachedBindingState
   const g = globalThis as Record<symbol, unknown>
   let state = g[ROUTE_MODEL_BINDING_STATE_KEY] as SharedRouteModelBindingState | undefined
   if (!state) {
     state = { fallbackResolver: null }
     g[ROUTE_MODEL_BINDING_STATE_KEY] = state
   }
+  cachedBindingState = state
   return state
 }
 

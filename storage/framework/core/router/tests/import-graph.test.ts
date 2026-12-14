@@ -108,6 +108,22 @@ describe('router import graph', () => {
       expect(inputs.some(source => source.endsWith(`/router/src/${module}`))).toBe(false)
     }
 
+    // Optional features must stay out of the runtime entry's static startup graph
+    // (lazy-loaded on first use via require/import) so cold HTTP boot stays lean.
+    const staticPaths = [...staticallyReachable]
+    for (const deferred of [
+      '/logging/src/tracing.ts',
+      '/pagination/src/index.ts',
+      '/path/src/module-resolution.ts',
+      '/router/src/cache-control.ts',
+      '/router/src/versioning.ts',
+      '/router/src/defer.ts',
+      '/router/src/response-cookies.ts',
+      '/router/src/csp.ts',
+    ]) {
+      expect(staticPaths.some(source => source.endsWith(deferred))).toBe(false)
+    }
+
     // The router binds route models itself, so it imports the one copy of
     // those helpers rather than keeping a second inline. That stays free only
     // while the module is a leaf: anything it imports loads with every server.

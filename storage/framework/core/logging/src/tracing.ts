@@ -11,6 +11,7 @@ import process from 'node:process'
  *    can read the active trace context synchronously with zero extra imports.
  */
 export const TRACE_CONTEXT_STORAGE_KEY: unique symbol = Symbol.for('stacks.logging.traceContext')
+const TRACING_CONFIGURED_KEY = Symbol.for('stacks.logging.tracingConfigured')
 
 export interface TraceContext {
   /** 32 lowercase hex characters (128-bit W3C trace-id, non-zero). */
@@ -335,11 +336,13 @@ export function isTracingExporterEnabled(): boolean {
 /** Programmatically configure the OTLP/HTTP trace exporter (or pass `null` to clear). */
 export function configureTracing(config: TracingExporterConfig | null): void {
   programmaticConfig = config ? { ...config } : null
+  ;(globalThis as Record<symbol, unknown>)[TRACING_CONFIGURED_KEY] = Boolean(programmaticConfig?.endpoint?.trim())
 }
 
 /** Clear buffered spans, timers, and programmatic configuration (intended for tests). */
 export function resetTracing(): void {
   programmaticConfig = null
+  ;(globalThis as Record<symbol, unknown>)[TRACING_CONFIGURED_KEY] = false
   spanBuffer.length = 0
   if (flushTimer) {
     clearTimeout(flushTimer)

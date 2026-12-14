@@ -1,17 +1,18 @@
-import { timingSafeEqual } from 'node:crypto'
 import { HttpError } from '@stacksjs/error-handling/http-error'
 import type { EnhancedRequest } from '@stacksjs/router'
 import {
+  BUILTIN_CSRF_MIDDLEWARE_KEY,
   createCsrfCookie,
   CSRF_COOKIE_NAME,
   csrfCookieToken,
   generateCsrfToken,
   isSecureCsrfOrigin,
+  isValidCsrfRequest,
   responseDeclaresShared,
   responseMayUseCsrfToken,
   seedCsrfCookieIfMissing,
 } from '@stacksjs/router/csrf'
-import { Middleware, parseBearerToken } from '@stacksjs/router/middleware'
+import { Middleware } from '@stacksjs/router/middleware'
 
 export {
   createCsrfCookie,
@@ -79,57 +80,9 @@ export {
  * ```
  */
 
-const CSRF_HEADER_NAME = 'x-csrf-token'
 /** `FORM_REFUSAL` in @stacksjs/router, by its registered name: this module does not load the router. */
 const CSRF_FORM_REFUSAL = Symbol.for('stacks.formRefusal')
 const CSRF_FORM_MESSAGE = 'This form was open too long to be sent safely, so nothing was saved. Check it and send it again.'
-const TOKEN_BYTES = 32
-const TOKEN_HEX_LENGTH = TOKEN_BYTES * 2
-const TOKEN_ENCODER = new TextEncoder()
-const LEFT_TOKEN_BYTES = new Uint8Array(TOKEN_HEX_LENGTH)
-const RIGHT_TOKEN_BYTES = new Uint8Array(TOKEN_HEX_LENGTH)
-
-/**
- * Constant-time string compare. `===` leaks token length & match-prefix
- * length via timing - `timingSafeEqual` does not.
- */
-function safeEqual(a: string, b: string): boolean {
-  if (typeof a !== 'string' || typeof b !== 'string') return false
-  if (a.length !== b.length) return false
-  try {
-    // Generated tokens are fixed-width ASCII hex. Reuse module-local scratch
-    // arrays for that dominant path: this function is synchronous, so another
-    // request cannot interleave between encoding and comparison. If either
-    // value is not 64 bytes of UTF-8, retain the allocation-based fallback.
-    if (a.length === TOKEN_HEX_LENGTH) {
-      const left = TOKEN_ENCODER.encodeInto(a, LEFT_TOKEN_BYTES)
-      const right = TOKEN_ENCODER.encodeInto(b, RIGHT_TOKEN_BYTES)
-      if (
-        left.read === TOKEN_HEX_LENGTH
-        && left.written === TOKEN_HEX_LENGTH
-        && right.read === TOKEN_HEX_LENGTH
-        && right.written === TOKEN_HEX_LENGTH
-      ) {
-        return timingSafeEqual(LEFT_TOKEN_BYTES, RIGHT_TOKEN_BYTES)
-      }
-    }
-    return timingSafeEqual(TOKEN_ENCODER.encode(a), TOKEN_ENCODER.encode(b))
-  }
-  catch {
-    return false
-  }
-}
-
-/**
- * Returns true when the request carries a `Authorization: Bearer …`
- * credential — those clients are exempt from CSRF (they're not riding
- * an ambient cookie credential, so cross-site forgery doesn't apply).
- */
-function hasBearerToken(req: Request): boolean {
-  // The same parser Auth uses, so a request is exempt here exactly when Auth
-  // will authenticate it by that token rather than by its cookie.
-  return parseBearerToken(req.headers.get('authorization')) !== null
-}
 
 /**
  * Validate one request with the framework's native CSRF contract.
@@ -139,51 +92,8 @@ function hasBearerToken(req: Request): boolean {
  * double-submit and bearer-token rules without duplicating security logic.
  */
 function assertValidCsrfRequest(request: Request | EnhancedRequest): void {
-  // Fetch normalizes standard methods when constructing the Request.
-  const method = request.method
-
-  // Safe methods don't mutate state — no token check needed.
-  // Token *seeding* (set the cookie if it's missing) happens after
-  // the response is built; we don't have a post-response hook
-  // here, so action handlers / SPAs can call `generateCsrfToken()`
-  // themselves on the first GET they need it for.
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return
-
-  // Per-action opt-out: an action exporting `skipCsrf: true` (or
-  // `csrf: false`) has declared it can't participate in CSRF
-  // (webhooks, third-party callbacks). The router stamps a hint on
-  // the request when it resolves such an action; if that hint is
-  // present, skip enforcement.
-  const enhanced = request as EnhancedRequest
-  if (enhanced._skipCsrf === true) return
-
-  // Look up the submitted token. Header is the SPA path; body field
-  // is the traditional form-post path. We accept either.
-  const headerToken = request.headers.get(CSRF_HEADER_NAME)
-
-  // A browser or SPA that supplied an explicit CSRF header should take the
-  // matching-token path first. Bearer-only clients still exit immediately,
-  // while a malformed CSRF header on a bearer request retains the exemption
-  // after validation fails below.
-  if (!headerToken && hasBearerToken(request)) return
-
-  const body = enhanced.jsonBody || enhanced.formBody || {}
-  // A parsed body is `unknown`-valued: the token is validated as a string
-  // two lines down, so read it as one rather than asserting it is one.
-  const rawBodyToken = (body as Record<string, unknown> | undefined)?._token
-    ?? (body as Record<string, unknown> | undefined)?.csrf_token
-  const bodyToken: string | undefined = typeof rawBodyToken === 'string' ? rawBodyToken : undefined
-
-  const submitted = (typeof headerToken === 'string' && headerToken)
-    || (typeof bodyToken === 'string' && bodyToken)
-    || ''
-
-  const cookieToken = csrfCookieToken(request)
-
-  if (submitted && cookieToken && safeEqual(submitted, cookieToken)) return
-
-  // Preserve bearer precedence when a client happens to send both headers.
-  if (headerToken && hasBearerToken(request)) return
+  if (isValidCsrfRequest(request as Request & { _skipCsrf?: boolean, jsonBody?: unknown, formBody?: unknown }))
+    return
 
   // 419 is the convention Laravel popularized for "CSRF token
   // mismatch" — it's not in the IANA list but most SPAs already
@@ -202,7 +112,7 @@ export async function validateCsrfRequest(request: Request | EnhancedRequest): P
   assertValidCsrfRequest(request)
 }
 
-export default new Middleware({
+const csrfMiddleware = new Middleware({
   name: 'csrf',
   // Run early — before auth, so we don't waste auth work on a request
   // we're going to reject anyway. After maintenance/throttle though.
@@ -212,3 +122,6 @@ export default new Middleware({
     assertValidCsrfRequest(request)
   },
 })
+;(csrfMiddleware as unknown as Record<symbol, unknown>)[BUILTIN_CSRF_MIDDLEWARE_KEY] = true
+
+export default csrfMiddleware

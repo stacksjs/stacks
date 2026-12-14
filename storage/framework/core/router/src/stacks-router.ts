@@ -27,10 +27,7 @@ import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { log, report } from '@stacksjs/logging/runtime'
-import { formatTraceparent, isTracingExporterEnabled, parseTraceparent, runWithTraceContext, withSpan } from '@stacksjs/logging/tracing'
-import { runDeferredCallbacksFromScope, runWithDeferredScope, trackDeferredPromise } from './defer'
 import type { ResolvedRouteDeprecation, RouteDeprecationOptions } from './versioning'
-import { normalizeDeprecation, normalizeVersionPrefix, withDeprecationHeaders } from './versioning'
 import type { BindableModelLike, RouteModelResolver } from './route-model-binding'
 import {
   defineRouteModelBinding,
@@ -61,18 +58,69 @@ import {
   extractRequestHostname,
   matchDomainAndConstraints,
 } from './domain-constraints'
-import {
-  applyEncryptCookiesIfConfigured,
-  applyPendingFlashInputCookie as applyPendingFlashInputCookieRaw,
-  applyRotatedRememberCookie,
-  FLASH_OLD_INPUT_COOKIE,
-} from './response-cookies'
 export { resetBootHooks, resetShutdownHooks, runBootHooks, runShutdownHooks, warnOnMultipleRouterInstances }
 export type { BootHook, ShutdownHook }
 import { appPath, frameworkPath, projectPath, storagePath } from '@stacksjs/path/project'
-import { loadRegisteredActionResolver, resolveModulePath } from '@stacksjs/path/module-resolution'
 import type { UploadedFile } from '@stacksjs/storage/uploaded-file'
 import type { RequestInstance } from '@stacksjs/types'
+
+const FLASH_OLD_INPUT_COOKIE = '_stacks_old_input'
+const TRACING_CONFIGURED_KEY = Symbol.for('stacks.logging.tracingConfigured')
+
+type TracingModule = typeof import('@stacksjs/logging/tracing')
+type DeferModule = typeof import('./defer')
+type VersioningModule = typeof import('./versioning')
+type ResponseCookiesModule = typeof import('./response-cookies')
+type CacheControlModule = typeof import('./cache-control')
+type PaginationModule = typeof import('@stacksjs/pagination')
+type ModuleResolutionModule = typeof import('@stacksjs/path/module-resolution')
+
+let cachedTracingModule: TracingModule | undefined
+let cachedDeferModule: DeferModule | undefined
+let cachedVersioningModule: VersioningModule | undefined
+let cachedResponseCookiesModule: ResponseCookiesModule | undefined
+let cachedCacheControlModule: CacheControlModule | undefined
+let cachedPaginationModule: PaginationModule | undefined
+let cachedModuleResolutionModule: Promise<ModuleResolutionModule> | undefined
+
+function loadTracingModule(): TracingModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedTracingModule ??= require('@stacksjs/logging/tracing') as TracingModule
+}
+
+function loadDeferModule(): DeferModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedDeferModule ??= require('./defer') as DeferModule
+}
+
+function loadVersioningModule(): VersioningModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedVersioningModule ??= require('./versioning') as VersioningModule
+}
+
+function loadResponseCookiesModule(): ResponseCookiesModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedResponseCookiesModule ??= require('./response-cookies') as ResponseCookiesModule
+}
+
+function loadCacheControlModule(): CacheControlModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedCacheControlModule ??= require('./cache-control') as CacheControlModule
+}
+
+function loadPaginationModule(): PaginationModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedPaginationModule ??= require('@stacksjs/pagination') as PaginationModule
+}
+
+function loadModuleResolutionModule(): Promise<ModuleResolutionModule> {
+  return cachedModuleResolutionModule ??= import('@stacksjs/path/module-resolution')
+}
+
+function isTracingConfiguredFast(): boolean {
+  return (globalThis as Record<symbol, unknown>)[TRACING_CONFIGURED_KEY] === true
+    || Boolean(process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?.trim() || process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim())
+}
 
 type QueryTracker = typeof import('./query-tracking').trackQuery
 const DATABASE_QUERY_TRACKER_KEY = Symbol.for('stacks.database.queryTracker')
@@ -220,23 +268,23 @@ export function shouldUseNativeRoutesByDefault(routes: readonly Route[]): boolea
   return hasEligibleRoute
 }
 
-import { runWithRequestArgument, runWithRequestArguments, setAmbientRequestContext } from './request-context'
+import { getCurrentRequest, runWithRequestArgument, runWithRequestArguments, setAmbientRequestContext } from './request-context'
 import { publishRouteMatch, routeMatchedChannel } from './route-observer'
 import { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
 import {
+  BUILTIN_CSRF_MIDDLEWARE_KEY,
   createCsrfCookie,
   CSRF_COOKIE_NAME,
   csrfCookieToken,
   generateCsrfToken,
+  isValidCsrfRequest,
   seedCsrfCookieIfMissing,
   setRuntimeCsrfAppUrl,
 } from './csrf'
 import { type FormRefusal, formRefusalOf } from './refuse'
 import { internalServerErrorBody } from './error-body'
 import { applySecurityHeaders, createJsonSecurityHeaders, secureSerializedJsonResponse, setRuntimeComplianceProfile } from './security-headers'
-import { isCursorPaginator, isPaginator, isSimplePaginator } from '@stacksjs/pagination'
 import type { CachePolicy } from './cache-control'
-import { applyCachePolicy, cachePolicyOf, canonicalQueryRedirect, isSharedCachePolicy, validateCachePolicy } from './cache-control'
 
 type ErrorHandlerModule = typeof import('./error-handler')
 let errorHandlerModule: ErrorHandlerModule | undefined
@@ -1875,6 +1923,7 @@ async function getMiddlewareRegistry(): Promise<Record<string, string> | null> {
     if (!module.middleware)
       throw new Error(`Invalid middleware registry: ${registryPath}`)
 
+    const { resolveModulePath } = await loadModuleResolutionModule()
     return Object.fromEntries(
       Object.entries(module.middleware).map(([name, file]) => [name, resolveModulePath(file, dir)]),
     )
@@ -2461,6 +2510,27 @@ function elapsedSinceStart(req: EnhancedRequest): number | null {
   return startNs != null ? Number(process.hrtime.bigint() - startNs) / 1_000_000 : null
 }
 
+const RESPONSE_CACHE_POLICY_KEY = Symbol.for('stacks.router.cachePolicy')
+const REQUEST_AUTH_STATE_KEY = Symbol.for('stacks.requestAuthState')
+const GUARD_REQUEST_STATE_KEY = Symbol.for('stacks.authGuardStates')
+
+function responseCachePolicyOf(response: Response | undefined): CachePolicy | undefined {
+  return response ? (response as unknown as Record<symbol, CachePolicy | undefined>)[RESPONSE_CACHE_POLICY_KEY] : undefined
+}
+
+function hasRotatedRememberCookie(req: EnhancedRequest): boolean {
+  const slots = req as unknown as Record<symbol, unknown>
+  return slots[REQUEST_AUTH_STATE_KEY] !== undefined
+    || slots[GUARD_REQUEST_STATE_KEY] !== undefined
+    || (globalThis as { Auth?: unknown }).Auth !== undefined
+}
+
+function isBuiltinCsrfOnlyResolved(): boolean {
+  return resolvedCsrfOnlyMiddleware !== undefined
+    && resolvedCsrfOnlyMiddleware.length === 1
+    && ((resolvedCsrfOnlyMiddleware[0]!.handler as unknown as Record<symbol, unknown>)[BUILTIN_CSRF_MIDDLEWARE_KEY] === true)
+}
+
 function finishSynchronousResult(
   req: EnhancedRequest,
   response: Response,
@@ -2475,7 +2545,7 @@ function finishSynchronousResult(
     || req._startNs != null
     || Array.isArray(req._afterResponse)
     || req._responseHeaders
-    || cachePolicyOf(response)
+    || responseCachePolicyOf(response)
   ) {
     return
   }
@@ -2543,7 +2613,7 @@ function routeCapabilityFlags(routeKey: string, handler: StacksHandler, csrfEnab
 let routeRateLimitModule: typeof import('./rate-limit') | undefined
 
 function applyPendingFlashInputCookie(req: EnhancedRequest, response: Response): Response {
-  return applyPendingFlashInputCookieRaw(req, response, requestIsSecure(req))
+  return loadResponseCookiesModule().applyPendingFlashInputCookie(req, response, requestIsSecure(req))
 }
 
 function formatCacheHeadersDirective(options: NonNullable<EnhancedRequest['_cacheHeadersOptions']>): string | null {
@@ -3081,6 +3151,9 @@ function createMiddlewareHandler(
    * `.rateLimit()`) are retained as route-owned state so updates stay live.
    */
   const routeFlags = routeCapabilityFlags(routeKey, handler, csrfEnabled)
+  const routeKeyColon = routeKey.indexOf(':')
+  const routeHasPathParams = routeKeyColon !== -1
+    && (routeKey.indexOf('{', routeKeyColon + 1) !== -1 || routeKey.indexOf(':', routeKeyColon + 1) !== -1)
   const groupValidationResponse = routeValidationResponseRegistry?.get(routeKey)
   const handlerKey = typeof handler === 'string' ? handler : undefined
   const synchronousInlineHandler = typeof handler === 'function'
@@ -3116,11 +3189,11 @@ function createMiddlewareHandler(
       publishRouteMatch(req, routeKey, handler, routeState?.middleware)
     // `.cache({ canonicalQuery })`: send an equivalent URL to its canonical
     // form before doing any work, so the CDN keeps one entry for it.
-    if (routeState?.cache && isSharedCachePolicy(routeState.cache))
+    if (routeState?.cache && loadCacheControlModule().isSharedCachePolicy(routeState.cache))
       (req as unknown as Record<symbol, unknown>)[SHARED_CACHE_ROUTE] = true
     const canonicalQuery = routeState?.cache?.canonicalQuery
     if (canonicalQuery) {
-      const redirect = canonicalQueryRedirect(req as unknown as Request, canonicalQuery)
+      const redirect = loadCacheControlModule().canonicalQueryRedirect(req as unknown as Request, canonicalQuery)
       if (redirect)
         return redirect
     }
@@ -3287,14 +3360,18 @@ function createMiddlewareHandler(
       }
       try {
         preparedBaseResult = synchronousInlineHandler
-          ? runWithRequestArguments(
-              enhancedReq,
-              invokeInlineHandler,
-              enhancedReq,
-              synchronousInlineHandler,
-              undefined,
-            )
-          : runWithRequestArgument(enhancedReq, wrappedBase!, enhancedReq)
+          ? (getCurrentRequest() === enhancedReq
+              ? invokeInlineHandler(enhancedReq, synchronousInlineHandler, undefined)
+              : runWithRequestArguments(
+                  enhancedReq,
+                  invokeInlineHandler,
+                  enhancedReq,
+                  synchronousInlineHandler,
+                  undefined,
+                ))
+          : (getCurrentRequest() === enhancedReq
+              ? wrappedBase!(enhancedReq)
+              : runWithRequestArgument(enhancedReq, wrappedBase!, enhancedReq))
       }
       catch (error) {
         preparedBaseResult = createHandlerErrorResponse(error, enhancedReq, routeKey, router)
@@ -3303,7 +3380,8 @@ function createMiddlewareHandler(
       if (preparedBaseResult instanceof Response) {
         if (enhancedReq._pendingFlashInput)
           preparedBaseResult = applyPendingFlashInputCookie(enhancedReq, preparedBaseResult)
-        preparedBaseResult = applyRotatedRememberCookie(enhancedReq, preparedBaseResult)
+        if (hasRotatedRememberCookie(enhancedReq))
+          preparedBaseResult = loadResponseCookiesModule().applyRotatedRememberCookie(enhancedReq, preparedBaseResult)
         const finished = finishSynchronousResult(enhancedReq, preparedBaseResult, csrfHandledByOuter, (routeFlags & ROUTE_SEEDS_CSRF) !== 0)
         if (finished)
           return finished
@@ -3731,10 +3809,10 @@ function createMiddlewareHandler(
       // read but never written. See stacksjs/stacks#1859 (CSRF
       // seeding INVESTIGATE → confirmed broken-by-default).
       if (response) {
-        const sharedPolicy = cachePolicyOf(response) ?? routeState?.cache
+        const sharedPolicy = responseCachePolicyOf(response) ?? routeState?.cache
         if (
           (routeFlags & ROUTE_SEEDS_CSRF) !== 0
-          && !(sharedPolicy && isSharedCachePolicy(sharedPolicy))
+          && !(sharedPolicy && loadCacheControlModule().isSharedCachePolicy(sharedPolicy))
           && !csrfHandledByOuter
           && (enhancedReq as unknown as Record<symbol, unknown>)[CSRF_SEEDED_BY_HANDLE_REQUEST] !== true
         ) {
@@ -3765,8 +3843,8 @@ function createMiddlewareHandler(
       // same `applyCorsIfConfigured` helper as the error paths above
       // so policy enforcement is consistent across all responses
       // (stacksjs/stacks#1859 H-3).
-      if (response) {
-        response = applyRotatedRememberCookie(enhancedReq, response)
+      if (response && hasRotatedRememberCookie(enhancedReq)) {
+        response = loadResponseCookiesModule().applyRotatedRememberCookie(enhancedReq, response)
       }
 
       if (response && enhancedReq._corsConfig) {
@@ -3875,9 +3953,9 @@ function createMiddlewareHandler(
       // Cache headers (stacksjs/stacks#3566): the route's `.cache()` policy,
       // or one an action attached to its response. Before compression, so the
       // ETag describes the body itself and a 304 skips compressing anything.
-      const cachePolicy = cachePolicyOf(response) ?? routeState?.cache
+      const cachePolicy = responseCachePolicyOf(response) ?? routeState?.cache
       if (cachePolicy && response)
-        response = await applyCachePolicy(enhancedReq as unknown as Request, response, cachePolicy)
+        response = await loadCacheControlModule().applyCachePolicy(enhancedReq as unknown as Request, response, cachePolicy)
 
       // Post-response hook for `.middleware('cache.headers:...')`
       if (response && enhancedReq._cacheHeadersOptions)
@@ -3885,7 +3963,7 @@ function createMiddlewareHandler(
 
       // RFC 9745 / RFC 8594 deprecation headers for `.deprecate()` routes/groups
       if (response && routeState?.deprecation)
-        response = withDeprecationHeaders(response, routeState.deprecation)
+        response = loadVersioningModule().withDeprecationHeaders(response, routeState.deprecation)
 
       if (response && enhancedReq._pendingFlashInput) {
         response = applyPendingFlashInputCookie(enhancedReq, response)
@@ -3893,7 +3971,7 @@ function createMiddlewareHandler(
 
       // Post-response hook for `.middleware('encrypt.cookies')`
       if (response && enhancedReq._encryptCookiesOptions)
-        response = await applyEncryptCookiesIfConfigured(enhancedReq, response)
+        response = await loadResponseCookiesModule().applyEncryptCookiesIfConfigured(enhancedReq, response)
 
       // Post-response hook for `.middleware('idempotent')` (strips Set-Cookie from cached entry)
       if (response && enhancedReq._idempotencyContext)
@@ -3922,29 +4000,166 @@ function createMiddlewareHandler(
       return response
   }
 
-  if (!synchronousInlineHandler || (routeFlags & ROUTE_MAY_HAVE_BODY) !== 0)
+  if (!synchronousInlineHandler || (routeFlags & ROUTE_MAY_HAVE_BODY) !== 0) {
+    if ((synchronousInlineHandler || wrappedBase) && (routeFlags & ROUTE_MAY_HAVE_BODY) !== 0) {
+      const handleCleanBodyRoute = (req: EnhancedRequest): Response | Promise<Response> => {
+        if (routeState) {
+          if (routeState.name)
+            req._routeName = routeState.name
+          if (
+            routeState.middleware?.length
+            || routeState.rateLimit
+            || routeState.cache
+            || routeState.deprecation
+            || routeState.version
+            || routeState.timeoutMs
+            || routeState.domainRegex
+            || routeState.paramConstraints
+            || routeState.parseBody === false
+            || ((routeState.paramOrder?.length ?? 0) > 0 && hasRouteModelBindings())
+          ) {
+            return handleAsyncInContext(req)
+          }
+        }
+        if (
+          (globalParamPatterns && globalParamPatterns.size > 0)
+          || (routeHasPathParams && hasRouteModelBindings())
+          || routeMatchedChannel.hasSubscribers
+        ) {
+          return handleAsyncInContext(req)
+        }
+
+        let needsCsrf = false
+        if ((routeFlags & ROUTE_ACCEPTS_CSRF) !== 0) {
+          const routeCsrfMode = routeState?.csrfMode ?? CSRF_DEFAULT
+          if (routeCsrfMode !== CSRF_SKIPPED) {
+            if (handlerKey && actionSkipsCsrfCache.get(handlerKey) === undefined)
+              return handleAsyncInContext(req)
+            const actionSkipped = (routeFlags & ROUTE_ACTION_SKIPS_CSRF) !== 0
+              || (handlerKey ? actionSkipsCsrfCache.get(handlerKey) === true : false)
+            needsCsrf = routeCsrfMode === CSRF_REQUIRED || !actionSkipped
+          }
+          if (needsCsrf && !isBuiltinCsrfOnlyResolved())
+            return handleAsyncInContext(req)
+        }
+
+        if (req._bodyParsed)
+          return handleAsyncInContext(req)
+
+        const contentType = req.headers.get('content-type') || ''
+        if (contentType !== 'application/json')
+          return handleAsyncInContext(req)
+
+        const declaredLength = req.headers.get('content-length')
+        if (declaredLength === null)
+          return handleAsyncInContext(req)
+
+        const parsedLength = Number(declaredLength)
+        const maxBytes = resolveMaxRequestBodyBytesSync(routeState?.maxBodySize, false)
+        if (!Number.isSafeInteger(parsedLength) || parsedLength < 0 || parsedLength > maxBytes)
+          return handleAsyncInContext(req)
+
+        const runAfterJsonBody = (raw: string): Response | Promise<Response> => {
+          if (raw.length > maxBytes || (raw.length * 3 > maxBytes && Buffer.byteLength(raw) > maxBytes)) {
+            return import('@stacksjs/error-handling/http-error').then(({ HttpError }) =>
+              createMiddlewareErrorResponse(new HttpError(413, 'Payload Too Large') as Error & { statusCode?: number, status?: number }, req),
+            )
+          }
+          req._bodyParsed = true
+          req._rawBody = raw
+          req._rawBodyContentType = contentType
+          if (raw.length === 0) {
+            req.jsonBody = {}
+          }
+          else {
+            try {
+              const body = JSON.parse(raw)
+              req.jsonBody = body && typeof body === 'object' ? body : {}
+            }
+            catch (parseErr) {
+              const message = parseErr instanceof Error ? parseErr.message : 'Invalid JSON'
+              return import('@stacksjs/error-handling/http-error').then(({ HttpError }) =>
+                createMiddlewareErrorResponse(new HttpError(400, `Invalid JSON body: ${message}`) as Error & { statusCode?: number, status?: number }, req),
+              )
+            }
+          }
+
+          if (needsCsrf && !isValidCsrfRequest(req as unknown as Request & { _skipCsrf?: boolean, jsonBody?: unknown, formBody?: unknown }))
+            return handleAsyncInContext(req)
+
+          if ((routeFlags & ROUTE_FORCES_JSON) !== 0)
+            req._forceJson = true
+          if (groupValidationResponse)
+            req._validationResponse = groupValidationResponse
+
+          let preparedBaseResult: Response | Promise<Response>
+          try {
+            preparedBaseResult = synchronousInlineHandler
+              ? invokeInlineHandler(req, synchronousInlineHandler, undefined)
+              : wrappedBase!(req)
+          }
+          catch (error) {
+            preparedBaseResult = createHandlerErrorResponse(error, req, routeKey, router)
+          }
+
+          if (preparedBaseResult instanceof Response) {
+            if (req._pendingFlashInput)
+              preparedBaseResult = applyPendingFlashInputCookie(req, preparedBaseResult)
+            if (hasRotatedRememberCookie(req))
+              preparedBaseResult = loadResponseCookiesModule().applyRotatedRememberCookie(req, preparedBaseResult)
+            const finished = finishSynchronousResult(req, preparedBaseResult, true, false)
+            if (finished)
+              return finished
+          }
+
+          return handleAsyncInContext(req, preparedBaseResult, true)
+        }
+
+        return (req as unknown as Request).text().then(runAfterJsonBody, (err) => {
+          const error = err instanceof Error ? err : new Error(String(err))
+          return createMiddlewareErrorResponse(
+            error as Error & { statusCode?: number, status?: number },
+            req,
+          )
+        })
+      }
+
+      return rememberStacksRouteHandler((req: EnhancedRequest) => runWithRequestArgument(req, handleCleanBodyRoute, req))
+    }
+
     return rememberStacksRouteHandler(bindAsyncRouteHandler(handleAsyncInContext))
+  }
 
   const handleSynchronous = (req: EnhancedRequest): Response | Promise<Response> => {
-    if (routeState?.name)
-      req._routeName = routeState.name
-    if (routeState?.version) {
-      req.apiVersion = routeState.version
-      const ctxStore = getSharedContextStorage().getStore()
-      if (ctxStore?.data)
-        ctxStore.data.apiVersion = routeState.version
+    if (routeState) {
+      if (routeState.name)
+        req._routeName = routeState.name
+      if (routeState.version) {
+        req.apiVersion = routeState.version
+        const ctxStore = getSharedContextStorage().getStore()
+        if (ctxStore?.data)
+          ctxStore.data.apiVersion = routeState.version
+      }
+      if (
+        routeState.middleware?.length
+        || routeState.rateLimit
+        || routeState.cache
+        || routeState.deprecation
+        || routeState.version
+        || routeState.domainRegex
+        || routeState.paramConstraints
+        || routeState.timeoutMs
+        || ((routeState.paramOrder?.length ?? 0) > 0 && hasRouteModelBindings())
+      ) {
+        return runWithRequestArgument(req, handleAsyncInContext, req)
+      }
     }
-    const needsModelBinding = hasRouteModelBindings()
-      && ((routeState?.paramOrder && routeState.paramOrder.length > 0)
-        || (req.params !== undefined && Object.keys(req.params).length > 0))
-    const needsConstraintsOrTimeout = Boolean(
-      routeState?.domainRegex
-      || routeState?.paramConstraints
-      || routeState?.timeoutMs
-      || (globalParamPatterns && globalParamPatterns.size > 0),
-    )
-    if (routeState?.middleware?.length || routeState?.rateLimit || routeState?.cache || routeState?.deprecation || routeState?.version || needsModelBinding || needsConstraintsOrTimeout)
+    if (
+      (globalParamPatterns && globalParamPatterns.size > 0)
+      || (routeHasPathParams && hasRouteModelBindings() && req.params !== undefined && Object.keys(req.params).length > 0)
+    ) {
       return runWithRequestArgument(req, handleAsyncInContext, req)
+    }
 
     // Routes that reach the asynchronous handler publish there.
     if (routeMatchedChannel.hasSubscribers)
@@ -3978,7 +4193,8 @@ function createMiddlewareHandler(
     if (preparedBaseResult instanceof Response) {
       if (req._pendingFlashInput)
         preparedBaseResult = applyPendingFlashInputCookie(req, preparedBaseResult)
-      preparedBaseResult = applyRotatedRememberCookie(req, preparedBaseResult)
+      if (hasRotatedRememberCookie(req))
+        preparedBaseResult = loadResponseCookiesModule().applyRotatedRememberCookie(req, preparedBaseResult)
       const finished = finishSynchronousResult(req, preparedBaseResult, csrfHandledByOuter, (routeFlags & ROUTE_SEEDS_CSRF) !== 0)
       if (finished)
         return finished
@@ -4118,7 +4334,7 @@ function createChainableRoute(
     },
 
     cache(policy) {
-      validateCachePolicy(policy)
+      loadCacheControlModule().validateCachePolicy(policy)
       for (const state of states)
         state.cache = policy
       return chain
@@ -4267,7 +4483,7 @@ function createChainableRoute(
     },
 
     deprecate(options?: RouteDeprecationOptions | true) {
-      const normalized = normalizeDeprecation(options)
+      const normalized = loadVersioningModule().normalizeDeprecation(options)
       for (const state of states)
         state.deprecation = normalized
       return chain
@@ -4723,7 +4939,7 @@ export function precognitionSuccess(): Response {
   })
 }
 
-let registeredActionResolver: ReturnType<typeof loadRegisteredActionResolver> | undefined
+let registeredActionResolver: ReturnType<ModuleResolutionModule['loadRegisteredActionResolver']> | undefined
 
 /** Whether a registry entry names a file under the app's own `app/Actions`. */
 function isInsideAppActions(file: string): boolean {
@@ -4890,7 +5106,7 @@ async function resolveStringHandlerUncached(handlerPath: string): Promise<RouteH
     // The registry first: it already encodes the app-over-defaults override,
     // it is the same list the compiler checked the handler string against, and
     // it works inside a compiled binary where probing source paths does not.
-    const resolveRegisteredAction = await (registeredActionResolver ??= loadRegisteredActionResolver(storagePath('framework/auto-imports')))
+    const resolveRegisteredAction = await (registeredActionResolver ??= loadModuleResolutionModule().then(({ loadRegisteredActionResolver }) => loadRegisteredActionResolver(storagePath('framework/auto-imports'))))
     const registered = resolveRegisteredAction(modulePath)
     const userPath = appActionModulePath(projectPath(`app/${modulePath}.ts`))
 
@@ -5210,10 +5426,22 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
  * validator contract are synchronous. The exported wrapper below stays
  * Promise-based for compatibility with callers that chain or await it.
  */
-type ActionValidationEntry = [string, ActionValidations[string], ReturnType<typeof createValidationFieldLabel>?]
+interface CompiledFastValidator {
+  accept: (value: unknown) => boolean
+  ruleCount: number
+  isRequired: boolean
+}
+
+type ActionValidationEntry = [
+  string,
+  ActionValidations[string],
+  ReturnType<typeof createValidationFieldLabel>?,
+  CompiledFastValidator?,
+]
 type CompiledActionValidationEntries = ActionValidationEntry[] & {
   hasConditionals?: boolean
   hasProtoKey?: boolean
+  allFastAccept?: boolean
 }
 const EMPTY_VALIDATION_ERRORS = Object.freeze({}) as Record<string, string[]>
 const VALID_ACTION_VALIDATION_RESULT = Object.freeze({
@@ -5221,20 +5449,137 @@ const VALID_ACTION_VALIDATION_RESULT = Object.freeze({
   errors: EMPTY_VALIDATION_ERRORS,
 }) as ValidationResult
 
+const isNonEmptyString = (value: unknown): boolean => typeof value === 'string' && value.length > 0
+const isFiniteNumber = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value)
+const isBooleanValue = (value: unknown): boolean => typeof value === 'boolean'
+
+interface InspectableValidatorRule {
+  name?: string
+  isRequired?: boolean
+  rules?: Array<{ name?: string, message?: string, params?: Record<string, unknown> }>
+  __conditionals?: unknown[]
+}
+
+/**
+ * Compile a zero-allocation acceptance check for standard primitive
+ * ts-validation rules (`string`, `number`, `boolean` with optional length or
+ * range bounds). Any failure or unrecognized rule falls back to
+ * `rule.validate(value)` so error messages and custom rules stay identical.
+ */
+function compileFastValidator(rule: unknown): CompiledFastValidator | undefined {
+  if (!rule || typeof rule !== 'object')
+    return undefined
+  const candidate = rule as InspectableValidatorRule
+  if (candidate.__conditionals?.length)
+    return undefined
+  if (Object.hasOwn(candidate, 'validate'))
+    return undefined
+  const proto = Object.getPrototypeOf(candidate) as object | null
+  if (!proto || Object.hasOwn(proto, 'validate'))
+    return undefined
+  const rules = candidate.rules
+  const isRequired = candidate.isRequired
+  if (!Array.isArray(rules) || typeof isRequired !== 'boolean' || rules.length === 0)
+    return undefined
+
+  if (candidate.name === 'string') {
+    let minLen = isRequired ? 1 : 0
+    let maxLen = Number.POSITIVE_INFINITY
+    let exactLen = -1
+    for (let i = 0; i < rules.length; i++) {
+      const r = rules[i]!
+      if (r.name === 'string')
+        continue
+      if (r.name === 'min' && typeof r.params?.min === 'number') {
+        if (r.params.min > minLen)
+          minLen = r.params.min
+        continue
+      }
+      if (r.name === 'max' && typeof r.params?.max === 'number') {
+        if (r.params.max < maxLen)
+          maxLen = r.params.max
+        continue
+      }
+      if (r.name === 'length' && typeof r.params?.length === 'number') {
+        exactLen = r.params.length
+        continue
+      }
+      return undefined
+    }
+    const accept = isRequired
+      ? (exactLen === -1 && minLen === 1 && maxLen === Number.POSITIVE_INFINITY
+          ? isNonEmptyString
+          : (value: unknown) => typeof value === 'string' && value.length >= minLen && value.length <= maxLen && (exactLen === -1 || value.length === exactLen))
+      : (exactLen === -1 && minLen === 0 && maxLen === Number.POSITIVE_INFINITY
+          ? (value: unknown) => value === undefined || value === null || typeof value === 'string'
+          : (value: unknown) => value === undefined || value === null || value === '' || (typeof value === 'string' && value.length >= minLen && value.length <= maxLen && (exactLen === -1 || value.length === exactLen)))
+    return { accept, ruleCount: rules.length, isRequired }
+  }
+
+  if (candidate.name === 'number') {
+    let minVal = Number.NEGATIVE_INFINITY
+    let maxVal = Number.POSITIVE_INFINITY
+    for (let i = 0; i < rules.length; i++) {
+      const r = rules[i]!
+      if (r.name === 'number')
+        continue
+      if (r.name === 'custom' && r.message === 'Must be a finite number')
+        continue
+      if (r.name === 'min' && typeof r.params?.min === 'number') {
+        if (r.params.min > minVal)
+          minVal = r.params.min
+        continue
+      }
+      if (r.name === 'max' && typeof r.params?.max === 'number') {
+        if (r.params.max < maxVal)
+          maxVal = r.params.max
+        continue
+      }
+      return undefined
+    }
+    const accept = isRequired
+      ? (minVal === Number.NEGATIVE_INFINITY && maxVal === Number.POSITIVE_INFINITY
+          ? isFiniteNumber
+          : (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= minVal && value <= maxVal)
+      : (minVal === Number.NEGATIVE_INFINITY && maxVal === Number.POSITIVE_INFINITY
+          ? (value: unknown) => value === undefined || value === null || value === '' || (typeof value === 'number' && Number.isFinite(value))
+          : (value: unknown) => value === undefined || value === null || value === '' || (typeof value === 'number' && Number.isFinite(value) && value >= minVal && value <= maxVal))
+    return { accept, ruleCount: rules.length, isRequired }
+  }
+
+  if (candidate.name === 'boolean' && rules.length === 1 && rules[0]!.name === 'boolean') {
+    const accept = isRequired
+      ? isBooleanValue
+      : (value: unknown) => value === undefined || value === null || value === '' || typeof value === 'boolean'
+    return { accept, ruleCount: 1, isRequired }
+  }
+
+  return undefined
+}
+
 /** Cache route entries; predicates run through validate exactly once, including failures. */
 function compileActionValidationEntries(validations: ActionValidations): CompiledActionValidationEntries {
-  const entries = Object.entries(validations).map(([field, validation]) => [field, validation, undefined] as ActionValidationEntry) as CompiledActionValidationEntries
+  const entries = Object.entries(validations).map(([field, validation]) => [
+    field,
+    validation,
+    undefined,
+    compileFastValidator(validation.rule),
+  ] as ActionValidationEntry) as CompiledActionValidationEntries
   let hasConditionals = false
   let hasProtoKey = false
+  let allFastAccept = entries.length > 0
   for (let i = 0; i < entries.length; i++) {
-    const [field, validation] = entries[i]!
+    const [field, validation, , fast] = entries[i]!
     if (field === '__proto__')
       hasProtoKey = true
     if ((validation.rule as { __conditionals?: unknown[] }).__conditionals?.length)
       hasConditionals = true
+    if (!fast)
+      allFastAccept = false
   }
   entries.hasConditionals = hasConditionals
   entries.hasProtoKey = hasProtoKey
+  entries.allFastAccept = allFastAccept
   return entries
 }
 
@@ -5287,6 +5632,33 @@ function validateActionInputSync(
     ? req.jsonBody as Record<string, unknown>
     : undefined
 
+  if (directJsonBody && compiledEntries?.allFastAccept) {
+    let allPassed = true
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]!
+      const field = entry[0]
+      const rule = entry[1].rule as unknown as InspectableValidatorRule
+      const fast = entry[3]!
+      if (rule.rules?.length !== fast.ruleCount || rule.isRequired !== fast.isRequired) {
+        allPassed = false
+        break
+      }
+      const value = Object.hasOwn(directJsonBody, field) ? directJsonBody[field] : undefined
+      if (!fast.accept(value)) {
+        allPassed = false
+        break
+      }
+      if (value !== undefined)
+        validated[field] = value
+    }
+    if (allPassed) {
+      ;(req as EnhancedRequest & { _validatedInput?: Record<string, unknown> })._validatedInput = validated
+      return reuseSuccessResult
+        ? VALID_ACTION_VALIDATION_RESULT
+        : { valid: true, errors: {} }
+    }
+  }
+
   // Pass `validations` so wire-stringified path/query values get coerced
   // to the type the rule expects before they're tested. Without this,
   // `schema.number()` on a path-param `id` 422s on every request because
@@ -5302,6 +5674,15 @@ function validateActionInputSync(
       ? (Object.hasOwn(directJsonBody, field) ? directJsonBody[field] : undefined)
       : input[field]
     let rule = validation.rule
+    const fast = entry[3]
+    if (fast) {
+      const inspectable = rule as unknown as InspectableValidatorRule
+      if (inspectable.rules?.length === fast.ruleCount && inspectable.isRequired === fast.isRequired && fast.accept(value)) {
+        if (value !== undefined)
+          validated[field] = value
+        continue
+      }
+    }
     let result: { valid: boolean, errors?: Array<{ message: string }> | Record<string, Array<{ message: string }>>, value?: unknown } | undefined
 
     try {
@@ -5763,6 +6144,12 @@ function formatJsonResult(result: unknown, req: EnhancedRequest, linkHeader?: st
  * expect from a paginated collection.
  */
 function buildPaginatorLinkHeader(value: unknown): string | null {
+  if (!value || typeof value !== 'object' || !Array.isArray((value as { data?: unknown }).data))
+    return null
+  const candidate = value as Record<string, unknown>
+  if (!('next_page_url' in candidate) && !('prev_page_url' in candidate))
+    return null
+  const { isPaginator, isSimplePaginator, isCursorPaginator } = loadPaginationModule()
   if (!isPaginator(value) && !isSimplePaginator(value) && !isCursorPaginator(value))
     return null
   const v = value as { prev_page_url?: string | null, next_page_url?: string | null, first_page_url?: string, last_page_url?: string }
@@ -6776,8 +7163,10 @@ function requestMayRenderHtml(req: Request): boolean {
  * Found by its name at the start of the header or after a `;` (and any
  * spaces), never anywhere inside another cookie's name.
  */
-function cookieHeaderHasName(cookieHeader: string, name: string): boolean {
-  const needle = `${name}=`
+const CSRF_COOKIE_NEEDLE = 'X-CSRF-Token='
+const LEGACY_CSRF_COOKIE_NEEDLE = 'csrf-token='
+
+function cookieHeaderHasNeedle(cookieHeader: string, needle: string): boolean {
   let at = cookieHeader.indexOf(needle)
   while (at !== -1) {
     let before = at - 1
@@ -6800,10 +7189,12 @@ function cookieHeaderHasName(cookieHeader: string, name: string): boolean {
  * form post failed with 403.
  */
 function hasCsrfCookie(cookieHeader: string): boolean {
-  return cookieHeader.length !== 0 && (
-    cookieHeaderHasName(cookieHeader, 'X-CSRF-Token')
-    || cookieHeaderHasName(cookieHeader, 'csrf-token')
-  )
+  if (cookieHeader.length === 0)
+    return false
+  if (cookieHeader.startsWith(CSRF_COOKIE_NEEDLE))
+    return true
+  return cookieHeaderHasNeedle(cookieHeader, CSRF_COOKIE_NEEDLE)
+    || cookieHeaderHasNeedle(cookieHeader, LEGACY_CSRF_COOKIE_NEEDLE)
 }
 
 /**
@@ -6925,14 +7316,21 @@ export function mergeServerTiming(headers: Headers, routerTiming: string): void 
 const INVALID_REQUEST_ID_CHARACTER = /[^\w.:-]/
 
 function incomingRequestId(req: EnhancedRequest): string | undefined {
+  const headers = req.headers
+  if (!headers)
+    return undefined
+  let raw: string | null
   try {
-    const supplied = req.headers.get('x-request-id')?.trim()
-
-    if (supplied && supplied.length >= 8 && supplied.length <= 200 && !INVALID_REQUEST_ID_CHARACTER.test(supplied))
-      return supplied
+    raw = headers.get('x-request-id')
   }
-  catch { /* a request with no readable headers is not worth failing over */ }
-
+  catch {
+    return undefined
+  }
+  if (!raw)
+    return undefined
+  const supplied = raw.trim()
+  if (supplied.length >= 8 && supplied.length <= 200 && !INVALID_REQUEST_ID_CHARACTER.test(supplied))
+    return supplied
   return undefined
 }
 
@@ -7683,8 +8081,9 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       ? performance.now()
       : 0
 
-    const executeRequest = (): Promise<Response> =>
-      contextStorage.run(contextStore, () =>
+    const executeRequest = (): Promise<Response> => {
+      const { runDeferredCallbacksFromScope, runWithDeferredScope, trackDeferredPromise } = loadDeferModule()
+      return contextStorage.run(contextStore, () =>
         runWithDeferredScope(async (deferredScope) => {
           let hadError = false
           let responseStatus = 500
@@ -7766,14 +8165,16 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
             }
           }
         }))
+    }
 
     const incomingTraceparent = req.headers.get('traceparent')
-    const shouldTrace = Boolean(incomingTraceparent) || isTracingExporterEnabled()
+    const shouldTrace = Boolean(incomingTraceparent) || isTracingConfiguredFast()
 
     const executeMaybeTraced = (): Promise<Response> => {
       if (!shouldTrace)
         return executeRequest()
 
+      const { formatTraceparent, parseTraceparent, runWithTraceContext, withSpan } = loadTracingModule()
       const parentTrace = parseTraceparent(incomingTraceparent, req.headers.get('tracestate'))
       let pathname = '/'
       try {
@@ -8221,7 +8622,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       if (options.validationResponse)
         currentGroupValidationResponse = options.validationResponse
       if (options.deprecate)
-        currentGroupDeprecation = normalizeDeprecation(options.deprecate)
+        currentGroupDeprecation = loadVersioningModule().normalizeDeprecation(options.deprecate)
       if (options.version)
         currentGroupVersion = options.version
 
@@ -8252,7 +8653,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     ): StacksRouterInstance | Promise<StacksRouterInstance> {
       const callback = typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback!
       const extraOptions = typeof optionsOrCallback === 'function' ? {} : optionsOrCallback
-      const versionPrefix = normalizeVersionPrefix(version)
+      const versionPrefix = loadVersioningModule().normalizeVersionPrefix(version)
       const combinedPrefix = extraOptions.prefix
         ? `${versionPrefix}${extraOptions.prefix.startsWith('/') ? extraOptions.prefix : `/${extraOptions.prefix}`}`
         : versionPrefix
@@ -9641,7 +10042,12 @@ function directNativePath(path: string): string | undefined {
  * invoke that handler directly while retaining request context, errors, and
  * response-cookie handling.
  */
-function buildDirectNativeHandlers(router: Router, finalizeResponse: NativeResponseFinalizer): Map<string, NativeRouteHandler> {
+function buildDirectNativeHandlers(
+  router: Router,
+  finalizeResponse: NativeResponseFinalizer,
+  csrfEnabled: boolean,
+  secureTransport: boolean,
+): Map<string, NativeRouteHandler> {
   const nativeRouter = router as unknown as NativeRouterInternals
   const handlers = new Map<string, NativeRouteHandler>()
   if (nativeRouter.globalMiddleware.length !== 0)
@@ -9674,13 +10080,26 @@ function buildDirectNativeHandlers(router: Router, finalizeResponse: NativeRespo
     if (handlers.has(key))
       continue
 
+    const safeCsrfMethod = csrfEnabled && (route.method === 'GET' || route.method === 'HEAD' || route.method === 'OPTIONS')
     handlers.set(key, (request) => {
+      const requestMarkers = request as unknown as Record<symbol, unknown>
+      if (safeCsrfMethod) {
+        const cookie = request.headers.get('cookie') ?? ''
+        if (hasCsrfCookie(cookie)) {
+          requestMarkers[CSRF_SEEDED_BY_HANDLE_REQUEST] = true
+          requestMarkers[NATIVE_DIRECT_ROUTE_REQUEST] = true
+        }
+        else {
+          requestMarkers[CSRF_SECURE_TRANSPORT] = secureTransport
+        }
+      }
+      else {
+        requestMarkers[NATIVE_DIRECT_ROUTE_REQUEST] = true
+      }
+
       const nativeParams = (request as Request & { params?: Record<string, string> }).params ?? {}
       const enhancedRequest = nativeRouter.enhanceRequest(request, nativeParams)
       enhancedRequest.route = route
-      const requestMarkers = enhancedRequest as unknown as Record<symbol, unknown>
-      if (typeof requestMarkers[CSRF_SECURE_TRANSPORT] !== 'boolean')
-        requestMarkers[NATIVE_DIRECT_ROUTE_REQUEST] = true
 
       return enterBunRouterContext(enhancedRequest, () => {
         try {
@@ -9749,9 +10168,9 @@ function wrapNativeRoutesForDatabaseContext(router: Router, dispatchInRoutingCon
       }
       return applyResponseCompression(response, request, compression)
     }
-    const directHandlers = buildDirectNativeHandlers(router, finalizeResponse)
     const secureTransport = secureNativeRouteRouters.has(router)
     const csrfEnabled = csrfEnabledNativeRouteRouters.has(router)
+    const directHandlers = buildDirectNativeHandlers(router, finalizeResponse, csrfEnabled, secureTransport)
 
     for (const [path, methods] of Object.entries(routes)) {
       for (const [method, handler] of Object.entries(methods)) {
@@ -9759,20 +10178,7 @@ function wrapNativeRoutesForDatabaseContext(router: Router, dispatchInRoutingCon
         const directDispatch = directHandlers.get(`${method}:${path}`)
           ?? (method === 'HEAD' ? directHandlers.get(`GET:${path}`) : undefined)
         if (directDispatch) {
-          if (safeMethod && csrfEnabled) {
-            methods[method] = (request) => {
-              const cookie = request.headers.get('cookie') ?? ''
-              const markedRequest = request as unknown as Record<symbol, unknown>
-              if (hasCsrfCookie(cookie))
-                markedRequest[CSRF_SEEDED_BY_HANDLE_REQUEST] = true
-              else
-                markedRequest[CSRF_SECURE_TRANSPORT] = secureTransport
-              return dispatchInRoutingContext(directDispatch, request)
-            }
-          }
-          else {
-            methods[method] = request => dispatchInRoutingContext(directDispatch, request)
-          }
+          methods[method] = request => dispatchInRoutingContext(directDispatch, request)
           continue
         }
 

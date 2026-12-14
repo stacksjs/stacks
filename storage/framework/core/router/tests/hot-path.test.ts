@@ -842,4 +842,142 @@ describe('a JSON body stays readable after the router has parsed it', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ name: 'ada', polluted: false, hasAdmin: false })
   })
+
+  it('compiled fast validators match ts-validation semantics and handle post-registration mutation', async () => {
+    const { createStacksRouter } = await import('../src')
+    const { Action } = await import('@stacksjs/actions')
+    const { schema } = await import('@stacksjs/validation')
+    const isolated = createStacksRouter({ autoDiscoverRoutes: false, csrf: false, requestIds: false })
+    const nameRule = schema.string().min(2).max(10).required()
+    const CheckAction = new Action({
+      name: 'HotPathFastValidatorCheck',
+      validations: {
+        name: { rule: nameRule },
+        count: { rule: schema.number().min(0).max(100).required() },
+        active: { rule: schema.boolean().required() },
+        note: { rule: schema.string() },
+      },
+      handle(req: any) {
+        return req.getValidated()
+      },
+    })
+    isolated.post('/check', CheckAction as any)
+
+    const send = (payload: unknown) => isolated.handleRequest(new Request('http://127.0.0.1/check', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(JSON.stringify(payload))) },
+      body: JSON.stringify(payload),
+    }))
+
+    // Valid edge values: count=0, active=false, optional note omitted
+    const ok = await send({ name: 'ab', count: 0, active: false })
+    expect(ok.status).toBe(200)
+    expect(await ok.json()).toEqual({ name: 'ab', count: 0, active: false })
+
+    // Invalid: string too short, number out of range, non-boolean
+    expect((await send({ name: 'a', count: 0, active: true })).status).toBe(422)
+    expect((await send({ name: 'ab', count: 101, active: true })).status).toBe(422)
+    expect((await send({ name: 'ab', count: '5', active: true })).status).toBe(422)
+    expect((await send({ name: 'ab', count: 5, active: 'true' })).status).toBe(422)
+
+    // Post-registration mutation of rule invalidates compiled fast-accept
+    nameRule.min(6)
+    expect((await send({ name: 'abc', count: 5, active: true })).status).toBe(422)
+    expect((await send({ name: 'abcdef', count: 5, active: true })).status).toBe(200)
+  })
+
+  it('clean POST fast path enforces built-in CSRF across warm requests and respects provideMiddleware overrides', async () => {
+    const { clearMiddlewareCache, createStacksRouter, provideMiddleware } = await import('../src')
+    const { Action } = await import('@stacksjs/actions')
+    const { schema } = await import('@stacksjs/validation')
+    const isolated = createStacksRouter({ autoDiscoverRoutes: false, csrf: true, requestIds: false })
+    isolated.get('/seed', () => ({ ok: true }))
+    const EchoAction = new Action({
+      name: 'HotPathCsrfFastPost',
+      validations: {
+        name: { rule: schema.string().required() },
+        count: { rule: schema.number().required() },
+      },
+      handle(req: any) {
+        return req.getValidated()
+      },
+    })
+    isolated.post('/echo', EchoAction as any)
+
+    const seed = await isolated.handleRequest(new Request('http://127.0.0.1/seed'))
+    const setCookie = seed.headers.get('set-cookie') ?? ''
+    const match = setCookie.match(/X-CSRF-Token=([^;]+)/)
+    expect(match).not.toBeNull()
+    const token = decodeURIComponent(match![1]!)
+    const cookie = `X-CSRF-Token=${match![1]!}`
+    const payload = JSON.stringify({ name: 'alice', count: 42 })
+
+    // Request #1 resolves csrf middleware; Request #2 exercises inline built-in CSRF fast path
+    for (const _ of [1, 2]) {
+      const ok = await isolated.handleRequest(new Request('http://127.0.0.1/echo', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'content-length': String(payload.length),
+          cookie,
+          'x-csrf-token': token,
+        },
+        body: payload,
+      }))
+      expect(ok.status).toBe(200)
+      expect(await ok.json()).toEqual({ name: 'alice', count: 42 })
+    }
+
+    // Missing/bad CSRF token on warm fast path still fails with 403
+    const bad = await isolated.handleRequest(new Request('http://127.0.0.1/echo', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(payload.length),
+        cookie,
+        'x-csrf-token': '0'.repeat(64),
+      },
+      body: payload,
+    }))
+    expect(bad.status).toBe(403)
+
+    // Bearer token bypasses CSRF on the fast path
+    const bearer = await isolated.handleRequest(new Request('http://127.0.0.1/echo', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(payload.length),
+        authorization: 'Bearer tok_abc123',
+      },
+      body: payload,
+    }))
+    expect(bearer.status).toBe(200)
+
+    // Custom provideMiddleware override bypasses inline built-in fast path
+    let customCalls = 0
+    try {
+      provideMiddleware({
+        Csrf: async () => ({
+          default: {
+            name: 'csrf',
+            priority: 2,
+            handle() {
+              customCalls++
+            },
+          },
+        }),
+      })
+      const overridden = await isolated.handleRequest(new Request('http://127.0.0.1/echo', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': String(payload.length) },
+        body: payload,
+      }))
+      expect(overridden.status).toBe(200)
+      expect(customCalls).toBe(1)
+    }
+    finally {
+      provideMiddleware({ Csrf: async () => await import('../../../defaults/app/Middleware/Csrf') })
+      clearMiddlewareCache()
+    }
+  })
 })

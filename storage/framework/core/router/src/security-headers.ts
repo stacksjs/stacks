@@ -32,7 +32,13 @@ import type { EnhancedRequest, MiddlewareHandler as BunMiddlewareHandler, NextFu
 import type { CspBuilderOptions } from './csp'
 import process from 'node:process'
 import { log } from '@stacksjs/logging/runtime'
-import { buildCspHeader, cspOptionsUseNonce, getCspNonce, runWithCspNonce, stampHtmlCspNonces } from './csp'
+
+type CspModule = typeof import('./csp')
+let cachedCspModule: CspModule | undefined
+function loadCspModule(): CspModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedCspModule ??= require('./csp') as CspModule
+}
 
 const CONFIG_OVERRIDES_KEY = Symbol.for('@stacksjs/config:overrides')
 type ComplianceModule = typeof import('@stacksjs/config/compliance')
@@ -474,7 +480,8 @@ export function createSecurityHeadersMiddleware(
 ): BunMiddlewareHandler {
   const override = options.override === true
   const cspObj = options.csp && typeof options.csp === 'object' ? options.csp : null
-  const needsNonce = Boolean(cspObj && cspOptionsUseNonce(cspObj))
+  const cspModule = cspObj ? loadCspModule() : undefined
+  const needsNonce = Boolean(cspObj && cspModule?.cspOptionsUseNonce(cspObj))
   const shouldStampHtml = Boolean(needsNonce && cspObj?.stampHtmlNonces === true)
   const permissionsHeader = options.permissionsPolicy
     ? formatPermissionsPolicy(options.permissionsPolicy)
@@ -487,7 +494,7 @@ export function createSecurityHeadersMiddleware(
     ? 'Content-Security-Policy-Report-Only'
     : 'Content-Security-Policy'
   const staticCspValue = !needsNonce && options.csp !== false && options.csp !== undefined
-    ? (typeof options.csp === 'string' ? options.csp : buildCspHeader(options.csp))
+    ? (typeof options.csp === 'string' ? options.csp : (cspModule ?? loadCspModule()).buildCspHeader(options.csp))
     : null
 
   const staticHeaderPairs: Array<[string, string]> = []
@@ -523,7 +530,7 @@ export function createSecurityHeadersMiddleware(
       setIfAllowed(headers, pair[0], pair[1])
     }
     if (needsNonce && cspObj) {
-      const cspValue = buildCspHeader(cspObj, activeNonce)
+      const cspValue = (cspModule ?? loadCspModule()).buildCspHeader(cspObj, activeNonce)
       if (cspValue)
         setIfAllowed(headers, cspHeaderName, cspValue)
     }
@@ -535,7 +542,7 @@ export function createSecurityHeadersMiddleware(
       if (!response)
         return response
 
-      const activeNonce = needsNonce ? getCspNonce() : undefined
+      const activeNonce = needsNonce ? (cspModule ?? loadCspModule()).getCspNonce() : undefined
 
       if (activeNonce) {
         const contentType = response.headers.get('content-type') ?? ''
@@ -548,7 +555,7 @@ export function createSecurityHeadersMiddleware(
             headers.set('Cache-Control', 'private, no-store')
           const html = await response.text()
           headers.delete('content-length')
-          return new Response(stampHtmlCspNonces(html, activeNonce), {
+          return new Response((cspModule ?? loadCspModule()).stampHtmlCspNonces(html, activeNonce), {
             status: response.status,
             statusText: response.statusText,
             headers,
@@ -595,6 +602,6 @@ export function createSecurityHeadersMiddleware(
       }
     }
 
-    return needsNonce ? await runWithCspNonce(execute) : await execute()
+    return needsNonce ? await (cspModule ?? loadCspModule()).runWithCspNonce(execute) : await execute()
   }
 }

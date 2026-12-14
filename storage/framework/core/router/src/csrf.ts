@@ -22,6 +22,9 @@ function readConfiguredAppUrl(): string {
 }
 
 export const CSRF_COOKIE_NAME = 'X-CSRF-Token'
+export const BUILTIN_CSRF_MIDDLEWARE_KEY = Symbol.for('@stacksjs/router:builtin-csrf-middleware')
+const CSRF_HEADER_NAME = 'x-csrf-token'
+const BEARER_TOKEN_RE = /^bearer +([^\s\x00-\x1f\x7f]+)$/i
 const CSRF_SECURE_TRANSPORT = Symbol.for('@stacksjs/router:csrf-secure-transport')
 const CSRF_COOKIE_PREFIX = `${CSRF_COOKIE_NAME}=`
 const LEGACY_CSRF_COOKIE_PREFIX = 'csrf-token='
@@ -32,6 +35,85 @@ const CSRF_COOKIE_SECURE_SUFFIX = `${CSRF_COOKIE_SUFFIX}; Secure`
 const TOKEN_BYTES = 32
 const TOKEN_HEX_LENGTH = TOKEN_BYTES * 2
 const TOKEN_RANDOM_BYTES = Buffer.allocUnsafe(TOKEN_BYTES)
+const TOKEN_ENCODER = new TextEncoder()
+const LEFT_TOKEN_BYTES = new Uint8Array(TOKEN_HEX_LENGTH)
+const RIGHT_TOKEN_BYTES = new Uint8Array(TOKEN_HEX_LENGTH)
+let cachedTimingSafeEqual: ((a: NodeJS.ArrayBufferView, b: NodeJS.ArrayBufferView) => boolean) | undefined
+
+function getTimingSafeEqual(): (a: NodeJS.ArrayBufferView, b: NodeJS.ArrayBufferView) => boolean {
+  return cachedTimingSafeEqual ??= (process.getBuiltinModule('node:crypto') as typeof import('node:crypto')).timingSafeEqual
+}
+
+/**
+ * Constant-time string compare. `===` leaks token length & match-prefix
+ * length via timing — `timingSafeEqual` does not.
+ */
+function safeTokenEqual(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string') return false
+  if (a.length !== b.length) return false
+  try {
+    const timingSafeEqual = getTimingSafeEqual()
+    if (a.length === TOKEN_HEX_LENGTH) {
+      const left = TOKEN_ENCODER.encodeInto(a, LEFT_TOKEN_BYTES)
+      const right = TOKEN_ENCODER.encodeInto(b, RIGHT_TOKEN_BYTES)
+      if (
+        left.read === TOKEN_HEX_LENGTH
+        && left.written === TOKEN_HEX_LENGTH
+        && right.read === TOKEN_HEX_LENGTH
+        && right.written === TOKEN_HEX_LENGTH
+      ) {
+        return timingSafeEqual(LEFT_TOKEN_BYTES, RIGHT_TOKEN_BYTES)
+      }
+    }
+    return timingSafeEqual(TOKEN_ENCODER.encode(a), TOKEN_ENCODER.encode(b))
+  }
+  catch {
+    return false
+  }
+}
+
+function hasValidBearerToken(req: Request): boolean {
+  const header = req.headers.get('authorization')
+  return header !== null && BEARER_TOKEN_RE.test(header.trim())
+}
+
+/**
+ * Check whether an incoming request satisfies the framework's native
+ * double-submit CSRF contract (safe method, explicit skip, Bearer token
+ * exemption, or matching header/body + cookie token).
+ */
+export function isValidCsrfRequest(request: Request & { _skipCsrf?: boolean, jsonBody?: unknown, formBody?: unknown }): boolean {
+  const method = request.method
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS')
+    return true
+
+  if (request._skipCsrf === true)
+    return true
+
+  const headerToken = request.headers.get(CSRF_HEADER_NAME)
+  if (!headerToken && hasValidBearerToken(request))
+    return true
+
+  let submitted = typeof headerToken === 'string' && headerToken ? headerToken : ''
+  if (!submitted) {
+    const body = (request.jsonBody || request.formBody) as Record<string, unknown> | undefined
+    const rawBodyToken = body?._token ?? body?.csrf_token
+    if (typeof rawBodyToken === 'string' && rawBodyToken)
+      submitted = rawBodyToken
+  }
+
+  if (submitted) {
+    const cookieToken = csrfCookieToken(request)
+    if (cookieToken && safeTokenEqual(submitted, cookieToken))
+      return true
+  }
+
+  // Preserve bearer precedence when a client happens to send both headers.
+  if (headerToken && hasValidBearerToken(request))
+    return true
+
+  return false
+}
 
 /**
  * Generate a fresh CSRF token (hex-encoded, 32 random bytes -> 64 chars).
