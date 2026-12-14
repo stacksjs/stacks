@@ -3707,13 +3707,25 @@ async function runSshDeploy(args: {
   if (ok && environment === 'production' && !onlySite)
     await syncRoutesAfterDeploy(resolvedDeployEnv, log)
 
+  if (ok && dnsAllowed && publishedDns[0]) {
+    const { probePublicHttpsReachability } = await import('../deploy-reachability')
+    const cloudflareCdnEnabled = tsCloudConfig?.infrastructure?.compute?.proxy?.cdn?.provider === 'cloudflare'
+      || tsCloudConfig?.infrastructure?.dns?.provider === 'cloudflare'
+    const probe = await probePublicHttpsReachability(publishedDns[0], { cloudflareCdnEnabled })
+    if (probe.reachable)
+      log.success(`Public HTTPS verified: https://${probe.domain} (HTTP ${probe.status})`)
+    else if (probe.diagnosis)
+      log.warn(`Public HTTPS check: ${probe.diagnosis}`)
+  }
+
   console.log('')
   if (ok) {
     const liveAt = dnsAllowed
       ? (publishedDns[0] ? `https://${publishedDns[0]}` : `http://${ip}:3000`)
       : lanUrls(onlySite ? { [onlySite]: sites[onlySite] } : sites, sshTarget ?? hetznerTarget(ip), tsCloudConfig.ssh?.lan?.hostname).join(', ')
     await outro(`Deployed to ${targetLabel}. Your site is live at ${liveAt}`, { startTime, useSeconds: true })
-    log.info(`Coming-soon page: http://${ip}:3000  (bypass with ?secret=…)`)
+    if (!tsCloudConfig?.cloud?.attachTo)
+      log.info(`Coming-soon page: http://${ip}:3000  (bypass with ?secret=…)`)
   }
   else {
     await outro(`${targetLabel} deploy reported a failure - see the per-instance output above.`, { startTime, useSeconds: true, type: 'error' })
