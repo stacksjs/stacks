@@ -435,6 +435,9 @@ Load these reference files only when the task touches their scope:
 - `allows()` and friends take `Ability`, which is open (`GateName | PolicyAbility | (string & {})`). A `/can/:ability` route passes an ability straight through, so narrowing it would reject correct code; the union is for completions
 - `withRbac()` and `withAuthorization()` return new objects with methods mixed in
 - RBAC lazily creates its SQL store. `Rbac.setStore()` is the optional override for a custom store; apply the role/permission model migrations before using it
+- `buddy make:auth` auto-configures minimal apps and wires auth into starter views; password-reset links support query parameters, display the target email, and ship with a default `reset-password.stx` view
+- `tryAuthenticateRequest` returns the typed user row resolved by `Auth`; 2FA enrollment returns a QR data URI directly; blank passwords are rejected by password checks
+- RBAC tolerates missing tables before setup and propagates dropped-table errors once ready
 - Password reset tokens expire after 60 minutes by default
 - Default token abilities are `['*']` - wildcard access
 - Token expiry defaults to one hour; inspect config/auth.ts and browserSession before choosing a lifetime

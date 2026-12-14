@@ -28,9 +28,9 @@ are retained. withLogContext uses an async scope; getLogContext reads it.
 Do not hold one user's context in a global object for later requests.
 
 log.time(label) returns an async completion callback accepting optional metadata.
-logger() is an async function returning the underlying clarity Logger, not an
-exported instance. dump/dd/echo are async inspection helpers; dd exits after
-inspection and does not belong in a serving request path.
+logger() is an async function returning the underlying `@stacksjs/ts-logs`
+Logger, not an exported instance. dump/dd/echo are async inspection helpers;
+dd exits after inspection and does not belong in a serving request path.
 
 ## Shutdown and synchronous paths
 
@@ -114,6 +114,14 @@ under the caller's. Failed jobs (once retries are spent) and failed scheduled
 tasks are reported too, and `reportClientErrors: true` reports a 4xx from code
 with no client. Duplicate
 Error identity is deduplicated at the reporter layer. See stacks-error-handling.
+
+## Gotchas
+
+- `@stacksjs/logging` runs on `@stacksjs/ts-logs` (formerly `@stacksjs/clarity`); do not import `@stacksjs/clarity`.
+- Logs emitted during boot before declared transports finish attaching are buffered and drained once transports register; still call `await log.flush()` (or `log.exit()`) before explicit `process.exit()` in CLI commands and packaged servers so remote sinks drain.
+- `log.info` / `log.error` return promises; `struct.*` helpers queue tracked writes and return `void`.
+- Never store per-request context globally; wrap async work with `withLogContext(...)`.
+- Setting `scrub.enabled: false` in `config/logging.ts` fails the `log-redaction` compliance check.
 
 ## Source and verification
 

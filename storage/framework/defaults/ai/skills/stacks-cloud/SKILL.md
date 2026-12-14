@@ -376,6 +376,7 @@ Stack naming: `{slugified-app-name}-cloud`
 - CDK toolkit stack is named `stacks-toolkit`
 - Environment mapping: `local` → `development`, others preserved
 - Deploy hooks run before/after deployment for custom logic
+- Proxied Cloudflare DNS zones can purge edge cache on deploy and via CLI (`cloudflarePurger` / `resolveCloudflareDnsPurge` in `@stacksjs/cloud`); purge diagnostics explain *why* a configured CDN cannot be purged rather than claiming no CDN is configured
 - The cloud package has its own `package.json` with framework dependencies
 
 

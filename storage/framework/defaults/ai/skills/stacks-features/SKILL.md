@@ -14,21 +14,22 @@ and queue. FEATURE_FILES and FEATURE_TABLES own scaffold and migration selection
 
 ## Installation and gates
 
-Use buddy <feature>:install or the corresponding uninstall command after
-checking its current help. Installation publishes the feature's app scaffold;
-config/<feature>.ts enabled controls the feature. There is no required central
-config/features.ts manifest. Preserve application-owned overrides during changes.
+Every optional feature bundle defaults to **off** in fresh apps (`config/<feature>.ts` omits or sets `enabled: false`). Use `buddy <feature>:install` (or the corresponding uninstall command) after checking its help: installation copies the feature's migrations first, publishes its app scaffold, and then enables `config/<feature>.ts` (cleaning up partly copied migrations if installation fails). Use `buddy config:publish <name>` to materialize an app-safe copy of any defaults-only config file. There is no required central `config/features.ts` manifest; preserve application-owned overrides during changes.
 
-feature(name), enableFeature, disableFeature, resetFeature and listFeatures from
-@stacksjs/config read config and runtime overrides. A bundle is off unless its
-config file sets enabled: true. A present auth or email config without an
-enabled field counts as enabled. An optional env gate can restrict environments.
-Runtime overrides are process-local, not a persisted rollout system.
+```ts
+import { disableFeature, enableFeature, feature, listFeatures, resetFeature } from '@stacksjs/config'
 
-Auth and email also have config gates but are not installable bundle names.
-Auth model loading does not by itself mount every default auth endpoint.
-STACKS_DEFAULT_ROUTES explicitly selects route bundles; an explicit selection
-has different precedence from default feature-driven selection. Read stacks-routes.
+if (feature('commerce')) {
+  // Feature bundle is explicitly enabled
+}
+```
+
+## Gotchas
+
+- A bundle is off unless its config file sets `enabled: true` (a present `auth` or `email` config without an `enabled` field still counts as enabled).
+- Runtime overrides (`enableFeature` / `disableFeature`) are process-local, not a persisted rollout system; use `stacks-feature-flags` for per-user/team rollouts.
+- Auth and email have config gates but are not installable bundle names, and loading auth models does not automatically mount default auth routes (`STACKS_DEFAULT_ROUTES` controls route bundles; see `stacks-routes`).
+- Tables created by the app's own models stay outside feature gates, and disabling a feature never drops production data.
 
 ## Schema and discovery
 

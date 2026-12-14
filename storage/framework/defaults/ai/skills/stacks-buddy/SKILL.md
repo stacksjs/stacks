@@ -316,4 +316,6 @@ Load these reference files only when the task touches their scope:
 - `cloud:remove` handles stuck CloudFormation stacks by creating temporary IAM roles with AdministratorAccess
 - `mail:*` commands load AWS credentials from `.env.production` and `~/.aws/credentials`
 - `share` uses localtunnel and auto-starts companion dev servers (API, docs) for frontend shares
+- `buddy config:publish [name]` publishes app-safe copies of defaults-only config files into `config/` (fresh `--minimal` apps omit optional configs until published or installed)
+- Application commands in `app/Commands/` automatically boot the application before executing; `buddy route:list` and `buddy schedule:list` reflect the live booted app
 - Console listeners can be registered via `app/Listeners/Console.ts`

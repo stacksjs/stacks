@@ -322,6 +322,10 @@ For an intentional hostname handoff, the old owner removes its site and runs
 omitted names without committing tenant names to the host's config. It cannot
 retire a domain the configuration still declares.
 
+After deploying, `buddy deploy` verifies public HTTPS reachability (and purges
+configured Cloudflare edge cache for proxied DNS zones) before reporting the
+release healthy.
+
 ## ReviewOS application pipeline
 
 Declare owned runner labels, scoped secret names and application argv hooks in

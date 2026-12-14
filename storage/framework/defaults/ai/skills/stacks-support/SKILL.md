@@ -3,6 +3,7 @@ name: stacks-support
 description: Use for HQ.support integration - customer sessions, support conversations, event forwarding, and stx messenger. Covers @stacksjs/support.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
+allowed-tools: Read Edit Write Bash Grep Glob
 ---
 
 # Native customer support
@@ -90,5 +91,9 @@ explicitly selected Markdown files (one to twenty, at most100KB each), defaults
 to internal drafts, and supports `--dry-run`, `--public`, `--publish` and `--locale`.
 Manual edits conflict instead of being overwritten. `support:import intercom`
 accepts a selected private JSON bundle, `--dry-run` for a server rollback rehearsal,
-and `--resume` / `--status` for counts-only migration control. Neither command prints
-customer source bodies or integration keys.
+and `--resume` / `--status` for counts-only migration control. ## Gotchas
+
+- `SUPPORTHQ_KEY` and `SUPPORTHQ_READ_KEY` are server-only secrets; never pass them to the browser or embed a customer `sessionToken` as an HTML attribute (set it as an element property).
+- Always supply a stable `idempotencyKey` on `track`, `conversations.create`, and `conversations.reply`; the client never auto-retries writes.
+- Always call `shutdown()` on logout, account switch, or tenant change so prior customer sessions never bleed across identities.
+- `createFakeSupportService` from `@stacksjs/support/testing` exercises wire contracts only; it does not prove hosted persistence, metering, or origin approval.

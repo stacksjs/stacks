@@ -240,6 +240,8 @@ What authors get from plain markdown:
 
 Tune the look with custom properties (`--me-radius`, `--me-gap`, `--me-block-space`, `--me-caption-color`, `--me-zoom-backdrop`) on the post body. `imageSize(bytes)` and `publicImageResolver(dir)` are exported for other uses.
 
+File-backed blog posts (`@stacksjs/cms/blog`) also support YAML block-list `tags` in frontmatter, safe `<video>` figures (`renderPostBody(md, { allowVideos: true })`), and tag helpers: `normalizeTag`, `tagSlug`, `tagsOf`, `collectTagCounts`, `filterPostsByTag`, and `adjacentPosts`.
+
 ## Blog Configuration (config/blog.ts)
 
 ```typescript

@@ -3,6 +3,8 @@ name: stacks-lint
 description: Use when linting or formatting a Stacks project - always use Pickier via ./buddy lint or bunx --bun pickier, never ESLint directly.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
+allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[paths or --fix]"
 ---
 
 # Stacks Linting
@@ -52,6 +54,21 @@ Use two spaces, single quotes and no optional semicolons. Use ts-css classes
 and stx signals/directives in templates. Fix real findings in source, rather than
 turning off rules to obtain a clean report. For intentional unused variables,
 prefer a targeted `// eslint-disable-next-line` over an underscore prefix.
+
+```ts
+// config/code-style.ts (consolidated from legacy config/lint.ts)
+export default {
+  lint: { maxWarnings: 0 },
+  stx: { /* STX conformance thresholds for ./buddy lint --stx */ },
+}
+```
+
+## Gotchas
+
+- `config/code-style.ts` replaced `config/lint.ts`. Even `--minimal` apps keep `config/code-style.ts` so `./buddy lint` passes out of the box.
+- Running `./buddy lint:fix` with no path arguments reformats unrelated `resources/` and `docs/` files; pass explicit paths when fixing a scoped diff.
+- `--stx` grades the whole project against `config/code-style.ts` baselines and refuses explicit file paths.
+- Never install or invoke ESLint or Prettier directly; Pickier owns both linting and formatting.
 
 ## Source
 
