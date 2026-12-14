@@ -197,7 +197,10 @@ link, without scanning for or guessing the sibling name.
 
 If a currently verified owner fails after an older HTML exists, Archify writes
 a new `status: "failed"` sidecar and leaves the journal until recovery is
-complete. An unreadable old HTML does not prevent that marker; its artifact hash
+complete. When delivery rejects an inconsistent checker receipt before publishing,
+it removes its journal after recording failed provenance or verifying that both
+the artifact and provenance paths are still absent.
+An unreadable old HTML does not prevent that marker; its artifact hash
 and byte count may be absent. If the sidecar is locked or otherwise unwritable,
 Archify keeps the prior sidecar rather than deleting evidence, and the journal
 prevents checkers from trusting it. A rejected concurrent, stale, or invalid
@@ -464,7 +467,7 @@ Reply "yes" and I'll start it. The **Code Analysis** button at the top right of 
 After consent, run `start.argv`. Add `--locale zh-CN` for Chinese or
 `--locale en` for English if needed. For a repository with several supported
 languages, select the adapter with `--language` as described in the
-[Code Analysis guide](https://github.com/tt-a1i/archify/blob/v3.3.4/modules/code-analysis/docs/USAGE.md#agent-entry-and-investigation).
+[Code Analysis guide](https://github.com/tt-a1i/archify/blob/v3.3.5/modules/code-analysis/docs/USAGE.md#agent-entry-and-investigation).
 Share the printed local URL. The original architecture diagram appears first.
 Click **Code Analysis** (**架构诊断** in Chinese) to run analysis and open the
 component findings, radial star map, and Atlas 3D views.

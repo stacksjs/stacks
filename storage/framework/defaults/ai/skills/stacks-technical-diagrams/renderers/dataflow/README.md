@@ -129,7 +129,7 @@ per blocked label. If neither row fits, the original diagnostic remains.
 
 - Use stages for data lifecycle boundaries: source, ingest, process, store,
   consume.
-- Place nodes by stage index and row index; do not hand-place raw SVG for the
+- Place nodes by stage index. Omit row indices for automatic ordering or pin them to keep a specific reading order. Do not hand-place raw SVG for the
   common case.
 - Use flow labels to name the data asset, not the transport primitive:
   `clickstream`, `identity map`, `normalized facts`, `feature vectors`.
@@ -145,8 +145,7 @@ element's id or label. The renderer additionally fails when it can detect
 layout problems, including missing stages, duplicate node IDs, nodes outside
 the readable diagram area (`dataflow/node-above-area` / `dataflow/node-below-area`;
 the below-area diagnostic offers `meta.viewBox[1]` raises only while the raised
-page still fits the target viewport, and names the height range that does -
-page containment is the modeled axis, while projected text readability is
+page still fits the target viewport, and names the height range that does - page containment is the modeled axis, while projected text readability is
 reported separately by the delivery checks (`viewer/projected-text-readability`)),
 node overlap, labels colliding with nodes or other
 labels, labels wider than their node, unknown flow endpoints, missing flow

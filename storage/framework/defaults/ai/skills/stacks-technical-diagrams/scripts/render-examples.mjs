@@ -1,8 +1,8 @@
-import { runtimeArgs } from '../renderers/shared/bun-runtime.mjs';
 // Re-render every bundled example from its JSON IR. Installed skills ship only the
 // JSON inputs; `archify examples` writes HTML beside them on demand, and the
 // development script passes the repository's golden examples directory.
 
+import { runtimeArgs } from '../renderers/shared/bun-runtime.mjs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

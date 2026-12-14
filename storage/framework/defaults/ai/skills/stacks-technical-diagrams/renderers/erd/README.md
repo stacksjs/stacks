@@ -259,8 +259,7 @@ not depend on hover or focus. Use cards only for supplementary constraints,
 inferred relationships, and domain rules; never use them to hide the full table.
 
 Group tables by functional domain before assigning grid cells. Give members of one
-domain the same concise `tag` and keep them in one contiguous, non-interleaved run
-- a row with adjacent columns or a column with adjacent rows; that run is what the
+domain the same concise `tag` and keep them in one contiguous, non-interleaved run - a row with adjacent columns or a column with adjacent rows; that run is what the
 band is measured from. Give each domain a column of its own when the whole schema
 has to be visible at once: the domain then reads top to bottom, the relationships
 between neighbouring domains run left to right, and the canvas stays wide enough

@@ -521,12 +521,57 @@ function resolvePlan({ root, segments }, side, depth) {
   };
 }
 
+function resolveFromDeepestExisting(absolute, side) {
+  const pathApi = hostPath();
+  const normalized = pathApi.normalize(absolute);
+  const unresolved = [];
+  let cursor = normalized;
+  while (true) {
+    try {
+      const realPath = fs.realpathSync.native(cursor);
+      const stat = statBigInt(realPath);
+      if (unresolved.length === 0) {
+        return {
+          ok: true,
+          existing: true,
+          entry: { realPath, stat },
+          unresolved: [],
+        };
+      }
+      if (!stat.isDirectory()) {
+        return { ok: false, failure: unknown('ancestor-not-directory', { side }) };
+      }
+      return {
+        ok: true,
+        existing: false,
+        ancestor: { realPath, stat, method: 'native-realpath' },
+        unresolved,
+      };
+    } catch (error) {
+      if (error?.code !== 'ENOENT') return null;
+      const parent = pathApi.dirname(cursor);
+      if (parent === cursor) return null;
+      const base = pathApi.basename(cursor);
+      if (base === '..') {
+        return { ok: false, failure: unknown('future-parent-traversal-indeterminate', { side }) };
+      }
+      if (base && base !== '.') unresolved.unshift(base);
+      cursor = parent;
+    }
+  }
+}
+
 function resolveLocation(input, side) {
   const parsed = absolutePath(input, side);
   if (!parsed.ok) return parsed;
   const plan = splitAbsolute(parsed.path, side);
   if (!plan.ok) return plan;
-  return resolvePlan(plan, side, 0);
+  const resolved = resolvePlan(plan, side, 0);
+  if (!resolved.ok && (resolved.failure?.reason?.systemCode === 'EPERM' || resolved.failure?.reason?.systemCode === 'EACCES')) {
+    const fallback = resolveFromDeepestExisting(parsed.path, side);
+    if (fallback) return fallback;
+  }
+  return resolved;
 }
 
 function semanticNameEnvelope(name) {

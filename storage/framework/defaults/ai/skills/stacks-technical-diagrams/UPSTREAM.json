@@ -1,13 +1,14 @@
 {
   "repository": "https://github.com/tt-a1i/archify",
-  "commit": "3dccf81688933b5a019b2487c806ccf2c54e840b",
-  "version": "3.3.4",
+  "commit": "9045d28304f325409b5170198633bb653fc203b9",
+  "version": "3.3.5",
   "license": "Apache-2.0",
   "adaptations": [
     "Bun runtime isolation for every child process",
     "Pinned, offline delivery; no update network requests",
     "Stacks launcher and publication guidance",
     "Legacy technical-diagrams entrypoint retained",
-    "Canonical emitted class attributes for shared Pickier lint policy"
+    "Canonical emitted class attributes for shared Pickier lint policy",
+    "Bottom-up native realpath fallback when agent sandboxes restrict ancestor lstat (EPERM/EACCES)"
   ]
 }

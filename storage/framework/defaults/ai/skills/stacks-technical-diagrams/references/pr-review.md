@@ -149,7 +149,7 @@ spec, and an optional `changes[]` table plus objective `stats`.
   - Standard 4-stage timing template (`duration: 24`, adjust as needed):
     - `0s - 4.5s`: Baseline `before` stage (highlight removed nodes/paths).
     - `4.0s - 13.5s`: Paired `after` transition (`pair.at: 4.0`, `enter` +
-      `connect` at `4.8s-6.5s`, `traces` motion along new paths at `7.5s-12.5s`).
+      `connect` at `4.8s - 6.5s`, `traces` motion along new paths at `7.5s - 12.5s`).
     - `13.2s - 18.5s`: Secondary contract/data view (`erd` / `sequence`).
     - `18.2s - 24.0s`: `code_focus` left-node + right `detail` (`mode: "diff"`)
       + before/after `metrics`.

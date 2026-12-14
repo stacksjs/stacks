@@ -43,7 +43,7 @@ Every rendered diagram enables reader-controlled Live/Still motion by default. I
 
 ## Canonical exports
 
-The export menu can copy/download full-diagram PNG, download JPEG/WebP, download a dual-theme SVG, and record a trace-enabled WebM. Viewer state-Guide, Lens, finder, focus, route, camera, radar, presentation, motion ownership, and temporary overlays-must be removed from canonical export.
+The export menu can copy/download full-diagram PNG, download JPEG/WebP, download a dual-theme SVG, and record a trace-enabled WebM. Viewer state - Guide, Lens, finder, focus, route, camera, radar, presentation, motion ownership, and temporary overlays - must be removed from canonical export.
 
 Opening, closing, or completing an export preserves the live Focus/Reach selection for continued exploration. Export-owned download activation is not outside dismissal; genuine outside activation and Escape retain their existing behavior. Full-diagram PNG/SVG exports still contain the complete canonical diagram, while the Reach Share Card communicates the active authored closure.
 
@@ -53,7 +53,7 @@ After a real directed Route Probe resolves, the reader may use **Export → Rout
 
 ### Reach Share Card
 
-After a non-empty authored reachability query, the reader may use **Export → Reach Share Card**. It consumes the already resolved upstream/downstream node and edge set without rerunning traversal: `format=share-card`, `variant=reach`. The isolated clone may use only static `data-share-reach-*` decoration. It is download-only. Call it authored reachability-not impact, blast radius, breakage, or runtime causality.
+After a non-empty authored reachability query, the reader may use **Export → Reach Share Card**. It consumes the already resolved upstream/downstream node and edge set without rerunning traversal: `format=share-card`, `variant=reach`. The isolated clone may use only static `data-share-reach-*` decoration. It is download-only. Call it authored reachability - not impact, blast radius, breakage, or runtime causality.
 
 ## Truth boundary
 
