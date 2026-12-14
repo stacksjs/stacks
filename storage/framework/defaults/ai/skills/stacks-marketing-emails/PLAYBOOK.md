@@ -12,13 +12,14 @@ Load the matching reference before drafting or auditing the relevant part of a s
 | User intent | Load | Covers |
 |---|---|---|
 | Build a welcome, lead nurture, re-engagement, or product onboarding flow | [sequence-templates.md](references/sequence-templates.md) | Sequence goals, timing, email order, and conversion actions |
+| Announce a price change to existing customers | [price-change-sequence.md](references/price-change-sequence.md) | Heads-up, reminder, effective-date templates, grandfathering branches, and billing checks |
 | Identify missing lifecycle emails or audit onboarding, retention, billing, usage, win-back, or campaigns | [email-types.md](references/email-types.md) | Email purposes, triggers, audiences, and the lifecycle audit checklist |
 | Write or edit individual emails within a sequence; improve CTA, personalization, or segmentation | [copy-guidelines.md](references/copy-guidelines.md) | Structure, tone, length, merge fields, dynamic content, and copy testing |
 
 ## Initial Assessment
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 Check its **Learnings** section before drafting: angles, offers, and formats already tested there shouldn't be re-proposed as new ideas, and active lessons apply unless the user says otherwise.
 
@@ -64,6 +65,10 @@ Before creating a sequence, understand:
 - Segment for relevance
 - Quality > frequency
 
+When one flow runs for several segments, each segment's version differs in substance: the situation it opens on, the example or proof it uses, and the next step it asks for. A version that changes only the greeting or one noun is the same email sent twice. Test it by reading one segment's email under another segment's name. If it still fits, rewrite it.
+
+Within a sequence, each email brings something the one before didn't. A proof point or example that already appeared comes back only when the later email adds to it.
+
 ### 4. Clear Path Forward
 - Every email moves them somewhere
 - Links should do something useful
@@ -101,6 +106,7 @@ Consider:
 - Benefit or curiosity-driven
 - 40-60 characters ideal
 - Test emoji (they're polarizing)
+- A subject line is a claim read on its own. Keep a fact's condition in it ("Up to 40% off annual plans," not "Up to 40% off" with the condition in the body), and put nothing in it the source material doesn't support
 
 **Patterns that work:**
 - Question: "Still struggling with X?"
@@ -127,7 +133,7 @@ Key emails:
 1. Welcome + deliver promised value (immediate)
 2. Quick win (day 1-2)
 3. Story/Why (day 3-4)
-4. Social proof (day 5-6)
+4. Social proof (day 5-6). Social proof (testimonials, customer quotes, customer or user counts, logos, ratings, results) comes only from the user's input or the product marketing context. If there is none, use a clearly marked placeholder such as [customer quote] and tell the user what to collect; never write it yourself. If the user asks for sample ones anyway, mark each one inside the copy itself (a bracketed name and `[SAMPLE, replace before sending]` next to the quote), not only in a note, so it can't go out as is.
 5. Overcome objection (day 7-8)
 6. Core feature highlight (day 9-11)
 7. Conversion (day 12-14)
@@ -160,7 +166,7 @@ Key emails:
 ### Onboarding Sequence (Product Users)
 **Length**: 5-7 emails over 14 days
 **Goal**: Activate, drive to aha moment, upgrade
-**Note**: Coordinate with in-app onboarding-email supports, doesn't duplicate
+**Note**: Coordinate with in-app onboarding - email supports, doesn't duplicate
 
 Key emails:
 1. Welcome + first step (immediate)
@@ -257,7 +263,7 @@ Email-specific tells:
 - **Stock openers**: "I hope this email finds you well," "Just checking in," "Great news!" Open with the reason you're writing.
 - **Sign-off filler**: "Feel free to reach out if you have any questions." Ask for one specific action, or end.
 
-For the full blacklist, use the **copywriting** skill's AI-tells reference.
+For the full blacklist, use the **stacks-marketing-copywriting** skill's AI-tells reference.
 
 ### Length
 - 50-125 words for transactional
@@ -274,7 +280,21 @@ For the full blacklist, use the **copywriting** skill's AI-tells reference.
 
 ---
 
+## Correcting an Existing Sequence
+
+When the job is to repair or correct a draft, change what is wrong and keep what is right.
+
+- Rewrite or remove only the lines the facts contradict or can't support, plus what the request names (a typo, the tone, the length)
+- Keep everything the facts support: what the product does and for whom, its specifics, the terms of the offer, the structure and timing
+- Add no claim, section, or email the request didn't ask for
+
+A corrected sequence that is accurate but has lost the draft's accurate specifics is a rewrite. The reader lost content nobody asked to remove.
+
+---
+
 ## Output Format
+
+When the request fixes the output ("only the corrected sequence," "return the four emails"), deliver those emails and nothing else: no change log, no list of what you removed, no notes after the last email. Anything else goes in a separate message.
 
 ### Sequence Overview
 ```
@@ -314,16 +334,25 @@ What to measure and benchmarks
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md). Key email tools:
+### Gmail Third-Party Send As Migration
+
+**Checked December 6, 2026:** [Google ends third-party "Send as" in January 2027](https://support.google.com/mail/answer/22370). Check whether any sequence depends on personal Gmail sending as a non-Google address. Google-hosted Gmail-to-Gmail identities and Workspace Send as remain supported. A sequence sent directly by an ESP through its own authenticated domain is outside this Gmail feature change.
+
+For affected senders, use the provider's native interface or a mail client/automation tool connected directly through the provider's supported SMTP/API, using its approved OAuth or SMTP credentials. Alternatively, intentionally migrate the domain to a Google-hosted Workspace mailbox/alias. Do not present adding external SMTP inside the retiring personal Gmail feature as the migration. [Google's transition guide](https://support.google.com/mail/answer/17101213) describes the supported options.
+
+Test From, Reply-To, replies, authentication alignment, bounces, and a small end-to-end sequence before switching all sends. Carry over suppression/unsubscribe lists and automation state so a reconnect neither re-enrolls customers nor duplicates queued messages. Classify bounces from provider evidence; do not infer a provider-wide incident from a single 550.
+
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md). Key email tools:
 
 | Tool | Fits | MCP | Guide |
 |------|----------|:---:|-------|
-| **Customer.io** | Behavior-based automation | ✓ | [customer-io.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/customer-io.md) |
-| **Mailchimp** | SMB email marketing | ✓ | [mailchimp.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/mailchimp.md) |
-| **Nitrosend** | AI-native email (sequences via prompts) | ✓ | [nitrosend.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/nitrosend.md) |
-| **Resend** | Developer-friendly transactional | ✓ | [resend.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/resend.md) |
-| **SendGrid** | Transactional email at scale | - | [sendgrid.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/sendgrid.md) |
-| **Kit** | Creator/newsletter focused | ✓ | [kit.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/kit.md) |
+| **Customer.io** | Behavior-based automation | ✓ | [customer-io.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/customer-io.md) |
+| **Mailchimp** | SMB email marketing | ✓ | [mailchimp.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/mailchimp.md) |
+| **Nitrosend** | AI-native email (sequences via prompts) | ✓ | [nitrosend.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/nitrosend.md) |
+| **Resend** | Developer-first transactional and event-triggered automations | ✓ | [resend.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/resend.md) |
+| **SendGrid** | Transactional email at scale | - | [sendgrid.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/sendgrid.md) |
+| **Kit** | Creator/newsletter focused | ✓ | [kit.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/kit.md) |
+| **AXL** ◆ | Email inside an all-in-one CRM and sales platform | ✓ | [axl.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/axl.md) |
 
 ---
 

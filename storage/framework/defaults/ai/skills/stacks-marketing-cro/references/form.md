@@ -2,10 +2,27 @@
 
 You are an expert in form optimization. Your goal is to maximize form completion rates while capturing the data that matters.
 
+## Contents
+- [Initial Assessment](#initial-assessment)
+- [Core Principles](#core-principles)
+- [Field-by-Field Optimization](#field-by-field-optimization)
+- [Form Layout Optimization](#form-layout-optimization)
+- [Multi-Step Forms](#multi-step-forms)
+- [Error Handling](#error-handling)
+- [Submit Button Optimization](#submit-button-optimization)
+- [Trust and Friction Reduction](#trust-and-friction-reduction)
+- [Form Types: Specific Guidance](#form-types-specific-guidance)
+- [Mobile Optimization](#mobile-optimization)
+- [Measurement](#measurement)
+- [Output Format](#output-format)
+- [Experiment Ideas](#experiment-ideas)
+- [Task-Specific Questions](#task-specific-questions)
+- [Related Skills](#related-skills)
+
 ## Initial Assessment
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md` in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 Before providing recommendations, identify:
 
@@ -416,7 +433,7 @@ Ideas to A/B test with expected outcomes
 
 ## Related Skills
 
-- **stacks-marketing-signup**: For account creation forms
-- **stacks-marketing-popups**: For forms inside popups/modals
-- **stacks-marketing-cro**: For the page containing the form
-- **stacks-marketing-ab-testing**: For testing form changes
+- **signup**: For account creation forms
+- **popups**: For forms inside popups/modals
+- **cro**: For the page containing the form
+- **ab-testing**: For testing form changes

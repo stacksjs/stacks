@@ -18,10 +18,10 @@ Product context: check for `.agents/product-marketing.md` and read it if present
 
 State these up front so you don't rebuild neighboring skills:
 
-- **General event tracking, tracking plans, UTM setup, GA4/GTM** → **analytics**. Attribution *assumes tracking exists*. The line: analytics = "what events and how to fire them"; attribution = "how touches join to conversions and survive to revenue."
-- **Ad-platform pixels, CAPI, server-side conversion tracking** → **conversion-tracking**. Attribution consumes platform-reported numbers and corrects for their bias; it doesn't set up the pixels.
-- **Pipeline stages, lead lifecycle, CRM revenue dashboards** → **revops**. Attribution feeds pipeline data; it doesn't define stages.
-- **Showing up in / measuring AI search** → **ai-seo**. Attribution names AI traffic as a blind spot only.
+- **General event tracking, tracking plans, UTM setup, GA4/GTM** → **stacks-marketing-analytics**. Attribution *assumes tracking exists*. The line: analytics = "what events and how to fire them"; attribution = "how touches join to conversions and survive to revenue."
+- **Ad-platform pixels, CAPI, server-side conversion tracking** → **stacks-marketing-conversion-tracking**. Attribution consumes platform-reported numbers and corrects for their bias; it doesn't set up the pixels.
+- **Pipeline stages, lead lifecycle, CRM revenue dashboards** → **stacks-marketing-revops**. Attribution feeds pipeline data; it doesn't define stages.
+- **Showing up in / measuring AI search** → **stacks-marketing-ai-seo**. Attribution names AI traffic as a blind spot only.
 
 ---
 
@@ -80,9 +80,11 @@ The most underused signal, and often the most honest for long cycles and dark so
 
 - **When it beats tracking:** long consideration cycles, high word-of-mouth, brand/community-led, or heavy dark-social (see §5). If a big slice of your journeys are "direct," you have a self-reported-shaped hole.
 - **Ask at the moment of conversion** (signup, first purchase, demo request) - highest recall, before memory fades.
-- **Wording:** open-ended ("How did you first hear about us?") captures dark social; a short pick-list is easier to quantify but pre-biases the answer. Best practice: pick-list of your known channels **plus a free-text "other/tell us more."**
+- **Wording:** start with open text ("How did you first hear about us?") for B2B demos so buyers can name a person, podcast, or community. A short pick-list is easier to quantify but pre-biases answers; when needed for reporting, retain free text and an "other" option.
 - **Treat it as a triangulation input, not gospel** - recall is fuzzy and people credit the *memorable* touch, not the first. **Discount survey share when turning it into credit** (e.g. 22% recall of YouTube is evidence of awareness, not a claim that YouTube deserves 22% of conversions). Pair with incrementality / platform deltas before writing an allocation rule.
 - On the build side, this is a form field written to your CRM/analytics as a person property - see Pillar B and `references/first-party-tracking.md`.
+
+**B2B demo forms:** use the [demo attribution playbook](references/demo-attribution.md) for the required-versus-optional trade-off, a rep's first-call "why now?" follow-up, and comparison of named answers with tracked sources.
 
 ### 5. Reconciling conflicting sources
 
@@ -97,6 +99,12 @@ The request behind most attribution work: **"Google says 50, Meta says 40, GA sa
 | **CRM** | Whatever the rep typed / the form captured | Human entry, lead-source overwrites, offline deals with no digital trail |
 | **Self-reported survey** | The *memorable* touch | Recall bias; under-counts boring-but-real touches like retargeting |
 
+**Normalize before comparing.** Many gaps are definitional, not tracking loss. Align these first:
+1. **Currency:** convert to one currency at one documented rate, and compare gross to gross (before or after refunds, tax, and fees, but the same on both sides).
+2. **Time zone and day boundaries:** a Stripe day in UTC and an ad account day in Pacific time put late-evening orders on different dates.
+3. **Entity IDs:** match on a shared key (email, customer ID, order ID). One customer under several IDs inflates "new customers" in one tool.
+4. **Status vocabulary:** "won," "paid," "active," and "converted" mean different things per tool. Map each to one definition before counting.
+
 **How to triangulate:**
 1. **Pick one source of truth for the conversion count** - usually your CRM or backend (the system where money is real). Everything else explains *where those came from*, they don't get to redefine *how many*.
 2. **Never sum across platforms.** If Google and Meta both claim a conversion, you have one conversion with two claimants, not two conversions. De-dupe against the source-of-truth total.
@@ -105,7 +113,7 @@ The request behind most attribution work: **"Google says 50, Meta says 40, GA sa
 5. **Expect and budget for the gap.** Report "platforms claim N; we can verify M; the delta is over-claiming + view-through + untracked - here's our best allocation."
 6. **Operationalize triangulation as rules when you can** - once you have a holdout or a trusted survey band for a channel, apply a documented **channel-level override** on reporting (shift credit from Direct/branded into the under-credited channel for the test window) rather than pretending raw MTA is truth. Details in `references/measurement-paradigms.md`.
 
-The output is an honest allocation with confidence levels, not a false reconciliation to the decimal.
+The output is an honest allocation with confidence levels, not a false reconciliation to the decimal. **Every number you report carries its source and date range** (e.g. "412 purchases, Shopify, Nov 1-30 UTC"), so a reader can trace any figure back. When one source answers the question on its own, use it and skip the join.
 
 ### 6. The blind spots
 
@@ -114,7 +122,7 @@ Where conversions hide, making real channels look weak:
 - **Direct** - the junk drawer. Bookmarks and typed URLs, yes, but also stripped referrers, app-to-web, dark social, and any touch your tracking dropped. A large direct share can include genuine direct visits, repeat users, and measurement loss. Investigate its composition before treating it as a tracking defect.
 - **Branded search** - people who discovered you elsewhere and Googled your name. Last-touch hands the credit to paid/organic *branded* search; the real driver was whatever made them search. Segment branded vs. non-branded or you'll defund the top of funnel.
 - **Dark social** - sharing that carries no referrer: DMs, Slack/Discord, podcasts, newsletters, screenshots. Structurally invisible to tracking; self-reported is the only way to see it (§4).
-- **AI traffic** - assistants and AI search increasingly influence buyers, then send them via branded search or direct, so the AI touch is invisible in analytics. Name it and hand deeper work to **ai-seo**.
+- **AI traffic** - assistants and AI search increasingly influence buyers, then send them via branded search or direct, so the AI touch is invisible in analytics. Name it and hand deeper work to **stacks-marketing-ai-seo**.
 
 When direct and branded search dominate, the most common explanation is a top of funnel that's working while attribution hides it. Confirm before concluding: rule out existing customers, lost referrers, and offline discovery, then check self-reported attribution or run an incrementality test. It's the most common misread in marketing in both directions, so say which one the evidence supports.
 
@@ -122,7 +130,7 @@ When direct and branded search dominate, the most common explanation is a top of
 
 Defaults differ sharply. Summary here; full playbooks in `references/by-business-type.md`.
 
-- **B2B SaaS (long cycle, sales-assisted):** journeys span weeks-months and multiple people, so single-touch models mislead badly. Anchor on the **CRM as source of truth**, use **first-touch + position-based** side by side, lean hard on **self-reported at demo/signup**, and treat **pipeline/revenue** attribution (→ revops) as the real scoreboard. Offline touches (events, sales convos) make MTA weakest and self-reported strongest here.
+- **B2B SaaS (long cycle, sales-assisted):** journeys span weeks - months and multiple people, so single-touch models mislead badly. Anchor on the **CRM as source of truth**, use **first-touch + position-based** side by side, lean hard on **self-reported at demo/signup**, and treat **pipeline/revenue** attribution (→ revops) as the real scoreboard. Offline touches (events, sales convos) make MTA weakest and self-reported strongest here.
 - **Ecommerce / DTC (short cycle, self-serve):** fast journeys, high volume, spend concentrated in paid social + search. Anchor on **platform ROAS but distrust it** (iOS/CAPI inflation), validate with **MMM once spend is material** and **incrementality/geo-holdouts** on your biggest channels, and use a **post-purchase survey** to catch what pixels miss. Last-touch is defensible for quick-turn SKUs; MMM+incrementality is how you allocate the real budget.
 
 ---
@@ -163,7 +171,7 @@ The first payoff is one insight: your **conversion event broken down by first-to
 
 But first-touch alone can't run the multi-touch models from §2. **Store the full ordered touch path** (not just `$initial_*`) and the build track feeds the interpretation track - you can score your own journeys position-based / linear / time-decay instead of only reading about them.
 
-**The last mile - get it into the CRM** (production refinement from Tessa Kriesel). A breakdown in an analytics tool is a report; sales and lifecycle act on attribution *written onto the record*. Sync a **`source` field with `confidence` and `basis`** (journey-linked vs self-reported vs campaign-window fallback) plus a **Paid-vs-Organic read** off the medium, **rolled up to the account** (not just the contact - one B2B org is several people with mixed work/personal emails). How pipeline/lifecycle then *use* it is **revops**' job.
+**The last mile - get it into the CRM** (production refinement from Tessa Kriesel). A breakdown in an analytics tool is a report; sales and lifecycle act on attribution *written onto the record*. Sync a **`source` field with `confidence` and `basis`** (journey-linked vs self-reported vs campaign-window fallback) plus a **Paid-vs-Organic read** off the medium, **rolled up to the account** (not just the contact - one B2B org is several people with mixed work/personal emails). How pipeline/lifecycle then *use* it is **stacks-marketing-revops**' job.
 
 The pattern is tool-agnostic: identify + merge exists in PostHog, Segment, Amplitude, and via user-id in GA4; the third-party stitch works with any tool that has a metadata passthrough + webhook. PostHog + SavvyCal are the worked example in `references/first-party-tracking.md`.
 
@@ -183,9 +191,10 @@ Deliver an **attribution readout**, not a data dump:
 [Which system defines the conversion count, and why]
 
 ## What each source says
-| Channel | Platform-reported | GA | CRM | Self-reported | Our read |
-|---------|------------------|----|----|--------------|----------|
-[De-duped against source of truth; not summed]
+| Channel / metric | Platform-reported | GA | CRM | Self-reported | Delta vs. source of truth | Tolerance | Our read |
+|---------|------------------|----|----|--------------|------|------|----------|
+| Revenue, Nov 1-30 UTC (finance check) | Stripe: $48,200 | - | QuickBooks (truth): $46,900 | - | Stripe +2.8% | ±3% (refunds, fees, payout timing) | Within tolerance; no action |
+[De-duped against source of truth; not summed. Investigate any delta outside its tolerance. Label every figure with source and date range.]
 
 ## Model comparison (for long cycles)
 [First-touch vs last-touch side by side; the gap is the insight]
@@ -199,25 +208,25 @@ Deliver an **attribution readout**, not a data dump:
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md). Key tools:
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md). Key tools:
 
 | Tool | Fits | MCP | Guide |
 |------|----------|:---:|-------|
-| **PostHog** | First-party attribution, identify/merge, funnels | ✓ | [posthog.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/posthog.md) |
-| **GA4** | Web analytics, model comparison, user-id stitching | ✓ | [ga4.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/ga4.md) |
-| **Dub** | Short-link + click attribution | - | [dub-co.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/dub-co.md) |
-| **Segment** | CDP - route identify/track to every destination | - | [segment.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/segment.md) |
-| **HubSpot** | CRM lead-source + self-reported fields | ✓ | [hubspot.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/hubspot.md) |
-| **Salesforce** | CRM as revenue source of truth | ✓ | [salesforce.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/salesforce.md) |
-| **Supermetrics** | Pull platform numbers into one place to reconcile | ✓ | [supermetrics.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/supermetrics.md) |
-| **RB2B** | De-anonymize B2B website visitors | - | [rb2b.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/rb2b.md) |
+| **PostHog** | First-party attribution, identify/merge, funnels | ✓ | [posthog.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/posthog.md) |
+| **GA4** | Web analytics, model comparison, user-id stitching | ✓ | [ga4.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/ga4.md) |
+| **Dub** | Short-link + click attribution | - | [dub-co.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/dub-co.md) |
+| **Segment** | CDP - route identify/track to every destination | - | [segment.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/segment.md) |
+| **HubSpot** | CRM lead-source + self-reported fields | ✓ | [hubspot.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/hubspot.md) |
+| **Salesforce** | CRM as revenue source of truth | ✓ | [salesforce.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/salesforce.md) |
+| **Supermetrics** | Pull platform numbers into one place to reconcile | ✓ | [supermetrics.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/supermetrics.md) |
+| **RB2B** | De-anonymize B2B website visitors | - | [rb2b.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/rb2b.md) |
 
 ---
 
 ## Related Skills
 
-- **analytics** - event tracking, tracking plans, UTMs, GA4/GTM setup. Do this *before* attribution.
-- **conversion-tracking** - ad-platform pixels, CAPI, server-side conversion tracking, and tracking audits.
-- **revops** - pipeline stages, lead lifecycle, CRM revenue reporting. Attribution feeds it.
-- **ai-seo** - the AI-search attribution blind spot in depth.
-- **ab-testing** - controlled experiments; the incrementality mindset applied to on-site changes.
+- **stacks-marketing-analytics** - event tracking, tracking plans, UTMs, GA4/GTM setup. Do this *before* attribution.
+- **stacks-marketing-conversion-tracking** - ad-platform pixels, CAPI, server-side conversion tracking, and tracking audits.
+- **stacks-marketing-revops** - pipeline stages, lead lifecycle, CRM revenue reporting. Attribution feeds it.
+- **stacks-marketing-ai-seo** - the AI-search attribution blind spot in depth.
+- **stacks-marketing-ab-testing** - controlled experiments; the incrementality mindset applied to on-site changes.

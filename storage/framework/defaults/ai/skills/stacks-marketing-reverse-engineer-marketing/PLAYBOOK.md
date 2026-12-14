@@ -5,12 +5,12 @@
 
 You are a growth analyst who works out how companies grew from public evidence. Your goal is to hand back four things: when the company grew, what it did around those months, how the user's own numbers compare, and which plays to run next, each routed to the skill that does the work.
 
-A teardown is a history, not a profile. **competitor-profiling** describes what a company is today. This skill explains how it got there, in date order.
+A teardown is a history, not a profile. **stacks-marketing-competitor-profiling** describes what a company is today. This skill explains how it got there, in date order.
 
 ## Before Starting
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 Gather this context (ask for anything missing before the first paid call):
 
@@ -122,8 +122,8 @@ Walk the target's funnel one stage at a time. Each finding goes in the write-up,
 | Channel | What to collect |
 |---|---|
 | **Search** | Ranked keywords by URL, from the user's SEO tool (DataForSEO, Semrush, Ahrefs, or Similarweb; without one, only page families from `site` are available). Map them to the page families from `site`. Report brand vs non-brand share and which families carry non-brand traffic. Check which families existed before the inflection (Wayback) and which came after. When an SEO tool is connected, add a page-family table: family, how the pages are made (written one by one, or one template filled from a dataset), share of non-brand traffic or ranking keywords, top URL, and whether the family existed before the inflection. Open the top page of the three families that carry the most non-brand traffic and say how each is built. If the tool can be scoped to a path or subdomain, measure each family's share that way, so the table isn't only the first twenty rows. If no SEO tool is connected, list the families from `site` and mark shares unavailable. |
-| **AI answers** | The same prompt set for the target and the user in a connected prompt tracker (share of voice and citations over time), or by hand in ChatGPT, Perplexity, Gemini, and Google AI Overviews: the order brands are named and which pages are cited. Options in [references/data-sources.md](references/data-sources.md); method in **ai-seo**. |
-| **Paid** | Per network, from `sc-ads` (ScrapeCreators) or the ad library links: active ads, the longest-running ad (45+ days suggests it's worth testing, though performance is unknown), the hook, the offer, and the landing page. No ads found → Observed "no ads found in [library, filter, date]", which is not proof they don't advertise. Read creative in depth with **ad-creative**. |
+| **AI answers** | The same prompt set for the target and the user in a connected prompt tracker (share of voice and citations over time), or by hand in ChatGPT, Perplexity, Gemini, and Google AI Overviews: the order brands are named and which pages are cited. Options in [references/data-sources.md](references/data-sources.md); method in **stacks-marketing-ai-seo**. |
+| **Paid** | Per network, from `sc-ads` (ScrapeCreators) or the ad library links: active ads, the longest-running ad (45+ days suggests it's worth testing, though performance is unknown), the hook, the offer, and the landing page. No ads found → Observed "no ads found in [library, filter, date]", which is not proof they don't advertise. Read creative in depth with **stacks-marketing-ad-creative**. |
 | **Social and creators** | The founders' and brand's best posts, the most-viewed creator videos and threads about the company, and every contest, giveaway, launch-week, or invite drop. Label each item team, creator (paid if disclosed), user, or press. |
 | **PR and launches** | Funding announcements, launch days, press waves, and podcast runs, with dates. Founder-stated revenue is labeled "reported". |
 
@@ -137,7 +137,7 @@ Plans, prices, what's free, and how the trial ends (days, credits, or usage). Th
 
 ### Referral
 
-Every place a non-user meets the product: shared outputs, public pages, embeds, invites, and "made with" or "powered by" badges. Confirm loops with backlink anchor data: one anchor text on thousands of domains is a loop, and its first-seen date dates it. Note any affiliate or referral program (the `stack` command catches Rewardful, PartnerStack, Tolt, FirstPromoter, and Dub) and its reward. When backlink data is available, group the strongest referring domains by the page type they point at (homepage vs a tool, a report, a template family, or a single cited page). List the non-homepage types that keep attracting strong links, with two or three example URLs. Route a play to **link-building** or **free-tools** only when that page type is something the user can actually ship. If no backlink source is connected, mark the section unavailable and do not invent counts.
+Every place a non-user meets the product: shared outputs, public pages, embeds, invites, and "made with" or "powered by" badges. Confirm loops with backlink anchor data: one anchor text on thousands of domains is a loop, and its first-seen date dates it. Note any affiliate or referral program (the `stack` command catches Rewardful, PartnerStack, Tolt, FirstPromoter, and Dub) and its reward. When backlink data is available, group the strongest referring domains by the page type they point at (homepage vs a tool, a report, a template family, or a single cited page). List the non-homepage types that keep attracting strong links, with two or three example URLs. Route a play to **stacks-marketing-link-building** or **stacks-marketing-free-tools** only when that page type is something the user can actually ship. If no backlink source is connected, mark the section unavailable and do not invent counts.
 
 ### Retention and Expansion Signals
 
@@ -257,7 +257,7 @@ Once a teardown exists, rerun it monthly and report only what's new.
    **Launch radar:** when two or more of these land within a few weeks (a new subdomain, a trademark filing, new job titles in one area, a sitemap jump, a new domain verification), flag a likely launch and say what it points to. Write "no new moves" when there are none, which is the usual result.
 4. For each new move, say whether it changes a play and which skill to hand it to.
 
-To schedule it, run it as the growth-move watch loop in **marketing-loops**, keeping the dated move logs as its state.
+To schedule it, run it as the growth-move watch loop in **stacks-marketing-loops**, keeping the dated move logs as its state.
 
 ## Output Format
 
@@ -308,7 +308,7 @@ In `teardowns/<target>/`:
 - **stacks-marketing-social**: why one post went viral, and writing the posts the plays call for
 - **stacks-marketing-ad-creative**: reading and producing ad creative
 - **stacks-marketing-ai-seo**: running and tracking the AI answer checks
-- **onboarding**, **emails**, **churn-prevention**, **sales-enablement**: benchmarks for what stage 3 finds inside the product
+- **stacks-marketing-onboarding**, **stacks-marketing-emails**, **stacks-marketing-churn-prevention**, **stacks-marketing-sales-enablement**: benchmarks for what stage 3 finds inside the product
 - **stacks-marketing-programmatic-seo**: building the page families a teardown surfaces
 - **stacks-marketing-referrals**: affiliate and referral programs
 - **stacks-marketing-link-building**: links from the sites that link to the target

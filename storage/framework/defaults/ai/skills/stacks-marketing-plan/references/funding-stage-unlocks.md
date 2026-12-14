@@ -6,8 +6,17 @@ This doc defines the standard tiers. Use them as anchors, adjust for client cate
 
 **Related docs:**
 - `budget-planning.md` - two scientific methods for setting the actual budget number (Revenue-Based 5-40%, or Goal-Based reverse-engineered from the revenue target), CAC calculation, experimental buffer
-- `growth-patterns.md` - the real shape of SaaS growth by phase ($0-10K / $10K-100K / $100K-1M+), linear vs step-function, S-curve layering
+- `growth-patterns.md` - the real shape of SaaS growth by phase ($0-10K / $10K - 100K / $100K - 1M+), linear vs step-function, S-curve layering
 - `team-and-agency-model.md` - what each tier means for team composition, the first marketing hire, and the in-house vs outsource ratio
+
+## Contents
+- [Why funding stage matters in a marketing plan](#why-funding-stage-matters-in-a-marketing-plan)
+- [Standard tiers](#standard-tiers)
+- [How to apply tier logic in a plan](#how-to-apply-tier-logic-in-a-plan)
+- [Adjustments by client category](#adjustments-by-client-category)
+- [Tier 1 budget detail (most common starting point)](#tier-1-budget-detail-most-common-starting-point)
+- [When to surface tier limits to the founder](#when-to-surface-tier-limits-to-the-founder)
+- [Tier-skip cases (worth flagging)](#tier-skip-cases-worth-flagging)
 
 ## Why funding stage matters in a marketing plan
 

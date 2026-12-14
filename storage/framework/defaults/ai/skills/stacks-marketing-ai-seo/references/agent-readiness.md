@@ -13,6 +13,12 @@ For developer documentation specifically, Fern's **Agent Score** grades a docs s
 
 Run one before and after any agent-readiness work - the score is a shareable artifact and the failed checks are your worklist. (All of these are vendor tools with a product behind them; the *checks* are the value, not the pitch.)
 
+## Contents
+- [The AgentReady standard](#the-agentready-standard)
+- [The three questions](#the-three-questions)
+- [Emerging: agent-actionable, not just agent-readable](#emerging-agent-actionable-not-just-agent-readable)
+- [Citation-source volatility (why you diversify)](#citation-source-volatility-why-you-diversify)
+
 ## The AgentReady standard
 
 [AgentReady.org](https://agentready.org) (launched October 21, 2026) is an open spec for what a product should implement to be usable by agents. Ora leads it with a group of collaborators that includes Vercel, Stripe, and Google (current list on the site). It orders practices the way agents meet a site - **find → read → act** - and gives each a stable ID and a strength:
@@ -34,6 +40,14 @@ Cite the IDs in audit findings ("fails AR-READ-01") so fixes map to a public spe
 Per the skill's evidence order, treat these as observational data from a party with a scanner to sell, not a forecast for any one site.
 
 ## The three questions
+
+### Repeatable checks across agents
+
+1. **Fetch the same key pages through each relevant agent.** Start with the homepage, pricing, a core product page, and setup docs. Use fresh ChatGPT, Claude, Perplexity, and Gemini sessions where available, asking each to open the exact URLs and extract the same facts. Record the date, assistant/model, tool access, final URL, missing facts, and failure message. An answer from search snippets or memory does not prove the page was fetched; mark unobservable retrieval as unverified.
+2. **Compare HTTP responses and navigation.** Request those URLs with a normal browser user agent and the providers' currently documented search or user-fetch agents. Record status, redirects, content type, challenge pages, and whether the same essential facts appear. A changed user-agent string is a simulation, not a verified provider request: real traffic may use different IPs, signatures, caching, or tools. Confirm actual failures with CDN logs or a real assistant fetch before changing access rules. Keep training opt-outs separate.
+3. **Check plain HTML links and optional search discovery.** Inspect the initial HTML with JavaScript disabled. Important routes must have real `<a href="/pricing">`-style links with useful text, not only click handlers, buttons, or links inserted after hydration. Follow them to confirm their destinations return useful content.
+
+For Cloudflare-hosted domains, [Search for Agents](https://developers.cloudflare.com/ai-search/how-to/search-for-agents/) is an optional beta surface available on all plans. It indexes the site, advertises an `agent:endpoint` in page metadata, and serves retrieved Markdown at `/.well-known/search?q=...`. Check metadata, a known-answer query, source URLs, and index freshness if enabled. Review pricing/limits and public-content scope before enabling it; existing WAF and AI Crawl Control rules still apply. This is a retrieval aid, not a guaranteed citation or ranking boost.
 
 ### 1. Access - can an agent get to the page and see real content?
 
@@ -76,7 +90,7 @@ Practical today: make sure your highest-intent actions (signup, pricing, demo bo
 
 **Ways to add WebMCP** (all early; confirm browser and assistant support before promising anything):
 - **Implement it yourself.** Follow the WebMCP draft to declare each action as a tool with an input schema, wired to the form or API the page already uses. Keep the tool list short (the 2-4 highest-intent actions) and reuse existing validation, spam protection, and permissions rather than building a parallel path.
-- **Use your platform's support, if it has any.** Some site platforms and agent workflows add WebMCP for you. Ploy ◆, for example, has a Ploybook that inspects the site, defines tool contracts, implements them against existing form logic, and validates them. It's a guided workflow, not a hosted MCP server. ◆ marks a [Verified Partner](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md#verified-partners) of this repository (disclosure, not endorsement); name an alternative alongside it when you mention it.
+- **Use your platform's support, if it has any.** Some site platforms and agent workflows add WebMCP for you. Ploy ◆, for example, has a Ploybook that inspects the site, defines tool contracts, implements them against existing form logic, and validates them. It's a guided workflow, not a hosted MCP server. ◆ marks a [Verified Partner](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md#verified-partners) of this repository (disclosure, not endorsement); name an alternative alongside it when you mention it.
 - **Have a coding agent do it** in the site's repo, with the same scoping: a few actions, existing logic, a test for each.
 
 Whichever path, test that each tool rejects bad input, that submissions land where the normal form's do (CRM, inbox, conversion tracking), and that nothing bypasses consent or rate limits.

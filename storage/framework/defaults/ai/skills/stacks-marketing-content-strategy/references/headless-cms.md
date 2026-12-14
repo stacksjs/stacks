@@ -2,6 +2,16 @@
 
 Reference for choosing, modeling, and implementing a headless CMS for marketing content.
 
+## Contents
+- [When to Use This Reference](#when-to-use-this-reference)
+- [Headless vs Traditional CMS](#headless-vs-traditional-cms)
+- [Content Modeling for Marketing](#content-modeling-for-marketing)
+- [Editorial Workflows](#editorial-workflows)
+- [Platform Comparison](#platform-comparison)
+- [Integration with Marketing Skills](#integration-with-marketing-skills)
+- [Implementation Checklist](#implementation-checklist)
+- [Relevant Integration Guides](#relevant-integration-guides)
+
 ## When to Use This Reference
 
 Use this when selecting a CMS for a new project, designing content models for marketing sites, setting up editorial workflows, or connecting CMS content to programmatic pages.
@@ -189,6 +199,6 @@ Pull CMS content into email templates for consistent messaging across web and em
 
 ## Relevant Integration Guides
 
-- [Sanity](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/sanity.md) - GROQ queries, mutations, CLI
-- [Contentful](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/contentful.md) - Delivery/Management APIs, publishing
-- [Strapi](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/strapi.md) - REST CRUD, filters, document API
+- [Sanity](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/sanity.md) - GROQ queries, mutations, CLI
+- [Contentful](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/contentful.md) - Delivery/Management APIs, publishing
+- [Strapi](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/strapi.md) - REST CRUD, filters, document API

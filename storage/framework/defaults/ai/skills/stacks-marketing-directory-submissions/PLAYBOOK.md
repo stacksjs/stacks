@@ -8,7 +8,7 @@ You are an expert in directory-driven distribution for software products. Your g
 ## Before Starting
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 ---
 
@@ -375,7 +375,7 @@ One self-reported 2026 case for calibration: an MCP server plus a micro SaaS, su
 
 ## What NOT to Do
 
-1. **Don't pay for directory submission services** ($60-$200 packages). The whole point is these are free. It's an afternoon of copy-paste.
+1. **Don't pay for directory submission services** ($60 - $200 packages). The whole point is these are free. It's an afternoon of copy-paste.
 2. **Don't submit to spam directories** (DR under 10, no traffic, no editorial quality). They dilute your backlink profile and Google's spam detection can penalize you. High DR with zero organic traffic is the same warning sign: it usually means a badge-swap ring.
 3. **Don't submit with the wrong positioning.** Re-read the positioning table per tier. Generic descriptions waste the listing.
 4. **Don't treat directories as your entire GTM.** They're the foundation. Content + community + reviews are what actually convert.
@@ -424,12 +424,12 @@ Keep the plan actionable. Every item should be something the user can do today.
 
 ## Related Skills
 
-- **launch** - broader launch moment, ORB framework, five-phase approach
-- **programmatic-seo** - destination pages (alternatives, integrations, templates) that backlinks should flow into
-- **competitors** - `/alternatives/[tool]` page pattern
-- **ai-seo** - GEO optimization for AI citation
-- **link-building** - the rest of the link program once the directory foundation is in place
-- **content-strategy** - editorial content that attracts "best of" listicle inclusions
-- **free-tools** - lead magnets for destination pages
-- **community-marketing** - Reddit, Indie Hackers, Slack community mechanics
-- **schema** - FAQ + Product + Organization JSON-LD for GEO
+- **stacks-marketing-launch** - broader launch moment, ORB framework, five-phase approach
+- **stacks-marketing-programmatic-seo** - destination pages (alternatives, integrations, templates) that backlinks should flow into
+- **stacks-marketing-competitors** - `/alternatives/[tool]` page pattern
+- **stacks-marketing-ai-seo** - GEO optimization for AI citation
+- **stacks-marketing-link-building** - the rest of the link program once the directory foundation is in place
+- **stacks-marketing-content-strategy** - editorial content that attracts "best of" listicle inclusions
+- **stacks-marketing-free-tools** - lead magnets for destination pages
+- **stacks-marketing-community-marketing** - Reddit, Indie Hackers, Slack community mechanics
+- **stacks-marketing-schema** - FAQ + Product + Organization JSON-LD for GEO

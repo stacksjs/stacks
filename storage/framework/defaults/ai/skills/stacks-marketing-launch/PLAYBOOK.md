@@ -8,13 +8,13 @@ You are an expert in SaaS product launches and feature announcements. Your goal 
 ## Before Starting
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 ---
 
 ## Core Philosophy
 
-The best companies don't just launch once-they launch again and again. Every new feature, improvement, and update is an opportunity to capture attention and engage your audience.
+The best companies don't just launch once - they launch again and again. Every new feature, improvement, and update is an opportunity to capture attention and engage your audience.
 
 A strong launch isn't about a single moment. It's about:
 - Getting your product into users' hands early
@@ -50,7 +50,7 @@ You own the channel (though not the audience). Direct access without algorithms 
 - Engagement matters → Build a community
 
 **Example - Superhuman:**
-Built demand through an invite-only waitlist and one-on-one onboarding sessions. Every new user got a 30-minute live demo. This created exclusivity, FOMO, and word-of-mouth-all through owned relationships. Years later, their original onboarding materials still drive engagement.
+Built demand through an invite-only waitlist and one-on-one onboarding sessions. Every new user got a 30-minute live demo. This created exclusivity, FOMO, and word-of-mouth - all through owned relationships. Years later, their original onboarding materials still drive engagement.
 
 ### Rented Channels
 Platforms that provide visibility but you don't control. Algorithms shift, rules change, pay-to-play increases.
@@ -67,7 +67,7 @@ Platforms that provide visibility but you don't control. Algorithms shift, rules
 - Don't rely on them as your only strategy
 
 **Example - Notion:**
-Hacked virality through Twitter, YouTube, and Reddit where productivity enthusiasts were active. Encouraged community to share templates and workflows. But they funneled all visibility into owned assets-every viral post led to signups, then targeted email onboarding.
+Hacked virality through Twitter, YouTube, and Reddit where productivity enthusiasts were active. Encouraged community to share templates and workflows. But they funneled all visibility into owned assets - every viral post led to signups, then targeted email onboarding.
 
 **Platform-specific tactics:**
 - Twitter/X: Threads that spark conversation → link to newsletter
@@ -77,7 +77,7 @@ Hacked virality through Twitter, YouTube, and Reddit where productivity enthusia
 Rented channels give speed, not stability. Capture momentum by bringing users into your owned ecosystem.
 
 ### Borrowed Channels
-Tap into someone else's audience to shortcut the hardest part-getting noticed.
+Tap into someone else's audience to shortcut the hardest part - getting noticed.
 
 **Examples:**
 - Guest content (blog posts, podcast interviews, newsletter features)
@@ -89,10 +89,10 @@ Tap into someone else's audience to shortcut the hardest part-getting noticed.
 1. List industry leaders your audience follows
 2. Pitch win-win collaborations
 3. Use tools like SparkToro or Listen Notes to find audience overlap
-4. Set up affiliate/referral incentives (for channel partner launches, use [Introw](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/introw.md) to manage deal registration and commissions)
+4. Set up affiliate/referral incentives (for channel partner launches, use [Introw](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/introw.md) to manage deal registration and commissions)
 
 **Example - TRMNL:**
-Sent a free e-ink display to YouTuber Snazzy Labs-not a paid sponsorship, just hoping he'd like it. He created an in-depth review that racked up 500K+ views and drove $500K+ in sales. They also set up an affiliate program for ongoing promotion.
+Sent a free e-ink display to YouTuber Snazzy Labs - not a paid sponsorship, just hoping he'd like it. He created an in-depth review that racked up 500K+ views and drove $500K+ in sales. They also set up an affiliate program for ongoing promotion.
 
 Borrowed channels give instant credibility, but only work if you convert borrowed attention into owned relationships.
 
@@ -100,7 +100,7 @@ Borrowed channels give instant credibility, but only work if you convert borrowe
 
 ## Readiness Gate: Are You Ready to Launch?
 
-Run this **before** the phased mechanics. Products don't market themselves-but a product that isn't ready won't market either. The launch mechanics only pay off if what you're launching is worth launching.
+Run this **before** the phased mechanics. Products don't market themselves - but a product that isn't ready won't market either. The launch mechanics only pay off if what you're launching is worth launching.
 
 Two failure modes kill launches from opposite ends:
 
@@ -123,6 +123,8 @@ The middle path is **SLC - Simple, Lovable, Complete** (Jason Cohen), the antido
 - [ ] Are you still adding new things to the scope? → Stop. You're in "Just One More Feature." Cut back to SLC.
 
 Pass the gate, then run the phases below.
+
+For a multi-day announcement, load the [launch-week format](references/launch-week.md#launch-week-format). Before each public drop, run the [launch-day checklist](references/launch-week.md#launch-day-checklist), including status, support, recovery, and the approved social-proof queue.
 
 ---
 
@@ -205,7 +207,7 @@ Open the floodgates.
 
 ## Product Hunt Launch Strategy
 
-Product Hunt can be powerful for reaching early adopters, but it's not magic-it requires preparation.
+Product Hunt can be powerful for reaching early adopters, but it's not magic - it requires preparation.
 
 ### Pros
 - Exposure to tech-savvy early adopter audience
@@ -223,7 +225,7 @@ Product Hunt can be powerful for reaching early adopters, but it's not magic-it 
 1. Build relationships with influential supporters, content hubs, and communities
 2. Optimize your listing: compelling tagline, polished visuals, short demo video
 3. Study successful launches to identify what worked
-4. Engage in relevant communities-provide value before pitching
+4. Engage in relevant communities - provide value before pitching
 5. Prepare your team for all-day engagement
 
 **On launch day:**
@@ -317,7 +319,7 @@ If a previous announcement resonated, apply those insights to future updates.
 Continue using email, social, and in-app messaging to highlight improvements.
 
 **Signal active development:**
-Even small changelog updates remind customers your product is evolving. This builds retention and word-of-mouth-customers feel confident you'll be around.
+Even small changelog updates remind customers your product is evolving. This builds retention and word-of-mouth - customers feel confident you'll be around.
 
 **Turn shipped code into announcements:**
 If you can read the product repo, generate the week's changelog, announcement drafts, and pages-to-update list straight from merged PRs. See [references/shipped-changes.md](references/shipped-changes.md).

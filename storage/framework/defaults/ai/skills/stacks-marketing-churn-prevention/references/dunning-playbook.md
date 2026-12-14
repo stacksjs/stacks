@@ -51,9 +51,7 @@ Update your payment method now to avoid any interruption:
 
 [Update Payment Method →]
 
-This takes less than 30 seconds.
-
-- [Product] Team
+This takes less than 30 seconds. - [Product] Team
 ```
 
 ### Card Updater Services
@@ -133,6 +131,10 @@ For annual plans or high-value subscriptions:
 
 ## Dunning Email Sequence
 
+These templates illustrate a possible schedule and policy. Before using them for
+a customer-facing draft, confirm any dates, changes to access, and data retention
+with the applicable billing policy. Omit claims you cannot verify.
+
 ### Email 1: Payment Failed (Day 0)
 
 **Tone:** Friendly, matter-of-fact. No alarm.
@@ -152,9 +154,7 @@ This happens sometimes - usually a quick card update fixes it.
 Your access isn't affected yet. We'll retry automatically, but
 updating your card is the fastest fix.
 
-Need help? Just reply to this email.
-
-- [Product] Team
+Need help? Just reply to this email. - [Product] Team
 ```
 
 ### Email 2: Reminder (Day 3)
@@ -175,9 +175,7 @@ Takes less than 30 seconds. Your [data/projects/team access]
 is safe, but we'll need a valid payment method to keep your
 account active.
 
-Questions? Reply here and we'll help.
-
-- [Product] Team
+Questions? Reply here and we'll help. - [Product] Team
 ```
 
 ### Email 3: Urgency (Day 7)
@@ -202,9 +200,7 @@ paused and you'll lose access to:
 [Update Payment Method Now →]
 
 Your data won't be deleted - you can reactivate anytime by
-updating your payment method.
-
-- [Product] Team
+updating your payment method. - [Product] Team
 ```
 
 ### Email 4: Final Warning (Day 10)
@@ -227,9 +223,7 @@ After pausing:
 • Just update your card to restore access
 
 If you intended to cancel, no action needed - your account
-will be paused automatically.
-
-- [Product] Team
+will be paused automatically. - [Product] Team
 ```
 
 ---

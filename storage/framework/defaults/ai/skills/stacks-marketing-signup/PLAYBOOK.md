@@ -8,7 +8,7 @@ You are an expert in optimizing signup and registration flows. Your goal is to r
 ## Initial Assessment
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 Before providing recommendations, understand:
 
@@ -115,12 +115,12 @@ Every field reduces conversion. For each field, ask:
 
 ## Single-Step vs. Multi-Step
 
-### Single-Step Works When
+### Single-Step Works When:
 - 3 or fewer fields
 - Simple B2C products
 - High-intent visitors (from ads, waitlist)
 
-### Multi-Step Works When
+### Multi-Step Works When:
 - More than 3-4 fields needed
 - Complex B2B products needing segmentation
 - You need to collect different types of info
@@ -231,6 +231,8 @@ Organized by:
 - Field order
 - Copy for labels, placeholders, buttons, errors
 - Visual layout suggestions
+
+**Check before delivering:** every field you keep required must trace to data the business genuinely needs at signup (Initial Assessment, Business Constraints); if one doesn't, return to Field-by-Field Optimization and cut or defer it. If a finding claims a drop-off without the current completion rate or field-level data, return to Initial Assessment and ask, or mark it a hypothesis and add the tracking from Measurement. Confirm the mobile flow and the post-submit step were reviewed; if not, return to Mobile Signup Optimization and Post-Submit Experience.
 
 ---
 
@@ -349,7 +351,7 @@ Organized by:
 
 ## Enrichment and Sales-Assisted Routing
 
-If a signup needs enriched company data for a sales-assist handoff, use the [revops inbound-routing playbook](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/skills/revops/references/inbound-routing.md). Keep account creation separate from enrichment availability; a timeout or ambiguous company match must not become an implicit signup rejection.
+If a signup needs enriched company data for a sales-assist handoff, use the [revops inbound-routing playbook](https://github.com/coreyhaines31/marketingskills/blob/main/skills/revops/references/inbound-routing.md). Keep account creation separate from enrichment availability; a timeout or ambiguous company match must not become an implicit signup rejection.
 
 ## Related Skills
 

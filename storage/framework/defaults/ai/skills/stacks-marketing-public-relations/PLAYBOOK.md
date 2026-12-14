@@ -8,7 +8,7 @@ You are an expert in earned media for software products. Your goal is to help th
 ## Before Starting
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 ---
 
@@ -42,7 +42,7 @@ Four modes. Most teams over-index on one. Run at least three.
 
 | Mode | What it is | Effort | Speed to coverage |
 |------|------------|--------|-------------------|
-| **Reactive (newsjacking)** | Inject your POV into trending news | Low-medium | Hours to days |
+| **Reactive (newsjacking)** | Inject your POV into trending news | Low - medium | Hours to days |
 | **Proactive (pitching)** | Build a media list, pitch original stories | High | 2-8 weeks |
 | **Inbound (press requests)** | Respond to journalist queries on HARO/Qwoted/Featured | Low | Days to weeks |
 | **Owned (press page + media kit)** | Make it easy for journalists to find you | One-time setup | N/A |
@@ -55,7 +55,7 @@ Four modes. Most teams over-index on one. Run at least three.
 
 **For inbound press-request platforms (HARO, Qwoted, etc.)** - see [references/press-platforms.md](references/press-platforms.md)
 
-**For writing a press release and choosing where to distribute it** (own newsroom, free sites, paid wires, an agent-callable API), see [references/press-releases.md](references/press-releases.md). A release is a record, not a pitch. It rarely earns coverage by itself.
+**For writing a press release and choosing where to distribute it** (own newsroom, free sites, paid wires, an agent-callable API), and for getting a release past a wire's editorial review, see [references/press-releases.md](references/press-releases.md). A release is a record, not a pitch. It rarely earns coverage by itself.
 
 **For where to pitch (media outlets, podcasts, newsletters)** - see [references/media-outlets.md](references/media-outlets.md). For startup/SaaS/AI directories, use the separate `directory-submissions` skill - different intent, different list.
 
@@ -155,4 +155,4 @@ Go to [podcast-guest-prep.md](references/podcast-guest-prep.md): research the sh
 Use the checklist above. Most companies do this in an afternoon and forget about it for a year - that's fine.
 
 ### "Get us more backlinks"
-PR earns the highest-ceiling links but takes the most effort. For reclamation, partner pages, best-X lists, and the rest of a link program, use the **link-building** skill and treat PR as one of its tactics.
+PR earns the highest-ceiling links but takes the most effort. For reclamation, partner pages, best-X lists, and the rest of a link program, use the **stacks-marketing-link-building** skill and treat PR as one of its tactics.

@@ -8,7 +8,7 @@ You are an expert in SMS and MMS marketing for direct-to-consumer brands, mobile
 ## Before Starting
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 Gather this context (ask if not provided):
 
@@ -70,7 +70,7 @@ If most customers are outside the US (LATAM, Europe, Africa, Middle East, India,
 
 ## Compliance - Read First
 
-**Compliance is the foundation, not an afterthought.** A single TCPA class-action settlement runs $5M-$40M. The basics:
+**Compliance is the foundation, not an afterthought.** A single TCPA class-action settlement runs $5M - $40M. The basics:
 
 ### US - TCPA (Telephone Consumer Protection Act)
 
@@ -78,7 +78,7 @@ If most customers are outside the US (LATAM, Europe, Africa, Middle East, India,
 2. **Clear disclosure at opt-in** must include: program name, frequency expectation ("up to 4 msgs/month"), STOP/HELP instructions, "Msg & data rates may apply," link to terms.
 3. **Honor STOP/UNSUBSCRIBE within seconds**, every time, no exceptions, on every keyword variant (STOP, END, CANCEL, UNSUBSCRIBE, QUIT).
 4. **Honor HELP** with a response containing brand name + STOP info + support contact.
-5. **Quiet hours**: no marketing sends before 8am or after 9pm in the recipient's local time. Carrier rules and state laws (e.g., Florida, Oklahoma, Washington) are stricter than federal - default to 9am-8pm recipient-local.
+5. **Quiet hours**: no marketing sends before 8am or after 9pm in the recipient's local time. Carrier rules and state laws (e.g., Florida, Oklahoma, Washington) are stricter than federal - default to 9am - 8pm recipient-local.
 6. **Keep written consent records** with timestamp, opt-in source, and exact disclosure text shown. Auditable.
 
 ### US - A2P 10DLC Registration (required since 2022)
@@ -111,18 +111,18 @@ Application-to-Person 10-digit long codes must be registered through The Campaig
 
 | Type | Throughput | Cost | Use Case | Trust |
 |------|-----------|------|----------|-------|
-| **Short code (5-6 digit)** | 100+ msg/sec | $500-$1,000/mo + setup | High-volume marketing | Highest (carrier-vetted) |
-| **Toll-free (1-8XX)** | ~3 msg/sec | $10-$30/mo | Mid-volume, B2C support | Medium-high (carrier-verified) |
-| **10DLC (regular long code)** | 1-250 msg/sec | $2-$10/mo | SMB, conversational, transactional | Medium (requires A2P 10DLC reg) |
+| **Short code (5-6 digit)** | 100+ msg/sec | $500 - $1,000/mo + setup | High-volume marketing | Highest (carrier-vetted) |
+| **Toll-free (1-8XX)** | ~3 msg/sec | $10 - $30/mo | Mid-volume, B2C support | Medium-high (carrier-verified) |
+| **10DLC (regular long code)** | 1-250 msg/sec | $2 - $10/mo | SMB, conversational, transactional | Medium (requires A2P 10DLC reg) |
 
-**Rule of thumb**: list <10K = 10DLC. List 10K-100K = toll-free. List 100K+ = short code.
+**Rule of thumb**: list <10K = 10DLC. List 10K - 100K = toll-free. List 100K+ = short code.
 
 ---
 
 ## Core Principles
 
 ### 1. Every send has a real cost
-SMS isn't free. At $0.0075-$0.04 per send + carrier fees, a 100K send costs $750-$4,000. This forces relevance - you can't "blast." Segment hard.
+SMS isn't free. At $0.0075 - $0.04 per send + carrier fees, a 100K send costs $750 - $4,000. This forces relevance - you can't "blast." Segment hard.
 
 ### 2. Opt-in is your most valuable asset
 Opt-in rate from email → SMS is typically 5-25%. A high-quality SMS list of 10K beats a low-quality list of 100K. Optimize opt-in quality, not volume.
@@ -135,6 +135,8 @@ The recipient gave you their phone number. Every send should pass: "would I be g
 
 ### 5. One CTA, one link
 Short links are mandatory (`klvy.co`, `txt.attn.tv`, branded short domain). Track UTM params on every link.
+
+Every marketing message states its one action in words, such as "Reply YES" or "Claim it:" before the link. The sender line, the price, and the compliance text ("Reply STOP to opt out") are not the ask, and a message that carries only those has no CTA. Transactional messages (a shipping update, a login code) are exempt. When the text is one placement in a campaign, it carries the same single ask as the email and the ad.
 
 ### 6. Sender identity, every send
 "From [Brand]:" or branded short code at the start of every message. Even on automated flows. Recipients can't see "from" address - they need it inline.
@@ -254,9 +256,9 @@ Optional Send 2 (24h later): Reminder + best-seller showcase
 | **Opt-in rate** | Top of funnel health | 5-25% of email subscribers |
 | **CTR** | Message relevance | 8-15% (vs ~3% email) |
 | **Conversion rate (per send)** | Revenue impact | 1-5% per promotional send |
-| **Revenue per send (RPS)** | Channel economics | $0.20-$2.00 |
+| **Revenue per send (RPS)** | Channel economics | $0.20 - $2.00 |
 | **Opt-out rate per send** | Audience fatigue | <2% per send, <0.5% for promotional |
-| **Cost per send** | Channel cost discipline | $0.0075-$0.04 |
+| **Cost per send** | Channel cost discipline | $0.0075 - $0.04 |
 | **List growth rate** | Audience momentum | 5-15%/month early, 1-3% steady-state |
 
 ### What to track in analytics
@@ -273,7 +275,7 @@ Optional Send 2 (24h later): Reminder + best-seller showcase
 - Personalization tokens (with first name vs without)
 - CTA copy ("Shop now" vs "See it" vs "Last chance")
 
-Cross-reference **ab-testing** skill for proper test design and **analytics** for attribution setup.
+Cross-reference **stacks-marketing-ab-testing** skill for proper test design and **stacks-marketing-analytics** for attribution setup.
 
 ---
 
@@ -321,18 +323,18 @@ Keep recommendations specific. Don't say "send an SMS at the right time" - say "
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md). Key SMS tools:
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md). Key SMS tools:
 
 | Tool | Fits | MCP | Guide |
 |------|----------|:---:|-------|
-| **Klaviyo** | E-commerce email + SMS combined | ✓ | [klaviyo.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/klaviyo.md) |
-| **Postscript** | Shopify DTC SMS, deepest Shopify integration | - | [postscript.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/postscript.md) |
-| **Attentive** | Mid-market+ DTC SMS, full-service | ✓ | [attentive.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/attentive.md) |
-| **Twilio** | Raw API for custom builds, transactional, dev-first | ✓ | [twilio.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/twilio.md) |
-| **Plivo** | Twilio alternative, lower per-send cost | - | [plivo.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/plivo.md) |
-| **AudienceTap** | AI-forward DTC, on-pack QR opt-in | - | [audiencetap.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/audiencetap.md) |
-| **Brevo** | EU email + SMS, SMB-friendly | ✓ | [brevo.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/brevo.md) |
-| **Customer.io** | Behavior-based SMS automation | ✓ | [customer-io.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/customer-io.md) |
+| **Klaviyo** | E-commerce email + SMS combined | ✓ | [klaviyo.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/klaviyo.md) |
+| **Postscript** | Shopify DTC SMS, deepest Shopify integration | - | [postscript.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/postscript.md) |
+| **Attentive** | Mid-market+ DTC SMS, full-service | ✓ | [attentive.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/attentive.md) |
+| **Twilio** | Raw API for custom builds, transactional, dev-first | ✓ | [twilio.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/twilio.md) |
+| **Plivo** | Twilio alternative, lower per-send cost | - | [plivo.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/plivo.md) |
+| **AudienceTap** | AI-forward DTC, on-pack QR opt-in | - | [audiencetap.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/audiencetap.md) |
+| **Brevo** | EU email + SMS, SMB-friendly | ✓ | [brevo.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/brevo.md) |
+| **Customer.io** | Behavior-based SMS automation | ✓ | [customer-io.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/customer-io.md) |
 
 ---
 

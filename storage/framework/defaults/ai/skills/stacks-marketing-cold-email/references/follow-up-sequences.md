@@ -21,7 +21,7 @@ Increase the gap between each touch:
 | Follow-up 3   | 14    | New value piece                                |
 | Follow-up 4   | 21-28 | Breakup email                                  |
 
-**Best days:** Tuesday-Thursday (Thursday peaks at 6.87% reply rate).
+**Best days:** Tuesday - Thursday (Thursday peaks at 6.87% reply rate).
 **Best times:** 9-11 AM or 1-3 PM in prospect's local time.
 **Avoid:** Monday mornings (inbox overload), Friday afternoons (checked out).
 
@@ -38,6 +38,19 @@ Each follow-up must stand alone while building toward the goal. Never just "bump
 | Follow-up 4 | Breakup - acknowledge silence, leave door open             | Trigger loss aversion      |
 
 Add only **one new value proposition per email** (SalesBread). This naturally forces different angles.
+
+### When You Have More Steps Than Proof
+
+Don't repeat a proof point within a sequence. A reader who meets the same case study in emails 1 and 4 learns you have nothing else.
+
+With three proof points and five steps, the other steps carry a different kind of value:
+
+- How it works, in one sentence
+- A question about their current setup that they can answer in a line
+- A resource that is useful whether or not they reply
+- The breakup
+
+This holds for every sequence you write, including each segment's sequence when you are writing several.
 
 ## The Breakup Email
 

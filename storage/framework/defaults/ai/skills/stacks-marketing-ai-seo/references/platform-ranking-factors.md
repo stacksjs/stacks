@@ -6,6 +6,18 @@ Sources cited throughout: Princeton GEO study (KDD 2024), SE Ranking's domain st
 
 **Evidence order.** Weigh claims in this order: (1) official engine documentation and webmaster guidance, (2) controlled experiments and primary research, (3) large observational datasets, (4) practitioner case studies and commentary. When official guidance and observational data conflict, follow the documentation for eligibility and crawler controls and test the observation. Every number below is a dated snapshot of a moving system; re-check it before quoting it to a client.
 
+## Contents
+- [The Fundamentals](#the-fundamentals)
+- [Google AI Overviews](#google-ai-overviews)
+- [EEA Aggregator and Supplier Features](#eea-aggregator-and-supplier-features)
+- [ChatGPT](#chatgpt)
+- [Perplexity](#perplexity)
+- [Microsoft Copilot](#microsoft-copilot)
+- [Claude](#claude)
+- [Meta AI and Muse](#meta-ai-and-muse)
+- [Allowing AI Bots in robots.txt](#allowing-ai-bots-in-robotstxt)
+- [Where to Start](#where-to-start)
+
 ---
 
 ## The Fundamentals
@@ -37,6 +49,16 @@ Google AI Overviews pull from Google's own index and lean heavily on E-E-A-T sig
 - Target "how to" and "what is" query patterns - these trigger AI Overviews most often
 
 **Watch for OKF.** In June 2026 Google introduced the [Open Knowledge Format](https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing) - a markdown spec for agent-readable site bundles. There is no confirmed signal that AI Overviews factor it in today, but the spec is published, the GitHub repo lives under `GoogleCloudPlatform`, and it ships inside Knowledge Catalog. For protocol-layer "register early" plays, it has the same shape as early schema.org adoption did a decade ago. See **Machine-Readable Files for AI Agents** in the main `SKILL.md` for how to generate and serve a bundle.
+
+---
+
+## EEA Aggregator and Supplier Features
+
+**Checked December 6, 2026.** Google's December 4 [aggregator](https://developers.google.com/search/docs/appearance/aggregator-feature) and [supplier](https://developers.google.com/search/docs/appearance/supplier-feature) guidance extends those units into AI Mode and AI Overviews **for users in the EEA**, where those AI features are available. Approved aggregators still need the relevant eligibility/data requirements; suppliers must meet their participation requirements. This does not guarantee placement. Standard aggregator/supplier units also exist in South Africa, but the documented AI extension is EEA-only.
+
+**Control versus visibility:** eligibility in these AI units requires inclusion in Search generative AI features. The [Search Console control](https://support.google.com/webmasters/answer/16908024) has been available worldwide since August 31, 2026; the December change did not introduce a separate EEA-only opt-out. Under Settings → Search generative AI, excluding the property removes its links and content from the covered AI features, including AI Overviews, AI Mode, and generative AI in Discover, and prevents the content from grounding those responses. This gives control over that use while giving up its impressions and traffic. Other Search inclusion/ranking is unaffected, and the control does not govern training.
+
+Before recommending a change, check parent/child property inheritance and the affected URL scope. Record the current setting and baseline AI impressions, clicks, and downstream conversions. Explain the visibility trade-off to the owner and agree on the intended scope before changing it. Keep training choices under `Google-Extended` separate.
 
 ---
 

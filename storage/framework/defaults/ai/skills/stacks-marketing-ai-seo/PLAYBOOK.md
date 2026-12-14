@@ -11,9 +11,10 @@ Start with this skill's core workflow. Open a reference when the user's question
 
 | User questions | Local reference |
 |---|---|
+| Which index does each AI engine cite from? How is AI search different from SEO, what does Google officially say, and what is query fan-out? | [How AI search works](references/how-ai-search-works.md) |
 | Why can an agent not read our site? Are bot access, discovery files, or HTML blocking it? Can an agent sign up or check out for the user, through WebMCP or a skill file for our product? | [Agent readiness](references/agent-readiness.md) |
 | AI barely shows up in referrals. How do we measure delayed visits, branded search, and pipeline from AI answers? | [AI attribution](references/ai-attribution.md) |
-| Is AI saying something wrong about our price, features, or limits? How do we find and fix the source? | [Answer accuracy](references/answer-accuracy.md) |
+| Is AI saying something wrong about our price, features, or limits? How do we find and fix the source? Do our pages, docs, and site chat state the same facts? | [Answer accuracy](references/answer-accuracy.md), [Fact consistency](references/fact-consistency.md) |
 | Which vendor does Claude Code or Cursor pick when a user says "deploy this"? How do we become the tool an agent installs mid-task? | [Agent defaults](references/agent-defaults.md) |
 | Why are we cited but absent from the shortlist? Can our own buyer's guide help competitors? How should we measure recommendations? | [Citations vs. recommendations](references/citations-vs-recommendations.md) |
 | How should we structure a definition, comparison, or FAQ? What makes an answer block useful on its own? | [Content patterns](references/content-patterns.md) |
@@ -32,7 +33,7 @@ Read these bundled files from the installed skill directory; do not substitute a
 ## Before Starting
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 Gather this context (ask if not provided):
 
@@ -61,67 +62,9 @@ Gather this context (ask if not provided):
 
 ## How AI Search Works
 
-### The AI Search Landscape
+Each engine cites from a search index (Google's for AI Overviews and Gemini, Bing-based for ChatGPT and Copilot, Brave's for Claude), so confirm priority pages are in the index behind each engine the user cares about before any content work. Traditional SEO gets you ranked; AI SEO gets you **cited**, and strong rankings still predict AI visibility, so treat structure as a layer on top of SEO. Google says AI Overviews and AI Mode need no special markup or separate AI content, while ChatGPT, Claude, Perplexity, and Copilot reward extractable structure; AI search also fans each query out into related queries, so cover the full topical cluster.
 
-| Platform | How It Works | Source Selection | Check you're in |
-|----------|-------------|----------------|-----------------|
-| **Google AI Overviews** | Summarizes top-ranking pages | Strong correlation with traditional rankings | Google's index (Search Console) |
-| **ChatGPT (with search)** | Searches web, cites sources | Draws from wider range, not just top-ranked | A Bing-based index (Bing Webmaster Tools) |
-| **Perplexity** | Always cites sources with links | Favors authoritative, recent, well-structured content | Its own index plus Google's |
-| **Gemini** | Google's AI assistant | Pulls from Google index + Knowledge Graph | Google's index (Search Console) |
-| **Copilot** | Bing-powered AI search | Bing index + authoritative sources | Bing's index (Bing Webmaster Tools) |
-| **Claude** | Brave Search (when enabled) | Training data + Brave search results | Brave's index (search at search.brave.com; request a crawl at search.brave.com/submit-url) |
-
-**Check the index first.** An engine can't cite a page its search index doesn't hold, so before any content work, confirm the priority pages appear in the index behind each engine the user cares about. Sites that only ever submitted to Google are often missing from Bing and Brave. For how each platform selects sources and what to optimize per platform, see [references/platform-ranking-factors.md](references/platform-ranking-factors.md).
-
-### Key Difference from Traditional SEO
-
-Traditional SEO gets you ranked. AI SEO gets you **cited**.
-
-In traditional search, you need to rank on page 1. In AI search, a well-structured page can get cited even if it ranks on page 2 or 3 - AI systems select sources based on content quality, structure, and relevance, not just rank position. Strong organic rankings are still one of the best predictors of AI visibility, so treat structure as a layer on top of SEO, not a replacement.
-
-**Critical stats** (they drift; re-check before quoting to a client, and distrust vendor stats with no source or date):
-- AI Overviews appeared on ~48% of the queries BrightEdge tracks (BrightEdge, Feb 2026), and position-one desktop CTR fell ~58% when one was present (Ahrefs, Dec 2025 data). Both are sample-specific, so don't forecast a site's traffic loss from them
-- Adding statistics and citations raised visibility by roughly 30-40% in the original GEO study (Aggarwal et al., 2023)
-
-### Google's Official Stance vs. Multi-Platform Reality
-
-This is important to read once before doing anything else.
-
-**Google's position** ([AI features optimization guide](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide)):
-> "The best practices for SEO continue to be relevant because our generative AI features on Google Search are rooted in our core Search ranking and quality systems."
-
-Google explicitly says:
-- **No special markup or files are required** for AI Overviews or AI Mode
-- **Don't chunk content for AI** - write for people, organize with normal headings and paragraphs
-- **Don't write separate content for AI** - that risks "scaled content abuse" spam policy
-- **Helpful, reliable, people-first content** wins - same E-E-A-T standards as regular Search
-- **Measure in Search Console's Generative AI performance report** - impressions in AI Overviews and AI Mode
-
-**Other AI engines (ChatGPT, Claude, Perplexity, Copilot) behave differently:**
-- They actively reward extractable structure - passages, FAQs, comparison tables, definition blocks
-- They parse `llms.txt`, structured pricing pages, and machine-readable files when present
-- They cite beyond top-ranked pages, including Reddit, Wikipedia, and review sites, in a mix that varies by engine
-
-**What this means for the work:**
-- The structural patterns in this skill (40-60 word answer blocks, FAQ schema, comparison tables) help **non-Google AI engines** materially. They also don't hurt Google - they're just normal good content organization.
-- For Google AI Overviews / AI Mode specifically: optimize for people and core Search, full stop. Strong E-E-A-T, original information, semantic HTML, clean indexability.
-- For ChatGPT/Claude/Perplexity: layer on the extractable structure + llms.txt + machine-readable files. When in doubt, write for people and organize for clarity; that satisfies both camps.
-
-### Query Fan-Out (Google AI Search)
-
-Google's AI features don't just answer the one query a user typed - they generate **concurrent, related queries** under the hood and retrieve results for each.
-
-Google's own example: a user asking "how to fix lawns" triggers fan-out queries about herbicides, chemical-free removal, weed prevention, etc. The AI synthesizes across all of them.
-
-**Implications:**
-- Single-page-per-keyword targeting is less effective. Cover the **full topical cluster** so you're retrievable for the fan-out variants too.
-- Long-tail intent matters less than topical authority - Google's AI systems understand synonyms and semantic equivalence.
-- A page that comprehensively answers a parent topic (with sub-questions covered) will be retrieved more often than narrow per-query pages.
-
-**Action**: when planning content, brainstorm the 5-10 related queries the AI is likely to fan out to and make sure your content (or your site as a whole) covers them, with one owning page per fact family (matrix in [references/content-patterns.md](references/content-patterns.md)).
-
-ChatGPT fans out too - and you can extract its *literal* background queries for your niche via DevTools (method in [references/format-volatility.md](references/format-volatility.md)). Post-5.6, ChatGPT's fan-outs shifted away from "best/vs/top" modifiers toward `site:` and "official" searches - use the extraction to see where your category's fan-outs stand today.
+Read [how-ai-search-works.md](references/how-ai-search-works.md) once before doing anything else: the platform landscape table, the critical stats, Google's official stance against the multi-platform reality, and query fan-out for Google and ChatGPT.
 
 ---
 
@@ -178,12 +121,14 @@ For each priority page, verify:
 
 Audit AI user agents by purpose. Search-discovery, user-triggered retrieval, model-training, and product-control tokens are not interchangeable:
 
-- **Search discovery:** `OAI-SearchBot` (ChatGPT), `PerplexityBot`, `Claude-SearchBot`, `meta-webindexer` (Meta AI), and the conventional search crawlers that feed an answer product
+- **Search discovery:** `OAI-SearchBot` (ChatGPT), `PerplexityBot`, `Claude-SearchBot`, `meta-webindexer` (Meta AI), and the conventional search crawlers (`Googlebot`, `Bingbot`) that feed an answer product
 - **User-triggered retrieval:** `ChatGPT-User`, `Claude-User`, `Perplexity-User`, and `meta-externalfetcher`; vendor handling can differ from automatic crawlers, so verify the current documentation
 - **Potential model training:** `GPTBot`, `ClaudeBot`, and `meta-externalagent`
-- **Google product control:** `Google-Extended` controls certain Gemini training and grounding uses of content Google already crawls; it does not affect Google Search inclusion or ranking
+- **Google product controls:** `Google-Extended` covers certain training and grounding uses; Search Console separately controls Search generative AI inclusion. Check the [EEA aggregator/supplier eligibility and control scope](references/platform-ranking-factors.md#eea-aggregator-and-supplier-features) before recommending an opt-out.
 
 Default to one wildcard (`User-agent: *`) rule that allows agents, and add named groups only for deliberate exceptions such as a training opt-out; an allowlist of named crawlers silently excludes agent search APIs that run their own crawlers, and a named group replaces the `*` rules for that bot. Check each relevant user-agent group and any WAF or CDN rules separately. A publisher can allow search discovery while disallowing model-development crawlers; do not infer that blocking a training crawler necessarily blocks citations. See [references/platform-ranking-factors.md](references/platform-ranking-factors.md) for the full robots.txt configuration.
+
+Run `node <skill-dir>/scripts/check-ai-crawlers.mjs https://example.com --probe` to inspect `robots.txt` rules per Step 4 user agent and catch CDN or WAF blocks on a sample URL (treat any failed fetch or block as a finding, never bypass it). A probe sends each crawler's user agent from your own IP, so a CDN that verifies bots by IP can treat it differently from the real crawler: confirm in the CDN's bot settings. A robots.txt 4xx means allow-all and a 5xx means disallow-all (RFC 9309).
 
 ---
 
@@ -252,10 +197,9 @@ AI systems prefer sources they can trust. Build citation-worthiness.
 - Author bios with relevant expertise
 
 **Freshness signals**
-- "Last updated: [date]" prominently displayed
-- Regular content refreshes (quarterly minimum for competitive topics)
-- Current year references and recent statistics
-- Remove or update outdated information
+- Review time-sensitive facts, examples, pricing, and sources when they change, and record what materially changed. A review schedule alone does not make a page newly updated.
+- Change the visible "Last updated" date and `dateModified` only after substantive content edits. A date/year swap, typo fix, template rebuild, or redeploy alone does not qualify. See Google's [people-first content guidance](https://developers.google.com/search/docs/fundamentals/creating-helpful-content#avoid-creating-search-engine-first-content).
+- Preserve the original `datePublished`. Keep equivalent visible and structured publication/update dates consistent, including timezone when supplied; see [Google's byline-date guidance](https://developers.google.com/search/docs/appearance/publication-dates).
 
 **E-E-A-T alignment**
 - First-hand experience demonstrated
@@ -268,7 +212,7 @@ AI systems prefer sources they can trust. Build citation-worthiness.
 AI systems cite your own site and the places that talk about you, in proportions that vary by engine and category. In one large dataset, company sites took about 57% of citations (ChatGPT 47%, Gemini 69%; Profound, July 2026), while shortlist recommendations lean on third-party consensus. Measure your category's citation mix before choosing channels; see [references/citations-vs-recommendations.md](references/citations-vs-recommendations.md).
 
 **Third-party surfaces to cover:**
-- Wikipedia (7.8% of ChatGPT citations in Profound's Aug 2024-Jun 2025 data)
+- Wikipedia (7.8% of ChatGPT citations in Profound's Aug 2024 - Jun 2025 data)
 - Reddit (1.8% in the same data, then nearly wiped from ChatGPT by Aug 2026 retrieval changes; still retrieved elsewhere; see the volatility section in [references/agent-readiness.md](references/agent-readiness.md))
 - Industry publications and guest posts
 - LinkedIn - among the most-cited domains for professional queries, but which surface gets cited depends on the engine (ChatGPT now favors posts over articles; Gemini barely cites LinkedIn). Front-load the target phrase, since a post's first words become its URL slug. See [references/linkedin-ai-citations.md](references/linkedin-ai-citations.md)
@@ -294,7 +238,7 @@ AI systems cite your own site and the places that talk about you, in proportions
 
 AI agents aren't just answering questions - they're becoming buyers. When an AI agent evaluates tools on behalf of a user, it needs structured, parseable information. If your pricing is locked in a JavaScript-rendered page or a "contact sales" wall, agents will skip you and recommend competitors whose information they can actually read.
 
-**Audit this layer first**: [references/agent-readiness.md](references/agent-readiness.md) - the access/discovery/parseability checklist, free scoring tools (`npx is-agentic`, Frase's checker), Markdown content negotiation + `Link` headers, `llms-full.txt`, and the emerging agent-*actionable* layer (WebMCP, and a skill file for your product with a prefilled checkout link).
+**Audit this layer first**: [references/agent-readiness.md](references/agent-readiness.md) - compare key-page fetches across relevant agents, verify plain HTML navigation links, and check optional Cloudflare Search for Agents discovery alongside the access/discovery/parseability checklist and emerging action interfaces.
 
 Add these machine-readable files to your site root:
 
@@ -354,7 +298,7 @@ Structured data helps AI systems understand your content. Key schemas:
 | Reviews | `Review`, `AggregateRating` | Trust signals |
 | Organization | `Organization` | Entity recognition |
 
-No well-documented study isolates a schema lift on AI citations, so treat schema as context that helps engines parse your pages and expect no fixed lift from it. **Google's note**: structured data is "not required for generative AI search" but is recommended for overall SEO strategy. For implementation, use the **schema** skill.
+No well-documented study isolates a schema lift on AI citations, so treat schema as context that helps engines parse your pages and expect no fixed lift from it. **Google's note**: structured data is "not required for generative AI search" but is recommended for overall SEO strategy. For implementation, use the **stacks-marketing-schema** skill.
 
 ---
 
@@ -432,7 +376,7 @@ AI answers are **non-deterministic** - one run is an anecdote, not a measurement
 
 ### Search Console expectations
 
-Google's guide now points to the **Generative AI performance report** in Search Console (rolled out to all sites by August 31, 2026). It shows **impressions only** for AI Overviews and AI Mode, by page, country, device, and date. Google's launch post lists no clicks, CTR, or position, and Discover has a separate report. A site must be included in Search generative AI features (a Search Console setting) to be eligible. These features still run on core Search ranking, so the standard reports remain the base. The third-party tools above are the only way to see cross-platform AI citation behavior.
+Google's [December 1, 2026 update](https://developers.google.com/search/blog/2026/12/search-generative-ai-insights) added **clicks and average CTR** alongside impressions in the Generative AI performance reports for Search (AI Overviews and AI Mode) and Discover. Use the [page, country, device, and date breakdowns](https://support.google.com/webmasters/answer/16984139) to compare visibility and visits; connect on-site conversions or revenue separately. A missing report can mean too few AI impressions or a property opt-out for Search generative AI features. The Search report excludes Search Labs experiments and the Gemini app; it also does not measure ChatGPT, Claude, or other external assistants. Keep standard Search reporting as a baseline, and use repeatable manual prompt checks or visibility tools for cross-platform citation behavior.
 
 ---
 
@@ -454,14 +398,12 @@ Google's guide calls these out explicitly - they hurt across both traditional Se
 
 For tactical guidance on SaaS product pages, blog content, comparison/alternative pages, documentation, and local/ecom (Google's emphasis on Merchant Center + Business Profile), see [references/content-types.md](references/content-types.md).
 
----
-
 ## Common Mistakes
 
 - **Ignoring AI search entirely** - AI Overviews appear on roughly half of tracked queries in many industries (BrightEdge, Feb 2026), and assistant usage keeps growing
 - **Treating AI SEO as separate from SEO** - Good traditional SEO is the foundation; AI SEO adds structure and authority on top
 - **Writing for AI, not humans** - If content reads like it was written to game an algorithm, it won't get cited or convert
-- **No freshness signals** - Undated content loses to dated content because AI systems weight recency heavily. Show when content was last updated
+- **Cosmetic freshness** - Changing a date without substantive content changes misrepresents an update. Refresh the facts first, then align the visible date and `dateModified`; do not promise a citation lift from a newer date alone
 - **Gating all content** - AI can't access gated content. Keep your most authoritative content open
 - **Ignoring third-party presence** - Shortlist recommendations lean on what reviews, forums, and press say about you, even where your own site earns most citations
 - **No structured data** - Schema markup gives AI systems structured context about your content
@@ -475,7 +417,7 @@ For tactical guidance on SaaS product pages, blog content, comparison/alternativ
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md).
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md).
 
 | Tool | Use For |
 |------|---------|
@@ -487,7 +429,7 @@ For implementation, see the [tools registry](https://github.com/coreyhaines31/ma
 
 ## Related Skills
 
-- **stacks-marketing-seo-audit**: For traditional technical and on-page SEO audits; **link-building** for earning links and mentions on the third-party pages AI engines cite
+- **stacks-marketing-seo-audit**: For traditional technical and on-page SEO audits; **stacks-marketing-link-building** for earning links and mentions on the third-party pages AI engines cite
 - **stacks-marketing-schema**: For implementing structured data that helps AI understand your content
 - **stacks-marketing-content-strategy**: For planning what content to create
 - **stacks-marketing-competitors**: For building comparison pages that get cited

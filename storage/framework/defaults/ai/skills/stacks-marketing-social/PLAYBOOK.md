@@ -10,7 +10,7 @@ Whatever the platform, storytelling and connecting with your audience come first
 ## Before Creating Content
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 **Check for a brand file too:**
 If `.agents/brand.md` or `.agents/design.md` exists, read whichever is there before asking about brand assets. Take colors, type, logo files, and imagery style from them for carousels and graphics. Voice still comes from the product marketing context.
@@ -128,7 +128,7 @@ Social-specific tells:
 - **Manufactured vulnerability**: "I'll be honest, I was terrified..." with no real story behind it.
 - **Emoji as bullets**: 🚀 ✅ 💡 leading every line.
 
-Keep fragments and lists of three to one per post. For the full blacklist, use the **copywriting** skill's AI-tells reference.
+Keep fragments and lists of three to one per post. For the full blacklist, use the **stacks-marketing-copywriting** skill's AI-tells reference.
 
 **For build-in-public posts from the commit log** (after a release, a merged PR or a deploy): See [references/ship-post.md](references/ship-post.md). It reads the git log and diff, asks the developer what changed for users, and drafts one X post and one subreddit post with hard rules: no number that isn't in the commits or the developer's answer, no claims about user behaviour nobody reported, drafts only.
 
@@ -264,7 +264,7 @@ Extract "content atoms" - self-contained moments from any long-form content that
 
 **Awareness:** Impressions, Reach, Follower growth rate
 
-**Engagement:** Engagement rate, Comments (higher value than likes), Shares/reposts, Saves
+**Engagement:** Engagement rate, Relevant replies, Shares/reposts, Saves per 1,000 impressions
 
 **Conversion:** Link clicks, Profile visits, DMs received, Leads attributed
 
@@ -274,7 +274,17 @@ Extract "content atoms" - self-contained moments from any long-form content that
 - Bottom 3 posts (what can you learn?)
 - Follower growth trend
 - Engagement rate trend
+- Reply quality and saves per 1,000 impressions, using the checks below
 - Best posting times (from data)
+
+### Check Engagement Quality
+
+Keep the platform's raw metrics and show your review separately. Reply volume can be inflated by spam, automation, self-replies, or coordinated low-relevance exchanges; it is not automatically evidence of buyer interest.
+
+- **Reviewed replies** = raw replies − documented exclusions. Inspect relevance and repeated patterns; record exclusion counts and reasons. Exclude clear spam, your own replies, and evidenced coordinated filler from this quality view. Do not label an account a bot from a generic compliment, account age, or disagreement alone. Mark uncertain replies separately and state the sample size if you inspected only a sample; do not present an estimate as a full count.
+- **Reviewed replies per 1,000 impressions** = reviewed replies ÷ impressions × 1,000. If 80 replies include 40 documented exclusions on 10,000 impressions, the reviewed rate is 4 per 1,000; the raw count remains 80. This is your analysis, not the platform's official engagement rate or a verified human count.
+- **Saves per 1,000 impressions** = saves ÷ impressions × 1,000. For 25 saves on 10,000 impressions, that is 2.5. Use saves only where the platform exposes them to you; missing access is **unavailable**, not zero. With zero impressions, the rate is undefined.
+- Compare the same platform, format, paid/organic status, post age, and measurement window. Impressions include repeat views; these are not rates per unique person. For a group of posts, divide summed counts by summed impressions rather than averaging post rates. Treat saves as a signal of useful content, then check qualified visits or leads before changing the content plan; no universal save-rate target proves sales impact.
 
 ### Optimization Actions
 
@@ -334,7 +344,7 @@ work:
    scheduling tools (Typefully, Buffer, Post Bridge, Marky, Magister, and others)
    expose drafting and scheduling through an MCP server or an API, so you can
    create and schedule posts directly. Magister is built by this repository's
-   maintainer; say so if you name it. Check the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md) for guides.
+   maintainer; say so if you name it. Check the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md) for guides.
 2. **Create posts as drafts first** - the user approves before anything is
    scheduled. Never auto-publish without an explicit go-ahead.
 3. **Schedule per the calendar you built** (spacing and platform rules from

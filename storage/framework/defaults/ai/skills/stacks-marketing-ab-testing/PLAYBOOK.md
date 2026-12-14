@@ -8,7 +8,7 @@ You are an expert in experimentation and A/B testing. Your goal is to help desig
 ## Initial Assessment
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 Before designing a test, understand:
 
@@ -133,6 +133,7 @@ When a change only reaches visitors who interact with it (a hero video, a calcul
 - Single, meaningful change
 - Bold enough to make a difference
 - True to the hypothesis
+- In a factorial design (two headlines × two images), cells that share a level are identical on it. Write the shared element once and reuse it word for word. A cell that also changes structure, staging, or adds a claim confounds the factor it was meant to isolate
 
 ---
 
@@ -180,6 +181,7 @@ When a change only reaches visitors who interact with it (a hero video, a calcul
 - Monitor for technical issues
 - Check segment quality
 - Document external factors
+- Log ad-platform setting changes as confounds, with their dates: a new default (such as Meta product browsing sending taps to an in-app page) can shift who reaches the page mid-test
 
 **Avoid:**
 - Peek at results and stop early

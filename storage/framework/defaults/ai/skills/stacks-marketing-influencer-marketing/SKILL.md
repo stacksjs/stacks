@@ -14,7 +14,7 @@ Read [the shared Stacks workflow](../stacks-marketing/WORKFLOW.md), then
 only for the branch the playbook routes to.
 
 This ports `influencer-marketing` from
-[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/68882ca594fc09dccb6385118df4b06ded66a26e/skills/influencer-marketing).
+[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/influencer-marketing).
 [NOTICE.md](NOTICE.md) records the snapshot and [LICENSE](LICENSE) retains the
 upstream MIT notice.
 

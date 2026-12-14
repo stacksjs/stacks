@@ -216,6 +216,7 @@ Favored words drift as models change ("delve" peaked in 2024; "enhance," "showca
 - **Title Case Everywhere** (Cap): use sentence case unless the brand style guide says otherwise.
 - **Unicode decoration** (Ban): arrows, ×, 𝗯𝗼𝗹𝗱 letters in body copy.
 - **Label headings** (Cap): "What / Why / How" sections. Write headings that make a claim.
+- **Eyebrow on every section** (Cap): a small label over each heading ("HOW IT WORKS," "WHY US"). Keep one above the hero H1 naming the category, and on feature sections the feature's name over a benefit headline. Cut the rest.
 
 ---
 
@@ -281,7 +282,7 @@ The answers produce traits that generated copy lacks:
 
 Run this on every draft before delivering it:
 
-1. **Search for the bans.** Look for "not ", "isn't", "no ", "without", "?", ":" and "-" in headlines, subheads, and short copy, and check each hit against patterns 1-5 and 8.
+1. **Search for the bans.** Look for "not ", "isn't", "no ", "without", "?", ":" and " - " in headlines, subheads, and short copy, and check each hit against patterns 1-5 and 8.
 2. **Read every sentence over 20 words.** If it has more than two commas, check for a trailing pile-on (pattern 3).
 3. **Count the caps.** Fragments, threes, and Cap vocabulary per section.
 4. **Read it aloud.** Mark anywhere you'd sound like a press release or a LinkedIn post.

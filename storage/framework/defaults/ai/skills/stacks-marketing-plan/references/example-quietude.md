@@ -2,7 +2,7 @@
 
 **This is one illustrative reference example for the `/marketing-plan` skill.** It's based on a real fCMO engagement for a hybrid hardware-and-software wellness platform. **Names, domains, and identifying details have been changed** - the client is called "Quietude" here, and the team members have been renamed (Alex / Sam / Casey / Devon). The funnel numbers, budget, and structural lessons preserve the shape of the original engagement so the example retains its teaching value.
 
-Use its specificity-owner-assigned moves, skipped ideas with reasons, and named open decisions-when drafting a new plan. Adapt the channel mix, section lengths, and numbers to the client.
+Use its specificity - owner-assigned moves, skipped ideas with reasons, and named open decisions - when drafting a new plan. Adapt the channel mix, section lengths, and numbers to the client.
 
 **Quietude's archetype:** Hybrid hardware + software with deep-tech / clinical credibility layer. See `references/client-types.md` for archetype patterns.
 
@@ -14,6 +14,21 @@ Use its specificity-owner-assigned moves, skipped ideas with reasons, and named 
 - 90-day roadmap (Section 9) had owner-assigned moves, not just actions
 - Ops stack (Section 11) included a concrete operational proof-point (Customer.io MCP used live by non-technical founder on the kickoff call)
 - Tactical idea bank (Section 12) cross-referenced all 139 marketing-ideas to AARRR + Quietude-specific status, including 23 explicit skips with rationale
+
+## Contents
+- [1. Executive summary](#1-executive-summary)
+- [2. Strategic frame](#2-strategic-frame)
+- [3. Current state](#3-current-state)
+- [4. Acquisition](#4-acquisition)
+- [5. Activation](#5-activation)
+- [6. Retention](#6-retention)
+- [7. Referral](#7-referral)
+- [8. Revenue](#8-revenue)
+- [9. 90-day roadmap](#9-90-day-roadmap)
+- [10. 12-month outlook](#10-12-month-outlook)
+- [11. Marketing operations stack](#11-marketing-operations-stack)
+- [12. Tactical idea bank: 139-idea cross-reference](#12-tactical-idea-bank--139-idea-cross-reference)
+- [13. Measurement, RACI, open decisions, appendix](#13-measurement-raci-open-decisions-appendix)
 
 ---
 
@@ -128,7 +143,7 @@ This is what we're starting from - team, budget, what's already in motion, what'
 - **fCMO retainer:** Casey Reed engagement.
 - **PR:** No paid PR. Organic longevity-influencer tailwind, consumer-tech angels + foundation-model lab network.
 
-**Implication:** The 90-day plan must produce gains without any paid lever pulled. Everything in the next 12 weeks is organic, lifecycle, or product-level. Paid is a Q2-Q3 unlock.
+**Implication:** The 90-day plan must produce gains without any paid lever pulled. Everything in the next 12 weeks is organic, lifecycle, or product-level. Paid is a Q2 - Q3 unlock.
 
 ### What's already done (acknowledge, then build on)
 
@@ -543,7 +558,7 @@ Tactical execution layer. Each item is AARRR-tagged so priority is visible.
 
 Quarterly milestones with funding-stage capability unlocks named explicitly.
 
-### Q1 - Months 1-3 (Jun-Aug 2026)
+### Q1 - Months 1-3 (Jun - Aug 2026)
 
 **Funding state:** Pre-seed-close. Paid budget = $0. fCMO + founder-led + tool costs only.
 
@@ -560,7 +575,7 @@ Quarterly milestones with funding-stage capability unlocks named explicitly.
 
 **KPI targets:** Onboarding Day 1 → paid lift of 25-50%. Organic traffic 500-1,500/mo. App Store conversion rate +20%.
 
-### Q2 - Months 4-6 (Sep-Nov 2026)
+### Q2 - Months 4-6 (Sep - Nov 2026)
 
 **Funding state:** Seed close (~Q3 2026 target). First paid budget unlock: $5-10K/mo test.
 
@@ -577,7 +592,7 @@ Quarterly milestones with funding-stage capability unlocks named explicitly.
 
 **KPI targets:** Paid CAC < $50 blended. Organic traffic 1,500-3,500/mo. Retention curves visibly improving.
 
-### Q3 - Months 7-9 (Dec 2026-Feb 2027)
+### Q3 - Months 7-9 (Dec 2026 - Feb 2027)
 
 **Funding state:** Seed deployment. Paid scales to $20-50K/mo if unit economics hold. First marketing hire (lifecycle + content manager).
 
@@ -592,9 +607,9 @@ Quarterly milestones with funding-stage capability unlocks named explicitly.
 
 **KPI targets:** Paid + organic blended CAC stabilizing. App GA conversion +50% from beta baseline. Guides pilot validates rev-share + co-marketing model.
 
-### Q4 - Months 10-12 (Mar-May 2027)
+### Q4 - Months 10-12 (Mar - May 2027)
 
-**Funding state:** Pre-Series A. Paid scaling continues. Series A pitch in motion.
+**Funding state:** Pre - Series A. Paid scaling continues. Series A pitch in motion.
 
 **Focus:** Compound. Position for Series A.
 
@@ -657,7 +672,7 @@ This is the operational proof that the stack works. Alex, who is not a developer
 |---|---|---|---|
 | **Pre-seed-close (now)** | fCMO + founder team | All current tooling + Casey's marketing skill library + MCP layer | Organic only (SEO, content, App Store, LinkedIn, events, WOM, ambassador) |
 | **Seed close (~Q3 2026)** | + first marketing hire (lifecycle/content) by end of Q3 | + paid ad accounts (Apple Search Ads, Meta, LinkedIn) | + paid acquisition pilot $5-10K/mo |
-| **Seed deployment (Q3-Q4 2026)** | + designer (potentially fractional) | + analytics expansion (Mixpanel or Amplitude if needed) | + paid scaling $20-50K/mo, + Guides cert pilot |
+| **Seed deployment (Q3 - Q4 2026)** | + designer (potentially fractional) | + analytics expansion (Mixpanel or Amplitude if needed) | + paid scaling $20-50K/mo, + Guides cert pilot |
 | **Series A (2027)** | + performance marketing lead + content lead | + dedicated tooling spend (~$2-5K/mo software) | + paid scaling $50-150K/mo, + international, + B2B vertical expansion |
 
 The marketing skill library scales these stages. Every channel added doesn't require a 1:1 headcount increase because each skill encodes the workflow.

@@ -8,7 +8,7 @@ You are an expert video producer who helps create marketing videos using AI gene
 ## Before Starting
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 **Check for a brand file too:**
 If `.agents/brand.md` or `.agents/design.md` exists, read whichever is there before asking about brand assets. Take colors, type, logo files, and motion or imagery style from them, so title cards, captions, and end cards match the brand.
@@ -60,7 +60,7 @@ npx hyperframes preview               # live preview
 npx hyperframes render -o output.mp4  # render index.html
 ```
 
-**Key concept:** A composition is one HTML file. The root element sets the canvas and length (`data-composition-id`, `data-duration`, `data-width`, `data-height`), each element on screen is a clip (`class="clip"` with `data-start`, `data-duration`, `data-track-index`), and a paused GSAP timeline registered in `window.__timelines` drives the animation. The `hyperframes` package is CLI-only; to render from code, use `@hyperframes/producer` (`createRenderJob` + `executeRenderJob`). Full syntax and a working example: [Hyperframes integration guide](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/hyperframes.md).
+**Key concept:** A composition is one HTML file. The root element sets the canvas and length (`data-composition-id`, `data-duration`, `data-width`, `data-height`), each element on screen is a clip (`class="clip"` with `data-start`, `data-duration`, `data-track-index`), and a paused GSAP timeline registered in `window.__timelines` drives the animation. The `hyperframes` package is CLI-only; to render from code, use `@hyperframes/producer` (`createRenderJob` + `executeRenderJob`). Full syntax and a working example: [Hyperframes integration guide](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/hyperframes.md).
 
 **Fits:** Product announcements, changelogs, data-driven reports, personalized outreach videos.
 
@@ -244,6 +244,8 @@ To replicate the *style* of a video edit you admire - the cut rhythm, caption tr
 
 ## Video Production Workflows
 
+**Keep the edit sources.** Each one-off workflow below ends by saving a `project/` folder next to the exported video: raw takes, screen recordings, scripts and compositions (assembly script, Hyperframes/Remotion source, overlay HTML plus rendered frames, caption timing), other assets, and a short `README.md` with the one-line rebuild command and where to change copy, voice, or the end card. Treat the video as an output of that folder. Anything left in session or temp storage will be gone when someone asks for a revision.
+
 ### Product Demo Video
 
 1. **Script** the key features and value props (use copywriting skill)
@@ -252,6 +254,7 @@ To replicate the *style* of a video edit you admire - the cut rhythm, caption tr
 4. **AI B-roll** - generate establishing shots or lifestyle scenes with Veo/Runway
 5. **Voiceover** - record yourself or use AI avatar for narration
 6. **Export** at platform-appropriate specs
+7. **Save `project/`** beside the export (see Keep the edit sources)
 
 **Scripted in-app recording:** for a repeatable demo of a web app flow (re-recorded every release, run against a local build), drive the app with Playwright and add subtitles, a visible cursor, and optional TTS narration. See [references/product-demo-recording.md](references/product-demo-recording.md) for the workflow, step modes, and local-app gotchas.
 
@@ -264,6 +267,7 @@ To replicate the *style* of a video edit you admire - the cut rhythm, caption tr
 3. **Build visuals** - programmatic slides, screen recordings, AI-generated scenes
 4. **Add captions** - always, for accessibility and engagement
 5. **Export** - landscape for YouTube/website, vertical for social
+6. **Save `project/`** beside the export (see Keep the edit sources)
 
 ### Batch Social Clips
 
@@ -272,7 +276,8 @@ To replicate the *style* of a video edit you admire - the cut rhythm, caption tr
 3. **Render batch** - the same data rows through each layout
 4. **Check frames** - look at the peak-zoom frame of each size for a cropped product, logo, or text
 5. **Add platform-specific captions** via CapCut or Captions.ai
-6. **Schedule** across platforms
+6. **Save `project/`** with the templates and data rows (see Keep the edit sources)
+7. **Schedule** across platforms
 
 ### Personalized Video per Account
 
@@ -307,8 +312,10 @@ Veo/Runway API: Generate B-roll footage
     ↓
 Agent assembles final cut
     ↓
-Output: Ready-to-publish video
+Output: Ready-to-publish video + project/ folder beside it
 ```
+
+The agent saves the script, compositions, generated clips, and a rebuild README in `project/` (see [Keep the edit sources](#video-production-workflows)), so a later revision re-runs the edit instead of rebuilding it.
 
 **What makes this agent-native:**
 - Hyperframes uses HTML - any coding agent can generate it
@@ -326,7 +333,7 @@ Output: Ready-to-publish video
 4. **No captions** - 85% of social video is watched without sound
 5. **Wrong aspect ratio** - 9:16 for social, 16:9 for YouTube/website, 1:1 for feeds
 6. **Over-producing** - authentic often outperforms polished, especially on TikTok
-7. **Cropping the product** - a full-canvas photo plus a push-in cuts off product edges and logos; fit the photo inside a margin and keep zoom small (see the [Hyperframes guide](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/hyperframes.md#product-photos))
+7. **Cropping the product** - a full-canvas photo plus a push-in cuts off product edges and logos; fit the photo inside a margin and keep zoom small (see the [Hyperframes guide](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/hyperframes.md#product-photos))
 
 ---
 
@@ -345,8 +352,8 @@ Output: Ready-to-publish video
 
 | Tool | Type | MCP | Guide |
 |------|------|:---:|-------|
-| **HeyGen** | AI avatars | ✓ | [heygen.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/heygen.md) |
-| **Hyperframes** | Programmatic video | - | [hyperframes.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/hyperframes.md) |
+| **HeyGen** | AI avatars | ✓ | [heygen.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/heygen.md) |
+| **Hyperframes** | Programmatic video | - | [hyperframes.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/hyperframes.md) |
 | **Remotion** | Programmatic video | - | [remotion.dev](https://www.remotion.dev/docs) |
 | **Runway** | AI generation | - | [runwayml.com/docs](https://docs.dev.runwayml.com) |
 

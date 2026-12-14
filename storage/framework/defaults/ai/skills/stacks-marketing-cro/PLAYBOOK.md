@@ -12,12 +12,13 @@ Load the matching reference before recommending changes in these areas. Use the 
 | User intent | Load | Covers |
 |---|---|---|
 | Lead, contact, demo, or quote form abandonment; fields, validation, mobile forms | [form.md](references/form.md) | Field decisions, form layouts, errors, trust, measurement, and form-specific experiments |
-| Experiment ideas for a homepage, pricing, demo, landing, feature, or resource page | [experiments.md](references/experiments.md) | Hypotheses organized by page type and cross-page tests; use **ab-testing** for test design and measurement |
+| Experiment ideas for a homepage, pricing, demo, landing, feature, or resource page | [experiments.md](references/experiments.md) | Hypotheses organized by page type and cross-page tests; use **stacks-marketing-ab-testing** for test design and measurement |
+| Simplifying an existing page, hero, or form; a busy or cluttered screen; showing what a rewrite cut | [screen-simplification.md](references/screen-simplification.md) | Three answers test, before and after counts of words, buttons, exits, and steps, and a script for the word counts |
 
 ## Initial Assessment
 
 **Check for product marketing context first:**
-Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
+If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 Before providing recommendations, identify:
 
@@ -42,6 +43,8 @@ Analyze the page across these dimensions, in order of impact:
 - Feature-focused instead of benefit-focused
 - Too vague or too clever (sacrificing clarity)
 - Trying to say everything instead of the most important thing
+
+For a busy screen, run the three answers test in [screen-simplification.md](references/screen-simplification.md).
 
 ### 2. Headline Effectiveness
 
@@ -75,6 +78,7 @@ Analyze the page across these dimensions, in order of impact:
 - Are the most important elements visually prominent?
 - Is there enough white space?
 - Do images support or distract from the message?
+- **Phone-first first screen:** At phone width before scrolling, are the promise, at least one proof point, and the phone number or primary action all visible?
 
 ### 5. Trust Signals and Social Proof
 
@@ -85,7 +89,7 @@ Analyze the page across these dimensions, in order of impact:
 - Review scores and counts
 - Security badges (where relevant)
 
-**Placement:** Near CTAs and after benefit claims
+**Placement:** Near CTAs, after benefit claims, and with at least one proof point visible on the first phone screen
 
 ### 6. Objection Handling
 
@@ -133,11 +137,13 @@ For key elements (headlines, CTAs), provide 2-3 alternatives with rationale.
 - Clear positioning for cold visitors
 - Quick path to most common conversion
 - Handle both "ready to buy" and "still researching"
+- Phone-width first-screen check: promise, proof point, and phone number or primary CTA visible without scrolling
 
 ### Landing Page CRO
 - Message match with traffic source
 - Single CTA (remove navigation if possible)
 - Complete argument on one page
+- Phone-width first-screen check: promise, proof point, and phone number or primary action visible without scrolling
 
 ### Pricing Page CRO
 - Clear plan comparison
@@ -189,6 +195,6 @@ When recommending experiments, consider tests for:
 
 ## Form Optimization
 
-When enrichment controls the next step after a lead form, use the [revops inbound-routing playbook](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/skills/revops/references/inbound-routing.md): preserve valid submissions, bound the lookup wait, and provide a useful fallback when qualification is unknown.
+When enrichment controls the next step after a lead form, use the [revops inbound-routing playbook](https://github.com/coreyhaines31/marketingskills/blob/main/skills/revops/references/inbound-routing.md): preserve valid submissions, bound the lookup wait, and provide a useful fallback when qualification is unknown.
 
 For detailed form CRO guidance - including field optimization, multi-step forms, error handling, and form-specific experiments - see [references/form.md](references/form.md).
