@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
+import { isEncryptedValue } from '@stacksjs/env'
 import {
   artifactUrlProblem,
   compareVersions,
@@ -58,6 +59,10 @@ export interface ReleaseDestination {
 /** The key a release signs with: `DESKTOP_UPDATE_PRIVATE_KEY`, which has to be the private half of a key the app trusts. */
 export function releaseSigningKey(updates: DesktopUpdatesConfig, section: string, privateKey: string | undefined = process.env.DESKTOP_UPDATE_PRIVATE_KEY): { privateKey: string, keyId: string } {
   if (!privateKey) throw new Error('DESKTOP_UPDATE_PRIVATE_KEY is not set. It is the private half `buddy desktop:keygen` printed.')
+  if (isEncryptedValue(privateKey)) {
+    const envName = (process.env.NODE_ENV || process.env.APP_ENV || 'production').trim().toUpperCase()
+    throw new Error(`DESKTOP_UPDATE_PRIVATE_KEY is still encrypted (missing or wrong DOTENV_PRIVATE_KEY_${envName} / DOTENV_PRIVATE_KEY). Decrypt the environment before signing a release.`)
+  }
   const publicKey = updatePublicKey(privateKey)
   const keyId = Object.entries(updates.publicKeys).find(([, key]) => key === publicKey)?.[0]
   if (!keyId) throw new Error(`DESKTOP_UPDATE_PRIVATE_KEY does not match any key in ${section}.publicKeys: installed apps would refuse what it signs.`)

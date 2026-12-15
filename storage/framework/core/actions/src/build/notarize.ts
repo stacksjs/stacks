@@ -29,12 +29,21 @@ export function notaryArguments(credentials: NotaryCredentials): string[] {
   const directory = mkdtempSync(join(tmpdir(), 'stacks-notary-key-'))
   const keyPath = join(directory, `AuthKey_${credentials.keyId}.p8`)
   writeFileSync(keyPath, `${credentials.keyPem}\n`, { mode: 0o600 })
+  let cleaned = false
   const cleanup = () => {
-    try { rmSync(directory, { recursive: true, force: true }) } catch {}
+    if (cleaned) return
+    cleaned = true
+    try { rmSync(directory, { recursive: true, force: true }) }
+    catch {}
+  }
+  const onSignal = (signal: NodeJS.Signals) => {
+    cleanup()
+    if (process.listenerCount(signal) === 0)
+      process.kill(process.pid, signal)
   }
   process.once('exit', cleanup)
-  process.once('SIGINT', cleanup)
-  process.once('SIGTERM', cleanup)
+  process.once('SIGINT', () => onSignal('SIGINT'))
+  process.once('SIGTERM', () => onSignal('SIGTERM'))
   return notarytoolAuthArgs({ keyId: credentials.keyId, issuerId: credentials.issuerId, keyPath })
 }
 

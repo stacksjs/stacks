@@ -62,6 +62,12 @@ export interface AssembledMacosApp {
   notes: string[]
 }
 
+const FORBIDDEN_BUNDLE_RESOURCE_PATTERN = /(?:^|\/)(?:\.env(?:\.keys(?:\.[^/]+)?|\.local|\.[^/]+\.local)?|id_(?:rsa|dsa|ecdsa|ed25519))$|\.(?:p8|p12|pfx|jks|keystore)$/i
+
+function isAllowedBundleResourcePath(sourcePath: string): boolean {
+  return !FORBIDDEN_BUNDLE_RESOURCE_PATTERN.test(sourcePath.replace(/\\/g, '/'))
+}
+
 /**
  * Ensure staged `Contents/Resources/` trees are world-readable/traversable so
  * `mkdtempSync` (`0o700`) or private (`0o600`) inputs never fail verification
@@ -119,7 +125,7 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
     const manifest: DesktopAgentManifest = { ...options.agent.manifest, host: `../MacOS/${AGENT_HOST_EXECUTABLE}`, nativeBundle: 'native-screen.js' }
     if (options.agent.manifest.staticDir) {
       const webDir = join(resources, 'web')
-      cpSync(options.agent.manifest.staticDir, webDir, { recursive: true })
+      cpSync(options.agent.manifest.staticDir, webDir, { recursive: true, filter: isAllowedBundleResourcePath })
       ensureBundleTreeReadable(webDir)
       manifest.staticDir = 'web'
     }
@@ -128,10 +134,12 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
         if (!name || name === '.' || name === '..' || name.includes('..') || name.includes('/') || name.includes('\\') || name.includes('\0'))
           throw new Error(`Invalid macos.agent.resources name "${name}": must be a single path segment inside Contents/Resources`)
         if (!existsSync(source)) throw new Error(`macos.agent.resources.${name} does not exist: ${source}`)
+        if (!isAllowedBundleResourcePath(source) || !isAllowedBundleResourcePath(name))
+          throw new Error(`macos.agent.resources.${name} points to private key or local env material that cannot be bundled into an app`)
         const resourceTarget = resolve(resources, name)
         if (!resourceTarget.startsWith(`${resolve(resources)}/`))
           throw new Error(`Invalid macos.agent.resources target outside Contents/Resources: ${name}`)
-        cpSync(source, resourceTarget, { recursive: true, dereference: true })
+        cpSync(source, resourceTarget, { recursive: true, dereference: true, filter: isAllowedBundleResourcePath })
         ensureBundleTreeReadable(resourceTarget)
       }
       manifest.resources = Object.fromEntries(Object.keys(options.agent.manifest.resources).map(name => [name, name]))

@@ -706,17 +706,43 @@ export function developerIdProblem(codesignReport: string): string | undefined {
  * Store, and holding it should not turn every DMG build into a wait on Apple.
  * Asking without complete credentials names what is missing.
  */
+function looksEncryptedEnvValue(value: string | undefined): boolean {
+  return typeof value === 'string' && (value.startsWith('encrypted:') || value.startsWith('enc:'))
+}
+
+function assertNotaryEnvDecrypted(env: Record<string, string | undefined>, keys: readonly string[]): void {
+  const encrypted = keys.filter(key => looksEncryptedEnvValue(supplied(env[key])))
+  if (!encrypted.length) return
+  const envName = (supplied(env.NODE_ENV) ?? supplied(env.APP_ENV) ?? 'production').toUpperCase()
+  throw new Error(`Notarizing credentials are still encrypted (${encrypted.join(', ')}): missing or wrong DOTENV_PRIVATE_KEY_${envName} / DOTENV_PRIVATE_KEY.`)
+}
+
 function resolveNotary(flags: DmgPackagingFlags, env: Record<string, string | undefined>): NotaryCredentials | undefined {
   const profile = supplied(flags.notaryProfile) ?? supplied(env.DESKTOP_NOTARY_PROFILE)
-  if (profile) return { profile }
+  if (profile) {
+    if (!supplied(flags.notaryProfile) && looksEncryptedEnvValue(profile))
+      assertNotaryEnvDecrypted(env, ['DESKTOP_NOTARY_PROFILE'])
+    return { profile }
+  }
   const requested = flags.notarize === true || ['1', 'true', 'yes'].includes(supplied(env.DESKTOP_NOTARIZE)?.toLowerCase() ?? '')
   if (!requested) return undefined
 
-  const keyId = supplied(flags.apiKeyId) ?? supplied(env.APP_STORE_CONNECT_API_KEY_ID)
-  const issuerId = supplied(flags.apiIssuerId) ?? supplied(env.APP_STORE_CONNECT_API_ISSUER_ID)
-  const keyPath = supplied(flags.apiKeyPath) ?? supplied(env.APP_STORE_CONNECT_API_KEY_PATH)
+  assertNotaryEnvDecrypted(env, [
+    'APP_STORE_CONNECT_API_KEY_ID',
+    'APP_STORE_CONNECT_KEY_ID',
+    'APP_STORE_CONNECT_API_ISSUER_ID',
+    'APP_STORE_CONNECT_ISSUER_ID',
+    'APP_STORE_CONNECT_API_KEY_PATH',
+    'APP_STORE_CONNECT_PRIVATE_KEY_PATH',
+    'APP_STORE_CONNECT_API_KEY',
+    'APP_STORE_CONNECT_PRIVATE_KEY',
+  ])
+
+  const keyId = supplied(flags.apiKeyId) ?? supplied(env.APP_STORE_CONNECT_API_KEY_ID) ?? supplied(env.APP_STORE_CONNECT_KEY_ID)
+  const issuerId = supplied(flags.apiIssuerId) ?? supplied(env.APP_STORE_CONNECT_API_ISSUER_ID) ?? supplied(env.APP_STORE_CONNECT_ISSUER_ID)
+  const keyPath = supplied(flags.apiKeyPath) ?? supplied(env.APP_STORE_CONNECT_API_KEY_PATH) ?? supplied(env.APP_STORE_CONNECT_PRIVATE_KEY_PATH)
   // A value that went through a dotenv file keeps its line breaks as a literal `\n`.
-  const keyPem = supplied(env.APP_STORE_CONNECT_API_KEY)?.replaceAll('\\n', '\n')
+  const keyPem = (supplied(env.APP_STORE_CONNECT_API_KEY) ?? supplied(env.APP_STORE_CONNECT_PRIVATE_KEY))?.replaceAll('\\n', '\n')
   const missing = [
     !keyId && 'APP_STORE_CONNECT_API_KEY_ID (--api-key-id)',
     !issuerId && 'APP_STORE_CONNECT_API_ISSUER_ID (--api-issuer-id)',
