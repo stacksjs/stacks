@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/lint",
   "type": "module",
-  "version": "0.75.847",
+  "version": "0.75.848",
   "description": "The Stacks way to lint.",
   "author": "Chris Breuer",
   "contributors": [

@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.847...v0.75.848)
+
+## ✨ Features
+
+- **socials**: allow opt-in loopback http:// issuers via allowLocalHttp ([f20fd92](https://github.com/stacksjs/stacks/commit/f20fd92)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: remove em-dash from stacks-socials SKILL.md ([c7808e2](https://github.com/stacksjs/stacks/commit/c7808e2)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.846...v0.75.847)
 
 ## ✨ Features
