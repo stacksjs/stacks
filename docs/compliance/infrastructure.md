@@ -1,6 +1,6 @@
 ---
 title: Infrastructure
-description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, private and encrypted databases, roles that reach only the app's own resources, CloudTrail to CloudWatch Logs with the 14 CIS alarms, GuardDuty and AWS Config, and the account's password policy and root-user alarm.
+description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, private and encrypted databases, roles that reach only the app's own resources, CloudTrail to CloudWatch Logs with the 14 CIS alarms, GuardDuty and AWS Config, VPC flow logs, private subnets and closed SSH, and the account's password policy and root-user alarm.
 ---
 # Infrastructure
 
@@ -11,7 +11,7 @@ A compliance platform reads the live AWS account through a read-only role and te
 - every database is private, encrypted and backed up, and its password is generated in AWS Secrets Manager rather than written into the config,
 - the roles an app's servers and containers run as reach the app's own buckets, mail domain and parameters, not the whole account.
 
-None of it is behind the [compliance profile](/compliance/profile), and an app without a profile gets the same account. The profile adds three things: under `soc2` and `hipaa`, the stack includes a [CloudTrail trail to CloudWatch Logs with all 14 CIS alarms](#cloudtrail-and-the-cis-alarms) plus [GuardDuty and AWS Config](#guardduty-and-aws-config) with findings routed to alerts, and under `hipaa`, each database keeps a standby in a second availability zone.
+None of it is behind the [compliance profile](/compliance/profile), and an app without a profile gets the same account. The profile adds four things: under `soc2` and `hipaa`, the stack includes a [CloudTrail trail to CloudWatch Logs with all 14 CIS alarms](#cloudtrail-and-the-cis-alarms), [GuardDuty and AWS Config](#guardduty-and-aws-config) with findings routed to alerts, and [VPC flow logs, private app subnets and closed SSH](#vpc-flow-logs-private-subnets-and-ssh), and under `hipaa`, each database keeps a standby in a second availability zone.
 
 Two more tests are about the account, not about anything a deploy creates: the IAM password policy, and an alarm that tells someone when the root user is used. [`buddy cloud:harden`](#the-account-itself) sets those, once for each account.
 
@@ -36,6 +36,9 @@ This page is about AWS. A server on Hetzner, or a host reached over SSH, has no 
 | Suspicious AWS account changes raise alarms | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) | 4.1 to 4.14 in v3.0.0 (Security Hub CloudWatch.1 to CloudWatch.14) | 14 metric filters and alarms generated with `infrastructure.security.cloudtrail` |
 | Threat detection monitors the AWS account | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) | Security Hub GuardDuty.1 | `infrastructure.security.guardDuty`, on by default under `soc2` and `hipaa` |
 | AWS resource configurations are recorded continuously | CC7.1, CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) | 3.5 in v3.0.0 (Security Hub Config.1) | `infrastructure.security.awsConfig`, on by default under `soc2` and `hipaa` |
+| VPC network traffic is logged | CC6.6, CC7.2 | 164.312(b), 164.316(b)(2)(i) | 3.9 in v3.0.0 (Security Hub EC2.6) | `infrastructure.network.flowLogs`, on by default under `soc2` and `hipaa` |
+| App workloads and databases run in private subnets | CC6.6 | 164.312(a)(1), 164.312(e)(1) | Security Hub ECS.2, EC2.19 | `infrastructure.network.privateSubnets`, on by default under `soc2` and `hipaa` |
+| SSH port 22 is closed to the public internet | CC6.1, CC6.6 | 164.312(a)(1) | 5.2 in v3.0.0 (Security Hub EC2.13) | Closed by default on AWS (SSM for access); restrict to `infrastructure.compute.sshCidrs` on AWS and Hetzner |
 | IAM passwords are long, mixed and not reused | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(d) | 1.8 and 1.9 in v3.0.0, 1.7 and 1.8 in v5.0.0 | `buddy cloud:harden` |
 | Someone is told when the root user is used | CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) | 3.3 in v1.2.0, 4.3 in v1.4.0 | `buddy cloud:harden` |
 
@@ -388,6 +391,53 @@ When CloudTrail, GuardDuty and AWS Config run together in one stack, they share 
 
 A CloudFormation stack creates GuardDuty and AWS Config in its own AWS Region. If your account runs resources in additional Regions, enable GuardDuty and AWS Config in every Region in scope (or via AWS Organizations delegated administration). Run `buddy compliance:check --cloud` to verify `cloud-guardduty` and `cloud-aws-config` against the synthesized template before deploying.
 
+## VPC flow logs, private subnets and SSH
+
+Without a [compliance profile](/compliance/profile), the generated AWS VPC creates public subnets only and emits no flow logs or NAT Gateways (so a personal or staging stack avoids NAT Gateway hourly charges and CloudWatch Logs ingestion it did not ask for). Under `soc2` or `hipaa`, `withComplianceDefaults()` turns both `infrastructure.network.flowLogs` and `infrastructure.network.privateSubnets` on automatically before the template is generated.
+
+You can also configure these directly in `config/cloud.ts`:
+
+```ts
+// config/cloud.ts
+export const tsCloud: TsCloudConfig = {
+  infrastructure: {
+    network: {
+      flowLogs: {
+        enabled: true,
+        // ALL (default), ACCEPT, or REJECT
+        trafficType: 'ALL',
+        // 365 days under soc2, 2192 days (6 years) under hipaa
+        logRetentionDays: 365,
+      },
+      // Places ECS Fargate services (AssignPublicIp: DISABLED), realtime,
+      // ElastiCache, EFS mount targets and RDS databases in PrivateSubnet1/2
+      privateSubnets: true,
+      // 'single' (default when privateSubnets is true), 'perAz', or false
+      natGateway: 'single',
+    },
+    compute: {
+      // On AWS, SSH is closed by default (use SSM Session Manager).
+      // Provide explicit CIDRs on AWS or Hetzner whenever SSH is needed:
+      sshCidrs: ['198.51.100.7/32'],
+    },
+  },
+}
+```
+
+### What the stack creates (AWS)
+
+| Resource | Configuration | Why |
+| --- | --- | --- |
+| VPC Flow Log and log group | `AWS::EC2::FlowLog` (`TrafficType: ALL`) delivering to a KMS-encrypted, retained CloudWatch Logs group (`/aws/vpc/flow-logs/<slug>-<environment>`) via a least-privilege IAM role; shares the stack's rotating KMS key when CloudTrail is enabled | Meets CIS AWS Foundations 3.9 and Security Hub `EC2.6`, retaining flow logs for `365` days (`soc2`) or `2192` days (`hipaa`). |
+| Private subnets and NAT Gateway | `PrivateSubnet1` (`10.0.10.0/24`) and `PrivateSubnet2` (`10.0.11.0/24`) with `MapPublicIpOnLaunch: false`, routed through a single NAT Gateway (`natGateway: 'single'`), per-AZ NAT Gateways (`'perAz'`), or isolated (`false`) | Keeps RDS databases, ECS Fargate tasks (`AssignPublicIp: DISABLED`), realtime services, ElastiCache and EFS off public IP addresses while the load balancer stays in the public subnets. |
+| Security groups (SSH) | Port 22 is closed by default on both `infrastructure.compute` and `infrastructure.servers` (SSM Session Manager handles access). When `sshCidrs` is set, port 22 opens strictly to those IPv4 or IPv6 CIDRs | Meets CIS AWS Foundations 5.2 and Security Hub `EC2.13` (no `0.0.0.0/0` or `::/0` ingress on port 22). |
+
+### Hetzner firewalls
+
+On Hetzner, deploys run over SSH, so without a profile and without `sshCidrs` the provider firewall opens port 22. Set `infrastructure.compute.sshCidrs` to your operator or CI IP ranges so every Hetzner firewall (single box, load balancer, fleet app servers and dedicated services boxes) restricts port 22 strictly to those CIDRs instead of `0.0.0.0/0` and `::/0`. Under a compliance profile (`soc2` or `hipaa`), `withComplianceDefaults()` closes Hetzner SSH (`allowSsh: false`) until `sshCidrs` (or an explicit `allowSsh`) is set.
+
+Run `buddy compliance:check --cloud` to verify `cloud-vpc-flow-logs`, `cloud-private-subnets` and `cloud-ssh-restricted` against the synthesized template before deploying.
+
 ## The account itself
 
 Two of the benchmark's tests are about the AWS account and nothing a deploy creates, so no deploy can pass them: the IAM password policy, and an alarm that tells someone when the root user is used. `buddy cloud:harden` sets both. A person runs it once for each account, and again whenever they want to check.
@@ -508,7 +558,7 @@ A read that AWS refuses stops the command before it changes anything, and the me
 ## What stays your job
 
 - **The rest of the account.** A deploy hardens what it creates, and `buddy cloud:harden` sets the password policy and the root-user alarm. IAM users, access keys, MFA on the root user and resources made in the console are yours. [Access Reviews](/compliance/access-reviews) covers the app's own accounts.
-- **What is not covered yet.** VPC flow logs and a web application firewall on the load balancer are separate pieces of work. Until they land, turn them on in the account yourself: a compliance platform tests for each. GuardDuty and AWS Config are generated in the stack's own Region; enable them in any other Regions your account uses.
+- **What is not covered yet.** A web application firewall on the load balancer is a separate piece of work. Until it lands, turn it on in the account yourself if your audit asks for one. GuardDuty and AWS Config are generated in the stack's own Region; enable them in any other Regions your account uses.
 - **Other roles in a stack.** A function's role, and the serverless realtime handler's, are as they were.
 - **A database's password after it is made.** Secrets Manager generates it once and nothing rotates it, so a check that wants secrets rotated reports the database's secret. Postgres 15 and later on RDS refuse a connection without TLS by default. MySQL accepts one unless its parameter group sets `require_secure_transport`, and the stack does not set parameters yet. A container the deploy connects uses TLS either way, through `DB_SSL`.
 - **A box that is already running.** Its metadata setting and its role's agent policy change when it is replaced, or with the commands above.

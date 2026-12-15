@@ -86,7 +86,7 @@ The rest of 164.308 has no software answer. It is in the list under [What stays 
 ## Physical safeguards and documentation
 
 - **Physical safeguards** (164.310) cover buildings, workstations, and devices and media. AWS answers for its data centers under the addendum. Laptops, phones and offices are yours.
-- **Documentation** (164.316) asks for policies and procedures in writing, kept for six years from when they were written or last in effect, whichever is later. The `hipaa` profile keeps audit rows, the activity feed, the request log and CloudTrail CloudWatch Logs for 2,192 days for the same reason. See [Compliance Profile](/compliance/profile#what-each-profile-sets).
+- **Documentation** (164.316) asks for policies and procedures in writing, kept for six years from when they were written or last in effect, whichever is later. The `hipaa` profile keeps audit rows, the activity feed, the request log, CloudTrail CloudWatch Logs and VPC flow logs for 2,192 days for the same reason. See [Compliance Profile](/compliance/profile#what-each-profile-sets).
 
 ## Where health data can leak
 
