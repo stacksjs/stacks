@@ -108,7 +108,7 @@
     "@stacksjs/server": "workspace:*",
     "@stacksjs/storage": "workspace:*",
     "@stacksjs/strings": "workspace:*",
-    "@stacksjs/ts-cloud": "^0.16.187",
+    "@stacksjs/ts-cloud": "^0.16.188",
     "very-happy-dom": "^0.4.2"
   },
   "devDependencies": {
