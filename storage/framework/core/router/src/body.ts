@@ -1,4 +1,5 @@
 import type { JsonParseOptions } from './json'
+import { Buffer } from 'node:buffer'
 import { parseJsonText } from './json'
 
 /** Bounded body reads for protocol handlers that need the original wire body. */
@@ -26,6 +27,12 @@ export async function readTextBody(request: Request, maxBytes = 1_048_576): Prom
   const declared = request.headers.get('content-length')
   if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes))
     throw new RequestBodyError('Request body is too large', 413)
+  const cached = (request as Request & { _rawBody?: unknown })._rawBody
+  if (typeof cached === 'string') {
+    if (Buffer.byteLength(cached, 'utf-8') > maxBytes)
+      throw new RequestBodyError('Request body is too large', 413)
+    return cached
+  }
   if (!request.body)
     throw new RequestBodyError('Send a request body', 400)
   const reader = request.body.getReader()

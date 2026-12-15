@@ -1,5 +1,7 @@
+import { Buffer } from 'node:buffer'
 import { expect, test } from 'bun:test'
 import { readJsonBody, readTextBody } from '../src/body'
+import { createStacksRouter } from '../src/stacks-router'
 
 const request = (body: BodyInit, headers: Record<string, string> = {}) => new Request('https://example.com', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body })
 test('bounded JSON handles UTF-8 and refuses malformed input and media types', async () => {
@@ -29,4 +31,52 @@ test('strict JSON bodies refuse duplicate object keys instead of discarding an e
   await expect(readJsonBody(request(String.raw`{"packet":[{"recipient":1,"\u0072ecipient":2}]}`), 8192, { rejectDuplicateKeys: true })).rejects.toMatchObject({ status: 400 })
   expect(await readJsonBody(request('{"decision":"decline","decision":"accept"}'))).toEqual({ decision: 'accept' })
   expect(await readJsonBody(request('{"decision":"decline","decision":"accept"}'), 8192, { rejectDuplicateKeys: false })).toEqual({ decision: 'accept' })
+})
+
+test('readTextBody and readJsonBody reuse _rawBody when router already parsed JSON', async () => {
+  const router = createStacksRouter({ autoDiscoverRoutes: false })
+  const wireBody = '{ "event":  "lock.unlock", "actor": "é" }'
+  let capturedWithLength = ''
+  let capturedStreamed = ''
+
+  router.post('/api/webhook/known-length', async (req) => {
+    capturedWithLength = await readTextBody(req as unknown as Request, 512_000)
+    return Response.json({ ok: true })
+  }).skipCsrf()
+  router.post('/api/webhook/streamed', async (req) => {
+    capturedStreamed = await readTextBody(req as unknown as Request, 512_000)
+    return Response.json({ ok: true })
+  }).skipCsrf()
+  router.post('/api/webhook/small-cap', async (req) => {
+    try {
+      await readTextBody(req as unknown as Request, 8)
+      return Response.json({ ok: true })
+    }
+    catch (err: any) {
+      return Response.json({ error: err?.message }, { status: err?.status ?? 500 })
+    }
+  }).skipCsrf()
+
+  const resKnown = await router.handleRequest(new Request('http://localhost/api/webhook/known-length', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(wireBody, 'utf-8')) },
+    body: wireBody,
+  }))
+  expect(resKnown.status).toBe(200)
+  expect(capturedWithLength).toBe(wireBody)
+
+  const resStreamed = await router.handleRequest(new Request('http://localhost/api/webhook/streamed', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: wireBody,
+  }))
+  expect(resStreamed.status).toBe(200)
+  expect(capturedStreamed).toBe(wireBody)
+
+  const resTooLarge = await router.handleRequest(new Request('http://localhost/api/webhook/small-cap', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{"big":"ééééé"}',
+  }))
+  expect(resTooLarge.status).toBe(413)
 })
