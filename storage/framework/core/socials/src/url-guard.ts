@@ -12,6 +12,24 @@ export interface SafePublicFetchOptions {
   timeoutMs?: number
   maxBytes?: number
   resolve?: SocialsDnsResolver
+  /** Allow plain `http://` on loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) only. Defaults to `false`. */
+  allowLoopbackHttp?: boolean
+}
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+
+function parseAllowedLoopbackHttp(rawUrl: string): URL | null {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  }
+  catch {
+    return null
+  }
+  if (parsed.protocol !== 'http:' || parsed.username || parsed.password)
+    return null
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
+  return LOOPBACK_HOSTS.has(host) ? parsed : null
 }
 
 async function systemResolve(hostname: string): Promise<string[]> {
@@ -23,7 +41,16 @@ async function systemResolve(hostname: string): Promise<string[]> {
  * Validate that an issuer, JWKS, token, or userinfo URL uses HTTPS on a public
  * origin without embedded credentials (synchronous syntactic/literal SSRF guard).
  */
-export function assertSafePublicHttpsUrl(rawUrl: string, label = 'URL'): URL {
+export function assertSafePublicHttpsUrl(
+  rawUrl: string,
+  label = 'URL',
+  options: { allowLoopbackHttp?: boolean } = {},
+): URL {
+  if (options.allowLoopbackHttp) {
+    const loopback = parseAllowedLoopbackHttp(rawUrl)
+    if (loopback)
+      return loopback
+  }
   const problem = outboundUrlProblem(rawUrl, { allowHttp: false, allowPrivate: false })
   if (problem) {
     if (problem.reason === 'invalid')
@@ -149,11 +176,14 @@ export async function fetchSafePublicHttps(
   const timeoutMs = options.timeoutMs ?? 15_000
   const maxBytes = options.maxBytes ?? 256 * 1024
 
-  const parsed = assertSafePublicHttpsUrl(rawUrl, label)
+  const allowLoopbackHttp = options.allowLoopbackHttp === true
+  const loopback = allowLoopbackHttp ? parseAllowedLoopbackHttp(rawUrl) : null
+  const parsed = loopback ?? assertSafePublicHttpsUrl(rawUrl, label)
   let pinnedAddress: string | undefined
 
-  // Resolve and validate DNS whenever using the real network fetch or an explicit resolver.
-  if (options.resolve || globalThis.fetch === NATIVE_FETCH) {
+  // Resolve and validate DNS whenever using the real network fetch or an explicit resolver,
+  // unless an explicit opt-in loopback HTTP target was already validated above.
+  if (!loopback && (options.resolve || globalThis.fetch === NATIVE_FETCH)) {
     const resolved = await assertSafePublicHttpsUrlWithDns(rawUrl, label, options.resolve ?? systemResolve)
     pinnedAddress = resolved.addresses[0]
   }

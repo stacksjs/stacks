@@ -26,6 +26,8 @@ export interface StacksIssuerConfig extends ProviderConfig {
   userInfoUrl: string
   /** Optional DNS resolver override for deterministic SSRF/rebinding tests. */
   resolve?: SocialsDnsResolver
+  /** Allow plain `http://` on loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) for local dev and tests. Defaults to `false`. */
+  allowLocalHttp?: boolean
 }
 
 export interface StacksIssuerTokens {
@@ -82,12 +84,13 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
     if (!this.redirectUrl) throw new ConfigException('Stacks issuer redirect URL not provided')
     if (!this.settings.userInfoUrl) throw new ConfigException('Stacks issuer userinfo URL not provided')
 
+    const urlOpts = { allowLoopbackHttp: this.settings.allowLocalHttp === true }
     try {
-      assertSafePublicHttpsUrl(this.settings.issuer, 'Stacks issuer URL')
-      assertSafePublicHttpsUrl(this.endpoint('authorize'), 'Stacks authorize URL')
-      assertSafePublicHttpsUrl(this.endpoint('token'), 'Stacks token URL')
-      assertSafePublicHttpsUrl(this.endpoint('revoke'), 'Stacks revoke URL')
-      assertSafePublicHttpsUrl(this.settings.userInfoUrl, 'Stacks userinfo URL')
+      assertSafePublicHttpsUrl(this.settings.issuer, 'Stacks issuer URL', urlOpts)
+      assertSafePublicHttpsUrl(this.endpoint('authorize'), 'Stacks authorize URL', urlOpts)
+      assertSafePublicHttpsUrl(this.endpoint('token'), 'Stacks token URL', urlOpts)
+      assertSafePublicHttpsUrl(this.endpoint('revoke'), 'Stacks revoke URL', urlOpts)
+      assertSafePublicHttpsUrl(this.settings.userInfoUrl, 'Stacks userinfo URL', urlOpts)
     }
     catch (error) {
       throw new ConfigException(error instanceof Error ? error.message : String(error))
@@ -127,6 +130,7 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
       timeoutMs: 15_000,
       maxBytes: MAX_ISSUER_RESPONSE_BYTES,
       resolve: this.settings.resolve,
+      allowLoopbackHttp: this.settings.allowLocalHttp === true,
     })
     let body: Record<string, unknown> = {}
     try {
@@ -188,6 +192,7 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
       timeoutMs: 15_000,
       maxBytes: MAX_ISSUER_RESPONSE_BYTES,
       resolve: this.settings.resolve,
+      allowLoopbackHttp: this.settings.allowLocalHttp === true,
     })
     let body: Record<string, unknown> = {}
     try {

@@ -73,4 +73,31 @@ describe('StacksIssuerProvider', () => {
     expect(url).toBe('https://hq.example/api/platform/oauth/revoke')
     expect(Object.fromEntries(new URLSearchParams(body))).toEqual({ token: 'rt', token_type_hint: 'refresh_token' })
   })
+
+  test('rejects http:// loopback issuers by default and allows only loopback when allowLocalHttp is enabled', async () => {
+    const localSettings = {
+      ...settings,
+      issuer: 'http://127.0.0.1:4321/api/platform/oauth',
+      userInfoUrl: 'http://127.0.0.1:4321/api/platform/identity/me',
+    }
+    await expect(new StacksIssuerProvider(localSettings).getAuthUrl()).rejects.toThrow('https://')
+
+    const allowed = new StacksIssuerProvider({ ...localSettings, allowLocalHttp: true }).withState('local-state')
+    const authUrl = new URL(await allowed.getAuthUrl())
+    expect(authUrl.origin).toBe('http://127.0.0.1:4321')
+
+    // Non-loopback private, metadata, credentialed, and public HTTP URLs remain blocked even with allowLocalHttp.
+    for (const bad of [
+      'http://169.254.169.254/api/platform/oauth',
+      'http://10.0.0.1/api/platform/oauth',
+      'http://hq.example/api/platform/oauth',
+      'http://user:pass@127.0.0.1:4321/api/platform/oauth',
+    ]) {
+      await expect(new StacksIssuerProvider({
+        ...localSettings,
+        issuer: bad,
+        allowLocalHttp: true,
+      }).getAuthUrl()).rejects.toThrow()
+    }
+  })
 })
