@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.846...v0.75.847)
+
+## ✨ Features
+
+- **socials**: add browser-session driver contract and webview automation primitive ([42c9dd0](https://github.com/stacksjs/stacks/commit/42c9dd0)) _(by glennmichael123)_ ([stacksjs/stacks#3372](https://github.com/stacksjs/stacks/issues/3372))
+
+## ✅ Tests
+
+- **dashboard**: match Pickier-sorted focus classes in CiRunHistoryDrawer assertion ([904a60f](https://github.com/stacksjs/stacks/commit/904a60f)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.845...v0.75.846)
 
 ## ✅ Tests

@@ -2,7 +2,7 @@
   "name": "@stacksjs/storage",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.846",
+  "version": "0.75.847",
   "description": "The Stacks file system.",
   "author": "Chris Breuer",
   "contributors": [
