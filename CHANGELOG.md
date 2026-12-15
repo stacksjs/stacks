@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.849...v0.75.850)
+
+## 🐛 Bug Fixes
+
+- **router**: let readTextBody reuse router-cached _rawBody after JSON pre-parse ([4f76020](https://github.com/stacksjs/stacks/commit/4f76020)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.848...v0.75.849)
 
 ## ✨ Features
