@@ -9,6 +9,8 @@ import {
   FEATURE_NAMES,
   FEATURE_TABLES,
   migrationFeature,
+  migrationFeatureFromSql,
+  migrationSqlTables,
   migrationTable,
 } from '../src/index'
 
@@ -26,6 +28,40 @@ describe('features hardening — case-insensitive migration gating & manifest in
     expect(migrationFeature('database/migrations/0000000001-create-failed_jobs-table.sql')).toBe('queue')
     expect(migrationFeature('')).toBeNull()
     expect(migrationTable('')).toBeNull()
+  })
+
+  it('gates a SQLite rebuild of a disabled feature table, temp foreign-key guard included (stacksjs/stacks#3691)', () => {
+    // The shape the generator emits for `<ts>-rebuild-carts.sql`. The guard
+    // lines used to be read as a table named `temp`, which no feature owns, so
+    // the file ran against a `carts` table the commerce gate never created.
+    const rebuild = [
+      '-- qb:generated',
+      'PRAGMA foreign_keys=OFF;',
+      'BEGIN;',
+      'CREATE TABLE "_qb_tmp_carts" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "email" TEXT);',
+      'INSERT INTO "_qb_tmp_carts" ("id") SELECT "id" FROM "carts";',
+      'DROP TABLE "carts";',
+      'ALTER TABLE "_qb_tmp_carts" RENAME TO "carts";',
+      'CREATE UNIQUE INDEX IF NOT EXISTS "carts_uuid_unique" ON "carts" ("uuid");',
+      'CREATE TEMP TABLE "_qb_tmp_carts_guard" ("foreign_key_check" INTEGER NOT NULL ON CONFLICT ROLLBACK);',
+      'INSERT INTO temp."_qb_tmp_carts_guard" SELECT NULL FROM pragma_foreign_key_check(\'carts\') LIMIT 1;',
+      'DROP TABLE temp."_qb_tmp_carts_guard";',
+      'COMMIT;',
+      'PRAGMA foreign_keys=ON;',
+    ].join('\n')
+
+    expect(migrationSqlTables(rebuild)).toEqual(['carts'])
+    expect(migrationFeature('1789486698575-auto-misc.sql', rebuild)).toBe('commerce')
+    expect(migrationTable('1789486698575-rebuild-carts.sql')).toBe('carts')
+    expect(migrationFeature('1789486698575-rebuild-carts.sql')).toBe('commerce')
+    expect(migrationTable('1789486698581-REBUILD-Notifications.SQL')).toBe('notifications')
+    expect(migrationTable('0000000001-rebuild-search-index.sql')).toBeNull()
+
+    // `main.` is a real schema: the table behind it still counts, including custom CREATE TABLE (#3679).
+    expect(migrationSqlTables('ALTER TABLE main."carts" ADD COLUMN "x" TEXT;')).toEqual(['carts'])
+    expect(migrationFeatureFromSql('CREATE TABLE main."forms" ("id" INTEGER PRIMARY KEY);')).toBeNull()
+    expect(migrationSqlTables('CREATE TABLE temp."scratch" ("x" INT); DROP TABLE IF EXISTS "temp"."scratch"; UPDATE users SET name = 1;')).toEqual(['users'])
+    expect(migrationFeatureFromSql('CREATE TABLE temp."scratch" ("x" INT); UPDATE "carts" SET email = NULL;')).toBe('commerce')
   })
 
   it('validates manifest path hygiene (relative paths, no duplicates within a feature, every feature covered)', () => {

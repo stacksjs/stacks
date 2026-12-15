@@ -294,6 +294,11 @@ export function migrationTable(filename: string): string | null {
   if (alterMatch) return alterMatch[1]?.toLowerCase() ?? null
   const backfillMatch = filename.match(/-backfill-([a-z0-9_]+)-.+\.sql$/i)
   if (backfillMatch) return backfillMatch[1]?.toLowerCase() ?? null
+  // `<ts>-rebuild-<table>.sql` is what the generator names a SQLite table
+  // rebuild. Unnamed here, it fell through to the SQL-body inference, which is
+  // the weaker of the two answers.
+  const rebuildMatch = filename.match(/-rebuild-([a-z0-9_]+)\.sql$/i)
+  if (rebuildMatch) return rebuildMatch[1]?.toLowerCase() ?? null
   return null
 }
 
@@ -318,13 +323,25 @@ const TABLE_TO_FEATURE = new Map<string, FeatureName>(
  * touched and every touched table belongs to that exact same feature; any
  * core table or multi-feature mix returns `null` so shared files stay ungated.
  */
-/** Every DDL/DML target table named by `sql`, with comments and `_qb_tmp_` rebuild prefixes stripped. */
+/**
+ * Every DDL/DML target table named by `sql`, with comments and `_qb_tmp_`
+ * rebuild prefixes stripped.
+ *
+ * A name may carry a schema qualifier. `main.` is read through to the table.
+ * `temp.` names connection-local scaffolding, never a table of the schema: a
+ * SQLite rebuild ends with a foreign-key guard written as
+ * `INSERT INTO temp."_qb_tmp_<table>_guard"`. Read without the qualifier, that
+ * statement named a table called `temp`, which no feature owns, so a rebuild
+ * of a disabled feature's table counted as touching core and ran against a
+ * table that was never created.
+ */
 export function migrationSqlTables(sql: string): string[] {
   const stripped = sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
   const tables = new Set<string>()
-  const pattern = /(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|UPDATE|DELETE\s+FROM|INSERT\s+(?:OR\s+\w+\s+)?INTO|CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+["`\w]+\s+ON|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+["`]?([a-zA-Z0-9_]+)["`]?/gi
+  const pattern = /(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|UPDATE|DELETE\s+FROM|INSERT\s+(?:OR\s+\w+\s+)?INTO|CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+["`\w]+\s+ON|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:["`]?(temp|main)["`]?\s*\.\s*)?["`]?([a-zA-Z0-9_]+)["`]?/gi
   for (const match of stripped.matchAll(pattern)) {
-    const raw = match[1]!.toLowerCase()
+    if (match[1]?.toLowerCase() === 'temp') continue
+    const raw = match[2]!.toLowerCase()
     if (raw === 'sqlite_sequence' || raw === 'add') continue
     tables.add(raw.replace(/^_qb_tmp_/, ''))
   }
@@ -334,10 +351,12 @@ export function migrationSqlTables(sql: string): string[] {
 export function migrationFeatureFromSql(sql: string): FeatureName | null {
   const stripped = sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
   // A custom migration with a non-standard filename that directly creates a
-  // real table (not a `_qb_tmp_*` SQLite rebuild table) is app-owned, so it
-  // must stay ungated even if a disabled feature uses that table name (#3679).
-  for (const match of stripped.matchAll(/CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+["`]?([a-zA-Z0-9_]+)["`]?/gi)) {
-    if (!match[1]!.toLowerCase().startsWith('_qb_tmp_'))
+  // real table (not a `_qb_tmp_*` SQLite rebuild table or `temp.` table) is
+  // app-owned, so it must stay ungated even if a disabled feature uses that
+  // table name (#3679).
+  for (const match of stripped.matchAll(/CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:["`]?(temp|main)["`]?\s*\.\s*)?["`]?([a-zA-Z0-9_]+)["`]?/gi)) {
+    if (match[1]?.toLowerCase() === 'temp') continue
+    if (!match[2]!.toLowerCase().startsWith('_qb_tmp_'))
       return null
   }
   const tables = migrationSqlTables(sql)
