@@ -22,17 +22,20 @@ const app = (
   environmentDatabases?: Record<string, unknown>,
   security?: Record<string, unknown>,
   environmentSecurity?: Record<string, unknown>,
+  network?: Record<string, unknown>,
+  environmentNetwork?: Record<string, unknown>,
 ): CloudConfig => ({
   project: { name: 'My App', slug: 'my-app', region: 'us-east-1' },
   mode: 'serverless',
   environments: {
     production: {
       type: 'production',
-      ...(environmentDatabases || environmentSecurity
+      ...(environmentDatabases || environmentSecurity || environmentNetwork
         ? {
             infrastructure: {
               ...(environmentDatabases ? { databases: environmentDatabases } : {}),
               ...(environmentSecurity ? { security: environmentSecurity } : {}),
+              ...(environmentNetwork ? { network: environmentNetwork } : {}),
             },
           }
         : {}),
@@ -43,6 +46,7 @@ const app = (
     containers: { api: { port: 3000 } },
     databases,
     ...(security ? { security } : {}),
+    ...(network ? { network } : {}),
   },
 }) as CloudConfig
 
@@ -161,15 +165,57 @@ describe('withComplianceDefaults', () => {
     expect(resolvedEnv.environments.staging).toBe(envOverride.environments.staging)
   })
 
+  test('soc2 and hipaa turn VPC flow logs and private app subnets on, and keep Hetzner SSH closed unless sshCidrs or allowSsh is set (stacksjs/stacks#3621)', () => {
+    const base = frozen(app({ main: { engine: 'postgres' } }))
+    expect(withComplianceDefaults(base, 'soc2').infrastructure?.network).toEqual({
+      flowLogs: { enabled: true, logRetentionDays: 365 },
+      privateSubnets: true,
+    })
+    expect(withComplianceDefaults(base, 'hipaa').infrastructure?.network).toEqual({
+      flowLogs: { enabled: true, logRetentionDays: 2192 },
+      privateSubnets: true,
+    })
+    expect(withComplianceDefaults(base, false).infrastructure?.network).toBeUndefined()
+
+    // Explicit opt-out wins.
+    const optOut = frozen(app({ main: { engine: 'postgres' } }, undefined, undefined, undefined, { flowLogs: false, privateSubnets: false }))
+    expect(withComplianceDefaults(optOut, 'soc2').infrastructure?.network).toEqual({ flowLogs: false, privateSubnets: false })
+
+    // Partial flowLogs preserves options and fills retention.
+    const partial = frozen(app({ main: { engine: 'postgres' } }, undefined, undefined, undefined, { flowLogs: { trafficType: 'REJECT' } }))
+    expect(withComplianceDefaults(partial, 'hipaa').infrastructure?.network).toEqual({
+      flowLogs: { trafficType: 'REJECT', enabled: true, logRetentionDays: 2192 },
+      privateSubnets: true,
+    })
+
+    // Hetzner under a compliance profile closes SSH unless sshCidrs or explicit allowSsh is set.
+    const hetznerBase = frozen({
+      project: { name: 'My App', slug: 'my-app' },
+      cloud: { provider: 'hetzner' },
+      environments: { production: { type: 'production' } },
+      infrastructure: { compute: { size: 'small', runtime: 'bun' } },
+    } as CloudConfig)
+    expect(withComplianceDefaults(hetznerBase, 'soc2').infrastructure?.compute?.allowSsh).toBe(false)
+    expect(withComplianceDefaults(hetznerBase, false).infrastructure?.compute?.allowSsh).toBeUndefined()
+
+    const hetznerWithCidrs = frozen({
+      ...hetznerBase,
+      infrastructure: { compute: { size: 'small', runtime: 'bun', sshCidrs: ['198.51.100.7/32'] } },
+    } as CloudConfig)
+    expect(withComplianceDefaults(hetznerWithCidrs, 'soc2').infrastructure?.compute?.allowSsh).toBeUndefined()
+  })
+
   test('no profile or nothing to change returns the config itself', () => {
     const config = frozen(app({ main: { engine: 'postgres' } }))
     expect(withComplianceDefaults(config, false)).toBe(config)
 
-    const settledSoc2 = frozen(app({ main: { engine: 'postgres' } }, undefined, {
-      cloudtrail: false,
-      guardDuty: false,
-      awsConfig: false,
-    }))
+    const settledSoc2 = frozen(app(
+      { main: { engine: 'postgres' } },
+      undefined,
+      { cloudtrail: false, guardDuty: false, awsConfig: false },
+      undefined,
+      { flowLogs: false, privateSubnets: false },
+    ))
     expect(withComplianceDefaults(settledSoc2, 'soc2')).toBe(settledSoc2)
 
     const settledHipaa = frozen(app(
@@ -180,11 +226,16 @@ describe('withComplianceDefaults', () => {
         guardDuty: { enabled: true },
         awsConfig: { enabled: true },
       },
+      undefined,
+      {
+        flowLogs: { enabled: true, logRetentionDays: 2192 },
+        privateSubnets: true,
+      },
     ))
     expect(withComplianceDefaults(settledHipaa, 'hipaa')).toBe(settledHipaa)
   })
 
-  test('the stack ts-cloud builds from it has Multi-AZ under hipaa and CloudTrail, GuardDuty, and AWS Config under soc2/hipaa', () => {
+  test('the stack ts-cloud builds from it has Multi-AZ under hipaa and CloudTrail, GuardDuty, AWS Config, VPC flow logs, and private subnets under soc2/hipaa', () => {
     const synth = (config: CloudConfig) =>
       JSON.parse(new InfrastructureGenerator({ config, environment: 'production' }).generate().toJSON())
 
@@ -203,6 +254,8 @@ describe('withComplianceDefaults', () => {
     expect(countType(noProfile, 'AWS::GuardDuty::Detector')).toBe(0)
     expect(countType(noProfile, 'AWS::Config::ConfigurationRecorder')).toBe(0)
     expect(countType(noProfile, 'AWS::Config::DeliveryChannel')).toBe(0)
+    expect(countType(noProfile, 'AWS::EC2::FlowLog')).toBe(0)
+    expect(countType(noProfile, 'AWS::EC2::NatGateway')).toBe(0)
 
     const soc2 = synth(withComplianceDefaults(app({ main: { engine: 'postgres' } }), 'soc2'))
     expect(rdsMultiAz(soc2)).toBe(false)
@@ -212,9 +265,13 @@ describe('withComplianceDefaults', () => {
     expect(countType(soc2, 'AWS::GuardDuty::Detector')).toBe(1)
     expect(countType(soc2, 'AWS::Config::ConfigurationRecorder')).toBe(1)
     expect(countType(soc2, 'AWS::Config::DeliveryChannel')).toBe(1)
+    expect(countType(soc2, 'AWS::EC2::FlowLog')).toBe(1)
+    expect(countType(soc2, 'AWS::EC2::NatGateway')).toBe(1)
     expect(countType(soc2, 'AWS::Events::Rule')).toBe(2)
     expect(countType(soc2, 'AWS::KMS::Key')).toBe(1)
     expect(countType(soc2, 'AWS::SNS::Topic')).toBe(1)
+    const soc2Ecs = Object.values(soc2.Resources).find((r: any) => r.Type === 'AWS::ECS::Service') as any
+    expect(soc2Ecs?.Properties?.NetworkConfiguration?.AwsvpcConfiguration?.AssignPublicIp).toBe('DISABLED')
 
     const hipaa = synth(withComplianceDefaults(app({ main: { engine: 'postgres' } }), 'hipaa'))
     expect(rdsMultiAz(hipaa)).toBe(true)
@@ -222,9 +279,12 @@ describe('withComplianceDefaults', () => {
     expect(countType(hipaa, 'AWS::GuardDuty::Detector')).toBe(1)
     expect(countType(hipaa, 'AWS::Config::ConfigurationRecorder')).toBe(1)
     expect(countType(hipaa, 'AWS::Config::DeliveryChannel')).toBe(1)
+    expect(countType(hipaa, 'AWS::EC2::FlowLog')).toBe(1)
     const logGroups = Object.values(hipaa.Resources).filter((resource: any) => resource.Type === 'AWS::Logs::LogGroup') as any[]
     const trailLogGroup = logGroups.find(group => String(group.Properties?.LogGroupName ?? '').includes('cloudtrail'))
+    const flowLogGroup = logGroups.find(group => String(group.Properties?.LogGroupName ?? '').includes('flow-logs'))
     expect(trailLogGroup?.Properties?.RetentionInDays).toBe(2192)
+    expect(flowLogGroup?.Properties?.RetentionInDays).toBe(2192)
   })
 })
 

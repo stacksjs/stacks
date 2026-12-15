@@ -1,6 +1,7 @@
 /**
  * What a compliance profile changes in the AWS stack a deploy builds
- * (stacksjs/stacks#3623, stacksjs/stacks#3619, stacksjs/stacks#3620).
+ * (stacksjs/stacks#3623, stacksjs/stacks#3619, stacksjs/stacks#3620,
+ * stacksjs/stacks#3621).
  *
  * ts-cloud builds the stack from `config/cloud.ts` and knows nothing of the
  * profile in `config/compliance.ts`, so every place that hands the config to
@@ -13,12 +14,20 @@ import { complianceDefault, complianceProfile } from '@stacksjs/config'
 
 type Databases = NonNullable<NonNullable<CloudConfig['infrastructure']>['databases']>
 type Security = NonNullable<NonNullable<CloudConfig['infrastructure']>['security']>
+type Network = NonNullable<NonNullable<CloudConfig['infrastructure']>['network']>
+type Compute = NonNullable<NonNullable<CloudConfig['infrastructure']>['compute']>
 
 interface SecurityProfileDefaults {
   wantCloudTrail: boolean
   retentionDays: number
   wantGuardDuty: boolean
   wantAwsConfig: boolean
+}
+
+interface NetworkProfileDefaults {
+  wantFlowLogs: boolean
+  flowLogRetentionDays: number
+  wantPrivateSubnets: boolean
 }
 
 /**
@@ -30,6 +39,10 @@ interface SecurityProfileDefaults {
  * - under `soc2` and `hipaa`, `infrastructure.security.guardDuty` and
  *   `infrastructure.security.awsConfig` are turned on unless the app sets
  *   them to `false` or `{ enabled: false }`;
+ * - under `soc2` and `hipaa`, `infrastructure.network.flowLogs` (with profile
+ *   retention) and `infrastructure.network.privateSubnets` are turned on
+ *   unless explicitly disabled; on Hetzner, SSH stays closed unless `sshCidrs`
+ *   or explicit `allowSsh` is set;
  * - under `hipaa`, every Postgres and MySQL database runs Multi-AZ, with a
  *   standby in a second availability zone, unless its entry sets `multiAZ`
  *   itself.
@@ -48,7 +61,9 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
   const wantCloudTrail = complianceDefault('cloudTrail', undefined, false, profile)
   const wantGuardDuty = complianceDefault('guardDuty', undefined, false, profile)
   const wantAwsConfig = complianceDefault('awsConfig', undefined, false, profile)
-  if (!wantMultiAz && !wantCloudTrail && !wantGuardDuty && !wantAwsConfig)
+  const wantFlowLogs = complianceDefault('vpcFlowLogs', undefined, false, profile)
+  const wantPrivateSubnets = complianceDefault('privateAppSubnets', undefined, false, profile)
+  if (!wantMultiAz && !wantCloudTrail && !wantGuardDuty && !wantAwsConfig && !wantFlowLogs && !wantPrivateSubnets)
     return config
 
   const securityDefaults: SecurityProfileDefaults = {
@@ -57,7 +72,14 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
     wantGuardDuty,
     wantAwsConfig,
   }
+  const networkDefaults: NetworkProfileDefaults = {
+    wantFlowLogs,
+    flowLogRetentionDays: complianceDefault('vpcFlowLogRetentionDays', undefined, 365, profile),
+    wantPrivateSubnets,
+  }
   const wantSecurity = wantCloudTrail || wantGuardDuty || wantAwsConfig
+  const wantNetwork = wantFlowLogs || wantPrivateSubnets
+  const isHetzner = (config as { cloud?: { provider?: string } }).cloud?.provider === 'hetzner'
 
   let result: T = config
   if (wantMultiAz) {
@@ -72,10 +94,23 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
       result = { ...result, infrastructure: { ...result.infrastructure, security } }
   }
 
+  if (wantNetwork) {
+    const network = withNetworkDefaults(result.infrastructure?.network, networkDefaults, false)
+    if (network)
+      result = { ...result, infrastructure: { ...result.infrastructure, network } }
+  }
+
+  if (isHetzner && profile !== false) {
+    const compute = withHetznerSshDefault(result.infrastructure?.compute)
+    if (compute)
+      result = { ...result, infrastructure: { ...result.infrastructure, compute } }
+  }
+
   for (const [name, environment] of Object.entries(config.environments ?? {})) {
     const dbOverrides = wantMultiAz ? withMultiAz(environment?.infrastructure?.databases) : undefined
     const secOverrides = wantSecurity ? withSecurityDefaults(environment?.infrastructure?.security, securityDefaults, true) : undefined
-    if (dbOverrides || secOverrides) {
+    const netOverrides = wantNetwork ? withNetworkDefaults(environment?.infrastructure?.network, networkDefaults, true) : undefined
+    if (dbOverrides || secOverrides || netOverrides) {
       result = {
         ...result,
         environments: {
@@ -86,6 +121,7 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
               ...environment.infrastructure,
               ...(dbOverrides ? { databases: dbOverrides } : {}),
               ...(secOverrides ? { security: secOverrides } : {}),
+              ...(netOverrides ? { network: netOverrides } : {}),
             },
           },
         },
@@ -177,4 +213,53 @@ function withSecurityDefaults(
   }
 
   return next
+}
+
+/** Network config with VPC Flow Logs and private app subnets filled in, or `undefined` when unchanged. */
+function withNetworkDefaults(
+  network: Network | undefined,
+  defaults: NetworkProfileDefaults,
+  envOnly: boolean,
+): Network | undefined {
+  let next: Network | undefined
+
+  if (defaults.wantFlowLogs) {
+    const configured = (network as (Network & { flowLogs?: boolean | { enabled?: boolean, logRetentionDays?: number } }) | undefined)?.flowLogs
+    if (!(envOnly && configured === undefined)) {
+      if (configured === undefined || configured === true) {
+        next = { ...(next ?? network), flowLogs: { enabled: true, logRetentionDays: defaults.flowLogRetentionDays } } as Network
+      }
+      else if (typeof configured === 'object' && configured !== null && configured.enabled !== false) {
+        if (configured.enabled === undefined || configured.logRetentionDays === undefined) {
+          next = {
+            ...(next ?? network),
+            flowLogs: {
+              ...configured,
+              enabled: configured.enabled ?? true,
+              logRetentionDays: configured.logRetentionDays ?? defaults.flowLogRetentionDays,
+            },
+          } as Network
+        }
+      }
+    }
+  }
+
+  if (defaults.wantPrivateSubnets) {
+    const configured = (network as (Network & { privateSubnets?: boolean }) | undefined)?.privateSubnets
+    if (!envOnly && configured === undefined) {
+      next = { ...(next ?? network), privateSubnets: true } as Network
+    }
+  }
+
+  return next
+}
+
+/** On Hetzner under a compliance profile, close SSH by default unless `sshCidrs` or explicit `allowSsh` is set. */
+function withHetznerSshDefault(compute: Compute | undefined): Compute | undefined {
+  if (!compute)
+    return undefined
+  const extended = compute as Compute & { sshCidrs?: string[] }
+  if (compute.allowSsh !== undefined || extended.sshCidrs !== undefined)
+    return undefined
+  return { ...compute, allowSsh: false }
 }
