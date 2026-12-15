@@ -194,6 +194,27 @@ export interface ComplianceDefaults {
    * disables it.
    */
   awsConfig: boolean
+  /**
+   * Whether the AWS stack generated from `config/cloud.ts` enables VPC Flow
+   * Logs delivering to KMS-encrypted CloudWatch Logs
+   * (`infrastructure.network.flowLogs`, stacksjs/stacks#3621). Off without a
+   * profile; on under `soc2` and `hipaa` unless the app explicitly disables it.
+   */
+  vpcFlowLogs: boolean
+  /**
+   * Days VPC Flow Logs are kept in CloudWatch Logs
+   * (`infrastructure.network.flowLogs.logRetentionDays`, stacksjs/stacks#3621):
+   * 365 days under `soc2` and 2192 days (6 years) under `hipaa`.
+   */
+  vpcFlowLogRetentionDays: number
+  /**
+   * Whether the AWS stack generated from `config/cloud.ts` places the app tier
+   * (ECS Fargate services, realtime, cache, EFS) and databases in private
+   * subnets without public IPs (`infrastructure.network.privateSubnets`,
+   * stacksjs/stacks#3621). Off without a profile; on under `soc2` and `hipaa`
+   * unless the app explicitly sets `privateSubnets: false`.
+   */
+  privateAppSubnets: boolean
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -230,6 +251,9 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   cloudTrailLogRetentionDays: 365,
   guardDuty: true,
   awsConfig: true,
+  vpcFlowLogs: true,
+  vpcFlowLogRetentionDays: 365,
+  privateAppSubnets: true,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
@@ -240,6 +264,7 @@ const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
   requestRetentionDays: SIX_YEARS,
   multiAzDatabases: true,
   cloudTrailLogRetentionDays: SIX_YEARS,
+  vpcFlowLogRetentionDays: SIX_YEARS,
 })
 
 /** What each profile sets. `hipaa` always includes every key `soc2` has. */

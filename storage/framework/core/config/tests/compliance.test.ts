@@ -177,6 +177,25 @@ describe('the profiles', () => {
     expect(complianceDefault('guardDuty', undefined, false, false)).toBe(false)
     expect(complianceDefault('awsConfig', undefined, false, false)).toBe(false)
   })
+
+  test('both turn VPC flow logs and private app subnets on, with profile log retention (stacksjs/stacks#3621)', () => {
+    expect(COMPLIANCE_PROFILES.soc2.vpcFlowLogs).toBe(true)
+    expect(COMPLIANCE_PROFILES.hipaa.vpcFlowLogs).toBe(true)
+    expect(COMPLIANCE_PROFILES.soc2.vpcFlowLogRetentionDays).toBe(365)
+    expect(COMPLIANCE_PROFILES.hipaa.vpcFlowLogRetentionDays).toBe(2192)
+    expect(COMPLIANCE_PROFILES.soc2.privateAppSubnets).toBe(true)
+    expect(COMPLIANCE_PROFILES.hipaa.privateAppSubnets).toBe(true)
+
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(complianceDefault('vpcFlowLogs', undefined, false, profile)).toBe(true)
+      expect(complianceDefault('vpcFlowLogs', false, false, profile)).toBe(false)
+      expect(complianceDefault('vpcFlowLogRetentionDays', 90, 365, profile)).toBe(90)
+      expect(complianceDefault('privateAppSubnets', undefined, false, profile)).toBe(true)
+      expect(complianceDefault('privateAppSubnets', false, false, profile)).toBe(false)
+    }
+    expect(complianceDefault('vpcFlowLogs', undefined, false, false)).toBe(false)
+    expect(complianceDefault('privateAppSubnets', undefined, false, false)).toBe(false)
+  })
 })
 
 describe('where a profile\'s production rules apply (stacksjs/stacks#3616)', () => {
