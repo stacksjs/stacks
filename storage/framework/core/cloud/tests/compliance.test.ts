@@ -24,18 +24,21 @@ const app = (
   environmentSecurity?: Record<string, unknown>,
   network?: Record<string, unknown>,
   environmentNetwork?: Record<string, unknown>,
+  loadBalancer?: Record<string, unknown>,
+  environmentLoadBalancer?: Record<string, unknown>,
 ): CloudConfig => ({
   project: { name: 'My App', slug: 'my-app', region: 'us-east-1' },
   mode: 'serverless',
   environments: {
     production: {
       type: 'production',
-      ...(environmentDatabases || environmentSecurity || environmentNetwork
+      ...(environmentDatabases || environmentSecurity || environmentNetwork || environmentLoadBalancer
         ? {
             infrastructure: {
               ...(environmentDatabases ? { databases: environmentDatabases } : {}),
               ...(environmentSecurity ? { security: environmentSecurity } : {}),
               ...(environmentNetwork ? { network: environmentNetwork } : {}),
+              ...(environmentLoadBalancer ? { loadBalancer: environmentLoadBalancer } : {}),
             },
           }
         : {}),
@@ -47,6 +50,7 @@ const app = (
     databases,
     ...(security ? { security } : {}),
     ...(network ? { network } : {}),
+    ...(loadBalancer ? { loadBalancer } : {}),
   },
 }) as CloudConfig
 
@@ -205,6 +209,69 @@ describe('withComplianceDefaults', () => {
     expect(withComplianceDefaults(hetznerWithCidrs, 'soc2').infrastructure?.compute?.allowSsh).toBeUndefined()
   })
 
+  test('soc2 and hipaa turn ALB WAF, access logs, and deletion protection on unless opted out (stacksjs/stacks#3622)', () => {
+    const base = frozen(app({ main: { engine: 'postgres' } }))
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(withComplianceDefaults(base, profile).infrastructure?.loadBalancer).toEqual({
+        waf: { enabled: true },
+        accessLogs: { enabled: true },
+        deletionProtection: true,
+      })
+    }
+    expect(withComplianceDefaults(base, false).infrastructure?.loadBalancer).toBeUndefined()
+
+    // Explicit opt-outs win.
+    const optedOut = frozen(app(
+      { main: { engine: 'postgres' } },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { waf: false, accessLogs: false, deletionProtection: false },
+    ))
+    expect(withComplianceDefaults(optedOut, 'soc2').infrastructure?.loadBalancer).toEqual({
+      waf: false,
+      accessLogs: false,
+      deletionProtection: false,
+    })
+
+    // Disabled load balancer is left untouched.
+    const disabledLb = frozen(app(
+      { main: { engine: 'postgres' } },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { enabled: false },
+    ))
+    expect(withComplianceDefaults(disabledLb, 'soc2').infrastructure?.loadBalancer).toEqual({ enabled: false })
+
+    // Security-level waf: { enabled: false } opts out of ALB WAF default while still enabling access logs and deletion protection.
+    const securityWafOff = frozen(app({ main: { engine: 'postgres' } }, undefined, { waf: { enabled: false } }))
+    expect(withComplianceDefaults(securityWafOff, 'soc2').infrastructure?.loadBalancer).toEqual({
+      accessLogs: { enabled: true },
+      deletionProtection: true,
+    })
+
+    // Partial accessLogs and waf preserve custom fields and fill enabled: true.
+    const partial = frozen(app(
+      { main: { engine: 'postgres' } },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { waf: { mode: 'count' }, accessLogs: { prefix: 'web' } },
+    ))
+    expect(withComplianceDefaults(partial, 'soc2').infrastructure?.loadBalancer).toEqual({
+      waf: { mode: 'count', enabled: true },
+      accessLogs: { prefix: 'web', enabled: true },
+      deletionProtection: true,
+    })
+  })
+
   test('no profile or nothing to change returns the config itself', () => {
     const config = frozen(app({ main: { engine: 'postgres' } }))
     expect(withComplianceDefaults(config, false)).toBe(config)
@@ -215,6 +282,8 @@ describe('withComplianceDefaults', () => {
       { cloudtrail: false, guardDuty: false, awsConfig: false },
       undefined,
       { flowLogs: false, privateSubnets: false },
+      undefined,
+      { waf: false, accessLogs: false, deletionProtection: false },
     ))
     expect(withComplianceDefaults(settledSoc2, 'soc2')).toBe(settledSoc2)
 
@@ -230,6 +299,12 @@ describe('withComplianceDefaults', () => {
       {
         flowLogs: { enabled: true, logRetentionDays: 2192 },
         privateSubnets: true,
+      },
+      undefined,
+      {
+        waf: { enabled: true },
+        accessLogs: { enabled: true },
+        deletionProtection: true,
       },
     ))
     expect(withComplianceDefaults(settledHipaa, 'hipaa')).toBe(settledHipaa)
@@ -256,6 +331,8 @@ describe('withComplianceDefaults', () => {
     expect(countType(noProfile, 'AWS::Config::DeliveryChannel')).toBe(0)
     expect(countType(noProfile, 'AWS::EC2::FlowLog')).toBe(0)
     expect(countType(noProfile, 'AWS::EC2::NatGateway')).toBe(0)
+    expect(countType(noProfile, 'AWS::WAFv2::WebACL')).toBe(0)
+    expect(countType(noProfile, 'AWS::WAFv2::WebACLAssociation')).toBe(0)
 
     const soc2 = synth(withComplianceDefaults(app({ main: { engine: 'postgres' } }), 'soc2'))
     expect(rdsMultiAz(soc2)).toBe(false)
@@ -267,11 +344,17 @@ describe('withComplianceDefaults', () => {
     expect(countType(soc2, 'AWS::Config::DeliveryChannel')).toBe(1)
     expect(countType(soc2, 'AWS::EC2::FlowLog')).toBe(1)
     expect(countType(soc2, 'AWS::EC2::NatGateway')).toBe(1)
+    expect(countType(soc2, 'AWS::WAFv2::WebACL')).toBe(1)
+    expect(countType(soc2, 'AWS::WAFv2::WebACLAssociation')).toBe(1)
     expect(countType(soc2, 'AWS::Events::Rule')).toBe(2)
     expect(countType(soc2, 'AWS::KMS::Key')).toBe(1)
     expect(countType(soc2, 'AWS::SNS::Topic')).toBe(1)
     const soc2Ecs = Object.values(soc2.Resources).find((r: any) => r.Type === 'AWS::ECS::Service') as any
     expect(soc2Ecs?.Properties?.NetworkConfiguration?.AwsvpcConfiguration?.AssignPublicIp).toBe('DISABLED')
+    const soc2Alb = Object.values(soc2.Resources).find((r: any) => r.Type === 'AWS::ElasticLoadBalancingV2::LoadBalancer') as any
+    const soc2AlbAttrs: Array<{ Key: string, Value: unknown }> = soc2Alb?.Properties?.LoadBalancerAttributes ?? []
+    expect(soc2AlbAttrs.find(a => a.Key === 'deletion_protection.enabled')?.Value).toBe('true')
+    expect(soc2AlbAttrs.find(a => a.Key === 'access_logs.s3.enabled')?.Value).toBe('true')
 
     const hipaa = synth(withComplianceDefaults(app({ main: { engine: 'postgres' } }), 'hipaa'))
     expect(rdsMultiAz(hipaa)).toBe(true)
@@ -280,6 +363,8 @@ describe('withComplianceDefaults', () => {
     expect(countType(hipaa, 'AWS::Config::ConfigurationRecorder')).toBe(1)
     expect(countType(hipaa, 'AWS::Config::DeliveryChannel')).toBe(1)
     expect(countType(hipaa, 'AWS::EC2::FlowLog')).toBe(1)
+    expect(countType(hipaa, 'AWS::WAFv2::WebACL')).toBe(1)
+    expect(countType(hipaa, 'AWS::WAFv2::WebACLAssociation')).toBe(1)
     const logGroups = Object.values(hipaa.Resources).filter((resource: any) => resource.Type === 'AWS::Logs::LogGroup') as any[]
     const trailLogGroup = logGroups.find(group => String(group.Properties?.LogGroupName ?? '').includes('cloudtrail'))
     const flowLogGroup = logGroups.find(group => String(group.Properties?.LogGroupName ?? '').includes('flow-logs'))

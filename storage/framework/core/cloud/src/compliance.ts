@@ -1,7 +1,7 @@
 /**
  * What a compliance profile changes in the AWS stack a deploy builds
  * (stacksjs/stacks#3623, stacksjs/stacks#3619, stacksjs/stacks#3620,
- * stacksjs/stacks#3621).
+ * stacksjs/stacks#3621, stacksjs/stacks#3622).
  *
  * ts-cloud builds the stack from `config/cloud.ts` and knows nothing of the
  * profile in `config/compliance.ts`, so every place that hands the config to
@@ -16,6 +16,7 @@ type Databases = NonNullable<NonNullable<CloudConfig['infrastructure']>['databas
 type Security = NonNullable<NonNullable<CloudConfig['infrastructure']>['security']>
 type Network = NonNullable<NonNullable<CloudConfig['infrastructure']>['network']>
 type Compute = NonNullable<NonNullable<CloudConfig['infrastructure']>['compute']>
+type LoadBalancer = NonNullable<NonNullable<CloudConfig['infrastructure']>['loadBalancer']>
 
 interface SecurityProfileDefaults {
   wantCloudTrail: boolean
@@ -28,6 +29,12 @@ interface NetworkProfileDefaults {
   wantFlowLogs: boolean
   flowLogRetentionDays: number
   wantPrivateSubnets: boolean
+}
+
+interface LoadBalancerProfileDefaults {
+  wantWaf: boolean
+  wantAccessLogs: boolean
+  wantDeletionProtection: boolean
 }
 
 /**
@@ -63,7 +70,10 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
   const wantAwsConfig = complianceDefault('awsConfig', undefined, false, profile)
   const wantFlowLogs = complianceDefault('vpcFlowLogs', undefined, false, profile)
   const wantPrivateSubnets = complianceDefault('privateAppSubnets', undefined, false, profile)
-  if (!wantMultiAz && !wantCloudTrail && !wantGuardDuty && !wantAwsConfig && !wantFlowLogs && !wantPrivateSubnets)
+  const wantAlbWaf = complianceDefault('albWaf', undefined, false, profile)
+  const wantAlbAccessLogs = complianceDefault('albAccessLogs', undefined, false, profile)
+  const wantAlbDeletionProtection = complianceDefault('albDeletionProtection', undefined, false, profile)
+  if (!wantMultiAz && !wantCloudTrail && !wantGuardDuty && !wantAwsConfig && !wantFlowLogs && !wantPrivateSubnets && !wantAlbWaf && !wantAlbAccessLogs && !wantAlbDeletionProtection)
     return config
 
   const securityDefaults: SecurityProfileDefaults = {
@@ -77,8 +87,14 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
     flowLogRetentionDays: complianceDefault('vpcFlowLogRetentionDays', undefined, 365, profile),
     wantPrivateSubnets,
   }
+  const lbDefaults: LoadBalancerProfileDefaults = {
+    wantWaf: wantAlbWaf,
+    wantAccessLogs: wantAlbAccessLogs,
+    wantDeletionProtection: wantAlbDeletionProtection,
+  }
   const wantSecurity = wantCloudTrail || wantGuardDuty || wantAwsConfig
   const wantNetwork = wantFlowLogs || wantPrivateSubnets
+  const wantLoadBalancer = wantAlbWaf || wantAlbAccessLogs || wantAlbDeletionProtection
   const isHetzner = (config as { cloud?: { provider?: string } }).cloud?.provider === 'hetzner'
 
   let result: T = config
@@ -100,6 +116,17 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
       result = { ...result, infrastructure: { ...result.infrastructure, network } }
   }
 
+  if (wantLoadBalancer) {
+    const loadBalancer = withLoadBalancerDefaults(
+      result.infrastructure?.loadBalancer,
+      lbDefaults,
+      false,
+      result.infrastructure?.security?.waf?.enabled === false,
+    )
+    if (loadBalancer)
+      result = { ...result, infrastructure: { ...result.infrastructure, loadBalancer } }
+  }
+
   if (isHetzner && profile !== false) {
     const compute = withHetznerSshDefault(result.infrastructure?.compute)
     if (compute)
@@ -110,7 +137,10 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
     const dbOverrides = wantMultiAz ? withMultiAz(environment?.infrastructure?.databases) : undefined
     const secOverrides = wantSecurity ? withSecurityDefaults(environment?.infrastructure?.security, securityDefaults, true) : undefined
     const netOverrides = wantNetwork ? withNetworkDefaults(environment?.infrastructure?.network, networkDefaults, true) : undefined
-    if (dbOverrides || secOverrides || netOverrides) {
+    const lbOverrides = wantLoadBalancer
+      ? withLoadBalancerDefaults(environment?.infrastructure?.loadBalancer, lbDefaults, true, false)
+      : undefined
+    if (dbOverrides || secOverrides || netOverrides || lbOverrides) {
       result = {
         ...result,
         environments: {
@@ -122,6 +152,7 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
               ...(dbOverrides ? { databases: dbOverrides } : {}),
               ...(secOverrides ? { security: secOverrides } : {}),
               ...(netOverrides ? { network: netOverrides } : {}),
+              ...(lbOverrides ? { loadBalancer: lbOverrides } : {}),
             },
           },
         },
@@ -249,6 +280,45 @@ function withNetworkDefaults(
     if (!envOnly && configured === undefined) {
       next = { ...(next ?? network), privateSubnets: true } as Network
     }
+  }
+
+  return next
+}
+
+/** Load balancer config with WAF, access logs, and deletion protection filled in, or `undefined` when unchanged. */
+function withLoadBalancerDefaults(
+  loadBalancer: LoadBalancer | undefined,
+  defaults: LoadBalancerProfileDefaults,
+  envOnly: boolean,
+  securityWafDisabled: boolean,
+): LoadBalancer | undefined {
+  if (loadBalancer?.enabled === false)
+    return undefined
+  if (envOnly && !loadBalancer)
+    return undefined
+
+  const extended = loadBalancer as (LoadBalancer & {
+    waf?: boolean | { enabled?: boolean }
+    accessLogs?: boolean | { enabled?: boolean, bucket?: string, prefix?: string, retain?: boolean }
+    deletionProtection?: boolean
+  }) | undefined
+  let next: LoadBalancer | undefined
+
+  if (defaults.wantWaf && !securityWafDisabled) {
+    const resolved = resolveToggleDefault(extended?.waf, envOnly)
+    if (resolved.changed)
+      next = { ...(next ?? loadBalancer), waf: resolved.value } as LoadBalancer
+  }
+
+  if (defaults.wantAccessLogs) {
+    const resolved = resolveToggleDefault(extended?.accessLogs, envOnly)
+    if (resolved.changed)
+      next = { ...(next ?? loadBalancer), accessLogs: resolved.value } as LoadBalancer
+  }
+
+  if (defaults.wantDeletionProtection) {
+    if (!envOnly && extended?.deletionProtection === undefined)
+      next = { ...(next ?? loadBalancer), deletionProtection: true } as LoadBalancer
   }
 
   return next
