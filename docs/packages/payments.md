@@ -490,7 +490,10 @@ PaymentIntent and by `charge` otherwise. It sets `reverse_transfer` when the
 money went to a connected account (`transfer_data.destination` on the intent or
 its charge, or a charge's `transfer`) and `refund_application_fee` when that
 charge also took a fee. `reverseTransfer: false` and
-`refundApplicationFee: false` opt out. `isDestinationCharge(source)` and `tookApplicationFee(source)`
+`refundApplicationFee: false` opt out; on a destination charge,
+`reverseTransfer: false` also skips the default fee refund (Stripe requires
+transfer reversal to refund the fee) and rejects an explicit
+`refundApplicationFee: true`. `isDestinationCharge(source)` and `tookApplicationFee(source)`
 answer the two questions on their own. Pass `connectRefund` a deterministic
 `idempotencyKey`; without one each call is a new refund. `client` swaps the
 Stripe client it reads and refunds through: a test double, or one scoped to a

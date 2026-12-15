@@ -40,11 +40,18 @@ export interface ConnectRefundOptions {
   metadata?: Record<string, string>
   /**
    * Give the platform's fee back in proportion (default true on a
-   * destination charge that took one). False keeps the fee: a platform that
+   * destination charge when transfer reversal is enabled, or on a direct
+   * charge, when a fee was taken). False keeps the fee: a platform that
    * charges for the work even when the sale is refunded.
    */
   refundApplicationFee?: boolean
-  /** Take the refund back from the merchant (default true on a destination charge). */
+  /**
+   * Take the refund back from the merchant (default true on a destination
+   * charge). Setting false also skips the default application-fee refund on
+   * destination charges because Stripe requires transfer reversal to refund
+   * the fee; explicitly passing `refundApplicationFee: true` with
+   * `reverseTransfer: false` on a destination charge throws.
+   */
   reverseTransfer?: boolean
   /**
    * The connected account a direct charge was made on (`connect/direct.ts`).
@@ -95,8 +102,11 @@ export function connectRefundParams(source: RefundSource, options: ConnectRefund
 
   const isIntent = source.object === 'payment_intent' || source.id.startsWith('pi_')
   const destination = isDestinationCharge(source)
+  if (destination && options.reverseTransfer === false && options.refundApplicationFee === true)
+    throw new Error('[payments/connect] refundApplicationFee requires reverseTransfer on a destination charge')
+
   const reverse = destination && (options.reverseTransfer ?? true)
-  const refundFee = (destination || Boolean(options.account)) && tookApplicationFee(source) && (options.refundApplicationFee ?? true)
+  const refundFee = (destination ? reverse : Boolean(options.account)) && tookApplicationFee(source) && (options.refundApplicationFee ?? true)
 
   return {
     ...(isIntent ? { payment_intent: source.id } : { charge: source.id }),

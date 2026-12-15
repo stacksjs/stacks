@@ -163,6 +163,20 @@ describe('Connect refunds', () => {
     expect(connectRefundParams(destinationIntent, { refundApplicationFee: false })).toEqual({ payment_intent: 'pi_1', reverse_transfer: true })
   })
 
+  test('disabling transfer reversal on a destination charge skips the default fee refund and rejects an explicit conflict', () => {
+    const destinationCharge = { id: 'ch_example', transfer: 'tr_example', application_fee: 'fee_example' }
+    expect(connectRefundParams(destinationCharge, { amount: 2500, reverseTransfer: false })).toEqual({ charge: 'ch_example', amount: 2500 })
+    expect(connectRefundParams(destinationIntent, { reverseTransfer: false })).toEqual({ payment_intent: 'pi_1' })
+    expect(connectRefundParams(destinationCharge, { amount: 2500, reverseTransfer: false, refundApplicationFee: false })).toEqual({ charge: 'ch_example', amount: 2500 })
+    expect(() => connectRefundParams(destinationCharge, { amount: 2500, reverseTransfer: false, refundApplicationFee: true })).toThrow(/reverseTransfer/)
+    expect(() => connectRefundParams(destinationIntent, { reverseTransfer: false, refundApplicationFee: true })).toThrow(/reverseTransfer/)
+    // Direct charges have no transfer to reverse, so application fee refund stays unaffected.
+    expect(connectRefundParams({ id: 'pi_direct', application_fee_amount: 140 }, { account: destination, reverseTransfer: false })).toEqual({
+      payment_intent: 'pi_direct',
+      refund_application_fee: true,
+    })
+  })
+
   test('a platform charge refunds plainly', () => {
     expect(connectRefundParams({ id: 'pi_9', transfer_data: null })).toEqual({ payment_intent: 'pi_9' })
     expect(connectRefundParams({ id: 'py_9' })).toEqual({ charge: 'py_9' })

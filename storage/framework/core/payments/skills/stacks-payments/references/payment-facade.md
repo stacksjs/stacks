@@ -339,7 +339,9 @@ await stripe.refunds.create(connectRefundParams(intent, { amount: 500 }), { idem
 `reverse_transfer` is set on a destination charge (`transfer_data.destination`
 on the intent or charge, or a charge's `transfer`); `refund_application_fee`
 when it also took a fee. `reverseTransfer: false` / `refundApplicationFee: false`
-opt out (a platform that keeps its fee on refunds). A platform charge refunds
+opt out (a platform that keeps its fee on refunds); on a destination charge,
+`reverseTransfer: false` also skips the default fee refund and throws if
+`refundApplicationFee: true` is passed explicitly. A platform charge refunds
 plainly. Pass a deterministic `idempotencyKey`; without one each call is a new
 refund. Also `Payment.connect.refund` / `.refundParams` / `.isDestinationCharge`.
 
