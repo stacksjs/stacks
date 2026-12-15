@@ -89,7 +89,7 @@ describe('Phase 5b: UI primitives, Chrome accessibility, mobile layouts, and the
   it('Email settings, activity, and captured mail use responsive flex-col md:flex-row layouts', () => {
     const inboxSettings = read('storage/framework/defaults/resources/components/Dashboard/Email/InboxSettingsDashboard.stx')
     expect(inboxSettings).toContain('flex flex-col md:flex-row min-h-[calc(100vh-8rem)]')
-    expect(inboxSettings).toContain('flex flex-col md:flex-row overflow-hidden flex-1')
+    expect(inboxSettings).toContain('flex overflow-hidden flex-1 flex-col md:flex-row')
 
     expect(read('storage/framework/defaults/resources/components/Dashboard/Email/EmailSettingsNavigation.stx')).toContain('w-full md:w-64')
     expect(read('storage/framework/defaults/resources/components/Dashboard/Email/EmailActivityDashboard.stx')).toContain('flex flex-col md:flex-row min-h-[calc(100vh-8rem)]')

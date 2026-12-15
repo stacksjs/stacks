@@ -82,7 +82,7 @@ describe('Phase 3c: Craft shortcuts, shell FOUC/focus, shared auth, SoftwareUpda
     // After @endhead it expands to a synchronous script ahead of the first element.
     expect(defaultLayout.indexOf('@appearanceBootstrap')).toBeGreaterThan(headEnd)
     expect(defaultLayout.indexOf('@appearanceBootstrap')).toBeLessThan(defaultLayout.indexOf('<style>'))
-    expect(defaultLayout).toContain('sticky top-14 lg:top-0 z-40')
+    expect(defaultLayout).toContain('sticky top-14 z-40 lg:top-0')
     expect(defaultLayout).toContain('sidebarOrder.destroy()')
     expect(defaultLayout).toContain('[data-dashboard-section-entry]')
 
