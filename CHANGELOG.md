@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.844...v0.75.845)
+
+## 🐛 Bug Fixes
+
+- **config**: classify reset-password.stx under auth views and count core skills in stats ([2900e70](https://github.com/stacksjs/stacks/commit/2900e70)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **lint**: fix pickier lint violations across skills and dashboard views ([6043a99](https://github.com/stacksjs/stacks/commit/6043a99)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.843...v0.75.844)
 
 ## ✨ Features
