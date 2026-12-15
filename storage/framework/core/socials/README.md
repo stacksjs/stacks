@@ -111,6 +111,26 @@ exact same redirect URL and the verifier from that attempt. Hosted apps use
 `getAuthUrl` and `exchangeCode` with their client secret.
 [LinkedIn native authorization documentation](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow-native)
 
+### Isolated browser-session drivers and webview automation
+
+For desktop apps that automate an owner's signed-in web session inside an isolated
+Craft webview (`craft-native >= 0.0.548`), `@stacksjs/socials` exports the
+network-neutral `SocialBrowserSessionDriver` capability (`isBrowserSessionDriver`)
+and the `openWebviewSession` / `WebviewSession` automation primitive:
+
+- **Isolated profile:** `createCraftWebviewHost(windowManager)` always opens external
+  windows with `untrustedContent: true` and a validated named `dataStore`, and
+  `removeWebviewProfile(host, profile, holdStore)` destroys tracked windows before
+  removing the profile's storage.
+- **Navigation, waiting, actions, file uploads, and response capture:** `navigate`,
+  `waitForSelector`, `waitForUrl`, `waitFor`, `click`, `fill`, `pressKey`,
+  `setFileInput`, `startResponseCapture`, `readCapturedResponses`, `waitForResponse`,
+  and `stopResponseCapture`.
+- **Challenge detection and holds:** `detectChallenge` / `assertNoChallenge` never
+  attempt to solve or bypass challenges. When a challenge or lost session is detected,
+  the session persists a `BrowserSessionHold`, reveals and focuses the window for a
+  person, and throws `BrowserSessionChallengeError`.
+
 ## 🧪 Testing
 
 ```bash
