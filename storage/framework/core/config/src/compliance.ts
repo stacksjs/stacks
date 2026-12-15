@@ -215,6 +215,27 @@ export interface ComplianceDefaults {
    * unless the app explicitly sets `privateSubnets: false`.
    */
   privateAppSubnets: boolean
+  /**
+   * Whether an Application Load Balancer generated from `config/cloud.ts` gets
+   * a regional AWS WAFv2 Web ACL with `AWSManagedRulesCommonRuleSet`
+   * (`infrastructure.loadBalancer.waf`, stacksjs/stacks#3622). Off without a
+   * profile; on under `soc2` and `hipaa` unless explicitly disabled.
+   */
+  albWaf: boolean
+  /**
+   * Whether an Application Load Balancer generated from `config/cloud.ts`
+   * delivers access logs to an SSE-S3 logs bucket
+   * (`infrastructure.loadBalancer.accessLogs`, stacksjs/stacks#3622). Off
+   * without a profile; on under `soc2` and `hipaa` unless explicitly disabled.
+   */
+  albAccessLogs: boolean
+  /**
+   * Whether an Application Load Balancer generated from `config/cloud.ts`
+   * enables deletion protection (`infrastructure.loadBalancer.deletionProtection`,
+   * stacksjs/stacks#3622). Off without a profile; on under `soc2` and `hipaa`
+   * unless explicitly disabled.
+   */
+  albDeletionProtection: boolean
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -254,6 +275,9 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   vpcFlowLogs: true,
   vpcFlowLogRetentionDays: 365,
   privateAppSubnets: true,
+  albWaf: true,
+  albAccessLogs: true,
+  albDeletionProtection: true,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({

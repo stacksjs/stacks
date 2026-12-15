@@ -196,6 +196,18 @@ describe('the profiles', () => {
     expect(complianceDefault('vpcFlowLogs', undefined, false, false)).toBe(false)
     expect(complianceDefault('privateAppSubnets', undefined, false, false)).toBe(false)
   })
+
+  test('both turn ALB WAF, access logs, and deletion protection on (stacksjs/stacks#3622)', () => {
+    for (const key of ['albWaf', 'albAccessLogs', 'albDeletionProtection'] as const) {
+      expect(COMPLIANCE_PROFILES.soc2[key]).toBe(true)
+      expect(COMPLIANCE_PROFILES.hipaa[key]).toBe(true)
+      for (const profile of ['soc2', 'hipaa'] as const) {
+        expect(complianceDefault(key, undefined, false, profile)).toBe(true)
+        expect(complianceDefault(key, false, false, profile)).toBe(false)
+      }
+      expect(complianceDefault(key, undefined, false, false)).toBe(false)
+    }
+  })
 })
 
 describe('where a profile\'s production rules apply (stacksjs/stacks#3616)', () => {
