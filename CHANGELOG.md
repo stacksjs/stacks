@@ -1,5 +1,56 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.843...v0.75.844)
+
+## ✨ Features
+
+- **compliance**: add ALB WAF, access logs and deletion protection checks to compliance:check --cloud ([7ce8211](https://github.com/stacksjs/stacks/commit/7ce8211)) _(by glennmichael123)_ ([stacksjs/stacks#3622](https://github.com/stacksjs/stacks/issues/3622))
+- **cloud**: apply compliance profile ALB WAFv2, access logs and deletion protection defaults ([a6610d9](https://github.com/stacksjs/stacks/commit/a6610d9)) _(by glennmichael123)_ ([stacksjs/stacks#3622](https://github.com/stacksjs/stacks/issues/3622))
+- **config**: enable ALB WAFv2, access logs and deletion protection under soc2 and hipaa ([533ee59](https://github.com/stacksjs/stacks/commit/533ee59)) _(by glennmichael123)_ ([stacksjs/stacks#3622](https://github.com/stacksjs/stacks/issues/3622))
+- **compliance**: add VPC flow logs, private subnets and SSH checks to compliance:check --cloud ([c365f03](https://github.com/stacksjs/stacks/commit/c365f03)) _(by glennmichael123)_ ([stacksjs/stacks#3621](https://github.com/stacksjs/stacks/issues/3621))
+- **cloud**: apply compliance profile VPC flow logs, private subnets and SSH defaults ([9350f04](https://github.com/stacksjs/stacks/commit/9350f04)) _(by glennmichael123)_ ([stacksjs/stacks#3621](https://github.com/stacksjs/stacks/issues/3621))
+- **config**: enable VPC flow logs and private app subnets under soc2 and hipaa ([cfb4f19](https://github.com/stacksjs/stacks/commit/cfb4f19)) _(by glennmichael123)_ ([stacksjs/stacks#3621](https://github.com/stacksjs/stacks/issues/3621))
+- **skills**: add dedicated skills for the remaining 7 core packages ([811c3c3](https://github.com/stacksjs/stacks/commit/811c3c3)) _(by Chris Breuer)_
+- **skills**: move core package skills into owning packages and ship them in releases ([d1b92c3](https://github.com/stacksjs/stacks/commit/d1b92c3)) _(by Chris Breuer)_
+- **skills**: discover core and node_modules package skills without duplication ([ae12f3c](https://github.com/stacksjs/stacks/commit/ae12f3c)) _(by Chris Breuer)_
+- **skills**: polish Codex agents/openai.yaml metadata and harden skill contract tests ([41e0ba7](https://github.com/stacksjs/stacks/commit/41e0ba7)) _(by Chris Breuer)_
+- **skills**: add gotchas to core, messaging, compliance, and HQ skills ([b469001](https://github.com/stacksjs/stacks/commit/b469001)) _(by Chris Breuer)_
+- **skills**: enrich platform, config, and extension native skills with examples and gotchas ([f4e6bc8](https://github.com/stacksjs/stacks/commit/f4e6bc8)) _(by Chris Breuer)_
+- **skills**: enrich media, UI, and utility native skills with examples and gotchas ([b731645](https://github.com/stacksjs/stacks/commit/b731645)) _(by Chris Breuer)_
+- **skills**: sync stacks-technical-diagrams to tt-a1i/archify v3.3.5 ([965ba7a](https://github.com/stacksjs/stacks/commit/965ba7a)) _(by Chris Breuer)_
+- **skills**: sync coreyhaines31/marketingskills to v2.14.60 (68882ca5..7da9b651) ([ea247aa](https://github.com/stacksjs/stacks/commit/ea247aa)) _(by Chris Breuer)_
+- **skills**: upgrade stacks-humanizer to blader/humanizer v5.0.0 ([cdfa12e](https://github.com/stacksjs/stacks/commit/cdfa12e)) _(by Chris Breuer)_
+- **skills**: sync mattpocock/skills upstream updates (58af1d77..665a2d04) ([b95e1cc](https://github.com/stacksjs/stacks/commit/b95e1cc)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **buddy**: scale serve readiness timeout with STX page warmup budget and env override ([9c74eba](https://github.com/stacksjs/stacks/commit/9c74eba)) _(by Chris Breuer)_
+- **payments**: skip default fee refund when reverseTransfer is false on destination charges ([6177110](https://github.com/stacksjs/stacks/commit/6177110)) _(by glennmichael123)_ ([stacksjs/stacks#3692](https://github.com/stacksjs/stacks/issues/3692))
+- **dashboard**: wrap DashboardAppIconSettings in a single root so app icon options render ([37edb99](https://github.com/stacksjs/stacks/commit/37edb99)) _(by glennmichael123)_ ([stacksjs/stacks#3647](https://github.com/stacksjs/stacks/issues/3647))
+- **features**: gate SQLite rebuild migrations and skip temp schema qualifiers ([07aeecb](https://github.com/stacksjs/stacks/commit/07aeecb)) _(by glennmichael123)_ ([stacksjs/stacks#3691](https://github.com/stacksjs/stacks/issues/3691), [#3679](https://github.com/stacksjs/stacks/issues/3679))
+- **skills**: update core skills for recent Stacks APIs, configs, and allowed-tools ([5299a75](https://github.com/stacksjs/stacks/commit/5299a75)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **compliance**: document ALB WAFv2, access logs, deletion protection and --cloud checks ([4b6d143](https://github.com/stacksjs/stacks/commit/4b6d143)) _(by glennmichael123)_ ([stacksjs/stacks#3622](https://github.com/stacksjs/stacks/issues/3622), [#3622](https://github.com/stacksjs/stacks/issues/3622))
+- **compliance**: document VPC flow logs, private subnets, closed SSH and --cloud checks ([2349eb2](https://github.com/stacksjs/stacks/commit/2349eb2)) _(by glennmichael123)_ ([stacksjs/stacks#3621](https://github.com/stacksjs/stacks/issues/3621))
+- **skills**: reference package-owned skills across main skills, AGENTS.md, and docs ([d564d09](https://github.com/stacksjs/stacks/commit/d564d09)) _(by Chris Breuer)_
+- **analytics**: stx now sends X-CSP-Nonce when the app sets csp.useNonce ([b62428b](https://github.com/stacksjs/stacks/commit/b62428b)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **skills**: enforce core package skill shipping and zero-duplication contracts ([bad18fa](https://github.com/stacksjs/stacks/commit/bad18fa)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: ts-cloud 0.16.188, for ALB WAFv2, access logs and deletion protection ([3902cfb](https://github.com/stacksjs/stacks/commit/3902cfb)) _(by glennmichael123)_ ([stacksjs/stacks#3622](https://github.com/stacksjs/stacks/issues/3622))
+- **deps**: ts-cloud 0.16.187, for VPC flow logs, private subnets and closed SSH ([d55fcdf](https://github.com/stacksjs/stacks/commit/d55fcdf)) _(by glennmichael123)_ ([stacksjs/stacks#3621](https://github.com/stacksjs/stacks/issues/3621))
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.842...v0.75.843)
 
 ## ✨ Features
