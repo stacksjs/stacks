@@ -335,7 +335,7 @@ describe('buddy compliance:check', () => {
     expect(misspelled.code).toBe(9)
     expect(misspelled.stdout + misspelled.stderr).toContain("compliance.profile must be false, 'soc2' or 'hipaa'")
   }, 60_000)
-  it('synthesizes the AWS stack and checks CloudTrail, 14 CIS alarms, GuardDuty, AWS Config, VPC flow logs, private subnets, and SSH with --cloud (stacksjs/stacks#3619, #3620, #3621)', () => {
+  it('synthesizes the AWS stack and checks CloudTrail, 14 CIS alarms, GuardDuty, AWS Config, VPC flow logs, private subnets, SSH, and ALB hardening with --cloud (stacksjs/stacks#3619, #3620, #3621, #3622)', () => {
     const cloudConfig = `export const tsCloud = {
   project: { name: 'Fixture', slug: 'fixture', region: 'us-east-1' },
   mode: 'serverless',
@@ -344,7 +344,7 @@ describe('buddy compliance:check', () => {
 }
 export default {}
 `
-    // Under soc2, withComplianceDefaults turns CloudTrail, GuardDuty, AWS Config, VPC flow logs, and private subnets on.
+    // Under soc2, withComplianceDefaults turns CloudTrail, GuardDuty, AWS Config, VPC flow logs, private subnets, and ALB hardening on.
     const soc2Cloud = project({ 'config/cloud.ts': cloudConfig })
     const passSoc2 = check(soc2Cloud, ['--cloud', '--json'])
     const soc2Report = report(passSoc2)
@@ -356,6 +356,9 @@ export default {}
     expect(soc2Report.checks.find(c => c.id === 'cloud-vpc-flow-logs')?.status).toBe('pass')
     expect(soc2Report.checks.find(c => c.id === 'cloud-private-subnets')?.status).toBe('pass')
     expect(soc2Report.checks.find(c => c.id === 'cloud-ssh-restricted')?.status).toBe('pass')
+    expect(soc2Report.checks.find(c => c.id === 'cloud-alb-waf')?.status).toBe('pass')
+    expect(soc2Report.checks.find(c => c.id === 'cloud-alb-access-logs')?.status).toBe('pass')
+    expect(soc2Report.checks.find(c => c.id === 'cloud-alb-deletion-protection')?.status).toBe('pass')
 
     // Under hipaa, retention is 2192 days (6 years) for both CloudTrail and VPC flow logs.
     const hipaaCloud = project({
@@ -368,8 +371,11 @@ export default {}
     expect([passHipaa.code, failed(passHipaa)]).toEqual([0, []])
     expect(hipaaReport.checks.find(c => c.id === 'cloud-cloudtrail')?.detail).toContain('2192 days')
     expect(hipaaReport.checks.find(c => c.id === 'cloud-vpc-flow-logs')?.detail).toContain('2192 days')
+    expect(hipaaReport.checks.find(c => c.id === 'cloud-alb-waf')?.status).toBe('pass')
+    expect(hipaaReport.checks.find(c => c.id === 'cloud-alb-access-logs')?.status).toBe('pass')
+    expect(hipaaReport.checks.find(c => c.id === 'cloud-alb-deletion-protection')?.status).toBe('pass')
 
-    // Explicitly turning CloudTrail, GuardDuty, AWS Config, flow logs, or private subnets off fails each check.
+    // Explicitly turning CloudTrail, GuardDuty, AWS Config, flow logs, private subnets, or ALB hardening off fails each check.
     const disabledCloud = project({
       'config/cloud.ts': `export const tsCloud = {
   project: { name: 'Fixture', slug: 'fixture', region: 'us-east-1' },
@@ -379,6 +385,7 @@ export default {}
     containers: { api: { port: 3000 } },
     security: { cloudtrail: false, guardDuty: false, awsConfig: false },
     network: { flowLogs: false, privateSubnets: false },
+    loadBalancer: { waf: false, accessLogs: false, deletionProtection: false },
   },
 }
 export default {}
@@ -392,6 +399,9 @@ export default {}
       'cloud-aws-config',
       'cloud-vpc-flow-logs',
       'cloud-private-subnets',
+      'cloud-alb-waf',
+      'cloud-alb-access-logs',
+      'cloud-alb-deletion-protection',
     ]])
   }, 120_000)
 })

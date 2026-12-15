@@ -1,11 +1,14 @@
 /**
  * Pure CloudFormation template compliance checks for `buddy compliance:check --cloud`
- * (stacksjs/stacks#3619, stacksjs/stacks#3620, stacksjs/stacks#3621).
+ * (stacksjs/stacks#3619, stacksjs/stacks#3620, stacksjs/stacks#3621, stacksjs/stacks#3622).
  */
 import type { ComplianceInputs } from '../src'
 import { describe, expect, it } from 'bun:test'
 import {
   CLOUD_COMPLIANCE_CHECKS,
+  evaluateAlbAccessLogsTemplate,
+  evaluateAlbDeletionProtectionTemplate,
+  evaluateAlbWafTemplate,
   evaluateAwsConfigTemplate,
   evaluateCisAlarmsTemplate,
   evaluateCloudTrailTemplate,
@@ -358,6 +361,96 @@ function compliantTemplate(overrides: { retentionInDays?: number } = {}): Record
         ],
       },
     },
+    AlbLogsBucket: {
+      Type: 'AWS::S3::Bucket',
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+      Properties: {
+        BucketName: 'my-app-production-logs',
+        BucketEncryption: {
+          ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: 'AES256' } }],
+        },
+        PublicAccessBlockConfiguration: {
+          BlockPublicAcls: true,
+          BlockPublicPolicy: true,
+          IgnorePublicAcls: true,
+          RestrictPublicBuckets: true,
+        },
+      },
+    },
+    AlbLogsBucketPolicy: {
+      Type: 'AWS::S3::BucketPolicy',
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+      Properties: {
+        Bucket: { Ref: 'AlbLogsBucket' },
+        PolicyDocument: {
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Sid: 'AllowELBAccessLogs',
+              Effect: 'Allow',
+              Principal: { AWS: 'arn:aws:iam::127311923021:root' },
+              Action: 's3:PutObject',
+              Resource: 'arn:aws:s3:::my-app-production-logs/alb/AWSLogs/123456789012/*',
+            },
+            {
+              Sid: 'DenyInsecureTransport',
+              Effect: 'Deny',
+              Principal: '*',
+              Action: 's3:*',
+              Resource: ['arn:aws:s3:::my-app-production-logs', 'arn:aws:s3:::my-app-production-logs/*'],
+              Condition: { Bool: { 'aws:SecureTransport': 'false' } },
+            },
+          ],
+        },
+      },
+    },
+    AppALB: {
+      Type: 'AWS::ElasticLoadBalancingV2::LoadBalancer',
+      Properties: {
+        Type: 'application',
+        LoadBalancerAttributes: [
+          { Key: 'deletion_protection.enabled', Value: 'true' },
+          { Key: 'access_logs.s3.enabled', Value: 'true' },
+          { Key: 'access_logs.s3.bucket', Value: { Ref: 'AlbLogsBucket' } },
+          { Key: 'access_logs.s3.prefix', Value: 'alb' },
+        ],
+      },
+    },
+    AlbWebACL: {
+      Type: 'AWS::WAFv2::WebACL',
+      Properties: {
+        Name: 'my-app-alb-production-waf',
+        Scope: 'REGIONAL',
+        DefaultAction: { Allow: {} },
+        Rules: [
+          {
+            Name: 'AWSCoreRuleSet',
+            Priority: 10,
+            OverrideAction: { None: {} },
+            Statement: {
+              ManagedRuleGroupStatement: {
+                VendorName: 'AWS',
+                Name: 'AWSManagedRulesCommonRuleSet',
+              },
+            },
+            VisibilityConfig: {
+              SampledRequestsEnabled: true,
+              CloudWatchMetricsEnabled: true,
+              MetricName: 'AWSCoreRuleSet-metric',
+            },
+          },
+        ],
+      },
+    },
+    AlbWebACLAssociation: {
+      Type: 'AWS::WAFv2::WebACLAssociation',
+      Properties: {
+        ResourceArn: { Ref: 'AppALB' },
+        WebACLArn: { 'Fn::GetAtt': ['AlbWebACL', 'Arn'] },
+      },
+    },
   }
 
   for (const control of REQUIRED_CIS_CLOUDTRAIL_CONTROLS) {
@@ -415,7 +508,7 @@ function cleanAppInputs(cloud?: ComplianceInputs['cloud']): ComplianceInputs {
   }
 }
 
-describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620, stacksjs/stacks#3621)', () => {
+describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620, stacksjs/stacks#3621, stacksjs/stacks#3622)', () => {
   it('catalogs all cloud checks with criteria and no dashes in titles', () => {
     expect(CLOUD_COMPLIANCE_CHECKS.map(check => check.id)).toEqual([
       'cloud-cloudtrail',
@@ -425,6 +518,9 @@ describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620, s
       'cloud-vpc-flow-logs',
       'cloud-private-subnets',
       'cloud-ssh-restricted',
+      'cloud-alb-waf',
+      'cloud-alb-access-logs',
+      'cloud-alb-deletion-protection',
     ])
     for (const check of CLOUD_COMPLIANCE_CHECKS) {
       expect(check.soc2.length).toBeGreaterThan(0)
@@ -573,17 +669,73 @@ describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620, s
     expect(evaluateSshRestrictedTemplate(scopedSsh).status).toBe('pass')
   })
 
+  it('catches ALB WAF, access log, and deletion protection gaps (stacksjs/stacks#3622)', () => {
+    expect(evaluateAlbWafTemplate(compliantTemplate()).status).toBe('pass')
+    expect(evaluateAlbAccessLogsTemplate(compliantTemplate()).status).toBe('pass')
+    expect(evaluateAlbDeletionProtectionTemplate(compliantTemplate()).status).toBe('pass')
+
+    // No ALB in template -> passes as not applicable.
+    const noAlb = compliantTemplate()
+    delete noAlb.Resources.AppALB
+    expect(evaluateAlbWafTemplate(noAlb).status).toBe('pass')
+    expect(evaluateAlbAccessLogsTemplate(noAlb).status).toBe('pass')
+    expect(evaluateAlbDeletionProtectionTemplate(noAlb).status).toBe('pass')
+
+    // Missing WebACLAssociation or wrong Scope or missing AWSManagedRulesCommonRuleSet.
+    const noAssoc = compliantTemplate()
+    delete noAssoc.Resources.AlbWebACLAssociation
+    expect(evaluateAlbWafTemplate(noAssoc)).toMatchObject({ status: 'fail', detail: expect.stringContaining('WebACLAssociation') })
+
+    const cfScope = compliantTemplate()
+    cfScope.Resources.AlbWebACL.Properties.Scope = 'CLOUDFRONT'
+    expect(evaluateAlbWafTemplate(cfScope)).toMatchObject({ status: 'fail', detail: expect.stringContaining('REGIONAL') })
+
+    const noCoreRule = compliantTemplate()
+    noCoreRule.Resources.AlbWebACL.Properties.Rules = []
+    expect(evaluateAlbWafTemplate(noCoreRule)).toMatchObject({ status: 'fail', detail: expect.stringContaining('AWSManagedRulesCommonRuleSet') })
+
+    // Access logs disabled, KMS bucket, missing ELB delivery policy, or missing retention.
+    const noAccessLogs = compliantTemplate()
+    noAccessLogs.Resources.AppALB.Properties.LoadBalancerAttributes = [{ Key: 'deletion_protection.enabled', Value: 'true' }]
+    expect(evaluateAlbAccessLogsTemplate(noAccessLogs)).toMatchObject({ status: 'fail', detail: expect.stringContaining('access_logs.s3.enabled') })
+
+    const kmsLogsBucket = compliantTemplate()
+    kmsLogsBucket.Resources.AlbLogsBucket.Properties.BucketEncryption.ServerSideEncryptionConfiguration[0].ServerSideEncryptionByDefault.SSEAlgorithm = 'aws:kms'
+    expect(evaluateAlbAccessLogsTemplate(kmsLogsBucket)).toMatchObject({ status: 'fail', detail: expect.stringContaining('AES256') })
+
+    const noElbPolicy = compliantTemplate()
+    noElbPolicy.Resources.AlbLogsBucketPolicy.Properties.PolicyDocument.Statement = [
+      noElbPolicy.Resources.AlbLogsBucketPolicy.Properties.PolicyDocument.Statement[1],
+    ]
+    expect(evaluateAlbAccessLogsTemplate(noElbPolicy)).toMatchObject({ status: 'fail', detail: expect.stringContaining('s3:PutObject') })
+
+    // Deletion protection missing or false.
+    const noDeletionProtection = compliantTemplate()
+    noDeletionProtection.Resources.AppALB.Properties.LoadBalancerAttributes = [
+      { Key: 'access_logs.s3.enabled', Value: 'true' },
+      { Key: 'access_logs.s3.bucket', Value: { Ref: 'AlbLogsBucket' } },
+    ]
+    expect(evaluateAlbDeletionProtectionTemplate(noDeletionProtection)).toMatchObject({
+      status: 'fail',
+      detail: expect.stringContaining('deletion_protection.enabled'),
+    })
+  })
+
   it('only appends cloud checks to runComplianceChecks when inputs.cloud is supplied', () => {
     const appOnly = runComplianceChecks(cleanAppInputs(), { profile: 'soc2' })
     expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-cloudtrail')
     expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-guardduty')
     expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-aws-config')
     expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-vpc-flow-logs')
+    expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-alb-waf')
 
     const withCloud = runComplianceChecks(cleanAppInputs({ environment: 'production', template: compliantTemplate() }), { profile: 'soc2' })
     expect(withCloud.checks.map(c => c.id)).toContain('cloud-vpc-flow-logs')
     expect(withCloud.checks.map(c => c.id)).toContain('cloud-private-subnets')
     expect(withCloud.checks.map(c => c.id)).toContain('cloud-ssh-restricted')
+    expect(withCloud.checks.map(c => c.id)).toContain('cloud-alb-waf')
+    expect(withCloud.checks.map(c => c.id)).toContain('cloud-alb-access-logs')
+    expect(withCloud.checks.map(c => c.id)).toContain('cloud-alb-deletion-protection')
     expect(withCloud.summary.fail).toBe(0)
 
     const withError = runComplianceChecks(cleanAppInputs({ environment: 'production', synthesisError: 'missing tsCloud' }), { profile: 'soc2' })
@@ -595,6 +747,9 @@ describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620, s
       'cloud-vpc-flow-logs',
       'cloud-private-subnets',
       'cloud-ssh-restricted',
+      'cloud-alb-waf',
+      'cloud-alb-access-logs',
+      'cloud-alb-deletion-protection',
     ])
   })
 })

@@ -10,6 +10,9 @@
 export { COMPLIANCE_CHECKS } from './checks'
 export {
   CLOUD_COMPLIANCE_CHECKS,
+  evaluateAlbAccessLogsTemplate,
+  evaluateAlbDeletionProtectionTemplate,
+  evaluateAlbWafTemplate,
   evaluateAwsConfigTemplate,
   evaluateCisAlarmsTemplate,
   evaluateCloudTrailTemplate,

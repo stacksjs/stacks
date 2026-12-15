@@ -1,6 +1,6 @@
 /**
  * CloudFormation template compliance checks for `buddy compliance:check --cloud`
- * (stacksjs/stacks#3619, stacksjs/stacks#3620).
+ * (stacksjs/stacks#3619, stacksjs/stacks#3620, stacksjs/stacks#3621, stacksjs/stacks#3622).
  *
  * Inspects a synthesized AWS CloudFormation template (plain JSON) rather than
  * re-reading `config/cloud.ts`, so the check proves what CloudFormation will
@@ -714,6 +714,177 @@ export function evaluateSshRestrictedTemplate(template: CfTemplate | undefined):
   )
 }
 
+function applicationLoadBalancers(template: CfTemplate | undefined): Array<[string, CfResource]> {
+  return resourcesOf(template, 'AWS::ElasticLoadBalancingV2::LoadBalancer').filter(([, lb]) => {
+    const type = lb.Properties?.Type
+    return type === undefined || type === 'application'
+  })
+}
+
+function albAttribute(lb: CfResource, key: string): unknown {
+  const attrs = lb.Properties?.LoadBalancerAttributes
+  if (!Array.isArray(attrs)) return undefined
+  const found = attrs.find((entry: any) => entry?.Key === key)
+  return found?.Value
+}
+
+function hasElbAccessLogDeliveryPolicy(template: CfTemplate, bucketId: string, bucketName: unknown): boolean {
+  const policies = resourcesOf(template, 'AWS::S3::BucketPolicy')
+  for (const [, policy] of policies) {
+    const target = policy.Properties?.Bucket
+    const targetId = referencedLogicalId(target)
+    const matchesBucket = targetId === bucketId || (typeof target === 'string' && typeof bucketName === 'string' && target === bucketName)
+    if (!matchesBucket) continue
+
+    const statements = policy.Properties?.PolicyDocument?.Statement
+    if (!Array.isArray(statements)) continue
+    for (const stmt of statements) {
+      if (stmt?.Effect !== 'Allow') continue
+      const action = stmt?.Action
+      const allowsPut = action === 's3:PutObject' || (Array.isArray(action) && action.includes('s3:PutObject'))
+      if (!allowsPut) continue
+
+      const service = stmt?.Principal?.Service
+      const allowsService = service === 'logdelivery.elasticloadbalancing.amazonaws.com'
+        || (Array.isArray(service) && service.includes('logdelivery.elasticloadbalancing.amazonaws.com'))
+      const awsPrincipal = stmt?.Principal?.AWS
+      const awsPrincipals = Array.isArray(awsPrincipal) ? awsPrincipal : (typeof awsPrincipal === 'string' ? [awsPrincipal] : [])
+      const allowsElbAccount = awsPrincipals.some(p => typeof p === 'string' && /^arn:aws(?:-us-gov|-cn)?:iam::\d{12}:root$/.test(p))
+      if (allowsService || allowsElbAccount)
+        return true
+    }
+  }
+  return false
+}
+
+/** Check that every Application Load Balancer has a regional WAFv2 Web ACL with AWSManagedRulesCommonRuleSet. */
+export function evaluateAlbWafTemplate(template: CfTemplate | undefined): ComplianceFinding {
+  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.loadBalancer.waf: true` in config/cloud.ts.'
+  if (!template) {
+    return fail('No synthesized CloudFormation template was provided.', enableFix)
+  }
+
+  const albs = applicationLoadBalancers(template)
+  if (albs.length === 0) {
+    return pass('The synthesized CloudFormation stack defines no Application Load Balancer, so ALB WAF does not apply.')
+  }
+
+  const associations = resourcesOf(template, 'AWS::WAFv2::WebACLAssociation')
+  const problems: string[] = []
+
+  for (const [albId] of albs) {
+    const assoc = associations.find(([, a]) => referencedLogicalId(a.Properties?.ResourceArn) === albId)
+    if (!assoc) {
+      problems.push(`ALB ${albId} has no AWS::WAFv2::WebACLAssociation`)
+      continue
+    }
+    const webAclId = referencedLogicalId(assoc[1].Properties?.WebACLArn)
+    if (!webAclId) {
+      problems.push(`ALB ${albId} WebACLAssociation does not reference a WebACL ARN`)
+      continue
+    }
+    const webAcl = template.Resources?.[webAclId]
+    if (!webAcl || webAcl.Type !== 'AWS::WAFv2::WebACL') {
+      problems.push(`ALB ${albId} WebACL resource ${webAclId} is missing from the template`)
+      continue
+    }
+    if (webAcl.Properties?.Scope !== 'REGIONAL') {
+      problems.push(`WAFv2 Web ACL ${webAclId} must use Scope: REGIONAL for an ALB (got ${JSON.stringify(webAcl.Properties?.Scope)})`)
+    }
+    const rules = Array.isArray(webAcl.Properties?.Rules) ? webAcl.Properties.Rules : []
+    const coreRule = rules.find((r: any) =>
+      r?.Statement?.ManagedRuleGroupStatement?.VendorName === 'AWS'
+      && r?.Statement?.ManagedRuleGroupStatement?.Name === 'AWSManagedRulesCommonRuleSet',
+    )
+    if (!coreRule) {
+      problems.push(`WAFv2 Web ACL ${webAclId} does not include AWSManagedRulesCommonRuleSet`)
+    }
+    else if (!coreRule.OverrideAction) {
+      problems.push(`WAFv2 Web ACL ${webAclId} AWSManagedRulesCommonRuleSet rule is missing OverrideAction`)
+    }
+  }
+
+  if (problems.length > 0) {
+    return fail(`ALB WAF gaps: ${problems.join('; ')}.`, enableFix)
+  }
+
+  return pass('Every Application Load Balancer is protected by a regional AWS WAFv2 Web ACL with AWSManagedRulesCommonRuleSet.')
+}
+
+/** Check that every Application Load Balancer delivers access logs to an SSE-S3, retained, TLS-only logs bucket. */
+export function evaluateAlbAccessLogsTemplate(template: CfTemplate | undefined): ComplianceFinding {
+  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.loadBalancer.accessLogs: true` in config/cloud.ts.'
+  if (!template) {
+    return fail('No synthesized CloudFormation template was provided.', enableFix)
+  }
+
+  const albs = applicationLoadBalancers(template)
+  if (albs.length === 0) {
+    return pass('The synthesized CloudFormation stack defines no Application Load Balancer, so ALB access logs do not apply.')
+  }
+
+  const problems: string[] = []
+  for (const [albId, alb] of albs) {
+    const enabled = albAttribute(alb, 'access_logs.s3.enabled')
+    const bucketVal = albAttribute(alb, 'access_logs.s3.bucket')
+    if (enabled !== 'true') {
+      problems.push(`ALB ${albId} does not enable access_logs.s3.enabled`)
+      continue
+    }
+    if (!bucketVal) {
+      problems.push(`ALB ${albId} does not specify access_logs.s3.bucket`)
+      continue
+    }
+
+    const bucketEntry = findBucket(template, bucketVal)
+    if (bucketEntry) {
+      const [bucketId, bucket] = bucketEntry
+      if (bucketSseAlgorithm(bucket) !== 'AES256')
+        problems.push(`ALB access-logs bucket ${bucketId} must use SSE-S3 (AES256) so Elastic Load Balancing can deliver logs`)
+      if (!isRetained(bucket))
+        problems.push(`ALB access-logs bucket ${bucketId} is not retained on stack delete and replace`)
+      if (!hasAllPublicAccessBlocked(bucket))
+        problems.push(`ALB access-logs bucket ${bucketId} does not block all public access`)
+      if (!hasTlsOnlyBucketPolicy(template, bucketId, bucket.Properties?.BucketName))
+        problems.push(`ALB access-logs bucket ${bucketId} policy does not deny insecure HTTP transport`)
+      if (!hasElbAccessLogDeliveryPolicy(template, bucketId, bucket.Properties?.BucketName))
+        problems.push(`ALB access-logs bucket ${bucketId} policy does not allow Elastic Load Balancing s3:PutObject delivery`)
+    }
+  }
+
+  if (problems.length > 0) {
+    return fail(`ALB access log gaps: ${problems.join('; ')}.`, enableFix)
+  }
+
+  return pass('Every Application Load Balancer delivers access logs to an SSE-S3, retained, TLS-only logs bucket.')
+}
+
+/** Check that deletion protection is enabled on every Application Load Balancer. */
+export function evaluateAlbDeletionProtectionTemplate(template: CfTemplate | undefined): ComplianceFinding {
+  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.loadBalancer.deletionProtection: true` in config/cloud.ts.'
+  if (!template) {
+    return fail('No synthesized CloudFormation template was provided.', enableFix)
+  }
+
+  const albs = applicationLoadBalancers(template)
+  if (albs.length === 0) {
+    return pass('The synthesized CloudFormation stack defines no Application Load Balancer, so ALB deletion protection does not apply.')
+  }
+
+  const problems: string[] = []
+  for (const [albId, alb] of albs) {
+    if (albAttribute(alb, 'deletion_protection.enabled') !== 'true') {
+      problems.push(`ALB ${albId} does not set deletion_protection.enabled to "true"`)
+    }
+  }
+
+  if (problems.length > 0) {
+    return fail(`ALB deletion protection gaps: ${problems.join('; ')}.`, enableFix)
+  }
+
+  return pass('Deletion protection (deletion_protection.enabled) is enabled on every Application Load Balancer.')
+}
+
 /** Checks run when `buddy compliance:check --cloud` synthesizes the AWS CloudFormation stack. */
 export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
   {
@@ -805,6 +976,45 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
       return evaluateSshRestrictedTemplate(cloud.template as CfTemplate | undefined)
+    },
+  },
+  {
+    id: 'cloud-alb-waf',
+    title: 'Application Load Balancers are protected by a regional AWS WAFv2 Web ACL with AWSManagedRulesCommonRuleSet',
+    soc2: ['CC6.6'],
+    hipaa: ['164.312(a)(1)', '164.312(e)(1)'],
+    run: ({ cloud }) => {
+      if (!cloud)
+        return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
+      if (cloud.synthesisError)
+        return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+      return evaluateAlbWafTemplate(cloud.template as CfTemplate | undefined)
+    },
+  },
+  {
+    id: 'cloud-alb-access-logs',
+    title: 'Application Load Balancers deliver access logs to an SSE-S3, retained, TLS-only logs bucket',
+    soc2: ['CC7.2'],
+    hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+    run: ({ cloud }) => {
+      if (!cloud)
+        return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
+      if (cloud.synthesisError)
+        return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+      return evaluateAlbAccessLogsTemplate(cloud.template as CfTemplate | undefined)
+    },
+  },
+  {
+    id: 'cloud-alb-deletion-protection',
+    title: 'Application Load Balancers enable deletion protection',
+    soc2: ['A1.2', 'CC6.1'],
+    hipaa: ['164.308(a)(7)(ii)(C)'],
+    run: ({ cloud }) => {
+      if (!cloud)
+        return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
+      if (cloud.synthesisError)
+        return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+      return evaluateAlbDeletionProtectionTemplate(cloud.template as CfTemplate | undefined)
     },
   },
 ]
