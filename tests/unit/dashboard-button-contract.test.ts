@@ -334,7 +334,7 @@ describe('dashboard button contract', () => {
         expect(handRolled[0]).toContain('type="button"')
         expect(handRolled[0]).toContain(':aria-expanded="String(expandedRunId() === run.id)"')
         expect(handRolled[0]).toContain('@click="ci.toggleRunJobs(run.id)"')
-        expect(handRolled[0]).toContain('focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40')
+        expect(handRolled[0]).toContain('focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none')
         // What the drawer does (retry a failed load) still goes through Button.
         expect(source).toContain('<Button variant="secondary" size="xs" :loading="loading()" @click="retryDrilldown()">Retry</Button>')
         continue
