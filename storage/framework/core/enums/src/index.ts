@@ -97,6 +97,8 @@ export enum Action {
   BuildAndroid = 'build/android',
   /** [`build/ios`](../../actions/src/build/ios.ts) */
   BuildIos = 'build/ios',
+  /** [`build/tvos`](../../actions/src/build/tvos.ts) */
+  BuildTvos = 'build/tvos',
   /** [`build/server`](../../actions/src/build/server.ts) */
   BuildServer = 'build/server',
   /** [`changelog`](../../actions/src/changelog.ts) */

@@ -704,9 +704,42 @@ export interface MobileReleaseConfig {
   locales?: string[]
 }
 
+export interface TvosMobileConfig {
+  appName: string
+  bundleId: string
+  teamId?: string
+  version?: string
+  buildNumber?: string
+  deploymentTarget?: string
+  url?: string
+  appearance?: 'light' | 'dark' | 'system'
+  backgroundColor?: string
+  backgroundColorDark?: string
+  tintColor?: string
+  keepAwake?: boolean
+  appGroup?: string
+  bonjour?: {
+    serviceType?: string
+    localNetworkUsageDescription?: string
+  }
+  topShelf?: {
+    enabled: boolean
+    style?: 'inset' | 'sectioned'
+  }
+  nativeScreens: Record<string, string>
+  nativeScreensDir?: string
+  initialScreen?: string
+  nativeApp?: string
+  nativeFonts?: Record<string, { src: string; license?: string }>
+  icon?: string
+  topShelfImage?: string
+  output?: string
+}
+
 export interface MobileConfig {
-  ios: IosMobileConfig
+  ios?: IosMobileConfig
   android?: AndroidMobileConfig
+  tvos?: TvosMobileConfig
   /** Crash reporting for both platforms (see MobileCrashReportingConfig). */
   crashReporting?: MobileCrashReportingConfig
   /** The signed-out launch gate for both platforms (see MobileNativeGateConfig). */
