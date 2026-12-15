@@ -216,6 +216,15 @@ STACKS_CLOUD_TENANTS="bughq analyticshq" buddy deploy
 A file that is missing or malformed contributes nothing, because a list that cannot be read must not
 stop a deploy.
 
+Box-specific infrastructure overrides (shared-host firewall ports, managed service keyspaces, tenant
+persistent storage paths, filesystem monitors, or `cloud.attachTo`) follow the same private-source
+pattern and are merged into `tsCloud` at deploy time without editing a tracked `config/cloud.ts`:
+
+1. `STACKS_CLOUD_HOST_OVERLAY`: a JSON object supplied from a CI secret.
+2. `$STACKS_PRIVATE_DIR/host-overlay.json`, `~/.config/stacks/host-overlay.json`, or the gitignored
+   `storage/cloud/host-overlay.json`. Inside the overlay, `{ "env": "MY_SECRET" }` resolves from
+   the deploy environment so secrets never need to be stored in plaintext JSON.
+
 `buddy deploy` then drops any `BUGHQ_*` / `ANALYTICSHQ_*` key before shipping
 and logs what it dropped, and `buddy env:check` lists them per tenant:
 

@@ -1017,14 +1017,14 @@ const config: CloudConfig = {
   /**
    * Projects whose env namespace must never appear in this one are the tenants
    * sharing this box. They deploy from their own repositories with
-   * `cloud.attachTo: 'stacks'` and their own env files.
+   * `cloud.attachTo: process.env.CLOUD_ATTACH_TO || undefined` and their own env files.
    *
-   * Their names are operator knowledge, so this public file does not list
-   * them. `buddy deploy` and `buddy env:check` read them from
-   * STACKS_CLOUD_TENANTS, `$STACKS_PRIVATE_DIR/tenants.json`,
-   * `~/.config/stacks/tenants.json` or the gitignored
-   * `storage/cloud/tenants.json` (see `buddy/src/cloud-tenants.ts`). A
-   * `tenants: [...]` array here is still honoured for a private fork.
+   * Their names and box-specific host overrides are operator knowledge, so
+   * public repos read them from private sources (`STACKS_CLOUD_TENANTS`,
+   * `STACKS_CLOUD_HOST_OVERLAY`, `$STACKS_PRIVATE_DIR/{tenants,host-overlay}.json`,
+   * `~/.config/stacks/{tenants,host-overlay}.json`, or gitignored
+   * `storage/cloud/{tenants,host-overlay}.json`). A `tenants: [...]` array here
+   * is still honoured for a private fork.
    */
 }
 

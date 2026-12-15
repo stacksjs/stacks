@@ -12,6 +12,7 @@ import { runBeforeDeployHook } from '@stacksjs/actions/deploy/hooks'
 import { cloudFormationDeployProblem } from '@stacksjs/actions/deploy/mode'
 import { italic, onUnknownSubcommand, outro, prompts } from "@stacksjs/cli"
 import { app, awaitConfig, config as stacksConfig, dns as dnsConfig, email as emailConfig, security as securityConfig } from '@stacksjs/config'
+import { applyPrivateCloudOverlay, resolvePrivateCloudOverlay } from '../cloud-host-overlay'
 import { resolvePrivateTenants } from '../cloud-tenants'
 import { addDomain, configDnsDomains, desiredDnsRecords, dnsRecordInScope, hasUserDomainBeenAddedToCloud, syncDnsConfig } from '@stacksjs/dns'
 import { loadProjectDnsConfig } from '../config'
@@ -606,8 +607,15 @@ export async function loadTsCloudConfig(envName?: string): Promise<TsCloudConfig
     // query string forces a fresh evaluation).
     const spec = envName ? `${base}?env=${envName}` : base
     const mod = await import(spec)
+    // Layer private host-specific details (firewall ports, managed service keyspaces,
+    // shared box storage/monitors, or cloud.attachTo) from operator-private files or
+    // STACKS_CLOUD_HOST_OVERLAY before applying WAF defaults (#3083).
+    const hostOverlay = resolvePrivateCloudOverlay({ cwd: p.projectPath() })
+    for (const warning of hostOverlay.warnings)
+      log.warn(warning)
+    const withOverlay = mod.tsCloud ? applyPrivateCloudOverlay(mod.tsCloud, hostOverlay.overlay) : mod.tsCloud
     // `security.waf` drives the deploy target's firewall; an explicit compute.waf still wins.
-    const applied = applySecurityWaf(mod.tsCloud, securityConfig?.waf, resolveProvider(mod.tsCloud))
+    const applied = applySecurityWaf(withOverlay, securityConfig?.waf, resolveProvider(withOverlay))
     for (const warning of applied.warnings)
       log.warn(warning)
     return applied.config

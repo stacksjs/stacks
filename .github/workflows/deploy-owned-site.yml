@@ -55,6 +55,8 @@ jobs:
           PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
           PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+          STACKS_CLOUD_TENANTS: ${{ secrets.STACKS_CLOUD_TENANTS }}
+          STACKS_CLOUD_HOST_OVERLAY: ${{ secrets.STACKS_CLOUD_HOST_OVERLAY }}
         run: |
           args=(--prod --site main --yes)
           if [ -n "$RETIRE_DOMAINS" ]; then args+=(--retire-domains "$RETIRE_DOMAINS"); fi
