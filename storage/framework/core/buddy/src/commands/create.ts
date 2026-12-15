@@ -28,6 +28,7 @@ interface NewOptions extends CreateOptions {
   provision?: boolean
   native?: boolean
   desktop?: boolean
+  tv?: boolean
   adopt?: boolean
   withCore?: boolean
   vendorDefaults?: boolean
@@ -51,6 +52,7 @@ export function create(buddy: CLI): void {
     .option('-m, --minimal', descriptions.minimal, { default: false })
     .option('--native', 'Create a minimal offline Craft desktop app', { default: false })
     .option('--desktop', 'Also make it a native Mac app: stx screens drawn by AppKit, with the API running inside the app (config/desktop.ts, macos.agent)', { default: false })
+    .option('--tv', 'Also scaffold a native Apple TV (tvOS) app target (config/mobile.ts tvos + resources/native/tv/TV.stx)', { default: false })
     .option('--adopt', 'Integrate an existing native app without replacing its source (requires --native)', { default: false })
     .option('--with-core', descriptions.withCore, { default: false })
     .option('--vendor-defaults', descriptions.vendorDefaults, { default: false })

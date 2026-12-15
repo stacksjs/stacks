@@ -13,7 +13,7 @@ import { ExitCode } from '@stacksjs/types'
 import { version } from '../../package.json'
 import { resultFailed } from '../result'
 import { devSchedulerEnabled, hasScheduledWork } from './dev-scheduler'
-import { runAndroidDev, runIosDev, runMobileDev, type MobileDevOptions } from './dev-mobile'
+import { runAndroidDev, runIosDev, runMobileDev, runTvosDev, type MobileDevOptions } from './dev-mobile'
 
 /** Lines printed before the ready banner (`blank`, `stacks … starting…`, `blank`). */
 const DEV_BOOT_STARTING_LINE_COUNT = 3
@@ -608,6 +608,9 @@ export function dev(buddy: CLI): void {
             break
           case 'ios':
             await runIosDev(serverOptions)
+            break
+          case 'tvos':
+            await runTvosDev(serverOptions)
             break
           case 'android':
             await runAndroidDev(serverOptions)

@@ -472,6 +472,24 @@ export function build(buddy: CLI): void {
     })
 
   buddy
+    .command('build:tvos', 'Build the native Apple TV (tvOS) application')
+    .option('--simulator', 'Compile for the Apple TV Simulator (default)', { default: true })
+    .option('--device', 'Compile for Apple TV hardware (appletvos)', { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action(async (options: BuildOptions) => {
+      log.debug('Running `buddy build:tvos` ...', options)
+
+      const perf = await intro('buddy build:tvos')
+      const result = await runAction(Action.BuildTvos, options)
+      if (resultFailed(result)) {
+        await outro('While building the tvOS application, there was an issue', { startTime: perf, useSeconds: true }, result.error)
+        process.exit(ExitCode.FatalError)
+      }
+
+      await outro('tvOS application built', { startTime: perf, useSeconds: true })
+    })
+
+  buddy
     .command('build:dmg', descriptions.dmg)
     .option('--app-name <name>', 'Bundle display name (or DESKTOP_APP_NAME / APP_NAME)')
     .option('--app-version <version>', "Bundle version (or DESKTOP_APP_VERSION; defaults to the project's package.json)")

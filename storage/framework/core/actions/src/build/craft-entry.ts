@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  *
  * Falls back to the bare specifier when @stacksjs/mobile is not installed.
  */
-export function craftBuilderSpecifier(builder: 'ios' | 'android', root: string): string {
+export function craftBuilderSpecifier(builder: 'ios' | 'android' | 'tvos', root: string): string {
   try {
     const mobile = Bun.resolveSync('@stacksjs/mobile/package.json', root)
     return pathToFileURL(Bun.resolveSync(`craft-native/${builder}`, dirname(mobile))).href
@@ -28,7 +28,7 @@ export function craftBuilderSpecifier(builder: 'ios' | 'android', root: string):
 }
 
 /** The Craft package names a builder entry can sit in: the npm SDK, or a checkout's own package. */
-const CRAFT_PACKAGES = new Set(['craft-native', '@craft-native/ios', '@craft-native/android'])
+const CRAFT_PACKAGES = new Set(['craft-native', '@craft-native/ios', '@craft-native/android', '@craft-native/tvos'])
 
 /**
  * The version of the Craft a builder entry belongs to, read from the nearest

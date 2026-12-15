@@ -444,3 +444,39 @@ export async function runMobileDev(options: MobileDevOptions): Promise<void> {
   else if (runAndroid)
     await runAndroidDev(options)
 }
+
+export async function runTvosDev(options: MobileDevOptions): Promise<void> {
+  const perf = await intro('buddy dev:tvos')
+  const buildResult = await runAction(Action.BuildTvos, options)
+  if (resultFailed(buildResult)) {
+    await outro('While building the tvOS app for development, there was an issue', { startTime: perf, useSeconds: true }, buildResult.error)
+    process.exit(ExitCode.FatalError)
+  }
+
+  // Check if an Apple TV Simulator device is available locally; if not, guide installing the runtime.
+  const simCheck = Bun.spawnSync(['xcrun', 'simctl', 'list', 'devices', 'available', '--json'], { stdout: 'pipe', stderr: 'pipe' })
+  let tvUdid: string | undefined
+  if (simCheck.exitCode === 0) {
+    try {
+      const parsed = JSON.parse(new TextDecoder().decode(simCheck.stdout)) as { devices?: Record<string, Array<{ udid: string; name: string; isAvailable?: boolean }>> }
+      for (const [runtime, devices] of Object.entries(parsed.devices ?? {})) {
+        if (!runtime.toLowerCase().includes('tvos')) continue
+        const found = devices.find(d => d.isAvailable !== false)
+        if (found) { tvUdid = found.udid; break }
+      }
+    }
+    catch {}
+  }
+
+  if (!tvUdid) {
+    await log.info('tvOS Simulator app compiled cleanly, but no Apple TV Simulator runtime is installed yet.')
+    await log.info('Install the Apple TV Simulator runtime with: xcodebuild -downloadPlatform tvOS')
+    await outro('tvOS build ready', { startTime: perf, useSeconds: true })
+    return
+  }
+
+  await log.info(`Booting Apple TV Simulator (${tvUdid})...`)
+  Bun.spawnSync(['xcrun', 'simctl', 'boot', tvUdid], { stdout: 'ignore', stderr: 'ignore' })
+  Bun.spawnSync(['open', '-a', 'Simulator'], { stdout: 'ignore', stderr: 'ignore' })
+  await outro('Apple TV Simulator launched', { startTime: perf, useSeconds: true })
+}
