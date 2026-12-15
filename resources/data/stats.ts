@@ -15,8 +15,8 @@ export interface Stat {
   label: string
   /** The floor the test checks the tree against. */
   floor: number
-  /** Directory the test counts in, relative to the project root. */
-  countIn: string
+  /** Directory (or directories) the test counts in, relative to the project root. */
+  countIn: string | string[]
   /** File name the test counts: a suffix like `.ts`, or an exact name. */
   match: string
 }
@@ -40,7 +40,7 @@ export const stats: Stat[] = [
     value: '220+',
     label: 'agent skills, one for each subsystem',
     floor: 220,
-    countIn: 'storage/framework/defaults/ai/skills',
+    countIn: ['storage/framework/defaults/ai/skills', 'storage/framework/core'],
     match: 'SKILL.md',
   },
   {

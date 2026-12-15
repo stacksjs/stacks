@@ -42,7 +42,7 @@ export type DefaultViewsSetting = boolean | string[]
  * on `/login` whose form posts into a 404 is worse than an app answering 404.
  */
 export const DEFAULT_VIEW_ROUTE_BUNDLES: Readonly<Record<string, readonly string[]>> = {
-  auth: ['login.stx', 'register.stx', 'forgot-password.stx', 'password', 'auth', 'two-factor'],
+  auth: ['login.stx', 'register.stx', 'forgot-password.stx', 'reset-password.stx', 'password', 'auth', 'two-factor'],
   dashboard: ['dashboard', 'feedback'],
   storefront: ['cart.stx', 'checkout', 'orders'],
 }

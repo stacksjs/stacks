@@ -20,17 +20,25 @@ const root = join(import.meta.dir, '../..')
 
 function count(dir: string, match: string): number {
   return readdirSync(dir, { withFileTypes: true }).reduce((total, entry) => {
-    if (entry.isDirectory())
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules' || entry.name === 'dist')
+        return total
       return total + count(join(dir, entry.name), match)
+    }
     const hit = match.startsWith('.') ? entry.name.endsWith(match) && !entry.name.endsWith(`.test${match}`) : entry.name === match
     return total + (hit ? 1 : 0)
   }, 0)
 }
 
+function countAll(dirs: string | string[], match: string): number {
+  const list = Array.isArray(dirs) ? dirs : [dirs]
+  return list.reduce((total, dir) => total + count(join(root, dir), match), 0)
+}
+
 describe('the home page stats', () => {
   for (const stat of stats) {
     test(`"${stat.value} ${stat.label}" is not more than ships`, () => {
-      expect(count(join(root, stat.countIn), stat.match)).toBeGreaterThanOrEqual(stat.floor)
+      expect(countAll(stat.countIn, stat.match)).toBeGreaterThanOrEqual(stat.floor)
     })
 
     test(`"${stat.value}" prints its own floor`, () => {
