@@ -1,5 +1,24 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.848...v0.75.849)
+
+## ✨ Features
+
+- **buddy**: complete encrypted production credential checks and release handling ([b28ed6c](https://github.com/stacksjs/stacks/commit/b28ed6c)) _(by glennmichael123)_ ([stacksjs/stacks#2959](https://github.com/stacksjs/stacks/issues/2959))
+- **desktop**: reject undecrypted credentials and keep private keys out of bundles ([9351e4f](https://github.com/stacksjs/stacks/commit/9351e4f)) _(by glennmichael123)_ ([stacksjs/stacks#2959](https://github.com/stacksjs/stacks/issues/2959))
+- **logging**: redact PEM, dotenv, update, and signing credentials ([305a493](https://github.com/stacksjs/stacks/commit/305a493)) _(by glennmichael123)_ ([stacksjs/stacks#2959](https://github.com/stacksjs/stacks/issues/2959))
+- **env**: harden committed secret checks and add credential leak scanner ([676798a](https://github.com/stacksjs/stacks/commit/676798a)) _(by glennmichael123)_ ([stacksjs/stacks#2959](https://github.com/stacksjs/stacks/issues/2959))
+- **buddy**: support private host-overlay config for box-specific cloud details ([cb73cbf](https://github.com/stacksjs/stacks/commit/cb73cbf)) _(by glennmichael123)_ ([stacksjs/stacks#3083](https://github.com/stacksjs/stacks/issues/3083))
+
+## 🐛 Bug Fixes
+
+- **server**: let app-owned .stx views override framework API proxy paths and password-reset gate ([c99832c](https://github.com/stacksjs/stacks/commit/c99832c)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.847...v0.75.848)
 
 ## ✨ Features
