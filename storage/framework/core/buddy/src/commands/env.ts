@@ -604,14 +604,33 @@ export function env(buddy: CLI): void {
         })
       }
 
-      // Check for .env.keys file
+      // Check for .env.keys file and ensure private decryption key files stay outside Git
+      const { trackedPrivateKeyFiles } = await import('@stacksjs/env')
+      const trackedKeyFiles = trackedPrivateKeyFiles(gitLsFiles())
+      if (trackedKeyFiles.length > 0) {
+        checks.push({
+          name: 'Private key files',
+          status: 'fail',
+          message: `Private decryption key file${trackedKeyFiles.length === 1 ? '' : 's'} tracked in Git: ${trackedKeyFiles.join(', ')}. Remove with \`git rm --cached\`, keep \`.env.keys\` gitignored, and rotate keys with \`buddy env:rotate\`.`,
+        })
+      }
+
       const keysPath = resolve(process.cwd(), '.env.keys')
       if (existsSync(keysPath)) {
-        checks.push({
-          name: '.env.keys file',
-          status: 'pass',
-          message: 'Found',
-        })
+        if (trackedKeyFiles.includes('.env.keys')) {
+          checks.push({
+            name: '.env.keys file',
+            status: 'fail',
+            message: 'Found and tracked in Git (remove from Git and rotate keys)',
+          })
+        }
+        else {
+          checks.push({
+            name: '.env.keys file',
+            status: 'pass',
+            message: 'Found',
+          })
+        }
       }
       else {
         checks.push({

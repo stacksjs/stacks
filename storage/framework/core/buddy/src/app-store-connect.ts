@@ -19,6 +19,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { nextBuildNumber } from '@stacksjs/bumpx'
+import { assertNoUndecryptedEnvValues } from '@stacksjs/env'
 
 const API = 'https://api.appstoreconnect.apple.com'
 
@@ -45,29 +46,49 @@ export function appStoreConnectKeyLocations(keyId: string, env: Record<string, s
   ]
 }
 
+const APP_STORE_CREDENTIAL_KEYS = [
+  'APP_STORE_CONNECT_KEY_ID',
+  'APP_STORE_CONNECT_API_KEY_ID',
+  'APP_STORE_CONNECT_ISSUER_ID',
+  'APP_STORE_CONNECT_API_ISSUER_ID',
+  'APP_STORE_CONNECT_PRIVATE_KEY',
+  'APP_STORE_CONNECT_API_KEY',
+  'APP_STORE_CONNECT_PRIVATE_KEY_PATH',
+  'APP_STORE_CONNECT_API_KEY_PATH',
+] as const
+
 /**
  * The .p8 file the configured key lives in, when it is a file at all:
- * `APP_STORE_CONNECT_PRIVATE_KEY_PATH`, else one of Apple's standard
- * locations. Null when the key is only given as contents.
+ * `APP_STORE_CONNECT_PRIVATE_KEY_PATH` / `APP_STORE_CONNECT_API_KEY_PATH`,
+ * else one of Apple's standard locations. Null when the key is only given as contents.
  */
 export function appStoreConnectKeyPath(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): string | null {
-  const keyPath = env.APP_STORE_CONNECT_PRIVATE_KEY_PATH?.trim()
+  const keyPath = env.APP_STORE_CONNECT_PRIVATE_KEY_PATH?.trim() || env.APP_STORE_CONNECT_API_KEY_PATH?.trim()
   if (keyPath)
     return existsSync(keyPath) ? keyPath : null
-  if (env.APP_STORE_CONNECT_PRIVATE_KEY?.trim())
+  if (env.APP_STORE_CONNECT_PRIVATE_KEY?.trim() || env.APP_STORE_CONNECT_API_KEY?.trim())
     return null
-  const keyId = env.APP_STORE_CONNECT_KEY_ID?.trim()
+  const keyId = env.APP_STORE_CONNECT_KEY_ID?.trim() || env.APP_STORE_CONNECT_API_KEY_ID?.trim()
   // The id becomes a file name: refuse anything that could leave the directory.
   if (!keyId || !/^[A-Za-z0-9]+$/.test(keyId))
     return null
   return appStoreConnectKeyLocations(keyId, env, cwd).find(candidate => existsSync(candidate)) ?? null
 }
 
-/** The API key from the environment, or null when one is not configured. */
+/**
+ * The API key from the environment, or null when one is not configured.
+ *
+ * Accepts both the `APP_STORE_CONNECT_*` and `APP_STORE_CONNECT_API_*`
+ * spellings so encrypted `.env.production` values work identically across
+ * `release:ios`, `release:desktop`, and `desktop:apple`. Fails loudly when
+ * any credential variable still holds undecrypted dotenvx ciphertext.
+ */
 export function appStoreConnectCredentials(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): AppStoreConnectCredentials | null {
-  const keyId = env.APP_STORE_CONNECT_KEY_ID?.trim()
-  const issuerId = env.APP_STORE_CONNECT_ISSUER_ID?.trim()
-  let privateKey = env.APP_STORE_CONNECT_PRIVATE_KEY?.trim()
+  assertNoUndecryptedEnvValues(env, APP_STORE_CREDENTIAL_KEYS, { context: 'App Store Connect' })
+
+  const keyId = env.APP_STORE_CONNECT_KEY_ID?.trim() || env.APP_STORE_CONNECT_API_KEY_ID?.trim()
+  const issuerId = env.APP_STORE_CONNECT_ISSUER_ID?.trim() || env.APP_STORE_CONNECT_API_ISSUER_ID?.trim()
+  let privateKey = env.APP_STORE_CONNECT_PRIVATE_KEY?.trim() || env.APP_STORE_CONNECT_API_KEY?.trim()
   if (!privateKey) {
     const keyPath = appStoreConnectKeyPath(env, cwd)
     if (keyPath)
@@ -76,7 +97,10 @@ export function appStoreConnectCredentials(env: Record<string, string | undefine
   if (!keyId || !issuerId || !privateKey)
     return null
   // An env file keeps a multi-line key on one line with literal \n.
-  return { keyId, issuerId, privateKey: privateKey.replace(/\\n/g, '\n') }
+  const normalizedKey = privateKey.replace(/\\n/g, '\n')
+  if (!normalizedKey.includes('-----BEGIN PRIVATE KEY-----'))
+    throw new Error('App Store Connect private key must hold the PEM text of the .p8 key.')
+  return { keyId, issuerId, privateKey: normalizedKey }
 }
 
 function base64url(bytes: Uint8Array | string): string {

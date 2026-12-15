@@ -20,6 +20,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import type { ResolvedMacosDesktop, ResolvedWebviewDesktop } from '@stacksjs/desktop-build'
+import { assertNoUndecryptedEnvValues, isEncryptedValue } from '@stacksjs/env'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { appStoreConnectKeyLocations } from '../app-store-connect'
 import { resultFailed } from '../result'
@@ -187,6 +188,19 @@ export function resolveAppleDesktopConfig(options: AppleDesktopOptions = {}, nat
  * are accepted.
  */
 export function withApiKeyFile(config: AppleDesktopConfig): AppleDesktopConfig {
+  assertNoUndecryptedEnvValues(process.env, [
+    'APP_STORE_CONNECT_API_KEY',
+    'APP_STORE_CONNECT_PRIVATE_KEY',
+    'APP_STORE_CONNECT_API_KEY_ID',
+    'APP_STORE_CONNECT_KEY_ID',
+    'APP_STORE_CONNECT_API_ISSUER_ID',
+    'APP_STORE_CONNECT_ISSUER_ID',
+    'APP_STORE_CONNECT_API_KEY_PATH',
+    'APP_STORE_CONNECT_PRIVATE_KEY_PATH',
+  ], { context: 'Apple desktop' })
+  if (isEncryptedValue(config.apiKeyId) || isEncryptedValue(config.apiIssuerId) || isEncryptedValue(config.apiKeyPath))
+    throw new Error('Apple desktop: App Store Connect credentials are still encrypted (missing or wrong DOTENV_PRIVATE_KEY_PRODUCTION / DOTENV_PRIVATE_KEY). Decrypt the environment before running this step.')
+
   const pem = (env('APP_STORE_CONNECT_API_KEY') || env('APP_STORE_CONNECT_PRIVATE_KEY')).replaceAll('\\n', '\n')
   if (config.apiKeyPath || !pem || !config.apiKeyId) return config
   if (!pem.includes('-----BEGIN PRIVATE KEY-----'))
@@ -195,7 +209,21 @@ export function withApiKeyFile(config: AppleDesktopConfig): AppleDesktopConfig {
   const directory = mkdtempSync(join(tmpdir(), 'apple-api-key-'))
   const apiKeyPath = join(directory, `AuthKey_${config.apiKeyId}.p8`)
   writeFileSync(apiKeyPath, `${pem}\n`, { mode: 0o600 })
-  process.on('exit', () => rmSync(directory, { recursive: true, force: true }))
+  let cleaned = false
+  const cleanup = () => {
+    if (cleaned) return
+    cleaned = true
+    try { rmSync(directory, { recursive: true, force: true }) }
+    catch {}
+  }
+  const onSignal = (signal: NodeJS.Signals) => {
+    cleanup()
+    if (process.listenerCount(signal) === 0)
+      process.kill(process.pid, signal)
+  }
+  process.once('exit', cleanup)
+  process.once('SIGINT', () => onSignal('SIGINT'))
+  process.once('SIGTERM', () => onSignal('SIGTERM'))
   return { ...config, apiKeyPath }
 }
 
