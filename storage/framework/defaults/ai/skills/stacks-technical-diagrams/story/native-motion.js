@@ -4,13 +4,13 @@
        viewer signals without discarding their static meaning.
        ============================================================ */
     Archify.motionGovernor = (function () {
-      var STORAGE_KEY = 'archify-motion';
-      var html = document.documentElement;
-      var svg = document.querySelector('.diagram-container svg');
-      var btn = document.getElementById('btn-motion');
-      var label = document.getElementById('motion-label');
-      var motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-      var rendering = html.hasAttribute('data-motion-render');
+      const STORAGE_KEY = 'archify-motion';
+      const html = document.documentElement;
+      const svg = document.querySelector('.diagram-container svg');
+      const btn = document.getElementById('btn-motion');
+      const label = document.getElementById('motion-label');
+      const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+      const rendering = html.hasAttribute('data-motion-render');
       if (rendering) {
         // Render frames seek native animations, including styles from earlier HTML.
         function prepareRules(rules) {
@@ -25,9 +25,9 @@
           prepareRules(rules);
         });
       }
-      var capable = !!(svg && svg.getAttribute('data-animation') === 'trace');
+      const capable = !!(svg && svg.getAttribute('data-animation') === 'trace');
       var readerPaused = false;
-      var suspensions = Object.create(null);
+      const suspensions = Object.create(null);
       var explicitOwner = '';
       var owner = '';
       var ownerToken = 0;
@@ -48,9 +48,9 @@
       // authored order; sweep runs a playhead along a timeline; replay fills
       // waterfall spans in proportion to their measured time. Motion Governor
       // plans the timeline and per-element keyframes; viewer.css owns looks.
-      var SVG_NS = 'http://www.w3.org/2000/svg';
+      const SVG_NS = 'http://www.w3.org/2000/svg';
       var choreography = svg ? (svg.getAttribute('data-motion-choreography') || 'relay') : 'relay';
-      var RELAY = {
+      const RELAY = {
         speed: 280,
         minTravel: 0.42,
         maxTravel: 1.5,
@@ -62,7 +62,7 @@
         minCycle: 3.6
       };
       function stepOf(element, fallback) {
-        var step = parseFloat(element && element.style ? element.style.getPropertyValue('--step') : '');
+        const step = parseFloat(element && element.style ? element.style.getPropertyValue('--step') : '');
         return Number.isFinite(step) ? step : fallback;
       }
       function byStep(a, b) { return a.step - b.step || a.index - b.index; }
@@ -71,8 +71,8 @@
         (windows[id] = windows[id] || []).push({ start: start, end: end, strong: !!strong });
       }
       function planRelay(records, windows) {
-        var arrive = Object.create(null);
-        var seeded = Object.create(null);
+        const arrive = Object.create(null);
+        const seeded = Object.create(null);
         var targets = Object.create(null);
         records.forEach(function (record) { if (record.from !== record.to) targets[record.to] = true; });
         function seed(id) {
@@ -83,7 +83,7 @@
         function relax() {
           // Earliest arrival over a few dozen edges; a scan per settle keeps
           // cycles and fan-in deterministic without a priority queue.
-          var settled = Object.create(null);
+          const settled = Object.create(null);
           for (;;) {
             var next = null;
             Object.keys(arrive).forEach(function (id) {
@@ -103,7 +103,7 @@
         relax();
         for (;;) {
           // A closed cycle has no entry; start it at its earliest authored edge.
-          var orphan = records.filter(function (record) { return arrive[record.from] === undefined; }).sort(byStep)[0];
+          const orphan = records.filter(function (record) { return arrive[record.from] === undefined; }).sort(byStep)[0];
           if (!orphan) break;
           seed(orphan.from);
           relax();
@@ -119,9 +119,9 @@
         // transition to an unvisited state and let the current state stay lit.
         var targets = Object.create(null);
         records.forEach(function (record) { if (record.from !== record.to) targets[record.to] = true; });
-        var ordered = records.slice().sort(byStep);
+        const ordered = records.slice().sort(byStep);
         var start = (ordered.find(function (record) { return !targets[record.from]; }) || ordered[0]).from;
-        var visited = Object.create(null);
+        const visited = Object.create(null);
         var current = start;
         var clock = 0;
         var enteredAt = 0;
@@ -165,8 +165,8 @@
       function nodeShapes() {
         var shapes = Object.create(null);
         Array.prototype.forEach.call(svg.querySelectorAll('[data-animate="node"]'), function (shape) {
-          var wrapper = shape.closest('[data-node-id]');
-          var id = wrapper ? wrapper.getAttribute('data-node-id') : '';
+          const wrapper = shape.closest('[data-node-id]');
+          const id = wrapper ? wrapper.getAttribute('data-node-id') : '';
           if (id) (shapes[id] = shapes[id] || []).push(shape);
         });
         return shapes;
@@ -186,7 +186,7 @@
         return box;
       }
       function overlay(tag, cls, attrs, parent, before) {
-        var element = document.createElementNS(SVG_NS, tag);
+        const element = document.createElementNS(SVG_NS, tag);
         Object.keys(attrs).forEach(function (name) { element.setAttribute(name, attrs[name]); });
         element.setAttribute('class', 'ambient-edge-flow ' + cls);
         element.setAttribute('data-ambient-flow-overlay', 'true');
@@ -198,24 +198,24 @@
       // bloom travel the time axis linearly, because time is the subject.
       function addPlayhead(box, x0, x1, lead, sweep, extras) {
         var anchor = svg.querySelector('[data-node-id]');
-        var parent = anchor ? anchor.parentNode : svg;
-        var attrs = { x1: x0.toFixed(1), x2: x0.toFixed(1), y1: (box.y - 10).toFixed(1), y2: (box.bottom + 10).toFixed(1) };
+        const parent = anchor ? anchor.parentNode : svg;
+        const attrs = { x1: x0.toFixed(1), x2: x0.toFixed(1), y1: (box.y - 10).toFixed(1), y2: (box.bottom + 10).toFixed(1) };
         ['playhead-glow', 'playhead'].forEach(function (kind) {
-          var line = overlay('line', 'ambient-flow-' + kind, attrs, parent, anchor);
+          const line = overlay('line', 'ambient-flow-' + kind, attrs, parent, anchor);
           line.style.setProperty('--flow-name', 'archify-motion-playhead');
           extras.push(line);
         });
         extras.playhead = { distance: x1 - x0, lead: lead, sweep: sweep };
       }
       function planSweep(windows, extras) {
-        var events = Array.prototype.filter.call(svg.querySelectorAll('[data-node-id][data-timeline-x]'), function (node) {
+        const events = Array.prototype.filter.call(svg.querySelectorAll('[data-node-id][data-timeline-x]'), function (node) {
           return Number.isFinite(parseFloat(node.getAttribute('data-timeline-x')));
         });
         if (!events.length) return 0;
-        var xs = events.map(function (node) { return parseFloat(node.getAttribute('data-timeline-x')); });
-        var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+        const xs = events.map(function (node) { return parseFloat(node.getAttribute('data-timeline-x')); });
+        const x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
         var lead = 0.35;
-        var sweep = Math.min(7, Math.max(3.2, events.length * 0.6));
+        const sweep = Math.min(7, Math.max(3.2, events.length * 0.6));
         events.forEach(function (node, index) {
           var at = lead + (x1 > x0 ? (xs[index] - x0) / (x1 - x0) : 0) * sweep;
           addWindow(windows, node.getAttribute('data-node-id'), at, at + 0.35, true);
@@ -225,35 +225,35 @@
         return lead + sweep + 0.6;
       }
       function planReplay(windows, extras) {
-        var spans = [];
+        const spans = [];
         Array.prototype.forEach.call(svg.querySelectorAll('[data-node-id][data-waterfall-start]'), function (node) {
           var start = parseFloat(node.getAttribute('data-waterfall-start'));
           var end = parseFloat(node.getAttribute('data-waterfall-end'));
-          var bar = node.querySelector('[data-animate="node"]');
+          const bar = node.querySelector('[data-animate="node"]');
           if (!bar || !Number.isFinite(start) || !(end >= start)) return;
-          var width = parseFloat(bar.getAttribute('width'));
+          const width = parseFloat(bar.getAttribute('width'));
           var x = parseFloat(bar.getAttribute('x'));
           if (!(width > 0) || !Number.isFinite(x)) return;
           spans.push({ node: node, bar: bar, start: start, end: end, x: x, width: width });
         });
         if (!spans.length) return 0;
-        var t0 = Math.min.apply(null, spans.map(function (span) { return span.start; }));
-        var t1 = Math.max.apply(null, spans.map(function (span) { return span.end; }));
+        const t0 = Math.min.apply(null, spans.map(function (span) { return span.start; }));
+        const t1 = Math.max.apply(null, spans.map(function (span) { return span.end; }));
         if (!(t1 > t0)) return 0;
-        var ruler = spans.reduce(function (best, span) { return span.end - span.start > best.end - best.start ? span : best; });
-        var pxPerUnit = ruler.width / Math.max(ruler.end - ruler.start, 1e-9);
+        const ruler = spans.reduce(function (best, span) { return span.end - span.start > best.end - best.start ? span : best; });
+        const pxPerUnit = ruler.width / Math.max(ruler.end - ruler.start, 1e-9);
         var x0 = ruler.x - (ruler.start - t0) * pxPerUnit;
         var lead = 0.35;
-        var replay = Math.min(6, Math.max(3.4, spans.length * 0.45));
+        const replay = Math.min(6, Math.max(3.4, spans.length * 0.45));
         var at = function (t) { return lead + (t - t0) / (t1 - t0) * replay; };
-        var settle = lead + replay + 0.9;
+        const settle = lead + replay + 0.9;
         spans.forEach(function (span) {
-          var fill = overlay('rect', 'ambient-flow-fill', {
+          const fill = overlay('rect', 'ambient-flow-fill', {
             x: span.bar.getAttribute('x'), y: span.bar.getAttribute('y'),
             width: span.bar.getAttribute('width'), height: span.bar.getAttribute('height'),
             rx: span.bar.getAttribute('rx') || '0'
           }, span.bar.parentNode, span.bar.nextSibling);
-          var tone = /(?:^|\s)c-([a-z]+)(?:\s|$)/.exec(span.bar.getAttribute('class') || '');
+          const tone = /(?:^|\s)c-([a-z]+)(?:\s|$)/.exec(span.bar.getAttribute('class') || '');
           if (tone) fill.style.setProperty('--flow-fill', 'var(--' + tone[1] + '-stroke)');
           if (span.node.getAttribute('data-waterfall-status') && span.node.getAttribute('data-waterfall-status') !== 'ok') {
             fill.classList.add('ambient-flow-fill-failed');
@@ -270,7 +270,7 @@
         function at(seconds) {
           return (Math.min(100, Math.max(0, seconds / cycle * 100))).toFixed(3) + '%';
         }
-        var ease = 'animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1);';
+        const ease = 'animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1);';
         var rules = [
           '@keyframes archify-relay-ripple {',
           '  0% { r: 2px; opacity: var(--flow-peak, 0.6); }',
@@ -300,21 +300,21 @@
             '}'
           );
         });
-        var glow = function (strong) {
+        const glow = function (strong) {
           return 'filter: var(--ambient-node-base-filter,) drop-shadow(0 0 ' + (strong ? 14 : 10) + 'px var(--arrow-emphasis));';
         };
-        var base = 'filter: var(--ambient-node-base-filter, none);';
+        const base = 'filter: var(--ambient-node-base-filter, none);';
         Object.keys(windows).forEach(function (id, index) {
-          var merged = [];
-          windows[id].slice().sort(function (a, b) { return a.start - b.start; }).forEach(function (window) {
+          const merged = [];
+          windows[id].slice().sort(function (_a, _b) { return a.start - b.start; }).forEach(function (window) {
             var peakEnd = Math.max(window.end, window.start + 0.42);
-            var last = merged[merged.length - 1];
+            const last = merged[merged.length - 1];
             if (last && window.start <= last.peakEnd + 0.78) {
               last.peakEnd = Math.max(last.peakEnd, peakEnd);
               last.strong = last.strong || window.strong;
             } else merged.push({ start: window.start, peakEnd: peakEnd, strong: window.strong });
           });
-          var frames = ['  0%, 100% { ' + base + ' }'];
+          const frames = ['  0%, 100% { ' + base + ' }'];
           merged.forEach(function (window) {
             frames.push(
               '  ' + at(window.start) + ' { ' + base + ' }',
@@ -326,7 +326,7 @@
           windows[id].keyframes = 'archify-relay-node-' + index;
         });
         if (extras.playhead) {
-          var p = extras.playhead;
+          const p = extras.playhead;
           rules.push(
             '@keyframes archify-motion-playhead {',
             '  0% { transform: translateX(0px); opacity: 0; }',
@@ -339,7 +339,7 @@
         }
         extras.forEach(function (element, index) {
           if (!element.timing) return;
-          var t = element.timing;
+          const t = element.timing;
           rules.push(
             '@keyframes archify-replay-fill-' + index + ' {',
             '  0%, ' + at(t.start) + ' { transform: scaleX(0); opacity: var(--flow-peak, 0.4); }',
@@ -349,15 +349,15 @@
           );
           element.style.setProperty('--flow-name', 'archify-replay-fill-' + index);
         });
-        var style = document.createElement('style');
+        const style = document.createElement('style');
         style.setAttribute('data-ambient-flow-keyframes', 'true');
         style.textContent = rules.join('\n');
         document.head.appendChild(style);
       }
       function createFlows() {
-        var records = [];
+        const records = [];
         Array.prototype.forEach.call(svg.querySelectorAll('path[data-animate="edge"]'), function (shape, index) {
-          var d = shape.getAttribute('data-motion-path') || shape.getAttribute('d');
+          const d = shape.getAttribute('data-motion-path') || shape.getAttribute('d');
           if (!d) return;
           var anchor = shape;
           // Tree Branches initializes after these overlays and includes their
@@ -381,14 +381,14 @@
             anchor = flow;
             return flow;
           }
-          var wake = addPath('wake');
+          const wake = addPath('wake');
           var len = 0;
           try { len = wake.getTotalLength(); } catch (_) {}
           if (!(len > 0)) {
             wake.remove();
             return;
           }
-          var record = {
+          const record = {
             index: records.length,
             shape: shape,
             len: len,
@@ -412,9 +412,9 @@
           // of growing into a bright slab; the tail disintegrates into a
           // sparkle of fragments behind the head, and --flow-shift trails
           // each layer behind the head tip by its own length.
-          var headLen = Math.min(14, Math.max(7, len * 0.03));
-          var haloLen = Math.min(22, Math.max(12, len * 0.07));
-          var trail = len >= 120
+          const headLen = Math.min(14, Math.max(7, len * 0.03));
+          const haloLen = Math.min(22, Math.max(12, len * 0.07));
+          const trail = len >= 120
             ? { pattern: '2.5 2 4 3 5.5 4.5 8 ' + (len - 30).toFixed(1), length: 30 }
             : (len >= 60
               ? { pattern: '3 3 7 ' + (len - 13).toFixed(1), length: 13 }
@@ -448,13 +448,13 @@
             record.ripple = ripple;
           }
         });
-        var windows = Object.create(null);
-        var extras = [];
+        const windows = Object.create(null);
+        const extras = [];
         var span = 0;
         if (choreography === 'sweep') span = planSweep(windows, extras);
         else if (choreography === 'replay') span = planReplay(windows, extras);
         else if (records.length) {
-          var linked = records.filter(function (record) { return record.from && record.to; });
+          const linked = records.filter(function (record) { return record.from && record.to; });
           if (choreography === 'sequence' || linked.length < records.length) planSequence(records, windows);
           else if (choreography === 'walk') planWalk(records, windows);
           else planRelay(records, windows);
@@ -470,7 +470,7 @@
         });
         var active = records.filter(function (record) { return record.active; });
         if (!active.length && !extras.length) return;
-        var cycle = Math.max(RELAY.minCycle, span + RELAY.land + RELAY.rest);
+        const cycle = Math.max(RELAY.minCycle, span + RELAY.land + RELAY.rest);
         if (choreography === 'sequence') {
           sequencePlan = {
             cycle: cycle,
@@ -484,7 +484,7 @@
         svg.style.setProperty('--flow-cycle', cycle.toFixed(3) + 's');
         html.style.setProperty('--flow-cycle-chrome', cycle.toFixed(3) + 's');
         active.forEach(function (record) {
-          var gap = Math.min(0.22, record.travel * 0.28);
+          const gap = Math.min(0.22, record.travel * 0.28);
           record.layers.forEach(function (layer) {
             var flow = layer.flow;
             flow.style.setProperty('--flow-len', record.len.toFixed(1) + 'px');
@@ -567,8 +567,8 @@
       }
       function render() {
         if (!capable) return;
-        var systemPaused = reducedMotion();
-        var paused = effectivePaused();
+        const systemPaused = reducedMotion();
+        const paused = effectivePaused();
         html.setAttribute('data-motion', paused ? 'still' : 'live');
         renderAmbient(paused || owner || html.hasAttribute('data-embed') || html.hasAttribute('data-share-playback') || html.hasAttribute('data-document-hidden'));
         btn.setAttribute('aria-pressed', paused ? 'false' : 'true');
@@ -645,7 +645,7 @@
         return true;
       }
       function suspend(reason) {
-        var key = String(reason || 'runtime');
+        const key = String(reason || 'runtime');
         var active = true;
         suspensions[key] = (suspensions[key] || 0) + 1;
         render();
@@ -703,11 +703,11 @@
       }
       document.addEventListener('visibilitychange', syncVisibility);
       if (typeof MutationObserver !== 'undefined') {
-        var contextObserver = new MutationObserver(render);
+        const contextObserver = new MutationObserver(render);
         contextObserver.observe(html, { attributes: true, attributeFilter: ['data-embed', 'data-share-playback'] });
       }
       if (document.documentElement.getAttribute('data-embed') !== 'true' && typeof MutationObserver !== 'undefined' && typeof Node !== 'undefined' && svg instanceof Node) {
-        var ownerObserver = new MutationObserver(function () { publishOwner(); });
+        const ownerObserver = new MutationObserver(function () { publishOwner(); });
         ownerObserver.observe(svg, {
           attributes: true,
           attributeFilter: [

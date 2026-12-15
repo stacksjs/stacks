@@ -153,7 +153,7 @@ function remove(id: string): void {
         :id="optionId(choice)"
         role="option"
         :aria-selected="String(activeOptionId() === optionId(choice))"
-        class="flex gap-3 items-center justify-between px-3 py-2 w-full text-left text-sm cursor-pointer transition-colors"
+        class="flex gap-3 items-center justify-between px-3 py-2 w-full text-left text-sm transition-colors cursor-pointer"
         :class="activeOptionId() === optionId(choice) ? 'bg-blue-50 dark:bg-blue-950/40' : 'hover:bg-gray-50 dark:hover:bg-neutral-700'"
         @click="add(choice)"
       >

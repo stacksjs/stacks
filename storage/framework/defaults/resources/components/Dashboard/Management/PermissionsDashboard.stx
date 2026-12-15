@@ -423,11 +423,11 @@
           <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-800">
             <thead class="bg-zinc-50 dark:bg-neutral-950/50">
               <tr>
-                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Name</th>
-                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Guard</th>
-                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Description</th>
-                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Created</th>
-                <th class="px-5 py-2 font-medium text-right text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Actions</th>
+                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Name</th>
+                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Guard</th>
+                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Description</th>
+                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Created</th>
+                <th class="px-5 py-2 font-medium text-right text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -471,11 +471,11 @@
           <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-800">
             <thead class="bg-zinc-50 dark:bg-neutral-950/50">
               <tr>
-                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Name</th>
-                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Guard</th>
-                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Description</th>
-                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Created</th>
-                <th class="px-5 py-2 font-medium text-right text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Actions</th>
+                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Name</th>
+                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Guard</th>
+                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Description</th>
+                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Created</th>
+                <th class="px-5 py-2 font-medium text-right text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -506,9 +506,9 @@
           <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-800">
             <thead class="bg-zinc-50 dark:bg-neutral-950/50">
               <tr>
-                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Name</th>
-                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Email</th>
-                <th class="px-5 py-2 font-medium text-right text-xs text-zinc-600 dark:text-zinc-400 tracking-wider uppercase">Actions</th>
+                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Name</th>
+                <th class="px-5 py-2 font-medium text-left text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Email</th>
+                <th class="px-5 py-2 font-medium text-right text-xs text-zinc-600 tracking-wider uppercase dark:text-zinc-400">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">

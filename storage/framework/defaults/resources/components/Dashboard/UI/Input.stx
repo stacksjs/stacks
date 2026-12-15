@@ -223,7 +223,7 @@ function handleKeydown(event: KeyboardEvent): void {
     <button
       :if="canRevealPassword()"
       type="button"
-      class="flex absolute inset-y-0 right-0 items-center justify-center px-2.5 text-stone-400 dark:text-neutral-400 hover:text-stone-700 dark:hover:text-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-r-lg"
+      class="flex absolute inset-y-0 right-0 items-center justify-center px-2.5 text-stone-400 dark:text-neutral-400 hover:text-stone-700 dark:hover:text-neutral-200 rounded-r-lg focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none"
       :aria-label="passwordRevealed() ? liveHidePasswordLabel() : liveShowPasswordLabel()"
       :aria-pressed="String(passwordRevealed())"
       @click="togglePasswordVisibility"

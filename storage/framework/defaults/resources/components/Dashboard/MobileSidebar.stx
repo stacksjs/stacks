@@ -100,7 +100,7 @@ onDestroy(() => {
   <button
     ref="dashboardMobileMenuButton"
     type="button"
-    class="inline-flex items-center justify-center -ml-2 p-2 h-10 w-10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+    class="inline-flex items-center justify-center -ml-2 p-2 h-10 w-10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none"
     aria-label="Open dashboard navigation"
     :aria-expanded="String(isOpen())"
     aria-controls="dashboard-mobile-navigation"
@@ -134,7 +134,7 @@ onDestroy(() => {
       <button
         ref="dashboardMobileCloseButton"
         type="button"
-        class="inline-flex absolute right-3 top-3 z-20 items-center justify-center p-2 h-10 w-10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+        class="inline-flex absolute right-3 top-3 z-20 items-center justify-center p-2 h-10 w-10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none"
         aria-label="Close dashboard navigation"
         @click="closeSidebar()"
       >

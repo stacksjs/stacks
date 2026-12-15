@@ -115,12 +115,12 @@ Every field reduces conversion. For each field, ask:
 
 ## Single-Step vs. Multi-Step
 
-### Single-Step Works When:
+### Single-Step Works When
 - 3 or fewer fields
 - Simple B2C products
 - High-intent visitors (from ads, waitlist)
 
-### Multi-Step Works When:
+### Multi-Step Works When
 - More than 3-4 fields needed
 - Complex B2B products needing segmentation
 - You need to collect different types of info

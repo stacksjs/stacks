@@ -71,7 +71,7 @@ function save(): void {
     </select>
   </div>
 
-  <div :if="error()" role="alert" class="mx-5 mt-4 px-3 py-2 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/40">
+  <div :if="error()" role="alert" class="mt-4 mx-5 px-3 py-2 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/40">
     {{ error() }}
   </div>
 

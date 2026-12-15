@@ -910,7 +910,7 @@ function selectCellClass(): string {
     </div>
   </div>
 
-  <div tabindex="0" role="region" aria-label="Scrollable data table" :class="stickyHeader() ? 'overflow-x-auto overflow-y-auto max-h-[70vh]' : 'overflow-x-auto'" class="rounded-b-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
+  <div tabindex="0" role="region" aria-label="Scrollable data table" :class="stickyHeader() ? 'overflow-x-auto overflow-y-auto max-h-[70vh]' : 'overflow-x-auto'" class="rounded-b-xl focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none">
     <table class="w-full">
       <thead :class="'bg-stone-50/80 dark:bg-neutral-800/50 ' + (stickyHeader() ? 'sticky top-0 z-20' : '')">
         <tr>

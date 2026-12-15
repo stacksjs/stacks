@@ -968,7 +968,7 @@ onDestroy(() => {
 
 <main data-stx-content id="dashboard-main" tabindex="-1" data-dashboard-content>
   <div data-stx-scroll="dashboard">
-    <div class="sticky top-14 lg:top-0 z-40 flex flex-col" data-dashboard-sticky-header>
+    <div class="flex sticky top-14 z-40 lg:top-0 flex-col" data-dashboard-sticky-header>
       <ImpersonationBanner />
       <div class="hidden lg:flex gap-2 items-center justify-end px-6 h-12 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-bar>
         <Button
@@ -1021,7 +1021,7 @@ onDestroy(() => {
 
 <!-- Global toast container. Top-right stack, newest at the bottom, promoted via
     popover="manual" above native <dialog> modals and MobileSidebar. -->
-<div ref="dashboardToastHost" popover="manual" class="flex fixed inset-auto right-4 top-4 z-[110] m-0 p-0 flex-col gap-2 max-w-sm w-full bg-transparent border-0 overflow-visible pointer-events-none">
+<div ref="dashboardToastHost" popover="manual" class="flex fixed inset-auto overflow-visible right-4 top-4 z-[110] flex-col gap-2 m-0 p-0 max-w-sm w-full bg-transparent border-0 pointer-events-none">
   <div aria-live="assertive" aria-atomic="false" class="flex flex-col gap-2">
     <div
       :for="toast in toasts().filter(item => item.type === 'error' || item.type === 'warning')"

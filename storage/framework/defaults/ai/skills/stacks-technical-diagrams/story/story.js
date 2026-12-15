@@ -105,7 +105,7 @@
   svg.style.width='100%';svg.style.height='100%';svg.setAttribute('preserveAspectRatio','none');
   const phases=plan.phases||facts.phases;
   const phaseEls=phases.map((phase,i)=>{const n=el('div','phase');n.append(el('i','',String(i+1).padStart(2,'0')),el('span','',phase.label));rail.append(n);return n;});rail.style.gridTemplateColumns=`repeat(${phases.length},1fr)`;
-  let cursor=0;const shots=plan.shots.map(base=>{const s={...base,...base.explain};if(s.preset==='establish')s.duration=Math.min(6,s.duration);return {...s,start:(cursor+=s.duration)-s.duration,end:cursor};}),total=cursor;
+  let cursor=0;const shots=plan.shots.map(base=>{const s={...base,...base.explain};if(s.preset==='establish')s.duration=Math.min(6,s.duration);return {...s,start:(cursor+=s.duration)-s.duration,end:cursor};});const total=cursor;
   const cameraDuration=plan.timing?.camera??1.4,cycle=parseFloat(getComputedStyle(svg).getPropertyValue('--flow-cycle'))||6.4;
   const openingSpan=Math.max(nodeEnd+wireSpan,...[...entryTiming.values()].map(entry=>entry.pulseEnd));
   const actions=[],audioCues=[];

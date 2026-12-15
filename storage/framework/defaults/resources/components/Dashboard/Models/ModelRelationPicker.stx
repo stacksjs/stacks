@@ -280,12 +280,12 @@ effect(() => {
           <span :if="option.hint" class="text-[12px] text-stone-500 truncate dark:text-neutral-400" :text="option.hint"></span>
         </button>
       </div>
-      <p :if="options().length >= 20" role="status" class="px-3 py-1.5 text-[11px] text-stone-500 dark:text-neutral-400 border-t border-stone-100 dark:border-white/10">Showing first 20 matches. Type to narrow results.</p>
+      <p :if="options().length >= 20" role="status" class="px-3 py-1.5 text-[11px] text-stone-500 dark:text-neutral-400 border-stone-100 border-t dark:border-white/10">Showing first 20 matches. Type to narrow results.</p>
       <p :if="searching() && options().length === 0" role="status" class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400">Searching</p>
       <p :if="!searching() && !failed() && options().length === 0" role="status" class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400" :text="emptyText()"></p>
       <div :if="failed()" role="alert" class="flex gap-2 items-center justify-between px-3 py-2 text-[12px] text-red-600 dark:text-red-400">
         <span :text="failed()"></span>
-        <button type="button" class="underline font-medium shrink-0" @mousedown.prevent @click="search()">Try again</button>
+        <button type="button" class="shrink-0 font-medium underline" @mousedown.prevent @click="search()">Try again</button>
       </div>
     </div>
   </div>

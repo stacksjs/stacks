@@ -44,7 +44,8 @@ globalThis.StoryExport=(()=>{
       try{await image.decode();const context=target.getContext('2d',{willReadFrequently:false});context.clearRect(0,offset,width,height);context.drawImage(image,0,offset,width,height);}finally{image.src='';}
     };
   }
-  async function image({time=0,signal,format='png'}={}){
+  async function image(options={}){
+    const {time=0,signal,format='png'}=options;
     if(!['png','jpeg','webp'].includes(format))throw Error('Unsupported presentation image format.');
     abort(signal);const target=canvas();await captureStage()(target,time);abort(signal);
     return new Promise((resolve,reject)=>target.toBlob(blob=>blob?.type==='image/'+format?resolve(blob):reject(Error('The browser cannot encode this image format.')),'image/'+format,.95));
@@ -53,7 +54,8 @@ globalThis.StoryExport=(()=>{
     mp4:{videoCodec:'avc1.64002a',audioCodec:'mp4a.40.2'},
     webm:{videoCodec:'vp09.00.41.08',audioCodec:'opus'},
   };
-  async function encode({start=0,seconds=Story.duration-start,signal,onProgress=()=>{},format='webm'}={},writer){
+  async function encode(options={},writer){
+    const {start=0,seconds=Story.duration-start,signal,onProgress=()=>{},format='webm'}=options;
     const selected=Object.hasOwn(formats,format)&&formats[format];if(!selected)throw Error('Choose MP4 or WebM.');
     if(!Number.isFinite(start)||!Number.isFinite(seconds)||start<0||seconds<=0||start+seconds>Story.duration+.001)throw Error('Invalid export range.');
     const samples=Math.ceil(seconds*48000),frames=Math.ceil(seconds*fps);

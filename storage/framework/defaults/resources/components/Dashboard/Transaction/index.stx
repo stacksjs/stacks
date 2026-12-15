@@ -77,7 +77,7 @@ function getLastDigits(paymentIntent: { payment_method?: { card?: { last4?: stri
 <div class="flow-root mt-8">
   <div class="overflow-x-auto -mx-4 -my-2 sm:-mx-6 lg:-mx-8">
     <div class="inline-block py-2 sm:px-6 lg:px-8 min-w-full align-middle">
-      <div class="overflow-hidden ring-1 ring-black ring-opacity-5 sm:rounded-lg shadow dark:ring-neutral-700">
+      <div class="overflow-hidden ring-1 ring-black ring-opacity-5 sm:rounded-lg dark:ring-neutral-700 shadow">
         <table class="min-w-full divide-gray-300 divide-y dark:divide-neutral-700">
           <thead class="bg-gray-50 dark:bg-neutral-900/60">
             <tr>
@@ -96,7 +96,7 @@ function getLastDigits(paymentIntent: { payment_method?: { card?: { last4?: stri
             </tr>
           </thead>
 
-          <tbody class="bg-white divide-gray-200 divide-y dark:bg-neutral-800 dark:divide-neutral-700">
+          <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
             @if(transactionHistory.length === 0)
               <tr>
                 <td colspan="4" class="px-6 py-8 text-center text-gray-500 text-sm dark:text-neutral-400">

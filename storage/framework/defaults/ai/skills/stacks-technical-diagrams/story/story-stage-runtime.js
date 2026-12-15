@@ -305,7 +305,8 @@
     };
   }
 
-  async function exportPNG({ time = currentTime, signal } = {}) {
+  async function exportPNG(options = {}) {
+    const { time = currentTime, signal } = options;
     abortCheck(signal);
     const wasPlaying = playing;
     playing = false;
@@ -405,14 +406,15 @@
     }
   }
 
-  async function encodeVideo({
-    start = 0,
-    seconds = meta.duration - start,
-    fps = DEFAULT_FPS,
-    format = 'webm',
-    onProgress = () => {},
-    signal,
-  } = {}, writer) {
+  async function encodeVideo(options = {}, writer) {
+    const {
+      start = 0,
+      seconds = meta.duration - start,
+      fps = DEFAULT_FPS,
+      format = 'webm',
+      onProgress = () => {},
+      signal,
+    } = options;
     abortCheck(signal);
     const { selected, frames } = validateVideoRequest({ start, seconds, fps, format }, writer);
     const vc = await selectSupportedVideoConfig(selected, format, fps);

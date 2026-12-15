@@ -44,7 +44,7 @@ function toggle(): void {
   <button
     ref="dropdownNavTrigger"
     type="button"
-    class="flex gap-x-2 items-center justify-between w-full text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+    class="flex gap-x-2 items-center justify-between w-full text-left rounded focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
     :aria-expanded="String(isOpen())"
     :aria-controls="listId"
     :disabled="disabled()"

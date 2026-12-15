@@ -125,7 +125,7 @@ async function handleMaximize(): Promise<void> {
 <div :else class="items-center" style="display: var(--craft-window-controls-replicas, flex)" data-window-controls>
   <button
     type="button"
-    class="flex gap-1.5 items-center justify-center h-8 px-3 min-w-12 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+    class="flex gap-1.5 items-center justify-center px-3 h-8 min-w-12 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none disabled:opacity-50 transition-colors disabled:cursor-not-allowed"
     :disabled="liveDisabled()"
     aria-label="Minimize window"
     title="Minimize"
@@ -136,7 +136,7 @@ async function handleMaximize(): Promise<void> {
   </button>
   <button
     type="button"
-    class="flex gap-1.5 items-center justify-center h-8 px-3 min-w-12 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+    class="flex gap-1.5 items-center justify-center px-3 h-8 min-w-12 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none disabled:opacity-50 transition-colors disabled:cursor-not-allowed"
     :disabled="liveDisabled()"
     aria-label="Maximize window"
     title="Maximize"
@@ -147,7 +147,7 @@ async function handleMaximize(): Promise<void> {
   </button>
   <button
     type="button"
-    class="flex gap-1.5 items-center justify-center h-8 px-3 min-w-12 text-neutral-600 dark:text-neutral-400 hover:text-white hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+    class="flex gap-1.5 items-center justify-center px-3 h-8 min-w-12 text-neutral-600 dark:text-neutral-400 hover:text-white hover:bg-red-600 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none disabled:opacity-50 transition-colors disabled:cursor-not-allowed"
     :disabled="liveDisabled()"
     aria-label="Close window"
     title="Close"

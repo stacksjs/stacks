@@ -33,7 +33,7 @@ export const inboxAvailable = dashboardPageVisibility()('/inbox')
         <ErrorBanner :message="saveError()" :loading="isSaving()" @retry="saveSettings" />
       </div>
 
-      <div class="flex flex-col md:flex-row overflow-hidden flex-1">
+      <div class="flex overflow-hidden flex-1 flex-col md:flex-row">
         <EmailSettingsNavigation :activeSection="activeSection" :sections="settingsSections" @select="setActiveSection" />
 
         <div class="overflow-y-auto flex-1 p-6">

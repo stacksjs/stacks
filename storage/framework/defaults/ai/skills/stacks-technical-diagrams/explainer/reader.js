@@ -930,7 +930,7 @@
     all('ol.steps').forEach(list=>{
       const steps = all(':scope>li',list).filter(item=>item.querySelector('[data-diagram-link]'));
       if (steps.length < 2) return;
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'walk-start interactive'; button.textContent = `▶ ${words.walk}`; button.setAttribute('aria-pressed','false');
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'interactive walk-start'; button.textContent = `▶ ${words.walk}`; button.setAttribute('aria-pressed','false');
       list.before(button);
       button.addEventListener('click',()=>walk(button,steps,index=>{
         steps.forEach((step,i)=>step.classList.toggle('walk-current',i === index));

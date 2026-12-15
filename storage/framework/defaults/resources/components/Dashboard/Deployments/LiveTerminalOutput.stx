@@ -96,7 +96,7 @@ onDestroy(() => {
     </div>
   </header>
 
-  <div :if="loadError()" role="alert" class="mx-5 mt-5 p-4 text-red-300 text-sm bg-red-950/40 border border-red-900 rounded-lg">
+  <div :if="loadError()" role="alert" class="mt-5 mx-5 p-4 text-red-300 text-sm bg-red-950/40 border border-red-900 rounded-lg">
     {{ loadError() }}
   </div>
 

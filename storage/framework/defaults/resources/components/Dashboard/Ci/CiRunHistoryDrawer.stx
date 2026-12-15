@@ -91,13 +91,13 @@ function retryDrilldown(): void {
             type="button"
             :aria-expanded="String(expandedRunId() === run.id)"
             @click="ci.toggleRunJobs(run.id)"
-            class="flex-1 min-w-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded"
+            class="flex-1 min-w-0 text-left rounded focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none"
           >
             <div class="flex gap-2 items-center">
               <span :class="`px-1.5 py-0.5 text-[10px] font-medium rounded ${runStatusBadge(run.conclusion, run.status).cls}`" :text="runStatusBadge(run.conclusion, run.status).label"></span>
               <span class="font-medium text-sm text-zinc-800 truncate dark:text-zinc-200" :text="run.name"></span>
             </div>
-            <p :if="run.commitMessage" class="mt-1 text-xs text-zinc-600 dark:text-zinc-400 truncate" :text="truncate(run.commitMessage, 80)"></p>
+            <p :if="run.commitMessage" class="mt-1 text-xs text-zinc-600 truncate dark:text-zinc-400" :text="truncate(run.commitMessage, 80)"></p>
             <div class="flex gap-2 items-center mt-1 text-[10px] text-zinc-600 dark:text-zinc-400">
               <span class="font-mono" :text="run.headShaShort"></span>
               <span :if="run.headBranch" :text="run.headBranch"></span>
@@ -121,7 +121,7 @@ function retryDrilldown(): void {
         </div>
         <div :if="loadingJobsRunId() !== run.id && jobsForRun(run.id).length === 0" class="py-1 italic text-xs text-zinc-600 dark:text-zinc-400">No job detail.</div>
         <div :if="loadingJobsRunId() !== run.id && failedJobs(run.id).length > 0" class="space-y-1.5">
-          <p class="text-[10px] text-zinc-600 dark:text-zinc-400 tracking-wide uppercase">Failed jobs</p>
+          <p class="text-[10px] text-zinc-600 tracking-wide uppercase dark:text-zinc-400">Failed jobs</p>
           <a :for="job in failedJobs(run.id)" :href="safeHttpUrl(job.url) || undefined" target="_blank" rel="noopener noreferrer" class="flex gap-1.5 items-center no-underline text-red-700 text-xs dark:text-red-400 hover:underline">
             <span aria-hidden="true" class="h-2.5 w-2.5 i-hugeicons-cancel-circle"></span>
             <span :text="job.name"></span>

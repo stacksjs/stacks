@@ -196,7 +196,7 @@
     </div>
 
     <!-- Error -->
-    <div :if="error && !loading" class="space-y-2">
+    <div :if="error && !loading" class="flex flex-col gap-2">
       <ErrorBanner :message="error() || ''" :loading="loading()" @retry="kanban.loadBoards()" />
       <p class="text-xs text-zinc-500 dark:text-zinc-400">Most common: migrations haven't run yet. Try <code>./buddy migrate</code>.</p>
     </div>

@@ -327,11 +327,11 @@ onDestroy(() => {
             <span class="block text-[11px] truncate opacity-60">{{ projectLocation(project.path) }}</span>
           </span>
           <span :if="opening() === project.id" role="status" aria-label="Starting" class="shrink-0 h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"></span>
-          <span :if="project.current && opening() !== project.id" class="shrink-0 inline-flex items-center">
+          <span :if="project.current && opening() !== project.id" class="inline-flex items-center shrink-0">
             <span aria-hidden="true" class="h-4 w-4 text-blue-500 i-hugeicons-tick-02"></span>
             <span class="sr-only">Current project</span>
           </span>
-          <span :if="project.running && !project.current && opening() !== project.id" title="Dashboard running" class="shrink-0 inline-flex items-center">
+          <span :if="project.running && !project.current && opening() !== project.id" title="Dashboard running" class="inline-flex items-center shrink-0">
             <span aria-hidden="true" class="h-2 w-2 bg-green-500 rounded-full"></span>
             <span class="sr-only">Dashboard running</span>
           </span>
