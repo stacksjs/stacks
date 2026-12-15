@@ -17,7 +17,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { generateKeypair } from '../src/crypto'
-import { isEncryptedValue, plaintextSecrets, SECRET_NAME_PATTERN, trackedEnvFiles } from '../src/plaintext'
+import { isEncryptedValue, plaintextSecrets, SECRET_NAME_PATTERN, trackedEnvFiles, trackedPrivateKeyFiles } from '../src/plaintext'
 
 describe('isEncryptedValue', () => {
   it('recognises both envelope spellings', () => {
@@ -81,14 +81,21 @@ describe('plaintextSecrets', () => {
     expect(plaintextSecrets({ MAIL_PASSWORD: 'encrypted:v2:abc', API_TOKEN: 'enc:xyz' })).toEqual([])
   })
 
-  it('ignores the dotenvx keypair metadata', () => {
-    // Both match the `_KEY` pattern; the public half is public by definition
-    // and the private half is never committed.
+  it('ignores dotenvx public key metadata, but always rejects private key assignments', () => {
+    // Public keys are public by definition; private decryption keys must stay
+    // outside committed env files in every mode.
     expect(plaintextSecrets({
       DOTENV_PUBLIC_KEY: '03abc...',
       DOTENV_PUBLIC_KEY_PRODUCTION: '03def...',
-      DOTENV_PRIVATE_KEY_PRODUCTION: 'aabb...',
     })).toEqual([])
+
+    expect(plaintextSecrets({
+      DOTENV_PRIVATE_KEY_PRODUCTION: 'x25519-private:abc123',
+      DOTENV_PRIVATE_KEY: 'x25519-private:def456',
+    })).toEqual([
+      { key: 'DOTENV_PRIVATE_KEY_PRODUCTION', reason: 'private-key-material' },
+      { key: 'DOTENV_PRIVATE_KEY', reason: 'private-key-material' },
+    ])
   })
 
   it('ignores empty values and `${VAR}` expansions', () => {
@@ -153,6 +160,9 @@ describe('SECRET_NAME_PATTERN', () => {
     for (const key of [
       'MAIL_PASSWORD', 'MAIL_PASSWORD_CHRIS', 'APP_COMING_SOON_SECRET', 'API_TOKEN',
       'STRIPE_SECRET_KEY', 'AWS_ACCESS_KEY_ID', 'DB_PASSWD', 'SENTRY_DSN', 'APP_KEY',
+      'APPLE_APP_CERTIFICATE_BASE64', 'APPLE_INSTALLER_CERTIFICATE_BASE64',
+      'ANDROID_KEYSTORE_BASE64', 'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON',
+      'SIGNING_PASSPHRASE', 'RELEASE_P12_BASE64',
     ]) {
       expect(SECRET_NAME_PATTERN.test(key)).toBe(true)
     }
@@ -194,6 +204,17 @@ describe('trackedEnvFiles', () => {
 
   it('returns nothing for empty input, so a non-git checkout skips the check', () => {
     expect(trackedEnvFiles('')).toEqual([])
+  })
+})
+
+describe('trackedPrivateKeyFiles', () => {
+  it('detects tracked .env.keys files at any depth', () => {
+    const out = ['README.md', '.env.production', '.env.keys', 'apps/mobile/.env.keys.production', '.env.example'].join('\n')
+    expect(trackedPrivateKeyFiles(out)).toEqual(['.env.keys', 'apps/mobile/.env.keys.production'])
+  })
+
+  it('returns nothing when no private key files are tracked', () => {
+    expect(trackedPrivateKeyFiles('.env.production\n.env.example\nREADME.md')).toEqual([])
   })
 })
 

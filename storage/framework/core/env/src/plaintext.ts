@@ -60,16 +60,17 @@ export { isEncryptedValue }
  * boundaries so `KEYCLOAK_URL` does not match on `KEY`.
  */
 export const SECRET_NAME_PATTERN
-  = /(?:^|_)(?:PASSWORD|PASSWD|SECRET|TOKEN|APIKEY|API_KEY|CREDENTIAL|CREDENTIALS|PRIVATE|SALT|DSN|CERT|CIPHER|SIGNATURE|WEBHOOK)(?:_|$)|(?:^|_)(?:ACCESS|SECRET)_KEY(?:_|$)|_KEY$/
+  = /(?:^|_)(?:PASSWORD|PASSWD|PASSPHRASE|SECRET|TOKEN|APIKEY|API_KEY|CREDENTIAL|CREDENTIALS|PRIVATE|SALT|DSN|CERT|CERTIFICATE|KEYSTORE|P12|PFX|JKS|SERVICE_ACCOUNT|CIPHER|SIGNATURE|WEBHOOK)(?:_|$)|(?:^|_)(?:ACCESS|SECRET)_KEY(?:_|$)|_KEY$/
 
 /**
- * Keys that ARE cryptographic material and are meant to be readable.
+ * Keys that ARE public cryptographic metadata and are meant to be readable.
  *
- * Legacy non-strict scans preserve their metadata exemption. Strict committed
- * scans validate current public keys and reject private-key assignments;
- * a metadata-shaped name alone cannot establish that its value is public.
+ * Legacy non-strict scans preserve the public-key exemption. Strict committed
+ * scans validate current public keys, while private-key assignments
+ * (`DOTENV_PRIVATE_KEY*`) are rejected in every mode because decryption keys
+ * must stay outside Git.
  */
-const CRYPTO_METADATA_PATTERN = /^DOTENV_(?:PUBLIC|PRIVATE)_KEY/
+const PUBLIC_METADATA_PATTERN = /^DOTENV_PUBLIC_KEY/
 
 /** A value that refers to another variable rather than holding one. */
 const EXPANSION_PATTERN = /^\$\{[^}]+\}$/
@@ -116,7 +117,7 @@ export function plaintextSecrets(
       if (!isValidPublicKey(value)) findings.push({ key, reason: 'invalid-public-key' })
       continue
     }
-    if (strict && key.startsWith('DOTENV_PRIVATE_KEY')) {
+    if (key.startsWith('DOTENV_PRIVATE_KEY')) {
       if (value.trim()) findings.push({ key, reason: 'private-key-material' })
       continue
     }
@@ -124,7 +125,7 @@ export function plaintextSecrets(
       continue
     if (isEncryptedValue(value))
       continue
-    if (CRYPTO_METADATA_PATTERN.test(key))
+    if (PUBLIC_METADATA_PATTERN.test(key))
       continue
     if (EXPANSION_PATTERN.test(value.trim()))
       continue
@@ -168,4 +169,19 @@ export function trackedEnvFiles(gitLsFilesOutput: string): string[] {
     // `.env.keys` holds the private halves and is gitignored; if one is ever
     // tracked that is its own, louder problem than a plaintext value.
     .filter(file => !file.endsWith('.env.keys'))
+}
+
+/**
+ * Private decryption key files (`.env.keys`, `.env.keys.*`) tracked in Git.
+ *
+ * `.env.keys` holds private decryption material and must stay outside Git.
+ * {@link trackedEnvFiles} excludes it because its presence in Git is a
+ * distinct, always-failing leak regardless of `--strict`.
+ */
+export function trackedPrivateKeyFiles(gitLsFilesOutput: string): string[] {
+  return gitLsFilesOutput
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+    .filter(file => /(?:^|\/)\.env\.keys(?:\.[^/]+)?$/.test(file))
 }
