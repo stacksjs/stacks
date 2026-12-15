@@ -447,7 +447,8 @@ export async function runMobileDev(options: MobileDevOptions): Promise<void> {
 
 export async function runTvosDev(options: MobileDevOptions): Promise<void> {
   const perf = await intro('buddy dev:tvos')
-  const buildResult = await runAction(Action.BuildTvos, options)
+  const { runAction } = await import('@stacksjs/actions/run-action')
+  const buildResult = await runAction(Action.BuildTvos, { verbose: Boolean(options.verbose) })
   if (resultFailed(buildResult)) {
     await outro('While building the tvOS app for development, there was an issue', { startTime: perf, useSeconds: true }, buildResult.error)
     process.exit(ExitCode.FatalError)

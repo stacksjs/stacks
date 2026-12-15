@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **458 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **459 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -17,7 +17,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `api-key` | 1 |
 | `audit-log` | 3 |
 | `auth` | 4 |
-| `build` | 17 |
+| `build` | 18 |
 | `cache` | 3 |
 | `cdn` | 1 |
 | `cloud` | 15 |
@@ -664,6 +664,21 @@ Examples:
 ```bash
 buddy build:tray
 ```
+
+### `build:tvos`
+
+Build the native Apple TV (tvOS) application
+
+- Usage: `$ buddy build:tvos`
+- Namespace: `build`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--simulator` | Compile for the Apple TV Simulator (default) | boolean, optional | `true` |
+| `--device` | Compile for Apple TV hardware (appletvos) | boolean, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `build:web-components`
 
@@ -5448,6 +5463,7 @@ Create a new Stacks project
 | `-m`, `--minimal` | Skip optional feature bundles (cms, commerce, dashboard, marketing, monitoring, realtime, queue) - bare-bones API/SPA starter that can re-add them later via `./buddy <feature>:install`. | boolean, optional | `false` |
 | `--native` | Create a minimal offline Craft desktop app | boolean, optional | `false` |
 | `--desktop` | Also make it a native Mac app: stx screens drawn by AppKit, with the API running inside the app (config/desktop.ts, macos.agent) | boolean, optional | `false` |
+| `--tv` | Also scaffold a native Apple TV (tvOS) app target (config/mobile.ts tvos + resources/native/tv/TV.stx) | boolean, optional | `false` |
 | `--adopt` | Integrate an existing native app without replacing its source (requires --native) | boolean, optional | `false` |
 | `--with-core` | Keep the framework vendored in `storage/framework/core` as a Bun workspace, for working ON Stacks. Apps that only work WITH Stacks want the default, which resolves every @stacksjs/* package from the Pantry registry. | boolean, optional | `false` |
 | `--vendor-defaults` | Commit a copy of the framework defaults in `storage/framework/defaults` instead of linking it to node_modules/@stacksjs/defaults. Implied by --with-core. | boolean, optional | `false` |

@@ -18,6 +18,7 @@ import { adoptPackagedDefaults, applyAppPackageOverrides, applyAppPackageScripts
 import { fetchPublishedVersions } from '../registry'
 import { ensureAuthRoutesEnv, ensureMinimalSearchDriverEnv } from '../minimal-routes'
 import { scaffoldDesktopApp } from '../scaffold-desktop'
+import { scaffoldTvosApp } from '../scaffold-tvos'
 import { commitScaffold } from '../scaffold-git'
 import type { ScaffoldProvider } from '../scaffold-cloud'
 import { applyScaffoldProvider, providerNextSteps, resolveScaffoldProvider, scaffoldProviderChoices, scaffoldProviders } from '../scaffold-cloud'
@@ -71,6 +72,10 @@ export function create(buddy: CLI): void {
 
       if (options.adopt && !options.native) {
         await log.error('--adopt requires --native')
+        process.exit(ExitCode.FatalError)
+      }
+      if (options.tv && options.native) {
+        await log.error('--tv requires a Stacks app. Remove --native to scaffold the Apple TV target.')
         process.exit(ExitCode.FatalError)
       }
       if (options.desktop && options.native) {
@@ -196,6 +201,11 @@ export function create(buddy: CLI): void {
   if (options.desktop) {
     const written = scaffoldDesktopApp(path, appIdentity(path))
     log.success(`Added the Mac app (${written.join(', ')}). Run ${cyan('bun run dev:desktop')} to open it.`)
+  }
+
+  if (options.tv) {
+    scaffoldTvosApp(path, appIdentity(path))
+    log.success(`Added the Apple TV target. Run ${cyan('buddy build:tvos')} to build it.`)
   }
 
   if (createdRepository)

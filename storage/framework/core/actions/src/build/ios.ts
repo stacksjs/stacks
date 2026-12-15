@@ -75,6 +75,8 @@ if (!existsSync(configPath)) {
 applyWithheldEnv()
 const configModule = await import(`${pathToFileURL(configPath).href}?t=${Date.now()}`) as { default: MobileConfig }
 const mobile = configModule.default
+if (!mobile?.ios)
+  throw new Error('Missing ios section in config/mobile.ts. Add an ios section before running `buddy build:ios`.')
 const config = releaseBuildNumber(mobile.ios, process.env[RELEASE_BUILD_NUMBER_ENV])
 validateIosMobileConfig(config)
 // The stx router swipes back itself; WebKit's gesture on as well fights it.

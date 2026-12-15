@@ -488,7 +488,10 @@ function escapeXml(value: string): string {
  * afterwards keeps what this wrote.
  */
 export function writeIosActivityTypes(output: string, config: MobileConfig): string[] | null {
-  const types = [...new Set([...spotlightActivityTypes(config.spotlight, config.ios.bundleId), ...(config.ios.appShortcuts ?? []).map(shortcut => `${config.ios.bundleId}.${shortcut.id}`)])]
+  const { ios } = config
+  if (!ios)
+    return null
+  const types = [...new Set([...spotlightActivityTypes(config.spotlight, ios.bundleId), ...(ios.appShortcuts ?? []).map(shortcut => `${ios.bundleId}.${shortcut.id}`)])]
   const path = join(output, 'Info.plist')
   if (types.length === 0 || !existsSync(path))
     return null

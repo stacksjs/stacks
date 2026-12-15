@@ -123,7 +123,7 @@ await builder.init({
 const built = await builder.build({
   output,
   nativeBundlePath: bundleOut,
-  xcodegenBin: xcodegen ?? undefined,
+  xcodegenBin: xcodegen?.path,
   generateProject,
   compile: compileMode,
   log: line => void log.info(line),

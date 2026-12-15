@@ -683,6 +683,7 @@ describe('the activity types a tapped entry needs declared', () => {
     const output = await mkdtemp(join(tmpdir(), 'ios-plist-'))
     await writeFile(join(output, 'Info.plist'), CRAFT_PLIST)
 
+    expect(writeIosActivityTypes(output, {})).toBeNull()
     expect(writeIosActivityTypes(output, { ios: MOBILE.ios })).toBeNull()
     expect(await Bun.file(join(output, 'Info.plist')).text()).toBe(CRAFT_PLIST)
   })
