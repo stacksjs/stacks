@@ -1071,7 +1071,7 @@ function translateDashboardLabel(fallback: string, key: string, locale: string |
   if (!locale)
     return fallback
   try {
-    const label = t(key, undefined, locale)
+    const label = t(key, undefined, locale, fallback)
     return label && label !== key ? label : fallback
   }
   catch {

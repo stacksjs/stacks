@@ -52,6 +52,24 @@ describe('Global t() and tc() parity with I18n class', () => {
     expect(tc('bcp_plural_fallback', 2)).toBe('2 elementos')
   })
 
+  test('an optional message respects locale and handler fallback without suppressing unrelated warnings', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      addTranslations('es', { optional_title: 'Pedidos' })
+      configure({ fallbackLocale: 'es', warnMissing: true, missingHandler: (_, key) => key === 'custom_title' ? 'Custom' : undefined })
+      expect(t('optional_title', undefined, 'nl', 'Orders')).toBe('Pedidos')
+      expect(t('custom_title', undefined, 'nl', 'Orders')).toBe('Custom')
+      expect(t('no_title', undefined, 'nl', 'Orders')).toBe('Orders')
+      expect(t('no_title', undefined, 'nl', '')).toBe('')
+      expect(warn).not.toHaveBeenCalled()
+      expect(t('no_title', undefined, 'nl')).toBe('no_title')
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+    finally {
+      warn.mockRestore()
+    }
+  })
+
   test('global t() and tc() invoke missingHandler and respect warnMissing', () => {
     const warnSpy = spyOn(console, 'warn').mockImplementation(() => {})
     const missingCalls: Array<{ locale: string, key: string }> = []

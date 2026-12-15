@@ -369,26 +369,27 @@ function interpolate(message: string, values?: InterpolationValues): string {
 }
 
 /**
- * Translate a key
+ * Translate a key. A supplied default marks an optional message and is used
+ * only after locale fallback and the configured missing handler.
  */
-export function t(key: string, values?: InterpolationValues, locale?: string): string {
+export function t(key: string, values?: InterpolationValues, locale?: string, defaultMessage?: string): string {
   const targetLocale = locale || currentLocale
   const message = resolveGlobalMessage(key, targetLocale)
 
   // Handle missing translation
   if (message === undefined) {
-    if (config.warnMissing) {
+    if (defaultMessage === undefined && config.warnMissing) {
       console.warn(`[i18n] Missing translation: "${key}" for locale "${targetLocale}"`)
     }
     if (config.missingHandler) {
       const result = config.missingHandler(targetLocale, key)
       if (result !== undefined) return result
     }
-    return key
+    return defaultMessage ?? key
   }
 
   if (typeof message !== 'string') {
-    return key
+    return defaultMessage ?? key
   }
 
   return interpolate(message, values)

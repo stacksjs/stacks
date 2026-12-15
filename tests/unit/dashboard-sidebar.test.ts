@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'bun:test'
+import { enterRequestScope } from '@stacksjs/config'
+import { addTranslations } from '@stacksjs/i18n'
+import { describe, expect, it, spyOn } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -44,6 +46,33 @@ it('section indexes keep nested destinations and their inherited role gates', ()
 })
 
 describe('dashboard sidebar data', () => {
+  it('uses optional sidebar overrides without hiding missing required translations', () => {
+    const request = enterRequestScope(new Request('http://localhost/'))
+    const defaults = buildWebSidebarSections()
+    const section = defaults.find(row => row.label && !row.id.startsWith('app-nav-'))!
+    addTranslations('qaa', { dashboard: { nav: { home: 'Start' }, sections: { [section.id]: 'Workspace' } } })
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      request.locale = 'qaa-GB'
+      const localized = buildWebSidebarSections()
+      expect(localized[0]?.items[0]?.label).toBe('Start')
+      const translated = localized.find(row => row.id === section.id)
+      expect(translated?.label).toBe('Workspace')
+      expect(translated?.items).toEqual(section.items)
+      expect(warn.mock.calls.filter(([message]) => String(message).includes('[i18n] Missing translation'))).toHaveLength(0)
+      const app = buildNavSections([], DEFAULT_TOGGLES, [{
+        title: 'Operations',
+        items: [{ label: 'Orders', labelKey: 'dashboard.required.unknown', href: '/orders' }],
+      }])
+      expect(app[0]?.[2][0]?.text).toBe('Orders')
+      expect(warn).toHaveBeenCalledWith('[i18n] Missing translation: "dashboard.required.unknown" for locale "qaa-GB"')
+    }
+    finally {
+      delete request.locale
+      warn.mockRestore()
+    }
+  })
+
   it('shows operational links only when their private backing models are in the native schema', () => {
     const sections = buildNavSections([])
     const links = (models: string[]) => filterSchemaNavSections(sections, models).flatMap(([, , items]) => items.map(item => item.to))
