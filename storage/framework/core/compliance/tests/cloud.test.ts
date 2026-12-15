@@ -1,6 +1,6 @@
 /**
  * Pure CloudFormation template compliance checks for `buddy compliance:check --cloud`
- * (stacksjs/stacks#3619, stacksjs/stacks#3620).
+ * (stacksjs/stacks#3619, stacksjs/stacks#3620, stacksjs/stacks#3621).
  */
 import type { ComplianceInputs } from '../src'
 import { describe, expect, it } from 'bun:test'
@@ -10,6 +10,9 @@ import {
   evaluateCisAlarmsTemplate,
   evaluateCloudTrailTemplate,
   evaluateGuardDutyTemplate,
+  evaluatePrivateSubnetsTemplate,
+  evaluateSshRestrictedTemplate,
+  evaluateVpcFlowLogsTemplate,
   REQUIRED_CIS_CLOUDTRAIL_CONTROLS,
   runComplianceChecks,
 } from '../src'
@@ -270,6 +273,91 @@ function compliantTemplate(overrides: { retentionInDays?: number } = {}): Record
         Targets: [{ Id: 'AwsConfigFindingsToSns', Arn: { Ref: 'AlertTopic' } }],
       },
     },
+    VPC: {
+      Type: 'AWS::EC2::VPC',
+      Properties: { CidrBlock: '10.0.0.0/16' },
+    },
+    IGW: {
+      Type: 'AWS::EC2::InternetGateway',
+      Properties: {},
+    },
+    PublicRT: {
+      Type: 'AWS::EC2::RouteTable',
+      Properties: { VpcId: { Ref: 'VPC' } },
+    },
+    PublicRoute: {
+      Type: 'AWS::EC2::Route',
+      Properties: { RouteTableId: { Ref: 'PublicRT' }, DestinationCidrBlock: '0.0.0.0/0', GatewayId: { Ref: 'IGW' } },
+    },
+    PublicSubnet1: {
+      Type: 'AWS::EC2::Subnet',
+      Properties: { VpcId: { Ref: 'VPC' }, CidrBlock: '10.0.0.0/24', MapPublicIpOnLaunch: true },
+    },
+    PublicSubnet1RTAssoc: {
+      Type: 'AWS::EC2::SubnetRouteTableAssociation',
+      Properties: { SubnetId: { Ref: 'PublicSubnet1' }, RouteTableId: { Ref: 'PublicRT' } },
+    },
+    PrivateRT: {
+      Type: 'AWS::EC2::RouteTable',
+      Properties: { VpcId: { Ref: 'VPC' } },
+    },
+    PrivateSubnet1: {
+      Type: 'AWS::EC2::Subnet',
+      Properties: { VpcId: { Ref: 'VPC' }, CidrBlock: '10.0.10.0/24', MapPublicIpOnLaunch: false },
+    },
+    PrivateSubnet1RTAssoc: {
+      Type: 'AWS::EC2::SubnetRouteTableAssociation',
+      Properties: { SubnetId: { Ref: 'PrivateSubnet1' }, RouteTableId: { Ref: 'PrivateRT' } },
+    },
+    PrivateSubnet2: {
+      Type: 'AWS::EC2::Subnet',
+      Properties: { VpcId: { Ref: 'VPC' }, CidrBlock: '10.0.11.0/24', MapPublicIpOnLaunch: false },
+    },
+    PrivateSubnet2RTAssoc: {
+      Type: 'AWS::EC2::SubnetRouteTableAssociation',
+      Properties: { SubnetId: { Ref: 'PrivateSubnet2' }, RouteTableId: { Ref: 'PrivateRT' } },
+    },
+    VpcFlowLogGroup: {
+      Type: 'AWS::Logs::LogGroup',
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+      Properties: {
+        LogGroupName: '/aws/vpc/flow-logs/my-app-production',
+        RetentionInDays: overrides.retentionInDays ?? 365,
+        KmsKeyId: { 'Fn::GetAtt': ['TrailKmsKey', 'Arn'] },
+      },
+    },
+    VpcFlowLog: {
+      Type: 'AWS::EC2::FlowLog',
+      Properties: {
+        ResourceId: { Ref: 'VPC' },
+        ResourceType: 'VPC',
+        TrafficType: 'ALL',
+        LogDestinationType: 'cloud-watch-logs',
+        LogGroupName: { Ref: 'VpcFlowLogGroup' },
+        DeliverLogsPermissionArn: { 'Fn::GetAtt': ['VpcFlowLogRole', 'Arn'] },
+      },
+    },
+    AppService: {
+      Type: 'AWS::ECS::Service',
+      Properties: {
+        NetworkConfiguration: {
+          AwsvpcConfiguration: {
+            AssignPublicIp: 'DISABLED',
+            Subnets: [{ Ref: 'PrivateSubnet1' }, { Ref: 'PrivateSubnet2' }],
+          },
+        },
+      },
+    },
+    AppSecurityGroup: {
+      Type: 'AWS::EC2::SecurityGroup',
+      Properties: {
+        VpcId: { Ref: 'VPC' },
+        SecurityGroupIngress: [
+          { IpProtocol: 'tcp', FromPort: 443, ToPort: 443, CidrIp: '0.0.0.0/0' },
+        ],
+      },
+    },
   }
 
   for (const control of REQUIRED_CIS_CLOUDTRAIL_CONTROLS) {
@@ -327,13 +415,16 @@ function cleanAppInputs(cloud?: ComplianceInputs['cloud']): ComplianceInputs {
   }
 }
 
-describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620)', () => {
+describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620, stacksjs/stacks#3621)', () => {
   it('catalogs all cloud checks with criteria and no dashes in titles', () => {
     expect(CLOUD_COMPLIANCE_CHECKS.map(check => check.id)).toEqual([
       'cloud-cloudtrail',
       'cloud-cis-alarms',
       'cloud-guardduty',
       'cloud-aws-config',
+      'cloud-vpc-flow-logs',
+      'cloud-private-subnets',
+      'cloud-ssh-restricted',
     ])
     for (const check of CLOUD_COMPLIANCE_CHECKS) {
       expect(check.soc2.length).toBeGreaterThan(0)
@@ -347,12 +438,20 @@ describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620)',
     expect(evaluateCisAlarmsTemplate(compliantTemplate({ retentionInDays: 365 })).status).toBe('pass')
     expect(evaluateGuardDutyTemplate(compliantTemplate({ retentionInDays: 365 })).status).toBe('pass')
     expect(evaluateAwsConfigTemplate(compliantTemplate({ retentionInDays: 365 })).status).toBe('pass')
+    expect(evaluateVpcFlowLogsTemplate(compliantTemplate({ retentionInDays: 365 }), 'soc2').status).toBe('pass')
+    expect(evaluatePrivateSubnetsTemplate(compliantTemplate({ retentionInDays: 365 })).status).toBe('pass')
+    expect(evaluateSshRestrictedTemplate(compliantTemplate({ retentionInDays: 365 })).status).toBe('pass')
 
-    // 365 days fails HIPAA (which asks for 2192 days / 6 years); 2192 days passes.
+    // 365 days fails HIPAA for both CloudTrail and VPC flow logs; 2192 days passes.
     const tooShortForHipaa = evaluateCloudTrailTemplate(compliantTemplate({ retentionInDays: 365 }), 'hipaa')
     expect(tooShortForHipaa.status).toBe('fail')
     expect(tooShortForHipaa.detail).toContain('2192')
     expect(evaluateCloudTrailTemplate(compliantTemplate({ retentionInDays: 2192 }), 'hipaa').status).toBe('pass')
+
+    const flowTooShortForHipaa = evaluateVpcFlowLogsTemplate(compliantTemplate({ retentionInDays: 365 }), 'hipaa')
+    expect(flowTooShortForHipaa.status).toBe('fail')
+    expect(flowTooShortForHipaa.detail).toContain('2192')
+    expect(evaluateVpcFlowLogsTemplate(compliantTemplate({ retentionInDays: 2192 }), 'hipaa').status).toBe('pass')
   })
 
   it('catches each CloudTrail, KMS, CloudWatch Logs, and S3 bucket gap', () => {
@@ -451,17 +550,40 @@ describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620)',
     expect(evaluateAwsConfigTemplate(noFindingsRule)).toMatchObject({ status: 'fail', detail: expect.stringContaining('EventBridge rule') })
   })
 
+  it('catches VPC flow log, private subnet, and open SSH gaps (stacksjs/stacks#3621)', () => {
+    const noFlowLog = compliantTemplate()
+    delete noFlowLog.Resources.VpcFlowLog
+    expect(evaluateVpcFlowLogsTemplate(noFlowLog, 'soc2')).toMatchObject({ status: 'fail', detail: expect.stringContaining('AWS::EC2::FlowLog') })
+
+    const unencryptedFlowGroup = compliantTemplate()
+    delete unencryptedFlowGroup.Resources.VpcFlowLogGroup.Properties.KmsKeyId
+    expect(evaluateVpcFlowLogsTemplate(unencryptedFlowGroup, 'soc2')).toMatchObject({ status: 'fail', detail: expect.stringContaining('KMS-encrypted') })
+
+    const publicEcs = compliantTemplate()
+    publicEcs.Resources.AppService.Properties.NetworkConfiguration.AwsvpcConfiguration.AssignPublicIp = 'ENABLED'
+    publicEcs.Resources.AppService.Properties.NetworkConfiguration.AwsvpcConfiguration.Subnets = [{ Ref: 'PublicSubnet1' }]
+    expect(evaluatePrivateSubnetsTemplate(publicEcs)).toMatchObject({ status: 'fail', detail: expect.stringContaining('AssignPublicIp') })
+
+    const worldSsh = compliantTemplate()
+    worldSsh.Resources.AppSecurityGroup.Properties.SecurityGroupIngress.push({ IpProtocol: 'tcp', FromPort: 22, ToPort: 22, CidrIp: '0.0.0.0/0' })
+    expect(evaluateSshRestrictedTemplate(worldSsh)).toMatchObject({ status: 'fail', detail: expect.stringContaining('0.0.0.0/0') })
+
+    const scopedSsh = compliantTemplate()
+    scopedSsh.Resources.AppSecurityGroup.Properties.SecurityGroupIngress.push({ IpProtocol: 'tcp', FromPort: 22, ToPort: 22, CidrIp: '198.51.100.7/32' })
+    expect(evaluateSshRestrictedTemplate(scopedSsh).status).toBe('pass')
+  })
+
   it('only appends cloud checks to runComplianceChecks when inputs.cloud is supplied', () => {
     const appOnly = runComplianceChecks(cleanAppInputs(), { profile: 'soc2' })
     expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-cloudtrail')
     expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-guardduty')
     expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-aws-config')
+    expect(appOnly.checks.map(c => c.id)).not.toContain('cloud-vpc-flow-logs')
 
     const withCloud = runComplianceChecks(cleanAppInputs({ environment: 'production', template: compliantTemplate() }), { profile: 'soc2' })
-    expect(withCloud.checks.map(c => c.id)).toContain('cloud-cloudtrail')
-    expect(withCloud.checks.map(c => c.id)).toContain('cloud-cis-alarms')
-    expect(withCloud.checks.map(c => c.id)).toContain('cloud-guardduty')
-    expect(withCloud.checks.map(c => c.id)).toContain('cloud-aws-config')
+    expect(withCloud.checks.map(c => c.id)).toContain('cloud-vpc-flow-logs')
+    expect(withCloud.checks.map(c => c.id)).toContain('cloud-private-subnets')
+    expect(withCloud.checks.map(c => c.id)).toContain('cloud-ssh-restricted')
     expect(withCloud.summary.fail).toBe(0)
 
     const withError = runComplianceChecks(cleanAppInputs({ environment: 'production', synthesisError: 'missing tsCloud' }), { profile: 'soc2' })
@@ -470,6 +592,9 @@ describe('cloud compliance checks (stacksjs/stacks#3619, stacksjs/stacks#3620)',
       'cloud-cis-alarms',
       'cloud-guardduty',
       'cloud-aws-config',
+      'cloud-vpc-flow-logs',
+      'cloud-private-subnets',
+      'cloud-ssh-restricted',
     ])
   })
 })

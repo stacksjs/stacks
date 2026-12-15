@@ -518,6 +518,202 @@ export function evaluateAwsConfigTemplate(template: CfTemplate | undefined): Com
   return pass('AWS Config records all supported and global resources to a retained, versioned, KMS-encrypted, TLS-only, access-logged S3 delivery channel and routes NON_COMPLIANT findings to an alert channel.')
 }
 
+/** Check VPC Flow Logs to KMS-encrypted, retained CloudWatch Logs. */
+export function evaluateVpcFlowLogsTemplate(template: CfTemplate | undefined, profile: ComplianceStandard): ComplianceFinding {
+  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.network.flowLogs: true` in config/cloud.ts.'
+  const vpcs = resourcesOf(template, 'AWS::EC2::VPC')
+  if (!template || vpcs.length === 0) {
+    return pass('The synthesized CloudFormation stack defines no VPC, so VPC flow logs do not apply.')
+  }
+
+  const vpcIds = new Set(vpcs.map(([id]) => id))
+  const flowLogs = resourcesOf(template, 'AWS::EC2::FlowLog').filter(([, fl]) => {
+    if (fl.Properties?.ResourceType !== 'VPC') return false
+    const refId = referencedLogicalId(fl.Properties?.ResourceId)
+    return refId !== null && vpcIds.has(refId)
+  })
+
+  if (flowLogs.length === 0) {
+    return fail('The synthesized CloudFormation stack defines a VPC with no AWS::EC2::FlowLog resource.', enableFix)
+  }
+
+  const [, flowLog] = flowLogs[0]!
+  const props = flowLog.Properties ?? {}
+  const problems: string[] = []
+  const minimumRetention = COMPLIANCE_PROFILES[profile].vpcFlowLogRetentionDays
+  let retentionNote = 'kept indefinitely'
+
+  if (props.TrafficType !== 'ALL' && props.TrafficType !== 'REJECT')
+    problems.push(`VPC flow log TrafficType must be ALL or REJECT (got ${JSON.stringify(props.TrafficType)})`)
+
+  if (props.LogDestinationType === 'cloud-watch-logs' || !props.LogDestinationType) {
+    if (!props.DeliverLogsPermissionArn)
+      problems.push('VPC flow log has no DeliverLogsPermissionArn IAM role')
+    const logGroupEntry = findLogGroup(template, props.LogGroupName)
+    if (!logGroupEntry) {
+      problems.push('VPC flow log CloudWatch Logs group resource is missing from the template')
+    }
+    else {
+      const [, logGroup] = logGroupEntry
+      if (!logGroup.Properties?.KmsKeyId)
+        problems.push('VPC flow log CloudWatch Logs group is not KMS-encrypted')
+      if (logGroup.DeletionPolicy !== 'Retain')
+        problems.push('VPC flow log CloudWatch Logs group is not retained on stack delete')
+      const retention = logGroup.Properties?.RetentionInDays
+      if (retention !== undefined) {
+        if (typeof retention !== 'number' || retention < minimumRetention)
+          problems.push(`VPC flow log group retains logs for ${retention} days; ${STANDARD_NAMES[profile]} asks for at least ${minimumRetention}`)
+        else
+          retentionNote = `retained ${retention} days`
+      }
+    }
+  }
+
+  if (problems.length > 0) {
+    return fail(`VPC flow log stack gaps: ${problems.join('; ')}.`, enableFix)
+  }
+
+  return pass(`VPC flow logs capture ${props.TrafficType} traffic to KMS-encrypted, retained CloudWatch Logs (${retentionNote}).`)
+}
+
+/** Identify private subnets (MapPublicIpOnLaunch !== true and no default route to an InternetGateway). */
+function privateSubnetIds(template: CfTemplate): Set<string> {
+  const igwIds = new Set(resourcesOf(template, 'AWS::EC2::InternetGateway').map(([id]) => id))
+  const publicRouteTables = new Set<string>()
+
+  for (const [, route] of resourcesOf(template, 'AWS::EC2::Route')) {
+    const gwId = referencedLogicalId(route.Properties?.GatewayId)
+    const rtId = referencedLogicalId(route.Properties?.RouteTableId)
+    if (gwId && igwIds.has(gwId) && rtId) {
+      publicRouteTables.add(rtId)
+    }
+  }
+
+  const publicSubnets = new Set<string>()
+  for (const [, assoc] of resourcesOf(template, 'AWS::EC2::SubnetRouteTableAssociation')) {
+    const subnetId = referencedLogicalId(assoc.Properties?.SubnetId)
+    const rtId = referencedLogicalId(assoc.Properties?.RouteTableId)
+    if (subnetId && rtId && publicRouteTables.has(rtId)) {
+      publicSubnets.add(subnetId)
+    }
+  }
+
+  const privates = new Set<string>()
+  for (const [id, subnet] of resourcesOf(template, 'AWS::EC2::Subnet')) {
+    if (subnet.Properties?.MapPublicIpOnLaunch === true) continue
+    if (publicSubnets.has(id)) continue
+    privates.add(id)
+  }
+  return privates
+}
+
+/** Check private subnets for databases and app-tier workloads (ECS, RDS, ElastiCache). */
+export function evaluatePrivateSubnetsTemplate(template: CfTemplate | undefined): ComplianceFinding {
+  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.network.privateSubnets: true` in config/cloud.ts.'
+  const vpcs = resourcesOf(template, 'AWS::EC2::VPC')
+  if (!template || vpcs.length === 0) {
+    return pass('The synthesized CloudFormation stack defines no VPC, so private subnet placement does not apply.')
+  }
+
+  const privates = privateSubnetIds(template)
+  const problems: string[] = []
+
+  if (privates.size < 2) {
+    problems.push(`stack has ${privates.size} private subnet(s); at least 2 across availability zones are required`)
+  }
+
+  for (const [serviceId, service] of resourcesOf(template, 'AWS::ECS::Service')) {
+    const awsvpc = service.Properties?.NetworkConfiguration?.AwsvpcConfiguration
+    if (!awsvpc) continue
+    if (awsvpc.AssignPublicIp !== 'DISABLED')
+      problems.push(`ECS service ${serviceId} sets AssignPublicIp to ${JSON.stringify(awsvpc.AssignPublicIp ?? 'ENABLED')} instead of DISABLED`)
+    const subnets = Array.isArray(awsvpc.Subnets) ? awsvpc.Subnets : []
+    for (const subnet of subnets) {
+      const refId = referencedLogicalId(subnet)
+      if (refId && !privates.has(refId))
+        problems.push(`ECS service ${serviceId} launches in non-private subnet ${refId}`)
+    }
+  }
+
+  for (const [groupId, group] of resourcesOf(template, 'AWS::RDS::DBSubnetGroup')) {
+    const subnets = Array.isArray(group.Properties?.SubnetIds) ? group.Properties.SubnetIds : []
+    for (const subnet of subnets) {
+      const refId = referencedLogicalId(subnet)
+      if (refId && !privates.has(refId))
+        problems.push(`RDS subnet group ${groupId} includes non-private subnet ${refId}`)
+    }
+  }
+
+  for (const [dbId, db] of resourcesOf(template, 'AWS::RDS::DBInstance')) {
+    if (db.Properties?.PubliclyAccessible === true)
+      problems.push(`RDS database ${dbId} sets PubliclyAccessible: true`)
+  }
+
+  for (const [groupId, group] of resourcesOf(template, 'AWS::ElastiCache::SubnetGroup')) {
+    const subnets = Array.isArray(group.Properties?.SubnetIds) ? group.Properties.SubnetIds : []
+    for (const subnet of subnets) {
+      const refId = referencedLogicalId(subnet)
+      if (refId && !privates.has(refId))
+        problems.push(`ElastiCache subnet group ${groupId} includes non-private subnet ${refId}`)
+    }
+  }
+
+  if (problems.length > 0) {
+    return fail(`Private subnet gaps: ${problems.join('; ')}.`, enableFix)
+  }
+
+  return pass(`VPC defines ${privates.size} private subnets and places all ECS services (AssignPublicIp: DISABLED), RDS databases, and cache clusters in private subnets.`)
+}
+
+/** Check that no security group opens SSH port 22 to 0.0.0.0/0 or ::/0. */
+export function evaluateSshRestrictedTemplate(template: CfTemplate | undefined): ComplianceFinding {
+  const fix = 'Leave `allowSsh` unset (use SSM Session Manager) or set `infrastructure.compute.sshCidrs` to specific operator/CI CIDRs instead of 0.0.0.0/0.'
+  if (!template) {
+    return fail('No synthesized CloudFormation template was provided.', fix)
+  }
+
+  const worldOpen: string[] = []
+  let scopedSshCount = 0
+
+  const inspectRule = (owner: string, rule: Record<string, any> | undefined): void => {
+    if (!rule || typeof rule !== 'object') return
+    const proto = String(rule.IpProtocol ?? '').toLowerCase()
+    const from = typeof rule.FromPort === 'number' ? rule.FromPort : undefined
+    const to = typeof rule.ToPort === 'number' ? rule.ToPort : undefined
+    const coversSsh = proto === '-1' || (proto === 'tcp' && from !== undefined && to !== undefined && from <= 22 && to >= 22)
+    if (!coversSsh) return
+
+    const cidr = typeof rule.CidrIp === 'string' ? rule.CidrIp : (typeof rule.CidrIpv6 === 'string' ? rule.CidrIpv6 : undefined)
+    if (cidr === '0.0.0.0/0' || cidr === '::/0') {
+      worldOpen.push(`${owner} (${cidr})`)
+    }
+    else if (cidr) {
+      scopedSshCount += 1
+    }
+  }
+
+  for (const [sgId, sg] of resourcesOf(template, 'AWS::EC2::SecurityGroup')) {
+    const ingress = sg.Properties?.SecurityGroupIngress
+    if (Array.isArray(ingress)) {
+      for (const rule of ingress) inspectRule(sgId, rule)
+    }
+  }
+
+  for (const [ruleId, rule] of resourcesOf(template, 'AWS::EC2::SecurityGroupIngress')) {
+    inspectRule(ruleId, rule.Properties)
+  }
+
+  if (worldOpen.length > 0) {
+    return fail(`SSH port 22 is open to the public internet in: ${worldOpen.join(', ')}.`, fix)
+  }
+
+  return pass(
+    scopedSshCount > 0
+      ? `No security group opens SSH port 22 to the public internet (${scopedSshCount} CIDR-restricted rule(s)).`
+      : 'SSH port 22 is closed in every security group in the synthesized template (use SSM Session Manager).',
+  )
+}
+
 /** Checks run when `buddy compliance:check --cloud` synthesizes the AWS CloudFormation stack. */
 export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
   {
@@ -570,6 +766,45 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
       return evaluateAwsConfigTemplate(cloud.template as CfTemplate | undefined)
+    },
+  },
+  {
+    id: 'cloud-vpc-flow-logs',
+    title: 'VPC flow logs record network traffic to KMS-encrypted retained CloudWatch Logs',
+    soc2: ['CC6.6', 'CC7.2'],
+    hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+    run: ({ cloud }, profile) => {
+      if (!cloud)
+        return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
+      if (cloud.synthesisError)
+        return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+      return evaluateVpcFlowLogsTemplate(cloud.template as CfTemplate | undefined, profile)
+    },
+  },
+  {
+    id: 'cloud-private-subnets',
+    title: 'Databases and app-tier workloads run in private subnets without public IP addresses',
+    soc2: ['CC6.6'],
+    hipaa: ['164.312(a)(1)', '164.312(e)(1)'],
+    run: ({ cloud }) => {
+      if (!cloud)
+        return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
+      if (cloud.synthesisError)
+        return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+      return evaluatePrivateSubnetsTemplate(cloud.template as CfTemplate | undefined)
+    },
+  },
+  {
+    id: 'cloud-ssh-restricted',
+    title: 'SSH port 22 is closed to the public internet in every security group',
+    soc2: ['CC6.1', 'CC6.6'],
+    hipaa: ['164.312(a)(1)'],
+    run: ({ cloud }) => {
+      if (!cloud)
+        return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
+      if (cloud.synthesisError)
+        return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+      return evaluateSshRestrictedTemplate(cloud.template as CfTemplate | undefined)
     },
   },
 ]
