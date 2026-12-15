@@ -44,6 +44,12 @@ export const DEFAULT_SCRUB_KEYS: readonly string[] = [
   'encryption_key',
   'signing_key',
   'master_key',
+  'keystore',
+  'service_account',
+  'certificate_base64',
+  'p12',
+  'pfx',
+  'jks',
   'credit_card',
   'card_number',
   'cvv',
@@ -95,6 +101,10 @@ const DEFAULT_WORD_TOKENS = new Set([
   'cvv',
   'cvc',
   'ssn',
+  'keystore',
+  'p12',
+  'pfx',
+  'jks',
 ])
 const DEFAULT_COMPOUND_PHRASES = [
   'api_key',
@@ -125,6 +135,8 @@ const DEFAULT_SEGMENT_PHRASES = [
   'encryption_key',
   'signing_key',
   'master_key',
+  'service_account',
+  'certificate_base64',
   'card_number',
 ].map(phrase => `_${phrase}_`)
 
@@ -190,6 +202,11 @@ const MAX_SCRUB_DEPTH = 16
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 const INLINE_SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp, replace: string }> = [
+  // PEM private key blocks (multi-line or dotenv-escaped `\n` single-line)
+  { pattern: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, replace: '[REDACTED]' },
+  // Inline dotenvx / desktop private key tokens and DOTENV_PRIVATE_KEY assignments
+  { pattern: /\b(DOTENV_PRIVATE_KEY(?:_[A-Z0-9_]+)?\s*=\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s"'&;\r\n]+)/g, replace: '$1[REDACTED]' },
+  { pattern: /\b(?:x25519|ed25519)-private:[A-Za-z0-9_-]+/g, replace: '[REDACTED]' },
   // Authorization Bearer / Basic credentials in free-form strings
   { pattern: /\b(Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*/gi, replace: '$1 [REDACTED]' },
   // URL userinfo credentials (e.g. https://user:pass@host)

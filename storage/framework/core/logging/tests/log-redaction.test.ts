@@ -239,4 +239,29 @@ describe('which keys are secret', () => {
     for (const key of ['notes', 'medical', 'medical_notes_count', 'other_medical_notes'])
       expect(isSensitiveKey(key), key).toBe(false)
   })
+
+  it('redacts production signing, store, and decryption keys in structured fields and inline text (#2959)', () => {
+    for (const key of [
+      'DOTENV_PRIVATE_KEY_PRODUCTION',
+      'APP_STORE_CONNECT_API_KEY',
+      'DESKTOP_UPDATE_PRIVATE_KEY',
+      'APPLE_APP_CERTIFICATE_BASE64',
+      'APPLE_INSTALLER_CERTIFICATE_BASE64',
+      'ANDROID_KEYSTORE_BASE64',
+      'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON',
+      'SIGNING_P12',
+    ]) {
+      expect(isSensitiveKey(key), key).toBe(true)
+    }
+
+    const pem = '-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49\n-----END PRIVATE KEY-----'
+    expect(scrubValue(`Apple rejected key:\n${pem}\nplease check`)).toBe('Apple rejected key:\n[REDACTED]\nplease check')
+    expect(scrubValue(`inline=${pem.replaceAll('\n', '\\n')} done`)).toBe('inline=[REDACTED] done')
+    expect(scrubValue('DOTENV_PRIVATE_KEY_PRODUCTION="x25519-private:AbCdEfGhIjKlMnOpQrSt" loaded'))
+      .toBe('DOTENV_PRIVATE_KEY_PRODUCTION=[REDACTED] loaded')
+    expect(scrubValue('signing failed with ed25519-private:AbCdEfGhIjKlMnOpQrSt'))
+      .toBe('signing failed with [REDACTED]')
+    expect(scrubValue('decryption key x25519-private:ZyXwVuTsRqPoNmLkJiHg invalid'))
+      .toBe('decryption key [REDACTED] invalid')
+  })
 })
