@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.845...v0.75.846)
+
+## ✅ Tests
+
+- **dashboard**: match Pickier-sorted Tailwind class order in layout assertions ([7071db0](https://github.com/stacksjs/stacks/commit/7071db0)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.844...v0.75.845)
 
 ## 🐛 Bug Fixes
