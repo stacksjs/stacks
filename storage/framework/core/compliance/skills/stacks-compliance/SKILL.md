@@ -122,6 +122,9 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | `cloud-vpc-flow-logs` | (`--cloud` only) VPC has an `AWS::EC2::FlowLog` (`ALL`/`REJECT`) delivering to KMS-encrypted retained CloudWatch Logs (`>= 365`d SOC 2, `>= 2192`d HIPAA) | CC6.6, CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 | `cloud-private-subnets` | (`--cloud` only) at least 2 private subnets; ECS services (`AssignPublicIp: DISABLED`), RDS databases and ElastiCache clusters run in private subnets | CC6.6 | 164.312(a)(1), 164.312(e)(1) |
 | `cloud-ssh-restricted` | (`--cloud` only) no security group opens SSH port 22 to `0.0.0.0/0` or `::/0` | CC6.1, CC6.6 | 164.312(a)(1) |
+| `cloud-alb-waf` | (`--cloud` only) every ALB has a `REGIONAL` `AWS::WAFv2::WebACL` with `AWSManagedRulesCommonRuleSet` via `AWS::WAFv2::WebACLAssociation` | CC6.6 | 164.312(a)(1), 164.312(e)(1) |
+| `cloud-alb-access-logs` | (`--cloud` only) every ALB sets `access_logs.s3.enabled = true` to a retained, TLS-only SSE-S3 (`AES256`) bucket with ELB `s3:PutObject` policy | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+| `cloud-alb-deletion-protection` | (`--cloud` only) every ALB sets `deletion_protection.enabled = true` | A1.2, CC6.1 | 164.308(a)(7)(ii)(C) |
 
 `DB_SSL` is read from the raw env as `'true'` or `'1'`, the way
 bun-query-builder reads it. The `@stacksjs/env` proxy coerces it to a boolean.
@@ -252,7 +255,9 @@ CloudTrail to CloudWatch Logs with all 14 CIS alarms (`cloudTrail`,
 GuardDuty threat detection (`guardDuty`), AWS Config recording (`awsConfig`),
 VPC flow logs (`vpcFlowLogs`, `vpcFlowLogRetentionDays`: 365d/2192d), private
 app subnets (`privateAppSubnets`), closed Hetzner SSH until `sshCidrs` is set,
-and, under `hipaa` only, a Multi-AZ standby for each RDS database (`multiAzDatabases`).
+ALB WAFv2, access logs and deletion protection (`albWaf`, `albAccessLogs`,
+`albDeletionProtection`), and, under `hipaa` only, a Multi-AZ standby for each
+RDS database (`multiAzDatabases`).
 Its database TLS does not check the server's certificate.
 
 `buddy deploy` sets IMDSv2, buckets that refuse plain HTTP, roles scoped to

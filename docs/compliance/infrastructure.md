@@ -1,6 +1,6 @@
 ---
 title: Infrastructure
-description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, private and encrypted databases, roles that reach only the app's own resources, CloudTrail to CloudWatch Logs with the 14 CIS alarms, GuardDuty and AWS Config, VPC flow logs, private subnets and closed SSH, and the account's password policy and root-user alarm.
+description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, private and encrypted databases, roles that reach only the app's own resources, CloudTrail to CloudWatch Logs with the 14 CIS alarms, GuardDuty and AWS Config, VPC flow logs, private subnets and closed SSH, ALB WAFv2, access logs and deletion protection, and the account's password policy and root-user alarm.
 ---
 # Infrastructure
 
@@ -11,7 +11,7 @@ A compliance platform reads the live AWS account through a read-only role and te
 - every database is private, encrypted and backed up, and its password is generated in AWS Secrets Manager rather than written into the config,
 - the roles an app's servers and containers run as reach the app's own buckets, mail domain and parameters, not the whole account.
 
-None of it is behind the [compliance profile](/compliance/profile), and an app without a profile gets the same account. The profile adds four things: under `soc2` and `hipaa`, the stack includes a [CloudTrail trail to CloudWatch Logs with all 14 CIS alarms](#cloudtrail-and-the-cis-alarms), [GuardDuty and AWS Config](#guardduty-and-aws-config) with findings routed to alerts, and [VPC flow logs, private app subnets and closed SSH](#vpc-flow-logs-private-subnets-and-ssh), and under `hipaa`, each database keeps a standby in a second availability zone.
+None of it is behind the [compliance profile](/compliance/profile), and an app without a profile gets the same account. The profile adds five things: under `soc2` and `hipaa`, the stack includes a [CloudTrail trail to CloudWatch Logs with all 14 CIS alarms](#cloudtrail-and-the-cis-alarms), [GuardDuty and AWS Config](#guardduty-and-aws-config) with findings routed to alerts, [VPC flow logs, private app subnets and closed SSH](#vpc-flow-logs-private-subnets-and-ssh), and [a WAFv2 web ACL, access logs and deletion protection on the load balancer](#load-balancer-waf-access-logs-and-deletion-protection), and under `hipaa`, each database keeps a standby in a second availability zone.
 
 Two more tests are about the account, not about anything a deploy creates: the IAM password policy, and an alarm that tells someone when the root user is used. [`buddy cloud:harden`](#the-account-itself) sets those, once for each account.
 
@@ -39,6 +39,9 @@ This page is about AWS. A server on Hetzner, or a host reached over SSH, has no 
 | VPC network traffic is logged | CC6.6, CC7.2 | 164.312(b), 164.316(b)(2)(i) | 3.9 in v3.0.0 (Security Hub EC2.6) | `infrastructure.network.flowLogs`, on by default under `soc2` and `hipaa` |
 | App workloads and databases run in private subnets | CC6.6 | 164.312(a)(1), 164.312(e)(1) | Security Hub ECS.2, EC2.19 | `infrastructure.network.privateSubnets`, on by default under `soc2` and `hipaa` |
 | SSH port 22 is closed to the public internet | CC6.1, CC6.6 | 164.312(a)(1) | 5.2 in v3.0.0 (Security Hub EC2.13) | Closed by default on AWS (SSM for access); restrict to `infrastructure.compute.sshCidrs` on AWS and Hetzner |
+| A web application firewall sits on the load balancer | CC6.6 | 164.312(a)(1), 164.312(e)(1) | Security Hub WAF.10, ELB.16 | `infrastructure.loadBalancer.waf` (regional WAFv2 with `AWSManagedRulesCommonRuleSet`), on by default under `soc2` and `hipaa` |
+| Load balancer requests are logged | CC7.2 | 164.312(b), 164.316(b)(2)(i) | Security Hub ELB.5 | `infrastructure.loadBalancer.accessLogs` to a retained SSE-S3 bucket, on by default under `soc2` and `hipaa` |
+| The load balancer cannot be deleted by accident | A1.2, CC6.1 | 164.308(a)(7)(ii)(C) | Security Hub ELB.6 | `infrastructure.loadBalancer.deletionProtection`, on by default under `soc2` and `hipaa` |
 | IAM passwords are long, mixed and not reused | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(d) | 1.8 and 1.9 in v3.0.0, 1.7 and 1.8 in v5.0.0 | `buddy cloud:harden` |
 | Someone is told when the root user is used | CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) | 3.3 in v1.2.0, 4.3 in v1.4.0 | `buddy cloud:harden` |
 
@@ -127,7 +130,7 @@ export const tsCloud: TsCloudConfig = {
 
 - A public bucket cannot use it, since requests for KMS-encrypted objects have to be signed. The deploy stops and says so.
 - A bucket served through CloudFront cannot use the AWS managed key, whose policy cannot be changed to admit CloudFront. The deploy stops and says so. Name a customer managed key whose policy lets `cloudfront.amazonaws.com` decrypt.
-- A bucket that receives S3 server access logs or load balancer access logs has to stay on SSE-S3, because AWS delivers those logs to SSE-S3 buckets only. No deploy stops for this one: the logs just never arrive.
+- A bucket that receives S3 server access logs or load balancer access logs has to stay on SSE-S3, because AWS delivers those logs to SSE-S3 buckets only. For ALB access logs (`infrastructure.loadBalancer.accessLogs`), synthesis stops with an error if the target logs bucket sets `encryption: 'kms'`. For S3 server access logs configured outside the stack, no deploy stops: the logs just never arrive.
 
 ## What the roles may reach
 
@@ -438,6 +441,46 @@ On Hetzner, deploys run over SSH, so without a profile and without `sshCidrs` th
 
 Run `buddy compliance:check --cloud` to verify `cloud-vpc-flow-logs`, `cloud-private-subnets` and `cloud-ssh-restricted` against the synthesized template before deploying.
 
+## Load balancer WAF, access logs and deletion protection
+
+Compliance platforms check the Application Load Balancer itself: a WAFv2 web ACL attached directly to the ALB (a CDN firewall in front does not satisfy the check), access logs delivered to S3, and deletion protection. Under `soc2` and `hipaa`, `withComplianceDefaults()` turns all three on for any ALB the stack creates (leaving stacks with no ALB untouched, with no orphaned resources):
+
+```ts
+// config/cloud.ts
+export const tsCloud: TsCloudConfig = {
+  infrastructure: {
+    storage: {
+      // Stays on SSE-S3: ELB delivers access logs to SSE-S3 buckets only.
+      logs: { encryption: true, versioning: false, retain: true },
+    },
+    loadBalancer: {
+      enabled: true,
+      // Regional AWS WAFv2 Web ACL with AWSManagedRulesCommonRuleSet
+      waf: {
+        enabled: true,
+        // 'block' (default, OverrideAction: None) or 'count'
+        mode: 'block',
+        // Optional extras: 'knownBadInputs', 'sqlInjection', 'ipReputation', 'anonymousIp'
+        rules: ['knownBadInputs', 'sqlInjection'],
+      },
+      // Reuses infrastructure.storage.logs when declared, else creates a retained SSE-S3 alb-logs bucket
+      accessLogs: { enabled: true, prefix: 'alb' },
+      deletionProtection: true,
+    },
+  },
+}
+```
+
+### What the stack creates (AWS)
+
+| Resource | Configuration | Why |
+| --- | --- | --- |
+| Regional WAFv2 Web ACL and association | `AWS::WAFv2::WebACL` (`Scope: REGIONAL`, `DefaultAction: Allow`, CloudWatch metrics and sampled requests enabled) with `AWSManagedRulesCommonRuleSet` (`OverrideAction: None` by default, or `Count` with `mode: 'count'`), bound to the ALB via `AWS::WAFv2::WebACLAssociation` | Meets Security Hub `WAF.10` and `ELB.16` by attaching AWS WAFv2 directly to the ALB. Set `loadBalancer.waf: false` (or `security.waf: { enabled: false }`) to opt out. |
+| ALB access logs and logs bucket policy | `access_logs.s3.enabled = true`, `access_logs.s3.bucket`, and `access_logs.s3.prefix` on `LoadBalancerAttributes`; grants `s3:PutObject` to the Region's ELB service account (pre-August-2022 Regions) or `logdelivery.elasticloadbalancing.amazonaws.com` (newer Regions) on the same retained, TLS-only bucket policy, with `DependsOn` so the policy exists before ALB creation | Meets Security Hub `ELB.5`. Reuses `infrastructure.storage.logs` when present (and refuses `encryption: 'kms'` on it, since ELB writes to SSE-S3 only), or creates a dedicated retained SSE-S3 `<slug>-<env>-alb-logs` bucket when none is declared. |
+| ALB deletion protection | `deletion_protection.enabled = true` on `LoadBalancerAttributes` | Meets Security Hub `ELB.6`, preventing accidental load balancer deletion. |
+
+Run `buddy compliance:check --cloud` to verify `cloud-alb-waf`, `cloud-alb-access-logs` and `cloud-alb-deletion-protection` against the synthesized template before deploying.
+
 ## The account itself
 
 Two of the benchmark's tests are about the AWS account and nothing a deploy creates, so no deploy can pass them: the IAM password policy, and an alarm that tells someone when the root user is used. `buddy cloud:harden` sets both. A person runs it once for each account, and again whenever they want to check.
@@ -558,7 +601,7 @@ A read that AWS refuses stops the command before it changes anything, and the me
 ## What stays your job
 
 - **The rest of the account.** A deploy hardens what it creates, and `buddy cloud:harden` sets the password policy and the root-user alarm. IAM users, access keys, MFA on the root user and resources made in the console are yours. [Access Reviews](/compliance/access-reviews) covers the app's own accounts.
-- **What is not covered yet.** A web application firewall on the load balancer is a separate piece of work. Until it lands, turn it on in the account yourself if your audit asks for one. GuardDuty and AWS Config are generated in the stack's own Region; enable them in any other Regions your account uses.
+- **Multi-Region coverage.** GuardDuty and AWS Config are generated in the stack's own Region; enable them in any other Regions your account uses.
 - **Other roles in a stack.** A function's role, and the serverless realtime handler's, are as they were.
 - **A database's password after it is made.** Secrets Manager generates it once and nothing rotates it, so a check that wants secrets rotated reports the database's secret. Postgres 15 and later on RDS refuse a connection without TLS by default. MySQL accepts one unless its parameter group sets `require_secure_transport`, and the stack does not set parameters yet. A container the deploy connects uses TLS either way, through `DB_SSL`.
 - **A box that is already running.** Its metadata setting and its role's agent policy change when it is replaced, or with the commands above.
