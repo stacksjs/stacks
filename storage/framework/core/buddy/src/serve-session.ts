@@ -34,6 +34,45 @@ export function isServeWorker(): boolean {
   return process.env.STACKS_SERVE_WORKER === '1' && typeof process.send === 'function'
 }
 
+export const DEFAULT_SERVE_READY_TIMEOUT_MS = 90_000
+const WARMUP_HEADROOM_MS = 60_000
+
+/**
+ * How long `runServeSession` waits for a worker to finish warming up and accept
+ * traffic before aborting startup. Explicit `STACKS_SERVE_READY_TIMEOUT_MS` wins;
+ * otherwise apps whose STX page warmup budget exceeds the default keep enough
+ * headroom for cold image + page warm-up before binding.
+ */
+export function serveReadyTimeoutMs(
+  env: Record<string, string | undefined> = process.env,
+  warmupBudgetMs?: unknown,
+): number {
+  const configured = Number(env.STACKS_SERVE_READY_TIMEOUT_MS)
+  if (Number.isFinite(configured) && configured > 0)
+    return configured
+  const budget = Number(warmupBudgetMs)
+  if (Number.isFinite(budget) && budget > 0)
+    return Math.max(DEFAULT_SERVE_READY_TIMEOUT_MS, budget + WARMUP_HEADROOM_MS)
+  return DEFAULT_SERVE_READY_TIMEOUT_MS
+}
+
+async function resolveServeReadyTimeout(web: boolean): Promise<number> {
+  const configured = Number(process.env.STACKS_SERVE_READY_TIMEOUT_MS)
+  if (Number.isFinite(configured) && configured > 0)
+    return configured
+  if (!web)
+    return DEFAULT_SERVE_READY_TIMEOUT_MS
+  try {
+    const { config, overridesReady } = await import('@stacksjs/config')
+    await overridesReady
+    const stxConfig = (config as { stx?: { pageWarmup?: { budgetMs?: unknown } } }).stx
+    return serveReadyTimeoutMs(process.env, stxConfig?.pageWarmup?.budgetMs)
+  }
+  catch {
+    return DEFAULT_SERVE_READY_TIMEOUT_MS
+  }
+}
+
 async function waitForWebServer(port: number, token: string, signal: AbortSignal): Promise<number> {
   const url = `http://127.0.0.1:${port}${serveReadyPath}`
   while (!signal.aborted) {
@@ -41,7 +80,7 @@ async function waitForWebServer(port: number, token: string, signal: AbortSignal
       method: 'HEAD',
       headers: { [serveReadyHeader]: token, connection: 'close' },
       redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(750)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(2_500)]),
     }).catch(() => null)
     if (response?.status === 204 && response.headers.get(serveReadyHeader) === token)
       return port
@@ -133,9 +172,10 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
     return { child, token, apiReady: apiReady.promise, privatePort, target: relayTarget }
   }
 
+  const readyTimeoutMs = await resolveServeReadyTimeout(web)
   async function ready({ child, token, apiReady, privatePort }: ServeWorker): Promise<void> {
     const wait = new AbortController()
-    const signal = AbortSignal.any([wait.signal, shutdown.signal, AbortSignal.timeout(90_000)])
+    const signal = AbortSignal.any([wait.signal, shutdown.signal, AbortSignal.timeout(readyTimeoutMs)])
     const timeout = new Promise<never>((_, reject) => {
       const abort = () => reject(new Error(`The replacement for buddy ${command} did not become ready.`))
       if (signal.aborted)

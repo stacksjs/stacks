@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { matchesProjectCommand } from '../src/commands/dev'
-import { servingPort } from '../src/serve-session'
+import { DEFAULT_SERVE_READY_TIMEOUT_MS, serveReadyTimeoutMs, servingPort } from '../src/serve-session'
 
 describe('Buddy CLI hardening: serve port 0, stale dev boundary matching, and config', () => {
   it('honors explicit --port 0 for ephemeral port binding and respects config ports otherwise', async () => {
@@ -10,6 +10,14 @@ describe('Buddy CLI hardening: serve port 0, stale dev boundary matching, and co
     expect(await servingPort('4123', true)).toBe(4123)
     const defaultWeb = await servingPort(undefined, true)
     expect(defaultWeb).toBeGreaterThan(0)
+  })
+
+  it('scales serve readiness timeout for explicit overrides and STX page warmup budgets', () => {
+    expect(serveReadyTimeoutMs({})).toBe(DEFAULT_SERVE_READY_TIMEOUT_MS)
+    expect(serveReadyTimeoutMs({ STACKS_SERVE_READY_TIMEOUT_MS: '660000' })).toBe(660_000)
+    expect(serveReadyTimeoutMs({}, 600_000)).toBe(660_000)
+    expect(serveReadyTimeoutMs({}, 10_000)).toBe(DEFAULT_SERVE_READY_TIMEOUT_MS)
+    expect(serveReadyTimeoutMs({ STACKS_SERVE_READY_TIMEOUT_MS: '120000' }, 600_000)).toBe(120_000)
   })
 
   it('matchesProjectCommand enforces path boundaries so sibling directories sharing a prefix are never killed', () => {
