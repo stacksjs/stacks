@@ -657,6 +657,51 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     await navigate(cdp, origin)
     await waitFor(async () => await sectionShown(cdp, 'app') || null, 5_000, { label: 'the App section back in the sidebar' })
   }, 120_000)
+
+  test('app icon, desktop presence, and open at login render, update the tab icon, and persist across reload', async () => {
+    const { cdp } = e2e!.browser
+    const { origin } = e2e!
+    await openAppearance(cdp, origin)
+
+    // Regression test for #3647: DashboardAppIconSettings must render all three
+    // icon choices with loaded PNG images, not an empty :for placeholder.
+    const initial = await cdp.evaluate<{ labels: string[], loaded: boolean[], checked: string | null }>(`(() => {
+      const row = document.querySelector('[data-setting="dashboard-app-icon"]')
+      const labels = [...row.querySelectorAll('label')].map(el => el.textContent.trim())
+      const loaded = [...row.querySelectorAll('img')].map(img => img.complete && img.naturalWidth > 0)
+      const checked = row.querySelector('input[type="radio"]:checked')?.value ?? null
+      return { labels, loaded, checked }
+    })()`)
+    expect(initial.labels).toEqual(['Your app’s icon', 'Glacier', 'Midnight'])
+    expect(initial.loaded).toEqual([true, true, true])
+    expect(initial.checked).toBe('app')
+
+    await click(cdp, { selector: '[data-setting="dashboard-app-icon"] label', text: 'Midnight' })
+    await waitFor(async () => {
+      const href = await cdp.evaluate<string>(`document.querySelector('link[data-dashboard-app-icon]')?.getAttribute('href') ?? ''`)
+      return href.includes('icon=midnight') ? href : null
+    }, 5_000, { label: 'midnight favicon applied' })
+
+    await click(cdp, { selector: '[data-setting="dashboard-desktop-presence"] button', text: 'Menu bar' })
+    await click(cdp, '[data-setting="dashboard-open-at-login"] button[role="switch"]')
+    await waitFor(async () => (await cdp.evaluate<boolean>(`document.querySelector('[data-setting="dashboard-open-at-login"] button[role="switch"]')?.getAttribute('aria-checked') === 'true'`)) || null, 5_000, { label: 'open at login switched on' })
+
+    await openAppearance(cdp, origin)
+    const persisted = await cdp.evaluate<{ icon: string | null, favicon: string, presence: string | null, openAtLogin: string | null }>(`(() => ({
+      icon: document.querySelector('[data-setting="dashboard-app-icon"] input[type="radio"]:checked')?.value ?? null,
+      favicon: document.querySelector('link[data-dashboard-app-icon]')?.getAttribute('href') ?? '',
+      presence: document.querySelector('[data-setting="dashboard-desktop-presence"] [aria-pressed="true"], [data-setting="dashboard-desktop-presence"] [aria-checked="true"]')?.textContent.trim() ?? null,
+      openAtLogin: document.querySelector('[data-setting="dashboard-open-at-login"] button[role="switch"]')?.getAttribute('aria-checked') ?? null,
+    }))()`)
+    expect(persisted.icon).toBe('midnight')
+    expect(persisted.favicon).toContain('icon=midnight')
+    expect(persisted.presence).toBe('Menu bar')
+    expect(persisted.openAtLogin).toBe('true')
+
+    await click(cdp, { selector: 'button', text: 'Reset to defaults' })
+    await confirmDialog(cdp, 'Reset to defaults')
+    await waitFor(async () => (await cdp.evaluate<boolean>(`document.querySelector('[data-setting="dashboard-app-icon"] input[type="radio"]:checked')?.value === 'app'`)) || null, 5_000, { label: 'app icon reset to default' })
+  }, 120_000)
 })
 
 /**

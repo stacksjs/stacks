@@ -1,6 +1,7 @@
 <script client>
+import type { DashboardAppIcon } from '@stacksjs/defaults/views/dashboard/composables/dashboard-app-icon'
 import type { DashboardDesktopPresence } from '@stacksjs/defaults/views/dashboard/composables/dashboard-preferences'
-import { DASHBOARD_APP_ICON_OPTIONS, dashboardAppIconUrl, type DashboardAppIcon } from '@stacksjs/defaults/views/dashboard/composables/dashboard-app-icon'
+import { DASHBOARD_APP_ICON_OPTIONS, dashboardAppIconUrl } from '@stacksjs/defaults/views/dashboard/composables/dashboard-app-icon'
 import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 
 const appearance = useAppearance()
@@ -31,6 +32,8 @@ function selectOpenAtLogin(enabled: boolean): void {
 }
 </style>
 
+<template>
+<div class="contents">
 <SettingsGroup header="App icon">
   <SettingsRow label="Icon" description="Updates the browser tab now and the desktop icon when supported or on next launch." setting="dashboard-app-icon">
     <fieldset aria-label="Dashboard app icon" class="flex flex-wrap gap-2">
@@ -54,3 +57,5 @@ function selectOpenAtLogin(enabled: boolean): void {
     <Switch :checked="appearance.openAtLogin()" label="Open at login" variant="mac" @change="selectOpenAtLogin($event)" />
   </SettingsRow>
 </SettingsGroup>
+</div>
+</template>
