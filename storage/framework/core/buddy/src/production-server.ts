@@ -370,7 +370,9 @@ export async function startProductionServer(options?: { port?: string | number, 
       // is reachable under `buddy serve` (stacksjs/stacks#2230). Resolved here
       // rather than per request: config loads asynchronously, and the answer
       // must not depend on how far boot had progressed.
-      const apiProxyRules = resolveApiProxyRules(config.server?.proxy)
+      const apiProxyRules = resolveApiProxyRules(config.server?.proxy, { viewsDir: userViewsPath })
+      const { resolveAppOwnedResetPaths } = await import('@stacksjs/server')
+      const ownedResetPaths = resolveAppOwnedResetPaths(userViewsPath)
       if (apiProxyRules.paths.length > 0 || apiProxyRules.prefixes.length > 1)
         log.info(`API proxy: ${describeApiProxyRules(apiProxyRules)}`)
 
@@ -608,7 +610,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             // Gate password-reset views server-side so unauthenticated visitors
             // without a verified reset token are redirected to /login before
             // any reset-password HTML is rendered.
-            const resetGated = await passwordResetPageGate(req, url, { apiBase, timeoutMs: timeouts.proxyTimeoutMs })
+            const resetGated = await passwordResetPageGate(req, url, { apiBase, timeoutMs: timeouts.proxyTimeoutMs, ownedPaths: ownedResetPaths })
             if (resetGated)
               return resetGated
 

@@ -123,7 +123,7 @@ async function startDefaultServer() {
   // Resolved once, after `overridesReady`, because `@stacksjs/config`
   // populates `overrides` asynchronously — a per-request read would answer
   // differently depending on how far boot had progressed.
-  const apiProxyRules = resolveApiProxyRules(config.server?.proxy)
+  const apiProxyRules = resolveApiProxyRules(config.server?.proxy, { viewsDir: projectPath(userViewsPath) })
   // `route.redirect()` page paths from routes/, then config/server.ts, which wins a clash.
   const redirectRules = resolveRedirectRules({ ...await loadRouteRedirects(), ...config.server?.redirects })
   const rewriteRules = resolveRewriteRules(config.server?.rewrites)
@@ -243,7 +243,8 @@ async function startDefaultServer() {
 
   // Hoist static filesystem check and module imports out of the per-request onRequest handler.
   const hasStxBlog = existsSync(projectPath('resources/views/blog.stx'))
-  const { maintenanceGate, passwordResetPageGate } = await import('@stacksjs/server')
+  const { maintenanceGate, passwordResetPageGate, resolveAppOwnedResetPaths } = await import('@stacksjs/server')
+  const ownedResetPaths = resolveAppOwnedResetPaths(projectPath(userViewsPath))
   let cachedBlogMod: typeof import('../blog') | undefined
   let cachedI18nMod: typeof import('@stacksjs/i18n') | undefined
 
@@ -341,7 +342,7 @@ async function startDefaultServer() {
         // Gate password-reset views server-side so unauthenticated visitors
         // without a verified reset token are redirected to /login before any
         // reset-password HTML is rendered. Same position as in `buddy serve`.
-        const resetGated = await passwordResetPageGate(req, url, { apiBase, timeoutMs: timeouts.proxyTimeoutMs })
+        const resetGated = await passwordResetPageGate(req, url, { apiBase, timeoutMs: timeouts.proxyTimeoutMs, ownedPaths: ownedResetPaths })
         if (resetGated)
           return resetGated
 

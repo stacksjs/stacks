@@ -5,6 +5,8 @@
  * in both topologies (stacksjs/stacks#1950).
  */
 
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { peerAddress, registerPeerSource } from '@stacksjs/bun-router'
 import { config } from '@stacksjs/config/runtime'
 import { skipRequestCapture } from '@stacksjs/router/request-capture'
@@ -84,6 +86,33 @@ export interface ApiProxyRules {
   paths: string[]
   /** Verbs always forwarded. Defaults to {@link DEFAULT_API_METHODS}. */
   methods: Set<string>
+  /** Framework default API paths shadowed by an app's own `.stx` view file. */
+  appOwnedViews?: ReadonlySet<string>
+}
+
+export interface ResolveApiProxyOptions {
+  /** Directory containing the app's own `.stx` views (e.g. `resources/views`). */
+  viewsDir?: string
+}
+
+/**
+ * Find framework default API paths (e.g. `/me`) that the application owns as a
+ * page under its own views directory (`resources/views/me.stx` or
+ * `resources/views/me/index.stx`). Those paths render as app pages on GET/HEAD
+ * instead of being shadowed by framework default API forwarding.
+ */
+export function resolveAppOwnedFrameworkPaths(viewsDir: string): Set<string> {
+  const owned = new Set<string>()
+  if (!viewsDir)
+    return owned
+  for (const path of FRAMEWORK_API_PATHS) {
+    const rel = path.replace(/^\/+/, '')
+    if (!rel)
+      continue
+    if (existsSync(join(viewsDir, `${rel}.stx`)) || existsSync(join(viewsDir, rel, 'index.stx')))
+      owned.add(path)
+  }
+  return owned
 }
 
 /** The shape an app writes in `config/server.ts` under `proxy`. */
@@ -104,7 +133,7 @@ export interface ApiProxyConfig {
  * populates `overrides` asynchronously, so a per-request read would answer
  * differently depending on how far boot had progressed.
  */
-export function resolveApiProxyRules(input: ApiProxyConfig = {}): ApiProxyRules {
+export function resolveApiProxyRules(input: ApiProxyConfig = {}, options: ResolveApiProxyOptions = {}): ApiProxyRules {
   const prefixes = [DEFAULT_API_PREFIX]
   for (const raw of input.prefixes ?? []) {
     const prefix = String(raw).trim()
@@ -133,7 +162,10 @@ export function resolveApiProxyRules(input: ApiProxyConfig = {}): ApiProxyRules 
     (input.methods ?? DEFAULT_API_METHODS).map(method => String(method).toUpperCase()),
   )
 
-  return { prefixes, paths, methods }
+  const appOwnedViews = options.viewsDir ? resolveAppOwnedFrameworkPaths(options.viewsDir) : undefined
+  return appOwnedViews && appOwnedViews.size > 0
+    ? { prefixes, paths, methods, appOwnedViews }
+    : { prefixes, paths, methods }
 }
 
 /** `/health/` and `/health` both match a `/health/` prefix. */
@@ -164,8 +196,16 @@ export function isApiBoundRequest(req: Request, pathname: string, rules?: ApiPro
 export function isApiBoundPath(method: string, pathname: string, rules?: ApiProxyRules): boolean {
   const verb = method.toUpperCase()
   const normalizedPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
-  if (FRAMEWORK_API_PATHS.includes(normalizedPath))
-    return true
+  if (FRAMEWORK_API_PATHS.includes(normalizedPath)) {
+    // An app that defines its own `.stx` view for a framework default path
+    // (such as `resources/views/me.stx`) owns GET/HEAD on that path unless it
+    // explicitly declared the path in `config.server.proxy.paths`.
+    const ownedByAppView = Boolean(rules?.appOwnedViews?.has(normalizedPath))
+      && !DEFAULT_API_METHODS.includes(verb)
+      && !rules?.paths.includes(normalizedPath)
+    if (!ownedByAppView)
+      return true
+  }
   if (FRAMEWORK_API_PREFIXES.some(prefix => matchesPrefix(pathname, prefix)))
     return true
   if (!rules)

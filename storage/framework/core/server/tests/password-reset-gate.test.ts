@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { parsePasswordResetPage, passwordResetPageGate } from '../src/password-reset-gate'
+import { parsePasswordResetPage, passwordResetPageGate, resolveAppOwnedResetPaths } from '../src/password-reset-gate'
 
 describe('parsePasswordResetPage', () => {
   it('returns null for unrelated paths', () => {
@@ -135,6 +138,30 @@ describe('passwordResetPageGate', () => {
       expect(res).not.toBeNull()
       expect(res!.status).toBe(302)
       expect(res!.headers.get('location')).toBe('/login?error=reset_expired')
+    })
+
+    it('passes through when the app ships its own reset-password view', async () => {
+      const viewsDir = mkdtempSync(join(tmpdir(), 'stacks-reset-views-'))
+      try {
+        writeFileSync(join(viewsDir, 'reset-password.stx'), '<h1>Reset</h1>')
+        const ownedPaths = resolveAppOwnedResetPaths(viewsDir)
+        expect(ownedPaths.has('/reset-password')).toBe(true)
+        expect(ownedPaths.has('/password/reset')).toBe(false)
+
+        const ownUrl = new URL('https://hq.training/reset-password?token=only-token')
+        expect(await passwordResetPageGate(new Request(ownUrl), ownUrl, { apiBase, ownedPaths })).toBeNull()
+
+        const localizedUrl = new URL('https://hq.training/de/reset-password?token=only-token')
+        expect(await passwordResetPageGate(new Request(localizedUrl), localizedUrl, { apiBase, ownedPaths })).toBeNull()
+
+        // Framework-owned /password/reset still enforces the gate.
+        const defaultUrl = new URL('https://hq.training/password/reset?token=only-token')
+        const gated = await passwordResetPageGate(new Request(defaultUrl), defaultUrl, { apiBase, ownedPaths })
+        expect(gated?.status).toBe(302)
+      }
+      finally {
+        rmSync(viewsDir, { recursive: true, force: true })
+      }
     })
   })
 })

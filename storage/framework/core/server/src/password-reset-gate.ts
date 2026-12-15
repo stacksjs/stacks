@@ -16,6 +16,9 @@
  *     returns `null` so stx renders the reset-password form normally.
  */
 
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+
 export interface PasswordResetPageGateOptions {
   /** Base URL of the API server (e.g. `http://127.0.0.1:3008`). */
   apiBase?: string | null
@@ -25,6 +28,33 @@ export interface PasswordResetPageGateOptions {
   verifyToken?: (params: { token: string, email: string }) => Promise<boolean>
   /** Login path to redirect to when rejected. Defaults to `'/login'`. */
   loginPath?: string
+  /**
+   * Password-reset view routes (`'/reset-password'` and/or `'/password/reset'`)
+   * owned by the app's own `resources/views/` templates. Those views manage
+   * their own query parameters and verification endpoints, so the framework's
+   * default gate passes them through.
+   */
+  ownedPaths?: ReadonlySet<string>
+}
+
+/**
+ * Detect password-reset routes that the application provides its own `.stx`
+ * view for under `viewsDir`. Called once at server boot.
+ */
+export function resolveAppOwnedResetPaths(viewsDir: string): Set<string> {
+  const owned = new Set<string>()
+  if (!viewsDir)
+    return owned
+  if (existsSync(join(viewsDir, 'reset-password.stx')) || existsSync(join(viewsDir, 'reset-password', 'index.stx')))
+    owned.add('/reset-password')
+  if (
+    existsSync(join(viewsDir, 'password', 'reset.stx'))
+    || existsSync(join(viewsDir, 'password', 'reset', 'index.stx'))
+    || existsSync(join(viewsDir, 'password', 'reset', '[token].stx'))
+  ) {
+    owned.add('/password/reset')
+  }
+  return owned
 }
 
 export interface ParsedPasswordResetPage {
@@ -141,6 +171,11 @@ export async function passwordResetPageGate(
 
   const match = parsePasswordResetPage(url.pathname, url.searchParams)
   if (!match)
+    return null
+
+  const stripped = normalizePathname(match.localePrefix ? url.pathname.slice(match.localePrefix.length) : url.pathname)
+  const routeKey = stripped === '/reset-password' ? '/reset-password' : '/password/reset'
+  if (options.ownedPaths?.has(routeKey))
     return null
 
   const loginPath = options.loginPath ?? '/login'

@@ -16,6 +16,9 @@
  * rules are printable so a 404 on a route you know exists is diagnosable.
  */
 
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import {
   DEFAULT_API_METHODS,
@@ -167,6 +170,25 @@ describe('the framework\'s own auth GETs', () => {
     expect(get('/me/profile', resolveApiProxyRules())).toBe(false)
     expect(get('/auth/passkeys-guide', resolveApiProxyRules())).toBe(false)
     expect(get('/two-factor-help', resolveApiProxyRules())).toBe(false)
+  })
+
+  test('yield to an app-owned .stx view on GET/HEAD while still forwarding mutating verbs and explicit proxy paths', () => {
+    const viewsDir = mkdtempSync(join(tmpdir(), 'stacks-app-views-'))
+    try {
+      writeFileSync(join(viewsDir, 'me.stx'), '<h1>Me</h1>')
+      const rules = resolveApiProxyRules({}, { viewsDir })
+      expect(get('/me', rules)).toBe(false)
+      expect(get('/me/', rules)).toBe(false)
+      expect(isApiBoundRequest(new Request('http://localhost/me', { method: 'PATCH' }), '/me', rules)).toBe(true)
+      // Other framework paths without an app view remain forwarded.
+      expect(get('/two-factor', rules)).toBe(true)
+      // Explicit app proxy declaration still wins even when a view file exists.
+      const explicit = resolveApiProxyRules({ paths: ['/me'] }, { viewsDir })
+      expect(get('/me', explicit)).toBe(true)
+    }
+    finally {
+      rmSync(viewsDir, { recursive: true, force: true })
+    }
   })
 })
 
