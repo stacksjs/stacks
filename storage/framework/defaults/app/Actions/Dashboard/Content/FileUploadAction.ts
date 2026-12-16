@@ -2,7 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import type { UploadedFileLike } from '@stacksjs/storage'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
-import { uploadDashboardFiles } from './file-manager'
+import { requireDashboardFileDiskAccess, uploadDashboardFiles } from './file-manager'
 import { dashboardFileFailure } from './file-response'
 
 const MAX_FILES = 20
@@ -27,8 +27,12 @@ export default new Action({
       return response.json({ message: 'Each file must be 10 MB or smaller.', fields: { files: 'A selected file exceeds 10 MB.' } }, 422)
 
     try {
+      const disk = String(request.get('disk', 'public'))
+      const denied = await requireDashboardFileDiskAccess(request, disk)
+      if (denied)
+        return denied
       const uploaded = await uploadDashboardFiles({
-        disk: String(request.get('disk', 'public')),
+        disk,
         path: String(request.get('path', '')),
         files,
       })

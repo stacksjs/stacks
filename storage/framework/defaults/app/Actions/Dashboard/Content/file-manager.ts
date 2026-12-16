@@ -3,7 +3,11 @@ import { statfs } from 'node:fs/promises'
 import { posix } from 'node:path'
 import type { JobName } from '@stacksjs/queue'
 import type { FilenameStrategy, StorageAdapter, StorageManager, UploadedFileLike, Visibility } from '@stacksjs/storage'
+import type { RequestInstance } from '@stacksjs/types'
+import { config } from '@stacksjs/config'
+import { response as routerResponse } from '@stacksjs/router'
 import { isMalwareRefusal, MalwareDetectedError, Storage } from '@stacksjs/storage'
+import { requireDashboardAdmin } from '../dashboard-response'
 import type { MalwareScanResult } from '@stacksjs/malware'
 import { scanEnabled } from '@stacksjs/malware'
 import type { StorageItemMetadata, StorageItemTask, StorageMetadataStore, StorageTaskKind, StorageTaskState } from './file-metadata'
@@ -205,17 +209,13 @@ function measureKnownFileBytes(file: UploadedFileLike): number {
 
 const ACTIVE_WEB_SIGNATURE_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b|<script\b|<svg\b|<\?xml\b|<\?php\b|<iframe\b|<object\b|<embed\b)/i
 
-async function assertPublicDiskSafeContent(
+function assertPublicDiskSafeBytes(
   selected: { name: string, public: boolean },
-  file: UploadedFileLike,
+  head: Uint8Array | null,
   options: { visibility?: Visibility, field?: string } = {},
-): Promise<void> {
+): void {
   const isPublicTarget = selected.public || selected.name === 'public' || options.visibility === 'public'
-  if (!isPublicTarget)
-    return
-
-  const head = await readLeadingBytes(file, 512)
-  if (!head || head.byteLength === 0)
+  if (!isPublicTarget || !head || head.byteLength === 0)
     return
 
   // Strip UTF-8 BOM if present before inspecting leading markup signatures.
@@ -231,6 +231,61 @@ async function assertPublicDiskSafeContent(
       { [field]: 'Active HTML, SVG, and script files cannot be served publicly.' },
     )
   }
+}
+
+async function assertPublicDiskSafeContent(
+  selected: { name: string, public: boolean },
+  file: UploadedFileLike,
+  options: { visibility?: Visibility, field?: string } = {},
+): Promise<void> {
+  const isPublicTarget = selected.public || selected.name === 'public' || options.visibility === 'public'
+  if (!isPublicTarget)
+    return
+
+  const head = await readLeadingBytes(file, 512)
+  assertPublicDiskSafeBytes(selected, head, options)
+}
+
+async function readStoredLeadingBytes(adapter: StorageAdapter, targetPath: string, limit = 512): Promise<Uint8Array | null> {
+  try {
+    if (typeof adapter.readToBuffer === 'function') {
+      const buf = await adapter.readToBuffer(targetPath)
+      return buf.byteLength > limit ? buf.subarray(0, limit) : buf
+    }
+    if (typeof adapter.read === 'function') {
+      const raw = await adapter.read(targetPath)
+      if (typeof raw === 'string')
+        return new TextEncoder().encode(raw.slice(0, limit))
+      if (raw instanceof Uint8Array)
+        return raw.subarray(0, limit)
+    }
+  }
+  catch {
+    return null
+  }
+  return null
+}
+
+async function assertStoredFileSafeForPublic(
+  selected: { name: string, public: boolean, adapter: StorageAdapter },
+  targetPath: string,
+  options: { visibility?: Visibility, field?: string } = {},
+): Promise<void> {
+  const isPublicTarget = selected.public || selected.name === 'public' || options.visibility === 'public'
+  if (!isPublicTarget)
+    return
+
+  let mime: string | undefined
+  try {
+    if (typeof selected.adapter.mimeType === 'function')
+      mime = await selected.adapter.mimeType(targetPath)
+  }
+  catch {
+    mime = undefined
+  }
+  assertPublicDiskSafeFilename(selected, targetPath, { ...options, mime })
+  const head = await readStoredLeadingBytes(selected.adapter, targetPath, 512)
+  assertPublicDiskSafeBytes(selected, head, options)
 }
 
 function assertPublicDiskSafeFilename(
@@ -308,8 +363,44 @@ export function normalizeDashboardFileName(value: unknown): string {
   return name
 }
 
+/**
+ * Quarantine disks hold malware evidence and are managed exclusively through
+ * Security -> Quarantine (admin-only, with re-scan and audit controls). They
+ * must never be exposed via the CMS file manager.
+ */
+export function isReservedQuarantineDisk(name: string): boolean {
+  const normalized = name.trim().toLowerCase()
+  if (normalized === 'quarantine')
+    return true
+  const configured = (config as { malware?: { quarantine?: { disk?: string } } })?.malware?.quarantine?.disk
+  return typeof configured === 'string' && configured.trim().toLowerCase() === normalized
+}
+
+/**
+ * Enforce disk access policy for HTTP file-manager endpoints:
+ * - Quarantine disks are never accessible through `/api/dashboard/files*`.
+ * - Non-public (private) disks require dashboard administrator privileges even
+ *   when `/cms` is delegated to a non-admin role.
+ */
+export async function requireDashboardFileDiskAccess(
+  request: RequestInstance,
+  requestedDisk: unknown,
+  manager: Manager = Storage,
+): Promise<Response | null> {
+  const name = typeof requestedDisk === 'string' && requestedDisk.trim() ? requestedDisk.trim() : DEFAULT_DISK
+  if (isReservedQuarantineDisk(name))
+    return routerResponse.json({ message: `Storage disk "${name}" is restricted to Security -> Quarantine.` }, 403)
+  const diskConfig = manager.getDiskConfig(name)
+  const isPublic = name === DEFAULT_DISK || diskConfig?.visibility === 'public'
+  if (!isPublic)
+    return await requireDashboardAdmin(request)
+  return null
+}
+
 function resolveDisk(manager: Manager, requested: unknown) {
   const name = typeof requested === 'string' && requested.trim() ? requested.trim() : DEFAULT_DISK
+  if (isReservedQuarantineDisk(name))
+    throw new DashboardFileError(`Storage disk "${name}" is restricted to Security -> Quarantine.`, 403)
   const configured = manager.getConfiguredDisks()
   if (!configured.includes(name))
     throw new DashboardFileError(`Storage disk "${name}" is not configured.`, 404)
@@ -482,7 +573,7 @@ export async function readListingMetadata(
 }
 
 export async function getDashboardFileSnapshot(
-  options: { disk?: string, maxEntries?: number } = {},
+  options: { disk?: string, maxEntries?: number, allowPrivateDisks?: boolean } = {},
   manager: Manager = Storage,
   store: StorageMetadataStore = databaseMetadataStore,
 ): Promise<DashboardFileSnapshot> {
@@ -671,10 +762,13 @@ export async function getDashboardFileSnapshot(
 
   return {
     disk: selected.name,
-    disks: manager.getConfiguredDisks().map((name) => {
-      const config = manager.getDiskConfig(name)
-      return { name, public: config?.visibility === 'public' }
-    }),
+    disks: manager.getConfiguredDisks()
+      .filter(name => !isReservedQuarantineDisk(name))
+      .map((name) => {
+        const config = manager.getDiskConfig(name)
+        return { name, public: config?.visibility === 'public' }
+      })
+      .filter(entry => options.allowPrivateDisks !== false || entry.public || entry.name === DEFAULT_DISK),
     root,
     stats,
     truncated,
@@ -853,7 +947,7 @@ export async function setDashboardFileVisibility(
   const visibility = input.visibility as Visibility
 
   if (await selected.adapter.fileExists(path)) {
-    assertPublicDiskSafeFilename(selected, path, { visibility, field: 'visibility' })
+    await assertStoredFileSafeForPublic(selected, path, { visibility, field: 'visibility' })
     await selected.adapter.changeVisibility(path, visibility)
     return { path, visibility, type: 'file', changed: 1 }
   }
@@ -869,7 +963,7 @@ export async function setDashboardFileVisibility(
     if (!listed)
       continue
     const targetPath = listed.startsWith(`${path}/`) ? listed : `${path}/${listed}`
-    assertPublicDiskSafeFilename(selected, targetPath, { visibility, field: 'visibility' })
+    await assertStoredFileSafeForPublic(selected, targetPath, { visibility, field: 'visibility' })
     targets.push(targetPath)
     if (targets.length > MAX_DIRECTORY_MUTATION_ENTRIES) {
       throw new DashboardFileError(

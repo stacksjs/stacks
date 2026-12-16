@@ -1,7 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
-import { setDashboardFileTags } from './file-manager'
+import { requireDashboardFileDiskAccess, setDashboardFileTags } from './file-manager'
 import { dashboardFileFailure } from './file-response'
 
 export default new Action({
@@ -10,8 +10,12 @@ export default new Action({
   method: 'PUT',
   async handle(request: RequestInstance) {
     try {
+      const disk = String(request.get('disk', 'public'))
+      const denied = await requireDashboardFileDiskAccess(request, disk)
+      if (denied)
+        return denied
       const result = await setDashboardFileTags({
-        disk: String(request.get('disk', 'public')),
+        disk,
         path: request.get('path'),
         // The whole set, not a delta: a UI that can add a tag can also remove
         // one, and there is no separate signal for a removal.

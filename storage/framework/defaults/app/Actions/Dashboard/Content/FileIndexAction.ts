@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { getDashboardFileSnapshot, normalizeDashboardFileLimit } from './file-manager'
+import { requireDashboardAdmin } from '../dashboard-response'
+import { getDashboardFileSnapshot, normalizeDashboardFileLimit, requireDashboardFileDiskAccess } from './file-manager'
 import { dashboardFileFailure } from './file-response'
 
 export default new Action({
@@ -10,9 +11,15 @@ export default new Action({
   apiResponse: true,
   async handle(request: RequestInstance) {
     try {
+      const disk = request.get('disk', 'public')
+      const denied = await requireDashboardFileDiskAccess(request, disk)
+      if (denied)
+        return denied
+      const allowPrivateDisks = (await requireDashboardAdmin(request)) === null
       return await getDashboardFileSnapshot({
-        disk: request.get('disk', 'public'),
+        disk,
         maxEntries: normalizeDashboardFileLimit(request.get('limit')),
+        allowPrivateDisks,
       })
     }
     catch (error) {
