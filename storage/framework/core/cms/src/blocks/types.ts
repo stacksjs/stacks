@@ -19,9 +19,12 @@ export interface BlockPropDefinition {
   required?: boolean
 }
 
-export interface BlockDefinition {
+export interface BlockDefinition<
+  TType extends string = string,
+  TSchema extends Readonly<Record<string, BlockPropDefinition>> = Record<string, BlockPropDefinition>,
+> {
   /** Registry key, kebab-case: `hero`, `rich-text`, `form`. */
-  type: string
+  type: TType
   /** Editor-facing name. */
   label: string
   /**
@@ -30,7 +33,7 @@ export interface BlockDefinition {
    */
   component: string
   /** Per-prop validation. Unknown props are rejected outright. */
-  schema: Record<string, BlockPropDefinition>
+  schema: TSchema
   /** Iconify class for the editor palette. */
   icon?: string
 }

@@ -379,10 +379,9 @@ export function buyerEmailFromEvent(event: PaymentEvent): string | null {
 
 export type LicenseEventAction = 'issued' | 'existing' | 'refunded' | 'partially-refunded' | 'ignored'
 
-export interface LicenseEventResult {
-  action: LicenseEventAction
-  license?: License
-}
+export type LicenseEventResult =
+  | { action: 'issued' | 'existing' | 'refunded' | 'partially-refunded', license: License }
+  | { action: 'ignored', license?: undefined }
 
 /**
  * Apply a verified payment event to licensing, from whichever driver verified

@@ -92,7 +92,7 @@ export interface StripeRequestOptions {
 }
 
 export interface StripeRest {
-  request: <T = any>(method: 'GET' | 'POST' | 'DELETE', path: string, params?: Record<string, FormValue>, options?: StripeRequestOptions) => Promise<T>
+  request: <T = Record<string, unknown>>(method: 'GET' | 'POST' | 'DELETE', path: string, params?: Record<string, FormValue>, options?: StripeRequestOptions) => Promise<T>
 }
 
 /** A minimal Stripe REST client: one call, Stripe's errors as StripeApiError. */

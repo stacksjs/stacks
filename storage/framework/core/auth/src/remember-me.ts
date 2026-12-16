@@ -91,17 +91,26 @@ export interface VerifyRememberCookieOptions {
   now?: number
 }
 
-export interface VerifyRememberCookieResult {
-  valid: boolean
-  userId?: number | string
-  /**
-   * Why the cookie signed nobody in. `'disabled'`: remember-me is off, as it
-   * is under a compliance profile unless config/auth.ts turns it back on.
-   */
-  reason?: 'malformed' | 'not_found' | 'expired' | 'mismatch' | 'disabled'
-  /** Freshly rotated remember token to send back to the browser when `valid && rotate !== false`. */
-  rotated?: CreatedRememberToken
-}
+export type VerifyRememberCookieReason = 'malformed' | 'not_found' | 'expired' | 'mismatch' | 'disabled'
+
+export type VerifyRememberCookieResult =
+  | {
+    valid: true
+    userId: number | string
+    reason?: undefined
+    /** Freshly rotated remember token to send back to the browser when `valid && rotate !== false`. */
+    rotated?: CreatedRememberToken
+  }
+  | {
+    valid: false
+    userId?: undefined
+    /**
+     * Why the cookie signed nobody in. `'disabled'`: remember-me is off, as it
+     * is under a compliance profile unless config/auth.ts turns it back on.
+     */
+    reason: VerifyRememberCookieReason
+    rotated?: undefined
+  }
 
 export interface ParsedRememberCookie {
   userId: string

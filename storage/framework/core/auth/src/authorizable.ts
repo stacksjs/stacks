@@ -11,7 +11,7 @@
  *   // User can update the post
  * }
  */
-import type { AuthorizationResponse, GateUser } from './gate'
+import type { Ability, AbilityArgs, AuthorizationResponse, GateUser } from './gate'
 import { all, any, authorize as gateAuthorize, can, cannot, inspect } from './gate'
 
 // The signed-in user, as `Gate` receives it.
@@ -24,7 +24,7 @@ type UserModel = GateUser
  * if (await userCan(user, 'edit-settings')) { ... }
  * if (await userCan(user, 'update', post)) { ... }
  */
-export async function userCan(user: UserModel | null, ability: string, ...args: any[]): Promise<boolean> {
+export async function userCan<A extends Ability>(user: UserModel | null, ability: A, ...args: AbilityArgs<A>): Promise<boolean> {
   return can(ability, user, ...args)
 }
 
@@ -34,7 +34,7 @@ export async function userCan(user: UserModel | null, ability: string, ...args: 
  * @example
  * if (await userCannot(user, 'delete', post)) { ... }
  */
-export async function userCannot(user: UserModel | null, ability: string, ...args: any[]): Promise<boolean> {
+export async function userCannot<A extends Ability>(user: UserModel | null, ability: A, ...args: AbilityArgs<A>): Promise<boolean> {
   return cannot(ability, user, ...args)
 }
 
@@ -44,8 +44,8 @@ export async function userCannot(user: UserModel | null, ability: string, ...arg
  * @example
  * if (await userCanAny(user, ['update', 'delete'], post)) { ... }
  */
-export async function userCanAny(user: UserModel | null, abilities: string[], ...args: any[]): Promise<boolean> {
-  return any(abilities, user, ...args)
+export async function userCanAny(user: UserModel | null, abilities: readonly Ability[], ...args: unknown[]): Promise<boolean> {
+  return any([...abilities], user, ...args)
 }
 
 /**
@@ -54,8 +54,8 @@ export async function userCanAny(user: UserModel | null, abilities: string[], ..
  * @example
  * if (await userCanAll(user, ['view', 'update'], post)) { ... }
  */
-export async function userCanAll(user: UserModel | null, abilities: string[], ...args: any[]): Promise<boolean> {
-  return all(abilities, user, ...args)
+export async function userCanAll(user: UserModel | null, abilities: readonly Ability[], ...args: unknown[]): Promise<boolean> {
+  return all([...abilities], user, ...args)
 }
 
 /**
@@ -64,7 +64,7 @@ export async function userCanAll(user: UserModel | null, abilities: string[], ..
  * @example
  * await authorizeUser(user, 'update', post) // Throws if not allowed
  */
-export async function authorizeUser(user: UserModel | null, ability: string, ...args: any[]): Promise<AuthorizationResponse> {
+export async function authorizeUser<A extends Ability>(user: UserModel | null, ability: A, ...args: AbilityArgs<A>): Promise<AuthorizationResponse> {
   return gateAuthorize(ability, user, ...args)
 }
 
@@ -77,7 +77,7 @@ export async function authorizeUser(user: UserModel | null, ability: string, ...
  *   console.log(result.message)
  * }
  */
-export async function inspectUser(user: UserModel | null, ability: string, ...args: any[]): Promise<AuthorizationResponse> {
+export async function inspectUser<A extends Ability>(user: UserModel | null, ability: A, ...args: AbilityArgs<A>): Promise<AuthorizationResponse> {
   return inspect(ability, user, ...args)
 }
 
@@ -92,11 +92,11 @@ export async function inspectUser(user: UserModel | null, ability: string, ...ar
  */
 export function withAuthorization<T extends UserModel>(user: T): T & AuthorizableMethods {
   const methods: AuthorizableMethods = {
-    can: (ability: string, ...args: any[]) => userCan(user, ability, ...args),
-    cannot: (ability: string, ...args: any[]) => userCannot(user, ability, ...args),
-    canAny: (abilities: string[], ...args: any[]) => userCanAny(user, abilities, ...args),
-    canAll: (abilities: string[], ...args: any[]) => userCanAll(user, abilities, ...args),
-    authorize: (ability: string, ...args: any[]) => authorizeUser(user, ability, ...args),
+    can: <A extends Ability>(ability: A, ...args: AbilityArgs<A>) => userCan(user, ability, ...args),
+    cannot: <A extends Ability>(ability: A, ...args: AbilityArgs<A>) => userCannot(user, ability, ...args),
+    canAny: (abilities: readonly Ability[], ...args: unknown[]) => userCanAny(user, abilities, ...args),
+    canAll: (abilities: readonly Ability[], ...args: unknown[]) => userCanAll(user, abilities, ...args),
+    authorize: <A extends Ability>(ability: A, ...args: AbilityArgs<A>) => authorizeUser(user, ability, ...args),
   }
   // Cast: Object.assign cannot infer the precise intersection when T is a
   // generic with index signatures, but at runtime the merge is well-defined.
@@ -107,11 +107,11 @@ export function withAuthorization<T extends UserModel>(user: T): T & Authorizabl
  * Authorization methods interface
  */
 export interface AuthorizableMethods {
-  can(ability: string, ...args: any[]): Promise<boolean>
-  cannot(ability: string, ...args: any[]): Promise<boolean>
-  canAny(abilities: string[], ...args: any[]): Promise<boolean>
-  canAll(abilities: string[], ...args: any[]): Promise<boolean>
-  authorize(ability: string, ...args: any[]): Promise<AuthorizationResponse>
+  can<A extends Ability>(ability: A, ...args: AbilityArgs<A>): Promise<boolean>
+  cannot<A extends Ability>(ability: A, ...args: AbilityArgs<A>): Promise<boolean>
+  canAny(abilities: readonly Ability[], ...args: unknown[]): Promise<boolean>
+  canAll(abilities: readonly Ability[], ...args: unknown[]): Promise<boolean>
+  authorize<A extends Ability>(ability: A, ...args: AbilityArgs<A>): Promise<AuthorizationResponse>
 }
 
 /**

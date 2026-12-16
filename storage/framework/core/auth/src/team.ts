@@ -1,5 +1,6 @@
 import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database/runtime'
+import type { GateUser } from './gate'
 import { Auth } from './authentication'
 import { sessionUser } from './session-auth'
 import { authCookieName, shouldSecureAuthCookie } from './cookie-auth'
@@ -34,8 +35,8 @@ export interface SwitchableTeam {
 }
 
 /** Full dashboard team context — see {@link resolveTeamContext}. */
-export interface TeamContext {
-  user: any | null
+export interface TeamContext<TUser extends GateUser = GateUser> {
+  user: TUser | null
   teamId: number | null
   role: string | null
   teams: SwitchableTeam[]
@@ -218,7 +219,7 @@ async function activeMemberships(userId: number | string): Promise<Array<{ team_
  */
 export async function resolveTeamContext(
   request: TeamAuthRequest,
-  opts: { allowAnyTeam?: (user: any) => boolean } = {},
+  opts: { allowAnyTeam?: (user: GateUser) => boolean } = {},
 ): Promise<TeamContext> {
   const empty: TeamContext = { user: null, teamId: null, role: null, teams: [], activeTeamId: null }
 

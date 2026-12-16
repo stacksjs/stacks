@@ -1,4 +1,9 @@
-import type { BlockDefinition, BlockError, PageBlock, ValidateBlocksResult } from './types'
+import type { CmsBlockRegistry } from '../index'
+import type { BlockDefinition, BlockError, BlockPropDefinition, PageBlock, ValidateBlocksResult } from './types'
+
+/** Known CMS block type names (from `CmsBlockRegistry`) with autocomplete escape hatch. */
+// eslint-disable-next-line ts/ban-types -- `(string & {})` preserves block type completions
+export type CmsBlockType = Extract<keyof CmsBlockRegistry, string> | (string & {})
 
 /**
  * The block registry: type -> definition. Process-global (Symbol.for-keyed)
@@ -9,18 +14,23 @@ const REGISTRY_KEY = Symbol.for('stacks.cms.blockRegistry')
 const registry = ((globalThis as Record<symbol, unknown>)[REGISTRY_KEY]
   ??= new Map<string, BlockDefinition>()) as Map<string, BlockDefinition>
 
-export function defineBlock(definition: BlockDefinition): BlockDefinition {
+export function defineBlock<
+  const TType extends string,
+  const TSchema extends Readonly<Record<string, BlockPropDefinition>>,
+>(definition: BlockDefinition<TType, TSchema>): BlockDefinition<TType, TSchema> {
   return definition
 }
 
 /** Register blocks. Later registrations win, so an app can replace a default. */
-export function registerBlocks(definitions: BlockDefinition[]): void {
+export function registerBlocks(definitions: readonly BlockDefinition[]): void {
   for (const definition of definitions)
     registry.set(definition.type, definition)
 }
 
-export function getBlock(type: string): BlockDefinition | undefined {
-  return registry.get(type)
+export function getBlock<TType extends CmsBlockType>(
+  type: TType,
+): (TType extends keyof CmsBlockRegistry ? CmsBlockRegistry[TType] : BlockDefinition) | undefined {
+  return registry.get(type) as (TType extends keyof CmsBlockRegistry ? CmsBlockRegistry[TType] : BlockDefinition) | undefined
 }
 
 export function allBlocks(): BlockDefinition[] {

@@ -231,16 +231,20 @@ export async function compareCategoryGrowth(_daysRange: number = 30): Promise<{
   }
 }
 
+export interface CategoryTreeNode extends CategoryJsonResponse {
+  children: CategoryTreeNode[]
+}
+
 /**
  * Build category tree structure
  */
-export async function fetchCategoryTree(): Promise<any[]> {
+export async function fetchCategoryTree(): Promise<CategoryTreeNode[]> {
   // First get all categories
   const allCategories = await fetchAll()
 
   // Create a map for quick access
-  const categoryMap = new Map<any, any>()
-  allCategories.forEach((category: any) => {
+  const categoryMap = new Map<number, CategoryTreeNode>()
+  allCategories.forEach((category) => {
     categoryMap.set(category.id, {
       ...category,
       children: [],
@@ -248,14 +252,16 @@ export async function fetchCategoryTree(): Promise<any[]> {
   })
 
   // Build the tree
-  const rootCategories: any[] = []
+  const rootCategories: CategoryTreeNode[] = []
 
-  allCategories.forEach((category: any) => {
+  allCategories.forEach((category) => {
     const categoryWithChildren = categoryMap.get(category.id)
+    if (!categoryWithChildren)
+      return
 
     if (category.parent_category_id) {
       // This is a child category
-      const parent = categoryMap.get(category.parent_category_id)
+      const parent = categoryMap.get(Number(category.parent_category_id))
       if (parent) {
         parent.children.push(categoryWithChildren)
       }
@@ -267,12 +273,12 @@ export async function fetchCategoryTree(): Promise<any[]> {
   })
 
   // Sort root categories by display_order
-  rootCategories.sort((a, b) => a.display_order - b.display_order)
+  rootCategories.sort((a, b) => Number(a.display_order ?? 0) - Number(b.display_order ?? 0))
 
   // Sort children by display_order
-  const sortChildrenByDisplayOrder = (categories: any[]) => {
-    categories.sort((a, b) => a.display_order - b.display_order)
-    categories.forEach((category: any) => {
+  const sortChildrenByDisplayOrder = (categories: CategoryTreeNode[]) => {
+    categories.sort((a, b) => Number(a.display_order ?? 0) - Number(b.display_order ?? 0))
+    categories.forEach((category) => {
       if (category.children.length > 0) {
         sortChildrenByDisplayOrder(category.children)
       }

@@ -42,8 +42,17 @@ export {
 }
 
 // Real pages: block documents, revisions, redirects, menus, public serving, feeds.
+/**
+ * Augmentation target: custom CMS block definitions registered by the app.
+ * Declared in the package entry so `declare module '@stacksjs/cms'` merges
+ * cleanly into `CmsBlockType` and `getBlock()`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface CmsBlockRegistry {}
+
 export { defaultBlocks, registerDefaultBlocks } from './blocks/defaults'
 export { allBlocks, defineBlock, getBlock, parseStoredBlocks, registerBlocks, validateBlocks } from './blocks/registry'
+export type { CmsBlockType } from './blocks/registry'
 export type { BlockDefinition, BlockError, PageBlock, ValidateBlocksResult } from './blocks/types'
 export { buildCommentTree, onBeforeComment } from './commentables/store'
 export type {

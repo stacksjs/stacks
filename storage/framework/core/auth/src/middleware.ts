@@ -1,8 +1,23 @@
+import type { AuthenticatedUser } from '@stacksjs/types'
 import { Auth } from './authentication'
 import { authCookieToken } from './cookie'
 import { mfaEnrollmentPending, refuseUntilEnrolled } from './mfa'
 import { requestToken } from './request-token'
 import { sessionUser } from './session-auth'
+
+export interface AuthMiddlewareRequestShape {
+  headers?: Headers
+  url?: string
+  cookie?: (name: string) => string | undefined
+  cookies?: { get?: (name: string) => string | null | undefined }
+  bearerToken?: () => string | null | undefined
+  user?: unknown | (() => unknown | Promise<unknown>)
+  _authenticatedUser?: unknown
+  _currentAccessToken?: unknown
+  _middlewareParams?: Record<string, unknown>
+}
+
+export type AuthMiddlewareRequest = Request | AuthMiddlewareRequestShape
 
 /**
  * Built-in auth middleware handler
@@ -17,10 +32,11 @@ import { sessionUser } from './session-auth'
  * `SocialCallbackAction` produces — was rejected here with 401 on every
  * protected route (#2306).
  */
-export async function authMiddleware(request: any): Promise<void> {
-  const bearerToken = requestToken(request)
+export async function authMiddleware(request: AuthMiddlewareRequest): Promise<void> {
+  const req = request as AuthMiddlewareRequestShape
+  const bearerToken = requestToken(req)
   const sessionId = !bearerToken
-    ? request?.headers ? authCookieToken(request, { name: 'session_id' }) : request?.cookie?.('session_id')
+    ? req.headers ? authCookieToken({ headers: req.headers }, { name: 'session_id' }) : req.cookie?.('session_id')
     : undefined
 
   if (!bearerToken && !sessionId) {
@@ -42,15 +58,15 @@ export async function authMiddleware(request: any): Promise<void> {
   Auth.setUser(user)
 
   // Also store on request for request.user() access
-  request._authenticatedUser = user
+  req._authenticatedUser = user
 
   // Get and store the access token for ability checks
   const accessToken = bearerToken ? await Auth.currentAccessToken() : undefined
-  request._currentAccessToken = accessToken
+  req._currentAccessToken = accessToken
 
   // An account that must have a second factor and has none gets no further
   // than the routes marked `auth:enrolling` (stacksjs/stacks#3601).
-  await refuseUntilEnrolled(request, user)
+  await refuseUntilEnrolled(req, user)
 }
 
 /**
@@ -87,20 +103,21 @@ export const authMiddlewareHandler = {
  * alike. Deciding it here means every caller's own `if (!user) throw 401` is
  * the check that fires.
  */
-export async function authenticatedUser(request: any): Promise<any | undefined> {
-  const cached = request?._authenticatedUser
+export async function authenticatedUser<TUser = AuthenticatedUser>(request: AuthMiddlewareRequest | null | undefined): Promise<TUser | undefined> {
+  const req = request as AuthMiddlewareRequestShape | null | undefined
+  const cached = req?._authenticatedUser
   if (isUserLike(cached))
-    return cached
+    return cached as TUser
 
-  const macro = request?.user
+  const macro = req?.user
   if (typeof macro === 'function') {
     const resolved = await macro.call(request)
-    return isUserLike(resolved) ? resolved : undefined
+    return isUserLike(resolved) ? resolved as TUser : undefined
   }
 
   // A middleware upstream may have stamped a plain object on `user` instead.
   if (isUserLike(macro))
-    return macro
+    return macro as TUser
 
   return undefined
 }
@@ -119,18 +136,19 @@ export async function authenticatedUser(request: any): Promise<any | undefined> 
  * and nothing else. A lookup the database could not answer throws: nobody
  * would be a guess.
  */
-export async function optionalRequestUser(request: any): Promise<any | undefined> {
-  const known = await authenticatedUser(request)
+export async function optionalRequestUser<TUser = AuthenticatedUser>(request: AuthMiddlewareRequest | null | undefined): Promise<TUser | undefined> {
+  const known = await authenticatedUser<TUser>(request)
   if (known)
     return known
-  const bearerToken = requestToken(request)
+  const req = request as AuthMiddlewareRequestShape | null | undefined
+  const bearerToken = requestToken(req)
   const sessionId = !bearerToken
-    ? request?.headers ? authCookieToken(request, { name: 'session_id' }) : request?.cookie?.('session_id')
+    ? req?.headers ? authCookieToken({ headers: req.headers }, { name: 'session_id' }) : req?.cookie?.('session_id')
     : undefined
   if (!bearerToken && !sessionId)
     return undefined
   const user = bearerToken ? await Auth.getUserFromToken(bearerToken) : await sessionUser(sessionId!)
-  return isUserLike(user) && !await mfaEnrollmentPending(user as { id: unknown }) ? user : undefined
+  return isUserLike(user) && !await mfaEnrollmentPending(user as { id: unknown }) ? user as TUser : undefined
 }
 
 /**

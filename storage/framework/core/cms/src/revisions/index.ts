@@ -404,6 +404,24 @@ export async function restorePostRevision(revisionId: number, options: { authorI
  * Generalized entity revision store for both pages and posts.
  */
 export async function storeEntityRevision(
+  entityType: 'page',
+  entityId: number,
+  snapshot: PageDocumentSnapshot,
+  options?: StoreRevisionOptions,
+): Promise<number>
+export async function storeEntityRevision(
+  entityType: 'post',
+  entityId: number,
+  snapshot: PostDocumentSnapshot,
+  options?: StoreRevisionOptions,
+): Promise<number>
+export async function storeEntityRevision(
+  entityType: RevisionEntityType,
+  entityId: number,
+  snapshot: PageDocumentSnapshot | PostDocumentSnapshot,
+  options?: StoreRevisionOptions,
+): Promise<number>
+export async function storeEntityRevision(
   entityType: RevisionEntityType,
   entityId: number,
   snapshot: PageDocumentSnapshot | PostDocumentSnapshot,
@@ -414,6 +432,21 @@ export async function storeEntityRevision(
   return storeRevision(entityId, snapshot as PageDocumentSnapshot, options)
 }
 
+export async function listEntityRevisions(
+  entityType: 'page',
+  entityId: number,
+  limit?: number,
+): Promise<PageRevisionRow[]>
+export async function listEntityRevisions(
+  entityType: 'post',
+  entityId: number,
+  limit?: number,
+): Promise<PostRevisionRow[]>
+export async function listEntityRevisions(
+  entityType: RevisionEntityType,
+  entityId: number,
+  limit?: number,
+): Promise<PageRevisionRow[] | PostRevisionRow[]>
 export async function listEntityRevisions(
   entityType: RevisionEntityType,
   entityId: number,

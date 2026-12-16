@@ -1,4 +1,5 @@
 import type { OAuthAuthorizationConsentPageContext } from '@stacksjs/auth'
+import type { AuthenticatedUser } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Action } from '@stacksjs/actions/runtime'
@@ -15,7 +16,7 @@ import { path } from '@stacksjs/path'
 import { getCurrentRequest, response } from '@stacksjs/router'
 import { oauthPositiveId } from './oauth-request'
 
-function identityLabel(user: { email: string, [key: string]: unknown }): string {
+function identityLabel(user: { email: string, name?: string | null }): string {
   const name = typeof user.name === 'string' ? user.name.trim() : ''
   return name || user.email.trim()
 }
@@ -56,7 +57,7 @@ export default new Action({
     // through to the lazy cookie/bearer resolver after honoring a directly
     // injected action-test or upstream middleware identity.
     const user = await authenticatedUser(request)
-      ?? (getCurrentRequest() ? await authUser() : undefined)
+      ?? (getCurrentRequest() ? (await authUser() as unknown as AuthenticatedUser | undefined) : undefined)
     const subjectId = user ? oauthPositiveId(user.id) : null
     const workspace = user && subjectId
       ? await resolveOAuthConsentWorkspace(provider, { request, user })

@@ -40,7 +40,7 @@ export interface CheckoutOutcome {
   /** The subscription a `mode: 'subscription'` session created. */
   subscriptionId: string | null
   customerId: string | null
-  mode: Stripe.Checkout.Session.Mode | null
+  mode: 'payment' | 'subscription'
   /** `amount_total` in minor units, and its currency (lower case). */
   amountTotal: number | null
   currency: string | null
@@ -97,7 +97,7 @@ export function checkoutOutcome(event: { type: string, data?: { object?: unknown
     paymentIntentId: idOf(session.payment_intent),
     subscriptionId: idOf(session.subscription),
     customerId: idOf(session.customer),
-    mode: session.mode ?? null,
+    mode: session.mode as 'payment' | 'subscription',
     amountTotal: Number.isFinite(session.amount_total) ? Number(session.amount_total) : null,
     currency: session.currency ? String(session.currency).toLowerCase() : null,
     metadata: (session.metadata ?? {}) as Record<string, string>,

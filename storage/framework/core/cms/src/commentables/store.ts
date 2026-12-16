@@ -26,11 +26,9 @@ export interface BeforeCommentContext {
   status?: string
 }
 
-export interface BeforeCommentDecision {
-  allowed: boolean
-  reason?: string
-  status?: 'pending' | 'approved' | 'rejected' | 'spam'
-}
+export type BeforeCommentDecision =
+  | { allowed: true, status?: 'pending' | 'approved' | 'rejected' | 'spam', reason?: undefined }
+  | { allowed: false, reason?: string, status?: undefined }
 
 export type BeforeCommentHook = (
   context: BeforeCommentContext,

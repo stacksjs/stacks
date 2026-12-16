@@ -12,9 +12,22 @@
  */
 import type { StacksEvents } from '@stacksjs/events'
 import type { GateUser } from './gate'
+import type { AppPermissions, AppRoles, AuthGuardRegistry } from './index'
 import type { SecurityEventName } from './security-events'
 import { config } from '@stacksjs/config'
 import { matchesPermission } from './permissions'
+
+/** Role name with autocomplete from augmented `AppRoles`. */
+// eslint-disable-next-line ts/ban-types -- `(string & {})` keeps literal autocomplete while accepting dynamic roles
+export type RoleName = Extract<keyof AppRoles, string> | (string & {})
+
+/** Permission name with autocomplete from augmented `AppPermissions`. */
+// eslint-disable-next-line ts/ban-types -- `(string & {})` keeps literal autocomplete while accepting dynamic permissions
+export type PermissionName = Extract<keyof AppPermissions, string> | (string & {})
+
+/** RBAC guard name with autocomplete from built-in and registered guards. */
+// eslint-disable-next-line ts/ban-types -- `(string & {})` keeps literal autocomplete while accepting dynamic guards
+export type RbacGuardName = 'web' | 'api' | 'admin' | Extract<keyof AuthGuardRegistry, string> | (string & {})
 
 // The signed-in user, as `Gate` receives it.
 type UserModel = GateUser

@@ -352,10 +352,25 @@ export async function fetchRedemptionStats(): Promise<CouponRedemptionStats> {
   }
 }
 
+export interface TopRedeemedCoupon {
+  id: number
+  code: string
+  discount_type: string
+  discount_value: number
+  usage_count: number
+  start_date: string | Date | null
+  end_date: string | Date | null
+}
+
+export interface CouponRedemptionTrendPoint {
+  date: string
+  count: number
+}
+
 /**
  * Get top redeemed coupons
  */
-export async function fetchTopRedeemedCoupons(limit: number = 5): Promise<any[]> {
+export async function fetchTopRedeemedCoupons(limit: number = 5): Promise<TopRedeemedCoupon[]> {
   return await db
     .selectFrom('coupons')
     .select([
@@ -370,13 +385,13 @@ export async function fetchTopRedeemedCoupons(limit: number = 5): Promise<any[]>
     .where('usage_count', '>', 0)
     .orderBy('usage_count', 'desc')
     .limit(limit)
-    .execute()
+    .execute() as TopRedeemedCoupon[]
 }
 
 /**
  * Get redemption trend data in a simplified manner
  */
-export async function fetchRedemptionTrend(days: number = 30): Promise<any[]> {
+export async function fetchRedemptionTrend(days: number = 30): Promise<CouponRedemptionTrendPoint[]> {
   const endDate = formatDate(new Date())
   const startDate = new Date()
   startDate.setDate(startDate.getDate() - days)

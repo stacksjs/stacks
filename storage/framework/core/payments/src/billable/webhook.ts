@@ -52,9 +52,15 @@ export type WebhookEventType =
   | 'payout.created'
   | 'payout.paid'
   | 'payout.failed'
-  | string
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` preserves literal Stripe event autocomplete
+  | (string & {})
 
-export type WebhookHandler = (_event: Stripe.Event) => Promise<void> | void
+/** Narrow `Stripe.Event` to the matching event member when `E` is a known Stripe event literal. */
+export type StripeEventFor<E extends string> = Extract<Stripe.Event, { type: E }> extends never
+  ? Stripe.Event
+  : Extract<Stripe.Event, { type: E }>
+
+export type WebhookHandler<E extends WebhookEventType = WebhookEventType> = (_event: StripeEventFor<E>) => Promise<void> | void
 
 export interface WebhookConfig extends HandleWebhookEventOptions {
   secret: string
@@ -81,23 +87,24 @@ export interface HandleWebhookEventResult {
   duplicate?: boolean
 }
 
-const handlers: Map<WebhookEventType, WebhookHandler[]> = new Map()
+const handlers: Map<string, Array<(_event: Stripe.Event) => Promise<void> | void>> = new Map()
 
 /**
  * Register a webhook event handler
  */
-export function onWebhookEvent(eventType: WebhookEventType, handler: WebhookHandler): void {
+export function onWebhookEvent<E extends WebhookEventType>(eventType: E, handler: WebhookHandler<E>): void {
   const existing = handlers.get(eventType) || []
-  existing.push(handler)
+  existing.push(handler as (_event: Stripe.Event) => Promise<void> | void)
   handlers.set(eventType, existing)
 }
 
 /**
  * Register multiple webhook handlers at once
  */
-export function registerWebhookHandlers(handlerMap: Record<WebhookEventType, WebhookHandler>): void {
+export function registerWebhookHandlers(handlerMap: Partial<{ [E in WebhookEventType]: WebhookHandler<E> }>): void {
   for (const [eventType, handler] of Object.entries(handlerMap)) {
-    onWebhookEvent(eventType, handler)
+    if (handler)
+      onWebhookEvent(eventType as WebhookEventType, handler as WebhookHandler)
   }
 }
 

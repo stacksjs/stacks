@@ -148,40 +148,57 @@ export type BidRejectionReason
     | 'already_leading'
     | 'item_not_found'
 
+export interface BidLeaderSummary {
+  bidderEmail: string
+  bidderName: string
+  amount: number
+  maxAmount: number | null
+  /** True when the incoming bid took the lead from someone else. */
+  isChallenger: boolean
+}
+
+export interface OutbidSummary {
+  bidderEmail: string
+  bidderName: string
+  amount: number
+}
+
 /**
  * The result of resolving one bid against the current leader. This is what the
  * pure engine returns; the persistence layer turns it into row writes and the
  * caller turns it into notifications.
  */
-export interface BidResolution {
-  accepted: boolean
-  reason?: BidRejectionReason
-  /** Human-readable, safe to show a parent standing in a gym holding a phone. */
-  message?: string
-  /** Who leads after this bid, and at what visible amount. */
-  leader?: {
-    bidderEmail: string
-    bidderName: string
-    amount: number
-    maxAmount: number | null
-    /** True when the incoming bid took the lead from someone else. */
-    isChallenger: boolean
+export type BidResolution =
+  | {
+    accepted: true
+    reason?: undefined
+    /** Human-readable, safe to show a parent standing in a gym holding a phone. */
+    message?: string
+    /** Who leads after this bid, and at what visible amount. */
+    leader: BidLeaderSummary
+    /** The visible amount the challenger's own row should be recorded at. */
+    challengerAmount?: number
+    /** Set when an existing leader lost the lead and should be told. */
+    outbid?: OutbidSummary
+    /** The lot sold outright via buy-now. */
+    buyNow?: boolean
+    /** The minimum a next bid has to clear, for the UI to prefill. */
+    nextMinimumBid: number
   }
-  /** The visible amount the challenger's own row should be recorded at. */
-  challengerAmount?: number
-  /** Set when an existing leader lost the lead and should be told. */
-  outbid?: {
-    bidderEmail: string
-    bidderName: string
-    amount: number
+  | {
+    accepted: false
+    reason: BidRejectionReason
+    /** Human-readable, safe to show a parent standing in a gym holding a phone. */
+    message?: string
+    leader?: undefined
+    challengerAmount?: undefined
+    outbid?: undefined
+    buyNow?: undefined
+    /** The minimum a next bid has to clear, for the UI to prefill. */
+    nextMinimumBid: number
   }
-  /** The lot sold outright via buy-now. */
-  buyNow?: boolean
-  /** The minimum a next bid has to clear, for the UI to prefill. */
-  nextMinimumBid: number
-}
 
-export interface PlacedBid extends BidResolution {
+export type PlacedBid = BidResolution & {
   /** The persisted bid row, when the bid was accepted. */
   bid?: BidRow
   item?: AuctionItemRow
@@ -189,18 +206,30 @@ export interface PlacedBid extends BidResolution {
   extendedTo?: Date
 }
 
-export interface ItemOutcome {
-  itemId: number
-  lotNumber: number
-  title: string
-  status: AuctionItemStatus
-  winningBidId?: number
-  winnerName?: string
-  winnerEmail?: string
-  amount: number
-  /** Set when the lot passed because the leading bid missed the reserve. */
-  passedReason?: 'no_bids' | 'reserve_not_met'
-}
+export type ItemOutcome =
+  | {
+    itemId: number
+    lotNumber: number
+    title: string
+    status: 'sold'
+    winningBidId: number
+    winnerName: string
+    winnerEmail: string
+    amount: number
+    passedReason?: undefined
+  }
+  | {
+    itemId: number
+    lotNumber: number
+    title: string
+    status: Exclude<AuctionItemStatus, 'sold'>
+    winningBidId?: number
+    winnerName?: string
+    winnerEmail?: string
+    amount: number
+    /** Set when the lot passed because the leading bid missed the reserve. */
+    passedReason?: 'no_bids' | 'reserve_not_met'
+  }
 
 export interface AuctionSettlement {
   auctionId: number

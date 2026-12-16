@@ -1,7 +1,17 @@
 import type { AuthCredentials, AuthenticatedUser } from '@stacksjs/types'
 import { getCurrentRequest } from '@stacksjs/router'
 import type { EnhancedRequest } from '@stacksjs/bun-router'
+import type { AuthGuardRegistry } from './index'
 import type { RememberTokenStore, VerifyRememberCookieResult } from './remember-me'
+
+/** Built-in guard names plus any custom guards registered via `AuthGuardRegistry`. */
+// eslint-disable-next-line ts/ban-types -- `(string & {})` keeps autocomplete open for dynamic guards
+export type AuthGuardName = 'web' | 'api' | 'admin' | Extract<keyof AuthGuardRegistry, string> | (string & {})
+
+export interface GuardLoginOptions {
+  remember?: boolean
+  [key: string]: unknown
+}
 import {
   createRememberToken,
   extractRememberCookie,
@@ -15,18 +25,18 @@ import { rememberMeAllowed } from './session-policy'
 /**
  * Standard multi-guard authentication contract (Laravel Auth Guard parity).
  */
-export interface AuthGuard<TUser = AuthenticatedUser> {
+export interface AuthGuard<TUser = AuthenticatedUser, TLoginResult = any, TLoginOptions = object> {
   readonly name: string
   check: () => Promise<boolean>
   guest: () => Promise<boolean>
   user: () => Promise<TUser | undefined>
   id: () => Promise<number | string | undefined>
   validate: (credentials: AuthCredentials) => Promise<boolean>
-  attempt?: (credentials: AuthCredentials, options?: object) => Promise<boolean>
+  attempt?: (credentials: AuthCredentials, options?: TLoginOptions) => Promise<boolean>
   setUser: (user: TUser | undefined) => void
-  login: (credentials: AuthCredentials, options?: object) => Promise<any>
-  loginUser?: (user: TUser, options?: object) => Promise<any>
-  loginUsingId: (id: number | string, options?: object) => Promise<any>
+  login: (credentials: AuthCredentials, options?: TLoginOptions) => Promise<TLoginResult>
+  loginUser?: (user: TUser, options?: TLoginOptions) => Promise<TLoginResult>
+  loginUsingId: (id: number | string, options?: TLoginOptions) => Promise<TLoginResult>
   once: (credentials: AuthCredentials) => Promise<boolean>
   onceUsingId: (id: number | string) => Promise<TUser | false>
   logout: () => Promise<void>

@@ -278,10 +278,14 @@ export interface BillingPortalSession {
   raw: unknown
 }
 
+export type PaymentDriverName = 'stripe' | 'adyen' | 'paddle' | 'lemonsqueezy' | 'paypal' | 'square' | 'braintree' | 'manual' | (string & {})
+
+export type DriverInvoiceStatus = 'draft' | 'open' | 'paid' | 'uncollectible' | 'void' | 'deleted' | (string & {})
+
 export interface DriverInvoice {
   id: string
   number: string | null
-  status: string
+  status: DriverInvoiceStatus
   created: Date
   total: Money
   invoiceUrl: string | null
