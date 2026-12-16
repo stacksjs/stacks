@@ -1,5 +1,50 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.850...v0.75.851)
+
+## ✨ Features
+
+- **buddy**: wire release:android CLI command and Google Play delivery tests ([86d4058](https://github.com/stacksjs/stacks/commit/86d4058)) _(by glennmichael123)_ ([stacksjs/stacks#2962](https://github.com/stacksjs/stacks/issues/2962))
+- **buddy**: add reusable Android AAB validation, Google Play Publisher v3 client, and receipts ([359f862](https://github.com/stacksjs/stacks/commit/359f862)) _(by glennmichael123)_ ([stacksjs/stacks#2962](https://github.com/stacksjs/stacks/issues/2962))
+- **buddy**: wire release:appstore CLI command and delivery contract tests ([173f8a8](https://github.com/stacksjs/stacks/commit/173f8a8)) _(by glennmichael123)_ ([stacksjs/stacks#2961](https://github.com/stacksjs/stacks/issues/2961))
+- **buddy**: add reusable iOS App Store delivery, validation, metadata sync, and receipts ([f151635](https://github.com/stacksjs/stacks/commit/f151635)) _(by glennmichael123)_ ([stacksjs/stacks#2961](https://github.com/stacksjs/stacks/issues/2961))
+- **buddy**: enforce Apple profile expiry and prerequisite diagnostics in desktop:apple ([921099e](https://github.com/stacksjs/stacks/commit/921099e)) _(by glennmichael123)_ ([stacksjs/stacks#2960](https://github.com/stacksjs/stacks/issues/2960))
+- **buddy**: add idempotent Apple signing and provisioning reconciliation ([3e0648e](https://github.com/stacksjs/stacks/commit/3e0648e)) _(by glennmichael123)_ ([stacksjs/stacks#2960](https://github.com/stacksjs/stacks/issues/2960))
+- **email,notifications**: modernize default email design, rich alerts, and stack frame formatting ([692df5e](https://github.com/stacksjs/stacks/commit/692df5e)) _(by Chris Breuer)_
+- **admin**: rename Stacks Dashboard app to Stacks Admin Panel and prefer --admin CLI ([62ecaf0](https://github.com/stacksjs/stacks/commit/62ecaf0)) _(by Chris Breuer)_
+- **buddy**: add build:tvos, dev:tvos, and new --tv support ([c57ef4e](https://github.com/stacksjs/stacks/commit/c57ef4e)) _(by Chris Breuer)_
+- **types**: add TvosMobileConfig and Action.BuildTvos enum ([9b74eae](https://github.com/stacksjs/stacks/commit/9b74eae)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **search-engine**: send use_cache and cache_ttl in the /multi_search URL, where Typesense reads them ([58a24f7](https://github.com/stacksjs/stacks/commit/58a24f7)) _(by Chris Breuer)_
+- **dashboard**: fix email style leak, select chevrons, overview grid, truncation, and contrast ([f1812ca](https://github.com/stacksjs/stacks/commit/f1812ca)) _(by glennmichael123)_
+- **dashboard**: add pointer and not-allowed cursors on dashboard checkboxes ([fccbb62](https://github.com/stacksjs/stacks/commit/fccbb62)) _(by glennmichael123)_
+- **dashboard**: fix sidebar icons, hidden section cards, settings i18n key, and add Batch 3 tests ([27303f4](https://github.com/stacksjs/stacks/commit/27303f4)) _(by glennmichael123)_
+- **dashboard**: guard partial payloads and fix WCAG labels, overlays, and reduced motion ([499b4be](https://github.com/stacksjs/stacks/commit/499b4be)) _(by glennmichael123)_
+- **dashboard**: guard client stores against async races and sync impersonation cleanup ([eb27fc9](https://github.com/stacksjs/stacks/commit/eb27fc9)) _(by glennmichael123)_
+- **dashboard**: fix theme contrast, mobile drawer spacing, table actions, and switch labels ([f19ce4b](https://github.com/stacksjs/stacks/commit/f19ce4b)) _(by glennmichael123)_
+- **dashboard**: eliminate double Select dropdown arrows and align dark Actions table header ([abe936f](https://github.com/stacksjs/stacks/commit/abe936f)) _(by glennmichael123)_
+- **actions**: pre-warm STX CSS engine via exported generateCss before serving ([58d7dae](https://github.com/stacksjs/stacks/commit/58d7dae)) _(by glennmichael123)_
+- **dashboard**: handle missing optional tables and unprovisioned S3 inbox + add Batch 2 tests ([2b7ac0e](https://github.com/stacksjs/stacks/commit/2b7ac0e)) _(by glennmichael123)_
+- **dashboard**: fix SettingsDashboard @else leak, Toggle in :for, GlobalSearch effect, and duplicate IDs ([46895a6](https://github.com/stacksjs/stacks/commit/46895a6)) _(by glennmichael123)_
+- **actions**: pre-warm STX CSS engine, prune CSS-less dashboard cache, and skip Craft CLI shims ([275095d](https://github.com/stacksjs/stacks/commit/275095d)) _(by glennmichael123)_
+- **dashboard**: gate local-viewer navigation on localDev and add Batch 1 security tests ([91b25bb](https://github.com/stacksjs/stacks/commit/91b25bb)) _(by glennmichael123)_
+- **dashboard**: harden rollback, queue retry, payment setup-intent, and query endpoints ([69214c4](https://github.com/stacksjs/stacks/commit/69214c4)) _(by glennmichael123)_
+- **dashboard**: isolate File Manager quarantine/private disks and block active content promotion ([ad88ab8](https://github.com/stacksjs/stacks/commit/ad88ab8)) _(by glennmichael123)_
+- **dashboard**: enforce admin writes on privileged models, fail-closed roles, and read audits ([afb1244](https://github.com/stacksjs/stacks/commit/afb1244)) _(by glennmichael123)_
+- **dashboard**: resolve optional sidebar labels without missing-key warnings ([d380133](https://github.com/stacksjs/stacks/commit/d380133)) _(by Chris Breuer)_ ([#3693](https://github.com/stacksjs/stacks/issues/3693))
+- **mobile**: guard optional iOS settings and wire Buddy’s TV scaffold and build tools ([f393740](https://github.com/stacksjs/stacks/commit/f393740)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **docs**: regenerate API artifacts and agent-facing component counts ([c0df8af](https://github.com/stacksjs/stacks/commit/c0df8af)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.849...v0.75.850)
 
 ## 🐛 Bug Fixes

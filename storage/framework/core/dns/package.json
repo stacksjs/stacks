@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/dns",
   "type": "module",
-  "version": "0.75.850",
+  "version": "0.75.851",
   "description": "Easily manage your DNS.",
   "author": "Chris Breuer",
   "contributors": [
