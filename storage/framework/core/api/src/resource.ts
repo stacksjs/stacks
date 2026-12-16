@@ -30,7 +30,7 @@ import { withQuery } from './query'
  * Supports Web/router `Request` instances (including `@stacksjs/router`'s
  * `EnhancedRequest`) as well as plain record mocks in unit tests.
  */
-export type ResourceRequest = globalThis.Request | Record<string, any>
+export type ResourceRequest = globalThis.Request | Record<string, unknown>
 
 /**
  * Wrapper value types for conditional inclusion
@@ -42,18 +42,18 @@ export class MissingValue {
   }
 }
 
-export class MergeValue {
-  constructor(public data: Record<string, any>) {}
+export class MergeValue<T extends Record<string, unknown> = Record<string, unknown>> {
+  constructor(public data: T) {}
 }
 
-export class ConditionalValue {
+export class ConditionalValue<T = unknown, D = MissingValue> {
   constructor(
     public condition: boolean | (() => boolean),
-    public value: any,
-    public defaultValue: any = new MissingValue(),
+    public value: T,
+    public defaultValue: D = new MissingValue() as unknown as D,
   ) {}
 
-  resolve(): any {
+  resolve(): T | D {
     const shouldInclude = typeof this.condition === 'function' ? this.condition() : this.condition
     return shouldInclude ? this.value : this.defaultValue
   }

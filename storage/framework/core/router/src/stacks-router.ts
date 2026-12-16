@@ -742,136 +742,52 @@ type ResourceBaseCheck<TBase extends string, TActive extends ResourceAction>
     ? unknown
     : { 'these actions do not exist': MissingResourceActions<TBase, TActive> }
 
+type RouteParamName<TPath extends string> =
+  [keyof ExtractRouteParams<StripParamColumns<TPath>> & string] extends [never]
+    ? string
+    : keyof ExtractRouteParams<StripParamColumns<TPath>> & string
+
 /**
  * Chainable route interface for middleware and naming support
  */
-export interface ChainableRoute {
+export interface ChainableRoute<TPath extends string = string> {
   /** Let a protocol handler own bounded body parsing and its error envelope. */
-  parseBody: (enabled: boolean) => ChainableRoute
-  /**
-   * One middleware alias, or an array of them applied in order.
-   *
-   * The array form is what the implementation has always accepted - and what
-   * `RouteOptions.middleware` and `register()` already declare - but this
-   * interface said `string`, so `.middleware(['auth', 'can:x'])` was a type
-   * error at every call site despite working.
-   */
-  middleware: (name: MiddlewareReference | readonly MiddlewareReference[]) => ChainableRoute
-  name: (routeName: string) => ChainableRoute
-  /**
-   * Opt this route out of the default-on CSRF check.
-   *
-   * Use for endpoints that legitimately can't participate in
-   * cookie-based CSRF (third-party webhooks, server-to-server callbacks
-   * authenticated by signature). Bearer-token APIs are already exempt
-   * automatically — only call `.skipCsrf()` for cookie-less endpoints
-   * that aren't bearer-authenticated either.
-   *
-   * @example
-   * ```ts
-   * route.post('/webhooks/stripe', 'Actions/StripeWebhookAction').skipCsrf()
-   * ```
-   */
-  skipCsrf: () => ChainableRoute
-  /**
-   * Force CSRF enforcement on this specific route, even if the underlying
-   * action declares `skipCsrf: true` (or `csrf: false`). Lets a single
-   * "browser-facing" route share an action with API/webhook routes that
-   * legitimately want the skip — without giving up CSRF on the browser-
-   * facing one. Wins over both the route-level `.skipCsrf()` and the
-   * action-level skip flag. See stacksjs/stacks#1870 R-9.
-   *
-   * @example
-   * ```ts
-   * route.post('/webhooks/stripe', 'Actions/StripeWebhookAction').skipCsrf()
-   * route.post('/admin/refund',    'Actions/StripeWebhookAction').requireCsrf()
-   * ```
-   */
-  requireCsrf: () => ChainableRoute
-  /**
-   * Declaratively rate-limit this route (stacksjs/stacks#1870 R-8).
-   * Wraps `rateLimit(routeKey, max).per(window)` so callers don't
-   * have to remember to invoke it inside every action's `handle()`.
-   * The bucket identity is the per-route default (auth user → token
-   * → IP → 'anon'); 429s carry the standard `Retry-After`.
-   *
-   * @example
-   * ```ts
-   * route.post('/login',  'Actions/LoginAction').rateLimit(5, 'minute')
-   * route.post('/search', 'Actions/SearchAction').rateLimit(30, 'minute')
-   * route.post('/upload', 'Actions/UploadAction').rateLimit(3, 900) // 3 per 15 min
-   * ```
-   *
-   * `window` accepts either a named period (`'second'`, `'minute'`,
-   * `'hour'`, `'day'`) or a positive number of seconds for custom
-   * windows.
-   */
-  rateLimit: (max: number, window: 'second' | 'minute' | 'hour' | 'day' | number) => ChainableRoute
-  /**
-   * How a CDN and browsers may cache this route's GET/HEAD responses:
-   * `Cache-Control`, `CDN-Cache-Control`, `Vary`, `Cache-Tag` and a weak
-   * `ETag` with `If-None-Match` handling. A response that sets a cookie, or
-   * answers an `Authorization` request, is kept `private` unless the policy
-   * allows it. See ./cache-control.
-   *
-   * @example
-   * ```ts
-   * route.get('/v1/suggest', 'Actions/SuggestAction').cache({ sMaxAge: 300, staleWhileRevalidate: 60, tags: ['suggest'] })
-   * ```
-   */
-  cache: (policy: CachePolicy) => ChainableRoute
-  /**
-   * Say how an uptime monitor may check this route, or that it may not.
-   *
-   * `buddy hq:sync` works out a check for most routes from what the router
-   * already knows (see `@stacksjs/hq/route-manifest`). This is the route's own
-   * word where that is wrong or not enough. It changes nothing about how the
-   * route is served.
-   *
-   * @example
-   * ```ts
-   * route.get('/reports/rebuild', 'Actions/RebuildAction').monitor(false)
-   * route.get('/posts/{id}', 'Actions/PostShowAction').monitor({ path: '/posts/1' })
-   * route.get('/beta', 'Actions/BetaAction').monitor({ expect: [404] })
-   * ```
-   */
-  monitor: (option: RouteMonitorOption) => ChainableRoute
-  /**
-   * Enable Laravel-style scoped route model bindings so child models must
-   * belong to their preceding parent model (404 on mismatch).
-   */
-  scopeBindings: () => ChainableRoute
-  /**
-   * Disable implicit scoped route model bindings for this route even when
-   * custom parameter keys such as `{post:slug}` are used.
-   */
-  withoutScopedBindings: () => ChainableRoute
-  /**
-   * Include soft-deleted models during route model binding resolution.
-   */
-  withTrashed: (enabled?: boolean) => ChainableRoute
+  parseBody: (enabled: boolean) => ChainableRoute<TPath>
+  middleware: (name: MiddlewareReference | readonly MiddlewareReference[]) => ChainableRoute<TPath>
+  name: (routeName: string) => ChainableRoute<TPath>
+  skipCsrf: () => ChainableRoute<TPath>
+  requireCsrf: () => ChainableRoute<TPath>
+  rateLimit: (max: number, window: 'second' | 'minute' | 'hour' | 'day' | number) => ChainableRoute<TPath>
+  cache: (policy: CachePolicy) => ChainableRoute<TPath>
+  monitor: (option: RouteMonitorOption) => ChainableRoute<TPath>
+  scopeBindings: () => ChainableRoute<TPath>
+  withoutScopedBindings: () => ChainableRoute<TPath>
+  withTrashed: (enabled?: boolean) => ChainableRoute<TPath>
   /**
    * Constrain one or more route parameters by regex (returns 404 on mismatch).
    */
-  where: (param: string | Record<string, string | RegExp>, regex?: string | RegExp) => ChainableRoute
+  where: {
+    (param: RouteParamName<TPath>, regex: string | RegExp): ChainableRoute<TPath>
+    (constraints: Partial<Record<RouteParamName<TPath>, string | RegExp>>): ChainableRoute<TPath>
+  }
   /** Constrain parameter(s) to digits (`^\d+$`). */
-  whereNumber: (param: string | string[]) => ChainableRoute
+  whereNumber: (param: RouteParamName<TPath> | readonly RouteParamName<TPath>[]) => ChainableRoute<TPath>
   /** Constrain parameter(s) to ASCII letters (`^[A-Za-z]+$`). */
-  whereAlpha: (param: string | string[]) => ChainableRoute
+  whereAlpha: (param: RouteParamName<TPath> | readonly RouteParamName<TPath>[]) => ChainableRoute<TPath>
   /** Constrain parameter(s) to ASCII letters and digits (`^[A-Za-z0-9]+$`). */
-  whereAlphaNumeric: (param: string | string[]) => ChainableRoute
+  whereAlphaNumeric: (param: RouteParamName<TPath> | readonly RouteParamName<TPath>[]) => ChainableRoute<TPath>
   /** Constrain parameter(s) to standard UUID format. */
-  whereUuid: (param: string | string[]) => ChainableRoute
+  whereUuid: (param: RouteParamName<TPath> | readonly RouteParamName<TPath>[]) => ChainableRoute<TPath>
   /** Constrain parameter(s) to Crockford Base32 ULID format. */
-  whereUlid: (param: string | string[]) => ChainableRoute
+  whereUlid: (param: RouteParamName<TPath> | readonly RouteParamName<TPath>[]) => ChainableRoute<TPath>
   /** Constrain a parameter to an explicit allowlist of values. */
-  whereIn: (param: string, values: readonly (string | number)[]) => ChainableRoute
+  whereIn: (param: RouteParamName<TPath>, values: readonly (string | number)[]) => ChainableRoute<TPath>
   /** Per-route maximum request body size in bytes (returns 413 when exceeded). */
-  maxBodySize: (bytes: number) => ChainableRoute
+  maxBodySize: (bytes: number) => ChainableRoute<TPath>
   /** Per-route handler execution deadline in milliseconds (returns 504 on timeout). */
-  timeout: (ms: number) => ChainableRoute
+  timeout: (ms: number) => ChainableRoute<TPath>
   /** Mark this route as deprecated (emits RFC 9745 `Deprecation`, RFC 8594 `Sunset`/`Link`, and OpenAPI `deprecated`). */
-  deprecate: (options?: RouteDeprecationOptions | true) => ChainableRoute
+  deprecate: (options?: RouteDeprecationOptions | true) => ChainableRoute<TPath>
 }
 
 /** A route's own say in how it is monitored. `false` leaves it alone. */
@@ -1466,7 +1382,7 @@ type RequiredParamKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? neve
  * reachable with nothing at all, and demanding an empty object for it would be
  * the type getting in the way of the truth.
  */
-type RequiresUrlParams<TName extends string>
+export type RequiresUrlParams<TName extends string>
   = [RequiredParamKeys<ExtractRouteParams<PathForRouteName<TName>>>] extends [never] ? false : true
 
 // False positive: this is an overload signature, which has no body for its
@@ -3915,7 +3831,7 @@ function createChainableRoute(
       return chain
     },
 
-    where(param: string | Record<string, string | RegExp>, regex?: string | RegExp) {
+    where(param: string | Partial<Record<string, string | RegExp>>, regex?: string | RegExp) {
       if (typeof param === 'string') {
         if (regex === undefined)
           throw new TypeError(`[Router] .where('${param}'): regex pattern is required`)
@@ -3927,6 +3843,8 @@ function createChainableRoute(
       }
       else {
         for (const [k, pattern] of Object.entries(param)) {
+          if (pattern === undefined)
+            continue
           const compiled = compileParamConstraint(pattern)
           for (const state of states) {
             state.paramConstraints ??= {}
@@ -3937,7 +3855,7 @@ function createChainableRoute(
       return chain
     },
 
-    whereNumber(param: string | string[]) {
+    whereNumber(param: string | readonly string[]) {
       for (const name of Array.isArray(param) ? param : [param]) {
         for (const state of states) {
           state.paramConstraints ??= {}
@@ -3947,7 +3865,7 @@ function createChainableRoute(
       return chain
     },
 
-    whereAlpha(param: string | string[]) {
+    whereAlpha(param: string | readonly string[]) {
       for (const name of Array.isArray(param) ? param : [param]) {
         for (const state of states) {
           state.paramConstraints ??= {}
@@ -3957,7 +3875,7 @@ function createChainableRoute(
       return chain
     },
 
-    whereAlphaNumeric(param: string | string[]) {
+    whereAlphaNumeric(param: string | readonly string[]) {
       for (const name of Array.isArray(param) ? param : [param]) {
         for (const state of states) {
           state.paramConstraints ??= {}
@@ -3967,7 +3885,7 @@ function createChainableRoute(
       return chain
     },
 
-    whereUuid(param: string | string[]) {
+    whereUuid(param: string | readonly string[]) {
       for (const name of Array.isArray(param) ? param : [param]) {
         for (const state of states) {
           state.paramConstraints ??= {}
@@ -3977,7 +3895,7 @@ function createChainableRoute(
       return chain
     },
 
-    whereUlid(param: string | string[]) {
+    whereUlid(param: string | readonly string[]) {
       for (const name of Array.isArray(param) ? param : [param]) {
         for (const state of states) {
           state.paramConstraints ??= {}
@@ -7727,14 +7645,14 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // Convenience domain group
-    domain(pattern: string, callback: () => void | Promise<void>) {
-      return stacksRouter.group({ domain: pattern }, callback)
-    },
+    domain: ((pattern: string, callback: () => void | Promise<void>) => {
+      return stacksRouter.group({ domain: pattern }, callback as () => void)
+    }) as StacksRouterInstance['domain'],
 
     // Convenience controller group
-    controller(controller: ControllerReference, callback: () => void | Promise<void>) {
-      return stacksRouter.group({ controller }, callback)
-    },
+    controller: ((controller: ControllerReference, callback: () => void | Promise<void>) => {
+      return stacksRouter.group({ controller }, callback as () => void)
+    }) as StacksRouterInstance['controller'],
 
     // Laravel's Route::redirect. The query string travels with the request,
     // as it does for `config/server.ts` redirects, so a moved page keeps the
@@ -7775,7 +7693,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // Route grouping with prefix, middleware, domain, name prefix (`as`), and controller support
-    group(options: GroupOptions, callback: () => void | Promise<void>): StacksRouterInstance | Promise<StacksRouterInstance> {
+    group: ((options: GroupOptions, callback: () => void | Promise<void>): StacksRouterInstance | Promise<StacksRouterInstance> => {
       const previousPrefix = currentPrefix
       const previousMiddleware = [...currentGroupMiddleware]
       const previousApiResponse = currentGroupApiResponse
@@ -7852,14 +7770,14 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
       restoreGroupState()
       return stacksRouter
-    },
+    }) as StacksRouterInstance['group'],
 
     // Versioned API route group: `route.version('v1', () => { ... })` or `route.version('v1', { deprecate: { sunset: '...' } }, () => { ... })`
-    version(
+    version: ((
       version: string,
       optionsOrCallback: Omit<GroupOptions, 'version'> | (() => void | Promise<void>),
       maybeCallback?: () => void | Promise<void>,
-    ): StacksRouterInstance | Promise<StacksRouterInstance> {
+    ): StacksRouterInstance | Promise<StacksRouterInstance> => {
       const callback = typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback!
       const extraOptions = typeof optionsOrCallback === 'function' ? {} : optionsOrCallback
       const versionPrefix = loadVersioningModule().normalizeVersionPrefix(version)
@@ -7873,9 +7791,9 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
           prefix: combinedPrefix,
           version: version.trim(),
         },
-        callback,
+        callback as () => void,
       )
-    },
+    }) as StacksRouterInstance['version'],
 
     // Resource route helper - generates standard CRUD routes like Laravel's Route::resource()
     resource(name: string, handler: string, options?: ResourceRouteOptions) {
@@ -7891,7 +7809,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     apiResources(map: Record<string, string>, options?: ResourceRouteOptions) {
       for (const [name, handler] of Object.entries(map)) {
-        stacksRouter.apiResource(name, handler, options)
+        loadRouteDiscoveryModule().mountApiResourceRoutes(stacksRouter as any, name, handler, options)
       }
       return stacksRouter
     },
@@ -7909,7 +7827,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // Match multiple HTTP methods for a single route
-    match(methods: string[], path: string, handler: StacksHandler) {
+    match(methods: readonly string[], path: string, handler: StacksHandler) {
       log.debug(`[router] Match: [${methods.join(', ')}] ${path} → ${typeof handler === 'string' ? handler : 'function'}`)
       const routeKeys: string[] = []
       for (const method of methods) {
@@ -8423,68 +8341,73 @@ export interface StacksRouterInstance {
    * neither - see `TypedInlineRouteHandler`.
    */
   get: {
-    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
-    (path: string, handler: StacksHandler): ChainableRoute
+    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute<TPath>
+    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<TPath>
   }
   post: {
-    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
-    (path: string, handler: StacksHandler): ChainableRoute
+    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute<TPath>
+    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<TPath>
   }
   put: {
-    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
-    (path: string, handler: StacksHandler): ChainableRoute
+    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute<TPath>
+    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<TPath>
   }
   patch: {
-    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
-    (path: string, handler: StacksHandler): ChainableRoute
+    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute<TPath>
+    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<TPath>
   }
   delete: {
-    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
-    (path: string, handler: StacksHandler): ChainableRoute
+    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute<TPath>
+    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<TPath>
   }
   options: {
-    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
-    (path: string, handler: StacksHandler): ChainableRoute
+    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute<TPath>
+    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<TPath>
   }
   /** Register a GET route that renders a view template with optional data. */
-  view: (path: string, viewName: string, data?: Record<string, unknown>) => ChainableRoute
+  view: <TPath extends string>(path: TPath, viewName: string, data?: Record<string, unknown>) => ChainableRoute<TPath>
   /** Register a route responding to all standard HTTP methods. */
   any: {
-    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
-    (path: string, handler: StacksHandler): ChainableRoute
+    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute<TPath>
+    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<TPath>
   }
   /** Register a global regex constraint for a route parameter across all routes on this router. */
   pattern: (param: string, regex: string | RegExp) => StacksRouterInstance
   /** Register multiple global parameter regex constraints at once. */
   patterns: (map: Record<string, string | RegExp>) => StacksRouterInstance
   /** Group routes restricted to a hostname pattern (e.g. `'{tenant}.example.com'`). */
-  domain: (pattern: string, callback: () => void | Promise<void>) => StacksRouterInstance | Promise<StacksRouterInstance>
+  domain: {
+    (pattern: string, callback: () => Promise<void>): Promise<StacksRouterInstance>
+    (pattern: string, callback: () => void): StacksRouterInstance
+  }
   /** Group routes sharing a controller class, object, or action prefix. */
-  controller: (controller: ControllerReference, callback: () => void | Promise<void>) => StacksRouterInstance | Promise<StacksRouterInstance>
+  controller: {
+    (controller: ControllerReference, callback: () => Promise<void>): Promise<StacksRouterInstance>
+    (controller: ControllerReference, callback: () => void): StacksRouterInstance
+  }
   /**
    * Send `from` to `to` (Laravel's `Route::redirect`), 302 unless a status is
    * given. In a root-mounted route file (`app/Routes.ts` `web`, or `prefix: ''`)
    * this redirects a page path: `generate:types` records it and the views
    * server answers it, with no proxy rule.
    */
-  redirect: (from: string, to: string, status?: RedirectStatus) => ChainableRoute
+  redirect: <TPath extends string>(from: TPath, to: string, status?: RedirectStatus) => ChainableRoute<TPath>
   /** `redirect(from, to, 301)`: Laravel's `Route::permanentRedirect`. */
-  permanentRedirect: (from: string, to: string) => ChainableRoute
-  group: (options: GroupOptions, callback: () => void | Promise<void>) => StacksRouterInstance | Promise<StacksRouterInstance>
+  permanentRedirect: <TPath extends string>(from: TPath, to: string) => ChainableRoute<TPath>
+  group: {
+    (options: GroupOptions, callback: () => Promise<void>): Promise<StacksRouterInstance>
+    (options: GroupOptions, callback: () => void): StacksRouterInstance
+  }
   /**
    * Register a versioned API route group (e.g. `route.version('v1', () => { ... })`
    * or `route.version('v1', { deprecate: { sunset: '2027-01-01', successor: '/v2' } }, () => { ... })`).
    */
   version: {
-    (version: string, callback: () => void | Promise<void>): StacksRouterInstance | Promise<StacksRouterInstance>
-    (version: string, options: Omit<GroupOptions, 'version'>, callback: () => void | Promise<void>): StacksRouterInstance | Promise<StacksRouterInstance>
+    (version: string, callback: () => Promise<void>): Promise<StacksRouterInstance>
+    (version: string, callback: () => void): StacksRouterInstance
+    (version: string, options: Omit<GroupOptions, 'version'>, callback: () => Promise<void>): Promise<StacksRouterInstance>
+    (version: string, options: Omit<GroupOptions, 'version'>, callback: () => void): StacksRouterInstance
   }
-  /*
-   * Generic in the base AND in `only`/`except`, so the check can ask about the
-   * exact set of files this call will register. `readonly TOnly[]` rather than
-   * `ResourceAction[]` is what makes `only: ['index', 'show']` infer as the
-   * literals `'index' | 'show'` instead of widening to the whole union.
-   */
   resource: <TBase extends string, TOnly extends ResourceAction = never, TExcept extends ResourceAction = never>(
     name: string,
     handler: TBase & ResourceBaseCheck<TBase, ActiveResourceActions<TOnly, TExcept>>,
@@ -8495,7 +8418,15 @@ export interface StacksRouterInstance {
     },
   ) => StacksRouterInstance
   /** Register API CRUD resource routes (index, store, show, update [PUT/PATCH], destroy). */
-  apiResource: (name: string, handler: string, options?: ResourceRouteOptions) => StacksRouterInstance
+  apiResource: <TBase extends string, TOnly extends ResourceAction = never, TExcept extends ResourceAction = never>(
+    name: string,
+    handler: TBase & ResourceBaseCheck<TBase, ActiveResourceActions<TOnly, TExcept>>,
+    options?: {
+      only?: readonly TOnly[]
+      except?: readonly TExcept[]
+      middleware?: MiddlewareReference | MiddlewareReference[]
+    },
+  ) => StacksRouterInstance
   /** Register multiple API resources from a `{ [name]: handler }` map. */
   apiResources: (map: Record<string, string>, options?: ResourceRouteOptions) => StacksRouterInstance
   /** Register singleton resource routes without `{id}` (show, edit, update, optional creatable/destroyable). */
@@ -8503,8 +8434,8 @@ export interface StacksRouterInstance {
   /** Register API singleton resource routes without `{id}` or HTML form routes. */
   apiSingleton: (name: string, handler: string, options?: SingletonRouteOptions) => StacksRouterInstance
   match: {
-    <TPath extends string>(methods: string[], path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
-    (methods: string[], path: string, handler: StacksHandler): ChainableRoute
+    <TPath extends string>(methods: readonly ('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD')[], path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute<TPath>
+    <TPath extends string>(methods: readonly ('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD')[], path: TPath, handler: StacksHandler): ChainableRoute<TPath>
   }
   /**
    * Register a fallback handler invoked whenever an incoming request matches

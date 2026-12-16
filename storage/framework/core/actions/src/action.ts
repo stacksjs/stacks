@@ -136,6 +136,7 @@ interface ActionOptions<
    * parameter as the payload, inferred from `validations`.
    */
   TInvocation extends 'http' | 'event' = 'http',
+  TDeps extends Record<string, unknown> = Record<string, unknown>,
 > {
   name?: string
   description?: string
@@ -396,8 +397,18 @@ interface ActionOptions<
    * action.resetDependencies()
    * ```
    */
-  dependencies?: () => Record<string, unknown>
+  dependencies?: () => TDeps
 }
+
+type ActionOptionsWithThis<
+  TModel = string,
+  TValidations extends ActionValidations | undefined = undefined,
+  TPath extends string = '',
+  TPayload = never,
+  TResult extends ActionResult = ActionResult,
+  TInvocation extends 'http' | 'event' = 'http',
+  TDeps extends Record<string, unknown> = Record<string, unknown>,
+> = ActionOptions<TModel, TValidations, TPath, TPayload, TResult, TInvocation, TDeps> & ThisType<{ readonly deps: TDeps }>
 
 declare const refusalMark: unique symbol
 
@@ -450,6 +461,7 @@ export class Action<
   TResult extends ActionResult = ActionResult,
   /** @see {@link ActionOptions} - `'event'` types `handle` with the payload. */
   TInvocation extends 'http' | 'event' = 'http',
+  TDeps extends Record<string, unknown> = Record<string, unknown>,
 > {
   name?: string
   description?: string
@@ -501,15 +513,15 @@ export class Action<
    * Held separately from the resolved value so {@link resetDependencies}
    * can re-run it on the next read.
    */
-  private _dependenciesFactory?: () => Record<string, unknown>
+  private _dependenciesFactory?: () => TDeps
   /** Cached factory result. Cleared by {@link resetDependencies}. */
-  private _resolvedDeps?: Record<string, unknown>
+  private _resolvedDeps?: TDeps
   /**
    * Per-key overrides applied on top of the factory result. Tests
    * inject mocks here without disturbing the factory; runtime callers
    * never set this.
    */
-  private _depsOverrides?: Record<string, unknown>
+  private _depsOverrides?: Partial<TDeps>
 
   constructor({
     name,
@@ -538,7 +550,7 @@ export class Action<
     next,
     validationResponse,
     dependencies,
-  }: ActionOptions<TModel, TValidations, TPath, TPayload, TResult, TInvocation>) {
+  }: ActionOptionsWithThis<TModel, TValidations, TPath, TPayload, TResult, TInvocation, TDeps>) {
     this.name = name
     this.invocation = invocation
     this.description = description
@@ -585,9 +597,9 @@ export class Action<
    * is always safe even on legacy actions, so handle code can be
    * migrated incrementally.
    */
-  get deps(): Record<string, unknown> {
+  get deps(): TDeps {
     if (!this._resolvedDeps) {
-      this._resolvedDeps = this._dependenciesFactory?.() ?? {}
+      this._resolvedDeps = (this._dependenciesFactory?.() ?? {}) as TDeps
     }
     if (this._depsOverrides) {
       return { ...this._resolvedDeps, ...this._depsOverrides }
@@ -602,7 +614,7 @@ export class Action<
    * `db` from the factory). Call {@link resetDependencies} in
    * `afterEach` to restore.
    */
-  overrideDependencies(overrides: Record<string, unknown>): void {
+  overrideDependencies(overrides: Partial<TDeps>): void {
     this._depsOverrides = { ...(this._depsOverrides ?? {}), ...overrides }
   }
 

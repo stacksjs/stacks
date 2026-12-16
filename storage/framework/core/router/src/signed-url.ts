@@ -15,7 +15,7 @@
  */
 
 import type { EnhancedRequest, KnownRouteName } from '@stacksjs/bun-router'
-import type { UrlParamValue, UrlParams } from './stacks-router'
+import type { RequiresUrlParams, UrlParamValue, UrlParams } from './stacks-router'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { clearUrlDefaults, getUrlDefaults, setUrlDefaults, url as buildUrl } from './stacks-router'
@@ -198,31 +198,32 @@ function warnOnce(key: string, message: string): void {
  */
 export function signedUrl<TName extends KnownRouteName>(
   routeName: TName,
-  params: UrlParams<TName> = {} as UrlParams<TName>,
+  ...rest: RequiresUrlParams<TName> extends true
+    ? [params: UrlParams<TName>, options?: SignedUrlOptions]
+    : [params?: UrlParams<TName>, options?: SignedUrlOptions]
+): string
+export function signedUrl(
+  routeName: string,
+  params: Record<string, UrlParamValue> = {},
   options: SignedUrlOptions = {},
 ): string {
-  // `url()` is overloaded so a route with required params demands them; this
-  // wrapper takes them as one optional argument and hands them straight over,
-  // so the cast is only about reconciling the two call shapes.
-  return signUrl((buildUrl as (name: string, params: Record<string, UrlParamValue>) => string)(routeName, params as Record<string, UrlParamValue>), options)
+  return signUrl((buildUrl as (name: string, params: Record<string, UrlParamValue>) => string)(routeName, params), options)
 }
 
-/**
- * Laravel-parity alias for generating a time-limited signed route URL.
- *
- * @example
- * ```ts
- * const link = temporarySignedRoute('unsubscribe', 3600, { user: 42 })
- * const relative = temporarySignedRoute('unsubscribe', 3600, { user: 42 }, { absolute: false })
- * ```
- */
 export function temporarySignedRoute<TName extends KnownRouteName>(
   routeName: TName,
   ttlSeconds: number,
-  params: UrlParams<TName> = {} as UrlParams<TName>,
+  ...rest: RequiresUrlParams<TName> extends true
+    ? [params: UrlParams<TName>, options?: Omit<SignedUrlOptions, 'ttl'>]
+    : [params?: UrlParams<TName>, options?: Omit<SignedUrlOptions, 'ttl'>]
+): string
+export function temporarySignedRoute(
+  routeName: string,
+  ttlSeconds: number,
+  params: Record<string, UrlParamValue> = {},
   options: Omit<SignedUrlOptions, 'ttl'> = {},
 ): string {
-  return signedUrl(routeName, params, { ...options, ttl: ttlSeconds })
+  return (signedUrl as (name: string, p: Record<string, UrlParamValue>, o: SignedUrlOptions) => string)(routeName, params, { ...options, ttl: ttlSeconds })
 }
 
 let cachedAppOriginInput: string | undefined

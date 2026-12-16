@@ -8,9 +8,11 @@ interface SharedHttpInterceptor {
   handle: (request: Request, rawBody?: Uint8Array | string | FormData) => Promise<Response | null>
 }
 
+export type FetcherHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
+
 export interface FetcherRequestContext {
   url: string
-  method: string
+  method: FetcherHttpMethod
   headers: Headers
   body?: string | FormData
 }
@@ -314,7 +316,7 @@ class Fetcher {
   }
 
   /** Execute against an immutable snapshot so configured clients can be reused safely. */
-  private request<T = string>(url: string, method: string, body?: BodyData): Promise<FetcherResponse<T>> {
+  private request<T = string>(url: string, method: FetcherHttpMethod, body?: BodyData): Promise<FetcherResponse<T>> {
     return this.clone().perform<T>(url, method, body)
   }
 
@@ -335,7 +337,7 @@ class Fetcher {
     return await fetch(prepared, { signal: AbortSignal.timeout(this.timeoutMsValue) })
   }
 
-  private async perform<T = string>(url: string, method: string, body?: BodyData): Promise<FetcherResponse<T>> {
+  private async perform<T = string>(url: string, method: FetcherHttpMethod, body?: BodyData): Promise<FetcherResponse<T>> {
     const resolvedUrl = joinBaseUrl(this.baseUrlValue, url)
     const urlWithParams = this.addQueryParams(resolvedUrl)
     const formattedBody = await this.formatBody(body)

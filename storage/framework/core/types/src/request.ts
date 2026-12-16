@@ -107,34 +107,42 @@ export interface RequestCookies {
  */
 // Step 1: pull the next param name out of either `{name}` or `:name`,
 // recurse on the rest, and union the keys.
-type ExtractParamKeys<S extends string> =
-  // brace form: `…/{name}/…`
-  S extends `${string}{${infer Key}}${infer Rest}`
-    ? Key | ExtractParamKeys<Rest>
-    // colon form: `…/:name/…` (colon must be at a segment boundary
-    // so we don't match `:` inside e.g. a port number; the `/` before
-    // it enforces that)
-    : S extends `${string}/:${infer Key}/${infer Rest}`
-      ? KeyHead<Key> | ExtractParamKeys<`/${Rest}`>
-      // tail colon-form: `…/:name` (no trailing slash)
-      : S extends `${string}/:${infer Key}`
-        ? KeyHead<Key>
-        : never
+type ParseBraceParamEntry<Param extends string> =
+  Param extends `${infer Name}?:${string}`
+    ? { [K in Name]?: string }
+    : Param extends `${infer Name}:${string}`
+      ? { [K in Name]: string }
+      : Param extends `${infer Name}?`
+        ? { [K in Name]?: string }
+        : { [K in Param]: string }
 
-// `KeyHead<'name>'>` → `'name>'` because TS template literal infers
-// the longest possible match. We need to handle params that are at
-// the end of the path AND followed by a query string. This util
-// truncates a captured key at the first non-name character.
 type KeyHead<S extends string> =
   S extends `${infer H}/${string}` ? H :
     S extends `${infer H}?${string}` ? H :
       S extends `${infer H}.${string}` ? H :
         S
 
+type ExtractParamsRaw<S extends string> =
+  S extends `${infer Before}{${infer Param}}*${infer Rest}`
+    ? ExtractParamsRaw<Before> & ParseBraceParamEntry<Param> & ExtractParamsRaw<Rest>
+    : S extends `${infer Before}{${infer Param}}${infer Rest}`
+      ? ExtractParamsRaw<Before> & ParseBraceParamEntry<Param> & ExtractParamsRaw<Rest>
+      : S extends `${string}/:${infer Key}/${infer Rest}`
+        ? (Key extends `${infer Inner}?` ? { [K in Inner]?: string } : { [K in KeyHead<Key>]: string }) & ExtractParamsRaw<`/${Rest}`>
+        : S extends `${string}/:${infer Key}`
+          ? (Key extends `${infer Inner}?` ? { [K in Inner]?: string } : { [K in KeyHead<Key>]: string })
+          : S extends `${string}*${string}`
+            ? { wildcard: string }
+            : unknown
+
+type SimplifyParams<T> = { [K in keyof T]: T[K] }
+
 export type ExtractParams<S extends string> =
-  [ExtractParamKeys<S>] extends [never]
+  [keyof ExtractParamsRaw<S>] extends [never]
     ? Record<string, never>
-    : { [K in ExtractParamKeys<S>]: string }
+    : ExtractParamsRaw<S> extends Record<string, string | undefined>
+      ? SimplifyParams<ExtractParamsRaw<S>>
+      : Record<string, string | undefined>
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | 'CONNECT' | 'TRACE'
 
@@ -228,7 +236,7 @@ export interface SafeData<T extends Record<string, any> = Record<string, any>> {
  */
 export type ActionRequest<
   TFields extends Record<string, any> = Record<string, any>,
-  TParams extends Record<string, string> = Record<string, string>,
+  TParams extends Record<string, string | undefined> = Record<string, string>,
 > = RequestInstance<TFields, TParams>
 
 /**
@@ -299,7 +307,7 @@ export type InferValidations<V extends Record<string, { rule: any }>> = Resolved
  */
 export type TInput<
   TFields extends Record<string, any>,
-  TParams extends Record<string, string>,
+  TParams extends Record<string, string | undefined>,
 > = string extends keyof TParams
   /*
    * No path was declared, so `TParams` is the wide `Record<string, string>`
@@ -316,9 +324,22 @@ export type RequestValidationRules = Record<string, string | {
   message?: string | Record<string, string>
 }>
 
+type InferInlineRuleValue<R> =
+  R extends { test: (value: infer T) => boolean } ? T
+    : R extends { validate: (value: infer T) => unknown } ? T
+      : unknown
+
+type IsInlineRuleRequired<R> = R extends { readonly __isRequired: true } ? true : false
+
+type InferInlineValidationRules<TRules extends Record<string, { rule: { validate: (value: any) => any } }>> = {
+  -readonly [K in keyof TRules as IsInlineRuleRequired<TRules[K]['rule']> extends true ? K : never]: InferInlineRuleValue<TRules[K]['rule']>
+} & {
+  -readonly [K in keyof TRules as IsInlineRuleRequired<TRules[K]['rule']> extends true ? never : K]?: InferInlineRuleValue<TRules[K]['rule']>
+}
+
 export interface RequestInstance<
   TFields extends Record<string, any> = Record<string, any>,
-  TParams extends Record<string, string> = Record<string, string>,
+  TParams extends Record<string, string | undefined> = Record<string, string>,
 > {
   // ==========================================================================
   // Native Request properties
@@ -511,7 +532,14 @@ export interface RequestInstance<
    * @example await request.validate()                    // uses model rules
    * @example await request.validate({ name: 'required' }) // custom rules
    */
-  validate: (rules?: RequestValidationRules, messages?: Record<string, string>) => Promise<TFields>
+  validate: {
+    (): Promise<TFields>
+    <const TRules extends Record<string, { rule: { validate: (value: any) => any } }>>(
+      rules: TRules,
+      messages?: Record<string, string>,
+    ): Promise<InferInlineValidationRules<TRules>>
+    (rules?: RequestValidationRules, messages?: Record<string, string>): Promise<TFields>
+  }
 
   /**
    * Get previously validated data, typed to model fields
@@ -533,13 +561,21 @@ export interface RequestInstance<
    * Execute callback when input has a value
    * @example request.whenHas('title', (value) => console.log(value))
    */
-  whenHas<T>(key: keyof TFields & string, callback: (value: T) => void, defaultCallback?: () => void): void
+  whenHas<T = never, K extends keyof TFields & string = keyof TFields & string>(
+    key: K,
+    callback: (value: [T] extends [never] ? TFields[K] : T) => void,
+    defaultCallback?: () => void,
+  ): void
 
   /**
    * Execute callback when input is filled
    * @example request.whenFilled('title', (value) => console.log(value))
    */
-  whenFilled<T>(key: keyof TFields & string, callback: (value: T) => void, defaultCallback?: () => void): void
+  whenFilled<T = never, K extends keyof TFields & string = keyof TFields & string>(
+    key: K,
+    callback: (value: [T] extends [never] ? TFields[K] : T) => void,
+    defaultCallback?: () => void,
+  ): void
 
   /**
    * Check if input matches a value
@@ -576,7 +612,10 @@ export interface RequestInstance<
   // Header Methods
   // ==========================================================================
 
-  header: (key: string) => string | null
+  header: {
+    (key: string): string | null
+    (key: string, defaultValue: string): string
+  }
   bearerToken: () => string | null | AuthToken
 
   // ==========================================================================
@@ -607,10 +646,10 @@ export interface RequestInstance<
    * Prefer {@link param} for `TParams`-typed lookups, and
    * {@link getParamAsInt} (or `Number(...)`) when you want a number.
    */
-  getParam: (key: string) => string
-  route: (key: string) => number | string | null
+  getParam: (key: (keyof TParams & string) | (string & {})) => string
+  route: (key: (keyof TParams & string) | (string & {})) => number | string | null
   getParams: () => TParams
-  getParamAsInt: (key: string) => number | null
+  getParamAsInt: (key: (keyof TParams & string) | (string & {})) => number | null
 
   // ==========================================================================
   // Session/Flash Methods — keys narrowed to model fields

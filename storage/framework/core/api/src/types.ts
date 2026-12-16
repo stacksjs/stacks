@@ -2,7 +2,7 @@
  * The response shape from any Fetcher request
  * @template T The type of data expected in the response
  */
-export interface FetcherResponse<T = any> {
+export interface FetcherResponse<T = unknown> {
   data: T
   status: number
   headers: Headers
@@ -34,7 +34,7 @@ export interface FetcherResponse<T = any> {
 }
 
 export type QueryParams = Record<string, string | number | boolean | null | undefined>
-export type BodyData = Record<string, any>
+export type BodyData = Record<string, unknown> | readonly unknown[] | string | FormData | URLSearchParams | Blob | ArrayBuffer
 
 export interface FileAttachment {
   name: string

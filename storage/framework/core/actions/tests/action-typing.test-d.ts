@@ -265,3 +265,76 @@ void new Action({
   method: 'TRACE',
   handle: () => ({ ok: true }),
 })
+
+// ── typed dependencies (`this.deps`, `.deps`, `overrideDependencies`) ────
+
+const DepsAction = new Action({
+  name: 'DepsAction',
+  dependencies: () => ({
+    mailer: { send: (to: string) => to.length },
+    limit: 10,
+  }),
+  handle() {
+    const sent: number = this.deps.mailer.send('a@b.com')
+    const limit: number = this.deps.limit
+    return { sent, limit }
+  },
+})
+
+export const depsLimitCheck: number = DepsAction.deps.limit
+DepsAction.overrideDependencies({ limit: 20 })
+
+export function badDepsUsage(): void {
+  // @ts-expect-error `limit` must be a number, not a string
+  DepsAction.overrideDependencies({ limit: 'twenty' })
+
+  // @ts-expect-error `unknownDep` is not in the declared dependency bag
+  DepsAction.overrideDependencies({ unknownDep: true })
+}
+
+// ── ExtractParams edge cases (optional, scoped, regex, mixed) ─────────────
+
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
+type Assert<T extends true> = T
+
+export type OptionalParamCheck = Assert<Equal<
+  import('@stacksjs/types').ExtractParams<'/posts/{slug?}'>,
+  { slug?: string }
+>>
+export type ScopedParamCheck = Assert<Equal<
+  import('@stacksjs/types').ExtractParams<'/posts/{post:slug}'>,
+  { post: string }
+>>
+export type MixedParamCheck = Assert<Equal<
+  import('@stacksjs/types').ExtractParams<'/users/:id/posts/{postId}'>,
+  { id: string, postId: string }
+>>
+
+// ── inline request.validate(rules), header(key, default), whenHas ─────────
+
+export async function typedRequestHelpers(
+  req: import('@stacksjs/types').RequestInstance<{ title: string, views: number }, { id: string }>,
+): Promise<void> {
+  const validated = await req.validate({
+    email: { rule: schema.string().required() },
+    nickname: { rule: schema.string() },
+  })
+  const email: string = validated.email
+  const nickname: string | undefined = validated.nickname
+
+  const headerWithDefault: string = req.header('x-req-id', 'fallback')
+  const headerNullable: string | null = req.header('x-req-id')
+
+  req.whenHas('views', (value) => {
+    const n: number = value
+    void n
+  })
+
+  // @ts-expect-error `email` is string, not number
+  const wrongEmail: number = validated.email
+  void email
+  void nickname
+  void headerWithDefault
+  void headerNullable
+  void wrongEmail
+}

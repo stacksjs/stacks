@@ -3,7 +3,8 @@
  * fluent `RedirectResponse`, and open-redirect-safe `back()` helpers.
  */
 
-import type { UrlParamValue } from './stacks-router'
+import type { KnownRouteName } from '@stacksjs/bun-router'
+import type { RequiresUrlParams, UrlParams, UrlParamValue } from './stacks-router'
 import { realpath, stat, unlink } from 'node:fs/promises'
 import { basename, isAbsolute, relative, resolve } from 'node:path'
 import { isSecureCsrfOrigin } from './csrf'
@@ -817,6 +818,10 @@ export class RedirectResponse extends Response {
   }
 
   /** Point this redirect at a named route resolved via `url(name, params)`. */
+  route<TName extends KnownRouteName>(
+    name: TName,
+    ...rest: RequiresUrlParams<TName> extends true ? [params: UrlParams<TName>] : [params?: UrlParams<TName>]
+  ): this
   route(name: string, params: Record<string, UrlParamValue> = {}): this {
     const target = (resolveNamedUrl as (n: string, p?: Record<string, UrlParamValue>) => string)(name, params)
     this.headers.set('Location', target)

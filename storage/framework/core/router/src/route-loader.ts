@@ -318,7 +318,7 @@ export type DefaultRouteBundleFeature = typeof DEFAULT_ROUTE_BUNDLE_FEATURES[key
 
 /** What {@link loadFrameworkRoutes} publishes for bootstrap.ts. */
 export interface DefaultRouteBundleSelection {
-  bundles: ReadonlySet<string>
+  bundles: ReadonlySet<DefaultRouteBundle>
   explicit: boolean
 }
 
@@ -337,7 +337,7 @@ export interface DefaultRouteBundleSelection {
  */
 export function bundleMounts(
   selection: DefaultRouteBundleSelection | undefined,
-  bundle: string,
+  bundle: DefaultRouteBundle,
   featureEnabled: boolean,
 ): boolean {
   if (selection && !selection.bundles.has(bundle))

@@ -21,7 +21,7 @@
  * and checks nothing.
  */
 
-import { route, url } from '@stacksjs/router'
+import { redirect, route, signedUrl, temporarySignedRoute, url } from '@stacksjs/router'
 
 // ── action paths ──────────────────────────────────────────────────────────
 
@@ -117,4 +117,54 @@ export function badNames(): void {
 
   // @ts-expect-error nor this
   url('users.show')
+}
+
+// ── route param constraints (ChainableRoute<TPath>) ───────────────────────
+
+route.get('/typed/users/{id}/posts/{postId}', req => ({
+  id: req.params.id,
+  postId: req.params.postId,
+}))
+  .whereNumber('id')
+  .whereUuid('postId')
+  .whereIn('id', ['1', '2'])
+  .where({ id: '[0-9]+', postId: '[a-z0-9-]+' })
+
+export function badParamConstraints(): void {
+  // @ts-expect-error `slug` is not a parameter in `/typed/users/{id}`
+  route.get('/typed/users/{id}', () => ({ ok: true })).whereNumber('slug')
+
+  // @ts-expect-error `missing` is not a parameter in `/typed/users/{id}`
+  route.get('/typed/users/{id}', () => ({ ok: true })).where({ missing: '[0-9]+' })
+
+  // @ts-expect-error `INVALID` is not an HTTP method supported by `match`
+  route.match(['INVALID'], '/typed/users/{id}', () => ({ ok: true }))
+}
+
+// ── sync group/domain/controller chaining ─────────────────────────────────
+
+export const syncGroupReturn: typeof route = route.group({ prefix: '/v2' }, () => {
+  route.get('/ping', () => ({ ok: true }))
+})
+
+// ── signed URLs & RedirectResponse.route() param requirements ─────────────
+
+export const signedEmailChange: string = signedUrl('email.change', { token: 'abc-123' })
+export const tempSignedEmailVerify: string = temporarySignedRoute('email.verify', 300, { id: 1, token: 'abc-123' })
+export const signedContact: string = signedUrl('contact.send')
+export const redirectEmailChange = redirect().route('email.change', { token: 'abc-123' })
+export const redirectContact = redirect().route('contact.send')
+
+export function badSignedAndRedirectRoutes(): void {
+  // @ts-expect-error `email.change` requires `{ token }`
+  signedUrl('email.change')
+
+  // @ts-expect-error `email.verify` requires `{ id, token }`
+  temporarySignedRoute('email.verify', 300, { id: 1 })
+
+  // @ts-expect-error `email.change` requires `{ token }`
+  redirect().route('email.change')
+
+  // @ts-expect-error unknown route name
+  signedUrl('email.nonexistent')
 }

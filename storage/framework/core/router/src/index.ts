@@ -40,7 +40,7 @@ export * from '@stacksjs/bun-router'
  * return response.cache({ sMaxAge: query.length > 3 ? 300 : 60, tags: ['suggest'] }, results)
  * ```
  */
-export const response: typeof bunRouterResponse & {
+export const response: Omit<typeof bunRouterResponse, 'redirect' | 'back' | 'file' | 'download' | 'streamDownload'> & {
   cache: (policy: CachePolicy, value?: unknown) => Response
   stream: (source: StreamSource, options?: StreamHelperOptions) => Response
   streamJson: (data: Record<string, unknown> | AsyncIterable<unknown> | Iterable<unknown> | (() => AsyncIterable<unknown> | Iterable<unknown>), options?: { status?: number, headers?: HeadersInit }) => Response
@@ -51,7 +51,7 @@ export const response: typeof bunRouterResponse & {
   redirect: (url?: string, status?: number, headers?: HeadersInit) => RedirectResponse
   back: (fallback?: string, request?: Request) => RedirectResponse
   earlyHints: (hints: EarlyHint | readonly EarlyHint[], target?: Response) => Response
-} = Object.assign(Object.create(bunRouterResponse) as typeof bunRouterResponse, {
+} = Object.assign(Object.create(bunRouterResponse) as Omit<typeof bunRouterResponse, 'redirect' | 'back' | 'file' | 'download' | 'streamDownload'>, {
   cache(policy: CachePolicy, value?: unknown): Response {
     validateCachePolicy(policy)
     const answer = value instanceof Response ? value : (bunRouterResponse.json as (data: unknown) => Response)(value ?? null)
