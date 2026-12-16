@@ -29,12 +29,12 @@ export interface LoadedGlobalSearch {
 }
 
 // Use the same localized tree as the sidebar, including restrictions on groups.
-export function applicationSearchPages(sections: WebSidebarSection[], roles: string[]): SearchResultItem[] {
+export function applicationSearchPages(sections: WebSidebarSection[], roles: string[], localViewer = false): SearchResultItem[] {
   const pages: SearchResultItem[] = []
   const seen = new Set<string>()
   function visit(items: WebSidebarItem[], subtitle: string): void {
     for (const item of items) {
-      if (item.roles?.length && !item.roles.some(role => roles.includes(role)))
+      if (item.roles?.length && !localViewer && !item.roles.some(role => roles.includes(role)))
         continue
       const href = item.href
       if (href?.startsWith('/') && !href.startsWith('//') && !/[\\\s]/.test(href) && !seen.has(href)) {

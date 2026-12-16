@@ -113,8 +113,9 @@ const resultGroups = derived<Array<{ type: string, items: SearchResultItem[] }>>
   const needle = query().trim().toLowerCase()
   const groups: Array<{ type: string, items: SearchResultItem[] }> = []
 
-  const appPages = authStore.loaded() && !authStore.unauthenticated()
-    ? applicationSearchPages(applicationSections, authStore.roles()).filter(item => matchesQuery(item, needle))
+  const localViewer = authStore.isLocalViewer()
+  const appPages = authStore.loaded() && (!authStore.unauthenticated() || localViewer)
+    ? applicationSearchPages(applicationSections, authStore.roles(), localViewer).filter(item => matchesQuery(item, needle))
     : []
   const matchedPages = [...appPages, ...QUICK_PAGES.filter(item => matchesSpotlight(item, needle))]
   if (matchedPages.length > 0)

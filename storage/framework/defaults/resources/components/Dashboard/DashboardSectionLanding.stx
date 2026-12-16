@@ -10,7 +10,7 @@ import { getDashboardSectionLanding } from '@stacksjs/defaults/resources/functio
 import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 
 const section = {{ hub }}
-const landing = derived(() => getDashboardSectionLanding(section, authStore.roles(), authStore.unauthenticated()))
+const landing = derived(() => getDashboardSectionLanding(section, authStore.roles(), authStore.isLocalViewer()))
 const primary = derived(() => landing().primary)
 </script>
 

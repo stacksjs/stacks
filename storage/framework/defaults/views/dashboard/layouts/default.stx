@@ -559,7 +559,7 @@ function sidebarPanes(): HTMLElement[] {
 
 function applyRoleFilter() {
   const roleList = auth.roles()
-  const unauth = auth.unauthenticated()
+  const localViewer = auth.isLocalViewer()
   const entries = Object.entries(sidebarRoles)
   if (!entries.length) return
   for (const pane of sidebarPanes()) {
@@ -571,18 +571,18 @@ function applyRoleFilter() {
     for (const [itemId, required] of entries) {
       const row = rowsById.get(itemId)
       if (!row) continue
-      // Unauthenticated viewers see everything, which keeps the dev dashboard
-      // usable. Once authenticated, role membership is authoritative. CSS
-      // `display: none` keeps the DOM intact for SPA nav, so a later role
-      // change can re-show the row without a re-render.
-      const allowed = unauth || required.some(r => roleList.includes(r))
+      // Only server-confirmed local dev viewers bypass role filtering; hosted
+      // viewers (signed out or signed in) are filtered strictly by role
+      // membership. CSS `display: none` keeps the DOM intact for SPA nav, so a
+      // later role change can re-show the row without a re-render.
+      const allowed = localViewer || required.some(r => roleList.includes(r))
       row.style.display = allowed ? '' : 'none'
     }
   }
 }
 
 effect(() => {
-  // Re-runs whenever `auth.roles()` / `auth.unauthenticated()` change,
+  // Re-runs whenever `auth.roles()` / `auth.isLocalViewer()` change,
   // including the first run after the auth fetch resolves.
   applyRoleFilter()
 })

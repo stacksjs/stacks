@@ -63,6 +63,9 @@ export const authStore = defineStore('auth', () => {
     return current.some(role => role.trim().toLowerCase() === 'client')
       || (!hasAdminRole(current) && !current.some(role => role.trim().toLowerCase() === 'dev'))
   })
+  // True only when the server confirmed this unauthenticated viewer is on a
+  // local development deployment, never on hosted deployments.
+  const isLocalViewer = derived(() => loaded() && unauthenticated() && localDev())
   // Whether to load, save and offer sidebar ordering. False until identity
   // resolves and when it fails: a viewer the route would refuse is shown the
   // default navigation, not a failed request and a retry button.
@@ -143,6 +146,8 @@ export const authStore = defineStore('auth', () => {
     userEmail,
     roles,
     unauthenticated,
+    localDev,
+    isLocalViewer,
     loading,
     error,
     loaded,

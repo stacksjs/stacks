@@ -16,7 +16,7 @@ const cards = {{ navigationCards }}
 const emptyMessage = {{ emptyLabel }}
 const visibleCards = derived(() => {
   const roles = authStore.roles()
-  const localViewer = authStore.unauthenticated()
+  const localViewer = authStore.isLocalViewer()
   return cards.filter(card => canSeeDashboardCard(card, roles, localViewer))
 })
 </script>

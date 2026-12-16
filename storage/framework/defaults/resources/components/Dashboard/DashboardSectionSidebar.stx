@@ -18,7 +18,7 @@ const appearance = useAppearance()
 function syncVisibility(): void {
   const hidden = appearance.hiddenSections()
   const roles = authStore.roles()
-  const localViewer = authStore.unauthenticated()
+  const localViewer = authStore.isLocalViewer()
   const linksById = new Map<string, HTMLElement>()
   for (const link of rail.current?.querySelectorAll<HTMLElement>('[data-dashboard-section-entry]') ?? []) {
     if (link.dataset.sectionId)
