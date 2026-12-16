@@ -23,6 +23,7 @@ function getNavbarClasses() {
 
 <script client>
 import { useAuth } from '../../../functions/auth'
+import { openGlobalSearch } from '../../../functions/search'
 import { pushToast } from '../../../functions/toasts'
 import { authStore } from '../../../views/dashboard/stores/auth'
 
@@ -88,7 +89,8 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
     <StxLink
       to="/models"
       class="flex relative flex-1 items-center pl-8 text-gray-500 sm:text-sm dark:text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200 transition-colors"
-      aria-label="Search model records"
+      aria-label="Open command palette or browse model records"
+      @click.prevent="openGlobalSearch()"
     >
       <span aria-hidden="true" class="absolute left-0 h-5 w-5 i-hugeicons-search-01"></span>
       <span>Search model records</span>
@@ -142,6 +144,7 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
           type="button"
           class="flex relative items-center justify-center h-8 w-8 text-neutral-300 bg-gray-800 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500/40"
           :aria-expanded="String(dropdownOpen())"
+          aria-controls="dashboard-navbar-user-menu"
           aria-haspopup="menu"
           aria-label="Open user menu"
           @click="setDropdownOpen(!dropdownOpen())"
@@ -151,6 +154,8 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
 
         <div
           :if="dropdownOpen()"
+          id="dashboard-navbar-user-menu"
+          data-dashboard-overlay="popover"
           class="absolute right-0 z-10 mt-2 py-1 w-48 bg-white dark:bg-neutral-800 ring-1 ring-black/10 rounded-md focus:outline-none shadow-lg origin-top-right"
           role="menu"
           aria-labelledby="user-menu-button"

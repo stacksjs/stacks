@@ -115,6 +115,7 @@ defineClientPayload({ blogUrl })
                 :href="row.publicUrl"
                 target="_blank"
                 rel="noopener noreferrer"
+                :aria-label="'View ' + row.title + ' (opens in new tab)'"
                 :title="'View ' + row.title"
                 class="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded"
               >

@@ -291,11 +291,11 @@ onDestroy(() => {
               Deterministic inbound and outbound activity for {{ activity.mailbox || 'the configured mailbox' }}.
             </p>
           </div>
-          <div class="inline-flex gap-1 p-1 bg-gray-100 dark:bg-neutral-900 rounded-lg">
-            <button :aria-pressed="String(timeRange() === 'day')" @click="changeTimeRange('day')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('day')">Day</button>
-            <button :aria-pressed="String(timeRange() === 'week')" @click="changeTimeRange('week')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('week')">Week</button>
-            <button :aria-pressed="String(timeRange() === 'month')" @click="changeTimeRange('month')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('month')">Month</button>
-            <button :aria-pressed="String(timeRange() === 'year')" @click="changeTimeRange('year')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('year')">Year</button>
+          <div class="inline-flex gap-1 p-1 bg-gray-100 dark:bg-neutral-900 rounded-lg" role="group" aria-label="Time range">
+            <button type="button" :aria-pressed="String(timeRange() === 'day')" @click="changeTimeRange('day')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('day')">Day</button>
+            <button type="button" :aria-pressed="String(timeRange() === 'week')" @click="changeTimeRange('week')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('week')">Week</button>
+            <button type="button" :aria-pressed="String(timeRange() === 'month')" @click="changeTimeRange('month')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('month')">Month</button>
+            <button type="button" :aria-pressed="String(timeRange() === 'year')" @click="changeTimeRange('year')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('year')">Year</button>
           </div>
         </header>
 
@@ -324,7 +324,7 @@ onDestroy(() => {
               <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Message volume</h2>
               <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Received, sent, and failed messages in the selected period.</p>
             </div>
-            <span aria-hidden="true" :if="isLoading" class="h-4 w-4 text-blue-600 animate-spin i-hugeicons-loading-03"></span>
+            <span aria-hidden="true" :if="isLoading" class="h-4 w-4 text-blue-600 motion-safe:animate-spin i-hugeicons-loading-03"></span>
           </div>
           <div class="relative mt-4 h-72">
             <canvas id="inbox-activity-volume"></canvas>

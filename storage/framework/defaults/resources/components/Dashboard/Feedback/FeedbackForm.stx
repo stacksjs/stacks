@@ -268,7 +268,7 @@ onDestroy(() => {
             :disabled="!canSubmit()"
             class="flex gap-2 items-center justify-center px-5 py-2.5 w-full font-medium text-sm text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white rounded-lg disabled:opacity-50 transition-transform active:scale-[0.99] disabled:cursor-not-allowed"
           >
-            <span aria-hidden="true" :if="status() === 'sending'" class="h-4 w-4 animate-spin i-hugeicons-loading-03"></span>
+            <span aria-hidden="true" :if="status() === 'sending'" class="h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"></span>
             <span>{{ status() === 'sending' ? 'Sending' : 'Send feedback' }}</span>
           </button>
         </form>

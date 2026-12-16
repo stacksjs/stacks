@@ -218,7 +218,7 @@ onMount(() => { void loadRecovery() })
   <PageHeader title="Operations" description="Backup coverage, independent verification, restore planning, and recovery drills from the native control plane.">
     <template #actions>
       <Button variant="outline" :disabled="isLoading()" @click="showDestination.set(true)">Connect destination</Button>
-      <Button :disabled="isLoading() || (data()?.destinations.length || 0) === 0" @click="showPolicy.set(true)">Create policy</Button>
+      <Button :disabled="isLoading() || (data()?.destinations?.length || 0) === 0" @click="showPolicy.set(true)">Create policy</Button>
       <Button variant="secondary" :loading="isLoading()" @click="loadRecovery"><span :if="!isLoading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     </template>
   </PageHeader>
@@ -226,7 +226,7 @@ onMount(() => { void loadRecovery() })
 
   <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadRecovery" />
 
-  <div :if="!isLoading() && !loadError() && (data()?.destinations.length || 0) === 0" class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between p-5 text-amber-900 dark:text-amber-100 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-xl dark:border-amber-900">
+  <div :if="!isLoading() && !loadError() && (data()?.destinations?.length || 0) === 0" class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between p-5 text-amber-900 dark:text-amber-100 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-xl dark:border-amber-900">
     <div><p class="font-semibold">No recovery destination is connected</p><p class="mt-1 text-sm">Nothing is protected yet. Connect object storage or AWS Backup, then run its health test before creating policies.</p></div>
     <Button @click="showDestination.set(true)">Connect destination</Button>
   </div>
@@ -246,17 +246,17 @@ onMount(() => { void loadRecovery() })
     </div>
     <div class="grid gap-4 lg:grid-cols-2">
       <Card title="Destinations" subtitle="Credential material is encrypted and never returned to this page." padding="none">
-        <div :if="(data()?.destinations.length || 0) === 0" class="px-5 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No destinations connected</div>
-        <ul :if="(data()?.destinations.length || 0) > 0" class="divide-gray-200 divide-y dark:divide-neutral-700">
+        <div :if="(data()?.destinations?.length || 0) === 0" class="px-5 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No destinations connected</div>
+        <ul :if="(data()?.destinations?.length || 0) > 0" class="divide-gray-200 divide-y dark:divide-neutral-700">
           <li :for="destination in data()?.destinations || []" class="flex gap-4 items-center justify-between px-5 py-4">
             <div><div class="flex gap-2 items-center"><p class="font-medium text-gray-900 text-sm dark:text-white">{{ destination.name }}</p><Badge :variant="destination.status === 'healthy' ? 'success' : destination.status === 'failing' ? 'danger' : 'warning'" dot>{{ destination.status }}</Badge></div><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ destination.provider }} · {{ destination.bucket || 'Provider vault' }} · {{ destination.region || 'Default region' }}</p></div>
             <Button size="sm" variant="outline" :loading="busyId() === destination.id + ':test'" :disabled="busyId() !== '' || destination.provider === 'aws_backup'" @click="testDestination(destination.id)">Test</Button>
           </li>
         </ul>
       </Card>
-      <Card title="Policies" :subtitle="data()?.environment ? 'Environment: ' + data()?.environment.name : 'Current environment'" padding="none">
-        <div :if="(data()?.policies.length || 0) === 0" class="px-5 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No recovery policies configured</div>
-        <ul :if="(data()?.policies.length || 0) > 0" class="divide-gray-200 divide-y dark:divide-neutral-700">
+      <Card title="Policies" :subtitle="data()?.environment?.name ? 'Environment: ' + data()?.environment?.name : 'Current environment'" padding="none">
+        <div :if="(data()?.policies?.length || 0) === 0" class="px-5 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No recovery policies configured</div>
+        <ul :if="(data()?.policies?.length || 0) > 0" class="divide-gray-200 divide-y dark:divide-neutral-700">
           <li :for="policy in data()?.policies || []" class="flex gap-4 items-center justify-between px-5 py-4">
             <div><div class="flex gap-2 items-center"><p class="font-medium text-gray-900 text-sm dark:text-white">{{ policy.name }}</p><Badge :variant="policy.enabled ? 'success' : 'default'">{{ policy.enabled ? 'Enabled' : 'Disabled' }}</Badge></div><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ policy.resourceKind }} · {{ policy.schedule }} · RPO {{ policy.expectedRpoMinutes }}m · RTO {{ policy.expectedRtoMinutes }}m</p></div>
             <Button size="sm" :loading="busyId() === policy.id + ':run'" :disabled="busyId() !== '' || !policy.enabled" @click="runPolicy(policy.id)">Back up now</Button>

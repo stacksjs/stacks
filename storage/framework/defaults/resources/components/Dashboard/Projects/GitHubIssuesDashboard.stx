@@ -98,7 +98,8 @@ async function load(mode: 'initial' | 'refresh' | 'poll' = 'initial'): Promise<v
     const query = mode === 'initial' ? '' : `?${mode}=1`
     const next = await dashboardApi<IssuesSnapshot>(`/__buddy/github-issues${query}`, { auth: false })
     snapshot.set(next)
-    if (projectId() && !next.projects.some(project => project.id === projectId() && project.repository))
+    const nextProjects = Array.isArray(next?.projects) ? next.projects : []
+    if (projectId() && !nextProjects.some(project => project.id === projectId() && project.repository))
       projectId.set('')
   }
   catch (failure) {

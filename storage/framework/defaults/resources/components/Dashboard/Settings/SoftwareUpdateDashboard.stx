@@ -56,17 +56,17 @@ const report = derived(() => snapshot()?.update ?? null)
 const running = derived(() => Boolean(report()?.running))
 const restarting = derived(() => Boolean(report()?.restarting))
 const busy = derived(() => checking() || starting() || requestingRestart() || running())
-const projects = derived(() => snapshot()?.projects ?? [])
+const projects = derived(() => Array.isArray(snapshot()?.projects) ? snapshot()!.projects : [])
 const current = derived(() => projects().find(project => project.current))
 const selectedProjects = derived(() => projects().filter(project => project.available && selection().includes(project.id)))
 const availableCount = derived(() => projects().filter(project => project.available).length)
 
 const restartAvailable = derived(() => report()?.restartAvailable === true)
-const updatesInstalled = derived(() => report()?.projects.some(project => project.status === 'complete') === true)
-const projectsRestarted = derived(() => report()?.projects.some(project => project.restartStatus === 'complete') === true)
-const restartFailed = derived(() => report()?.projects.some(project => project.restartStatus === 'failed' || project.restartStatus === 'interrupted') === true)
-const reportHasErrors = derived(() => report()?.projects.some(project => project.status === 'failed' || project.status === 'interrupted') === true)
-const reportProjects = derived(() => report()?.projects ?? [])
+const reportProjects = derived(() => Array.isArray(report()?.projects) ? report()!.projects : [])
+const updatesInstalled = derived(() => reportProjects().some(project => project.status === 'complete'))
+const projectsRestarted = derived(() => reportProjects().some(project => project.restartStatus === 'complete'))
+const restartFailed = derived(() => reportProjects().some(project => project.restartStatus === 'failed' || project.restartStatus === 'interrupted'))
+const reportHasErrors = derived(() => reportProjects().some(project => project.status === 'failed' || project.status === 'interrupted'))
 const statuses = { queued: 'Waiting', updating: 'Updating…', complete: 'Updated', failed: 'Failed', interrupted: 'Interrupted' }
 const restartStatuses = { queued: 'Waiting', restarting: 'Restarting…', complete: 'Restarted', failed: 'Restart failed', interrupted: 'Restart interrupted' }
 
@@ -80,7 +80,8 @@ async function refresh(check = false): Promise<void> {
   const next = await dashboardApi<UpdateStatus>(endpoint + (check ? '?check=1' : ''))
   snapshot.set(next)
   if (!initialized) {
-    selection.set(next.projects.filter(project => project.current && project.available).map(project => project.id))
+    const nextProjects = Array.isArray(next?.projects) ? next.projects : []
+    selection.set(nextProjects.filter(project => project.current && project.available).map(project => project.id))
     initialized = true
   }
 }

@@ -493,9 +493,9 @@ onMount(() => { void loadFiles() })
         </div>
         <div class="flex flex-wrap gap-2 items-center">
           <SearchFilter v-model:searchValue="searchQuery" placeholder="Search this folder" ariaLabel="Search current folder" />
-          <div class="flex gap-0.5 p-0.5 bg-black/[0.05] dark:bg-white/[0.06] rounded-lg"><button type="button" aria-label="Grid view" :class="gridViewClass()" @click="viewMode.set('grid')"><span aria-hidden="true" class="h-5 w-5 i-hugeicons-grid-view"></span></button><button type="button" aria-label="List view" :class="listViewClass()" @click="viewMode.set('list')"><span aria-hidden="true" class="h-5 w-5 i-hugeicons-right-to-left-list-number"></span></button></div>
+          <div class="flex gap-0.5 p-0.5 bg-black/[0.05] dark:bg-white/[0.06] rounded-lg" role="group" aria-label="View mode"><button type="button" aria-label="Grid view" :aria-pressed="String(viewMode() === 'grid')" :class="gridViewClass()" @click="viewMode.set('grid')"><span aria-hidden="true" class="h-5 w-5 i-hugeicons-grid-view"></span></button><button type="button" aria-label="List view" :aria-pressed="String(viewMode() === 'list')" :class="listViewClass()" @click="viewMode.set('list')"><span aria-hidden="true" class="h-5 w-5 i-hugeicons-right-to-left-list-number"></span></button></div>
           <Select v-model:value="sortBy" ariaLabel="Sort files" placeholder="" :options="[{ value: 'name', label: 'Name' }, { value: 'lastModified', label: 'Date' }, { value: 'size', label: 'Size' }]" />
-          <Button variant="ghost" iconOnly ariaLabel="Reverse sort order" @click="toggleSortOrder()"><span :class="sortOrderIconClass()"></span></Button>
+          <Button variant="ghost" iconOnly ariaLabel="Reverse sort order" @click="toggleSortOrder()"><span aria-hidden="true" :class="sortOrderIconClass()"></span></Button>
           <Button :loading="loading()" variant="secondary" @click="loadFiles()"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
           <Button @click="openCreateFolder()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-folder-add"></span>New folder</Button>
         </div>
@@ -531,9 +531,11 @@ onMount(() => { void loadFiles() })
       </div>
 
       <div :else-if="!loadError() && viewMode() === 'grid'" class="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-        <article :for="item in filteredItems" role="button" tabindex="0" :aria-label="(item.type === 'folder' ? 'Open folder ' : 'View file ') + item.name" :class="gridCardClass(item)" @click="onItemClick(item)" @keydown="onItemKeydown(item, $event)">
-          <MediaCard :item="item" />
-          <span :if="scanLabel(item)" :class="scanBadgeClass(item)" :title="scanTitle(item)">{{ scanLabel(item) }}</span>
+        <article :for="item in filteredItems" :class="gridCardClass(item)">
+          <div role="button" tabindex="0" class="h-full w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40" :aria-label="(item.type === 'folder' ? 'Open folder ' : 'View file ') + item.name" @click="onItemClick(item)" @keydown="onItemKeydown(item, $event)">
+            <MediaCard :item="item" />
+            <span :if="scanLabel(item)" :class="scanBadgeClass(item)" :title="scanTitle(item)">{{ scanLabel(item) }}</span>
+          </div>
           <div class="absolute right-2 top-2 opacity-0 focus-within:opacity-100 group-hover:opacity-100 transition-opacity"><Button variant="secondary" size="sm" iconOnly :ariaLabel="'Delete ' + item.name" @click="openDelete(item, $event)"><span aria-hidden="true" class="block h-4 w-4 text-red-500 i-hugeicons-delete-02"></span></Button></div>
         </article>
       </div>

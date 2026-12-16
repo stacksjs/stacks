@@ -104,7 +104,7 @@ onMount(() => {
     </div>
     <Button :if="canRetry()" :disabled="isRetrying()" variant="primary" @click="handleRetry">
       <template #iconLeft>
-        <span aria-hidden="true" :class="'h-4 w-4 ' + (isRetrying() ? 'animate-spin i-hugeicons-loading-03' : 'i-hugeicons-refresh')"></span>
+        <span aria-hidden="true" :class="'h-4 w-4 ' + (isRetrying() ? 'motion-safe:animate-spin i-hugeicons-loading-03' : 'i-hugeicons-refresh')"></span>
       </template>
       Retry job
     </Button>

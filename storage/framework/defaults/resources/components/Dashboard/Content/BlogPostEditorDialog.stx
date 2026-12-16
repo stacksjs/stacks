@@ -157,7 +157,7 @@ function submit(): void {
       <div class="sm:col-span-2">
         <Textarea v-model:value="body" name="body" label="Content" :rows="14" :monospace="true" :disabled="bodyLoading() || bodyLoadFailed()" :hint="'Markdown. ' + wordCount() + ' words, about ' + readingTime() + ' min read.'" />
         <p :if="bodyLoading()" role="status" class="inline-flex gap-1.5 items-center mt-1.5 text-neutral-500 text-xs dark:text-neutral-400">
-          <span aria-hidden="true" class="h-3.5 w-3.5 animate-spin i-hugeicons-loading-03"></span>
+          <span aria-hidden="true" class="h-3.5 w-3.5 motion-safe:animate-spin i-hugeicons-loading-03"></span>
           Loading content
         </p>
       </div>

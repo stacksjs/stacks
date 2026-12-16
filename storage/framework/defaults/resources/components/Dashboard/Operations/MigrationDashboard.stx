@@ -95,9 +95,9 @@ onMount(() => void load())
 
   <section aria-label="Migration summary" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     <StatsCard title="Applied" :value="String(data()?.applied || 0)" icon="i-hugeicons-checkmark-circle-02" iconBg="success" :loading="loading()" />
-    <StatsCard title="Pending changes" :value="String(data()?.summary.pending || 0)" icon="i-hugeicons-git-compare" iconBg="primary" :loading="loading()" />
-    <StatsCard title="Destructive" :value="String(data()?.summary.destructive || 0)" icon="i-hugeicons-alert-02" iconBg="warning" :loading="loading()" />
-    <StatsCard title="Ledger issues" :value="String(data()?.summary.ledgerIssues || 0)" icon="i-hugeicons-database-01" iconBg="neutral" :loading="loading()" />
+    <StatsCard title="Pending changes" :value="String(data()?.summary?.pending || 0)" icon="i-hugeicons-git-compare" iconBg="primary" :loading="loading()" />
+    <StatsCard title="Destructive" :value="String(data()?.summary?.destructive || 0)" icon="i-hugeicons-alert-02" iconBg="warning" :loading="loading()" />
+    <StatsCard title="Ledger issues" :value="String(data()?.summary?.ledgerIssues || 0)" icon="i-hugeicons-database-01" iconBg="neutral" :loading="loading()" />
   </section>
 
   <section class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800">
@@ -106,14 +106,14 @@ onMount(() => void load())
         <h2 class="font-semibold text-gray-900 dark:text-white">Schema plan</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">{{ data()?.dialect || 'database' }} in {{ data()?.environment || 'current environment' }}. The plan revision is rechecked at execution.</p>
       </div>
-      <Button :disabled="!data()?.summary.pending" @click="openDialog('apply')">Apply migrations</Button>
+      <Button :disabled="!data()?.summary?.pending" @click="openDialog('apply')">Apply migrations</Button>
     </div>
-    <div :if="!loading() && !errorMessage() && !data()?.operations.length" class="px-6 py-12 text-center">
+    <div :if="!loading() && !errorMessage() && !(data()?.operations?.length)" class="px-6 py-12 text-center">
       <span aria-hidden="true" class="mx-auto h-8 w-8 text-green-500 i-hugeicons-checkmark-circle-02"></span>
       <p class="mt-3 font-medium text-gray-900 dark:text-white">Schema is current</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Models and the connected database have no pending structural changes.</p>
     </div>
-    <div :if="data()?.operations.length" class="divide-gray-100 divide-y dark:divide-neutral-800">
+    <div :if="data()?.operations?.length" class="divide-gray-100 divide-y dark:divide-neutral-800">
       <div :for="operation in data()?.operations || []" class="flex gap-4 items-start justify-between px-4 py-3">
         <div>
           <p class="font-medium text-gray-900 text-sm dark:text-white">{{ operation.kind.replaceAll('_', ' ') }}</p>
@@ -130,7 +130,7 @@ onMount(() => void load())
         <h2 class="font-semibold text-gray-900 dark:text-white">Migration ledger</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Compared with both migration files and live schema effects.</p>
       </div>
-      <Button variant="secondary" :disabled="!data()?.summary.drift" @click="openDialog('reconcile')">Reconcile provable drift</Button>
+      <Button variant="secondary" :disabled="!data()?.summary?.drift" @click="openDialog('reconcile')">Reconcile provable drift</Button>
     </div>
     <div class="overflow-auto max-h-96 divide-gray-100 divide-y dark:divide-neutral-800">
       <div :for="entry in data()?.ledger.entries || []" class="flex gap-4 items-center justify-between px-4 py-3">

@@ -146,7 +146,7 @@ function remove(id: string): void {
 
   <div :if="!full()" ref="pickerRoot" class="relative">
     <Input v-model:value="searchTerm" type="search" role="combobox" :ariaExpanded="String(options().length > 0)" :ariaControls="listboxId" ariaAutocomplete="list" :ariaActiveDescendant="activeOptionId()" ariaLabel="Search products to add" placeholder="Search products by name or id" @input="searchSoon()" @keydown="handleSearchKeydown" />
-    <ul :if="options().length > 0" :id="listboxId" class="absolute overflow-auto z-20 mt-1 py-1 max-h-56 w-full bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700 shadow-lg" role="listbox">
+    <ul :if="options().length > 0" :id="listboxId" aria-label="Matching products" class="absolute overflow-auto z-20 mt-1 py-1 max-h-56 w-full bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700 shadow-lg" role="listbox">
       <li
         :for="choice in options()"
         :key="choice.id"
@@ -161,7 +161,7 @@ function remove(id: string): void {
         <span class="flex-shrink-0 text-gray-500 text-xs dark:text-neutral-400">{{ choice.detail }}</span>
       </li>
     </ul>
-    <p :if="searching()" class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Searching...</p>
+    <p :if="searching()" role="status" class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Searching...</p>
   </div>
 
   <p :if="error()" role="alert" class="text-red-600 text-xs dark:text-red-400">{{ error() }}</p>

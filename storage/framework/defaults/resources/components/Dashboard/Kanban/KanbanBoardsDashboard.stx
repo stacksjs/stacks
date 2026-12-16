@@ -284,7 +284,7 @@
           </div>
         </div>
 
-        <p :if="submitError()" class="text-red-600 text-xs dark:text-red-400" :text="submitError()"></p>
+        <p :if="submitError()" role="alert" class="text-red-600 text-xs dark:text-red-400" :text="submitError()"></p>
       </div>
 
       <div class="flex gap-2 justify-end mt-5 pt-4 border-t border-zinc-200 dark:border-zinc-800">

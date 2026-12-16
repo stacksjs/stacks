@@ -173,7 +173,7 @@ function errorMessages(): string[] {
           <div class="sm:col-span-2"><Input v-model:value="code" label="Code" :maxLength="50" :required="true" :spellcheck="false" :monospace="true" class="uppercase" /></div>
           <Input v-model:value="initialBalance" label="Initial balance" type="number" min="0" :step="moneyInputStep(currency())" :required="true" @input="syncCurrentBalance($event)" />
           <Input v-model:value="currentBalance" label="Current balance" :max="initialBalance()" type="number" min="0" :step="moneyInputStep(currency())" :required="true" />
-          <p :if="balanceError()" class="sm:col-span-2 -mt-2 text-red-600 text-xs dark:text-red-400">{{ balanceError() }}</p>
+          <p :if="balanceError()" role="alert" class="sm:col-span-2 -mt-2 text-red-600 text-xs dark:text-red-400">{{ balanceError() }}</p>
           <Input v-model:value="currency" label="Currency" :minLength="3" :maxLength="3" :required="true" :spellcheck="false" :monospace="true" class="uppercase" />
           <Select v-model:value="status" label="Status" placeholder="" :options="[{ value: 'ACTIVE', label: 'Active' }, { value: 'USED', label: 'Used' }, { value: 'EXPIRED', label: 'Expired' }, { value: 'DEACTIVATED', label: 'Deactivated' }]" />
           <Input v-model:value="recipientName" label="Recipient name" placeholder="Optional" />

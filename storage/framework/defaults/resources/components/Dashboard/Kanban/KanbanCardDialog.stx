@@ -323,7 +323,7 @@ function formatTimestamp(iso: string | null | undefined): string {
     <Input v-model:value="titleDraft" name="card_title" label="Title" :required="true" :autofocus="true" @blur="commitTitle" @keydown="blurOnEnter" />
 
     <div :if="loadingCard()" role="status" class="flex gap-2 items-center text-sm text-zinc-500">
-      <span aria-hidden="true" class="h-4 w-4 animate-spin i-hugeicons-loading-03"></span>
+      <span aria-hidden="true" class="h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"></span>
       Refreshing card details
     </div>
 

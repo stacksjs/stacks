@@ -74,7 +74,7 @@ function icon(operation: DeploymentPreviewOperation): string {
             <h4 class="font-semibold text-neutral-900 dark:text-white">Planned operations</h4>
             <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">Executed in this order during a real deployment.</p>
           </div>
-          <span class="font-mono text-neutral-500 text-xs dark:text-neutral-400">{{ plan()?.operations.length || 0 }} steps</span>
+          <span class="font-mono text-neutral-500 text-xs dark:text-neutral-400">{{ plan()?.operations?.length || 0 }} steps</span>
         </div>
         <ol class="mt-4 space-y-3">
           <li :for="operation, index in plan()?.operations || []" class="flex gap-4 items-start p-4 bg-neutral-50 dark:bg-neutral-800/70 border border-neutral-200 rounded-xl dark:border-neutral-700">
@@ -87,7 +87,7 @@ function icon(operation: DeploymentPreviewOperation): string {
                 <h5 class="font-semibold text-neutral-900 text-sm dark:text-white">{{ operation.label }}</h5>
               </div>
               <p class="mt-1 text-neutral-600 text-sm dark:text-neutral-300">{{ operation.detail }}</p>
-              <p :if="operation.sites.length > 0" class="mt-2 font-mono text-neutral-500 text-xs dark:text-neutral-400">{{ operation.sites.join(', ') }}</p>
+              <p :if="(operation.sites?.length || 0) > 0" class="mt-2 font-mono text-neutral-500 text-xs dark:text-neutral-400">{{ (operation.sites || []).join(', ') }}</p>
             </div>
           </li>
         </ol>

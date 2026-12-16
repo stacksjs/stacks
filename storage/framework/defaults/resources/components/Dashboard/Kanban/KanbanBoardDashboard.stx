@@ -517,6 +517,7 @@
             <div :if="isComposingFor(col.id)" class="space-y-2">
               <textarea
                 x-model="draftCardTitle"
+                :aria-label="'New card title in ' + col.name"
                 @keydown.enter.prevent="submitCard(col.id)"
                 @keydown.escape="closeCardComposer()"
                 placeholder="Card title…"
@@ -549,6 +550,7 @@
           <div :if="composingNewColumn()" class="p-3 space-y-2 bg-white dark:bg-zinc-950 border border-zinc-300 rounded-lg dark:border-zinc-700">
             <input
               x-model="draftColumnName"
+              aria-label="New column name"
               @keydown.enter="submitColumn()"
               @keydown.escape="closeColumnComposer()"
               placeholder="Column name…"
