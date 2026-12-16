@@ -203,9 +203,9 @@ sql.literal = function literal(value: unknown): { raw: string } {
 
 /**
  * Database type alias for backwards compatibility.
- * Use the query builder from bun-query-builder instead.
+ * Resolves to the typed Stacks database instance.
  */
-export type Database = any
+export type Database = typeof import('./utils').db
 
 /**
  * Comparison operator accepted by {@link StacksExpressionBuilder.cmpr}

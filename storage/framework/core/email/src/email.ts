@@ -16,6 +16,7 @@ import { StacksMailDriver } from './drivers/stacks-mail'
 import { realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { claimEmailIdempotency, completeEmailIdempotency, findEmailByIdempotencyKey, releaseEmailIdempotency } from './idempotency'
+import type { EmailDriverName, EmailTemplateReference } from './mailable'
 import type { MailSent } from './observer'
 import { mailSentChannel } from './observer'
 import { checkSuppressionFor } from './suppression'
@@ -33,7 +34,7 @@ interface EmailFromAddress {
 
 /** Configuration for the Mail singleton */
 interface MailConfig {
-  defaultDriver?: string
+  defaultDriver?: EmailDriverName
 }
 
 /** Options for queued email dispatch */
@@ -45,7 +46,7 @@ export interface MailQueueOptions {
 /** Payload dispatched to `SendEmailJob` when queueing emails */
 export interface SendEmailPayload {
   message: EmailMessage
-  driver?: string
+  driver?: EmailDriverName
   connection?: string
 }
 
@@ -73,7 +74,7 @@ export class Email {
    */
   public to: string | string[]
   public from?: EmailFromAddress
-  public template: string
+  public template: EmailTemplateReference
   public handle?: () => Promise<EmailHandlerResult>
   public onError?: (error: Error) => Promise<EmailHandlerResult>
   public onSuccess?: () => void
@@ -248,7 +249,7 @@ export class Mail {
   /**
    * Look up a registered driver by name.
    */
-  public getDriver(name: string): EmailDriver | undefined {
+  public getDriver(name: EmailDriverName): EmailDriver | undefined {
     return this.drivers.get(name)
   }
 
@@ -482,7 +483,7 @@ export class Mail {
   }
 
   // Create a new Mail instance with a different driver (doesn't mutate the singleton)
-  public use(driver: string): Mail {
+  public use(driver: EmailDriverName): Mail {
     if (!this.drivers.has(driver)) {
       throw new Error(`Email driver '${driver}' is not available`)
     }

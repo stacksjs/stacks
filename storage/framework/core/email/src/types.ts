@@ -1,3 +1,5 @@
+import type { EmailTemplateReference } from './mailable'
+
 export interface Message {
   name: string
   subject: string
@@ -7,7 +9,7 @@ export interface Message {
     name: string
     address: string
   }
-  template: string
+  template: EmailTemplateReference
   handle?: () => Promise<{ message: string }> // optional because it may be a simple template
   onError?: (error: Error) => Promise<{ message: string }>
   onSuccess?: () => void

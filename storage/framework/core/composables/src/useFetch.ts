@@ -21,7 +21,7 @@ export interface FetchBuilder<T = unknown> {
   patch: (body?: string) => FetchBuilder<T>
   put: (body?: string) => FetchBuilder<T>
   delete: () => FetchBuilder<T>
-  json: () => UseFetchResult<T>
+  json: <R = T>() => UseFetchResult<R>
 }
 
 function isAbortError(err: unknown): boolean {
@@ -64,8 +64,8 @@ export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit)
       body = undefined
       return builder
     },
-    json(): UseFetchResult<T> {
-      const data = ref<T | null>(null)
+    json<R = T>(): UseFetchResult<R> {
+      const data = ref<R | null>(null)
       const error = ref<unknown>(null)
       const isFetching = ref(true)
 
@@ -149,7 +149,7 @@ export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit)
 
           if (response.ok) {
             if (parsedOk) {
-              data.value = parsed as T
+              data.value = parsed as R
             }
             else {
               error.value = new Error(`Invalid JSON response (HTTP ${response.status})`)

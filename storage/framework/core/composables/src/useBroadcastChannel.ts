@@ -1,12 +1,12 @@
 import type { Ref } from '@stacksjs/stx'
 import { onUnmounted, ref } from '@stacksjs/stx'
 
-export interface UseBroadcastChannelReturn {
+export interface UseBroadcastChannelReturn<T = unknown, TPost = T> {
   isSupported: Ref<boolean>
   channel: Ref<BroadcastChannel | undefined>
-  data: Ref<any>
-  error: Ref<any>
-  post: (data: any) => void
+  data: Ref<T | null>
+  error: Ref<MessageEvent | null>
+  post: (data: TPost) => void
   close: () => void
   isClosed: Ref<boolean>
 }
@@ -14,11 +14,11 @@ export interface UseBroadcastChannelReturn {
 /**
  * Reactive BroadcastChannel API for cross-tab communication.
  */
-export function useBroadcastChannel(name: string): UseBroadcastChannelReturn {
+export function useBroadcastChannel<T = unknown, TPost = T>(name: string): UseBroadcastChannelReturn<T, TPost> {
   const isSupported = ref(typeof BroadcastChannel !== 'undefined')
   const channel = ref<BroadcastChannel | undefined>(undefined)
-  const data = ref<any>(null)
-  const error = ref<any>(null)
+  const data = ref<T | null>(null)
+  const error = ref<MessageEvent | null>(null)
   const isClosed = ref(false)
 
   if (isSupported.value) {
@@ -26,7 +26,7 @@ export function useBroadcastChannel(name: string): UseBroadcastChannelReturn {
     channel.value = bc
 
     bc.onmessage = (e: MessageEvent) => {
-      data.value = e.data
+      data.value = e.data as T
     }
 
     bc.onmessageerror = (e: MessageEvent) => {
@@ -44,7 +44,7 @@ export function useBroadcastChannel(name: string): UseBroadcastChannelReturn {
     }
   }
 
-  function post(message: any): void {
+  function post(message: TPost): void {
     if (channel.value && !isClosed.value)
       channel.value.postMessage(message)
   }

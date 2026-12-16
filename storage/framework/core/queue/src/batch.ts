@@ -31,7 +31,7 @@ import { batchMemberPayload, batchTerminalPayload } from './batch-payload'
  * ```
  */
 
-import type { JobName } from './job'
+import type { JobName, JobPayload } from './job'
 import { isAbsolute, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { RedisClient } from 'bun'
@@ -96,7 +96,7 @@ export function batchable<T>(job: Job<T>, payload: T): BatchableJob<T> {
  * persistent handler if one was registered.
  */
 export type PersistentBatchHandler =
-  | { kind: 'job', name: string, payload?: unknown }
+  | { [N in JobName]: { kind: 'job', name: N, payload?: JobPayload<N> } }[JobName]
   | { kind: 'module', module: string, export: string, payload?: unknown }
 
 /**

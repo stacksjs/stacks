@@ -1,8 +1,8 @@
 import { onUnmounted } from '@stacksjs/stx'
 
-export type EventBusListener<T = any> = (_event: T) => void
+export type EventBusListener<T = unknown> = (_event: T) => void
 
-export interface UseEventBusReturn<T = any> {
+export interface UseEventBusReturn<T = unknown> {
   on: (listener: EventBusListener<T>) => () => void
   once: (listener: EventBusListener<T>) => () => void
   emit: (event: T) => void
@@ -10,14 +10,14 @@ export interface UseEventBusReturn<T = any> {
   reset: () => void
 }
 
-const buses = new Map<string | symbol, Set<EventBusListener>>()
+const buses = new Map<string | symbol, Set<EventBusListener<any>>>()
 
 /**
  * A reactive event bus for cross-component communication.
  *
  * @param key - A unique key identifying the event bus channel
  */
-export function useEventBus<T = any>(key: string | symbol): UseEventBusReturn<T> {
+export function useEventBus<T = unknown>(key: string | symbol): UseEventBusReturn<T> {
   if (!buses.has(key))
     buses.set(key, new Set())
 

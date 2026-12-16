@@ -1,4 +1,4 @@
-export interface EventHookOn<T = any> {
+export interface EventHookOn<T = unknown> {
   on: (fn: (param: T) => void) => { off: () => void }
   off: (fn: (param: T) => void) => void
   trigger: (param: T) => void
@@ -14,7 +14,7 @@ export interface EventHookOn<T = any> {
  * onFetch.trigger(new Response())
  * ```
  */
-export function createEventHook<T = any>(): EventHookOn<T> {
+export function createEventHook<T = unknown>(): EventHookOn<T> {
   const fns = new Set<(param: T) => void>()
 
   function on(fn: (param: T) => void): { off: () => void } {

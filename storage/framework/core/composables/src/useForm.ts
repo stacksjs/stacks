@@ -45,8 +45,8 @@ export interface UseFormOptions<TValues extends Record<string, unknown>> {
   validateOn?: ValidationMode
 }
 
-export interface FieldInputProps<T> {
-  name: string
+export interface FieldInputProps<T, TName extends string = string> {
+  name: TName
   value: T
   /** Accepts a raw value OR a DOM-event-like `{ target: { value } }` (and `{ target: { type: 'checkbox', checked } }`). */
   onInput: (eventOrValue: unknown) => void
@@ -55,7 +55,7 @@ export interface FieldInputProps<T> {
   'aria-describedby': string | undefined
 }
 
-export interface FormFieldAccessor<T> {
+export interface FormFieldAccessor<T, TName extends string = string> {
   /** Current value (use in `x-model` and `:value`). */
   value: T
   /** First error message for the field, or empty string. */
@@ -73,20 +73,20 @@ export interface FormFieldAccessor<T> {
   /** Force-validate just this field. Returns true if valid. */
   validate: () => boolean
   /** A spreadable input prop bag (value + handlers + a11y attributes). */
-  inputProps: () => FieldInputProps<T>
+  inputProps: () => FieldInputProps<T, TName>
 }
 
 export interface UseFormResult<TValues extends Record<string, unknown>> {
   values: Ref<TValues>
-  errors: Ref<Record<string, string>>
-  touched: Ref<Record<string, boolean>>
-  dirty: Ref<Record<string, boolean>>
+  errors: Ref<Partial<Record<keyof TValues | 'form', string>>>
+  touched: Ref<Partial<Record<keyof TValues, boolean>>>
+  dirty: Ref<Partial<Record<keyof TValues, boolean>>>
   isSubmitting: Ref<boolean>
   isValid: Ref<boolean>
   /** True when any field value differs from its initial value. */
   isDirty: Ref<boolean>
   /** Reactive accessor for one field (use in templates). */
-  field: <K extends keyof TValues>(name: K) => FormFieldAccessor<TValues[K]>
+  field: <K extends Extract<keyof TValues, string>>(name: K) => FormFieldAccessor<TValues[K], K>
   /** Imperatively set a single field's value (also re-validates per mode). */
   setValue: <K extends keyof TValues>(name: K, value: TValues[K]) => void
   /** Set or clear a single field's error message. */
@@ -201,8 +201,8 @@ export function useForm<TValues extends Record<string, unknown>>(
     touched.value = { ...touched.value, [name as string]: isTouched }
   }
 
-  function field<K extends keyof TValues>(name: K): FormFieldAccessor<TValues[K]> {
-    const key = name as string
+  function field<K extends Extract<keyof TValues, string>>(name: K): FormFieldAccessor<TValues[K], K> {
+    const key = name
     const errorId = `${key}-error`
     const onBlur = (): void => {
       setFieldTouched(name, true)
@@ -217,10 +217,10 @@ export function useForm<TValues extends Record<string, unknown>>(
       setValue: (next: TValues[K]) => setFieldValue(name, next),
       onBlur,
       validate: () => validateField(name),
-      inputProps: (): FieldInputProps<TValues[K]> => {
+      inputProps: (): FieldInputProps<TValues[K], K> => {
         const hasError = !!errors.value[key]
         return {
-          name: key,
+          name,
           value: values.value[name],
           onInput: (eventOrValue: unknown) => {
             let next: unknown = eventOrValue
@@ -337,9 +337,9 @@ export function useForm<TValues extends Record<string, unknown>>(
 
   return {
     values,
-    errors,
-    touched,
-    dirty,
+    errors: errors as Ref<Partial<Record<keyof TValues | 'form', string>>>,
+    touched: touched as Ref<Partial<Record<keyof TValues, boolean>>>,
+    dirty: dirty as Ref<Partial<Record<keyof TValues, boolean>>>,
     isSubmitting,
     isValid,
     isDirty,

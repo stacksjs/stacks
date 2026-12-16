@@ -1,9 +1,9 @@
 import type { Ref } from '@stacksjs/stx'
 import { onUnmounted, ref } from '@stacksjs/stx'
 
-export interface UseWebWorkerReturn {
-  data: Ref<any>
-  post: (message: any) => void
+export interface UseWebWorkerReturn<TData = unknown, TPost = unknown> {
+  data: Ref<TData | null>
+  post: (message: TPost) => void
   terminate: () => void
   worker: Ref<Worker | undefined>
 }
@@ -11,8 +11,8 @@ export interface UseWebWorkerReturn {
 /**
  * Reactive Web Worker.
  */
-export function useWebWorker(url: string | URL, workerOptions?: WorkerOptions): UseWebWorkerReturn {
-  const data = ref<any>(null)
+export function useWebWorker<TData = unknown, TPost = unknown>(url: string | URL, workerOptions?: WorkerOptions): UseWebWorkerReturn<TData, TPost> {
+  const data = ref<TData | null>(null)
   const worker = ref<Worker | undefined>(undefined)
 
   if (typeof Worker !== 'undefined') {
@@ -20,7 +20,7 @@ export function useWebWorker(url: string | URL, workerOptions?: WorkerOptions): 
     worker.value = w
 
     w.onmessage = (e: MessageEvent) => {
-      data.value = e.data
+      data.value = e.data as TData
     }
 
     try {
@@ -31,7 +31,7 @@ export function useWebWorker(url: string | URL, workerOptions?: WorkerOptions): 
     }
   }
 
-  function post(message: any): void {
+  function post(message: TPost): void {
     worker.value?.postMessage(message)
   }
 
