@@ -74,7 +74,7 @@
     "@stacksjs/events": "workspace:*",
     "@stacksjs/hq": "workspace:*",
     "@stacksjs/strings": "workspace:*",
-    "@stacksjs/stx": "^0.2.1030",
+    "@stacksjs/stx": "^0.2.1040",
     "@stacksjs/ts-validation": "^0.5.8",
     "bun-query-builder": "^0.6.13",
     "meilisearch": "^0.62.0",
