@@ -136,9 +136,9 @@ function withGeoDistance<R extends { hits: Array<Record<string, any>> }>(result:
   }
 }
 
-async function search(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
+async function search<T extends Record<string, any> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
   const { query, options, geo } = meiliSearchRequest(params)
-  return withGeoDistance(await client().index(index).search(query, options), geo)
+  return withGeoDistance(await client().index(index).search(query, options), geo) as SearchEngineSearchResponse<T>
 }
 
 /**
@@ -373,8 +373,8 @@ async function deleteAllDocuments(indexName: string): Promise<EnqueuedTask> {
   return await client().index(indexName).deleteAllDocuments()
 }
 
-async function getDocument(indexName: string, id: number | string, fields?: any): Promise<Record<string, any>> {
-  return await client().index(indexName).getDocument(id, fields)
+async function getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string, fields?: any): Promise<T> {
+  return await client().index(indexName).getDocument(id, fields) as T
 }
 
 async function deleteIndex(indexName: string): Promise<EnqueuedTask> {

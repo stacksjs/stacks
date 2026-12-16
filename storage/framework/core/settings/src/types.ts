@@ -1,15 +1,46 @@
 export type SettingFieldKind = 'string' | 'number' | 'boolean' | 'json' | 'array'
 
-export interface SettingFieldSchema<T = unknown> {
-  type: SettingFieldKind
+interface BaseSettingFieldSchema<T> {
   default: T
   nullable?: boolean
-  min?: number
-  max?: number
-  enum?: readonly T[]
   validate?: (value: T) => boolean | string
   description?: string
 }
+
+export interface StringSettingFieldSchema<T extends string | null = string> extends BaseSettingFieldSchema<T> {
+  type: 'string'
+  min?: number
+  max?: number
+  enum?: readonly Exclude<T, null>[]
+}
+
+export interface NumberSettingFieldSchema<T extends number | null = number> extends BaseSettingFieldSchema<T> {
+  type: 'number'
+  min?: number
+  max?: number
+  enum?: readonly Exclude<T, null>[]
+}
+
+export interface BooleanSettingFieldSchema<T extends boolean | null = boolean> extends BaseSettingFieldSchema<T> {
+  type: 'boolean'
+}
+
+export interface ArraySettingFieldSchema<T extends readonly unknown[] | null = readonly unknown[]> extends BaseSettingFieldSchema<T> {
+  type: 'array'
+  min?: number
+  max?: number
+}
+
+export interface JsonSettingFieldSchema<T = unknown> extends BaseSettingFieldSchema<T> {
+  type: 'json'
+}
+
+export type SettingFieldSchema<T = unknown> =
+  | StringSettingFieldSchema<Extract<T, string | null> extends never ? string | null : Extract<T, string | null>>
+  | NumberSettingFieldSchema<Extract<T, number | null> extends never ? number | null : Extract<T, number | null>>
+  | BooleanSettingFieldSchema<Extract<T, boolean | null> extends never ? boolean | null : Extract<T, boolean | null>>
+  | ArraySettingFieldSchema<Extract<T, readonly unknown[] | null> extends never ? readonly unknown[] | null : Extract<T, readonly unknown[] | null>>
+  | JsonSettingFieldSchema<T>
 
 export type SettingsFieldMap = Record<string, SettingFieldSchema<any>>
 
@@ -27,11 +58,31 @@ export type SettingsSchemaInput<T extends Record<string, unknown>> =
   | { [K in keyof T]: SettingFieldSchema<T[K]> }
   | SettingsCustomSchema<T>
 
+type WidenSettingLiteral<T> =
+  T extends string ? string
+    : T extends number ? number
+      : T extends boolean ? boolean
+        : T extends readonly (infer U)[] ? WidenSettingLiteral<U>[]
+          : T extends Record<string, unknown> ? { -readonly [K in keyof T]: WidenSettingLiteral<T[K]> }
+            : T
+
+type InferFieldBaseValue<F> =
+  F extends { enum: readonly (infer E)[] }
+    ? E
+    : F extends { default: infer V }
+      ? WidenSettingLiteral<V>
+      : unknown
+
+type InferFieldValue<F> =
+  F extends { nullable: true }
+    ? InferFieldBaseValue<F> | null
+    : InferFieldBaseValue<F>
+
 export type InferSettingsValues<S> =
   S extends SettingsCustomSchema<infer T>
     ? T
     : S extends SettingsFieldMap
-      ? { [K in keyof S]: S[K] extends SettingFieldSchema<infer V> ? V : unknown }
+      ? { -readonly [K in keyof S]: InferFieldValue<S[K]> }
       : Record<string, unknown>
 
 export interface DefineSettingsOptions<S> {

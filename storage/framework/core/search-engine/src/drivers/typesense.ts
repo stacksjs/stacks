@@ -729,13 +729,13 @@ function withQuery(path: string, query: URLSearchParams): string {
   return qs ? `${path}${path.includes('?') ? '&' : '?'}${qs}` : path
 }
 
-async function search(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
+async function search<T extends Record<string, any> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
   const { parameters, query, limit, offset } = buildSearchParameters(index, params)
   const queryString = new URLSearchParams(parameters).toString()
 
   if (queryString.length <= TYPESENSE_MAX_QUERY_STRING) {
     const result = await request<TypesenseSearchResult>('GET', `${collectionPath(index)}/documents/search?${queryString}`)
-    return toSearchResponse(result, query, limit, offset)
+    return toSearchResponse(result, query, limit, offset) as SearchEngineSearchResponse<T>
   }
 
   const searches = [{ ...parameters, collection: index }]
@@ -746,7 +746,7 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
     throw new TypesenseRequestError(500, 'POST', path, 'no result for the search')
   if (result.error)
     throw new TypesenseRequestError(result.code ?? 400, 'POST', path, result.error)
-  return toSearchResponse(result, query, limit, offset)
+  return toSearchResponse(result, query, limit, offset) as SearchEngineSearchResponse<T>
 }
 
 /**
@@ -1395,8 +1395,8 @@ async function listAllIndexes(): Promise<IndexesResults<Index[]>> {
 }
 
 /** One document by id. It returned a fake "succeeded" task, never the document. */
-async function getDocument(indexName: string, id: number | string): Promise<Record<string, unknown>> {
-  return await request<Record<string, unknown>>('GET', `${collectionPath(indexName)}/documents/${encodeURIComponent(String(id))}`)
+async function getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
+  return await request<T>('GET', `${collectionPath(indexName)}/documents/${encodeURIComponent(String(id))}`)
 }
 
 /*

@@ -1,4 +1,12 @@
+import type { FeatureFlagRegistry } from './index'
+
 export type FeatureScalar = boolean | string | number | null
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type KnownFeatureName = (keyof FeatureFlagRegistry & string) | (string & {})
+
+export type FeatureValueFor<N extends string> =
+  N extends keyof FeatureFlagRegistry ? FeatureFlagRegistry[N] : FeatureValue
 
 export type FeatureValue =
   | FeatureScalar
@@ -113,9 +121,9 @@ export type FeatureLoadInput =
   | readonly string[]
   | Record<string, FeatureScope | readonly FeatureScope[]>
 
-export interface DiscoverableFeature extends FeatureDefinitionOptions {
+export interface DiscoverableFeature<Scope = FeatureScope, TValue extends FeatureValue = FeatureValue> extends FeatureDefinitionOptions {
   name?: string
-  resolve: (scope: any, context?: FeatureContext<any>) => FeatureValue | Promise<FeatureValue>
+  resolve: (scope: Scope, context?: FeatureContext<Scope>) => TValue | Promise<TValue>
 }
 
 export interface FeatureDefinitionOptions {

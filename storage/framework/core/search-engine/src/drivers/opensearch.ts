@@ -323,10 +323,10 @@ function toSearchResponse(result: OpenSearchResponse, request: OpenSearchRequest
   }
 }
 
-async function search(index: string, params: SearchEngineSearchParams | string = {}): Promise<SearchEngineSearchResponse> {
+async function search<T extends Record<string, any> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams | string = {}): Promise<SearchEngineSearchResponse<T>> {
   const built = openSearchRequest(params)
   const result = await request<OpenSearchResponse>('POST', `${indexPath(index)}/_search`, built.body)
-  return toSearchResponse(result, built)
+  return toSearchResponse(result, built) as SearchEngineSearchResponse<T>
 }
 
 /**

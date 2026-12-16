@@ -122,8 +122,8 @@ function validateField(key: string, value: unknown, field: SettingFieldSchema<an
       break
   }
 
-  if (field.enum && !field.enum.includes(value)) {
-    return `"${key}" must be one of: ${field.enum.map(v => JSON.stringify(v)).join(', ')}`
+  if ('enum' in field && field.enum && !(field.enum as readonly unknown[]).includes(value)) {
+    return `"${key}" must be one of: ${(field.enum as readonly unknown[]).map(v => JSON.stringify(v)).join(', ')}`
   }
 
   if (field.validate) {
@@ -561,7 +561,7 @@ export const Settings: SettingsManager = new SettingsManager()
 /**
  * Define and register a strongly-typed runtime settings group.
  */
-export function defineSettings<Group extends string, S extends SettingsFieldMap | SettingsCustomSchema<any>>(
+export function defineSettings<Group extends string, const S extends SettingsFieldMap | SettingsCustomSchema<any>>(
   group: Group,
   options: DefineSettingsOptions<S>,
 ): SettingsDefinition<Group, InferSettingsValues<S>> {

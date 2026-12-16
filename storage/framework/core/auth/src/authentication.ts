@@ -210,8 +210,8 @@ export class Auth {
   // where one request's user could surface in another's `Auth.user()`
   // call if the second request raced the first's middleware.
 
-  private static customGuards = new Map<string, AuthGuard | AuthGuardFactory>()
-  private static resolvedGuards = new Map<string, AuthGuard>()
+  private static customGuards = new Map<string, AuthGuard<any> | AuthGuardFactory<any>>()
+  private static resolvedGuards = new Map<string, AuthGuard<any>>()
   private static defaultGuardName: string | undefined
 
   private static isDefaultApiGuard(): boolean {

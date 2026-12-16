@@ -5,6 +5,16 @@ import { MemoryFeatureFlagDriver } from './drivers/memory'
 import { FeatureFlagStoreError } from './errors'
 import { FeatureFlagManager } from './manager'
 
+/**
+ * Userland-augmentable feature flag name-to-value registry.
+ *
+ * Declared at the package entry so `declare module '@stacksjs/feature-flags'`
+ * merges into the exact interface `Feature.value(...)` and `Feature.active(...)`
+ * read.
+ */
+// eslint-disable-next-line ts/no-empty-object-type
+export interface FeatureFlagRegistry {}
+
 export * from './assignment'
 export * from './directive'
 export * from './drivers'

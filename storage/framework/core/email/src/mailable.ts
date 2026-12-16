@@ -49,9 +49,22 @@ export type MailableAddressInput = string | string[] | EmailAddress | EmailAddre
  * `'log'` to swallow the email in a test, `'ses'` to force production
  * delivery during a one-off backfill).
  */
+export type EmailDriverName =
+  | 'ses'
+  | 'sendgrid'
+  | 'mailgun'
+  | 'mailtrap'
+  | 'postmark'
+  | 'resend'
+  | 'smtp'
+  | 'log'
+  | 'memory'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface MailableSendOptions {
   /** Optional driver name to use for this send (overrides the default). */
-  driver?: string
+  driver?: EmailDriverName
   /** Bypass `shouldQueue` and send synchronously right now. */
   immediate?: boolean
   /** Optional queue connection override when dispatching queued mail. */

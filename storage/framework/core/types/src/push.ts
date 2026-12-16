@@ -99,7 +99,7 @@ export interface ExpoPushNotificationOptions {
 /**
  * Result from a push notification operation
  */
-export interface PushResult<TData = Record<string, any>> {
+export interface PushResult<TData = Record<string, unknown>> {
   /** Whether the operation was successful */
   success: boolean
   /** The provider that handled the notification */

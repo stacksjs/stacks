@@ -37,11 +37,11 @@ export interface SearchEngineStore {
   /**
    * The results object returned from the search engine.
    */
-  results?: SearchResponse<Record<string, any>> // optional: the Meilisearch search response (defaults: {})
+  results?: SearchResponse<Record<string, unknown>> // optional: the Meilisearch search response (defaults: {})
   /**
    * The hits object returned from the search engine.
    */
-  hits?: Hits<Record<string, any>>
+  hits?: Hits<Record<string, unknown>>
 
   /**
    * The search Filter Name

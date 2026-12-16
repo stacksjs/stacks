@@ -219,11 +219,9 @@ export interface NotificationRecipient extends HasLocalePreference {
   broadcastChannel?: string
 }
 
-export interface NotifyResult {
-  channel: NotificationChannel
-  success: boolean
-  error?: Error
-}
+export type NotifyResult =
+  | { channel: NotificationChannel, success: true, error?: undefined }
+  | { channel: NotificationChannel, success: false, error?: Error }
 
 export function ensureSuccessfulEmailResult(result: EmailResult): void {
   if (!result.success)
@@ -740,11 +738,14 @@ async function notifyImpl(
       const reason = result.reason instanceof Error ? result.reason.message : String(result.reason)
       log.warn(`[notify] ${channel} channel failed: ${reason}`)
     }
+    if (result.status === 'fulfilled') {
+      return { channel, success: true } satisfies NotifyResult
+    }
     return {
       channel,
-      success: result.status === 'fulfilled',
-      error: result.status === 'rejected' ? result.reason instanceof Error ? result.reason : new Error(String(result.reason)) : undefined,
-    }
+      success: false,
+      error: result.reason instanceof Error ? result.reason : new Error(String(result.reason)),
+    } satisfies NotifyResult
   })
 
   await Promise.all(mappedResults.map(result =>

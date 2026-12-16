@@ -844,10 +844,10 @@ function toSearchResponse(result: AlgoliaSearchResponse, query: string, limit: n
   } as SearchEngineSearchResponse
 }
 
-async function driverSearch(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
+async function driverSearch<T extends Record<string, any> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
   const { body, query, limit, offset, geo } = algoliaSearchRequest(params)
   const result = await request<AlgoliaSearchResponse>('POST', `${indexPath(index)}/query`, body)
-  return toSearchResponse(result, query, limit, offset, geo)
+  return toSearchResponse(result, query, limit, offset, geo) as SearchEngineSearchResponse<T>
 }
 
 /** Algolia's multi-query `params` string: scalars as text, the rest as JSON. */

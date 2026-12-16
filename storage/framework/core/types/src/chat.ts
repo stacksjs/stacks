@@ -19,7 +19,7 @@ export interface ChatDriverConfig {
   /**
    * Any additional driver-specific configuration
    */
-  [key: string]: any
+  [key: string]: unknown
 }
 
 /**
@@ -59,7 +59,7 @@ export interface ChatMessage {
   /**
    * Template data
    */
-  data?: Record<string, any>
+  data?: Record<string, unknown>
 
   /**
    * Any attachments to include with the message
@@ -84,7 +84,7 @@ export interface ChatMessage {
   /**
    * Custom fields for platform-specific options
    */
-  [key: string]: any
+  [key: string]: unknown
 }
 
 /**
@@ -109,7 +109,7 @@ export interface ChatAttachment {
   /**
    * Additional options for the attachment
    */
-  options?: Record<string, any>
+  options?: Record<string, unknown>
 }
 
 /**

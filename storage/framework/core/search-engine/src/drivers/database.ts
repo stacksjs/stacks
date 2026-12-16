@@ -20,6 +20,7 @@ import type {
   SearchEngineSearchParams,
   SearchEngineSearchResponse,
   SearchFilter,
+  SearchHit,
   SearchImportOptions,
   SearchImportResult,
   SearchImportSource,
@@ -583,7 +584,7 @@ const databaseDriver: SearchEngineDriver = {
     taskCounter = 0
   },
 
-  async search(index: string, rawParams?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse> {
+  async search<T extends Record<string, any> = Record<string, unknown>>(index: string, rawParams?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse<T>> {
     const started = performance.now()
     const presetName = typeof rawParams?.preset === 'string' ? rawParams.preset : undefined
     const presetParams = presetName ? presets.get(presetName)?.params : undefined
@@ -690,7 +691,7 @@ const databaseDriver: SearchEngineDriver = {
       .map(row => stripSensitiveRowColumns(row, explicitDisplayed))
 
     return {
-      hits: rows,
+      hits: rows as Array<SearchHit<T>>,
       query: resolved.query,
       processingTimeMs: Math.round(performance.now() - started),
       limit: resolved.limit,
@@ -786,7 +787,7 @@ const databaseDriver: SearchEngineDriver = {
   importDocuments: async (_indexName: string, _source: SearchImportSource, _options?: SearchImportOptions): Promise<SearchImportResult> =>
     unsupportedFeature('database', 'Streaming import'),
 
-  async getDocument(indexName: string, id: number | string): Promise<Record<string, any>> {
+  async getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
     const dialect = getDatabaseDialect()
     const table = resolveTable(indexName)
     const rows = await runSql(
@@ -795,7 +796,7 @@ const databaseDriver: SearchEngineDriver = {
     )
     if (!rows[0])
       throw new Error(`[search/database] Document "${String(id)}" not found in "${table}"`)
-    return rows[0]
+    return rows[0] as T
   },
 
   deleteDocument: async (indexName: string) => nextTask(indexName, 'documentDeletion'),

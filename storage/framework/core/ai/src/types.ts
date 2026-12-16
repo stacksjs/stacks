@@ -9,16 +9,12 @@ export interface AIMessage {
   content: string | AIMessageContent[]
 }
 
-export interface AIMessageContent {
-  type: 'text' | 'image_url' | 'image' | 'tool_call' | 'tool_result'
-  text?: string
-  image_url?: { url: string, detail?: 'auto' | 'low' | 'high' }
-  source?: { type: 'base64', media_type: string, data: string }
-  /** For `tool_call`: a call the assistant made, as `AIResult.toolCalls` reported it. */
-  toolCall?: AIToolCall
-  /** For `tool_result`: what the application's tool returned, sent back in a user turn. */
-  toolResult?: AIToolResult
-}
+export type AIMessageContent =
+  | { type: 'text', text: string }
+  | { type: 'image_url', image_url: { url: string, detail?: 'auto' | 'low' | 'high' } }
+  | { type: 'image', source: { type: 'base64', media_type: string, data: string } }
+  | { type: 'tool_call', toolCall: AIToolCall }
+  | { type: 'tool_result', toolResult: AIToolResult }
 
 /**
  * A tool the model asked to call. The same shape from every driver: OpenAI's

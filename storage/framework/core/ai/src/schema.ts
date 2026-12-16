@@ -90,7 +90,29 @@ export function compileSafePattern(pattern: string): RegExp {
   return compiled
 }
 
-export function validateSchema(value: unknown, schema: Record<string, any>, path = '$', depth = 0): string[] {
+export interface JsonSchemaObject {
+  type?: string | readonly string[]
+  const?: unknown
+  enum?: readonly unknown[]
+  pattern?: string
+  minLength?: number
+  maxLength?: number
+  format?: string
+  minimum?: number
+  maximum?: number
+  minItems?: number
+  maxItems?: number
+  items?: JsonSchemaObject
+  required?: readonly string[]
+  properties?: Record<string, JsonSchemaObject>
+  additionalProperties?: boolean | JsonSchemaObject
+  allOf?: readonly JsonSchemaObject[]
+  anyOf?: readonly JsonSchemaObject[]
+  oneOf?: readonly JsonSchemaObject[]
+  [key: string]: unknown
+}
+
+export function validateSchema(value: unknown, schema: JsonSchemaObject, path = '$', depth = 0): string[] {
   if (depth > MAX_SCHEMA_DEPTH)
     return [`${path} exceeds maximum nesting depth (${MAX_SCHEMA_DEPTH})`]
   const errors: string[] = []
@@ -132,8 +154,9 @@ export function validateSchema(value: unknown, schema: Record<string, any>, path
       errors.push(`${path} must contain at least ${schema.minItems} items`)
     if (schema.maxItems !== undefined && value.length > schema.maxItems)
       errors.push(`${path} must contain at most ${schema.maxItems} items`)
-    if (schema.items) {
-      value.forEach((item, index) => errors.push(...validateSchema(item, schema.items, `${path}[${index}]`, depth + 1)))
+    const itemSchema = schema.items
+    if (itemSchema) {
+      value.forEach((item, index) => errors.push(...validateSchema(item, itemSchema, `${path}[${index}]`, depth + 1)))
     }
   }
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
@@ -144,7 +167,7 @@ export function validateSchema(value: unknown, schema: Record<string, any>, path
     }
     for (const [key, child] of Object.entries(schema.properties ?? {})) {
       if (Object.hasOwn(record, key))
-        errors.push(...validateSchema(record[key], child as Record<string, any>, `${path}.${key}`, depth + 1))
+        errors.push(...validateSchema(record[key], child as JsonSchemaObject, `${path}.${key}`, depth + 1))
     }
     if (schema.additionalProperties === false) {
       const known = new Set(Object.keys(schema.properties ?? {}))
@@ -157,7 +180,7 @@ export function validateSchema(value: unknown, schema: Record<string, any>, path
   if (Array.isArray(schema.allOf)) {
     for (const branch of schema.allOf) {
       if (branch && typeof branch === 'object')
-        errors.push(...validateSchema(value, branch as Record<string, any>, path, depth + 1))
+        errors.push(...validateSchema(value, branch as JsonSchemaObject, path, depth + 1))
     }
   }
   if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {

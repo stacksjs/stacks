@@ -70,7 +70,7 @@ const nullDriver: SearchEngineDriver = {
   client: () => ({ driver: 'null' }) as unknown as ReturnType<SearchEngineDriver['client']>,
   resetClient: () => { taskCounter = 0 },
 
-  async search(_index: string, params?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse> {
+  async search<T extends Record<string, any> = Record<string, unknown>>(_index: string, params?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse<T>> {
     const resolved = resolveSearchParams(params)
     return {
       hits: [],

@@ -18,6 +18,8 @@ import type {
   FeatureRolloutOptions,
   FeatureScope,
   FeatureValue,
+  FeatureValueFor,
+  KnownFeatureName,
 } from './types'
 import type { StoredFeature } from './assignment'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -140,40 +142,40 @@ export class ScopedFeatureFlags<Scope = FeatureScope> {
     readonly scope: Scope,
   ) {}
 
-  value(name: string): Promise<FeatureValue> {
-    return this.manager.value(name, this.scope)
+  value<N extends KnownFeatureName>(name: N): Promise<FeatureValueFor<N>> {
+    return this.manager.value(name, this.scope) as Promise<FeatureValueFor<N>>
   }
 
-  values(names: readonly string[]): Promise<Record<string, FeatureValue>> {
-    return this.manager.values(names, this.scope)
+  values<const TNames extends readonly KnownFeatureName[]>(names: TNames): Promise<{ [K in TNames[number]]: FeatureValueFor<K> }> {
+    return this.manager.values(names, this.scope) as Promise<{ [K in TNames[number]]: FeatureValueFor<K> }>
   }
 
   all(): Promise<Record<string, FeatureValue>> {
     return this.manager.all(this.scope)
   }
 
-  active(name: string): Promise<boolean> {
+  active(name: KnownFeatureName): Promise<boolean> {
     return this.manager.active(name, this.scope)
   }
 
-  inactive(name: string): Promise<boolean> {
+  inactive(name: KnownFeatureName): Promise<boolean> {
     return this.manager.inactive(name, this.scope)
   }
 
-  activate(name: string, value: FeatureValue = true, options?: FeatureAssignmentOptions): Promise<void> {
+  activate<N extends KnownFeatureName>(name: N, value: FeatureValueFor<N> = true as FeatureValueFor<N>, options?: FeatureAssignmentOptions): Promise<void> {
     return this.manager.activate(name, value, this.scope, options)
   }
 
-  deactivate(name: string, options?: FeatureAssignmentOptions): Promise<void> {
+  deactivate(name: KnownFeatureName, options?: FeatureAssignmentOptions): Promise<void> {
     return this.manager.deactivate(name, this.scope, options)
   }
 
   /** The decision stored for this scope, or null when its value comes from a rollout or the definition. */
-  assignment(name: string): Promise<FeatureAssignment | null> {
+  assignment(name: KnownFeatureName): Promise<FeatureAssignment | null> {
     return this.manager.assignment(name, this.scope)
   }
 
-  forget(name: string): Promise<void> {
+  forget(name: KnownFeatureName): Promise<void> {
     return this.manager.forget(name, this.scope)
   }
 
@@ -384,7 +386,7 @@ export class FeatureFlagManager {
     return new ScopedFeatureFlags(this, scope)
   }
 
-  async value(name: string, scope: FeatureScope = null): Promise<FeatureValue> {
+  async value<N extends KnownFeatureName>(name: N, scope: FeatureScope = null): Promise<FeatureValueFor<N>> {
     if (this.discoverDir && !this.discovered) await this.ready()
     const normalizedName = featureName(name)
     const scopeKey = this.scopeKeyOf(scope)
@@ -395,7 +397,7 @@ export class FeatureFlagManager {
     if (this.overrides.has(normalizedName)) {
       const overridden = normalizeFeatureValue(this.overrides.get(normalizedName)!)
       await this.notify({ name: normalizedName, scope, scopeKey, value: overridden, source: 'override' })
-      return overridden
+      return overridden as FeatureValueFor<N>
     }
 
     const key = evaluationKey(normalizedName, scopeKey)
@@ -405,17 +407,17 @@ export class FeatureFlagManager {
       const settled = await this.settle(normalizedName, scopeKey, cache.get(key)!)
       if (settled) {
         await this.notify({ name: normalizedName, scope, scopeKey, value: settled.value, source: settled.source })
-        return settled.value
+        return settled.value as FeatureValueFor<N>
       }
     }
 
     const inFlight = this.pending.get(key)
-    if (inFlight) return inFlight
+    if (inFlight) return inFlight as Promise<FeatureValueFor<N>>
 
     const evaluation = this.evaluate(normalizedName, scope, scopeKey, key)
     this.pending.set(key, evaluation)
     try {
-      return await evaluation
+      return await evaluation as FeatureValueFor<N>
     }
     finally {
       if (this.pending.get(key) === evaluation) this.pending.delete(key)
@@ -709,10 +711,13 @@ export class FeatureFlagManager {
     return registered
   }
 
-  async values(names: readonly string[], scope: FeatureScope = null): Promise<Record<string, FeatureValue>> {
+  async values<const TNames extends readonly KnownFeatureName[]>(
+    names: TNames,
+    scope: FeatureScope = null,
+  ): Promise<{ [K in TNames[number]]: FeatureValueFor<K> }> {
     await this.ready()
     const unique = [...new Set(names.map(featureName))]
-    if (unique.length === 0) return {}
+    if (unique.length === 0) return {} as { [K in TNames[number]]: FeatureValueFor<K> }
 
     const cache = this.activeCache()
     const scopeKey = this.scopeKeyOf(scope)
@@ -728,7 +733,7 @@ export class FeatureFlagManager {
     }
 
     const pairs = await Promise.all(unique.map(async name => [name, await this.value(name, scope)] as const))
-    return Object.fromEntries(pairs)
+    return Object.fromEntries(pairs) as { [K in TNames[number]]: FeatureValueFor<K> }
   }
 
   async all(scope: FeatureScope = null): Promise<Record<string, FeatureValue>> {
@@ -753,11 +758,11 @@ export class FeatureFlagManager {
     return result
   }
 
-  async active(name: string, scope: FeatureScope = null): Promise<boolean> {
+  async active(name: KnownFeatureName, scope: FeatureScope = null): Promise<boolean> {
     return Boolean(await this.value(name, scope))
   }
 
-  async inactive(name: string, scope: FeatureScope = null): Promise<boolean> {
+  async inactive(name: KnownFeatureName, scope: FeatureScope = null): Promise<boolean> {
     return !(await this.active(name, scope))
   }
 
@@ -765,9 +770,9 @@ export class FeatureFlagManager {
    * Decide `name` for `scope`. The decision outranks a rollout and the
    * definition until it is forgotten or, with `expiresAt`, until that date.
    */
-  async activate(
-    name: string,
-    value: FeatureValue = true,
+  async activate<N extends KnownFeatureName>(
+    name: N,
+    value: FeatureValueFor<N> = true as FeatureValueFor<N>,
     scope: FeatureScope = null,
     options: FeatureAssignmentOptions = {},
   ): Promise<void> {

@@ -75,8 +75,12 @@ export function toChatCompletionMessages(
 
   for (const message of messages) {
     const blocks = blocksOf(message)
-    const calls = blocks.filter(block => block.type === 'tool_call' && block.toolCall).map(block => block.toolCall!)
-    const results = blocks.filter(block => block.type === 'tool_result' && block.toolResult).map(block => block.toolResult!)
+    const calls = blocks
+      .filter((block): block is Extract<AIMessageContent, { type: 'tool_call' }> => block.type === 'tool_call')
+      .map(block => block.toolCall)
+    const results = blocks
+      .filter((block): block is Extract<AIMessageContent, { type: 'tool_result' }> => block.type === 'tool_result')
+      .map(block => block.toolResult)
 
     if (calls.length === 0 && results.length === 0) {
       out.push(normalizeMessagesForProvider([message], 'openai')[0] as unknown as Record<string, unknown>)

@@ -530,7 +530,7 @@ const collectionDriver: SearchEngineDriver = {
   client: () => ({ indexes, aliases, presets, clear: clearCollectionStore }) as unknown as ReturnType<SearchEngineDriver['client']>,
   resetClient: () => { clearCollectionStore() },
 
-  async search(index: string, rawParams?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse> {
+  async search<T extends Record<string, any> = Record<string, unknown>>(index: string, rawParams?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse<T>> {
     const started = performance.now()
     const presetName = typeof rawParams?.preset === 'string' ? rawParams.preset : undefined
     const presetParams = presetName ? presets.get(presetName)?.params : undefined
@@ -584,7 +584,7 @@ const collectionDriver: SearchEngineDriver = {
     }))
 
     return {
-      hits,
+      hits: hits as Array<SearchHit<T>>,
       query: resolved.query,
       processingTimeMs: Math.round(performance.now() - started),
       limit: resolved.limit,
@@ -789,12 +789,12 @@ const collectionDriver: SearchEngineDriver = {
     return { imported, failed, failureSample }
   },
 
-  async getDocument(indexName: string, id: number | string): Promise<Record<string, any>> {
+  async getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
     const state = indexes.get(resolveIndexName(indexName))
     const doc = state?.documents.get(String(id))
     if (!doc)
       throw new Error(`[search/collection] Document "${String(id)}" not found in index "${indexName}"`)
-    return { ...doc }
+    return { ...doc } as T
   },
 
   async deleteDocument(indexName: string, id: number | string): Promise<EnqueuedTask> {

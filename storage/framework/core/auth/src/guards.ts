@@ -1,4 +1,4 @@
-import type { AuthCredentials } from '@stacksjs/types'
+import type { AuthCredentials, AuthenticatedUser } from '@stacksjs/types'
 import { getCurrentRequest } from '@stacksjs/router'
 import type { EnhancedRequest } from '@stacksjs/bun-router'
 import type { RememberTokenStore, VerifyRememberCookieResult } from './remember-me'
@@ -15,18 +15,18 @@ import { rememberMeAllowed } from './session-policy'
 /**
  * Standard multi-guard authentication contract (Laravel Auth Guard parity).
  */
-export interface AuthGuard<TUser = any> {
+export interface AuthGuard<TUser = AuthenticatedUser> {
   readonly name: string
   check: () => Promise<boolean>
   guest: () => Promise<boolean>
   user: () => Promise<TUser | undefined>
   id: () => Promise<number | string | undefined>
   validate: (credentials: AuthCredentials) => Promise<boolean>
-  attempt?: (credentials: AuthCredentials, options?: any) => Promise<boolean>
+  attempt?: (credentials: AuthCredentials, options?: object) => Promise<boolean>
   setUser: (user: TUser | undefined) => void
-  login: (credentials: AuthCredentials, options?: any) => Promise<any>
-  loginUser?: (user: TUser, options?: any) => Promise<any>
-  loginUsingId: (id: number | string, options?: any) => Promise<any>
+  login: (credentials: AuthCredentials, options?: object) => Promise<any>
+  loginUser?: (user: TUser, options?: object) => Promise<any>
+  loginUsingId: (id: number | string, options?: object) => Promise<any>
   once: (credentials: AuthCredentials) => Promise<boolean>
   onceUsingId: (id: number | string) => Promise<TUser | false>
   logout: () => Promise<void>
@@ -36,12 +36,12 @@ export interface AuthGuard<TUser = any> {
 /**
  * Factory function that creates a guard instance on demand.
  */
-export type AuthGuardFactory<TUser = any> = (name: string) => AuthGuard<TUser>
+export type AuthGuardFactory<TUser = AuthenticatedUser> = (name: string) => AuthGuard<TUser>
 
 /**
  * User provider contract for custom and stateful guards (e.g. `web`, `admin`, `partner`).
  */
-export interface GuardUserProvider<TUser = any> {
+export interface GuardUserProvider<TUser = AuthenticatedUser> {
   retrieveById: (id: number | string) => Promise<TUser | null | undefined> | TUser | null | undefined
   retrieveByCredentials?: (credentials: AuthCredentials) => Promise<TUser | null | undefined> | TUser | null | undefined
   validateCredentials?: (user: TUser, credentials: AuthCredentials) => Promise<boolean> | boolean
@@ -52,7 +52,7 @@ export interface GuardUserProvider<TUser = any> {
   verifyCredentials?: (credentials: AuthCredentials) => Promise<TUser | null | undefined> | TUser | null | undefined
 }
 
-export interface StatefulGuardOptions<TUser = any> {
+export interface StatefulGuardOptions<TUser = AuthenticatedUser> {
   provider: GuardUserProvider<TUser>
   /** Cookie name for remember-me tokens on this guard (defaults to `stacks_remember`). */
   rememberCookieName?: string
@@ -98,7 +98,7 @@ function getRequestGuardMap(): Map<string, GuardScopedState> | null {
  * request (CLI / jobs / direct unit tests), state lives on the guard instance
  * itself until `logout()` or `clearState()`.
  */
-export class StatefulAuthGuard<TUser = any> implements AuthGuard<TUser> {
+export class StatefulAuthGuard<TUser = AuthenticatedUser> implements AuthGuard<TUser> {
   public readonly name: string
   private readonly options: StatefulGuardOptions<TUser>
   private fallbackState: GuardScopedState<TUser> = { viaRemember: false, loggedOut: false }

@@ -39,6 +39,15 @@ export interface AgentToolDefinition<TArgs = Record<string, unknown>, TResult = 
 
 export type AgentToolRegistry = Record<string, AgentToolDefinition<any, any>>
 
+/**
+ * Define a typed agent tool without losing `TArgs` or `TResult` inference.
+ */
+export function defineTool<TArgs = Record<string, unknown>, TResult = unknown>(
+  definition: AgentToolDefinition<TArgs, TResult>,
+): AgentToolDefinition<TArgs, TResult> {
+  return definition
+}
+
 export interface AgentToolCallRecord {
   step: number
   id: string

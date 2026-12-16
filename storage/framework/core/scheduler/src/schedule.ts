@@ -628,7 +628,7 @@ export class Schedule implements UntimedSchedule {
    * A value handed to the task on every run: as the callback's argument for
    * `new Schedule(fn)`, and as the job's `context` for `schedule.job(...)`.
    */
-  withContext(context: any): this {
+  withContext(context: unknown): this {
     this.options.context = context
     return this
   }
@@ -747,7 +747,8 @@ export class Schedule implements UntimedSchedule {
    * Restrict execution to specific environments (e.g. `.environments('production', 'staging')`
    * or `.environments(['production', 'staging'])`).
    */
-  environments(...envs: Array<string | string[]>): this {
+  // eslint-disable-next-line ts/no-empty-object-type
+  environments(...envs: Array<'local' | 'development' | 'staging' | 'production' | 'testing' | (string & {}) | ReadonlyArray<'local' | 'development' | 'staging' | 'production' | 'testing' | (string & {})>>): this {
     for (const entry of envs) {
       if (Array.isArray(entry)) {
         for (const e of entry) {
@@ -1996,7 +1997,7 @@ export class Schedule implements UntimedSchedule {
       try {
         if (queue !== null) {
           log.info(`Dispatching job: ${name} to queue ${queue}`)
-          const pending = queuedJob(name).onQueue(queue)
+          const pending = queuedJob(name as never).onQueue(queue)
           await (context === undefined ? pending : pending.withContext(context)).dispatch()
           return
         }
