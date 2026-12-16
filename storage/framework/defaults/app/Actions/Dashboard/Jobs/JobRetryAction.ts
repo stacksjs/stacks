@@ -2,7 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { retryFailedJob } from '@stacksjs/queue'
 import { response } from '@stacksjs/router'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { parseJobReference } from './job-records'
 
 export default new Action({
@@ -10,6 +10,10 @@ export default new Action({
   description: 'Retries a single failed job by its failed_jobs id.',
   method: 'POST',
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const reference = request.getParam('id')
     const parsed = parseJobReference(reference)
     const id = Number(parsed.id)

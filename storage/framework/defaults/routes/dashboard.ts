@@ -256,7 +256,7 @@ route.group({ prefix: '/payments', middleware: guarded('/payments', undefined, {
   route.get('/fetch-active-subscription/{id}', 'Actions/Payment/FetchActiveSubscriptionAction').rateLimit(30, 'minute')
   route.get('/default-payment-method/{id}', 'Actions/Payment/FetchDefaultPaymentMethodAction').rateLimit(30, 'minute')
   route.get('/payment-methods/{id}', 'Actions/Payment/FetchPaymentMethodsAction').rateLimit(30, 'minute')
-  route.get('/create-setup-intent/{id}', 'Actions/Payment/CreateSetupIntentAction').rateLimit(15, 'minute')
+  route.post('/create-setup-intent/{id}', 'Actions/Payment/CreateSetupIntentAction').rateLimit(15, 'minute')
   route.delete('/delete-payment-method/{id}', 'Actions/Payment/DeleteDefaultPaymentAction').rateLimit(15, 'minute')
   route.put('/update-default-payment-method/{id}', 'Actions/Payment/UpdateDefaultPaymentMethodAction').rateLimit(15, 'minute')
   route.post('/set-default-payment-method/{id}', 'Actions/Payment/SetDefaultPaymentAction').rateLimit(15, 'minute')

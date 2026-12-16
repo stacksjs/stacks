@@ -2,6 +2,8 @@ import type { RequestInstance } from '@stacksjs/types'
 import { config } from '@stacksjs/config'
 import { db, mutationCount, sql, sqlDateTime } from '@stacksjs/database/runtime'
 import { Controller } from '@stacksjs/server/controllers/base'
+import { requireDashboardAdmin } from '../Actions/Dashboard/dashboard-response'
+import { dashboardQueryColumns } from '../Actions/Dashboard/Queries/query-dashboard'
 
 const MAX_PER_PAGE = 100
 
@@ -150,8 +152,8 @@ export default class QueryController extends Controller {
       }
     }
     catch (error: unknown) {
-      const err = error as Error
-      throw new Error(`Failed to fetch query statistics: ${err.message}`)
+      console.error('[dashboard/api] QueryController.getStats failed:', error)
+      throw new Error('Failed to fetch query statistics.')
     }
   }
 
@@ -246,8 +248,8 @@ export default class QueryController extends Controller {
       }
     }
     catch (error: unknown) {
-      const err = error as Error
-      throw new Error(`Failed to fetch recent queries: ${err.message}`)
+      console.error('[dashboard/api] QueryController.getRecentQueries failed:', error)
+      throw new Error('Failed to fetch recent queries.')
     }
   }
 
@@ -341,8 +343,8 @@ export default class QueryController extends Controller {
       }
     }
     catch (error: unknown) {
-      const err = error as Error
-      throw new Error(`Failed to fetch slow queries: ${err.message}`)
+      console.error('[dashboard/api] QueryController.getSlowQueries failed:', error)
+      throw new Error('Failed to fetch slow queries.')
     }
   }
 
@@ -367,7 +369,7 @@ export default class QueryController extends Controller {
     try {
       const query = await db
         .selectFrom('query_logs')
-        .selectAll()
+        .select([...dashboardQueryColumns])
         .where('id', '=', id)
         .executeTakeFirst()
 
@@ -390,7 +392,6 @@ export default class QueryController extends Controller {
 
       return {
         ...query,
-        bindings: safeParse(query.bindings, null),
         tags: safeParse(query.tags),
         affected_tables: safeParse(query.affected_tables),
         indexes_used: safeParse(query.indexes_used),
@@ -398,8 +399,11 @@ export default class QueryController extends Controller {
         optimization_suggestions: safeParse(query.optimization_suggestions),
       }
     }
-    catch (error: any) {
-      throw new Error(`Failed to fetch query: ${error.message}`)
+    catch (error: unknown) {
+      if (error instanceof Error && error.message === 'Query not found')
+        throw error
+      console.error('[dashboard/api] QueryController.getQuery failed:', error)
+      throw new Error('Failed to fetch query.')
     }
   }
 
@@ -475,8 +479,8 @@ export default class QueryController extends Controller {
       }
     }
     catch (error: unknown) {
-      const err = error as Error
-      throw new Error(`Failed to fetch query timeline: ${err.message}`)
+      console.error('[dashboard/api] QueryController.getQueryTimeline failed:', error)
+      throw new Error('Failed to fetch query timeline.')
     }
   }
 
@@ -532,15 +536,23 @@ export default class QueryController extends Controller {
       }))
     }
     catch (error: unknown) {
-      const err = error as Error
-      throw new Error(`Failed to fetch frequent queries: ${err.message}`)
+      console.error('[dashboard/api] QueryController.getFrequentQueries failed:', error)
+      throw new Error('Failed to fetch frequent queries.')
     }
   }
 
   /**
    * Prune old query logs
    */
-  async pruneQueryLogs() {
+  async pruneQueryLogs(): Promise<{ pruned: number, retentionDays: number }>
+  async pruneQueryLogs(request: RequestInstance): Promise<{ pruned: number, retentionDays: number } | Response>
+  async pruneQueryLogs(request?: RequestInstance): Promise<{ pruned: number, retentionDays: number } | Response> {
+    if (request && isRequestLike(request)) {
+      const denied = await requireDashboardAdmin(request)
+      if (denied)
+        return denied
+    }
+
     try {
       const retentionDays = config.database?.queryLogging?.retention || 7
 
@@ -565,8 +577,8 @@ export default class QueryController extends Controller {
       }
     }
     catch (error: unknown) {
-      const err = error as Error
-      throw new Error(`Failed to prune query logs: ${err.message}`)
+      console.error('[dashboard/api] QueryController.pruneQueryLogs failed:', error)
+      throw new Error('Failed to prune query logs.')
     }
   }
 }

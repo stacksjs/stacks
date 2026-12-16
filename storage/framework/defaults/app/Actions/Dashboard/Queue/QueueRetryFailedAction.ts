@@ -1,13 +1,18 @@
+import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { FailedJob } from '@stacksjs/orm'
 import { executeFailedJobs } from '@stacksjs/queue'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 
 export default new Action({
   name: 'QueueRetryFailedAction',
   description: 'Re-queues every failed job recorded in the failed_jobs table.',
   method: 'POST',
-  async handle() {
+  async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     try {
       const before = await FailedJob.count()
       await executeFailedJobs()

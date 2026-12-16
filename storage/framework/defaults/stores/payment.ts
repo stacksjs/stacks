@@ -76,7 +76,7 @@ const paymentStore = defineStore('payment', () => {
     const url = `${apiUrl}/payments/create-setup-intent/${id}`
 
     const response = await fetch(url, {
-      method: 'GET',
+      method: 'POST',
       headers: requestHeaders(),
     })
 

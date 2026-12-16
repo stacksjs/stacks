@@ -7,7 +7,7 @@ import { paymentFailure } from './payment-response'
 export default new Action({
   name: 'DeleteDefaultPaymentAction',
   description: 'Delete the customers default payment method',
-  method: 'POST',
+  method: 'DELETE',
   async handle(request: RequestInstance) {
     const user = await request.user()
 

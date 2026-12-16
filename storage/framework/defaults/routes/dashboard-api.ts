@@ -113,8 +113,8 @@ function matchesPrefix(path: string, prefix: string): boolean {
 export function resolveDashboardApiAccessGroup(path: string | undefined): string | undefined {
   if (!path)
     return undefined
-  // Deploy script writes stay strictly admin-only even when deployments are delegated.
-  if (matchesPrefix(path, '/api/dashboard/deployments/script'))
+  // Deploy script writes and rollbacks stay strictly admin-only even when deployments are delegated.
+  if (matchesPrefix(path, '/api/dashboard/deployments/script') || matchesPrefix(path, '/api/dashboard/deployments/rollback'))
     return undefined
   for (const [prefix, group] of DELEGABLE_DASHBOARD_API_GROUPS) {
     if (matchesPrefix(path, prefix))
