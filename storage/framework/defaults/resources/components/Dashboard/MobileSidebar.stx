@@ -128,13 +128,14 @@ onDestroy(() => {
     ></div>
 
     <div
+      data-dashboard-mobile-drawer
       class="overflow-hidden relative h-full max-w-[calc(100vw-3rem)] w-80 bg-white dark:bg-neutral-950 border-neutral-200 border-r dark:border-neutral-800 shadow-2xl"
       @click="handlePanelClick($event)"
     >
       <button
         ref="dashboardMobileCloseButton"
         type="button"
-        class="inline-flex absolute right-3 top-3 z-20 items-center justify-center p-2 h-10 w-10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none"
+        class="inline-flex absolute right-2 top-2.5 z-20 items-center justify-center p-2 h-9 w-9 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none"
         aria-label="Close dashboard navigation"
         @click="closeSidebar()"
       >
@@ -145,3 +146,25 @@ onDestroy(() => {
     </div>
   </div>
 </template>
+
+<style>
+html[data-dashboard-layout] [data-dashboard-mobile-drawer] {
+  background: var(--dashboard-window);
+  color: var(--dashboard-text);
+  border-color: var(--dashboard-border);
+}
+
+html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-dashboard-mobile-drawer] {
+  background: var(--dash-arc-panel, #efebe4);
+}
+
+html[data-appearance="arc"]:where(:not([data-dashboard-layout])).dark [data-dashboard-mobile-drawer] {
+  background: var(--dash-arc-panel, #19191d);
+}
+
+/* Keep the top-right close button clear of the Switch project chevron in the drawer header. */
+[data-dashboard-mobile-drawer] [data-stx-sidebar] > header,
+[data-dashboard-mobile-drawer] [data-stx-sidebar] [data-project-switcher] {
+  padding-right: 3rem;
+}
+</style>

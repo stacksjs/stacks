@@ -38,6 +38,12 @@ const scanId = derived(() => `${generatedId}-scan`)
 const hintId = derived(() => `${generatedId}-hint`)
 const safeValue = derived(() => safeHttpUrl(value()))
 const isImage = derived(() => modelFileIsImage(safeValue()) || /^image\//i.test(accept()))
+const imageBroken = state(false)
+effect(() => {
+  safeValue()
+  imageBroken.set(false)
+})
+const showImagePreview = derived(() => Boolean(safeValue() && isImage() && !imageBroken()))
 const fileName = derived(() => modelFileName(value()))
 const chooseLabel = derived(() => uploading() ? 'Uploading' : value() ? 'Replace file' : 'Choose file')
 const problem = derived(() => failed() || error())
@@ -104,10 +110,10 @@ function remove(): void {
   </label>
 
   <div class="flex gap-3 items-center p-2 border rounded-lg" :class="problem() ? 'border-red-400/60 dark:border-red-500/60' : 'border-stone-200/80 dark:border-white/15'">
-    <a :if="safeValue() && isImage()" :href="safeValue()" target="_blank" rel="noopener noreferrer" class="flex-none">
-      <img :src="safeValue()" alt="" class="block object-cover h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded" />
+    <a :if="showImagePreview()" :href="safeValue()" target="_blank" rel="noopener noreferrer" :aria-label="'Open ' + (label() || fileName() || 'uploaded image')" class="flex-none">
+      <img :src="safeValue()" alt="" class="block object-cover h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded" @error="imageBroken.set(true)" />
     </a>
-    <span :if="value() && (!isImage() || !safeValue())" aria-hidden="true" class="flex-none h-6 w-6 text-neutral-400 i-hugeicons-file-01"></span>
+    <span :if="value() && !showImagePreview()" aria-hidden="true" class="flex-none h-6 w-6 text-neutral-400 i-hugeicons-file-01"></span>
     <span :if="!value()" aria-hidden="true" class="flex-none h-6 w-6 text-neutral-400 i-hugeicons-upload-01"></span>
 
     <div class="flex-1 min-w-0 text-[13px]">

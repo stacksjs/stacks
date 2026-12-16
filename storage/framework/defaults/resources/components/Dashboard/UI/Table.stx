@@ -939,7 +939,7 @@ function selectCellClass(): string {
               :if="column.sortable"
               variant="bare"
               :ariaLabel="sortLabel(column)"
-              class="inline-flex gap-1.5 items-center hover:text-stone-700 dark:hover:text-neutral-200"
+              class="inline-flex gap-1.5 items-center tracking-wider uppercase hover:text-stone-700 dark:hover:text-neutral-200"
               @click="sort(column)"
             >
               <abbr :if="column.description" :title="column.description" class="underline underline-offset-2 cursor-help decoration-dotted">{{ column.label }}</abbr>
@@ -959,8 +959,8 @@ function selectCellClass(): string {
                compound expression like `$slots.actions || hasRowActions()` the
                whole condition comes out falsy, so the column silently vanished.
                Hence the pair. See stacksjs/stx#2098. --}}
-          <th :if="$slots.actions" scope="col" class="px-4 py-3 w-12"><span class="sr-only">Actions</span></th>
-          <th :else-if="hasRowActions()" scope="col" class="px-4 py-3 w-12"><span class="sr-only">Actions</span></th>
+          <th :if="$slots.actions" scope="col" class="px-4 py-3 w-px whitespace-nowrap"><span class="sr-only">Actions</span></th>
+          <th :else-if="hasRowActions()" scope="col" class="px-4 py-3 w-px whitespace-nowrap"><span class="sr-only">Actions</span></th>
         </tr>
 
         <!-- Per-column filter row. -->
@@ -996,8 +996,8 @@ function selectCellClass(): string {
         <tr :for="skeletonRow in skeletonRows()">
           <td :if="selectable()" class="pl-6 pr-2 w-12" :class="compact() ? 'py-2' : 'py-3.5'"><span data-dashboard-bone class="h-4 w-4"></span></td>
           <td :for="(column, columnIndex) in visibleColumns()" :class="cellClass(column, columnIndex)"><span data-dashboard-bone class="h-3.5" :style="'width: ' + skeletonSize(skeletonRow, columnIndex)"></span></td>
-          <td :if="$slots.actions" class="px-4 w-12" :class="compact() ? 'py-2' : 'py-3'"></td>
-          <td :else-if="hasRowActions()" class="px-4 w-12" :class="compact() ? 'py-2' : 'py-3'"></td>
+          <td :if="$slots.actions" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'"></td>
+          <td :else-if="hasRowActions()" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'"></td>
         </tr>
       </tbody>
       <tbody :else :class="bodyClass()" :aria-busy="loading() ? 'true' : null">
@@ -1031,10 +1031,10 @@ function selectCellClass(): string {
               </template>
             </td>
 
-            <td :if="$slots.actions" class="px-4 w-12" :class="compact() ? 'py-2' : 'py-3'">
+            <td :if="$slots.actions" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'">
               <slot name="actions" :row="row" />
             </td>
-            <td :else-if="hasRowActions()" class="px-4 w-12" :class="compact() ? 'py-2' : 'py-3'">
+            <td :else-if="hasRowActions()" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'">
               <div class="flex gap-1 justify-end">
                 <span :for="action in rowActions()" class="contents">
                   <Button
@@ -1088,6 +1088,7 @@ function selectCellClass(): string {
       <label class="flex gap-1.5 items-center">
         <span class="sr-only">Rows per page</span>
         <select
+          aria-label="Rows per page"
           :value="String(pageSize())"
           @change="changePageSize($event)"
           class="px-1.5 py-1 text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600"

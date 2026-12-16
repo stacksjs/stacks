@@ -209,6 +209,23 @@ html[data-dashboard-layout] [data-dashboard-button="secondary"]:hover {
   background: var(--dashboard-surface-muted);
 }
 
+html[data-dashboard-layout] [data-dashboard-button="ghost"] {
+  color: var(--dashboard-text);
+}
+
+html[data-dashboard-layout] [data-dashboard-button="ghost"]:hover {
+  background: var(--dashboard-surface-muted);
+}
+
+html[data-dashboard-layout] [data-dashboard-button="outline"] {
+  color: var(--dashboard-text);
+  border-color: var(--dashboard-border);
+}
+
+html[data-dashboard-layout] [data-dashboard-button="outline"]:hover {
+  background: var(--dashboard-surface-muted);
+}
+
 .dashboard-analytics-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -377,7 +394,7 @@ html[data-dashboard-navigation="tiles"] [data-sidebar-item] span:has(> [data-sid
 html[data-dashboard-navigation="tiles"] [data-sidebar-selection][data-window-key] [data-sidebar-item] [data-sidebar-icon] {
   width: 14px;
   height: 14px;
-  color: white;
+  color: var(--dashboard-tile-text, var(--dashboard-accent-text, white));
 }
 
 html[data-dashboard-navigation="tiles"] [data-sidebar-selection][data-window-key] [data-sidebar-item][data-active="true"] :is([data-sidebar-count], [data-sidebar-chevron]) {
@@ -407,6 +424,7 @@ html[data-dashboard-sidebar-override="arc"] [data-sidebar-selection][data-window
   box-shadow: 0 1px 2px rgb(0 0 0 / .16);
 }
 
+html[data-dashboard-theme="system-cleaner"] { --dashboard-tile-text: #fff; }
 html[data-dashboard-theme="system-cleaner"] [data-section-id="library"] { --dashboard-tile: #2863bb; }
 html[data-dashboard-theme="system-cleaner"] [data-section-id="app"] { --dashboard-tile: #b64a27; }
 html[data-dashboard-theme="system-cleaner"] [data-section-id="data"] { --dashboard-tile: #126a83; }
@@ -578,13 +596,13 @@ html[data-dashboard-overview="immersive"] [data-dashboard-overview-page] [data-d
 }
 
 html[data-dashboard-overview="immersive"]:where(:not([data-dashboard-tint="false"])):has([data-dashboard-overview-page], [data-dashboard-section-page]) [data-dashboard-top-bar] [data-dashboard-button="secondary"] {
-  color: #f6f1ff;
+  color: var(--dashboard-hero-text, #f6f1ff);
   background-color: rgba(255, 255, 255, 0.12);
   border-color: rgba(255, 255, 255, 0.24);
 }
 
 html[data-dashboard-overview="immersive"]:where(:not([data-dashboard-tint="false"])):has([data-dashboard-overview-page], [data-dashboard-section-page]) [data-dashboard-top-bar] [data-dashboard-button="secondary"] :is(span, kbd) {
-  color: #f6f1ff;
+  color: var(--dashboard-hero-text, #f6f1ff);
   background-color: transparent;
   border-color: rgba(255, 255, 255, 0.28);
 }
@@ -755,7 +773,7 @@ html[data-dashboard-navigation="sections"] [data-dashboard-section-sidebar] {
   height: 28px;
   place-items: center;
   border-radius: 8px;
-  color: white;
+  color: var(--dashboard-tile-text, var(--dashboard-accent-text, white));
   background: linear-gradient(160deg, color-mix(in srgb, var(--dashboard-tile, var(--dashboard-accent-fill, #245fc8)) 72%, white), var(--dashboard-tile, var(--dashboard-accent-fill, #245fc8)));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 2px 5px rgb(0 0 0 / .18);
 }
@@ -932,7 +950,7 @@ html[data-dashboard-theme="system-cleaner"]:has([data-dashboard-section-page][da
     linear-gradient(151deg, color-mix(in srgb, var(--section-art-color) 58%, #a8f0eb), var(--section-art-color) 61%, color-mix(in srgb, var(--section-art-color) 63%, #1b2931));
   box-shadow: inset 0 1px 2px rgb(255 255 255 / .34), 0 18px 50px rgb(0 0 0 / .16),
               0 0 50px color-mix(in srgb, var(--section-art-color) 52%, transparent);
-  color: #fff;
+  color: var(--dashboard-tile-text, var(--dashboard-accent-text, #fff));
 }
 
 .dashboard-section-orb > span { width: 40%; height: 40%; filter: drop-shadow(0 4px 9px rgb(0 0 0 / .17)); }
@@ -957,7 +975,7 @@ html[data-dashboard-theme="system-cleaner"]:has([data-dashboard-section-page][da
     radial-gradient(circle at 35% 22%, rgb(255 255 255 / .20), transparent 55%),
     color-mix(in srgb, var(--section-art-color) 84%, #000);
   box-shadow: 0 0 0 5px rgb(255 255 255 / .10), 0 0 0 10px rgb(255 255 255 / .06), 0 9px 24px rgb(0 0 0 / .18);
-  color: #fff;
+  color: var(--dashboard-tile-text, var(--dashboard-accent-text, #fff));
   font-size: .86rem;
   font-weight: 650;
   text-decoration: none;
@@ -1390,6 +1408,19 @@ html:has([data-dashboard-settings-content]) .dashboard-modal-layer {
 
 .dashboard-settings [data-settings-row] .stx-settings-row-description {
   white-space: normal;
+}
+
+.dashboard-settings [data-settings-row] .stx-mac-switch-label,
+.dashboard-settings-stack [data-settings-row] .stx-mac-switch-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .dashboard-config-intro {
