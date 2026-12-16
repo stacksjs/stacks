@@ -1315,6 +1315,83 @@ export const comparisons: Comparison[] = [
       related: ['supabase', 'nextjs', 'adonisjs'],
     },
   },
+
+  /*
+   * Shopify is not a framework, and the page says so first. It is here
+   * because "should this store be on Shopify" is a question a Stacks commerce
+   * app answers, and buddy commerce:import exists to move a Shopify store
+   * across. Every number below is Shopify's own, from the sources listed.
+   */
+  {
+    slug: 'shopify',
+    name: 'Shopify',
+    blurb: 'A hosted store you rent. Stacks is a store you own, with no cut of your revenue.',
+    kind: 'Hosted commerce platform',
+    language: 'Liquid, plus apps in any language',
+    icon: 'i-hugeicons-store-01',
+    group: 'ecosystems',
+    matrix: { auth: 'hosted', orm: 'partial', jobs: 'partial', mail: 'hosted', admin: 'hosted', realtime: 'byo', deploy: 'hosted', updates: 'hosted', mailbox: 'byo' },
+    checked: {
+      version: 'Shopify, December 2026',
+      on: '2026-12-16',
+      sources: [
+        { label: 'Pricing: plans, card rates, third-party fees', url: 'https://www.shopify.com/pricing' },
+        { label: 'Third-party payment provider fees', url: 'https://help.shopify.com/en/manual/payments/third-party-providers' },
+        { label: 'Checkout UI extensions: Plus-only steps', url: 'https://shopify.dev/docs/api/checkout-ui-extensions' },
+        { label: 'Functions: Wasm limits, Plus for custom apps', url: 'https://shopify.dev/docs/api/functions/latest' },
+        { label: 'Admin API rate limits per plan', url: 'https://shopify.dev/docs/apps/build/apis/graphql-admin/rate-limits' },
+        { label: 'Product CSV export: what it leaves out', url: 'https://help.shopify.com/en/manual/products/import-export/export-products' },
+      ],
+    },
+    page: {
+      headline: 'Shopify rents you a store. Stacks gives you one.',
+      lede: 'Shopify is a hosted commerce platform, not a framework, and it is the default answer for a reason. But every Shopify store pays a monthly plan, a share of every sale, and a subscription for each app that fills a gap, and the parts that make a store different (checkout, discount logic, the data model) sit behind Plus at $2,300 a month or outside your reach entirely. Stacks puts the whole store in your codebase, on a server you own, with nobody taking a percentage.',
+      summary: 'Shopify runs the store for you: hosting, PCI scope, a fast and well-tested checkout with Shop Pay, themes, a large app store, point-of-sale hardware, and sales channels into marketplaces and social apps. Plans run from $39 a month (Basic) to $399 (Advanced), with Plus from $2,300. For a merchant who wants to sell this week and never think about software, it is the most complete product in the category.',
+      theirStrengths: [
+        { title: 'Nothing to operate', text: 'Hosting, scaling for a sale, PCI compliance, and fraud screening are Shopify\'s problem. A Stacks store runs on a server you keep up, even if buddy deploy does most of that work.' },
+        { title: 'A checkout millions already trust', text: 'Shop Pay remembers a buyer across every Shopify store, which is a conversion advantage no new checkout starts with. A Stacks checkout runs on Stripe, Adyen, Paddle, or Lemon Squeezy, which buyers know, but it does not carry a cross-store wallet.' },
+        { title: 'Selling everywhere at once', text: 'POS hardware, plus channels into Google, social apps, and marketplaces, from one admin. Stacks has a point-of-sale view and card terminals, but the channel integrations are yours to build.' },
+        { title: 'Themes and apps for non-developers', text: 'A merchant with no engineer can launch, restyle, and extend a store. Stacks is a framework: it assumes someone on the team writes TypeScript.' },
+      ],
+      ourStrengths: [
+        { title: 'No cut of every sale', text: 'Use any payment provider other than Shopify Payments and Shopify adds its own fee on top of the processor\'s: 2% on Basic, 1% on Grow, 0.6% on Advanced, 0.2% on Plus. On $1M a year through Stripe on Basic, that is $20,000 on top of what Stripe already charged. Stacks takes nothing; you pay your processor and your server.' },
+        { title: 'Checkout and pricing logic are your code', text: 'On Shopify, checkout UI extensions on the information, shipping, and payment steps are Plus only, and custom discount, shipping, and payment rules are Functions: WebAssembly capped at 256 KiB and 11 million instructions, and in a custom app only on Plus. In Stacks, checkout is an action and a discount rule is a function, ordinary TypeScript with the whole database in reach, on any budget.' },
+        { title: 'Your data, in your database', text: 'Products, orders, and customers are 40-plus models in your own SQL database, shared with the blog, customer accounts, and the admin dashboard: join them, report on them, back them up. Shopify\'s product export is a CSV that leaves out images and collections, and its API is metered at 100 points a second below Advanced.' },
+        { title: 'The features apps charge rent for', text: 'Subscriptions, gift cards, loyalty points, waitlists, post-purchase offers, license keys, digital delivery, auctions, and marketplace payouts with Stripe Connect are in the box, rather than a monthly app each.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework you run, with commerce built in', other: 'A hosted platform you rent' },
+        { dimension: 'Monthly cost', stacks: 'Your server, from a few dollars', other: '$39 to $399, Plus from $2,300, plus apps' },
+        { dimension: 'Fee per sale', stacks: 'None beyond your processor', other: '0.2% to 2% on top, unless you use Shopify Payments' },
+        { dimension: 'Payments', stacks: 'Stripe, Adyen, Paddle, Lemon Squeezy drivers', other: 'Shopify Payments, or third-party with a fee' },
+        { dimension: 'Checkout', stacks: 'Your code, on every plan', other: 'Shopify\'s; step extensions on Plus only' },
+        { dimension: 'Custom logic', stacks: 'TypeScript actions, jobs, and events', other: 'Functions in Wasm, custom apps on Plus' },
+        { dimension: 'Data', stacks: 'Your SQL database, relational', other: 'Shopify\'s, through a rate-limited API, metafields' },
+        { dimension: 'Storefront', stacks: 'STX views, server-rendered', other: 'Liquid themes, or headless with Hydrogen' },
+        { dimension: 'Extending it', stacks: 'Code in your repository', other: 'App store subscriptions' },
+        { dimension: 'Leaving', stacks: 'It is already yours', other: 'CSV exports; themes and apps stay behind' },
+        mailServerRow('Store notifications only; inboxes are a separate provider'),
+        updatesRow('The platform is upgraded for you; themes and apps change on their own schedule'),
+      ],
+      migration: [
+        { title: 'Import the store in one command', text: 'buddy commerce:import https://your-store.com --from shopify brings the catalog across, and --customers --orders bring customers and order history through the Admin API. Run it with --dry-run first; re-running updates rather than duplicates.' },
+        { title: 'Rebuild the theme as views', text: 'Liquid sections map closely to STX components and layouts. Start with the product page and the cart, which carry most of the revenue, and redirect the old /products/ and /collections/ paths so search rankings carry over.' },
+        { title: 'Replace apps with models', text: 'List the apps the store pays for. Most (subscriptions, reviews, gift cards, loyalty, waitlists) are models and traits that already exist here; the rest are usually an action or a job.' },
+      ],
+      migrationCommands: [
+        'buddy commerce:install',
+        'buddy commerce:import https://your-store.com --from shopify --dry-run',
+        'SHOPIFY_ADMIN_TOKEN=shpat_... buddy commerce:import https://your-store.com --from shopify --customers --orders',
+      ],
+      verdict: {
+        pickThem: 'Nobody on the team writes code, the store sells standard products through a standard checkout, and you would rather pay a monthly plan and a share of revenue than run a server.',
+        pickStacks: 'Someone on the team writes TypeScript, the store needs logic Shopify gates behind Plus, or the fees and app subscriptions have grown into a line item worth owning outright.',
+      },
+      related: ['supabase', 'laravel', 'nextjs'],
+    },
+  },
 ]
 
 export function comparisonBySlug(slug: string): Comparison | undefined {

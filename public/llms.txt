@@ -68,6 +68,7 @@ Stacks is installed with Pantry and driven by the `buddy` CLI: `panx buddy new m
 - [Stacks vs Django](https://stacksjs.com/compare/django): Batteries included, and the best free admin in the business. Stacks brings that idea to TypeScript. Checked against Django 6.1.
 - [Stacks vs Supabase](https://stacksjs.com/compare/supabase): A hosted Postgres platform, not a framework. The two are often used together. Checked against Supabase, October 2026.
 - [Stacks vs Firebase](https://stacksjs.com/compare/firebase): Client-first sync and mobile SDKs. Stacks is the server-first alternative you own. Checked against Firebase, October 2026.
+- [Stacks vs Shopify](https://stacksjs.com/compare/shopify): A hosted store you rent. Stacks is a store you own, with no cut of your revenue. Checked against Shopify, December 2026.
 
 ## Common questions
 
