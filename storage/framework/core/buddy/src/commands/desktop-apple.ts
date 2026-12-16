@@ -23,6 +23,13 @@ import type { ResolvedMacosDesktop, ResolvedWebviewDesktop } from '@stacksjs/des
 import { assertNoUndecryptedEnvValues, isEncryptedValue } from '@stacksjs/env'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { appStoreConnectKeyLocations } from '../app-store-connect'
+import {
+  AppleProvisioningError,
+  diagnoseAppleApiError,
+  enrichProvisioningReport,
+  evaluateExpiry,
+  inspectProvisioningProfilePlist,
+} from '../apple-provisioning'
 import { resultFailed } from '../result'
 
 interface AppleDesktopOptions {
@@ -707,10 +714,24 @@ async function withDownloadedProfile(config: AppleDesktopConfig): Promise<AppleD
   const client = await appStoreClient(config)
   const bundle = await client.findBundleId(config.bundleId)
   if (!bundle) throw new Error(`No Apple bundle id ${config.bundleId}. Run buddy desktop:apple provision --apply first.`)
+  const now = Date.now()
   const profile = (await client.listProfiles(bundle.id))
-    .filter(item => item.attributes.profileState === 'ACTIVE' && item.attributes.profileContent)
+    .filter((item) => {
+      if (item.attributes.profileState !== 'ACTIVE' || !item.attributes.profileContent) return false
+      const expires = Date.parse(String(item.attributes.expirationDate ?? ''))
+      return !Number.isFinite(expires) || expires > now
+    })
     .sort((a, b) => String(b.attributes.expirationDate).localeCompare(String(a.attributes.expirationDate)))[0]
-  if (!profile) throw new Error(`No active Mac App Store profile for ${config.bundleId}. Run buddy desktop:apple provision --apply first.`)
+  if (!profile) throw new Error(`No active unexpired Mac App Store profile for ${config.bundleId}. Run buddy desktop:apple provision --apply first.`)
+  const expiry = evaluateExpiry({
+    resource: 'profile',
+    id: profile.id,
+    name: String(profile.attributes.name ?? config.bundleId),
+    profileState: String(profile.attributes.profileState ?? 'ACTIVE'),
+    expiresAt: profile.attributes.expirationDate ? String(profile.attributes.expirationDate) : null,
+  }, { now })
+  if (expiry.status === 'expiring-soon')
+    log.warn(expiry.message)
   // Not in desktop-dist/apple: every packager empties that directory before it
   // copies the profile into the bundle, which then found no file to copy.
   const directory = storagePath('framework/desktop-dist/profiles')
@@ -870,15 +891,20 @@ function signingIdentityExists(identity: string, keychain?: string): boolean {
   return result.exitCode === 0 && result.stdout.toString().includes(identity)
 }
 
-function provisioningProfileMatches(config: AppleDesktopConfig): boolean {
-  if (!config.provisioningProfile || !existsSync(config.provisioningProfile)) return false
+function inspectProvisioningProfile(config: AppleDesktopConfig): { valid: boolean, errors: string[], warnings: string[] } {
+  if (!config.provisioningProfile || !existsSync(config.provisioningProfile))
+    return { valid: false, errors: [`Provisioning profile does not match ${config.teamId}.${config.bundleId}`], warnings: [] }
   const result = Bun.spawnSync(['security', 'cms', '-D', '-i', config.provisioningProfile], {
     stdout: 'pipe',
     stderr: 'pipe',
   })
-  if (result.exitCode !== 0) return false
-  const profile = result.stdout.toString()
-  return profile.includes(config.bundleId) && profile.includes(config.teamId)
+  if (result.exitCode !== 0)
+    return { valid: false, errors: [`Provisioning profile could not be decoded (${config.provisioningProfile})`], warnings: [] }
+  const inspection = inspectProvisioningProfilePlist(result.stdout.toString(), {
+    bundleId: config.bundleId,
+    teamId: config.teamId,
+  })
+  return { valid: inspection.valid, errors: inspection.errors, warnings: inspection.warnings }
 }
 
 async function buildDesktop(): Promise<void> {
@@ -902,8 +928,9 @@ function packagePreflight(config: AppleDesktopConfig): string[] {
     errors.push(`App signing identity is not installed${where}: ${config.appSigningIdentity}`)
   if (!signingIdentityExists(config.installerSigningIdentity, config.keychain))
     errors.push(`Installer signing identity is not installed${where}: ${config.installerSigningIdentity}`)
-  if (!provisioningProfileMatches(config))
-    errors.push(`Provisioning profile does not match ${config.teamId}.${config.bundleId}`)
+  const profileCheck = inspectProvisioningProfile(config)
+  if (!profileCheck.valid)
+    errors.push(...profileCheck.errors)
   return errors
 }
 
@@ -1072,8 +1099,11 @@ async function packageAppleDesktop(config: AppleDesktopConfig, skipBuild = false
     errors.push(`App signing identity is not installed${where}: ${config.appSigningIdentity}`)
   if (!signingIdentityExists(config.installerSigningIdentity, config.keychain))
     errors.push(`Installer signing identity is not installed${where}: ${config.installerSigningIdentity}`)
-  if (!provisioningProfileMatches(config))
-    errors.push(`Provisioning profile does not match ${config.teamId}.${config.bundleId}`)
+  const profileCheck = inspectProvisioningProfile(config)
+  if (!profileCheck.valid)
+    errors.push(...profileCheck.errors)
+  for (const warning of profileCheck.warnings)
+    log.warn(warning)
   if (native && config.universal) errors.push('--universal is not supported for a native macOS app yet: the AppKit host is built for this machine\'s architecture')
   if (errors.length) throw new Error(errors.join('\n'))
 
@@ -1474,18 +1504,27 @@ export function desktopApple(buddy: CLI): void {
             return readFileSync(resolved, 'utf8')
           }
           const { exportAppleCertificateP12, provisionMacApp } = await import('ts-pantry')
-          const result = await provisionMacApp({
-            identifier: config.bundleId,
-            name: config.appName,
-            capabilities: options.capabilities?.split(',').map(value => value.trim()).filter(Boolean),
-            appCertificateCsr: readCsr(options.appCertificateCsr),
-            installerCertificateCsr: readCsr(options.installerCertificateCsr),
-            profileName: options.profileName,
-            keyId: config.apiKeyId,
-            issuerId: config.apiIssuerId,
-            keyPath: config.apiKeyPath,
-            checkOnly: !options.apply,
-          })
+          let result
+          try {
+            result = await provisionMacApp({
+              identifier: config.bundleId,
+              name: config.appName,
+              capabilities: options.capabilities?.split(',').map(value => value.trim()).filter(Boolean),
+              appCertificateCsr: readCsr(options.appCertificateCsr),
+              installerCertificateCsr: readCsr(options.installerCertificateCsr),
+              profileName: options.profileName,
+              keyId: config.apiKeyId,
+              issuerId: config.apiIssuerId,
+              keyPath: config.apiKeyPath,
+              checkOnly: !options.apply,
+            })
+          }
+          catch (error) {
+            const diagnosed = diagnoseAppleApiError(error)
+            if (diagnosed)
+              throw new AppleProvisioningError(diagnosed, { cause: error })
+            throw error
+          }
           const outputDirectory = resolve(options.output || storagePath('framework/desktop-dist/apple/provisioning'))
           mkdirSync(outputDirectory, { recursive: true })
           for (const certificate of result.certificates) {
@@ -1538,14 +1577,25 @@ export function desktopApple(buddy: CLI): void {
           })
           const profile = { ...result.profile }
           delete profile.profileContent
+          const diagnostics = enrichProvisioningReport({
+            certificates: result.certificates as Array<{ id?: string, type?: string, name?: string, displayName?: string, expirationDate?: string | null }>,
+            profile: result.profile as { id?: string, name?: string, profileState?: string | null, expirationDate?: string | null },
+            appRecord: result.appRecord,
+          })
           const report = {
             ...result,
             certificates,
             profile,
+            expiryDiagnostics: diagnostics.expiryDiagnostics,
+            prerequisites: diagnostics.prerequisites,
           }
           const reportPath = join(outputDirectory, 'provisioning-plan.json')
           writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
           log.success(`${options.apply ? 'Applied' : 'Planned'} Apple provisioning: ${reportPath}`)
+          for (const diag of diagnostics.expiryDiagnostics) {
+            if (diag.status === 'expired' || diag.status === 'expiring-soon')
+              log.warn(diag.message)
+          }
           if (!result.appRecord.exists && result.appRecord.manualAction)
             log.warn(result.appRecord.manualAction)
           return
@@ -1559,8 +1609,11 @@ export function desktopApple(buddy: CLI): void {
             errors.push(`App signing identity is not installed: ${config.appSigningIdentity}`)
           if (!signingIdentityExists(config.installerSigningIdentity, config.keychain))
             errors.push(`Installer signing identity is not installed: ${config.installerSigningIdentity}`)
-          if (!provisioningProfileMatches(config))
-            errors.push(`Provisioning profile does not match ${config.teamId}.${config.bundleId}`)
+          const profileCheck = inspectProvisioningProfile(config)
+          if (!profileCheck.valid)
+            errors.push(...profileCheck.errors)
+          for (const warning of profileCheck.warnings)
+            log.warn(warning)
           if (errors.length) throw new Error(errors.join('\n'))
           log.success(`Mac App Store prerequisites are ready for ${config.bundleId}`)
           return
