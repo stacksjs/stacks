@@ -1389,7 +1389,85 @@ export const comparisons: Comparison[] = [
         pickThem: 'Nobody on the team writes code, the store sells standard products through a standard checkout, and you would rather pay a monthly plan and a share of revenue than run a server.',
         pickStacks: 'Someone on the team writes TypeScript, the store needs logic Shopify gates behind Plus, or the fees and app subscriptions have grown into a line item worth owning outright.',
       },
-      related: ['supabase', 'laravel', 'nextjs'],
+      related: ['woocommerce', 'laravel', 'supabase'],
+    },
+  },
+  /*
+   * WooCommerce is the self-hosted answer to Shopify, so the ownership
+   * argument on the Shopify page does not apply here: a WooCommerce store is
+   * yours too. The difference is what it is built on (WordPress, PHP hooks,
+   * the posts tables) and what it costs once a store needs more than the
+   * free plugin. Prices are WooCommerce.com's own, from the sources listed.
+   */
+  {
+    slug: 'woocommerce',
+    name: 'WooCommerce',
+    blurb: 'A store bolted onto WordPress. Stacks is a store built into the framework.',
+    kind: 'WordPress commerce plugin',
+    language: 'PHP on WordPress',
+    icon: 'i-hugeicons-shopping-cart-01',
+    group: 'ecosystems',
+    matrix: { auth: 'built-in', orm: 'partial', jobs: 'built-in', mail: 'partial', admin: 'built-in', realtime: 'byo', deploy: 'byo', updates: 'built-in', mailbox: 'byo' },
+    checked: {
+      version: 'WooCommerce 11.3',
+      on: '2026-12-16',
+      sources: [
+        { label: 'The plugin: installs, requirements, features', url: 'https://wordpress.org/plugins/woocommerce/' },
+        { label: 'Server requirements for 11.3', url: 'https://woocommerce.com/document/server-requirements/' },
+        { label: 'High-Performance Order Storage', url: 'https://woocommerce.com/document/high-performance-order-storage/' },
+        { label: 'Cart and Checkout blocks: extension compatibility', url: 'https://woocommerce.com/document/cart-checkout-blocks-status/' },
+        { label: 'WooCommerce Subscriptions: $279 a year', url: 'https://woocommerce.com/products/woocommerce-subscriptions/' },
+        { label: 'Gift Cards: $79 a year', url: 'https://woocommerce.com/products/gift-cards/' },
+        { label: 'WooCommerce Memberships: $199 a year', url: 'https://woocommerce.com/products/woocommerce-memberships/' },
+      ],
+    },
+    page: {
+      headline: 'WooCommerce adds a store to WordPress. Stacks was built with one in it.',
+      lede: 'WooCommerce is free, open source, and self-hosted, so unlike Shopify nobody takes a cut and the data is yours. What you inherit instead is WordPress: PHP hooks, a database shaped around blog posts, and a store whose real features arrive as plugins from different vendors, many of them billed every year. Stacks gives you the same ownership with the store, the site, and the logic in one typed codebase.',
+      summary: 'WooCommerce is the most widely installed commerce software there is, active on more than 7 million WordPress sites. The core plugin is free and covers products, carts, checkout, coupons, shipping zones, taxes, and order emails, with a REST API, a Store API for headless front ends, and hooks to change almost anything. It runs on any PHP host, thousands of agencies know it, and it sits next to a content editor millions of people already know.',
+      theirStrengths: [
+        { title: 'WordPress is already there', text: 'If the business runs on WordPress, adding a store is a plugin install, and the editors who write the content can manage products in the same admin. Stacks has a CMS and a dashboard, but not WordPress\'s editor or its decades of themes.' },
+        { title: 'An extension for nearly everything', text: 'Bookings, bundles, memberships, carriers, accounting, and every payment gateway exist as a plugin someone else maintains. Stacks covers the common ground in the box; the long tail is code you write.' },
+        { title: 'Runs anywhere and anyone can run it', text: 'Any PHP host works, managed WordPress hosting is cheap and everywhere, and there is no shortage of freelancers and agencies who know it.' },
+        { title: 'Free, with no cut of sales', text: 'The core plugin costs nothing and adds no fee on top of your gateway. Stacks matches that, but it is not a reason to leave.' },
+      ],
+      ourStrengths: [
+        { title: 'The paid extensions are in the box', text: 'On WooCommerce.com, Subscriptions is $279 a year, Memberships $199, and Gift Cards $79, each renewed annually. In Stacks, subscriptions and billing, plans and entitlements, gift cards, loyalty points, waitlists, license keys, and post-purchase offers ship with the framework, at no price.' },
+        { title: 'A data model designed for a store', text: 'Products, orders, and customers are 40-plus relational models with real columns and migrations. WooCommerce stored orders as blog posts and postmeta rows until 8.2, existing stores still have to opt in to dedicated order tables, and extensions such as Subscriptions and Bookings keep their data in the posts table.' },
+        { title: 'Typed code instead of hook soup', text: 'WooCommerce is changed through PHP actions and filters, from many plugins at once, in an order that decides the result. Stacks logic is TypeScript actions, jobs, and events, typed end to end from model to API to view, and testable in isolation.' },
+        { title: 'One vendor for the checkout', text: 'WooCommerce\'s own docs warn that extensions built for the classic checkout may not work with the block checkout that new stores now get by default, and a payment gateway that is not compatible may simply not appear. In Stacks, checkout is your action, and nothing in it depends on a third party catching up.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework with commerce built in', other: 'A plugin for WordPress' },
+        { dimension: 'Language', stacks: 'TypeScript on Bun', other: 'PHP, with hooks and filters' },
+        { dimension: 'Data model', stacks: 'Relational models and migrations', other: 'Posts and postmeta; order tables opt-in for older stores' },
+        { dimension: 'Subscriptions, gift cards, memberships', stacks: 'Included', other: '$279, $79, and $199 a year as extensions' },
+        { dimension: 'Payments', stacks: 'Stripe, Adyen, Paddle, Lemon Squeezy drivers', other: 'WooPayments or any gateway plugin' },
+        { dimension: 'Checkout', stacks: 'Your code', other: 'Block checkout; older extensions may not support it' },
+        { dimension: 'Background work', stacks: 'Queues, schedules, retries', other: 'Action Scheduler, driven by WP-Cron by default' },
+        { dimension: 'Admin', stacks: 'Generated from your models', other: 'WordPress admin' },
+        { dimension: 'Hosting', stacks: 'buddy deploy to your own server', other: 'Any PHP host' },
+        { dimension: 'Extending it', stacks: 'Code in your repository', other: 'Plugins from many vendors' },
+        mailServerRow('Order emails through wp_mail; SMTP and inboxes are plugins and providers'),
+        updatesRow('WordPress can auto-update plugins on the live site, with no pull request or test run first'),
+      ],
+      migration: [
+        { title: 'Import the store in one command', text: 'buddy commerce:import https://your-store.com --from woocommerce brings the catalog across, and --customers --orders bring customers and order history through the REST API with a consumer key and secret. Run it with --dry-run first; re-running updates rather than duplicates.' },
+        { title: 'Replace plugins with models', text: 'List the plugins the store depends on and what each costs a year. Subscriptions, gift cards, memberships, loyalty, and waitlists already exist here; most of the rest are an action or a job.' },
+        { title: 'Theme templates become views', text: 'WooCommerce template overrides map to STX layouts and components. Start with the product page and the cart, and redirect the old /product/ and /product-category/ paths so search rankings carry over.' },
+      ],
+      migrationCommands: [
+        'buddy commerce:install',
+        'buddy commerce:import https://your-store.com --from woocommerce --dry-run',
+        'WOOCOMMERCE_CONSUMER_KEY=ck_... WOOCOMMERCE_CONSUMER_SECRET=cs_... buddy commerce:import https://your-store.com --from woocommerce --customers --orders',
+      ],
+      verdict: {
+        pickThem: 'The store lives inside a WordPress site the team already runs, the people maintaining it work in PHP or through plugins, and what you need is already on the extension marketplace.',
+        pickStacks: 'The store has logic of its own, the team writes TypeScript, and you would rather own subscriptions, gift cards, and memberships as code than renew a stack of plugin licenses every year.',
+      },
+      related: ['shopify', 'laravel', 'django'],
     },
   },
 ]
