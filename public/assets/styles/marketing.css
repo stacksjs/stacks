@@ -364,9 +364,12 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
   box-shadow: 0 28px 70px rgba(var(--ink-rgb), 0.16);
 }
 
+/* One column per group, however many the list declares: Compare has four
+  (full-stack, backends, other ecosystems, commerce), the others three. */
 .mega-groups {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: 1.4rem;
 }
 
@@ -1300,6 +1303,24 @@ input[type="email"]:focus {
 
 .mega--compact .mega-inner {
   grid-template-columns: 1fr 230px;
+}
+
+/* A fourth group needs the room a fourth column takes, or the labels in
+  every column start to wrap. */
+.mega--compact:has(.mega-group:nth-child(4)) {
+  width: min(1180px, calc(100vw - 48px));
+}
+
+/* Below that width the aside gives its room to the columns. Its Laravel
+  pitch is repeated in the footer, and the trigger itself opens /compare. */
+@media (max-width: 1180px) {
+  .mega--compact:has(.mega-group:nth-child(4)) .mega-inner {
+    grid-template-columns: 1fr;
+  }
+
+  .mega--compact:has(.mega-group:nth-child(4)) .mega-aside {
+    display: none;
+  }
 }
 
 .mega--compact .mega-link {

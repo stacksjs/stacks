@@ -78,7 +78,7 @@ export interface Comparison {
   kind: string
   language: string
   icon: string
-  group: 'fullstack' | 'backends' | 'ecosystems'
+  group: 'fullstack' | 'backends' | 'ecosystems' | 'commerce'
   matrix: ComparisonMatrix
   checked: ComparisonCheck
   page: {
@@ -102,7 +102,8 @@ export interface Comparison {
 export const comparisonGroups = [
   { id: 'fullstack', title: 'Full-stack JS', text: 'Frameworks that render pages and own a routing layer.' },
   { id: 'backends', title: 'TypeScript backends', text: 'Server frameworks you would build an API or a service on.' },
-  { id: 'ecosystems', title: 'Other ecosystems', text: 'The mature stacks outside TypeScript, and the hosted platforms.' },
+  { id: 'ecosystems', title: 'Other ecosystems', text: 'The mature stacks outside TypeScript, and the hosted backends.' },
+  { id: 'commerce', title: 'Commerce platforms', text: 'The hosted stores and store builders a Stacks app replaces.' },
 ] as const
 
 /** The capability rows of the /compare table, in order. */
@@ -1329,7 +1330,7 @@ export const comparisons: Comparison[] = [
     kind: 'Hosted commerce platform',
     language: 'Liquid, plus apps in any language',
     icon: 'i-hugeicons-store-01',
-    group: 'ecosystems',
+    group: 'commerce',
     matrix: { auth: 'hosted', orm: 'partial', jobs: 'partial', mail: 'hosted', admin: 'hosted', realtime: 'byo', deploy: 'hosted', updates: 'hosted', mailbox: 'byo' },
     checked: {
       version: 'Shopify, December 2026',
@@ -1406,7 +1407,7 @@ export const comparisons: Comparison[] = [
     kind: 'WordPress commerce plugin',
     language: 'PHP on WordPress',
     icon: 'i-hugeicons-shopping-cart-01',
-    group: 'ecosystems',
+    group: 'commerce',
     matrix: { auth: 'built-in', orm: 'partial', jobs: 'built-in', mail: 'partial', admin: 'built-in', realtime: 'byo', deploy: 'byo', updates: 'built-in', mailbox: 'byo' },
     checked: {
       version: 'WooCommerce 11.3',
@@ -1484,7 +1485,7 @@ export const comparisons: Comparison[] = [
     kind: 'PHP commerce platform',
     language: 'PHP, with XML configuration',
     icon: 'i-hugeicons-package',
-    group: 'ecosystems',
+    group: 'commerce',
     matrix: { auth: 'built-in', orm: 'built-in', jobs: 'built-in', mail: 'built-in', admin: 'built-in', realtime: 'byo', deploy: 'partial', updates: 'partial', mailbox: 'byo' },
     checked: {
       version: 'Magento Open Source 2.4.9',
@@ -1558,7 +1559,7 @@ export const comparisons: Comparison[] = [
     kind: 'Hosted commerce platform',
     language: 'Handlebars themes, apps in any language',
     icon: 'i-hugeicons-shopping-basket-01',
-    group: 'ecosystems',
+    group: 'commerce',
     matrix: { auth: 'hosted', orm: 'partial', jobs: 'byo', mail: 'hosted', admin: 'hosted', realtime: 'byo', deploy: 'hosted', updates: 'hosted', mailbox: 'byo' },
     checked: {
       version: 'BigCommerce, December 2026',
@@ -1630,7 +1631,7 @@ export const comparisons: Comparison[] = [
     kind: 'Website builder',
     language: 'No code, plus injected JavaScript',
     icon: 'i-hugeicons-web-design-01',
-    group: 'ecosystems',
+    group: 'commerce',
     matrix: { auth: 'hosted', orm: 'byo', jobs: 'byo', mail: 'hosted', admin: 'hosted', realtime: 'byo', deploy: 'hosted', updates: 'hosted', mailbox: 'byo' },
     checked: {
       version: 'Squarespace, December 2026',

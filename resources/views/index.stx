@@ -268,8 +268,8 @@ const deploySurfaces = [
  *
  * Both samples are derived rather than listed, so neither can name a page
  * that stopped existing. The comparisons take the first two of each group
- * so the sample spans full-stack JS, TypeScript backends, and the other
- * ecosystems instead of showing six flavours of one.
+ * so the sample spans full-stack JS, TypeScript backends, the other
+ * ecosystems, and the commerce platforms instead of eight flavours of one.
  */
 const homeUseCases = useCases.slice(0, 6).map(useCase => ({ title: useCase.title, icon: useCase.icon, href: `/use-cases/${useCase.slug}` }))
 
