@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **459 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **460 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -73,7 +73,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `publish` | 8 |
 | `queue` | 25 |
 | `realtime` | 2 |
-| `release` | 12 |
+| `release` | 13 |
 | `route` | 3 |
 | `scaffold` | 1 |
 | `schedule` | 9 |
@@ -6384,6 +6384,28 @@ Accept exact successful source CI and download its original library candidate
 | `--tag` | Actual release tag (defaults to GITHUB_REF_NAME) | value, required | - |
 | `--run-id` | Exact source CI run for a historical readback or retry | value, required | - |
 | `--historical` | Read-only acquisition using current source policy, independent of current public package definitions | boolean, optional | `false` |
+
+### `release:appstore`
+
+Validate signed iOS artifacts, upload idempotently, monitor TestFlight processing, synchronize App Store version/metadata, and persist a signed delivery receipt
+
+- Usage: `$ buddy release:appstore [tag]`
+- Namespace: `release`
+- Aliases: none
+- Arguments: `[tag]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--plan` | Inspect and plan delivery without uploading or mutating App Store Connect | boolean, optional | `false` |
+| `--dry-run` | Alias for --plan | boolean, optional | `false` |
+| `--archive` | Path to the signed .xcarchive to verify before upload | value, required | - |
+| `--ipa` | Path to the signed .ipa to verify and upload | value, required | - |
+| `--metadata` | JSON file describing App Store version attributes and localizations | value, required | - |
+| `--receipt` | Path to read/write the verified delivery receipt JSON | value, required | - |
+| `--wait` | Wait for processing and TestFlight readiness (default 60 minutes) | value, optional | - |
+| `--keep-builds` | Older processed builds to retain after delivery succeeds | value, required | `1` |
+| `--validate-altool` | Run xcrun altool --validate-app against the signed IPA | boolean, optional | `false` |
+| `--json` | Print the verified delivery receipt as JSON | boolean, optional | `false` |
 
 ### `release:bootstrap-npm`
 

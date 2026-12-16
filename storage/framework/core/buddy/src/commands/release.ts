@@ -16,8 +16,8 @@ import { Action } from '@stacksjs/enums'
 import { withholdEnv } from '@stacksjs/env'
 import { ExitCode } from '@stacksjs/types'
 import type { ReleaseNotesConfig } from '@stacksjs/actions/release-notes'
-import type { AppStoreConnectCredentials } from '../app-store-connect'
-import { AppStoreConnect, appStoreConnectCredentials, buildsToExpire, describeTeamTesterInvite, describeTesterSync, waitForBuild } from '../app-store-connect'
+import type { AppStoreConnectCredentials, DeliverIosAppStoreReleaseOptions } from '../app-store-connect'
+import { AppStoreConnect, appStoreConnectCredentials, buildsToExpire, deliverIosAppStoreRelease, describeTeamTesterInvite, describeTesterSync, formatIosDeliverySummary, waitForBuild } from '../app-store-connect'
 import { buildIpa, iosReleaseArtifacts, missingForUpload, removeBuildProducts, removeIpa, testFlightDelivery, uploadIpa } from '../ios-upload'
 import { bumpedVersion, iosReleaseSummary, iosVersionIn, nextBuildTag, nextUploadBuildTag, pushIosReleaseTag, unreleasableSite, withIosVersion } from '../release-ios'
 import { appStoreLocales, commitsBetween, committedWhatToTest, fitNotes, NO_VISIBLE_CHANGES, PLAY_NOTES_LIMIT, previousMobileTag, resolveNotes, TESTFLIGHT_NOTES_LIMIT, testerNotes, writeWhatToTest, XCODE_CLOUD_NOTES_LIMIT } from '@stacksjs/actions/release-notes'
@@ -578,6 +578,110 @@ async function releaseTestFlightCommand(tagArgument: string | undefined, options
     finishUpload(root, tag)
 }
 
+interface AppStoreDeliveryCommandOptions {
+  plan?: boolean
+  dryRun?: boolean
+  archive?: string
+  ipa?: string
+  metadata?: string
+  receipt?: string
+  wait?: boolean | number | string
+  keepBuilds?: number | string
+  validateAltool?: boolean
+  json?: boolean
+}
+
+function safeGit(root: string, ...args: string[]): string | null {
+  try {
+    return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim() || null
+  }
+  catch {
+    return null
+  }
+}
+
+async function releaseAppStoreCommand(tagArgument: string | undefined, options: AppStoreDeliveryCommandOptions): Promise<void> {
+  const root = process.cwd()
+  const mode = options.plan || options.dryRun ? 'plan' : 'apply'
+  if (mode === 'apply') await assertPublicationAllowed({ cwd: root, channel: 'ios' })
+
+  const configPath = join(root, 'config/mobile.ts')
+  if (!existsSync(configPath))
+    throw new Error('config/mobile.ts not found: run this in a Stacks app with a mobile config')
+  const mobile = await loadMobileConfig(configPath)
+  const tag = tagArgument || previousMobileTag(root, 'HEAD')
+  if (!tag)
+    throw new Error('Provide an iOS build tag (v<version>-build.<n>) or run in a repository with a mobile release tag')
+  const { version, number } = buildNumberOf(tag)
+  const bundleId = mobile.ios?.bundleId?.trim()
+  const teamId = mobile.ios?.teamId?.trim()
+  const credentials = appStoreConnectCredentials()
+  if (!credentials || !bundleId || !teamId)
+    throw new Error('App Store delivery requires an App Store Connect API key, ios.bundleId, and ios.teamId in config/mobile.ts')
+
+  const artifacts = iosReleaseArtifacts(join(root, IOS_PROJECT_DIR), tag)
+  const archivePath = options.archive ?? (existsSync(artifacts.archive) ? artifacts.archive : undefined)
+  const ipaPath = options.ipa ?? (existsSync(artifacts.ipa) ? artifacts.ipa : undefined)
+  const receiptPath = options.receipt ?? join(artifacts.directory, `${tag}.delivery-receipt.json`)
+
+  let appStore: DeliverIosAppStoreReleaseOptions['appStore']
+  if (options.metadata) {
+    if (!existsSync(options.metadata))
+      throw new Error(`Metadata file not found: ${options.metadata}`)
+    appStore = JSON.parse(readFileSync(options.metadata, 'utf8')) as DeliverIosAppStoreReleaseOptions['appStore']
+  }
+
+  const packages: Array<{ name: string, version: string }> = []
+  const pkgPath = join(root, 'package.json')
+  if (existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { name?: string, version?: string }
+      if (pkg.name && pkg.version)
+        packages.push({ name: pkg.name, version: pkg.version })
+    }
+    catch {
+      // Ignore malformed package.json here; source binding still carries git identity.
+    }
+  }
+
+  const api = await AppStoreConnect.connect(credentials)
+  const timeoutMinutes = waitMinutes(options.wait) ?? DEFAULT_WAIT_MINUTES
+  const keepBuilds = retainedBuildCount(options.keepBuilds)
+
+  const receipt = await deliverIosAppStoreRelease({
+    mode,
+    source: {
+      commitSha: safeGit(root, 'rev-parse', 'HEAD'),
+      branch: safeGit(root, 'branch', '--show-current'),
+      tag,
+    },
+    packages,
+    bundleId,
+    teamId,
+    version,
+    buildNumber: number,
+    archivePath,
+    ipaPath,
+    receiptPath,
+    credentials,
+    api,
+    validateWithAltool: options.validateAltool === true,
+    groups: mobile.ios?.testFlightGroups ?? [],
+    keepBuilds,
+    timeoutMs: timeoutMinutes * 60_000,
+    appStore,
+    onStep: options.json ? undefined : message => log.info(message),
+  })
+
+  if (options.json)
+    await printAsync(JSON.stringify(receipt, null, 2))
+  else
+    log.info(formatIosDeliverySummary(receipt))
+
+  if (receipt.status === 'failed' || receipt.status === 'blocked' || receipt.status === 'cancelled')
+    process.exitCode = ExitCode.FatalError
+}
+
 /**
  * `buddy release:testers`: make the addresses in `ios.testFlightTesters`
  * testers of `ios.testFlightGroups`, with no build involved.
@@ -695,6 +799,26 @@ export function release(buddy: CLI): void {
       try { await releaseTestFlightCommand(tag, options) }
       catch (error) {
         await log.error('Failed to deliver the TestFlight build', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('release:appstore [tag]', 'Validate signed iOS artifacts, upload idempotently, monitor TestFlight processing, synchronize App Store version/metadata, and persist a signed delivery receipt')
+    .option('--plan', 'Inspect and plan delivery without uploading or mutating App Store Connect', { default: false })
+    .option('--dry-run', 'Alias for --plan', { default: false })
+    .option('--archive <path>', 'Path to the signed .xcarchive to verify before upload')
+    .option('--ipa <path>', 'Path to the signed .ipa to verify and upload')
+    .option('--metadata <path>', 'JSON file describing App Store version attributes and localizations')
+    .option('--receipt <path>', 'Path to read/write the verified delivery receipt JSON')
+    .option('--wait [minutes]', 'Wait for processing and TestFlight readiness (default 60 minutes)')
+    .option('--keep-builds <n>', 'Older processed builds to retain after delivery succeeds', { default: 1 })
+    .option('--validate-altool', 'Run xcrun altool --validate-app against the signed IPA', { default: false })
+    .option('--json', 'Print the verified delivery receipt as JSON', { default: false })
+    .action(async (tag: string | undefined, options: AppStoreDeliveryCommandOptions) => {
+      try { await releaseAppStoreCommand(tag, options) }
+      catch (error) {
+        await log.error('Failed to deliver the iOS App Store release', error)
         process.exit(ExitCode.FatalError)
       }
     })
