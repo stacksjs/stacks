@@ -17,7 +17,9 @@
  *   const post = await Post.find(id) // already fully typed!
  */
 import type { Validator } from '@stacksjs/validation'
+import type { CastsAttributes } from './casts'
 import type { MODEL_DEFINITION } from './define-model'
+import type { TenantId } from './tenancy'
 
 /**
  * Extract the raw ModelDefinition from a defineModel() return value.
@@ -114,6 +116,41 @@ type SnakeCaseAttributes<TDef> = {
 
 type PrimaryKey<TDef> = TDef extends { readonly primaryKey: infer TKey extends string } ? TKey : 'id'
 
+type OptimisticLockColumn<TDef> = TDef extends { readonly traits: { readonly optimisticLocking: { readonly column: infer C extends string } } }
+  ? C
+  : 'version'
+
+type TenantColumn<TDef> = TDef extends { readonly traits: { readonly belongsToTenant: { readonly column: infer C extends string } } }
+  ? C
+  : 'tenant_id'
+
+type CastValueOf<TCast> =
+  TCast extends 'boolean' ? boolean
+    : TCast extends 'number' | 'integer' | 'float' ? number
+      : TCast extends 'string' ? string
+        : TCast extends 'date' | 'datetime' ? Date
+          : TCast extends 'array' ? unknown[]
+            : TCast extends 'json' ? Record<string, unknown>
+              : TCast extends { readonly type: 'enum', readonly values: readonly (infer E)[] } ? E
+                : TCast extends { readonly type: 'enum', readonly values: Readonly<Record<string, infer E>> } ? E
+                  : TCast extends CastsAttributes<infer TGet, any> ? TGet
+                    : TCast extends { readonly get: (...args: any[]) => infer TGet } ? TGet
+                      : unknown
+
+type CastAttributes<TDef> = TDef extends { readonly casts: infer TCasts extends Readonly<Record<string, unknown>> }
+  ? { [K in Extract<keyof TCasts, string>]: CastValueOf<TCasts[K]> }
+  : {}
+
+type AccessorAttributes<TDef> = TDef extends { readonly get: infer TGet extends Readonly<Record<string, (...args: any[]) => unknown>> }
+  ? { readonly [K in Extract<keyof TGet, string>]: ReturnType<TGet[K]> }
+  : {}
+
+type HiddenAttributeKeys<TDef> = {
+  [TKey in AttributeKeys<TDef>]: DefinitionAttributes<TDef>[TKey] extends { readonly hidden: true }
+    ? TKey | SnakeCase<TKey>
+    : never
+}[AttributeKeys<TDef>]
+
 type TraitFields<TDef> = { [TKey in PrimaryKey<TDef>]: number }
   & (TDef extends { readonly traits: { readonly useUuid: true } } ? { uuid: string } : {})
   & (TDef extends { readonly traits: { readonly useTimestamps: true } } ? {
@@ -131,11 +168,17 @@ type TraitFields<TDef> = { [TKey in PrimaryKey<TDef>]: number }
     public_key: string | null
   } : {})
   & (TDef extends { readonly traits: { readonly billable: true } } ? { stripe_id: string | null } : {})
+  & (TDef extends { readonly traits: { readonly optimisticLocking: true | object } } ? { [K in OptimisticLockColumn<TDef>]: number } : {})
+  & (TDef extends { readonly traits: { readonly belongsToTenant: true | object } } ? { [K in TenantColumn<TDef>]: TenantId } : {})
 
-type InferredModelRow<TDef> = DeclaredAttributes<TDef>
+type BaseModelRow<TDef> = DeclaredAttributes<TDef>
   & SnakeCaseAttributes<TDef>
   & Omit<TraitFields<TDef>, AttributeKeys<TDef> | SnakeCase<AttributeKeys<TDef>>>
   & Omit<BelongsToForeignKeys<TDef>, AttributeKeys<TDef> | SnakeCase<AttributeKeys<TDef>>>
+
+type InferredModelRow<TDef> = Omit<BaseModelRow<TDef>, keyof CastAttributes<TDef> | keyof AccessorAttributes<TDef>>
+  & CastAttributes<TDef>
+  & AccessorAttributes<TDef>
 
 type FillableKeys<TDef> = {
   [TKey in AttributeKeys<TDef>]: DefinitionAttributes<TDef>[TKey] extends { readonly fillable: true }
@@ -159,6 +202,12 @@ type OptionalFillableKeys<TDef> = {
  * type PostJsonResponse = ModelRow<typeof Post>
  */
 export type ModelRow<T> = InferredModelRow<Def<T>>
+
+/**
+ * Serialized row shape returned by `toJSON()` / `toAttrs()`: {@link ModelRow}
+ * with all `hidden: true` attributes removed.
+ */
+export type SerializedModelRow<T> = Omit<ModelRow<T>, HiddenAttributeKeys<Def<T>>>
 
 /**
  * Same as {@link ModelRow} but with every field optional. Useful for

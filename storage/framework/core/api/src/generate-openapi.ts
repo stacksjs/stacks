@@ -24,7 +24,7 @@ export interface OpenApiOperationObject {
   description?: string
   operationId?: string
   tags?: string[]
-  parameters?: Array<{ name: string, in: string, required: boolean, schema: SchemaObject, description?: string, example?: unknown }>
+  parameters?: Array<{ name: string, in: 'query' | 'header' | 'path' | 'cookie', required: boolean, schema: SchemaObject, description?: string, example?: unknown }>
   responses: Record<string, {
     description: string
     content?: Record<string, OpenApiMediaObject>
@@ -78,8 +78,18 @@ export function applyOperationDeprecation(
   return op
 }
 
+export type OpenApiHttpMethod = 'get' | 'put' | 'post' | 'delete' | 'options' | 'head' | 'patch' | 'trace'
+
 export interface OpenApiPathItem {
-  [method: string]: OpenApiOperationObject
+  get?: OpenApiOperationObject
+  put?: OpenApiOperationObject
+  post?: OpenApiOperationObject
+  delete?: OpenApiOperationObject
+  options?: OpenApiOperationObject
+  head?: OpenApiOperationObject
+  patch?: OpenApiOperationObject
+  trace?: OpenApiOperationObject
+  [method: string]: OpenApiOperationObject | undefined
 }
 
 export interface OpenApiSpec {

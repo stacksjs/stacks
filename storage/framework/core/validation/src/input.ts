@@ -23,6 +23,8 @@ export function parsePositiveId(value: unknown): number {
   return id
 }
 
+export function parseTextInput(value: unknown, field: string, required: true, maxLength?: number): string
+export function parseTextInput(value: unknown, field: string, required?: boolean, maxLength?: number): string | null
 export function parseTextInput(value: unknown, field: string, required = false, maxLength?: number): string | null {
   if (maxLength !== undefined && (!Number.isSafeInteger(maxLength) || maxLength < 0)) throw new RangeError('Text length must be a non-negative safe integer')
   if (value == null && !required) return null

@@ -313,7 +313,7 @@ export function withoutSyncingToSearch<T>(fn: () => T | Promise<T>): Promise<T> 
   }
 }
 
-export type GlobalScopeFn = (query: any) => any
+export type GlobalScopeFn<TQuery = any> = (query: TQuery) => unknown
 
 /** Per-model global scopes keyed by model definition object. */
 const modelGlobalScopes = new WeakMap<object, Map<string, GlobalScopeFn>>()
@@ -5127,7 +5127,7 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
     readonly column?: string
     readonly foreignKey?: string
     readonly localKey?: string
-    readonly where?: (query: any) => any
+    readonly where?: WithConstraint
   }>>
   /** Shorthand for `hasOneOfMany` with `aggregate: 'max'`. */
   latestOfMany?: Readonly<Record<string, string | {
@@ -5135,7 +5135,7 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
     readonly column?: string
     readonly foreignKey?: string
     readonly localKey?: string
-    readonly where?: (query: any) => any
+    readonly where?: WithConstraint
   }>>
   /** Shorthand for `hasOneOfMany` with `aggregate: 'min'`. */
   oldestOfMany?: Readonly<Record<string, string | {
@@ -5143,7 +5143,7 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
     readonly column?: string
     readonly foreignKey?: string
     readonly localKey?: string
-    readonly where?: (query: any) => any
+    readonly where?: WithConstraint
   }>>
   /** Local query scopes (callable via `Model.scope('name', ...args)` or `Model.name(...args)`). */
   scopes?: Readonly<Record<string, (query: any, ...args: any[]) => any>>
@@ -5647,7 +5647,66 @@ type ModelScopeName<TDef extends ModelDefinition> =
     ? keyof S & string
     : string
 
-export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivotAccess<TDef>, 'update' | 'delete' | 'paginate' | 'simplePaginate' | 'cursorPaginate' | keyof ModelSoftDeleteStatics<TDef>> & TDef & TraitMethods & ModelSearchStatics<TDef> & ModelSoftDeleteStatics<TDef> & ModelAuditStatics<TDef> & {
+type ScopeArgs<TDef extends ModelDefinition, K extends string> =
+  TDef extends { scopes: Readonly<Record<K, (query: any, ...args: infer TArgs) => unknown>> }
+    ? TArgs
+    : unknown[]
+
+type DirectScopeMethods<TDef extends ModelDefinition> =
+  TDef extends { scopes: infer S extends Readonly<Record<string, (query: any, ...args: any[]) => unknown>> }
+    ? {
+        // eslint-disable-next-line pickier/no-unused-vars
+        [K in Extract<keyof S, string>]: S[K] extends (query: any, ...args: infer TArgs) => unknown
+          // eslint-disable-next-line pickier/no-unused-vars
+          ? (...args: TArgs) => StacksQueryBuilderFor<TDef>
+          : never
+      }
+    : {}
+
+type SnakeCaseIdent<S extends string> = S extends `${infer F}${infer R}`
+  ? F extends Lowercase<F>
+    ? `${F}${SnakeCaseIdent<R>}`
+    : `_${Lowercase<F>}${SnakeCaseIdent<R>}`
+  : S
+
+type AggregateAliasFor<Raw extends string, Kind extends AggregateKind, Col extends string = ''> =
+  Raw extends `${string} as ${infer Alias}`
+    ? Alias
+    : Kind extends 'count'
+      ? `${SnakeCaseIdent<Raw>}_count`
+      : Kind extends 'exists'
+        ? `${SnakeCaseIdent<Raw>}_exists`
+        : `${SnakeCaseIdent<Raw>}_${Kind}_${SnakeCaseIdent<Col>}`
+
+type AggregateEntryKeys<Arg> =
+  Arg extends string
+    ? Arg
+    : Arg extends readonly (infer Item)[]
+      ? Item extends string ? Item : never
+      : Arg extends Record<string, unknown>
+        ? Extract<keyof Arg, string>
+        : never
+
+type AggregateFieldsFor<Arg, Kind extends AggregateKind, TVal, Col extends string = ''> = {
+  [K in AggregateEntryKeys<Arg> as AggregateAliasFor<K, Kind, Col>]: TVal
+}
+
+type WithExtraRow<TResult, TExtra> =
+  TResult extends Promise<infer V> ? Promise<WithExtraRow<V, TExtra>>
+    : TResult extends readonly (infer V)[] ? (V & TExtra)[]
+      : TResult extends { data: readonly (infer V)[] } ? Omit<TResult, 'data'> & { data: (V & TExtra)[] }
+        : TResult extends undefined ? undefined
+          : TResult & TExtra
+
+type AugmentedQueryBuilder<TBuilder, TExtra> = Omit<
+  TBuilder,
+  'get' | 'first' | 'firstOrFail' | 'find' | 'findOrFail' | 'last' | 'sole' | 'paginate' | 'simplePaginate' | 'cursorPaginate'
+> & {
+  [K in Extract<keyof TBuilder, 'get' | 'first' | 'firstOrFail' | 'find' | 'findOrFail' | 'last' | 'sole' | 'paginate' | 'simplePaginate' | 'cursorPaginate'>]:
+    TBuilder[K] extends (...args: infer A) => infer R ? (...args: A) => WithExtraRow<R, TExtra> : TBuilder[K]
+}
+
+export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivotAccess<TDef>, 'update' | 'delete' | 'paginate' | 'simplePaginate' | 'cursorPaginate' | keyof ModelSoftDeleteStatics<TDef>> & TDef & TraitMethods & ModelSearchStatics<TDef> & ModelSoftDeleteStatics<TDef> & ModelAuditStatics<TDef> & DirectScopeMethods<TDef> & {
   readonly [MODEL_DEFINITION]: TDef
   paginate: (perPage?: number, page?: number) => Paginator<PaginationRecord<TDef>>
   /** One page without the COUNT query; only knows whether another page follows. */
@@ -5667,19 +5726,19 @@ export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivo
   /** Run `fn` with search-index synchronization suppressed. */
   withoutSyncingToSearch: <T>(fn: () => T | Promise<T>) => Promise<T>
   // Scopes
-  scope: (name: ModelScopeName<TDef>, ...args: unknown[]) => StacksQueryBuilderFor<TDef>
-  addGlobalScope: (name: string, fn: GlobalScopeFn) => void
+  scope: <K extends ModelScopeName<TDef>>(name: K, ...args: ScopeArgs<TDef, K>) => StacksQueryBuilderFor<TDef>
+  addGlobalScope: (name: string, fn: GlobalScopeFn<StacksQueryBuilderFor<TDef>>) => void
   removeGlobalScope: (name: string) => void
   getGlobalScopes: () => Record<string, GlobalScopeFn>
   withoutGlobalScope: (name: string) => StacksQueryBuilderFor<TDef>
   withoutGlobalScopes: (names?: readonly string[]) => StacksQueryBuilderFor<TDef>
   // Relation aggregates & existence queries
-  withCount: (...relations: ModelRelationWithArg<TDef>[]) => StacksQueryBuilderFor<TDef>
-  withSum: (relation: ModelRelationWithArg<TDef>, column: string) => StacksQueryBuilderFor<TDef>
-  withAvg: (relation: ModelRelationWithArg<TDef>, column: string) => StacksQueryBuilderFor<TDef>
-  withMin: (relation: ModelRelationWithArg<TDef>, column: string) => StacksQueryBuilderFor<TDef>
-  withMax: (relation: ModelRelationWithArg<TDef>, column: string) => StacksQueryBuilderFor<TDef>
-  withExists: (...relations: ModelRelationWithArg<TDef>[]) => StacksQueryBuilderFor<TDef>
+  withCount: <const R extends ModelRelationWithArg<TDef>>(...relations: R[]) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'count', number>>
+  withSum: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'sum', number | null, C>>
+  withAvg: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'avg', number | null, C>>
+  withMin: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'min', number | null, C>>
+  withMax: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'max', number | null, C>>
+  withExists: <const R extends ModelRelationWithArg<TDef>>(...relations: R[]) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'exists', boolean>>
   has: (relation: ModelRelationNameOrPath<TDef>, operator?: QueryWhereOperator | number, count?: number) => StacksQueryBuilderFor<TDef>
   doesntHave: (relation: ModelRelationNameOrPath<TDef>) => StacksQueryBuilderFor<TDef>
   whereHas: (relation: ModelRelationNameOrPath<TDef>, callback?: WithConstraint | QueryWhereOperator | number, operator?: QueryWhereOperator | number, count?: number) => StacksQueryBuilderFor<TDef>
@@ -7069,6 +7128,13 @@ function applySoftDeletes(
  * the latter pattern silently leaks `hidden: true` fields (e.g. license_plate,
  * vin, password hashes) into responses.
  */
+export function toAttrs(value: null): null
+export function toAttrs(value: undefined): undefined
+export function toAttrs<T>(value: readonly { toJSON: () => T }[]): T[]
+export function toAttrs<T>(value: { toJSON: () => T }): T
+export function toAttrs<T extends Record<string, unknown>>(value: readonly { _attributes: T }[]): T[]
+export function toAttrs<T extends Record<string, unknown>>(value: { _attributes: T }): T
+export function toAttrs<T = unknown>(value: unknown): T
 export function toAttrs<T = unknown>(value: unknown): T {
   if (value == null) return value as T
   if (Array.isArray(value)) return value.map(v => toAttrs(v)) as unknown as T

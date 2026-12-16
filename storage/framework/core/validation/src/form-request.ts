@@ -14,9 +14,23 @@
 
 import { HttpError } from '@stacksjs/error-handling/http-error'
 import type { FieldMessages } from './messages'
-import type { RequestLike, ValidateOptions, ValidationRules } from './request-validator'
+import type { InferValidationRules, RequestLike, ValidateOptions, ValidationRules } from './request-validator'
 import { gatherRequestInput, validate } from './request-validator'
 import { beginValidation, getErrors, reportError } from './reporter'
+
+/**
+ * Infer the validated payload of a `FormRequest` subclass: uses its explicit
+ * `TValidated` type argument if provided, otherwise infers it statically from
+ * its `rules()` return type.
+ */
+export type InferFormRequestValidated<TReq extends FormRequest<any>> =
+  TReq extends FormRequest<infer TVal>
+    ? string extends keyof TVal
+      ? Awaited<ReturnType<TReq['rules']>> extends ValidationRules
+        ? InferValidationRules<Awaited<ReturnType<TReq['rules']>>>
+        : TVal
+      : TVal
+    : Record<string, unknown>
 
 export interface FormRequestAfterContext<TData extends Record<string, unknown> = Record<string, unknown>> {
   readonly data: TData
@@ -67,7 +81,8 @@ export class ValidatedInput<T extends Record<string, unknown> = Record<string, u
     return new ValidatedInput({ ...this.data, ...extra })
   }
 
-  has(key: keyof T | string): boolean {
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` preserves key autocomplete
+  has(key: (keyof T & string) | (string & {})): boolean {
     return Object.prototype.hasOwnProperty.call(this.data, key)
   }
 
@@ -155,15 +170,14 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
    * Static shorthand to instantiate and validate a `FormRequest` in one call.
    */
   static async validate<
-    TVal extends Record<string, unknown>,
-    TReq extends FormRequest<TVal>,
+    TReq extends FormRequest<any>,
   >(
     this: new (request?: RequestLike | Record<string, unknown>) => TReq,
     request: RequestLike | Record<string, unknown>,
     options?: Omit<ValidateOptions, 'errorBag'>,
-  ): Promise<TVal> {
+  ): Promise<InferFormRequestValidated<TReq>> {
     const instance = new this(request)
-    return await instance.validate(request, options)
+    return await instance.validate(request, options) as InferFormRequestValidated<TReq>
   }
 
   /**
@@ -357,4 +371,68 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
       throw new Error('FormRequest has not been validated yet. Call await request.validate() first.')
     return new ValidatedInput(this.validatedData)
   }
+}
+
+export interface DefineFormRequestOptions<TRules extends ValidationRules> {
+  rules: TRules | ((request: FormRequest<InferValidationRules<TRules>>) => TRules | Promise<TRules>)
+  authorize?: (request: FormRequest<InferValidationRules<TRules>>) => boolean | Promise<boolean>
+  messages?: Record<string, FieldMessages | string> | ((request: FormRequest<InferValidationRules<TRules>>) => Record<string, FieldMessages | string>)
+  attributes?: Record<string, string> | ((request: FormRequest<InferValidationRules<TRules>>) => Record<string, string>)
+  prepareForValidation?: (request: FormRequest<InferValidationRules<TRules>>) => void | Promise<void>
+  after?: Array<FormRequestAfterHook<InferValidationRules<TRules>>>
+  passedValidation?: (request: FormRequest<InferValidationRules<TRules>>) => void | Promise<void>
+  errorBag?: string
+}
+
+export interface FormRequestConstructor<TValidated extends Record<string, unknown>> {
+  new (request?: RequestLike | Record<string, unknown>): FormRequest<TValidated>
+  validate: (request: RequestLike | Record<string, unknown>, options?: Omit<ValidateOptions, 'errorBag'>) => Promise<TValidated>
+}
+
+/**
+ * Define a typed `FormRequest` class whose validated output is inferred
+ * statically from its `rules` definition without duplicating an interface.
+ */
+export function defineFormRequest<const TRules extends ValidationRules>(
+  options: DefineFormRequestOptions<TRules>,
+): FormRequestConstructor<InferValidationRules<TRules>> {
+  return class DefinedFormRequest extends FormRequest<InferValidationRules<TRules>> {
+    constructor(request?: RequestLike | Record<string, unknown>) {
+      super(request)
+      if (options.errorBag)
+        this.errorBag = options.errorBag
+    }
+
+    override authorize(): boolean | Promise<boolean> {
+      return options.authorize ? options.authorize(this) : true
+    }
+
+    override prepareForValidation(): void | Promise<void> {
+      return options.prepareForValidation?.(this)
+    }
+
+    override rules(): TRules | Promise<TRules> {
+      return typeof options.rules === 'function' ? options.rules(this) : options.rules
+    }
+
+    override messages(): Record<string, FieldMessages | string> {
+      if (!options.messages)
+        return {}
+      return typeof options.messages === 'function' ? options.messages(this) : options.messages
+    }
+
+    override attributes(): Record<string, string> {
+      if (!options.attributes)
+        return {}
+      return typeof options.attributes === 'function' ? options.attributes(this) : options.attributes
+    }
+
+    override after(): Array<FormRequestAfterHook<InferValidationRules<TRules>>> {
+      return options.after ?? []
+    }
+
+    override passedValidation(): void | Promise<void> {
+      return options.passedValidation?.(this)
+    }
+  } as unknown as FormRequestConstructor<InferValidationRules<TRules>>
 }

@@ -372,7 +372,7 @@ export abstract class JsonResource<T = unknown> {
   public resource: T
 
   /** Additional data to merge with the resource */
-  public additional: Record<string, any> = {}
+  public additional: Record<string, unknown> = {}
 
   /** The current request (if available) */
   protected request?: ResourceRequest
@@ -381,7 +381,7 @@ export abstract class JsonResource<T = unknown> {
   public static wrap: string | null = 'data'
 
   /** Additional meta to include at the top level */
-  protected static additionalMeta: Record<string, any> = {}
+  protected static additionalMeta: Record<string, unknown> = {}
 
   constructor(resource: T) {
     this.resource = resource
@@ -391,7 +391,7 @@ export abstract class JsonResource<T = unknown> {
    * Transform the resource into an array/object.
    * Override this method in your resource class.
    */
-  abstract toArray(request?: ResourceRequest): Record<string, any>
+  abstract toArray(request?: ResourceRequest): Record<string, unknown>
 
   /**
    * Set the request instance
@@ -404,7 +404,7 @@ export abstract class JsonResource<T = unknown> {
   /**
    * Add additional data to the resource response
    */
-  withAdditional(data: Record<string, any>): this {
+  withAdditional(data: Record<string, unknown>): this {
     this.additional = { ...this.additional, ...data }
     return this
   }
@@ -412,20 +412,20 @@ export abstract class JsonResource<T = unknown> {
   /**
    * Transform to a plain object (resolving all conditional values)
    */
-  resolve(request?: ResourceRequest): Record<string, any> {
-    return resolveValue(this, request, { depth: 0, ancestors: new WeakSet() }) as Record<string, any>
+  resolve(request?: ResourceRequest): Record<string, unknown> {
+    return resolveValue(this, request, { depth: 0, ancestors: new WeakSet() }) as Record<string, unknown>
   }
 
   /** @internal Preserve the caller's depth/cycle budget and request in nested resources. */
-  resolveAt(request: ResourceRequest | undefined, context: ResolutionContext): Record<string, any> {
+  resolveAt(request: ResourceRequest | undefined, context: ResolutionContext): Record<string, unknown> {
     const req = request ?? this.request
-    return resolveValue(this.toArray(req), req, context) as Record<string, any>
+    return resolveValue(this.toArray(req), req, context) as Record<string, unknown>
   }
 
   /**
    * Convert the resource to a JSON response object
    */
-  toResponse(request?: ResourceRequest): Record<string, any> {
+  toResponse(request?: ResourceRequest): Record<string, unknown> {
     const data = this.resolve(request)
     const wrap = (this.constructor as typeof JsonResource).wrap
 
@@ -499,6 +499,10 @@ export abstract class JsonResource<T = unknown> {
    */
   static collection<T, R extends JsonResource<T>>(
     this: new (resource: T) => R,
+    resources: MissingValue,
+  ): MissingValue
+  static collection<T, R extends JsonResource<T>>(
+    this: new (resource: T) => R,
     resources: CursorPaginatedData<T>,
   ): CursorPaginatedResourceCollection<T, R>
   static collection<T, R extends JsonResource<T>>(
@@ -515,8 +519,14 @@ export abstract class JsonResource<T = unknown> {
   ): ResourceCollection<T, R>
   static collection<T, R extends JsonResource<T>>(
     this: new (resource: T) => R,
-    resources: T[] | Record<string, T> | PaginatorLike<T>,
-  ): ResourceCollection<T, R> {
+    resources: T[] | Record<string, T> | PaginatorLike<T> | MissingValue,
+  ): ResourceCollection<T, R> | MissingValue
+  static collection<T, R extends JsonResource<T>>(
+    this: new (resource: T) => R,
+    resources: T[] | Record<string, T> | PaginatorLike<T> | MissingValue,
+  ): ResourceCollection<T, R> | MissingValue {
+    if (resources instanceof MissingValue)
+      return MissingValue.instance
     if (isCursorPaginatorLike<T>(resources))
       return new CursorPaginatedResourceCollection(toCursorPaginatedData(resources), this)
     if (isOffsetPaginatorLike<T>(resources))
@@ -551,7 +561,9 @@ export abstract class JsonResource<T = unknown> {
    *   secret: this.when(user.isAdmin, this.resource.secret),
    * }
    */
-  protected when<V>(condition: boolean | (() => boolean), value: V | (() => V), defaultValue?: any): V | MissingValue {
+  protected when<V>(condition: boolean | (() => boolean), value: V | (() => V)): V | MissingValue
+  protected when<V, D>(condition: boolean | (() => boolean), value: V | (() => V), defaultValue: D): V | D
+  protected when<V, D = MissingValue>(condition: boolean | (() => boolean), value: V | (() => V), defaultValue?: D): V | D | MissingValue {
     const shouldInclude = typeof condition === 'function' ? condition() : condition
 
     if (shouldInclude) {
@@ -564,7 +576,9 @@ export abstract class JsonResource<T = unknown> {
   /**
    * Conditionally include a value when it's not null/undefined
    */
-  protected whenNotNull<V>(value: V | null | undefined, transform?: (v: V) => any): any | MissingValue {
+  protected whenNotNull<V>(value: V | null | undefined): V | MissingValue
+  protected whenNotNull<V, R>(value: V | null | undefined, transform: (v: V) => R): R | MissingValue
+  protected whenNotNull<V, R = V>(value: V | null | undefined, transform?: (v: V) => R): V | R | MissingValue {
     if (value === null || value === undefined) {
       return MissingValue.instance
     }
@@ -579,11 +593,14 @@ export abstract class JsonResource<T = unknown> {
    *   posts: this.whenLoaded('posts', () => PostResource.collection(this.resource.posts)),
    * }
    */
-  protected whenLoaded<V>(
+  protected whenLoaded<V = unknown>(relationship: string): V | MissingValue
+  protected whenLoaded<V>(relationship: string, value: V | (() => V)): V | MissingValue
+  protected whenLoaded<V, D>(relationship: string, value: V | (() => V) | undefined, defaultValue: D): V | D
+  protected whenLoaded<V = unknown, D = MissingValue>(
     relationship: string,
     value?: V | (() => V),
-    defaultValue?: any,
-  ): V | any[] | MissingValue {
+    defaultValue?: D,
+  ): V | D | MissingValue {
     // The relationship name arrives as a runtime string, so the resource is
     // read by key. `Record<string, unknown>` says that; `any` also unchecked
     // the value handed back to the caller.
@@ -601,7 +618,7 @@ export abstract class JsonResource<T = unknown> {
     }
 
     // The loaded relationship, whatever the model put there.
-    return resource[relationship] as V | unknown[]
+    return resource[relationship] as V
   }
 
   /**
@@ -621,11 +638,11 @@ export abstract class JsonResource<T = unknown> {
   /**
    * Include an attribute when it exists on the underlying resource.
    */
-  protected whenHas<V = unknown>(
+  protected whenHas<V = unknown, D = MissingValue>(
     attribute: string,
-    value?: V | ((attributeValue: any) => V),
-    defaultValue?: any,
-  ): V | MissingValue {
+    value?: V | ((attributeValue: unknown) => V),
+    defaultValue?: D,
+  ): V | D | MissingValue {
     const resource = this.resource as Record<string, unknown>
     const hasAttr = resource !== null
       && typeof resource === 'object'
@@ -637,7 +654,7 @@ export abstract class JsonResource<T = unknown> {
     }
 
     if (value !== undefined) {
-      return typeof value === 'function' ? (value as (attributeValue: any) => V)(resource[attribute]) : value
+      return typeof value === 'function' ? (value as (attributeValue: unknown) => V)(resource[attribute]) : value
     }
 
     return resource[attribute] as V
@@ -646,11 +663,11 @@ export abstract class JsonResource<T = unknown> {
   /**
    * Include a value when a pivot relationship table is loaded on the resource.
    */
-  protected whenPivotLoaded<V = unknown>(
+  protected whenPivotLoaded<V = unknown, D = MissingValue>(
     table: string,
-    value: V | ((pivot: any) => V),
-    defaultValue?: any,
-  ): V | MissingValue {
+    value: V | ((pivot: Record<string, unknown>) => V),
+    defaultValue?: D,
+  ): V | D | MissingValue {
     const resource = this.resource as Record<string, unknown>
     if (resource === null || typeof resource !== 'object') {
       return defaultValue !== undefined ? defaultValue : MissingValue.instance
@@ -658,7 +675,7 @@ export abstract class JsonResource<T = unknown> {
 
     const namedPivot = resource[table]
     if (namedPivot !== null && namedPivot !== undefined && typeof namedPivot === 'object') {
-      return typeof value === 'function' ? (value as (pivot: any) => V)(namedPivot) : value
+      return typeof value === 'function' ? (value as (pivot: Record<string, unknown>) => V)(namedPivot as Record<string, unknown>) : value
     }
 
     const pivot = resource.pivot as Record<string, unknown> | null | undefined
@@ -670,7 +687,7 @@ export abstract class JsonResource<T = unknown> {
         ?? (pivot.constructor as { table?: string } | undefined)?.table
 
       if (pivotTable === undefined || pivotTable === table) {
-        return typeof value === 'function' ? (value as (pivot: any) => V)(pivot) : value
+        return typeof value === 'function' ? (value as (pivot: Record<string, unknown>) => V)(pivot) : value
       }
     }
 
@@ -680,12 +697,12 @@ export abstract class JsonResource<T = unknown> {
   /**
    * Include a value when a pivot relationship is loaded under a custom accessor name.
    */
-  protected whenPivotLoadedAs<V = unknown>(
+  protected whenPivotLoadedAs<V = unknown, D = MissingValue>(
     accessor: string,
     table: string,
-    value: V | ((pivot: any) => V),
-    defaultValue?: any,
-  ): V | MissingValue {
+    value: V | ((pivot: Record<string, unknown>) => V),
+    defaultValue?: D,
+  ): V | D | MissingValue {
     const resource = this.resource as Record<string, unknown>
     if (resource === null || typeof resource !== 'object') {
       return defaultValue !== undefined ? defaultValue : MissingValue.instance
@@ -700,7 +717,7 @@ export abstract class JsonResource<T = unknown> {
         ?? (pivot.constructor as { table?: string } | undefined)?.table
 
       if (pivotTable === undefined || pivotTable === table) {
-        return typeof value === 'function' ? (value as (pivot: any) => V)(pivot) : value
+        return typeof value === 'function' ? (value as (pivot: Record<string, unknown>) => V)(pivot) : value
       }
     }
 
@@ -711,11 +728,11 @@ export abstract class JsonResource<T = unknown> {
    * Include an aggregated attribute (e.g. `orders_sum_total`, `reviews_avg_rating`)
    * when it is present on the resource.
    */
-  protected whenAggregated<V = unknown>(
+  protected whenAggregated<V = unknown, D = MissingValue>(
     attribute: string,
-    value?: V | ((aggregatedValue: any) => V),
-    defaultValue?: any,
-  ): V | MissingValue {
+    value?: V | ((aggregatedValue: unknown) => V),
+    defaultValue?: D,
+  ): V | D | MissingValue {
     const resource = this.resource as Record<string, unknown>
     const isPresent = resource !== null
       && typeof resource === 'object'
@@ -727,7 +744,7 @@ export abstract class JsonResource<T = unknown> {
     }
 
     if (value !== undefined) {
-      return typeof value === 'function' ? (value as (aggregatedValue: any) => V)(resource[attribute]) : value
+      return typeof value === 'function' ? (value as (aggregatedValue: unknown) => V)(resource[attribute]) : value
     }
 
     return resource[attribute] as V
@@ -745,7 +762,7 @@ export abstract class JsonResource<T = unknown> {
    *   }),
    * }
    */
-  protected merge(data: Record<string, any>): Record<string, any> {
+  protected merge<TData extends Record<string, unknown>>(data: TData): TData {
     const spreadable = { ...data }
     mergePayloads.set(spreadable, data)
     return spreadable
@@ -754,7 +771,7 @@ export abstract class JsonResource<T = unknown> {
   /**
    * Conditionally merge attributes
    */
-  protected mergeWhen(condition: boolean | (() => boolean), data: Record<string, any> | (() => Record<string, any>)): Record<string, any> | MissingValue {
+  protected mergeWhen<TData extends Record<string, unknown>>(condition: boolean | (() => boolean), data: TData | (() => TData)): TData | MissingValue {
     const shouldInclude = typeof condition === 'function' ? condition() : condition
 
     if (!shouldInclude) {

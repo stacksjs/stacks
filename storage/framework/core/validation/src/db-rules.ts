@@ -88,7 +88,7 @@ async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
   return Boolean(existing)
 }
 
-abstract class BaseDbRule implements Validator<any> {
+abstract class BaseDbRule<TValue = unknown> implements Validator<TValue> {
   readonly name: ValidationNames = 'custom'
   readonly ruleKind: 'unique' | 'exists'
   isRequired: boolean = false
@@ -97,7 +97,7 @@ abstract class BaseDbRule implements Validator<any> {
   protected readonly conditions: DbRuleCondition[] = []
   protected customMessage?: string
   protected localRunner?: DbRuleQueryRunner
-  protected readonly rules: ValidationRule<any>[] = []
+  protected readonly rules: ValidationRule<TValue>[] = []
 
   constructor(kind: 'unique' | 'exists', table: string, column?: string) {
     assertSafeIdentifier(table, `Rule.${kind} table`)
@@ -169,7 +169,7 @@ abstract class BaseDbRule implements Validator<any> {
     return this
   }
 
-  getRules(): ValidationRule<any>[] {
+  getRules(): ValidationRule<TValue>[] {
     return this.rules
   }
 
@@ -200,7 +200,7 @@ abstract class BaseDbRule implements Validator<any> {
   }
 }
 
-export class UniqueRule extends BaseDbRule {
+export class UniqueRule<TValue = unknown> extends BaseDbRule<TValue> {
   private ignoreSpec?: { id: unknown, idColumn: string }
 
   constructor(table: string, column?: string) {
@@ -257,7 +257,7 @@ export class UniqueRule extends BaseDbRule {
   }
 }
 
-export class ExistsRule extends BaseDbRule {
+export class ExistsRule<TValue = unknown> extends BaseDbRule<TValue> {
   constructor(table: string, column?: string) {
     super('exists', table, column)
   }

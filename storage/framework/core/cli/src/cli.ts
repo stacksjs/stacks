@@ -5,9 +5,7 @@ import { CLI, cli as createCli, onUnknownSubcommand } from '@stacksjs/clapp'
 
 export interface ParsedArgv {
   args: ReadonlyArray<string>
-  options: {
-    [k: string]: any
-  }
+  options: Record<string, unknown>
 }
 
 interface CliOptions {

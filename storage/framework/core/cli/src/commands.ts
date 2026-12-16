@@ -6,6 +6,7 @@ import type {
   CommandOptionConfig,
   CommandOptionsMap,
   CommandRegistry,
+  InferCommandArgs,
   InferCommandOptions,
   ResolvedCommand,
 } from '@stacksjs/types'
@@ -343,15 +344,15 @@ function aliasNewCommands(
  * ```
  */
 export function defineCommand(factory: CommandFactory): CommandFactory
-export function defineCommand<TOptions extends CommandOptionsMap>(definition: CommandDefinition<TOptions>): CommandFactory
-export function defineCommand(input: CommandFactory | CommandDefinition<any>): CommandFactory {
+export function defineCommand<const TName extends string, TOptions extends CommandOptionsMap = {}>(definition: CommandDefinition<TOptions, TName>): CommandFactory
+export function defineCommand(input: CommandFactory | CommandDefinition<any, any>): CommandFactory {
   if (typeof input === 'function')
     return input
 
   return (cli: CLI) => registerDefinition(cli, input)
 }
 
-function registerDefinition<TOptions extends CommandOptionsMap>(cli: CLI, definition: CommandDefinition<TOptions>): unknown {
+function registerDefinition<TOptions extends CommandOptionsMap, TName extends string>(cli: CLI, definition: CommandDefinition<TOptions, TName>): unknown {
   const command = cli.command(definition.name, definition.description ?? '', {
     allowUnknownOptions: definition.allowUnknownOptions,
   })
@@ -380,7 +381,7 @@ function registerDefinition<TOptions extends CommandOptionsMap>(cli: CLI, defini
   command.action((...args: any[]) => {
     const options = args[args.length - 1] as InferCommandOptions<TOptions>
 
-    return definition.handle(options, ...args.slice(0, -1) as string[])
+    return definition.handle(options, ...args.slice(0, -1) as InferCommandArgs<TName>)
   })
 
   return command

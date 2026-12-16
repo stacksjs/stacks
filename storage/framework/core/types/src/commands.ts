@@ -145,6 +145,37 @@ export type InferCommandOptions<TOptions extends CommandOptionsMap> = {
   [K in keyof TOptions & string as CommandOptionKey<K>]: CommandOptionValue<K, TOptions[K]>
 }
 
+type ParseArgTokens<S extends string> =
+  S extends ''
+    ? []
+    : S extends `<...${string}>${infer Rest}`
+      ? [string[], ...ParseArgTokens<Trim<Rest>>]
+      : S extends `<${string}...>${infer Rest}`
+        ? [string[], ...ParseArgTokens<Trim<Rest>>]
+        : S extends `<${string}>${infer Rest}`
+          ? [string, ...ParseArgTokens<Trim<Rest>>]
+          : S extends `[...${string}]${infer Rest}`
+            ? [string[] | undefined, ...ParseArgTokens<Trim<Rest>>]
+            : S extends `[${string}...]${infer Rest}`
+              ? [string[] | undefined, ...ParseArgTokens<Trim<Rest>>]
+              : S extends `[${string}]${infer Rest}`
+                ? [string | undefined, ...ParseArgTokens<Trim<Rest>>]
+                : S extends `${string} ${infer Rest}`
+                  ? ParseArgTokens<Trim<Rest>>
+                  : []
+
+type ParseCommandTokens<S extends string> =
+  S extends `${string} ${infer Rest}`
+    ? ParseArgTokens<Trim<Rest>>
+    : []
+
+/**
+ * Positional argument tuple derived from a command signature such as
+ * `'deploy <env> [tag]'` (`[string, string | undefined]`) or `'archive:run'` (`[]`).
+ */
+export type InferCommandArgs<TName extends string> =
+  string extends TName ? string[] : ParseCommandTokens<Trim<TName>>
+
 /** A command example, either literal text or a function of the binary name. */
 export type CommandExample = string | ((bin: string) => string)
 
@@ -154,9 +185,12 @@ export type CommandExample = string | ((bin: string) => string)
  * Everything the CLI needs is in one object, so the handler's `options` are
  * inferred from the flags rather than restated as a hand-written interface.
  */
-export interface CommandDefinition<TOptions extends CommandOptionsMap = CommandOptionsMap> {
+export interface CommandDefinition<
+  TOptions extends CommandOptionsMap = CommandOptionsMap,
+  TName extends string = string,
+> {
   /** The command signature, e.g. `'archive:run'` or `'send-emails <type>'`. */
-  name: string
+  name: TName
   description?: string
   aliases?: string[]
   options?: TOptions
@@ -168,5 +202,5 @@ export interface CommandDefinition<TOptions extends CommandOptionsMap = CommandO
    * The command body. Options come first because most commands take no
    * positional arguments; any `<arg>` in `name` follows, in order.
    */
-  handle: (options: InferCommandOptions<TOptions>, ...args: string[]) => unknown
+  handle: (options: InferCommandOptions<TOptions>, ...args: InferCommandArgs<TName>) => unknown
 }

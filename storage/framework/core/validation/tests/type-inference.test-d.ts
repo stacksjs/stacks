@@ -1,5 +1,5 @@
 import type { Infer, IsRequired } from '@stacksjs/ts-validation'
-import { schema, validate, validateWithBag } from '../src'
+import { defineFormRequest, FormRequest, parseTextInput, schema, validate, validateWithBag } from '../src'
 
 type Equal<TLeft, TRight> =
   (<T>() => T extends TLeft ? 1 : 2) extends
@@ -82,3 +82,37 @@ export async function typedRequestValidate(req: Record<string, unknown>): Promis
 void (0 as unknown as LazyStatusIsLiteralUnion)
 void (0 as unknown as RequiredTagsStillRequired)
 void (0 as unknown as RequiredEnumStillRequired)
+
+class StoreArticleRequest extends FormRequest {
+  rules() {
+    return {
+      title: schema.string().required(),
+      views: schema.number(),
+    }
+  }
+}
+
+const QuickArticleRequest = defineFormRequest({
+  rules: {
+    slug: schema.string().required(),
+    draft: schema.boolean(),
+  },
+})
+
+export async function typedFormRequests(req: Record<string, unknown>): Promise<void> {
+  const fromSubclass = await StoreArticleRequest.validate(req)
+  const title: string = fromSubclass.title
+  const views: number | undefined = fromSubclass.views
+  // @ts-expect-error title is string, not number
+  const badTitle: number = fromSubclass.title
+
+  const fromDefined = await QuickArticleRequest.validate(req)
+  const slug: string = fromDefined.slug
+  const draft: boolean | undefined = fromDefined.draft
+  // @ts-expect-error slug is required string
+  const badSlug: boolean = fromDefined.slug
+
+  const reqText: string = parseTextInput('hello', 'title', true)
+  const optText: string | null = parseTextInput('hello', 'title')
+  void [title, views, badTitle, slug, draft, badSlug, reqText, optText]
+}

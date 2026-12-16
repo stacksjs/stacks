@@ -32,6 +32,8 @@
  * object is what a JSON body gives, and is refused.
  */
 
+import type { RequiredMarker } from '@stacksjs/ts-validation'
+
 /** Shape this validator runs against. */
 export interface FileLike {
   size: number
@@ -255,9 +257,9 @@ export class FileValidator {
   }
 
   /** Reject `null` / `undefined`. By default an absent file is valid. */
-  required(): this {
+  required(): this & RequiredMarker {
     this._required = true
-    return this
+    return this as this & RequiredMarker
   }
 
   /**

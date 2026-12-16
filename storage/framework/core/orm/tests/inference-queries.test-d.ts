@@ -4,6 +4,8 @@ import { schema } from '../../validation/dist'
 import { defineModel } from '../dist/define-model'
 // eslint-disable-next-line pickier/no-import-dist
 import type { ModelWritesWait } from '../dist/define-model'
+// eslint-disable-next-line pickier/no-import-dist
+import type { ModelRow, SerializedModelRow } from '../dist/model-types'
 
 type Equal<TLeft, TRight> =
   (<T>() => T extends TLeft ? 1 : 2) extends
@@ -296,4 +298,65 @@ async function staticHelpersStayNarrow(): Promise<void> {
 }
 
 type StaticHelpersStayNarrow = Expect<Equal<ReturnType<typeof staticHelpersStayNarrow>, Promise<void>>>
-void (0 as unknown as [QueryContractReturnsVoid, StaticHelpersStayNarrow])
+
+// Scopes, relation aggregates, casts, accessors, and SerializedModelRow
+const ScopedPost = defineModel({
+  name: 'ScopedPost',
+  table: 'scoped_posts',
+  traits: {
+    useTimestamps: true,
+    optimisticLocking: true,
+    belongsToTenant: true,
+  },
+  hasMany: { comments: 'Comment' },
+  attributes: {
+    title: { fillable: true, validation: { rule: schema.string() } },
+    secretNote: { fillable: true, hidden: true, validation: { rule: schema.string() } },
+    publishedAt: { fillable: true, validation: { rule: schema.string() } },
+  },
+  casts: {
+    publishedAt: 'datetime',
+  },
+  get: {
+    displayTitle: (attrs: Record<string, unknown>) => String(attrs.title ?? ''),
+  },
+  scopes: {
+    minViews: (q: any, min: number) => q.where('id', '>=', min),
+  },
+} as const)
+
+type ScopedPostRow = ModelRow<typeof ScopedPost>
+type ScopedPostSerialized = SerializedModelRow<typeof ScopedPost>
+type VersionFieldIsNumber = Expect<Equal<ScopedPostRow['version'], number>>
+type CastFieldIsDate = Expect<Equal<ScopedPostRow['publishedAt'], Date>>
+type AccessorFieldIsString = Expect<Equal<ScopedPostRow['displayTitle'], string>>
+type SecretHiddenInSerialized = Expect<Equal<'secretNote' extends keyof ScopedPostSerialized ? true : false, false>>
+
+function scopeAndAggregateInference(): void {
+  ScopedPost.scope('minViews', 10).get()
+  ScopedPost.minViews(10).get()
+  // @ts-expect-error scope argument must be number
+  ScopedPost.scope('minViews', 'ten')
+  // @ts-expect-error direct scope method retains argument types
+  ScopedPost.minViews('ten')
+
+  const counted = ScopedPost.withCount('comments').first()
+  const countVal: number | undefined = counted?.comments_count
+  const aliased = ScopedPost.withCount('comments as total_comments').first()
+  const aliasedVal: number | undefined = aliased?.total_comments
+  const existsRow = ScopedPost.withExists('comments').first()
+  const existsVal: boolean | undefined = existsRow?.comments_exists
+  const summed = ScopedPost.withSum('comments', 'likes').first()
+  const sumVal: number | null | undefined = summed?.comments_sum_likes
+  void [countVal, aliasedVal, existsVal, sumVal]
+}
+
+void (0 as unknown as [
+  QueryContractReturnsVoid,
+  StaticHelpersStayNarrow,
+  VersionFieldIsNumber,
+  CastFieldIsDate,
+  AccessorFieldIsString,
+  SecretHiddenInSerialized,
+  typeof scopeAndAggregateInference,
+])

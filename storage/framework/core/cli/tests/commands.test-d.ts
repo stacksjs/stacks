@@ -3,8 +3,9 @@
  *
  * These never run: `bun run typecheck` failing is the assertion.
  */
-import type { CommandOptionKey, InferCommandOptions } from '@stacksjs/types'
+import type { CommandOptionKey, InferCommandArgs, InferCommandOptions } from '@stacksjs/types'
 import { defineCommand } from '../src/commands'
+import { form } from '../src/prompts'
 
 type Expect<T extends true> = T
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -54,3 +55,32 @@ export const declarative = defineCommand({
 export const imperative = defineCommand((cli) => {
   cli.command('inspire', 'Inspire yourself').alias('insp').action(() => {})
 })
+
+// Positional argument inference from command signatures.
+export type _ArgsNone = Expect<Equal<InferCommandArgs<'archive:run'>, []>>
+export type _ArgsReqOpt = Expect<Equal<InferCommandArgs<'deploy <env> [tag]'>, [string, string | undefined]>>
+export type _ArgsVariadic = Expect<Equal<InferCommandArgs<'copy <...files>'>, [string[]]>>
+
+export const positionalTyped = defineCommand({
+  name: 'deploy <env> [tag]',
+  handle(_options, env, tag) {
+    const e: string = env
+    const t: string | undefined = tag
+    // @ts-expect-error env is string, not number
+    const bad: number = env
+    return [e, t, bad]
+  },
+})
+
+export async function typedPromptForm(): Promise<void> {
+  const answers = await form()
+    .text('Project name', 'name')
+    .confirm('Use TypeScript?', 'ts')
+    .submit()
+
+  const name: string = answers.name
+  const ts: boolean = answers.ts
+  // @ts-expect-error typos on accumulated form responses are caught
+  const missing = answers.nonexistent
+  void [name, ts, missing]
+}

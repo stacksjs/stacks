@@ -17,14 +17,14 @@ import { bold, cyan, dim, green, red, yellow } from './utils'
 export type PromptValidationResult = boolean | string | undefined | null
 export type PromptValidator<T = string> = (value: T) => PromptValidationResult | Promise<PromptValidationResult>
 
-export interface Choice<T = any> {
+export interface Choice<T = string> {
   value: T
   label: string
   hint?: string
   description?: string
 }
 
-export type ChoiceInput<T = any> =
+export type ChoiceInput<T = string> =
   | ReadonlyArray<Choice<T> | string>
   | Record<string, string>
 
@@ -55,7 +55,7 @@ export interface PasswordOptions {
   name?: string
 }
 
-export interface SelectOptions<T = any> {
+export interface SelectOptions<T = string> {
   message: string
   choices?: ReadonlyArray<Choice<T> | string>
   /** Laravel Prompts alias for `choices` (array of choices, strings, or key→label record). */
@@ -67,7 +67,7 @@ export interface SelectOptions<T = any> {
   name?: string
 }
 
-export interface MultiSelectOptions<T = any> {
+export interface MultiSelectOptions<T = string> {
   message: string
   choices?: ReadonlyArray<Choice<T> | string>
   /** Laravel Prompts alias for `choices` (array of choices, strings, or key→label record). */
@@ -80,7 +80,7 @@ export interface MultiSelectOptions<T = any> {
   name?: string
 }
 
-export interface SearchOptions<T = any> {
+export interface SearchOptions<T = string> {
   message: string
   placeholder?: string
   options: (query: string) => Promise<ReadonlyArray<Choice<T> | string>> | ReadonlyArray<Choice<T> | string>
@@ -89,7 +89,7 @@ export interface SearchOptions<T = any> {
   name?: string
 }
 
-export interface MultiSearchOptions<T = any> {
+export interface MultiSearchOptions<T = string> {
   message: string
   placeholder?: string
   options: (query: string) => Promise<ReadonlyArray<Choice<T> | string>> | ReadonlyArray<Choice<T> | string>
@@ -125,14 +125,14 @@ export interface FormStepControl {
   back: (steps?: number) => typeof FORM_BACK
 }
 
-export interface FormStepOptions<T extends Record<string, any> = Record<string, any>> {
+export interface FormStepOptions<T extends Record<string, unknown> = Record<string, unknown>> {
   /** Conditional predicate; when false, the step is skipped. */
   when?: (responses: T) => boolean | Promise<boolean>
   /** When true, rolling back passes over this step instead of stopping on it. */
   ignoreWhenReverting?: boolean
 }
 
-export type FormStepValue<Opts, T extends Record<string, any>> = Opts | ((responses: T) => Opts)
+export type FormStepValue<Opts, T extends Record<string, unknown>> = Opts | ((responses: T) => Opts)
 
 export const FORM_BACK: unique symbol = Symbol('stacks-prompt-form-back')
 
@@ -1445,7 +1445,7 @@ interface InternalFormStep {
   run: (responses: Record<string, any>, control: FormStepControl) => Promise<unknown>
 }
 
-export class FormBuilder<T extends Record<string, any> = Record<string, any>> {
+export class FormBuilder<T extends Record<string, unknown> = Record<never, never>> {
   private readonly steps: InternalFormStep[] = []
 
   private resolveStepKey(explicitKey: string | undefined, options: unknown): string | undefined {
@@ -1502,7 +1502,7 @@ export class FormBuilder<T extends Record<string, any> = Record<string, any>> {
     return this as unknown as FormBuilder<T & Record<K, boolean>>
   }
 
-  select<V = any, K extends string = string>(
+  select<V = string, K extends string = string>(
     options: FormStepValue<SelectOptions<V>, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1516,7 +1516,7 @@ export class FormBuilder<T extends Record<string, any> = Record<string, any>> {
     return this as unknown as FormBuilder<T & Record<K, V>>
   }
 
-  multiselect<V = any, K extends string = string>(
+  multiselect<V = string, K extends string = string>(
     options: FormStepValue<MultiSelectOptions<V>, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1530,7 +1530,7 @@ export class FormBuilder<T extends Record<string, any> = Record<string, any>> {
     return this as unknown as FormBuilder<T & Record<K, V[]>>
   }
 
-  search<V = any, K extends string = string>(
+  search<V = string, K extends string = string>(
     options: FormStepValue<SearchOptions<V>, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1544,7 +1544,7 @@ export class FormBuilder<T extends Record<string, any> = Record<string, any>> {
     return this as unknown as FormBuilder<T & Record<K, V>>
   }
 
-  multisearch<V = any, K extends string = string>(
+  multisearch<V = string, K extends string = string>(
     options: FormStepValue<MultiSearchOptions<V>, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1689,7 +1689,7 @@ export class FormBuilder<T extends Record<string, any> = Record<string, any>> {
  * Create a multi-step fluent prompt form builder supporting conditionals and
  * step rollback.
  */
-export function form<T extends Record<string, any> = Record<string, any>>(): FormBuilder<T> {
+export function form<T extends Record<string, unknown> = Record<never, never>>(): FormBuilder<T> {
   return new FormBuilder<T>()
 }
 

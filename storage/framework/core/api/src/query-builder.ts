@@ -1,4 +1,11 @@
+import type { CursorPaginator, Paginator } from '@stacksjs/pagination'
 import type { SchemaObject } from './generate-types'
+
+export type InferQueryResult<TQuery> =
+  TQuery extends { get: () => PromiseLike<readonly (infer R)[]> | readonly (infer R)[] } ? R
+    : TQuery extends { query: () => { get: () => PromiseLike<readonly (infer R)[]> | readonly (infer R)[] } } ? R
+      : TQuery extends { execute: () => PromiseLike<readonly (infer R)[]> | readonly (infer R)[] } ? R
+        : Record<string, unknown>
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
@@ -414,7 +421,7 @@ function escapeSqlLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, ch => `\\${ch}`)
 }
 
-export class ApiQueryBuilder<TQuery = any, TResult = any> {
+export class ApiQueryBuilder<TQuery = any, TResult = InferQueryResult<TQuery>> {
   private readonly subject: TQuery
   private readonly parsed: ParsedApiQuery
   private readonly filtersMap = new Map<string, AllowedFilterDefinition<TQuery>>()
@@ -432,7 +439,7 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
   }
 
   /** Create an `ApiQueryBuilder` for an ORM model or query builder and incoming request/query. */
-  static for<TQuery = any, TResult = any>(
+  static for<TQuery = any, TResult = InferQueryResult<TQuery>>(
     modelOrQuery: TQuery,
     requestOrQuery: QueryInput = '',
   ): ApiQueryBuilder<TQuery, TResult> {
@@ -813,18 +820,18 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
   }
 
   /** Execute the built query using offset pagination (`?page=1&per_page=15`). */
-  async paginate(perPage?: number, page?: number): Promise<any> {
+  async paginate(perPage?: number, page?: number): Promise<Paginator<TResult>> {
     const q: any = this.toQuery()
     const rawPerPage = perPage ?? this.parsed.perPage ?? 15
     const resolvedPerPage = Math.max(1, Math.min(this._maxPerPage, Math.floor(rawPerPage)))
     const resolvedPage = Math.max(1, Math.floor(page ?? this.parsed.page ?? 1))
     if (typeof q?.paginate === 'function')
-      return await q.paginate({ limit: resolvedPerPage, page: resolvedPage, perPage: resolvedPerPage })
+      return await q.paginate({ limit: resolvedPerPage, page: resolvedPage, perPage: resolvedPerPage }) as Paginator<TResult>
     throw new Error('[ApiQueryBuilder] Underlying query builder does not implement paginate().')
   }
 
   /** Execute the built query using cursor pagination (`?cursor=...&per_page=15`). */
-  async cursorPaginate(perPage?: number, cursor?: string, options?: Record<string, unknown>): Promise<any> {
+  async cursorPaginate(perPage?: number, cursor?: string, options?: Record<string, unknown>): Promise<CursorPaginator<TResult>> {
     const q: any = this.toQuery()
     const rawPerPage = perPage ?? this.parsed.perPage ?? 15
     const resolvedPerPage = Math.max(1, Math.min(this._maxPerPage, Math.floor(rawPerPage)))
@@ -835,7 +842,7 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
         limit: resolvedPerPage,
         perPage: resolvedPerPage,
         ...(resolvedCursor ? { cursor: resolvedCursor } : {}),
-      })
+      }) as CursorPaginator<TResult>
     }
     throw new Error('[ApiQueryBuilder] Underlying query builder does not implement cursorPaginate().')
   }

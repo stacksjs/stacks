@@ -214,7 +214,7 @@ export function parseOptions(options?: CliOptions): CliOptions {
  * object, a stream - are runner settings, not flags, and are omitted too
  * rather than sent as `[object Object]`.
  */
-export function buddyOptionArgs(options: Record<string, any>): string[] {
+export function buddyOptionArgs(options: Record<string, unknown>): string[] {
   const args: string[] = []
   for (const [key, value] of Object.entries(options)) {
     // cac reserves `--` for arguments after the option separator and some
@@ -234,7 +234,7 @@ export function buddyOptionArgs(options: Record<string, any>): string[] {
   return args
 }
 
-export function buddyOptions(options?: string[] | Record<string, any>): string {
+export function buddyOptions(options?: string[] | Record<string, unknown>): string {
   if (Array.isArray(options)) {
     options = Array.from(new Set(options)) as string[]
     if (Array.isArray(options) && options[0] && !(options[0] as string).startsWith('-'))

@@ -13,18 +13,18 @@ export interface FieldContext {
   /**
    * The data property is the top-level object under validation.
    */
-  data: any
+  data: Record<string, unknown>
 
   /**
    * Shared metadata across the entire validation lifecycle. It can be
    * used to pass data between validation rules
    */
-  meta: Record<string, any>
+  meta: Record<string, unknown>
 
   /**
    * Mutate the value of field under validation.
    */
-  mutate: (newValue: any, field: FieldContext) => void
+  mutate: (newValue: unknown, field: FieldContext) => void
 
   /**
    * Report error to the error reporter
@@ -53,7 +53,7 @@ export interface FieldContext {
    * The parent property is the parent of the field. It could be an
    * array or an object.
    */
-  parent: any
+  parent: Record<string, unknown> | unknown[] | unknown
 
   /**
    * Name of the field under validation. In case of an array, the field

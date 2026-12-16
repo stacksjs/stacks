@@ -19,8 +19,8 @@ export interface CasterInterface {
  * plain record `{ street: ..., city: ... }` that spreads into multiple columns.
  */
 export interface CastsAttributes<TGet = unknown, TSet = unknown> {
-  get(model: any, key: string, value: unknown, attributes: Record<string, unknown>): TGet
-  set(model: any, key: string, value: TSet, attributes: Record<string, unknown>): unknown | Record<string, unknown>
+  get(model: Record<string, unknown>, key: string, value: unknown, attributes: Record<string, unknown>): TGet
+  set(model: Record<string, unknown>, key: string, value: TSet, attributes: Record<string, unknown>): unknown | Record<string, unknown>
 }
 
 /**

@@ -15,11 +15,11 @@ export type SelectedResult<TJson, K extends string> =
 
 export interface SelectedQuery<TTable, TJson, K extends string> {
   // Chain methods (return self, preserving K)
-  where<V = string>(column: keyof TTable, ...args: [V] | [Operator, V]): SelectedQuery<TTable, TJson, K>
-  orWhere(...conditions: [keyof TTable, any][]): SelectedQuery<TTable, TJson, K>
-  whereIn<V = number>(column: keyof TTable, values: V[]): SelectedQuery<TTable, TJson, K>
-  whereNotIn<V = number>(column: keyof TTable, values: V[]): SelectedQuery<TTable, TJson, K>
-  whereBetween<V = number>(column: keyof TTable, range: [V, V]): SelectedQuery<TTable, TJson, K>
+  where<C extends keyof TTable>(column: C, ...args: [TTable[C]] | [Operator, TTable[C]]): SelectedQuery<TTable, TJson, K>
+  orWhere(...conditions: { [C in keyof TTable]: [C, TTable[C]] }[keyof TTable][]): SelectedQuery<TTable, TJson, K>
+  whereIn<C extends keyof TTable>(column: C, values: readonly TTable[C][]): SelectedQuery<TTable, TJson, K>
+  whereNotIn<C extends keyof TTable>(column: C, values: readonly TTable[C][]): SelectedQuery<TTable, TJson, K>
+  whereBetween<C extends keyof TTable>(column: C, range: readonly [TTable[C], TTable[C]]): SelectedQuery<TTable, TJson, K>
   whereRef(column: keyof TTable, ...args: string[]): SelectedQuery<TTable, TJson, K>
   when(condition: boolean, callback: (query: SelectedQuery<TTable, TJson, K>) => SelectedQuery<TTable, TJson, K>): SelectedQuery<TTable, TJson, K>
   whereNull(column: keyof TTable): SelectedQuery<TTable, TJson, K>
