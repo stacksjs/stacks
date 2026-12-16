@@ -1,8 +1,6 @@
 <script server>
 // Welcome email — sent after a user signs up. Uses the bundled
-// <EmailLayout> + <EmailSection> + ... component library
-// (stacksjs/stacks#1901). All copy / colour can be overridden by
-// passing the matching prop to the Mailable.
+// <EmailLayout> + component library with full light and dark mode support.
 const appName = props.appName || process.env.APP_NAME || 'Our App'
 const appUrl = props.appUrl || (process.env.APP_URL ? (process.env.APP_URL.startsWith('http') ? process.env.APP_URL : `https://${process.env.APP_URL}`) : '')
 const userName = props.userName || 'there'
@@ -11,39 +9,37 @@ const subject = props.subject || `Welcome to ${appName}`
 const year = props.year || new Date().getFullYear()
 </script>
 
-<EmailLayout title="{{ subject }}">
-  <template #header>
-    <tr>
-      <td style="background-color:{{ primaryColor }};padding:30px 40px;text-align:center;">
-        <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:600;">{{ appName }}</h1>
-      </td>
-    </tr>
-  </template>
-
+<EmailLayout
+  title="{{ subject }}"
+  preheader="Your {{ appName }} account is ready — here's how to get started."
+  brand="{{ appName }}"
+  brandUrl="{{ appUrl }}"
+  accent="{{ primaryColor }}"
+>
   <EmailText size="heading">Welcome to {{ appName }}!</EmailText>
   <EmailText>Hi {{ userName }},</EmailText>
-  <EmailText>Thank you for signing up — we're excited to have you on board.</EmailText>
-  <EmailText>Your account has been created successfully. You can sign in and start exploring everything {{ appName }} has to offer.</EmailText>
+  <EmailText>Thank you for signing up — we're excited to have you on board. Your account is ready to go.</EmailText>
 
   @if(appUrl)
   <EmailButton href="{{ appUrl }}" bg="{{ primaryColor }}">Get Started</EmailButton>
   @endif
 
-  <EmailText size="lg" color="#111827">What's next?</EmailText>
-  <ul style="margin:0;padding:0 0 0 20px;color:#4b5563;font-size:14px;">
-    <li style="margin-bottom:8px;">Complete your profile</li>
-    <li style="margin-bottom:8px;">Explore the dashboard</li>
-    <li style="margin-bottom:8px;">Check out our documentation</li>
+  <EmailDivider />
+
+  <EmailText size="lg" spacing="10px">What's next?</EmailText>
+  <ul class="email-list" style="margin:0 0 20px 0;padding:0 0 0 20px;color:#3f3f46;font-size:14px;line-height:1.6;">
+    <li style="margin-bottom:6px;">Complete your profile</li>
+    <li style="margin-bottom:6px;">Explore the workspace</li>
+    <li style="margin-bottom:0;">Check out our documentation</li>
   </ul>
 
-  <EmailDivider />
-  <EmailText size="sm" color="#6b7280" spacing="0">If you have any questions, reach out to support — we're here to help.</EmailText>
+  <EmailText size="sm" spacing="0">If you have any questions, reach out to support — we're here to help.</EmailText>
 
   <template #footer>
     <tr>
-      <td style="padding:20px 40px;background-color:#f9fafb;border-top:1px solid #e5e7eb;">
-        <p style="margin:0;color:#6b7280;font-size:12px;text-align:center;">This is an automated message from {{ appName }}. Please do not reply to this email.</p>
-        <p style="margin:10px 0 0 0;color:#9ca3af;font-size:11px;text-align:center;">&copy; {{ year }} {{ appName }}. All rights reserved.</p>
+      <td class="email-card-footer" style="padding:20px 40px;background-color:#fafafa;border-top:1px solid #e4e4e7;">
+        <p class="email-muted" style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;">This is an automated message from {{ appName }}. Please do not reply to this email.</p>
+        <p class="email-muted" style="margin:8px 0 0 0;color:#a1a1aa;font-size:11px;line-height:1.5;text-align:center;">&copy; {{ year }} {{ appName }}. All rights reserved.</p>
       </td>
     </tr>
   </template>

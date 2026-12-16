@@ -4,27 +4,72 @@
 // Renders a table-based CTA that works in Outlook 2007-2019, Gmail
 // (web + Android), Apple Mail. The `bg` colour applies to BOTH the
 // table cell (Outlook ignores anchor backgrounds) and the anchor
-// (everywhere else). `mso-padding-alt` is the documented hint that
-// lets Outlook render padding correctly.
+// (everywhere else). `mso-padding-alt` lets Outlook render padding cleanly.
+//
+// When `color` is omitted, foreground text colour is automatically picked for
+// WCAG legibility against `bg` (#ffffff on dark backgrounds, #111827 on bright
+// or pastel backgrounds such as amber, coral, or mint).
 interface EmailButtonProps {
   href: string
   color?: string
   bg?: string
+  variant?: 'primary' | 'secondary' | 'success' | 'danger'
+  align?: 'left' | 'center' | 'right'
   padX?: string
   padY?: string
+  radius?: string
+}
+
+function contrastTextColor(hex: string): string {
+  const clean = hex.trim().replace(/^#/, '')
+  let r = 0
+  let g = 0
+  let b = 0
+  if (clean.length === 3) {
+    r = Number.parseInt(clean[0]! + clean[0]!, 16)
+    g = Number.parseInt(clean[1]! + clean[1]!, 16)
+    b = Number.parseInt(clean[2]! + clean[2]!, 16)
+  }
+  else if (clean.length === 6) {
+    r = Number.parseInt(clean.slice(0, 2), 16)
+    g = Number.parseInt(clean.slice(2, 4), 16)
+    b = Number.parseInt(clean.slice(4, 6), 16)
+  }
+  else {
+    return '#ffffff'
+  }
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b))
+    return '#ffffff'
+  const toLinear = (c: number) => {
+    const s = c / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b)
+  return luminance > 0.30 ? '#111827' : '#ffffff'
 }
 
 const props = defineProps<EmailButtonProps>()
 const href = props.href || '#'
-const color = props.color || '#ffffff'
-const bg = props.bg || '#3451b2'
+const variantColors: Record<string, { bg: string, color: string, border?: string }> = {
+  primary: { bg: '#3451b2', color: '#ffffff' },
+  secondary: { bg: '#f4f4f5', color: '#18181b', border: '1px solid #d4d4d8' },
+  success: { bg: '#15803d', color: '#ffffff' },
+  danger: { bg: '#dc2626', color: '#ffffff' },
+}
+const variantSpec = props.variant && variantColors[props.variant] ? variantColors[props.variant]! : variantColors.primary!
+const bg = props.bg || variantSpec.bg
+const color = props.color || (props.bg ? contrastTextColor(props.bg) : variantSpec.color)
+const borderStyle = !props.bg && variantSpec.border ? `border:${variantSpec.border};` : ''
+const align = props.align || 'left'
 const padX = props.padX || '32px'
 const padY = props.padY || '14px'
+const radius = props.radius || '8px'
+const tableAlign = align === 'center' ? 'margin:24px auto;' : align === 'right' ? 'margin:24px 0 24px auto;' : 'margin:24px 0;'
 </script>
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;border-collapse:separate;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="{{ tableAlign }}border-collapse:separate;">
   <tr>
-    <td align="center" style="border-radius:8px;background-color:{{ bg }};mso-padding-alt:0;">
-      <a href="{{ href }}" style="display:inline-block;padding:{{ padY }} {{ padX }};color:{{ color }};text-decoration:none;border-radius:8px;font-weight:600;font-size:16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;text-align:center;mso-padding-alt:{{ padY }} {{ padX }};">
+    <td align="center" style="border-radius:{{ radius }};background-color:{{ bg }};{{ borderStyle }}mso-padding-alt:0;">
+      <a class="email-button" href="{{ href }}" style="display:inline-block;padding:{{ padY }} {{ padX }};color:{{ color }};text-decoration:none;border-radius:{{ radius }};font-weight:600;font-size:15px;line-height:1.25;letter-spacing:-0.005em;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;text-align:center;mso-padding-alt:{{ padY }} {{ padX }};">
         <slot />
       </a>
     </td>

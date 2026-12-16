@@ -7,8 +7,9 @@ import type {
   UserContext,
 } from './error-page'
 import type { ErrorSolution } from './solutions'
-import { HTTP_ERRORS as HTTP_ERROR_MAP, isFrameworkFrame, renderHttpErrorHints } from './error-page'
+import { HTTP_ERRORS as HTTP_ERROR_MAP, renderHttpErrorHints } from './error-page'
 import { highlightSnippet, languageForFile } from './error-page-highlighter'
+import { parseStackTrace } from './stack-trace'
 import {
   buildEditorUrl,
   buildErrorMarkdown,
@@ -82,47 +83,6 @@ export interface ErrorPageViewModel {
   hasRouteParams: boolean
   highlightCss: string
   enableCopyMarkdown: boolean
-}
-
-function parseStackTrace(stack: string | undefined, basePaths?: string[], options: { includeFrameworkFrames?: boolean } = {}): ParsedFrame[] {
-  if (!stack) return []
-
-  const lines = stack.split('\n').slice(1)
-  const frames: ParsedFrame[] = []
-  const includeAll = options.includeFrameworkFrames === true
-
-  for (const line of lines) {
-    const match = line.match(/^\s*at\s+(?:(.+?)\s+\()?(.+?):(\d+):(\d+)\)?$/)
-    if (match) {
-      let file = match[2]
-      if (file === undefined) continue
-      const original = file
-      const isFramework = isFrameworkFrame(original)
-      if (basePaths) {
-        for (const basePath of basePaths) {
-          if (file.startsWith(basePath)) {
-            file = file.slice(basePath.length + 1)
-            break
-          }
-        }
-      }
-      if (!includeAll && isFramework) continue
-      frames.push({
-        function: match[1] || '<anonymous>',
-        file,
-        absoluteFile: original,
-        isFramework,
-        line: parseInt(match[3] ?? '0', 10),
-        column: parseInt(match[4] ?? '0', 10),
-      })
-    }
-  }
-
-  if (!includeAll && frames.length === 0) {
-    return parseStackTrace(stack, basePaths, { includeFrameworkFrames: true })
-  }
-
-  return frames
 }
 
 function groupFrames(frames: ParsedFrame[]): Array<ParsedFrame | ParsedFrame[]> {

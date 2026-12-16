@@ -1,113 +1,74 @@
 <script server>
 const appName = props.appName || 'Stacks'
+const appUrl = props.appUrl || ''
+const primaryColor = props.primaryColor || '#3451b2'
 const customerName = props.customerName || 'there'
 const orderId = props.orderId || ''
 const orderUrl = props.orderUrl || '#'
 const itemRows = props.itemRows || ''
 const items = Array.isArray(props.items) ? props.items : []
 const hasItems = items.length > 0
-// Formatted by the sender through @stacksjs/commerce/money: the stored
-// amounts are integer minor units of the order's currency.
 const subtotalLabel = props.subtotalLabel || ''
 const shippingLabel = props.shippingLabel || ''
-// Empty when the order had no discount, which hides the row.
 const discountLabel = props.discountLabel || ''
 const discountTitle = props.discountTitle || ''
 const totalLabel = props.totalLabel || ''
 const shippingAddress = props.shippingAddress || ''
-const year = new Date().getFullYear()
+const year = props.year || new Date().getFullYear()
 </script>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>Your {{ appName }} order</title>
-</head>
-<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #0e0e0e; line-height: 1.6; color: #d4d4d4;">
-  <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
+<EmailLayout
+  title="Your {{ appName }} order"
+  preheader="Order #{{ orderId }} is confirmed. Total: {{ totalLabel }}."
+  brand="{{ appName }}"
+  brandUrl="{{ appUrl }}"
+  accent="{{ primaryColor }}"
+  badge="Confirmed"
+  badgeTone="success"
+  footer="© {{ year }} {{ appName }}"
+>
+  <EmailText size="heading">Thanks, {{ customerName }}.</EmailText>
+  <EmailText>Order <strong>#{{ orderId }}</strong> is confirmed. Here is what is on its way.</EmailText>
+
+  <table class="email-border-top" role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #e4e4e7;margin:8px 0 0 0;">
+    @if (hasItems)
+      @foreach (items as item)
+      <tr>
+        <td class="email-summary-row email-kv-row" style="padding:12px 12px 12px 0;color:#3f3f46;font-size:14px;border-bottom:1px solid #f4f4f5;">{{ item.name }} &times; {{ item.qty }}</td>
+        <td class="email-heading email-kv-row" style="padding:12px 0;color:#18181b;font-size:14px;font-weight:500;text-align:right;white-space:nowrap;border-bottom:1px solid #f4f4f5;">{{ item.lineTotalLabel }}</td>
+      </tr>
+      @endforeach
+    @else
+      {!! itemRows !!}
+    @endif
+  </table>
+
+  <table class="email-border-top" role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #e4e4e7;margin-top:8px;">
     <tr>
-      <td style="padding: 40px 20px;">
-        <table role="presentation" cellpadding="0" cellspacing="0" style="max-width: 600px; margin: 0 auto;">
-
-          <tr>
-            <td style="text-align: center; padding-bottom: 32px;">
-              <h1 style="color: #ececec; font-size: 28px; font-weight: 600; margin: 0;">{{ appName }}</h1>
-            </td>
-          </tr>
-
-          <tr>
-            <td style="background-color: #1a1a1a; border-radius: 12px; padding: 40px;">
-
-              <h2 style="color: #ececec; font-size: 22px; font-weight: 600; margin: 0 0 16px;">Thanks, {{ customerName }}.</h2>
-
-              <p style="color: #a0a0a0; font-size: 16px; margin: 0 0 24px;">
-                Order #{{ orderId }} is confirmed. Here is what is on its way.
-              </p>
-
-              <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; border-top: 1px solid #2a2a2a;">
-                @if (hasItems)
-                  @foreach (items as item)
-                  <tr>
-                    <td style="padding: 12px 0; color: #d4d4d4; font-size: 15px;">{{ item.name }} &times; {{ item.qty }}</td>
-                    <td style="padding: 12px 0; color: #ececec; font-size: 15px; text-align: right;">{{ item.lineTotalLabel }}</td>
-                  </tr>
-                  @endforeach
-                @else
-                  {!! itemRows !!}
-                @endif
-              </table>
-
-              <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; border-top: 1px solid #2a2a2a; margin-top: 8px;">
-                <tr>
-                  <td style="padding: 12px 0 4px; color: #a0a0a0; font-size: 14px;">Subtotal</td>
-                  <td style="padding: 12px 0 4px; color: #a0a0a0; font-size: 14px; text-align: right;">{{ subtotalLabel }}</td>
-                </tr>
-                @if (discountLabel)
-                <tr>
-                  <td style="padding: 4px 0; color: #a0a0a0; font-size: 14px;">Discount @if (discountTitle)<span style="color: #6ee7b7;">({{ discountTitle }})</span>@endif</td>
-                  <td style="padding: 4px 0; color: #6ee7b7; font-size: 14px; text-align: right;">{{ discountLabel }}</td>
-                </tr>
-                @endif
-                <tr>
-                  <td style="padding: 4px 0; color: #a0a0a0; font-size: 14px;">Shipping</td>
-                  <td style="padding: 4px 0; color: #a0a0a0; font-size: 14px; text-align: right;">{{ shippingLabel }}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 12px 0 0; color: #ececec; font-size: 16px; font-weight: 600;">Total</td>
-                  <td style="padding: 12px 0 0; color: #ececec; font-size: 16px; font-weight: 600; text-align: right;">{{ totalLabel }}</td>
-                </tr>
-              </table>
-
-              @if (shippingAddress)
-                <p style="color: #a0a0a0; font-size: 14px; margin: 24px 0 0;">
-                  Shipping to<br>
-                  <span style="color: #d4d4d4;">{{ shippingAddress }}</span>
-                </p>
-              @endif
-
-              <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 32px 0 0;">
-                <tr>
-                  <td style="background-color: #1747c9; border-radius: 8px;">
-                    <a href="{{ orderUrl }}" style="display: inline-block; padding: 12px 24px; color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none;">View your order</a>
-                  </td>
-                </tr>
-              </table>
-
-            </td>
-          </tr>
-
-          <tr>
-            <td style="text-align: center; padding-top: 32px;">
-              <p style="color: #6b6b6b; font-size: 13px; margin: 0;">&copy; {{ year }} {{ appName }}</p>
-            </td>
-          </tr>
-
-        </table>
-      </td>
+      <td class="email-muted" style="padding:12px 0 4px;color:#71717a;font-size:14px;">Subtotal</td>
+      <td class="email-muted" style="padding:12px 0 4px;color:#71717a;font-size:14px;text-align:right;white-space:nowrap;">{{ subtotalLabel }}</td>
+    </tr>
+    @if (discountLabel)
+    <tr>
+      <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;">Discount @if (discountTitle)<span style="color:#059669;">({{ discountTitle }})</span>@endif</td>
+      <td style="padding:4px 0;color:#059669;font-size:14px;text-align:right;white-space:nowrap;">{{ discountLabel }}</td>
+    </tr>
+    @endif
+    <tr>
+      <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;">Shipping</td>
+      <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;text-align:right;white-space:nowrap;">{{ shippingLabel }}</td>
+    </tr>
+    <tr>
+      <td class="email-summary-total" style="padding:12px 0 0;color:#18181b;font-size:16px;font-weight:600;">Total</td>
+      <td class="email-summary-total" style="padding:12px 0 0;color:#18181b;font-size:16px;font-weight:600;text-align:right;white-space:nowrap;">{{ totalLabel }}</td>
     </tr>
   </table>
-</body>
-</html>
+
+  @if (shippingAddress)
+    <EmailDivider spacing="20px" />
+    <EmailText size="xs" spacing="4px">Shipping to</EmailText>
+    <EmailText size="sm" spacing="0">{{ shippingAddress }}</EmailText>
+  @endif
+
+  <EmailButton href="{{ orderUrl }}" bg="{{ primaryColor }}">View your order</EmailButton>
+</EmailLayout>

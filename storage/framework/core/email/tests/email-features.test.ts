@@ -448,6 +448,52 @@ describe('Email: Markdown Mailables', () => {
     expect(text).not.toContain('<table')
   })
 
+  it('renderMarkdownEmail supports dark mode, preheader, auto-contrast buttons, callouts, badges, and details tables', () => {
+    const md = [
+      '@component(\'mail::badge\', [\'tone\' => \'error\'])',
+      'Incident',
+      '@endcomponent',
+      '',
+      '# Database timeout',
+      '',
+      '@component(\'mail::details\')',
+      'Project: HQ.training API',
+      'Where: map (native',
+      'Environment: production',
+      '@endcomponent',
+      '',
+      '@component(\'mail::callout\', [\'tone\' => \'warning\', \'title\' => \'Heads up\'])',
+      'Retries are paused.',
+      '@endcomponent',
+      '',
+      '@component(\'mail::button\', [\'url\' => \'https://example.test/issues/1\', \'color\' => \'#f59e0b\'])',
+      'Inspect issue',
+      '@endcomponent',
+    ].join('\n')
+
+    const { html, text } = renderMarkdownEmail(md, undefined, {
+      appName: 'BugHQ',
+      subject: 'Database timeout',
+      preheader: 'A new issue was captured in production.',
+      eyebrow: 'A new issue was just captured.',
+      badge: 'Error',
+      badgeTone: 'error',
+    })
+
+    expect(html).toContain('color-scheme" content="light dark"')
+    expect(html).toContain('@media (prefers-color-scheme: dark)')
+    expect(html).toContain('A new issue was captured in production.')
+    expect(html).toContain('A new issue was just captured.')
+    expect(html).toContain('email-kv-table')
+    expect(html).toContain('map (native)')
+    expect(html).toContain('email-callout-warning')
+    expect(html).toContain('Heads up')
+    // Bright amber button gets dark accessible text automatically
+    expect(html).toContain('background-color: #f59e0b; color: #111827;')
+    expect(text).toContain('Where: map (native)')
+    expect(text).toContain('[Heads up] Retries are paused.')
+  })
+
   it('Mailable.markdown() populates both html and text when sent', async () => {
     class WelcomeMarkdownMail extends Mailable {
       build() {

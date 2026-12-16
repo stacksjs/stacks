@@ -155,4 +155,34 @@ describe('the base email design', () => {
     expect(html).toContain('user-select:all')
     expect(html).not.toContain('break-all')
   })
+
+  test('<EmailButton> automatically computes accessible WCAG foreground contrast for bright vs dark backgrounds', async () => {
+    const bright = await renderInline(`<EmailLayout><EmailButton href="https://acme.test" bg="#fb7185">Open</EmailButton></EmailLayout>`)
+    expect(bright).toContain('background-color:#fb7185')
+    expect(bright).toContain('color:#111827')
+
+    const dark = await renderInline(`<EmailLayout><EmailButton href="https://acme.test" bg="#1e3a8a">Open</EmailButton></EmailLayout>`)
+    expect(dark).toContain('background-color:#1e3a8a')
+    expect(dark).toContain('color:#ffffff')
+  })
+
+  test('<EmailBadge>, <EmailCallout>, <EmailDetails>, and <EmailCodeBlock> render with dark-mode hooks', async () => {
+    const html = await renderInline(
+      `<EmailLayout title="Alert" brand="Acme" badge="Error" badgeTone="error" accentBar="{{ true }}">
+        <EmailBadge tone="warning">Degraded</EmailBadge>
+        <EmailCallout tone="error" title="Action required">Check logs immediately.</EmailCallout>
+        <EmailDetails :rows="rows" />
+        <EmailCodeBlock label="Trace" tone="error">TypeError: invalid column</EmailCodeBlock>
+      </EmailLayout>`,
+      { rows: [{ label: 'Where', value: 'map (native)', mono: true }, { label: 'Environment', value: 'production' }] },
+    )
+    expect(html).toContain('email-badge-error')
+    expect(html).toContain('email-badge-warning')
+    expect(html).toContain('email-callout-error')
+    expect(html).toContain('Action required')
+    expect(html).toContain('email-kv-table')
+    expect(html).toContain('map (native)')
+    expect(html).toContain('email-codeblock-error')
+    expect(html).toContain('TypeError: invalid column')
+  })
 })

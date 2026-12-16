@@ -1,6 +1,7 @@
 /**
  * Operational alerts: one call that tells the people looking after an app
- * that something needs them, by mail and in a Discord channel.
+ * that something needs them, by mail (rich HTML + plain text) and in a Discord
+ * channel.
  *
  * Where they go is `config/notification.ts` `alerts` (`ALERTS_EMAIL`,
  * `ALERTS_DISCORD_WEBHOOK_URL`), so every app a team runs can point at the
@@ -15,6 +16,7 @@
 import type { AlertsConfig, ChatMessage, ChatResult, EmailMessage, EmailResult } from '@stacksjs/types'
 import { log } from '@stacksjs/cli'
 import { config as appConfig } from '@stacksjs/config'
+import { type NotificationDetailRow, type NotificationLevel, normalizeNotificationFields, notificationEmailHtml } from './email-body'
 
 /** Whether the problem is happening, is over, or is only worth knowing. */
 export type AlertState = 'alarm' | 'ok' | 'info'
@@ -24,14 +26,20 @@ export interface Alert {
   title: string
   /** @default 'alarm' */
   state?: AlertState
+  /** Optional muted kicker above the headline (defaults to a state-appropriate line). */
+  eyebrow?: string
   /** What raised it, e.g. `backup`, `cloudwatch`, `budget`, `host`. */
   source?: string
-  /** The evidence: a message, the last lines of output. */
+  /** The evidence: a message, stack trace, or the last lines of output. */
   detail?: string | string[]
   /** Where to read what to do: a runbook or a dashboard. */
   url?: string
-  /** Facts worth having at a glance (shown as `name: value` lines). */
+  /** Optional label for the CTA button when `url` is provided (default: `'Open runbook'`). */
+  actionLabel?: string
+  /** Facts worth having at a glance (shown as aligned metadata rows in HTML and `name: value` lines in text). */
   fields?: Record<string, string | number | boolean | null | undefined>
+  /** Optional contextual footer note explaining why the recipient received this alert. */
+  footerNote?: string
 }
 
 export interface AlertResult {
@@ -60,6 +68,12 @@ export interface SendAlertDeps {
 }
 
 const LABEL: Record<AlertState, string> = { alarm: 'ALERT', ok: 'RESOLVED', info: 'INFO' }
+const STATE_LEVEL: Record<AlertState, NotificationLevel> = { alarm: 'error', ok: 'success', info: 'info' }
+const STATE_EYEBROW: Record<AlertState, string> = {
+  alarm: 'An operational alert was triggered.',
+  ok: 'An operational alert has resolved.',
+  info: 'Operational status update.',
+}
 
 function list(value: AlertsConfig['email']): string[] {
   return [value ?? []].flat().flatMap(entry => String(entry).split(',')).map(entry => entry.trim()).filter(Boolean)
@@ -78,9 +92,8 @@ export function alertSubject(alert: Alert, appName: string): string {
 
 /** The plain-text body shared by the mail and the Discord post. */
 export function alertBody(alert: Alert, appName: string): string {
-  const fields = Object.entries(alert.fields ?? {})
-    .filter(([, value]) => value !== undefined && value !== null && value !== '')
-    .map(([name, value]) => `${name}: ${value}`)
+  const fields = normalizeNotificationFields(alert.fields)
+    .map(row => `${row.label}: ${row.value}`)
   const detail = [alert.detail ?? []].flat().map(line => String(line))
   return [
     alert.title,
@@ -91,6 +104,41 @@ export function alertBody(alert: Alert, appName: string): string {
     `At: ${new Date().toISOString()}`,
     ...(alert.url ? [`Runbook: ${alert.url}`] : []),
   ].join('\n')
+}
+
+/**
+ * The rich HTML email for an operational alert, rendered through the shared
+ * notification layout with semantic badge, aligned metadata table, monospace
+ * detail block, dark-mode support, and CTA button.
+ */
+export async function alertHtml(alert: Alert, appName: string): Promise<string> {
+  const state = alert.state ?? 'alarm'
+  const detailLines = [alert.detail ?? []].flat().map(line => String(line)).filter(line => line.length > 0)
+  const detailText = detailLines.join('\n').trim()
+
+  const rows: NotificationDetailRow[] = [
+    ...normalizeNotificationFields(alert.fields),
+    { label: 'App', value: appName, mono: false },
+    ...(alert.source ? [{ label: 'Source', value: alert.source, mono: true }] : []),
+    { label: 'Time', value: new Date().toISOString(), mono: true },
+  ]
+
+  return await notificationEmailHtml({
+    subject: alert.title,
+    eyebrow: alert.eyebrow ?? STATE_EYEBROW[state],
+    level: STATE_LEVEL[state],
+    badge: LABEL[state],
+    body: '',
+    codeBlock: detailText || undefined,
+    codeLabel: detailText ? 'Details' : undefined,
+    fields: rows,
+    action: alert.url ? { label: alert.actionLabel || 'Open runbook', url: alert.url } : undefined,
+    footerNote: alert.footerNote ?? `You are receiving this operational alert for ${appName}.`,
+    emailTemplate: {
+      name: 'notification',
+      variables: { appName },
+    },
+  })
 }
 
 async function defaultSendEmail(message: EmailMessage): Promise<EmailResult> {
@@ -108,9 +156,10 @@ function reason(error: unknown): string {
 }
 
 /**
- * Mail the alert to `alerts.email` and post it to the `alerts.discord`
- * webhook. Each destination is tried on its own, so a mail outage still
- * reaches Discord; what failed is returned and logged, never thrown.
+ * Mail the alert to `alerts.email` (rich HTML + plain text) and post it to
+ * the `alerts.discord` webhook. Each destination is tried on its own, so a
+ * mail outage still reaches Discord; what failed is returned and logged,
+ * never thrown.
  */
 export async function sendAlert(alert: Alert, deps: SendAlertDeps = {}): Promise<AlertResult> {
   const destinations = deps.destinations ?? alertDestinations()
@@ -128,7 +177,8 @@ export async function sendAlert(alert: Alert, deps: SendAlertDeps = {}): Promise
     (async () => {
       if (!destinations.email.length) return
       try {
-        const sent = await (deps.sendEmail ?? defaultSendEmail)({ to: destinations.email, subject, text: body })
+        const html = await alertHtml(alert, appName)
+        const sent = await (deps.sendEmail ?? defaultSendEmail)({ to: destinations.email, subject, text: body, html })
         if (!sent.success) throw new Error(sent.message || 'the mailer refused it')
         result.mailed = true
       }

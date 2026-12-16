@@ -30,6 +30,16 @@ export interface MarkdownEmailOptions {
   appUrl?: string
   /** Optional subject line used for the HTML `<title>`. */
   subject?: string
+  /** Optional inbox preview line shown after the subject. */
+  preheader?: string
+  /** Optional subtle kicker rendered above the email body. */
+  eyebrow?: string
+  /** Optional status pill shown beside the brand name. */
+  badge?: string
+  /** Semantic tone for `badge`. */
+  badgeTone?: 'neutral' | 'info' | 'success' | 'warning' | 'error'
+  /** Document language tag for `<html lang>` (default: `'en'`). */
+  lang?: string
   /** Custom footer text (defaults to copyright line when `appName` is set). */
   footerText?: string
   /** Whether to wrap the rendered body in the full responsive HTML document (default: true). */
@@ -118,6 +128,71 @@ function sanitizeUrl(url: string): string {
   return '#'
 }
 
+function contrastButtonText(bgColor: string): string {
+  const clean = bgColor.trim().replace(/^#/, '')
+  let r = 0
+  let g = 0
+  let b = 0
+  if (clean.length === 3) {
+    r = Number.parseInt(clean[0]! + clean[0]!, 16)
+    g = Number.parseInt(clean[1]! + clean[1]!, 16)
+    b = Number.parseInt(clean[2]! + clean[2]!, 16)
+  }
+  else if (clean.length === 6) {
+    r = Number.parseInt(clean.slice(0, 2), 16)
+    g = Number.parseInt(clean.slice(2, 4), 16)
+    b = Number.parseInt(clean.slice(4, 6), 16)
+  }
+  else {
+    return '#ffffff'
+  }
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b))
+    return '#ffffff'
+  const toLinear = (c: number) => {
+    const s = c / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b)
+  return luminance > 0.30 ? '#111827' : '#ffffff'
+}
+
+const MARKDOWN_MONO_KEYS = new Set([
+  'where',
+  'location',
+  'file',
+  'frame',
+  'stack',
+  'commit',
+  'sha',
+  'trace',
+  'request_id',
+  'ip',
+  'host',
+  'endpoint',
+  'route',
+  'version',
+  'release',
+  'error',
+  'code',
+])
+
+const MARKDOWN_LOCATION_KEYS = new Set(['where', 'location', 'frame', 'file'])
+
+function repairMarkdownLocation(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  const expected: string[] = []
+  for (const ch of trimmed) {
+    if (ch === '(') expected.push(')')
+    else if (ch === '[') expected.push(']')
+    else if ((ch === ')' || ch === ']') && expected.at(-1) === ch) expected.pop()
+  }
+  let fixed = trimmed
+  while (expected.length > 0)
+    fixed += expected.pop()!
+  return fixed.replace(/\(\s*native\s*\)/gi, '(native)')
+}
+
 const FORBIDDEN_DATA_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 function resolvePath(data: Record<string, unknown>, keyPath: string): unknown {
@@ -204,15 +279,27 @@ function extractComponents(
       const colorKey = (params.color || 'primary').toLowerCase()
       const bgColor = colorKey === 'success' || colorKey === 'green'
         ? theme.successColor
-        : colorKey === 'error' || colorKey === 'red'
+        : colorKey === 'error' || colorKey === 'red' || colorKey === 'danger'
           ? theme.errorColor
-          : theme.primaryColor
+          : colorKey.startsWith('#')
+            ? sanitizeCssColor(colorKey, theme.primaryColor)
+            : theme.primaryColor
+      const textColor = params.textColor
+        ? sanitizeCssColor(params.textColor, contrastButtonText(bgColor))
+        : contrastButtonText(bgColor)
+      const align = params.align === 'left' || params.align === 'right' ? params.align : 'center'
       const labelHtml = renderInlineMarkdown(trimmedInner, theme, nonce)
       const html = [
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 24px 0;">`,
         `  <tr>`,
-        `    <td align="center">`,
-        `      <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 12px 24px; background-color: ${bgColor}; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 15px; line-height: 1.2;">${labelHtml}</a>`,
+        `    <td align="${align}">`,
+        `      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">`,
+        `        <tr>`,
+        `          <td align="center" style="background-color: ${bgColor}; border-radius: 8px; mso-padding-alt: 0;">`,
+        `            <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 12px 24px; background-color: ${bgColor}; color: ${textColor}; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px; line-height: 1.25; mso-padding-alt: 12px 24px;">${labelHtml}</a>`,
+        `          </td>`,
+        `        </tr>`,
+        `      </table>`,
         `    </td>`,
         `  </tr>`,
         `</table>`,
@@ -226,9 +313,9 @@ function extractComponents(
     if (name === 'mail::panel') {
       const rendered = renderMarkdownBlocks(trimmedInner, theme, nonce)
       const html = [
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 20px 0; background-color: ${theme.panelBackgroundColor}; border-left: 4px solid ${theme.panelBorderColor}; border-radius: 4px;">`,
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 20px 0; border-collapse: separate;">`,
         `  <tr>`,
-        `    <td style="padding: 16px 20px; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">`,
+        `    <td class="email-callout-neutral" style="padding: 16px 20px; background-color: ${theme.panelBackgroundColor}; border-left: 3px solid ${theme.panelBorderColor}; border-radius: 8px; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">`,
         rendered.html,
         `    </td>`,
         `  </tr>`,
@@ -242,12 +329,89 @@ function extractComponents(
       return `\n\n${token}\n\n`
     }
 
+    if (name === 'mail::callout') {
+      const toneKey = (params.tone || params.color || 'info').toLowerCase()
+      const tones: Record<string, { bg: string, border: string, title: string, body: string, cls: string }> = {
+        neutral: { bg: '#f4f4f5', border: '#a1a1aa', title: '#18181b', body: '#3f3f46', cls: 'email-callout-neutral' },
+        info: { bg: '#eff6ff', border: '#2563eb', title: '#1e3a8a', body: '#1e40af', cls: 'email-callout-info' },
+        success: { bg: '#ecfdf5', border: '#059669', title: '#064e3b', body: '#065f46', cls: 'email-callout-success' },
+        warning: { bg: '#fffbeb', border: '#d97706', title: '#78350f', body: '#92400e', cls: 'email-callout-warning' },
+        error: { bg: '#fef2f2', border: '#dc2626', title: '#7f1d1d', body: '#991b1b', cls: 'email-callout-error' },
+      }
+      const spec = tones[toneKey] || tones.info!
+      const rendered = renderMarkdownBlocks(trimmedInner, theme, nonce)
+      const titleHtml = params.title
+        ? `<p class="email-callout-title" style="margin: 0 0 6px 0; color: ${spec.title}; font-size: 14px; font-weight: 600; line-height: 1.4;">${escapeHtml(params.title)}</p>\n`
+        : ''
+      const html = [
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 20px 0; border-collapse: separate;">`,
+        `  <tr>`,
+        `    <td class="${spec.cls}" style="padding: 16px 18px; background-color: ${spec.bg}; border-left: 3px solid ${spec.border}; border-radius: 8px; color: ${spec.body}; font-size: 14px; line-height: 1.55;">`,
+        titleHtml + rendered.html,
+        `    </td>`,
+        `  </tr>`,
+        `</table>`,
+      ].join('\n')
+      const prefix = params.title ? `[${params.title}] ` : ''
+      const text = `${prefix}${rendered.text}`
+      placeholders.push({ token, html, text })
+      return `\n\n${token}\n\n`
+    }
+
+    if (name === 'mail::details' || name === 'mail::dl') {
+      const rows = trimmedInner
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const sep = line.indexOf(':')
+          if (sep <= 0) return null
+          const label = line.slice(0, sep).trim()
+          const rawVal = line.slice(sep + 1).trim()
+          if (!label || !rawVal) return null
+          const key = label.toLowerCase()
+          const value = MARKDOWN_LOCATION_KEYS.has(key) ? repairMarkdownLocation(rawVal) : rawVal
+          return { label, value, mono: MARKDOWN_MONO_KEYS.has(key) }
+        })
+        .filter((row): row is { label: string, value: string, mono: boolean } => row !== null)
+
+      const monoFont = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+      const rowsHtml = rows.map(row => [
+        `  <tr>`,
+        `    <td class="email-kv-label email-kv-row" style="width: 120px; padding: 8px 16px 8px 0; vertical-align: top; border-bottom: 1px solid ${theme.borderColor}; color: ${theme.mutedTextColor}; font-size: 13px; font-weight: 500; line-height: 1.5; white-space: nowrap;">${escapeHtml(row.label)}</td>`,
+        `    <td class="email-kv-row email-kv-value" style="padding: 8px 0; vertical-align: top; border-bottom: 1px solid ${theme.borderColor}; color: ${theme.headingColor}; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; word-break: break-word;${row.mono ? ` font-family: ${monoFont};` : ''}">${escapeHtml(row.value)}</td>`,
+        `  </tr>`,
+      ].join('\n')).join('\n')
+
+      const html = `<table class="email-kv-table" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse; margin: 16px 0 20px 0;">\n${rowsHtml}\n</table>`
+      const text = rows.map(row => `${row.label}: ${row.value}`).join('\n')
+      placeholders.push({ token, html, text })
+      return `\n\n${token}\n\n`
+    }
+
+    if (name === 'mail::badge') {
+      const toneKey = (params.tone || params.color || 'neutral').toLowerCase()
+      const tones: Record<string, { style: string, cls: string }> = {
+        neutral: { style: 'background-color: #f4f4f5; color: #3f3f46; border: 1px solid #e4e4e7;', cls: 'email-badge-neutral' },
+        info: { style: 'background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;', cls: 'email-badge-info' },
+        success: { style: 'background-color: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;', cls: 'email-badge-success' },
+        warning: { style: 'background-color: #fffbeb; color: #b45309; border: 1px solid #fde68a;', cls: 'email-badge-warning' },
+        error: { style: 'background-color: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;', cls: 'email-badge-error' },
+      }
+      const spec = tones[toneKey] || tones.neutral!
+      const html = `<p style="margin: 0 0 12px 0;"><span class="${spec.cls}" style="display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4; ${spec.style}">${escapeHtml(trimmedInner)}</span></p>`
+      const text = `[${trimmedInner.toUpperCase()}]`
+      placeholders.push({ token, html, text })
+      return `\n\n${token}\n\n`
+    }
+
     if (name === 'mail::subcopy') {
       const rendered = renderMarkdownBlocks(trimmedInner, theme, nonce)
       const html = [
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 24px; padding-top: 16px; border-top: 1px solid ${theme.borderColor};">`,
         `  <tr>`,
-        `    <td style="color: ${theme.mutedTextColor}; font-size: 13px; line-height: 1.5;">`,
+        `    <td class="email-muted" style="color: ${theme.mutedTextColor}; font-size: 13px; line-height: 1.5;">`,
         rendered.html,
         `    </td>`,
         `  </tr>`,
@@ -279,7 +443,7 @@ function renderInlineMarkdown(text: string, theme: Required<MarkdownEmailTheme>,
   let out = text.replace(/`([^`]+)`/g, (_m, code: string) => {
     const idx = codeSpans.length
     codeSpans.push(
-      `<code style="background-color: #f3f4f6; color: #1f2937; padding: 2px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.9em;">${escapeHtml(code)}</code>`,
+      `<code class="email-inline-code" style="background-color: #f4f4f5; border: 1px solid #e4e4e7; color: #18181b; padding: 1px 6px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.88em;">${escapeHtml(code)}</code>`,
     )
     return `\u0000CODE${nonce}:${idx}\u0000`
   })
@@ -407,15 +571,15 @@ function renderMarkdownBlocks(
       if (i < lines.length) i++ // skip closing fence
       const codeContent = codeLines.join('\n')
       htmlBlocks.push(
-        `<pre style="margin: 16px 0; padding: 14px 16px; background-color: #1f2937; color: #f9fafb; border-radius: 6px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; line-height: 1.5;"><code>${escapeHtml(codeContent)}</code></pre>`,
+        `<pre class="email-codeblock" style="margin: 16px 0; padding: 14px 16px; background-color: #18181b; color: #f4f4f5; border: 1px solid #27272a; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; line-height: 1.55;"><code>${escapeHtml(codeContent)}</code></pre>`,
       )
       textBlocks.push(codeLines.map(l => `    ${l}`).join('\n'))
       continue
     }
 
-    // Horizontal rule
+    // Horizontal rule (Outlook-safe presentation table divider)
     if (/^(?:[-*_]\s*){3,}$/.test(trimmed)) {
-      htmlBlocks.push(`<hr style="border: 0; border-top: 1px solid ${theme.borderColor}; margin: 24px 0;" />`)
+      htmlBlocks.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse; margin: 24px 0;"><tr><td class="email-divider" style="height: 1px; font-size: 1px; line-height: 1px; background-color: ${theme.borderColor};">&nbsp;</td></tr></table>`)
       textBlocks.push('----------------------------------------')
       i++
       continue
@@ -426,11 +590,11 @@ function renderMarkdownBlocks(
     if (headingMatch) {
       const level = headingMatch[1]!.length
       const content = headingMatch[2]!.replace(/\s+#+\s*$/, '')
-      const sizes = ['24px', '20px', '18px', '16px', '15px', '14px']
+      const sizes = ['22px', '19px', '17px', '16px', '15px', '14px']
       const fontSize = sizes[level - 1] || '16px'
       const marginTop = level === 1 ? '0' : '24px'
       htmlBlocks.push(
-        `<h${level} style="margin: ${marginTop} 0 12px 0; color: ${theme.headingColor}; font-size: ${fontSize}; font-weight: 700; line-height: 1.3;">${renderInlineMarkdown(content, theme, nonce)}</h${level}>`,
+        `<h${level} class="email-heading" style="margin: ${marginTop} 0 12px 0; color: ${theme.headingColor}; font-size: ${fontSize}; font-weight: 600; letter-spacing: -0.015em; line-height: 1.35;">${renderInlineMarkdown(content, theme, nonce)}</h${level}>`,
       )
       const plainHeading = stripInlineMarkdown(content)
       textBlocks.push(level === 1 ? `${plainHeading}\n${'='.repeat(Math.min(plainHeading.length, 60))}` : plainHeading)
@@ -539,7 +703,7 @@ function renderMarkdownBlocks(
     }
     const paraText = paraLines.join(' ')
     htmlBlocks.push(
-      `<p style="margin: 0 0 16px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">${renderInlineMarkdown(paraText, theme, nonce)}</p>`,
+      `<p class="email-text" style="margin: 0 0 16px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.65;">${renderInlineMarkdown(paraText, theme, nonce)}</p>`,
     )
     textBlocks.push(stripInlineMarkdown(paraText))
   }
@@ -556,42 +720,105 @@ function wrapInEmailLayout(
   options: MarkdownEmailOptions,
 ): string {
   const title = escapeHtml(options.subject || options.appName || 'Notification')
+  const lang = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(String(options.lang ?? '').trim()) ? String(options.lang).trim() : 'en'
   const appName = options.appName ? escapeHtml(options.appName) : ''
-  const headerHtml = appName
-    ? `<tr><td align="center" style="padding: 24px 0 16px 0;">${
+  const preheaderHtml = options.preheader
+    ? `<div style="display: none; max-height: 0; max-width: 0; overflow: hidden; opacity: 0; mso-hide: all; font-size: 1px; line-height: 1px; color: ${theme.backgroundColor};">${escapeHtml(options.preheader)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>`
+    : ''
+
+  const badgeToneStyles: Record<string, { style: string, cls: string }> = {
+    neutral: { style: 'background-color: #f4f4f5; color: #3f3f46; border: 1px solid #e4e4e7;', cls: 'email-badge-neutral' },
+    info: { style: 'background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;', cls: 'email-badge-info' },
+    success: { style: 'background-color: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;', cls: 'email-badge-success' },
+    warning: { style: 'background-color: #fffbeb; color: #b45309; border: 1px solid #fde68a;', cls: 'email-badge-warning' },
+    error: { style: 'background-color: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;', cls: 'email-badge-error' },
+  }
+  const badgeSpec = badgeToneStyles[options.badgeTone || 'neutral'] || badgeToneStyles.neutral!
+  const badgeCellHtml = options.badge
+    ? `<td align="right" style="vertical-align: middle;"><span class="${badgeSpec.cls}" style="display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4; ${badgeSpec.style}">${escapeHtml(options.badge)}</span></td>`
+    : ''
+
+  const brandHeaderHtml = appName
+    ? `<tr><td class="email-brand" style="padding: 28px 36px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse;"><tr><td style="vertical-align: middle;"><span style="display: inline-block; width: 9px; height: 9px; border-radius: 5px; background-color: ${theme.primaryColor}; vertical-align: middle; margin-right: 9px;"></span>${
       options.appUrl
-        ? `<a href="${escapeHtml(sanitizeUrl(options.appUrl))}" style="color: ${theme.headingColor}; font-size: 20px; font-weight: 700; text-decoration: none;">${appName}</a>`
-        : `<span style="color: ${theme.headingColor}; font-size: 20px; font-weight: 700;">${appName}</span>`
-    }</td></tr>`
+        ? `<a class="email-brand-name" href="${escapeHtml(sanitizeUrl(options.appUrl))}" style="color: ${theme.headingColor}; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; vertical-align: middle;">${appName}</a>`
+        : `<span class="email-brand-name" style="color: ${theme.headingColor}; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; vertical-align: middle;">${appName}</span>`
+    }</td>${badgeCellHtml}</tr></table></td></tr>`
+    : ''
+
+  const eyebrowHtml = options.eyebrow
+    ? `<p class="email-eyebrow" style="margin: 0 0 8px 0; color: ${theme.mutedTextColor}; font-size: 13px; font-weight: 500; line-height: 1.4;">${escapeHtml(options.eyebrow)}</p>\n`
     : ''
 
   const footerText = options.footerText
     ?? (options.appName ? `© ${new Date().getFullYear()} ${options.appName}. All rights reserved.` : '')
   const footerHtml = footerText
-    ? `<tr><td align="center" style="padding: 20px 24px 32px 24px; color: ${theme.mutedTextColor}; font-size: 12px; line-height: 1.5;">${escapeHtml(footerText)}</td></tr>`
+    ? `<tr><td class="email-muted" align="center" style="padding: 20px 24px 0 24px; color: ${theme.mutedTextColor}; font-size: 12px; line-height: 1.5;">${escapeHtml(footerText)}</td></tr>`
     : ''
+
+  const styleBlock = [
+    '<style>',
+    'table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }',
+    'a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }',
+    '@media only screen and (max-width: 620px) {',
+    '  .email-outer { padding: 16px 10px !important; }',
+    '  .email-brand { padding: 22px 20px 0 !important; }',
+    '  .email-pad { padding: 24px 20px !important; }',
+    '}',
+    '@media (prefers-color-scheme: dark) {',
+    '  .email-body, .email-outer { background-color: #09090b !important; }',
+    '  .email-card { background-color: #141417 !important; border-color: #27272a !important; }',
+    '  .email-heading, .email-brand-name, .email-kv-value { color: #f4f4f5 !important; }',
+    '  .email-text, .email-card li { color: #d4d4d8 !important; }',
+    '  .email-muted, .email-eyebrow, .email-kv-label { color: #a1a1aa !important; }',
+    '  .email-inline-code { background-color: #27272a !important; border-color: #3f3f46 !important; color: #f4f4f5 !important; }',
+    '  .email-divider { background-color: #27272a !important; }',
+    '  .email-kv-row { border-color: #27272a !important; }',
+    '  .email-callout-neutral { background-color: #1c1c21 !important; border-color: #3f3f46 !important; color: #d4d4d8 !important; }',
+    '  .email-callout-info { background-color: #131c2e !important; border-color: #2563eb !important; color: #dbeafe !important; }',
+    '  .email-callout-success { background-color: #0f241c !important; border-color: #10b981 !important; color: #d1fae5 !important; }',
+    '  .email-callout-warning { background-color: #261d0d !important; border-color: #f59e0b !important; color: #fef3c7 !important; }',
+    '  .email-callout-error { background-color: #261316 !important; border-color: #ef4444 !important; color: #fecdd3 !important; }',
+    '  .email-callout-title { color: #f4f4f5 !important; }',
+    '  .email-badge-neutral { background-color: #27272a !important; border-color: #3f3f46 !important; color: #e4e4e7 !important; }',
+    '  .email-badge-info { background-color: #172554 !important; border-color: #1e40af !important; color: #93c5fd !important; }',
+    '  .email-badge-success { background-color: #064e3b !important; border-color: #065f46 !important; color: #6ee7b7 !important; }',
+    '  .email-badge-warning { background-color: #451a03 !important; border-color: #78350f !important; color: #fcd34d !important; }',
+    '  .email-badge-error { background-color: #450a0a !important; border-color: #7f1d1d !important; color: #fca5a5 !important; }',
+    '}',
+    '[data-ogsc] .email-card { background-color: #141417 !important; border-color: #27272a !important; }',
+    '[data-ogsc] .email-heading, [data-ogsc] .email-brand-name, [data-ogsc] .email-kv-value { color: #f4f4f5 !important; }',
+    '[data-ogsc] .email-text { color: #d4d4d8 !important; }',
+    '[data-ogsc] .email-muted, [data-ogsc] .email-eyebrow, [data-ogsc] .email-kv-label { color: #a1a1aa !important; }',
+    '</style>',
+  ].join('\n')
 
   return [
     '<!DOCTYPE html>',
-    '<html lang="en">',
+    `<html lang="${lang}">`,
     '<head>',
     '<meta charset="utf-8" />',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+    '<meta http-equiv="X-UA-Compatible" content="IE=edge" />',
+    '<meta name="color-scheme" content="light dark" />',
+    '<meta name="supported-color-schemes" content="light dark" />',
     `<title>${title}</title>`,
+    styleBlock,
     '</head>',
-    `<body style="margin: 0; padding: 0; background-color: ${theme.backgroundColor}; font-family: ${theme.fontFamily}; color: ${theme.textColor}; -webkit-text-size-adjust: 100%;">`,
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${theme.backgroundColor}; padding: 24px 12px;">`,
+    `<body class="email-body" style="margin: 0; padding: 0; background-color: ${theme.backgroundColor}; font-family: ${theme.fontFamily}; color: ${theme.textColor}; -webkit-text-size-adjust: 100%;">`,
+    preheaderHtml,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse; background-color: ${theme.backgroundColor};">`,
     '  <tr>',
-    '    <td align="center">',
-    '      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto;">',
-    headerHtml,
+    `    <td class="email-outer" align="center" style="padding: 36px 16px; background-color: ${theme.backgroundColor};">`,
+    `      <table class="email-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; width: 100%; margin: 0 auto; background-color: ${theme.contentBackgroundColor}; border: 1px solid ${theme.borderColor}; border-radius: 12px; overflow: hidden; border-collapse: separate;">`,
+    brandHeaderHtml,
     '        <tr>',
-    `          <td style="background-color: ${theme.contentBackgroundColor}; padding: 32px; border-radius: 8px; border: 1px solid ${theme.borderColor};">`,
-    bodyHtml,
+    `          <td class="email-pad" style="padding: 28px 36px 36px;">`,
+    eyebrowHtml + bodyHtml,
     '          </td>',
     '        </tr>',
-    footerHtml,
     '      </table>',
+    footerHtml ? `      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; width: 100%; margin: 0 auto;">\n${footerHtml}\n      </table>` : '',
     '    </td>',
     '  </tr>',
     '</table>',

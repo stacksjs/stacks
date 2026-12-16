@@ -1,0 +1,31 @@
+<script server>
+// Multi-line monospace block for error messages, stack traces, log tails, or
+// CLI commands. Preserves whitespace and wraps cleanly inside a 600px card.
+interface EmailCodeBlockProps {
+  label?: string
+  tone?: 'neutral' | 'error'
+  spacing?: string
+}
+
+const props = defineProps<EmailCodeBlockProps>()
+const label = props.label || ''
+const tone = props.tone || 'neutral'
+const spacing = props.spacing || '20px'
+const isError = tone === 'error'
+const surfaceClass = isError ? 'email-codeblock email-codeblock-error' : 'email-codeblock'
+const surfaceStyle = isError
+  ? 'background-color:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;'
+  : 'background-color:#f4f4f5;border:1px solid #e4e4e7;color:#18181b;'
+</script>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;margin:0 0 {{ spacing }} 0;">
+  @if(label)
+    <tr>
+      <td class="email-muted" style="padding:0 0 6px 0;color:#71717a;font-size:11px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;">{{ label }}</td>
+    </tr>
+  @endif
+  <tr>
+    <td class="{{ surfaceClass }}" style="padding:14px 16px;border-radius:8px;{{ surfaceStyle }}font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;">
+      <slot />
+    </td>
+  </tr>
+</table>

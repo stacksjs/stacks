@@ -5,6 +5,7 @@ export * from './http'
 export * from './model'
 export * from './reporters'
 export * from './solutions'
+export * from './stack-trace'
 export * from './utils'
 export * from './unique-violation'
 

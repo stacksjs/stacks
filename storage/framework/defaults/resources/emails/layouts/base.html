@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
   <title>{{ subject }}</title>
   <!--[if mso]>
   <noscript>
@@ -15,7 +17,6 @@
   </noscript>
   <![endif]-->
   <style>
-    /* Reset styles */
     body, table, td, p, a, li, blockquote {
       -webkit-text-size-adjust: 100%;
       -ms-text-size-adjust: 100%;
@@ -46,61 +47,59 @@
       font-weight: inherit !important;
       line-height: inherit !important;
     }
-    /* Button styles */
     .button {
       display: inline-block;
-      padding: 14px 32px;
+      padding: 14px 28px;
       background-color: {{ primaryColor }};
       color: #ffffff !important;
       text-decoration: none;
-      border-radius: 6px;
+      border-radius: 8px;
       font-weight: 600;
-      font-size: 16px;
+      font-size: 15px;
       text-align: center;
     }
     .button:hover {
       background-color: {{ primaryColorDark }};
     }
-    /* Responsive styles */
-    @media only screen and (max-width: 600px) {
-      .container {
-        width: 100% !important;
-        padding: 20px !important;
-      }
-      .content {
-        padding: 24px !important;
-      }
-      .button {
-        display: block !important;
-        width: 100% !important;
-      }
+    @media only screen and (max-width: 620px) {
+      .outer { padding: 16px 10px !important; }
+      .brand { padding: 22px 20px 0 !important; }
+      .content { padding: 24px 20px !important; }
+      .footer { padding: 18px 20px !important; }
+      .button { display: block !important; width: 100% !important; box-sizing: border-box !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .email-body, .outer { background-color: #09090b !important; }
+      .container { background-color: #141417 !important; border-color: #27272a !important; }
+      .brand-name, .content h1, .content h2, .content h3 { color: #f4f4f5 !important; }
+      .content, .content p, .content li { color: #d4d4d8 !important; }
+      .footer { background-color: #111114 !important; border-top-color: #27272a !important; }
+      .footer p { color: #a1a1aa !important; }
     }
   </style>
 </head>
-<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f4f4f5; line-height: 1.6;">
-  <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
+<body class="email-body" style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f4f4f5; color: #3f3f46; line-height: 1.6;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse; background-color: #f4f4f5;">
     <tr>
-      <td style="padding: 40px 20px;">
-        <table role="presentation" cellpadding="0" cellspacing="0" class="container" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);">
-          <!-- Header -->
+      <td class="outer" align="center" style="padding: 40px 20px; background-color: #f4f4f5;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="container" style="max-width: 600px; width: 100%; margin: 0 auto; background-color: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; overflow: hidden; border-collapse: separate;">
           <tr>
-            <td style="background-color: {{ primaryColor }}; padding: 30px 40px; text-align: center;">
-              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 600;">{{ appName }}</h1>
+            <td class="brand" style="padding: 28px 40px 0;">
+              <span style="display: inline-block; width: 9px; height: 9px; border-radius: 5px; background-color: {{ primaryColor }}; vertical-align: middle; margin-right: 9px;"></span>
+              <span class="brand-name" style="color: #18181b; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; vertical-align: middle;">{{ appName }}</span>
             </td>
           </tr>
-          <!-- Content -->
           <tr>
-            <td class="content" style="padding: 40px;">
+            <td class="content" style="padding: 28px 40px 36px; color: #3f3f46; font-size: 15px; line-height: 1.65;">
               {{ content }}
             </td>
           </tr>
-          <!-- Footer -->
           <tr>
-            <td style="padding: 20px 40px; background-color: #f9fafb; border-top: 1px solid #e5e7eb;">
-              <p style="margin: 0; color: #6b7280; font-size: 12px; text-align: center;">
+            <td class="footer" style="padding: 20px 40px; background-color: #fafafa; border-top: 1px solid #e4e4e7;">
+              <p style="margin: 0; color: #71717a; font-size: 12px; line-height: 1.5; text-align: center;">
                 This is an automated message from {{ appName }}. Please do not reply to this email.
               </p>
-              <p style="margin: 10px 0 0; color: #9ca3af; font-size: 11px; text-align: center;">
+              <p style="margin: 8px 0 0; color: #a1a1aa; font-size: 11px; line-height: 1.5; text-align: center;">
                 &copy; {{ year }} {{ appName }}. All rights reserved.
               </p>
             </td>

@@ -277,81 +277,13 @@ import {
   renderErrorSolutions,
   renderExceptionTrace,
   wrapErrorPage,
-  type ParsedFrame,
 } from './error-page-template'
 import { resolveErrorSolutions } from './solutions'
 import { errorIllustration } from './error-illustrations'
 import { ERROR_PAGE_CSS } from './error-page-styles'
+import { isFrameworkFrame, parseStackTrace } from './stack-trace'
 
-export { ERROR_PAGE_CSS }
-
-/**
- * Parse stack trace into frames
- */
-/**
- * Path fragments that mark a stack frame as framework-internal. Frames
- * matching any of these are filtered out by default so user-facing errors
- * point at user code instead of buried in @stacksjs/* plumbing. The set
- * is intentionally conservative — anything in `app/`, `routes/`,
- * `config/`, or user-authored files is left alone.
- */
-const FRAMEWORK_FRAME_FRAGMENTS: readonly string[] = [
-  '/storage/framework/core/',
-  '/node_modules/@stacksjs/',
-  'node:internal/',
-  'bun:wrap',
-]
-
-export function isFrameworkFrame(file: string): boolean {
-  if (!file) return false
-  return FRAMEWORK_FRAME_FRAGMENTS.some(f => file.includes(f))
-}
-
-function parseStackTrace(stack: string | undefined, basePaths?: string[], options: { includeFrameworkFrames?: boolean } = {}): ParsedFrame[] {
-  if (!stack) return []
-
-  const lines = stack.split('\n').slice(1) // Skip the error message line
-  const frames: ParsedFrame[] = []
-  const includeAll = options.includeFrameworkFrames === true
-
-  for (const line of lines) {
-    const match = line.match(/^\s*at\s+(?:(.+?)\s+\()?(.+?):(\d+):(\d+)\)?$/)
-    if (match) {
-      let file = match[2]
-      if (file === undefined) continue
-      const original = file
-      const isFramework = isFrameworkFrame(original)
-      // Shorten file path if base paths provided
-      if (basePaths) {
-        for (const basePath of basePaths) {
-          if (file.startsWith(basePath)) {
-            file = file.slice(basePath.length + 1)
-            break
-          }
-        }
-      }
-      if (!includeAll && isFramework) continue
-      frames.push({
-        function: match[1] || '<anonymous>',
-        file,
-        absoluteFile: original,
-        isFramework,
-        line: parseInt(match[3] ?? '0', 10),
-        column: parseInt(match[4] ?? '0', 10),
-      })
-    }
-  }
-
-  // If filtering removed *every* frame (rare — error from framework code
-  // with no userland callers in the stack), fall back to the unfiltered
-  // list so the user still sees something. Otherwise the developer gets
-  // a stack-trace card with zero entries.
-  if (!includeAll && frames.length === 0) {
-    return parseStackTrace(stack, basePaths, { includeFrameworkFrames: true })
-  }
-
-  return frames
-}
+export { ERROR_PAGE_CSS, isFrameworkFrame }
 
 /**
  * Try to load a userland override for a production error page from

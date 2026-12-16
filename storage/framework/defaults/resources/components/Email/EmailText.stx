@@ -2,11 +2,12 @@
 // Email paragraph (stacksjs/stacks#1901 B1).
 //
 // Wraps text in a paragraph with normalised line-height + colour,
-// and a `size` enum covering the 80% case (sm / md / lg / heading).
+// and a `size` enum covering the common typographic roles
+// (`eyebrow` / `xs` / `sm` / `md` / `lg` / `heading`).
 // For arbitrary styling override `color` / `spacing` directly.
 interface EmailTextProps {
   align?: 'left' | 'center' | 'right'
-  size?: 'sm' | 'md' | 'lg' | 'heading'
+  size?: 'eyebrow' | 'xs' | 'sm' | 'md' | 'lg' | 'heading'
   color?: string
   spacing?: string
 }
@@ -14,17 +15,33 @@ interface EmailTextProps {
 const props = defineProps<EmailTextProps>()
 const align = props.align || 'left'
 const size = props.size || 'md'
-const color = props.color || (size === 'heading' ? '#18181b' : size === 'sm' ? '#71717a' : '#3f3f46')
+const color = props.color || (
+  size === 'heading' || size === 'lg'
+    ? '#18181b'
+    : size === 'sm' || size === 'xs' || size === 'eyebrow'
+      ? '#71717a'
+      : '#3f3f46'
+)
 // Hooks for the dark-mode rules in <EmailLayout>. A colour passed as a prop is
 // the template's own choice, so it gets no hook and dark mode leaves it alone.
-const role = props.color ? '' : size === 'heading' ? 'email-heading' : size === 'sm' ? 'email-muted' : 'email-text'
-const spacing = props.spacing || '16px'
+const role = props.color
+  ? ''
+  : size === 'heading' || size === 'lg'
+    ? 'email-heading'
+    : size === 'eyebrow'
+      ? 'email-eyebrow'
+      : size === 'sm' || size === 'xs'
+        ? 'email-muted'
+        : 'email-text'
+const spacing = props.spacing || (size === 'eyebrow' ? '8px' : '16px')
 
 const sizeStyles: Record<string, string> = {
-  sm: 'font-size:14px;line-height:1.5;',
-  md: 'font-size:16px;line-height:1.6;',
-  lg: 'font-size:18px;line-height:1.6;',
-  heading: 'font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-0.01em;',
+  eyebrow: 'font-size:13px;line-height:1.4;font-weight:500;',
+  xs: 'font-size:12px;line-height:1.5;',
+  sm: 'font-size:14px;line-height:1.55;',
+  md: 'font-size:15px;line-height:1.65;',
+  lg: 'font-size:17px;line-height:1.5;font-weight:600;letter-spacing:-0.01em;',
+  heading: 'font-size:21px;line-height:1.35;font-weight:600;letter-spacing:-0.015em;',
 }
 const sizeStyle = sizeStyles[size] || sizeStyles.md
 </script>

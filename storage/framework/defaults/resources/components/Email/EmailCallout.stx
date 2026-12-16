@@ -1,0 +1,36 @@
+<script server>
+// Tinted callout panel with a left accent rule and optional bold title.
+// Works in Outlook + Gmail and adapts to dark mode via <EmailLayout> hooks.
+interface EmailCalloutProps {
+  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error'
+  title?: string
+  spacing?: string
+}
+
+const props = defineProps<EmailCalloutProps>()
+const tone = props.tone || 'neutral'
+const title = props.title || ''
+const spacing = props.spacing || '20px'
+
+const palette: Record<string, { bg: string, border: string, title: string, body: string }> = {
+  neutral: { bg: '#f4f4f5', border: '#a1a1aa', title: '#18181b', body: '#3f3f46' },
+  info: { bg: '#eff6ff', border: '#2563eb', title: '#1e3a8a', body: '#1e40af' },
+  success: { bg: '#ecfdf5', border: '#059669', title: '#064e3b', body: '#065f46' },
+  warning: { bg: '#fffbeb', border: '#d97706', title: '#78350f', body: '#92400e' },
+  error: { bg: '#fef2f2', border: '#dc2626', title: '#7f1d1d', body: '#991b1b' },
+}
+const colors = palette[tone] || palette.neutral!
+const toneClass = `email-callout-${tone in palette ? tone : 'neutral'}`
+</script>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;margin:0 0 {{ spacing }} 0;">
+  <tr>
+    <td class="{{ toneClass }}" style="padding:16px 18px;background-color:{{ colors.bg }};border-left:3px solid {{ colors.border }};border-radius:8px;">
+      @if(title)
+        <p class="email-callout-title" style="margin:0 0 6px 0;color:{{ colors.title }};font-size:14px;font-weight:600;line-height:1.4;">{{ title }}</p>
+      @endif
+      <div class="email-callout-body" style="margin:0;color:{{ colors.body }};font-size:14px;line-height:1.55;">
+        <slot />
+      </div>
+    </td>
+  </tr>
+</table>

@@ -15,9 +15,12 @@ const { NOTIFICATION_FRAME_STRINGS, notificationEmailHtml, notificationEmailMess
 const fixtures = join(import.meta.dir, 'fixtures', 'email-frame')
 const year = String(new Date().getFullYear())
 function mask(html: string): string {
-  const app = html.match(/<h1 style="[^"]*">([^<]*)<\/h1>/)?.[1] ?? ''
-  const color = html.match(/<td style="background-color:([^;"]+);padding:30px 40px;/)?.[1] ?? ''
+  const app = html.match(/class="email-brand-name"[^>]*>([^<]*)<\/(?:a|span)>/)?.[1] ?? ''
+  const color = html.match(/width:9px;height:9px;border-radius:5px;background-color:([^;"]+);/)?.[1] ?? ''
+  const url = html.match(/class="email-brand-name" href="([^"]+)"/)?.[1] ?? ''
   let masked = html.replaceAll(year, '{{YEAR}}').replace(/<meta name="stx-build" content="[^"]*">/, '<meta name="stx-build" content="{{BUILD}}">')
+  if (url)
+    masked = masked.replaceAll(url, '{{APP_URL}}')
   if (app)
     masked = masked.replaceAll(app, '{{APP}}')
   if (color)

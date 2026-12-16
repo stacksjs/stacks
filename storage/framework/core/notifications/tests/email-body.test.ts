@@ -19,6 +19,71 @@ describe('emailParagraphs', () => {
   test('drops empty paragraphs and normalises Windows line endings', () => {
     expect(emailParagraphs('\r\n\r\nOne\r\n\r\n\r\n')).toEqual([[{ text: 'One' }]])
   })
+
+  test('preserves balanced parentheses in URLs and tokenizes inline code and bold text', () => {
+    expect(emailParagraphs('See https://en.wikipedia.org/wiki/Foo_(bar).')).toEqual([
+      [{ text: 'See ' }, { url: 'https://en.wikipedia.org/wiki/Foo_(bar)' }, { text: '.' }],
+    ])
+    expect(emailParagraphs('Expected `column`, `table.column`, or **raw SQL**.')).toEqual([
+      [
+        { text: 'Expected ' },
+        { code: 'column' },
+        { text: ', ' },
+        { code: 'table.column' },
+        { text: ', or ' },
+        { strong: 'raw SQL' },
+        { text: '.' },
+      ],
+    ])
+  })
+})
+
+describe('rich structured notification emails', () => {
+  test('renders eyebrow, badge, inline-code heading, metadata rows (with repaired Where), code block, and footer note', async () => {
+    const html = await notificationEmailHtml({
+      eyebrow: 'A new issue was just captured.',
+      level: 'error',
+      badge: 'Error',
+      subject: "TypeError: groupBy(column): Expected `column`, `table.column`, optionally with `AS alias`.",
+      body: 'Use `*Raw` for expressions.',
+      fields: {
+        Project: 'HQ.training API',
+        Level: 'error',
+        Where: 'map (native',
+        Environment: 'production',
+      },
+      codeBlock: 'at listRoles (app/Actions/Roles.ts:42:10)',
+      codeLabel: 'Stack trace',
+      action: { label: 'Open in bughq', url: 'https://bughq.org/issues/42' },
+      footerNote: 'You get this because you own HQ.training API on bughq.',
+    })
+    expect(html).toContain('A new issue was just captured.')
+    expect(html).toContain('<code class="email-inline-code"')
+    expect(html).toContain('>column</code>')
+    expect(html).toContain('>table.column</code>')
+    expect(html).toContain('>AS alias</code>')
+    expect(html).toContain('>*Raw</code>')
+    expect(html).toContain('HQ.training API')
+    expect(html).toContain('map (native)')
+    expect(html).not.toContain('map (native<')
+    expect(html).toContain('Stack trace')
+    expect(html).toContain('app/Actions/Roles.ts:42:10')
+    expect(html).toContain('Open in bughq')
+    expect(html).toContain('You get this because you own HQ.training API on bughq.')
+  })
+
+  test('includes structured fields and repairs Where in plain-text fallback too', () => {
+    const text = notificationEmailText({
+      eyebrow: 'A new issue was just captured.',
+      body: 'Invalid column expression.',
+      fields: { Project: 'HQ.training API', Where: 'map (native' },
+      action: { label: 'Open in bughq', url: 'https://bughq.org/issues/42' },
+    })
+    expect(text).toContain('A new issue was just captured.')
+    expect(text).toContain('Project: HQ.training API')
+    expect(text).toContain('Where: map (native)')
+    expect(text).toContain('Open in bughq: https://bughq.org/issues/42')
+  })
 })
 
 describe('notificationEmailHtml', () => {

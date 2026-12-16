@@ -6,7 +6,16 @@ import { chat, email, push, sms } from './drivers'
 import { BroadcastNotificationDriver } from './drivers/broadcast'
 import { DatabaseNotificationDriver } from './drivers/database'
 import { makeDeliveryRecord, recordNotificationDelivery } from './delivery'
-import { type NotificationAction, type NotificationEmailTemplate, type NotificationFrameLocale, type NotificationUnsubscribe, notificationEmailMessage, notificationSmsBody } from './email-body'
+import {
+  type NotificationAction,
+  type NotificationEmailTemplate,
+  type NotificationFieldsInput,
+  type NotificationFrameLocale,
+  type NotificationLevel,
+  type NotificationUnsubscribe,
+  notificationEmailMessage,
+  notificationSmsBody,
+} from './email-body'
 import { filterChannelsByPreferences } from './preferences'
 import {
   assertCount,
@@ -24,7 +33,7 @@ import {
 
 const config = _notification as NotificationOptions | undefined
 
-export { alertBody, alertDestinations, alertOnFailure, alertSubject, sendAlert } from './alerts'
+export { alertBody, alertDestinations, alertHtml, alertOnFailure, alertSubject, sendAlert } from './alerts'
 export type { Alert, AlertDestinations, AlertResult, AlertState, SendAlertDeps } from './alerts'
 
 export type NotificationChannel = 'email' | 'sms' | 'chat' | 'database' | 'push' | 'broadcast'
@@ -114,7 +123,23 @@ export interface EmailTransport {
 export interface NotificationPayload extends NotificationFrameLocale {
   emailTemplate?: NotificationEmailTemplate
   subject?: string
+  /** Subtle muted kicker rendered above the email heading. */
+  eyebrow?: string
+  /** Semantic severity/tone that tints the top accent bar, badge, and CTA. */
+  level?: NotificationLevel
+  /** Optional status pill shown in the brand header (e.g. "ALERT", "RESOLVED"). */
+  badge?: string
+  /** Explicit accent hex colour overriding the level/app default. */
+  accentColor?: string
   body: string
+  /** Structured key-value metadata rows rendered cleanly in the email and text fallback. */
+  fields?: NotificationFieldsInput
+  /** Optional multi-line monospace block (stack trace, log tail, error output). */
+  codeBlock?: string
+  /** Optional uppercase label above `codeBlock`. */
+  codeLabel?: string
+  /** Optional contextual note shown below the CTA. */
+  footerNote?: string
   data?: Record<string, unknown>
   /** Where the notification leads. Emailed as a button under the body. */
   action?: NotificationAction
@@ -782,8 +807,8 @@ export {
   wherePreferenceCategory,
 } from './preferences'
 export type { NotificationPreferenceRow, PreferenceChannel } from './preferences'
-export { DEFAULT_SMS_OPT_OUT, DEFAULT_UNSUBSCRIBE_NOTICE, emailParagraphs, listUnsubscribeHeaders, notificationEmailHtml, notificationEmailMessage, notificationEmailText, notificationSmsBody, SMS_SENDER_MAX_LENGTH, smsSenderPrefix } from './email-body'
-export type { EmailBodyPart, NotificationAction, NotificationEmailPayload, NotificationEmailTemplate, NotificationFrameLocale, NotificationUnsubscribe } from './email-body'
+export { DEFAULT_SMS_OPT_OUT, DEFAULT_UNSUBSCRIBE_NOTICE, emailInlineCodeParts, emailParagraphs, listUnsubscribeHeaders, normalizeNotificationFields, notificationEmailHtml, notificationEmailMessage, notificationEmailText, notificationSmsBody, SMS_SENDER_MAX_LENGTH, smsSenderPrefix } from './email-body'
+export type { EmailBodyPart, NotificationAction, NotificationDetailRow, NotificationEmailPayload, NotificationEmailTemplate, NotificationFieldsInput, NotificationFrameLocale, NotificationLevel, NotificationUnsubscribe } from './email-body'
 export { NOTIFICATION_FRAME_STRINGS, notificationFrameStrings, notificationLanguageTag } from './frame-strings'
 export type { NotificationFrameStrings } from './frame-strings'
 export { advanceSequence, isQuietTime, nextSendableTime, sequenceTimeline } from './sequences'

@@ -1,64 +1,102 @@
 <script server>
-// What notify() sends by email: the notification's subject as the heading,
-// its plain-text body as paragraphs (blank lines between them, single line
-// breaks kept, addresses as links) and, when the notification names one, a
-// button to where it happened. Same <EmailLayout> as the other prebaked
-// mailers (stacksjs/stacks#1901); an app's own resources/emails/notification
-// wins over this one. A notification with `unsubscribe` (marketing) says why
-// it came and links to Unsubscribe in the footer instead of "do not reply".
-// Every fixed word of the frame comes in as a prop, so a `locale` passed to
-// notify() makes the whole email that language.
+// What notify() and sendAlert() send by email: a clean, dark-mode-ready card
+// with optional eyebrow lead-in, semantic status badge + top accent bar,
+// inline-code-aware heading & body paragraphs, structured key-value metadata
+// rows, optional monospace code/detail block, bulletproof CTA button, and
+// localized transactional or marketing footer.
+//
+// An app's own `resources/emails/notification.stx` overrides this default.
 const appName = props.appName || process.env.APP_NAME || 'Our App'
+const appUrl = props.appUrl || ''
 const primaryColor = props.primaryColor || '#3451b2'
 const subject = props.subject || appName
+const eyebrow = props.eyebrow || ''
+const level = props.level || ''
+const badge = props.badge || ''
+const badgeTone = props.badgeTone || (level === 'error' || level === 'warning' || level === 'success' || level === 'info' ? level : 'neutral')
+const levelAccents: Record<string, string> = {
+  error: '#dc2626',
+  warning: '#d97706',
+  success: '#15803d',
+  info: '#2563eb',
+}
+const accentColor = props.accentColor || (level && levelAccents[level] ? levelAccents[level]! : primaryColor)
+const showAccentBar = Boolean(props.accentBar || level)
+const headingParts = Array.isArray(props.headingParts) ? props.headingParts : []
 const paragraphs = Array.isArray(props.paragraphs) ? props.paragraphs : []
+const details = Array.isArray(props.details) ? props.details : []
+const codeBlock = props.codeBlock || ''
+const codeLabel = props.codeLabel || ''
+const codeTone = level === 'error' ? 'error' : 'neutral'
 const actionUrl = props.actionUrl || ''
 const actionLabel = props.actionLabel || 'Open'
 const preheader = props.preheader || ''
+const footerNote = props.footerNote || ''
 const unsubscribeUrl = props.unsubscribeUrl || ''
 const unsubscribeNotice = props.unsubscribeNotice || 'You are receiving this because these emails are turned on in your settings.'
 const preferencesUrl = props.preferencesUrl || ''
 const year = props.year || new Date().getFullYear()
-// The frame's fixed words, in the reader's language when notify() was given
-// a `locale` (see NotificationFrameStrings in @stacksjs/notifications). The
-// English here is only for a render without them. `{app}` and `{year}` are
-// filled in below.
 const lang = props.lang || 'en'
 const fill = (text: unknown) => String(text).split('{app}').join(appName).split('{year}').join(String(year))
 const automatedNotice = fill(props.automatedNotice || 'This is an automated message from {app}. Please do not reply to this email.')
 const copyrightNotice = fill(props.copyrightNotice || '{year} {app}. All rights reserved.')
 const unsubscribeLabel = props.unsubscribeLabel || 'Unsubscribe'
 const preferencesLabel = props.preferencesLabel || 'Email preferences'
+const inlineCodeStyle = "display:inline-block;padding:1px 6px;background-color:#f4f4f5;border:1px solid #e4e4e7;border-radius:4px;color:#18181b;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;font-size:0.88em;font-weight:500;"
 </script>
 
-<EmailLayout title="{{ subject }}" preheader="{{ preheader }}" lang="{{ lang }}">
-  <template #header>
-    <tr>
-      <td style="background-color:{{ primaryColor }};padding:30px 40px;text-align:center;">
-        <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:600;">{{ appName }}</h1>
-      </td>
-    </tr>
-  </template>
+<EmailLayout
+  title="{{ subject }}"
+  preheader="{{ preheader }}"
+  brand="{{ appName }}"
+  brandUrl="{{ appUrl }}"
+  accent="{{ accentColor }}"
+  accentBar="{{ showAccentBar }}"
+  badge="{{ badge }}"
+  badgeTone="{{ badgeTone }}"
+  lang="{{ lang }}"
+>
+  @if(eyebrow)
+    <EmailText size="eyebrow">{{ eyebrow }}</EmailText>
+  @endif
 
-  <EmailText size="heading">{{ subject }}</EmailText>
+  @if(headingParts.length > 0)
+    <EmailText size="heading">@foreach(headingParts as part)@if(part.code)<code class="email-inline-code" style="{{ inlineCodeStyle }}">{{ part.code }}</code>@else{{ part.text }}@endif@endforeach</EmailText>
+  @else
+    <EmailText size="heading">{{ subject }}</EmailText>
+  @endif
+
   @foreach(paragraphs as parts)
-    <EmailText>@foreach(parts as part)@if(part.br)<br>@elseif(part.url)<a href="{{ part.url }}" style="color:{{ primaryColor }};text-decoration:underline;word-break:break-all;">{{ part.url }}</a>@else{{ part.text }}@endif@endforeach</EmailText>
+    <EmailText>@foreach(parts as part)@if(part.br)<br>@elseif(part.url)<a href="{{ part.url }}" style="color:{{ accentColor }};text-decoration:underline;word-break:break-all;">{{ part.url }}</a>@elseif(part.code)<code class="email-inline-code" style="{{ inlineCodeStyle }}">{{ part.code }}</code>@elseif(part.strong)<strong style="font-weight:600;">{{ part.strong }}</strong>@else{{ part.text }}@endif@endforeach</EmailText>
   @endforeach
 
+  @if(codeBlock)
+    <EmailCodeBlock label="{{ codeLabel }}" tone="{{ codeTone }}">{{ codeBlock }}</EmailCodeBlock>
+  @endif
+
+  @if(details.length > 0)
+    <EmailDetails :rows="details" />
+  @endif
+
   @if(actionUrl)
-    <EmailButton href="{{ actionUrl }}" bg="{{ primaryColor }}">{{ actionLabel }}</EmailButton>
+    <EmailButton href="{{ actionUrl }}" bg="{{ accentColor }}">{{ actionLabel }}</EmailButton>
+  @endif
+
+  @if(footerNote)
+    <EmailDivider spacing="20px" />
+    <EmailText size="xs" spacing="0">{{ footerNote }}</EmailText>
   @endif
 
   <template #footer>
     <tr>
-      <td style="padding:20px 40px;background-color:#f9fafb;border-top:1px solid #e5e7eb;">
+      <td class="email-card-footer" style="padding:20px 40px;background-color:#fafafa;border-top:1px solid #e4e4e7;">
         @if(unsubscribeUrl)
-          <p style="margin:0;color:#6b7280;font-size:12px;text-align:center;">{{ unsubscribeNotice }}</p>
-          <p style="margin:8px 0 0 0;color:#6b7280;font-size:12px;text-align:center;"><a href="{{ unsubscribeUrl }}" style="color:#6b7280;text-decoration:underline;">{{ unsubscribeLabel }}</a>@if(preferencesUrl) &middot; <a href="{{ preferencesUrl }}" style="color:#6b7280;text-decoration:underline;">{{ preferencesLabel }}</a>@endif</p>
+          <p class="email-muted" style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;">{{ unsubscribeNotice }}</p>
+          <p class="email-muted" style="margin:8px 0 0 0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;"><a href="{{ unsubscribeUrl }}" style="color:#71717a;text-decoration:underline;">{{ unsubscribeLabel }}</a>@if(preferencesUrl) &middot; <a href="{{ preferencesUrl }}" style="color:#71717a;text-decoration:underline;">{{ preferencesLabel }}</a>@endif</p>
         @else
-          <p style="margin:0;color:#6b7280;font-size:12px;text-align:center;">{{ automatedNotice }}</p>
+          <p class="email-muted" style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;">{{ automatedNotice }}</p>
         @endif
-        <p style="margin:10px 0 0 0;color:#9ca3af;font-size:11px;text-align:center;">&copy; {{ copyrightNotice }}</p>
+        <p class="email-muted" style="margin:8px 0 0 0;color:#a1a1aa;font-size:11px;line-height:1.5;text-align:center;">&copy; {{ copyrightNotice }}</p>
       </td>
     </tr>
   </template>

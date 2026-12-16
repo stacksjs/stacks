@@ -1,0 +1,33 @@
+<script server>
+// Clean key-value metadata table for alerts, receipts, security events, and
+// issue summaries (e.g. Project, Level, Where, Environment).
+//
+// Each row carries `{ label, value, mono? }`. Technical values (`mono: true`)
+// render in crisp monospace with safe wrapping so long file paths or stack
+// locations never overflow the 600px card.
+interface EmailDetailRow {
+  label: string
+  value: string
+  mono?: boolean
+}
+
+interface EmailDetailsProps {
+  rows?: EmailDetailRow[]
+  spacing?: string
+}
+
+const props = defineProps<EmailDetailsProps>()
+const rows = Array.isArray(props.rows) ? props.rows : []
+const spacing = props.spacing || '20px'
+const monoFont = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace"
+</script>
+@if(rows.length > 0)
+<table class="email-kv-table" role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:0 0 {{ spacing }} 0;">
+  @foreach(rows as row)
+    <tr>
+      <td class="email-kv-label email-kv-row" style="width:120px;padding:8px 16px 8px 0;vertical-align:top;border-bottom:1px solid #f4f4f5;color:#71717a;font-size:13px;font-weight:500;line-height:1.5;white-space:nowrap;">{{ row.label }}</td>
+      <td class="email-kv-value email-kv-row" style="padding:8px 0;vertical-align:top;border-bottom:1px solid #f4f4f5;color:#18181b;font-size:13px;line-height:1.5;overflow-wrap:anywhere;word-break:break-word;@if(row.mono)font-family:{{ monoFont }};@endif">{{ row.value }}</td>
+    </tr>
+  @endforeach
+</table>
+@endif

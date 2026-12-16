@@ -6,27 +6,26 @@
 // X-UA-Compatible / colour-scheme). Named slots: head / header / footer.
 //
 // The base design, which every bundled template inherits:
-//   - a muted page with one white card, a hairline border and a 12px radius.
+//   - a muted page with one crisp card, a hairline border and a 12px radius.
 //     A border rather than a shadow: Gmail strips box-shadow, so a shadow-only
 //     card lost its edge in the most-used client.
 //   - `preheader`: the line an inbox shows after the subject. Without it the
 //     inbox shows whatever text comes first - usually the brand name again.
-//   - `brand` / `accent` / `brandUrl`: a small brand header (an accent dot and
-//     the name) when the template does not fill the `header` slot itself.
+//   - `brand` / `accent` / `brandUrl`: a restrained brand header (an accent
+//     dot and the name, plus an optional status badge) when the template does
+//     not fill the `header` slot itself.
+//   - `accentBar`: optional 3px top accent bar in `accent` colour for alerts
+//     and high-priority transactional mail.
 //   - `footer`: a muted, centred line under the card when the template does
 //     not fill the `footer` slot.
-//   - dark mode and a tighter phone layout, as `@media` rules on the class
-//     hooks below. The CSS inliner leaves `@media` rules in the head
-//     (stacksjs/stacks#1902), so clients that honour them (Apple Mail, iOS,
-//     Outlook for Mac) get them and the rest keep the inline light design.
-//   - those rules are written out raw from here, not as a style element in
-//     the template: stx treats a component's own style element as component
-//     CSS and lifts it out of the head, which lost them.
-//
-// Notes on `defineProps()`: stx fills missing props with an empty
-// string (not `undefined`), so destructure defaults silently no-op
-// for absent props. Use `props.x || fallback` instead — that's the
-// pattern used elsewhere in the bundled email templates.
+//   - dark mode (`@media (prefers-color-scheme: dark)` + Outlook `[data-ogsc]`
+//     hooks) and tighter phone layout, as `@media` rules on the class hooks
+//     below. The CSS inliner leaves `@media` rules in the head, so clients that
+//     honour them (Apple Mail, iOS, Outlook) get full dark mode and the rest
+//     keep the crisp light design.
+//   - written out raw from here, not as a <style> element in the template: stx
+//     treats a component's own <style> element as component CSS and lifts it
+//     out of the head.
 interface EmailLayoutProps {
   title?: string
   width?: number | string
@@ -36,6 +35,9 @@ interface EmailLayoutProps {
   brand?: string
   brandUrl?: string
   accent?: string
+  accentBar?: boolean
+  badge?: string
+  badgeTone?: 'neutral' | 'info' | 'success' | 'warning' | 'error'
   footer?: string
   lang?: string
 }
@@ -49,29 +51,65 @@ const preheader = props.preheader || ''
 const brand = props.brand || ''
 const brandUrl = props.brandUrl || ''
 const accent = props.accent || '#3451b2'
+const accentBar = props.accentBar === true
+const badge = props.badge || ''
+const badgeTone = props.badgeTone || 'neutral'
 const footer = props.footer || ''
-// The language the email is written in (`<html lang>`), for screen readers
-// and mail clients' translate offers.
 const lang = props.lang || 'en'
 const fontStack = '-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,\'Helvetica Neue\',Arial,sans-serif'
 
+const badgeToneStyles: Record<string, string> = {
+  neutral: 'background-color:#f4f4f5;color:#3f3f46;border:1px solid #e4e4e7;',
+  info: 'background-color:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;',
+  success: 'background-color:#ecfdf5;color:#047857;border:1px solid #a7f3d0;',
+  warning: 'background-color:#fffbeb;color:#b45309;border:1px solid #fde68a;',
+  error: 'background-color:#fef2f2;color:#b91c1c;border:1px solid #fecaca;',
+}
+const badgeStyle = badgeToneStyles[badgeTone] || badgeToneStyles.neutral
+const badgeClass = `email-badge-${badgeTone in badgeToneStyles ? badgeTone : 'neutral'}`
+
 const responsiveCss = [
   '<style>',
+  'table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }',
+  'a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; font-size: inherit !important; font-family: inherit !important; font-weight: inherit !important; line-height: inherit !important; }',
   '@media only screen and (max-width: 620px) {',
-  '  .email-outer { padding: 16px 8px !important; }',
-  '  .email-pad { padding: 28px 24px !important; }',
-  '  .email-brand { padding: 24px 24px 0 !important; }',
+  '  .email-outer { padding: 16px 10px !important; }',
+  '  .email-pad { padding: 24px 20px !important; }',
+  '  .email-brand { padding: 22px 20px 0 !important; }',
+  '  .email-card-footer { padding: 18px 20px !important; }',
   '  .email-code { font-size: 18px !important; letter-spacing: 0.04em !important; }',
+  '  .email-kv-label { width: 100px !important; }',
   '}',
   '@media (prefers-color-scheme: dark) {',
-  '  .email-body, .email-outer { background-color: #0c0c0e !important; }',
+  '  .email-body, .email-outer { background-color: #09090b !important; }',
   '  .email-card { background-color: #141417 !important; border-color: #27272a !important; }',
-  '  .email-heading, .email-brand-name { color: #f4f4f5 !important; }',
-  '  .email-text { color: #d4d4d8 !important; }',
-  '  .email-muted { color: #a1a1aa !important; }',
-  '  .email-code { background-color: #1c1c20 !important; border-color: #27272a !important; color: #f4f4f5 !important; }',
+  '  .email-card-footer { background-color: #111114 !important; border-top-color: #27272a !important; }',
+  '  .email-heading, .email-brand-name, .email-kv-value, .email-summary-total { color: #f4f4f5 !important; }',
+  '  .email-text, .email-list, .email-summary-row { color: #d4d4d8 !important; }',
+  '  .email-muted, .email-eyebrow, .email-kv-label { color: #a1a1aa !important; }',
+  '  .email-code, .email-codeblock { background-color: #1c1c21 !important; border-color: #27272a !important; color: #f4f4f5 !important; }',
+  '  .email-codeblock-error { background-color: #1f1417 !important; border-color: #4c1d24 !important; color: #fecdd3 !important; }',
+  '  .email-inline-code { background-color: #27272a !important; border-color: #3f3f46 !important; color: #f4f4f5 !important; }',
   '  .email-divider { background-color: #27272a !important; }',
+  '  .email-kv-row, .email-border-top { border-color: #27272a !important; }',
+  '  .email-callout-neutral { background-color: #1c1c21 !important; border-color: #3f3f46 !important; }',
+  '  .email-callout-info { background-color: #131c2e !important; border-color: #2563eb !important; }',
+  '  .email-callout-success { background-color: #0f241c !important; border-color: #10b981 !important; }',
+  '  .email-callout-warning { background-color: #261d0d !important; border-color: #f59e0b !important; }',
+  '  .email-callout-error { background-color: #261316 !important; border-color: #ef4444 !important; }',
+  '  .email-callout-title { color: #f4f4f5 !important; }',
+  '  .email-callout-body { color: #d4d4d8 !important; }',
+  '  .email-badge-neutral { background-color: #27272a !important; border-color: #3f3f46 !important; color: #e4e4e7 !important; }',
+  '  .email-badge-info { background-color: #172554 !important; border-color: #1e40af !important; color: #93c5fd !important; }',
+  '  .email-badge-success { background-color: #064e3b !important; border-color: #065f46 !important; color: #6ee7b7 !important; }',
+  '  .email-badge-warning { background-color: #451a03 !important; border-color: #78350f !important; color: #fcd34d !important; }',
+  '  .email-badge-error { background-color: #450a0a !important; border-color: #7f1d1d !important; color: #fca5a5 !important; }',
   '}',
+  '[data-ogsc] .email-card { background-color: #141417 !important; border-color: #27272a !important; }',
+  '[data-ogsc] .email-card-footer { background-color: #111114 !important; border-top-color: #27272a !important; }',
+  '[data-ogsc] .email-heading, [data-ogsc] .email-brand-name, [data-ogsc] .email-kv-value { color: #f4f4f5 !important; }',
+  '[data-ogsc] .email-text, [data-ogsc] .email-list { color: #d4d4d8 !important; }',
+  '[data-ogsc] .email-muted, [data-ogsc] .email-eyebrow, [data-ogsc] .email-kv-label { color: #a1a1aa !important; }',
   '</style>',
 ].join('\n')
 </script>
@@ -96,20 +134,36 @@ const responsiveCss = [
     <tr>
       <td class="email-outer" align="center" style="padding:40px 20px;background-color:{{ bodyBg }};">
         <table class="email-card" role="presentation" cellpadding="0" cellspacing="0" border="0" style="max-width:{{ width }}px;width:100%;background-color:{{ contentBg }};border:1px solid #e4e4e7;border-radius:12px;overflow:hidden;border-collapse:separate;">
+          @if(accentBar)
+            <tr>
+              <td style="height:3px;font-size:1px;line-height:1px;background-color:{{ accent }};">&nbsp;</td>
+            </tr>
+          @endif
           @if(brand)
             <tr>
-              <td class="email-brand" style="padding:32px 40px 0;">
-                <span style="display:inline-block;width:10px;height:10px;border-radius:5px;background-color:{{ accent }};vertical-align:middle;margin-right:10px;"></span>
-                @if(brandUrl)
-                  <a class="email-brand-name" href="{{ brandUrl }}" style="color:#18181b;text-decoration:none;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};">{{ brand }}</a>
-                @else
-                  <span class="email-brand-name" style="color:#18181b;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};">{{ brand }}</span>
-                @endif
+              <td class="email-brand" style="padding:28px 40px 0;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
+                  <tr>
+                    <td style="vertical-align:middle;">
+                      <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:{{ accent }};vertical-align:middle;margin-right:9px;"></span>
+                      @if(brandUrl)
+                        <a class="email-brand-name" href="{{ brandUrl }}" style="color:#18181b;text-decoration:none;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};">{{ brand }}</a>
+                      @else
+                        <span class="email-brand-name" style="color:#18181b;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};">{{ brand }}</span>
+                      @endif
+                    </td>
+                    @if(badge)
+                      <td align="right" style="vertical-align:middle;">
+                        <span class="{{ badgeClass }}" style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;line-height:1.4;font-family:{{ fontStack }};{{ badgeStyle }}">{{ badge }}</span>
+                      </td>
+                    @endif
+                  </tr>
+                </table>
               </td>
             </tr>
           @endif
           <slot name="header" />
-          <tr><td class="email-pad" style="padding:32px 40px 40px;">
+          <tr><td class="email-pad" style="padding:28px 40px 36px;">
             <slot />
           </td></tr>
           <slot name="footer" />

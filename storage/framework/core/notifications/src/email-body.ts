@@ -3,7 +3,8 @@ import { templateByName } from '@stacksjs/email'
 import { NOTIFICATION_FRAME_STRINGS, type NotificationFrameStrings, notificationFrameStrings, notificationLanguageTag } from './frame-strings'
 
 /**
- * One run of a notification email paragraph: text, a link, or a line break.
+ * One run of a notification email paragraph: text, a link, inline code,
+ * bold emphasis, or a line break.
  * A type, not an interface: template variables take index-signature types,
  * which an interface does not satisfy.
  */
@@ -11,8 +12,27 @@ import { NOTIFICATION_FRAME_STRINGS, type NotificationFrameStrings, notification
 export type EmailBodyPart = {
   text?: string
   url?: string
+  code?: string
+  strong?: string
   br?: boolean
 }
+
+/**
+ * One structured metadata row rendered in a notification or alert email
+ * (e.g. Project, Level, Where, Environment).
+ */
+// eslint-disable-next-line ts/consistent-type-definitions
+export type NotificationDetailRow = {
+  label: string
+  value: string
+  mono?: boolean
+}
+
+export type NotificationLevel = 'info' | 'success' | 'warning' | 'error'
+
+export type NotificationFieldsInput =
+  | Record<string, string | number | boolean | null | undefined>
+  | readonly NotificationDetailRow[]
 
 /** Where a notification leads: the email's button. */
 export interface NotificationAction {
@@ -80,19 +100,197 @@ export interface NotificationEmailTemplate {
 /** What the email builders read from a notification payload. */
 export interface NotificationEmailPayload extends NotificationFrameLocale {
   subject?: string
+  /** Subtle muted kicker rendered above the heading (e.g. "A new issue was just captured."). */
+  eyebrow?: string
+  /** Semantic severity/tone that tints the top accent bar, badge, and CTA. */
+  level?: NotificationLevel
+  /** Optional status pill shown in the brand header (e.g. "ALERT", "RESOLVED", "SECURITY"). */
+  badge?: string
+  /** Explicit accent hex colour overriding the level/app default. */
+  accentColor?: string
   body: string
+  /** Structured key-value metadata rows rendered cleanly below the body. */
+  fields?: NotificationFieldsInput
+  /** Optional multi-line monospace block (stack trace, log tail, error output). */
+  codeBlock?: string
+  /** Optional uppercase label above `codeBlock`. */
+  codeLabel?: string
+  /** Optional contextual note shown below the CTA (e.g. why the recipient received this alert). */
+  footerNote?: string
   action?: NotificationAction
   unsubscribe?: NotificationUnsubscribe
   headers?: Record<string, string>
   emailTemplate?: NotificationEmailTemplate
 }
 
-const URL_PATTERN = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g
+const URL_CANDIDATE_PATTERN = /https?:\/\/[^\s<>"']+/g
+const INLINE_TOKEN_PATTERN = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g
+
+const MONO_FIELD_KEYS = new Set([
+  'where',
+  'location',
+  'file',
+  'frame',
+  'stack',
+  'commit',
+  'sha',
+  'trace',
+  'trace_id',
+  'trace id',
+  'request_id',
+  'request id',
+  'ip',
+  'host',
+  'endpoint',
+  'route',
+  'version',
+  'release',
+  'error',
+  'code',
+])
+
+const LOCATION_FIELD_KEYS = new Set(['where', 'location', 'frame', 'file'])
+
+/**
+ * Close unbalanced parentheses or brackets on location strings such as
+ * `map (native` so truncated stack frame strings never render broken.
+ */
+function repairLocationDelimiters(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  const expected: string[] = []
+  for (const ch of trimmed) {
+    if (ch === '(') expected.push(')')
+    else if (ch === '[') expected.push(']')
+    else if ((ch === ')' || ch === ']') && expected.at(-1) === ch) expected.pop()
+  }
+  let fixed = trimmed
+  while (expected.length > 0)
+    fixed += expected.pop()!
+  return fixed.replace(/\(\s*native\s*\)/gi, '(native)')
+}
+
+/**
+ * Trim trailing sentence punctuation from a matched URL while preserving
+ * balanced parentheses (e.g. `https://en.wikipedia.org/wiki/Foo_(bar)`).
+ */
+function trimUrlCandidate(candidate: string): string {
+  let url = candidate
+  while (url.length > 0) {
+    const last = url[url.length - 1]!
+    if (/[.,;:!?]/.test(last)) {
+      url = url.slice(0, -1)
+      continue
+    }
+    if (last === ')' || last === ']') {
+      const open = last === ')' ? '(' : '['
+      let opens = 0
+      let closes = 0
+      for (const ch of url) {
+        if (ch === open) opens++
+        else if (ch === last) closes++
+      }
+      if (closes > opens) {
+        url = url.slice(0, -1)
+        continue
+      }
+    }
+    break
+  }
+  return url
+}
+
+function splitInlineFormatting(text: string): EmailBodyPart[] {
+  if (!text) return []
+  const parts: EmailBodyPart[] = []
+  let last = 0
+  for (const match of text.matchAll(INLINE_TOKEN_PATTERN)) {
+    const idx = match.index!
+    if (idx > last)
+      parts.push({ text: text.slice(last, idx) })
+    const token = match[0]!
+    if (token.startsWith('`') && token.endsWith('`') && token.length > 2) {
+      parts.push({ code: token.slice(1, -1) })
+    }
+    else if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+      parts.push({ strong: token.slice(2, -2) })
+    }
+    else {
+      parts.push({ text: token })
+    }
+    last = idx + token.length
+  }
+  if (last < text.length)
+    parts.push({ text: text.slice(last) })
+  return parts
+}
+
+/**
+ * Split a heading or single-line string into text and inline-code runs so
+ * backtick-quoted identifiers (e.g. `` Expected `column`, `table.column` ``)
+ * render as crisp monospace pills instead of literal backticks.
+ */
+export function emailInlineCodeParts(text: string): EmailBodyPart[] {
+  const input = String(text ?? '')
+  if (!input.includes('`'))
+    return input ? [{ text: input }] : []
+  const parts: EmailBodyPart[] = []
+  let last = 0
+  for (const match of input.matchAll(/`([^`\n]+)`/g)) {
+    const idx = match.index!
+    if (idx > last)
+      parts.push({ text: input.slice(last, idx) })
+    parts.push({ code: match[1]! })
+    last = idx + match[0]!.length
+  }
+  if (last < input.length)
+    parts.push({ text: input.slice(last) })
+  return parts
+}
+
+/**
+ * Normalize structured notification metadata (`fields`) into aligned rows.
+ * Skips null/undefined/empty values, auto-marks technical keys as monospace,
+ * and repairs truncated frame/location delimiters (e.g. `map (native` -> `map (native)`).
+ */
+export function normalizeNotificationFields(fields?: NotificationFieldsInput): NotificationDetailRow[] {
+  if (!fields) return []
+  const entries: NotificationDetailRow[] = Array.isArray(fields)
+    ? fields
+        .filter(row => row && String(row.label ?? '').trim() && String(row.value ?? '').trim())
+        .map((row) => {
+          const label = String(row.label).trim()
+          const key = label.toLowerCase()
+          const rawValue = String(row.value).trim()
+          const value = LOCATION_FIELD_KEYS.has(key) ? repairLocationDelimiters(rawValue) : rawValue
+          return {
+            label,
+            value,
+            mono: row.mono ?? MONO_FIELD_KEYS.has(key),
+          }
+        })
+    : Object.entries(fields)
+        .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
+        .map(([rawLabel, rawValue]) => {
+          const label = rawLabel.trim()
+          const key = label.toLowerCase()
+          const strValue = String(rawValue).trim()
+          const value = LOCATION_FIELD_KEYS.has(key) ? repairLocationDelimiters(strValue) : strValue
+          return {
+            label,
+            value,
+            mono: MONO_FIELD_KEYS.has(key),
+          }
+        })
+  return entries
+}
 
 /**
  * A plain-text notification body as the paragraphs of its email. Blank lines
- * separate paragraphs, a single newline stays a line break, and an address is
- * a link. The template escapes every part, so a body is never HTML.
+ * separate paragraphs, a single newline stays a line break, addresses become
+ * links (preserving balanced parentheses), and inline `` `code` `` / `**bold**`
+ * spans are tokenized cleanly. The template escapes every part, so a body is
+ * never raw HTML.
  */
 export function emailParagraphs(body: string): EmailBodyPart[][] {
   return String(body ?? '')
@@ -106,14 +304,18 @@ export function emailParagraphs(body: string): EmailBodyPart[][] {
         if (index > 0)
           parts.push({ br: true })
         let last = 0
-        for (const match of line.matchAll(URL_PATTERN)) {
-          if (match.index! > last)
-            parts.push({ text: line.slice(last, match.index) })
-          parts.push({ url: match[0] })
-          last = match.index! + match[0].length
+        for (const match of line.matchAll(URL_CANDIDATE_PATTERN)) {
+          const start = match.index!
+          const cleaned = trimUrlCandidate(match[0]!)
+          if (!cleaned || cleaned === 'http://' || cleaned === 'https://')
+            continue
+          if (start > last)
+            parts.push(...splitInlineFormatting(line.slice(last, start)))
+          parts.push({ url: cleaned })
+          last = start + cleaned.length
         }
         if (last < line.length)
-          parts.push({ text: line.slice(last) })
+          parts.push(...splitInlineFormatting(line.slice(last)))
       })
       return parts
     })
@@ -126,9 +328,8 @@ function escapeHtml(s: string): string {
 /**
  * The HTML a notification is emailed as: the `notification` template (an
  * app's own resources/emails/notification first, else the framework's), in
- * the same layout as every other Stacks email. It used to be the body in a
- * bare `<p>`, which mail clients showed as unstyled text with dead links.
- * Falls back to that only if the template cannot be rendered.
+ * the same layout as every other Stacks email. Falls back to minimal HTML
+ * only if the template cannot be rendered.
  *
  * With `unsubscribe`, the footer says why the email came and links to
  * Unsubscribe (and the preferences page) instead of "do not reply".
@@ -144,19 +345,32 @@ export async function notificationEmailHtml(payload: NotificationEmailPayload): 
     ? { ...payload.unsubscribe!, url: safeUnsubscribeUrl, preferencesUrl: safePreferencesUrl ?? undefined }
     : undefined
   const strings = notificationFrameStrings(payload.locale, payload.strings)
+  const details = normalizeNotificationFields(payload.fields)
+  const subject = payload.subject ?? ''
+  const headingParts = subject.includes('`') ? emailInlineCodeParts(subject) : []
+  const preheaderSource = String(payload.eyebrow || payload.body || subject || '').replace(/\s+/g, ' ').trim()
   try {
     const { html } = await templateByName(payload.emailTemplate?.name || 'notification', {
-      subject: payload.subject ?? '',
+      subject,
       variables: {
         ...payload.emailTemplate?.variables,
-        subject: payload.subject ?? '',
+        subject,
+        headingParts,
         paragraphs: emailParagraphs(payload.body),
-        preheader: String(payload.body ?? '').replace(/\s+/g, ' ').trim().slice(0, 140),
+        preheader: preheaderSource.slice(0, 140),
         lang: notificationLanguageTag(payload.locale),
         automatedNotice: strings.automatedNotice,
         copyrightNotice: strings.copyright,
         unsubscribeLabel: strings.unsubscribe,
         preferencesLabel: strings.preferences,
+        ...(payload.eyebrow ? { eyebrow: payload.eyebrow } : {}),
+        ...(payload.level ? { level: payload.level } : {}),
+        ...(payload.badge ? { badge: payload.badge } : {}),
+        ...(payload.accentColor ? { accentColor: payload.accentColor } : {}),
+        ...(details.length > 0 ? { details } : {}),
+        ...(payload.codeBlock ? { codeBlock: payload.codeBlock } : {}),
+        ...(payload.codeLabel ? { codeLabel: payload.codeLabel } : {}),
+        ...(payload.footerNote ? { footerNote: payload.footerNote } : {}),
         ...(safeActionUrl ? { actionUrl: safeActionUrl, actionLabel: payload.action?.label || strings.action } : {}),
         ...(unsubscribe
           ? {
@@ -173,20 +387,49 @@ export async function notificationEmailHtml(payload: NotificationEmailPayload): 
   catch {
     // The fallback below still carries the message.
   }
+  const eyebrow = payload.eyebrow ? `<p>${escapeHtml(payload.eyebrow)}</p>` : ''
+  const body = payload.body ? `<p>${escapeHtml(payload.body)}</p>` : ''
+  const code = payload.codeBlock ? `<pre><code>${escapeHtml(payload.codeBlock)}</code></pre>` : ''
+  const detailHtml = details.length
+    ? `<dl>${details.map(row => `<dt>${escapeHtml(row.label)}</dt><dd>${escapeHtml(row.value)}</dd>`).join('')}</dl>`
+    : ''
   const action = safeActionUrl ? `<p><a href="${escapeHtml(safeActionUrl)}">${escapeHtml(payload.action?.label || safeActionUrl)}</a></p>` : ''
+  const note = payload.footerNote ? `<p>${escapeHtml(payload.footerNote)}</p>` : ''
   const footer = unsubscribe ? `<p>${escapeHtml(unsubscribe.notice || strings.unsubscribeNotice)} <a href="${escapeHtml(unsubscribe.url)}">${escapeHtml(strings.unsubscribe)}</a></p>` : ''
-  return `<p>${escapeHtml(payload.body)}</p>${action}${footer}`
+  return `${eyebrow}${body}${code}${detailHtml}${action}${note}${footer}`
 }
 
-/** The plain-text part, with the action's link and any unsubscribe link spelled out, in the payload's `locale`. */
-export function notificationEmailText(payload: { body: string, action?: NotificationAction, unsubscribe?: NotificationUnsubscribe } & NotificationFrameLocale): string {
+/** The plain-text part, with structured fields, code block, action link and any unsubscribe link spelled out, in the payload's `locale`. */
+export function notificationEmailText(payload: {
+  body: string
+  eyebrow?: string
+  fields?: NotificationFieldsInput
+  codeBlock?: string
+  footerNote?: string
+  action?: NotificationAction
+  unsubscribe?: NotificationUnsubscribe
+} & NotificationFrameLocale): string {
   const strings = notificationFrameStrings(payload.locale, payload.strings)
   const safeActionUrl = payload.action?.url ? safeHeaderUrl(payload.action.url) : null
   const safeUnsubUrl = payload.unsubscribe?.url ? safeHeaderUrl(payload.unsubscribe.url) : null
-  let text = safeActionUrl ? `${payload.body}\n\n${payload.action?.label || strings.action}: ${safeActionUrl}` : payload.body
+  const details = normalizeNotificationFields(payload.fields)
+
+  const sections: string[] = []
+  if (payload.eyebrow?.trim())
+    sections.push(payload.eyebrow.trim())
+  if (payload.body)
+    sections.push(payload.body)
+  if (payload.codeBlock?.trim())
+    sections.push(payload.codeBlock.trim())
+  if (details.length > 0)
+    sections.push(details.map(row => `${row.label}: ${row.value}`).join('\n'))
+  if (safeActionUrl)
+    sections.push(`${payload.action?.label || strings.action}: ${safeActionUrl}`)
+  if (payload.footerNote?.trim())
+    sections.push(payload.footerNote.trim())
   if (safeUnsubUrl)
-    text += `\n\n${payload.unsubscribe?.notice || strings.unsubscribeNotice}\n${strings.unsubscribe}: ${safeUnsubUrl}`
-  return text
+    sections.push(`${payload.unsubscribe?.notice || strings.unsubscribeNotice}\n${strings.unsubscribe}: ${safeUnsubUrl}`)
+  return sections.join('\n\n')
 }
 
 /**

@@ -1,0 +1,22 @@
+<script server>
+// Compact semantic status badge for transactional, security, and alert emails.
+// Adapts cleanly in both light and dark mail clients via <EmailLayout> hooks.
+interface EmailBadgeProps {
+  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error'
+}
+
+const props = defineProps<EmailBadgeProps>()
+const tone = props.tone || 'neutral'
+const toneStyles: Record<string, string> = {
+  neutral: 'background-color:#f4f4f5;color:#3f3f46;border:1px solid #e4e4e7;',
+  info: 'background-color:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;',
+  success: 'background-color:#ecfdf5;color:#047857;border:1px solid #a7f3d0;',
+  warning: 'background-color:#fffbeb;color:#b45309;border:1px solid #fde68a;',
+  error: 'background-color:#fef2f2;color:#b91c1c;border:1px solid #fecaca;',
+}
+const style = toneStyles[tone] || toneStyles.neutral
+const badgeClass = `email-badge-${tone in toneStyles ? tone : 'neutral'}`
+</script>
+<span class="{{ badgeClass }}" style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;line-height:1.4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;{{ style }}">
+  <slot />
+</span>

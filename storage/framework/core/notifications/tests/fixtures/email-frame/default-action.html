@@ -9,21 +9,46 @@
   <meta name="supported-color-schemes" content="light dark">
   <title>Receipt</title>
   <style>
+table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; font-size: inherit !important; font-family: inherit !important; font-weight: inherit !important; line-height: inherit !important; }
 @media only screen and (max-width: 620px) {
-  .email-outer { padding: 16px 8px !important; }
-  .email-pad { padding: 28px 24px !important; }
-  .email-brand { padding: 24px 24px 0 !important; }
+  .email-outer { padding: 16px 10px !important; }
+  .email-pad { padding: 24px 20px !important; }
+  .email-brand { padding: 22px 20px 0 !important; }
+  .email-card-footer { padding: 18px 20px !important; }
   .email-code { font-size: 18px !important; letter-spacing: 0.04em !important; }
+  .email-kv-label { width: 100px !important; }
 }
 @media (prefers-color-scheme: dark) {
-  .email-body, .email-outer { background-color: #0c0c0e !important; }
+  .email-body, .email-outer { background-color: #09090b !important; }
   .email-card { background-color: #141417 !important; border-color: #27272a !important; }
-  .email-heading, .email-brand-name { color: #f4f4f5 !important; }
-  .email-text { color: #d4d4d8 !important; }
-  .email-muted { color: #a1a1aa !important; }
-  .email-code { background-color: #1c1c20 !important; border-color: #27272a !important; color: #f4f4f5 !important; }
+  .email-card-footer { background-color: #111114 !important; border-top-color: #27272a !important; }
+  .email-heading, .email-brand-name, .email-kv-value, .email-summary-total { color: #f4f4f5 !important; }
+  .email-text, .email-list, .email-summary-row { color: #d4d4d8 !important; }
+  .email-muted, .email-eyebrow, .email-kv-label { color: #a1a1aa !important; }
+  .email-code, .email-codeblock { background-color: #1c1c21 !important; border-color: #27272a !important; color: #f4f4f5 !important; }
+  .email-codeblock-error { background-color: #1f1417 !important; border-color: #4c1d24 !important; color: #fecdd3 !important; }
+  .email-inline-code { background-color: #27272a !important; border-color: #3f3f46 !important; color: #f4f4f5 !important; }
   .email-divider { background-color: #27272a !important; }
+  .email-kv-row, .email-border-top { border-color: #27272a !important; }
+  .email-callout-neutral { background-color: #1c1c21 !important; border-color: #3f3f46 !important; }
+  .email-callout-info { background-color: #131c2e !important; border-color: #2563eb !important; }
+  .email-callout-success { background-color: #0f241c !important; border-color: #10b981 !important; }
+  .email-callout-warning { background-color: #261d0d !important; border-color: #f59e0b !important; }
+  .email-callout-error { background-color: #261316 !important; border-color: #ef4444 !important; }
+  .email-callout-title { color: #f4f4f5 !important; }
+  .email-callout-body { color: #d4d4d8 !important; }
+  .email-badge-neutral { background-color: #27272a !important; border-color: #3f3f46 !important; color: #e4e4e7 !important; }
+  .email-badge-info { background-color: #172554 !important; border-color: #1e40af !important; color: #93c5fd !important; }
+  .email-badge-success { background-color: #064e3b !important; border-color: #065f46 !important; color: #6ee7b7 !important; }
+  .email-badge-warning { background-color: #451a03 !important; border-color: #78350f !important; color: #fcd34d !important; }
+  .email-badge-error { background-color: #450a0a !important; border-color: #7f1d1d !important; color: #fca5a5 !important; }
 }
+[data-ogsc] .email-card { background-color: #141417 !important; border-color: #27272a !important; }
+[data-ogsc] .email-card-footer { background-color: #111114 !important; border-top-color: #27272a !important; }
+[data-ogsc] .email-heading, [data-ogsc] .email-brand-name, [data-ogsc] .email-kv-value { color: #f4f4f5 !important; }
+[data-ogsc] .email-text, [data-ogsc] .email-list { color: #d4d4d8 !important; }
+[data-ogsc] .email-muted, [data-ogsc] .email-eyebrow, [data-ogsc] .email-kv-label { color: #a1a1aa !important; }
 </style>
 
 </head>
@@ -35,25 +60,37 @@
     <tr>
       <td class="email-outer" align="center" style="padding:40px 20px;background-color:#f4f4f5;">
         <table class="email-card" role="presentation" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #e4e4e7;border-radius:12px;overflow:hidden;border-collapse:separate;">
-          
-          <tr>
-      <td style="background-color:{{COLOR}};padding:30px 40px;text-align:center;">
-        <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:600;">{{APP}}</h1>
-      </td>
-    </tr>
-          <tr><td class="email-pad" style="padding:32px 40px 40px;">
-            <p class="email-heading" style="margin:0 0 16px 0;text-align:left;color:#18181b;font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-0.01em;">
+
+            <tr>
+              <td class="email-brand" style="padding:28px 40px 0;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
+                  <tr>
+                    <td style="vertical-align:middle;">
+                      <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:{{COLOR}};vertical-align:middle;margin-right:9px;"></span>
+                      
+                        <a class="email-brand-name" href="{{APP_URL}}" style="color:#18181b;text-decoration:none;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:-apple-system,BlinkMacSystemFont,&#39;Segoe UI&#39;,Roboto,&#39;Helvetica Neue&#39;,Arial,sans-serif;">{{APP}}</a>
+                      
+                    </td>
+                    
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+          <tr><td class="email-pad" style="padding:28px 40px 36px;">
+
+<p class="email-heading" style="margin:0 0 16px 0;text-align:left;color:#18181b;font-size:21px;line-height:1.35;font-weight:600;letter-spacing:-0.015em;">
   Receipt
 </p>
 
-<p class="email-text" style="margin:0 0 16px 0;text-align:left;color:#3f3f46;font-size:16px;line-height:1.6;">
+<p class="email-text" style="margin:0 0 16px 0;text-align:left;color:#3f3f46;font-size:15px;line-height:1.65;">
   Paid.
 </p>
 
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;border-collapse:separate;">
   <tr>
     <td align="center" style="border-radius:8px;background-color:{{COLOR}};mso-padding-alt:0;">
-      <a href="https://example.com/r/1" style="display:inline-block;padding:14px 32px;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;text-align:center;mso-padding-alt:14px 32px;">
+      <a class="email-button" href="https://example.com/r/1" style="display:inline-block;padding:14px 32px;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:15px;line-height:1.25;letter-spacing:-0.005em;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;text-align:center;mso-padding-alt:14px 32px;">
         Open
       </a>
     </td>
@@ -62,11 +99,11 @@
 
           </td></tr>
           <tr>
-      <td style="padding:20px 40px;background-color:#f9fafb;border-top:1px solid #e5e7eb;">
+      <td class="email-card-footer" style="padding:20px 40px;background-color:#fafafa;border-top:1px solid #e4e4e7;">
         
-          <p style="margin:0;color:#6b7280;font-size:12px;text-align:center;">This is an automated message from {{APP}}. Please do not reply to this email.</p>
+          <p class="email-muted" style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;">This is an automated message from {{APP}}. Please do not reply to this email.</p>
         
-        <p style="margin:10px 0 0 0;color:#9ca3af;font-size:11px;text-align:center;">&copy; {{YEAR}} {{APP}}. All rights reserved.</p>
+        <p class="email-muted" style="margin:8px 0 0 0;color:#a1a1aa;font-size:11px;line-height:1.5;text-align:center;">&copy; {{YEAR}} {{APP}}. All rights reserved.</p>
       </td>
     </tr>
         </table>

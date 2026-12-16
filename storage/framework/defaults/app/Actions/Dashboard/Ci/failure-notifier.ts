@@ -114,7 +114,7 @@ function parseRunIdFromUrl(runUrl: string | null): number | null {
 }
 
 /** Build the human-readable payload for a single transition. */
-function buildPayload(t: FailedTransition): { subject: string, body: string, data: Record<string, unknown> } {
+function buildPayload(t: FailedTransition) {
   const shortSha = t.commitSha ? t.commitSha.slice(0, 7) : ''
   const commit = t.commitMessage ? `${shortSha} ${t.commitMessage.split('\n')[0]}` : shortSha
   const workflow = t.workflowName ? ` (${t.workflowName})` : ''
@@ -128,7 +128,17 @@ function buildPayload(t: FailedTransition): { subject: string, body: string, dat
   if (t.runUrl) lines.push(`Run: ${t.runUrl}`)
   return {
     subject,
+    eyebrow: 'A continuous integration run just failed.',
+    level: 'error' as const,
+    badge: 'CI Failed',
     body: lines.join('\n'),
+    fields: {
+      Repository: t.repoFullName,
+      Workflow: t.workflowName || undefined,
+      Conclusion: t.conclusion,
+      Commit: commit ? `${commit}${author}` : undefined,
+    },
+    ...(t.runUrl ? { action: { label: 'View workflow run', url: t.runUrl } } : {}),
     data: {
       repoFullName: t.repoFullName,
       runId: t.runId,
