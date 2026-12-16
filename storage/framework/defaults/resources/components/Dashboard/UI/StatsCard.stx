@@ -57,7 +57,11 @@ const trendClass = derived(() => trendClasses[trendDirection()])
           <span aria-hidden="true" data-dashboard-bone class="h-7 w-20"></span>
         </div>
         <div :else class="flex flex-wrap gap-x-2 gap-y-1 items-baseline min-w-0">
-          <p data-dashboard-ink class="font-semibold leading-tight tabular-nums text-[22px] text-neutral-900 tracking-tight truncate dark:text-white">
+          <p
+            data-dashboard-ink
+            :title="liveValue()"
+            :class="(String(liveValue() ?? '').length > 14 ? 'text-base sm:text-lg' : 'text-[22px]') + ' font-semibold leading-tight tabular-nums text-neutral-900 tracking-tight truncate dark:text-white'"
+          >
             @if($slots.value)
               <slot name="value" />
             @else

@@ -65,6 +65,8 @@ const inboxHtmlOptions: SanitizerOptions = {
   },
 }
 
+const STRIP_NON_BODY_BLOCKS = /<(style|script|title|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1>/gi
+
 export function sanitizeInboxHtml(html: string): string {
-  return sanitize(html, inboxHtmlOptions)
+  return sanitize(html.replace(STRIP_NON_BODY_BLOCKS, ''), inboxHtmlOptions)
 }

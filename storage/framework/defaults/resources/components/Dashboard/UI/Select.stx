@@ -60,7 +60,7 @@ const selectClass = derived(() => [
     : 'border-black/10 dark:border-white/15 focus:ring-blue-500/40 focus:border-blue-500/50 hover:border-black/20 dark:hover:border-white/25',
   liveDisabled()
     ? 'bg-black/5 dark:bg-white/5 text-neutral-400 cursor-not-allowed border-black/5 dark:border-white/10 opacity-40'
-    : 'bg-white dark:bg-white/10',
+    : 'bg-white dark:bg-white/10 cursor-pointer',
 ].join(' '))
 
 function optionValue(option: SelectOption | string | number): string | number {

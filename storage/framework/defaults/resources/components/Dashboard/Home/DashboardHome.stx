@@ -123,7 +123,7 @@ onMount(() => {
   }
   .overview-metrics {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
     gap: .75rem;
     min-width: 0;
   }
@@ -140,6 +140,9 @@ onMount(() => {
   @media (max-width: 639px) {
     .overview-metrics {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .overview-metrics > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
     }
     .overview-metrics [data-dashboard-card] {
       position: relative;

@@ -169,7 +169,9 @@ onMount(() => {
       </div>
       <div class="flex flex-col gap-2 sm:flex-row w-full sm:w-auto">
         <div class="w-full sm:w-64"><SearchFilter v-model:searchValue="search" placeholder="Search models" ariaLabel="Search models" /></div>
-        <Select v-model:value="selectedCategory" ariaLabel="Filter model category" placeholder="" :options="[{ value: 'all', label: 'All categories' }, ...categories().map(category => ({ value: category.key, label: category.label }))]" />
+        <div class="w-full sm:min-w-[11rem] sm:w-auto">
+          <Select v-model:value="selectedCategory" ariaLabel="Filter model category" placeholder="" :options="[{ value: 'all', label: 'All categories' }, ...categories().map(category => ({ value: category.key, label: category.label }))]" />
+        </div>
       </div>
     </div>
 

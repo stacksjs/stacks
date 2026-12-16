@@ -232,7 +232,7 @@ onMount(() => {
           </div>
           <div>
             <label for="event-currency" class="block mb-1 font-medium text-gray-700 text-sm dark:text-neutral-300">Currency</label>
-            <select id="event-currency" x-model="eventCurrency" :disabled="isRecording()" class="block px-3 py-2 w-full text-gray-900 text-sm dark:text-white dark:bg-neutral-700 border border-gray-300 rounded-md dark:border-neutral-600 disabled:opacity-60">
+            <select id="event-currency" x-model="eventCurrency" :disabled="isRecording()" class="px-3 py-2 w-full text-gray-900 text-sm dark:text-white dark:bg-neutral-700 border border-gray-300 rounded-md dark:border-neutral-600 disabled:opacity-60">
               <option value="USD">USD</option>
               <option value="EUR">EUR</option>
               <option value="GBP">GBP</option>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { sanitizeInboxHtml } from '../../storage/framework/defaults/app/Actions/Dashboard/Email/sanitize-inbox-html'
 import { getDashboardSectionLanding } from '../../storage/framework/defaults/resources/functions/dashboard/section-landing'
 import { buildDashboardSectionHubs } from '../../storage/framework/defaults/resources/functions/dashboard/section-navigation'
 import { resolveSettingsPaneLabels } from '../../storage/framework/defaults/resources/functions/dashboard/settings-panes-server'
@@ -217,5 +218,51 @@ describe('Dashboard UI Audit Batch 3', () => {
     const sidebar = read('storage/framework/defaults/resources/functions/dashboard/sidebar.ts')
     expect(sidebar).toContain('const label = t(key, undefined, locale)')
     expect(sidebar).toMatch(/function appNavLabel[\s\S]*?try\s*\{[\s\S]*?catch\s*\{/)
+  })
+
+  it('strips email style/script/title blocks in sanitizeInboxHtml and polishes live browser audit findings', () => {
+    const cleaned = sanitizeInboxHtml(
+      '<html><head><title>Preview</title><style>@media only screen and (max-width: 620px) { .email-outer { width: 100%; } }</style></head><body><h1>Second</h1><p>Hello world</p><script>alert(1)</script></body></html>',
+    )
+    expect(cleaned).toContain('<h1>Second</h1>')
+    expect(cleaned).toContain('<p>Hello world</p>')
+    expect(cleaned).not.toContain('@media')
+    expect(cleaned).not.toContain('.email-outer')
+    expect(cleaned).not.toContain('alert(1)')
+    expect(cleaned).not.toContain('Preview')
+
+    const inboxSettings = read('storage/framework/defaults/resources/components/Dashboard/Email/InboxSettingsDashboard.stx')
+    expect(inboxSettings).not.toMatch(/<select[^>]*class="[^"]*\bblock\b/)
+
+    const eventAnalytics = read('storage/framework/defaults/resources/components/Dashboard/Analytics/EventAnalytics.stx')
+    expect(eventAnalytics).not.toMatch(/<select[^>]*class="[^"]*\bblock\b/)
+
+    const css = read('storage/framework/defaults/styles/dashboard-theme.css')
+    expect(css).toContain('select:not(:disabled)')
+    expect(css).toContain('select[data-ui-select]::picker-icon')
+    expect(css).toContain('.dashboard-settings-source')
+
+    const home = read('storage/framework/defaults/resources/components/Dashboard/Home/DashboardHome.stx')
+    expect(home).toContain('minmax(min(100%, 11.5rem), 1fr)')
+    expect(home).toContain('.overview-metrics > :last-child:nth-child(odd)')
+
+    const statsCard = read('storage/framework/defaults/resources/components/Dashboard/UI/StatsCard.stx')
+    expect(statsCard).toContain(':title="liveValue()"')
+    expect(statsCard).toContain("String(liveValue() ?? '').length > 14")
+
+    const toggle = read('storage/framework/defaults/resources/components/Dashboard/UI/Toggle.stx')
+    expect(toggle).toContain('bg-black/25 dark:bg-white/25')
+
+    const recordEdit = read('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordEdit.stx')
+    expect(recordEdit).toContain('text-neutral-500 dark:text-neutral-400')
+
+    const records = read('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx')
+    expect(records).toContain('shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.18)]')
+
+    const jobTable = read('storage/framework/defaults/resources/components/Dashboard/Jobs/JobTable.stx')
+    expect(jobTable).toContain('whitespace-nowrap dark:text-neutral-300">{{ job.duration')
+
+    const modelsOverview = read('storage/framework/defaults/resources/components/Dashboard/Models/ModelsOverview.stx')
+    expect(modelsOverview).toContain('sm:min-w-[11rem]')
   })
 })

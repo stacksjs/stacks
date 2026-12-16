@@ -59,8 +59,8 @@ const trackClass = derived(() => [
   // items-center: the thumb sits 2px from the top and the bottom, not against the top.
   'relative inline-flex shrink-0 items-center rounded-full transition-colors duration-150',
   'peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500/40',
-  liveChecked() ? 'bg-green-500' : 'bg-black/15 dark:bg-white/20',
-  liveDisabled() ? 'opacity-40' : '',
+  liveChecked() ? 'bg-green-500' : 'bg-black/25 dark:bg-white/25',
+  liveDisabled() ? 'opacity-55' : '',
 ].join(' '))
 const thumbClass = derived(() => [
   thumbSizes[liveSize()] || thumbSizes.md,

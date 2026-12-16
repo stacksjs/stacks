@@ -44,7 +44,7 @@ export const inboxAvailable = dashboardPageVisibility()('/inbox')
               <div class="space-y-4">
                 <div>
                   <label for="displayDensity" class="block font-medium text-gray-700 text-sm dark:text-neutral-300">Display Density</label>
-                  <select id="displayDensity" x-model="displayDensity" class="block mt-1 pl-3 pr-10 py-2 w-full text-base text-gray-900 sm:text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
+                  <select id="displayDensity" x-model="displayDensity" class="mt-1 pl-3 pr-10 py-2 w-full text-base text-gray-900 sm:text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
                     <option value="comfortable">Comfortable</option>
                     <option value="default">Default</option>
                     <option value="compact">Compact</option>
@@ -53,7 +53,7 @@ export const inboxAvailable = dashboardPageVisibility()('/inbox')
 
                 <div>
                   <label for="theme" class="block font-medium text-gray-700 text-sm dark:text-neutral-300">Theme</label>
-                  <select id="theme" x-model="theme" class="block mt-1 pl-3 pr-10 py-2 w-full text-base text-gray-900 sm:text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
+                  <select id="theme" x-model="theme" class="mt-1 pl-3 pr-10 py-2 w-full text-base text-gray-900 sm:text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
                     <option value="light">Light</option>
                     <option value="dark">Dark</option>
                     <option value="system">System Default</option>
@@ -62,7 +62,7 @@ export const inboxAvailable = dashboardPageVisibility()('/inbox')
 
                 <div>
                   <label for="language" class="block font-medium text-gray-700 text-sm dark:text-neutral-300">Language</label>
-                  <select id="language" x-model="language" class="block mt-1 pl-3 pr-10 py-2 w-full text-base text-gray-900 sm:text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
+                  <select id="language" x-model="language" class="mt-1 pl-3 pr-10 py-2 w-full text-base text-gray-900 sm:text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
                     <option value="en">English</option>
                     <option value="fr">French</option>
                     <option value="de">German</option>
@@ -79,7 +79,7 @@ export const inboxAvailable = dashboardPageVisibility()('/inbox')
               <div class="space-y-4">
                 <div>
                   <label for="defaultReplyBehavior" class="block font-medium text-gray-700 text-sm dark:text-neutral-300">Default Reply Behavior</label>
-                  <select id="defaultReplyBehavior" x-model="defaultReplyBehavior" class="block mt-1 pl-3 pr-10 py-2 w-full text-base text-gray-900 sm:text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
+                  <select id="defaultReplyBehavior" x-model="defaultReplyBehavior" class="mt-1 pl-3 pr-10 py-2 w-full text-base text-gray-900 sm:text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
                     <option value="reply">Reply</option>
                     <option value="replyAll">Reply All</option>
                   </select>
@@ -87,7 +87,7 @@ export const inboxAvailable = dashboardPageVisibility()('/inbox')
 
                 <div>
                   <label for="autoAdvance" class="block font-medium text-gray-700 text-sm dark:text-neutral-300">After archiving or deleting an email, show</label>
-                  <select id="autoAdvance" x-model="autoAdvance" class="block mt-1 pl-3 pr-10 py-2 w-full text-base text-gray-900 sm:text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
+                  <select id="autoAdvance" x-model="autoAdvance" class="mt-1 pl-3 pr-10 py-2 w-full text-base text-gray-900 sm:text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
                     <option value="newer">Newer conversation</option>
                     <option value="older">Older conversation</option>
                     <option value="back">Back to inbox</option>
@@ -186,7 +186,7 @@ export const inboxAvailable = dashboardPageVisibility()('/inbox')
 
                 <div>
                   <label for="notificationSound" class="block font-medium text-gray-700 text-sm dark:text-neutral-300">Notification sound</label>
-                  <select id="notificationSound" x-model="notificationSound" class="block mt-1 pl-3 pr-10 py-2 w-full text-gray-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
+                  <select id="notificationSound" x-model="notificationSound" class="mt-1 pl-3 pr-10 py-2 w-full text-gray-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500">
                     <option value="default">Default</option>
                     <option value="subtle">Subtle</option>
                     <option value="none">None</option>

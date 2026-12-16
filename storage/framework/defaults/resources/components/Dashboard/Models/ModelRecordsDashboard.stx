@@ -955,7 +955,7 @@ onDestroy(() => {
               <!-- Prose, a structure, or another record's name: nothing a list is ordered by. -->
               <span :if="!canSort(column)" :class="plainHeaderClass(column)" data-dashboard-muted>{{ column.label }}</span>
             </th>
-            <th scope="col" class="right-0 sticky z-20 px-3 py-2 w-28 font-medium text-[11px] text-neutral-500 text-right tracking-wide uppercase dark:text-neutral-400 bg-neutral-50 dark:bg-[#232323] border-black/5 border-l dark:border-white/10" data-dashboard-muted data-dashboard-sticky-cell>Actions</th>
+            <th scope="col" class="right-0 sticky z-20 px-3 py-2 w-28 font-medium text-[11px] text-neutral-500 text-right tracking-wide uppercase dark:text-neutral-400 bg-neutral-50 dark:bg-[#232323] border-black/10 border-l dark:border-white/15 shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.18)] dark:shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.55)]" data-dashboard-muted data-dashboard-sticky-cell>Actions</th>
           </tr>
         </thead>
 
@@ -983,7 +983,7 @@ onDestroy(() => {
               <span :if="cellKind(row, column) === 'image' && failedThumbnails()[cellHref(row, column)]" class="text-neutral-400 text-xs dark:text-neutral-500">-</span>
               <code :if="cellKind(row, column) === 'code'" class="font-mono text-[12px]">{{ cellValue(row, column) }}</code>
             </td>
-            <td class="right-0 sticky z-10 px-3 py-2 text-right bg-white dark:bg-neutral-900 group-hover:bg-[var(--row-hover)] border-black/5 border-l dark:border-white/10 transition-colors" data-dashboard-sticky-cell>
+            <td class="right-0 sticky z-10 px-3 py-2 text-right bg-white dark:bg-neutral-900 group-hover:bg-[var(--row-hover)] border-black/10 border-l dark:border-white/15 shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.18)] dark:shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.55)] transition-colors" data-dashboard-sticky-cell>
               <ModelRecordActions
                 :record="row"
                 :modelName="modelName()"
