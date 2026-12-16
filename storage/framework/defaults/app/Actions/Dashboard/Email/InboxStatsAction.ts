@@ -1,7 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { emailSDK } from '@stacksjs/email'
-import { dashboardMailbox, inboxActionError } from './inbox-request'
+import { dashboardMailbox, inboxActionError, isUnprovisionedInboxError } from './inbox-request'
 
 export default new Action({
   name: 'InboxStatsAction',
@@ -10,8 +10,15 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
+    let mailbox: string
     try {
-      const mailbox = dashboardMailbox(request)
+      mailbox = dashboardMailbox(request)
+    }
+    catch (err) {
+      return inboxActionError(err, 'Inbox statistics could not be loaded.')
+    }
+
+    try {
       const stats = await emailSDK.getInboxStats(mailbox)
 
       return {
@@ -20,6 +27,15 @@ export default new Action({
       }
     }
     catch (err) {
+      if (isUnprovisionedInboxError(err)) {
+        return {
+          mailbox,
+          total: 0,
+          unread: 0,
+          read: 0,
+          unconfigured: true,
+        }
+      }
       return inboxActionError(err, 'Inbox statistics could not be loaded.')
     }
   },

@@ -2,7 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { emailSDK } from '@stacksjs/email'
 import { response } from '@stacksjs/router'
-import { dashboardMailbox, inboxActionError } from './inbox-request'
+import { dashboardMailbox, inboxActionError, isUnprovisionedInboxError } from './inbox-request'
 import { sanitizeInboxHtml } from './sanitize-inbox-html'
 
 export default new Action({
@@ -33,6 +33,8 @@ export default new Action({
       }
     }
     catch (err) {
+      if (isUnprovisionedInboxError(err))
+        return response.json({ message: 'Email not found.' }, 404)
       return inboxActionError(err, 'Email content could not be loaded.')
     }
   },

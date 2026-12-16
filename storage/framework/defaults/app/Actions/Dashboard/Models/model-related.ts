@@ -15,6 +15,7 @@
  * that saves a record and its rows together, all or nothing, is not offered.
  */
 import type { ModelHasRelation } from './model-relations'
+import { tableExists } from '@stacksjs/database/runtime'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
 import { hiddenModelColumns } from '../../../../resources/functions/dashboard/model-columns'
@@ -158,6 +159,10 @@ export async function relatedPanel(parentName: string, parentId: RowKey, relatio
   if (!Related || typeof Related.query !== 'function')
     return null
 
+  const relatedTable = typeof Related.table === 'string' && Related.table.trim() ? Related.table.trim() : ''
+  if (relatedTable && !(await tableExists(relatedTable)))
+    return null
+
   const foreignKey = relatedForeignKey(parentName, Related, relation, modelSchemaColumns(Related))
   if (!foreignKey)
     return null
@@ -291,7 +296,9 @@ export async function relatedPanels(Model: any, parentName: string, parentId: Ro
     catch (error) {
       // One panel that cannot be read (a table not migrated yet) does not
       // take the others, or the page, with it.
-      console.warn(`[dashboard/api] related ${relation.model} records could not be listed for ${parentName} ${parentId}:`, error)
+      const message = error instanceof Error ? error.message : String(error ?? '')
+      if (!/no such table|doesn't exist|does not exist/i.test(message))
+        console.warn(`[dashboard/api] related ${relation.model} records could not be listed for ${parentName} ${parentId}:`, error)
       return null
     }
   }))

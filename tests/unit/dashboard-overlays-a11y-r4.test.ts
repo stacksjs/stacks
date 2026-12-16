@@ -73,7 +73,7 @@ describe('Round 4 Commit 4b: Overlays, Controls & Combobox A11y (#149-#154, #160
   it('#153: GlobalSearch and ProjectSwitcher enforce combobox/listbox ARIA and synchronous selectedIndex reset', () => {
     const search = readSource('storage/framework/defaults/resources/components/Dashboard/GlobalSearch.stx')
     expect(search).toContain('function scheduleSearch(value: string): void {\n  selectedIndex.set(0)')
-    expect(search).toContain('role="option"\n              tabindex="-1"')
+    expect(search).toMatch(/role="option"\s+tabindex="-1"/)
     expect(search).toContain('role="group" :aria-label="group.type"')
     // Alerts and empty state live outside role="listbox"
     const listboxStart = search.indexOf('id="global-search-listbox"')

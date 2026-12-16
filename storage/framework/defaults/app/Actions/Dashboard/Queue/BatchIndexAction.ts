@@ -1,5 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { config } from '@stacksjs/config'
 import { db, tableExists } from '@stacksjs/database/runtime'
 import { Batch } from '@stacksjs/queue'
 import { response } from '@stacksjs/router'
@@ -84,7 +85,7 @@ export default new Action({
         total = Number(countRow?.total ?? 0) || 0
         data = (Array.isArray(rows) ? rows : []).map(serializeBatch)
       }
-      else {
+      else if (String(config.queue?.default || '').toLowerCase() === 'redis') {
         const batches = await Batch.all()
         total = batches.length
         const pageSlice = batches.slice(offset, offset + perPage)

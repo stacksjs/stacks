@@ -1,5 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { config } from '@stacksjs/config'
+import { tableExists } from '@stacksjs/database/runtime'
 import { Batch } from '@stacksjs/queue'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
@@ -26,6 +28,10 @@ export default new Action({
       return response.json({ success: false, message: 'Batch id is required.' }, { status: 422 })
 
     try {
+      const usesRedis = String(config.queue?.default || '').toLowerCase() === 'redis'
+      if (!usesRedis && !(await tableExists('job_batches')))
+        return response.json({ success: false, message: `Batch ${id} was not found.` }, { status: 404 })
+
       const batch = await Batch.find(id)
       if (!batch)
         return response.json({ success: false, message: `Batch ${id} was not found.` }, { status: 404 })

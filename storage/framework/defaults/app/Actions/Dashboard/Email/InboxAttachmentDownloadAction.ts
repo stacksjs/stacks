@@ -6,7 +6,7 @@ import {
   inboxAttachmentContentType,
 } from '@stacksjs/email'
 import { response } from '@stacksjs/router'
-import { dashboardMailbox, inboxActionError } from './inbox-request'
+import { dashboardMailbox, inboxActionError, isUnprovisionedInboxError } from './inbox-request'
 
 export default new Action({
   name: 'InboxAttachmentDownloadAction',
@@ -42,6 +42,8 @@ export default new Action({
       // SES or the malware scanner marked it infected (stacksjs/stacks#3331).
       if ((error as { code?: string })?.code === 'ATTACHMENT_REFUSED')
         return response.json({ message: (error as Error).message }, 403)
+      if (isUnprovisionedInboxError(error))
+        return response.json({ message: 'Attachment not found.' }, 404)
       return inboxActionError(error, 'The attachment could not be downloaded.')
     }
   },

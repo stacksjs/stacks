@@ -1,10 +1,10 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, sqlDateTime, tableExists } from '@stacksjs/database/runtime'
 import { emailSDK } from '@stacksjs/email'
 import { response } from '@stacksjs/router'
 import { dashboardRequestValue } from '../dashboard-request'
-import { dashboardMailbox, inboxActionError } from './inbox-request'
+import { dashboardMailbox, inboxActionError, isUnprovisionedInboxError } from './inbox-request'
 
 const RANGES = ['day', 'week', 'month', 'year'] as const
 type ActivityRange = typeof RANGES[number]
@@ -154,17 +154,24 @@ export default new Action({
     let inbox
     let deliveryRows: DeliveryRow[]
     try {
-      [inbox, deliveryRows] = await Promise.all([
-        emailSDK.getInbox(mailbox, { limit: 1000 }),
-        db
+      const readInbox = emailSDK.getInbox(mailbox, { limit: 1000 }).catch((error) => {
+        if (isUnprovisionedInboxError(error))
+          return []
+        throw error
+      })
+      const readDeliveries = (async (): Promise<DeliveryRow[]> => {
+        if (!(await tableExists('notification_deliveries')))
+          return []
+        return await db
           .selectFrom('notification_deliveries')
           .select(['id', 'recipient', 'subject', 'status', 'sent_at', 'created_at'])
           .where('channel', '=', 'email')
           .where('created_at', '>=', sqlDateTime(previousStart))
           .orderBy('created_at', 'desc')
           .limit(10_000)
-          .execute() as unknown as Promise<DeliveryRow[]>,
-      ])
+          .execute() as unknown as DeliveryRow[]
+      })()
+      ;[inbox, deliveryRows] = await Promise.all([readInbox, readDeliveries])
     }
     catch (error) {
       return inboxActionError(error, 'Inbox activity could not be loaded.')
