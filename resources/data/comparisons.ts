@@ -1617,6 +1617,77 @@ export const comparisons: Comparison[] = [
       related: ['shopify', 'magento', 'woocommerce'],
     },
   },
+  /*
+   * Squarespace is a website builder that sells, not a commerce platform or
+   * a framework. It belongs here because small businesses choose between a
+   * builder and a real application, and the moment they outgrow the builder
+   * is the moment Stacks is for. Fees and limits are Squarespace's own.
+   */
+  {
+    slug: 'squarespace',
+    name: 'Squarespace',
+    blurb: 'A beautiful site you cannot program. Stacks is a site that can do anything you can write.',
+    kind: 'Website builder',
+    language: 'No code, plus injected JavaScript',
+    icon: 'i-hugeicons-web-design-01',
+    group: 'ecosystems',
+    matrix: { auth: 'hosted', orm: 'byo', jobs: 'byo', mail: 'hosted', admin: 'hosted', realtime: 'byo', deploy: 'hosted', updates: 'hosted', mailbox: 'byo' },
+    checked: {
+      version: 'Squarespace, December 2026',
+      on: '2026-12-16',
+      sources: [
+        { label: 'Pricing: plans, transaction fees, code by plan', url: 'https://www.squarespace.com/pricing' },
+        { label: 'Custom code: no server-side code', url: 'https://support.squarespace.com/hc/en-us/articles/205815928-Adding-custom-code-to-your-site' },
+        { label: 'Exporting your site: what is left behind', url: 'https://support.squarespace.com/hc/en-us/articles/206566687-Exporting-your-site' },
+        { label: 'Commerce API rate limits', url: 'https://developers.squarespace.com/commerce-apis/rate-limits' },
+        { label: 'Custom Code Specification', url: 'https://developers.squarespace.com/custom-code/about' },
+      ],
+    },
+    page: {
+      headline: 'Squarespace makes a site look finished. Stacks lets it do something.',
+      lede: 'Squarespace is the quickest way for a non-developer to put a polished site, a small store, or a booking page online, and it is very good at that. It is also a ceiling: no server-side code at all, fees on every membership and course sale below its top plan, and an export that leaves the store, the styles, and most page types behind. Stacks is for the business that has hit that ceiling and wants the site to become an application.',
+      summary: 'Squarespace is a hosted website builder with well-designed templates, a visual editor, domains, SSL, and hosting in one subscription. Its plans (Basic, Core, Plus, Advanced, from $25 to $139 a month, or $19 to $99 billed annually) include an online store, subscriptions, digital products, and member areas, with Email Campaigns and scheduling available alongside. For a portfolio, a restaurant, or a shop of a few dozen products, it is a complete answer.',
+      theirStrengths: [
+        { title: 'Design without a designer', text: 'The templates are genuinely good, and the editor lets an owner change a page in minutes without touching code. Stacks has polished defaults, but someone writes the views.' },
+        { title: 'One bill, nothing to run', text: 'Domain, SSL, hosting, updates, and security come in one subscription with no server, no deploys, and no on-call.' },
+        { title: 'Everything a small business asks for first', text: 'A store, bookings, a newsletter, and a members area, each switched on from the same dashboard by the person who runs the business.' },
+        { title: 'Speed to a live site', text: 'A good-looking site can go live in an afternoon, which matters more than flexibility for a business that just needs to exist online.' },
+      ],
+      ourStrengths: [
+        { title: 'Real server-side code', text: 'Squarespace\'s own help center says it does not support server-side code of any kind, and JavaScript is not available on Basic at all. In Stacks the server is yours: models, actions, jobs, and a database, so the site can quote, calculate, book, integrate, and remember.' },
+        { title: 'No cut of what you sell', text: 'Squarespace takes 2% of store sales on Basic, and 7% on Basic, 5% on Core, and 1% on Plus of every course, membership, and digital content sale, on top of card fees. Stacks takes nothing from any sale.' },
+        { title: 'A site you can take with you', text: 'Squarespace\'s export is a WordPress file that leaves out store pages, product blocks, most page types, style settings, and custom CSS, so leaving means rebuilding. A Stacks app is a repository and a database you already own.' },
+        { title: 'The parts it sells separately, together', text: 'The CMS, the store, subscriptions, memberships with plans and entitlements, email campaigns with lists and variants, customer accounts, and the admin dashboard share one set of models in one codebase.' },
+        { title: 'An API without a meter', text: 'Squarespace\'s Commerce APIs need Core or above, allow 300 requests a minute, and cap order creation at 100 an hour with an API key. A Stacks app reads and writes its own database directly, and exposes whatever API it needs.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework you run, with a CMS and a store', other: 'A hosted website builder' },
+        { dimension: 'Who builds it', stacks: 'A developer, in TypeScript', other: 'Anyone, in a visual editor' },
+        { dimension: 'Server-side code', stacks: 'All of it', other: 'None' },
+        { dimension: 'Custom JavaScript', stacks: 'Yours, on every page', other: 'Core and above, through code injection' },
+        { dimension: 'Store fees', stacks: 'None beyond your processor', other: '2% on Basic, none above' },
+        { dimension: 'Memberships and courses', stacks: 'Plans and entitlements, no fee', other: '7%, 5%, or 1% by plan; none on Advanced' },
+        { dimension: 'Data', stacks: 'Your SQL database', other: 'Squarespace\'s, through a rate-limited API' },
+        { dimension: 'Leaving', stacks: 'It is already yours', other: 'Partial WordPress export; the store and styles stay behind' },
+        { dimension: 'Monthly cost', stacks: 'Your server, from a few dollars', other: '$19 to $139, plus add-ons' },
+        { dimension: 'Design', stacks: 'Defaults you edit in code', other: 'Templates you edit visually' },
+        mailServerRow('Email Campaigns is an add-on; inboxes are a separate provider'),
+        updatesRow('The platform is upgraded for you; custom code can break when its markup changes'),
+      ],
+      migration: [
+        { title: 'Products come across as a CSV', text: 'Squarespace exports products as a CSV file. Map its columns onto the Stacks product and variant models with a short script, and orders through the Commerce API if you need the history.' },
+        { title: 'Pages become views and CMS entries', text: 'Blog posts arrive through the WordPress export; everything else is rebuilt as STX views, which is usually where the site finally gets the structure the template was hiding.' },
+        { title: 'Keep the look while you move', text: 'Match the template\'s type and colours in your ts-css config first, so the switch is invisible to customers, then redirect the old URLs so search rankings carry over.' },
+      ],
+      verdict: {
+        pickThem: 'Nobody on the team writes code, the site is mostly pages, a small store, and a booking link, and looking polished this week matters more than what the site can do next year.',
+        pickStacks: 'The site needs logic a builder cannot hold, the fees on memberships and courses have become real money, or you want the business to own the code and the data outright.',
+      },
+      related: ['shopify', 'woocommerce', 'bigcommerce'],
+    },
+  },
 ]
 
 export function comparisonBySlug(slug: string): Comparison | undefined {
