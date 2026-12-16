@@ -16828,7 +16828,9 @@ export interface paths {
     trace?: never
   }
   "/payments/create-setup-intent/{id}": {
-    get: {
+    get?: never
+    put?: never
+    post: {
     parameters: {
       query?: never
       header?: never
@@ -16843,8 +16845,6 @@ export interface paths {
       "500": { content: never }
     }
   }
-    put?: never
-    post?: never
     delete?: never
     options?: never
     head?: never

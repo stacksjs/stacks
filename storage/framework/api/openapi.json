@@ -34277,9 +34277,9 @@
       }
     },
     "/payments/create-setup-intent/{id}": {
-      "get": {
+      "post": {
         "summary": "/payments/create-setup-intent/{id}",
-        "operationId": "get__payments_create_setup_intent__id_",
+        "operationId": "post__payments_create_setup_intent__id_",
         "parameters": [
           {
             "name": "id",
