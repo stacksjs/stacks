@@ -1,5 +1,44 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.852...v0.75.853)
+
+## ✨ Features
+
+- **marketing**: add a Stacks vs Webflow comparison page ([0da7708](https://github.com/stacksjs/stacks/commit/0da7708)) _(by Chris Breuer)_
+- **marketing**: add a Stacks vs Wix comparison page ([2b8b4c6](https://github.com/stacksjs/stacks/commit/2b8b4c6)) _(by Chris Breuer)_
+- **marketing**: give the commerce comparisons their own Compare group ([54540dc](https://github.com/stacksjs/stacks/commit/54540dc)) _(by Chris Breuer)_
+- **marketing**: add a Stacks vs Squarespace comparison page ([9d33f6b](https://github.com/stacksjs/stacks/commit/9d33f6b)) _(by Chris Breuer)_
+- **marketing**: add a Stacks vs BigCommerce comparison page ([b5b9534](https://github.com/stacksjs/stacks/commit/b5b9534)) _(by Chris Breuer)_
+- **marketing**: add a Stacks vs Magento comparison page ([e57129e](https://github.com/stacksjs/stacks/commit/e57129e)) _(by Chris Breuer)_
+- **marketing**: add a Stacks vs WooCommerce comparison page ([8f30139](https://github.com/stacksjs/stacks/commit/8f30139)) _(by Chris Breuer)_
+- **marketing**: add a Stacks vs Shopify comparison page ([8c51b80](https://github.com/stacksjs/stacks/commit/8c51b80)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **buddy**: drop the storage/framework workspace from a new app when its manifest is pruned ([7db4169](https://github.com/stacksjs/stacks/commit/7db4169)) _(by Chris Breuer)_
+- **deps**: stx 0.2.1040, so the home page keeps its icons after a restart ([fe021fc](https://github.com/stacksjs/stacks/commit/fe021fc)) _(by Chris Breuer)_
+- **composables,email,queue,database**: narrow generic hooks, drivers, and db type ([3665798](https://github.com/stacksjs/stacks/commit/3665798)) _(by Chris Breuer)_
+- **objects,strings,utils,security,compliance,malware,comms**: narrow types ([fa553d9](https://github.com/stacksjs/stacks/commit/fa553d9)) _(by Chris Breuer)_
+- **auth,payments,commerce,cms**: narrow domain unions, webhooks, and registries ([c6c26e7](https://github.com/stacksjs/stacks/commit/c6c26e7)) _(by Chris Breuer)_
+- **orm,validation,api,cli**: deepen static inference across queries and forms ([d64d06a](https://github.com/stacksjs/stacks/commit/d64d06a)) _(by Chris Breuer)_
+- **marketing**: keep the nav mega menus inside the window ([c37c32a](https://github.com/stacksjs/stacks/commit/c37c32a)) _(by Chris Breuer)_
+- **types,scheduler**: hoist augmentation targets and type job context ([8be1b74](https://github.com/stacksjs/stacks/commit/8be1b74)) _(by Chris Breuer)_
+- **collections,arrays,i18n,logging,types**: narrow ensure, array macros, i18n message registry, and core types ([6d251fe](https://github.com/stacksjs/stacks/commit/6d251fe)) _(by Chris Breuer)_
+- **settings,feature-flags,ai,auth,search,notifications,scheduler**: narrow discriminated unions, registries, and generic drivers ([8906abf](https://github.com/stacksjs/stacks/commit/8906abf)) _(by Chris Breuer)_
+- **validation,config,storage,queue,events,testing**: narrow inference, dot-paths, registries, and event/factory types ([d3da808](https://github.com/stacksjs/stacks/commit/d3da808)) _(by Chris Breuer)_
+- **router,actions,api,types**: narrow route constraints, signed URLs, action deps, request helpers, and API types ([430cae4](https://github.com/stacksjs/stacks/commit/430cae4)) _(by Chris Breuer)_
+- **orm,database,query-builder**: narrow static model helpers, fluent chains, transactions, and safety guards ([d96e971](https://github.com/stacksjs/stacks/commit/d96e971)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- wip ([f8df923](https://github.com/stacksjs/stacks/commit/f8df923)) _(by Chris Breuer)_
+- **deps**: bump narrowed upstream type packages ([5e1ee94](https://github.com/stacksjs/stacks/commit/5e1ee94)) _(by Chris Breuer)_
+- **deps**: bump narrowed upstream type packages and tighten consumer checks ([f408e5b](https://github.com/stacksjs/stacks/commit/f408e5b)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.851...v0.75.852)
 
 ## 🐛 Bug Fixes
