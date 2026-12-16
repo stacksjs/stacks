@@ -1389,7 +1389,7 @@ export const comparisons: Comparison[] = [
         pickThem: 'Nobody on the team writes code, the store sells standard products through a standard checkout, and you would rather pay a monthly plan and a share of revenue than run a server.',
         pickStacks: 'Someone on the team writes TypeScript, the store needs logic Shopify gates behind Plus, or the fees and app subscriptions have grown into a line item worth owning outright.',
       },
-      related: ['woocommerce', 'laravel', 'supabase'],
+      related: ['bigcommerce', 'woocommerce', 'laravel'],
     },
   },
   /*
@@ -1543,6 +1543,78 @@ export const comparisons: Comparison[] = [
         pickStacks: 'You want a deep store without the service stack, the XML wiring, and the upgrade projects, and a TypeScript team that can own all of it.',
       },
       related: ['woocommerce', 'shopify', 'laravel'],
+    },
+  },
+  /*
+   * BigCommerce is Shopify's closest hosted rival and long sold itself on
+   * charging no transaction fees. Its 2026 plans charge a fee on outside
+   * payment providers and price every tier by the store's sales, so the page
+   * is mostly arithmetic on its own pricing page, cited below.
+   */
+  {
+    slug: 'bigcommerce',
+    name: 'BigCommerce',
+    blurb: 'A hosted store priced by your sales. Stacks is a store priced by your server.',
+    kind: 'Hosted commerce platform',
+    language: 'Handlebars themes, apps in any language',
+    icon: 'i-hugeicons-shopping-basket-01',
+    group: 'ecosystems',
+    matrix: { auth: 'hosted', orm: 'partial', jobs: 'byo', mail: 'hosted', admin: 'hosted', realtime: 'byo', deploy: 'hosted', updates: 'hosted', mailbox: 'byo' },
+    checked: {
+      version: 'BigCommerce, December 2026',
+      on: '2026-12-16',
+      sources: [
+        { label: 'Pricing: plans, sales caps, overage, provider fees', url: 'https://www.bigcommerce.com/essentials/pricing/' },
+        { label: 'API rate limits per plan', url: 'https://docs.bigcommerce.com/docs/start/best-practices/api-rate-limits' },
+        { label: 'Webhooks: light payloads, delivered to a URL you host', url: 'https://docs.bigcommerce.com/docs/integrations/webhooks' },
+        { label: 'Catalog: custom fields, videos, digital files', url: 'https://docs.bigcommerce.com/docs/store-operations/catalog' },
+        { label: 'Stencil, the Handlebars theme engine', url: 'https://docs.bigcommerce.com/docs/storefront/stencil' },
+        { label: 'Catalyst, the Next.js storefront', url: 'https://www.catalyst.dev/' },
+      ],
+    },
+    page: {
+      headline: 'BigCommerce charges you more as you sell more. Stacks charges you nothing.',
+      lede: 'BigCommerce is a hosted platform like Shopify, with more built into the base plans and an open API it is rightly proud of. But its 2026 plans are priced by your sales: pass $30,000 a year on Core and you are moved up a plan, pass $33,333 a month on Scale and it takes 0.9% of everything above, reach $2 million a year and you are on Performance from $1,499 a month. Stacks costs the same whether the store sells ten orders or ten million.',
+      summary: 'BigCommerce runs the store for you: hosting, PCI scope, a single-page checkout, Stencil themes, multi-channel selling into Amazon, eBay, and social apps, and well-documented REST and GraphQL APIs. Catalyst gives it a modern Next.js storefront for headless builds. Plans are Core at $39 a month, Growth at $105, Scale at $399, and Performance from $1,499, with no fee on orders through its embedded payment providers.',
+      theirStrengths: [
+        { title: 'Nothing to operate', text: 'Hosting, scaling, PCI compliance, and security patches are BigCommerce\'s job. A Stacks store runs on a server you keep up, even with buddy deploy doing most of the work.' },
+        { title: 'Open APIs and a headless path', text: 'The REST and GraphQL APIs cover the catalog, carts, and checkout, and Catalyst is a maintained Next.js storefront ready to deploy. It is the most developer-friendly of the hosted platforms.' },
+        { title: 'Channels from one admin', text: 'Amazon, eBay, and social storefronts sync from the same catalog. Stacks gives you the catalog and the API, but the marketplace integrations are yours to build.' },
+        { title: 'No fee on its own payment providers', text: 'Orders through BigCommerce\'s embedded payment providers carry no platform fee, so a store that stays inside them pays its plan and its card rate.' },
+      ],
+      ourStrengths: [
+        { title: 'A price that does not grow with your sales', text: 'BigCommerce counts sales including tax and shipping, moves Core stores up to Growth at $30,000 a year and Growth stores to Scale at $100,000, charges Scale 0.9% on every dollar above $33,333 a month, and moves a store to Performance, from $1,499 a month, at $2 million. A Stacks store costs a server, at any volume.' },
+        { title: 'Any payment provider, no penalty', text: 'Use a provider outside BigCommerce\'s embedded list and it charges a monthly fee on those sales: 2% on Core, 1% on Growth, 0.6% on Scale. Stacks has Stripe, Adyen, Paddle, and Lemon Squeezy drivers and takes nothing from any of them.' },
+        { title: 'No features held back for a bigger plan', text: 'Abandoned cart recovery, stored cards, and customer groups are missing from Core; product filtering waits for Scale; price lists wait for Performance. A Stacks app has every feature the framework ships, including abandoned cart recovery and search filters, from the first order.' },
+        { title: 'Logic that runs next to the data', text: 'BigCommerce runs no custom code of yours: logic lives in an app you host, woken by webhooks that carry little more than an id, so it calls the API back at 150 requests per 30 seconds on Core and Growth. In Stacks, a listener on the order model runs in the same process with the row already in hand.' },
+        { title: 'A catalog without platform limits', text: 'BigCommerce caps custom field values at 250 characters, requires product videos to live on YouTube, and cannot attach digital files through the API. Stacks products are your models: add a column, store a file, and ship digital deliveries and license keys natively.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework you run, with commerce built in', other: 'A hosted platform you rent' },
+        { dimension: 'Monthly cost', stacks: 'Your server, from a few dollars', other: '$39 to $399, Performance from $1,499' },
+        { dimension: 'Priced by sales', stacks: 'Never', other: 'Plan caps, auto-upgrades, 0.9% overage on Scale' },
+        { dimension: 'Payment provider fee', stacks: 'None', other: '0.6% to 2% outside its embedded providers' },
+        { dimension: 'Plan-gated features', stacks: 'None; one framework, every feature', other: 'Filtering from Scale, price lists on Performance' },
+        { dimension: 'Custom logic', stacks: 'Actions, jobs, and listeners in-process', other: 'An external app, driven by webhooks' },
+        { dimension: 'API limits', stacks: 'Your own database, no quota', other: '150 requests per 30 seconds on Core and Growth' },
+        { dimension: 'Storefront', stacks: 'STX views, server-rendered', other: 'Stencil (Handlebars), or Catalyst on Next.js' },
+        { dimension: 'Data', stacks: 'Your SQL database, relational', other: 'BigCommerce\'s, through the API, custom fields' },
+        { dimension: 'Channels', stacks: 'Your API; integrations are yours', other: 'Amazon, eBay, and social built in' },
+        mailServerRow('Store emails only; inboxes are a separate provider'),
+        updatesRow('The platform is upgraded for you; themes and apps change on their own schedule'),
+      ],
+      migration: [
+        { title: 'Pull the catalog and orders through the API', text: 'BigCommerce\'s REST API exposes products, variants, customers, and orders. A short script that pages through them and writes into the Stacks models moves the store, and it only has to run once.' },
+        { title: 'Webhook apps collapse into listeners', text: 'Each app you host to react to BigCommerce events becomes a model event listener or a job in the same codebase, with no round trip to fetch what the webhook left out.' },
+        { title: 'Stencil templates become views', text: 'Handlebars partials map closely to STX components and layouts. Start with the product page and the cart, and redirect the old URLs so search rankings carry over.' },
+      ],
+      verdict: {
+        pickThem: 'You want a hosted store with a strong API and a ready Next.js storefront, nobody on the team wants to run a server, and your sales sit comfortably inside a plan\'s cap.',
+        pickStacks: 'Your sales are growing past the caps, you want to use any payment provider without a fee, or your logic deserves to run beside the data instead of in a webhook app.',
+      },
+      related: ['shopify', 'magento', 'woocommerce'],
     },
   },
 ]
