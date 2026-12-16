@@ -68,7 +68,7 @@
     "@stacksjs/stx": "^0.2.1030",
     "@stacksjs/validation": "workspace:*",
     "ts-medium-editor": "^0.2.3",
-    "ts-slug": "^0.2.1",
+    "ts-slug": "^0.2.2",
     "ts-spreadsheets": "^0.2.6"
   },
   "devDependencies": {

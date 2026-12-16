@@ -63,7 +63,7 @@
     "@stacksjs/path": "workspace:*",
     "@stacksjs/stx": "^0.2.1030",
     "@stacksjs/types": "workspace:*",
-    "ts-error-handling": "^0.1.4",
+    "ts-error-handling": "^0.1.5",
     "ts-syntax-highlighter": "^0.2.21"
   },
   "devDependencies": {

@@ -58,7 +58,7 @@
   },
   "dependencies": {
     "@stacksjs/database": "workspace:*",
-    "ts-slug": "^0.2.1"
+    "ts-slug": "^0.2.2"
   },
   "devDependencies": {
     "@stacksjs/cli": "workspace:*",

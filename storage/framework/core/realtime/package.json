@@ -62,7 +62,7 @@
     "@stacksjs/config": "workspace:*",
     "@stacksjs/logging": "workspace:*",
     "@stacksjs/path": "workspace:*",
-    "ts-broadcasting": "^0.0.14"
+    "ts-broadcasting": "^0.0.16"
   },
   "devDependencies": {
     "better-dx": "^0.2.42"

@@ -78,7 +78,7 @@
     "@stacksjs/path": "workspace:*",
     "@stacksjs/security": "workspace:*",
     "@stacksjs/storage": "workspace:*",
-    "ts-rate-limiter": "^0.4.11"
+    "ts-rate-limiter": "^0.4.13"
   },
   "devDependencies": {
     "@stacksjs/actions": "workspace:*",

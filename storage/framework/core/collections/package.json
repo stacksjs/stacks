@@ -61,7 +61,7 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "ts-collect": "^0.4.4"
+    "ts-collect": "^0.4.5"
   },
   "devDependencies": {
     "better-dx": "^0.2.42"

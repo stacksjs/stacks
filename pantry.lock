@@ -313,7 +313,7 @@
         "@stacksjs/security": "workspace:*",
         "@stacksjs/socials": "workspace:*",
         "@stacksjs/storage": "workspace:*",
-        "@stacksjs/ts-auth": "^0.4.8",
+        "@stacksjs/ts-auth": "^0.4.10",
         "oauth4webapi": "^3.8.8",
         "ts-qr-codes": "^0.1.8"
       },
@@ -567,7 +567,7 @@
         "@stacksjs/stx": "^0.2.1030",
         "@stacksjs/validation": "workspace:*",
         "ts-medium-editor": "^0.2.3",
-        "ts-slug": "^0.2.1",
+        "ts-slug": "^0.2.2",
         "ts-spreadsheets": "^0.2.6"
       },
       "devDependencies": {
@@ -578,7 +578,7 @@
       "name": "@stacksjs/collections",
       "version": "0.75.852",
       "dependencies": {
-        "ts-collect": "^0.4.4"
+        "ts-collect": "^0.4.5"
       },
       "devDependencies": {
         "better-dx": "^0.2.42"
@@ -673,7 +673,7 @@
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/ts-validation": "^0.5.8",
         "bun-query-builder": "^0.6.13",
-        "dynamodb-tooling": "^0.3.7"
+        "dynamodb-tooling": "^0.3.8"
       },
       "devDependencies": {
         "@stacksjs/cli": "workspace:*",
@@ -856,7 +856,7 @@
         "@stacksjs/path": "workspace:*",
         "@stacksjs/stx": "^0.2.1030",
         "@stacksjs/types": "workspace:*",
-        "ts-error-handling": "^0.1.4",
+        "ts-error-handling": "^0.1.5",
         "ts-syntax-highlighter": "^0.2.21"
       },
       "devDependencies": {
@@ -983,7 +983,7 @@
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/stx": "^0.2.1030",
-        "@stacksjs/ts-i18n": "^0.1.11"
+        "@stacksjs/ts-i18n": "^0.1.12"
       },
       "devDependencies": {
         "@stacksjs/development": "workspace:*"
@@ -1263,7 +1263,7 @@
         "@stacksjs/config": "workspace:*",
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/path": "workspace:*",
-        "ts-broadcasting": "^0.0.14"
+        "ts-broadcasting": "^0.0.16"
       },
       "devDependencies": {
         "better-dx": "^0.2.42"
@@ -1303,7 +1303,7 @@
         "@stacksjs/path": "workspace:*",
         "@stacksjs/security": "workspace:*",
         "@stacksjs/storage": "workspace:*",
-        "ts-rate-limiter": "^0.4.11"
+        "ts-rate-limiter": "^0.4.13"
       },
       "devDependencies": {
         "@stacksjs/actions": "workspace:*",
@@ -1460,7 +1460,7 @@
       "version": "0.75.852",
       "dependencies": {
         "@stacksjs/database": "workspace:*",
-        "ts-slug": "^0.2.1"
+        "ts-slug": "^0.2.2"
       },
       "devDependencies": {
         "@stacksjs/cli": "workspace:*",
