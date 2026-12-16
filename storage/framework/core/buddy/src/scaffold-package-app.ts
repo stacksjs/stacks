@@ -376,6 +376,53 @@ export function applyPackageAppTsconfig(root: string, options: { extendPackagedD
 }
 
 const SERVER_GITIGNORE_ENTRY = '/storage/framework/server'
+const FRAMEWORK_WORKSPACE = 'storage/framework'
+const FRAMEWORK_WORKSPACE_MANIFEST = `${FRAMEWORK_WORKSPACE}/package.json`
+
+/**
+ * Take the `storage/framework` workspace out of the app's package.json and
+ * its bun.lock, once its manifest is gone.
+ *
+ * The template lists the directory as a workspace because the framework
+ * repository keeps a package there. An app has none after the prune, and Bun
+ * refuses to resolve a workspace with no manifest: `bun install` and
+ * `bun add` stopped with `Workspace not found "storage/framework"` in every
+ * new app, and only `bun install --frozen-lockfile`, which trusts the
+ * lockfile, still ran. The lockfile loses the same member, so the frozen
+ * install CI runs still matches package.json.
+ */
+export function dropFrameworkWorkspace(root: string): boolean {
+  const file = join(root, 'package.json')
+  if (!existsSync(file))
+    return false
+
+  const pkg = JSON.parse(readFileSync(file, 'utf8')) as { workspaces?: string[] | { packages?: string[] } }
+  const listed = Array.isArray(pkg.workspaces) ? pkg.workspaces : pkg.workspaces?.packages
+  const isFramework = (glob: string): boolean => glob.replace(/^\.\//, '').replace(/\/$/, '') === FRAMEWORK_WORKSPACE
+  if (!listed?.some(isFramework))
+    return false
+
+  const kept = listed.filter(glob => !isFramework(glob))
+  if (Array.isArray(pkg.workspaces))
+    pkg.workspaces = kept
+  else
+    pkg.workspaces!.packages = kept
+  writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
+
+  const lockFile = join(root, 'bun.lock')
+  if (existsSync(lockFile)) {
+    const lock = readFileSync(lockFile, 'utf8')
+    const pruned = lock
+      // Its entry under `workspaces`: a block holding nothing but scalars.
+      .replace(/^[ \t]*"storage\/framework": \{\n(?:[ \t]*"[^"\n]+": "[^"\n]*",?\n)*[ \t]*\},?\n/m, '')
+      // And the package that pointed at it.
+      .replace(/^[ \t]*"[^"\n]+": \["[^"\n]+@workspace:storage\/framework"\],?\n\n?/m, '')
+    if (pruned !== lock)
+      writeFileSync(lockFile, pruned)
+  }
+
+  return true
+}
 
 /**
  * Remove copied framework runtime files under `storage/framework/` that
@@ -392,6 +439,9 @@ export function prunePackagedFrameworkFiles(root: string): string[] {
     rmSync(full, { recursive: true, force: true })
     removed.push(rel)
   }
+
+  if (removed.includes(FRAMEWORK_WORKSPACE_MANIFEST))
+    dropFrameworkWorkspace(root)
 
   const gitignorePath = join(root, '.gitignore')
   const raw = existsSync(gitignorePath) ? readFileSync(gitignorePath, 'utf8') : ''

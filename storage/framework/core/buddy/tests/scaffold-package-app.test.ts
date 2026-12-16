@@ -336,6 +336,61 @@ describe('running storage/framework from installed packages (stacksjs/stacks#368
     expect(readFileSync(join(app, '.gitignore'), 'utf8')).toContain('/storage/framework/server')
   })
 
+  test('prunePackagedFrameworkFiles takes the storage/framework workspace out of package.json and bun.lock with its manifest', () => {
+    mkdirSync(join(app, 'storage/framework'), { recursive: true })
+    writeFileSync(join(app, 'storage/framework/package.json'), '{ "name": "stacks-framework", "version": "1.2.3" }')
+    writeFileSync(join(app, 'package.json'), `${JSON.stringify({ name: 'app', workspaces: ['storage/framework', 'storage/framework/libs/*', 'storage/framework/views/*'] }, null, 2)}\n`)
+    writeFileSync(join(app, 'bun.lock'), [
+      '{',
+      '  "lockfileVersion": 1,',
+      '  "workspaces": {',
+      '    "": {',
+      '      "name": "app",',
+      '      "dependencies": {',
+      '        "stacks": "^1.2.3",',
+      '      },',
+      '    },',
+      '    "storage/framework": {',
+      '      "name": "stacks-framework",',
+      '      "version": "1.2.3",',
+      '    },',
+      '    "storage/framework/libs/components/stx": {',
+      '      "name": "components",',
+      '      "version": "0.0.0",',
+      '    },',
+      '  },',
+      '  "packages": {',
+      '    "stacks": ["stacks@1.2.3", "", {}, "sha512-x"],',
+      '',
+      '    "stacks-framework": ["stacks-framework@workspace:storage/framework"],',
+      '',
+      '    "components": ["components@workspace:storage/framework/libs/components/stx"],',
+      '  }',
+      '}',
+      '',
+    ].join('\n'))
+
+    prunePackagedFrameworkFiles(app)
+
+    const pkg = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
+    expect(pkg.workspaces).toEqual(['storage/framework/libs/*', 'storage/framework/views/*'])
+    const lock = readFileSync(join(app, 'bun.lock'), 'utf8')
+    expect(lock).not.toContain('"storage/framework": {')
+    expect(lock).not.toContain('stacks-framework')
+    // Every other member, and every other package, is untouched.
+    expect(lock).toContain('"storage/framework/libs/components/stx": {')
+    expect(lock).toContain('"components": ["components@workspace:storage/framework/libs/components/stx"],')
+    expect(lock).toContain('"stacks": ["stacks@1.2.3", "", {}, "sha512-x"],')
+    expect(lock).not.toContain('\n\n\n')
+  })
+
+  test('prunePackagedFrameworkFiles leaves the workspaces alone when the manifest was never there', () => {
+    const before = `${JSON.stringify({ name: 'app', workspaces: ['storage/framework', 'packages/*'] }, null, 2)}\n`
+    writeFileSync(join(app, 'package.json'), before)
+    prunePackagedFrameworkFiles(app)
+    expect(readFileSync(join(app, 'package.json'), 'utf8')).toBe(before)
+  })
+
   test('buddy new runs prunePackagedFrameworkFiles for package-based apps', () => {
     const create = readFileSync(join(REPO, 'storage/framework/core/buddy/src/commands/create.ts'), 'utf8')
     expect(create).toContain('prunePackagedFrameworkFiles(path)')
