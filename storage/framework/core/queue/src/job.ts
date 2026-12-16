@@ -90,7 +90,7 @@ export interface JobDispatchOptions {
    */
   lease?: JobLeaseOptions
   /** Additional context */
-  context?: any
+  context?: unknown
   /**
    * Caller-supplied idempotency key (stacksjs/stacks#1872 Q-8).
    *
@@ -206,7 +206,7 @@ class JobBuilder {
   /**
    * Add context to the job
    */
-  withContext(context: any): this {
+  withContext(context: unknown): this {
     this.options.context = context
     return this
   }

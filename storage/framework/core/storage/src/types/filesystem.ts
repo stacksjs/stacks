@@ -6,6 +6,8 @@
  * Blob Storage disk drivers.
  */
 
+import type { KnownDisks } from '../index'
+
 export type FilesystemDriver = 'local' | 's3' | 'azure' | 'gcs' | 'sftp'
 export type Visibility = 'public' | 'private'
 
@@ -157,8 +159,7 @@ export type DiskConfig = LocalDiskConfig | S3DiskConfig | AzureDiskConfig | GcsD
  *
  * Mirrors the `DatabaseSchema` pattern from stacksjs/stacks#1923.
  */
-// eslint-disable-next-line ts/no-empty-object-type
-export interface KnownDisks {}
+export type { KnownDisks }
 
 /**
  * A configured disk name (autocompletes to the keys of an augmented

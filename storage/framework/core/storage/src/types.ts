@@ -30,7 +30,7 @@ export interface StatEntry {
   /** MIME type (if available) */
   mimeType?: string
   /** Additional metadata */
-  metadata?: Record<string, any>
+  metadata?: Record<string, unknown>
 }
 
 /**

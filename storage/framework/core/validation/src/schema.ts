@@ -1,4 +1,4 @@
-import type { ValidationInstance, Validator } from '@stacksjs/ts-validation'
+import type { RequiredMarker, ValidationInstance, Validator } from '@stacksjs/ts-validation'
 import { v } from '@stacksjs/ts-validation'
 import { rememberValidatedValue, validatedValue } from './validated-value'
 import { file, FileValidator } from './file-validator'
@@ -10,16 +10,18 @@ import type { ObjectWithContextValidator } from './object-with-context'
 export interface InferredEnumValidator<TValue extends string> extends Validator<TValue> {
   readonly name: 'enum'
   getAllowedValues: () => readonly TValue[]
-  custom: (fn: (value: TValue) => boolean, message: string) => InferredEnumValidator<TValue>
+  custom: (fn: (value: TValue) => boolean, message: string) => this
 }
 
 export interface InferredArrayValidator<TValue> extends Validator<TValue[]> {
   readonly name: 'array'
-  min: (length: number) => InferredArrayValidator<TValue>
-  max: (length: number) => InferredArrayValidator<TValue>
-  length: (length: number) => InferredArrayValidator<TValue>
-  each: <TElement>(validator: Validator<TElement>) => InferredArrayValidator<TElement>
-  unique: () => InferredArrayValidator<TValue>
+  min: (length: number) => this
+  max: (length: number) => this
+  length: (length: number) => this
+  each: <TElement>(validator: Validator<TElement>) => this extends RequiredMarker
+    ? (InferredArrayValidator<TElement> & RequiredMarker)
+    : InferredArrayValidator<TElement>
+  unique: () => this
 }
 
 type WithConditionals<TValidator extends Validator<any>> = TValidator & ConditionalAPI<TValidator>
@@ -50,7 +52,7 @@ export type SchemaWithFile = Omit<ConditionalValidationInstance, 'array' | 'enum
   file: () => FileValidator
   array: <TValue = unknown>() => WithConditionals<InferredArrayValidator<TValue>>
   enum: (<const TValues extends readonly string[]>(values: TValues) => WithConditionals<InferredEnumValidator<TValues[number]>>)
-    & ((values: () => readonly string[]) => WithConditionals<InferredEnumValidator<string>>)
+    & (<const TValues extends readonly string[]>(values: () => TValues) => WithConditionals<InferredEnumValidator<TValues[number]>>)
   object: typeof objectWithContext
 }
 

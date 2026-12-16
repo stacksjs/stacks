@@ -45,3 +45,20 @@ export const validate: ConfigValidator<FleetConfig> = fleet => fleet.engine === 
 
 // @ts-expect-error A validator reports messages or issues, not numbers.
 export const badValidate: ConfigValidator<FleetConfig> = () => 42
+
+// Dot-path inference over `LoadedConfig` (including augmented `ConfigNamespaces`).
+const appName = config.get('app.name')
+export type DotPathAppName = Expect<Equal<typeof appName, string | undefined>>
+const appNameWithDefault = config.get('app.name', 'Stacks')
+export type DotPathAppNameDefault = Expect<Equal<typeof appNameWithDefault, string>>
+const fleetEngine = config.get('fleet.engine')
+export type DotPathFleetEngine = Expect<Equal<typeof fleetEngine, 'typesense' | 'meilisearch'>>
+
+export function typedConfigSet(): void {
+  config.set('app.name', 'Stacks')
+  config.set('fleet.engine', 'meilisearch')
+  // @ts-expect-error `app.name` expects `string | undefined`, not a number
+  config.set('app.name', 123)
+  // @ts-expect-error `fleet.engine` rejects undeclared engines
+  config.set('fleet.engine', 'elastic')
+}

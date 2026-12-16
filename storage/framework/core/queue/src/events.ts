@@ -34,8 +34,8 @@ export interface QueueEventPayload {
   jobId?: string
   queueName?: string
   jobName?: string
-  data?: any
-  result?: any
+  data?: unknown
+  result?: unknown
   error?: Error
   progress?: number
   timestamp: number
@@ -44,9 +44,30 @@ export interface QueueEventPayload {
 }
 
 /**
+ * Per-event payload map narrowed for each queue lifecycle event.
+ */
+export interface QueueEventMap {
+  'job:added': QueueEventPayload & { jobId?: string, queueName?: string }
+  'job:processing': QueueEventPayload & { jobId?: string, queueName?: string }
+  'job:completed': QueueEventPayload & { jobId?: string, result?: unknown, duration?: number }
+  'job:failed': QueueEventPayload & { jobId?: string, error?: Error }
+  'job:retrying': QueueEventPayload & { jobId?: string, attemptsMade?: number }
+  'job:stalled': QueueEventPayload & { jobId?: string }
+  'job:progress': QueueEventPayload & { jobId?: string, progress?: number }
+  'queue:paused': QueueEventPayload & { queueName?: string }
+  'queue:resumed': QueueEventPayload & { queueName?: string }
+  'queue:error': QueueEventPayload & { error?: Error }
+  'worker:started': QueueEventPayload
+  'worker:stopped': QueueEventPayload
+  'batch:added': QueueEventPayload
+  'batch:completed': QueueEventPayload
+  'batch:failed': QueueEventPayload & { error?: Error }
+}
+
+/**
  * Queue event handler type
  */
-export type QueueEventHandler = (_payload: QueueEventPayload) => void | Promise<void>
+export type QueueEventHandler<K extends QueueEventType = QueueEventType> = (_payload: QueueEventMap[K]) => void | Promise<void>
 
 /**
  * Queue events emitter
@@ -75,15 +96,15 @@ export class QueueEvents {
   /**
    * Subscribe to a queue event
    */
-  on(event: QueueEventType, handler: QueueEventHandler): () => void {
+  on<K extends QueueEventType>(event: K, handler: QueueEventHandler<K>): () => void {
     if (!this.handlers.has(event)) {
       this.handlers.set(event, new Set())
     }
-    this.handlers.get(event)!.add(handler)
+    this.handlers.get(event)!.add(handler as QueueEventHandler)
 
     // Return unsubscribe function
     return () => {
-      this.handlers.get(event)?.delete(handler)
+      this.handlers.get(event)?.delete(handler as QueueEventHandler)
     }
   }
 
@@ -106,7 +127,7 @@ export class QueueEvents {
    *
    * @returns an unsubscribe function; calling it more than once is a no-op.
    */
-  subscribeListener(listener: object, event: QueueEventType, method: QueueEventHandler): () => void {
+  subscribeListener<K extends QueueEventType>(listener: object, event: K, method: QueueEventHandler<K>): () => void {
     // Nothing below may close over `listener` itself. The emitter holds `weakHandler`
     // strongly, so a single strong reference to `listener` anywhere in that closure
     // chain — including one reached indirectly through another captured closure —
@@ -215,9 +236,9 @@ export class QueueEvents {
   /**
    * Subscribe to an event once
    */
-  once(event: QueueEventType, handler: QueueEventHandler): () => void {
-    const wrappedHandler: QueueEventHandler = async (payload) => {
-      this.handlers.get(event)?.delete(wrappedHandler)
+  once<K extends QueueEventType>(event: K, handler: QueueEventHandler<K>): () => void {
+    const wrappedHandler: QueueEventHandler<K> = async (payload) => {
+      this.handlers.get(event)?.delete(wrappedHandler as QueueEventHandler)
       await handler(payload)
     }
     return this.on(event, wrappedHandler)
@@ -337,6 +358,14 @@ export function getQueueEvents(): QueueEvents {
  * })
  * ```
  */
+export function onQueueEvent(
+  event: '*',
+  handler: (_event: QueueEventType, _payload: QueueEventPayload) => void | Promise<void>,
+): () => void
+export function onQueueEvent<K extends QueueEventType>(
+  event: K,
+  handler: QueueEventHandler<K>,
+): () => void
 export function onQueueEvent(
   event: QueueEventType | '*',
   handler: QueueEventHandler | ((_event: QueueEventType, _payload: QueueEventPayload) => void | Promise<void>),

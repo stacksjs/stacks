@@ -1,6 +1,6 @@
-import type { Validator } from '@stacksjs/ts-validation'
+import type { IsRequired, RequiredMarker, Validator } from '@stacksjs/ts-validation'
 import type { FieldMessages } from './messages'
-import type { FieldRuleEntry } from './object-with-context'
+import type { FieldRuleEntry, InferValidatorValue } from './object-with-context'
 import { HttpError } from '@stacksjs/error-handling/http-error'
 import { applyFieldMessages } from './messages'
 import { objectWithContext } from './object-with-context'
@@ -12,6 +12,31 @@ export type ValidationRuleDefinition =
   | { rule: Validator<any> | readonly Validator<any>[], message?: FieldMessages }
 
 export type ValidationRules = Record<string, ValidationRuleDefinition>
+
+type UnwrapRuleDefinition<TDef> =
+  TDef extends { rule: infer TRule } ? TRule : TDef
+
+type IsRuleEntryRequired<TDef> =
+  UnwrapRuleDefinition<TDef> extends readonly (infer TItem)[]
+    ? (Extract<TItem, RequiredMarker> extends never ? false : true)
+    : IsRequired<UnwrapRuleDefinition<TDef>>
+
+type InferRuleEntryValue<TDef> = InferValidatorValue<UnwrapRuleDefinition<TDef>>
+
+type SimplifyValidated<T> = T extends infer U ? { [K in keyof U]: U[K] } : never
+
+/**
+ * Statically infer the validated output object from a `validate(request, rules)`
+ * rule map. Fields whose validator chain includes `.required()` become required
+ * properties; other fields remain optional.
+ */
+export type InferValidationRules<TRules extends ValidationRules> =
+  string extends keyof TRules
+    ? Record<string, unknown>
+    : SimplifyValidated<
+      & { -readonly [K in keyof TRules as IsRuleEntryRequired<TRules[K]> extends true ? K : never]: InferRuleEntryValue<TRules[K]> }
+      & { -readonly [K in keyof TRules as IsRuleEntryRequired<TRules[K]> extends true ? never : K]?: InferRuleEntryValue<TRules[K]> }
+    >
 
 export interface RequestLike {
   all?: () => Record<string, unknown> | Promise<Record<string, unknown>>
@@ -177,6 +202,16 @@ function valueAtPath(input: Record<string, unknown>, field: string): string {
 }
 
 /** Validate once and return declared, supplied fields only, including nested object shapes, wildcards, and async rules. */
+export async function validate<const TRules extends ValidationRules>(
+  request: RequestLike | Record<string, unknown>,
+  rules: TRules,
+  options?: ValidateOptions,
+): Promise<InferValidationRules<TRules>>
+export async function validate<T>(
+  request: RequestLike | Record<string, unknown>,
+  rules: ValidationRules,
+  options?: ValidateOptions,
+): Promise<T>
 export async function validate<T = Record<string, unknown>>(
   request: RequestLike | Record<string, unknown>,
   rules: ValidationRules,
@@ -297,6 +332,18 @@ export async function validate<T = Record<string, unknown>>(
 /**
  * Validate input and record any errors into a named error bag (`bagName`).
  */
+export async function validateWithBag<const TRules extends ValidationRules>(
+  bagName: string,
+  request: RequestLike | Record<string, unknown>,
+  rules: TRules,
+  options?: Omit<ValidateOptions, 'errorBag'>,
+): Promise<InferValidationRules<TRules>>
+export async function validateWithBag<T>(
+  bagName: string,
+  request: RequestLike | Record<string, unknown>,
+  rules: ValidationRules,
+  options?: Omit<ValidateOptions, 'errorBag'>,
+): Promise<T>
 export async function validateWithBag<T = Record<string, unknown>>(
   bagName: string,
   request: RequestLike | Record<string, unknown>,

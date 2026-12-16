@@ -12,6 +12,7 @@ import type { ContextSnapshot } from '@stacksjs/utils'
 import type { Job } from './action'
 import type { QueueDriver } from './driver'
 import type { ChainEnvelopeState, JobEnvelope, SerializableChainStep } from './envelope'
+import type { JobName, JobPayload } from './job'
 import { resolveQueueDriver } from './driver'
 import {
   assertEnvelopeSerializable,
@@ -26,24 +27,35 @@ import { registerInlineJob, unregisterInlineJob } from './inline-registry'
 
 export type ChainCatchHandler = (error: Error) => void | Promise<void>
 
+export interface ChainStepOptions {
+  queue?: string
+  delay?: number
+  tries?: number
+  timeout?: number
+  backoff?: number | number[]
+  encrypted?: boolean
+  connection?: string
+}
+
+type NamedChainJobStep = {
+  [K in JobName]: {
+    job: K
+    payload?: JobPayload<K>
+    options?: ChainStepOptions
+  }
+}[JobName]
+
 /**
  * Anything that can appear inside `Bus.chain([...])`.
  */
 export type ChainableJob =
   | Job<any>
-  | string
+  | JobName
+  | NamedChainJobStep
   | {
-    job: Job<any> | string
+    job: Job<any>
     payload?: unknown
-    options?: {
-      queue?: string
-      delay?: number
-      tries?: number
-      timeout?: number
-      backoff?: number | number[]
-      encrypted?: boolean
-      connection?: string
-    }
+    options?: ChainStepOptions
   }
   | {
     toChainStep: () => NormalizedChainInput

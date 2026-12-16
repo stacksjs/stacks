@@ -70,7 +70,11 @@ export type { LocatedFile, LocateOptions } from './locate'
 export { azureDisk, backblazeDisk, configFromEnv, filebaseDisk, gcsDisk, hetznerDisk, localDisk, nativeGcsDisk, r2Disk, s3Disk, sftpDisk } from './types/filesystem'
 // Disk-name autocomplete: userland augments `KnownDisks` to get
 // completion on `Storage.disk('…')` (stacksjs/stacks#1924).
-export type { DiskName, KnownDisks } from './types/filesystem'
+// Declared here at the package entry so `declare module '@stacksjs/storage'`
+// merges into the exact interface that `DiskName` and `Storage.disk()` read.
+// eslint-disable-next-line ts/no-empty-object-type
+export interface KnownDisks {}
+export type { DiskName } from './types/filesystem'
 
 // Signed-URL helpers (used by Storage.disk('local').signedUrl())
 export {

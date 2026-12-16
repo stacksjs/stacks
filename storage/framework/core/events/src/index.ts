@@ -44,7 +44,17 @@ export type EventMap = object
 
 export type Handler<T = unknown> = (_event: T) => void | false | Promise<void | false>
 /** The same contract as {@link Handler}, for a listener registered on `'*'`. */
-export type WildcardHandler<T = Record<string, unknown>> = (_type: keyof T, _event: T[keyof T]) => void | false | Promise<void | false>
+export type WildcardHandler<T = Record<string, unknown>> = (_type: keyof T, _event: unknown) => void | false | Promise<void | false>
+
+type GlobEventKey<TKeys, TPattern extends string> =
+  TPattern extends `${infer Pre}*${infer Post}`
+    ? ([Extract<TKeys, `${Pre}${string}${Post}`>] extends [never] ? TKeys : Extract<TKeys, `${Pre}${string}${Post}`>)
+    : TKeys
+
+export type GlobHandler<Events extends EventMap, TPattern extends string> = (
+  _type: GlobEventKey<keyof Events, TPattern>,
+  _event: unknown,
+) => void | false | Promise<void | false>
 
 export type EventHandlerList<T = unknown> = Array<Handler<T>>
 export type WildCardEventHandlerList<T = Record<string, unknown>> = Array<WildcardHandler<T>>
@@ -69,7 +79,7 @@ export interface Emitter<Events extends EventMap> {
    */
   on: (<Key extends keyof Events>(_type: Key, _handler: Handler<Events[Key]>, _options?: { priority?: number }) => void) &
     ((_type: '*', _handler: WildcardHandler<Events>, _options?: { priority?: number }) => void) &
-    ((_type: string, _handler: WildcardHandler<Events>, _options?: { priority?: number }) => void)
+    (<TPattern extends `${string}*${string}`>(_type: TPattern, _handler: GlobHandler<Events, TPattern>, _options?: { priority?: number }) => void)
 
   /** Register a handler that auto-removes after the first invocation. */
   once: (<Key extends keyof Events>(_type: Key, _handler: Handler<Events[Key]>) => void) &
@@ -78,7 +88,7 @@ export interface Emitter<Events extends EventMap> {
   /** Remove a single handler, or every handler for a type when handler is omitted. */
   off: (<Key extends keyof Events>(_type: Key, _handler?: Handler<Events[Key]>) => void) &
     ((_type: '*', _handler?: WildcardHandler<Events>) => void) &
-    ((_type: string, _handler?: WildcardHandler<Events>) => void)
+    (<TPattern extends `${string}*${string}`>(_type: TPattern, _handler?: GlobHandler<Events, TPattern>) => void)
 
   /** Fire-and-forget. Async handler errors are logged but never propagated. */
   emit: (<Key extends keyof Events>(_type: Key, _event: Events[Key]) => void) &
@@ -763,18 +773,48 @@ export default createEmitter
  * // the prefix is mandatory.
  * ```
  */
-export function scope<Events extends EventMap>(
+export type ScopedEventMap<Events extends EventMap, Prefix extends string> = {
+  [K in keyof Events & string as K extends `${Prefix}:${infer Rest}` ? Rest : never]: Events[K]
+}
+
+type ResolvedScopedEvents<Events extends EventMap, Prefix extends string> =
+  [keyof ScopedEventMap<Events, Prefix>] extends [never]
+    ? Record<string, unknown>
+    : ScopedEventMap<Events, Prefix>
+
+export interface ScopedEmitter<Events extends EventMap, Prefix extends string> {
+  on: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
+    type: Key,
+    handler: Handler<ResolvedScopedEvents<Events, Prefix>[Key]>,
+    options?: { priority?: number },
+  ) => void
+  once: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
+    type: Key,
+    handler: Handler<ResolvedScopedEvents<Events, Prefix>[Key]>,
+  ) => void
+  off: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
+    type: Key,
+    handler?: Handler<ResolvedScopedEvents<Events, Prefix>[Key]>,
+  ) => void
+  emit: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
+    type: Key,
+    event: ResolvedScopedEvents<Events, Prefix>[Key],
+  ) => void
+  emitAsync: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
+    type: Key,
+    event: ResolvedScopedEvents<Events, Prefix>[Key],
+  ) => Promise<unknown[]>
+  emitAndCollect: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
+    type: Key,
+    event: ResolvedScopedEvents<Events, Prefix>[Key],
+  ) => Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>>
+  listenerCount: (type: keyof ResolvedScopedEvents<Events, Prefix> & string) => number
+}
+
+export function scope<Events extends EventMap, Prefix extends string>(
   underlying: Emitter<Events>,
-  prefix: string,
-): {
-  on: (type: string, handler: Handler<unknown>, options?: { priority?: number }) => void
-  once: (type: string, handler: Handler<unknown>) => void
-  off: (type: string, handler?: Handler<unknown>) => void
-  emit: (type: string, event: unknown) => void
-  emitAsync: (type: string, event: unknown) => Promise<unknown[]>
-  emitAndCollect: (type: string, event: unknown) => Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>>
-  listenerCount: (type: string) => number
-} {
+  prefix: Prefix,
+): ScopedEmitter<Events, Prefix> {
   const scopedType = (type: string): string => `${prefix}:${type}`
   return {
     on(type, handler, options) {
@@ -1250,6 +1290,6 @@ export type { EventSubscription, ListenerModule, QueuedListenerOptions, ShouldQu
 
 // Singleton-friendly scope alias (#1878 E-5). Use to create a
 // per-tenant / per-plugin wrapper that auto-prefixes event names.
-export function scopedEvents(prefix: string) {
+export function scopedEvents<Prefix extends string>(prefix: Prefix): ScopedEmitter<StacksEvents, Prefix> {
   return scope(events, prefix)
 }

@@ -55,6 +55,7 @@ export {
 export type {
   ChainableJob,
   ChainCatchHandler,
+  ChainStepOptions,
   DispatchedChainResult,
   NormalizedChainInput,
 } from './chain'
@@ -229,6 +230,7 @@ export {
   WorkerTracker,
   withEvents,
   type QueueEventHandler,
+  type QueueEventMap,
   type QueueEventPayload,
   type QueueEventType,
   type TrackedWorker,

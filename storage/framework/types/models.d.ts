@@ -11,6 +11,8 @@
 // this adds no generation step of its own, and cannot drift from what the
 // runtime actually has.
 
+import type { ModelRow } from '@stacksjs/orm'
+
 /** Every model, by the name the ORM exposes it under. */
 type Models = typeof import('~/storage/framework/auto-imports/models')
 
@@ -20,9 +22,17 @@ type TableOf<TModel> = TModel extends { table: infer TTable extends string } ? T
 /** Every table the models write to. */
 type Tables = { [K in keyof Models]: TableOf<Models[K]> }[keyof Models]
 
+type FactoryModelRows = {
+  [K in keyof Models & string]: ModelRow<Models[K]>
+}
+
 declare module '@stacksjs/types' {
   interface ModelRegistry extends Record<keyof Models & string, true> {}
   interface TableRegistry extends Record<Tables, true> {}
+}
+
+declare module '@stacksjs/testing' {
+  interface FactoryModels extends FactoryModelRows {}
 }
 
 export {}

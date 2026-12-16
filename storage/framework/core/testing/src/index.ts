@@ -32,6 +32,13 @@ export * from './events'
 // Unified fakes (HTTP, Storage, Notifications, Bus/Queue).
 export * from './fakes'
 // Rich model factory builder (loads `@stacksjs/database` lazily on demand).
+/**
+ * Augmentable registry of model names to their row shapes.
+ * Declared at the package entry so `declare module '@stacksjs/testing'` merges
+ * into the exact interface `factory()` reads.
+ */
+// eslint-disable-next-line ts/no-empty-object-type
+export interface FactoryModels {}
 export * from './factory'
 // Mail fakes (stacksjs/stacks#2581), on top of the email package's capture driver.
 export * from './mail'

@@ -1,45 +1,49 @@
+import type { FactoryModels } from './index'
 import { plural, snakeCase } from '@stacksjs/strings'
 
 export const FACTORY_MODEL_SYMBOL: unique symbol = Symbol.for('stacks.testing.factory.model')
 
 export type RowAttributes = Record<string, unknown>
 
-export type FactoryDefinitionFn<T extends RowAttributes = RowAttributes> = (index: number) => T | Promise<T>
+// eslint-disable-next-line ts/no-empty-object-type
+export type FactoryModelName = (keyof FactoryModels & string) | (string & {})
 
-export type FactoryStateFn<T extends RowAttributes = RowAttributes> = (
+export type FactoryDefinitionFn<T extends object = RowAttributes> = (index: number) => T | Promise<T>
+
+export type FactoryStateFn<T extends object = RowAttributes> = (
   attributes: T,
   index: number,
 ) => Partial<T> | Promise<Partial<T>>
 
-export type FactoryStateInput<T extends RowAttributes = RowAttributes> =
+export type FactoryStateInput<T extends object = RowAttributes> =
   | string
   | Partial<T>
   | FactoryStateFn<T>
 
-export type FactorySequenceItem<T extends RowAttributes = RowAttributes> =
+export type FactorySequenceItem<T extends object = RowAttributes> =
   | Partial<T>
   | ((index: number, attributes: T) => Partial<T> | Promise<Partial<T>>)
 
-export type FactoryHookFn<T extends RowAttributes = RowAttributes> = (
+export type FactoryHookFn<T extends object = RowAttributes> = (
   record: T,
   index: number,
 ) => void | T | Promise<void | T>
 
-export type FactoryPersister<T extends RowAttributes = RowAttributes> = (
+export type FactoryPersister<T extends object = RowAttributes> = (
   table: string,
   row: RowAttributes,
 ) => Promise<T>
 
-export interface FactoryDefinitionOptions<T extends RowAttributes = RowAttributes> {
+export interface FactoryDefinitionOptions<T extends object = RowAttributes> {
   table?: string
   insert?: FactoryPersister<T>
 }
 
-export type PivotDataInput<T extends RowAttributes = RowAttributes> =
+export type PivotDataInput<T extends object = RowAttributes> =
   | RowAttributes
   | ((parent: T, related: RowAttributes, index: number) => RowAttributes | Promise<RowAttributes>)
 
-interface RegisteredFactory<T extends RowAttributes = RowAttributes> {
+interface RegisteredFactory<T extends object = RowAttributes> {
   definition: FactoryDefinitionFn<T>
   table?: string
   insert?: FactoryPersister<T>
@@ -55,13 +59,13 @@ interface HasRelation {
   relationshipOrForeignKey?: string
 }
 
-interface HasAttachedRelation<T extends RowAttributes = RowAttributes> {
+interface HasAttachedRelation<T extends object = RowAttributes> {
   related: FactoryBuilder<any, any> | RowAttributes | RowAttributes[]
   pivotData?: PivotDataInput<T>
   pivotTable?: string
 }
 
-interface FactoryBuilderState<T extends RowAttributes = RowAttributes> {
+interface FactoryBuilderState<T extends object = RowAttributes> {
   modelName: string
   desiredCount: number | null
   tableOverride?: string
@@ -76,7 +80,7 @@ interface FactoryBuilderState<T extends RowAttributes = RowAttributes> {
 }
 
 /** Compatibility interface matching the original lightweight `ModelFactory`. */
-export interface ModelFactory<T extends RowAttributes = RowAttributes> {
+export interface ModelFactory<T extends object = RowAttributes> {
   make: (overrides?: Partial<T>) => Promise<T>
   makeMany: (count: number, overrides?: Partial<T>) => Promise<T[]>
   create: (overrides?: Partial<T>) => Promise<T>
@@ -122,7 +126,7 @@ async function runBeforeWriteHooks(): Promise<void> {
     await hook()
 }
 
-function tagModelRecord<T extends RowAttributes>(record: T, modelName: string): T {
+function tagModelRecord<T extends object>(record: T, modelName: string): T {
   if (record && typeof record === 'object') {
     Object.defineProperty(record, FACTORY_MODEL_SYMBOL, {
       value: modelName,
@@ -235,7 +239,7 @@ function cloneRecycledMap(source: Map<string, RowAttributes[]>): Map<string, Row
  * Rich, immutable, chainable model factory builder.
  */
 export class FactoryBuilder<
-  T extends RowAttributes = RowAttributes,
+  T extends object = RowAttributes,
   TMany extends boolean = false,
 > {
   private readonly cfg: FactoryBuilderState<T>
@@ -525,7 +529,7 @@ export class FactoryBuilder<
       for (const hook of this.cfg.afterMakingHooks) {
         const maybeUpdated = await hook(row as T, i)
         if (maybeUpdated && typeof maybeUpdated === 'object')
-          row = maybeUpdated
+          row = maybeUpdated as RowAttributes
       }
 
       results.push(tagModelRecord(row as T, this.cfg.modelName))
@@ -553,14 +557,15 @@ export class FactoryBuilder<
   }
 
   private async createChildAndPivotRelations(parent: T): Promise<void> {
+    const parentRow = parent as RowAttributes
     // `.has(...)` children
     for (const hasRel of this.cfg.hasRelations) {
       const fk = resolveChildForeignKey(hasRel.relationshipOrForeignKey, this.cfg.modelName)
       const childBuilder = this.propagateRecycleTo(hasRel.child, [
-        { modelName: this.cfg.modelName, record: parent },
+        { modelName: this.cfg.modelName, record: parentRow },
       ])
       const childCount = childBuilder.cfg.desiredCount ?? 1
-      await childBuilder.createMany(childCount, { [fk]: parent.id })
+      await childBuilder.createMany(childCount, { [fk]: parentRow.id })
     }
 
     // `.hasAttached(...)` many-to-many pivot rows
@@ -571,7 +576,7 @@ export class FactoryBuilder<
       if (attached.related instanceof FactoryBuilder) {
         relatedModelName = attached.related.modelName
         const relatedBuilder = this.propagateRecycleTo(attached.related, [
-          { modelName: this.cfg.modelName, record: parent },
+          { modelName: this.cfg.modelName, record: parentRow },
         ])
         const relatedCount = relatedBuilder.cfg.desiredCount ?? 1
         relatedRecords = await relatedBuilder.createMany(relatedCount)
@@ -600,7 +605,7 @@ export class FactoryBuilder<
           : (attached.pivotData ?? {})
 
         await this.insertPivotRow(pivotTable, {
-          [parentFk]: parent.id,
+          [parentFk]: parentRow.id,
           [relatedFk]: rel.id,
           ...extra,
         })
@@ -649,7 +654,7 @@ export class FactoryBuilder<
     const inserted: T[] = []
 
     for (let i = 0; i < built.length; i++) {
-      let persisted = await this.insertRow(table, built[i]!)
+      let persisted = await this.insertRow(table, built[i]! as RowAttributes)
       await this.createChildAndPivotRelations(persisted)
 
       for (const hook of this.cfg.afterCreatingHooks) {
@@ -673,7 +678,13 @@ export class FactoryBuilder<
  * `.sequence()`, `.for()`, `.has()`, `.hasAttached()`, `.recycle()`,
  * `.afterMaking()`, and `.afterCreating()`.
  */
-export function factory<T extends RowAttributes = RowAttributes>(modelName: string): FactoryBuilder<T, false> {
+export function factory<K extends keyof FactoryModels & string>(
+  modelName: K,
+): FactoryBuilder<FactoryModels[K], false>
+export function factory<T extends object = RowAttributes>(
+  modelName: FactoryModelName,
+): FactoryBuilder<T, false>
+export function factory<T extends object = RowAttributes>(modelName: string): FactoryBuilder<T, false> {
   return new FactoryBuilder<T, false>(modelName)
 }
 

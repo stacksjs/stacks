@@ -137,4 +137,11 @@ declare module '@stacksjs/scheduler' {
   interface SchedulableActions extends Record<ActionName, true> {}
 }
 
+type FilesystemsCfg = typeof import('~/config/filesystems')['default']
+type ConfiguredDiskName = 'local' | 'public' | 'quarantine' | Extract<FilesystemsCfg['driver'], string> | 's3' | 'gcs' | 'sftp' | 'azure'
+
+declare module '@stacksjs/storage' {
+  interface KnownDisks extends Record<ConfiguredDiskName, true> {}
+}
+
 export {}

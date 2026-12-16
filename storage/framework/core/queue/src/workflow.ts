@@ -117,7 +117,7 @@ export interface WorkflowContext {
   waitForSignal: <T = unknown>(signalName: string, options?: WorkflowWaitSignalOptions) => Promise<T>
 }
 
-export interface WorkflowDefinition<TInput = any, TOutput = any> {
+export interface WorkflowDefinition<TInput = unknown, TOutput = unknown> {
   readonly name: string
   readonly handle: (ctx: WorkflowContext, input: TInput) => Promise<TOutput> | TOutput
 }

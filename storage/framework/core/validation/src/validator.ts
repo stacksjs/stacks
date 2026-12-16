@@ -1,4 +1,4 @@
-import type { ValidationErrors, ValidationType, Validator } from '@stacksjs/ts-validation'
+import type { ValidationErrors, ValidationResult, ValidationType, Validator } from '@stacksjs/ts-validation'
 import { basename, relative } from 'node:path'
 import { existsSync } from 'node:fs'
 import type { Model } from '@stacksjs/types'
@@ -16,7 +16,7 @@ import { assertSafeIdentifier } from './db-rules'
 import { schema } from './schema'
 
 export { validate, validateWithBag } from './request-validator'
-export type { RequestLike, ValidateOptions, ValidationRuleDefinition, ValidationRules } from './request-validator'
+export type { InferValidationRules, RequestLike, ValidateOptions, ValidationRuleDefinition, ValidationRules } from './request-validator'
 
 // Inlined glob helper. Importing `globSync` from `@stacksjs/storage` would
 // pull in the storage facade, which statically imports `@stacksjs/config`.
@@ -97,7 +97,7 @@ function toMessageObjects(
   )
 }
 
-export async function validateField(modelFile: string, params: RequestData): Promise<any> {
+export async function validateField(modelFile: string, params: RequestData): Promise<ValidationResult> {
   beginValidation()
   const name = modelFile.replace(/\\/g, '/').replace(/\.ts$/, '')
   if (!name || name.startsWith('/') || name.split('/').some(segment => !segment || segment === '.' || segment === '..')) throw new HttpError(404, 'Model not found')

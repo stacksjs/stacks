@@ -1,4 +1,49 @@
+import type { LoadedConfig } from '@stacksjs/types'
 import { config, readOverrideForWrite } from './runtime'
+
+type PrevDepth = [never, 0, 1, 2, 3, 4]
+
+type IsConfigLeaf<T> =
+  NonNullable<T> extends string | number | boolean | bigint | symbol | Date | RegExp | ((...args: any[]) => any) | readonly unknown[] | Map<any, any> | Set<any>
+    ? true
+    : NonNullable<T> extends object
+      ? (string extends keyof NonNullable<T> ? true : false)
+      : true
+
+/**
+ * Valid dot-notation configuration paths derived statically from `LoadedConfig`
+ * (depth-capped at 4 segments so recursive inference stays fast).
+ */
+export type ConfigDotPath<T = LoadedConfig, D extends number = 4> =
+  [D] extends [never]
+    ? never
+    : T extends object
+      ? {
+          [K in keyof T & string]:
+            IsConfigLeaf<T[K]> extends true
+              ? K
+              : K | `${K}.${ConfigDotPath<NonNullable<T[K]>, PrevDepth[D]>}`
+        }[keyof T & string]
+      : never
+
+/**
+ * Value type at dot-notation path `P` inside `T`.
+ */
+export type ConfigPathValue<T, P extends string> =
+  P extends `${infer Head}.${infer Tail}`
+    ? Head extends keyof NonNullable<T>
+      ? undefined extends T
+        ? ConfigPathValue<NonNullable<T>[Head], Tail> | undefined
+        : ConfigPathValue<NonNullable<T>[Head], Tail>
+      : unknown
+    : P extends keyof NonNullable<T>
+      ? undefined extends T
+        ? NonNullable<T>[P] | undefined
+        : NonNullable<T>[P]
+      : unknown
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type KnownConfigPath = ConfigDotPath<LoadedConfig> | (string & {})
 
 const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
 const MISSING = Symbol('@stacksjs/config:missing')
@@ -136,6 +181,12 @@ function resolveDefault<T>(defaultValue: T | (() => T)): T {
  * Retrieve a configuration value by dot-notation path.
  * Returns `defaultValue` (or `undefined`) when the key is missing or blocked.
  */
+export function configGet<P extends ConfigDotPath<LoadedConfig>>(path: P): ConfigPathValue<LoadedConfig, P>
+export function configGet<P extends ConfigDotPath<LoadedConfig>, TDefault>(
+  path: P,
+  defaultValue: TDefault | (() => TDefault),
+): Exclude<ConfigPathValue<LoadedConfig, P>, undefined> | TDefault
+export function configGet<T = unknown>(path: string, defaultValue?: T | (() => T)): T
 export function configGet<T = unknown>(path: string, defaultValue?: T | (() => T)): T {
   const value = readPath(path)
   if (value === MISSING)
@@ -146,7 +197,7 @@ export function configGet<T = unknown>(path: string, defaultValue?: T | (() => T
 /**
  * Determine whether a non-undefined configuration value exists at the given dot-notation path.
  */
-export function configHas(path: string): boolean {
+export function configHas(path: KnownConfigPath): boolean {
   return readPath(path) !== MISSING
 }
 
@@ -154,7 +205,10 @@ export function configHas(path: string): boolean {
  * Set a configuration value at the given dot-notation path on the live runtime config.
  * Rejects prototype-pollution segments (`__proto__`, `constructor`, `prototype`).
  */
-export function configSet(path: string, value: unknown): void {
+export function configSet<P extends KnownConfigPath>(
+  path: P,
+  value: P extends ConfigDotPath<LoadedConfig> ? ConfigPathValue<LoadedConfig, P> : unknown,
+): void {
   const segments = parseWriteSegments(path)
   const root = config as unknown as Record<string, unknown>
   const section = segments[0]!
@@ -171,7 +225,7 @@ export function configSet(path: string, value: unknown): void {
 /**
  * Get a string configuration value, throwing `ConfigTypeError` if the resolved value is not a string.
  */
-export function configString(path: string, defaultValue?: string | (() => string)): string {
+export function configString(path: KnownConfigPath, defaultValue?: string | (() => string)): string {
   const raw = readPath(path)
   const value = raw === MISSING
     ? (defaultValue === undefined ? undefined : resolveDefault(defaultValue))
@@ -186,7 +240,7 @@ export function configString(path: string, defaultValue?: string | (() => string
 /**
  * Get an integer configuration value, throwing `ConfigTypeError` if the resolved value is not an integer.
  */
-export function configInteger(path: string, defaultValue?: number | (() => number)): number {
+export function configInteger(path: KnownConfigPath, defaultValue?: number | (() => number)): number {
   const raw = readPath(path)
   const value = raw === MISSING
     ? (defaultValue === undefined ? undefined : resolveDefault(defaultValue))
@@ -201,7 +255,7 @@ export function configInteger(path: string, defaultValue?: number | (() => numbe
 /**
  * Get a finite numeric configuration value, throwing `ConfigTypeError` if the resolved value is not a finite number.
  */
-export function configFloat(path: string, defaultValue?: number | (() => number)): number {
+export function configFloat(path: KnownConfigPath, defaultValue?: number | (() => number)): number {
   const raw = readPath(path)
   const value = raw === MISSING
     ? (defaultValue === undefined ? undefined : resolveDefault(defaultValue))
@@ -216,7 +270,7 @@ export function configFloat(path: string, defaultValue?: number | (() => number)
 /**
  * Get a boolean configuration value, throwing `ConfigTypeError` if the resolved value is not a boolean.
  */
-export function configBoolean(path: string, defaultValue?: boolean | (() => boolean)): boolean {
+export function configBoolean(path: KnownConfigPath, defaultValue?: boolean | (() => boolean)): boolean {
   const raw = readPath(path)
   const value = raw === MISSING
     ? (defaultValue === undefined ? undefined : resolveDefault(defaultValue))
@@ -231,7 +285,7 @@ export function configBoolean(path: string, defaultValue?: boolean | (() => bool
 /**
  * Get an array configuration value, throwing `ConfigTypeError` if the resolved value is not an array.
  */
-export function configArray<T = unknown>(path: string, defaultValue?: T[] | (() => T[])): T[] {
+export function configArray<T = unknown>(path: KnownConfigPath, defaultValue?: T[] | (() => T[])): T[] {
   const raw = readPath(path)
   const value = raw === MISSING
     ? (defaultValue === undefined ? undefined : resolveDefault(defaultValue))

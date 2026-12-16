@@ -13,7 +13,7 @@
  * `AppEvents`. Checked by `bun run typecheck`; nothing here executes.
  */
 
-import { listen } from '../src'
+import { events, listen, scopedEvents } from '../src'
 
 // ── after-events carry the row ────────────────────────────────────────────
 
@@ -95,6 +95,30 @@ export function securityEventPayloads(): void {
   listen('user:login-failed', attempt => attempt.reason === 'wrong-password')
   // @ts-expect-error disabling names the account, and nothing else
   listen('user:disabled', account => account.email)
+}
+
+// ── glob patterns stay legal, misspelled exact event names fail ───────────
+
+events.on('user:*', (type, payload) => {
+  void [type, payload]
+})
+
+export function unknownExactEvent(): void {
+  // @ts-expect-error non-glob unknown event name is rejected
+  events.on('user:nonexistent', () => {})
+}
+
+// ── scopedEvents narrows to events under the literal prefix ───────────────
+
+const userEvents = scopedEvents('user')
+userEvents.on('created', (user) => {
+  const email: string = user.email
+  void email
+})
+
+export function unknownScopedEvent(): void {
+  // @ts-expect-error `nonexistent` is not a `user:*` event
+  userEvents.on('nonexistent', () => {})
 }
 
 export const ok = true

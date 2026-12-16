@@ -9,6 +9,7 @@
 // the *first* time (typically defaults), and later mutations from
 // `overridesReady` are silently ignored.
 export * from './config'
+export type { ConfigDotPath, ConfigPathValue, KnownConfigPath } from './typed-getters'
 export { FRAMEWORK_DEFAULTS } from './defaults'
 export { configSource, describeConfigSource, registerBundledConfig, settledConfigSource, userConfigFileNames, type BundledConfig, type ConfigSource } from './sources'
 export { validateConfig, reportConfigIssues, type ConfigValidationIssue } from './validators'

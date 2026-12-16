@@ -13,6 +13,8 @@
  */
 
 import type { EmailMessage } from '@stacksjs/types'
+import { Bus } from '../src/chain'
+import { onQueueEvent } from '../src/events'
 import { job, Jobs } from '../src/job'
 
 declare const message: EmailMessage
@@ -34,4 +36,22 @@ export const stillRejectsUnknownNames = (): void => {
   job('SendEmial')
   // @ts-expect-error - the bare suffix is not a job.
   job('')
+}
+
+export const chainAndEvents = (): void => {
+  Bus.chain([
+    'SendEmail',
+    { job: 'SendEmail', payload: { message } },
+  ])
+
+  // @ts-expect-error - unknown job name rejected in Bus.chain
+  Bus.chain(['SendEmial'])
+
+  // @ts-expect-error - wrong payload shape for SendEmail in Bus.chain
+  Bus.chain([{ job: 'SendEmail', payload: { mesage: message } }])
+
+  onQueueEvent('job:failed', (payload) => {
+    const err: Error | undefined = payload.error
+    void err
+  })
 }

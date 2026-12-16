@@ -1,4 +1,5 @@
 import { afterEach } from 'bun:test'
+import type { StacksEvents } from '@stacksjs/events'
 import { events } from '@stacksjs/events'
 
 /**
@@ -14,13 +15,22 @@ import { events } from '@stacksjs/events'
  * `getFakeQueue()`, `restore()`), so this follows it.
  */
 
+/** Known Stacks event names with autocomplete, plus custom test event strings. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type FakeableEventName = (keyof StacksEvents & string) | (string & {})
+
+export type EventPayloadFor<K extends string> = K extends keyof StacksEvents ? StacksEvents[K] : unknown
+
 /** One event as it was dispatched. */
-export interface DispatchedEvent {
-  type: string
-  payload: unknown
+export interface DispatchedEvent<TPayload = unknown, TType extends string = string> {
+  type: TType
+  payload: TPayload
 }
 
-export type EventPredicate = (payload: unknown, event: DispatchedEvent) => boolean
+export type EventPredicate<TPayload = unknown, TType extends string = string> = (
+  payload: TPayload,
+  event: DispatchedEvent<TPayload, TType>,
+) => boolean
 
 type FilterMode =
   | { kind: 'all' }
@@ -135,7 +145,7 @@ function installFake(filter: FilterMode, resetIfActive: boolean): void {
  * wired to `afterEach` automatically so a test that forgets cannot leak a
  * silenced event bus into the next one.
  */
-export function eventFake(eventsToFake?: string | readonly string[]): void {
+export function eventFake(eventsToFake?: FakeableEventName | readonly FakeableEventName[]): void {
   ensureCleanupHook()
   if (eventsToFake === undefined) {
     installFake({ kind: 'all' }, true)
@@ -149,7 +159,7 @@ export function eventFake(eventsToFake?: string | readonly string[]): void {
  * `eventsToRun` remain attached and execute normally while all other events are
  * suppressed and recorded.
  */
-export function eventFakeExcept(eventsToRun: string | readonly string[]): void {
+export function eventFakeExcept(eventsToRun: FakeableEventName | readonly FakeableEventName[]): void {
   installFake({ kind: 'except', types: normalizeEventList(eventsToRun) }, true)
 }
 
@@ -157,7 +167,7 @@ export function eventFakeExcept(eventsToRun: string | readonly string[]): void {
  * Fake events only for the duration of `fn` (sync or async), automatically
  * restoring the previous event listener state when `fn` completes or throws.
  */
-export function eventFakeFor<T>(fn: () => T, eventsToFake?: string | readonly string[]): T {
+export function eventFakeFor<T>(fn: () => T, eventsToFake?: FakeableEventName | readonly FakeableEventName[]): T {
   const previous: SavedFakeState = {
     displaced: displaced ? displaced.map(([k, v]) => [k, Array.isArray(v) ? [...v] : v]) : null,
     recorded: [...recorded],
@@ -213,7 +223,9 @@ export function eventsAreFaked(): boolean {
  * Returns a copy, so a test holding the result across further dispatches sees
  * what it asked for rather than a list that keeps growing under it.
  */
-export function getDispatchedEvents(type?: string): DispatchedEvent[] {
+export function getDispatchedEvents(): DispatchedEvent[]
+export function getDispatchedEvents<K extends FakeableEventName>(type: K): DispatchedEvent<EventPayloadFor<K>, K>[]
+export function getDispatchedEvents(type?: FakeableEventName): DispatchedEvent[] {
   if (!displaced) {
     throw new Error(
       'getDispatchedEvents() was called without eventFake(). '
@@ -224,7 +236,7 @@ export function getDispatchedEvents(type?: string): DispatchedEvent[] {
 }
 
 /** Whether an event of this type was dispatched at least once. */
-export function hasDispatchedEvent(type: string): boolean {
+export function hasDispatchedEvent(type: FakeableEventName): boolean {
   return getDispatchedEvents(type).length > 0
 }
 
@@ -233,9 +245,9 @@ export function hasDispatchedEvent(type: string): boolean {
  * or pass a predicate `(payload, event) => boolean` that at least one dispatch
  * must satisfy.
  */
-export function assertEventDispatched(
-  event: string,
-  predicateOrTimes?: number | EventPredicate,
+export function assertEventDispatched<K extends FakeableEventName>(
+  event: K,
+  predicateOrTimes?: number | EventPredicate<EventPayloadFor<K>, K>,
 ): void {
   const matches = getDispatchedEvents(event)
 
@@ -267,9 +279,9 @@ export function assertEventDispatched(
 /**
  * Assert that `event` was NOT dispatched (or no dispatch satisfied `predicate`).
  */
-export function assertEventNotDispatched(
-  event: string,
-  predicate?: EventPredicate,
+export function assertEventNotDispatched<K extends FakeableEventName>(
+  event: K,
+  predicate?: EventPredicate<EventPayloadFor<K>, K>,
 ): void {
   const matches = getDispatchedEvents(event)
   const offending = predicate ? matches.filter(entry => predicate(entry.payload, entry)) : matches
@@ -299,7 +311,7 @@ export function assertNothingDispatched(): void {
  * `eventFake()` (inspecting the displaced real listeners while faked).
  */
 export function assertEventListening(
-  event: string,
+  event: FakeableEventName,
   listener?: ((...args: any[]) => any) | string,
 ): void {
   let handlers: Array<(...args: any[]) => any> = []
