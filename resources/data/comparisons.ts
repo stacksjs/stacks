@@ -1467,7 +1467,82 @@ export const comparisons: Comparison[] = [
         pickThem: 'The store lives inside a WordPress site the team already runs, the people maintaining it work in PHP or through plugins, and what you need is already on the extension marketplace.',
         pickStacks: 'The store has logic of its own, the team writes TypeScript, and you would rather own subscriptions, gift cards, and memberships as code than renew a stack of plugin licenses every year.',
       },
-      related: ['shopify', 'laravel', 'django'],
+      related: ['shopify', 'magento', 'laravel'],
+    },
+  },
+  /*
+   * Magento is the heavyweight of the three commerce pages: open source like
+   * WooCommerce, but built for catalogs and B2B scale, and it asks for an
+   * infrastructure stack and a specialist team to match. The page concedes
+   * the scale and B2B depth, and argues on what it costs to run and change.
+   * Requirements and dates are Adobe's own, from the sources listed.
+   */
+  {
+    slug: 'magento',
+    name: 'Magento',
+    blurb: 'Enterprise commerce that needs a specialist team to run. Stacks is the same depth, in one TypeScript app.',
+    kind: 'PHP commerce platform',
+    language: 'PHP, with XML configuration',
+    icon: 'i-hugeicons-package',
+    group: 'ecosystems',
+    matrix: { auth: 'built-in', orm: 'built-in', jobs: 'built-in', mail: 'built-in', admin: 'built-in', realtime: 'byo', deploy: 'partial', updates: 'partial', mailbox: 'byo' },
+    checked: {
+      version: 'Magento Open Source 2.4.9',
+      on: '2026-12-16',
+      sources: [
+        { label: 'System requirements for 2.4.x', url: 'https://experienceleague.adobe.com/en/docs/commerce-operations/installation-guide/system-requirements' },
+        { label: 'Search engine required before install', url: 'https://experienceleague.adobe.com/en/docs/commerce-operations/installation-guide/prerequisites/search-engine/overview' },
+        { label: 'Lifecycle policy: support dates per release', url: 'https://experienceleague.adobe.com/en/docs/commerce-operations/release/planning/lifecycle-policy' },
+        { label: 'EAV attributes across several MySQL tables', url: 'https://developer.adobe.com/commerce/php/development/components/attributes' },
+        { label: 'Plugins (interceptors) declared in di.xml', url: 'https://developer.adobe.com/commerce/php/development/components/plugins' },
+        { label: 'B2B features in Adobe Commerce', url: 'https://experienceleague.adobe.com/en/docs/commerce-admin/b2b/introduction' },
+        { label: 'Hyvä: free theme, paid checkout', url: 'https://www.hyva.io/license' },
+      ],
+    },
+    page: {
+      headline: 'Magento can run a huge store. Stacks can run one without a Magento team.',
+      lede: 'Magento, sold by Adobe as Magento Open Source and the licensed Adobe Commerce, handles catalogs, multi-store setups, and B2B selling that most platforms cannot. It also asks for PHP, MySQL, and OpenSearch before it will install, Valkey, RabbitMQ, and Varnish in production, and for developers who know its XML configuration, code generation, and EAV tables. Stacks covers the store, the site, and the logic in one TypeScript process on one box.',
+      summary: 'Magento is the most capable open-source commerce platform in PHP. It has multi-website, multi-store, and multi-currency setups from one admin, configurable and bundled products, customer groups and tier pricing, a declarative database schema, message queues, a full GraphQL and REST API, and, in Adobe Commerce, B2B company accounts, negotiable quotes, and shared catalogs. A large agency ecosystem and the community distribution Mage-OS stand behind it.',
+      theirStrengths: [
+        { title: 'B2B selling', text: 'Company accounts with buyers and roles, negotiable quotes, shared catalogs with negotiated prices, and requisition lists come with Adobe Commerce. Stacks has customers, coupons, and Stripe invoices, but no quote negotiation or company hierarchy in the box.' },
+        { title: 'Many stores from one install', text: 'Websites, stores, and store views give separate catalogs, prices, languages, and currencies from one admin, a model large merchants have relied on for years.' },
+        { title: 'Proven at catalog scale', text: 'Hundreds of thousands of products with layered navigation on OpenSearch is a known, documented path, with agencies that have done it many times.' },
+        { title: 'An ecosystem built for commerce', text: 'Payment, ERP, PIM, and marketplace connectors exist as modules, and integrators who specialise in exactly this platform are easy to hire.' },
+      ],
+      ourStrengths: [
+        { title: 'One process, not a service stack', text: 'Magento 2.4.9\'s system requirements name PHP, MySQL or MariaDB, OpenSearch, Valkey, RabbitMQ, and Varnish, and it will not install without the search engine. A Stacks store is one Bun process and a database, SQLite to start, on a box buddy deploy sets up in one command.' },
+        { title: 'Columns, not EAV', text: 'Magento stores product and customer attributes as entity-attribute-value rows spread across several MySQL tables, which is flexible and hard to query or report on. Stacks products, orders, and customers are relational models with real columns and migrations diffed from the model.' },
+        { title: 'Code you can follow', text: 'Changing Magento means di.xml preferences, before, after, and around plugins ordered by sortOrder, observers, and setup:di:compile generating classes before it runs. In Stacks, behaviour is a TypeScript action, job, or event listener, typed end to end and found by reading the file.' },
+        { title: 'A fast storefront without a second product', text: 'Many Magento teams replace the stock Luma front end with Hyvä, whose theme is now free but whose checkout is a EUR 1,000 licence. Stacks views are server-rendered STX, checkout included, with nothing extra to license.' },
+        { title: 'Upgrades you can keep up with', text: 'Each Magento 2.4 release has a support window: standard support for 2.4.6 ended on 11 August 2026, and moving between releases is a project with its own budget. buddy upgrade moves a Stacks app forward after a dry run, and buddy-bot keeps its dependencies current every two hours.' },
+        { title: 'The paid extras are in the box', text: 'Subscriptions and billing, gift cards, loyalty points, waitlists, license keys, digital delivery, auctions, and marketplace payouts ship with the framework, with the CMS, mail, and admin on the same models.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework with commerce built in', other: 'A commerce platform, open source or licensed' },
+        { dimension: 'Language', stacks: 'TypeScript on Bun', other: 'PHP, with XML configuration' },
+        { dimension: 'Services to run', stacks: 'One process and a database', other: 'PHP, MySQL, OpenSearch; Valkey, RabbitMQ, Varnish in production' },
+        { dimension: 'Data model', stacks: 'Relational models and migrations', other: 'EAV for products and customers, declarative schema' },
+        { dimension: 'Extending it', stacks: 'Actions, jobs, and events in TypeScript', other: 'Modules, di.xml, plugins, observers, code generation' },
+        { dimension: 'Storefront', stacks: 'STX views, server-rendered', other: 'Luma, Hyvä, or headless over GraphQL' },
+        { dimension: 'B2B', stacks: 'Customers and invoices; no quote negotiation', other: 'Company accounts, quotes, shared catalogs (Adobe Commerce)' },
+        { dimension: 'Multi-store', stacks: 'One store per app, or your own scoping', other: 'Websites, stores, and store views' },
+        { dimension: 'Payments', stacks: 'Stripe, Adyen, Paddle, Lemon Squeezy drivers', other: 'Braintree and PayPal built in, others as modules' },
+        { dimension: 'Hosting', stacks: 'buddy deploy to your own server', other: 'Self-hosted, or Adobe Commerce Cloud' },
+        mailServerRow('Store emails only; inboxes are a separate provider'),
+        updatesRow('Composer updates between releases with fixed support windows; a dependency bot is yours to set up'),
+      ],
+      migration: [
+        { title: 'Flatten the attributes first', text: 'List the EAV attributes the catalog actually uses and give each a real column on the product or variant model; most stores use far fewer than they have defined.' },
+        { title: 'Modules become actions and listeners', text: 'Each custom module\'s plugins and observers usually reduce to an action, a model event listener, or a job. Third-party modules are often replaced by models that already exist here.' },
+        { title: 'Move data with SQL, not an export', text: 'Magento\'s data is already in MySQL, so point a migration script at it and write into the Stacks models, then redirect the old URL keys so search rankings carry over.' },
+      ],
+      verdict: {
+        pickThem: 'You sell B2B with negotiated quotes and company accounts, run many storefronts with separate catalogs from one admin, and have, or want to pay, a team that specialises in Magento.',
+        pickStacks: 'You want a deep store without the service stack, the XML wiring, and the upgrade projects, and a TypeScript team that can own all of it.',
+      },
+      related: ['woocommerce', 'shopify', 'laravel'],
     },
   },
 ]
