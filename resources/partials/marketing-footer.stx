@@ -25,11 +25,6 @@ const footerYear = 2026
           <a class="button primary" href="/docs" data-no-router>Read the docs</a>
           <a class="button" href="https://github.com/stacksjs/stacks">Source on GitHub</a>
         </div>
-        <a class="footer-spotlight" href="{{ comparisonSpotlight.url }}">
-          <strong>{{ comparisonSpotlight.kicker }}</strong>
-          <span>{{ comparisonSpotlight.copy }}</span>
-          <em>{{ comparisonSpotlight.label }}<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></em>
-        </a>
       </div>
 
       <nav class="footer-columns" aria-label="Footer navigation">
@@ -47,6 +42,14 @@ const footerYear = 2026
         @endforeach
       </nav>
     </div>
+
+    <a class="footer-spotlight" href="{{ comparisonSpotlight.url }}">
+      <span class="footer-spotlight-copy">
+        <strong>{{ comparisonSpotlight.kicker }}</strong>
+        <span>{{ comparisonSpotlight.copy }}</span>
+      </span>
+      <em>{{ comparisonSpotlight.label }}<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></em>
+    </a>
 
     <div class="footer-inner">
       <span>© {{ footerYear }} Stacks. {{ footerNote }}</span>

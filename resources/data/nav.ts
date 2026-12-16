@@ -87,10 +87,10 @@ export const navMenus: NavMenu[] = [
     columns: featureGroups.map(group => ({
       id: group.id,
       title: group.title,
-      text: group.text,
+      text: group.menuText,
       links: featuresInGroup(group.id).map(feature => ({
         title: feature.title,
-        blurb: feature.blurb,
+        blurb: feature.menuBlurb,
         icon: feature.icon,
         url: `/features/${feature.slug}`,
       })),
@@ -185,7 +185,7 @@ export interface FooterColumn {
  * above it is a footer nobody scrolls to the bottom of. The lists are ordered
  * most-asked-for first, so the cap keeps the entries people look for.
  */
-const FOOTER_LIMIT = 9
+const FOOTER_LIMIT = 7
 
 function capped(links: MegaAction[], all: MegaAction): MegaAction[] {
   if (links.length <= FOOTER_LIMIT)

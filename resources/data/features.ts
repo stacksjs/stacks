@@ -25,8 +25,10 @@ export interface FeatureCode {
 export interface Feature {
   slug: string
   title: string
-  /** One line. The mega menu and the bento cell both show this. */
+  /** One line. The bento cell and /features overview show this. */
   blurb: string
+  /** Terse 3–6 word tagline for the Features mega menu so items stay scannable. */
+  menuBlurb: string
   icon: string
   group: 'build' | 'run' | 'ship'
   /**
@@ -57,9 +59,9 @@ export interface Feature {
 }
 
 export const featureGroups = [
-  { id: 'build', title: 'Build', text: 'The application itself: what it serves and who may see it.' },
-  { id: 'run', title: 'Run', text: 'The work that happens around a request rather than inside it.' },
-  { id: 'ship', title: 'Ship', text: 'Proving it works, then putting it somewhere.' },
+  { id: 'build', title: 'Build', text: 'The application itself: what it serves and who may see it.', menuText: 'App core, data, and UI' },
+  { id: 'run', title: 'Run', text: 'The work that happens around a request rather than inside it.', menuText: 'Background work and services' },
+  { id: 'ship', title: 'Ship', text: 'Proving it works, then putting it somewhere.', menuText: 'Testing, deploys, and updates' },
 ] as const
 
 export const features: Feature[] = [
@@ -67,6 +69,7 @@ export const features: Feature[] = [
     slug: 'application-core',
     title: 'Application core',
     blurb: 'Routing, STX views, models, actions, middleware, and validation in one typed application.',
+    menuBlurb: 'Routing, views, models, and actions',
     icon: 'i-hugeicons-layers-01',
     group: 'build',
     bento: { cols: 7, visual: 'code' },
@@ -126,6 +129,7 @@ export default defineModel({
     slug: 'queues-and-mail',
     title: 'Queues and mail',
     blurb: 'Jobs, batches, schedules, events, notifications, and worker-ready background workflows.',
+    menuBlurb: 'Jobs, schedules, events, and mail',
     icon: 'i-hugeicons-mail-send-01',
     group: 'run',
     bento: { cols: 5, visual: 'capabilities' },
@@ -186,6 +190,7 @@ export default new Job({
     slug: 'native-apps',
     title: 'Native apps',
     blurb: 'The same STX UI ships as a web app, an iOS or Android app, and a desktop app with a system tray, from one codebase.',
+    menuBlurb: 'Web, iOS, Android, and desktop UI',
     icon: 'i-hugeicons-smart-phone-01',
     group: 'ship',
     bento: { cols: 8, visual: 'targets' },
@@ -231,6 +236,7 @@ export default {
     slug: 'cms',
     title: 'CMS',
     blurb: 'Posts, pages, taxonomy, media, a real dashboard, and generated content APIs.',
+    menuBlurb: 'Posts, pages, taxonomy, and media',
     icon: 'i-hugeicons-note-edit',
     group: 'build',
     bento: { cols: 4, visual: 'content', tone: 'tint' },
@@ -291,6 +297,7 @@ export default defineModel({
     slug: 'auth',
     title: 'Auth',
     blurb: 'Sessions, tokens, passkeys, social login, magic links, policies, guards, and rate limiting.',
+    menuBlurb: 'Sessions, passkeys, OAuth, and policies',
     icon: 'i-hugeicons-shield-key',
     group: 'build',
     bento: { cols: 4 },
@@ -348,6 +355,7 @@ export default defineGates({
     slug: 'commerce',
     title: 'Commerce',
     blurb: 'Products, orders, customers, coupons, payments, shipping, tax, and gift cards, as models you already know how to query.',
+    menuBlurb: 'Products, orders, payments, and tax',
     icon: 'i-hugeicons-shopping-bag-02',
     group: 'build',
     bento: { cols: 4 },
@@ -410,6 +418,7 @@ export default new Action({
     slug: 'dashboard',
     title: 'Dashboard',
     blurb: 'A generated admin panel for every model, plus analytics, operations, kanban, and marketing, in 375-plus components.',
+    menuBlurb: 'Generated admin panel and analytics',
     icon: 'i-hugeicons-dashboard-square-01',
     group: 'build',
     bento: { cols: 4 },
@@ -466,6 +475,7 @@ export default defineModel({
     slug: 'storage',
     title: 'Storage',
     blurb: 'Local, S3, signed URLs, uploads, visibility, and file utilities.',
+    menuBlurb: 'Local, S3, uploads, and signed URLs',
     icon: 'i-hugeicons-folder-cloud',
     group: 'run',
     bento: { cols: 4 },
@@ -521,6 +531,7 @@ export default new Action({
     slug: 'ai',
     title: 'AI',
     blurb: 'Anthropic, OpenAI, and Ollama behind one chat driver, Bedrock alongside for AWS-hosted models, plus RAG, embeddings, and MCP.',
+    menuBlurb: 'Multi-provider chat, RAG, and MCP',
     icon: 'i-hugeicons-ai-chat-02',
     group: 'run',
     bento: { cols: 8, visual: 'providers' },
@@ -574,6 +585,7 @@ export default new Action({
     slug: 'testing',
     title: 'Testing',
     blurb: 'Unit, feature, HTTP, browser, and database tests with factories and helpers.',
+    menuBlurb: 'Unit, HTTP, browser, and DB tests',
     icon: 'i-hugeicons-test-tube-01',
     group: 'ship',
     bento: { cols: 3 },
@@ -628,6 +640,7 @@ describe('posts API', () => {
     slug: 'realtime-and-search',
     title: 'Realtime and search',
     blurb: 'Channels, broadcasts, websocket drivers, and app-level search workflows.',
+    menuBlurb: 'WebSockets, broadcasts, and search',
     icon: 'i-hugeicons-satellite-02',
     group: 'run',
     bento: { cols: 3 },
@@ -679,6 +692,7 @@ export default defineEvents({
     slug: 'cloud-deploys',
     title: 'Cloud deploys',
     blurb: 'Hetzner, AWS, or any box over SSH, with DNS, TLS, and mail, described in TypeScript config and shipped by Buddy.',
+    menuBlurb: 'AWS, Hetzner, or SSH via Buddy',
     icon: 'i-hugeicons-cloud-server',
     group: 'ship',
     bento: { cols: 6, visual: 'deploy', tone: 'gradient' },
@@ -735,6 +749,7 @@ export const tsCloud: CloudConfig = {
     slug: 'environment-setup',
     title: 'Environment setup',
     blurb: 'Pantry installs Bun, the database, the mail server, and every tool a project declares, per project, then starts and migrates the database.',
+    menuBlurb: 'Per-project runtime, DB, and mail',
     icon: 'i-hugeicons-package-open',
     group: 'build',
     bento: { cols: 6, visual: 'code' },
@@ -787,6 +802,7 @@ export const config: PantryConfig = {
     slug: 'automated-upgrades',
     title: 'Automated updates',
     blurb: 'buddy-bot opens dependency pull requests on a schedule, and buddy upgrade moves the app to the next release, previewed first and never over your uncommitted edits.',
+    menuBlurb: 'Scheduled PRs and safe upgrades',
     icon: 'i-hugeicons-arrow-reload-horizontal',
     group: 'ship',
     bento: { cols: 6, visual: 'capabilities' },
