@@ -1686,7 +1686,80 @@ export const comparisons: Comparison[] = [
         pickThem: 'Nobody on the team writes code, the site is mostly pages, a small store, and a booking link, and looking polished this week matters more than what the site can do next year.',
         pickStacks: 'The site needs logic a builder cannot hold, the fees on memberships and courses have become real money, or you want the business to own the code and the data outright.',
       },
-      related: ['shopify', 'woocommerce', 'bigcommerce'],
+      related: ['wix', 'shopify', 'woocommerce'],
+    },
+  },
+  /*
+   * Wix is the other big website builder, with one thing Squarespace lacks:
+   * Velo, a real backend in JavaScript. So the case here is not "no code" but
+   * "code that can never leave": Wix's own help center says a Wix site must
+   * run on Wix's servers. Caps and export limits are Wix's own.
+   */
+  {
+    slug: 'wix',
+    name: 'Wix',
+    blurb: 'A site builder with a backend you rent. Stacks is a backend and a site you own.',
+    kind: 'Website builder',
+    language: 'Visual editor, plus Velo JavaScript',
+    icon: 'i-hugeicons-drag-drop',
+    group: 'commerce',
+    matrix: { auth: 'hosted', orm: 'hosted', jobs: 'partial', mail: 'hosted', admin: 'hosted', realtime: 'partial', deploy: 'hosted', updates: 'hosted', mailbox: 'byo' },
+    checked: {
+      version: 'Wix and Wix Studio, December 2026',
+      on: '2026-12-16',
+      sources: [
+        { label: 'Exporting or embedding: a site must run on Wix', url: 'https://support.wix.com/en/article/exporting-or-embedding-your-wix-site-elsewhere' },
+        { label: 'Choosing a Premium plan: payments by plan', url: 'https://support.wix.com/en/article/choosing-a-premium-plan' },
+        { label: 'CMS collection limits and quotas', url: 'https://support.wix.com/en/article/cms-understanding-collection-storage-limits-and-quotas' },
+        { label: 'Exporting store products', url: 'https://support.wix.com/en/article/wix-stores-exporting-your-product-list' },
+        { label: 'Blog posts cannot be exported', url: 'https://support.wix.com/en/article/wix-blog-request-exporting-blog-posts-to-other-platforms' },
+        { label: 'Product options and modifiers', url: 'https://support.wix.com/en/article/wix-stores-about-product-options-and-modifiers' },
+        { label: 'Velo web methods', url: 'https://dev.wix.com/docs/velo/apis/wix-web-module/web-method' },
+      ],
+    },
+    page: {
+      headline: 'Wix lets you write backend code. Stacks lets you keep it.',
+      lede: 'Wix is the most flexible of the website builders: a visual editor anyone can use, Wix Studio for agencies, and Velo, which runs your JavaScript on Wix\'s servers. All of it stays there. Wix\'s own help center says a site cannot be hosted anywhere else, the CMS caps how many items each plan may store, and blog posts have no export at all. Stacks is the same reach, a CMS, a store, members, and a backend, in a codebase and a database that are yours.',
+      summary: 'Wix is a hosted website builder with a drag-and-drop editor, templates, hosting, and an app market, sold as Light, Core, Business, and Business Elite plans. Core and above can take payments and run a store, bookings, and member areas, and Velo adds backend JavaScript, a data collection API, and HTTP functions. Wix Studio is the same platform with a designer\'s editor and team tools. For a business that wants a capable site without hiring a developer, it covers a great deal.',
+      theirStrengths: [
+        { title: 'An editor anyone can use', text: 'Pages are built by dragging, so the person who runs the business can change the site, and Wix Studio gives agencies responsive layouts and client handoff on top.' },
+        { title: 'Code when you want it', text: 'Velo runs JavaScript on Wix\'s servers: backend functions the page can call, HTTP endpoints, and queries against your collections, with no server to set up.' },
+        { title: 'Everything in one subscription', text: 'Hosting, SSL, the store, bookings, members, and email marketing come from one dashboard, with an app market for what is missing.' },
+        { title: 'Nothing to operate', text: 'No deploys, no patching, no on-call. Wix runs the platform and keeps it up.' },
+      ],
+      ourStrengths: [
+        { title: 'Code that can leave', text: 'Wix says its SaaS architecture does not support external hosting: a Wix site, Velo code included, must run on Wix\'s servers. A Stacks app is a repository and a database you can run on any server, or move tomorrow.' },
+        { title: 'A database without a plan cap', text: 'Wix\'s CMS stores 1,500 items on Light, 4,000 on Core, and 20,000 on Business, with 10 GB in total below Business Elite and 512 KB per item. Its data API is eventually consistent. Stacks models live in your own SQL database, with transactions, and the only limit is your disk.' },
+        { title: 'An exit that works', text: 'Blog posts cannot be exported from Wix at all. Products leave as a CSV of at most 5,000 rows per file, and digital products not at all. In Stacks the posts, products, and orders are rows in your database already.' },
+        { title: 'A catalog without a ceiling', text: 'Wix allows 6 options per product with 100 choices each, plus 10 modifiers. Stacks products and variants are ordinary models: add the attributes your catalog needs.' },
+        { title: 'Selling on every plan', text: 'Wix\'s Light plan cannot accept payments; selling starts at Core, and its eCommerce features are tiered Basic, Standard, and Advanced by plan. A Stacks store has every feature from the first order, on whatever server you run.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework you run, with a CMS and a store', other: 'A hosted website builder with a code layer' },
+        { dimension: 'Who builds it', stacks: 'A developer, in TypeScript', other: 'Anyone, in a visual editor; developers in Velo' },
+        { dimension: 'Backend code', stacks: 'Yours, typed, in any process you like', other: 'Velo JavaScript, on Wix\'s servers only' },
+        { dimension: 'Hosting', stacks: 'Any server you choose', other: 'Wix only; no external hosting' },
+        { dimension: 'Data', stacks: 'Your SQL database, with transactions', other: 'Wix collections: 1,500 to 20,000 items below Elite' },
+        { dimension: 'Taking payments', stacks: 'Any plan, any server', other: 'Core and above' },
+        { dimension: 'Product options', stacks: 'Whatever the model needs', other: '6 options, 100 choices each, 10 modifiers' },
+        { dimension: 'Blog export', stacks: 'It is your database', other: 'Not possible' },
+        { dimension: 'Product export', stacks: 'It is your database', other: 'CSV, 5,000 rows a file, no digital products' },
+        { dimension: 'Design', stacks: 'Defaults you edit in code', other: 'Templates you edit visually' },
+        mailServerRow('Email marketing is built in; inboxes are a separate provider'),
+        updatesRow('The platform is upgraded for you, on Wix\'s schedule'),
+      ],
+      migration: [
+        { title: 'Collections and products as CSV', text: 'Export each CMS collection as a CSV with its hidden and system fields, and the store products in files of up to 5,000 rows, then map the columns onto Stacks models with a short script.' },
+        { title: 'Posts through the API', text: 'Blog posts have no export, so read them through Wix\'s REST API in a one-off script and write them as Stacks posts, with their authors, categories, and tags.' },
+        { title: 'Velo becomes actions', text: 'Each backend web method maps to a Stacks action with a route, and each collection hook to a model listener, now typed and testable. Then redirect the old URLs so search rankings carry over.' },
+      ],
+      verdict: {
+        pickThem: 'The site is built and changed by people who do not code, a few Velo functions cover the custom logic, and staying on Wix\'s servers for good is an acceptable trade for never running one.',
+        pickStacks: 'The backend has become the business, the data has outgrown a plan\'s item cap, or you want code and content you can take to another host without rebuilding.',
+      },
+      related: ['squarespace', 'shopify', 'woocommerce'],
     },
   },
 ]

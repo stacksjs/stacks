@@ -73,6 +73,7 @@ Stacks is installed with Pantry and driven by the `buddy` CLI: `panx buddy new m
 - [Stacks vs Magento](https://stacksjs.com/compare/magento): Enterprise commerce that needs a specialist team to run. Stacks is the same depth, in one TypeScript app. Checked against Magento Open Source 2.4.9.
 - [Stacks vs BigCommerce](https://stacksjs.com/compare/bigcommerce): A hosted store priced by your sales. Stacks is a store priced by your server. Checked against BigCommerce, December 2026.
 - [Stacks vs Squarespace](https://stacksjs.com/compare/squarespace): A beautiful site you cannot program. Stacks is a site that can do anything you can write. Checked against Squarespace, December 2026.
+- [Stacks vs Wix](https://stacksjs.com/compare/wix): A site builder with a backend you rent. Stacks is a backend and a site you own. Checked against Wix and Wix Studio, December 2026.
 
 ## Common questions
 
