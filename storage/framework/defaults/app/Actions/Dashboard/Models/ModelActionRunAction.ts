@@ -62,10 +62,20 @@ export default new Action({
 
     const record = humanizeIdentifier(modelName).toLowerCase()
     // Delegated /models roles must never invoke actions on administrator accounts.
-    if (modelName === 'User' && await hasAnyRole(row as { id: number }, [...DASHBOARD_ADMIN_ROLES]).catch(() => false)) {
-      const denied = await requireDashboardAdmin(request)
-      if (denied)
-        return denied
+    // Fail closed if role verification cannot complete.
+    if (modelName === 'User') {
+      let targetIsAdmin = false
+      try {
+        targetIsAdmin = await hasAnyRole(row as { id: number }, [...DASHBOARD_ADMIN_ROLES])
+      }
+      catch (error) {
+        return dashboardOperationalError(error, 'Account permissions could not be verified.', 'ModelActionRunAction.roles', 503)
+      }
+      if (targetIsAdmin) {
+        const denied = await requireDashboardAdmin(request)
+        if (denied)
+          return denied
+      }
     }
     // An erased account is placeholders: there is nobody left to act on.
     if (isErasureSubject(Model)) {

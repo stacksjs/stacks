@@ -8,7 +8,7 @@ import type { RelatedPanelMeta } from './model-related'
 import { relatedPanelMeta } from './model-related'
 import { hasRelations } from './model-relations'
 import type { RowRefusal } from './model-row-writes'
-import { destroyModelRow, formFields, requestAccountId, storeModelRow, updateModelRow } from './model-row-writes'
+import { destroyModelRow, formFields, requestAccountId, requirePrivilegedModelWriteAccess, storeModelRow, updateModelRow } from './model-row-writes'
 import type { ResolvedModel } from './model-write'
 import type { RowKey } from './model-write'
 import { isValidModelSlug, parseRowKey, resolveWritableModel, rowKeyShape } from './model-write'
@@ -193,6 +193,11 @@ export default new Action({
     const resolved = await resolveWritableModel(request.getParam('slug'), editsRecord ? 'update' : undefined)
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)
+    if (editsRecord) {
+      const denied = await requirePrivilegedModelWriteAccess(resolved, request)
+      if (denied)
+        return denied
+    }
     // The record's own key: a number, or the value of one its model declares (stacksjs/stacks#3350).
     const id = parseRowKey(resolved.Model, request.getParam('id'))
     if (id === null)
@@ -218,6 +223,11 @@ export default new Action({
         const target = await resolveWritableModel(changes.slug)
         if ('error' in target)
           return response.json({ message: target.error, at: { operation: 'update', panel: changes.slug } }, target.status)
+        if (changes.create.length > 0 || changes.update.length > 0 || changes.destroy.length > 0) {
+          const targetDenied = await requirePrivilegedModelWriteAccess(target, request)
+          if (targetDenied)
+            return targetDenied
+        }
         // Each row's key read the way its own model is keyed.
         const update: PanelChanges['update'] = []
         for (const row of changes.update) {

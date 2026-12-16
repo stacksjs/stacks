@@ -1,7 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
-import { destroyModelRow, requestAccountId, rowRefusalResponse } from './model-row-writes'
+import { destroyModelRow, requestAccountId, requirePrivilegedModelWriteAccess, rowRefusalResponse } from './model-row-writes'
 import { parseRowKey, resolveWritableModel } from './model-write'
 
 /**
@@ -21,6 +21,9 @@ export default new Action({
     const resolved = await resolveWritableModel(request.getParam('slug'), 'destroy')
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)
+    const denied = await requirePrivilegedModelWriteAccess(resolved, request)
+    if (denied)
+      return denied
 
     // The model's own key: a number, or the value of one it declares (stacksjs/stacks#3350).
     const id = parseRowKey(resolved.Model, request.getParam('id'))

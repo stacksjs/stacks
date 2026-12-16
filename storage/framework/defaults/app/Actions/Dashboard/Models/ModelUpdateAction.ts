@@ -1,7 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
-import { formFields, rowRefusalResponse, updateModelRow } from './model-row-writes'
+import { formFields, requirePrivilegedModelWriteAccess, rowRefusalResponse, updateModelRow } from './model-row-writes'
 import { parseRowKey, resolveWritableModel } from './model-write'
 
 interface ModelWriteInput {
@@ -25,6 +25,9 @@ export default new Action({
     const resolved = await resolveWritableModel(request.getParam('slug'), 'update')
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)
+    const denied = await requirePrivilegedModelWriteAccess(resolved, request)
+    if (denied)
+      return denied
 
     // The model's own key: a number, or the value of one it declares (stacksjs/stacks#3350).
     const id = parseRowKey(resolved.Model, request.getParam('id'))

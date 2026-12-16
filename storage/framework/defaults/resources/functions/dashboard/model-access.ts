@@ -20,7 +20,7 @@ export async function canAccessDashboardModel(Model: { dashboard?: DashboardMode
     return true
   const roles = dashboard.roles.filter(role => typeof role === 'string').map(role => role.trim()).filter(Boolean)
   if (!roles.length)
-    return true
+    return false
 
   const { authenticatedUser } = await import('@stacksjs/auth/middleware')
   const user = await authenticatedUser(getCurrentRequest())

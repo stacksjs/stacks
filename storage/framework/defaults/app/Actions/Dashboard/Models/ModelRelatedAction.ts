@@ -1,5 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { auditsModelReads, recordModelRead } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
 import { dashboardOperationalError } from '../dashboard-response'
@@ -33,7 +34,18 @@ export default new Action({
         return response.json({ message: Model.autoIncrement === false ? 'A row key is required.' : 'A numeric row id is required.' }, 400)
       if (!(await Model.find(id)))
         return response.json({ message: `${modelName} ${id} not found.` }, 404)
-      return { panels: await relatedPanels(Model, modelName, id) }
+      const panels = await relatedPanels(Model, modelName, id)
+      if (auditsModelReads(Model)) {
+        try {
+          const result = response.json({ panels }, { status: 200, headers: { 'Cache-Control': 'private, no-store' } })
+          await recordModelRead(modelName, 'show', [id])
+          return result
+        }
+        catch (error) {
+          return dashboardOperationalError(error, 'The related records could not be audited.', 'ModelRelatedAction.readAudit', 503)
+        }
+      }
+      return { panels }
     }
     catch (error) {
       return dashboardOperationalError(error, 'The related records could not be loaded.', 'ModelRelatedAction')

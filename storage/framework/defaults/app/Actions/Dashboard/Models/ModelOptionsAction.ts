@@ -2,7 +2,9 @@ import type { RequestInstance } from '@stacksjs/types'
 import type { ModelOption } from './model-relations'
 import { Action } from '@stacksjs/actions/runtime'
 import { getDatabaseDialect } from '@stacksjs/database/runtime'
+import { auditsModelReads, recordModelRead } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
 import { containsPattern } from '../Content/content-list'
 import { dashboardOperationalError } from '../dashboard-response'
@@ -118,6 +120,17 @@ export default new Action({
       const list = Array.isArray(rows) ? rows : []
 
       const options: ModelOption[] = await optionsFromRows(Model, modelName, list)
+
+      if (auditsModelReads(Model)) {
+        try {
+          const result = response.json({ options, modelLabel, labelColumn }, { status: 200, headers: { 'Cache-Control': 'private, no-store' } })
+          await recordModelRead(modelName, 'index', list.map(row => safeGet(row, key, null)))
+          return result
+        }
+        catch (error) {
+          return dashboardOperationalError(error, `${modelLabel} records could not be audited.`, 'ModelOptionsAction.readAudit', 503)
+        }
+      }
 
       return { options, modelLabel, labelColumn }
     }
