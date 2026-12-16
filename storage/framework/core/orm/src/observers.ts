@@ -13,6 +13,8 @@
 
 import { settle, wait } from '@stacksjs/query-builder'
 
+import type { ModelRow } from './model-types'
+
 export type ObserverHookName =
   | 'retrieved'
   | 'creating'
@@ -29,7 +31,7 @@ export type ObserverHookName =
 export type ObserverBeforeHookName = 'creating' | 'updating' | 'saving' | 'deleting' | 'restoring'
 export type ObserverAfterHookName = 'retrieved' | 'created' | 'updated' | 'saved' | 'deleted' | 'restored'
 
-export interface ModelObserver<T = any> {
+export interface ModelObserver<T = Record<string, unknown>> {
   retrieved?: (model: T) => void | Promise<void>
   creating?: (model: T) => void | boolean | Promise<void | boolean>
   created?: (model: T) => void | Promise<void>
@@ -43,8 +45,8 @@ export interface ModelObserver<T = any> {
   restored?: (model: T) => void | Promise<void>
 }
 
-export type ModelObserverConstructor<T = any> = new () => ModelObserver<T>
-export type ModelObserverInput<T = any> = ModelObserver<T> | ModelObserverConstructor<T>
+export type ModelObserverConstructor<T = Record<string, unknown>> = new () => ModelObserver<T>
+export type ModelObserverInput<T = Record<string, unknown>> = ModelObserver<T> | ModelObserverConstructor<T>
 
 const BEFORE_HOOKS = new Set<ObserverHookName>(['creating', 'updating', 'saving', 'deleting', 'restoring'])
 const OBSERVER_STORE_KEY = Symbol.for('stacks.orm.modelObservers')
@@ -66,9 +68,9 @@ export class ObserverCancelledError extends Error {
   }
 }
 
-function getObserverStore(): Map<string, ModelObserver[]> {
-  const host = globalThis as unknown as Record<symbol, Map<string, ModelObserver[]> | undefined>
-  return host[OBSERVER_STORE_KEY] ??= new Map<string, ModelObserver[]>()
+function getObserverStore(): Map<string, ModelObserver<any>[]> {
+  const host = globalThis as unknown as Record<symbol, Map<string, ModelObserver<any>[]> | undefined>
+  return host[OBSERVER_STORE_KEY] ??= new Map<string, ModelObserver<any>[]>()
 }
 
 function resolveObserverKey(modelOrDef: unknown): string | null {
@@ -105,7 +107,15 @@ function instantiateObserver<T>(observerOrClass: ModelObserverInput<T>): ModelOb
  *
  * Returns an unregister function.
  */
-export function observe<T = any>(
+export function observe<TModel extends { readonly getDefinition?: () => unknown }>(
+  model: TModel,
+  observerOrClass: ModelObserverInput<ModelRow<TModel>>,
+): () => void
+export function observe<T = Record<string, unknown>>(
+  model: unknown,
+  observerOrClass: ModelObserverInput<T>,
+): () => void
+export function observe<T = Record<string, unknown>>(
   model: unknown,
   observerOrClass: ModelObserverInput<T>,
 ): () => void {

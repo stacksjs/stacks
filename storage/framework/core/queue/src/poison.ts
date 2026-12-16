@@ -92,7 +92,7 @@ function payloadKeys(payload: unknown): { current: string, legacy: string } {
 type QueueTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 /** Lock the v2 row first everywhere, then absorb a matching legacy row once. */
-async function payloadState(tx: QueueTransaction, jobName: string, keys: { current: string, legacy: string }, now: string, windowMs: number): Promise<Record<string, unknown>> {
+async function payloadState(tx: QueueTransaction, jobName: string, keys: { current: string, legacy: string }, now: string, windowMs: number) {
   await seedStateRow(tx, 'job_quarantine', ['job_name', 'payload_hash'], {
     job_name: jobName, payload_hash: keys.current, failure_count: 0, window_start: now, quarantined_at: null,
   })

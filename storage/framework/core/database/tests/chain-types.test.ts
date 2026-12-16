@@ -11,7 +11,7 @@
 // The runtime is covered by the suites beside this one. What is checked here is
 // the shape of the promise, which no runtime test can see.
 
-import type { ChainKind, FirstOf, KnownKeys, ResultOf, RowOf } from '../src/utils'
+import type { ChainKind, FirstOf, FluentChain, KnownKeys, ResultOf, RowOf } from '../src/utils'
 import { describe, expect, test } from 'bun:test'
 
 /** `true` when the two types are the same, for the assertions below. */
@@ -110,6 +110,30 @@ describe('the framework\'s own tables', () => {
     // And an enum column is the union it allows, so a comparison against a
     // misspelling does not compile.
     assertType<Same<RowOf<'pages'>['status'], 'draft' | 'published' | 'archived' | 'scheduled'>>(true)
+
+    expect(true).toBe(true)
+  })
+
+  test('preserve TWrite, TTableRow, and TxDb narrowing across chain and transaction calls', () => {
+    // TTableRow stays intact after select(['id']) so filtering/ordering by unselected columns works
+    const checkChain = (
+      reviews: FluentChain<RowOf<'reviews'>, 'select'>,
+      softRow: FluentChain<{ id: number, deleted_at: string | null }, 'select'>,
+      updater: FluentChain<{ id: number, name: string }, 'update', { name?: string }>,
+    ) => {
+      const selected = reviews.select(['id'])
+      const filtered = selected.whereNull('created_at').orderBy('created_at', 'desc')
+      void filtered
+
+      const nonNullFirst = softRow.whereNotNull('deleted_at').first()
+      assertType<Same<NonNullable<typeof nonNullFirst>['deleted_at'], string>>(true)
+
+      const afterWhere = updater.where('id', '=', 1)
+      afterWhere.set({ name: 'ok' })
+      // @ts-expect-error — TWrite survives chain steps like where() before set()
+      afterWhere.set({ nonexistent: 1 })
+    }
+    void checkChain
 
     expect(true).toBe(true)
   })

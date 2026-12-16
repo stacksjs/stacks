@@ -3,11 +3,11 @@ import * as bunQueryBuilder from 'bun-query-builder'
 import { raw } from 'bun-query-builder'
 
 export type KeysetValue = string | number | boolean | null
-export interface KeysetOrder {
+export interface KeysetOrder<TColumn extends string = string, TKey extends string = string> {
   /** Trusted column name, optionally qualified by its table. */
-  column: string
+  column: TColumn
   /** Selected row property holding the column's exact value (an alias for joins). */
-  key?: string
+  key?: TKey
   direction?: 'asc' | 'desc'
   /**
    * Whether the column may contain NULL values (default: `true` for leading
@@ -17,11 +17,11 @@ export interface KeysetOrder {
    */
   nullable?: boolean
 }
-interface KeysetQuery<Row> {
-  where(fragment: BoundSqlFragment): KeysetQuery<Row>
-  orderBy(column: string, direction: 'asc' | 'desc'): KeysetQuery<Row>
-  orderByRaw(fragment: ReturnType<typeof raw>): KeysetQuery<Row>
-  limit(count: number): KeysetQuery<Row>
+interface KeysetQuery<Row, TColumn extends string = string> {
+  where(fragment: BoundSqlFragment): KeysetQuery<Row, TColumn>
+  orderBy(column: TColumn, direction: 'asc' | 'desc'): KeysetQuery<Row, TColumn>
+  orderByRaw(fragment: ReturnType<typeof raw>): KeysetQuery<Row, TColumn>
+  limit(count: number): KeysetQuery<Row, TColumn>
   execute(): Row[] | Promise<Row[]>
 }
 export interface KeysetPage<Row> {
@@ -75,8 +75,8 @@ function isOrderPartNullable(part: KeysetOrder, index: number, total: number): b
  * Cursors are untrusted positions, never authorization. Apply ownership and
  * filters to the query, and bind `scope` to those filters to reject reuse.
  */
-export async function keysetPage<Row extends Record<string, unknown>>(query: KeysetQuery<Row>, options: {
-  order: readonly KeysetOrder[]
+export async function keysetPage<Row extends Record<string, unknown>, TColumn extends string = string>(query: KeysetQuery<Row, TColumn>, options: {
+  order: readonly KeysetOrder<TColumn, keyof Row & string>[]
   perPage: number
   cursor?: unknown
   scope: string

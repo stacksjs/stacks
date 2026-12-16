@@ -16,7 +16,7 @@ import { attachWithExistsToQueryBuilder } from './with-exists'
  * exported below give Stacks code a single chokepoint to validate at.
  */
 
-import type { DatabaseSchema } from 'bun-query-builder'
+import type { AnyDatabaseSchema } from 'bun-query-builder'
 import * as bunQueryBuilder from 'bun-query-builder'
 import { config as bunQbConfig, createQueryBuilder as createBunQueryBuilder } from 'bun-query-builder'
 
@@ -346,7 +346,7 @@ export function resetConnection(): void {
  * was lazily (re)created from a config change gets its pragmas without any
  * caller having to know the two-connection topology.
  */
-export function createQueryBuilder<DB extends DatabaseSchema<Record<string, unknown>> = DatabaseSchema<Record<string, unknown>>>(
+export function createQueryBuilder<DB extends AnyDatabaseSchema = AnyDatabaseSchema>(
   state?: Parameters<typeof createBunQueryBuilder>[0],
 ): ReturnType<typeof createBunQueryBuilder<DB>> {
   const qb = createBunQueryBuilder<DB>(state)
@@ -374,10 +374,10 @@ const stacksModelRegistry = new Map<string, unknown>()
  * Register a model with bun-query-builder when the installed version
  * exposes that hook, or fall back to `defineModel()` for older releases.
  */
-export function registerModel(name: string, model: unknown): unknown {
+export function registerModel<TModel>(name: string, model: TModel): TModel {
   const upstreamRegisterModel = (bunQueryBuilder as { registerModel?: (name: string, model: unknown) => unknown }).registerModel
   if (typeof upstreamRegisterModel === 'function')
-    return upstreamRegisterModel(name, model)
+    return upstreamRegisterModel(name, model) as TModel
 
   stacksModelRegistry.set(name, model)
 
@@ -451,6 +451,14 @@ export function validateIdentifier(value: unknown, opts: { allowlist?: readonly 
  *
  * @throws {Error} when the value isn't a safe identifier.
  */
+export function assertSafeIdentifier<const TAllowed extends string>(
+  value: unknown,
+  opts: { allowlist: readonly TAllowed[], context?: string },
+): asserts value is TAllowed
+export function assertSafeIdentifier(
+  value: unknown,
+  opts?: { allowlist?: readonly string[], context?: string },
+): asserts value is string
 export function assertSafeIdentifier(
   value: unknown,
   opts: { allowlist?: readonly string[], context?: string } = {},
@@ -470,17 +478,22 @@ export function assertSafeIdentifier(
  * `op` parameter from injecting `OR 1=1` etc. See stacksjs/stacks#1858
  * Q-4 / Q-5 / Q-6.
  */
-const SAFE_OPERATORS = new Set([
+export type SafeOperator =
+  | '=' | '!=' | '<>' | '<' | '<=' | '>' | '>='
+  | 'like' | 'not like' | 'ilike' | 'not ilike'
+  | 'in' | 'not in' | 'is' | 'is not' | 'between' | 'not between'
+
+const SAFE_OPERATORS = new Set<string>([
   '=', '!=', '<>', '<', '<=', '>', '>=',
   'like', 'not like', 'ilike', 'not ilike',
   'in', 'not in', 'is', 'is not', 'between', 'not between',
 ])
 
-export function isSafeOperator(op: unknown): op is string {
+export function isSafeOperator(op: unknown): op is SafeOperator {
   return typeof op === 'string' && SAFE_OPERATORS.has(op.toLowerCase())
 }
 
-export function assertSafeOperator(op: unknown, context?: string): asserts op is string {
+export function assertSafeOperator(op: unknown, context?: string): asserts op is SafeOperator {
   if (isSafeOperator(op)) return
   const ctx = context ? ` in ${context}` : ''
   throw new Error(`[query-builder] Refusing to use ${JSON.stringify(op)} as a SQL operator${ctx} - not in the allowed set (${[...SAFE_OPERATORS].join(', ')})`)

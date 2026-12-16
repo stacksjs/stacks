@@ -5406,12 +5406,10 @@ interface PivotQueryBuilderMethods<
   onlyTrashed(): PivotQueryBuilder<TDef, TSelected>
   where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
   where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
-  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: QueryWhereOperator, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
-  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operatorOrValue: QueryWhereOperator | unknown, value?: unknown): PivotQueryBuilder<TDef, TSelected>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
   orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
   orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
-  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: QueryWhereOperator, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
-  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operatorOrValue: QueryWhereOperator | unknown, value?: unknown): PivotQueryBuilder<TDef, TSelected>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
   whereIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
   orWhereIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
   whereNotIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
@@ -5480,7 +5478,7 @@ interface PivotQueryBuilderMethods<
     to: number | null
     meta: { perPage: number, page: number, hasMore: boolean }
   }
-  cursorPaginate(perPage?: number, cursor?: unknown, column?: string | string[], direction?: 'asc' | 'desc'): {
+  cursorPaginate(perPage?: number, cursor?: unknown, column?: QueryColumnName<QueryDefinition<TDef>> | readonly QueryColumnName<QueryDefinition<TDef>>[], direction?: 'asc' | 'desc'): {
     data: PivotQueryRecord<TDef, TSelected>[]
     perPage: number
     hasMorePages: boolean
@@ -5495,9 +5493,10 @@ type PivotQueryBuilder<
 interface PivotStaticBuilderMethods<TDef extends ModelDefinition> {
   where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
   where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef>
-  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: QueryWhereOperator, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
   orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
-  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: QueryWhereOperator, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
   query(): PivotQueryBuilder<TDef>
   whereIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef>
   whereNotIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef>
@@ -5630,6 +5629,24 @@ type PaginationRecord<TDef extends ModelDefinition> = [PivotNames<TDef>] extends
   ? ReturnType<QueryModel<TDef>['paginate']>['data'][number]
   : PivotQueryRecord<TDef>
 
+type StacksQueryBuilderFor<TDef extends ModelDefinition> = ReturnType<ModelWithPivotAccess<TDef>['query']>
+
+type ModelRelationNameOrPath<TDef extends ModelDefinition> =
+  [InferRelationNames<QueryDefinition<TDef>>] extends [never]
+    ? string
+    : InferRelationNames<QueryDefinition<TDef>> | `${InferRelationNames<QueryDefinition<TDef>>}.${string}`
+
+type ModelRelationWithArg<TDef extends ModelDefinition> =
+  | ModelRelationNameOrPath<TDef>
+  | `${ModelRelationNameOrPath<TDef>} as ${string}`
+  | ReadonlyArray<ModelRelationNameOrPath<TDef> | `${ModelRelationNameOrPath<TDef>} as ${string}`>
+  | Partial<Record<ModelRelationNameOrPath<TDef> | `${ModelRelationNameOrPath<TDef>} as ${string}`, WithConstraint | undefined>>
+
+type ModelScopeName<TDef extends ModelDefinition> =
+  TDef extends { scopes: infer S extends Readonly<Record<string, unknown>> }
+    ? keyof S & string
+    : string
+
 export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivotAccess<TDef>, 'update' | 'delete' | 'paginate' | 'simplePaginate' | 'cursorPaginate' | keyof ModelSoftDeleteStatics<TDef>> & TDef & TraitMethods & ModelSearchStatics<TDef> & ModelSoftDeleteStatics<TDef> & ModelAuditStatics<TDef> & {
   readonly [MODEL_DEFINITION]: TDef
   paginate: (perPage?: number, page?: number) => Paginator<PaginationRecord<TDef>>
@@ -5639,7 +5656,7 @@ export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivo
    * Keyset pagination. `next_cursor` and `prev_cursor` are opaque strings to hand back as `cursor`;
    * `null` means there is no such page. Pass several columns to break ties (`['created_at', 'id']`).
    */
-  cursorPaginate: (perPage?: number, cursor?: string | number | unknown[] | null, column?: string | string[], direction?: 'asc' | 'desc') => CursorPaginator<PaginationRecord<TDef>>
+  cursorPaginate: (perPage?: number, cursor?: string | number | unknown[] | null, column?: QueryColumnName<QueryDefinition<TDef>> | readonly QueryColumnName<QueryDefinition<TDef>>[], direction?: 'asc' | 'desc') => CursorPaginator<PaginationRecord<TDef>>
   update: (id: number | string, data: ModelWriteData<TDef>) => ModelWrite<TDef, ReturnType<ModelWithPivotAccess<TDef>['find']>>
   forceUpdate: (id: number | string, data: ModelForceWriteData<TDef>) => ModelWrite<TDef, ReturnType<ModelWithPivotAccess<TDef>['find']>>
   forceCreate: (data: ModelForceWriteData<TDef>) => ReturnType<ModelWithPivotAccess<TDef>['create']>
@@ -5650,39 +5667,51 @@ export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivo
   /** Run `fn` with search-index synchronization suppressed. */
   withoutSyncingToSearch: <T>(fn: () => T | Promise<T>) => Promise<T>
   // Scopes
-  scope: (name: string, ...args: any[]) => any
+  scope: (name: ModelScopeName<TDef>, ...args: unknown[]) => StacksQueryBuilderFor<TDef>
   addGlobalScope: (name: string, fn: GlobalScopeFn) => void
   removeGlobalScope: (name: string) => void
   getGlobalScopes: () => Record<string, GlobalScopeFn>
-  withoutGlobalScope: (name: string) => any
-  withoutGlobalScopes: (names?: string[]) => any
+  withoutGlobalScope: (name: string) => StacksQueryBuilderFor<TDef>
+  withoutGlobalScopes: (names?: readonly string[]) => StacksQueryBuilderFor<TDef>
   // Relation aggregates & existence queries
-  withCount: (...relations: any[]) => any
-  withSum: (relation: any, column: string) => any
-  withAvg: (relation: any, column: string) => any
-  withMin: (relation: any, column: string) => any
-  withMax: (relation: any, column: string) => any
-  withExists: (...relations: any[]) => any
-  has: (relation: string, operator?: string | number, count?: number) => any
-  doesntHave: (relation: string) => any
-  whereHas: (relation: string, callback?: WithConstraint | string | number, operator?: string | number, count?: number) => any
-  whereDoesntHave: (relation: string, callback?: WithConstraint) => any
-  orWhereHas: (relation: string, callback?: WithConstraint | string | number, operator?: string | number, count?: number) => any
-  orWhereDoesntHave: (relation: string, callback?: WithConstraint) => any
+  withCount: (...relations: ModelRelationWithArg<TDef>[]) => StacksQueryBuilderFor<TDef>
+  withSum: (relation: ModelRelationWithArg<TDef>, column: string) => StacksQueryBuilderFor<TDef>
+  withAvg: (relation: ModelRelationWithArg<TDef>, column: string) => StacksQueryBuilderFor<TDef>
+  withMin: (relation: ModelRelationWithArg<TDef>, column: string) => StacksQueryBuilderFor<TDef>
+  withMax: (relation: ModelRelationWithArg<TDef>, column: string) => StacksQueryBuilderFor<TDef>
+  withExists: (...relations: ModelRelationWithArg<TDef>[]) => StacksQueryBuilderFor<TDef>
+  has: (relation: ModelRelationNameOrPath<TDef>, operator?: QueryWhereOperator | number, count?: number) => StacksQueryBuilderFor<TDef>
+  doesntHave: (relation: ModelRelationNameOrPath<TDef>) => StacksQueryBuilderFor<TDef>
+  whereHas: (relation: ModelRelationNameOrPath<TDef>, callback?: WithConstraint | QueryWhereOperator | number, operator?: QueryWhereOperator | number, count?: number) => StacksQueryBuilderFor<TDef>
+  whereDoesntHave: (relation: ModelRelationNameOrPath<TDef>, callback?: WithConstraint) => StacksQueryBuilderFor<TDef>
+  orWhereHas: (relation: ModelRelationNameOrPath<TDef>, callback?: WithConstraint | QueryWhereOperator | number, operator?: QueryWhereOperator | number, count?: number) => StacksQueryBuilderFor<TDef>
+  orWhereDoesntHave: (relation: ModelRelationNameOrPath<TDef>, callback?: WithConstraint) => StacksQueryBuilderFor<TDef>
   // Multi-column predicates
-  whereAny: (columns: readonly string[], operatorOrValue: unknown, value?: unknown) => any
-  whereAll: (columns: readonly string[], operatorOrValue: unknown, value?: unknown) => any
-  whereNone: (columns: readonly string[], operatorOrValue: unknown, value?: unknown) => any
+  whereAny: {
+    <K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], value: QueryColumnValue<QueryDefinition<TDef>, K>): StacksQueryBuilderFor<TDef>
+    <K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): StacksQueryBuilderFor<TDef>
+    <K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): StacksQueryBuilderFor<TDef>
+  }
+  whereAll: {
+    <K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], value: QueryColumnValue<QueryDefinition<TDef>, K>): StacksQueryBuilderFor<TDef>
+    <K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): StacksQueryBuilderFor<TDef>
+    <K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): StacksQueryBuilderFor<TDef>
+  }
+  whereNone: {
+    <K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], value: QueryColumnValue<QueryDefinition<TDef>, K>): StacksQueryBuilderFor<TDef>
+    <K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): StacksQueryBuilderFor<TDef>
+    <K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): StacksQueryBuilderFor<TDef>
+  }
   // Chunking, lazy iteration & upsert
-  chunkById: (size: number, callback: (items: any[]) => void | boolean | Promise<void | boolean>, column?: string) => Promise<boolean>
-  eachById: (count: number, callback: (item: any, index: number) => void | boolean | Promise<void | boolean>, column?: string) => Promise<boolean>
-  chunkMap: <TResult = any>(count: number, callback: (item: any, index: number) => TResult | Promise<TResult>, column?: string) => Promise<TResult[]>
-  lazy: (chunkSize?: number) => AsyncIterable<any>
-  lazyById: (chunkSize?: number, column?: string) => AsyncIterable<any>
-  upsert: (rows: Record<string, unknown>[], uniqueBy: string | readonly string[], updateColumns?: readonly string[]) => Promise<number>
+  chunkById: (size: number, callback: (items: PaginationRecord<TDef>[]) => void | boolean | Promise<void | boolean>, column?: QueryColumnName<QueryDefinition<TDef>>) => Promise<boolean>
+  eachById: (count: number, callback: (item: PaginationRecord<TDef>, index: number) => void | boolean | Promise<void | boolean>, column?: QueryColumnName<QueryDefinition<TDef>>) => Promise<boolean>
+  chunkMap: <TResult>(count: number, callback: (item: PaginationRecord<TDef>, index: number) => TResult | Promise<TResult>, column?: QueryColumnName<QueryDefinition<TDef>>) => Promise<TResult[]>
+  lazy: (chunkSize?: number) => AsyncIterable<PaginationRecord<TDef>>
+  lazyById: (chunkSize?: number, column?: QueryColumnName<QueryDefinition<TDef>>) => AsyncIterable<PaginationRecord<TDef>>
+  upsert: (rows: ReadonlyArray<ModelWriteData<TDef> | ModelForceWriteData<TDef>>, uniqueBy: QueryColumnName<QueryDefinition<TDef>> | readonly QueryColumnName<QueryDefinition<TDef>>[], updateColumns?: readonly QueryColumnName<QueryDefinition<TDef>>[]) => Promise<number>
   // Read-replica / primary routing
-  onWriteConnection: () => any
-  useReadReplica: () => any
+  onWriteConnection: () => StacksQueryBuilderFor<TDef>
+  useReadReplica: () => StacksQueryBuilderFor<TDef>
   // Strict mode toggles
   shouldBeStrict: (enabled?: boolean) => void
   preventLazyLoading: (enabled?: boolean) => void

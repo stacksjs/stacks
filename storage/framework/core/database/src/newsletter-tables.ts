@@ -351,8 +351,10 @@ async function booleanListColumns(): Promise<string[]> {
 }
 
 /** A stored timestamp as an insert can bind it: PostgreSQL and MySQL hand back a Date. */
-function timestampValue(value: unknown): unknown {
-  return value instanceof Date ? sqlDateTime(value) : value ?? null
+function timestampValue(value: unknown): string | null {
+  if (value instanceof Date) return sqlDateTime(value)
+  if (typeof value === 'string') return value
+  return null
 }
 
 async function configuredDoubleOptIn(): Promise<boolean> {

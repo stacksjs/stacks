@@ -245,7 +245,7 @@ export interface AggregateExpression {
   /** The rendered SQL text, e.g. `COUNT(CASE WHEN status = 1 THEN id END) AS count`. */
   readonly sql: string
   as: (alias: string) => AggregateExpression
-  filterWhere: (column: string, op: ExpressionOperator | string, value: unknown) => AggregateExpression
+  filterWhere: (column: string, op: ExpressionOperator, value: unknown) => AggregateExpression
 }
 
 /**

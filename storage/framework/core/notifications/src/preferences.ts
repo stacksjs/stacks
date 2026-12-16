@@ -52,8 +52,8 @@ const TABLE = 'notification_preferences'
  * Postgres requires `IS NULL`; query builders correctly express that through
  * `whereNull()`, while a bound value remains a normal equality predicate. */
 interface PreferenceCategoryQuery<T> {
-  where: (column: string, operator: string, value: string) => T
-  whereNull: (column: string) => T
+  where: (column: 'category', operator: '=', value: string) => T
+  whereNull: (column: 'category') => T
 }
 
 export function wherePreferenceCategory<T extends PreferenceCategoryQuery<T>>(query: T, category: string | null): T {

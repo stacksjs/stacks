@@ -1902,7 +1902,7 @@ export async function attachRelationAggregates(
         assertSafeIdentifier(rel.pivotFkParent!, { context: 'aggregate pivot parent FK' })
         assertSafeIdentifier(rel.pivotFkRelated!, { context: 'aggregate pivot related FK' })
         assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
-        const relPk = rel.relatedPrimaryKey || 'id'
+        const relPk: string = rel.relatedPrimaryKey || 'id'
         assertSafeIdentifier(relPk, { context: 'aggregate related PK' })
 
         const qPivotParent = q(rel.pivotFkParent!)

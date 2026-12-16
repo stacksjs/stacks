@@ -262,4 +262,38 @@ type ObservedDeleteIsABoolean = Expect<Equal<ReturnType<typeof Observed.delete>,
 // Reads never wait, whatever the model declares.
 type SoftDeleteCountIsANumber = Expect<Equal<ReturnType<typeof Archived.count>, number>>
 
-void (0 as unknown as QueryContractReturnsVoid)
+// Static helpers (`chunkById`, `lazy`, `whereAny`, `onWriteConnection`, `useReadReplica`, `cursorPaginate`) stay narrow, not `any`
+async function staticHelpersStayNarrow(): Promise<void> {
+  await Article.chunkById(50, (items) => {
+    const firstTitle: string | undefined = items[0]?.title
+    // @ts-expect-error — unknown attribute on chunkById item
+    items[0]?.nonexistent
+    void firstTitle
+  }, 'id')
+
+  // @ts-expect-error — unknown cursor column on chunkById
+  await Article.chunkById(50, () => {}, 'bogus_col')
+
+  for await (const row of Article.lazy(25)) {
+    const t: string = row.title
+    // @ts-expect-error — unknown attribute on lazy() row
+    row.nonexistent
+    void t
+  }
+
+  const fromPrimary = Article.onWriteConnection().where('published', true).first()
+  const fromReplica = Article.useReadReplica().where('views', '>', 0).first()
+  const pTitle: string | undefined = fromPrimary?.title
+  const rViews: number | undefined = fromReplica?.views
+  void [pTitle, rViews]
+
+  Article.whereAny(['title', 'status'], 'like', '%a%')
+  // @ts-expect-error — unknown column in whereAny
+  Article.whereAny(['bogus'], '=', 'x')
+
+  // @ts-expect-error — unknown column in cursorPaginate
+  Article.cursorPaginate(10, null, 'bogus_col')
+}
+
+type StaticHelpersStayNarrow = Expect<Equal<ReturnType<typeof staticHelpersStayNarrow>, Promise<void>>>
+void (0 as unknown as [QueryContractReturnsVoid, StaticHelpersStayNarrow])

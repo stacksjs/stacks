@@ -1,8 +1,12 @@
 import * as bunQueryBuilder from 'bun-query-builder'
 import { assertSafeIdentifier } from './index'
 
-export type WithExistsConstraint = (qb: any) => any
-export type WithExistsInput = string | readonly string[] | Record<string, WithExistsConstraint | undefined>
+export type WithExistsConstraint<TBuilder = any> = (qb: TBuilder) => unknown
+export type WithExistsInput<TRelation extends string = string, TBuilder = any> =
+  | TRelation
+  | `${TRelation} as ${string}`
+  | readonly (TRelation | `${TRelation} as ${string}`)[]
+  | Partial<Record<TRelation | `${TRelation} as ${string}`, WithExistsConstraint<TBuilder> | undefined>>
 
 interface ParsedWithExistsSpec {
   relation: string

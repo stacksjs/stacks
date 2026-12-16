@@ -1676,106 +1676,81 @@ export type FirstOf<TRow, TKind extends ChainKind> = TKind extends 'select' | 'r
       ? { numUpdatedRows: number }
       : { numDeletedRows: number }
 
-export interface BaseFluentChain<TRow = Record<string, unknown>, TKind extends ChainKind = 'select', TWrite = object> {
-  where(callback: (eb: import('./types').StacksExpressionBuilder) => unknown): FluentChain<TRow, TKind>
-  where(...args: unknown[]): FluentChain<TRow, TKind>
-  whereNull: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereNotNull: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereIn: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereNotIn: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereLike: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereNotLike: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereILike: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereNotILike: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereBetween: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereNotBetween: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereRaw: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereColumn: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhere: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereNull: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereNotNull: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereIn: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereNotIn: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereLike: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereNotLike: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereILike: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereColumn: (...args: unknown[]) => FluentChain<TRow, TKind>
-  andWhere: (...args: unknown[]) => FluentChain<TRow, TKind>
-  // The multi-column predicates the query builder ships (`whereAny(columns,
-  // op, value)` and friends). They were missing here, so a caller that used
-  // one - the log search does, across message/project/file/stacktrace - had
-  // no type for the chain it got back.
-  whereAny: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereAll: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereNone: (...args: unknown[]) => FluentChain<TRow, TKind>
-  having: (...args: unknown[]) => FluentChain<TRow, TKind>
-  groupBy: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orderBy: (...args: unknown[]) => FluentChain<TRow, TKind>
-  limit: (...args: unknown[]) => FluentChain<TRow, TKind>
-  offset: (...args: unknown[]) => FluentChain<TRow, TKind>
-  /**
-   * Narrow the select list, and the row type with it.
-   *
-   * A list of plain column names narrows to exactly those columns. Anything
-   * else - an alias, an expression builder callback, a raw fragment - answers a
-   * `Record<string, unknown>` chain, because what comes back is then named by
-   * the aliases rather than by the table.
-   */
-  select<K extends KnownKeys<TRow> & string>(columns: readonly K[]): FluentChain<Pick<TRow, K>, TKind>
-  select(selection: ((eb: import('./types').StacksExpressionBuilder) => unknown) | ReadonlyArray<string | ((eb: import('./types').StacksExpressionBuilder) => unknown) | unknown>): FluentChain<Record<string, unknown>, TKind>
-  select(...args: unknown[]): FluentChain<Record<string, unknown>, TKind>
-  selectAll: () => FluentChain<TRow, TKind>
-  selectAllRelations: () => FluentChain<Record<string, unknown>, TKind>
-  selectRaw: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind>
-  distinct: () => FluentChain<TRow, TKind>
-  distinctOn: (...args: unknown[]) => FluentChain<TRow, TKind>
-  /*
-   * A joined chain's rows are not this table's rows.
-   *
-   * `Record<string, unknown>` rather than `TRow`, because the select list after
-   * a join is written as aliases - `'users.id as user_id'` - and a row typed as
-   * the base table would be confidently wrong about every one of them.
-   */
-  innerJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind>
-  leftJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind>
-  rightJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind>
-  fullJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind>
-  crossJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind>
-  with: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind>
-  union: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind>
-  unionAll: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind>
-  /**
-   * `values()` and `set()` take what the table holds, and keep the row type for
-   * `returning()`. Straight after `insertInto()` / `updateTable()` on one of the
-   * application's own tables that is checked: a column the table does not have,
-   * or a value of the wrong type, is a type error (see {@link WriteOf}). Any
-   * other table takes any object.
-   */
-  values: (values: TWrite | ReadonlyArray<TWrite>) => FluentChain<TRow, TKind>
-  set: (values: TWrite) => FluentChain<TRow, TKind>
-  /*
-   * `RETURNING` turns a mutation into something that answers rows, which is
-   * why it changes the chain's kind rather than only its row type: the whole
-   * point of writing it is that `execute()` stops answering a count.
-   */
-  returning<K extends KnownKeys<TRow> & string>(columns: readonly K[]): FluentChain<Pick<TRow, K>, 'returning'>
-  returning(...args: unknown[]): FluentChain<Record<string, unknown>, 'returning'>
-  returningAll: () => FluentChain<TRow, 'returning'>
-  onConflict: (...args: unknown[]) => FluentChain<TRow, TKind>
-  onDuplicateKeyUpdate: (...args: unknown[]) => FluentChain<TRow, TKind>
-  onConflictDoNothing: (...args: unknown[]) => FluentChain<TRow, TKind>
-  onDuplicateKeyIgnore: () => FluentChain<TRow, TKind>
-  forUpdate: () => FluentChain<TRow, TKind>
-  forShare: () => FluentChain<TRow, TKind>
+type ChainColumn<TRow> = [KnownKeys<TRow>] extends [never] ? string : (KnownKeys<TRow> & string) | `${string}.${string}`
+
+type NarrowNotNullRow<TRow, K extends string> =
+  [KnownKeys<TRow>] extends [never]
+    ? TRow
+    : K extends keyof TRow
+      ? { [P in keyof TRow]: P extends K ? NonNullable<TRow[P]> : TRow[P] }
+      : TRow
+
+export interface BaseFluentChain<
+  TRow = Record<string, unknown>,
+  TKind extends ChainKind = 'select',
+  TWrite = object,
+  TTableRow = TRow,
+> {
+  where(callback: (eb: import('./types').StacksExpressionBuilder) => unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+  where(...args: unknown[]): FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereNull: (column: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereNotNull: <K extends ChainColumn<TTableRow>>(column: K) => FluentChain<NarrowNotNullRow<TRow, K>, TKind, TWrite, TTableRow>
+  whereIn: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereNotIn: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereLike: (column: ChainColumn<TTableRow>, pattern: string, caseSensitive?: boolean) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereNotLike: (column: ChainColumn<TTableRow>, pattern: string, caseSensitive?: boolean) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereILike: (column: ChainColumn<TTableRow>, pattern: string) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereNotILike: (column: ChainColumn<TTableRow>, pattern: string) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereBetween: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereNotBetween: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereRaw: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereColumn: (left: ChainColumn<TTableRow>, op: import('./types').ExpressionOperator, right: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhere: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereNull: (column: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereNotNull: (column: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereIn: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereNotIn: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereLike: (column: ChainColumn<TTableRow>, pattern: string, caseSensitive?: boolean) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereNotLike: (column: ChainColumn<TTableRow>, pattern: string, caseSensitive?: boolean) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereILike: (column: ChainColumn<TTableRow>, pattern: string) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereColumn: (left: ChainColumn<TTableRow>, op: import('./types').ExpressionOperator, right: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  andWhere: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereAny: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereAll: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereNone: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  having: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  groupBy: (...columns: Array<ChainColumn<TTableRow> | import('./types').Sql | import('./types').ColumnRef>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orderBy: (column: ChainColumn<TTableRow> | import('./types').Sql | import('./types').ColumnRef, direction?: 'asc' | 'desc') => FluentChain<TRow, TKind, TWrite, TTableRow>
+  limit: (n: number) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  offset: (n: number) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  select<K extends KnownKeys<TRow> & string>(columns: readonly K[]): FluentChain<Pick<TRow, K>, TKind, TWrite, TTableRow>
+  select(selection: ((eb: import('./types').StacksExpressionBuilder) => unknown) | ReadonlyArray<string | ((eb: import('./types').StacksExpressionBuilder) => unknown) | unknown>): FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  select(...args: unknown[]): FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  selectAll: () => FluentChain<TTableRow, TKind, TWrite, TTableRow>
+  selectAllRelations: () => FluentChain<Record<string, unknown>, TKind, TWrite, TTableRow>
+  selectRaw: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  distinct: () => FluentChain<TRow, TKind, TWrite, TTableRow>
+  distinctOn: (...columns: ChainColumn<TTableRow>[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  innerJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  leftJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  rightJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  fullJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  crossJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  with: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, TTableRow>
+  union: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  unionAll: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  values: (values: TWrite | ReadonlyArray<TWrite>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  set: (values: TWrite) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  returning<K extends KnownKeys<TRow> & string>(columns: readonly K[]): FluentChain<Pick<TRow, K>, 'returning', TWrite, TTableRow>
+  returning(...args: unknown[]): FluentChain<Record<string, unknown>, 'returning', TWrite, TTableRow>
+  returningAll: () => FluentChain<TRow, 'returning', TWrite, TTableRow>
+  onConflict: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  onDuplicateKeyUpdate: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  onConflictDoNothing: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  onDuplicateKeyIgnore: () => FluentChain<TRow, TKind, TWrite, TTableRow>
+  forUpdate: () => FluentChain<TRow, TKind, TWrite, TTableRow>
+  forShare: () => FluentChain<TRow, TKind, TWrite, TTableRow>
   toSQL: () => string
-  /**
-   * What running this chain answers, decided by which verb started it.
-   *
-   * A select resolves rows; an update or a delete resolves how many rows it
-   * changed. Both were `Promise<any>` before, which is why callers in this
-   * framework and in applications on top of it read `numUpdatedRows` off a
-   * value that might be a number - the type never told them which they had.
-   */
   execute: () => Promise<ResultOf<TRow, TKind>>
   /** SQLite fast path only. The same answer as `execute()`, kept for code written when that was a promise. */
   executeSync?: () => ResultOf<TRow, TKind>
@@ -1783,94 +1758,92 @@ export interface BaseFluentChain<TRow = Record<string, unknown>, TKind extends C
   executeTakeFirstSync?: () => FirstOf<TRow, TKind>
   executeTakeFirst: () => Promise<FirstOf<TRow, TKind>>
   executeTakeFirstOrThrow: () => Promise<NonNullable<FirstOf<TRow, TKind>>>
-  pluck: (...args: unknown[]) => unknown[]
-  count: (...args: unknown[]) => number
-  sum: (...args: unknown[]) => number
-  avg: (...args: unknown[]) => number
-  min: (...args: unknown[]) => unknown
-  max: (...args: unknown[]) => unknown
+  pluck: {
+    <K extends KnownKeys<TRow> & string>(column: K): TRow[K][]
+    <K extends KnownKeys<TRow> & string, K2 extends KnownKeys<TRow> & string>(column: K, key: K2): Record<string, TRow[K]>
+    (column: string): unknown[]
+    (column: string, key: string): Record<string, unknown>
+  }
+  count: (column?: ChainColumn<TTableRow>) => number
+  sum: (column: ChainColumn<TTableRow>) => number
+  avg: (column: ChainColumn<TTableRow>) => number
+  min: {
+    <K extends KnownKeys<TRow> & string>(column: K): TRow[K] | null
+    (column: string): unknown
+  }
+  max: {
+    <K extends KnownKeys<TRow> & string>(column: K): TRow[K] | null
+    (column: string): unknown
+  }
   exists: () => boolean
   doesntExist: () => boolean
-  $call: (callback: (query: FluentChain<TRow, TKind>) => FluentChain<TRow, TKind>) => FluentChain<TRow, TKind>
+  $call: (callback: (query: FluentChain<TRow, TKind, TWrite, TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
 
-  /*
-   * The rest of the builder bun-query-builder ships.
-   *
-   * These were reachable only through the `[key: string]: any` index signature
-   * that used to sit at the bottom of this interface: present at runtime,
-   * absent from the type, and typed as `any` when anybody used one. Removing
-   * that signature without declaring them would have been a capability
-   * regression - which is exactly how it was found, on `orderByRaw`.
-   *
-   * Declared as chain-returning, because that is what they are. The arguments
-   * stay `unknown[]`: each one's real signature lives in the query builder, and
-   * restating a hundred of them here is a second declaration to keep in step.
-   */
-  abort: (...args: unknown[]) => FluentChain<TRow, TKind>
-  addSelect: (...args: unknown[]) => FluentChain<TRow, TKind>
-  applyPivotColumns: (...args: unknown[]) => FluentChain<TRow, TKind>
-  cache: (...args: unknown[]) => FluentChain<TRow, TKind>
-  clone: (...args: unknown[]) => FluentChain<TRow, TKind>
-  crossJoinSub: (...args: unknown[]) => FluentChain<TRow, TKind>
-  denseRank: (...args: unknown[]) => FluentChain<TRow, TKind>
-  doesntHave: (...args: unknown[]) => FluentChain<TRow, TKind>
-  dump: (...args: unknown[]) => FluentChain<TRow, TKind>
-  forPage: (...args: unknown[]) => FluentChain<TRow, TKind>
-  groupByRaw: (...args: unknown[]) => FluentChain<TRow, TKind>
-  has: (...args: unknown[]) => FluentChain<TRow, TKind>
-  havingRaw: (...args: unknown[]) => FluentChain<TRow, TKind>
-  inRandomOrder: (...args: unknown[]) => FluentChain<TRow, TKind>
-  join: (...args: unknown[]) => FluentChain<TRow, TKind>
-  joinSub: (...args: unknown[]) => FluentChain<TRow, TKind>
-  latest: (...args: unknown[]) => FluentChain<TRow, TKind>
-  leftJoinSub: (...args: unknown[]) => FluentChain<TRow, TKind>
-  lockForUpdate: (...args: unknown[]) => FluentChain<TRow, TKind>
-  oldest: (...args: unknown[]) => FluentChain<TRow, TKind>
-  onlyTrashed: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereBetween: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereExists: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereGroup: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereNested: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereNotILike: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orWhereRaw: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orderByDesc: (...args: unknown[]) => FluentChain<TRow, TKind>
-  orderByRaw: (...args: unknown[]) => FluentChain<TRow, TKind>
-  pipe: (...args: unknown[]) => FluentChain<TRow, TKind>
-  reorder: (...args: unknown[]) => FluentChain<TRow, TKind>
-  rowNumber: (...args: unknown[]) => FluentChain<TRow, TKind>
-  scope: (...args: unknown[]) => FluentChain<TRow, TKind>
-  sharedLock: (...args: unknown[]) => FluentChain<TRow, TKind>
-  tap: (...args: unknown[]) => FluentChain<TRow, TKind>
-  unless: (...args: unknown[]) => FluentChain<TRow, TKind>
-  when: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereDate: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereDoesntHave: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereExists: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereGroup: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereHas: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereJsonContains: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereJsonContainsKey: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereJsonDoesntContain: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereJsonDoesntContainKey: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereJsonLength: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereJsonPath: (...args: unknown[]) => FluentChain<TRow, TKind>
-  whereNested: (...args: unknown[]) => FluentChain<TRow, TKind>
-  wherePivot: (...args: unknown[]) => FluentChain<TRow, TKind>
-  wherePivotIn: (...args: unknown[]) => FluentChain<TRow, TKind>
-  wherePivotNotIn: (...args: unknown[]) => FluentChain<TRow, TKind>
-  wherePivotNotNull: (...args: unknown[]) => FluentChain<TRow, TKind>
-  wherePivotNull: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withAvg: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withCTE: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withCount: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withExists: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withMax: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withMin: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withPivot: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withRecursive: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withSum: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withTimeout: (...args: unknown[]) => FluentChain<TRow, TKind>
-  withTrashed: (...args: unknown[]) => FluentChain<TRow, TKind>
+  abort: (signal: AbortSignal) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  addSelect: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  applyPivotColumns: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  cache: (ttlMs?: number) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  clone: () => FluentChain<TRow, TKind, TWrite, TTableRow>
+  crossJoinSub: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  denseRank: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  doesntHave: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  dump: () => FluentChain<TRow, TKind, TWrite, TTableRow>
+  forPage: (page: number, perPage: number) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  groupByRaw: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  has: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  havingRaw: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  inRandomOrder: () => FluentChain<TRow, TKind, TWrite, TTableRow>
+  join: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, Record<string, unknown>>
+  joinSub: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, Record<string, unknown>>
+  latest: (column?: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  leftJoinSub: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, Record<string, unknown>>
+  lockForUpdate: () => FluentChain<TRow, TKind, TWrite, TTableRow>
+  oldest: (column?: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  onlyTrashed: () => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereBetween: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereExists: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereGroup: (callback: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => unknown) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereNested: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereNotILike: (column: ChainColumn<TTableRow>, pattern: string) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereRaw: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orderByDesc: (column: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orderByRaw: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  pipe: <R>(fn: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => R) => R
+  reorder: (column: ChainColumn<TTableRow>, direction?: 'asc' | 'desc') => FluentChain<TRow, TKind, TWrite, TTableRow>
+  rowNumber: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  scope: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  sharedLock: () => FluentChain<TRow, TKind, TWrite, TTableRow>
+  tap: (fn: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => unknown) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  unless: (condition: unknown, then: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => unknown, otherwise?: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => unknown) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  when: (condition: unknown, then: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => unknown, otherwise?: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => unknown) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereDate: (column: ChainColumn<TTableRow>, op: import('./types').ExpressionOperator, date: string | Date) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereDoesntHave: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereExists: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereGroup: (callback: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => unknown) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereHas: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereJsonContains: (column: ChainColumn<TTableRow>, json: unknown) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereJsonContainsKey: (path: string) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereJsonDoesntContain: (column: ChainColumn<TTableRow>, json: unknown) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereJsonDoesntContainKey: (path: string) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereJsonLength: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereJsonPath: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereNested: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  wherePivot: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  wherePivotIn: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  wherePivotNotIn: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  wherePivotNotNull: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  wherePivotNull: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withAvg: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withCTE: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withCount: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withExists: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withMax: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withMin: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withPivot: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withRecursive: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withSum: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withTimeout: (ms: number) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  withTrashed: () => FluentChain<TRow, TKind, TWrite, TTableRow>
 
   /* The terminals, which answer rows rather than a chain. */
   get: () => TRow[]
@@ -1883,11 +1856,11 @@ export interface BaseFluentChain<TRow = Record<string, unknown>, TKind extends C
   lazy: () => AsyncIterable<TRow>
   lazyById: () => AsyncIterable<TRow>
   chunk: <R extends void | Promise<void>>(size: number, handler: (rows: TRow[]) => R) => R
-  chunkById: <R extends void | Promise<void> = void>(size: number, column?: keyof TRow & string, handler?: (rows: TRow[]) => R) => R
-  eachById: <R extends void | Promise<void> = void>(size: number, column?: keyof TRow & string, handler?: (row: TRow) => R) => R
-  paginate: (perPage: number, page?: number, opts?: unknown) => { data: TRow[], meta: Record<string, unknown> }
-  simplePaginate: (perPage: number, page?: number) => { data: TRow[], meta: Record<string, unknown> }
-  cursorPaginate: (perPage: number, cursor?: string | number, column?: string, direction?: 'asc' | 'desc') => { data: TRow[], meta: Record<string, unknown> }
+  chunkById: <R extends void | Promise<void> = void>(size: number, column?: keyof TTableRow & string, handler?: (rows: TRow[]) => R) => R
+  eachById: <R extends void | Promise<void> = void>(size: number, column?: keyof TTableRow & string, handler?: (row: TRow) => R) => R
+  paginate: (perPage: number, page?: number, opts?: { tx?: { unsafe: (sql: string, params?: unknown[]) => unknown } }) => { data: TRow[], meta: { perPage: number, page: number, total: number, lastPage: number } }
+  simplePaginate: (perPage: number, page?: number) => { data: TRow[], meta: { perPage: number, page: number, hasMore: boolean } }
+  cursorPaginate: (perPage: number, cursor?: string | number, column?: ChainColumn<TTableRow>, direction?: 'asc' | 'desc') => { data: TRow[], meta: { perPage: number, nextCursor: string | number | null } }
   explain: () => Record<string, unknown>[]
   raw: () => unknown[][]
   toParams: () => unknown[]
@@ -1902,47 +1875,20 @@ type SnakeToPascal<S extends string> = S extends `${infer Head}_${infer Tail}`
   ? `${Capitalize<Head>}${SnakeToPascal<Tail>}`
   : Capitalize<S>
 
-/**
- * The dynamic `where<Column>` helpers bun-query-builder generates.
- *
- * Derived from the row type rather than allowed by an index signature. The
- * index signature that used to be here (`[key: string]: any`) made every
- * misspelling legal and every result `any`: `whereHndle('a')` compiled, and so
- * did reading a property that does not exist.
- */
-export type DynamicWhereMethods<TRow, TKind extends ChainKind = 'select'> = {
-  [K in keyof TRow & string as `where${SnakeToPascal<K>}`]: (value: TRow[K]) => FluentChain<TRow, TKind>
+export type DynamicWhereMethods<TRow, TKind extends ChainKind = 'select', TWrite = object, TTableRow = TRow> = {
+  [K in keyof TTableRow & string as `where${SnakeToPascal<K>}`]: (value: TTableRow[K]) => FluentChain<TRow, TKind, TWrite, TTableRow>
 } & {
-  [K in keyof TRow & string as `orWhere${SnakeToPascal<K>}`]: (value: TRow[K]) => FluentChain<TRow, TKind>
+  [K in keyof TTableRow & string as `orWhere${SnakeToPascal<K>}`]: (value: TTableRow[K]) => FluentChain<TRow, TKind, TWrite, TTableRow>
 } & {
-  [K in keyof TRow & string as `andWhere${SnakeToPascal<K>}`]: (value: TRow[K]) => FluentChain<TRow, TKind>
+  [K in keyof TTableRow & string as `andWhere${SnakeToPascal<K>}`]: (value: TTableRow[K]) => FluentChain<TRow, TKind, TWrite, TTableRow>
 }
 
-/**
- * A chain over one table's rows: the methods, plus the generated helpers.
- *
- * A type alias rather than an interface because the helper half is a mapped
- * type over `TRow`, and an interface can only extend members TypeScript knows
- * statically.
- */
-export type FluentChain<TRow = Record<string, unknown>, TKind extends ChainKind = 'select', TWrite = object>
-  = BaseFluentChain<TRow, TKind, TWrite> & DynamicWhereMethods<TRow, TKind>
+export type FluentChain<TRow = Record<string, unknown>, TKind extends ChainKind = 'select', TWrite = object, TTableRow = TRow>
+  = BaseFluentChain<TRow, TKind, TWrite, TTableRow> & DynamicWhereMethods<TRow, TKind, TWrite, TTableRow>
 
-/**
- * Top-level surface of the lazy `db` proxy. Methods that return a chainable
- * builder are typed as `FluentChain` to flatten the optional-method noise
- * inherent in bun-query-builder's declarations. Methods that introduce their
- * own generics (`transaction<T>`, etc.) are kept as their original signatures
- * via the underlying QueryBuilder type so call-site inference still works.
- */
 type RawQueryBuilder = ReturnType<typeof createQueryBuilder>
 type GenericPassthroughKeys =
-  | 'transaction'
-  | 'savepoint'
-  | 'beginDistributed'
-  | 'transactional'
   | 'configure'
-  | 'reserve'
   | 'commitDistributed'
   | 'rollbackDistributed'
   | 'setTransactionDefaults'
@@ -1954,17 +1900,6 @@ type GenericPassthroughKeys =
   | 'copyFrom'
   | 'ping'
   | 'waitForReady'
-  | 'count'
-  | 'sum'
-  | 'avg'
-  | 'min'
-  | 'max'
-  | 'insertOrIgnore'
-  | 'insertGetId'
-  | 'updateOrInsert'
-  | 'upsert'
-  | 'create'
-  | 'createMany'
   | 'sql'
   | 'raw'
   | 'simple'
@@ -2030,6 +1965,8 @@ export type RowOf<T extends TableName> = T extends keyof DatabaseSchema
  */
 type Shape<T> = T extends { columns: infer C } ? C : T
 
+type TxDb = Omit<Db, 'read' | 'primary' | 'connection'>
+
 interface Db extends Pick<Required<RawQueryBuilder>, GenericPassthroughKeys> {
   fn: import('./types').ExpressionFunctions
   selectFrom: <T extends TableName>(table: T) => FluentChain<RowOf<T>, 'select'>
@@ -2037,27 +1974,43 @@ interface Db extends Pick<Required<RawQueryBuilder>, GenericPassthroughKeys> {
   updateTable: <T extends TableName>(table: T) => FluentChain<RowOf<T>, 'update', WriteOf<T>>
   deleteFrom: <T extends TableName>(table: T) => FluentChain<RowOf<T>, 'delete'>
   table: <T extends TableName>(table: T) => FluentChain<RowOf<T>, 'select'>
-  /*
-   * A subquery's rows are named by its own select list, so there is no table to
-   * take a shape from.
-   */
   selectFromSub: (sub: unknown, alias: string) => FluentChain<Record<string, unknown>>
-  select: <T extends TableName>(table: T, ...columns: string[]) => FluentChain<Record<string, unknown>>
+  select: {
+    <T extends TableName, K extends KnownKeys<RowOf<T>> & string>(table: T, ...columns: K[]): FluentChain<Pick<RowOf<T>, K>, 'select'>
+    <T extends TableName>(table: T, ...columns: string[]): FluentChain<Record<string, unknown>, 'select'>
+  }
   unsafe: <TRow = UnsafeRow>(query: string, params?: unknown[]) => UnsafeReturn<TRow>
+  /** Transactions preserve the full schema-typed `Db` handle on `tx`. */
+  transaction: <T>(fn: (tx: TxDb) => T, options?: Parameters<RawQueryBuilder['transaction']>[1]) => T
+  savepoint: <T>(fn: (sp: TxDb) => T) => T
+  beginDistributed: <T>(name: string, fn: (tx: TxDb) => T) => T
+  transactional: <TArgs extends unknown[], R>(fn: (tx: TxDb, ...args: TArgs) => R, options?: Parameters<RawQueryBuilder['transactional']>[1]) => (...args: TArgs) => R
+  reserve: () => TxDb & { release: () => void }
+  count: <T extends TableName>(table: T, column?: ChainColumn<RowOf<T>>) => number
+  sum: <T extends TableName>(table: T, column: ChainColumn<RowOf<T>>) => number
+  avg: <T extends TableName>(table: T, column: ChainColumn<RowOf<T>>) => number
+  min: <T extends TableName, K extends ChainColumn<RowOf<T>>>(table: T, column: K) => (K extends keyof RowOf<T> ? RowOf<T>[K] : unknown) | null
+  max: <T extends TableName, K extends ChainColumn<RowOf<T>>>(table: T, column: K) => (K extends keyof RowOf<T> ? RowOf<T>[K] : unknown) | null
+  create: <T extends TableName>(table: T, values: WriteOf<T>) => RowOf<T>
+  createMany: <T extends TableName>(table: T, rows: ReadonlyArray<WriteOf<T>>) => void
+  insertOrIgnore: <T extends TableName>(table: T, values: WriteOf<T> | ReadonlyArray<WriteOf<T>>) => number
+  insertGetId: <T extends TableName>(table: T, values: WriteOf<T>, idColumn?: ChainColumn<RowOf<T>>) => number | string
+  updateOrInsert: <T extends TableName>(table: T, match: Partial<RowOf<T>>, values: WriteOf<T>) => boolean
+  upsert: <T extends TableName>(table: T, rows: ReadonlyArray<WriteOf<T>>, conflictColumns: ReadonlyArray<ChainColumn<RowOf<T>>>, mergeColumns?: ReadonlyArray<ChainColumn<RowOf<T>>>) => number
   /**
    * Replica-routed handle. Reads issued through it go to a read replica
    * when one is configured, accepting replication lag in exchange for
    * taking load off the primary. Falls back to the primary when no
    * replicas are declared or inside a transaction.
    */
-  read: Omit<Db, 'read' | 'primary' | 'connection'>
+  read: TxDb
   /** Strongly consistent reads, still bound to the active transaction. */
-  primary: Omit<Db, 'read' | 'primary' | 'connection'>
+  primary: TxDb
   /**
    * The query builder bound to a named connection from `config/database.ts`,
    * e.g. a read-only SQLite data file. See `./named-connections`.
    */
-  connection: (name: string) => RawQueryBuilder
+  connection: (name: string) => TxDb
   /**
    * Programmatically prohibit (or re-enable) destructive database commands
    * such as `migrate:fresh`, `migrate:reset`, `db:wipe`, and destructive schema drops.

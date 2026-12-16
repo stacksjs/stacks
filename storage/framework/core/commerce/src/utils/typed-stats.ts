@@ -7,18 +7,18 @@
  */
 
 import { aggregateFunctions, db } from '@stacksjs/database/runtime'
-import type { AggregateExpression } from '@stacksjs/database/runtime'
+import type { AggregateExpression, ExpressionOperator } from '@stacksjs/database/runtime'
 
 /**
  * Stats descriptors map: each key is the result-row alias; each value is
  * a `{ kind, column, where? }` triple describing the aggregate to emit.
  */
 export type StatsDescriptor =
-  | { kind: 'count', column?: string, filter?: { column: string, op: string, value: unknown } }
-  | { kind: 'sum', column: string, filter?: { column: string, op: string, value: unknown } }
-  | { kind: 'avg', column: string, filter?: { column: string, op: string, value: unknown } }
-  | { kind: 'min', column: string, filter?: { column: string, op: string, value: unknown } }
-  | { kind: 'max', column: string, filter?: { column: string, op: string, value: unknown } }
+  | { kind: 'count', column?: string, filter?: { column: string, op: ExpressionOperator, value: unknown } }
+  | { kind: 'sum', column: string, filter?: { column: string, op: ExpressionOperator, value: unknown } }
+  | { kind: 'avg', column: string, filter?: { column: string, op: ExpressionOperator, value: unknown } }
+  | { kind: 'min', column: string, filter?: { column: string, op: ExpressionOperator, value: unknown } }
+  | { kind: 'max', column: string, filter?: { column: string, op: ExpressionOperator, value: unknown } }
 
 /**
  * Run a typed aggregate query against a table.

@@ -1,4 +1,5 @@
 import { sqlHelpers } from './sql-helpers'
+import type { RowOf, TableName } from './utils'
 import { getDatabaseDialect } from './utils'
 
 /** Check trusted table/column names before composing a scoped operation. */
@@ -12,7 +13,7 @@ export interface RowLockOptions {
 }
 
 /** Lock a scoped row until the caller's transaction commits. SQLite transactions serialize writers. */
-export async function lockRow(connection: { unsafe?: (query: string, params?: unknown[]) => PromiseLike<Record<string, unknown>[]> }, table: string, filters: Record<string, string | number | null>, options: RowLockOptions = {}): Promise<Record<string, unknown> | undefined> {
+export async function lockRow<T extends TableName = TableName>(connection: { unsafe?: (query: string, params?: unknown[]) => PromiseLike<Record<string, unknown>[]> }, table: T, filters: Record<string, string | number | null>, options: RowLockOptions = {}): Promise<RowOf<T> | undefined> {
   const dialect = sqlHelpers(getDatabaseDialect())
   const quote = dialect.isMysql ? '`' : '"'
   const identifier = (name: string) => {
@@ -32,7 +33,7 @@ export async function lockRow(connection: { unsafe?: (query: string, params?: un
   if (!connection.unsafe) throw new Error('Row locks require a database connection')
   const rows = await connection.unsafe(`SELECT * FROM ${identifier(table)} WHERE ${conditions.join(' AND ')}${suffix}`, values)
   if (rows.length > 1) throw new Error('A row lock requires a unique scope')
-  return rows[0]
+  return rows[0] as RowOf<T> | undefined
 }
 
 
@@ -44,7 +45,7 @@ export interface RowLockGroupOptions extends RowLockOptions {
 }
 
 /** Lock a group in one deterministic order, independent of the request's ordering. */
-export async function lockRows(connection: Parameters<typeof lockRow>[0], table: string, ids: readonly (string | number)[], options: RowLockGroupOptions = {}): Promise<Map<string, Record<string, unknown> | undefined>> {
+export async function lockRows<T extends TableName = TableName>(connection: Parameters<typeof lockRow>[0], table: T, ids: readonly (string | number)[], options: RowLockGroupOptions = {}): Promise<Map<string, RowOf<T> | undefined>> {
   const key = options.key ?? 'id'
   assertSqlIdentifier(table)
   assertSqlIdentifier(key)
@@ -56,9 +57,9 @@ export async function lockRows(connection: Parameters<typeof lockRow>[0], table:
     if (!Number.isSafeInteger(number) || number <= 0) throw new Error('Invalid row key')
     unique.set(String(number), number)
   }
-  const rows = new Map<string, Record<string, unknown> | undefined>()
+  const rows = new Map<string, RowOf<T> | undefined>()
   for (const [name, numericId] of [...unique.entries()].sort((a, b) => a[1] - b[1])) {
-    rows.set(name, await lockRow(connection, table, { ...options.scope, [key]: numericId }, { mode: options.mode }))
+    rows.set(name, await lockRow<T>(connection, table, { ...options.scope, [key]: numericId }, { mode: options.mode }))
   }
   return rows
 }
