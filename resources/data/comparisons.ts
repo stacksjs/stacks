@@ -1759,7 +1759,80 @@ export const comparisons: Comparison[] = [
         pickThem: 'The site is built and changed by people who do not code, a few Velo functions cover the custom logic, and staying on Wix\'s servers for good is an acceptable trade for never running one.',
         pickStacks: 'The backend has become the business, the data has outgrown a plan\'s item cap, or you want code and content you can take to another host without rebuilding.',
       },
-      related: ['squarespace', 'shopify', 'woocommerce'],
+      related: ['squarespace', 'webflow', 'shopify'],
+    },
+  },
+  /*
+   * Webflow is the designer's builder: real CSS, real layout, and the best
+   * visual editor of the lot. What it is not is one application. The CMS,
+   * the store, and the backend (Webflow Cloud, a separate Next.js or Astro
+   * app) are three products with three sets of limits. Figures are Webflow's
+   * own, from its pricing page and developer docs.
+   */
+  {
+    slug: 'webflow',
+    name: 'Webflow',
+    blurb: 'The best way to design a site visually. Stacks is the way to build the application behind it.',
+    kind: 'Visual site builder',
+    language: 'Visual CSS, plus Cloud apps',
+    icon: 'i-hugeicons-paint-board',
+    group: 'commerce',
+    matrix: { auth: 'byo', orm: 'hosted', jobs: 'byo', mail: 'partial', admin: 'hosted', realtime: 'byo', deploy: 'hosted', updates: 'hosted', mailbox: 'byo' },
+    checked: {
+      version: 'Webflow, December 2026',
+      on: '2026-12-16',
+      sources: [
+        { label: 'Pricing: plans, CMS items, ecommerce fees, export', url: 'https://webflow.com/pricing' },
+        { label: 'Ecommerce features', url: 'https://webflow.com/feature/ecommerce' },
+        { label: 'Webflow Cloud: what it runs', url: 'https://developers.webflow.com/webflow-cloud/intro' },
+        { label: 'Webflow Cloud limits', url: 'https://developers.webflow.com/webflow-cloud/limits' },
+        { label: 'Data API rate limits', url: 'https://developers.webflow.com/data/v2.0.0/reference/rate-limits' },
+        { label: 'CMS features', url: 'https://webflow.com/feature/cms' },
+      ],
+    },
+    page: {
+      headline: 'Webflow designs the site. Stacks builds what runs behind it.',
+      lede: 'Webflow is the builder designers respect: it writes real CSS, lays pages out the way a browser does, and animates them without code. Behind the design it is three separate products. The CMS stops at 20,000 items on its biggest site plan, the store at 15,000, and anything with logic is a separate Next.js or Astro app on Webflow Cloud, with its own limits and its own API calls back to the content. Stacks is the content, the store, and the logic in one application.',
+      summary: 'Webflow is a hosted visual site builder. Site plans run from Basic at $15 to Premium at $25 a month billed yearly, and Ecommerce plans from $29 to $212, with a CMS, forms, localization as an add-on, and code export on paid workspaces. Webflow Cloud deploys Next.js, Astro, and Vite apps beside the site on Cloudflare. For a marketing site that a design team owns and changes every week, it is the best tool there is.',
+      theirStrengths: [
+        { title: 'Real design, visually', text: 'The Designer works in actual CSS: classes, flexbox, grid, and breakpoints, so what a designer builds is what ships, with no developer translating a mockup.' },
+        { title: 'Interactions without code', text: 'Scroll and hover animations, timelines, and page transitions are built in the editor and run on the published site.' },
+        { title: 'A marketing team can own it', text: 'Editors change copy and publish CMS items on their own, which is exactly what a marketing site needs week to week.' },
+        { title: 'Hosting is handled', text: 'Publishing, SSL, and scaling are Webflow\'s problem, and a growing site does not need anyone on call.' },
+      ],
+      ourStrengths: [
+        { title: 'One application, not three products', text: 'On Webflow the site, the store, and any logic are separate: custom backend code means a separate Next.js or Astro app on Webflow Cloud, reaching the CMS through an API. In Stacks the views, models, store, and actions share one codebase and one database.' },
+        { title: 'Content without an item cap', text: 'Webflow\'s CMS holds 20,000 items on Premium and 2,000 on the Ecommerce Standard plan; Webflow points larger sites to Enterprise. A Stacks CMS is tables in your own database.' },
+        { title: 'A store without tiers', text: 'Ecommerce Standard allows 500 products, variants, and categories and takes 2% of every sale on top of Stripe or PayPal; Advanced raises the limit to 15,000. Customer accounts and order history are still listed as coming soon. Stacks ships customers, orders, subscriptions, and gift cards with no item limit and no fee.' },
+        { title: 'Backend code without a stopwatch', text: 'A Webflow Cloud request times out after 20 seconds, with 30 seconds of CPU, and the Data API allows 60 requests a minute on Starter and Basic and 120 on CMS and Ecommerce plans. Stacks actions read the database directly, and slow work goes to queued jobs.' },
+        { title: 'An export that is the whole site', text: 'Webflow exports HTML and CSS, but dynamic CMS content cannot be exported with it, forms stop working, and exported code cannot be imported back. A Stacks app is already a repository and a database.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework you run, with a CMS and a store', other: 'A hosted visual site builder' },
+        { dimension: 'Who builds it', stacks: 'A developer, in TypeScript', other: 'Designers, in a visual CSS editor' },
+        { dimension: 'Backend code', stacks: 'Actions and jobs in the same app', other: 'A separate Next.js or Astro app on Webflow Cloud' },
+        { dimension: 'Request limits', stacks: 'Your server\'s', other: '20 s timeout on Cloud; API from 60 a minute' },
+        { dimension: 'CMS items', stacks: 'No cap', other: '50 to 20,000 by plan' },
+        { dimension: 'Store items', stacks: 'No cap', other: '500, 5,000, or 15,000 by plan' },
+        { dimension: 'Store fees', stacks: 'None beyond your processor', other: '2% on Standard, none above' },
+        { dimension: 'Customer accounts', stacks: 'Built in, with order history', other: 'Coming soon' },
+        { dimension: 'Export', stacks: 'It is already yours', other: 'HTML and CSS without CMS content; forms stop working' },
+        { dimension: 'Monthly cost', stacks: 'Your server, from a few dollars', other: '$15 to $212 billed yearly, plus add-ons' },
+        mailServerRow('Sends form and order emails; inboxes are a separate provider'),
+        updatesRow('The platform is upgraded for you; Cloud apps keep their own dependencies'),
+      ],
+      migration: [
+        { title: 'Keep the design', text: 'Use Webflow\'s HTML and CSS export as the starting point for STX views and layouts, and move its classes into your ts-css config, so the site looks the same on day one.' },
+        { title: 'Content and products through the API', text: 'CMS content is not in the export, so read each collection and the store\'s products through the Data API in a one-off script and write them as Stacks models.' },
+        { title: 'Cloud apps become actions', text: 'Logic that lived in a Webflow Cloud app becomes Stacks actions and jobs beside the data, then redirect the old URLs so search rankings carry over.' },
+      ],
+      verdict: {
+        pickThem: 'The site is mostly marketing pages and content that a design team builds and edits every week, any logic is light, and the CMS fits comfortably inside a plan.',
+        pickStacks: 'The site has become a product with accounts, a real store, and logic of its own, or the content has outgrown a plan and you want it in one codebase you own.',
+      },
+      related: ['wix', 'squarespace', 'nextjs'],
     },
   },
 ]

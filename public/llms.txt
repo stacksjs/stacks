@@ -74,6 +74,7 @@ Stacks is installed with Pantry and driven by the `buddy` CLI: `panx buddy new m
 - [Stacks vs BigCommerce](https://stacksjs.com/compare/bigcommerce): A hosted store priced by your sales. Stacks is a store priced by your server. Checked against BigCommerce, December 2026.
 - [Stacks vs Squarespace](https://stacksjs.com/compare/squarespace): A beautiful site you cannot program. Stacks is a site that can do anything you can write. Checked against Squarespace, December 2026.
 - [Stacks vs Wix](https://stacksjs.com/compare/wix): A site builder with a backend you rent. Stacks is a backend and a site you own. Checked against Wix and Wix Studio, December 2026.
+- [Stacks vs Webflow](https://stacksjs.com/compare/webflow): The best way to design a site visually. Stacks is the way to build the application behind it. Checked against Webflow, December 2026.
 
 ## Common questions
 
