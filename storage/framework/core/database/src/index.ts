@@ -64,6 +64,15 @@ export type {
   TursoConfig,
 } from './driver-config'
 
+/**
+ * Augmentation target: every application table and its column shape.
+ *
+ * Declared in the package entry so `declare module '@stacksjs/database'`
+ * merges reliably into `TableName`, `RowOf`, and `WriteOf`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface DatabaseSchema {}
+
 // Core database utilities and default instance
 export type { FrameworkSchema } from './framework-schema'
 export * from './utils'

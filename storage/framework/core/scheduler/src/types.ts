@@ -104,12 +104,12 @@ export interface ScheduledJob {
 }
 
 // Base interface for common methods
-export interface BaseSchedule {
+export interface BaseSchedule<TContext = unknown> {
   withErrorHandler: (handler: CatchCallbackFn) => this
   withMaxRuns: (runs: number) => this
   withProtection: (callback?: (job: ScheduledJob) => void) => this
   withName: (name: string) => this
-  withContext: (context: any) => this
+  withContext: (context: TContext) => this
   withInterval: (seconds: number) => this
   between: (startAt: string | Date, stopAt: string | Date) => this
   setTimeZone: (timezone: Timezone) => this
@@ -163,7 +163,7 @@ export interface BaseSchedule {
 }
 
 // Interface for schedule after timing is set
-export interface TimedSchedule extends BaseSchedule {
+export interface TimedSchedule<TContext = unknown> extends BaseSchedule<TContext> {
   /**
    * Pin a daily/weekly/monthly schedule to a time of day, as "HH:MM".
    *
@@ -171,9 +171,9 @@ export interface TimedSchedule extends BaseSchedule {
    * `TimedSchedule` from every timing method — leaving it off the interface
    * made the one spelling the docs use (`.daily().at('05:30')`) a type error.
    */
-  at: (time: string) => TimedSchedule
+  at: (time: string) => TimedSchedule<TContext>
   /** Monday to Friday, keeping the time of day. */
-  weekdays: () => TimedSchedule
+  weekdays: () => TimedSchedule<TContext>
   /**
    * Fire the task once for each slot missed since `since`, keeping the most
    * recent `max` (default 100). Resolves to the number of runs that succeeded.
@@ -182,33 +182,33 @@ export interface TimedSchedule extends BaseSchedule {
 }
 
 // Interface for schedule before timing is set
-export interface UntimedSchedule extends BaseSchedule {
-  everySecond: () => TimedSchedule
-  everyTwoSeconds: () => TimedSchedule
-  everyFiveSeconds: () => TimedSchedule
-  everyTenSeconds: () => TimedSchedule
-  everyFifteenSeconds: () => TimedSchedule
-  everyTwentySeconds: () => TimedSchedule
-  everyThirtySeconds: () => TimedSchedule
-  everyMinute: () => TimedSchedule
-  everyTwoMinutes: () => TimedSchedule
-  everyFiveMinutes: () => TimedSchedule
-  everyTenMinutes: () => TimedSchedule
-  everyThirtyMinutes: () => TimedSchedule
-  everyHour: () => TimedSchedule
-  everyDay: () => TimedSchedule
-  hourly: () => TimedSchedule
-  daily: () => TimedSchedule
-  weekly: () => TimedSchedule
-  monthly: () => TimedSchedule
-  yearly: () => TimedSchedule
-  annually: () => TimedSchedule
-  onDays: (days: number[]) => TimedSchedule
-  at: (time: string) => TimedSchedule
+export interface UntimedSchedule<TContext = unknown> extends BaseSchedule<TContext> {
+  everySecond: () => TimedSchedule<TContext>
+  everyTwoSeconds: () => TimedSchedule<TContext>
+  everyFiveSeconds: () => TimedSchedule<TContext>
+  everyTenSeconds: () => TimedSchedule<TContext>
+  everyFifteenSeconds: () => TimedSchedule<TContext>
+  everyTwentySeconds: () => TimedSchedule<TContext>
+  everyThirtySeconds: () => TimedSchedule<TContext>
+  everyMinute: () => TimedSchedule<TContext>
+  everyTwoMinutes: () => TimedSchedule<TContext>
+  everyFiveMinutes: () => TimedSchedule<TContext>
+  everyTenMinutes: () => TimedSchedule<TContext>
+  everyThirtyMinutes: () => TimedSchedule<TContext>
+  everyHour: () => TimedSchedule<TContext>
+  everyDay: () => TimedSchedule<TContext>
+  hourly: () => TimedSchedule<TContext>
+  daily: () => TimedSchedule<TContext>
+  weekly: () => TimedSchedule<TContext>
+  monthly: () => TimedSchedule<TContext>
+  yearly: () => TimedSchedule<TContext>
+  annually: () => TimedSchedule<TContext>
+  onDays: (days: number[]) => TimedSchedule<TContext>
+  at: (time: string) => TimedSchedule<TContext>
   /** Every day at "HH:MM". */
-  dailyAt: (time: string) => TimedSchedule
+  dailyAt: (time: string) => TimedSchedule<TContext>
   /** Any cron expression, five fields or six with leading seconds; validated here. */
-  cron: (expression: string) => TimedSchedule
+  cron: (expression: string) => TimedSchedule<TContext>
   /** Monday to Friday, at midnight unless `.at()` says otherwise. */
-  weekdays: () => TimedSchedule
+  weekdays: () => TimedSchedule<TContext>
 }

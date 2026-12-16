@@ -22,12 +22,12 @@ type Models = typeof import('~/storage/framework/auto-imports/models')
  * `define-model.ts` dispatches these with `toEventPayload(model)`, which
  * returns `{...attributes}` plus the primary key.
  */
-type AfterEvent = 'created' | 'updated' | 'saved' | 'deleted'
+type AfterEvent = 'created' | 'updated' | 'saved' | 'deleted' | 'restored'
 
 /**
  * Fired before the write, with the model object; returning `false` cancels.
  */
-type BeforeEvent = 'saving' | 'creating' | 'updating' | 'deleting'
+type BeforeEvent = 'saving' | 'creating' | 'updating' | 'deleting' | 'restoring'
 
 /**
  * `'user:created'`, `'productcategory:saved'` - the model's name lowercased,

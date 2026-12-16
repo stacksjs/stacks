@@ -13,6 +13,15 @@ import { runAction } from './helpers'
 
 setActionRunner((action, options) => runAction(action as Parameters<typeof runAction>[0], options))
 
+/**
+ * Augmentation target: the actions this application can run.
+ *
+ * Declared in the package entry so `declare module '@stacksjs/actions'` merges
+ * reliably into `RunnableActionName` and `runAction()`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface RunnableActions {}
+
 export * from './action'
 export { add as runAdd } from './add'
 // The write side of the markdown blog (content/blog/*.md), used by the

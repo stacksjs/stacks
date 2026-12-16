@@ -1,17 +1,4 @@
-/**
- * Every table this application's models write to.
- *
- * Derived from the models rather than listed beside them. The hand-written
- * union this replaces had 62 entries against 97 models, listed `tags` and
- * `comments` twice, and had no way to know about a table added since whoever
- * last edited it.
- *
- * `storage/framework/types/models.d.ts` fills the registry from the models
- * barrel and each model's own `table`, so the answer to "which tables are
- * there" is "the ones the models declare".
- */
-// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
-export interface TableRegistry {}
+import type { TableRegistry } from './index'
 
 /**
  * The pivot tables the trait migrations own.

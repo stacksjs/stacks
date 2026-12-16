@@ -1,4 +1,4 @@
-import type { Action as ActionType } from '@stacksjs/actions'
+import type { Action as ActionType, RunnableActions } from '../index'
 import type { Result } from '@stacksjs/error-handling'
 import type { ActionOptions, CliOptions, CommandError, Subprocess } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
@@ -13,16 +13,6 @@ import { log } from '@stacksjs/logging'
 import * as p from '@stacksjs/path'
 
 const coreActionNames = new Set<string>(Object.values(ActionEnum))
-
-/**
- * Augmentation target: the actions this application can run.
- *
- * Filled by `storage/framework/types/registries.d.ts` from the same name map
- * the resolver reads, so a name that typechecks is a name that resolves. Empty
- * here by design - a package cannot know an application's actions.
- */
-// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
-export interface RunnableActions {}
 
 /** An action name, as narrow as the application has made it. */
 export type RunnableActionName = keyof RunnableActions extends never

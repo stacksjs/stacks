@@ -1,3 +1,12 @@
+/**
+ * Augmentation target: every email template this application can render.
+ *
+ * Declared in the package entry so `declare module '@stacksjs/email'` merges
+ * directly into `EmailTemplateName` and `EmailTemplateReference`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface EmailTemplates {}
+
 export * from './dkim'
 export * from './drivers'
 export * from './email'

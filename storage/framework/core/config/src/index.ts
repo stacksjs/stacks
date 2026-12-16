@@ -13,7 +13,16 @@ export type { ConfigDotPath, ConfigPathValue, KnownConfigPath } from './typed-ge
 export { FRAMEWORK_DEFAULTS } from './defaults'
 export { configSource, describeConfigSource, registerBundledConfig, settledConfigSource, userConfigFileNames, type BundledConfig, type ConfigSource } from './sources'
 export { validateConfig, reportConfigIssues, type ConfigValidationIssue } from './validators'
-export { feature, enableFeature, disableFeature, resetFeature, listFeatures, type AppFeatureFlags, type FeatureFlag, type StacksFeature } from './features'
+/**
+ * Augmentation target: feature flags an application defines for itself.
+ *
+ * Declared in the package entry so `declare module '@stacksjs/config'` merges
+ * directly into the same interface read by `FeatureFlag` and `feature()`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface AppFeatureFlags {}
+
+export { feature, enableFeature, disableFeature, resetFeature, listFeatures, type FeatureFlag, type StacksFeature } from './features'
 export { packageComponentRoots, packageJobRoots, packageMigrationRoots, packageModelRoots, packageViewRoots, type PackageResourceOptions, type PackageResourceRoot } from './discovered-resources'
 export { DEFAULT_VIEW_ROUTE_BUNDLES, DEFAULT_VIEW_TEMPLATES, DEFAULT_VIEWS_ALWAYS, resolveViewPatterns, withheldDefaultViews, type DefaultViewsSetting, type ViewPatternResolution } from './views'
 export {

@@ -1,3 +1,27 @@
+/**
+ * Augmentation target: every model this application has, by the name the ORM
+ * exposes it under. Declared in the package entry so `declare module '@stacksjs/types'`
+ * merges directly into `ModelNames`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface ModelRegistry {}
+
+/**
+ * Augmentation target: every table this application's models write to.
+ * Declared in the package entry so `declare module '@stacksjs/types'` merges
+ * directly into `TableNames`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface TableRegistry {}
+
+/**
+ * Augmentation target: application-owned config namespaces (`config/*.ts`).
+ * Declared in the package entry so `declare module '@stacksjs/types'` merges
+ * directly into `LoadedConfig`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface ConfigNamespaces {}
+
 export * from './ai'
 export * from './analytics'
 export * from './api'

@@ -1,5 +1,6 @@
 import type { EnhancedRequest, MiddlewareHandler } from '@stacksjs/bun-router'
 import { parseBearerToken as parseRawBearerToken } from '@stacksjs/bun-router'
+import type { MiddlewareClasses } from './index'
 
 const SAFE_BEARER_TOKEN_RE = /^[^\s\x00-\x1f\x7f]+$/
 
@@ -68,8 +69,6 @@ export interface MiddlewareConfig {
  * }
  * ```
  */
-// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
-export interface MiddlewareClasses {}
 
 /**
  * A middleware class name, as narrow as the application has made it.

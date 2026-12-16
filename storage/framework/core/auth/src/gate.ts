@@ -5,6 +5,7 @@
  * Supports both inline gates and policy classes.
  */
 import type { AuthenticatedUser } from '@stacksjs/types'
+import type { AppGates, PolicyClasses, PolicyModels } from './index'
 import type { AuthUser } from './user'
 
 /**
@@ -25,25 +26,6 @@ type UserModel = GateUser
  * Gate callback function type
  */
 export type GateCallback<T = any> = (_user: UserModel | null, ..._args: T[]) => boolean | Promise<boolean> | AuthorizationResponse
-
-/**
- * Augmentation target: the ability names this application's own gates define.
- *
- * Derived from `app/Gates.ts` itself by
- * `storage/framework/types/gates.d.ts`, so it cannot drift from the file it
- * describes - the gates are the declaration.
- *
- * @example
- * ```ts
- * declare module '@stacksjs/auth' {
- *   interface AppGates {
- *     'access-admin': true
- *   }
- * }
- * ```
- */
-// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
-export interface AppGates {}
 
 /** An ability name defined by one of the application's gates. */
 export type GateName = keyof AppGates extends never ? string : keyof AppGates & string
@@ -80,27 +62,8 @@ export type AbilityArgs<A extends Ability>
     ? (AppGates[A] extends readonly unknown[] ? AppGates[A] : any[])
     : any[]
 
-/**
- * Augmentation target: the policy classes under `app/Policies/`, and the
- * framework defaults behind it, by filename.
- *
- * Filled by `storage/framework/types/registries.d.ts`, which reads the same
- * name map `findPolicyFile` resolves through.
- */
-// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
-export interface PolicyClasses {}
-
 /** A policy class name, as narrow as the application has made it. */
 export type PolicyName = keyof PolicyClasses extends never ? string : keyof PolicyClasses & string
-
-/**
- * Augmentation target: the models a policy may be registered for.
- *
- * Derived from the models barrel, so it is the models that exist rather than a
- * list somebody maintains alongside them.
- */
-// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
-export interface PolicyModels {}
 
 /** A model name a policy may be registered for. */
 export type PolicyModelName = keyof PolicyModels extends never ? string : keyof PolicyModels & string

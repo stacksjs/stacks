@@ -1,3 +1,42 @@
+/**
+ * Augmentation target: the ability names this application's own gates define.
+ *
+ * Declared in the package entry so `declare module '@stacksjs/auth'` merges
+ * reliably into `GateName`, `Ability`, and `AbilityArgs`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface AppGates {}
+
+/**
+ * Augmentation target: policy classes under `app/Policies/` and defaults.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface PolicyClasses {}
+
+/**
+ * Augmentation target: models a policy may be registered for.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface PolicyModels {}
+
+/**
+ * Augmentation target: role names registered by the application for RBAC.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface AppRoles {}
+
+/**
+ * Augmentation target: permission names registered by the application for RBAC.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface AppPermissions {}
+
+/**
+ * Augmentation target: custom authentication guards registered via `Auth.extend()`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface AuthGuardRegistry {}
+
 export * from './authentication'
 export * from './guards'
 export * from './remember-me'

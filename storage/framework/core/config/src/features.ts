@@ -13,6 +13,7 @@
  */
 
 import { FEATURE_NAMES as INSTALLABLE_FEATURES, type FeatureName } from '@stacksjs/features/names'
+import type { AppFeatureFlags } from './index'
 import { config } from './runtime'
 
 /**
@@ -46,23 +47,6 @@ import { config } from './runtime'
  *   router knew, so canonical mode did not force it on.
  */
 export type StacksFeature = FeatureName | 'auth' | 'email'
-
-/**
- * Flags an app defines for itself - a ramp switched with `enableFeature`, or
- * a `config/<name>.ts` with an `enabled` field. Declare them here so
- * `feature()` accepts them; anything else is a compile error, which is what
- * keeps `feature('commrce')` from being a silent `false`:
- *
- * ```ts
- * declare module '@stacksjs/config' {
- *   interface AppFeatureFlags {
- *     'new-checkout': true
- *   }
- * }
- * ```
- */
-// eslint-disable-next-line ts/no-empty-object-type
-export interface AppFeatureFlags {}
 
 /** A name `feature()` accepts: the framework's, or one the app declared. */
 export type FeatureFlag = StacksFeature | Extract<keyof AppFeatureFlags, string>

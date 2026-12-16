@@ -120,6 +120,18 @@ export type { AuthenticatedUser, StacksRequestExtensions, StacksRequestMacros, S
 // eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
 export interface RequestTypeRegistry {}
 
+/**
+ * Augmentation target: the middleware classes under `app/Middleware/` and the
+ * framework defaults behind it, by filename without extension (`'Auth'`,
+ * `'EnsureEmailIsVerified'`, ...).
+ *
+ * Declared here, in the package entry, so `declare module '@stacksjs/router'`
+ * merges directly into this interface rather than creating a disconnected
+ * copy beside a named re-export.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface MiddlewareClasses {}
+
 // Export Stacks-specific action resolver and URL helper
 export { assertRouteMiddlewareResolvable,
   clearUrlDefaults, configureViewDirectories, clearCsrfModuleCache, clearMiddlewareCache, createStacksRouter, disableViewRouting, enhanceRequest, findUnresolvableRouteMiddleware, getUrlDefaults, installMiddlewareHotReload, loadMiddlewareHandlers, resetBootHooks, resetRouterIdempotencyStore, resetShutdownHooks, route, runBootHooks, runShutdownHooks, serve, serverResponse, setUrlDefaults, url, bundleRouteUrl, warnOnMultipleRouterInstances } from './stacks-router'
@@ -130,7 +142,7 @@ export { cacheRequestQuery, clearCurrentRequest, getCurrentRequest, getTraceId, 
 
 // Export Middleware class for defining route middleware
 export { defineMiddleware, Middleware } from './middleware'
-export type { MiddlewareAliases, MiddlewareClasses, MiddlewareClassName, MiddlewareConfig, Request } from './middleware'
+export type { MiddlewareAliases, MiddlewareClassName, MiddlewareConfig, Request } from './middleware'
 
 // Export route loader
 export type { RootMountedAppRoute } from './route-loader'

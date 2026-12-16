@@ -2,21 +2,11 @@ import type { EmailAddress, EmailMessage, EmailResult } from '@stacksjs/types'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { config } from '@stacksjs/config'
 import { mail } from './email'
+import type { EmailTemplates } from './index'
 import type { MarkdownEmailOptions } from './markdown'
 import { renderMarkdownEmail } from './markdown'
 import type { MimeAttachment } from './mime'
 import { template as renderTemplate } from './template'
-
-/**
- * Augmentation target: every email template this application can render.
- *
- * The keys are template names as `template(...)` takes them - `'welcome'`,
- * `'layouts/base'` - without the extension. `buddy generate` writes the
- * augmentation from `resources/emails/` and the framework defaults behind it,
- * the same two roots `resolveTemplatePath` probes.
- */
-// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
-export interface EmailTemplates {}
 
 /** A template name, as narrow as the application has made it. */
 export type EmailTemplateName = keyof EmailTemplates extends never

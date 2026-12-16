@@ -5,10 +5,10 @@
 // The motivating bug: a seeder wrote lead stages the pipeline never uses
 // (`trial_booked`), and nothing noticed because `values()` took any object.
 
-import type { WriteOf } from '../src/utils'
+import type { WriteOf } from '../src/index'
 import { describe, expect, test } from 'bun:test'
 
-declare module '../src/utils' {
+declare module '../src/index' {
   interface DatabaseSchema {
     write_probe_rows: {
       columns: {

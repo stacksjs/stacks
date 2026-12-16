@@ -21,6 +21,7 @@ import { runInTransactionScope } from './transaction-context'
 import { env as envVars } from '@stacksjs/env/runtime'
 import type { QueryBuilderDialect } from './dialect'
 import type { FrameworkSchema } from './framework-schema'
+import type { DatabaseSchema } from './index'
 import type { PoolConfig, ReadPolicyConfig, ReplicaConfig } from './driver-config'
 import { resolvePoolConfig } from './pool-defaults'
 import { getConnectionDefaults } from './defaults'
@@ -1926,9 +1927,10 @@ type GenericPassthroughKeys =
  * still compile — the `(string & {})` branch on `TableName` keeps the
  * type as a literal-union+escape-hatch, so any string is accepted
  * but known keys are surfaced first by the language server.
+ *
+ * Declared in `./index.ts` so `declare module '@stacksjs/database'` merges
+ * directly into the entry module.
  */
-// eslint-disable-next-line ts/no-empty-object-type
-export interface DatabaseSchema {}
 
 /**
  * Accept either a registered table name (from augmented

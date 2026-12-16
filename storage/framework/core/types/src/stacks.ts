@@ -1,3 +1,4 @@
+import type { ConfigNamespaces } from './index'
 import type {
   AiConfig,
   AnalyticsConfig,
@@ -461,9 +462,6 @@ export type StacksConfig = Partial<StacksOptions>
  * compiles the framework from source would fail to typecheck. `config` is
  * typed `StacksOptions & ConfigNamespaces`, so both halves read the same way.
  */
-// eslint-disable-next-line ts/no-empty-object-type
-export interface ConfigNamespaces {}
-
 /** What `config` from `@stacksjs/config` is: the framework's sections plus the app's own. */
 export type LoadedConfig = StacksOptions & ConfigNamespaces
 

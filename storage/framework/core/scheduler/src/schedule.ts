@@ -1,4 +1,6 @@
 import type { CatchCallbackFn } from '@stacksjs/cron'
+import type { Job } from '@stacksjs/queue'
+import type { SchedulableActions, SchedulableJobs } from './index'
 import type {
   ScheduledJob,
   ScheduleFailureHook,
@@ -208,46 +210,36 @@ function toWindowDate(value: string | Date, label: string): Date {
  * schedule.command('echo "maintenance"').daily()
  * ```
  */
-/**
- * The jobs an application has, for `schedule.job(…)` to be checked against.
- *
- * Empty here and augmented by the application's own declarations, which derive
- * it from the jobs registry - see the `declare module '@stacksjs/scheduler'`
- * block in `storage/framework/types/registries.d.ts`. The scheduler cannot name
- * them itself: importing the barrel from this package would drag every job
- * module into every compilation that touches the scheduler.
- *
- * This used to point at `storage/framework/types/scheduled.d.ts`, the 1500-line
- * generated union the registry replaced. That file is gone, and
- * `name-registries.test.ts` asserts it stays gone, so the pointer sent anyone
- * checking whether the guard was live to a file whose absence looked like the
- * guard being dead.
- *
- * Empty means any string, so an application that declares nothing is unchanged.
- */
-// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
-export interface SchedulableJobs {}
-
-/** The same, for `schedule.action(…)`. @see {@link SchedulableJobs} */
-// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
-export interface SchedulableActions {}
+type RegisteredSchedulableJobName = Extract<keyof SchedulableJobs, string>
+type WithoutJobSuffix<T> = T extends `${infer TBase}Job` ? (TBase extends '' ? never : TBase) : never
+type JobPayloadOf<J> = J extends Job<infer P> ? P : unknown
 
 /**
- * A job name `schedule.job()` accepts.
+ * A job name `schedule.job()` accepts (with or without the `Job` suffix).
  *
  * `schedule.job('Inpsire')` used to type-check and fail at the scheduled hour,
  * with the misspelling visible only in a log line nobody was reading at 3am.
  */
 export type SchedulableJobName = keyof SchedulableJobs extends never
   ? string
-  : Extract<keyof SchedulableJobs, string>
+  : RegisteredSchedulableJobName | WithoutJobSuffix<RegisteredSchedulableJobName>
+
+/**
+ * The payload type `schedule.job(name).withContext(...)` accepts when
+ * `SchedulableJobs` maps names to `Job<Payload>` modules.
+ */
+export type SchedulableJobPayload<N extends SchedulableJobName> = N extends keyof SchedulableJobs
+  ? JobPayloadOf<SchedulableJobs[N]>
+  : `${N}Job` extends keyof SchedulableJobs
+    ? JobPayloadOf<SchedulableJobs[`${N}Job`]>
+    : unknown
 
 /** An action path `schedule.action()` accepts. @see {@link SchedulableJobName} */
 export type SchedulableActionName = keyof SchedulableActions extends never
   ? string
   : Extract<keyof SchedulableActions, string>
 
-export class Schedule implements UntimedSchedule {
+export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   private static jobs = new Map<string, ScheduledJob>()
   private static allJobs = new Set<ScheduledJob>()
   // Dedupe registry: normalized job name + cron pattern → the timer already
@@ -259,7 +251,7 @@ export class Schedule implements UntimedSchedule {
   private intervalMs: number | null = null
   /** Set by setTimeZone(); otherwise the task follows the app's, see zone(). */
   private timezone: Timezone | null = null
-  private readonly task: (context?: any) => unknown
+  private readonly task: (context?: TContext) => unknown
   // The project's, not the working directory's: a process started elsewhere
   // must read the same pauses and take the same locks (#3386).
   private static lockDir = frameworkPath('locks')
@@ -316,13 +308,13 @@ export class Schedule implements UntimedSchedule {
     maxRuns?: number
     protect?: boolean | ((_job: ScheduledJob) => void)
     name?: string
-    context?: any
+    context?: TContext
     interval?: number
     startAt?: Date
     stopAt?: Date
   } = {}
 
-  constructor(task: (context?: any) => unknown) {
+  constructor(task: (context?: TContext) => unknown) {
     this.task = task
     // Defer `start()` until the synchronous chain settles. Users write
     // `schedule(task).daily().withName('x')` — `start()` can't run
@@ -367,19 +359,19 @@ export class Schedule implements UntimedSchedule {
   }
 
   /** Set minute and hour, keeping the days the pattern already runs on. */
-  private setTimeOfDay(minute: string, hour: string): TimedSchedule {
+  private setTimeOfDay(minute: string, hour: string): TimedSchedule<TContext> {
     const [, , dayOfMonth, month, dayOfWeek] = this.cronFields()
     this.releaseInterval()
     this.cronPattern = `${minute} ${hour} ${dayOfMonth} ${month} ${dayOfWeek}`
-    return this as TimedSchedule
+    return this as TimedSchedule<TContext>
   }
 
   /** Set the days to run on, keeping a time of day already set. */
-  private setDays(dayOfMonth: string, month: string, dayOfWeek: string): TimedSchedule {
+  private setDays(dayOfMonth: string, month: string, dayOfWeek: string): TimedSchedule<TContext> {
     const [minute, hour] = this.cronFields()
     this.releaseInterval()
     this.cronPattern = `${minute} ${hour} ${dayOfMonth} ${month} ${dayOfWeek}`
-    return this as TimedSchedule
+    return this as TimedSchedule<TContext>
   }
 
   /**
@@ -393,97 +385,97 @@ export class Schedule implements UntimedSchedule {
 
   // --- Timing methods (standard 5-field cron patterns) ---
 
-  everySecond(): TimedSchedule {
+  everySecond(): TimedSchedule<TContext> {
     this.intervalMs = 1000
     this.cronPattern = '@every_second'
-    return this as TimedSchedule
+    return this as TimedSchedule<TContext>
   }
 
-  everyTwoSeconds(): TimedSchedule {
+  everyTwoSeconds(): TimedSchedule<TContext> {
     this.intervalMs = 2000
     this.cronPattern = '@every_2_seconds'
-    return this as TimedSchedule
+    return this as TimedSchedule<TContext>
   }
 
-  everyFiveSeconds(): TimedSchedule {
+  everyFiveSeconds(): TimedSchedule<TContext> {
     this.intervalMs = 5000
     this.cronPattern = '@every_5_seconds'
-    return this as TimedSchedule
+    return this as TimedSchedule<TContext>
   }
 
-  everyTenSeconds(): TimedSchedule {
+  everyTenSeconds(): TimedSchedule<TContext> {
     this.intervalMs = 10_000
     this.cronPattern = '@every_10_seconds'
-    return this as TimedSchedule
+    return this as TimedSchedule<TContext>
   }
 
-  everyFifteenSeconds(): TimedSchedule {
+  everyFifteenSeconds(): TimedSchedule<TContext> {
     this.intervalMs = 15_000
     this.cronPattern = '@every_15_seconds'
-    return this as TimedSchedule
+    return this as TimedSchedule<TContext>
   }
 
-  everyTwentySeconds(): TimedSchedule {
+  everyTwentySeconds(): TimedSchedule<TContext> {
     this.intervalMs = 20_000
     this.cronPattern = '@every_20_seconds'
-    return this as TimedSchedule
+    return this as TimedSchedule<TContext>
   }
 
-  everyThirtySeconds(): TimedSchedule {
+  everyThirtySeconds(): TimedSchedule<TContext> {
     this.intervalMs = 30_000
     this.cronPattern = '@every_30_seconds'
-    return this as TimedSchedule
+    return this as TimedSchedule<TContext>
   }
 
-  everyMinute(): TimedSchedule {
+  everyMinute(): TimedSchedule<TContext> {
     return this.setTimeOfDay('*', '*')
   }
 
-  everyTwoMinutes(): TimedSchedule {
+  everyTwoMinutes(): TimedSchedule<TContext> {
     return this.setTimeOfDay('*/2', '*')
   }
 
-  everyFiveMinutes(): TimedSchedule {
+  everyFiveMinutes(): TimedSchedule<TContext> {
     return this.setTimeOfDay('*/5', '*')
   }
 
-  everyTenMinutes(): TimedSchedule {
+  everyTenMinutes(): TimedSchedule<TContext> {
     return this.setTimeOfDay('*/10', '*')
   }
 
-  everyThirtyMinutes(): TimedSchedule {
+  everyThirtyMinutes(): TimedSchedule<TContext> {
     return this.setTimeOfDay('*/30', '*')
   }
 
-  everyHour(): TimedSchedule {
+  everyHour(): TimedSchedule<TContext> {
     return this.setTimeOfDay('0', '*')
   }
 
-  everyDay(): TimedSchedule {
+  everyDay(): TimedSchedule<TContext> {
     return this.setDays('*', '*', '*')
   }
 
-  hourly(): TimedSchedule {
+  hourly(): TimedSchedule<TContext> {
     return this.setTimeOfDay('0', '*')
   }
 
-  daily(): TimedSchedule {
+  daily(): TimedSchedule<TContext> {
     return this.setDays('*', '*', '*')
   }
 
-  weekly(): TimedSchedule {
+  weekly(): TimedSchedule<TContext> {
     return this.setDays('*', '*', '0')
   }
 
-  monthly(): TimedSchedule {
+  monthly(): TimedSchedule<TContext> {
     return this.setDays('1', '*', '*')
   }
 
-  yearly(): TimedSchedule {
+  yearly(): TimedSchedule<TContext> {
     return this.setDays('1', '1', '*')
   }
 
-  annually(): TimedSchedule {
+  annually(): TimedSchedule<TContext> {
     return this.setDays('1', '1', '*')
   }
 
@@ -497,7 +489,7 @@ export class Schedule implements UntimedSchedule {
    * have run at second 0 of every minute. An expression that cannot be parsed,
    * or that never matches, throws here rather than never firing.
    */
-  cron(expression: string): TimedSchedule {
+  cron(expression: string): TimedSchedule<TContext> {
     const fields = String(expression).trim().split(/\s+/).filter(Boolean)
     if (fields.length === 6) {
       const [seconds, ...rest] = fields as [string, ...string[]]
@@ -506,7 +498,7 @@ export class Schedule implements UntimedSchedule {
         if (Number.isInteger(step) && step >= 1 && step < 60 && 60 % step === 0) {
           this.intervalMs = step * 1000
           this.cronPattern = step === 1 ? '@every_second' : `@every_${step}_seconds`
-          return this as TimedSchedule
+          return this as TimedSchedule<TContext>
         }
       }
       if (seconds !== '0')
@@ -529,11 +521,11 @@ export class Schedule implements UntimedSchedule {
 
     this.intervalMs = null
     this.cronPattern = pattern
-    return this as TimedSchedule
+    return this as TimedSchedule<TContext>
   }
 
   /** Every day at "HH:MM" - `.daily().at(time)`. */
-  dailyAt(time: string): TimedSchedule {
+  dailyAt(time: string): TimedSchedule<TContext> {
     return this.daily().at(time)
   }
 
@@ -542,11 +534,11 @@ export class Schedule implements UntimedSchedule {
    * otherwise, so `.weekdays().at('09:00')` and `.at('09:00').weekdays()`
    * agree.
    */
-  weekdays(): TimedSchedule {
+  weekdays(): TimedSchedule<TContext> {
     return this.setDays('*', '*', '1-5')
   }
 
-  onDays(days: number[]): TimedSchedule {
+  onDays(days: number[]): TimedSchedule<TContext> {
     // Each day-of-week field in cron is 0-6 (Sun-Sat). A typo'd
     // `[32]` used to silently produce a pattern that never fires;
     // surface it at definition time instead.
@@ -561,7 +553,7 @@ export class Schedule implements UntimedSchedule {
     return this.setDays('*', '*', days.join(','))
   }
 
-  at(time: string): TimedSchedule {
+  at(time: string): TimedSchedule<TContext> {
     const parts = time.split(':')
     if (parts.length !== 2 || parts[0] === '' || parts[1] === '') {
       throw new Error(`Invalid time format "${time}". Expected "HH:MM" (e.g., "14:30")`)
@@ -628,7 +620,7 @@ export class Schedule implements UntimedSchedule {
    * A value handed to the task on every run: as the callback's argument for
    * `new Schedule(fn)`, and as the job's `context` for `schedule.job(...)`.
    */
-  withContext(context: unknown): this {
+  withContext(context: TContext): this {
     this.options.context = context
     return this
   }
@@ -1989,10 +1981,10 @@ export class Schedule implements UntimedSchedule {
 
   // --- Static factory methods ---
 
-  static job(name: SchedulableJobName): UntimedSchedule {
+  static job<const N extends SchedulableJobName>(name: N): UntimedSchedule<SchedulableJobPayload<N>> {
     // Read at run time, so an `.onQueue()` chained after this is seen.
-    let instance: Schedule | null = null
-    instance = new Schedule(async (context?: unknown) => {
+    let instance: Schedule<SchedulableJobPayload<N>> | null = null
+    instance = new Schedule<SchedulableJobPayload<N>>(async (context?: SchedulableJobPayload<N>) => {
       const queue = instance?.dispatchQueue ?? null
       try {
         if (queue !== null) {
@@ -2010,7 +2002,7 @@ export class Schedule implements UntimedSchedule {
       }
     })
     instance.jobName = name
-    return instance.withName(name) as UntimedSchedule
+    return instance.withName(name) as UntimedSchedule<SchedulableJobPayload<N>>
   }
 
   static action(name: SchedulableActionName): UntimedSchedule {
