@@ -548,6 +548,39 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
 }
 
 /**
+ * Drop a workspace under `storage/framework` that has no manifest left.
+ *
+ * Apps scaffolded before 0.75.853 list `storage/framework` as a workspace
+ * although `buddy new` removes its package.json (the package now resolves
+ * from `@stacksjs/defaults`). Bun refuses a workspace with no manifest, so
+ * `bun install` and `bun add` fail with `Workspace not found
+ * "storage/framework"`; only a frozen install, which trusts the lockfile,
+ * still runs. That includes the install an upgrade itself performs, so this
+ * runs before it, on every upgrade, rather than with the migrations the
+ * installed target applies afterwards.
+ *
+ * Only an exact path is judged: a glob (`storage/framework/libs/*`) matching
+ * nothing is legal. And only under `storage/framework`, which the framework
+ * owns; an app's own missing workspace is the app's to notice.
+ */
+export function dropMissingFrameworkWorkspaces(projectRoot: string, pkg: ProjectPackageJson): ProjectStructureChange[] {
+  if (!Array.isArray(pkg.workspaces))
+    return []
+  const next = pkg.workspaces.filter((workspace) => {
+    const path = workspace.replace(/^\.\//, '').replace(/\/$/, '')
+    if (path !== 'storage/framework' && !path.startsWith('storage/framework/'))
+      return true
+    if (/[*?[\]{}!]/.test(path))
+      return true
+    return existsSync(join(projectRoot, path, 'package.json'))
+  })
+  if (next.length === pkg.workspaces.length)
+    return []
+  pkg.workspaces = next
+  return [{ path: 'package.json#workspaces', action: 'update' }]
+}
+
+/**
  * Preserve an app's TypeScript overrides while moving the legacy vendored-core
  * base config to the package-compatible app config.
  */

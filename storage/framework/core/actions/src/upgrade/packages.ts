@@ -14,6 +14,7 @@ import { DEFAULTS_SYNC_MARKER, installedDefaultsVersion } from '@stacksjs/path'
 import { runPostSyncAiRefresh, runPostSyncDatabaseTypesRefresh } from './framework-hooks'
 import { pantryExecutable } from '../build/ios-toolchain'
 import {
+  dropMissingFrameworkWorkspaces,
   measureDefaultsDrift,
   migrateAppGatesUser,
   migrateBuddyBotConfig,
@@ -831,9 +832,14 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
   // Dependency declarations bootstrap installation. Normal runs leave script
   // and workspace migrations to the installed target, which may be newer than
   // this CLI. A preview or manifest-only run cannot load an uninstalled target.
-  const projectManifestChanges = options.restarted || options.dryRun || options.noPostinstall
-    ? migratePackageProjectManifest(pkg)
-    : []
+  const projectManifestChanges = [
+    // Before the install, always: with the stale workspace still listed the
+    // install below cannot run at all.
+    ...dropMissingFrameworkWorkspaces(projectRoot, pkg),
+    ...(options.restarted || options.dryRun || options.noPostinstall
+      ? migratePackageProjectManifest(pkg)
+      : []),
+  ]
 
   // The root manifest is not the whole story. An app that keeps parts of the
   // framework in its own tree has manifests under storage/framework that

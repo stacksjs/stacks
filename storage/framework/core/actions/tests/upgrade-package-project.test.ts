@@ -6,6 +6,7 @@ import { DEFAULTS_SYNC_MARKER, installedDefaultsVersion } from '@stacksjs/path'
 import {
   alignBunPins,
   detectProjectAiProviders,
+  dropMissingFrameworkWorkspaces,
   measureDefaultsDrift,
   migrateAppGatesUser,
   migrateBuddyBotConfig,
@@ -52,6 +53,35 @@ afterEach(() => {
 })
 
 describe('package project manifest migration', () => {
+  it('drops a storage/framework workspace whose manifest is gone, and nothing else', () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-stale-workspace-'))
+    try {
+      mkdirSync(join(root, 'storage/framework/libs/components/stx'), { recursive: true })
+      writeFileSync(join(root, 'storage/framework/libs/components/stx/package.json'), '{}')
+      const pkg = { workspaces: ['storage/framework', './storage/framework/server/', 'storage/framework/libs/components/stx', 'storage/framework/libs/*', 'storage/framework/views/*', 'packages/missing'] }
+      expect(dropMissingFrameworkWorkspaces(root, pkg)).toEqual([{ path: 'package.json#workspaces', action: 'update' }])
+      expect(pkg.workspaces).toEqual(['storage/framework/libs/components/stx', 'storage/framework/libs/*', 'storage/framework/views/*', 'packages/missing'])
+      expect(dropMissingFrameworkWorkspaces(root, pkg)).toEqual([])
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps the storage/framework workspace while its manifest exists', () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-live-workspace-'))
+    try {
+      mkdirSync(join(root, 'storage/framework'), { recursive: true })
+      writeFileSync(join(root, 'storage/framework/package.json'), '{}')
+      const pkg = { workspaces: ['storage/framework'] }
+      expect(dropMissingFrameworkWorkspaces(root, pkg)).toEqual([])
+      expect(pkg.workspaces).toEqual(['storage/framework'])
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('preserves application type-check pipelines and aliases', () => {
     const scripts = {
       buddy: './buddy',
