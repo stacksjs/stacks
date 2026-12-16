@@ -955,7 +955,7 @@ onDestroy(() => {
               <!-- Prose, a structure, or another record's name: nothing a list is ordered by. -->
               <span :if="!canSort(column)" :class="plainHeaderClass(column)" data-dashboard-muted>{{ column.label }}</span>
             </th>
-            <th scope="col" class="right-0 sticky z-20 px-3 py-2 w-28 font-medium text-[11px] text-neutral-500 text-right tracking-wide uppercase dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800 border-black/5 border-l dark:border-white/10" data-dashboard-muted data-dashboard-sticky-cell>Actions</th>
+            <th scope="col" class="right-0 sticky z-20 px-3 py-2 w-28 font-medium text-[11px] text-neutral-500 text-right tracking-wide uppercase dark:text-neutral-400 bg-neutral-50 dark:bg-[#232323] border-black/5 border-l dark:border-white/10" data-dashboard-muted data-dashboard-sticky-cell>Actions</th>
           </tr>
         </thead>
 
