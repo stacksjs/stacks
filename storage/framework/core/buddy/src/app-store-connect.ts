@@ -20,6 +20,26 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { nextBuildNumber } from '@stacksjs/bumpx'
 import { assertNoUndecryptedEnvValues } from '@stacksjs/env'
+import type { ReconcileAppleResourcesOptions, ReconcileAppleResourcesResult } from './apple-provisioning'
+import { reconcileAppleSigningResources } from './apple-provisioning'
+
+export {
+  AppleProvisioningError,
+  diagnoseAppleApiError,
+  enrichProvisioningReport,
+  evaluateExpiry,
+  formatAppleProvisioningSummary,
+  inspectProvisioningProfilePlist,
+  reconcileAppleSigningResources,
+} from './apple-provisioning'
+export type {
+  AppleExpiryDiagnostic,
+  ApplePrerequisiteDiagnostic,
+  AppleProvisioningReceipt,
+  ProvisioningProfileInspection,
+  ReconcileAppleResourcesOptions,
+  ReconcileAppleResourcesResult,
+} from './apple-provisioning'
 
 const API = 'https://api.appstoreconnect.apple.com'
 
@@ -311,13 +331,13 @@ export class AppStoreConnect {
     return (response.status === 204 ? null : await response.json()) as T
   }
 
-  private async pages(path: string): Promise<any[]> {
+  private async pages(path: string, signal?: AbortSignal): Promise<any[]> {
     const rows: any[] = []
     const visited = new Set<string>()
     while (path) {
       if (visited.has(path)) throw new Error('App Store Connect repeated a pagination link')
       visited.add(path)
-      const page = await this.request(path)
+      const page = await this.request(path, signal ? { signal } : {})
       rows.push(...(page?.data ?? []))
       if (!page?.links?.next) break
       const next = new URL(page.links.next, API)
@@ -326,6 +346,18 @@ export class AppStoreConnect {
       path = next.pathname + next.search
     }
     return rows
+  }
+
+  /**
+   * Inspect and idempotently reconcile Apple bundle IDs, capabilities,
+   * distribution certificates, provisioning profiles, and app prerequisites
+   * in `plan` (read-only) or `apply` mode.
+   */
+  async reconcileSigningResources(options: ReconcileAppleResourcesOptions): Promise<ReconcileAppleResourcesResult> {
+    return reconcileAppleSigningResources({
+      request: (path, init) => this.request(path, init),
+      pages: (path, signal) => this.pages(path, signal),
+    }, options)
   }
 
   /** Resolve every configured group before any build is distributed. */
