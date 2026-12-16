@@ -35,7 +35,7 @@ async function handleSignOut(): Promise<void> {
   signingOut.set(true)
   try {
     await auth.logout()
-    await authStore.refresh()
+    await authStore.load()
     navigate('/login', { replace: true, reload: true })
   }
   catch (error) {

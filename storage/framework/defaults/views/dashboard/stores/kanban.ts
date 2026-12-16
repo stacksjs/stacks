@@ -152,15 +152,17 @@ export const kanbanStore = defineStore('kanban', () => {
 
   const hasBoards = derived(() => boards().length > 0)
 
+  let sessionGeneration = 0
   let boardsRequest = 0
 
   async function loadBoards(): Promise<void> {
+    const gen = sessionGeneration
     const req = ++boardsRequest
     loading.set(true)
     error.set(null)
     try {
       const data = await dashboardApi<{ boards: BoardSummary[], error?: string }>('/api/dashboard/kanban/boards')
-      if (req !== boardsRequest)
+      if (gen !== sessionGeneration || req !== boardsRequest)
         return
       if (data.error) {
         error.set(data.error)
@@ -170,12 +172,12 @@ export const kanbanStore = defineStore('kanban', () => {
       boards.set(data.boards ?? [])
     }
     catch (e) {
-      if (req !== boardsRequest)
+      if (gen !== sessionGeneration || req !== boardsRequest)
         return
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      if (req === boardsRequest)
+      if (gen === sessionGeneration && req === boardsRequest)
         loading.set(false)
     }
   }
@@ -184,9 +186,12 @@ export const kanbanStore = defineStore('kanban', () => {
   let boardAbort: AbortController | null = null
 
   async function loadBoard(id: number): Promise<void> {
+    const gen = sessionGeneration
     const req = ++boardRequest
     boardAbort?.abort()
     boardAbort = typeof AbortController !== 'undefined' ? new AbortController() : null
+    if (currentBoard()?.id !== id)
+      closeCardDetail()
     loadingBoard.set(true)
     errorBoard.set(null)
     lastViewedBoardId.set(id)
@@ -197,7 +202,7 @@ export const kanbanStore = defineStore('kanban', () => {
         labels?: LabelRecord[]
         error?: string
       }>(`/api/dashboard/kanban/boards/${encodeURIComponent(String(id))}`, { signal: boardAbort?.signal })
-      if (req !== boardRequest)
+      if (gen !== sessionGeneration || req !== boardRequest)
         return
       if (data.error || !data.board) {
         errorBoard.set(data.error ?? 'Board not found')
@@ -211,12 +216,12 @@ export const kanbanStore = defineStore('kanban', () => {
       currentLabels.set(data.labels ?? [])
     }
     catch (e) {
-      if (req !== boardRequest || (e instanceof Error && e.name === 'AbortError'))
+      if (gen !== sessionGeneration || req !== boardRequest || (e instanceof Error && e.name === 'AbortError'))
         return
       errorBoard.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      if (req === boardRequest)
+      if (gen === sessionGeneration && req === boardRequest)
         loadingBoard.set(false)
     }
   }
@@ -235,74 +240,97 @@ export const kanbanStore = defineStore('kanban', () => {
   // callers can chain further work or surface "saved!" toasts.
 
   async function createBoard(input: { name: string, description?: string, color?: string, icon?: string }): Promise<BoardSummary | null> {
+    const gen = sessionGeneration
     createError.set(null)
     try {
       const data = await dashboardApi<{ board?: BoardSummary, error?: string }>('/api/dashboard/kanban/boards', {
         method: 'POST',
         body: input,
       })
+      if (gen !== sessionGeneration)
+        return null
       if (data.error || !data.board) throw new Error(data.error ?? 'Create failed')
       boards.set([...boards(), data.board])
       return data.board
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return null
       createError.set(e instanceof Error ? e.message : String(e))
       return null
     }
   }
 
   async function deleteBoard(id: number): Promise<boolean> {
+    const gen = sessionGeneration
     const snapshot = boards()
+    const removed = snapshot.find(b => b.id === id)
     deleteError.set(null)
     // Optimistic remove.
     boards.set(snapshot.filter(b => b.id !== id))
     try {
       await dashboardApi(`/api/dashboard/kanban/boards/${encodeURIComponent(String(id))}`, { method: 'DELETE' })
-      return true
+      return gen === sessionGeneration
     }
     catch (e) {
-      boards.set(snapshot)
+      if (gen !== sessionGeneration)
+        return false
+      if (removed && !boards().some(b => b.id === id))
+        boards.set([...boards(), removed])
       deleteError.set(e instanceof Error ? e.message : String(e))
       return false
     }
   }
 
   async function createColumn(input: { boardId: number, name: string, color?: string }): Promise<ColumnRecord | null> {
+    const gen = sessionGeneration
     try {
       const data = await dashboardApi<{ column?: ColumnRecord, error?: string }>('/api/dashboard/kanban/columns', {
         method: 'POST',
         body: input,
       })
+      if (gen !== sessionGeneration)
+        return null
       if (data.error || !data.column) throw new Error(data.error ?? 'Create failed')
       currentColumns.set([...currentColumns(), data.column])
       return data.column
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return null
       errorBoard.set(e instanceof Error ? e.message : String(e))
       return null
     }
   }
 
   async function deleteColumn(columnId: number): Promise<boolean> {
+    const gen = sessionGeneration
     const snapshot = currentColumns()
+    const removed = snapshot.find(c => c.id === columnId)
     currentColumns.set(snapshot.filter(c => c.id !== columnId))
     try {
       await dashboardApi(`/api/dashboard/kanban/columns/${encodeURIComponent(String(columnId))}`, { method: 'DELETE' })
-      return true
+      return gen === sessionGeneration
     }
     catch (e) {
-      currentColumns.set(snapshot)
+      if (gen !== sessionGeneration)
+        return false
+      if (removed && !currentColumns().some(c => c.id === columnId))
+        currentColumns.set([...currentColumns(), removed].sort((a, b) => a.position - b.position))
       errorBoard.set(e instanceof Error ? e.message : String(e))
       return false
     }
   }
 
   async function createCard(input: { columnId: number, title: string, description?: string }): Promise<CardRecord | null> {
+    const gen = sessionGeneration
     try {
       const data = await dashboardApi<{ card?: CardRecord, error?: string }>('/api/dashboard/kanban/cards', {
         method: 'POST',
         body: input,
       })
+      if (gen !== sessionGeneration)
+        return null
       if (data.error || !data.card) throw new Error(data.error ?? 'Create failed')
       currentColumns.set(currentColumns().map(col =>
         col.id === input.columnId
@@ -312,23 +340,44 @@ export const kanbanStore = defineStore('kanban', () => {
       return data.card
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return null
       errorBoard.set(e instanceof Error ? e.message : String(e))
       return null
     }
   }
 
   async function deleteCard(cardId: number): Promise<boolean> {
+    const gen = sessionGeneration
     const snapshot = currentColumns()
+    let removedCard: CardRecord | undefined
+    let removedFromColumnId: number | undefined
+    for (const col of snapshot) {
+      const found = col.cards.find(c => c.id === cardId)
+      if (found) {
+        removedCard = found
+        removedFromColumnId = col.id
+        break
+      }
+    }
     currentColumns.set(snapshot.map(col => ({
       ...col,
       cards: col.cards.filter(c => c.id !== cardId),
     })))
     try {
       await dashboardApi(`/api/dashboard/kanban/cards/${encodeURIComponent(String(cardId))}`, { method: 'DELETE' })
-      return true
+      return gen === sessionGeneration
     }
     catch (e) {
-      currentColumns.set(snapshot)
+      if (gen !== sessionGeneration)
+        return false
+      if (removedCard && removedFromColumnId !== undefined) {
+        currentColumns.set(currentColumns().map(col =>
+          col.id === removedFromColumnId && !col.cards.some(c => c.id === cardId)
+            ? { ...col, cards: [...col.cards, removedCard!].sort((a, b) => a.position - b.position) }
+            : col,
+        ))
+      }
       errorBoard.set(e instanceof Error ? e.message : String(e))
       return false
     }
@@ -338,16 +387,17 @@ export const kanbanStore = defineStore('kanban', () => {
    * Reorder cards across one or more columns of the current board.
    * Called by the drag-and-drop handler in `kanban/[id].stx` after a
    * card move. Sends the full per-column state so neighbour
-   * positions never drift — see the CardsReorderAction docstring.
+   * positions never drift (see the CardsReorderAction docstring).
    *
    * @param payload one entry per affected column with that column's
    *   new ordered list of card ids
    */
   async function reorderCards(payload: Array<{ columnId: number, order: number[] }>): Promise<boolean> {
+    const gen = sessionGeneration
     const snapshot = currentColumns()
 
-    // Apply optimistically — derive the new column state from the
-    // payload + existing cards.
+    // Apply optimistically by deriving the new column state from the
+    // payload and existing cards.
     const cardById = new Map<number, CardRecord>()
     for (const col of snapshot)
       for (const c of col.cards) cardById.set(c.id, c)
@@ -371,10 +421,14 @@ export const kanbanStore = defineStore('kanban', () => {
         method: 'POST',
         body: { columns: payload },
       })
+      if (gen !== sessionGeneration)
+        return false
       if (data.error) throw new Error(data.error)
       return true
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return false
       currentColumns.set(snapshot)
       errorBoard.set(e instanceof Error ? e.message : String(e))
       return false
@@ -382,6 +436,7 @@ export const kanbanStore = defineStore('kanban', () => {
   }
 
   async function reorderColumns(boardId: number, order: number[]): Promise<boolean> {
+    const gen = sessionGeneration
     const snapshot = currentColumns()
     // Optimistic reorder by sorting against the supplied id list.
     const byId = new Map(snapshot.map(c => [c.id, c] as const))
@@ -396,10 +451,14 @@ export const kanbanStore = defineStore('kanban', () => {
         method: 'POST',
         body: { boardId, order },
       })
+      if (gen !== sessionGeneration)
+        return false
       if (data.error) throw new Error(data.error)
       return true
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return false
       currentColumns.set(snapshot)
       errorBoard.set(e instanceof Error ? e.message : String(e))
       return false
@@ -504,6 +563,7 @@ export const kanbanStore = defineStore('kanban', () => {
   }
 
   async function updateCard(input: { title?: string, description?: string | null, dueDate?: string | null, archived?: boolean }): Promise<boolean> {
+    const gen = sessionGeneration
     const oc = openCard()
     if (!oc) return false
     const cardId = oc.id
@@ -514,12 +574,16 @@ export const kanbanStore = defineStore('kanban', () => {
         method: 'PATCH',
         body: input,
       })
+      if (gen !== sessionGeneration)
+        return false
       if (data.error || !data.card) throw new Error(data.error ?? 'Update failed')
       // Server-canonical state wins (handles trimming etc.).
       patchCard(cardId, data.card)
       return true
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return false
       // Roll back only the targeted card without overwriting a newly opened card.
       if (openCard()?.id === snapshot.id) {
         openCard.set(snapshot)
@@ -568,6 +632,7 @@ export const kanbanStore = defineStore('kanban', () => {
   }
 
   async function syncCardLabels(cardId: number, labelIds: number[]): Promise<boolean> {
+    const gen = sessionGeneration
     const oc = openCard()
     if (!oc || oc.id !== cardId) return false
     const snapshot = oc.labels
@@ -587,12 +652,16 @@ export const kanbanStore = defineStore('kanban', () => {
         method: 'POST',
         body: { labelIds },
       })
+      if (gen !== sessionGeneration)
+        return false
       if (data.error) throw new Error(data.error)
       // Canonical reconciliation.
       patchCard(cardId, { labels: data.labels ?? [] })
       return true
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return false
       patchCard(cardId, { labels: snapshot })
       if (openCard()?.id === cardId)
         errorCard.set(e instanceof Error ? e.message : String(e))
@@ -601,6 +670,7 @@ export const kanbanStore = defineStore('kanban', () => {
   }
 
   async function syncCardAssignees(cardId: number, userIds: number[]): Promise<boolean> {
+    const gen = sessionGeneration
     const oc = openCard()
     if (!oc || oc.id !== cardId) return false
     const snapshot = oc.assignees
@@ -621,11 +691,15 @@ export const kanbanStore = defineStore('kanban', () => {
         method: 'POST',
         body: { userIds },
       })
+      if (gen !== sessionGeneration)
+        return false
       if (data.error) throw new Error(data.error)
       patchCard(cardId, { assignees: data.assignees ?? [] })
       return true
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return false
       patchCard(cardId, { assignees: snapshot })
       if (openCard()?.id === cardId)
         errorCard.set(e instanceof Error ? e.message : String(e))
@@ -634,6 +708,7 @@ export const kanbanStore = defineStore('kanban', () => {
   }
 
   async function addComment(body: string): Promise<boolean> {
+    const gen = sessionGeneration
     const oc = openCard()
     if (!oc) return false
     const cardId = oc.id
@@ -645,6 +720,8 @@ export const kanbanStore = defineStore('kanban', () => {
         method: 'POST',
         body: { body: trimmed },
       })
+      if (gen !== sessionGeneration)
+        return false
       if (data.error || !data.comment) throw new Error(data.error ?? 'Comment failed')
       const current = openCard()
       if (current && current.id === cardId)
@@ -652,6 +729,8 @@ export const kanbanStore = defineStore('kanban', () => {
       return true
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return false
       if (openCard()?.id === cardId)
         errorCard.set(e instanceof Error ? e.message : String(e))
       return false
@@ -659,6 +738,7 @@ export const kanbanStore = defineStore('kanban', () => {
   }
 
   async function deleteComment(commentId: number): Promise<boolean> {
+    const gen = sessionGeneration
     const oc = openCard()
     if (!oc) return false
     const cardId = oc.id
@@ -666,9 +746,11 @@ export const kanbanStore = defineStore('kanban', () => {
     patchCard(cardId, { comments: oc.comments.filter(c => c.id !== commentId) })
     try {
       await dashboardApi(`/api/dashboard/kanban/comments/${encodeURIComponent(String(commentId))}`, { method: 'DELETE' })
-      return true
+      return gen === sessionGeneration
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return false
       patchCard(cardId, { comments: snapshot })
       if (openCard()?.id === cardId)
         errorCard.set(e instanceof Error ? e.message : String(e))
@@ -677,6 +759,7 @@ export const kanbanStore = defineStore('kanban', () => {
   }
 
   async function updateComment(commentId: number, body: string): Promise<boolean> {
+    const gen = sessionGeneration
     const oc = openCard()
     const trimmed = body.trim()
     if (!oc || !trimmed) return false
@@ -695,6 +778,8 @@ export const kanbanStore = defineStore('kanban', () => {
         method: 'PATCH',
         body: { body: trimmed },
       })
+      if (gen !== sessionGeneration)
+        return false
       if (data.error || !data.comment)
         throw new Error(data.error ?? 'Comment update failed')
       const current = openCard()
@@ -708,6 +793,8 @@ export const kanbanStore = defineStore('kanban', () => {
       return true
     }
     catch (error) {
+      if (gen !== sessionGeneration)
+        return false
       patchCard(cardId, { comments: snapshot })
       if (openCard()?.id === cardId)
         errorCard.set(error instanceof Error ? error.message : String(error))
@@ -715,25 +802,31 @@ export const kanbanStore = defineStore('kanban', () => {
     }
   }
 
-  // ─── Label CRUD (board scope) ──────────────────────────────────────
+  // Label CRUD (board scope)
 
   async function createLabel(input: { boardId: number, name: string, color?: string }): Promise<LabelRecord | null> {
+    const gen = sessionGeneration
     try {
       const data = await dashboardApi<{ label?: LabelRecord, error?: string }>('/api/dashboard/kanban/labels', {
         method: 'POST',
         body: input,
       })
+      if (gen !== sessionGeneration)
+        return null
       if (data.error || !data.label) throw new Error(data.error ?? 'Create failed')
       currentLabels.set([...currentLabels(), data.label])
       return data.label
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return null
       errorCard.set(e instanceof Error ? e.message : String(e))
       return null
     }
   }
 
   async function deleteLabel(labelId: number): Promise<boolean> {
+    const gen = sessionGeneration
     const snapshot = currentLabels()
     currentLabels.set(snapshot.filter(l => l.id !== labelId))
     // Also strip the label from any cards on the board (mirrors what
@@ -753,9 +846,11 @@ export const kanbanStore = defineStore('kanban', () => {
 
     try {
       await dashboardApi(`/api/dashboard/kanban/labels/${encodeURIComponent(String(labelId))}`, { method: 'DELETE' })
-      return true
+      return gen === sessionGeneration
     }
     catch (e) {
+      if (gen !== sessionGeneration)
+        return false
       currentLabels.set(snapshot)
       currentColumns.set(colSnapshot)
       if (oc && openCardLabelsSnapshot && openCard()?.id === oc.id)
@@ -766,6 +861,7 @@ export const kanbanStore = defineStore('kanban', () => {
   }
 
   function reset(): void {
+    sessionGeneration++
     boardsRequest++
     boardRequest++
     boardAbort?.abort()

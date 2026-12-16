@@ -217,9 +217,11 @@ export const ciStore = defineStore('ci', () => {
 
   let drilldownRequest = 0
   let drilldownAbort: AbortController | null = null
+  const inFlightJobRuns = new Set<number>()
 
   async function openDrilldown(repo: { owner: string, name: string, fullName: string }): Promise<void> {
     const req = ++drilldownRequest
+    inFlightJobRuns.clear()
     drilldownAbort?.abort()
     drilldownAbort = typeof AbortController !== 'undefined' ? new AbortController() : null
     drilldown.set({ owner: repo.owner, name: repo.name, fullName: repo.fullName })
@@ -252,11 +254,13 @@ export const ciStore = defineStore('ci', () => {
 
   function closeDrilldown(): void {
     drilldownRequest++
+    inFlightJobRuns.clear()
     drilldownAbort?.abort()
     drilldownAbort = null
     drilldown.set(null)
     drilldownRuns.set([])
     drilldownJobsByRunId.set({})
+    loadingJobsForRunId.set(null)
     expandedRunId.set(null)
     drilldownError.set(null)
   }
@@ -312,34 +316,37 @@ export const ciStore = defineStore('ci', () => {
     }
     expandedRunId.set(runId)
 
-    // Already cached? Don't re-fetch.
-    if (drilldownJobsByRunId()[runId])
+    // Already cached or currently fetching? Don't re-fetch.
+    if (drilldownJobsByRunId()[runId] || inFlightJobRuns.has(runId))
       return
 
     const target = drilldown()
     if (!target) return
+    const gen = sessionGeneration
     const req = drilldownRequest
 
+    inFlightJobRuns.add(runId)
     loadingJobsForRunId.set(runId)
     try {
       const data = await dashboardApi<{ jobs?: WorkflowJob[], error?: string }>(
         `/api/dashboard/ci/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}/runs/${runId}/jobs`,
         { signal: drilldownAbort?.signal },
       )
-      if (req !== drilldownRequest)
+      if (gen !== sessionGeneration || req !== drilldownRequest)
         return
       if (data.error)
         throw new Error(data.error)
       drilldownJobsByRunId.set({ ...drilldownJobsByRunId(), [runId]: data.jobs ?? [] })
     }
     catch (e) {
-      if (req !== drilldownRequest || (e instanceof Error && e.name === 'AbortError'))
+      if (gen !== sessionGeneration || req !== drilldownRequest || (e instanceof Error && e.name === 'AbortError'))
         return
       // Leave the run uncached so expanding it again retries the request.
       drilldownError.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      if (req === drilldownRequest && loadingJobsForRunId() === runId)
+      inFlightJobRuns.delete(runId)
+      if (gen === sessionGeneration && req === drilldownRequest && loadingJobsForRunId() === runId)
         loadingJobsForRunId.set(null)
     }
   }

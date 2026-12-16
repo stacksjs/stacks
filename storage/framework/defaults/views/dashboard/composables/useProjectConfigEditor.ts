@@ -9,29 +9,48 @@ export const useProjectConfigInventory = defineStore('dashboard-project-config-i
   const loading = state(true)
   const error = state('')
   let request: Promise<void> | undefined
+  let loadGeneration = 0
+  let abortController: AbortController | undefined
 
   function load(force = false): Promise<void> {
-    if (force)
+    if (force) {
+      abortController?.abort()
+      abortController = undefined
       request = undefined
+    }
     request ??= (async () => {
+      const gen = ++loadGeneration
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined
+      abortController = controller
       loading.set(true)
       error.set('')
       try {
-        const body = await dashboardApi<{ files: ProjectConfigFile[] }>('/api/config/list', { projectConfig: true })
+        const body = await dashboardApi<{ files: ProjectConfigFile[] }>('/api/config/list', {
+          projectConfig: true,
+          signal: controller?.signal,
+        })
+        if (gen !== loadGeneration)
+          return
         files.set(body.files.map(file => ({ ...file, title: configFileLabel(file.name) })))
       }
       catch (cause) {
+        if (gen !== loadGeneration || (cause instanceof Error && cause.name === 'AbortError'))
+          return
         error.set(cause instanceof Error ? cause.message : 'Unable to load configuration')
         request = undefined
       }
       finally {
-        loading.set(false)
+        if (gen === loadGeneration)
+          loading.set(false)
       }
     })()
     return request
   }
 
   function reset(): void {
+    loadGeneration++
+    abortController?.abort()
+    abortController = undefined
     request = undefined
     files.set([])
     error.set('')
@@ -227,7 +246,33 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
       return pending.size > 0 || Boolean(current() && isDirty())
     }
 
-    return { files, current, drafts, sourceDraft, selected, mode, setMode, loading, saving, message, error, isDirty, setDocument, selectFile, save, initialize, hasUnsavedChanges }
+    function reset(): void {
+      generation++
+      pending.clear()
+      for (const key of Object.keys(drafts))
+        delete drafts[key]
+      current.set(null)
+      sourceDraft.set('')
+      selected.set('')
+      mode.set('fields')
+      loading.set(false)
+      saving.set(false)
+      message.set('')
+      error.set('')
+      selection.set({ file: '', mode: 'fields' })
+      saved.set(null)
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(`stacks-dashboard-config-selection:${section}`)
+          sessionStorage.removeItem(`stacks-dashboard-config-saved:${section}`)
+        }
+      }
+      catch {
+        // Ignore restricted storage contexts
+      }
+    }
+
+    return { files, current, drafts, sourceDraft, selected, mode, setMode, loading, saving, message, error, isDirty, setDocument, selectFile, save, initialize, hasUnsavedChanges, reset }
   })
 }
 
@@ -245,6 +290,8 @@ const unsavedPanes = projectConfigGlobal.__stacksUnsavedSettingsPanes
 
 export function resetProjectConfigState(): void {
   useProjectConfigInventory.reset()
+  for (const editor of editors.values())
+    editor.reset()
   editors.clear()
   unsavedPanes.clear()
 }

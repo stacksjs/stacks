@@ -111,42 +111,57 @@ export function useDashboard() {
   const issues = ref<DashboardIssue[]>([])
   const isLoading = ref(false)
   const error = ref<string | null>(null)
+  let fetchGeneration = 0
 
   async function fetchDashboardStats(timeRange = '7d') {
     void timeRange
+    const req = ++fetchGeneration
     const data = await fetchDashboardHome()
+    if (req !== fetchGeneration)
+      return
     sections.value = data.sections && typeof data.sections === 'object' ? data.sections : {}
     stats.value = normalizeStats(data.stats)
     issues.value = Array.isArray(data.issues) ? data.issues : []
   }
 
   async function fetchRecentActivity() {
+    const req = ++fetchGeneration
     const data = await fetchDashboardHome()
+    if (req !== fetchGeneration)
+      return
     recentActivity.value = normalizeActivities(data.activities)
     issues.value = Array.isArray(data.issues) ? data.issues : []
   }
 
   async function fetchSystemHealth() {
+    const req = ++fetchGeneration
     const data = await fetchDashboardHome()
+    if (req !== fetchGeneration)
+      return
     systemHealth.value = Array.isArray(data.services) ? data.services : []
     issues.value = Array.isArray(data.issues) ? data.issues : []
   }
 
   async function fetchAll(timeRange = '7d') {
     void timeRange
+    const req = ++fetchGeneration
     isLoading.value = true
     error.value = null
 
     try {
       const data = await fetchDashboardHome()
+      if (req !== fetchGeneration)
+        return
       sections.value = data.sections && typeof data.sections === 'object' ? data.sections : {}
-    stats.value = normalizeStats(data.stats)
+      stats.value = normalizeStats(data.stats)
       httpMetrics.value = Array.isArray(data.httpMetrics) ? data.httpMetrics : []
       recentActivity.value = normalizeActivities(data.activities)
       systemHealth.value = Array.isArray(data.services) ? data.services : []
       issues.value = Array.isArray(data.issues) ? data.issues : []
     }
     catch (cause) {
+      if (req !== fetchGeneration)
+        return
       error.value = cause instanceof Error ? cause.message : 'Dashboard data could not be loaded.'
       stats.value = []
       httpMetrics.value = []
@@ -156,7 +171,8 @@ export function useDashboard() {
       throw cause
     }
     finally {
-      isLoading.value = false
+      if (req === fetchGeneration)
+        isLoading.value = false
     }
   }
 

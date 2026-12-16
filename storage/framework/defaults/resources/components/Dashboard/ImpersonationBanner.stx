@@ -1,5 +1,6 @@
 @import('./UI/Button')
 <script client>
+import { clearDashboardClientCaches } from '../../../functions/auth'
 import { dashboardApi } from '../../../functions/dashboard-api'
 import { pushToast } from '../../../functions/toasts'
 import { authStore } from '../../../views/dashboard/stores/auth'
@@ -62,10 +63,15 @@ const subjectLabel = derived(() => {
 })
 const reasonText = derived(() => currentSession()?.reason?.trim() || '')
 
+let syncSeq = 0
+
 async function syncStatus(): Promise<void> {
   if (propActive() || propSubject())
     return
+  const seq = ++syncSeq
   await authStore.load()
+  if (seq !== syncSeq)
+    return
   if (authStore.unauthenticated()) {
     remoteSession.set(null)
     storedSession.set(null)
@@ -73,6 +79,8 @@ async function syncStatus(): Promise<void> {
   }
   try {
     const data = await dashboardApi<ImpersonationState>(statusEndpoint())
+    if (seq !== syncSeq)
+      return
     if (data && data.active) {
       remoteSession.set(data)
       storedSession.set(data)
@@ -93,11 +101,15 @@ async function endImpersonation(): Promise<void> {
   ending.set(true)
   try {
     await dashboardApi(stopEndpoint(), { method: 'POST' })
+    syncSeq++
     ended.set(true)
     remoteSession.set(null)
     storedSession.set(null)
+    clearDashboardClientCaches()
+    if (typeof globalThis.dispatchEvent === 'function')
+      globalThis.dispatchEvent(new Event('stacks:auth-changed'))
     emit('ended')
-    await authStore.refresh()
+    await authStore.load()
     pushToast('success', 'Impersonation ended', { detail: 'Returned to your operator session.' })
     navigate('/')
   }
@@ -110,6 +122,15 @@ async function endImpersonation(): Promise<void> {
     ending.set(false)
   }
 }
+
+useEventListener('stacks:auth-changed', () => {
+  remoteSession.set(null)
+  storedSession.set(null)
+  if (!ending()) {
+    ended.set(false)
+    void syncStatus()
+  }
+})
 
 onMount(() => {
   void syncStatus()

@@ -29,6 +29,7 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
   let pending = initialQueue.preferences
   let initialize = initialQueue.initialize
   let running: Promise<void> | undefined
+  let pendingRefresh = false
   let retry: ReturnType<typeof setTimeout> | undefined
   let failures = 0
   let epoch = 0
@@ -50,12 +51,18 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
 
   async function sync(refresh: boolean): Promise<void> {
     if (switching) return
+    if (running) {
+      if (refresh)
+        pendingRefresh = true
+      return running
+    }
     const attempt = epoch
-    running ??= Promise.resolve().then(() => synchronize(refresh, attempt))
+    running = Promise.resolve().then(() => synchronize(refresh, attempt))
     return running
   }
 
   async function synchronize(refresh: boolean, attempt: number): Promise<void> {
+    let lastSent: DashboardPreferences | undefined
     try {
       if (attempt !== epoch || switching) return
       if (refresh || !scope) {
@@ -76,11 +83,13 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
       }
       while (scope && Object.keys(pending).length) {
         const sent = pending
+        lastSent = sent
         const saved = await dashboardApi<DashboardPreferencesResponse>(ENDPOINT, {
           method: 'PATCH',
           timeoutMs: 5000,
           body: { scope, preferences: sent, ...(initialize ? { initialize: true } : {}) },
         })
+        lastSent = undefined
         if (attempt !== epoch) return
         const remaining = { ...pending }
         for (const group of PREFERENCE_GROUPS) {
@@ -109,8 +118,20 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
       }
       if (error instanceof DashboardApiError && error.status === 409) {
         scope = undefined
-        pending = {}
+        // Preserve edits added while the conflicting PATCH was in flight.
+        if (lastSent) {
+          const remaining = { ...pending }
+          for (const group of PREFERENCE_GROUPS) {
+            if (JSON.stringify(remaining[group]) === JSON.stringify(lastSent[group]))
+              delete remaining[group]
+          }
+          pending = remaining
+        }
+        else {
+          pending = {}
+        }
         initialize = false
+        pendingRefresh = true
       }
       failures++
       if (failures === 3 && Object.keys(pending).length)
@@ -119,7 +140,10 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
     }
     finally {
       running = undefined
-      if (attempt !== epoch && !switching) void sync(true)
+      if (!switching && (attempt !== epoch || pendingRefresh)) {
+        pendingRefresh = false
+        void sync(true)
+      }
     }
   }
 
@@ -138,7 +162,10 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
     })
     window.addEventListener('stacks:auth-changed', () => {
       switching = false
-      if (!running) void sync(true)
+      if (running)
+        pendingRefresh = true
+      else
+        void sync(true)
     })
     window.addEventListener('storage', (event) => {
       if (storage && (event.key === 'stacks-dashboard-onboarding' || event.key === null))
