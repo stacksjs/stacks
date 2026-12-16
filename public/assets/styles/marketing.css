@@ -273,6 +273,7 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
 
 .nav-links {
   display: flex;
+  align-self: stretch;
   gap: 1.4rem;
   align-items: center;
   color: var(--muted);
@@ -307,9 +308,15 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
  * and hide, which is correct, just less soft.
  */
 
+/* The panels are positioned against .site-nav, not against their own
+  trigger. Centred on a trigger, a panel wider than twice the distance from
+  that trigger to the window edge ran off the screen: Features and Use cases
+  both did at 1024px. Centred on the nav, a panel no wider than the window
+  minus its margins always fits. The item fills the nav's height so the
+  pointer never leaves it on the way down to the panel. */
 .nav-item {
-  position: relative;
   display: inline-flex;
+  align-self: stretch;
   align-items: center;
 }
 
@@ -334,7 +341,7 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
 
 .mega {
   position: absolute;
-  top: calc(100% + 0.55rem);
+  top: calc(50% + 1.2rem);
   left: 50%;
   z-index: 40;
   width: min(920px, calc(100vw - 48px));
