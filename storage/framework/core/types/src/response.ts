@@ -1,7 +1,7 @@
 export interface ResponseInstance {
-  json: (data: any, status?: number) => ResponseData
-  success: (data: any) => ResponseData
-  created: (data: any) => ResponseData
+  json: (data: unknown, status?: number) => ResponseData
+  success: (data: unknown) => ResponseData
+  created: (data: unknown) => ResponseData
   noContent: () => ResponseData
   error: (message: string, status: number) => ResponseData
   forbidden: (message: string) => ResponseData

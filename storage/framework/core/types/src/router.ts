@@ -8,7 +8,7 @@ type ActionPath = string
 export type RouteCallback = ((_params?: Record<string, any>) => any | string | object) | ((req: any, res: any) => Promise<void>)
 
 export interface RequestData {
-  [key: string]: any
+  [key: string]: unknown
 }
 
 export interface ValidationField {
@@ -99,21 +99,21 @@ export interface RouterInterface {
 }
 
 export interface RouterInstance {
-  query: any
+  query: Record<string, unknown>
   params: RouteParams
-  headers: any
+  headers: Headers | Record<string, string | undefined>
   addQuery: (url: URL) => void
-  addBodies: (params: any) => void
+  addBodies: (params: Record<string, unknown>) => void
   addParam: (param: RouteParam) => void
   addHeaders: (headerParams: Headers) => void
   get: (element: string, defaultValue?: string) => string
-  all: () => any
+  all: () => Record<string, unknown>
   validate: (attributes?: CustomAttributes) => Promise<void>
   has: (element: string) => boolean
   isEmpty: () => boolean
   extractParamsFromRoute: (routePattern: string, pathname: string) => void
   header: (headerParam: string) => string | number | boolean | null
-  getHeaders: () => any
+  getHeaders: () => Headers | Record<string, string | undefined>
   Header: (headerParam: string) => string | number | boolean | null
   getParam: (key: string) => string
   route: (key: string) => number | string | null

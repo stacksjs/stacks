@@ -33,6 +33,15 @@
  * ```
  */
 
+/**
+ * Userland-augmentable map of flat translation keys to their template strings.
+ *
+ * Declared at the package entry so `declare module '@stacksjs/i18n'` merges
+ * into the exact interface `TranslationKey` and `InterpolationValuesFor` read.
+ */
+// eslint-disable-next-line ts/no-empty-object-type
+export interface I18nMessages {}
+
 export * from './translator'
 export * from './formatter'
 export * from './pluralization'

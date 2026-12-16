@@ -60,7 +60,7 @@ export function mergeArrayable<T>(...args: Nullable<Arrayable<T>>[]): Array<T> {
   return args.flatMap(i => toArray(i))
 }
 
-export type PartitionFilter<T> = (_i: T, _idx: number, _arr: readonly T[]) => any
+export type PartitionFilter<T> = (_i: T, _idx: number, _arr: readonly T[]) => unknown
 
 /**
  * Divide an array into two parts by a filter function

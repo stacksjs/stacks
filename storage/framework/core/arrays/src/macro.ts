@@ -77,7 +77,7 @@ export const Arr = {
     return uniq(arr)
   },
 
-  uniqueBy<T>(arr: readonly T[], equalFn: (a: any, b: any) => boolean): T[] {
+  uniqueBy<T>(arr: readonly T[], equalFn: (a: T, b: T) => boolean): T[] {
     return uniqueBy(arr, equalFn)
   },
 
@@ -89,7 +89,7 @@ export const Arr = {
     return remove(arr, value)
   },
 
-  at(arr: any[], index: number): any {
+  at<T>(arr: readonly T[], index: number): T | undefined {
     return at(arr, index)
   },
 

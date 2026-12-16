@@ -8,6 +8,8 @@ import type {
   I18nConfig,
   I18nInstance,
   InterpolationValues,
+  InterpolationValuesFor,
+  TranslationKey,
   TranslationMessages,
   Translations,
 } from './types'
@@ -372,7 +374,12 @@ function interpolate(message: string, values?: InterpolationValues): string {
  * Translate a key. A supplied default marks an optional message and is used
  * only after locale fallback and the configured missing handler.
  */
-export function t(key: string, values?: InterpolationValues, locale?: string, defaultMessage?: string): string {
+export function t<K extends TranslationKey>(
+  key: K,
+  values?: InterpolationValuesFor<K>,
+  locale?: string,
+  defaultMessage?: string,
+): string {
   const targetLocale = locale || currentLocale
   const message = resolveGlobalMessage(key, targetLocale)
 
@@ -403,10 +410,10 @@ export const trans: (key: string, values?: InterpolationValues, locale?: string)
 /**
  * Translate with pluralization
  */
-export function tc(
-  key: string,
+export function tc<K extends TranslationKey>(
+  key: K,
   count: number,
-  values?: InterpolationValues,
+  values?: InterpolationValuesFor<K>,
   locale?: string,
 ): string {
   const targetLocale = locale || currentLocale
@@ -432,14 +439,14 @@ export function tc(
 /**
  * Check if translation exists
  */
-export function te(key: string, locale?: string): boolean {
+export function te(key: TranslationKey, locale?: string): boolean {
   return hasTranslation(key, locale)
 }
 
 /**
  * Get translation message object
  */
-export function tm(key: string, locale?: string): TranslationMessages | string | undefined {
+export function tm(key: TranslationKey, locale?: string): TranslationMessages | string | undefined {
   return getMessage(key, locale || currentLocale)
 }
 

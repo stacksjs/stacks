@@ -13,9 +13,29 @@ export type PrimitiveTypeName =
   | 'array'
   | 'null'
 
+export type EnsureTypeMap = {
+  string: string
+  number: number
+  boolean: boolean
+  bigint: bigint
+  symbol: symbol
+  undefined: undefined
+  function: (...args: any[]) => unknown
+  object: Record<string, unknown>
+  array: unknown[]
+  null: null
+}
+
 // eslint-disable-next-line pickier/no-unused-vars
 export type Constructor<T = any> = abstract new (...args: any[]) => T
 export type EnsureType = PrimitiveTypeName | Constructor
+
+export type ResolvedEnsureType<E extends EnsureType> =
+  E extends keyof EnsureTypeMap
+    ? EnsureTypeMap[E]
+    : E extends Constructor<infer Instance>
+      ? Instance
+      : never
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
@@ -183,7 +203,10 @@ function describeExpected(expected: EnsureType): string {
  * Verify that every item matches at least one of the allowed types/constructors
  * (Laravel `Collection::ensure`). Throws `TypeError` on mismatch.
  */
-export function ensure<T>(items: readonly T[], types: EnsureType | readonly EnsureType[]): readonly T[] {
+export function ensure<E extends EnsureType>(
+  items: readonly unknown[],
+  types: E | readonly E[],
+): readonly ResolvedEnsureType<E>[] {
   const allowed = Array.isArray(types) ? types : [types]
   for (let i = 0; i < items.length; i++) {
     const item = items[i]
@@ -194,7 +217,7 @@ export function ensure<T>(items: readonly T[], types: EnsureType | readonly Ensu
       )
     }
   }
-  return items
+  return items as readonly ResolvedEnsureType<E>[]
 }
 
 /**
@@ -321,7 +344,7 @@ export interface CollectionExtensions<T> {
   undot: () => ExtendedCollection<Record<string, unknown>>
   sliding: (size?: number, step?: number) => ExtendedCollection<T[]>
   splitIn: (numberOfGroups: number) => ExtendedCollection<T[]>
-  ensure: (types: EnsureType | readonly EnsureType[]) => ExtendedCollection<T>
+  ensure: <E extends EnsureType>(types: E | readonly E[]) => ExtendedCollection<ResolvedEnsureType<E>>
   multiply: (multiplier: number) => ExtendedCollection<T>
   pipeInto: <R>(TargetClass: new (collection: ExtendedCollection<T>) => R) => R
   pipeThrough: <R = unknown>(callbacks: ReadonlyArray<(value: any) => any>) => R
@@ -408,9 +431,9 @@ export function enhanceCollection<T>(base: CollectionOperations<T>): ExtendedCol
       return collect(splitIn(base.items, numberOfGroups))
     },
 
-    ensure(types: EnsureType | readonly EnsureType[]): ExtendedCollection<T> {
+    ensure<E extends EnsureType>(types: E | readonly E[]): ExtendedCollection<ResolvedEnsureType<E>> {
       ensure(base.items, types)
-      return proxy
+      return proxy as unknown as ExtendedCollection<ResolvedEnsureType<E>>
     },
 
     multiply(multiplier: number): ExtendedCollection<T> {
@@ -434,7 +457,7 @@ export function enhanceCollection<T>(base: CollectionOperations<T>): ExtendedCol
       return collect(select(base.items, keyList))
     },
 
-    value<K extends keyof T, D = undefined>(key: K, defaultValue?: D): any {
+    value<K extends keyof T, D = undefined>(key: K, defaultValue?: D): T[K] | D | undefined {
       return value(base.items, key, defaultValue)
     },
   }

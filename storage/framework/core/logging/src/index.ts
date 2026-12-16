@@ -1256,7 +1256,7 @@ function isLegacyErrorOptions(v: unknown): v is LogErrorOptions {
 }
 
 export const log: Log = {
-  info: async (...args: any[]) => {
+  info: async (...args: unknown[]) => {
     // Level checked at EMIT time, the way `debug` below already does it.
     //
     // The underlying logger is constructed with a snapshot of the level, so a
@@ -1400,7 +1400,7 @@ export const log: Log = {
     }
   },
 
-  debug: async (...args: any[]) => {
+  debug: async (...args: unknown[]) => {
     // Cheap-exit when the configured level suppresses debug (the default is
     // `info`). Hot paths call `log.debug` freely — per request through the
     // middleware chain, per route during registration — and without this
@@ -1451,7 +1451,7 @@ export const log: Log = {
     await writeLine('debug', message, logger => logger.debug(message))
   },
 
-  dump: async (...args: any[]) => {
+  dump: async (...args: unknown[]) => {
     const message = formatMessage(...args)
     // `dump` is the user-facing fire-and-forget debug helper. Awaiting the
     // write makes sure the message survives a quick `process.exit` after
@@ -1460,14 +1460,14 @@ export const log: Log = {
     await writeLine('debug', `DUMP: ${message}`, logger => logger.debug(`DUMP: ${message}`))
   },
 
-  dd: async (...args: any[]) => {
+  dd: async (...args: unknown[]) => {
     const message = formatMessage(...args)
     const logger = await getLogger()
     await logger.error(message)
     process.exit(EXIT_CODE_FATAL_ERROR)
   },
 
-  echo: async (...args: any[]) => {
+  echo: async (...args: unknown[]) => {
     const message = formatMessage(...args)
     await writeLine('info', `ECHO: ${message}`, logger => logger.info(`ECHO: ${message}`))
   },

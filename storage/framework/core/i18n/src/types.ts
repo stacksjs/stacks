@@ -2,6 +2,36 @@
  * i18n Type Definitions
  */
 
+import type { I18nMessages } from './index'
+
+/**
+ * Extract `{placeholder}` names from a translation message string literal.
+ */
+export type ExtractPlaceholders<S extends string> =
+  S extends `${string}{${infer Param}}${infer Rest}`
+    ? Param | ExtractPlaceholders<Rest>
+    : never
+
+/**
+ * Known translation key (autocompletes from augmented `I18nMessages` while
+ * still accepting dynamic keys).
+ */
+// eslint-disable-next-line ts/no-empty-object-type
+export type TranslationKey = keyof I18nMessages extends never ? string : (keyof I18nMessages & string) | (string & {})
+
+/**
+ * Interpolation values narrowed to require the `{placeholders}` declared by
+ * `I18nMessages[K]` when `K` is a known message key.
+ */
+export type InterpolationValuesFor<K extends string> =
+  K extends keyof I18nMessages
+    ? I18nMessages[K] extends string
+      ? [ExtractPlaceholders<I18nMessages[K]>] extends [never]
+          ? InterpolationValues
+          : { [P in ExtractPlaceholders<I18nMessages[K]>]: string | number | boolean } & InterpolationValues
+      : InterpolationValues
+    : InterpolationValues
+
 /**
  * Translation messages - can be nested objects or strings
  */
@@ -120,19 +150,19 @@ export type NumberFormats = {
 /**
  * Translation function
  */
-export type TranslateFunction = (
-  key: string,
-  values?: InterpolationValues,
+export type TranslateFunction = <K extends TranslationKey>(
+  key: K,
+  values?: InterpolationValuesFor<K>,
   locale?: string,
 ) => string
 
 /**
  * Plural translation function
  */
-export type TranslatePluralFunction = (
-  key: string,
+export type TranslatePluralFunction = <K extends TranslationKey>(
+  key: K,
   count: number,
-  values?: InterpolationValues,
+  values?: InterpolationValuesFor<K>,
   locale?: string,
 ) => string
 
@@ -168,12 +198,12 @@ export interface I18nInstance {
   /**
    * Check if translation exists
    */
-  te: (key: string, locale?: string) => boolean
+  te: (key: TranslationKey, locale?: string) => boolean
 
   /**
    * Get translation message object
    */
-  tm: (key: string, locale?: string) => TranslationMessages | string | undefined
+  tm: (key: TranslationKey, locale?: string) => TranslationMessages | string | undefined
 
   /**
    * Set locale

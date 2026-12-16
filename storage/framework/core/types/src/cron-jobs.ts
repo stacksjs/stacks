@@ -35,7 +35,7 @@ export enum Every {
  * `dispatch('a bare string')` and even `dispatch()` all compiled against a
  * job that requires an address. The declared payload was decorative.
  */
-export type JobHandler<T = unknown> = (_data: T, _context?: any) => Promise<any> | any
+export type JobHandler<T = unknown> = (_data: T, _context?: unknown) => Promise<unknown> | unknown
 
 /**
  * Represents different backoff strategies for job retries
@@ -168,5 +168,5 @@ export interface JobOptions<T = unknown> {
   /**
    * Custom metadata for the job
    */
-  meta?: Record<string, any>
+  meta?: Record<string, unknown>
 }
