@@ -160,7 +160,7 @@ function handleSubmit(): void {
         <label :show="showRememberMe()" @if(ssrShowRememberMe)x-no-cloak@endif class="flex gap-2 items-center cursor-pointer">
           <input
             type="checkbox"
-            class="h-4 w-4 text-blue-500 bg-white dark:bg-neutral-800 border-neutral-300 rounded dark:border-neutral-600 focus:ring-blue-500/40 focus:ring-offset-0"
+            class="h-4 w-4 text-blue-500 bg-white dark:bg-neutral-800 border-neutral-300 rounded dark:border-neutral-600 focus:ring-blue-500/40 focus:ring-offset-0 cursor-pointer disabled:cursor-not-allowed"
             x-model="rememberMe"
             :disabled="isLoading()"
           />

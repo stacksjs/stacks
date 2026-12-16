@@ -56,8 +56,8 @@ async function erase(usingPasskey = false): Promise<void> {
       <input id="close-account-code" type="text" name="code" autocomplete="one-time-code" :value="code()" @input="code.set($event.target.value)" class="px-3 py-2 w-full bg-transparent border border-neutral-300 rounded-md dark:border-neutral-600" />
       <p class="text-sm">Use a code or a passkey if your account has no password.</p>
     </div>
-    <label class="flex gap-2 items-center text-sm">
-      <input type="checkbox" :checked="confirmed()" @change="confirmed.set($event.target.checked)" />
+    <label class="flex gap-2 items-center text-sm cursor-pointer">
+      <input type="checkbox" :checked="confirmed()" class="cursor-pointer disabled:cursor-not-allowed" @change="confirmed.set($event.target.checked)" />
       I understand that account deletion is permanent.
     </label>
     <p :if="error()" :text="error()" role="alert" class="text-red-700 text-sm dark:text-red-300"></p>

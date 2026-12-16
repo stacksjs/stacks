@@ -434,8 +434,8 @@ onMount(() => void loadSettings())
                 :hint="secretHint(smtpPasswordConfigured(), clearSmtpPassword())"
                 :error="fieldError('smtp.password')"
               />
-              <label :if="smtpPasswordConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300">
-                <input x-model="clearSmtpPassword" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
+              <label :if="smtpPasswordConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300 cursor-pointer">
+                <input x-model="clearSmtpPassword" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600 cursor-pointer disabled:cursor-not-allowed" />
                 Clear stored SMTP password
               </label>
             </div>
@@ -462,8 +462,8 @@ onMount(() => void loadSettings())
                 :hint="secretHint(sesSecretAccessKeyConfigured(), clearSesSecretAccessKey())"
                 :error="fieldError('ses.secretAccessKey')"
               />
-              <label :if="sesSecretAccessKeyConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300">
-                <input x-model="clearSesSecretAccessKey" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
+              <label :if="sesSecretAccessKeyConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300 cursor-pointer">
+                <input x-model="clearSesSecretAccessKey" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600 cursor-pointer disabled:cursor-not-allowed" />
                 Clear stored AWS secret access key
               </label>
             </div>
@@ -486,8 +486,8 @@ onMount(() => void loadSettings())
             :hint="secretHint(sendgridApiKeyConfigured(), clearSendgridApiKey())"
             :error="fieldError('sendgrid.apiKey')"
           />
-          <label :if="sendgridApiKeyConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300">
-            <input x-model="clearSendgridApiKey" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
+          <label :if="sendgridApiKeyConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300 cursor-pointer">
+            <input x-model="clearSendgridApiKey" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600 cursor-pointer disabled:cursor-not-allowed" />
             Clear stored SendGrid API key
           </label>
         </div>
@@ -512,8 +512,8 @@ onMount(() => void loadSettings())
                 :hint="secretHint(mailgunApiKeyConfigured(), clearMailgunApiKey())"
                 :error="fieldError('mailgun.apiKey')"
               />
-              <label :if="mailgunApiKeyConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300">
-                <input x-model="clearMailgunApiKey" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
+              <label :if="mailgunApiKeyConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300 cursor-pointer">
+                <input x-model="clearMailgunApiKey" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600 cursor-pointer disabled:cursor-not-allowed" />
                 Clear stored Mailgun API key
               </label>
             </div>
@@ -541,8 +541,8 @@ onMount(() => void loadSettings())
               :hint="secretHint(mailtrapTokenConfigured(), clearMailtrapToken())"
               :error="fieldError('mailtrap.token')"
             />
-            <label :if="mailtrapTokenConfigured()" class="inline-flex gap-2 items-center md:col-span-2 text-sm text-stone-600 dark:text-neutral-300">
-              <input x-model="clearMailtrapToken" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
+            <label :if="mailtrapTokenConfigured()" class="inline-flex gap-2 items-center md:col-span-2 text-sm text-stone-600 dark:text-neutral-300 cursor-pointer">
+              <input x-model="clearMailtrapToken" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600 cursor-pointer disabled:cursor-not-allowed" />
               Clear stored Mailtrap API token
             </label>
           </div>

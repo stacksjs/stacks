@@ -274,7 +274,7 @@ function handleSubmit(): void {
         <label class="flex gap-2 items-start cursor-pointer">
           <input
             type="checkbox"
-            class="mt-0.5 h-4 w-4 text-blue-500 bg-white dark:bg-neutral-800 border-neutral-300 rounded dark:border-neutral-600 focus:ring-blue-500/40 focus:ring-offset-0"
+            class="mt-0.5 h-4 w-4 text-blue-500 bg-white dark:bg-neutral-800 border-neutral-300 rounded dark:border-neutral-600 focus:ring-blue-500/40 focus:ring-offset-0 cursor-pointer disabled:cursor-not-allowed"
             x-model="agreeToTerms"
             :disabled="isLoading()"
           />

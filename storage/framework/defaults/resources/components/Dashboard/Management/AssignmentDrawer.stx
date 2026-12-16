@@ -87,7 +87,7 @@ function save(): void {
     <div :if="!loading() && options().length === 0" class="text-sm text-zinc-600 dark:text-zinc-400">{{ emptyMessage() }}</div>
     <div :if="!loading()" class="contents">
       <label :for="option in options()" class="flex gap-2 items-center px-2 py-1.5 hover:bg-zinc-50 dark:hover:bg-neutral-800 rounded-md cursor-pointer">
-        <input name="assignments" type="checkbox" :value="option.name" :checked="selected().includes(option.name)" :disabled="busy()" class="h-4 w-4 text-violet-600 border-zinc-300 rounded dark:border-zinc-700 focus:ring-violet-500 disabled:opacity-50" @change="toggle(option.name)" />
+        <input name="assignments" type="checkbox" :value="option.name" :checked="selected().includes(option.name)" :disabled="busy()" class="h-4 w-4 text-violet-600 border-zinc-300 rounded dark:border-zinc-700 focus:ring-violet-500 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed" @change="toggle(option.name)" />
         <span class="text-sm text-zinc-900 dark:text-zinc-100">{{ option.name }}</span>
         <span class="text-xs text-zinc-600 dark:text-zinc-400">{{ option.description || '' }}</span>
       </label>

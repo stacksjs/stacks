@@ -943,7 +943,7 @@ onDestroy(() => {
                 aria-label="Select every row on this page"
                 :checked="allSelected()"
                 :disabled="loading() || bulkBusy() || rows().length === 0"
-                class="block h-4 w-4 text-blue-600 border-neutral-300 rounded"
+                class="block h-4 w-4 text-blue-600 border-neutral-300 rounded cursor-pointer disabled:cursor-not-allowed"
                 @change="toggleAllSelected()"
               />
             </th>
@@ -969,7 +969,7 @@ onDestroy(() => {
                 :aria-label="'Select ' + modelName() + ' ' + rowId(row)"
                 :checked="isSelected(row)"
                 :disabled="bulkBusy()"
-                class="block h-4 w-4 text-blue-600 border-neutral-300 rounded"
+                class="block h-4 w-4 text-blue-600 border-neutral-300 rounded cursor-pointer disabled:cursor-not-allowed"
                 @change="toggleSelected(row)"
               />
             </td>

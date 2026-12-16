@@ -18,6 +18,11 @@ describe('Dashboard UI Audit Batch 3', () => {
     expect(css).toContain('var(--dashboard-tile-text, var(--dashboard-accent-text, white))')
     expect(css).toContain('html[data-dashboard-theme="system-cleaner"]')
     expect(css).toContain('var(--dashboard-hero-text, #f6f1ff)')
+    expect(css).toContain('input[type="checkbox"]:not(:disabled)')
+    expect(css).toContain('input[type="checkbox"]:disabled')
+
+    const records = read('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx')
+    expect(records).toContain('cursor-pointer disabled:cursor-not-allowed')
   })
 
   it('themes MobileSidebar drawer surface and reserves header space for the close button', () => {

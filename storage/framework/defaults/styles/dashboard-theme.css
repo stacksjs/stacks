@@ -58,6 +58,16 @@ html[data-dashboard-motion][data-nav-direction] :is([data-stx-screen-enter], [da
   animation-timing-function: var(--dashboard-motion-enter-ease);
 }
 
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled) {
+  cursor: pointer;
+}
+
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled {
+  cursor: not-allowed;
+}
+
 /* STX also falls back to an inline opacity transition where the View
  * Transitions API is unavailable. Keep its visual timing consistent. */
 html .stx-navigating [data-stx-content][style*="transition: opacity"] {

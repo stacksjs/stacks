@@ -879,7 +879,7 @@ function selectCellClass(): string {
               :checked="!hiddenColumns().includes(column.key)"
               :disabled="!hiddenColumns().includes(column.key) && visibleColumns().length <= 1"
               @change="toggleColumn(column.key)"
-              class="h-3.5 w-3.5 text-blue-600 border-stone-300 rounded dark:border-neutral-600 disabled:opacity-40"
+              class="h-3.5 w-3.5 text-blue-600 border-stone-300 rounded dark:border-neutral-600 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             />
             {{ column.label }}
           </label>
@@ -918,7 +918,7 @@ function selectCellClass(): string {
             <input
               type="checkbox"
               aria-label="Select all rows on this page"
-              class="h-4 w-4 text-blue-600 dark:bg-neutral-700 border-stone-300 rounded dark:border-neutral-600 focus:ring-blue-500"
+              class="h-4 w-4 text-blue-600 dark:bg-neutral-700 border-stone-300 rounded dark:border-neutral-600 focus:ring-blue-500 cursor-pointer disabled:cursor-not-allowed"
               :checked="allSelected()"
               :indeterminate="someSelected()"
               @change="toggleAll($event)"
@@ -1006,7 +1006,7 @@ function selectCellClass(): string {
               <input
                 type="checkbox"
                 :aria-label="'Select ' + String(row[actionLabelKey()] || row[rowKey()])"
-                class="h-4 w-4 text-blue-600 dark:bg-neutral-700 border-stone-300 rounded dark:border-neutral-600 focus:ring-blue-500"
+                class="h-4 w-4 text-blue-600 dark:bg-neutral-700 border-stone-300 rounded dark:border-neutral-600 focus:ring-blue-500 cursor-pointer disabled:cursor-not-allowed"
                 :checked="selectedKeys().includes(row[rowKey()])"
                 @change="toggleRow(row, $event)"
               />
