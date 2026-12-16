@@ -17,7 +17,7 @@ Where Laravel splits advanced capabilities into paid products or separate packag
 | Artisan (`php artisan`) | Buddy (`./buddy`) | MIT (Open Source) |
 | Eloquent ORM + hand-written migrations | `defineModel()` + auto-derived migrations (`./buddy migrate`) | MIT (Open Source) |
 | Blade / Livewire / Inertia | `stx` templates (server blocks, fine-grained signals, components) | MIT (Open Source) |
-| Laravel Nova / Filament | Built-in Admin Dashboard (`./buddy dev:dashboard`) | MIT (Open Source) |
+| Laravel Nova / Filament | Built-in Stacks Admin Panel (`./buddy dev:admin`) | MIT (Open Source) |
 | Laravel Spark / Cashier | `@stacksjs/commerce` + `@stacksjs/payments` (Stripe, Paddle, Lemon Squeezy, Adyen) | MIT (Open Source) |
 | Laravel Forge / Vapor / Cloud | `@stacksjs/cloud` + `ts-cloud` (`./buddy deploy`) | MIT (Open Source) |
 | Laravel Pulse / Telescope / Debugbar | `@stacksjs/debugbar` + query monitoring | MIT (Open Source) |

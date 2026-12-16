@@ -1,5 +1,5 @@
 /**
- * Stacks Dashboard Component Library
+ * Stacks Admin Panel Component Library
  * ===================================
  * Complete dashboard components for building modern admin interfaces.
  */

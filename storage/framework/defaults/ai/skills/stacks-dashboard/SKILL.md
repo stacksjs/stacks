@@ -6,7 +6,7 @@ compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
 ---
 
-# Stacks Dashboard
+# Stacks Admin Panel
 
 The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 477 components, and a multi-section layout.
 
@@ -110,7 +110,7 @@ inject message HTML into the dashboard document.
 onboarding** in Settings or Spotlight. The steps live in the dashboard's
 `dashboard-onboarding.ts` composable and render through `DashboardOnboarding.stx`.
 Use a stable step ID and the existing heading, navigation, and completion flow
-when adding a page. Operators use `buddy dashboard:setup` to create or promote the
+when adding a page. Operators use `buddy admin:setup` (alias: `buddy dashboard:setup`) to create or promote the
 first administrator of a deployment.
 
 Settings → Appearance uses the same independent light and dark theme choices
@@ -247,10 +247,10 @@ definePageMeta({ middleware: ['auth', 'role:admin'] })
 
 ### First administrator on a deployed dashboard
 
-After `buddy migrate`, run `buddy dashboard:setup --url https://admin.example.com`
+After `buddy migrate`, run `buddy admin:setup --url https://admin.example.com`
 on the server. It writes the one-time link to the terminal, keeps only the
 token hash in the database, and expires the link in one hour. Use
-`buddy dashboard:setup --email operator@example.com` to grant the configured
+`buddy admin:setup --email operator@example.com` to grant the configured
 administrator role to an existing account. Both operations refuse once an
 administrator exists. The production page gate permits `/setup` while signed
 out. The API validates and consumes the token, issues the browser session,
@@ -259,20 +259,19 @@ and leaves required MFA enrollment in force.
 ## Dashboard Development
 
 ```bash
-buddy dev --dashboard        # start dashboard dev server
-buddy dev -d                 # alias
-buddy dev:dashboard          # direct command alias
-buddy dashboard              # shortcut alias
+buddy dev --admin            # start admin panel dev server (alias: --dashboard, -d)
+buddy dev:admin              # direct command (alias: dev:dashboard)
+buddy admin                  # shortcut to open in background (alias: dashboard)
 buddy build components       # build component libraries
 ```
 
-An agent asked to start the dashboard has two right answers. Neither is a bare
-`buddy dev:dashboard`, which opens a native window an agent cannot see or
+An agent asked to start the admin panel has two right answers. Neither is a bare
+`buddy dev:admin`, which opens a native window an agent cannot see or
 drive:
 
-- `buddy dashboard --no-open` when someone only needs it up: it starts in the
+- `buddy admin --no-open` when someone only needs it up: it starts in the
   background, prints its address, and stops itself once nobody uses it.
-- `buddy dev:dashboard --no-native` when the work is on the dashboard itself:
+- `buddy dev:admin --no-native` when the work is on the admin panel itself:
   the foreground server, without the window.
 
 `buddy build:components` remains the direct command alias. Prefer
@@ -317,7 +316,7 @@ later navigation.
 
 ### Runtime shell and responsive navigation
 
-`buddy dev --dashboard` renders its shared shell from
+`buddy dev --admin` renders its shared shell from
 `storage/framework/defaults/views/dashboard/layouts/default.stx`. Do not
 mistake `storage/framework/defaults/resources/layouts/dashboard/default.stx`
 for the active dev-dashboard layout. The resources layout is a reusable legacy
@@ -420,7 +419,7 @@ shortcuts.
 
 ### Live dashboard audit
 
-Start `./buddy dev --dashboard`, then run the dependency-free live audit from
+Start `./buddy dev --admin`, then run the dependency-free live audit from
 the project root:
 
 ```bash

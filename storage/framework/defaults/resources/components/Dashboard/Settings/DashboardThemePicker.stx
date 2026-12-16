@@ -33,7 +33,7 @@ const bundled: readonly ThemeOption[] = [
   {
     id: ORIGINAL_DASHBOARD_THEME,
     name: 'The Original',
-    description: 'The classic Stacks dashboard with your choice of sidebar style.',
+    description: 'The classic Stacks Admin Panel with your choice of sidebar style.',
   },
   ...BUNDLED_DASHBOARD_THEMES,
 ]

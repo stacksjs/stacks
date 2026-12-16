@@ -52,7 +52,7 @@ describe.skipIf(!dashboardE2EAvailable)('dashboard onboarding', () => {
     await waitForStep(cdp, 'Your app')
     await click(cdp, { selector: 'button', text: 'Continue' })
     await waitForStep(cdp, 'Devices')
-    expect(await cdp.evaluate(`Array.from(document.querySelectorAll('.onboarding-step code'), command => command.textContent)`)).toEqual(['buddy dev:dashboard', 'buddy dev:tray'])
+    expect(await cdp.evaluate(`Array.from(document.querySelectorAll('.onboarding-step code'), command => command.textContent)`)).toEqual(['buddy dev:admin', 'buddy dev:tray'])
     expect(await cdp.evaluate(`document.querySelector('img[alt="QR code for the dashboard URL"]')`)).toBe(null)
     await click(cdp, { selector: 'button', text: 'Continue' })
     await waitForStep(cdp, 'Finish')

@@ -84,7 +84,7 @@ buddy/src/commands/
 - `buddy dev --verbose` -- Show detailed output including proxy info and dependency logs
 - `buddy dev:frontend` (aliases: `dev:pages`, `dev:views`) -- Frontend only
 - `buddy dev:api` -- API server only
-- `buddy dev:dashboard` (alias: `dev:admin`) -- Dashboard with native Craft window
+- `buddy dev:admin` (alias: `dev:dashboard`) -- Stacks Admin Panel with native Craft window
 - `buddy dev:docs` -- Documentation server only
 - `buddy dev:components` -- stx component playground
 - `buddy dev:desktop` -- Desktop app dev server

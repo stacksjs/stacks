@@ -464,7 +464,7 @@ template engine, not buddy - see stacksjs/stacks#2081.) Run `buddy list` for eve
 **Any project, from anywhere**
 - Buddy is installed once (`bun add -g @stacksjs/buddy`) and works in every Stacks project: from any directory inside one, or with `--project <name|path>` on any built-in command. A project's own installed `buddy` does the work when it has one
 - `buddy projects[:add|remove|scan|prune]` the projects on this machine; `buddy cd <name>` prints one's path
-- `buddy dashboard [project]` opens a project's dashboard, started in the background if needed; its sidebar switches between projects
+- `buddy admin [project]` (alias: `buddy dashboard`) opens a project's admin panel, started in the background if needed; its sidebar switches between projects
 - `buddy daemon[:status|start|stop|restart|logs]` the background buddy that starts those dashboards (it starts and stops by itself)
 
 **Develop & serve**

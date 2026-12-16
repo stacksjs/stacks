@@ -319,7 +319,9 @@ export type DevOption =
   | 'system-tray'
   /** The camel spelling the parser also supplies, read alongside the kebab. */
   | 'systemTray'
-  /** `buddy dev dashboard`, which the handler dispatches on. */
+  /** `buddy dev --admin` / `buddy dev admin`, which the handler dispatches on. */
+  | 'admin'
+  /** Legacy alias for `--admin` (`buddy dev --dashboard`). */
   | 'dashboard'
   /** `--detach`: let the dev servers outlive the process that started them. */
   | 'detach'

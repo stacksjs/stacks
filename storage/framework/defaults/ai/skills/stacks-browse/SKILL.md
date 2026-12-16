@@ -60,7 +60,7 @@ Startup waits up to 15 seconds for the running browser's valid DevTools port. An
 - API: `http://localhost:3008`
 
 For headless dashboard QA, start the server with
-`./buddy dev:dashboard --no-native`. Never point `CRAFT_BIN` at a
+`./buddy dev:admin --no-native`. Never point `CRAFT_BIN` at a
 missing file to suppress the native window because invalid binary overrides are
 configuration errors.
 

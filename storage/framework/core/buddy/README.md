@@ -101,7 +101,7 @@ buddy upgrade:all # auto-upgrades all of the above
 buddy dev # starts the frontend dev server
 buddy dev -i # prompts any of the dev servers (components, functions, views, docs, or api)
 buddy dev:api # starts the API dev server
-buddy dev:dashboard # starts the Admin/Dashboard dev server
+buddy dev:admin # starts the Stacks Admin Panel dev server (alias: dev:dashboard)
 buddy dev:desktop # starts the Desktop dev server
 buddy dev:views # starts frontend dev server
 buddy dev:components # starts component dev server

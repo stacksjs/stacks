@@ -330,7 +330,7 @@ link. Supply the dashboard origin if it uses a different host.
 
 ```bash
 buddy migrate
-buddy dashboard:setup --url https://admin.example.com
+buddy admin:setup --url https://admin.example.com
 ```
 
 Open the link within one hour. Issuing a new link replaces the old one. Stacks
@@ -340,7 +340,7 @@ a session. Accounts that require a second factor complete enrollment before
 continuing to the dashboard.
 
 If the person already has an account, grant the role directly with
-`buddy dashboard:setup --email operator@example.com`. Setup is unavailable
+`buddy admin:setup --email operator@example.com`. Setup is unavailable
 once an administrator exists. Use the normal role management workflow after
 that. For a customized dashboard, the configured admin role must match its
 access policy.

@@ -50,8 +50,10 @@ const commandRegistry: Record<string, CommandLoader> = {
   'generate:routes': { path: './commands/generate.ts', load: () => import('./commands/generate.ts'), exportName: 'generate' },
   'generate:docker': { path: './commands/generate.ts', load: () => import('./commands/generate.ts'), exportName: 'generate' },
   'cd': { path: './commands/cd.ts', load: () => import('./commands/cd.ts'), exportName: 'cd' },
-  // Machine-level: buddy in the background, and a project's dashboard from anywhere.
+  // Machine-level: buddy in the background, and a project's admin panel from anywhere.
   'daemon': { path: './commands/daemon.ts', load: () => import('./commands/daemon.ts'), exportName: 'daemon' },
+  'admin': { path: './commands/dashboard.ts', load: () => import('./commands/dashboard.ts'), exportName: 'dashboard' },
+  'admin:setup': { path: './commands/dashboard.ts', load: () => import('./commands/dashboard.ts'), exportName: 'dashboard' },
   'dashboard': { path: './commands/dashboard.ts', load: () => import('./commands/dashboard.ts'), exportName: 'dashboard' },
   'dashboard:setup': { path: './commands/dashboard.ts', load: () => import('./commands/dashboard.ts'), exportName: 'dashboard' },
   'changelog': { path: './commands/changelog.ts', load: () => import('./commands/changelog.ts'), exportName: 'changelog' },
@@ -99,6 +101,8 @@ const commandRegistry: Record<string, CommandLoader> = {
   'features': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
   'forms:install': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
   'forms:uninstall': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
+  'admin:install': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
+  'admin:uninstall': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
   'dashboard:install': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
   'dashboard:uninstall': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
   'commerce:install': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },

@@ -1,6 +1,6 @@
 @extends('layouts/guest')
 
 @section('content')
-@title('Terms of Service - Stacks Dashboard')
+@title('Terms of Service - Stacks Admin Panel')
 <TermsDashboard />
 @endsection

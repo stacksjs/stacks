@@ -127,7 +127,7 @@ buddy upgrade:all # auto-upgrades all of the above
 buddy dev # starts the dev servers (frontend, api & docs)
 buddy dev -i # prompts you to select which dev server to start
 buddy dev:api # starts the API dev server
-buddy dev:dashboard # starts the Admin/Dashboard dev server
+buddy dev:admin # starts the Stacks Admin Panel dev server (alias: dev:dashboard)
 buddy dev:desktop # starts the Desktop dev server
 buddy dev:tray # starts the System Tray dev server
 buddy dev:ios # starts the iOS Simulator dev session

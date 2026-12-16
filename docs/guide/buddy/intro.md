@@ -33,7 +33,7 @@ Install Buddy once and use it in every Stacks project on your machine:
 bun add -g @stacksjs/buddy
 ```
 
-After that, `buddy` works from any directory inside a project, takes `--project <name>` to target another one, and `buddy dashboard` opens any project's dashboard. Inside a project that has its own Buddy installed, the global one finds the project and hands the command to it, so each project keeps running on the framework version it pins. In a fresh clone, run `buddy install` first.
+After that, `buddy` works from any directory inside a project, takes `--project <name>` to target another one, and `buddy admin` (alias: `buddy dashboard`) opens any project's admin panel. Inside a project that has its own Buddy installed, the global one finds the project and hands the command to it, so each project keeps running on the framework version it pins. In a fresh clone, run `buddy install` first.
 
 To list the projects already on your machine in one go, run `buddy projects:scan`.
 

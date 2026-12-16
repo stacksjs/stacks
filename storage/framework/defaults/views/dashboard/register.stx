@@ -1,6 +1,6 @@
 @extends('layouts/guest')
 
 @section('content')
-@title('Register - Stacks Dashboard')
+@title('Register - Stacks Admin Panel')
 <RegisterDashboard />
 @endsection

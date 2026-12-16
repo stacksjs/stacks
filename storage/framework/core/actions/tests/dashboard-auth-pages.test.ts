@@ -85,16 +85,16 @@ test.each([false, true])('dashboard sign-in links match the production gate (sel
 
   const forgot = await fetch(`${origin}/forgot-password`, { redirect: 'manual' })
   expect(forgot.status).toBe(200)
-  expect((await forgot.text()).includes('<title>Forgot Password - Stacks Dashboard</title>')).toBe(true)
+  expect((await forgot.text()).includes('<title>Forgot Password - Stacks Admin Panel</title>')).toBe(true)
 
   const reset = await fetch(`${origin}/password/reset/example-token?email=user%40example.test`, { redirect: 'manual' })
   expect(reset.status).toBe(200)
-  expect((await reset.text()).includes('<title>Reset Password - Stacks Dashboard</title>')).toBe(true)
+  expect((await reset.text()).includes('<title>Reset Password - Stacks Admin Panel</title>')).toBe(true)
 
   const registration = await fetch(`${origin}/register`, { redirect: 'manual' })
   expect(registration.status).toBe(selfRegistration ? 200 : 302)
   if (selfRegistration) {
-    expect((await registration.text()).includes('<title>Register - Stacks Dashboard</title>')).toBe(true)
+    expect((await registration.text()).includes('<title>Register - Stacks Admin Panel</title>')).toBe(true)
   }
   else {
     expect(registration.headers.get('location')).toBe('/login?next=%2Fregister')
@@ -113,8 +113,8 @@ test('an empty deployed dashboard shows the operator how to create its first acc
   const login = await fetch(`${origin}/login`)
   expect(login.status).toBe(200)
   const html = await login.text()
-  expect(html.includes('This dashboard has no accounts yet.'), await Bun.file(join(projects.at(-1)!.directory, 'dashboard.log')).text()).toBe(true)
-  expect(html.includes('buddy dashboard:setup')).toBe(true)
+  expect(html.includes('This admin panel has no accounts yet.'), await Bun.file(join(projects.at(-1)!.directory, 'dashboard.log')).text()).toBe(true)
+  expect(html.includes('buddy admin:setup')).toBe(true)
   expect(html.includes('name="password"')).toBe(false)
 }, 45_000)
 

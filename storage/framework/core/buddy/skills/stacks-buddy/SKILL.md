@@ -72,7 +72,7 @@ buddy projects:scan [dir]      # find projects on disk and add them
 buddy projects:prune           # drop listed projects whose directory is gone
 buddy cd <name>                # print a project's path (--eval for a shell function)
 
-buddy dashboard [project]      # open a project's dashboard, started in the background if needed
+buddy admin [project]          # open a project's admin panel, started in the background if needed (alias: buddy dashboard)
   --no-open                    # print the address without opening a browser
   --stop                       # stop that project's background dashboard
 buddy tray                     # native macOS menu-bar app (requires Craft)
@@ -94,7 +94,7 @@ projects. `findStacksProjects()` in `@stacksjs/utils` is the disk scan behind
 `projects:scan` and nothing else should need it.
 
 The daemon (`core/actions/src/daemon/`) starts a project's dashboard through
-that project's own `./buddy dev:dashboard`, on a port reserved for that project.
+that project's own `./buddy dev:admin`, on a port reserved for that project.
 It also watches registered projects with `generation.enabled: true` in
 `config/buddy.json`, debounces native source events, and starts one project-local
 `generate:project` worker at a time for barrels, migrations, and declarations.
@@ -303,14 +303,14 @@ Load these reference files only when the task touches their scope:
 - Application commands go in `app/Commands/`, framework commands in `storage/framework/core/buddy/src/commands/`
 - The `buddy` file at root is a shell script that picks a usable Bun and runs the project's CLI entry: vendored `storage/framework/core/buddy/src/cli.ts` first, then `@stacksjs/buddy` from `node_modules`, then from `pantry`. `projectCliEntry()` in `@stacksjs/path` looks in the same places in the same order, and `buddy/tests/launcher.test.ts` fails when the two disagree
 - `--project` is read by the launcher, before the command runs, and only for built-in commands. An application command's own `--project` is passed through untouched. `build`, `make`, `preview`, `serve`, `serve:api` and `share` use `-p` for something else, so only the long form selects a project there
-- `buddy dev:dashboard` becomes the dashboard server (the CLI process is replaced) instead of waiting beside it
+- `buddy dev:admin` (alias: `dev:dashboard`) becomes the admin panel server (the CLI process is replaced) instead of waiting beside it
 - Commands are lazy-loaded with a 5-second timeout per command to prevent startup hangs
 - The `list` command loads ALL commands to display them
 - When no command matches, the CLI loads only `version` for minimal overhead
 - APP_KEY is auto-generated if not set (except for commands in the skipAppKeyCheck list)
 - `buddy dev` with custom APP_URL starts a reverse proxy (rpx) that handles SSL certificates via `~/.stacks/ssl/`
 - `dev:frontend` has aliases `dev:pages` and `dev:views`
-- `dev:dashboard` has alias `dev:admin`
+- `dev:admin` has alias `dev:dashboard`
 - `dev:system-tray` has alias `dev:tray`
 - `build` with no flags defaults to building the Stacks framework (`--stacks`)
 - `cloud:remove` handles stuck CloudFormation stacks by creating temporary IAM roles with AdministratorAccess

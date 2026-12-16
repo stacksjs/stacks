@@ -116,11 +116,11 @@ onMount(async () => {
       <dl class="grid gap-5">
         <div>
           <dt class="font-semibold">Desktop window</dt>
-          <dd><p>Open the dashboard in its own window and switch to it from your Dock.</p><code>buddy dev:dashboard</code></dd>
+          <dd><p>Open the admin panel in its own window and switch to it from your Dock.</p><code>buddy dev:admin</code></dd>
         </div>
         <div>
           <dt class="font-semibold">Menu bar</dt>
-          <dd><p>Keep the dashboard within reach from the menu bar.</p><code>buddy dev:tray</code></dd>
+          <dd><p>Keep the admin panel within reach from the menu bar.</p><code>buddy dev:tray</code></dd>
         </div>
       </dl>
     </div>

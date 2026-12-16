@@ -1,6 +1,6 @@
 @extends('layouts/guest')
 
 @section('content')
-@title('Privacy Policy - Stacks Dashboard')
+@title('Privacy Policy - Stacks Admin Panel')
 <PrivacyDashboard />
 @endsection

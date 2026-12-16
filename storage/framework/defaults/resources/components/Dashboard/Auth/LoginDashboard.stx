@@ -220,8 +220,8 @@ function restartLogin(): void {
 
 <template>
   @if(ssrNeedsFirstAccount)
-  <AuthCard title="Set up your dashboard" icon="i-hugeicons-cube">
-    <p class="text-sm">This dashboard has no accounts yet. Run <code>buddy dashboard:setup</code> on the server to create the first one.</p>
+  <AuthCard title="Set up your admin panel" icon="i-hugeicons-cube">
+    <p class="text-sm">This admin panel has no accounts yet. Run <code>buddy admin:setup</code> on the server to create the first one.</p>
   </AuthCard>
   @else
   <!-- Shown, not conditional: the form is what every visit starts on, so it

@@ -21,12 +21,12 @@ Run migrations on the deployed app, then generate a setup link from its terminal
 
 ```bash
 buddy migrate
-buddy dashboard:setup
+buddy admin:setup
 ```
 
 Buddy uses `DASHBOARD_URL` or derives the dashboard subdomain from `APP_URL`. If you serve the dashboard at a different origin, pass `--url https://dashboard.example.com`. Open the printed link, create the administrator account, and enroll in multi-factor authentication when required. The link can be used once and expires after one hour. Keep it private and request another if it expires.
 
-To grant the first administrator role to an existing active account, run `buddy dashboard:setup --email admin@example.com`. Setup is available until the first administrator exists.
+To grant the first administrator role to an existing active account, run `buddy admin:setup --email admin@example.com`. Setup is available until the first administrator exists.
 
 ## Add a step for your app
 

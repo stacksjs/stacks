@@ -106,8 +106,8 @@ done
 ## Open a dashboard
 
 ```bash
-buddy dashboard          # the project you are in
-buddy dashboard shop     # any project, from anywhere
+buddy admin              # the project you are in (alias: buddy dashboard)
+buddy admin shop         # any project, from anywhere
 ```
 
 The dashboard starts in the background if it is not already running, opens in your browser, and stops by itself once nobody has used it for a while. There is no terminal to keep open.
@@ -119,7 +119,7 @@ Buddy uses `https://dashboard.<APP_URL host>` when the local rpx proxy serves it
 | `--no-open` | Start it and print the address without opening a browser |
 | `--stop` | Stop the project's background dashboard |
 
-`buddy dev:dashboard` is still there when you want the dashboard in the foreground, in its own native window, for as long as the terminal is open. It uses the same stx pages as the browser dashboard.
+`buddy dev:admin` (or `buddy dev --admin`) is still there when you want the admin panel in the foreground, in its own native window, for as long as the terminal is open. It uses the same stx pages as the browser admin panel.
 
 ### Switch projects in the dashboard
 

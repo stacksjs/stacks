@@ -153,7 +153,7 @@ export const interactiveDevChoices = [
   { value: 'all', title: 'All' },
   { value: 'frontend', title: 'Frontend' },
   { value: 'api', title: 'Backend' },
-  { value: 'dashboard', title: 'Dashboard' },
+  { value: 'admin', title: 'Admin Panel' },
   { value: 'desktop', title: 'Desktop' },
   { value: 'tray', title: 'System Tray' },
   { value: 'ios', title: 'iOS' },
@@ -507,7 +507,8 @@ export function dev(buddy: CLI): void {
     components: 'Start the Components development server',
     desktop: 'Start the desktop app development server',
     native: 'Start the app in a native Craft window',
-    dashboard: 'Start the Dashboard development server',
+    admin: 'Start the Admin Panel development server',
+    dashboard: 'Alias for --admin (start the Admin Panel development server)',
     api: 'Start the local API development server',
     docs: 'Start the Documentation development server',
     systemTray: 'Start the system tray development server',
@@ -533,6 +534,7 @@ export function dev(buddy: CLI): void {
     .option('-f, --frontend', descriptions.frontend)
     .option('-a, --api', descriptions.api)
     .option('-c, --components', descriptions.components)
+    .option('--admin', descriptions.admin)
     .option('-d, --dashboard', descriptions.dashboard)
     .option('-k, --desktop', descriptions.desktop)
     .option('-n, --native', descriptions.native)
@@ -570,7 +572,7 @@ export function dev(buddy: CLI): void {
         || (options.frontend ? 'frontend' : undefined)
         || (options.api ? 'api' : undefined)
         || (options.components ? 'components' : undefined)
-        || ((options).dashboard ? 'dashboard' : undefined)
+        || ((options).admin || (options).dashboard ? 'admin' : undefined)
         || (options.desktop ? 'desktop' : undefined)
         || (options.native ? 'native' : undefined)
         || (options.tray || (options).systemTray || (options)['system-tray'] ? 'tray' : undefined)
@@ -595,6 +597,7 @@ export function dev(buddy: CLI): void {
           case 'components':
             await a.runComponentsDevServer(serverOptions)
             break
+          case 'admin':
           case 'dashboard':
             applyDashboardDevOptions(serverOptions)
             await a.becomeDashboardDevServer(serverOptions)
@@ -642,7 +645,7 @@ export function dev(buddy: CLI): void {
           all: () => startDevelopmentServer(options, perf),
           frontend: () => startStandaloneDevelopmentServer('frontend', options),
           api: () => startStandaloneDevelopmentServer('api', options),
-          dashboard: () => {
+          admin: () => {
             applyDashboardDevOptions(options)
             return a.becomeDashboardDevServer(options)
           },
@@ -788,8 +791,8 @@ export function dev(buddy: CLI): void {
     })
 
   buddy
-    .command('dev:dashboard', descriptions.dashboard)
-    .alias('dev:admin')
+    .command('dev:admin', descriptions.admin)
+    .alias('dev:dashboard')
     .option('--port <port>', descriptions.port)
     .option('--browser', descriptions.browser, { default: false })
     .option('-l, --with-localhost', descriptions.withLocalhost, { default: false })
@@ -1432,7 +1435,7 @@ function printDevReadyBanner(input: {
   if (useProxy) {
     console.log(`  ${dim('➜')}  ${dim('Direct')}:      ${dim(`${developmentUrl(`http://localhost:${frontendPort}`, entryPath)} (bypasses the proxy)`)}`)
     if (includeDashboard && dashboardDomain)
-      console.log(`  ${dim('➜')}  ${dim('Direct')}:      ${dim(`http://127.0.0.1:${dashboardPort} (dashboard, bypasses the proxy)`)}`)
+      console.log(`  ${dim('➜')}  ${dim('Direct')}:      ${dim(`http://127.0.0.1:${dashboardPort} (admin panel, bypasses the proxy)`)}`)
   }
   if (isComingSoonMode()) {
     console.log()

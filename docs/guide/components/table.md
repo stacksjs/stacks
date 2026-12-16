@@ -38,4 +38,4 @@ const users = await User.orderByDesc('created_at').limit(25).get()
 
 ## Model Views in the Dashboard
 
-Every model in `app/Models/` automatically gets a searchable, paginated table view inside the built-in admin dashboard (`./buddy dev:dashboard`).
+Every model in `app/Models/` automatically gets a searchable, paginated table view inside the built-in Stacks Admin Panel (`./buddy dev:admin`).

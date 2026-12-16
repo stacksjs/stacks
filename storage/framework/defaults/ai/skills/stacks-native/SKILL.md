@@ -406,7 +406,7 @@ test('creates a post', async () => {
 ```
 
 ```sh
-./buddy dev                   # frontend :3000, api :3008, dashboard :3002, docs :3006 (also dev:api, dev:dashboard)
+./buddy dev                   # frontend :3000, api :3008, admin :3002, docs :3006 (also dev:api, dev:admin)
 ./buddy test                  # --feature / --unit / a path
 ./buddy build                 # interactive picker; without a TTY it builds the frontend views
 ./buddy deploy --dry-run      # preview first; CI needs --yes. Undo with buddy deploy:rollback

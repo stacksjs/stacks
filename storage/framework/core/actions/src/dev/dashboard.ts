@@ -518,7 +518,7 @@ restoreConsole()
 if (!serverReady) {
   for (const line of bufferedLogs)
     console.error(`  ${line}`)
-  console.error('Dashboard server did not start listening.')
+  console.error('Admin panel server did not start listening.')
   process.exit(1)
 }
 dashboardReady = true
@@ -557,11 +557,11 @@ const elapsedMs = (Bun.nanoseconds() - startTime) / 1_000_000
 
 /* eslint-disable no-console */
 if (isRestart) {
-  console.log(`  ${green('➜')}  ${dim(`Dashboard reloaded in ${elapsedMs.toFixed(0)} ms (${discoveredModels.length} models)`)}`)
+  console.log(`  ${green('➜')}  ${dim(`Admin panel reloaded in ${elapsedMs.toFixed(0)} ms (${discoveredModels.length} models)`)}`)
 }
 else {
   console.log()
-  console.log(`  ${bold(cyan('stacks dashboard'))}`)
+  console.log(`  ${bold(cyan('stacks admin panel'))}`)
   console.log()
   // Only lead with the pretty URL when something is actually serving it.
   // Under the supervisor relay, the supervisor starts and announces the proxy
@@ -576,7 +576,7 @@ else {
       console.log(`  ${dim('➜')}  ${dim('Pretty')}:  ${dim(`${dashboardHttpsUrl} needs the rpx proxy - run \`buddy setup:ssl\``)}`)
   }
   if (process.env.STACKS_NO_NATIVE !== '1')
-    console.log(`  ${green('➜')}  ${bold('Window')}:  ${dim('Stacks Dashboard')} ${dim('1400×900')}`)
+    console.log(`  ${green('➜')}  ${bold('Window')}:  ${dim('Stacks Admin Panel')} ${dim('1400×900')}`)
   console.log(`  ${green('➜')}  ${bold('Models')}:  ${dim(`${discoveredModels.length} discovered`)}`)
   if (preferredPort > 0 && dashboardPort !== preferredPort) {
     console.log(`  ${dim('➜')}  ${dim(`Port ${preferredPort} in use, using ${dashboardPort}`)}`)

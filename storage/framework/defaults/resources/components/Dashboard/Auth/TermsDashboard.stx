@@ -5,7 +5,7 @@
   <LegalDocument
     eyebrow="Legal"
     title="Terms of Service"
-    summary="These terms govern access to the Stacks dashboard and its administrative tools."
+    summary="These terms govern access to the Stacks Admin Panel and its administrative tools."
   >
     <section>
       <h2 class="font-semibold text-lg text-neutral-950 dark:text-white">Authorized access</h2>

@@ -5,15 +5,15 @@ import { findProject, findProjectRoot, listProjects, registerProject } from '@st
 import { ExitCode } from '@stacksjs/types'
 
 /**
- * `buddy dashboard [project]` - open a project's dashboard, from anywhere.
+ * `buddy admin [project]` (alias: `buddy dashboard`) - open a project's admin panel, from anywhere.
  *
- * The dashboard is started in the background if it is not up already and
+ * The admin panel is started in the background if it is not up already and
  * stops itself once nobody has used it for a while, so there is no terminal
  * to keep open and nothing to shut down afterwards. From there, the project
  * switcher at the top of its sidebar reaches every other project.
  *
- * `buddy dev:dashboard` remains the foreground way: it runs the dashboard in
- * this terminal, with its native window, until it is stopped.
+ * `buddy dev:admin` (or `buddy dev --admin`) remains the foreground way: it runs
+ * the admin panel in this terminal, with its native window, until it is stopped.
  */
 
 function open(url: string): void {
@@ -56,10 +56,11 @@ function targetProject(name: string | undefined): string {
 
 export function dashboard(buddy: CLI): void {
   buddy
-    .command('dashboard [project]', 'Open a project\'s dashboard, starting it in the background if needed')
+    .command('admin [project]', 'Open a project\'s admin panel, starting it in the background if needed')
+    .alias('dashboard')
     .option('-p, --project [project]', 'The project to open, by name or path')
     .option('--no-open', 'Start it and print its address without opening a browser')
-    .option('--stop', 'Stop the project\'s background dashboard', { default: false })
+    .option('--stop', 'Stop the project\'s background admin panel', { default: false })
     .action(async (name: string | undefined, options: { project?: string | boolean, open?: boolean, stop?: boolean }) => {
       const root = targetProject(name ?? (typeof options.project === 'string' ? options.project : undefined))
       const project = registerProject(root)
@@ -68,8 +69,8 @@ export function dashboard(buddy: CLI): void {
 
       if (options.stop) {
         console.log(await stopProjectDashboard(root)
-          ? `Stopped the dashboard for ${label}.`
-          : `${label} has no dashboard running in the background.`)
+          ? `Stopped the admin panel for ${label}.`
+          : `${label} has no admin panel running in the background.`)
         process.exit(ExitCode.Success)
       }
 
@@ -87,16 +88,17 @@ export function dashboard(buddy: CLI): void {
     })
 
   buddy
-    .command('dashboard:setup', 'Create the first administrator of a deployed dashboard')
+    .command('admin:setup', 'Create the first administrator of a deployed admin panel')
+    .alias('dashboard:setup')
     .option('--email <address>', 'Grant the role to an existing account')
-    .option('--url <origin>', 'Public dashboard origin (defaults to DASHBOARD_URL or the dashboard subdomain of APP_URL)')
+    .option('--url <origin>', 'Public admin panel origin (defaults to DASHBOARD_URL or the dashboard subdomain of APP_URL)')
     .action(async (options: { email?: string, url?: string }) => {
       const { grantDashboardAdministrator, issueDashboardSetupToken } = await import('@stacksjs/auth/dashboard-setup')
       const { HttpError } = await import('@stacksjs/error-handling')
       if (options.email !== undefined) {
         try {
           await grantDashboardAdministrator(options.email)
-          process.stdout.write('Granted the dashboard administrator role.\n')
+          process.stdout.write('Granted the admin panel administrator role.\n')
           return
         }
         catch (error) {
@@ -110,14 +112,14 @@ export function dashboard(buddy: CLI): void {
       const domain = resolveDashboardDomain(config.app?.url ?? '')
       const origin = options.url || process.env.DASHBOARD_URL || (domain ? `https://${domain}` : '')
       if (!origin)
-        fail('Set DASHBOARD_URL or pass --url with the deployed dashboard origin.')
+        fail('Set DASHBOARD_URL or pass --url with the deployed admin panel origin.')
 
       let link: URL
       try {
         link = new URL('/setup', dashboardSetupOrigin(origin))
       }
       catch {
-        fail('Use an HTTPS dashboard origin, or an HTTP loopback origin for local testing.')
+        fail('Use an HTTPS admin panel origin, or an HTTP loopback origin for local testing.')
       }
       try {
         // A fragment stays in the browser. The setup page sends it in a POST

@@ -34,7 +34,7 @@ export function daemon(buddy: CLI): void {
   const descriptions = {
     status: 'Show whether buddy is running in the background and what it is running',
     start: 'Start buddy in the background',
-    stop: 'Stop background generation and the dashboards buddy started',
+    stop: 'Stop background generation and the admin panels buddy started',
     restart: 'Restart the background buddy',
     logs: 'Print the background buddy\'s log',
     json: 'Print the status as JSON',
@@ -50,7 +50,7 @@ export function daemon(buddy: CLI): void {
     }
 
     if (!running) {
-      console.log(`buddy is not running in the background. ${dim('It starts when something needs it: buddy dashboard')}`)
+      console.log(`buddy is not running in the background. ${dim('It starts when something needs it: buddy admin')}`)
       return
     }
 
@@ -67,7 +67,7 @@ export function daemon(buddy: CLI): void {
     }
 
     if (running.dashboards.length === 0) {
-      console.log(dim('  No dashboards running.'))
+      console.log(dim('  No admin panels running.'))
       return
     }
 

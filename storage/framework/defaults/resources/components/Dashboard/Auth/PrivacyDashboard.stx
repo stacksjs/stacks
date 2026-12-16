@@ -5,7 +5,7 @@
   <LegalDocument
     eyebrow="Legal"
     title="Privacy Policy"
-    summary="This notice explains how the Stacks dashboard handles information used to operate your application."
+    summary="This notice explains how the Stacks Admin Panel handles information used to operate your application."
   >
     <section>
       <h2 class="font-semibold text-lg text-neutral-950 dark:text-white">Information handled</h2>

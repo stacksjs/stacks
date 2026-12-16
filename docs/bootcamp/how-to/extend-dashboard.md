@@ -1,6 +1,6 @@
 ---
 title: Extend the Dashboard
-description: "How to add pages, panels and navigation to the Stacks dashboard: stx views under resources/views/dashboard, and config/dashboard.ts for what renders."
+description: "How to add pages, panels and navigation to the Stacks Admin Panel: stx views under resources/views/dashboard, and config/dashboard.ts for what renders."
 ---
 # Extend the Dashboard
 
@@ -27,7 +27,7 @@ Two things:
   at the same path in your own `resources/` wins.
 
 ```bash
-buddy dev --dashboard
+buddy dev --admin
 ```
 
 ## Sections

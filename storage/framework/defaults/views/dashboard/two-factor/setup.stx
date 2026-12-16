@@ -1,6 +1,6 @@
 @extends('layouts/guest')
 
 @section('content')
-@title('Set up two-factor sign-in - Stacks Dashboard')
+@title('Set up two-factor sign-in - Stacks Admin Panel')
 <TwoFactorSetupDashboard />
 @endsection

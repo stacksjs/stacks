@@ -13,6 +13,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | Group | Commands |
 | --- | ---: |
 | `access` | 1 |
+| `admin` | 1 |
 | `ai` | 2 |
 | `api-key` | 1 |
 | `audit-log` | 3 |
@@ -30,7 +31,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `configure` | 1 |
 | `core` | 1 |
 | `daemon` | 5 |
-| `dashboard` | 3 |
+| `dashboard` | 2 |
 | `db` | 9 |
 | `deploy` | 2 |
 | `desktop` | 3 |
@@ -172,6 +173,35 @@ buddy add calendar
 buddy add table --dry-run
 buddy add calendar --conflict backup
 ```
+
+### `admin`
+
+Open a project's admin panel, starting it in the background if needed
+
+- Usage: `$ buddy admin [project]`
+- Namespace: none
+- Aliases: `dashboard`
+- Arguments: `[project]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `-p`, `--project` | The project to open, by name or path | value, optional | - |
+| `--no-open` | Start it and print its address without opening a browser | boolean, optional, negated | `true` |
+| `--stop` | Stop the project's background admin panel | boolean, optional | `false` |
+
+### `admin:setup`
+
+Create the first administrator of a deployed admin panel
+
+- Usage: `$ buddy admin:setup`
+- Namespace: `admin`
+- Aliases: `dashboard:setup`
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--email` | Grant the role to an existing account | value, required | - |
+| `--url` | Public admin panel origin (defaults to DASHBOARD_URL or the dashboard subdomain of APP_URL) | value, required | - |
 
 ### `ai:access`
 
@@ -1585,27 +1615,12 @@ Show whether buddy is running in the background and what it is running
 
 ### `daemon:stop`
 
-Stop background generation and the dashboards buddy started
+Stop background generation and the admin panels buddy started
 
 - Usage: `$ buddy daemon:stop`
 - Namespace: `daemon`
 - Aliases: none
 - Arguments: none
-
-### `dashboard`
-
-Open a project's dashboard, starting it in the background if needed
-
-- Usage: `$ buddy dashboard [project]`
-- Namespace: none
-- Aliases: none
-- Arguments: `[project]`
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `-p`, `--project` | The project to open, by name or path | value, optional | - |
-| `--no-open` | Start it and print its address without opening a browser | boolean, optional, negated | `true` |
-| `--stop` | Stop the project's background dashboard | boolean, optional | `false` |
 
 ### `dashboard:install`
 
@@ -1613,7 +1628,7 @@ Activate the dashboard feature bundle — Admin SPA shell + Activity/Log/Request
 
 - Usage: `$ buddy dashboard:install`
 - Namespace: `dashboard`
-- Aliases: none
+- Aliases: `admin:install`
 - Arguments: none
 
 | Option | Description | Contract | Default |
@@ -1622,27 +1637,13 @@ Activate the dashboard feature bundle — Admin SPA shell + Activity/Log/Request
 | `--force` | With --publish-all, overwrite existing dashboard files (default skips existing paths so the copy is idempotent). | boolean, optional | - |
 | `--dry-run` | Say what dashboard:install would change, and change nothing. | boolean, optional | `false` |
 
-### `dashboard:setup`
-
-Create the first administrator of a deployed dashboard
-
-- Usage: `$ buddy dashboard:setup`
-- Namespace: `dashboard`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--email` | Grant the role to an existing account | value, required | - |
-| `--url` | Public dashboard origin (defaults to DASHBOARD_URL or the dashboard subdomain of APP_URL) | value, required | - |
-
 ### `dashboard:uninstall`
 
 Deactivate the dashboard feature bundle
 
 - Usage: `$ buddy dashboard:uninstall`
 - Namespace: `dashboard`
-- Aliases: none
+- Aliases: `admin:uninstall`
 - Arguments: none
 
 | Option | Description | Contract | Default |
@@ -2040,7 +2041,8 @@ Start development server
 | `-f`, `--frontend` | Start the frontend development server | boolean, optional | - |
 | `-a`, `--api` | Start the local API development server | boolean, optional | - |
 | `-c`, `--components` | Start the Components development server | boolean, optional | - |
-| `-d`, `--dashboard` | Start the Dashboard development server | boolean, optional | - |
+| `--admin` | Start the Admin Panel development server | boolean, optional | - |
+| `-d`, `--dashboard` | Alias for --admin (start the Admin Panel development server) | boolean, optional | - |
 | `-k`, `--desktop` | Start the desktop app development server | boolean, optional | - |
 | `-n`, `--native` | Start the app in a native Craft window | boolean, optional | - |
 | `-o`, `--docs` | Start the Documentation development server | boolean, optional | - |
@@ -2060,6 +2062,26 @@ Start development server
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 | `--detach` | Keep the dev servers running after this process or its shell exits (for `nohup ./buddy dev --detach &`) | boolean, optional | `false` |
 | `--no-schedule` | Do not run scheduled tasks (app/Scheduler.ts, job rates) beside the dev servers; also STACKS_DEV_SCHEDULE=0 | boolean, optional, negated | `true` |
+
+### `dev:admin`
+
+Start the Admin Panel development server
+
+- Usage: `$ buddy dev:admin`
+- Namespace: `dev`
+- Aliases: `dev:dashboard`
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--port` | Port for the standalone development server | value, required | - |
+| `--browser` | Open the application in a browser instead of its configured native window | boolean, optional | `false` |
+| `-l`, `--with-localhost` | Include the localhost URL in the output | boolean, optional | `false` |
+| `--no-native` | Do not launch the native Craft desktop window | boolean, optional, negated | `true` |
+| `--no-proxy` | Serve over localhost HTTP without registering an rpx HTTPS proxy | boolean, optional, negated | `true` |
+| `--detach` | Keep the dev servers running after this process or its shell exits (for `nohup ./buddy dev --detach &`) | boolean, optional | `false` |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `dev:android`
 
@@ -2112,26 +2134,6 @@ Start the Components development server
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--verbose` | Enable verbose output | boolean, optional | `false` |
-
-### `dev:dashboard`
-
-Start the Dashboard development server
-
-- Usage: `$ buddy dev:dashboard`
-- Namespace: `dev`
-- Aliases: `dev:admin`
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--port` | Port for the standalone development server | value, required | - |
-| `--browser` | Open the application in a browser instead of its configured native window | boolean, optional | `false` |
-| `-l`, `--with-localhost` | Include the localhost URL in the output | boolean, optional | `false` |
-| `--no-native` | Do not launch the native Craft desktop window | boolean, optional, negated | `true` |
-| `--no-proxy` | Serve over localhost HTTP without registering an rpx HTTPS proxy | boolean, optional, negated | `true` |
-| `--detach` | Keep the dev servers running after this process or its shell exits (for `nohup ./buddy dev --detach &`) | boolean, optional | `false` |
-| `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `dev:desktop`

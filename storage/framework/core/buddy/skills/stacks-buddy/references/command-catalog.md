@@ -26,13 +26,13 @@ buddy dev                    # start ALL dev servers (frontend, API, docs, dashb
 buddy dev frontend           # frontend only (positional arg)
 buddy dev api                # API only
 buddy dev docs               # documentation only
-buddy dev dashboard          # dashboard only
+buddy dev admin              # admin panel only (alias: dashboard)
 buddy dev desktop            # desktop only
 buddy dev system-tray        # system tray only
 buddy dev -f/--frontend      # frontend only (flag)
 buddy dev -a/--api           # API only
 buddy dev -c/--components    # components dev server
-buddy dev -d/--dashboard     # dashboard only
+buddy dev --admin            # admin panel only (alias: -d/--dashboard)
 buddy dev -k/--desktop       # desktop only
 buddy dev -o/--docs          # docs only
 buddy dev -s/--system-tray   # system tray only
@@ -61,7 +61,7 @@ buddy dev:desktop            # desktop app dev server
 buddy dev:native             # equivalent native desktop app flow
 buddy dev:api                # API dev server
 buddy dev:frontend           # frontend dev server (aliases: dev:pages, dev:views)
-buddy dev:dashboard          # dashboard dev server (alias: dev:admin)
+buddy dev:admin              # admin panel dev server (alias: dev:dashboard)
 buddy dev:system-tray        # system tray dev server (alias: dev:tray)
 ```
 

@@ -36,7 +36,7 @@ export function dashboardCraftCommand(options: {
   presence?: DashboardDesktopPresence
   verbose?: boolean
 }): string[] {
-  const windowTitle = options.title?.trim() || 'Stacks Dashboard'
+  const windowTitle = options.title?.trim() || 'Stacks Admin Panel'
   const showTray = options.presence === 'menubar' || options.presence === 'both'
   const hideDock = options.presence === 'menubar'
   // Both webviews need the same WebKit data store for the session cookie and
@@ -62,11 +62,11 @@ async function resolveDashboardWindowTitle(): Promise<string> {
     const { app, overridesReady } = await import('@stacksjs/config')
     await overridesReady
     const name = typeof app?.name === 'string' ? app.name.trim() : ''
-    if (name && name.toLowerCase() !== 'stacks' && name.toLowerCase() !== 'stacks dashboard')
-      return `${name} - Stacks Dashboard`
+    if (name && name.toLowerCase() !== 'stacks' && name.toLowerCase() !== 'stacks dashboard' && name.toLowerCase() !== 'stacks admin panel')
+      return `${name} - Stacks Admin Panel`
   }
   catch { /* fall back to default title */ }
-  return 'Stacks Dashboard'
+  return 'Stacks Admin Panel'
 }
 
 /** The supervisor owns the native window so its webviews survive worker swaps. */

@@ -267,7 +267,7 @@ export function useAppControls() {
         }
         catch { /* fall back to web defaults */ }
       }
-      return { name: 'Stacks Dashboard', version: '0.0.0', platform: 'web' }
+      return { name: 'Stacks Admin Panel', version: '0.0.0', platform: 'web' }
     },
   }
 }

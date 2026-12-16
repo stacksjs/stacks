@@ -32,7 +32,7 @@ buddy dev [server] [options]
 
 | Argument | Description |
 |----------|-------------|
-| `server` | Optional. Specify which target to start (`frontend`, `api`, `components`, `dashboard`, `desktop`, `tray`, `system-tray`, `ios`, `android`, `mobile`, `native`, `docs`) |
+| `server` | Optional. Specify which target to start (`frontend`, `api`, `components`, `admin`, `dashboard`, `desktop`, `tray`, `system-tray`, `ios`, `android`, `mobile`, `native`, `docs`) |
 
 ### Options
 
@@ -41,7 +41,8 @@ buddy dev [server] [options]
 | `-f, --frontend` | Start the frontend development server |
 | `-a, --api` | Start the API development server |
 | `-c, --components` | Start the Components development server |
-| `-d, --dashboard` | Start the Dashboard development server |
+| `--admin` | Start the Admin Panel development server |
+| `-d, --dashboard` | Alias for `--admin` (start the Admin Panel development server) |
 | `-k, --desktop` | Start the desktop app development server |
 | `-n, --native` | Start the app in a native Craft window |
 | `-o, --docs` | Start the Documentation development server |
@@ -106,15 +107,18 @@ buddy dev components
 buddy dev:components
 ```
 
-### Dashboard Server
+### Admin Panel Server
 
-Start the admin dashboard development server:
+Start the Stacks Admin Panel development server:
 
 ```bash
-buddy dev dashboard
+buddy dev --admin
 # or
-buddy dev:dashboard
+buddy dev admin
 buddy dev:admin
+# aliases
+buddy dev --dashboard
+buddy dev:dashboard
 ```
 
 ### Desktop Server
