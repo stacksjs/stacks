@@ -128,6 +128,26 @@ describe('Typesense multiSearch', () => {
     await expect(typesense.multiSearch([])).rejects.toThrow(/at least one/)
     await expect(typesense.multiSearch([{ index: '', q: 'x', query_by: 'name' }])).rejects.toThrow(/#0 needs an `index`/)
   })
+
+  test('use_cache and cache_ttl go in the URL, the only place Typesense reads them', async () => {
+    fetchStub = stubFetch(() => Response.json({ results: [{ found: 0, hits: [] }, { found: 0, hits: [] }] }))
+    await typesense.multiSearch(
+      [{ index: 'a', q: 'rue', query_by: 'name', cache_ttl: 30 }, { index: 'b', q: 'rue', query_by: 'name' }],
+      { use_cache: true, cache_ttl: 60 },
+    )
+    const request = fetchStub!.requests.at(-1)!
+    const url = new URL(request.url)
+    expect(url.pathname).toBe('/multi_search')
+    expect(Object.fromEntries(url.searchParams)).toEqual({ use_cache: 'true', cache_ttl: '30' })
+    for (const search of request.json.searches) {
+      expect(search).not.toHaveProperty('use_cache')
+      expect(search).not.toHaveProperty('cache_ttl')
+    }
+
+    // The cache covers the whole request: on only when every search asks for it.
+    await typesense.multiSearch([{ index: 'a', q: 'rue', query_by: 'name', use_cache: true }, { index: 'b', q: 'rue', query_by: 'name' }])
+    expect(new URL(fetchStub!.requests.at(-1)!.url).search).toBe('')
+  })
 })
 
 describe('Meilisearch multiSearch', () => {

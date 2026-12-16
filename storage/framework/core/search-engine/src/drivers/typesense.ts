@@ -696,6 +696,39 @@ function toSearchResponse(result: TypesenseSearchResult, query: string, limit: n
  */
 export const TYPESENSE_MAX_QUERY_STRING = 4000
 
+/**
+ * Parameters Typesense reads only from the `/multi_search` URL. Its server-side
+ * cache ignores `use_cache` and `cache_ttl` inside a search in the body
+ * (Typesense 30.2: a repeated search in the body costs every time, the same
+ * search with them in the URL answers from the cache in under a millisecond).
+ */
+const MULTI_SEARCH_URL_PARAMETERS = ['use_cache', 'cache_ttl'] as const
+
+/**
+ * Takes the URL-only parameters out of each search and states them once for
+ * the request. The cache applies to every search in the request, so it is on
+ * only when every search asks for it, for the shortest TTL any one asks for.
+ */
+function liftMultiSearchUrlParameters(searches: Array<Record<string, string>>): URLSearchParams {
+  const url = new URLSearchParams()
+  const wantsCache = searches.every(s => s.use_cache === 'true')
+  const ttls = searches.map(s => s.cache_ttl).filter((t): t is string => t !== undefined).map(Number).filter(Number.isFinite)
+  for (const s of searches) {
+    for (const key of MULTI_SEARCH_URL_PARAMETERS)
+      delete s[key]
+  }
+  if (wantsCache) {
+    url.set('use_cache', 'true')
+    if (ttls.length) url.set('cache_ttl', String(Math.min(...ttls)))
+  }
+  return url
+}
+
+function withQuery(path: string, query: URLSearchParams): string {
+  const qs = query.toString()
+  return qs ? `${path}${path.includes('?') ? '&' : '?'}${qs}` : path
+}
+
 async function search(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
   const { parameters, query, limit, offset } = buildSearchParameters(index, params)
   const queryString = new URLSearchParams(parameters).toString()
@@ -705,8 +738,9 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
     return toSearchResponse(result, query, limit, offset)
   }
 
-  const path = '/multi_search'
-  const { results } = await request<{ results: TypesenseSearchResult[] }>('POST', path, { searches: [{ ...parameters, collection: index }] })
+  const searches = [{ ...parameters, collection: index }]
+  const path = withQuery('/multi_search', liftMultiSearchUrlParameters(searches))
+  const { results } = await request<{ results: TypesenseSearchResult[] }>('POST', path, { searches })
   const result = results?.[0]
   if (!result)
     throw new TypesenseRequestError(500, 'POST', path, 'no result for the search')
@@ -727,6 +761,7 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
  *
  * With `union`, Typesense merges the hits into one ranked list; the union is
  * paged by the common `limit` / `offset`, sent as top-level parameters.
+ * `use_cache` and `cache_ttl` go in the URL, the only place Typesense reads them.
  */
 async function multiSearch(
   searches: SearchEngineMultiSearchQuery[],
@@ -742,15 +777,16 @@ async function multiSearch(
     return { index, ...buildSearchParameters(index, { ...common, ...params }) }
   })
 
-  const body: Record<string, unknown> = { searches: built.map(b => ({ ...b.parameters, collection: b.index })) }
-  let path = '/multi_search'
+  const bodySearches = built.map(b => ({ ...b.parameters, collection: b.index }))
+  const body: Record<string, unknown> = { searches: bodySearches }
+  let path = withQuery('/multi_search', liftMultiSearchUrlParameters(bodySearches))
   if (options.union) {
     body.union = true
     const { limit, offset } = resolveSearchParams(common, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
     const paging: Record<string, string> = limit > 0 && offset % limit === 0
       ? { per_page: String(limit), page: String(offset / limit + 1) }
       : { offset: String(offset), limit: String(limit) }
-    path += `?${new URLSearchParams(paging)}`
+    path = withQuery(path, new URLSearchParams(paging))
     const merged = await request<TypesenseSearchResult>('POST', path, body, { signal: options.signal })
     return { results: [], union: toSearchResponse(merged, built[0]!.query, limit, offset) }
   }
