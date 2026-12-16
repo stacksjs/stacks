@@ -103,7 +103,7 @@ export const comparisonGroups = [
   { id: 'fullstack', title: 'Full-stack JS', text: 'Frameworks that render pages and own a routing layer.' },
   { id: 'backends', title: 'TypeScript backends', text: 'Server frameworks you would build an API or a service on.' },
   { id: 'ecosystems', title: 'Other ecosystems', text: 'The mature stacks outside TypeScript, and the hosted backends.' },
-  { id: 'commerce', title: 'Commerce platforms', text: 'The hosted stores and store builders a Stacks app replaces.' },
+  { id: 'commerce', title: 'Stores and site builders', text: 'The hosted stores and website builders a Stacks app replaces.' },
 ] as const
 
 /** The capability rows of the /compare table, in order. */
@@ -1832,7 +1832,80 @@ export const comparisons: Comparison[] = [
         pickThem: 'The site is mostly marketing pages and content that a design team builds and edits every week, any logic is light, and the CMS fits comfortably inside a plan.',
         pickStacks: 'The site has become a product with accounts, a real store, and logic of its own, or the content has outgrown a plan and you want it in one codebase you own.',
       },
-      related: ['wix', 'squarespace', 'nextjs'],
+      related: ['wix', 'framer', 'nextjs'],
+    },
+  },
+  /*
+   * Framer is the newest of the builders: a design canvas that publishes
+   * fast, beautiful marketing sites, with React code components for what the
+   * canvas cannot draw. It has no backend: its own docs send any logic to an
+   * outside function platform, and the site cannot be exported. Figures are
+   * Framer's own, from its pricing, hosting, and developer pages.
+   */
+  {
+    slug: 'framer',
+    name: 'Framer',
+    blurb: 'The fastest way to publish a beautiful page. Stacks is how the page becomes a product.',
+    kind: 'Design-led site builder',
+    language: 'Design canvas, plus React',
+    icon: 'i-hugeicons-cursor-magic-selection-02',
+    group: 'commerce',
+    matrix: { auth: 'byo', orm: 'hosted', jobs: 'byo', mail: 'byo', admin: 'hosted', realtime: 'byo', deploy: 'hosted', updates: 'hosted', mailbox: 'byo' },
+    checked: {
+      version: 'Framer, December 2026',
+      on: '2026-12-16',
+      sources: [
+        { label: 'Pricing: plans, CMS limits, add-ons', url: 'https://www.framer.com/pricing' },
+        { label: 'Hosting', url: 'https://www.framer.com/hosting' },
+        { label: 'CMS', url: 'https://www.framer.com/cms' },
+        { label: 'Fetch: data from APIs, logic hosted elsewhere', url: 'https://www.framer.com/developers/fetch-introduction' },
+        { label: 'Code components', url: 'https://www.framer.com/developers/components-introduction' },
+        { label: 'Self-hosting through a reverse proxy', url: 'https://www.framer.com/help/articles/how-to-self-host-using-reverse-proxy/' },
+        { label: 'Integrations: forms and webhooks', url: 'https://www.framer.com/help/integrations' },
+      ],
+    },
+    page: {
+      headline: 'Framer publishes the page. Stacks runs the product behind it.',
+      lede: 'Framer is the quickest way from a design to a fast, beautiful live site, and for a launch page or a portfolio nothing beats it. It is also only the front. There is no server to put logic on: Framer\'s own docs send anything beyond fetching JSON to Cloudflare Workers or Val Town. There is no store, no visitor accounts, and no way to export the site. Stacks is the front and everything behind it, in one codebase you own.',
+      summary: 'Framer is a hosted site builder built around a design canvas. Plans run from Free to Basic at $10 and Pro at $30 a month, with a CMS, localization at $20 a locale, staging on Pro, and add-ons up to 40,000 CMS items and 2 TB of bandwidth. React code components cover what the canvas cannot draw, and Framer\'s hosting promises 99.99% uptime. For a marketing site a designer owns, it is hard to beat.',
+      theirStrengths: [
+        { title: 'Design to live site, directly', text: 'A designer lays out the page on a canvas, with animation and responsive breakpoints, and publishes it without a developer in between.' },
+        { title: 'Fast pages, handled', text: 'Framer publishes clean HTML and CSS to its own global hosting, with SSL on every plan, immutable deploys, and no cold starts.' },
+        { title: 'React when you need it', text: 'Code components are ordinary React components that render on the canvas and on the published site, so a developer can add what the editor lacks.' },
+        { title: 'Content and languages built in', text: 'A CMS with CSV import and Sheets or Airtable sync, plus localization as an add-on, covers most marketing sites without a plugin.' },
+      ],
+      ourStrengths: [
+        { title: 'A backend that is part of the site', text: 'Framer\'s docs describe no server-side code for a site. Its Fetch feature reads JSON from an API, cannot iterate arrays, and its docs recommend putting any logic in a small backend on Cloudflare Workers or Val Town. In Stacks the actions, jobs, and database sit beside the views.' },
+        { title: 'A store, accounts, and members', text: 'Framer documents no checkout, no product catalog, and no visitor sign-in, only a site-wide password. Stacks ships products, orders, subscriptions, customer accounts, and gated content as models you own.' },
+        { title: 'A site you can move', text: 'Framer documents no way to export a site\'s code; its self-hosting option is a reverse proxy in front of Framer\'s servers. A Stacks app is a repository and a database you can run anywhere.' },
+        { title: 'Content without add-on pricing', text: 'Framer\'s Basic plan includes 2 CMS collections and Pro 10; beyond that, items cost $20 per 10,000 up to 40,000, collections $40 per 10, and bandwidth is billed past the plan. Stacks content is tables in your own database.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework you run, with a CMS and a store', other: 'A hosted design-led site builder' },
+        { dimension: 'Who builds it', stacks: 'A developer, in TypeScript', other: 'A designer, on a canvas; developers in React' },
+        { dimension: 'Backend code', stacks: 'Actions, jobs, and a database', other: 'None; Fetch reads APIs you host elsewhere' },
+        { dimension: 'Commerce', stacks: 'Products, orders, subscriptions', other: 'None built in' },
+        { dimension: 'Visitor accounts', stacks: 'Built in, with roles', other: 'A site-wide password' },
+        { dimension: 'CMS', stacks: 'Your SQL database', other: '2 or 10 collections; up to 40,000 items with add-ons' },
+        { dimension: 'Forms', stacks: 'Validated actions that store and act', other: 'Native forms, sent on by webhook or integration' },
+        { dimension: 'Leaving', stacks: 'It is already yours', other: 'No code export; reverse proxy only' },
+        { dimension: 'Monthly cost', stacks: 'Your server, from a few dollars', other: '$10 or $30, plus add-ons and bandwidth' },
+        { dimension: 'Design', stacks: 'Defaults you edit in code', other: 'A canvas a designer edits' },
+        mailServerRow('Forms go out by webhook or integration; inboxes are a separate provider'),
+        updatesRow('The platform is upgraded for you; code components follow its React version'),
+      ],
+      migration: [
+        { title: 'Rebuild the design as views', text: 'Framer has no code export, so recreate the pages as STX views, matching its type, colours, and spacing in your ts-css config, section by section.' },
+        { title: 'Content comes across as Markdown or by hand', text: 'Move CMS collections into Stacks models, using Framer\'s Markdown export where a collection supports it and a short script for the rest.' },
+        { title: 'Bring the backend home', text: 'Whatever sat behind Fetch on Workers or Val Town becomes Stacks actions and jobs beside the data, then redirect the old URLs so search rankings carry over.' },
+      ],
+      verdict: {
+        pickThem: 'The site is a launch page, a portfolio, or a marketing site that a designer owns, any data comes from somewhere else, and shipping a beautiful page this week matters most.',
+        pickStacks: 'The page needs a product behind it: accounts, payments, a store, or logic of its own, and you want all of it in one codebase you can take anywhere.',
+      },
+      related: ['webflow', 'wix', 'nextjs'],
     },
   },
 ]
