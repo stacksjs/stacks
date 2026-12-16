@@ -1,5 +1,6 @@
 import process from 'node:process'
 import { existsSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { bold, cyan, dim, green } from '@stacksjs/cli'
 import { isLocalDeployment } from '@stacksjs/env'
 import { enterRequestScope, installRequestScope, setScopedStxContext } from '@stacksjs/config'
@@ -11,7 +12,7 @@ import { createIdleExit, projectSwitcherRoutes } from './dashboard-projects'
 import { isAllowedDashboardHost, resolveAllowedDashboardOrigins, shouldDelegateDashboardRequest } from './dashboard-request-routing'
 import { openDashboardNativeWindow } from './dashboard-native'
 import { dashboardHttpsAnswers, dashboardOriginUrl, dashboardPendingHeader, dashboardReadyHeader, dashboardReadyPath, resolveDashboardDomain, startDashboardReverseProxy, stopDashboardReverseProxy } from './dashboard-proxy'
-import { buildManifest, discoverProjectModels, findAvailablePort, modelsWithEnabledFeatures, waitForServer, writeFileIfChanged } from './dashboard-utils'
+import { buildManifest, discoverProjectModels, findAvailablePort, modelsWithEnabledFeatures, pruneCsslessRenderCacheEntries, waitForServer, writeFileIfChanged } from './dashboard-utils'
 import { dashboardSoftwareUpdateRoutes } from './dashboard-software-updates'
 import { runDashboardSupervisor } from './dashboard-supervisor'
 import { createWorkerHmrRetirement, frontendHmrResponse } from './frontend-hmr'
@@ -294,6 +295,18 @@ async function startStxServer(): Promise<void> {
   const { serverRequestBodyOptions } = await import('@stacksjs/server/request-body')
   const timeouts = resolveServerTimeouts(config.server)
   const viewSecurityRules = resolveViewSecurityRules(config.server?.security, config.app?.url)
+
+  // Drop any previously poisoned CSS-less full-page cache entries and pre-warm
+  // STX's lazy ts-css engine before the HTTP server accepts concurrent traffic.
+  if (process.env.STX_DIR)
+    pruneCsslessRenderCacheEntries(join(process.env.STX_DIR, 'render-cache'))
+  try {
+    const loadedStx = stxModule ?? await import('@stacksjs/stx')
+    await loadedStx?.loadCssEngine?.()
+  }
+  catch {
+    // Non-fatal: individual renders still fall back to lazy engine loading.
+  }
 
   const serverPromise = serve({
     ...dashboardRenderOptions,

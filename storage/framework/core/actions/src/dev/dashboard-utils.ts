@@ -2,7 +2,7 @@ import type { DashboardModelOptions } from '@stacksjs/types'
 import { capitalCase, plural } from '@stacksjs/strings'
 import { Glob } from 'bun'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -834,4 +834,53 @@ export function buildSidebarConfig(
     minWidth: 200,
     maxWidth: 280,
   }
+}
+
+/**
+ * Remove persisted STX render-cache entries whose full HTML document contains
+ * utility classes yet lacks generated CSS (`data-css="generated"`).
+ *
+ * Cold-start concurrent requests can race `@stacksjs/stx`'s lazy CSS engine
+ * loader and persist an unstyled full-page shell that `readRenderCache()`
+ * never invalidates because it sees zero CSS asset links. Pruning those
+ * entries on startup recovers any poisoned cache automatically.
+ */
+export function pruneCsslessRenderCacheEntries(cacheDir: string): number {
+  if (!cacheDir || !existsSync(cacheDir))
+    return 0
+
+  let pruned = 0
+  let entries: string[]
+  try {
+    entries = readdirSync(cacheDir)
+  }
+  catch {
+    return 0
+  }
+
+  for (const name of entries) {
+    if (!name.endsWith('.json'))
+      continue
+    const filePath = path.join(cacheDir, name)
+    try {
+      const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as { html?: unknown, entry?: { html?: unknown } }
+      const html = typeof parsed?.html === 'string'
+        ? parsed.html
+        : (typeof parsed?.entry?.html === 'string' ? parsed.entry.html : '')
+      if (!html)
+        continue
+      const isFullDocument = /<!doctype\s+html|<html[\s>]/i.test(html)
+      const hasClasses = /\bclass="/i.test(html)
+      const hasGeneratedCss = /data-css=(?:"generated"|'generated')/i.test(html)
+      if (isFullDocument && hasClasses && !hasGeneratedCss) {
+        unlinkSync(filePath)
+        pruned++
+      }
+    }
+    catch {
+      // Leave unreadable or concurrently rewritten files alone.
+    }
+  }
+
+  return pruned
 }

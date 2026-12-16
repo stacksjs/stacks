@@ -1,3 +1,4 @@
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import process from 'node:process'
 import { defaultsPath, projectPath } from '@stacksjs/path'
 import { dashboardAppIconPath } from '../dashboard-app-icon'
@@ -9,6 +10,38 @@ export interface DashboardCraftResolutionOptions {
   disabled?: boolean
   explicit?: string
   findOnPath?: CraftPathLocator
+}
+
+/**
+ * Detect the JS `craft` CLI wrapper shim (e.g. `~/.bun/bin/craft`), which uses
+ * `@stacksjs/clapp` and rejects the native Craft binary flags (`--url`,
+ * `--titlebar-hidden`, `--persistent-storage`). Compiled native binaries and
+ * lightweight test shell stubs (`#!/bin/sh`) return `false`.
+ */
+export function isCraftCliShim(binaryPath: string): boolean {
+  if (!binaryPath || !existsSync(binaryPath))
+    return false
+  let fd: number | undefined
+  try {
+    if (!statSync(binaryPath).isFile())
+      return false
+    fd = openSync(binaryPath, 'r')
+    const buffer = Buffer.alloc(2048)
+    const bytesRead = readSync(fd, buffer, 0, buffer.length, 0)
+    if (bytesRead < 2 || buffer[0] !== 0x23 || buffer[1] !== 0x21)
+      return false
+    const header = buffer.subarray(0, bytesRead).toString('utf8')
+    return header.includes('CRAFT_CLI_SPAWN_MARKER') || header.includes('@stacksjs/clapp')
+  }
+  catch {
+    return false
+  }
+  finally {
+    if (fd !== undefined) {
+      try { closeSync(fd) }
+      catch {}
+    }
+  }
 }
 
 export function resolveDashboardCraftExecutable(
@@ -23,7 +56,10 @@ export function resolveDashboardCraftExecutable(
   if (resolved !== 'craft') return resolved
 
   const findOnPath = options.findOnPath ?? (binary => Bun.which(binary))
-  return findOnPath(resolved) ?? undefined
+  const located = findOnPath(resolved) ?? undefined
+  if (!located || isCraftCliShim(located))
+    return undefined
+  return located
 }
 
 export type DashboardDesktopPresence = 'dock' | 'menubar' | 'both'
