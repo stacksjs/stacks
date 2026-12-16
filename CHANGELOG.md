@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.851...v0.75.852)
+
+## 🐛 Bug Fixes
+
+- **buddy**: make main green after the admin rename and the store-delivery commands ([e65ad3f](https://github.com/stacksjs/stacks/commit/e65ad3f)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.850...v0.75.851)
 
 ## ✨ Features
