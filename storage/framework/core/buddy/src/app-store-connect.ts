@@ -21,7 +21,9 @@ import { join } from 'node:path'
 import { nextBuildNumber } from '@stacksjs/bumpx'
 import { assertNoUndecryptedEnvValues } from '@stacksjs/env'
 import type { ReconcileAppleResourcesOptions, ReconcileAppleResourcesResult } from './apple-provisioning'
+import type { AppStoreVersionSyncResult, SyncAppStoreVersionOptions } from './ios-appstore-delivery'
 import { reconcileAppleSigningResources } from './apple-provisioning'
+import { syncAppStoreVersionAndMetadata } from './ios-appstore-delivery'
 
 export {
   AppleProvisioningError,
@@ -40,6 +42,40 @@ export type {
   ReconcileAppleResourcesOptions,
   ReconcileAppleResourcesResult,
 } from './apple-provisioning'
+export {
+  computeIosDeliveryReceiptHash,
+  deliverIosAppStoreRelease,
+  formatIosDeliverySummary,
+  IosDeliveryError,
+  monitorIosBuildDelivery,
+  readIosDeliveryReceipt,
+  sha256File,
+  syncAppStoreVersionAndMetadata,
+  validateSignedIosArchive,
+  validateSignedIosIpa,
+  verifyIosDeliveryReceipt,
+  writeIosDeliveryReceipt,
+} from './ios-appstore-delivery'
+export type {
+  AppStoreLocalizationInput,
+  AppStoreLocalizationSyncEntry,
+  AppStorePlatform,
+  AppStoreReleaseType,
+  AppStoreReviewReadiness,
+  AppStoreVersionMutation,
+  AppStoreVersionSyncResult,
+  DeliverIosAppStoreReleaseOptions,
+  IosAppStoreDeliveryReceipt,
+  IosArchiveValidationResult,
+  IosBuildMonitoringResult,
+  IosBundleValidation,
+  IosDeliveryErrorCode,
+  IosDeliveryMode,
+  IosIpaValidationResult,
+  IosProcessingTransition,
+  MonitorIosBuildDeliveryOptions,
+  SyncAppStoreVersionOptions,
+} from './ios-appstore-delivery'
 
 const API = 'https://api.appstoreconnect.apple.com'
 
@@ -360,6 +396,17 @@ export class AppStoreConnect {
     }, options)
   }
 
+  /**
+   * Idempotently synchronize an App Store version, attached processed build,
+   * and localized store metadata in `plan` or `apply` mode.
+   */
+  async syncAppStoreVersion(options: SyncAppStoreVersionOptions): Promise<AppStoreVersionSyncResult> {
+    return syncAppStoreVersionAndMetadata({
+      request: (path, init) => this.request(path, init),
+      pages: (path, signal) => this.pages(path, signal),
+    }, options)
+  }
+
   /** Resolve every configured group before any build is distributed. */
   async internalTestFlightGroups(appId: string, names: readonly string[]): Promise<TestFlightGroup[]> {
     if (!Array.isArray(names) || names.some(name => typeof name !== 'string' || !name.trim()))
@@ -421,6 +468,11 @@ export class AppStoreConnect {
     const groups = await this.internalTestFlightGroups(appId, options.groups ?? [])
     let appliedBuild: string | undefined
     for (;;) {
+      if (options.signal?.aborted) {
+        const error = new Error('TestFlight delivery was cancelled')
+        error.name = 'AbortError'
+        throw error
+      }
       const build = await this.build(appId, version, number)
       if (build?.expired || build && ['FAILED', 'INVALID'].includes(build.processingState))
         throw new Error(`TestFlight build ${number} is ${build.expired ? 'expired' : build.processingState}`)
@@ -850,6 +902,8 @@ export interface WaitForBuildOptions {
   now?: () => number
   /** Told about each look, e.g. to log progress. */
   onWait?: (elapsedMs: number) => void
+  /** Optional cancellation signal for long-running polls. */
+  signal?: AbortSignal
 }
 
 export interface TestFlightDeliveryOptions extends WaitForBuildOptions {
@@ -869,6 +923,11 @@ export async function waitForBuild(api: Pick<AppStoreConnect, 'build'>, appId: s
   const interval = options.intervalMs ?? 30_000
   const start = now()
   for (;;) {
+    if (options.signal?.aborted) {
+      const error = new Error('Waiting for build was cancelled')
+      error.name = 'AbortError'
+      throw error
+    }
     const build = await api.build(appId, version, number)
     if (build)
       return build
