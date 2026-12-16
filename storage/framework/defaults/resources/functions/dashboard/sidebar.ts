@@ -535,8 +535,13 @@ function appNavLabel(fallback: string, key: string | undefined, locale: string |
   if (!key || !locale)
     return fallback
 
-  const label = t(key, undefined, locale)
-  return label && label !== key ? label : fallback
+  try {
+    const label = t(key, undefined, locale)
+    return label && label !== key ? label : fallback
+  }
+  catch {
+    return fallback
+  }
 }
 
 function mapAppNavItem(item: AppNavItem, locale: string | undefined, fallbackId: string): NavItem {
@@ -929,6 +934,9 @@ export function buildNavSections(
  */
 const NAV_ICON_CLASSES: Record<string, string> = {
   'home': 'i-f7-house',
+  'layout-table-01': 'i-f7-square-on-square',
+  'calendar-03': 'i-f7-calendar',
+  'mail-send-02': 'i-f7-paperplane',
   'function': 'i-f7-function',
   'list-number': 'i-f7-list-number',
   'package': 'i-f7-cube-box',

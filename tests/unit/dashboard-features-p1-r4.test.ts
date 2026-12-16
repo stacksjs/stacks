@@ -58,13 +58,13 @@ describe('Round 4 Commit 5a: Feature Dashboards P1 Fixes (#110-#118)', () => {
     expect(src).toContain('<ErrorBanner :message="operatorError()"')
     expect(src).toContain('<ErrorBanner :message="appError()"')
     expect(src).toContain('appAudit() === null ? \'-\'')
-    expect(src).toContain('!loading() && !operatorError() && !data()?.events.length')
+    expect(src).toContain('!loading() && !operatorError() && !(data()?.events?.length)')
   })
 
   it('#116: MigrationDashboard hides Schema is current on error, uses ErrorBanner Retry, guards confirm() re-entrancy, and adds closable/ariaLabel', () => {
     const src = readSource('storage/framework/defaults/resources/components/Dashboard/Operations/MigrationDashboard.stx')
     expect(src).toContain('<ErrorBanner :message="errorMessage()" :loading="loading()" @retry="load" />')
-    expect(src).toContain('!loading() && !errorMessage() && !data()?.operations.length')
+    expect(src).toContain('!loading() && !errorMessage() && !(data()?.operations?.length)')
     expect(src).toContain('if (busy() || !current || !kind || !confirmationMatches()) return')
     expect(src).toContain(':closable="busy() === \'\'"')
     expect(src).toContain('ariaLabel="Typed confirmation"')

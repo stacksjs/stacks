@@ -19,7 +19,7 @@ function translateSettingsLabel(fallback: string, key: string): string {
 export function resolveSettingsPaneLabels(): Record<string, string> {
   const labels: Record<string, string> = {
     '/settings': translateSettingsLabel('General', 'dashboard.settings.general'),
-    '/settings/environment': translateSettingsLabel('Environment Variables', 'dashboard.settings.environment'),
+    '/settings/environment': translateSettingsLabel('Environment Variables', 'dashboard.settings.environmentVariables'),
     '*': translateSettingsLabel('Settings', 'dashboard.settings.title'),
   }
 

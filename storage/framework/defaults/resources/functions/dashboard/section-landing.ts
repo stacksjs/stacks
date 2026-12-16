@@ -16,6 +16,7 @@ const landings: Record<string, LandingDefinition> = {
       '/functions': 'Find the shared functions available in your application.',
       '/packages': 'See the packages your project installs and depends on.',
       '/releases': 'Look through released versions of the project.',
+      '/dependencies': 'Inspect direct and transitive project dependencies.',
     },
   },
   content: {

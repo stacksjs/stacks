@@ -10,14 +10,17 @@ defineClientPayload({ navigationCards, emptyLabel })
 
 <script client>
 import { canSeeDashboardCard } from '@stacksjs/defaults/resources/functions/dashboard/section-navigation'
+import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 
+const appearance = useAppearance()
 const cards = {{ navigationCards }}
 const emptyMessage = {{ emptyLabel }}
 const visibleCards = derived(() => {
   const roles = authStore.roles()
   const localViewer = authStore.isLocalViewer()
-  return cards.filter(card => canSeeDashboardCard(card, roles, localViewer))
+  const hidden = new Set(appearance.hiddenSections())
+  return cards.filter(card => (!card.section || !hidden.has(card.section)) && canSeeDashboardCard(card, roles, localViewer))
 })
 </script>
 

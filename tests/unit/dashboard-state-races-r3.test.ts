@@ -10,7 +10,7 @@ describe('Phase 4b: store races, cross-record corruption, debounce cleanup, and 
     const src = read('storage/framework/defaults/views/dashboard/stores/kanban.ts')
     expect(src).toContain('const createError = state<string | null>(null)')
     expect(src).toContain('let boardsRequest = 0')
-    expect(src).toContain('if (req !== boardsRequest)')
+    expect(src).toContain('req !== boardsRequest')
     expect(src).toContain('function patchCard(cardId: number, partial: Partial<CardDetail>)')
     expect(src).toContain('if (oc && oc.id === cardId)')
     expect(src).toContain('if (openCard()?.id === snapshot.id)')

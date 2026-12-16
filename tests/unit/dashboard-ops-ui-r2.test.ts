@@ -24,11 +24,11 @@ describe('Phase 4b-2 Ops, Realtime, Deployments, Notifications & race-condition 
     const recovery = readFileSync(join(COMP_DIR, 'Operations/RecoveryDashboard.stx'), 'utf8')
     expect(recovery).toContain('confirmRetentionOpen')
     expect(recovery).toContain('<ConfirmDialog')
-    expect(recovery).toContain('!isLoading() && !loadError() && (data()?.destinations.length || 0) === 0')
+    expect(recovery).toContain('!isLoading() && !loadError() && (data()?.destinations?.length || 0) === 0')
 
     const incident = readFileSync(join(COMP_DIR, 'Operations/IncidentDashboard.stx'), 'utf8')
     expect(incident).toContain('<ErrorBanner')
-    expect(incident).toContain('!loading() && !loadError() && !data()?.alerts.length')
+    expect(incident).toContain('!loading() && !loadError() && !(data()?.alerts?.length)')
     expect(incident).toContain("mutate('unassign')")
     expect(incident).toContain(":disabled=\"busy() !== ''\"")
 
