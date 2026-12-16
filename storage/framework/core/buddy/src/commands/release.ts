@@ -681,7 +681,7 @@ async function releaseAppStoreCommand(tagArgument: string | undefined, options: 
   if (options.json)
     await printAsync(JSON.stringify(receipt, null, 2))
   else
-    log.info(formatIosDeliverySummary(receipt))
+    await log.info(formatIosDeliverySummary(receipt))
 
   if (receipt.status === 'failed' || receipt.status === 'blocked' || receipt.status === 'cancelled')
     process.exitCode = ExitCode.FatalError
@@ -798,7 +798,7 @@ async function releaseAndroidCommand(tagArgument: string | undefined, options: A
   if (options.json)
     await printAsync(JSON.stringify(receipt, null, 2))
   else
-    log.info(formatAndroidDeliverySummary(receipt))
+    await log.info(formatAndroidDeliverySummary(receipt))
 
   if (receipt.status === 'failed' || receipt.status === 'blocked' || receipt.status === 'cancelled')
     process.exitCode = ExitCode.FatalError

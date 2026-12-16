@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **461 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **462 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -48,7 +48,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `format` | 1 |
 | `forms` | 2 |
 | `gdpr` | 4 |
-| `general` | 59 |
+| `general` | 60 |
 | `generate` | 22 |
 | `hq` | 4 |
 | `inspire` | 1 |
@@ -180,7 +180,7 @@ Open a project's admin panel, starting it in the background if needed
 
 - Usage: `$ buddy admin [project]`
 - Namespace: none
-- Aliases: `dashboard`
+- Aliases: none
 - Arguments: `[project]`
 
 | Option | Description | Contract | Default |
@@ -1621,6 +1621,21 @@ Stop background generation and the admin panels buddy started
 - Namespace: `daemon`
 - Aliases: none
 - Arguments: none
+
+### `dashboard`
+
+Same as admin
+
+- Usage: `$ buddy dashboard [project]`
+- Namespace: none
+- Aliases: none
+- Arguments: `[project]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `-p`, `--project` | The project to open, by name or path | value, optional | - |
+| `--no-open` | Start it and print its address without opening a browser | boolean, optional, negated | `true` |
+| `--stop` | Stop the project's background admin panel | boolean, optional | `false` |
 
 ### `dashboard:install`
 

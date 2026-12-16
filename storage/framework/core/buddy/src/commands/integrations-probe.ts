@@ -48,6 +48,7 @@ export interface ProbeTarget {
  */
 export const PROBE_TARGETS: ProbeTarget[] = [
   { name: 'FCM HTTP v1', url: 'https://fcm.googleapis.com/v1/projects/stacks-probe/messages:send', method: 'POST', observed: 401 },
+  { name: 'Google Play Developer API v3', url: 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.example.stacksprobe/edits', method: 'POST', observed: 401 },
   { name: 'OpenAI', url: 'https://api.openai.com/v1/models', method: 'GET', observed: 401 },
   { name: 'Anthropic', url: 'https://api.anthropic.com/v1/messages', method: 'POST', observed: 401 },
   { name: 'SendGrid', url: 'https://api.sendgrid.com/v3/mail/send', method: 'POST', observed: 401 },

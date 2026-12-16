@@ -54,38 +54,50 @@ function targetProject(name: string | undefined): string {
   return recent.path
 }
 
+type OpenAdminOptions = { project?: string | boolean, open?: boolean, stop?: boolean }
+
 export function dashboard(buddy: CLI): void {
+  const openAdmin = async (name: string | undefined, options: OpenAdminOptions): Promise<void> => {
+    const root = targetProject(name ?? (typeof options.project === 'string' ? options.project : undefined))
+    const project = registerProject(root)
+    const label = bold(project?.name ?? root)
+    const { openProjectDashboard, stopProjectDashboard } = await import('@stacksjs/actions/daemon/client')
+
+    if (options.stop) {
+      console.log(await stopProjectDashboard(root)
+        ? `Stopped the admin panel for ${label}.`
+        : `${label} has no admin panel running in the background.`)
+      process.exit(ExitCode.Success)
+    }
+
+    try {
+      const { url, started } = await openProjectDashboard(root)
+      console.log(`${green('➜')}  ${label}  ${cyan(url)}  ${dim(started ? 'started in the background' : 'already running')}`)
+      if (options.open !== false)
+        open(url)
+    }
+    catch (error) {
+      fail((error as Error).message)
+    }
+
+    process.exit(ExitCode.Success)
+  }
+
   buddy
     .command('admin [project]', 'Open a project\'s admin panel, starting it in the background if needed')
-    .alias('dashboard')
     .option('-p, --project [project]', 'The project to open, by name or path')
     .option('--no-open', 'Start it and print its address without opening a browser')
     .option('--stop', 'Stop the project\'s background admin panel', { default: false })
-    .action(async (name: string | undefined, options: { project?: string | boolean, open?: boolean, stop?: boolean }) => {
-      const root = targetProject(name ?? (typeof options.project === 'string' ? options.project : undefined))
-      const project = registerProject(root)
-      const label = bold(project?.name ?? root)
-      const { openProjectDashboard, stopProjectDashboard } = await import('@stacksjs/actions/daemon/client')
+    .action(openAdmin)
 
-      if (options.stop) {
-        console.log(await stopProjectDashboard(root)
-          ? `Stopped the admin panel for ${label}.`
-          : `${label} has no admin panel running in the background.`)
-        process.exit(ExitCode.Success)
-      }
-
-      try {
-        const { url, started } = await openProjectDashboard(root)
-        console.log(`${green('➜')}  ${label}  ${cyan(url)}  ${dim(started ? 'started in the background' : 'already running')}`)
-        if (options.open !== false)
-          open(url)
-      }
-      catch (error) {
-        fail((error as Error).message)
-      }
-
-      process.exit(ExitCode.Success)
-    })
+  // Its name before the admin panel was renamed. A command, not an alias of
+  // `admin`: an alias that spells the `dashboard:` namespace never resolves.
+  buddy
+    .command('dashboard [project]', 'Same as admin')
+    .option('-p, --project [project]', 'The project to open, by name or path')
+    .option('--no-open', 'Start it and print its address without opening a browser')
+    .option('--stop', 'Stop the project\'s background admin panel', { default: false })
+    .action(openAdmin)
 
   buddy
     .command('admin:setup', 'Create the first administrator of a deployed admin panel')
