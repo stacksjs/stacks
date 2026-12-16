@@ -45,6 +45,14 @@ export function omit<O extends object, K extends keyof O>(obj: O, keys: readonly
  * pickBy({ a: 1, b: 2 }, value => value > 1) // { b: 2 }
  * ```
  */
+export function pickBy<O extends object, V extends O[keyof O]>(
+  obj: O,
+  predicate: (value: O[keyof O], key: keyof O & string) => value is V,
+): Partial<Record<keyof O & string, V>>
+export function pickBy<O extends object>(
+  obj: O,
+  predicate: (value: O[keyof O], key: keyof O & string) => boolean,
+): Partial<O>
 export function pickBy<O extends object>(
   obj: O,
   predicate: (value: O[keyof O], key: keyof O & string) => boolean,
@@ -66,6 +74,14 @@ export function pickBy<O extends object>(
  * omitBy({ a: 1, b: undefined }, value => value === undefined) // { a: 1 }
  * ```
  */
+export function omitBy<O extends object, V extends O[keyof O]>(
+  obj: O,
+  predicate: (value: O[keyof O], key: keyof O & string) => value is V,
+): Partial<Record<keyof O & string, Exclude<O[keyof O], V>>>
+export function omitBy<O extends object>(
+  obj: O,
+  predicate: (value: O[keyof O], key: keyof O & string) => boolean,
+): Partial<O>
 export function omitBy<O extends object>(
   obj: O,
   predicate: (value: O[keyof O], key: keyof O & string) => boolean,
@@ -132,6 +148,10 @@ export function mapKeys<O extends object, K extends PropertyKey>(
  * invert({ a: 'x', b: 'y' }) // { x: 'a', y: 'b' }
  * ```
  */
+export function invert<const O extends Record<string, string | number>>(
+  obj: O,
+): Record<`${O[keyof O]}`, keyof O & string>
+export function invert<O extends Record<string, PropertyKey>>(obj: O): Record<string, keyof O & string>
 export function invert<O extends Record<string, PropertyKey>>(obj: O): Record<string, keyof O & string> {
   return Object.fromEntries(
     Object.entries(obj).map(([key, value]) => [String(value), key]),
@@ -182,6 +202,30 @@ export type PathStep = string | number
  * getPath({ a: {} }, ['a', 'b', 'c'], 'default')    // 'default'
  * ```
  */
+export type PathValue<S, Path extends readonly PathStep[]> =
+  Path extends readonly []
+    ? S
+    : Path extends readonly [infer Head extends PathStep, ...infer Tail extends readonly PathStep[]]
+      ? S extends null | undefined
+        ? undefined
+        : Head extends keyof S
+          ? PathValue<S[Head], Tail>
+          : `${Head}` extends keyof S
+            ? PathValue<S[`${Head}`], Tail>
+            : S extends readonly (infer Elem)[]
+              ? Head extends number
+                ? PathValue<Elem | undefined, Tail>
+                : undefined
+              : unknown
+      : unknown
+
+export function getPath<S, const Path extends readonly PathStep[]>(source: S, path: Path): PathValue<S, Path> | undefined
+export function getPath<S, const Path extends readonly PathStep[], F>(
+  source: S,
+  path: Path,
+  fallback: F,
+): Exclude<PathValue<S, Path>, undefined> | F
+export function getPath(source: unknown, path: readonly PathStep[], fallback?: unknown): unknown
 export function getPath(source: unknown, path: readonly PathStep[], fallback?: unknown): unknown {
   let current = source
 

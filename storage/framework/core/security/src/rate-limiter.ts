@@ -42,12 +42,12 @@ export interface CacheLikeStore {
   forget?: (key: string) => Promise<unknown> | unknown
 }
 
-export type LimitResponseCallback<TRequest = any> = (
+export type LimitResponseCallback<TRequest = Request> = (
   request: TRequest,
   headers: Record<string, string>,
 ) => Response | unknown | Promise<Response | unknown>
 
-export type NamedLimiterCallback<TContext = any> = (
+export type NamedLimiterCallback<TContext = unknown> = (
   context?: TContext,
 ) => Limit | Limit[] | Promise<Limit | Limit[]>
 

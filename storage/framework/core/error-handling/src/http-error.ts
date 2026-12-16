@@ -1,13 +1,13 @@
-export class HttpError extends Error {
+export class HttpError<TDetails = unknown> extends Error {
   /**
    * Optional structured payload that will be serialized into the JSON
    * error response (`{ error: message, details: ... }`). Used by validation
    * to attach the per-field error map so clients can render inline messages
    * instead of having to parse `JSON.stringify(errors)` out of `.message`.
    */
-  public details?: unknown
+  public details?: TDetails
 
-  constructor(public status: number, message: string, details?: unknown) {
+  constructor(public status: number, message: string, details?: TDetails) {
     super(message)
     // Name maps to the standard HTTP reason phrase so clients see
     // `{ "error": "Unauthorized" }` for 401, `"Forbidden"` for 403, etc.

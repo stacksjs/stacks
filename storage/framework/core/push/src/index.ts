@@ -35,9 +35,10 @@ export type {
 export interface PushNotification {
   title?: string
   body?: string
-  data?: Record<string, any>
+  data?: Record<string, unknown>
   badge?: number
-  sound?: 'default' | string | null
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` preserves `'default'` autocomplete
+  sound?: 'default' | (string & {}) | null
   priority?: 'high' | 'normal' | 'default'
   /** Coalesce retried Apple alerts / Web Push topics using the same notification identity. */
   collapseId?: string
@@ -71,12 +72,19 @@ export interface WebPushConfig {
   allowUnsafeEndpoint?: boolean
 }
 
-export interface DeadPushTokenEvent {
-  driver: PushDriver
-  token: string | WebPushSubscription
-  reason?: string
-  result: unknown
-}
+export type DeadPushTokenEvent =
+  | {
+    driver: 'web-push'
+    token: WebPushSubscription
+    reason?: string
+    result: unknown
+  }
+  | {
+    driver: 'expo' | 'fcm' | 'apns'
+    token: string
+    reason?: string
+    result: unknown
+  }
 
 export interface SendOptions {
   driver?: PushDriver
@@ -252,29 +260,27 @@ async function notifyDeadTokens(
       ? data.tickets
       : null
 
+  const emitDeadToken = async (token: string | WebPushSubscription, entryResult: unknown): Promise<void> => {
+    const reason = extractDeadReason(entryResult)
+    const event: DeadPushTokenEvent = driver === 'web-push'
+      ? { driver, token: token as WebPushSubscription, reason, result: entryResult }
+      : { driver, token: token as string, reason, result: entryResult }
+    await onDeadToken(event)
+  }
+
   if (perTokenEntries && perTokenEntries.length > 0) {
     const count = Math.min(tokens.length, perTokenEntries.length)
     for (let i = 0; i < count; i++) {
       const entry = perTokenEntries[i]
       if (isDeadPushToken(entry)) {
-        await onDeadToken({
-          driver,
-          token: tokens[i]!,
-          reason: extractDeadReason(entry),
-          result: entry,
-        })
+        await emitDeadToken(tokens[i]!, entry)
       }
     }
     return
   }
 
   if (tokens.length === 1 && isDeadPushToken(result)) {
-    await onDeadToken({
-      driver,
-      token: tokens[0]!,
-      reason: extractDeadReason(result),
-      result,
-    })
+    await emitDeadToken(tokens[0]!, result)
   }
 }
 

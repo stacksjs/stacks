@@ -36,6 +36,11 @@ export interface SlackMessage {
   mrkdwn?: boolean
 }
 
+export interface SlackBlockElement {
+  type: string
+  [key: string]: unknown
+}
+
 export interface SlackBlock {
   type: 'section' | 'divider' | 'header' | 'context' | 'actions' | 'image'
   text?: {
@@ -43,8 +48,8 @@ export interface SlackBlock {
     text: string
     emoji?: boolean
   }
-  accessory?: any
-  elements?: any[]
+  accessory?: SlackBlockElement
+  elements?: SlackBlockElement[]
   block_id?: string
 }
 

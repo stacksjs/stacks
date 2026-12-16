@@ -19,6 +19,17 @@ export function runComplianceChecks(inputs: ComplianceInputs, options: RunCompli
     : COMPLIANCE_CHECKS
   const checks = activeChecks.map((check) => {
     const finding = check.run(inputs, options.profile)
+    if (finding.status === 'pass') {
+      return {
+        id: check.id,
+        title: check.title,
+        status: 'pass' as const,
+        soc2: [...check.soc2],
+        hipaa: [...check.hipaa],
+        detail: finding.detail,
+        fix: null,
+      }
+    }
     return {
       id: check.id,
       title: check.title,

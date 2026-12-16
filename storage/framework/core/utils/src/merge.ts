@@ -5,9 +5,18 @@
  * Arrays are concatenated, objects are recursively merged.
  */
 
-type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
+// eslint-disable-next-line pickier/no-unused-vars
+type DeepPartial<T> = T extends (...args: any[]) => any
+  ? T
+  : T extends Date | RegExp | Map<any, any> | Set<any>
+    ? T
+    : T extends readonly (infer U)[]
+      ? DeepPartial<U>[]
+      : T extends object
+        ? { [P in keyof T]?: DeepPartial<T[P]> }
+        : T
 
-export function merge<T extends Record<string, any>>(...objects: DeepPartial<T>[]): T {
+export function merge<T extends object>(...objects: DeepPartial<T>[]): T {
   return mergeWithVisited(objects, new WeakSet()) as T
 }
 
@@ -48,7 +57,7 @@ function mergeWithVisited(objects: unknown[], seen: WeakSet<object>): Record<str
 /**
  * Create a merger function with defaults (defu-like API)
  */
-export function createMerger<T extends Record<string, any>>(defaults: T) {
+export function createMerger<T extends object>(defaults: T) {
   return (...objects: DeepPartial<T>[]): T => {
     return merge<T>(defaults as DeepPartial<T>, ...objects)
   }
@@ -57,7 +66,7 @@ export function createMerger<T extends Record<string, any>>(defaults: T) {
 /**
  * Merge with defaults (defu API)
  */
-export function mergeDefaults<T extends Record<string, any>>(
+export function mergeDefaults<T extends object>(
   obj: DeepPartial<T>,
   ...defaults: DeepPartial<T>[]
 ): T {

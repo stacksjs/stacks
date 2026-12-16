@@ -56,19 +56,26 @@ export interface VapidKeys {
   privateKey: string
 }
 
-export interface WebPushResult {
-  success: boolean
-  status: number
-  /**
-   * True when the push service says this endpoint is gone for good.
-   *
-   * `404` and `410` are the only two answers that mean "delete this row". Every
-   * other failure is worth retrying, and deleting on one of those would sign
-   * somebody out of push because their network blipped.
-   */
-  expired: boolean
-  error?: string
-}
+export type WebPushResult =
+  | {
+    success: true
+    status: number
+    expired: false
+    error?: undefined
+  }
+  | {
+    success: false
+    status: number
+    /**
+     * True when the push service says this endpoint is gone for good.
+     *
+     * `404` and `410` are the only two answers that mean "delete this row". Every
+     * other failure is worth retrying, and deleting on one of those would sign
+     * somebody out of push because their network blipped.
+     */
+    expired: boolean
+    error: string
+  }
 
 export interface SendWebPushOptions {
   subscription: WebPushSubscription

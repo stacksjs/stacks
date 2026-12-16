@@ -1,10 +1,10 @@
-type PipeFunction<T> = (data: T, next: (data: T) => T) => T
+export type PipeFunction<T> = (data: T, next: (data: T) => T) => T
 
-interface PipeClass<T> {
+export interface PipeClass<T> {
   handle: PipeFunction<T>
 }
 
-type Pipe<T> = PipeFunction<T> | PipeClass<T>
+export type Pipe<T> = PipeFunction<T> | PipeClass<T>
 
 export class Pipeline<T> {
   private passable!: T

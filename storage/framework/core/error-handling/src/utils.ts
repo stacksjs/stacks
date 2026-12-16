@@ -96,6 +96,20 @@ export function rescue<T, F = undefined>(
 /**
  * Throw the given error if `condition` is truthy.
  */
+export function throwIf<T, C extends new (...args: any[]) => Error>(
+  condition: T,
+  error: C,
+  ...args: ConstructorParameters<C>
+): T
+export function throwIf<T>(
+  condition: T,
+  error: Error | string | (() => Error | string),
+): T
+export function throwIf<T>(
+  condition: T,
+  error: ThrowableInput,
+  ...args: unknown[]
+): T
 export function throwIf<T>(
   condition: T,
   error: ThrowableInput,
@@ -111,6 +125,20 @@ export function throwIf<T>(
  * Throw the given error unless `condition` is truthy.
  * Returns the truthy `condition` value when it passes.
  */
+export function throwUnless<T, C extends new (...args: any[]) => Error>(
+  condition: T | null | undefined | false | 0 | '',
+  error: C,
+  ...args: ConstructorParameters<C>
+): T
+export function throwUnless<T>(
+  condition: T | null | undefined | false | 0 | '',
+  error: Error | string | (() => Error | string),
+): T
+export function throwUnless<T>(
+  condition: T | null | undefined | false | 0 | '',
+  error: ThrowableInput,
+  ...args: unknown[]
+): T
 export function throwUnless<T>(
   condition: T | null | undefined | false | 0 | '',
   error: ThrowableInput,

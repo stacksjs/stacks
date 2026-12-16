@@ -21,7 +21,8 @@ export interface APNSMessage {
   body?: string
   data?: Record<string, unknown>
   badge?: number
-  sound?: 'default' | string | null
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` preserves `'default'` autocomplete
+  sound?: 'default' | (string & {}) | null
   priority?: 'high' | 'normal' | 'default'
   collapseId?: string
   /** Silent background wake (`aps['content-available'] = 1`). */

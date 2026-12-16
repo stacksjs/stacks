@@ -76,7 +76,7 @@ export interface ExpoPushMessage {
   to: string | string[]
   title?: string
   body: string
-  data?: Record<string, any>
+  data?: Record<string, unknown>
   sound?: 'default' | null
   badge?: number
   channelId?: string
@@ -84,14 +84,21 @@ export interface ExpoPushMessage {
   ttl?: number
 }
 
-export interface ExpoPushTicket {
-  id?: string
-  status: 'ok' | 'error'
-  message?: string
-  details?: {
-    error?: 'DeviceNotRegistered' | 'MessageTooBig' | 'MessageRateExceeded' | 'InvalidCredentials'
+export type ExpoPushTicket =
+  | {
+    id: string
+    status: 'ok'
+    message?: undefined
+    details?: undefined
   }
-}
+  | {
+    id?: undefined
+    status: 'error'
+    message?: string
+    details?: {
+      error?: 'DeviceNotRegistered' | 'MessageTooBig' | 'MessageRateExceeded' | 'InvalidCredentials'
+    }
+  }
 
 export interface ExpoPushReceipt {
   status: 'ok' | 'error'

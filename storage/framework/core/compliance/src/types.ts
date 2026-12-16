@@ -156,13 +156,21 @@ export interface CloudComplianceInputs {
 }
 
 /** What one check found. */
-export interface ComplianceFinding {
-  status: ComplianceStatus
-  /** What the check saw, in a sentence or two. */
-  detail: string
-  /** What to change. Null on a pass. */
-  fix: string | null
-}
+export type ComplianceFinding =
+  | {
+    status: 'pass'
+    /** What the check saw, in a sentence or two. */
+    detail: string
+    /** Always null on a pass. */
+    fix: null
+  }
+  | {
+    status: 'fail' | 'manual'
+    /** What the check saw, in a sentence or two. */
+    detail: string
+    /** What to change. */
+    fix: string | null
+  }
 
 /** One check: its rule and the criteria it gives evidence for. */
 export interface ComplianceCheck {
@@ -178,14 +186,11 @@ export interface ComplianceCheck {
 }
 
 /** One line of a report. The key order is part of the `--json` shape. */
-export interface ComplianceCheckResult {
+export type ComplianceCheckResult = ComplianceFinding & {
   id: string
   title: string
-  status: ComplianceStatus
   soc2: string[]
   hipaa: string[]
-  detail: string
-  fix: string | null
 }
 
 /** A full report. The key order is part of the `--json` shape. */

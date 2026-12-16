@@ -36,6 +36,11 @@ export function slash(str: string): string {
  * ensurePrefix('https://', 'https://google.com') => 'https://google.com'
  * ```
  */
+export function ensurePrefix<P extends string, S extends string>(
+  prefix: P,
+  str: S,
+): S extends `${P}${string}` ? S : `${P}${S}`
+export function ensurePrefix(prefix: string, str: string): string
 export function ensurePrefix(prefix: string, str: string): string {
   if (!str.startsWith(prefix))
     return prefix + str
@@ -52,6 +57,11 @@ export function ensurePrefix(prefix: string, str: string): string {
  * ensureSuffix('.js', 'index.js') => 'index.js'
  * ```
  */
+export function ensureSuffix<Sfx extends string, S extends string>(
+  suffix: Sfx,
+  str: S,
+): S extends `${string}${Sfx}` ? S : `${S}${Sfx}`
+export function ensureSuffix(suffix: string, str: string): string
 export function ensureSuffix(suffix: string, str: string): string {
   return str.endsWith(suffix) ? str : str + suffix
 }

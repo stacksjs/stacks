@@ -31,13 +31,13 @@ export * from './transform'
  * // { b: 2 }
  * ```
  */
-export function objectMap<K extends string, V, NK extends PropertyKey = K, NV = V>(
-  obj: Record<K, V>,
-  fn: (key: K, value: V) => [NK, NV] | undefined,
+export function objectMap<O extends object, NK extends PropertyKey = Extract<keyof O, string>, NV = O[keyof O]>(
+  obj: O,
+  fn: (key: Extract<keyof O, string>, value: O[keyof O]) => [NK, NV] | undefined,
 ): Partial<Record<NK, NV>> {
   return Object.fromEntries(
     Object.entries(obj)
-      .map(([k, v]) => fn(k as K, v as V))
+      .map(([k, v]) => fn(k as Extract<keyof O, string>, v as O[keyof O]))
       .filter(notNullish),
   ) as Partial<Record<NK, NV>>
 }
@@ -179,7 +179,7 @@ function isPlainObject(item: unknown): item is Record<string, unknown> {
  *
  * @category Object
  */
-export function objectPick<O extends object, T extends keyof O>(obj: O, keys: T[], omitUndefined = false): Pick<O, T> {
+export function objectPick<O extends object, T extends keyof O>(obj: O, keys: readonly T[], omitUndefined = false): Pick<O, T> {
   return Object.fromEntries(
     keys.filter(key => Object.hasOwn(obj, key) && (!omitUndefined || obj[key] !== undefined)).map(key => [key, obj[key]]),
   ) as Pick<O, T>
@@ -200,6 +200,6 @@ export function clearUndefined<T extends object>(obj: T): T {
  *
  * @category Object
  */
-export function hasOwnProperty<T>(obj: T, v: PropertyKey): boolean {
+export function hasOwnProperty<T, K extends PropertyKey>(obj: T, v: K): obj is T & Record<K, unknown> {
   return obj == null ? false : Object.prototype.hasOwnProperty.call(obj, v)
 }
