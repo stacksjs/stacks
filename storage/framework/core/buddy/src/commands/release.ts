@@ -16,8 +16,11 @@ import { Action } from '@stacksjs/enums'
 import { withholdEnv } from '@stacksjs/env'
 import { ExitCode } from '@stacksjs/types'
 import type { ReleaseNotesConfig } from '@stacksjs/actions/release-notes'
+import type { PlayReleaseStatus } from '../google-play'
 import type { AppStoreConnectCredentials, DeliverIosAppStoreReleaseOptions } from '../app-store-connect'
+import { androidReleaseArtifacts, deliverAndroidGooglePlayRelease, formatAndroidDeliverySummary } from '../android-play-delivery'
 import { AppStoreConnect, appStoreConnectCredentials, buildsToExpire, deliverIosAppStoreRelease, describeTeamTesterInvite, describeTesterSync, formatIosDeliverySummary, waitForBuild } from '../app-store-connect'
+import { googlePlayCredentials, GooglePlayPublisher } from '../google-play'
 import { buildIpa, iosReleaseArtifacts, missingForUpload, removeBuildProducts, removeIpa, testFlightDelivery, uploadIpa } from '../ios-upload'
 import { bumpedVersion, iosReleaseSummary, iosVersionIn, nextBuildTag, nextUploadBuildTag, pushIosReleaseTag, unreleasableSite, withIosVersion } from '../release-ios'
 import { appStoreLocales, commitsBetween, committedWhatToTest, fitNotes, NO_VISIBLE_CHANGES, PLAY_NOTES_LIMIT, previousMobileTag, resolveNotes, TESTFLIGHT_NOTES_LIMIT, testerNotes, writeWhatToTest, XCODE_CLOUD_NOTES_LIMIT } from '@stacksjs/actions/release-notes'
@@ -44,12 +47,14 @@ export interface IosReleaseOptions {
 
 /** Where the Xcode project lives in an app; Xcode Cloud reads TestFlight/ beside it. */
 const IOS_PROJECT_DIR = 'storage/framework/mobile/ios'
+const ANDROID_PROJECT_DIR = 'storage/framework/mobile/android'
 
 /** How long `--wait` waits for Xcode Cloud's upload when no minutes are given. */
 const DEFAULT_WAIT_MINUTES = 60
 
 interface MobileReleaseSettings {
   ios?: { bundleId?: string, teamId?: string, nativeMessages?: { languages?: string[] }, testFlightGroups?: string[], testFlightDelivery?: unknown, testFlightTesters?: string[] }
+  android?: { packageName?: string, version?: string, versionCode?: number, nativeMessages?: { languages?: string[] } }
   release?: ReleaseNotesConfig
 }
 
@@ -682,6 +687,123 @@ async function releaseAppStoreCommand(tagArgument: string | undefined, options: 
     process.exitCode = ExitCode.FatalError
 }
 
+interface AndroidReleaseCommandOptions {
+  plan?: boolean
+  dryRun?: boolean
+  validateOnly?: boolean
+  track?: string
+  status?: string
+  rollout?: string | number
+  aab?: string
+  mapping?: string
+  versionCode?: string | number
+  notes?: string
+  notesFile?: string
+  receipt?: string
+  changesNotSentForReview?: boolean
+  expectedSignerSha256?: string
+  json?: boolean
+}
+
+function parseAndroidTag(tag: string): { versionName: string, versionCode: number } {
+  const match = /^v(\d+\.\d+\.\d+)(?:-build\.(\d+)|\+(\d+))$/.exec(tag)
+  if (!match)
+    throw new Error(`${tag} is not an Android release tag (expected v<version>-build.<n> or v<version>+<versionCode>)`)
+  return { versionName: match[1]!, versionCode: Number(match[2] ?? match[3]) }
+}
+
+async function releaseAndroidCommand(tagArgument: string | undefined, options: AndroidReleaseCommandOptions): Promise<void> {
+  const root = process.cwd()
+  const mode = options.plan || options.dryRun ? 'plan' : 'apply'
+  if (mode === 'apply' && !options.validateOnly)
+    await assertPublicationAllowed({ cwd: root, channel: 'android' })
+
+  const configPath = join(root, 'config/mobile.ts')
+  if (!existsSync(configPath))
+    throw new Error('config/mobile.ts not found: run this in a Stacks app with a mobile config')
+  const mobile = await loadMobileConfig(configPath)
+  const packageName = mobile.android?.packageName?.trim()
+  const credentials = googlePlayCredentials()
+  if (!credentials || !packageName)
+    throw new Error('Android Google Play delivery requires GOOGLE_PLAY_SERVICE_ACCOUNT_JSON (or GOOGLE_PLAY_SERVICE_ACCOUNT_PATH) and android.packageName in config/mobile.ts')
+
+  const defaultVersion = mobile.android?.version?.trim() || '1.0.0'
+  const defaultCode = options.versionCode !== undefined ? Number(options.versionCode) : (mobile.android?.versionCode ?? 1)
+  const tag = tagArgument || previousMobileTag(root, 'HEAD') || `v${defaultVersion}-build.${defaultCode}`
+  const parsedTag = parseAndroidTag(tag)
+  const versionName = parsedTag.versionName
+  const versionCode = options.versionCode !== undefined ? Number(options.versionCode) : parsedTag.versionCode
+
+  const artifacts = androidReleaseArtifacts(join(root, ANDROID_PROJECT_DIR), tag)
+  const defaultBuiltAab = join(root, ANDROID_PROJECT_DIR, 'app/build/outputs/bundle/release/app-release.aab')
+  const defaultBuiltMapping = join(root, ANDROID_PROJECT_DIR, 'app/build/outputs/mapping/release/mapping.txt')
+  const aabPath = options.aab ?? (existsSync(artifacts.aab) ? artifacts.aab : existsSync(defaultBuiltAab) ? defaultBuiltAab : undefined)
+  const mappingPath = options.mapping ?? (existsSync(artifacts.mapping) ? artifacts.mapping : existsSync(defaultBuiltMapping) ? defaultBuiltMapping : undefined)
+  const receiptPath = options.receipt ?? artifacts.receipt
+
+  const releaseNotes: Record<string, string> = {}
+  if (options.notes || options.notesFile) {
+    const resolved = resolveNotes({
+      cwd: root,
+      flags: { notes: options.notes, notesFile: options.notesFile },
+      config: mobile.release ?? {},
+      generate: () => '',
+    })
+    const locales = mobile.release?.locales?.length ? [...new Set(mobile.release.locales)] : appStoreLocales(mobile.android?.nativeMessages?.languages)
+    const fitted = fitNotes(resolved.text, PLAY_NOTES_LIMIT)
+    for (const locale of locales)
+      releaseNotes[locale] = fitted
+  }
+
+  const packages: Array<{ name: string, version: string }> = []
+  const pkgPath = join(root, 'package.json')
+  if (existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { name?: string, version?: string }
+      if (pkg.name && pkg.version)
+        packages.push({ name: pkg.name, version: pkg.version })
+    }
+    catch {
+      // Ignore malformed package.json; git provenance remains bound.
+    }
+  }
+
+  const userFraction = options.rollout !== undefined ? Number(options.rollout) : undefined
+  const api = await GooglePlayPublisher.connect(credentials)
+  const receipt = await deliverAndroidGooglePlayRelease({
+    mode,
+    validateOnly: options.validateOnly === true,
+    source: {
+      commitSha: safeGit(root, 'rev-parse', 'HEAD'),
+      branch: safeGit(root, 'branch', '--show-current'),
+      tag,
+    },
+    packages,
+    packageName,
+    versionName,
+    versionCode,
+    track: options.track ?? 'internal',
+    releaseStatus: (options.status ?? 'completed') as PlayReleaseStatus,
+    userFraction,
+    releaseNotes: Object.keys(releaseNotes).length ? releaseNotes : undefined,
+    changesNotSentForReview: options.changesNotSentForReview === true,
+    aabPath,
+    mappingPath,
+    receiptPath,
+    expectedSignerSha256: options.expectedSignerSha256,
+    api,
+    onStep: options.json ? undefined : message => log.info(message),
+  })
+
+  if (options.json)
+    await printAsync(JSON.stringify(receipt, null, 2))
+  else
+    log.info(formatAndroidDeliverySummary(receipt))
+
+  if (receipt.status === 'failed' || receipt.status === 'blocked' || receipt.status === 'cancelled')
+    process.exitCode = ExitCode.FatalError
+}
+
 /**
  * `buddy release:testers`: make the addresses in `ios.testFlightTesters`
  * testers of `ios.testFlightGroups`, with no build involved.
@@ -819,6 +941,31 @@ export function release(buddy: CLI): void {
       try { await releaseAppStoreCommand(tag, options) }
       catch (error) {
         await log.error('Failed to deliver the iOS App Store release', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('release:android [tag]', 'Validate signed Android App Bundle (.aab), manage version codes, upload and synchronize Google Play track edits, and persist a signed delivery receipt')
+    .option('--plan', 'Inspect and plan Google Play track edit without uploading or committing', { default: false })
+    .option('--dry-run', 'Alias for --plan', { default: false })
+    .option('--validate-only', 'Upload and validate the Google Play edit without committing it', { default: false })
+    .option('--track <track>', 'Google Play track name (internal, alpha, beta, production, or custom)', { default: 'internal' })
+    .option('--status <status>', 'Release status (completed, draft, halted, inProgress)', { default: 'completed' })
+    .option('--rollout <fraction>', 'Staged rollout userFraction between 0 and 1 (requires --status inProgress)')
+    .option('--aab <path>', 'Path to the signed .aab to validate and upload')
+    .option('--mapping <path>', 'Path to R8/ProGuard mapping.txt to upload with the bundle')
+    .option('--version-code <n>', 'Explicit Android versionCode override')
+    .option('--notes <text>', 'Localized Google Play release notes (capped to 500 characters)')
+    .option('--notes-file <path>', 'Read Google Play release notes from a file')
+    .option('--receipt <path>', 'Path to read/write the verified Android delivery receipt JSON')
+    .option('--expected-signer-sha256 <hex>', 'Require the signed AAB upload certificate SHA-256 fingerprint to match')
+    .option('--changes-not-sent-for-review', 'Commit edit with changesNotSentForReview=true for Play Console review batching', { default: false })
+    .option('--json', 'Print the verified delivery receipt as JSON', { default: false })
+    .action(async (tag: string | undefined, options: AndroidReleaseCommandOptions) => {
+      try { await releaseAndroidCommand(tag, options) }
+      catch (error) {
+        await log.error('Failed to deliver the Android Google Play release', error)
         process.exit(ExitCode.FatalError)
       }
     })

@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **460 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **461 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -73,7 +73,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `publish` | 8 |
 | `queue` | 25 |
 | `realtime` | 2 |
-| `release` | 13 |
+| `release` | 14 |
 | `route` | 3 |
 | `scaffold` | 1 |
 | `schedule` | 9 |
@@ -6384,6 +6384,33 @@ Accept exact successful source CI and download its original library candidate
 | `--tag` | Actual release tag (defaults to GITHUB_REF_NAME) | value, required | - |
 | `--run-id` | Exact source CI run for a historical readback or retry | value, required | - |
 | `--historical` | Read-only acquisition using current source policy, independent of current public package definitions | boolean, optional | `false` |
+
+### `release:android`
+
+Validate signed Android App Bundle (.aab), manage version codes, upload and synchronize Google Play track edits, and persist a signed delivery receipt
+
+- Usage: `$ buddy release:android [tag]`
+- Namespace: `release`
+- Aliases: none
+- Arguments: `[tag]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--plan` | Inspect and plan Google Play track edit without uploading or committing | boolean, optional | `false` |
+| `--dry-run` | Alias for --plan | boolean, optional | `false` |
+| `--validate-only` | Upload and validate the Google Play edit without committing it | boolean, optional | `false` |
+| `--track` | Google Play track name (internal, alpha, beta, production, or custom) | value, required | `"internal"` |
+| `--status` | Release status (completed, draft, halted, inProgress) | value, required | `"completed"` |
+| `--rollout` | Staged rollout userFraction between 0 and 1 (requires --status inProgress) | value, required | - |
+| `--aab` | Path to the signed .aab to validate and upload | value, required | - |
+| `--mapping` | Path to R8/ProGuard mapping.txt to upload with the bundle | value, required | - |
+| `--version-code` | Explicit Android versionCode override | value, required | - |
+| `--notes` | Localized Google Play release notes (capped to 500 characters) | value, required | - |
+| `--notes-file` | Read Google Play release notes from a file | value, required | - |
+| `--receipt` | Path to read/write the verified Android delivery receipt JSON | value, required | - |
+| `--expected-signer-sha256` | Require the signed AAB upload certificate SHA-256 fingerprint to match | value, required | - |
+| `--changes-not-sent-for-review` | Commit edit with changesNotSentForReview=true for Play Console review batching | boolean, optional | `false` |
+| `--json` | Print the verified delivery receipt as JSON | boolean, optional | `false` |
 
 ### `release:appstore`
 
