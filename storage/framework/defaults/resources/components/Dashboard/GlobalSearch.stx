@@ -208,7 +208,8 @@ async function runSearch(value: string): Promise<void> {
     selectedIndex.set(0)
   }
   catch (reason) {
-    if (searchRequest !== request || (reason instanceof DOMException && reason.name === 'AbortError')) return
+    const isAbort = (reason instanceof DOMException || reason instanceof Error) && reason.name === 'AbortError'
+    if (searchRequest !== request || request.signal.aborted || isAbort) return
     results.set({})
     unavailable.set([])
     error.set(reason instanceof Error ? reason.message : 'Search is temporarily unavailable.')
@@ -274,6 +275,10 @@ function handleDialogKeydown(event: KeyboardEvent): void {
     event.preventDefault()
     selectCurrent()
   }
+  else if (event.key === 'Escape') {
+    event.preventDefault()
+    close()
+  }
 }
 
 function handleGlobalKeydown(event: KeyboardEvent): void {
@@ -336,39 +341,37 @@ onDestroy(() => {
       </div>
 
       <div id="global-search-listbox" role="listbox" aria-label="Search results">
-        <template :if="resultGroups().length > 0">
-          <div :for="group in resultGroups()" :key="group.type" role="group" :aria-label="group.type">
-            <div class="pb-1 pt-3 px-3" role="presentation">
-              <h3 data-dashboard-muted class="px-1 font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">
-                {{ group.type }}
-              </h3>
-            </div>
-            <button :for="item in group.items"
-              :key="group.type + ':' + item.id"
-              :id="optionId(group.type, item)"
-              data-dashboard-global-search-option
-              type="button"
-              role="option"
-              tabindex="-1"
-              :aria-selected="String(resultIndex(group.type, item) === selectedIndex())"
-              class="flex gap-3 items-center px-4 py-2.5 w-full text-left transition-colors"
-              :class="resultIndex(group.type, item) === selectedIndex() ? 'bg-blue-50 dark:bg-blue-950/40' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'"
-              @mouseenter="selectedIndex.set(resultIndex(group.type, item))"
-              @click="openResult(item)"
-            >
-              <span aria-hidden="true" data-dashboard-muted :class="'shrink-0 h-5 w-5 text-neutral-400 ' + item.icon"></span>
-              <span class="flex-1 min-w-0">
-                <span data-dashboard-ink class="block font-medium text-neutral-900 text-sm truncate dark:text-white">
-                  {{ item.title }}
-                </span>
-                <span :if="item.subtitle" data-dashboard-muted class="block text-neutral-500 text-xs truncate dark:text-neutral-400">
-                  {{ item.subtitle }}
-                </span>
-              </span>
-              <span aria-hidden="true" data-dashboard-muted class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
-            </button>
+        <div :for="group in resultGroups()" :key="group.type" role="group" :aria-label="group.type">
+          <div class="pb-1 pt-3 px-3" role="presentation">
+            <h3 data-dashboard-muted class="px-1 font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">
+              {{ group.type }}
+            </h3>
           </div>
-        </template>
+          <button :for="item in group.items"
+            :key="group.type + ':' + item.id"
+            :id="optionId(group.type, item)"
+            data-dashboard-global-search-option
+            type="button"
+            role="option"
+            tabindex="-1"
+            :aria-selected="String(resultIndex(group.type, item) === selectedIndex())"
+            class="flex gap-3 items-center px-4 py-2.5 w-full text-left transition-colors"
+            :class="resultIndex(group.type, item) === selectedIndex() ? 'bg-blue-50 dark:bg-blue-950/40' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'"
+            @mouseenter="selectedIndex.set(resultIndex(group.type, item))"
+            @click="openResult(item)"
+          >
+            <span aria-hidden="true" data-dashboard-muted :class="'shrink-0 h-5 w-5 text-neutral-400 ' + item.icon"></span>
+            <span class="flex-1 min-w-0">
+              <span data-dashboard-ink class="block font-medium text-neutral-900 text-sm truncate dark:text-white">
+                {{ item.title }}
+              </span>
+              <span :if="item.subtitle" data-dashboard-muted class="block text-neutral-500 text-xs truncate dark:text-neutral-400">
+                {{ item.subtitle }}
+              </span>
+            </span>
+            <span aria-hidden="true" data-dashboard-muted class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
+          </button>
+        </div>
       </div>
 
       <div :if="!error() && query().trim() && !isSearching() && resultGroups().length === 0" role="status" class="px-4 py-8 text-center">

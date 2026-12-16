@@ -18,6 +18,7 @@ const liveLabelPosition = useReactiveProp('labelPosition', 'right' as ToggleLabe
 const liveName = useReactiveProp('name', '')
 const liveId = useReactiveProp('id', '')
 const liveAriaLabel = useReactiveProp('ariaLabel', '')
+const liveClass = useReactiveProp('class', '')
 // What a refused save said about this switch. Shown in place of the description.
 const liveError = useReactiveProp('error', '')
 const emit = defineEmits(['update:checked', 'change'])
@@ -51,7 +52,8 @@ const wrapperClass = derived(() => [
   liveLabelPosition() === 'left' ? 'flex-row-reverse justify-end' : '',
   // Only the track dims: what a switch that cannot be turned says under it still has to be read.
   liveDisabled() ? 'cursor-not-allowed' : 'cursor-pointer',
-].join(' '))
+  liveClass(),
+].filter(Boolean).join(' '))
 const trackClass = derived(() => [
   trackSizes[liveSize()] || trackSizes.md,
   // items-center: the thumb sits 2px from the top and the bottom, not against the top.

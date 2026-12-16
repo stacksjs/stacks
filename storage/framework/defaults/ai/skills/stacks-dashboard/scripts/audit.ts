@@ -169,9 +169,18 @@ async function validatePageResponse(
     })
   }
 
+  if (kind === 'full-page' && isFullDocument && /\bclass="/i.test(renderedMarkup) && !/data-css=(?:"generated"|'generated')/i.test(body)) {
+    failures.push({
+      path,
+      kind: 'full-page-missing-css',
+      status: response.status,
+      body: 'Missing generated utility CSS (data-css="generated")',
+    })
+  }
+
   const seenIds = new Set<string>()
   const duplicateIds: string[] = []
-  for (const match of renderedMarkup.matchAll(/\bid="([^"]+)"/g)) {
+  for (const match of renderedMarkup.matchAll(/(?:^|\s)id="([^"]+)"/g)) {
     const id = match[1]!
     if (seenIds.has(id))
       duplicateIds.push(id)
@@ -267,9 +276,9 @@ async function discoverDynamicPages(
     '/jobs/[id]': firstId(jobs, 'data') || 'missing',
     '/kanban/[id]': firstId(boards, 'boards') || 'missing',
     '/queries/[id]': firstId(queries, 'queries') || 'missing',
-    '/sections/[section]': 'home',
+    '/sections/[section]': 'app',
     '/servers/[id]': firstId(servers, 'servers') || 'missing',
-    '/settings/config/[section]': 'app',
+    '/settings/config/[section]': 'data',
     '/team-invitations/[token]': 'missing',
     '/teams/[id]': firstId(teams, 'teams') || 'missing',
   }

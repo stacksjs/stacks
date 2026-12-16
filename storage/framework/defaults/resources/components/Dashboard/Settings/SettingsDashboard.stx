@@ -214,32 +214,27 @@ useEventListener('keydown', (event: KeyboardEvent) => {
 
           <div :for="(field, index) in displayRows()" :key="field.key">
             <h3 :if="field.sectionHeading" class="dashboard-config-subheading" :text="field.sectionHeading"></h3>
-            @if(field.type === 'boolean')
-            <SettingsRow :label="field.label" :description="field.description">
+            <SettingsRow :if="field.type === 'boolean'" :label="field.label" :description="field.description">
               <Switch v-model:checked="drafts[field.key]" :label="field.accessibleLabel" variant="mac" :disabled="saving()" />
             </SettingsRow>
-            @else
-            <div class="dashboard-config-field" :data-config-type="field.type">
-              @if(field.type === 'null')
+            <div :if="field.type !== 'boolean'" class="dashboard-config-field" :data-config-type="field.type">
+              <template :if="field.type === 'null'">
                 <span class="dashboard-config-field-label" :title="field.key" :text="field.label"></span>
                 <span class="dashboard-config-intro">Unset</span>
-              @else
+              </template>
+              <template :if="field.type !== 'null'">
                 <div class="min-w-0">
                   <label :for="'dashboard-config-field-' + index" class="dashboard-config-field-label" :title="field.key" :text="field.label"></label>
                   <p :if="field.description" :id="'dashboard-config-help-' + index" class="dashboard-config-field-description" :text="field.description"></p>
                 </div>
-                @if(field.type === 'number')
-                  <input :id="'dashboard-config-field-' + index" data-dashboard-field type="number" step="any" required
-                    :aria-describedby="field.description ? 'dashboard-config-help-' + index : null"
-                    class="dashboard-config-input" x-model="drafts[field.key]" :disabled="saving()">
-                @else
-                  <input :id="'dashboard-config-field-' + index" data-dashboard-field :type="fieldInputType(field)" autocomplete="off"
-                    :aria-describedby="field.description ? 'dashboard-config-help-' + index : null"
-                    class="dashboard-config-input" x-model="drafts[field.key]" :disabled="saving()">
-                @endif
-              @endif
+                <input :if="field.type === 'number'" :id="'dashboard-config-field-' + index" data-dashboard-field type="number" step="any" required
+                  :aria-describedby="field.description ? 'dashboard-config-help-' + index : null"
+                  class="dashboard-config-input" x-model="drafts[field.key]" :disabled="saving()">
+                <input :if="field.type !== 'number'" :id="'dashboard-config-field-' + index" data-dashboard-field :type="fieldInputType(field)" autocomplete="off"
+                  :aria-describedby="field.description ? 'dashboard-config-help-' + index : null"
+                  class="dashboard-config-input" x-model="drafts[field.key]" :disabled="saving()">
+              </template>
             </div>
-            @endif
           </div>
           <div :if="filteredFields().length > fieldLimit()" class="p-3">
             <Button variant="secondary" size="sm" @click="fieldLimit.update(limit => limit + 40)">Show more fields</Button>

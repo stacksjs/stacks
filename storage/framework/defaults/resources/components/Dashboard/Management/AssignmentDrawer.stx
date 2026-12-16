@@ -23,6 +23,7 @@ const error = useReactiveProp('error', '')
 const emptyMessage = useReactiveProp('emptyMessage', 'No assignments are available.')
 const selected = state<string[]>([])
 const guardValue = state('')
+const guardId = useId('assignment-guard')
 const emit = defineEmits(['guard-change', 'close', 'save'])
 
 effect(() => {
@@ -65,8 +66,8 @@ function save(): void {
   @close="close"
 >
   <div :if="guardOptions().length > 0" class="px-5 py-3 border-b border-zinc-200 dark:border-zinc-800">
-    <label for="assignment-guard" class="block mb-1.5 font-medium text-xs text-zinc-600 dark:text-zinc-400">Guard</label>
-    <select id="assignment-guard" x-model="guardValue" name="guard" :disabled="busy() || loading()" class="px-3 py-1.5 w-full text-sm text-zinc-900 dark:text-zinc-100 bg-white dark:bg-neutral-800 border border-zinc-300 rounded-md dark:border-zinc-700 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20 disabled:opacity-50" @change="changeGuard">
+    <label :for="guardId" class="block mb-1.5 font-medium text-xs text-zinc-600 dark:text-zinc-400">Guard</label>
+    <select :id="guardId" x-model="guardValue" name="guard" :disabled="busy() || loading()" class="px-3 py-1.5 w-full text-sm text-zinc-900 dark:text-zinc-100 bg-white dark:bg-neutral-800 border border-zinc-300 rounded-md dark:border-zinc-700 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20 disabled:opacity-50" @change="changeGuard">
       <option :for="option in guardOptions()" :value="option.value">{{ option.label }}</option>
     </select>
   </div>
