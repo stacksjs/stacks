@@ -51,7 +51,7 @@
     "@stacksjs/path": "workspace:*",
     "@stacksjs/storage": "workspace:*",
     "@stacksjs/strings": "workspace:*",
-    "@stacksjs/ts-validation": "^0.5.7",
+    "@stacksjs/ts-validation": "^0.5.8",
     "@stacksjs/types": "workspace:*",
     "@stacksjs/validation": "workspace:*"
   }

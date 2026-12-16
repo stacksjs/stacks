@@ -398,8 +398,8 @@ export function prepareNumberColumnType(validator: NumberValidatorType, driver =
     const minRule = validator.getRules().find((rule: any) => rule.name === 'min')
     const maxRule = validator.getRules().find((rule: any) => rule.name === 'max')
 
-    const min = minRule?.params?.min ?? -2147483648
-    const max = maxRule?.params?.max ?? 2147483647
+    const min = typeof minRule?.params?.min === 'number' ? minRule.params.min : -2147483648
+    const max = typeof maxRule?.params?.max === 'number' ? maxRule.params.max : 2147483647
 
     return min >= -2147483648 && max <= 2147483647 ? `'integer'` : `'bigint'`
   }

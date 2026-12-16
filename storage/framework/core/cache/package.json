@@ -62,6 +62,6 @@
   "dependencies": {
     "@stacksjs/config": "workspace:*",
     "@stacksjs/database": "workspace:*",
-    "@stacksjs/ts-cache": "^0.1.10"
+    "@stacksjs/ts-cache": "^0.1.12"
   }
 }

@@ -494,7 +494,9 @@ type StripParamColumns<TPath extends string>
       : TPath
 
 type TypedInlineRouteHandler<TPath extends string>
-  = (_req: RequestFor<StripParamColumns<TPath>>) => ActionResult | Promise<ActionResult>
+  = (_req: Omit<RequestFor<StripParamColumns<TPath>>, 'getParamAsInt'> & {
+    getParamAsInt: (key: keyof RequestFor<StripParamColumns<TPath>>['params'] & string) => number | null
+  }) => ActionResult | Promise<ActionResult>
 
 export type StacksHandler = ActionPath | InlineRouteHandler | RouterAction
 
@@ -6082,7 +6084,7 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     }
 
     const { validate } = requestValidationModule ??= await import('@stacksjs/validation/request-validator')
-    const validated = await validate(this, normalized)
+    const validated = await validate(this as unknown as Parameters<typeof validate>[0], normalized)
     ;(this)._validatedInput = validated
     return validated
   },
@@ -7515,43 +7517,43 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // HTTP methods with string handler support
-    get(path: string, handler: StacksHandler) {
-      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('GET', path, handler)
+    get(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('GET', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('GET', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    post(path: string, handler: StacksHandler) {
-      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('POST', path, handler)
+    post(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('POST', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('POST', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    put(path: string, handler: StacksHandler) {
-      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('PUT', path, handler)
+    put(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('PUT', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('PUT', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    patch(path: string, handler: StacksHandler) {
-      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('PATCH', path, handler)
+    patch(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('PATCH', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('PATCH', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    delete(path: string, handler: StacksHandler) {
-      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('DELETE', path, handler)
+    delete(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('DELETE', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('DELETE', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    options(path: string, handler: StacksHandler) {
-      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('OPTIONS', path, handler)
+    options(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('OPTIONS', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('OPTIONS', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
@@ -7628,8 +7630,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // Register a route matching all standard HTTP methods
-    any(path: string, handler: StacksHandler) {
-      return stacksRouter.match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], path, handler)
+    any(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+      return stacksRouter.match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], path, handler as StacksHandler)
     },
 
     // Register global parameter regex constraint(s)
@@ -7827,12 +7829,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // Match multiple HTTP methods for a single route
-    match(methods: readonly string[], path: string, handler: StacksHandler) {
+    match(methods: readonly string[], path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
       log.debug(`[router] Match: [${methods.join(', ')}] ${path} → ${typeof handler === 'string' ? handler : 'function'}`)
       const routeKeys: string[] = []
       for (const method of methods) {
         const m = method.toUpperCase()
-        const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute(m, path, handler)
+        const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute(m, path, handler as StacksHandler)
         if (withheld)
           continue
         if (!shadowed) {

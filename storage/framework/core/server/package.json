@@ -60,7 +60,7 @@
   },
   "dependencies": {
     "@stacksjs/auth": "workspace:*",
-    "@stacksjs/bun-router": "^0.1.25",
+    "@stacksjs/bun-router": "^0.1.26",
     "@stacksjs/cache": "workspace:*",
     "@stacksjs/config": "workspace:*",
     "@stacksjs/error-handling": "workspace:*",

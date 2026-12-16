@@ -79,8 +79,8 @@
     "@stacksjs/security": "workspace:*",
     "@stacksjs/storage": "workspace:*",
     "@stacksjs/strings": "workspace:*",
-    "@stacksjs/ts-validation": "^0.5.7",
-    "bun-query-builder": "^0.6.12",
+    "@stacksjs/ts-validation": "^0.5.8",
+    "bun-query-builder": "^0.6.13",
     "dynamodb-tooling": "^0.3.7"
   },
   "devDependencies": {

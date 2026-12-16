@@ -79,7 +79,7 @@
     "@stacksjs/datetime": "workspace:*",
     "@stacksjs/strings": "workspace:*",
     "@stacksjs/stx": "^0.2.1030",
-    "bun-query-builder": "^0.6.12"
+    "bun-query-builder": "^0.6.13"
   },
   "peerDependencies": {
     "@stripe/stripe-js": "^10.0.0"

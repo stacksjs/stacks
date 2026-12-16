@@ -126,7 +126,7 @@
         "@stacksjs/video": "0.75.852",
         "@stacksjs/waf": "0.75.852",
         "@stacksjs/whois": "0.75.852",
-        "bun-query-builder": "^0.6.12"
+        "bun-query-builder": "^0.6.13"
       },
       "devDependencies": {
         "better-dx": "^0.2.42"
@@ -298,7 +298,7 @@
       "name": "@stacksjs/auth",
       "version": "0.75.852",
       "dependencies": {
-        "@stacksjs/bun-router": "^0.1.25",
+        "@stacksjs/bun-router": "^0.1.26",
         "@stacksjs/cache": "workspace:*",
         "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
@@ -338,7 +338,7 @@
         "@stacksjs/datetime": "workspace:*",
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/stx": "^0.2.1030",
-        "bun-query-builder": "^0.6.12"
+        "bun-query-builder": "^0.6.13"
       },
       "devDependencies": {
         "@stacksjs/utils": "workspace:*",
@@ -470,7 +470,7 @@
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
-        "@stacksjs/ts-cache": "^0.1.10"
+        "@stacksjs/ts-cache": "^0.1.12"
       }
     },
     "storage/framework/core/calendar-api": {
@@ -671,8 +671,8 @@
         "@stacksjs/security": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/ts-validation": "^0.5.7",
-        "bun-query-builder": "^0.6.12",
+        "@stacksjs/ts-validation": "^0.5.8",
+        "bun-query-builder": "^0.6.13",
         "dynamodb-tooling": "^0.3.7"
       },
       "devDependencies": {
@@ -840,7 +840,7 @@
       "version": "0.75.852",
       "dependencies": {
         "@stacksjs/path": "workspace:*",
-        "@stacksjs/ts-validation": "^0.5.7"
+        "@stacksjs/ts-validation": "^0.5.8"
       },
       "devDependencies": {
         "@stacksjs/validation": "workspace:*",
@@ -1077,7 +1077,7 @@
         "@stacksjs/path": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/ts-validation": "^0.5.7",
+        "@stacksjs/ts-validation": "^0.5.8",
         "@stacksjs/types": "workspace:*",
         "@stacksjs/validation": "workspace:*"
       }
@@ -1155,9 +1155,9 @@
         "@stacksjs/router": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/ts-validation": "^0.5.7",
+        "@stacksjs/ts-validation": "^0.5.8",
         "@stacksjs/validation": "workspace:*",
-        "bun-query-builder": "^0.6.12",
+        "bun-query-builder": "^0.6.13",
         "stripe": "^23.2.0"
       },
       "devDependencies": {
@@ -1222,7 +1222,7 @@
       "name": "@stacksjs/query-builder",
       "version": "0.75.852",
       "dependencies": {
-        "bun-query-builder": "^0.6.12"
+        "bun-query-builder": "^0.6.13"
       },
       "devDependencies": {
         "@stacksjs/database": "workspace:*",
@@ -1293,7 +1293,7 @@
       "name": "@stacksjs/router",
       "version": "0.75.852",
       "dependencies": {
-        "@stacksjs/bun-router": "^0.1.25",
+        "@stacksjs/bun-router": "^0.1.26",
         "@stacksjs/cache": "workspace:*",
         "@stacksjs/collections": "workspace:*",
         "@stacksjs/config": "workspace:*",
@@ -1384,7 +1384,7 @@
       "version": "0.75.852",
       "dependencies": {
         "@stacksjs/auth": "workspace:*",
-        "@stacksjs/bun-router": "^0.1.25",
+        "@stacksjs/bun-router": "^0.1.26",
         "@stacksjs/cache": "workspace:*",
         "@stacksjs/config": "workspace:*",
         "@stacksjs/error-handling": "workspace:*",
@@ -1618,8 +1618,8 @@
         "@stacksjs/hq": "workspace:*",
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/stx": "^0.2.1030",
-        "@stacksjs/ts-validation": "^0.5.7",
-        "bun-query-builder": "^0.6.12",
+        "@stacksjs/ts-validation": "^0.5.8",
+        "bun-query-builder": "^0.6.13",
         "meilisearch": "^0.62.0",
         "stripe": "^23.2.0"
       },
@@ -1678,7 +1678,7 @@
         "@stacksjs/path": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/ts-validation": "^0.5.7",
+        "@stacksjs/ts-validation": "^0.5.8",
         "@stacksjs/types": "workspace:*",
         "@stacksjs/utils": "workspace:*"
       },
