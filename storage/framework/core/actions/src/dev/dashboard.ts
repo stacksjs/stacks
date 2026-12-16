@@ -297,12 +297,14 @@ async function startStxServer(): Promise<void> {
   const viewSecurityRules = resolveViewSecurityRules(config.server?.security, config.app?.url)
 
   // Drop any previously poisoned CSS-less full-page cache entries and pre-warm
-  // STX's lazy ts-css engine before the HTTP server accepts concurrent traffic.
+  // STX's lazy ts-css engine via `generateCss` before the HTTP server accepts
+  // concurrent traffic (`loadCssEngine` is not exported on `@stacksjs/stx`'s
+  // root entry, and concurrent first requests can otherwise race `cssLoadAttempted`).
   if (process.env.STX_DIR)
     pruneCsslessRenderCacheEntries(join(process.env.STX_DIR, 'render-cache'))
   try {
     const loadedStx = stxModule ?? await import('@stacksjs/stx')
-    await loadedStx?.loadCssEngine?.()
+    await loadedStx?.generateCss?.('<div class="hidden"></div>', projectPath())
   }
   catch {
     // Non-fatal: individual renders still fall back to lazy engine loading.

@@ -59,10 +59,13 @@ describe('Dashboard Runtime & STX Audit: Batch 2 Fixes', () => {
       expect(await Bun.file(plainFragmentPath).exists()).toBe(true)
     })
 
-    it('pre-warms STX CSS engine and prunes poisoned render cache entries before serve() starts', () => {
+    it('pre-warms STX CSS engine via exported generateCss and prunes poisoned render cache entries before serve() starts', async () => {
       const devDashboardSrc = readRepoFile('storage/framework/core/actions/src/dev/dashboard.ts')
       expect(devDashboardSrc).toContain('pruneCsslessRenderCacheEntries(')
-      expect(devDashboardSrc).toContain('loadCssEngine?.()')
+      expect(devDashboardSrc).toContain('generateCss?.(')
+
+      const stx = await import('@stacksjs/stx')
+      expect(typeof stx.generateCss).toBe('function')
     })
   })
 
