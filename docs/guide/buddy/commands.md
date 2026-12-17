@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **462 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **464 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -73,7 +73,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `publish` | 8 |
 | `queue` | 25 |
 | `realtime` | 2 |
-| `release` | 14 |
+| `release` | 16 |
 | `route` | 3 |
 | `scaffold` | 1 |
 | `schedule` | 9 |
@@ -6556,6 +6556,30 @@ Print the tester notes of a mobile release tag (default: the newest v*-build.* t
 | `--notes` | Use this text instead | value, required | - |
 | `--notes-file` | Read the text from a file instead | value, required | - |
 
+### `release:orchestrate`
+
+Coordinate a unified multi-platform release under one release identity with idempotent receipt reuse
+
+- Usage: `$ buddy release:orchestrate [tag]`
+- Namespace: `release`
+- Aliases: none
+- Arguments: `[tag]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--platforms` | Comma-separated platforms (web,desktop,ios,android) | value, required | `"web,desktop,ios,android"` |
+| `--release-version` | Explicit SemVer version (defaults to package.json version) | value, required | - |
+| `--commit` | Explicit Git commit SHA (defaults to current HEAD) | value, required | - |
+| `--plan` | Plan unified release without mutating stores | boolean, optional | `false` |
+| `--dry-run` | Alias for --plan | boolean, optional | `false` |
+| `--receipt` | Path to read/write the unified release receipt JSON | value, required | `"storage/framework/releases/unified-release-receipt.json"` |
+| `--ios-receipt` | Ingest a verified iOS App Store delivery receipt JSON into the unified release | value, required | - |
+| `--android-receipt` | Ingest a verified Android Google Play delivery receipt JSON into the unified release | value, required | - |
+| `--artifact` | Bind a local signed artifact as platform:kind:path (repeatable via comma-separated list) | value, required | - |
+| `--force` | Ignore previously succeeded platform jobs and re-run every target | boolean, optional | `false` |
+| `--allow-dirty` | Permit running from a dirty Git worktree | boolean, optional | `false` |
+| `--json` | Print the unified release receipt as JSON | boolean, optional | `false` |
+
 ### `release:prepare`
 
 Build, check and retain the exact source library candidate for normal CI
@@ -6597,6 +6621,23 @@ Verify retained historical library bytes using only the current verifier
 | --- | --- | --- | --- |
 | `--directory` | Retained native library candidate directory | value, required | - |
 | `--output` | Save the read-only registry verification receipt | value, required | - |
+
+### `release:receipt`
+
+Verify a unified multi-platform release receipt and its artifact/source digests
+
+- Usage: `$ buddy release:receipt <path>`
+- Namespace: `release`
+- Aliases: none
+- Arguments: `<path>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--verify-artifacts` | Verify SHA-256 and byte sizes of all retained artifacts on disk | boolean, optional | `false` |
+| `--commit` | Assert the receipt source commit matches this SHA | value, required | - |
+| `--release-version` | Assert the receipt version matches this SemVer | value, required | - |
+| `--allow-incomplete` | Exit 0 when integrity is valid even if aggregate status is partial or planned | boolean, optional | `false` |
+| `--json` | Print verification report as JSON | boolean, optional | `false` |
 
 ### `release:testers`
 
