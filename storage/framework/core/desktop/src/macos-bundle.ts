@@ -1,9 +1,10 @@
 import type { DesktopAgentManifest } from './agent-launcher'
 import type { MacosDistribution, ResolvedMacosDesktop } from './macos-app'
-import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { join, relative, resolve, sep } from 'node:path'
 import { AGENT_MANIFEST } from './agent-launcher'
-import { ICONSET_SIZES, renderHostConfig, renderMacosEntitlements, renderMacosHostEntitlements, renderMacosInfoPlist, renderPrivacyManifest } from './macos-app'
+import { ICONSET_SIZES, RESERVED_RESOURCES, renderHostConfig, renderMacosEntitlements, renderMacosHostEntitlements, renderMacosInfoPlist, renderPrivacyManifest } from './macos-app'
 
 /** The AppKit host's name inside `Contents/MacOS` when an agent launcher is the executable. */
 export const AGENT_HOST_EXECUTABLE = 'craft-runtime'
@@ -53,6 +54,13 @@ export interface AssembleMacosAppOptions {
   run?: BundleCommand
 }
 
+export interface BundledMacosAsset {
+  /** Path relative to `Contents/Resources`, POSIX-normalized (`sprites/knight.png`). */
+  path: string
+  bytes: number
+  sha256: string
+}
+
 export interface AssembledMacosApp {
   appPath: string
   entitlementsPath: string
@@ -60,12 +68,46 @@ export interface AssembledMacosApp {
   ignoredPlistKeys: string[]
   /** What was left out and why, for the build to print. */
   notes: string[]
+  /** Deterministic sorted inventory of staged `macos.assets` files inside `Contents/Resources`. */
+  bundledAssets: BundledMacosAsset[]
 }
 
 const FORBIDDEN_BUNDLE_RESOURCE_PATTERN = /(?:^|\/)(?:\.env(?:\.keys(?:\.[^/]+)?|\.local|\.[^/]+\.local)?|id_(?:rsa|dsa|ecdsa|ed25519))$|\.(?:p8|p12|pfx|jks|keystore)$/i
 
 function isAllowedBundleResourcePath(sourcePath: string): boolean {
   return !FORBIDDEN_BUNDLE_RESOURCE_PATTERN.test(sourcePath.replace(/\\/g, '/'))
+}
+
+function assertPathWithinRoot(rootReal: string, source: string, label: string): void {
+  const targetReal = realpathSync(source)
+  if (targetReal !== rootReal && !targetReal.startsWith(`${rootReal}${sep}`))
+    throw new Error(`${label} escapes the project root: ${source}`)
+  const stat = lstatSync(targetReal)
+  if (stat.isDirectory()) {
+    for (const entry of readdirSync(targetReal)) {
+      const child = join(targetReal, entry)
+      if (!isAllowedBundleResourcePath(child)) continue
+      assertPathWithinRoot(rootReal, child, `${label}/${entry}`)
+    }
+  }
+}
+
+function collectBundledAssets(resourcesRoot: string, target: string, entries: BundledMacosAsset[]): void {
+  const stat = lstatSync(target)
+  if (stat.isSymbolicLink()) return
+  if (stat.isDirectory()) {
+    for (const entry of readdirSync(target).sort())
+      collectBundledAssets(resourcesRoot, join(target, entry), entries)
+    return
+  }
+  if (stat.isFile()) {
+    const bytes = readFileSync(target)
+    entries.push({
+      path: relative(resourcesRoot, target).replace(/\\/g, '/'),
+      bytes: bytes.byteLength,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    })
+  }
 }
 
 /**
@@ -154,6 +196,33 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
   writeFileSync(join(resources, 'craft-app.json'), renderHostConfig(config, options.distribution))
   writeFileSync(join(resources, 'PrivacyInfo.xcprivacy'), renderPrivacyManifest(config))
 
+  const bundledAssets: BundledMacosAsset[] = []
+  if (config.assets && Object.keys(config.assets).length > 0) {
+    const rootReal = realpathSync(resolve(options.root))
+    const resourcesReal = resolve(resources)
+    const agentResourceNames = new Set(Object.keys(options.agent?.manifest.resources ?? {}))
+    for (const name of Object.keys(config.assets).sort()) {
+      const configuredPath = config.assets[name]!
+      if (!/^[\w-][\w.-]*$/.test(name) || RESERVED_RESOURCES.has(name) || agentResourceNames.has(name))
+        throw new Error(`Invalid macos.assets name "${name}": must be a single non-reserved path segment inside Contents/Resources`)
+      if (!configuredPath.trim())
+        throw new Error(`macos.assets.${name} must be a non-empty path`)
+      const source = resolve(options.root, configuredPath)
+      if (!existsSync(source))
+        throw new Error(`macos.assets.${name} does not exist: ${source}`)
+      if (!isAllowedBundleResourcePath(source) || !isAllowedBundleResourcePath(name))
+        throw new Error(`macos.assets.${name} points to private key or local env material that cannot be bundled into an app`)
+      assertPathWithinRoot(rootReal, source, `macos.assets.${name}`)
+      const assetTarget = resolve(resources, name)
+      if (!assetTarget.startsWith(`${resourcesReal}${sep}`))
+        throw new Error(`Invalid macos.assets target outside Contents/Resources: ${name}`)
+      cpSync(source, assetTarget, { recursive: true, dereference: true, filter: isAllowedBundleResourcePath })
+      ensureBundleTreeReadable(assetTarget)
+      collectBundledAssets(resources, assetTarget, bundledAssets)
+    }
+    bundledAssets.sort((a, b) => a.path.localeCompare(b.path))
+  }
+
   let iconFile: string | undefined
   if (config.icon) {
     const icon = resolve(options.root, config.icon)
@@ -200,7 +269,7 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
     '--entitlements', entitlementsPath, ...(options.keychain ? ['--keychain', options.keychain] : []), '--sign', identity, appPath,
   ])
   run(['codesign', '--verify', '--deep', '--strict', appPath])
-  return { appPath, entitlementsPath, ignoredPlistKeys: plist.ignored, notes }
+  return { appPath, entitlementsPath, ignoredPlistKeys: plist.ignored, notes, bundledAssets }
 }
 
 /**
@@ -245,9 +314,15 @@ export interface MacosBuildRecord {
   version: string
   buildNumber: string
   url: string | null
+  standalone?: boolean
   agent: boolean
   webkit: boolean
+  audio?: boolean
+  media?: boolean
+  notifications?: boolean
+  maps?: boolean
   host: { key: string, sha256: string }
+  assets?: BundledMacosAsset[]
   signedWith: string
   sandboxed: boolean
   distribution: MacosDistribution

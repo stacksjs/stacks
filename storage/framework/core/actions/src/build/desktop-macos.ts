@@ -97,8 +97,20 @@ if (distribution === 'developer-id') {
 }
 const revision = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: root, stdout: 'pipe', stderr: 'ignore' })
 const record: MacosBuildRecord = {
-  appName: config.appName, bundleId: config.bundleId, version: config.version, buildNumber: config.buildNumber, url: config.agent ? null : config.url, agent: Boolean(config.agent), webkit: config.webkit === true,
+  appName: config.appName,
+  bundleId: config.bundleId,
+  version: config.version,
+  buildNumber: config.buildNumber,
+  url: config.agent || !config.url ? null : config.url,
+  ...(config.standalone ? { standalone: true } : {}),
+  agent: Boolean(config.agent),
+  webkit: config.webkit === true,
+  ...(config.audio ? { audio: true } : {}),
+  ...(config.media ? { media: true } : {}),
+  ...(config.notifications ? { notifications: true } : {}),
+  ...(config.maps ? { maps: true } : {}),
   host: { key: prepared.hostKey, sha256: createHash('sha256').update(readFileSync(prepared.host)).digest('hex') },
+  ...(assembled.bundledAssets.length ? { assets: assembled.bundledAssets } : {}),
   signedWith: identity === '-' ? 'ad hoc' : identity,
   sandboxed,
   distribution,
@@ -110,7 +122,7 @@ writeFileSync(macosBuildRecordFile(prepared.output, config.appName), `${JSON.str
 
 await log.success(`Built ${assembled.appPath}`)
 if (launching) {
-  await log.info(config.agent ? `Opening ${config.appName} with its agent` : `Opening ${config.appName} against ${config.url}`)
+  await log.info(config.agent ? `Opening ${config.appName} with its agent` : config.url ? `Opening ${config.appName} against ${config.url}` : `Opening standalone ${config.appName}`)
   Bun.spawn(['open', '-n', assembled.appPath], { stdout: 'inherit', stderr: 'inherit' })
 }
 process.exitCode = 0

@@ -358,10 +358,23 @@ export interface MacosDesktopConfig {
   /**
    * The server the app talks to: where relative `fetch` calls go
    * (`craft.app.url`). A hosted-API app has no local agent, so the host starts
-   * with no session handshake. Required unless `agent` is on, which points
-   * the host at the agent instead.
+   * with no session handshake. Required unless `agent` or `standalone` is on.
    */
   url?: string
+  /**
+   * Build as an offline / local-first native app with no remote API server and
+   * no local Bun HTTP agent (for example, a native game or local tool). Craft's
+   * AppKit host launches directly from the compiled STX/TS bundle and bundled
+   * `assets` with `session: false` and no WebView. Default `false`.
+   */
+  standalone?: boolean
+  /**
+   * Static files and directories bundled into `Contents/Resources/<name>`
+   * (readable from native screens via `bundle://<name>/...`), available in both
+   * standalone and agent native macOS apps. Keys must be single path segments
+   * that do not collide with framework-reserved bundle files.
+   */
+  assets?: Record<string, string>
   /**
    * The native screens:
    * - an array of screen names (`['Main', 'Settings']`, resolved as `<nativeScreensDir>/<name>.stx`)
@@ -433,6 +446,21 @@ export interface MacosDesktopConfig {
    * host links no MapKit and a `<Map>` says it is unsupported.
    */
   maps?: boolean
+  /**
+   * Link AVFoundation into the AppKit host for `craft.audio` (bundled game
+   * audio, sound effects, and music via `bundle://` assets). Default `false`.
+   */
+  audio?: boolean
+  /**
+   * Link AVKit into the AppKit host for `<Video>` controls and media playback.
+   * Default `false`.
+   */
+  media?: boolean
+  /**
+   * Link UserNotifications into the AppKit host for `craft.notifications`.
+   * Default `false`.
+   */
+  notifications?: boolean
   /**
    * Offer the app as a web browser: `CFBundleURLTypes` for http and https and
    * `CFBundleDocumentTypes` for HTML, XHTML, web archives and PDF, so it is

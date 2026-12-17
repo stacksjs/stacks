@@ -25,9 +25,11 @@ export const MACOS_DEFAULTS = {
 export const RESERVED_RESOURCES: ReadonlySet<string> = new Set(['web', 'native-screen.js', 'craft-app.json', 'desktop-agent.json', 'PrivacyInfo.xcprivacy', 'AppIcon.icns'])
 
 export interface ResolvedMacosDesktop extends Omit<MacosDesktopConfig, 'agent'> {
-  /** `macos.agent`, with `true` spelled out; null when the app talks to a hosted API. */
+  /** `macos.agent`, with `true` spelled out; null when the app talks to a hosted API or runs standalone. */
   agent: MacosAgentConfig | null
-  /** The hosted API, or the agent's loopback origin (its real port is known only at launch). */
+  /** Offline standalone native app with no remote URL or local Bun agent. */
+  standalone: boolean
+  /** The hosted API, the agent's loopback origin, or empty string when `standalone` without a `url`. */
   url: string
   version: string
   buildNumber: string
@@ -92,6 +94,7 @@ export function resolveMacosDesktop(config: MacosDesktopConfig, packageVersion =
     ...config,
     ...(routes ? { routes } : {}),
     agent,
+    standalone: config.standalone === true,
     url: agent ? 'http://127.0.0.1' : config.url ?? '',
     version,
     buildNumber: config.buildNumber ?? version.split(/[-+]/)[0]!,
@@ -115,11 +118,16 @@ export function validateMacosDesktop(config: ResolvedMacosDesktop): string[] {
   if (!/^\d+(?:\.\d+){0,2}$/.test(config.minimumSystemVersion)) errors.push('macos.minimumSystemVersion must be a macOS version such as 13.0')
   if (!/^public\.app-category\.[a-z][a-z0-9-]*$/.test(config.category)) errors.push('macos.category must be an LSApplicationCategoryType such as public.app-category.productivity')
   if (!config.agent) {
-    try {
-      const url = new URL(config.url)
-      if (!['http:', 'https:'].includes(url.protocol)) errors.push('macos.url must be an http(s) origin')
+    if (config.url) {
+      try {
+        const url = new URL(config.url)
+        if (!['http:', 'https:'].includes(url.protocol)) errors.push('macos.url must be an http(s) origin')
+      }
+      catch { errors.push('macos.url must be the server origin the app talks to, e.g. https://example.com, turn on macos.agent, or set macos.standalone: true') }
     }
-    catch { errors.push('macos.url must be the server origin the app talks to, e.g. https://example.com, or turn on macos.agent to run the API inside the app') }
+    else if (!config.standalone) {
+      errors.push('macos.url must be the server origin the app talks to, e.g. https://example.com, or turn on macos.agent to run the API inside the app')
+    }
   }
   else {
     if (config.agent.port !== undefined && !(Number.isInteger(config.agent.port) && config.agent.port > 1024 && config.agent.port < 65536))
@@ -130,6 +138,15 @@ export function validateMacosDesktop(config: ResolvedMacosDesktop): string[] {
         errors.push(`macos.agent.resources: "${name}" must be a plain file name (letters, digits, . _ -) other than ${[...RESERVED_RESOURCES].join(', ')}`)
       if (typeof path !== 'string' || !path.trim()) errors.push(`macos.agent.resources.${name} must be a path in the project`)
     }
+  }
+  const agentResourceNames = new Set(Object.keys(config.agent?.resources ?? {}))
+  for (const [name, path] of Object.entries(config.assets ?? {})) {
+    if (!/^[\w-][\w.-]*$/.test(name) || RESERVED_RESOURCES.has(name))
+      errors.push(`macos.assets: "${name}" must be a plain file name (letters, digits, . _ -) other than ${[...RESERVED_RESOURCES].join(', ')}`)
+    if (typeof path !== 'string' || !path.trim())
+      errors.push(`macos.assets.${name} must be a path in the project`)
+    if (agentResourceNames.has(name))
+      errors.push(`macos.assets.${name} collides with macos.agent.resources.${name}`)
   }
   const lights = config.window?.trafficLights
   if (lights !== undefined && !(Array.isArray(lights) && lights.length === 2 && lights.every(value => Number.isFinite(value) && value >= 0)))
@@ -272,7 +289,8 @@ export function renderHostConfig(config: ResolvedMacosDesktop, distribution?: Ma
     // cleanly to the local agent. Ephemeral-port agents rely on --api-url from the launcher.
     ...(config.agent
       ? (config.agent.port ? { apiUrl: `http://127.0.0.1:${config.agent.port}` } : {})
-      : { apiUrl: config.url.replace(/\/+$/, '') }),
+      : (config.url ? { apiUrl: config.url.replace(/\/+$/, '') } : {})),
+    ...(config.standalone ? { standalone: true } : {}),
     title: config.appName,
     route: config.initialScreen,
     ...(config.routes && Object.keys(config.routes).length ? { routes: { ...config.routes } } : {}),
@@ -304,7 +322,13 @@ function hostStatusItem(item: NonNullable<ResolvedMacosDesktop['statusItems']>[n
 
 /** The host's command line, for a bare executable run during development. */
 export function hostArguments(config: ResolvedMacosDesktop, nativeBundle: string): string[] {
-  return ['--api-url', config.url.replace(/\/+$/, ''), '--native-bundle', nativeBundle, ...windowArguments(config), '--no-session']
+  return [
+    ...(config.url ? ['--api-url', config.url.replace(/\/+$/, '')] : []),
+    '--native-bundle',
+    nativeBundle,
+    ...windowArguments(config),
+    '--no-session',
+  ]
 }
 
 /**
