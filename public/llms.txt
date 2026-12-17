@@ -70,6 +70,7 @@ Stacks is installed with Pantry and driven by the `buddy` CLI: `panx buddy new m
 - [Stacks vs Firebase](https://stacksjs.com/compare/firebase): Client-first sync and mobile SDKs. Stacks is the server-first alternative you own. Checked against Firebase, October 2026.
 - [Stacks vs Vercel](https://stacksjs.com/compare/vercel): The best place to host a front end. Stacks is the whole product, on a server you own. Checked against Vercel, December 2026.
 - [Stacks vs Netlify](https://stacksjs.com/compare/netlify): A platform that meters every deploy and request in credits. Stacks is the whole app on a server you own. Checked against Netlify, December 2026.
+- [Stacks vs Render](https://stacksjs.com/compare/render): A managed home for every service you write. Stacks is the services already written, on one server. Checked against Render, December 2026.
 - [Stacks vs Shopify](https://stacksjs.com/compare/shopify): A hosted store you rent. Stacks is a store you own, with no cut of your revenue. Checked against Shopify, December 2026.
 - [Stacks vs WooCommerce](https://stacksjs.com/compare/woocommerce): A store bolted onto WordPress. Stacks is a store built into the framework. Checked against WooCommerce 11.3.
 - [Stacks vs Magento](https://stacksjs.com/compare/magento): Enterprise commerce that needs a specialist team to run. Stacks is the same depth, in one TypeScript app. Checked against Magento Open Source 2.4.9.

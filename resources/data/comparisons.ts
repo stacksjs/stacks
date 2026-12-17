@@ -1462,7 +1462,81 @@ export const comparisons: Comparison[] = [
         pickThem: 'The app is a site with forms, sign-in, and a small database, previews with real data matter to the team, and a monthly credit allowance comfortably covers the traffic.',
         pickStacks: 'The app has outgrown function time limits, needs realtime that is generally available, or cannot risk pausing when a month\'s credits run out.',
       },
-      related: ['vercel', 'supabase', 'nextjs'],
+      related: ['vercel', 'render', 'supabase'],
+    },
+  },
+  /*
+   * Render is the closest thing to "a server, managed": long-lived web
+   * services, workers, cron, Postgres, and Key Value, with WebSockets that
+   * never time out. So the page does not argue limits. It argues that every
+   * process is a separately billed service and that hosting is not the
+   * framework: sign-in, email, and an admin are still yours to find.
+   * Figures are Render's own, from its pricing page and docs.
+   */
+  {
+    slug: 'render',
+    name: 'Render',
+    blurb: 'A managed home for every service you write. Stacks is the services already written, on one server.',
+    kind: 'Cloud platform',
+    language: 'Any language, or Docker',
+    icon: 'i-hugeicons-server-stack-01',
+    group: 'ecosystems',
+    matrix: { auth: 'byo', orm: 'partial', jobs: 'partial', mail: 'byo', admin: 'byo', realtime: 'partial', deploy: 'hosted', updates: 'partial', mailbox: 'byo' },
+    checked: {
+      version: 'Render, December 2026',
+      on: '2026-12-16',
+      sources: [
+        { label: 'Pricing: workspaces, compute, Postgres, Key Value, bandwidth', url: 'https://render.com/pricing' },
+        { label: 'Free instances: spin-down and database expiry', url: 'https://render.com/docs/free' },
+        { label: 'Preview environments', url: 'https://render.com/docs/preview-environments' },
+        { label: 'WebSockets', url: 'https://render.com/docs/websocket' },
+        { label: 'Cron jobs', url: 'https://render.com/docs/cronjobs' },
+        { label: 'Persistent disks', url: 'https://render.com/docs/disks' },
+        { label: 'Features by plan', url: 'https://render.com/docs/platform-features-by-plan' },
+      ],
+    },
+    page: {
+      headline: 'Render hosts your services. Stacks is the services, on one server.',
+      lede: 'Render is what hosting a real backend should feel like: push, and a long-running web service, a worker, a cron job, and a Postgres database come up managed, with WebSockets that never time out. Each of those is its own instance with its own price, and the workspace plan that unlocks full previews and autoscaling is another. Render also stops at hosting: sign-in, email, and an admin are still yours to build or buy. Stacks is those parts written, running together on one server you own.',
+      summary: 'Render is a cloud platform for web services, private services, background workers, cron jobs, static sites, managed Postgres, and Redis-compatible Key Value. Workspaces are Hobby (free), Pro at $25 a month, and Scale at $499, plus compute billed per service by the second, from $7 a month for 512 MB. Blueprints describe the whole setup in render.yaml, and Pro adds autoscaling and full-stack preview environments.',
+      theirStrengths: [
+        { title: 'Real servers, managed', text: 'Web services and workers are long-running processes, not functions, and Render sets no maximum on WebSocket connections or their number. A cron run can last up to 12 hours.' },
+        { title: 'Managed data', text: 'Postgres comes with point-in-time recovery, 3 days on Hobby and 7 on Pro, and Key Value with persistence, so nobody on the team runs a database.' },
+        { title: 'Scaling without ops', text: 'Pro scales a service between a minimum and maximum instance count on CPU or memory, up to 100 instances, billed by the second.' },
+        { title: 'Any language', text: 'Node, Python, Ruby, Go, Rust, Elixir, or any Docker image, described in one render.yaml Blueprint.' },
+      ],
+      ourStrengths: [
+        { title: 'One server, not a bill per process', text: 'On Render each web service, worker, database, and Key Value instance is priced separately. A modest production setup, a 1 CPU web service ($25) and worker ($25), 1 GB Postgres ($19), Key Value ($10), and the Pro workspace ($25), is $104 a month before bandwidth past 25 GB at $0.15. A Stacks app runs its web, workers, scheduler, and database on one server you own.' },
+        { title: 'Hosting is not the framework', text: 'Render runs the code you bring. It documents no end-user sign-in or transactional email product, and its admin answer is deploying pgAdmin yourself. Stacks ships auth with passkeys, 2FA and roles, mail, queues, and an admin dashboard over every model.' },
+        { title: 'Previews on the box you already pay for', text: 'Render\'s full-stack preview environments need Pro, are off for pull requests by default, and bill every preview service at its base rate. A Stacks preview is another tenant on your existing server, removed when the pull request closes.' },
+        { title: 'No sleeping, no expiry', text: 'Render\'s free web services spin down after 15 minutes without traffic and take about a minute to wake, and free Postgres expires after 30 days with no backups. Stacks is free software on whichever server you choose, and it stays up.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework, deployed to your servers', other: 'A cloud platform that runs your services' },
+        { dimension: 'Billing', stacks: 'Your server\'s price', other: 'Each service by the second, plus a workspace plan' },
+        { dimension: 'Database', stacks: 'ORM, migrations, any SQL database', other: 'Managed Postgres, priced per instance' },
+        { dimension: 'User sign-in', stacks: 'Passkeys, 2FA, roles', other: 'Bring a provider' },
+        { dimension: 'Background work', stacks: 'Queues, workers, batches, retries', other: 'Workers and cron jobs, each its own service' },
+        { dimension: 'WebSockets', stacks: 'Built in, with channels', other: 'Supported, with no duration limit' },
+        { dimension: 'Admin', stacks: 'A dashboard over every model', other: 'Deploy pgAdmin or PgHero yourself' },
+        { dimension: 'Previews', stacks: 'A URL per pull request, on your own box', other: 'Full-stack previews on Pro, billed per service' },
+        { dimension: 'Free tier', stacks: 'Free software, on any server', other: 'Sleeps after 15 minutes; Postgres expires in 30 days' },
+        { dimension: 'Infrastructure as code', stacks: 'config/cloud.ts, in TypeScript', other: 'render.yaml Blueprints' },
+        mailServerRow('Outbound port 25 is blocked on every service'),
+        updatesRow('The platform is updated; your app\'s dependencies are yours to keep current'),
+      ],
+      migration: [
+        { title: 'Data first', text: 'Take a Postgres dump from Render, restore it into the database Stacks will use, and describe the tables as Stacks models so buddy generate:migrations can confirm the schema matches.' },
+        { title: 'Services become one app', text: 'The web service\'s routes become Stacks actions, each worker\'s loop becomes queued jobs, and every cron job moves to app/Scheduler.ts.' },
+        { title: 'Blueprint becomes config', text: 'What render.yaml declared moves to config/cloud.ts, then buddy deploy ships it and you switch DNS when it is ready.' },
+      ],
+      verdict: {
+        pickThem: 'You already have a backend in any language, want it on managed servers with managed Postgres and autoscaling, and a bill per service is fine for what the team saves on operations.',
+        pickStacks: 'You would rather start from a framework that already has auth, mail, jobs, and an admin, and run all of it on one server instead of paying for each process.',
+      },
+      related: ['netlify', 'vercel', 'supabase'],
     },
   },
 
