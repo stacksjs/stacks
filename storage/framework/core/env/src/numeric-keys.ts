@@ -47,20 +47,40 @@ export const FRAMEWORK_NUMERIC_ENV_KEYS: ReadonlySet<string> = new Set([
 /** Name suffixes that have always meant a number, for variables nothing declared. */
 export const NUMERIC_ENV_SUFFIXES: readonly string[] = ['_PORT', '_TIMEOUT', '_TTL', '_SIZE', '_LIMIT', '_MAX', '_MIN', '_INTERVAL', '_RETRIES', '_CONCURRENCY', '_WORKERS', '_CONNECTIONS']
 
+/** Framework variables and name suffixes that always hold strings, never booleans. */
+export const FRAMEWORK_STRING_ENV_KEYS: ReadonlySet<string> = new Set([
+  'APP_ENV',
+  'APP_KEY',
+  'APP_NAME',
+  'APP_URL',
+  'DB_CONNECTION',
+  'CACHE_DRIVER',
+  'QUEUE_DRIVER',
+  'QUEUE_FAILED_DRIVER',
+  'SESSION_DRIVER',
+  'BROADCAST_DRIVER',
+  'MAIL_MAILER',
+  'FILESYSTEM_DISK',
+  'LOG_CHANNEL',
+  'SEARCH_ENGINE_DRIVER',
+])
+
+export const STRING_ENV_SUFFIXES: readonly string[] = ['_DRIVER', '_HOST', '_URL', '_PREFIX', '_KEY', '_SECRET', '_TOKEN', '_PASSWORD', '_USERNAME', '_EMAIL', '_DOMAIN', '_REGION', '_BUCKET', '_DATABASE', '_PATH']
+
 const declaredNumericKeys = new Set<string>()
 const declaredStringKeys = new Set<string>()
 
 /**
  * Record the variables an app's `config/env.ts` validates as numbers, so the
- * proxy hands them over as numbers too, and those it validates as strings, so
- * it leaves their `true` and `false` as text. Called by `defineEnv()`.
+ * proxy hands them over as numbers too, and those it validates as strings or
+ * string enums, so it leaves their `true` and `false` as text. Called by `defineEnv()`.
  */
 export function registerNumericEnvKeys(schema: Record<string, unknown>): void {
   for (const [key, entry] of Object.entries(schema)) {
     const validation = (entry as { validation?: { name?: unknown } } | undefined)?.validation
     if (validation?.name === 'number')
       declaredNumericKeys.add(key)
-    else if (validation?.name === 'string')
+    else if (validation?.name === 'string' || validation?.name === 'enum')
       declaredStringKeys.add(key)
   }
 }
@@ -101,6 +121,8 @@ function loadAppEnvSchema(): void {
  * made `env.FLAG || 'true'` the string `'true'` when FLAG was `false`.
  */
 export function isDeclaredStringEnvKey(key: string): boolean {
+  if (FRAMEWORK_STRING_ENV_KEYS.has(key) || STRING_ENV_SUFFIXES.some(suffix => key.endsWith(suffix)))
+    return true
   loadAppEnvSchema()
   return declaredStringKeys.has(key)
 }

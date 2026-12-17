@@ -5,7 +5,7 @@ const MAX_JSON_NODES = 4096
 export interface DurableReplayCursor { incarnation: string, seq: number }
 export interface DurableReplayMessage { seq: number, ts: number, event: string, data: unknown }
 export interface DurableReplayAppend { channel: string, event: string, data?: unknown, idempotencyKey: string }
-export interface DurableReplayRead { channel: string, after: DurableReplayCursor | null, limit?: number }
+export interface DurableReplayRead { channel: string, after: DurableReplayCursor | null, limit?: number, createIfMissing?: boolean }
 export interface DurableReplayPage {
   messages: DurableReplayMessage[]
   /** Last returned sequence; never advances past an unreturned message. Null on a gap. */

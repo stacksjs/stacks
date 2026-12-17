@@ -2,7 +2,7 @@ import type { LibraryConfig } from '@stacksjs/types/library'
 import type { ProjectScriptReceipt } from '../project-scripts'
 import type { LibraryPublishPlan } from './publish'
 import { createHash } from 'node:crypto'
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { libraryArchiveEntries, safeArchivePath } from './archive'
 
@@ -215,6 +215,24 @@ export async function inspectLibraryRelease(directory: string, source?: LibraryR
   return record
 }
 
+/** Normalize packed file modes to 0644 (preserving 0755 for executables) so archives are reproducible across hosts. */
+async function normalizePackPermissions(dir: string): Promise<void> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+  for (const entry of entries) {
+    if (entry.name === 'node_modules' || entry.name === '.git') continue
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      await normalizePackPermissions(full)
+    }
+    else if (entry.isFile()) {
+      const info = await lstat(full)
+      const desired = (info.mode & 0o111) ? 0o755 : 0o644
+      if ((info.mode & 0o777) !== desired)
+        await chmod(full, desired)
+    }
+  }
+}
+
 /** Pack exactly once, retain the original archive, and commit the record last. */
 export async function retainLibraryRelease(options: RetainLibraryReleaseOptions): Promise<LibraryReleaseCandidate> {
   validateLibraryReleaseSource(options.source)
@@ -242,6 +260,7 @@ export async function retainLibraryRelease(options: RetainLibraryReleaseOptions)
       await writeFile(join(options.directory, path), bytes, { flag: 'wx' })
     }
     else {
+      await normalizePackPermissions(plan.dir)
       const packed = Bun.spawnSync([bun!, 'pm', 'pack', '--ignore-scripts', '--filename', resolve(options.directory, path)], { cwd: plan.dir, stdout: 'pipe', stderr: 'pipe', timeout: 60_000 })
       if (packed.exitCode !== 0) fail(`Packing ${plan.name} failed: ${packed.stderr.toString().slice(0, 1000)}`)
     }

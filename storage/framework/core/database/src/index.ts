@@ -282,4 +282,6 @@ export type {
 } from './drivers/dynamodb'
 
 export * from './row-lease'
+export * from './errors'
+export * from './sqlite-pragmas'
 export { readCommittedTransactionOptions, sqliteWriteOptions } from './transaction-options'

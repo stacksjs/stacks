@@ -66,3 +66,66 @@ export function searchDocuments(query: string, documents: SearchDocument[], opti
   }
   return results
 }
+
+const HTML_ENTITY_MAP: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: '\'',
+  nbsp: ' ',
+  mdash: '-',
+  ndash: '-',
+  rsquo: '\'',
+  lsquo: '\'',
+  rdquo: '"',
+  ldquo: '"',
+  hellip: '...',
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (full, entity: string) => {
+    if (entity.startsWith('#x') || entity.startsWith('#X')) {
+      const code = Number.parseInt(entity.slice(2), 16)
+      return Number.isFinite(code) && code > 0 && code <= 0x10FFFF ? String.fromCodePoint(code) : full
+    }
+    if (entity.startsWith('#')) {
+      const code = Number.parseInt(entity.slice(1), 10)
+      return Number.isFinite(code) && code > 0 && code <= 0x10FFFF ? String.fromCodePoint(code) : full
+    }
+    return HTML_ENTITY_MAP[entity.toLowerCase()] ?? full
+  })
+}
+
+/**
+ * Extract clean plain text from HTML, Markdown, or plain text without running
+ * HTML stripping over Markdown/plain text (which would mangle `<T>`, `a < b`,
+ * or code blocks).
+ */
+export function extractPlainText(content: string, format: 'html' | 'markdown' | 'text' = 'text'): string {
+  if (!content)
+    return ''
+  if (format === 'text')
+    return content.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim()
+  if (format === 'markdown') {
+    return content
+      .replace(/\r\n?/g, '\n')
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/`{1,3}([^`]+)`{1,3}/g, '$1')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  }
+  const stripped = content
+    .replace(/<(script|style|noscript|svg|iframe|template)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<(script|style|noscript|svg|iframe|template)\b[^>]*>[\s\S]*$/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6]|tr|blockquote|section|article)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+  return decodeHtmlEntities(stripped)
+    .replace(/[ \t\f\v]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}

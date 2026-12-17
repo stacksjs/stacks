@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, createPublicKey, randomBytes, timingSafeEqual, verify as cryptoVerify } from 'node:crypto'
 
 /**
  * Thrown when a webhook signature fails verification.
@@ -31,6 +31,9 @@ export type WebhookProvider =
   | 'slack'
   | 'svix'
   | 'standard-webhooks'
+  | 'meta'
+  | 'twilio'
+  | 'discord'
 
 /**
  * Options controlling webhook verification behavior.
@@ -62,6 +65,27 @@ export interface VerifyWebhookOptions {
    * payload (e.g. `svix-id` / `webhook-id` for `svix` and `standard-webhooks`).
    */
   id?: string
+  /**
+   * Full request URL for providers that bind the URL into the signature (e.g. `twilio`).
+   */
+  url?: string
+  /**
+   * Parsed form parameters for `twilio` POST webhooks (sorted alphabetically by key).
+   */
+  params?: Record<string, string | readonly string[]>
+}
+
+/**
+ * Constant-time UTF-8 string comparison safe for secrets, tokens, and digests.
+ */
+export function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8')
+  const bufB = Buffer.from(b, 'utf8')
+  if (bufA.length !== bufB.length) {
+    timingSafeEqual(bufA, bufA)
+    return false
+  }
+  return timingSafeEqual(bufA, bufB)
 }
 
 /**
@@ -643,6 +667,136 @@ export function verifySvix(
  * }
  * ```
  */
+/**
+ * Verify a Meta (WhatsApp / Messenger / Instagram) webhook signature (`X-Hub-Signature-256`).
+ *
+ * Meta signs the raw body with HMAC-SHA256 using the app secret and sends
+ * `sha256=<hex>`.
+ */
+export function verifyMeta(
+  secret: string,
+  signatureHeader: string,
+  body: string | Buffer,
+): true {
+  if (!secret)
+    throw new InvalidWebhookSignature('Meta webhook secret is empty', 'missing')
+  if (!signatureHeader)
+    throw new InvalidWebhookSignature('X-Hub-Signature-256 header is missing', 'missing')
+  const prefix = 'sha256='
+  if (!signatureHeader.startsWith(prefix))
+    throw new InvalidWebhookSignature('X-Hub-Signature-256 has wrong algorithm prefix', 'malformed')
+  const provided = hexToBuffer(signatureHeader.slice(prefix.length))
+  const expected = hmac(secret, body, 'sha256')
+  if (!bufferEquals(expected, provided))
+    throw new InvalidWebhookSignature('Meta webhook signature did not match', 'mismatch')
+  return true
+}
+
+/**
+ * Verify a Twilio webhook signature (`X-Twilio-Signature`).
+ *
+ * Twilio concatenates the exact request URL with sorted form parameter
+ * key/value pairs (for form-encoded POSTs), computes HMAC-SHA1 with the
+ * Auth Token, and base64-encodes the digest.
+ */
+export function verifyTwilio(
+  authToken: string,
+  signatureHeader: string,
+  url: string,
+  params: Record<string, string | readonly string[]> = {},
+): true {
+  if (!authToken)
+    throw new InvalidWebhookSignature('Twilio auth token is empty', 'missing')
+  if (!signatureHeader)
+    throw new InvalidWebhookSignature('X-Twilio-Signature header is missing', 'missing')
+  if (!url)
+    throw new InvalidWebhookSignature('Twilio request URL is missing', 'missing')
+
+  const provided = base64ToBuffer(signatureHeader, 'X-Twilio-Signature')
+  let data = url
+  for (const key of Object.keys(params).sort()) {
+    const val = params[key]
+    if (Array.isArray(val)) {
+      for (const entry of val)
+        data += `${key}${entry}`
+    }
+    else if (val !== undefined) {
+      data += `${key}${val}`
+    }
+  }
+  const expected = hmac(authToken, data, 'sha1')
+  if (!bufferEquals(expected, provided))
+    throw new InvalidWebhookSignature('Twilio webhook signature did not match', 'mismatch')
+  return true
+}
+
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
+
+/**
+ * Verify a detached Ed25519 signature given either a PEM public key or a
+ * 32-byte hex public key.
+ */
+export function verifyEd25519Signature(
+  publicKeyPemOrHex: string,
+  payload: string | Buffer,
+  signatureHexOrBase64: string,
+  encoding: 'hex' | 'base64' = 'hex',
+): boolean {
+  if (!publicKeyPemOrHex || !signatureHexOrBase64)
+    return false
+  try {
+    const key = publicKeyPemOrHex.includes('BEGIN PUBLIC KEY')
+      ? createPublicKey(publicKeyPemOrHex)
+      : createPublicKey({
+          key: Buffer.concat([ED25519_SPKI_PREFIX, hexToBuffer(publicKeyPemOrHex.trim())]),
+          format: 'der',
+          type: 'spki',
+        })
+    const sig = encoding === 'hex'
+      ? hexToBuffer(signatureHexOrBase64.trim())
+      : base64ToBuffer(signatureHexOrBase64, 'Ed25519 signature')
+    const data = typeof payload === 'string' ? Buffer.from(payload, 'utf8') : payload
+    return cryptoVerify(null, data, key, sig)
+  }
+  catch {
+    return false
+  }
+}
+
+/**
+ * Verify a Discord interaction / webhook Ed25519 signature
+ * (`X-Signature-Ed25519` + `X-Signature-Timestamp`).
+ */
+export function verifyDiscord(
+  publicKeyHex: string,
+  signatureHex: string,
+  timestampHeader: string | number,
+  body: string | Buffer,
+  options: VerifyWebhookOptions = {},
+): true {
+  if (!publicKeyHex)
+    throw new InvalidWebhookSignature('Discord public key is empty', 'missing')
+  if (!signatureHex)
+    throw new InvalidWebhookSignature('X-Signature-Ed25519 header is missing', 'missing')
+  const tsStr = String(timestampHeader ?? '').trim()
+  if (!tsStr)
+    throw new InvalidWebhookSignature('X-Signature-Timestamp header is missing', 'missing')
+  if (options.toleranceSeconds !== undefined) {
+    if (!/^\d+$/.test(tsStr))
+      throw new InvalidWebhookSignature('X-Signature-Timestamp header is malformed', 'malformed')
+    const tolerance = resolveToleranceSeconds(options.toleranceSeconds)
+    const nowSec = Math.floor((options.now ?? Date.now()) / 1000)
+    if (Math.abs(nowSec - Number.parseInt(tsStr, 10)) > tolerance)
+      throw new InvalidWebhookSignature('Discord webhook timestamp is outside tolerance window', 'expired')
+  }
+  const signed = typeof body === 'string'
+    ? Buffer.from(`${tsStr}${body}`, 'utf8')
+    : Buffer.concat([Buffer.from(tsStr, 'utf8'), body])
+  if (!verifyEd25519Signature(publicKeyHex, signed, signatureHex, 'hex'))
+    throw new InvalidWebhookSignature('Discord webhook signature did not match', 'mismatch')
+  return true
+}
+
 export function verifyWebhook(
   provider: WebhookProvider,
   secret: string,
@@ -676,6 +830,12 @@ export function verifyWebhook(
         timestamp: options.timestamp ?? '',
         signature,
       }, secret, options)
+    case 'meta':
+      return verifyMeta(secret, signature, body)
+    case 'twilio':
+      return verifyTwilio(secret, signature, options.url ?? '', options.params ?? {})
+    case 'discord':
+      return verifyDiscord(secret, signature, options.timestamp ?? '', body, options)
     default:
       // Exhaustiveness guard — surfacing an unknown provider as a typed error
       // rather than a TypeScript-only check makes the failure obvious at runtime.

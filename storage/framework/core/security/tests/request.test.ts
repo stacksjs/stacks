@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { allowedAppHosts, clientIp, sameOrigin } from '../src/request'
+import { allowedAppHosts, clientIp, isSafeExternalUrl, sameOrigin, sameOriginRequest } from '../src/request'
 
 function reqWithHeaders(headers: Record<string, string> = {}, ip?: string) {
   return { headers: new Headers(headers), ip }
@@ -49,5 +49,80 @@ describe('clientIp()', () => {
     expect(clientIp(reqWithHeaders({ 'x-real-ip': '198.51.100.9' }))).toBe('198.51.100.9')
     expect(clientIp(reqWithHeaders({}, '192.0.2.42'))).toBe('192.0.2.42')
     expect(clientIp(reqWithHeaders())).toBe('unknown')
+  })
+
+  it('can ignore spoofable x-real-ip when directly exposed and supports Cloudflare CF-Connecting-IP', () => {
+    const spoofed = reqWithHeaders({ 'x-real-ip': '198.51.100.7', 'x-forwarded-for': '1.2.3.4' }, '192.0.2.99')
+    expect(clientIp(spoofed, { trustedProxyHops: 0, trustRealIpHeader: false })).toBe('192.0.2.99')
+
+    const cfReq = reqWithHeaders({ 'cf-connecting-ip': '203.0.113.77', 'x-forwarded-for': '1.2.3.4, 203.0.113.50' })
+    expect(clientIp(cfReq, { trustedProxyHops: 1, trustCloudflare: true })).toBe('203.0.113.77')
+    expect(clientIp(cfReq, { trustedProxyHops: 0, trustCloudflare: true, trustRealIpHeader: false })).toBe('unknown')
+  })
+})
+
+describe('sameOriginRequest()', () => {
+  const opts = { allowedOrigins: ['https://openfarm.ing'] }
+
+  it('enforces Fetch-Metadata, Origin, Referer, and cookie-mutation fail-closed checks', () => {
+    expect(sameOriginRequest({
+      method: 'POST',
+      headers: new Headers({
+        'origin': 'https://openfarm.ing',
+        'sec-fetch-site': 'same-origin',
+        'cookie': 'stacks_auth=tok',
+      }),
+    }, opts)).toBe(true)
+
+    expect(sameOriginRequest({
+      method: 'POST',
+      headers: new Headers({
+        'sec-fetch-site': 'cross-site',
+        'origin': 'https://openfarm.ing',
+      }),
+    }, opts)).toBe(false)
+
+    expect(sameOriginRequest({
+      method: 'POST',
+      headers: new Headers({ origin: 'null', cookie: 'stacks_auth=tok' }),
+    }, opts)).toBe(false)
+
+    expect(sameOriginRequest({
+      method: 'POST',
+      headers: new Headers({ referer: 'https://openfarm.ing/dashboard', cookie: 'stacks_auth=tok' }),
+    }, opts)).toBe(true)
+
+    expect(sameOriginRequest({
+      method: 'POST',
+      headers: new Headers({ referer: 'https://evil.example/form', cookie: 'stacks_auth=tok' }),
+    }, opts)).toBe(false)
+
+    // Cookie-bearing POST with no Origin/Referer and Sec-Fetch-Site: none (or absent) fails closed.
+    expect(sameOriginRequest({
+      method: 'POST',
+      headers: new Headers({ cookie: 'stacks_auth=tok', 'sec-fetch-site': 'none' }),
+    }, opts)).toBe(false)
+
+    // Non-cookie Bearer API clients remain allowed.
+    expect(sameOriginRequest({
+      method: 'POST',
+      headers: new Headers({ authorization: 'Bearer api-token-123' }),
+    }, opts)).toBe(true)
+  })
+})
+
+describe('isSafeExternalUrl()', () => {
+  it('allows https URLs and rejects dangerous schemes, credentials, and control characters', () => {
+    expect(isSafeExternalUrl('https://openfarm.ing/docs')).toBe(true)
+    expect(isSafeExternalUrl('http://openfarm.ing/docs')).toBe(false)
+    expect(isSafeExternalUrl('http://127.0.0.1:3100/dashboard')).toBe(false)
+    expect(isSafeExternalUrl('http://127.0.0.1:3100/dashboard', { allowLoopbackHttp: true })).toBe(true)
+    expect(isSafeExternalUrl('file:///etc/passwd')).toBe(false)
+    expect(isSafeExternalUrl('javascript:alert(1)')).toBe(false)
+    expect(isSafeExternalUrl('smb://attacker.example/share')).toBe(false)
+    expect(isSafeExternalUrl('https://user:pass@openfarm.ing/')).toBe(false)
+    expect(isSafeExternalUrl('mailto:security@openfarm.ing')).toBe(false)
+    expect(isSafeExternalUrl('mailto:security@openfarm.ing', { allowMailto: true })).toBe(true)
+    expect(isSafeExternalUrl('https://openfarm.ing/\n')).toBe(false)
   })
 })

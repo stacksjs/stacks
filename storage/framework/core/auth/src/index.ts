@@ -143,6 +143,7 @@ export * from './page-gate'
 // Social sign-in: which local user a provider identity resolves to.
 export * from './socials'
 export * from './social-accounts'
+export * from './complete-sign-in'
 
 // One-use, browser-bound codes that move a redirect flow's sign-in into a page.
 export * from './session-handoff'

@@ -10,7 +10,7 @@ export interface RowLease {
   token: string
   /** Check fencing inside the transaction that will commit a batch. */
   assertOwned: () => Promise<void>
-  commit: <T>(work: () => Promise<T>) => Promise<T>
+  commit: <T>(work: (connection: any) => Promise<T>) => Promise<T>
   renew: () => Promise<boolean>
   release: () => Promise<void>
 }
@@ -50,12 +50,16 @@ export async function claimRowLease(table: string, scope: Record<string, string 
     async commit(work) {
       return db.transaction(async (connection) => {
         if (!await lockRow(connection, table, { ...scope, [columns.token]: token })) throw new Error('Row lease ownership was lost')
-        return work()
+        return work(connection)
       })
     },
     async renew() {
-      const result = await scoped(db.updateTable(table).set({ [columns.heartbeat]: sqlDateTime(new Date()) })).where(columns.token, '=', token).execute()
-      return mutationCount(result) > 0 || Boolean(await owned().executeTakeFirst())
+      const cutoff = sqlDateTime(new Date(Date.now() - ttlMs))
+      const result = await scoped(db.updateTable(table).set({ [columns.heartbeat]: sqlDateTime(new Date()) }))
+        .where(columns.token, '=', token)
+        .where(db.raw(`${column(columns.heartbeat)} > ?`, [cutoff]))
+        .execute()
+      return mutationCount(result) > 0
     },
     async release() {
       await scoped(db.updateTable(table).set({ [columns.token]: null, [columns.heartbeat]: null })).where(columns.token, '=', token).execute()

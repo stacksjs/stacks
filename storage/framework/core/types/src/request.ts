@@ -52,6 +52,7 @@ export interface AuthenticatedUser {
    */
   id: number | string
   email: string
+  email_verified_at?: string | Date | null
   [key: string]: unknown
 }
 
@@ -420,6 +421,11 @@ export interface RequestInstance<
    * Get all input data (typed to model fields when model-aware)
    */
   all: () => TFields
+
+  /**
+   * Parsed form-urlencoded or multipart body fields, when present.
+   */
+  formBody?: Record<string, unknown>
 
   /**
    * Get only specified keys — returns a precisely picked type

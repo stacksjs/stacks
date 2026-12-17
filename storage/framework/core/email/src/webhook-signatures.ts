@@ -478,3 +478,51 @@ export function verifySendgridSignature(input: SendgridSignatureInput): Signatur
     return { ok: false, reason: 'bad-signature' }
   }
 }
+
+export interface CachedSnsCertFetcherOptions {
+  /** Cache TTL in milliseconds (default: 1 hour). */
+  ttlMs?: number
+  /** Maximum distinct cert URLs cached in memory (default: 32). */
+  maxEntries?: number
+  /** Custom underlying fetcher (e.g. SSRF-guarded `fetchPublicUrl`). */
+  fetchCert: (url: string) => Promise<string>
+}
+
+/**
+ * Wrap an AWS SNS certificate fetcher with a bounded in-memory TTL cache so
+ * high-volume SES/SNS webhook deliveries do not pay an HTTPS round-trip per
+ * notification. Deduplicates concurrent in-flight fetches for the same URL.
+ */
+export function createCachedSnsCertFetcher(options: CachedSnsCertFetcherOptions): (url: string) => Promise<string> {
+  const ttlMs = Number.isFinite(options.ttlMs) && (options.ttlMs ?? 0) > 0 ? Math.floor(options.ttlMs!) : 3_600_000
+  const maxEntries = Number.isFinite(options.maxEntries) && (options.maxEntries ?? 0) > 0 ? Math.floor(options.maxEntries!) : 32
+  const cache = new Map<string, { pem: string, expiresAt: number }>()
+  const inflight = new Map<string, Promise<string>>()
+
+  return async (url: string): Promise<string> => {
+    const now = Date.now()
+    const hit = cache.get(url)
+    if (hit && hit.expiresAt > now) {
+      cache.delete(url)
+      cache.set(url, hit)
+      return hit.pem
+    }
+    cache.delete(url)
+
+    let pending = inflight.get(url)
+    if (!pending) {
+      pending = options.fetchCert(url).then((pem) => {
+        if (cache.size >= maxEntries) {
+          const oldest = cache.keys().next().value
+          if (oldest !== undefined) cache.delete(oldest)
+        }
+        cache.set(url, { pem, expiresAt: Date.now() + ttlMs })
+        return pem
+      }).finally(() => {
+        inflight.delete(url)
+      })
+      inflight.set(url, pending)
+    }
+    return await pending
+  }
+}

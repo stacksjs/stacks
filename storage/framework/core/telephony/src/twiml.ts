@@ -38,6 +38,24 @@ export interface RecordStep {
   recordingStatusCallbackMethod?: 'GET' | 'POST'
 }
 
+export interface PauseStep {
+  type: 'pause'
+  length?: number
+}
+
+export interface DialClientStep {
+  type: 'dial-client'
+  identity: string
+  callerId?: string
+  timeout?: number
+  action?: string
+  method?: 'GET' | 'POST'
+  statusCallback?: string
+  statusCallbackMethod?: 'GET' | 'POST'
+  statusCallbackEvent?: ReadonlyArray<'initiated' | 'ringing' | 'answered' | 'completed'>
+  parameters?: Record<string, string>
+}
+
 export type VoiceStep = { type: 'say', text: string }
   | { type: 'hangup' }
   | { type: 'reject', reason?: 'busy' | 'rejected' }
@@ -46,6 +64,8 @@ export type VoiceStep = { type: 'say', text: string }
   | PlayStep
   | GatherStep
   | RecordStep
+  | PauseStep
+  | DialClientStep
 
 function xml(value: string): string {
   if (typeof value !== 'string' || value.length > 4000) invalid('TwiML content must contain at most 4000 characters.')
@@ -195,8 +215,54 @@ export function gatherStep(options: Omit<GatherStep, 'type'>): GatherStep {
   return { type: 'gather', ...options }
 }
 
+export function pauseTwiml(options: Omit<PauseStep, 'type'> = {}): string {
+  const length = validateIntegerRange(options.length, 1, 3600, 'Pause length')
+  const attrs = renderAttrs([['length', length]])
+  return `<Pause${attrs}/>`
+}
+
+export function dialClientTwiml(options: Omit<DialClientStep, 'type'>): string {
+  if (!options.identity || options.identity.length > 121 || !/^[\w.:@-]+$/.test(options.identity))
+    invalid('Dial client identity must be 1..121 safe identifier characters.')
+  const callerId = options.callerId !== undefined ? phone(options.callerId) : undefined
+  const timeout = validateIntegerRange(options.timeout, 5, 600, 'Dial timeout')
+  const action = options.action !== undefined ? secureUrl(options.action, 'https:') : undefined
+  const method = validateMethod(options.method)
+  const dialAttrs = renderAttrs([
+    ['callerId', callerId],
+    ['timeout', timeout],
+    ['action', action],
+    ['method', method],
+  ])
+  const statusCallback = options.statusCallback !== undefined ? secureUrl(options.statusCallback, 'https:') : undefined
+  const statusCallbackMethod = validateMethod(options.statusCallbackMethod)
+  const statusCallbackEvent = options.statusCallbackEvent?.length
+    ? options.statusCallbackEvent.join(' ')
+    : undefined
+  const clientAttrs = renderAttrs([
+    ['statusCallback', statusCallback],
+    ['statusCallbackMethod', statusCallbackMethod],
+    ['statusCallbackEvent', statusCallbackEvent],
+  ])
+  const params = Object.entries(options.parameters ?? {})
+  if (params.length > 20) invalid('Too many Dial Client parameters.')
+  if (params.length === 0) {
+    return `<Dial${dialAttrs}><Client${clientAttrs}>${xml(options.identity)}</Client></Dial>`
+  }
+  const paramNodes = params.map(([name, value]) => `<Parameter name="${xml(name)}" value="${xml(value)}"/>`).join('')
+  return `<Dial${dialAttrs}><Client${clientAttrs}><Identity>${xml(options.identity)}</Identity>${paramNodes}</Client></Dial>`
+}
+
 export function recordStep(options: Omit<RecordStep, 'type'> = {}): RecordStep {
   return { type: 'record', ...options }
+}
+
+export function pauseStep(options: Omit<PauseStep, 'type'> = {}): PauseStep {
+  return { type: 'pause', ...options }
+}
+
+export function dialClientStep(options: Omit<DialClientStep, 'type'>): DialClientStep {
+  return { type: 'dial-client', ...options }
 }
 
 /** Small safe vocabulary for incoming-call responses. Raw TwiML passed to call APIs must already be trusted. */
@@ -214,6 +280,8 @@ export function voiceResponse(steps: readonly VoiceStep[]): string {
     if (step.type === 'play') return playTwiml(step)
     if (step.type === 'gather') return gatherTwiml(step)
     if (step.type === 'record') return recordTwiml(step)
+    if (step.type === 'pause') return pauseTwiml(step)
+    if (step.type === 'dial-client') return dialClientTwiml(step)
     if (step.type === 'stream') {
       const url = secureUrl(step.url, 'wss:')
       if (new URL(url).search || url.includes('?')) invalid('Media Stream URLs cannot contain query parameters.')

@@ -678,8 +678,37 @@ function removeBatchCallbacks(batchId: string): void {
 // Batch record storage (database/redis)
 // =============================================================================
 
+async function getBatchStoreDriver(): Promise<string> {
+  try {
+    const { queue: queueConfig } = await import('@stacksjs/config')
+    const configured = (queueConfig as { batching?: { driver?: string } } | undefined)?.batching?.driver
+    if (configured === 'redis' || configured === 'database')
+      return configured
+  }
+  catch {
+    // Config unavailable before bootstrap - fall back to queue driver.
+  }
+  return getQueueDriver()
+}
+
+async function resolveBatchRedisKeys(): Promise<{ prefix: string, index: string }> {
+  try {
+    const { queue: queueConfig } = await import('@stacksjs/config')
+    const rawPrefix = (queueConfig as { batching?: { prefix?: string } } | undefined)?.batching?.prefix
+      ?? (queueConfig as { connections?: { redis?: { prefix?: string } } } | undefined)?.connections?.redis?.prefix
+    if (typeof rawPrefix === 'string' && rawPrefix.trim()) {
+      const normalized = rawPrefix.trim().endsWith(':') ? rawPrefix.trim() : `${rawPrefix.trim()}:`
+      return { prefix: `${normalized}batch:`, index: `${normalized}batches` }
+    }
+  }
+  catch {
+    // Fall back to default prefix.
+  }
+  return { prefix: REDIS_BATCH_PREFIX, index: REDIS_BATCH_INDEX }
+}
+
 async function storeBatchRecord(record: BatchRecord): Promise<void> {
-  const driver = getQueueDriver()
+  const driver = await getBatchStoreDriver()
 
   if (driver === 'redis') {
     await storeBatchInRedis(record)
@@ -690,7 +719,7 @@ async function storeBatchRecord(record: BatchRecord): Promise<void> {
 }
 
 async function getBatchRecord(id: string): Promise<BatchRecord | null> {
-  const driver = getQueueDriver()
+  const driver = await getBatchStoreDriver()
 
   if (driver === 'redis') {
     return getBatchFromRedis(id)
@@ -699,7 +728,7 @@ async function getBatchRecord(id: string): Promise<BatchRecord | null> {
 }
 
 async function getAllBatchRecords(): Promise<BatchRecord[]> {
-  const driver = getQueueDriver()
+  const driver = await getBatchStoreDriver()
 
   if (driver === 'redis') {
     return getAllBatchesFromRedis()
@@ -708,7 +737,7 @@ async function getAllBatchRecords(): Promise<BatchRecord[]> {
 }
 
 async function updateBatchRecord(id: string, updates: Partial<BatchRecord>): Promise<void> {
-  const driver = getQueueDriver()
+  const driver = await getBatchStoreDriver()
 
   if (driver === 'redis') {
     await updateBatchInRedis(id, updates)
@@ -747,10 +776,11 @@ async function incrementBatchCounters(id: string, delta: number): Promise<boolea
   if (delta === 0)
     return true
 
-  if (getQueueDriver() === 'redis') {
+  if (await getBatchStoreDriver() === 'redis') {
     try {
+      const { prefix } = await resolveBatchRedisKeys()
       await withBatchRedis(async (client) => {
-        const key = `${REDIS_BATCH_PREFIX}${id}`
+        const key = `${prefix}${id}`
         await client.hincrby(key, 'total_jobs', delta)
         await client.hincrby(key, 'pending_jobs', delta)
       })
@@ -1089,9 +1119,10 @@ async function withBatchRedis<T>(fn: (client: RedisClient) => Promise<T>): Promi
 
 async function storeBatchInRedis(record: BatchRecord): Promise<void> {
   try {
+    const { prefix, index } = await resolveBatchRedisKeys()
     await withBatchRedis(async (client) => {
-      await client.hset(`${REDIS_BATCH_PREFIX}${record.id}`, batchRecordToHash(record))
-      await client.sadd(REDIS_BATCH_INDEX, record.id)
+      await client.hset(`${prefix}${record.id}`, batchRecordToHash(record))
+      await client.sadd(index, record.id)
     })
   }
   catch {
@@ -1131,7 +1162,8 @@ export function batchRecordFromHash(data: Record<string, string> | null): BatchR
 
 async function getBatchFromRedis(id: string): Promise<BatchRecord | null> {
   try {
-    const data = await withBatchRedis(client => client.hgetall(`${REDIS_BATCH_PREFIX}${id}`))
+    const { prefix } = await resolveBatchRedisKeys()
+    const data = await withBatchRedis(client => client.hgetall(`${prefix}${id}`))
     return batchRecordFromHash(data)
   }
   catch {
@@ -1141,12 +1173,13 @@ async function getBatchFromRedis(id: string): Promise<BatchRecord | null> {
 
 async function getAllBatchesFromRedis(): Promise<BatchRecord[]> {
   try {
+    const { prefix, index } = await resolveBatchRedisKeys()
     return await withBatchRedis(async (client) => {
-      const ids = await client.smembers(REDIS_BATCH_INDEX)
+      const ids = await client.smembers(index)
       const batches: BatchRecord[] = []
 
       for (const id of ids) {
-        const record = batchRecordFromHash(await client.hgetall(`${REDIS_BATCH_PREFIX}${id}`))
+        const record = batchRecordFromHash(await client.hgetall(`${prefix}${id}`))
         if (record)
           batches.push(record)
       }
@@ -1161,7 +1194,8 @@ async function getAllBatchesFromRedis(): Promise<BatchRecord[]> {
 
 async function updateBatchInRedis(id: string, updates: Partial<BatchRecord>): Promise<void> {
   try {
-    const key = `${REDIS_BATCH_PREFIX}${id}`
+    const { prefix } = await resolveBatchRedisKeys()
+    const key = `${prefix}${id}`
     const hashUpdates: Record<string, string> = {}
 
     for (const [k, v] of Object.entries(updates)) {
@@ -1176,8 +1210,9 @@ async function updateBatchInRedis(id: string, updates: Partial<BatchRecord>): Pr
 }
 
 async function decrementBatchInRedis(id: string, failed: boolean, allowFailures: boolean): Promise<boolean> {
+  const { prefix } = await resolveBatchRedisKeys()
   return await withBatchRedis(async (client) => {
-    const key = `${REDIS_BATCH_PREFIX}${id}`
+    const key = `${prefix}${id}`
     const decrementedPending = await client.hincrby(key, 'pending_jobs', -1)
     const pending = Math.max(decrementedPending, 0)
     if (decrementedPending < 0)
@@ -1201,9 +1236,10 @@ async function decrementBatchInRedis(id: string, failed: boolean, allowFailures:
 
 async function deleteBatchFromRedis(id: string): Promise<void> {
   try {
+    const { prefix, index } = await resolveBatchRedisKeys()
     await withBatchRedis(async (client) => {
-      await client.del(`${REDIS_BATCH_PREFIX}${id}`)
-      await client.srem(REDIS_BATCH_INDEX, id)
+      await client.del(`${prefix}${id}`)
+      await client.srem(index, id)
     })
   }
   catch {
@@ -1214,8 +1250,9 @@ async function deleteBatchFromRedis(id: string): Promise<void> {
 async function cancelBatchInRedis(id: string): Promise<boolean> {
   const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
   try {
+    const { prefix } = await resolveBatchRedisKeys()
     return await withBatchRedis(async (client) => {
-      const key = `${REDIS_BATCH_PREFIX}${id}`
+      const key = `${prefix}${id}`
       const claimed = await client.hsetnx(key, 'cancel_claimed', '1')
       if (!claimed)
         return false
@@ -1373,7 +1410,7 @@ async function firePersistentHandler(
  * driver doesn't expose atomic SQL.
  */
 export async function recordBatchJobCompletion(batchId: string): Promise<void> {
-  const driver = getQueueDriver()
+  const driver = await getBatchStoreDriver()
   let completed = false
 
   if (driver === 'redis') {
@@ -1508,7 +1545,7 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
   const callbacks = getBatchCallbacks(batchId)
 
   let completed = false
-  if (getQueueDriver() === 'redis') {
+  if (await getBatchStoreDriver() === 'redis') {
     completed = await decrementBatchInRedis(batchId, true, !!opts.allowFailures)
     const fresh = await getBatchRecord(batchId)
     if (fresh) {

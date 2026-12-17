@@ -35,7 +35,7 @@ export interface CorsConfig {
    * - A predicate function lets you implement dynamic allow-lists
    *   (e.g. wildcards, regex, environment-dependent).
    */
-  origin?: '*' | string[] | ((origin: string) => boolean)
+  origin?: '*' | string[] | ((origin: string, request?: Request) => boolean | Promise<boolean>)
 
   /**
    * HTTP methods the server accepts cross-origin. Echoed back in
@@ -77,7 +77,7 @@ export interface CorsConfig {
  * `buildPreflightResponse`.
  */
 export interface ResolvedCorsConfig {
-  origin: '*' | string[] | ((origin: string) => boolean)
+  origin: '*' | string[] | ((origin: string, request?: Request) => boolean | Promise<boolean>)
   methods: string[]
   allowedHeaders: string[]
   exposedHeaders: string[]

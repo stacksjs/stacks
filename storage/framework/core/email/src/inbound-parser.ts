@@ -178,3 +178,32 @@ export async function parseInboundEmail(rawEmail: string | Uint8Array, options: 
     attachments,
   }
 }
+
+export interface ParsedMailbox {
+  address: string
+  name: string
+}
+
+/**
+ * Parse a single RFC 5322 mailbox header (e.g. `"Support Team" <help@example.com>`
+ * or `help@example.com`) directly without synthesizing a full `.eml` message.
+ */
+export function parseMailbox(raw: string): ParsedMailbox | null {
+  if (typeof raw !== 'string')
+    return null
+  const trimmed = raw.replace(/[\r\n]+/g, ' ').trim()
+  if (!trimmed || trimmed.length > 512)
+    return null
+
+  const angleMatch = trimmed.match(/^(.*?)<\s*([^<>\s@]+@[^<>\s@]+\.[^<>\s@]+)\s*>\s*$/)
+  if (angleMatch) {
+    const rawName = (angleMatch[1] ?? '').trim().replace(/^"(.*)"$/, '$1').replace(/\\(["\\])/g, '$1').trim()
+    const address = angleMatch[2]!.trim().toLowerCase()
+    return { address, name: rawName }
+  }
+
+  if (/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(trimmed))
+    return { address: trimmed.toLowerCase(), name: '' }
+
+  return null
+}

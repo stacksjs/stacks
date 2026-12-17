@@ -44,6 +44,8 @@ export interface OutboxRelayOptions<TPayload = unknown> {
   now?: Date | string
   baseBackoffMs?: number
   maxBackoffMs?: number
+  /** Fractional backoff jitter in [0, 1] (default: 0 when `now` is fixed for deterministic tests, else 0.2). */
+  jitter?: number
   /** Milliseconds a claimed `'processing'` row may be held before a crashed worker's lease is reclaimed (default: 300000 = 5m). */
   leaseTimeoutMs?: number
   db?: unknown
@@ -330,15 +332,18 @@ export const Outbox = {
     if (typeof handler !== 'function')
       throw new Error('[outbox] Outbox.relay() requires a handler function')
 
-    const nowDate = options.now instanceof Date
-      ? options.now
-      : options.now
-        ? new Date(options.now)
-        : new Date()
+    const fixedNow = options.now !== undefined
+      ? (options.now instanceof Date ? options.now : new Date(options.now))
+      : undefined
+    const currentDate = () => fixedNow ? new Date(fixedNow.getTime()) : new Date()
+    const nowDate = currentDate()
     const nowIso = nowDate.toISOString()
     const safeLeaseMs = Number.isFinite(leaseTimeoutMs) && leaseTimeoutMs > 0 ? Math.floor(leaseTimeoutMs) : 300_000
     const leaseUntilIso = new Date(nowDate.getTime() + safeLeaseMs).toISOString()
     const limit = Number.isFinite(batchSize) ? Math.max(1, Math.floor(batchSize)) : 50
+    const jitterFactor = options.jitter !== undefined
+      ? Math.min(1, Math.max(0, Number.isFinite(options.jitter) ? options.jitter : 0))
+      : (fixedNow ? 0 : 0.2)
 
     // Reclaim stale 'processing' rows whose worker crashed past locked_until.
     try {
@@ -356,20 +361,51 @@ export const Outbox = {
         failParams,
       )
     }
-    catch {
-      // Legacy table without locked_until column — continue relaying pending rows.
+    catch (reclaimErr) {
+      // Only tolerate legacy tables missing the `locked_until` column; rethrow
+      // connection failures, deadlocks, or permission errors.
+      const msg = reclaimErr instanceof Error ? reclaimErr.message : String(reclaimErr)
+      if (!/locked_until|no such column|unknown column|does not exist/i.test(msg))
+        throw reclaimErr
     }
 
     const whereClause = topic
       ? `status = 'pending' AND available_at <= ? AND topic = ?`
       : `status = 'pending' AND available_at <= ?`
     const selectParams = topic ? [nowIso, topic, limit] : [nowIso, limit]
+    const dialect = isBunSqliteHandle(dbHandle) ? 'sqlite' : getDatabaseDialect()
 
-    const candidates = await execQuery(
-      dbHandle,
-      `SELECT * FROM outbox_messages WHERE ${whereClause} ORDER BY available_at ASC, created_at ASC LIMIT ?`,
-      selectParams,
-    )
+    let candidates: Record<string, unknown>[]
+    let preClaimed = false
+    if (dialect === 'postgres') {
+      // Claim due rows atomically with FOR UPDATE SKIP LOCKED so concurrent
+      // workers do not contend on the same batch of rows.
+      const pgParams = topic
+        ? [leaseUntilIso, nowIso, topic, limit]
+        : [leaseUntilIso, nowIso, limit]
+      candidates = await execQuery(
+        dbHandle,
+        `UPDATE outbox_messages
+         SET status = 'processing', attempts = attempts + 1, locked_until = ?
+         WHERE id IN (
+           SELECT id FROM outbox_messages
+           WHERE ${whereClause}
+           ORDER BY available_at ASC, created_at ASC
+           LIMIT ?
+           FOR UPDATE SKIP LOCKED
+         )
+         RETURNING *`,
+        pgParams,
+      )
+      preClaimed = true
+    }
+    else {
+      candidates = await execQuery(
+        dbHandle,
+        `SELECT * FROM outbox_messages WHERE ${whereClause} ORDER BY available_at ASC, created_at ASC LIMIT ?`,
+        selectParams,
+      )
+    }
 
     const result: OutboxRelayResult = {
       claimed: 0,
@@ -381,16 +417,25 @@ export const Outbox = {
 
     for (const rawRow of candidates) {
       const row = rawRow as unknown as OutboxRow
-      // Atomic claim with lease prevents duplicate concurrent processing and enables crash recovery.
-      const claimedCount = await execWrite(
-        dbHandle,
-        `UPDATE outbox_messages SET status = 'processing', attempts = attempts + 1, locked_until = ? WHERE id = ? AND status = 'pending'`,
-        [leaseUntilIso, row.id],
-      )
-      if (claimedCount === 0) continue
+      let attemptNumber: number
+      let rowLeaseUntil = leaseUntilIso
+      if (preClaimed) {
+        attemptNumber = Number(row.attempts ?? 1)
+      }
+      else {
+        const claimNow = currentDate()
+        rowLeaseUntil = new Date(claimNow.getTime() + safeLeaseMs).toISOString()
+        // Atomic claim with lease prevents duplicate concurrent processing and enables crash recovery.
+        const claimedCount = await execWrite(
+          dbHandle,
+          `UPDATE outbox_messages SET status = 'processing', attempts = attempts + 1, locked_until = ? WHERE id = ? AND status = 'pending'`,
+          [rowLeaseUntil, row.id],
+        )
+        if (claimedCount === 0) continue
+        attemptNumber = Number(row.attempts ?? 0) + 1
+      }
 
       result.claimed++
-      const attemptNumber = Number(row.attempts ?? 0) + 1
       const maxAttempts = Number(row.max_attempts ?? 5)
       const message = rowToMessage<TPayload>({
         ...row,
@@ -400,13 +445,13 @@ export const Outbox = {
 
       try {
         await handler(message)
-        const publishedAt = new Date(nowDate.getTime()).toISOString()
+        const publishedAt = currentDate().toISOString()
         // Fence on active lease (status + attempt number + locked_until) so a stalled
         // worker whose lease was reclaimed cannot overwrite a peer's newer attempt.
         const updated = await execWrite(
           dbHandle,
           `UPDATE outbox_messages SET status = 'published', locked_until = NULL, published_at = ?, last_error = NULL WHERE id = ? AND status = 'processing' AND attempts = ? AND locked_until = ?`,
-          [publishedAt, row.id, attemptNumber, leaseUntilIso],
+          [publishedAt, row.id, attemptNumber, rowLeaseUntil],
         )
         if (updated > 0)
           result.published++
@@ -419,7 +464,7 @@ export const Outbox = {
           const updated = await execWrite(
             dbHandle,
             `UPDATE outbox_messages SET status = 'failed', locked_until = NULL, last_error = ? WHERE id = ? AND status = 'processing' AND attempts = ? AND locked_until = ?`,
-            [errorMessage, row.id, attemptNumber, leaseUntilIso],
+            [errorMessage, row.id, attemptNumber, rowLeaseUntil],
           )
           if (updated > 0)
             result.failed++
@@ -428,12 +473,14 @@ export const Outbox = {
           const safeBase = Number.isFinite(baseBackoffMs) ? Math.max(0, baseBackoffMs) : 1000
           const safeMax = Number.isFinite(maxBackoffMs) ? Math.max(0, maxBackoffMs) : 3_600_000
           const rawDelay = safeBase === 0 ? 0 : safeBase * (2 ** Math.min(60, Math.max(0, attemptNumber - 1)))
-          const delayMs = Math.min(safeMax, Number.isFinite(rawDelay) ? rawDelay : safeMax)
-          const nextAvailable = new Date(nowDate.getTime() + delayMs).toISOString()
+          const cappedDelay = Math.min(safeMax, Number.isFinite(rawDelay) ? rawDelay : safeMax)
+          const jitterSpread = jitterFactor > 0 ? Math.floor(cappedDelay * jitterFactor * Math.random()) : 0
+          const delayMs = Math.min(safeMax, cappedDelay + jitterSpread)
+          const nextAvailable = new Date(currentDate().getTime() + delayMs).toISOString()
           const updated = await execWrite(
             dbHandle,
             `UPDATE outbox_messages SET status = 'pending', locked_until = NULL, available_at = ?, last_error = ? WHERE id = ? AND status = 'processing' AND attempts = ? AND locked_until = ?`,
-            [nextAvailable, errorMessage, row.id, attemptNumber, leaseUntilIso],
+            [nextAvailable, errorMessage, row.id, attemptNumber, rowLeaseUntil],
           )
           if (updated > 0)
             result.retried++

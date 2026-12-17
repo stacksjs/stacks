@@ -25,6 +25,40 @@ function sequence(value: unknown): number {
 }
 function message(row: Row): DurableReplayMessage { return { seq: sequence(row.seq), ts: sequence(row.recorded_at), event: String(row.event), data: JSON.parse(String(row.payload)) } }
 
+function compilePlaceholders(sql: string, dialect: 'sqlite' | 'postgres'): string {
+  if (dialect !== 'postgres')
+    return sql
+  let index = 0
+  let out = ''
+  let quote: '\'' | '"' | null = null
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i]!
+    if (quote) {
+      out += ch
+      if (ch === quote) {
+        if (sql[i + 1] === quote) {
+          out += sql[++i]
+        }
+        else {
+          quote = null
+        }
+      }
+      continue
+    }
+    if (ch === '\'' || ch === '"') {
+      quote = ch
+      out += ch
+    }
+    else if (ch === '?') {
+      out += `$${++index}`
+    }
+    else {
+      out += ch
+    }
+  }
+  return out
+}
+
 /** Production SQL implementation over app-owned, model-generated tables. Never runs DDL. */
 export function createSqlDurableReplayStore(options: SqlDurableReplayOptions): DurableReplayStore {
   if (!['sqlite', 'postgres'].includes(options.dialect) || typeof options.transaction !== 'function') throw new TypeError('Replay requires a supported transactional SQL adapter')
@@ -37,11 +71,14 @@ export function createSqlDurableReplayStore(options: SqlDurableReplayOptions): D
     if (reserved.has(column) || !(typeof value === 'string' && value.length > 0 && value.length <= 200 || typeof value === 'number' && Number.isSafeInteger(value))) throw new TypeError('Invalid immutable replay partition')
   }
   const predicates = scope.map(([name]) => `${identifier(name)} = ?`), scopeValues = scope.map(([, value]) => value)
+  function makeRunner(query: ReplaySqlQuery) {
+    if (typeof query !== 'function') throw new TypeError('Replay transaction must supply its own query handle')
+    return async (sql: string, values: unknown[] = []) => await query(compilePlaceholders(sql, dialect), values)
+  }
   async function locked<T>(name: string, operation: (state: ReplayState, run: (sql: string, values?: unknown[]) => Promise<Row[]>, row: Row, prune: () => Promise<void>) => Promise<T>): Promise<T> {
     channelName(name)
     return await transaction(async (query) => {
-      if (typeof query !== 'function') throw new TypeError('Replay transaction must supply its own query handle')
-      const run = async (sql: string, values: unknown[] = []) => { let index = 0; return await query(dialect === 'postgres' ? sql.replace(/\?/g, () => `$${++index}`) : sql, values) }
+      const run = makeRunner(query)
       const columns = [...scope.map(([column]) => identifier(column)), 'name', 'incarnation', 'high_water_mark', 'pruned_through', 'last_recorded_at', 'policy']
       const values = [...scopeValues, name, configuration.newIncarnation(), 0, 0, 0, configuration.policyKey]
       await run(`INSERT INTO ${channels} (${columns.join(', ')}) VALUES (${values.map(() => '?').join(', ')}) ON CONFLICT DO NOTHING`, values)
@@ -89,14 +126,36 @@ export function createSqlDurableReplayStore(options: SqlDurableReplayOptions): D
     },
     async replay(input) {
       const read = readInput(input)
-      return await locked(input.channel, async (state, run, row) => {
+      const createIfMissing = input.createIfMissing !== false
+      const readPage = async (state: ReplayState, run: (sql: string, values?: unknown[]) => Promise<Row[]>, row: Row) => {
         const rows = replayGap(state, read.after) ? [] : await run(`SELECT seq, recorded_at, event, payload FROM ${events} WHERE channel_id = ? AND ${[...predicates, 'seq > ?'].join(' AND ')} ORDER BY seq ASC LIMIT ?`, [row.id, ...scopeValues, read.after?.seq ?? 0, read.limit])
         const messages = rows.map(message)
         // A missing committed event is corruption/deletion, not a safe cursor
         // advance. Retention only removes a prefix and persists its floor.
         if (messages.some((entry, index) => entry.seq !== (read.after?.seq ?? 0) + index + 1) || !replayGap(state, read.after) && messages.length !== Math.min(read.limit, state.highWaterMark - (read.after?.seq ?? 0))) throw new DurableReplayError('replay_storage_gap', 'Replay storage contains an unexplained sequence gap')
         return replayPage(state, read.after, messages, configuration.policy.maxReplayBytes)
+      }
+      // Read-only fast path: avoids exclusive UPDATE locks and WAL writes on
+      // existing channels during replay/reconnect bursts.
+      const existing = await transaction(async (query) => {
+        const run = makeRunner(query)
+        const row = (await run(`SELECT * FROM ${channels} WHERE ${[...predicates, 'name = ?'].join(' AND ')} LIMIT 1`, [...scopeValues, input.channel]))[0]
+        if (!row)
+          return null
+        if (row.policy !== configuration.policyKey) throw new DurableReplayError('replay_policy_mismatch', 'Replay channel policy differs from its persisted configuration')
+        const state: ReplayState = { incarnation: String(row.incarnation), highWaterMark: sequence(row.high_water_mark), prunedThrough: sequence(row.pruned_through), lastRecordedAt: sequence(row.last_recorded_at) }
+        const eventWhere = ['channel_id = ?', ...predicates].join(' AND '), eventValues = [row.id, ...scopeValues]
+        const cutoff = Math.max(configuration.now(), state.lastRecordedAt) - configuration.policy.ttlMs
+        const expired = (await run(`SELECT MAX(seq) AS expired FROM ${events} WHERE ${eventWhere} AND recorded_at <= ?`, [...eventValues, cutoff]))[0]?.expired
+        const effectiveFloor = Math.max(state.prunedThrough, state.highWaterMark - configuration.policy.maxEvents, expired === null || expired === undefined ? 0 : sequence(expired))
+        state.prunedThrough = effectiveFloor
+        return await readPage(state, run, row)
       })
+      if (existing)
+        return existing
+      if (!createIfMissing)
+        throw new DurableReplayError('replay_channel_not_enrolled', 'Replay channel is not enrolled')
+      return await locked(input.channel, async (state, run, row) => await readPage(state, run, row))
     },
     async prune(channel) { return await locked(channel, async state => ({ prunedThrough: state.prunedThrough, head: { incarnation: state.incarnation, seq: state.highWaterMark } })) },
   }

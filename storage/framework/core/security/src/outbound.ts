@@ -312,6 +312,8 @@ export interface PublicFetchOptions extends OutboundUrlOptions {
   timeoutMs?: number
   /** Refuse a response body larger than this. Default 5 MiB. */
   maxBytes?: number
+  /** Optional allowlist of hostnames (or `.suffix` domains) permitted on redirect hops. */
+  allowedRedirectHosts?: readonly string[]
 }
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
@@ -416,6 +418,54 @@ async function readCapped(response: Response, maxBytes: number): Promise<Respons
   return new Response(body, { status: response.status, statusText: response.statusText, headers })
 }
 
+/** Read at most `maxBytes` from a Response, refusing rather than truncating past it. */
+export async function readBoundedResponse(response: Response, maxBytes: number): Promise<Response> {
+  return await readCapped(response, maxBytes)
+}
+
+function isAllowedRedirectHost(hostname: string, allowlist: readonly string[]): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '')
+  for (const entry of allowlist) {
+    const normalized = entry.trim().toLowerCase().replace(/\.+$/, '')
+    if (!normalized)
+      continue
+    if (normalized.startsWith('.')) {
+      if (host.endsWith(normalized) && host.length > normalized.length)
+        return true
+    }
+    else if (host === normalized) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Fetch across every validated resolved IP address in order so an unreachable
+ * first address (for example an AAAA record on an IPv4-only container host)
+ * transparently falls back to the remaining validated addresses.
+ */
+async function fetchPinnedAddresses(parsed: URL, addresses: readonly string[], request: RequestInit, signal: AbortSignal): Promise<Response> {
+  if (addresses.length <= 1) {
+    const [target, pinned] = pinnedRequest(parsed, addresses[0], request)
+    return await fetch(target, pinned)
+  }
+  let lastError: unknown
+  for (let index = 0; index < addresses.length; index++) {
+    signal.throwIfAborted()
+    const [target, pinned] = pinnedRequest(parsed, addresses[index], request)
+    try {
+      return await fetch(target, pinned)
+    }
+    catch (error) {
+      lastError = error
+      if (signal.aborted || index === addresses.length - 1)
+        throw error
+    }
+  }
+  throw lastError
+}
+
 /**
  * Fetch a URL somebody else supplied, checking every hop rather than the
  * first one (stacksjs/stacks#2909).
@@ -458,6 +508,9 @@ export async function fetchPublicUrl(url: string, init: RequestInit = {}, option
     signal.throwIfAborted()
     const { parsed, addresses } = await resolveBeforeAbort(() => validatedTarget(current, options), signal)
 
+    if (hop > 0 && options.allowedRedirectHosts && options.allowedRedirectHosts.length > 0 && !isAllowedRedirectHost(parsed.hostname, options.allowedRedirectHosts))
+      throw new OutboundUrlError(`Redirect target host "${parsed.hostname}" is not in allowedRedirectHosts`, 'private')
+
     if (origin && parsed.origin !== origin) {
       const headers = new Headers(request.headers)
       for (const name of CROSS_ORIGIN_SENSITIVE)
@@ -466,8 +519,7 @@ export async function fetchPublicUrl(url: string, init: RequestInit = {}, option
     }
     origin = parsed.origin
 
-    const [target, pinned] = pinnedRequest(parsed, addresses[0], request)
-    const response = await fetch(target, pinned)
+    const response = await fetchPinnedAddresses(parsed, addresses, request, signal)
 
     if (!REDIRECT_STATUSES.has(response.status))
       return await readCapped(response, maxBytes)

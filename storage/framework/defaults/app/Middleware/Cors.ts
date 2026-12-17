@@ -118,58 +118,63 @@ function resolveCorsConfig(): ResolvedCorsConfig {
  * - `string[]` — exact-match list.
  * - `(origin) => boolean` — caller-defined predicate.
  */
-function isOriginAllowed(origin: string, policy: ResolvedCorsConfig['origin']): boolean {
+function isOriginAllowed(origin: string, policy: ResolvedCorsConfig['origin'], request?: Request): boolean | Promise<boolean> {
   if (policy === '*')
     return true
   if (Array.isArray(policy))
     return policy.includes(origin)
   if (typeof policy === 'function')
-    return policy(origin)
+    return policy(origin, request)
   return false
 }
 
-/**
- * Compute the value to send in `Access-Control-Allow-Origin`, honoring the
- * "no `*` with credentials" rule.
- *
- * Returns:
- * - the matched origin string (echoes the request, or `*` when no creds + wildcard policy)
- * - `null` if the origin is disallowed (caller should omit the header entirely)
- */
-function computeAllowOrigin(
+function resolveAllowOrigin(
   requestOrigin: string | null,
   cfg: ResolvedCorsConfig,
+  allowed: boolean,
 ): string | null {
-  // No Origin header → not a CORS request from the browser's perspective;
-  // we still set Vary in case a cache later serves the same URL.
   if (!requestOrigin)
     return cfg.origin === '*' && !cfg.credentials ? '*' : null
 
-  if (!isOriginAllowed(requestOrigin, cfg.origin))
+  if (!allowed)
     return null
 
-  // A wildcard policy with credentials allows no origin. The spec forbids
-  // `*` beside `Allow-Credentials`, and echoing the request's Origin instead -
-  // what this did - grants every site on the internet credentialed access:
-  // any page could read a signed-in user's API responses. Name the origins
-  // that may send credentials, or turn credentials off.
   if (cfg.credentials && cfg.origin === '*') {
     warnWildcardWithCredentials()
     return null
   }
 
-  // Credentials mode forbids the literal `*` per the CORS spec — browsers
-  // reject the response if both are present. Echo the matched origin
-  // instead so the Allow-Credentials response is usable.
   if (cfg.credentials)
     return requestOrigin
 
-  // Non-credentials wildcard policy: prefer `*` so caches collapse all
-  // origins onto one stored response (more cacheable than per-origin echo).
   if (cfg.origin === '*')
     return '*'
 
   return requestOrigin
+}
+
+function computeAllowOrigin(
+  requestOrigin: string | null,
+  cfg: ResolvedCorsConfig,
+  request?: Request,
+): string | null {
+  if (!requestOrigin)
+    return cfg.origin === '*' && !cfg.credentials ? '*' : null
+  const result = isOriginAllowed(requestOrigin, cfg.origin, request)
+  if (typeof result !== 'boolean')
+    return null
+  return resolveAllowOrigin(requestOrigin, cfg, result)
+}
+
+async function computeAllowOriginAsync(
+  requestOrigin: string | null,
+  cfg: ResolvedCorsConfig,
+  request?: Request,
+): Promise<string | null> {
+  if (!requestOrigin)
+    return cfg.origin === '*' && !cfg.credentials ? '*' : null
+  const allowed = await isOriginAllowed(requestOrigin, cfg.origin, request)
+  return resolveAllowOrigin(requestOrigin, cfg, Boolean(allowed))
 }
 
 let warnedWildcardWithCredentials = false
@@ -219,10 +224,10 @@ function allowedRequestHeaders(requested: string | null, cfg: ResolvedCorsConfig
   return wanted.filter(header => allowed.has(header.toLowerCase()))
 }
 
-export function buildPreflightResponse(request: Request, cfg: ResolvedCorsConfig): Response {
+export function buildPreflightResponse(request: Request, cfg: ResolvedCorsConfig, resolvedAllowOrigin?: string | null): Response {
   const headers = new Headers()
   const requestOrigin = request.headers.get('origin')
-  const allowOrigin = computeAllowOrigin(requestOrigin, cfg)
+  const allowOrigin = resolvedAllowOrigin !== undefined ? resolvedAllowOrigin : computeAllowOrigin(requestOrigin, cfg, request)
 
   if (allowOrigin !== null)
     headers.set('Access-Control-Allow-Origin', allowOrigin)
@@ -275,8 +280,22 @@ export function buildPreflightResponse(request: Request, cfg: ResolvedCorsConfig
  */
 export function applyCorsHeaders(request: Request, response: Response, cfg?: ResolvedCorsConfig): Response {
   const config = cfg ?? resolveCorsConfig()
+  // Respect an explicit Access-Control-Allow-Origin already set by a route or
+  // action (for example per-tenant dynamic allowlists) while still ensuring Vary: Origin.
+  if (response.headers.has('Access-Control-Allow-Origin')) {
+    try {
+      response.headers.set('Vary', appendVary(response.headers.get('Vary'), 'Origin'))
+      return response
+    }
+    catch {
+      const headers = new Headers(response.headers)
+      headers.set('Vary', appendVary(headers.get('Vary'), 'Origin'))
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    }
+  }
   const requestOrigin = request.headers.get('origin')
-  const allowOrigin = computeAllowOrigin(requestOrigin, config)
+  const precomputed = (request as { _corsAllowOrigin?: string | null })._corsAllowOrigin
+  const allowOrigin = precomputed !== undefined ? precomputed : computeAllowOrigin(requestOrigin, config, request)
 
   // Try to mutate in place first — fastest path. If headers are immutable
   // (some Response implementations), fall through to the rebuild path.
@@ -330,8 +349,11 @@ export default new Middleware({
   // actual auth failure).
   priority: 0,
 
-  handle(request) {
+  async handle(request) {
     const cfg = resolveCorsConfig()
+    const rawRequest = request as unknown as Request
+    const requestOrigin = request.headers.get('origin')
+    const resolvedAllowOrigin = await computeAllowOriginAsync(requestOrigin, cfg, rawRequest)
 
     // Preflight short-circuit — throwing a Response is the documented way
     // to halt the chain and return immediately. The router catches it and
@@ -343,14 +365,13 @@ export default new Middleware({
       // handle it.
       if (request.headers.get('access-control-request-method')) {
         // eslint-disable-next-line no-throw-literal
-        throw buildPreflightResponse(request as unknown as Request, cfg)
+        throw buildPreflightResponse(rawRequest, cfg, resolvedAllowOrigin)
       }
     }
 
     // Mark the request so the router's response-finalization step picks
-    // up the CORS config. We stash the resolved config to avoid resolving
-    // it twice per request.
-    // eslint-disable-next-line ts/no-explicit-any
+    // up the CORS config and pre-resolved async origin decision.
     ;request._corsConfig = cfg
+    ;(request as unknown as { _corsAllowOrigin?: string | null })._corsAllowOrigin = resolvedAllowOrigin
   },
 })

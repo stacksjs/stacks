@@ -1,6 +1,9 @@
 export {
+  canonicalJson,
+  canonicalOrigin,
   createAuthenticatedSupportSession,
   createSupportClient,
+  sanitizeFilename,
   signSupportWebhookPayload,
   SupportError,
   verifySupportWebhookSignature,

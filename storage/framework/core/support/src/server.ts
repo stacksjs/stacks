@@ -138,6 +138,7 @@ function isBlockedPrivateIpv6(address: string): boolean {
     || (g[0]! & 0xFFC0) === 0xFEC0 // deprecated site-local fec0::/10
     || (g[0]! & 0xFF00) === 0xFF00 // multicast ff00::/8
     || (g[0] === 0x2001 && g[1] === 0x0DB8) // documentation 2001:db8::/32
+    || (g[0] === 0x2001 && g[1] === 0x0002) // benchmarking (RFC 5180)
     || (g[0] === 0x2001 && g[1]! < 0x0200) // Teredo 2001::/32 & IETF protocol assignments
     || g[0] === 0x0100 // discard-only 0100::/64
 }
@@ -169,7 +170,7 @@ function isBlockedSsrfHost(hostname: string): boolean {
     || fqdnStripped.endsWith('.internal')
     || fqdnStripped.endsWith('.local')
     || fqdnStripped.endsWith('.localdomain')
-    || fqdnStripped.endsWith('.home.arpa')
+    || fqdnStripped.endsWith('.arpa')
   ) {
     return true
   }
@@ -200,6 +201,23 @@ function serviceUrl(input: string, allowPrivateHosts = false): string {
   if (!allowPrivateHosts && isBlockedSsrfHost(url.hostname))
     throw new SupportError('configuration')
   return url.toString().replace(/\/$/, '')
+}
+
+async function resolveBeforeAbort<T>(pending: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted()
+  let onAbort: () => void = () => {}
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  const work = Promise.resolve().then(pending)
+  work.catch(() => {})
+  try {
+    return await Promise.race([work, aborted])
+  }
+  finally {
+    signal.removeEventListener('abort', onAbort)
+  }
 }
 
 async function resolveSystemAddresses(hostname: string): Promise<string[]> {
@@ -348,20 +366,20 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
     const parsedTarget = new URL(fullUrl)
     const usingNativeFetch = !options.fetch && fetcher === NATIVE_FETCH
     try {
-      let pinnedAddress: string | undefined
+      let pinnedAddresses: string[] = []
       if (!options.allowPrivateHosts && (options.resolve || usingNativeFetch)) {
         const host = parsedTarget.hostname.replace(/^\[|\]$/g, '')
         if (!isIP(host.split('%')[0]!)) {
           let addresses: string[]
           try {
-            addresses = await (options.resolve ?? resolveSystemAddresses)(host)
+            addresses = await resolveBeforeAbort(() => (options.resolve ?? resolveSystemAddresses)(host), controller.signal)
           }
           catch {
-            throw new SupportError('network', 0, 'upstream')
+            throw new SupportError(controller.signal.aborted ? 'timeout' : 'network', 0, 'upstream')
           }
           if (!addresses.length || addresses.some(isBlockedIpAddress))
             throw new SupportError('configuration', 0, 'local')
-          pinnedAddress = addresses[0]
+          pinnedAddresses = addresses
         }
       }
 
@@ -372,11 +390,29 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
         body: input === undefined ? undefined : JSON.stringify(input),
         redirect: 'error',
       }
-      const [targetUrl, finalInit] = usingNativeFetch
-        ? pinRequestTarget(parsedTarget, pinnedAddress, init)
-        : [fullUrl, init]
 
-      const response = await fetcher(targetUrl, finalInit)
+      let response: Response
+      if (usingNativeFetch && pinnedAddresses.length > 0) {
+        let lastErr: unknown
+        let fetched: Response | undefined
+        for (let i = 0; i < pinnedAddresses.length; i++) {
+          const [targetUrl, finalInit] = pinRequestTarget(parsedTarget, pinnedAddresses[i], init)
+          try {
+            fetched = await fetcher(targetUrl, finalInit)
+            break
+          }
+          catch (err) {
+            lastErr = err
+            if (controller.signal.aborted || i === pinnedAddresses.length - 1)
+              throw err
+          }
+        }
+        if (!fetched) throw lastErr
+        response = fetched
+      }
+      else {
+        response = await fetcher(fullUrl, init)
+      }
       if (!response.ok) {
         await response.body?.cancel().catch(() => {})
         throw new SupportError(statusCode(response.status), response.status, 'upstream')
@@ -594,4 +630,47 @@ export async function createAuthenticatedSupportSession(client: Pick<SupportClie
   }
   const identity = { externalId, ...(options.expose?.includes('email') && typeof user.email === 'string' ? { email: user.email } : {}), ...(options.expose?.includes('name') && typeof user.name === 'string' ? { name: user.name } : {}) }
   return await client.createSession(identity)
+}
+
+/** Deterministic JSON serialization with sorted object keys for hashing and idempotency fingerprints. */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object')
+    return JSON.stringify(value)
+  if (Array.isArray(value))
+    return `[${value.map(item => canonicalJson(item)).join(',')}]`
+  const entries = Object.keys(value as Record<string, unknown>)
+    .sort()
+    .filter(k => (value as Record<string, unknown>)[k] !== undefined)
+    .map(k => `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`)
+  return `{${entries.join(',')}}`
+}
+
+/** Validate and normalize an origin URL (rejecting credentials, query, hash, and non-https except explicit loopback). */
+export function canonicalOrigin(raw: string, options: { allowLoopbackHttp?: boolean } = {}): string | null {
+  if (typeof raw !== 'string' || !raw.trim() || raw.length > 2048)
+    return null
+  let parsed: URL
+  try {
+    parsed = new URL(raw.trim())
+  }
+  catch {
+    return null
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash)
+    return null
+  const isLoopback = parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname.toLowerCase())
+  if (parsed.protocol !== 'https:' && !(options.allowLoopbackHttp && isLoopback))
+    return null
+  return parsed.origin
+}
+
+/** Sanitize an untrusted filename, rejecting traversal segments (`.` and `..`), control chars, and path separators. */
+export function sanitizeFilename(raw: string, fallback = 'file', maxLength = 200): string {
+  const cleaned = String(raw ?? '')
+    .replace(/[\x00-\x1F\x7F/\\]+/g, '_')
+    .trim()
+    .slice(0, maxLength)
+  if (!cleaned || cleaned === '.' || cleaned === '..')
+    return fallback
+  return cleaned
 }

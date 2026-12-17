@@ -116,3 +116,5 @@ export type {
 } from './types'
 
 export { DirectoryListingChangedError } from './directory-page'
+export { assertPrivateDisk, writeWithIntegrity } from './integrity'
+export type { IntegrityResult } from './integrity'

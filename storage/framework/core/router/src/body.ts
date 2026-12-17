@@ -10,7 +10,14 @@ export class RequestBodyError extends Error {
   }
 }
 
-export async function readJsonBody(request: Request, maxBytes = 1_048_576, options: JsonParseOptions = {}): Promise<unknown> {
+/** Minimal Request shape accepted by bounded body readers (compatible with both Web Request and Stacks RequestInstance). */
+export interface ReadableBodyRequest {
+  headers: { get: (name: string) => string | null }
+  body?: ReadableStream<Uint8Array> | null
+  _rawBody?: unknown
+}
+
+export async function readJsonBody(request: Request | ReadableBodyRequest, maxBytes = 1_048_576, options: JsonParseOptions = {}): Promise<unknown> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1)
     throw new RangeError('maxBytes must be a positive safe integer')
   if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json')
@@ -21,7 +28,7 @@ export async function readJsonBody(request: Request, maxBytes = 1_048_576, optio
 }
 
 /** Bounded UTF-8 for form and text protocols, counted from actual streamed bytes. */
-export async function readTextBody(request: Request, maxBytes = 1_048_576): Promise<string> {
+export async function readTextBody(request: Request | ReadableBodyRequest, maxBytes = 1_048_576): Promise<string> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1)
     throw new RangeError('maxBytes must be a positive safe integer')
   const declared = request.headers.get('content-length')
