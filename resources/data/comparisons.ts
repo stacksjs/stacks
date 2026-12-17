@@ -241,7 +241,7 @@ export const comparisons: Comparison[] = [
         pickThem: 'Your team is all in on React, and you are happy to assemble the backend yourself: auth, a database, queues, mail, and hosting, each from a different vendor. Next.js is a strong front end to build that stack around.',
         pickStacks: 'You are tired of assembling and maintaining the backend half yourself, and you would rather have one typed application with the queue, the mail, the admin, and the deploy already in it, running on servers you own.',
       },
-      related: ['t3-stack', 'remix', 'nuxt'],
+      related: ['vercel', 't3-stack', 'remix'],
     },
   },
 
@@ -1314,6 +1314,81 @@ export const comparisons: Comparison[] = [
         pickStacks: 'The product has relational data, reporting, billing, or authorisation rules complex enough to want tests and code review.',
       },
       related: ['supabase', 'nextjs', 'adonisjs'],
+    },
+  },
+  /*
+   * Vercel is not a framework but where many Next.js apps run, and the
+   * choice a team weighs against Stacks is "a framework plus Vercel plus a
+   * database vendor plus an auth vendor" versus one framework on a server.
+   * Vercel has grown a lot (WebSockets, Queues, Workflows, Blob), so the
+   * page argues metering, limits, and the vendors it does not replace.
+   * Figures are Vercel's own, from its pricing page and docs.
+   */
+  {
+    slug: 'vercel',
+    name: 'Vercel',
+    blurb: 'The best place to host a front end. Stacks is the whole product, on a server you own.',
+    kind: 'Hosting platform',
+    language: 'Any framework, Next.js first',
+    icon: 'i-hugeicons-cloud-server',
+    group: 'ecosystems',
+    matrix: { auth: 'byo', orm: 'byo', jobs: 'partial', mail: 'byo', admin: 'byo', realtime: 'partial', deploy: 'hosted', updates: 'partial', mailbox: 'byo' },
+    checked: {
+      version: 'Vercel, December 2026',
+      on: '2026-12-16',
+      sources: [
+        { label: 'Pricing: seats, credit, metered resources', url: 'https://vercel.com/pricing' },
+        { label: 'Function limits: duration, memory, body size', url: 'https://vercel.com/docs/functions/limitations' },
+        { label: 'WebSockets on Vercel Functions', url: 'https://vercel.com/docs/functions/websockets' },
+        { label: 'Cron jobs: frequency and precision by plan', url: 'https://vercel.com/docs/cron-jobs/usage-and-pricing' },
+        { label: 'Storage: databases through the Marketplace', url: 'https://vercel.com/docs/storage' },
+        { label: 'Queues (Beta)', url: 'https://vercel.com/docs/queues' },
+        { label: 'Spend management', url: 'https://vercel.com/docs/spend-management' },
+      ],
+    },
+    page: {
+      headline: 'Vercel hosts the front end. Stacks ships the whole product.',
+      lede: 'Vercel is the smoothest way to put a web app on the internet: push a branch, get a preview, merge, and it is live on a global network. What it runs is functions, metered by CPU time, memory, and invocations, with a 4.5 MB body limit and a duration cap. The database, user sign-in, and email come from other vendors, each with its own bill. Stacks is the framework and those parts together, deployed to a server you own for a flat monthly price.',
+      summary: 'Vercel is a hosting platform for web frameworks, with Next.js as its first-class citizen. Pro is $20 a month per developer seat, including $20 of usage credit, then pay as you go. It runs functions with Fluid compute, serves a global CDN, and adds Blob storage, Queues in beta, Workflows, cron jobs, and WebSockets. Databases come through the Vercel Marketplace from providers such as Neon, Upstash, and Supabase.',
+      theirStrengths: [
+        { title: 'Preview deployments', text: 'Every push gets its own URL, so reviewers click a link instead of pulling a branch. It is the workflow other hosts copied.' },
+        { title: 'Next.js, first class', text: 'Vercel builds Next.js, and features like ISR and image optimization work on Vercel with no configuration.' },
+        { title: 'A global network', text: 'Static assets and cached pages are served close to every visitor, and traffic spikes scale without anyone sizing a server.' },
+        { title: 'More than functions now', text: 'WebSockets, Queues, Workflows, Blob storage, and cron jobs cover much of what used to need a server, without leaving the platform.' },
+      ],
+      ourStrengths: [
+        { title: 'One vendor, not five', text: 'On Vercel the database comes through the Marketplace from Neon, Upstash, or Supabase, and user sign-in and email from other providers again. Stacks ships the ORM, migrations, auth with passkeys and 2FA, mail, queues, and the admin dashboard in the framework.' },
+        { title: 'A flat bill', text: 'Vercel Pro is $20 per developer seat, then active CPU, provisioned memory, invocations, queue operations, and workflow events are each metered; and a spending budget does not stop usage on its own. A Stacks app can run on one server at a fixed monthly price.' },
+        { title: 'No function ceilings', text: 'Vercel Functions take request bodies up to 4.5 MB by default, run 300 seconds by default and 800 at most on Pro, and close WebSocket connections when that limit is reached. A Stacks server keeps connections open and hands long work to queued jobs with timeouts you set.' },
+        { title: 'Schedules without a plan gate', text: 'On Hobby a Vercel cron job runs at most once a day with timing within the hour, and per-minute schedules need Pro. The Stacks scheduler runs every minute on any server.' },
+        { title: 'Queues that are part of the app', text: 'Vercel Queues are in beta and billed per operation. Stacks jobs, batches, retries, and workers are a stable part of the framework, on Redis, a database, or SQS.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework, deployed to your servers', other: 'A hosting platform for frameworks' },
+        { dimension: 'Database', stacks: 'Built in: ORM, migrations, SQL', other: 'Marketplace providers, billed separately' },
+        { dimension: 'User sign-in', stacks: 'Built in, with passkeys and 2FA', other: 'Bring a provider' },
+        { dimension: 'Background jobs', stacks: 'Queues, workers, batches, retries', other: 'Queues in beta, plus Workflows' },
+        { dimension: 'Scheduling', stacks: 'Every minute, on any server', other: 'Daily on Hobby; per minute on Pro' },
+        { dimension: 'Request limits', stacks: 'Your server\'s', other: '4.5 MB bodies; 300 s default, 800 s max on Pro' },
+        { dimension: 'WebSockets', stacks: 'Long-lived, on your server', other: 'Close when the function hits its duration' },
+        { dimension: 'Billing', stacks: 'Your server\'s price', other: '$20 a seat, then metered CPU, memory, and calls' },
+        { dimension: 'Previews', stacks: 'A staging environment, deployed by command', other: 'A URL for every push, built in' },
+        { dimension: 'Global CDN', stacks: 'Your cloud\'s, or a CDN in front', other: 'Built in' },
+        mailServerRow('No email product; send through another provider'),
+        updatesRow('The platform is updated; your app\'s dependencies are yours to keep current'),
+      ],
+      migration: [
+        { title: 'Pages and routes', text: 'Next.js pages become STX views and route handlers become Stacks actions on routes; the shape of most handlers carries over line for line.' },
+        { title: 'Vendors become built-ins', text: 'Point the Stacks database config at your existing Postgres, move sign-in to Stacks auth, and replace the email provider with Stacks mail, one at a time.' },
+        { title: 'Functions become jobs', text: 'Cron jobs move to the Stacks scheduler and queue consumers to Stacks jobs, then deploy with one command and switch DNS when it is ready.' },
+      ],
+      verdict: {
+        pickThem: 'The app is mostly a front end on Next.js, previews for every pull request matter to the team, and the database, auth, and email vendors are already chosen and paid for.',
+        pickStacks: 'You would rather own the backend than assemble it from vendors, want a bill that does not move with traffic, or need long-running work and connections a function limit would cut off.',
+      },
+      related: ['nextjs', 'supabase', 'firebase'],
     },
   },
 
