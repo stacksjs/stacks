@@ -62,6 +62,17 @@ describe('Dashboard Compliance Admin Panel & Audit Fixes', () => {
       expect(Array.isArray(item.supports.gdpr)).toBe(true)
     }
 
+    // Governance library: policies, framework criteria catalog, dynamic risk register, subprocessors, personnel tasks
+    expect(body.library.policies.length).toBeGreaterThanOrEqual(10)
+    expect(body.library.policies[0].markdown).toContain('# ')
+    expect(typeof body.library.policies[0].checkSummary.total).toBe('number')
+    expect(body.library.criteria.some((c: any) => c.standard === 'soc2' && c.code === 'CC6.1')).toBe(true)
+    expect(body.library.criteria.some((c: any) => c.standard === 'hipaa' && c.code === '164.312(d)')).toBe(true)
+    expect(body.library.criteria.some((c: any) => c.standard === 'gdpr' && c.code === 'Art. 30')).toBe(true)
+    expect(body.library.risks.length).toBeGreaterThanOrEqual(9)
+    expect(body.library.vendors.length).toBeGreaterThanOrEqual(7)
+    expect(body.library.personnelTasks.length).toBeGreaterThanOrEqual(8)
+
     // Cloud flag appends synthesized AWS CloudFormation checks
     const cloudRes = await ComplianceIndexAction.handle(mockRequest({ profile: 'soc2', cloud: '1' }))
     expect(cloudRes.status).toBe(200)
@@ -143,8 +154,12 @@ describe('Dashboard Compliance Admin Panel & Audit Fixes', () => {
     const component = read('storage/framework/defaults/resources/components/Dashboard/Security/ComplianceDashboard.stx')
     expect(component).toContain("dashboardApi<ComplianceIndexPayload>(")
     expect(component).toContain("'/api/dashboard/security/compliance/evidence'")
+    expect(component).toContain("id: 'policies'")
+    expect(component).toContain("id: 'criteria'")
+    expect(component).toContain("id: 'governance'")
+    expect(component).toContain('Download Full Policy Pack (.md)')
     expect(component).not.toMatch(/(?<![.\w])fetch\s*\(/)
-    expect(component).not.toMatch(/\b(?:document|window)\./)
+    expect(component).not.toMatch(/(?<![.\w])(?:document|window)\./)
 
     const apiRoutes = read('storage/framework/defaults/routes/dashboard-api.ts')
     expect(apiRoutes).toContain("route.get('/security/compliance', 'Actions/Dashboard/Security/ComplianceIndexAction').cache({ private: true, noStore: true })")

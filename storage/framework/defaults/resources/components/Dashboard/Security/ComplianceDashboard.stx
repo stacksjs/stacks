@@ -1,8 +1,8 @@
-@import('../UI/Button', '../UI/Card', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/SearchFilter', '../UI/StatsCard', '../UI/Tabs', '../UI/Toggle')
+@import('../UI/Button', '../UI/Card', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/Modal', '../UI/SearchFilter', '../UI/StatsCard', '../UI/Tabs', '../UI/Toggle')
 
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'
-import { triggerJsonBlobDownload } from '../../../../functions/dashboard-browser-utils'
+import { triggerJsonBlobDownload, triggerTextBlobDownload } from '../../../../functions/dashboard-browser-utils'
 
 type ComplianceStandard = 'soc2' | 'hipaa' | 'gdpr'
 type ComplianceStatus = 'pass' | 'fail' | 'manual'
@@ -77,6 +77,94 @@ interface EvidenceReceiptPayload {
   recentBundles?: BundleSummary[]
 }
 
+interface CompliancePolicyRow {
+  id: string
+  title: string
+  category: string
+  ownerRole: string
+  reviewCadence: string
+  summary: string
+  soc2: string[]
+  hipaa: string[]
+  gdpr: string[]
+  relatedChecks: string[]
+  keyRequirements: string[]
+  markdown: string
+  checkSummary: {
+    total: number
+    passing: number
+    failing: number
+    manual: number
+  }
+}
+
+interface ComplianceCriterionRow {
+  code: string
+  standard: ComplianceStandard
+  domain: string
+  title: string
+  summary: string
+  status: 'covered' | 'attention' | 'manual' | 'policy-only'
+  checks: Array<{ id: string, title: string, status: ComplianceStatus }>
+  evidenceFiles: string[]
+  policyIds: string[]
+}
+
+interface ComplianceRiskRow {
+  id: string
+  title: string
+  category: string
+  threat: string
+  likelihood: 'low' | 'medium' | 'high'
+  impact: 'medium' | 'high' | 'critical'
+  inherentScore: number
+  mitigatingChecks: string[]
+  relatedPolicies: string[]
+  soc2: string[]
+  hipaa: string[]
+  gdpr: string[]
+  treatmentPlan: string
+  mitigationStatus: 'mitigated' | 'partial' | 'exposed' | 'policy-driven'
+  residualLevel: 'low' | 'medium' | 'high' | 'critical'
+  passingChecks: string[]
+  failingChecks: string[]
+  manualChecks: string[]
+}
+
+interface ComplianceVendorRow {
+  id: string
+  name: string
+  category: string
+  active: boolean
+  detectedFrom: string | null
+  riskTier: 'low' | 'medium' | 'high' | 'critical'
+  dataCategories: string[]
+  agreementsRequired: string[]
+  reviewCadence: string
+  dueDiligenceChecklist: string[]
+}
+
+interface CompliancePersonnelTaskRow {
+  id: string
+  title: string
+  category: string
+  cadence: string
+  audience: string
+  evidenceExpected: string
+  cliCommand?: string
+  soc2: string[]
+  hipaa: string[]
+  gdpr: string[]
+}
+
+interface ComplianceLibraryPayload {
+  policies: CompliancePolicyRow[]
+  criteria: ComplianceCriterionRow[]
+  risks: ComplianceRiskRow[]
+  vendors: ComplianceVendorRow[]
+  personnelTasks: CompliancePersonnelTaskRow[]
+}
+
 interface ComplianceIndexPayload {
   report: ComplianceReportPayload
   configured: ComplianceStandard | false
@@ -85,6 +173,7 @@ interface ComplianceIndexPayload {
   frameworks: FrameworkReadinessCard[]
   evidenceItems: EvidenceCatalogItem[]
   recentBundles: BundleSummary[]
+  library?: ComplianceLibraryPayload
 }
 
 const FRAMEWORK_SUBTITLES: Record<ComplianceStandard, string> = {
@@ -119,6 +208,17 @@ const frameworks = state<FrameworkReadinessCard[]>([])
 const evidenceItems = state<EvidenceCatalogItem[]>([])
 const recentBundles = state<BundleSummary[]>([])
 const latestReceipt = state<EvidenceReceiptPayload | null>(null)
+const policies = state<CompliancePolicyRow[]>([])
+const criteriaCatalog = state<ComplianceCriterionRow[]>([])
+const risks = state<ComplianceRiskRow[]>([])
+const vendors = state<ComplianceVendorRow[]>([])
+const personnelTasks = state<CompliancePersonnelTaskRow[]>([])
+
+const policySearch = state('')
+const policyCategoryFilter = state('all')
+const activePolicyModal = state<CompliancePolicyRow | null>(null)
+const criteriaStatusFilter = state<'all' | 'covered' | 'attention' | 'manual' | 'policy-only'>('all')
+const vendorFilter = state<'all' | 'active'>('all')
 
 let requestSeq = 0
 
@@ -205,9 +305,51 @@ const hasActiveFilters = derived(() => {
     || Boolean(searchQuery().trim())
 })
 
+const policyCategories = derived(() => {
+  const cats = new Set<string>()
+  for (const p of policies()) cats.add(p.category)
+  return ['all', ...Array.from(cats)]
+})
+
+const filteredPolicies = derived(() => {
+  const cat = policyCategoryFilter()
+  const q = policySearch().trim().toLowerCase()
+  return policies().filter((p) => {
+    if (cat !== 'all' && p.category !== cat)
+      return false
+    if (q) {
+      const hay = [p.title, p.category, p.summary, p.ownerRole, ...p.soc2, ...p.hipaa, ...p.gdpr, ...p.relatedChecks].join(' ').toLowerCase()
+      if (!hay.includes(q))
+        return false
+    }
+    return true
+  })
+})
+
+const activeFrameworkCriteria = derived(() => {
+  const std = selectedProfile()
+  const st = criteriaStatusFilter()
+  return criteriaCatalog().filter((c) => {
+    if (c.standard !== std)
+      return false
+    if (st !== 'all' && c.status !== st)
+      return false
+    return true
+  })
+})
+
+const activeVendorsCount = derived(() => vendors().filter(v => v.active).length)
+
+const visibleVendors = derived(() => {
+  return vendorFilter() === 'active' ? vendors().filter(v => v.active) : vendors()
+})
+
 const viewTabs = derived(() => [
   { id: 'controls', label: 'Controls & Checks', badge: checks().length },
-  { id: 'evidence', label: 'Auditor Evidence Catalog', badge: evidenceItems().length },
+  { id: 'policies', label: 'Policy Library', badge: policies().length },
+  { id: 'criteria', label: 'Criteria Catalog', badge: criteriaCatalog().filter(c => c.standard === selectedProfile()).length },
+  { id: 'governance', label: 'Vendors & Risks', badge: risks().length + activeVendorsCount() },
+  { id: 'evidence', label: 'Auditor Evidence', badge: evidenceItems().length },
 ])
 
 const cliCheckCommand = derived(() => {
@@ -322,6 +464,13 @@ async function loadCompliance(explicitProfile?: ComplianceStandard): Promise<voi
     frameworks.set(Array.isArray(payload.frameworks) ? payload.frameworks : [])
     evidenceItems.set(Array.isArray(payload.evidenceItems) ? payload.evidenceItems : [])
     recentBundles.set(Array.isArray(payload.recentBundles) ? payload.recentBundles : [])
+    if (payload.library) {
+      policies.set(Array.isArray(payload.library.policies) ? payload.library.policies : [])
+      criteriaCatalog.set(Array.isArray(payload.library.criteria) ? payload.library.criteria : [])
+      risks.set(Array.isArray(payload.library.risks) ? payload.library.risks : [])
+      vendors.set(Array.isArray(payload.library.vendors) ? payload.library.vendors : [])
+      personnelTasks.set(Array.isArray(payload.library.personnelTasks) ? payload.library.personnelTasks : [])
+    }
     if (!profileInitialized()) {
       selectedProfile.set(payload.report.profile)
       profileInitialized.set(true)
@@ -374,6 +523,78 @@ function exportJsonReport(): void {
     return
   const datePart = current.generatedAt ? current.generatedAt.slice(0, 10) : 'latest'
   triggerJsonBlobDownload(current, `compliance-report-${current.profile}-${datePart}.json`)
+}
+
+function downloadPolicyMarkdown(policy: CompliancePolicyRow): void {
+  triggerTextBlobDownload(policy.markdown, `${policy.id}.md`)
+}
+
+function downloadAllPoliciesPack(): void {
+  const list = policies()
+  if (list.length === 0)
+    return
+  const combined = list.map(p => p.markdown).join('\n\n---\n\n')
+  triggerTextBlobDownload(combined, `stacks-compliance-policy-pack-${selectedProfile()}.md`)
+}
+
+function exportGovernanceRegister(): void {
+  triggerJsonBlobDownload({
+    exportedAt: new Date().toISOString(),
+    profile: selectedProfile(),
+    vendors: vendors(),
+    risks: risks(),
+    personnelTasks: personnelTasks(),
+  }, `compliance-governance-register-${selectedProfile()}.json`)
+}
+
+function inspectCriterionControls(code: string): void {
+  criterionFilter.set(code)
+  activeViewTab.set('controls')
+}
+
+function criterionBadgeClass(status: ComplianceCriterionRow['status']): string {
+  if (status === 'covered')
+    return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60'
+  if (status === 'attention')
+    return 'bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300 border border-red-200/80 dark:border-red-800/60'
+  if (status === 'manual')
+    return 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60'
+  return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60'
+}
+
+function criterionStatusLabel(status: ComplianceCriterionRow['status']): string {
+  if (status === 'covered') return 'Automated Pass'
+  if (status === 'attention') return 'Needs Attention'
+  if (status === 'manual') return 'Manual Review'
+  return 'Policy & Governance'
+}
+
+function riskBadgeClass(status: ComplianceRiskRow['mitigationStatus']): string {
+  if (status === 'mitigated')
+    return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+  if (status === 'exposed')
+    return 'bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300'
+  if (status === 'partial')
+    return 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+  return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300'
+}
+
+function riskTierClass(level: 'low' | 'medium' | 'high' | 'critical'): string {
+  if (level === 'critical')
+    return 'bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300'
+  if (level === 'high')
+    return 'bg-orange-100 text-orange-800 dark:bg-orange-950/70 dark:text-orange-300'
+  if (level === 'medium')
+    return 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+  return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+}
+
+function policyCriteriaForActive(policy: CompliancePolicyRow): string[] {
+  return policy[selectedProfile()] || []
+}
+
+function taskCriteriaForActive(task: CompliancePersonnelTaskRow): string[] {
+  return task[selectedProfile()] || []
 }
 
 async function generateEvidenceBundle(): Promise<void> {
@@ -857,4 +1078,352 @@ onMount(() => {
       </article>
     </div>
   </div>
+
+  <!-- TAB 3: POLICY TEMPLATES LIBRARY -->
+  <div :if="activeViewTab() === 'policies'" class="flex flex-col gap-4 min-w-0">
+    <div data-dashboard-card="default" class="flex flex-wrap gap-3 items-center justify-between p-4 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5">
+      <div class="flex flex-wrap gap-2 items-center min-w-0">
+        <input
+          type="search"
+          aria-label="Search compliance policies"
+          placeholder="Search policies, criteria, or check IDs..."
+          class="px-3 py-1.5 max-w-full w-64 text-neutral-800 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700"
+          :value="policySearch()"
+          @input="policySearch.set($event.target.value)"
+        />
+        <select
+          aria-label="Filter policy category"
+          class="pl-3 pr-8 py-1.5 text-neutral-800 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700 appearance-none cursor-pointer"
+          :value="policyCategoryFilter()"
+          @change="policyCategoryFilter.set($event.target.value)"
+        >
+          <option :for="cat in policyCategories()" :key="cat" :value="cat">
+            {{ cat === 'all' ? 'All Categories' : cat }}
+          </option>
+        </select>
+      </div>
+      <Button size="sm" variant="secondary" :disabled="policies().length === 0" @click="downloadAllPoliciesPack()">
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-download-01"></span>
+        <span>Download Full Policy Pack (.md)</span>
+      </Button>
+    </div>
+
+    <div class="grid gap-4 grid-cols-1 lg:grid-cols-2">
+      <article
+        :for="policy in filteredPolicies()"
+        :key="policy.id"
+        data-dashboard-card="default"
+        :data-compliance-policy="policy.id"
+        class="flex flex-col gap-3 p-4 sm:p-5 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5"
+      >
+        <div class="flex flex-wrap gap-2 items-start justify-between">
+          <div class="min-w-0">
+            <span class="font-semibold text-[11px] text-blue-600 tracking-wider uppercase dark:text-blue-400">
+              {{ policy.category }}
+            </span>
+            <h3 data-dashboard-ink class="mt-0.5 font-semibold text-base text-neutral-900 dark:text-white">
+              {{ policy.title }}
+            </h3>
+            <p data-dashboard-muted class="mt-0.5 text-neutral-500 text-xs dark:text-neutral-400">
+              Owner: {{ policy.ownerRole }} &middot; Cadence: {{ policy.reviewCadence }}
+            </p>
+          </div>
+          <span
+            :if="policy.checkSummary.total > 0"
+            :class="policy.checkSummary.failing > 0
+              ? 'shrink-0 px-2 py-0.5 text-[11px] font-medium rounded-full bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300'
+              : 'shrink-0 px-2 py-0.5 text-[11px] font-medium rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'"
+          >
+            {{ policy.checkSummary.passing }}/{{ policy.checkSummary.total }} checks passing
+          </span>
+        </div>
+
+        <p data-dashboard-muted class="leading-relaxed text-neutral-600 text-xs sm:text-sm dark:text-neutral-300">
+          {{ policy.summary }}
+        </p>
+
+        <ul class="space-y-1 text-neutral-700 text-xs dark:text-neutral-300">
+          <li :for="(req, ri) in policy.keyRequirements" :key="policy.id + '-req-' + ri" class="flex gap-2 items-start">
+            <span aria-hidden="true" class="text-blue-600 dark:text-blue-400">&bull;</span>
+            <span>{{ req }}</span>
+          </li>
+        </ul>
+
+        <div class="flex flex-wrap gap-1.5 items-center pt-1">
+          <span
+            :for="code in policyCriteriaForActive(policy)"
+            :key="policy.id + '-crit-' + code"
+            class="px-2 py-0.5 font-mono text-[11px] text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 rounded dark:border-blue-800/60"
+          >
+            {{ activeStandardLabel() }} {{ code }}
+          </span>
+        </div>
+
+        <div class="flex flex-wrap gap-2 items-center justify-end mt-auto pt-3 border-black/5 border-t dark:border-white/10">
+          <CopyButton :value="policy.markdown" label="Copy Markdown" size="xs" variant="ghost" />
+          <Button size="xs" variant="secondary" @click="downloadPolicyMarkdown(policy)">Download .md</Button>
+          <Button size="xs" variant="primary" @click="activePolicyModal.set(policy)">Preview Template</Button>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <!-- TAB 4: CROSS-FRAMEWORK CRITERIA CATALOG -->
+  <div :if="activeViewTab() === 'criteria'" class="flex flex-col gap-4 min-w-0">
+    <div data-dashboard-card="default" class="flex flex-wrap gap-3 items-center justify-between p-4 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5">
+      <div>
+        <h2 data-dashboard-ink class="font-semibold text-base text-neutral-900 dark:text-white">
+          {{ activeStandardLabel() }} Framework Criteria Catalog
+        </h2>
+        <p data-dashboard-muted class="mt-0.5 text-neutral-500 text-xs dark:text-neutral-400">
+          Maps every requirement to live automated checks, auditor evidence files, and written policies. Click a criterion with checks to inspect its controls.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-1.5 items-center">
+        <button type="button" :class="filterPillClass(criteriaStatusFilter() === 'all')" @click="criteriaStatusFilter.set('all')">All</button>
+        <button type="button" :class="filterPillClass(criteriaStatusFilter() === 'covered')" @click="criteriaStatusFilter.set('covered')">Automated Pass</button>
+        <button type="button" :class="filterPillClass(criteriaStatusFilter() === 'attention')" @click="criteriaStatusFilter.set('attention')">Needs Attention</button>
+        <button type="button" :class="filterPillClass(criteriaStatusFilter() === 'manual')" @click="criteriaStatusFilter.set('manual')">Manual Review</button>
+        <button type="button" :class="filterPillClass(criteriaStatusFilter() === 'policy-only')" @click="criteriaStatusFilter.set('policy-only')">Policy &amp; Governance</button>
+      </div>
+    </div>
+
+    <div class="grid gap-3 grid-cols-1 md:grid-cols-2">
+      <article
+        :for="crit in activeFrameworkCriteria()"
+        :key="crit.standard + '-' + crit.code"
+        data-dashboard-card="default"
+        :data-compliance-criterion="crit.code"
+        class="flex flex-col gap-2.5 p-4 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5"
+      >
+        <div class="flex flex-wrap gap-2 items-start justify-between">
+          <div class="min-w-0">
+            <div class="flex flex-wrap gap-2 items-center">
+              <code class="px-2 py-0.5 font-mono font-semibold text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 rounded">
+                {{ crit.code }}
+              </code>
+              <span class="text-[11px] text-neutral-500 dark:text-neutral-400">{{ crit.domain }}</span>
+            </div>
+            <h3 data-dashboard-ink class="mt-1 font-semibold text-neutral-900 text-sm dark:text-white">{{ crit.title }}</h3>
+          </div>
+          <span :class="'shrink-0 px-2 py-0.5 text-[11px] font-medium rounded-full ' + criterionBadgeClass(crit.status)">
+            {{ criterionStatusLabel(crit.status) }}
+          </span>
+        </div>
+
+        <p data-dashboard-muted class="text-neutral-600 text-xs dark:text-neutral-300">{{ crit.summary }}</p>
+
+        <div class="flex flex-wrap gap-2 items-center justify-between mt-auto pt-2 text-[11px] border-black/5 border-t dark:border-white/10">
+          <div class="flex flex-wrap gap-2 items-center text-neutral-500 dark:text-neutral-400">
+            <span>{{ crit.checks.length }} check(s)</span>
+            <span>&middot;</span>
+            <span>{{ crit.evidenceFiles.length }} evidence file(s)</span>
+            <span>&middot;</span>
+            <span>{{ crit.policyIds.length }} policy template(s)</span>
+          </div>
+          <button
+            :if="crit.checks.length > 0"
+            type="button"
+            class="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+            @click="inspectCriterionControls(crit.code)"
+          >
+            View checks &rarr;
+          </button>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <!-- TAB 5: VENDORS, DYNAMIC RISK REGISTER & PERSONNEL TASKS -->
+  <div :if="activeViewTab() === 'governance'" class="flex flex-col gap-6 min-w-0">
+    <!-- Auto-Detected Vendors & Subprocessors -->
+    <section class="flex flex-col gap-3 min-w-0">
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div>
+          <h2 data-dashboard-ink class="font-semibold text-lg text-neutral-900 dark:text-white">
+            Subprocessor &amp; Vendor Risk Catalog
+          </h2>
+          <p data-dashboard-muted class="text-neutral-500 text-xs sm:text-sm dark:text-neutral-400">
+            Detected automatically from your Stacks configuration (`config/*`) with DPA, HIPAA BAA, and SOC 2 Type II due-diligence checklists.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+          <button type="button" :class="filterPillClass(vendorFilter() === 'all')" @click="vendorFilter.set('all')">All ({{ vendors().length }})</button>
+          <button type="button" :class="filterPillClass(vendorFilter() === 'active')" @click="vendorFilter.set('active')">Active in Config ({{ activeVendorsCount() }})</button>
+          <Button size="xs" variant="secondary" @click="exportGovernanceRegister()">
+            <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-download-01"></span>
+            <span>Export Register JSON</span>
+          </Button>
+        </div>
+      </div>
+
+      <div class="grid gap-4 grid-cols-1 lg:grid-cols-2">
+        <article
+          :for="vendor in visibleVendors()"
+          :key="vendor.id"
+          data-dashboard-card="default"
+          :data-compliance-vendor="vendor.id"
+          class="flex flex-col gap-2.5 p-4 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5"
+        >
+          <div class="flex flex-wrap gap-2 items-start justify-between">
+            <div>
+              <div class="flex flex-wrap gap-2 items-center">
+                <h3 data-dashboard-ink class="font-semibold text-neutral-900 text-sm dark:text-white">{{ vendor.name }}</h3>
+                <span
+                  :class="vendor.active
+                    ? 'px-2 py-0.5 text-[10px] font-semibold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                    : 'px-2 py-0.5 text-[10px] font-medium rounded-full bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300'"
+                >
+                  {{ vendor.active ? 'Active in Config' : 'Reference Catalog' }}
+                </span>
+              </div>
+              <p class="mt-0.5 text-neutral-500 text-xs dark:text-neutral-400">
+                {{ vendor.category }}
+                <span :if="vendor.detectedFrom" class="ml-1 font-mono text-[11px] text-blue-600 dark:text-blue-400">&middot; {{ vendor.detectedFrom }}</span>
+              </p>
+            </div>
+            <span :class="'px-2 py-0.5 text-[11px] font-medium uppercase rounded ' + riskTierClass(vendor.riskTier)">
+              {{ vendor.riskTier }} risk
+            </span>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5 items-center">
+            <span
+              :for="agr in vendor.agreementsRequired"
+              :key="vendor.id + '-agr-' + agr"
+              class="px-2 py-0.5 text-[11px] text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700/70 rounded"
+            >
+              {{ agr }}
+            </span>
+          </div>
+
+          <ul class="space-y-1 text-neutral-600 text-xs dark:text-neutral-300">
+            <li :for="(chk, ci) in vendor.dueDiligenceChecklist" :key="vendor.id + '-dd-' + ci" class="flex gap-2 items-start">
+              <span aria-hidden="true" class="text-emerald-600 dark:text-emerald-400">&#10003;</span>
+              <span>{{ chk }}</span>
+            </li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Dynamic Risk Register -->
+    <section class="flex flex-col gap-3 min-w-0">
+      <div>
+        <h2 data-dashboard-ink class="font-semibold text-lg text-neutral-900 dark:text-white">
+          Dynamic Risk Assessment Register
+        </h2>
+        <p data-dashboard-muted class="text-neutral-500 text-xs sm:text-sm dark:text-neutral-400">
+          Residual risk updates automatically from live <code class="font-mono text-xs">buddy compliance:check</code> technical controls.
+        </p>
+      </div>
+
+      <div class="grid gap-3 grid-cols-1 lg:grid-cols-2">
+        <article
+          :for="risk in risks()"
+          :key="risk.id"
+          data-dashboard-card="default"
+          :data-compliance-risk="risk.id"
+          class="flex flex-col gap-2.5 p-4 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5"
+        >
+          <div class="flex flex-wrap gap-2 items-start justify-between">
+            <div class="min-w-0">
+              <span class="font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">{{ risk.category }}</span>
+              <h3 data-dashboard-ink class="font-semibold text-neutral-900 text-sm dark:text-white">{{ risk.title }}</h3>
+            </div>
+            <div class="flex gap-1.5 items-center shrink-0">
+              <span :class="'px-2 py-0.5 text-[11px] font-medium rounded-full capitalize ' + riskBadgeClass(risk.mitigationStatus)">
+                {{ risk.mitigationStatus }}
+              </span>
+              <span :class="'px-2 py-0.5 text-[11px] font-medium uppercase rounded ' + riskTierClass(risk.residualLevel)">
+                Residual: {{ risk.residualLevel }}
+              </span>
+            </div>
+          </div>
+
+          <p data-dashboard-muted class="text-neutral-600 text-xs dark:text-neutral-300">{{ risk.threat }}</p>
+          <p class="p-2.5 text-neutral-700 text-xs dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-900/60 border border-black/5 rounded-lg dark:border-white/10">
+            <strong>Treatment:</strong> {{ risk.treatmentPlan }}
+          </p>
+
+          <div class="flex flex-wrap gap-2 items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
+            <span>Inherent score: {{ risk.inherentScore }}/25 ({{ risk.likelihood }} / {{ risk.impact }})</span>
+            <span :if="risk.mitigatingChecks.length > 0">
+              {{ risk.passingChecks.length }} pass &middot; {{ risk.failingChecks.length }} fail &middot; {{ risk.manualChecks.length }} manual
+            </span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Personnel & Organizational Readiness Checklist -->
+    <section class="flex flex-col gap-3 min-w-0">
+      <div>
+        <h2 data-dashboard-ink class="font-semibold text-lg text-neutral-900 dark:text-white">
+          Personnel Training &amp; Recurring Governance Tasks
+        </h2>
+        <p data-dashboard-muted class="text-neutral-500 text-xs sm:text-sm dark:text-neutral-400">
+          Human and organizational controls auditors inspect alongside technical checks.
+        </p>
+      </div>
+
+      <div class="grid gap-3 grid-cols-1 md:grid-cols-2">
+        <article
+          :for="task in personnelTasks()"
+          :key="task.id"
+          data-dashboard-card="default"
+          class="flex flex-col gap-2 p-4 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5"
+        >
+          <div class="flex flex-wrap gap-2 items-start justify-between">
+            <div>
+              <span class="font-semibold text-[11px] text-blue-600 uppercase dark:text-blue-400">{{ task.category }}</span>
+              <h3 data-dashboard-ink class="font-semibold text-neutral-900 text-sm dark:text-white">{{ task.title }}</h3>
+            </div>
+            <span class="px-2 py-0.5 text-[11px] text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700/70 rounded">
+              {{ task.cadence }}
+            </span>
+          </div>
+          <p data-dashboard-muted class="text-neutral-600 text-xs dark:text-neutral-300">
+            <strong>Audience:</strong> {{ task.audience }} &middot; <strong>Evidence:</strong> {{ task.evidenceExpected }}
+          </p>
+          <div class="flex flex-wrap gap-2 items-center justify-between mt-auto pt-1">
+            <div class="flex flex-wrap gap-1 items-center">
+              <span
+                :for="code in taskCriteriaForActive(task)"
+                :key="task.id + '-' + code"
+                class="px-1.5 py-0.5 font-mono text-[10px] text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700/70 rounded"
+              >
+                {{ activeStandardLabel() }} {{ code }}
+              </span>
+            </div>
+            <CopyButton :if="task.cliCommand" :value="task.cliCommand || ''" :label="task.cliCommand || 'Copy CLI'" size="xs" variant="secondary" />
+          </div>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <!-- POLICY TEMPLATE MARKDOWN VIEWER MODAL -->
+  <Modal
+    :isOpen="Boolean(activePolicyModal())"
+    :title="activePolicyModal()?.title || 'Policy Template'"
+    :description="activePolicyModal() ? (activePolicyModal()!.category + ' · Owner: ' + activePolicyModal()!.ownerRole + ' · Review: ' + activePolicyModal()!.reviewCadence) : ''"
+    size="xl"
+    @close="activePolicyModal.set(null)"
+  >
+    <div :if="activePolicyModal()" class="flex flex-col gap-3">
+      <div class="flex flex-wrap gap-2 items-center justify-between">
+        <span class="text-neutral-500 text-xs dark:text-neutral-400">
+          Customize organization details and commit into your compliance documentation repository.
+        </span>
+        <div class="flex gap-2 items-center">
+          <CopyButton :value="activePolicyModal()!.markdown" label="Copy Markdown" size="xs" variant="secondary" />
+          <Button size="xs" variant="primary" @click="downloadPolicyMarkdown(activePolicyModal()!)">
+            Download {{ activePolicyModal()!.id }}.md
+          </Button>
+        </div>
+      </div>
+      <pre class="overflow-x-auto overflow-y-auto p-4 max-h-[520px] font-mono leading-relaxed text-neutral-100 text-xs bg-neutral-950 border border-white/10 rounded-xl"><code>{{ activePolicyModal()!.markdown }}</code></pre>
+    </div>
+  </Modal>
 </section>

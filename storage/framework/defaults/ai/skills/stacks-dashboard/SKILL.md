@@ -199,7 +199,7 @@ review and must not be silently recorded.
 - `/health`, `/insights`, `/logs` - operational health and logs
 - `/servers`, `/serverless`, `/realtime` - runtime infrastructure
 - `/webhooks` - outbound webhook endpoints, secret rotation, test events, and delivery redelivery
-- `/security/compliance` - live SOC 2, HIPAA, and GDPR readiness checks, AWS CloudFormation (`--cloud`) controls, JSON report export, and owner-only (`0700`) auditor evidence bundle collection
+- `/security/compliance` - live SOC 2, HIPAA, and GDPR readiness checks, AWS CloudFormation (`--cloud`) controls, written Policy Library (10 downloadable `.md` templates), cross-framework Criteria Catalog, auto-detected Subprocessor & Vendor Risk Catalog, live Dynamic Risk Assessment Register, Personnel Readiness checklist, JSON exports, and owner-only (`0700`) auditor evidence bundle collection
 - `/security/quarantine` - quarantined upload inspection, release, and permanent deletion
 - `/management/permissions` - RBAC management
 - `/kanban` - model-backed board management

@@ -4,8 +4,19 @@ import { existsSync, lstatSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { Action } from '@stacksjs/actions/runtime'
 import { gatherComplianceInputs } from '@stacksjs/buddy/compliance-inputs'
-import { EVIDENCE_ITEMS, evidenceCriteria, runComplianceChecks, STANDARD_NAMES } from '@stacksjs/compliance'
-import { complianceProfile, overridesReady } from '@stacksjs/config'
+import {
+  buildCriteriaCoverage,
+  COMPLIANCE_PERSONNEL_TASKS,
+  COMPLIANCE_POLICIES,
+  detectSubprocessorCatalog,
+  evaluateRiskRegister,
+  EVIDENCE_ITEMS,
+  evidenceCriteria,
+  renderPolicyTemplate,
+  runComplianceChecks,
+  STANDARD_NAMES,
+} from '@stacksjs/compliance'
+import { complianceProfile, config, overridesReady } from '@stacksjs/config'
 import { projectPath } from '@stacksjs/path'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
@@ -138,6 +149,47 @@ export default new Action({
         }
       })
 
+      const activeReport = reports[activeProfile]
+      const checkById = new Map(activeReport.checks.map(c => [c.id, c]))
+      const appName = String(config.get?.('app.name') ?? config.app?.name ?? 'Stacks Application')
+
+      const policies = COMPLIANCE_POLICIES.map((policy) => {
+        let passing = 0
+        let failing = 0
+        let manual = 0
+        for (const id of policy.relatedChecks) {
+          const found = checkById.get(id)
+          if (!found) continue
+          if (found.status === 'pass') passing++
+          else if (found.status === 'fail') failing++
+          else manual++
+        }
+        return {
+          ...policy,
+          markdown: renderPolicyTemplate(policy, { appName }),
+          checkSummary: {
+            total: passing + failing + manual,
+            passing,
+            failing,
+            manual,
+          },
+        }
+      })
+
+      const criteria = buildCriteriaCoverage(activeReport.checks)
+      const risks = evaluateRiskRegister(activeReport.checks)
+      const vendors = detectSubprocessorCatalog({
+        databaseDriver: String(config.get?.('database.default') ?? inputs.database.driver ?? ''),
+        cacheDriver: String(config.get?.('cache.driver') ?? ''),
+        emailDriver: String(config.get?.('email.default') ?? ''),
+        paymentDriver: String(config.get?.('payment.driver') ?? ''),
+        aiProvider: String(config.get?.('ai.default') ?? ''),
+        searchDriver: String(config.get?.('searchEngine.driver') ?? ''),
+        storageDriver: String(config.get?.('filesystems.driver') ?? ''),
+        cloudDriver: String(config.get?.('cloud.driver') ?? ''),
+        queueDriver: String(config.get?.('queue.default') ?? ''),
+      })
+
       const evidenceItems = EVIDENCE_ITEMS.map(item => ({
         id: item.id,
         file: item.file,
@@ -148,13 +200,20 @@ export default new Action({
       }))
 
       return response.json({
-        report: reports[activeProfile],
+        report: activeReport,
         configured,
         cloudEnabled,
         cloudEnvironment,
         frameworks,
         evidenceItems,
         recentBundles: listRecentEvidenceBundles(root),
+        library: {
+          policies,
+          criteria,
+          risks,
+          vendors,
+          personnelTasks: COMPLIANCE_PERSONNEL_TASKS,
+        },
       }, {
         status: 200,
         headers: { 'Cache-Control': 'private, no-store' },
