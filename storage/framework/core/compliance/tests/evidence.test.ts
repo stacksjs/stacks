@@ -25,6 +25,7 @@ describe('the evidence bundle', () => {
       'backups.json',
       'audit-log.json',
       'retention.json',
+      'processing-register.json',
     ])
   })
 
@@ -32,16 +33,36 @@ describe('the evidence bundle', () => {
     for (const candidate of EVIDENCE_ITEMS) {
       const supports = evidenceCriteria(candidate)
       expect(supports.soc2.length).toBeGreaterThan(0)
-      expect(supports.hipaa.length).toBeGreaterThan(0)
+      if (candidate.id !== 'processing-register')
+        expect(supports.hipaa.length).toBeGreaterThan(0)
+      expect(supports.gdpr.length).toBeGreaterThan(0)
     }
-    expect(evidenceCriteria(item('authentication'))).toEqual({ soc2: ['CC6.1', 'CC6.2'], hipaa: ['164.312(a)(2)(iii)', '164.312(d)', '164.308(a)(5)(ii)(D)', '164.312(a)(1)'] })
-    expect(evidenceCriteria(item('transport'))).toEqual({ soc2: ['CC6.6', 'CC6.7'], hipaa: ['164.312(c)(1)', '164.312(e)(1)', '164.312(e)(2)(ii)'] })
-    expect(evidenceCriteria(item('retention'))).toEqual({ soc2: ['CC7.2'], hipaa: ['164.312(b)', '164.316(b)(2)(i)'] })
+    expect(evidenceCriteria(item('authentication'))).toEqual({
+      soc2: ['CC6.1', 'CC6.2'],
+      hipaa: ['164.312(a)(2)(iii)', '164.312(d)', '164.308(a)(5)(ii)(D)', '164.312(a)(1)'],
+      gdpr: ['Art. 32(1)(b)', 'Art. 25(2)'],
+    })
+    expect(evidenceCriteria(item('transport'))).toEqual({
+      soc2: ['CC6.6', 'CC6.7'],
+      hipaa: ['164.312(c)(1)', '164.312(e)(1)', '164.312(e)(2)(ii)'],
+      gdpr: ['Art. 25(1)', 'Art. 32(1)(b)', 'Art. 32(1)(a)'],
+    })
+    expect(evidenceCriteria(item('retention'))).toEqual({
+      soc2: ['CC7.2'],
+      hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+      gdpr: ['Art. 5(1)(e)', 'Art. 5(2)'],
+    })
+    expect(evidenceCriteria(item('processing-register'))).toEqual({
+      soc2: ['P4.2', 'P5.1', 'P1.1'],
+      hipaa: [],
+      gdpr: ['Art. 5(1)(e)', 'Art. 6(1)', 'Art. 15', 'Art. 17', 'Art. 20', 'Art. 30'],
+    })
     // The report is evidence for every check.
     const all = evidenceCriteria(item('compliance-check'))
     for (const check of COMPLIANCE_CHECKS) {
       expect(all.soc2).toEqual(expect.arrayContaining([...check.soc2]))
       expect(all.hipaa).toEqual(expect.arrayContaining([...check.hipaa]))
+      expect(all.gdpr).toEqual(expect.arrayContaining([...check.gdpr]))
     }
   })
 
@@ -55,7 +76,7 @@ describe('the evidence bundle', () => {
       evidence: {
         id: 'retention',
         title: 'How long logs and records are kept',
-        supports: { soc2: ['CC7.2'], hipaa: ['164.312(b)', '164.316(b)(2)(i)'] },
+        supports: { soc2: ['CC7.2'], hipaa: ['164.312(b)', '164.316(b)(2)(i)'], gdpr: ['Art. 5(1)(e)', 'Art. 5(2)'] },
         collectedAt: context.collectedAt,
         collectedBy: 'buddy compliance:evidence',
         app: context.app,
@@ -75,7 +96,8 @@ describe('the evidence bundle', () => {
     expect(readme).toContain('# Compliance evidence, 2030-01-04T02:30:00.000Z')
     expect(readme).toContain('from Fixture (https://app.example.com, APP_ENV=production), against HIPAA.')
     for (const candidate of EVIDENCE_ITEMS) expect(readme).toContain(`| \`${candidate.file}\``)
-    expect(readme).toContain('| `retention.json` | The days log files, audit rows, the activity feed and the request log are kept, and where each value comes from. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |')
+    expect(readme).toContain('| `retention.json` | The days log files, audit rows, the activity feed and the request log are kept, and where each value comes from. | CC7.2 | 164.312(b), 164.316(b)(2)(i) | Art. 5(1)(e), Art. 5(2) |')
+    expect(readme).toContain('| `processing-register.json` |')
     expect(readme).toContain('| `transport.json` (not collected) |')
     // A `|` in a reason would end the table cell, or here, nothing; it is escaped either way.
     expect(readme).toContain('## Not collected\n\n- `transport.json`: APP_URL \\| is not set.')

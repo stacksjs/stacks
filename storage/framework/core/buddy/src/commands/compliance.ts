@@ -16,7 +16,9 @@ export interface ComplianceEvidenceOptions extends ComplianceCheckOptions {
   readonly url?: string
 }
 
-type Standard = 'soc2' | 'hipaa'
+type Standard = 'soc2' | 'hipaa' | 'gdpr'
+
+const STANDARD_LABELS: Record<Standard, string> = { soc2: 'SOC 2', hipaa: 'HIPAA', gdpr: 'GDPR' }
 
 /**
  * The standard to hold the app to, and the profile its config names. Exits
@@ -25,8 +27,8 @@ type Standard = 'soc2' | 'hipaa'
  */
 async function resolveProfiles(option: string | undefined): Promise<{ profile: Standard, configured: Standard | false }> {
   const requested = option === undefined ? undefined : String(option).toLowerCase()
-  if (requested !== undefined && requested !== 'soc2' && requested !== 'hipaa') {
-    await log.error(`--profile must be soc2 or hipaa, got "${option}".`)
+  if (requested !== undefined && requested !== 'soc2' && requested !== 'hipaa' && requested !== 'gdpr') {
+    await log.error(`--profile must be soc2, hipaa or gdpr, got "${option}".`)
     process.exit(ExitCode.InvalidArgument)
   }
 
@@ -47,9 +49,9 @@ async function resolveProfiles(option: string | undefined): Promise<{ profile: S
 
 export function compliance(buddy: CLI): void {
   const descriptions = {
-    check: 'Check the app against SOC 2 or HIPAA: each control it can show, mapped to the criteria it supports, failing on a gap',
+    check: 'Check the app against SOC 2, HIPAA or GDPR: each control it can show, mapped to the criteria it supports, failing on a gap',
     evidence: 'Write a dated evidence bundle for a compliance platform: one file per control, each naming the criteria it supports',
-    profile: 'Hold the app to this standard instead of the profile in config/compliance.ts: soc2 or hipaa',
+    profile: 'Hold the app to this standard instead of the profile in config/compliance.ts: soc2, hipaa or gdpr',
     cloud: 'Also synthesize the AWS CloudFormation stack from config/cloud.ts and check its CloudTrail and CIS alarms',
     json: 'Print the report as JSON',
     evidenceJson: 'Print where the bundle went and what each file holds, as JSON',
@@ -64,6 +66,7 @@ export function compliance(buddy: CLI): void {
     .option('--json', descriptions.json, { default: false })
     .example('buddy compliance:check')
     .example('buddy compliance:check --profile hipaa')
+    .example('buddy compliance:check --profile gdpr')
     .example('buddy compliance:check --cloud')
     .example('NODE_ENV=production buddy compliance:check --json')
     .action(async (options: ComplianceCheckOptions) => {
@@ -120,7 +123,7 @@ export function compliance(buddy: CLI): void {
         const shown = isAbsolute(directory) && !relative(root, directory).startsWith('..') ? relative(root, directory) : directory
         const width = Math.max(...files.map(file => file.file.length))
         const lines = [
-          `Evidence for ${profile === 'hipaa' ? 'HIPAA' : 'SOC 2'} written to ${shown}`,
+          `Evidence for ${STANDARD_LABELS[profile]} written to ${shown}`,
           '',
           ...files.map(file => `  ${file.status === 'collected' ? 'OK     ' : 'MISSING'}  ${file.file.padEnd(width)}${file.reason ? `  ${file.reason}` : ''}`),
           '',

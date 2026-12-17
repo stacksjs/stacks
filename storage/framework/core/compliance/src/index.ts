@@ -1,5 +1,5 @@
 /**
- * SOC 2 and HIPAA checks for a Stacks app (stacksjs/stacks#3595).
+ * SOC 2, HIPAA and GDPR checks for a Stacks app (stacksjs/stacks#3595).
  *
  * `buddy compliance:check` gathers {@link ComplianceInputs} from the app and
  * runs {@link COMPLIANCE_CHECKS} over them. The checks are pure, so anything
@@ -7,7 +7,7 @@
  * same answer. `buddy compliance:evidence` writes {@link EVIDENCE_ITEMS},
  * one file per control a compliance platform wants uploaded.
  */
-export { COMPLIANCE_CHECKS } from './checks'
+export { COMPLIANCE_CHECKS, STANDARD_NAMES } from './checks'
 export {
   CLOUD_COMPLIANCE_CHECKS,
   evaluateAlbAccessLogsTemplate,
@@ -30,6 +30,7 @@ export type {
   ComplianceCheck,
   ComplianceCheckResult,
   ComplianceFinding,
+  ComplianceGdprInputs,
   ComplianceInputs,
   ComplianceReport,
   ComplianceStandard,

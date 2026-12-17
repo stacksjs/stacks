@@ -34,7 +34,7 @@ function clean(): ComplianceInputs {
   }
 }
 
-function statusOf(inputs: ComplianceInputs, id: string, profile: 'soc2' | 'hipaa' = 'soc2') {
+function statusOf(inputs: ComplianceInputs, id: string, profile: 'soc2' | 'hipaa' | 'gdpr' = 'soc2') {
   const result = runComplianceChecks(inputs, { profile }).checks.find(check => check.id === id)
   if (!result) throw new Error(`no check named ${id}`)
   return result
@@ -44,9 +44,10 @@ describe('the check catalog', () => {
   it('names each check once, with a criterion for each standard it supports', () => {
     const ids = COMPLIANCE_CHECKS.map(check => check.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'api-key-lifetime', 'access-review', 'audit-trail', 'sensitive-fields', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-redaction', 'log-retention', 'audit-retention'])
+    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'api-key-lifetime', 'access-review', 'audit-trail', 'sensitive-fields', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-redaction', 'log-retention', 'audit-retention', 'gdpr-declarations', 'processing-register'])
     for (const check of COMPLIANCE_CHECKS) {
-      expect(check.soc2.length + check.hipaa.length).toBeGreaterThan(0)
+      expect(check.soc2.length + check.hipaa.length + check.gdpr.length).toBeGreaterThan(0)
+      expect(check.gdpr.length).toBeGreaterThan(0)
       expect(check.title).not.toMatch(/[–—]/)
     }
   })
@@ -55,7 +56,7 @@ describe('the check catalog', () => {
     const report = runComplianceChecks(clean(), { profile: 'soc2' })
     expect(report.checks.filter(check => check.status === 'fail')).toEqual([])
     expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['access-review'])
-    expect(report.summary).toEqual({ pass: 19, fail: 0, manual: 1 })
+    expect(report.summary).toEqual({ pass: 21, fail: 0, manual: 1 })
     expect(complianceExitCode(report)).toBe(0)
   })
 
@@ -66,7 +67,7 @@ describe('the check catalog', () => {
     expect(Object.keys(report)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
     expect(report.version).toBe(1)
     for (const check of report.checks) {
-      expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
+      expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'gdpr', 'detail', 'fix'])
       expect(check.fix === null).toBe(check.status === 'pass')
     }
     expect(complianceExitCode(report)).toBe(1)
@@ -411,6 +412,47 @@ describe('each check', () => {
     expect(statusOf(inputs, 'audit-retention', 'hipaa').status).toBe('pass')
     inputs.auditRetentionDays = 0
     expect(statusOf(inputs, 'audit-retention', 'hipaa')).toMatchObject({ status: 'pass', detail: 'Audit rows are never pruned. `buddy audit-log:verify` checks that none was edited or deleted.' })
+    // Under GDPR Art. 5(1)(e), keeping logs or audit rows forever (0) fails storage limitation.
+    expect(statusOf(inputs, 'audit-retention', 'gdpr').status).toBe('fail')
+    expect(statusOf(inputs, 'audit-retention', 'gdpr').detail).toContain('Art. 5(1)(e)')
+    inputs.logRetentionDays = 0
+    expect(statusOf(inputs, 'log-retention', 'gdpr').status).toBe('fail')
+    expect(statusOf(inputs, 'log-retention', 'gdpr').detail).toContain('Art. 5(1)(e)')
+  })
+
+  it('gdpr-declarations and processing-register: enforce valid declarations, lawful basis and a fresh Article 30 register under GDPR', () => {
+    const inputs = clean()
+    inputs.gdpr = {
+      models: 2,
+      problems: [],
+      withoutLawfulBasis: [],
+      withRetention: 1,
+      register: { file: 'database/processing-register.md', fresh: true },
+    }
+    expect(statusOf(inputs, 'gdpr-declarations', 'gdpr').status).toBe('pass')
+    expect(statusOf(inputs, 'processing-register', 'gdpr').status).toBe('pass')
+
+    // Missing lawful basis fails under GDPR, while valid declarations still pass under SOC 2.
+    inputs.gdpr.withoutLawfulBasis = ['Order']
+    expect(statusOf(inputs, 'gdpr-declarations', 'gdpr').status).toBe('fail')
+    expect(statusOf(inputs, 'gdpr-declarations', 'gdpr').detail).toContain('Order')
+    expect(statusOf(inputs, 'gdpr-declarations', 'soc2').status).toBe('pass')
+
+    // Broken declarations fail under every profile.
+    inputs.gdpr.problems = [{ model: 'Order', message: 'status is a NOT NULL enum with no anonymize value' }]
+    expect(statusOf(inputs, 'gdpr-declarations', 'soc2').status).toBe('fail')
+    expect(statusOf(inputs, 'gdpr-declarations', 'gdpr').status).toBe('fail')
+
+    // Stale register fails under every profile; missing register fails only under GDPR.
+    inputs.gdpr.problems = []
+    inputs.gdpr.withoutLawfulBasis = []
+    inputs.gdpr.register = { file: 'database/processing-register.md', fresh: false }
+    expect(statusOf(inputs, 'processing-register', 'soc2').status).toBe('fail')
+    expect(statusOf(inputs, 'processing-register', 'gdpr').status).toBe('fail')
+
+    inputs.gdpr.register = { file: null, fresh: false }
+    expect(statusOf(inputs, 'processing-register', 'soc2').status).toBe('pass')
+    expect(statusOf(inputs, 'processing-register', 'gdpr').status).toBe('fail')
   })
 })
 
@@ -426,7 +468,15 @@ describe('the text report', () => {
     const row = text.split('\n').findIndex(line => /FAIL\s+backups/.test(line))
     expect(text.split('\n')[row + 1]!.search(/\S/)).toBe(text.split('\n')[row]!.indexOf('Database backups'))
     expect(text).toContain('Fix: ')
-    expect(text).toContain('18 passed, 1 failed, 1 to check by hand')
+    expect(text).toContain('20 passed, 1 failed, 1 to check by hand')
     expect(text).not.toMatch(/[–—]/)
+
+    const gdprText = formatComplianceReport(runComplianceChecks({
+      ...clean(),
+      gdpr: { models: 1, problems: [], withoutLawfulBasis: [], withRetention: 1, register: { file: 'database/processing-register.md', fresh: true } },
+    }, { profile: 'gdpr', configured: 'gdpr' }))
+    expect(gdprText).toContain('Checked against GDPR (the profile in config/compliance.ts).')
+    expect(gdprText).toContain('[Art. 30]')
+    expect(gdprText).toContain('21 passed, 0 failed, 1 to check by hand')
   })
 })

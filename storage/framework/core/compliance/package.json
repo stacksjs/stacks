@@ -3,7 +3,7 @@
   "type": "module",
   "sideEffects": false,
   "version": "0.75.853",
-  "description": "SOC 2 and HIPAA checks for Stacks apps: what an auditor would flag, mapped to the criteria it supports.",
+  "description": "SOC 2, HIPAA and GDPR checks for Stacks apps: what an auditor would flag, mapped to the criteria it supports.",
   "author": "Chris Breuer",
   "contributors": [
     "Chris Breuer <chris@stacksjs.com>"
@@ -23,6 +23,7 @@
     "compliance",
     "soc2",
     "hipaa",
+    "gdpr",
     "audit",
     "stacks"
   ],

@@ -150,7 +150,7 @@ function isRetained(resource: CfResource): boolean {
 
 /** Check CloudTrail trail, KMS encryption, CloudWatch Logs delivery, and S3 bucket hardening. */
 export function evaluateCloudTrailTemplate(template: CfTemplate | undefined, profile: ComplianceStandard): ComplianceFinding {
-  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.security.cloudtrail: true` in config/cloud.ts.'
+  const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.security.cloudtrail: true` in config/cloud.ts.'
   const trails = resourcesOf(template, 'AWS::CloudTrail::Trail')
   if (!template || trails.length === 0) {
     return fail('The synthesized CloudFormation stack has no AWS::CloudTrail::Trail resource.', enableFix)
@@ -259,7 +259,7 @@ export function evaluateCloudTrailTemplate(template: CfTemplate | undefined, pro
 
 /** Check all 14 CIS AWS Foundations metric filters and alarms on the CloudTrail log group. */
 export function evaluateCisAlarmsTemplate(template: CfTemplate | undefined): ComplianceFinding {
-  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.security.cloudtrail: true` in config/cloud.ts.'
+  const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.security.cloudtrail: true` in config/cloud.ts.'
   const trails = resourcesOf(template, 'AWS::CloudTrail::Trail')
   if (!template || trails.length === 0) {
     return fail('No CloudTrail trail is present in the synthesized template, so none of the 14 CIS alarms can fire.', enableFix)
@@ -385,7 +385,7 @@ function checkAlertTargets(template: CfTemplate, targets: unknown, label: string
 
 /** Check GuardDuty detector and EventBridge finding alert routing. */
 export function evaluateGuardDutyTemplate(template: CfTemplate | undefined): ComplianceFinding {
-  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.security.guardDuty: true` in config/cloud.ts.'
+  const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.security.guardDuty: true` in config/cloud.ts.'
   const detectors = resourcesOf(template, 'AWS::GuardDuty::Detector')
   if (!template || detectors.length === 0) {
     return fail('The synthesized CloudFormation stack has no AWS::GuardDuty::Detector resource.', enableFix)
@@ -429,7 +429,7 @@ export function evaluateGuardDutyTemplate(template: CfTemplate | undefined): Com
 
 /** Check AWS Config recorder, hardened delivery channel, and NON_COMPLIANT finding alert routing. */
 export function evaluateAwsConfigTemplate(template: CfTemplate | undefined): ComplianceFinding {
-  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.security.awsConfig: true` in config/cloud.ts.'
+  const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.security.awsConfig: true` in config/cloud.ts.'
   const recorders = resourcesOf(template, 'AWS::Config::ConfigurationRecorder')
   if (!template || recorders.length === 0) {
     return fail('The synthesized CloudFormation stack has no AWS::Config::ConfigurationRecorder resource.', enableFix)
@@ -520,7 +520,7 @@ export function evaluateAwsConfigTemplate(template: CfTemplate | undefined): Com
 
 /** Check VPC Flow Logs to KMS-encrypted, retained CloudWatch Logs. */
 export function evaluateVpcFlowLogsTemplate(template: CfTemplate | undefined, profile: ComplianceStandard): ComplianceFinding {
-  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.network.flowLogs: true` in config/cloud.ts.'
+  const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.network.flowLogs: true` in config/cloud.ts.'
   const vpcs = resourcesOf(template, 'AWS::EC2::VPC')
   if (!template || vpcs.length === 0) {
     return pass('The synthesized CloudFormation stack defines no VPC, so VPC flow logs do not apply.')
@@ -609,7 +609,7 @@ function privateSubnetIds(template: CfTemplate): Set<string> {
 
 /** Check private subnets for databases and app-tier workloads (ECS, RDS, ElastiCache). */
 export function evaluatePrivateSubnetsTemplate(template: CfTemplate | undefined): ComplianceFinding {
-  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.network.privateSubnets: true` in config/cloud.ts.'
+  const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.network.privateSubnets: true` in config/cloud.ts.'
   const vpcs = resourcesOf(template, 'AWS::EC2::VPC')
   if (!template || vpcs.length === 0) {
     return pass('The synthesized CloudFormation stack defines no VPC, so private subnet placement does not apply.')
@@ -759,7 +759,7 @@ function hasElbAccessLogDeliveryPolicy(template: CfTemplate, bucketId: string, b
 
 /** Check that every Application Load Balancer has a regional WAFv2 Web ACL with AWSManagedRulesCommonRuleSet. */
 export function evaluateAlbWafTemplate(template: CfTemplate | undefined): ComplianceFinding {
-  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.loadBalancer.waf: true` in config/cloud.ts.'
+  const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.loadBalancer.waf: true` in config/cloud.ts.'
   if (!template) {
     return fail('No synthesized CloudFormation template was provided.', enableFix)
   }
@@ -813,7 +813,7 @@ export function evaluateAlbWafTemplate(template: CfTemplate | undefined): Compli
 
 /** Check that every Application Load Balancer delivers access logs to an SSE-S3, retained, TLS-only logs bucket. */
 export function evaluateAlbAccessLogsTemplate(template: CfTemplate | undefined): ComplianceFinding {
-  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.loadBalancer.accessLogs: true` in config/cloud.ts.'
+  const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.loadBalancer.accessLogs: true` in config/cloud.ts.'
   if (!template) {
     return fail('No synthesized CloudFormation template was provided.', enableFix)
   }
@@ -861,7 +861,7 @@ export function evaluateAlbAccessLogsTemplate(template: CfTemplate | undefined):
 
 /** Check that deletion protection is enabled on every Application Load Balancer. */
 export function evaluateAlbDeletionProtectionTemplate(template: CfTemplate | undefined): ComplianceFinding {
-  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.loadBalancer.deletionProtection: true` in config/cloud.ts.'
+  const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.loadBalancer.deletionProtection: true` in config/cloud.ts.'
   if (!template) {
     return fail('No synthesized CloudFormation template was provided.', enableFix)
   }
@@ -892,6 +892,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'CloudTrail records every region to CloudWatch Logs with KMS encryption and retained, logged storage',
     soc2: ['CC7.2'],
     hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+    gdpr: ['Art. 5(2)', 'Art. 32(1)(b)', 'Art. 33(1)'],
     run: ({ cloud }, profile) => {
       if (!cloud)
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
@@ -905,6 +906,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'All 14 CIS AWS Foundations metric filters and alarms watch the CloudTrail log group',
     soc2: ['CC7.2', 'CC7.3'],
     hipaa: ['164.308(a)(1)(ii)(D)', '164.312(b)'],
+    gdpr: ['Art. 32(1)(b)', 'Art. 33(1)'],
     run: ({ cloud }) => {
       if (!cloud)
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
@@ -918,6 +920,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'GuardDuty threat detection is enabled and routes findings to an alert channel',
     soc2: ['CC7.2', 'CC7.3'],
     hipaa: ['164.308(a)(1)(ii)(D)', '164.312(b)'],
+    gdpr: ['Art. 32(1)(b)', 'Art. 33(1)'],
     run: ({ cloud }) => {
       if (!cloud)
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
@@ -931,6 +934,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'AWS Config records all supported resources to hardened storage and routes non-compliant findings to alerts',
     soc2: ['CC7.1', 'CC7.2'],
     hipaa: ['164.308(a)(1)(ii)(D)', '164.312(b)'],
+    gdpr: ['Art. 5(2)', 'Art. 32(1)(d)'],
     run: ({ cloud }) => {
       if (!cloud)
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
@@ -944,6 +948,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'VPC flow logs record network traffic to KMS-encrypted retained CloudWatch Logs',
     soc2: ['CC6.6', 'CC7.2'],
     hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+    gdpr: ['Art. 32(1)(b)', 'Art. 33(1)'],
     run: ({ cloud }, profile) => {
       if (!cloud)
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
@@ -957,6 +962,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Databases and app-tier workloads run in private subnets without public IP addresses',
     soc2: ['CC6.6'],
     hipaa: ['164.312(a)(1)', '164.312(e)(1)'],
+    gdpr: ['Art. 25(1)', 'Art. 32(1)(b)'],
     run: ({ cloud }) => {
       if (!cloud)
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
@@ -970,6 +976,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'SSH port 22 is closed to the public internet in every security group',
     soc2: ['CC6.1', 'CC6.6'],
     hipaa: ['164.312(a)(1)'],
+    gdpr: ['Art. 32(1)(b)'],
     run: ({ cloud }) => {
       if (!cloud)
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
@@ -983,6 +990,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Application Load Balancers are protected by a regional AWS WAFv2 Web ACL with AWSManagedRulesCommonRuleSet',
     soc2: ['CC6.6'],
     hipaa: ['164.312(a)(1)', '164.312(e)(1)'],
+    gdpr: ['Art. 32(1)(b)'],
     run: ({ cloud }) => {
       if (!cloud)
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
@@ -996,6 +1004,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Application Load Balancers deliver access logs to an SSE-S3, retained, TLS-only logs bucket',
     soc2: ['CC7.2'],
     hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+    gdpr: ['Art. 5(2)', 'Art. 32(1)(b)'],
     run: ({ cloud }) => {
       if (!cloud)
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
@@ -1009,6 +1018,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Application Load Balancers enable deletion protection',
     soc2: ['A1.2', 'CC6.1'],
     hipaa: ['164.308(a)(7)(ii)(C)'],
+    gdpr: ['Art. 32(1)(b)', 'Art. 32(1)(c)'],
     run: ({ cloud }) => {
       if (!cloud)
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')

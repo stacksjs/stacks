@@ -26,6 +26,7 @@ export function runComplianceChecks(inputs: ComplianceInputs, options: RunCompli
         status: 'pass' as const,
         soc2: [...check.soc2],
         hipaa: [...check.hipaa],
+        gdpr: [...check.gdpr],
         detail: finding.detail,
         fix: null,
       }
@@ -36,6 +37,7 @@ export function runComplianceChecks(inputs: ComplianceInputs, options: RunCompli
       status: finding.status,
       soc2: [...check.soc2],
       hipaa: [...check.hipaa],
+      gdpr: [...check.gdpr],
       detail: finding.detail,
       fix: finding.fix,
     }
@@ -74,7 +76,7 @@ export function formatComplianceReport(report: ComplianceReport): string {
   const lines = [`Checked against ${STANDARD_NAMES[report.profile]} (${why}).`, '']
 
   for (const check of report.checks) {
-    const criteria = report.profile === 'hipaa' ? check.hipaa : check.soc2
+    const criteria = check[report.profile]
     lines.push(`  ${LABELS[check.status].padEnd(6)}  ${check.id.padEnd(width)}  ${check.title}${criteria.length ? ` [${criteria.join(', ')}]` : ''}`)
     if (check.status !== 'pass' || check.id === 'sensitive-fields') {
       const indent = ' '.repeat(12 + width)

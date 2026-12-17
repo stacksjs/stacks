@@ -11,7 +11,7 @@ import { COMPLIANCE_PROFILES, isLocalHost } from '@stacksjs/config'
 
 const PLACEHOLDER_KEYS = new Set(['changeme', 'secret', 'your-app-key', 'base64:'])
 
-const STANDARD_NAMES = { soc2: 'SOC 2', hipaa: 'HIPAA' } as const
+const STANDARD_NAMES = { soc2: 'SOC 2', hipaa: 'HIPAA', gdpr: 'GDPR' } as const
 
 function pass(detail: string): ComplianceFinding {
   return { status: 'pass', detail, fix: null }
@@ -35,6 +35,7 @@ const RESTORE_TEST_MAX_AGE_DAYS = 32
 const MAX_IDLE_TIMEOUT_MS: Record<ComplianceStandard, number> = {
   hipaa: 30 * 60_000,
   soc2: 60 * 60_000,
+  gdpr: 60 * 60_000,
 }
 
 /**
@@ -154,6 +155,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'The application encryption key is set',
     soc2: ['CC6.1'],
     hipaa: ['164.312(a)(2)(iv)'],
+    gdpr: ['Art. 32(1)(a)'],
     run: ({ app }) => {
       const key = app.key.trim()
       const isBase64 = /^base64:/i.test(key)
@@ -189,6 +191,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Committed env files hold no plaintext secrets',
     soc2: ['CC6.1'],
     hipaa: ['164.312(a)(2)(iv)'],
+    gdpr: ['Art. 32(1)(a)', 'Art. 32(1)(b)'],
     run: ({ committedEnv }) => {
       if (committedEnv === null) return manual('This project is not a git repository, so which env files are committed cannot be told.', 'Run the check in the repository, or confirm no committed env file holds a plaintext secret.')
       const leaking = committedEnv.filter(file => file.plaintext.length > 0)
@@ -208,6 +211,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Pages carry the browser security headers',
     soc2: ['CC6.6'],
     hipaa: ['164.312(c)(1)'],
+    gdpr: ['Art. 25(1)', 'Art. 32(1)(b)'],
     run: ({ headers }) => {
       if (headers.disabled) return fail('STACKS_SECURITY_HEADERS_DISABLE=true turns every security header off, on pages and API responses alike.', 'Remove STACKS_SECURITY_HEADERS_DISABLE from the production env. Under a compliance profile it is ignored wherever the app is deployed.')
       const off = (['crossOriginOpenerPolicy', 'permissionsPolicy'] as const).filter(name => headers[name] === null)
@@ -226,6 +230,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'HTTPS is enforced with Strict-Transport-Security',
     soc2: ['CC6.7'],
     hipaa: ['164.312(e)(1)', '164.312(e)(2)(ii)'],
+    gdpr: ['Art. 32(1)(a)'],
     run: ({ app, headers }) => {
       if (headers.hsts) return pass(`Pages send Strict-Transport-Security: ${headers.hsts}.`)
       if (headers.hstsTurnedOff) return fail('`server.security.hsts` is false, so no Strict-Transport-Security header is sent.', 'Remove `hsts: false` from `server.security`.')
@@ -237,6 +242,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'The database connection is encrypted in transit',
     soc2: ['CC6.7'],
     hipaa: ['164.312(e)(1)', '164.312(e)(2)(ii)'],
+    gdpr: ['Art. 32(1)(a)'],
     run: ({ database }) => databaseTls(database),
   },
   {
@@ -244,6 +250,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Idle sessions sign out automatically',
     soc2: ['CC6.1'],
     hipaa: ['164.312(a)(2)(iii)'],
+    gdpr: ['Art. 32(1)(b)'],
     run: ({ auth }, profile) => {
       if (!Number.isFinite(auth.idleTimeoutMs) || auth.idleTimeoutMs <= 0)
         return fail('No idle timeout applies, so a session left open stays signed in until it expires.', 'Set `idleTimeout` in config/auth.ts, in milliseconds (`15 * 60_000` is 15 minutes), or leave it unset under a compliance profile, which uses 15 minutes.')
@@ -258,6 +265,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Sessions end a fixed time after sign-in',
     soc2: ['CC6.1'],
     hipaa: ['164.312(a)(2)(iii)'],
+    gdpr: ['Art. 32(1)(b)'],
     run: ({ auth }) => {
       if (!Number.isFinite(auth.sessionLifetimeMs) || auth.sessionLifetimeMs <= 0)
         return fail('No session lifetime applies, so a session that keeps refreshing never has to sign in again.', 'Set `sessionLifetime` in config/auth.ts, in milliseconds (`12 * 60 * 60_000` is 12 hours), or leave it unset under a compliance profile, which uses 12 hours.')
@@ -271,6 +279,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Multi-factor authentication is required',
     soc2: ['CC6.1'],
     hipaa: ['164.312(d)'],
+    gdpr: ['Art. 32(1)(b)'],
     // `auth.mfa.required` (stacksjs/stacks#3601): an account that must have
     // a second factor and has none reaches only the page that sets one up.
     run: ({ auth }) => {
@@ -298,6 +307,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'New passwords meet a password policy',
     soc2: ['CC6.1'],
     hipaa: ['164.308(a)(5)(ii)(D)'],
+    gdpr: ['Art. 32(1)(b)'],
     // `auth.passwordPolicy` (stacksjs/stacks#3604), which sign-up, a reset
     // link and a change of password are each held to.
     run: ({ auth }, profile) => {
@@ -341,6 +351,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'API keys expire within a maximum lifetime',
     soc2: ['CC6.1', 'CC6.2'],
     hipaa: ['164.312(a)(1)'],
+    gdpr: ['Art. 25(2)', 'Art. 32(1)(b)'],
     // `auth.apiKeys.maxLifetime` (stacksjs/stacks#3607): a key made without an
     // expiry is given one, and the keys already made are counted in the
     // database, since a key made before the maximum keeps working.
@@ -384,6 +395,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Someone reviews who has access',
     soc2: ['CC6.2', 'CC6.3'],
     hipaa: ['164.308(a)(4)(ii)(C)'],
+    gdpr: ['Art. 25(2)', 'Art. 32(4)'],
     run: () => manual(
       'An access review is a person checking every account, at least each quarter. `buddy access:review` lists each one with its roles, direct permissions, second factors and last sign-in.',
       'Run `buddy access:review --csv` each quarter, remove access nobody needs, and keep the file and the sign-off as evidence.',
@@ -394,6 +406,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Changes to user accounts leave an audit trail',
     soc2: ['CC6.2', 'CC7.2'],
     hipaa: ['164.312(b)'],
+    gdpr: ['Art. 5(2)', 'Art. 32(1)(b)'],
     run: ({ identityModels }) => {
       if (identityModels.length === 0) return manual('No loaded model has the `useAuth` trait.', 'Confirm where accounts live and that changes to them are recorded.')
       const missing = identityModels.filter(model => !model.audit && !model.activityLog).map(model => model.name)
@@ -406,6 +419,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Sensitive model attributes have data protection controls',
     soc2: ['CC6.1'],
     hipaa: ['164.312(a)(2)(iv)', '164.312(b)'],
+    gdpr: ['Art. 5(1)(c)', 'Art. 25(1)', 'Art. 32(1)(a)'],
     run: ({ sensitiveFields = [] }, profile) => {
       if (!sensitiveFields.length)
         return pass('No loaded model declares sensitive attributes.')
@@ -431,6 +445,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Database backups are copied offsite',
     soc2: ['A1.2'],
     hipaa: ['164.308(a)(7)(ii)(A)'],
+    gdpr: ['Art. 32(1)(c)'],
     run: ({ backup }) => {
       const fix = 'Set `backups.destination` in config/database.ts (or DB_BACKUP_DESTINATION), for example `disk://backups`.'
       if (backup.invalid) return fail(`The backup destination cannot be used: ${backup.invalid}`, fix)
@@ -443,6 +458,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Database dumps are encrypted before they are written',
     soc2: ['CC6.1', 'CC6.7'],
     hipaa: ['164.312(a)(2)(iv)', '164.312(e)(2)(ii)'],
+    gdpr: ['Art. 32(1)(a)', 'Art. 32(1)(c)'],
     run: ({ backup }) => {
       const fix = 'Make a key with `buddy db:backup-key`, keep a copy somewhere other than the backups, and set it as DB_BACKUP_KEY wherever backups are taken.'
       if (backup.keyInvalid) return fail(`The backup key cannot be used: ${backup.keyInvalid}`, fix)
@@ -455,6 +471,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'A database backup was taken in the last day',
     soc2: ['A1.2'],
     hipaa: ['164.308(a)(7)(ii)(A)'],
+    gdpr: ['Art. 32(1)(c)'],
     run: ({ backup }) => {
       const last = backup.last
       if (!last) {
@@ -487,6 +504,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'A backup was restored and checked in the last month',
     soc2: ['A1.3'],
     hipaa: ['164.308(a)(7)(ii)(D)'],
+    gdpr: ['Art. 32(1)(c)', 'Art. 32(1)(d)'],
     run: ({ backup }) => {
       const test = backup.lastRestoreTest
       const fix = 'Run `buddy db:restore-test` on the server that keeps the backups. A compliance profile schedules it monthly.'
@@ -505,6 +523,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Secrets are redacted before anything is logged',
     soc2: ['CC6.1'],
     hipaa: ['164.308(a)(5)(ii)(D)', '164.312(a)(1)'],
+    gdpr: ['Art. 5(1)(c)', 'Art. 25(1)', 'Art. 32(1)(b)'],
     run: ({ logRedaction }) => {
       if (!logRedaction.enabled) {
         return fail(
@@ -528,13 +547,24 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Logs are kept long enough to audit',
     soc2: ['CC7.2'],
     hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+    gdpr: ['Art. 5(1)(e)', 'Art. 5(2)'],
     run: ({ logRetentionDays }, profile) => {
       const minimum = COMPLIANCE_PROFILES[profile].auditRetentionDays
-      if (logRetentionDays === 0) return pass('Daily log files are never pruned.')
+      if (logRetentionDays === 0) {
+        if (profile === 'gdpr') {
+          return fail(
+            'Daily log files are never pruned; GDPR Art. 5(1)(e) requires a storage limit on logs that can hold personal data.',
+            `Set \`retentionDays\` in config/logging.ts (or LOG_RETENTION_DAYS) to a finite limit of at least ${minimum} days.`,
+          )
+        }
+        return pass('Daily log files are never pruned.')
+      }
       if (logRetentionDays >= minimum) return pass(`Daily log files are kept ${logRetentionDays} days; ${STANDARD_NAMES[profile]} asks for at least ${minimum}.`)
       return fail(
         `Daily log files are kept ${logRetentionDays} days; ${STANDARD_NAMES[profile]} asks for at least ${minimum}.`,
-        `Set \`retentionDays\` in config/logging.ts (or LOG_RETENTION_DAYS) to at least ${minimum}, or 0 to keep every file.`,
+        profile === 'gdpr'
+          ? `Set \`retentionDays\` in config/logging.ts (or LOG_RETENTION_DAYS) to a finite limit of at least ${minimum} days.`
+          : `Set \`retentionDays\` in config/logging.ts (or LOG_RETENTION_DAYS) to at least ${minimum}, or 0 to keep every file.`,
       )
     },
   },
@@ -543,15 +573,96 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Audit records are kept long enough to audit',
     soc2: ['CC7.2'],
     hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+    gdpr: ['Art. 5(1)(e)', 'Art. 5(2)'],
     run: ({ auditRetentionDays }, profile) => {
       const minimum = COMPLIANCE_PROFILES[profile].auditRetentionDays
       const verify = '`buddy audit-log:verify` checks that none was edited or deleted.'
-      if (auditRetentionDays === 0) return pass(`Audit rows are never pruned. ${verify}`)
+      if (auditRetentionDays === 0) {
+        if (profile === 'gdpr') {
+          return fail(
+            'Audit rows are never pruned; GDPR Art. 5(1)(e) requires a storage limit on records that reference personal data.',
+            `Set \`auditRetentionDays\` in config/logging.ts (or AUDIT_RETENTION_DAYS) to a finite limit of at least ${minimum} days, or leave it unset under the gdpr profile, which keeps ${minimum} days.`,
+          )
+        }
+        return pass(`Audit rows are never pruned. ${verify}`)
+      }
       if (auditRetentionDays >= minimum) return pass(`Audit rows are kept ${auditRetentionDays} days, then pruned daily; ${STANDARD_NAMES[profile]} asks for at least ${minimum}. ${verify}`)
       return fail(
         `Audit rows are kept ${auditRetentionDays} days; ${STANDARD_NAMES[profile]} asks for at least ${minimum}.`,
-        `Set \`auditRetentionDays\` in config/logging.ts (or AUDIT_RETENTION_DAYS) to at least ${minimum}, or 0 to keep every row.`,
+        profile === 'gdpr'
+          ? `Set \`auditRetentionDays\` in config/logging.ts (or AUDIT_RETENTION_DAYS) to a finite limit of at least ${minimum} days, or leave it unset under the gdpr profile.`
+          : `Set \`auditRetentionDays\` in config/logging.ts (or AUDIT_RETENTION_DAYS) to at least ${minimum}, or 0 to keep every row.`,
       )
+    },
+  },
+  {
+    id: 'gdpr-declarations',
+    title: 'Personal data declarations can be honoured for access, erasure and retention',
+    soc2: ['P4.2', 'P5.1'],
+    hipaa: [],
+    gdpr: ['Art. 5(1)(e)', 'Art. 6(1)', 'Art. 15', 'Art. 17', 'Art. 20'],
+    run: ({ gdpr }, profile) => {
+      if (!gdpr) {
+        return profile === 'gdpr'
+          ? manual('No personal-data model declarations were gathered.', 'Run `buddy gdpr:register --stdout` to inspect personal data models and confirm access, erasure and retention policies.')
+          : pass('No personal-data declaration issues were reported.')
+      }
+      if (gdpr.problems.length > 0) {
+        const list = gdpr.problems.map(problem => `${problem.model}: ${problem.message}`).join('; ')
+        return fail(
+          `GDPR model declarations have problems that stop data-subject requests: ${list}.`,
+          'Fix each model\'s `personal` attributes and `traits.gdpr` declaration, then verify with `buddy gdpr:register --stdout`.',
+        )
+      }
+      if (gdpr.models === 0) {
+        return profile === 'gdpr'
+          ? manual('No loaded model declares `personal` attributes or a `gdpr` trait.', 'Mark personal attributes with `personal: true` and declare `traits.gdpr` on each model that holds personal data, or confirm the app stores none.')
+          : pass('No loaded model declares personal data.')
+      }
+      if (profile === 'gdpr' && gdpr.withoutLawfulBasis.length > 0) {
+        const list = gdpr.withoutLawfulBasis.join(', ')
+        return fail(
+          `Models holding personal data without a declared lawful basis and purpose (Art. 6 / Art. 30): ${list}.`,
+          `Add \`traits.gdpr: { basis, purpose }\` to ${list}, then refresh the register with \`buddy gdpr:register\`.`,
+        )
+      }
+      const retentionNote = gdpr.withRetention > 0
+        ? `, and ${gdpr.withRetention} ${gdpr.withRetention === 1 ? 'declares' : 'declare'} a retention policy`
+        : ''
+      return pass(`${gdpr.models} ${gdpr.models === 1 ? 'model declares' : 'models declare'} valid personal-data rules for \`buddy gdpr:export\` and \`buddy gdpr:erase\`${retentionNote}.`)
+    },
+  },
+  {
+    id: 'processing-register',
+    title: 'The Article 30 processing register is generated and current',
+    soc2: ['P1.1'],
+    hipaa: [],
+    gdpr: ['Art. 30'],
+    run: ({ gdpr }, profile) => {
+      const register = gdpr?.register
+      if (!register) {
+        return profile === 'gdpr'
+          ? fail('No Article 30 processing register status was gathered.', 'Run `buddy gdpr:register` and commit `database/processing-register.md` (or `.json`).')
+          : pass(`No GDPR processing register is committed; not required under ${STANDARD_NAMES[profile]}.`)
+      }
+      if (register.error) {
+        return fail(`Could not verify the Article 30 processing register: ${register.error}`, 'Fix the GDPR model declarations and regenerate with `buddy gdpr:register`.')
+      }
+      if (register.file) {
+        if (register.fresh)
+          return pass(`The Article 30 processing register at ${register.file} matches the current model declarations.`)
+        return fail(
+          `The Article 30 processing register at ${register.file} is out of date with the app's model declarations.`,
+          'Run `buddy gdpr:register` and commit the updated file (or run `buddy gdpr:register --check` in CI).',
+        )
+      }
+      if (profile === 'gdpr') {
+        return fail(
+          'No Article 30 processing register is committed at database/processing-register.md or database/processing-register.json.',
+          'Run `buddy gdpr:register` and commit the generated processing register.',
+        )
+      }
+      return pass(`No GDPR processing register is committed; not required under ${STANDARD_NAMES[profile]}.`)
     },
   },
 ]

@@ -13,7 +13,7 @@
 import type { ComplianceStandard } from './types'
 import { COMPLIANCE_CHECKS, STANDARD_NAMES } from './checks'
 
-export type EvidenceId = 'compliance-check' | 'authentication' | 'transport' | 'access-review' | 'backups' | 'audit-log' | 'retention'
+export type EvidenceId = 'compliance-check' | 'authentication' | 'transport' | 'access-review' | 'backups' | 'audit-log' | 'retention' | 'processing-register'
 
 export interface EvidenceItem {
   id: EvidenceId
@@ -79,6 +79,13 @@ export const EVIDENCE_ITEMS: readonly EvidenceItem[] = Object.freeze([
     shows: 'The days log files, audit rows, the activity feed and the request log are kept, and where each value comes from.',
     checks: ['log-retention', 'audit-retention'],
   },
+  {
+    id: 'processing-register',
+    file: 'processing-register.json',
+    title: 'The GDPR Article 30 processing register',
+    shows: 'Every model that holds personal data, its lawful basis, purpose, erasure rule, retention window and personal fields.',
+    checks: ['gdpr-declarations', 'processing-register'],
+  },
 ] satisfies EvidenceItem[])
 
 /** The criteria a file supports: its checks' criteria, then any it adds, each once. */
@@ -94,7 +101,7 @@ export function evidenceCriteria(item: EvidenceItem): Record<ComplianceStandard,
     ...checks.flatMap(check => check[standard]),
     ...(item.also?.[standard] ?? []),
   ])]
-  return { soc2: collect('soc2'), hipaa: collect('hipaa') }
+  return { soc2: collect('soc2'), hipaa: collect('hipaa'), gdpr: collect('gdpr') }
 }
 
 /** Who the bundle is about and when it was collected. Every file repeats it. */
@@ -149,9 +156,9 @@ export function evidenceReadme(context: EvidenceContext, files: ReadonlyArray<Ev
     '',
     `Collected by \`buddy compliance:evidence\` from ${context.app.name || 'the app'} (${context.app.url || 'no APP_URL'}, APP_ENV=${context.app.env || 'unset'}), against ${STANDARD_NAMES[context.profile]}.`,
     '',
-    '| File | What it shows | SOC 2 | HIPAA |',
-    '| --- | --- | --- | --- |',
-    ...items.map(({ file, item }) => `| \`${item.file}\`${file.status === 'unavailable' ? ' (not collected)' : ''} | ${cell(item.shows)} | ${file.evidence.supports.soc2.join(', ')} | ${file.evidence.supports.hipaa.join(', ')} |`),
+    '| File | What it shows | SOC 2 | HIPAA | GDPR |',
+    '| --- | --- | --- | --- | --- |',
+    ...items.map(({ file, item }) => `| \`${item.file}\`${file.status === 'unavailable' ? ' (not collected)' : ''} | ${cell(item.shows)} | ${file.evidence.supports.soc2.join(', ')} | ${file.evidence.supports.hipaa.join(', ')} | ${file.evidence.supports.gdpr.join(', ')} |`),
     '',
   ]
   if (missing.length) {

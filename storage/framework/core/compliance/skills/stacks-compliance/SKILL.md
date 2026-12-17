@@ -225,6 +225,7 @@ the behaviour changes.
 | --- | --- |
 | `docs/compliance/soc2.md` | What a SOC 2 audit asks, each criterion a Stacks app answers, what stays with the organization, and the open gaps |
 | `docs/compliance/hipaa.md` | The Security Rule section by section, required against addressable, the AWS Business Associate Addendum (accepted in AWS Artifact), HIPAA-eligible services, where PHI can leak |
+| `docs/compliance/gdpr.md` | GDPR (Regulation (EU) 2016/679) article by article, vendor DPAs and EU/UK regions, `profile: 'gdpr'`, `buddy gdpr:*` commands, and what stays with the organization |
 | `docs/compliance/controls.md` | The control matrix: control, criteria, feature, setting, evidence. A new control gets a row |
 | `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's settings and where the app is deployed, the evidence bundle, the access review |
 | `docs/compliance/audit-logging.md`, `backups.md`, `infrastructure.md`, `secure-development.md` | The hash-chained audit tables and `buddy audit-log:*`, encrypted dumps with the offsite copy and restore test, what is set in the AWS account (see `stacks-cloud`), CI checks and GitHub settings |
@@ -270,7 +271,7 @@ alarm on use of the root user, once for each account, showing every change first
 
 ## Gotchas
 
-- `complianceProfile()` throws on an unknown profile name instead of silently falling back to unset; valid values are `'soc2'` and `'hipaa'`.
-- Explicit app settings (`false` or `0` included) override `complianceDefault(...)`; turning `scrub.enabled: false` in `config/logging.ts` fails the `log-redaction` check.
-- GuardDuty, AWS Config, and CloudTrail with 14 CIS alarms are enabled automatically under `soc2` and `hipaa` via `withComplianceDefaults()` and verified by `buddy compliance:check --cloud`.
+- `complianceProfile()` throws on an unknown profile name instead of silently falling back to unset; valid values are `'soc2'`, `'hipaa'` and `'gdpr'`.
+- Explicit app settings (`false` or `0` included) override `complianceDefault(...)`; turning `scrub.enabled: false` in `config/logging.ts` fails the `log-redaction` check, and `0` (keep forever) fails `log-retention` and `audit-retention` under `gdpr` (Art. 5(1)(e)).
+- GuardDuty, AWS Config, and CloudTrail with 14 CIS alarms are enabled automatically under `soc2`, `hipaa` and `gdpr` via `withComplianceDefaults()` and verified by `buddy compliance:check --cloud`.
 - Database TLS under the current driver does not verify the server's certificate; document compensating controls where required by your audit scope.

@@ -36,13 +36,13 @@ function write(directory: string, files: Record<string, string>): void {
 }
 
 /** A user model with this password rule, hashing with these Bun.password options. */
-function userModel(rule: string, hashing: string): string {
+function userModel(rule: string, hashing: string, gdprPurpose = 'Account sign-in'): string {
   return [
     `import { schema } from '@stacksjs/validation'`,
     '',
     'export default {',
-    `  name: 'User', table: 'users', traits: { useAuth: true, useAudit: true },`,
-    `  attributes: { password: { validation: { rule: ${rule} } } },`,
+    `  name: 'User', table: 'users', traits: { useAuth: true, useAudit: true, gdpr: { basis: 'contract', purpose: '${gdprPurpose}' } },`,
+    `  attributes: { email: { personal: true }, password: { validation: { rule: ${rule} } } },`,
     `  set: { password: (attributes: { password: string }) => Bun.password.hashSync(attributes.password, ${hashing}) },`,
     '}',
     '',
@@ -209,7 +209,7 @@ describe('buddy compliance:evidence', () => {
     write(directory, {
       'config/auth.ts': 'export default { idleTimeout: 30 * 60_000, passkeys: { enabled: true }, magicLink: { enabled: true, expire: 10 } }\n',
       'config/database.ts': `export default { default: 'sqlite', backups: { destination: 's3://fixture-backups/db', key: '${OTHER_BACKUP_KEY}' }, connections: { sqlite: { database: ${JSON.stringify(database)} } } }\n`,
-      'app/Models/User.ts': userModel('schema.string().min(12).max(128)', `{ algorithm: 'argon2id', memoryCost: 4096, timeCost: 2 }`),
+      'app/Models/User.ts': userModel('schema.string().min(12).max(128)', `{ algorithm: 'argon2id', memoryCost: 4096, timeCost: 2 }`, 'Account sign-in and security auditing'),
     })
     seed('audit')
 
@@ -325,7 +325,7 @@ describe('buddy compliance:evidence', () => {
     expect(run.stdout).toContain(`Evidence for SOC 2 written to storage/compliance/evidence/${written[0]}`)
     expect(run.stdout).toMatch(/MISSING\s+transport\.json\s+Could not reach http:\/\/127\.0\.0\.1:1\//)
     expect(run.stdout).toMatch(/OK\s+audit-log\.json/)
-    expect(run.stdout).toContain('1 of 7 files could not be collected; each says why.')
+    expect(run.stdout).toContain('1 of 8 files could not be collected; each says why.')
 
     const out = join(directory, 'bundle-1')
     const before = readFileSync(join(out, 'README.md'), 'utf8')

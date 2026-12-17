@@ -139,10 +139,33 @@ export interface ComplianceInputs {
    */
   committedEnv: Array<{ file: string, plaintext: string[] }> | null
   /**
+   * Personal-data model declarations and Article 30 processing register state
+   * gathered via `@stacksjs/orm` (`resolveGdprPlan()` and `buddy gdpr:register`).
+   */
+  gdpr?: ComplianceGdprInputs
+  /**
    * Optional synthesized AWS CloudFormation template inspected when
    * `buddy compliance:check --cloud` runs (stacksjs/stacks#3619).
    */
   cloud?: CloudComplianceInputs
+}
+
+/** GDPR personal-data declarations and Article 30 processing register inputs. */
+export interface ComplianceGdprInputs {
+  /** Loaded models declaring `personal` attributes or a `traits.gdpr` policy. */
+  models: number
+  /** Declaration problems that stop `buddy gdpr:export` / `gdpr:erase` / `gdpr:register`. */
+  problems: Array<{ model: string, message: string }>
+  /** Models holding personal data without a declared lawful `basis` or `purpose` (Art. 6 / Art. 30). */
+  withoutLawfulBasis: string[]
+  /** Loaded models declaring a `retention` policy (Art. 5(1)(e)). */
+  withRetention: number
+  /** State of the committed Article 30 processing register (`database/processing-register.md` or `.json`). */
+  register: {
+    file: string | null
+    fresh: boolean
+    error?: string
+  }
 }
 
 /** Inputs for the `--cloud` CloudFormation template compliance checks. */
@@ -182,6 +205,8 @@ export interface ComplianceCheck {
   soc2: readonly string[]
   /** HIPAA Security Rule sections of 45 CFR. */
   hipaa: readonly string[]
+  /** GDPR Articles of Regulation (EU) 2016/679. */
+  gdpr: readonly string[]
   run: (inputs: ComplianceInputs, profile: ComplianceStandard) => ComplianceFinding
 }
 
@@ -191,6 +216,7 @@ export type ComplianceCheckResult = ComplianceFinding & {
   title: string
   soc2: string[]
   hipaa: string[]
+  gdpr: string[]
 }
 
 /** A full report. The key order is part of the `--json` shape. */

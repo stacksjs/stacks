@@ -78,7 +78,7 @@ function check(directory: string, args: string[], env: Record<string, string> = 
 
 function report(run: Run) {
   try {
-    return JSON.parse(run.stdout) as { version: number, profile: string, configured: unknown, generatedAt: string, summary: Record<string, number>, checks: Array<{ id: string, status: string, detail: string, fix: string | null, soc2: string[], hipaa: string[] }> }
+    return JSON.parse(run.stdout) as { version: number, profile: string, configured: unknown, generatedAt: string, summary: Record<string, number>, checks: Array<{ id: string, status: string, detail: string, fix: string | null, soc2: string[], hipaa: string[], gdpr: string[] }> }
   }
   catch {
     throw new Error(`not JSON (exit ${run.code}):\n${run.stdout}\n${run.stderr}`)
@@ -128,9 +128,9 @@ describe('buddy compliance:check', () => {
     expect([run.code, failed(run)]).toEqual([0, []])
     expect(Object.keys(result)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
     expect([result.version, result.profile, result.configured]).toEqual([1, 'soc2', 'soc2'])
-    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'api-key-lifetime', 'access-review', 'audit-trail', 'sensitive-fields', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-redaction', 'log-retention', 'audit-retention'])
+    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'api-key-lifetime', 'access-review', 'audit-trail', 'sensitive-fields', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-redaction', 'log-retention', 'audit-retention', 'gdpr-declarations', 'processing-register'])
     for (const check of result.checks)
-      expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
+      expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'gdpr', 'detail', 'fix'])
     expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://fixture-backups/db')
     expect(run.stdout).not.toContain(KEY)
   }, 60_000)
@@ -328,13 +328,49 @@ describe('buddy compliance:check', () => {
 
     const unknown = check(clean, ['--profile', 'pci'])
     expect(unknown.code).toBe(9)
-    expect(unknown.stdout + unknown.stderr).toContain('--profile must be soc2 or hipaa')
+    expect(unknown.stdout + unknown.stderr).toContain('--profile must be soc2, hipaa or gdpr')
 
     // A misspelled configured profile is never read as "no profile".
     const misspelled = check(project({ 'config/compliance.ts': `export default { profile: 'HIPAA' }\n` }), ['--json'])
     expect(misspelled.code).toBe(9)
-    expect(misspelled.stdout + misspelled.stderr).toContain("compliance.profile must be false, 'soc2' or 'hipaa'")
+    expect(misspelled.stdout + misspelled.stderr).toContain("compliance.profile must be false, 'soc2', 'hipaa' or 'gdpr'")
   }, 60_000)
+
+  it('supports --profile gdpr and config profile: gdpr, enforcing lawful basis, storage limits and a fresh Article 30 register', () => {
+    const dir = project({
+      'config/compliance.ts': `export default { profile: 'gdpr' }\n`,
+      'app/Models/User.ts': `export default {
+        name: 'User',
+        table: 'users',
+        traits: { useAuth: true, useAudit: true, gdpr: { basis: 'contract', purpose: 'Account authentication and service delivery', erasure: 'anonymize' } },
+        attributes: { email: { personal: true } },
+      }\n`,
+    })
+    // Missing processing register fails under gdpr.
+    const missingRegister = check(dir, ['--json'])
+    expect([missingRegister.code, report(missingRegister).profile, failed(missingRegister)]).toEqual([1, 'gdpr', ['processing-register']])
+
+    // Keeping logs forever (0) fails GDPR storage limitation (Art. 5(1)(e)).
+    const foreverLogs = check(dir, ['--json'], { LOG_RETENTION_DAYS: '0' })
+    expect(failed(foreverLogs)).toContain('log-retention')
+
+    // Generating the register makes the gdpr profile pass cleanly.
+    const gen = Bun.spawnSync([process.execPath, '--no-env-file', CLI, 'gdpr:register'], {
+      cwd: dir,
+      env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), APP_KEY: KEY },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(gen.exitCode, `${gen.stdout}\n${gen.stderr}`).toBe(0)
+    const fresh = check(dir, ['--json'])
+    expect([fresh.code, failed(fresh)]).toEqual([0, []])
+    expect(report(fresh).checks.find(c => c.id === 'processing-register')?.status).toBe('pass')
+
+    // Editing the committed register out of sync makes processing-register fail.
+    writeFileSync(join(dir, 'database/processing-register.md'), '# stale register\n')
+    const stale = check(dir, ['--json'])
+    expect([stale.code, failed(stale)]).toEqual([1, ['processing-register']])
+  }, 120_000)
   it('synthesizes the AWS stack and checks CloudTrail, 14 CIS alarms, GuardDuty, AWS Config, VPC flow logs, private subnets, SSH, and ALB hardening with --cloud (stacksjs/stacks#3619, #3620, #3621, #3622)', () => {
     const cloudConfig = `export const tsCloud = {
   project: { name: 'Fixture', slug: 'fixture', region: 'us-east-1' },

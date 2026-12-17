@@ -427,6 +427,15 @@ async function retention(settings: Loose, profile: ComplianceStandard | false): 
   }
 }
 
+async function processingRegister(): Promise<Loose> {
+  const { buildProcessingRegister, gdprRetentionDefaults, loadGdprModels, resolveGdprPlan } = await import('@stacksjs/orm')
+  const plan = resolveGdprPlan(await loadGdprModels(), { retentionDefaults: await gdprRetentionDefaults() })
+  if (plan.problems.length > 0) {
+    throw new Error(`GDPR declarations cannot be honoured: ${plan.problems.map(p => `${p.model}: ${p.message}`).join('; ')}`)
+  }
+  return buildProcessingRegister(plan)
+}
+
 /** Collect every file in the bundle from the project at `root`. A file that cannot be collected says why. */
 export async function collectEvidence(root: string, options: EvidenceOptions): Promise<EvidenceBundle> {
   const { config, overridesReady } = await import('@stacksjs/config')
@@ -451,6 +460,7 @@ export async function collectEvidence(root: string, options: EvidenceOptions): P
     'backups': () => backups(settings, root, inputs),
     'audit-log': () => auditLog(),
     'retention': () => retention(settings, options.configured),
+    'processing-register': () => processingRegister(),
   }
 
   const files: EvidenceFile[] = []

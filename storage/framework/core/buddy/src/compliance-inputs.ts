@@ -245,6 +245,62 @@ async function sensitiveFields(models: Loose[], scrubEnabled: boolean): Promise<
   )
 }
 
+/**
+ * Resolve GDPR personal-data model declarations and compare any committed
+ * Article 30 processing register (`database/processing-register.md` or `.json`)
+ * against the rendered output of `buddy gdpr:register`.
+ */
+async function gdprDeclarations(root: string): Promise<ComplianceInputs['gdpr']> {
+  const { buildProcessingRegister, gdprRetentionDefaults, loadGdprModels, renderProcessingRegister, resolveGdprPlan } = await import('@stacksjs/orm')
+  const plan = resolveGdprPlan(await loadGdprModels(), { retentionDefaults: await gdprRetentionDefaults() })
+  const withoutLawfulBasis = plan.models
+    .filter(model => !model.basis || !model.purpose)
+    .map(model => model.model)
+  const withRetention = plan.models.filter(model => model.retention !== null).length
+
+  const mdRel = 'database/processing-register.md'
+  const jsonRel = 'database/processing-register.json'
+  const mdPath = join(root, mdRel)
+  const jsonPath = join(root, jsonRel)
+  const existing = existsSync(mdPath)
+    ? { rel: mdRel, abs: mdPath, format: 'markdown' as const }
+    : existsSync(jsonPath)
+      ? { rel: jsonRel, abs: jsonPath, format: 'json' as const }
+      : null
+
+  if (plan.problems.length > 0) {
+    return {
+      models: plan.models.length,
+      problems: plan.problems,
+      withoutLawfulBasis,
+      withRetention,
+      register: {
+        file: existing?.rel ?? null,
+        fresh: false,
+        error: `GDPR declarations have ${plan.problems.length} problem(s) preventing register generation.`,
+      },
+    }
+  }
+
+  let fresh = false
+  if (existing) {
+    const rendered = renderProcessingRegister(buildProcessingRegister(plan), existing.format)
+    const onDisk = readFileSync(existing.abs, 'utf8')
+    fresh = onDisk === rendered
+  }
+
+  return {
+    models: plan.models.length,
+    problems: [],
+    withoutLawfulBasis,
+    withRetention,
+    register: {
+      file: existing?.rel ?? null,
+      fresh,
+    },
+  }
+}
+
 /** Each committed env file and its secret-shaped plaintext keys, or null outside git. */
 async function committedEnv(root: string): Promise<ComplianceInputs['committedEnv']> {
   const listed = Bun.spawnSync(['git', 'ls-files'], { cwd: root, stdout: 'pipe', stderr: 'pipe' })
@@ -374,6 +430,7 @@ export async function gatherComplianceInputs(root: string, options: GatherCompli
     apiKeys: await apiKeys(root),
     identityModels: await identityModels(models),
     sensitiveFields: await sensitiveFields(models, scrub.enabled),
+    gdpr: await gdprDeclarations(root),
     backup: await backup(settings, root, new Date()),
     logRedaction: { enabled: scrub.enabled, keys: scrub.keys.map(String), ignored: scrub.ignored },
     logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays }),
