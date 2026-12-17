@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/ConfirmDialog', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/Modal', '../Content/MediaPickerModal')
+@import('../UI/Button', '../UI/ConfirmDialog', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/Modal', '../UI/Toggle', '../Content/MediaPickerModal')
 
 <script client>
 import type {
@@ -1567,10 +1567,7 @@ onMount(() => {
               <input type="text" aria-label="Tier CTA label" placeholder="CTA label" class="px-2 py-1 min-w-0 w-full bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="tier.ctaLabel || ''" @input="updateBlockNestedItem('tiers', idx, 'ctaLabel', $event.target.value)" />
               <input type="text" aria-label="Tier CTA URL" placeholder="#cta" class="px-2 py-1 min-w-0 w-full font-mono bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="tier.ctaHref || ''" @input="updateBlockNestedItem('tiers', idx, 'ctaHref', $event.target.value)" />
             </div>
-            <label class="inline-flex gap-1.5 items-center text-[11px] text-neutral-700 dark:text-neutral-300 cursor-pointer">
-              <input type="checkbox" class="rounded cursor-pointer" :checked="Boolean(tier.highlighted)" @change="updateBlockNestedItem('tiers', idx, 'highlighted', $event.target.checked)" />
-              Highlight as Popular tier
-            </label>
+            <Toggle :checked="Boolean(tier.highlighted)" size="sm" label="Highlight as Popular tier" @update:checked="updateBlockNestedItem('tiers', idx, 'highlighted', $event)" />
             <textarea rows="3" aria-label="Plan features" placeholder="One feature per line" class="px-2 py-1 min-w-0 w-full bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="(tier.features || []).join('\n')" @input="updatePricingTierFeatures(idx, $event.target.value)"></textarea>
           </div>
         </div>

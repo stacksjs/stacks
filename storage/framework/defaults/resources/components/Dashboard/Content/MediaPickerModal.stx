@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Modal', '../UI/SearchFilter', '../UI/Select')
+@import('../UI/Button', '../UI/Modal', '../UI/SearchFilter', '../UI/Select', '../UI/Toggle')
 
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'
@@ -230,10 +230,9 @@ async function handleDirectUpload(event: Event): Promise<void> {
       <div class="flex flex-wrap gap-2 items-center">
         <SearchFilter v-model:searchValue="searchQuery" placeholder="Search assets or #tags" ariaLabel="Search MediaHQ assets" />
         <Select :if="tagOptions().length > 1" v-model:value="tagFilter" ariaLabel="Filter MediaHQ picker by tag" placeholder="" size="sm" :options="tagOptions()" />
-        <label class="inline-flex gap-1.5 items-center px-2.5 py-1.5 text-stone-700 text-xs dark:text-neutral-300 bg-stone-100 dark:bg-neutral-800 rounded-lg cursor-pointer">
-          <input type="checkbox" class="rounded cursor-pointer" :checked="starredOnly()" @change="starredOnly.set($event.target.checked)" />
-          Starred only
-        </label>
+        <div class="inline-flex items-center px-2.5 py-1.5 bg-stone-100 dark:bg-neutral-800 rounded-lg">
+          <Toggle v-model:checked="starredOnly" size="sm" label="Starred only" />
+        </div>
       </div>
       <div class="flex gap-2 items-center">
         <label class="inline-flex gap-1.5 items-center px-3 py-1.5 font-medium text-white text-xs bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer">
