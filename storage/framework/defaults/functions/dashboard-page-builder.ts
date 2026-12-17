@@ -623,3 +623,125 @@ export function compileClientStxPreview(doc: ClientBuilderDocument): string {
     '</html>',
   ].filter(Boolean).join('\n')
 }
+
+export const BUILDER_HISTORY_LIMIT = 40
+
+export interface BuilderHistoryState {
+  past: ClientBuilderDocument[]
+  future: ClientBuilderDocument[]
+}
+
+export function cloneBuilderDocument(doc: ClientBuilderDocument): ClientBuilderDocument {
+  return JSON.parse(JSON.stringify(doc)) as ClientBuilderDocument
+}
+
+export function createBuilderHistory(): BuilderHistoryState {
+  return { past: [], future: [] }
+}
+
+export function pushBuilderHistory(
+  history: BuilderHistoryState,
+  snapshot: ClientBuilderDocument,
+  limit: number = BUILDER_HISTORY_LIMIT,
+): BuilderHistoryState {
+  const maxEntries = Math.max(1, Math.floor(limit))
+  const nextPast = [...history.past, cloneBuilderDocument(snapshot)]
+  const trimmedPast = nextPast.length > maxEntries
+    ? nextPast.slice(nextPast.length - maxEntries)
+    : nextPast
+  return {
+    past: trimmedPast,
+    future: [],
+  }
+}
+
+export function undoBuilderHistory(
+  history: BuilderHistoryState,
+  current: ClientBuilderDocument,
+  limit: number = BUILDER_HISTORY_LIMIT,
+): { history: BuilderHistoryState, document: ClientBuilderDocument | null } {
+  if (history.past.length === 0)
+    return { history, document: null }
+  const maxEntries = Math.max(1, Math.floor(limit))
+  const nextPast = history.past.slice(0, -1)
+  const restored = cloneBuilderDocument(history.past[history.past.length - 1]!)
+  const nextFuture = [cloneBuilderDocument(current), ...history.future].slice(0, maxEntries)
+  return {
+    history: {
+      past: nextPast,
+      future: nextFuture,
+    },
+    document: restored,
+  }
+}
+
+export function redoBuilderHistory(
+  history: BuilderHistoryState,
+  current: ClientBuilderDocument,
+  limit: number = BUILDER_HISTORY_LIMIT,
+): { history: BuilderHistoryState, document: ClientBuilderDocument | null } {
+  if (history.future.length === 0)
+    return { history, document: null }
+  const maxEntries = Math.max(1, Math.floor(limit))
+  const restored = cloneBuilderDocument(history.future[0]!)
+  const nextFuture = history.future.slice(1)
+  const nextPast = [...history.past, cloneBuilderDocument(current)]
+  const trimmedPast = nextPast.length > maxEntries
+    ? nextPast.slice(nextPast.length - maxEntries)
+    : nextPast
+  return {
+    history: {
+      past: trimmedPast,
+      future: nextFuture,
+    },
+    document: restored,
+  }
+}
+
+export function reorderBuilderBlocks(
+  blocks: readonly ClientBuilderBlock[],
+  sourceId: string,
+  targetId: string,
+): ClientBuilderBlock[] {
+  const copy = [...blocks]
+  if (!sourceId || !targetId || sourceId === targetId)
+    return copy
+  const fromIdx = copy.findIndex(b => b.id === sourceId)
+  const toIdx = copy.findIndex(b => b.id === targetId)
+  if (fromIdx === -1 || toIdx === -1)
+    return copy
+  const [moved] = copy.splice(fromIdx, 1)
+  copy.splice(toIdx, 0, moved!)
+  return copy
+}
+
+export function insertBuilderBlockAfter(
+  blocks: readonly ClientBuilderBlock[],
+  afterId: string | null | undefined,
+  created: ClientBuilderBlock,
+): ClientBuilderBlock[] {
+  const next = [...blocks]
+  if (afterId) {
+    const idx = next.findIndex(b => b.id === afterId)
+    if (idx !== -1) {
+      next.splice(idx + 1, 0, created)
+      return next
+    }
+  }
+  const footerIndex = next.findIndex(b => b.type === 'footer')
+  if (created.type !== 'footer' && footerIndex !== -1)
+    next.splice(footerIndex, 0, created)
+  else
+    next.push(created)
+  return next
+}
+
+export function isEditableKeyboardTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object')
+    return false
+  const candidate = target as { tagName?: unknown, isContentEditable?: unknown }
+  if (candidate.isContentEditable === true)
+    return true
+  const tag = typeof candidate.tagName === 'string' ? candidate.tagName.toUpperCase() : ''
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
