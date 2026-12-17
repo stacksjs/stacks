@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.854...v0.75.855)
+
+## 🐛 Bug Fixes
+
+- **types**: resolve complete-sign-in, storage integrity, and duplicate formBody typecheck errors ([50315d8](https://github.com/stacksjs/stacks/commit/50315d8)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.853...v0.75.854)
 
 ## ✨ Features
