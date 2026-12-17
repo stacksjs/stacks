@@ -280,17 +280,9 @@ const RUNTIME_PACKAGES = ['@stacksjs/stx', '@stacksjs/components', 'bun-plugin-s
 type RuntimeLock = { packages?: Record<string, unknown>, workspaces?: Record<string, unknown> }
 
 /**
- * The runtime packages a bun.lock resolves to more than one version, with the
- * lock's entries for them removed.
- *
- * An upgrade moves the framework's packages, and they ask for the STX release
- * they were tested against "or newer". A package the app does not declare
- * stays wherever the old lock put it whenever some other dependent's range
- * still allows that: bunpress's `^0.2.550` kept a top-level 0.2.798 while
- * fifteen framework packages nested 0.2.913 beneath it, so the app ran two
- * runtimes, which do not share what they register. Bun has no command that
- * re-resolves a dependency the app does not declare; without its entries,
- * the next install resolves one version that satisfies every dependent.
+ * Find split runtime versions without deleting any resolution. Bun needs the
+ * complete dependency graph for a targeted update. A dangling dependency can
+ * cause it to discard the whole lock and upgrade unrelated packages (#3694).
  */
 export function splitRuntimeFromLock(lock: RuntimeLock): string[] {
   const packages = lock.packages ?? {}
@@ -300,12 +292,7 @@ export function splitRuntimeFromLock(lock: RuntimeLock): string[] {
     return Array.isArray(entry) && typeof entry[0] === 'string' ? entry[0].slice(entry[0].lastIndexOf('@') + 1) : undefined
   }
 
-  const split = RUNTIME_PACKAGES.filter(name => new Set(entriesOf(name).map(versionOf)).size > 1)
-  for (const name of split) {
-    for (const key of entriesOf(name))
-      delete packages[key]
-  }
-  return split
+  return RUNTIME_PACKAGES.filter(name => new Set(entriesOf(name).map(versionOf)).size > 1)
 }
 
 /** Remove older workspace installs that would shadow the sole hoisted lock entry. */
@@ -345,12 +332,11 @@ export function pruneStaleWorkspaceRuntime(projectRoot: string, lock: RuntimeLoc
   return removed
 }
 
-/**
- * Leave the project on one STX runtime (see `splitRuntimeFromLock`): when the
- * lock holds two versions of a runtime package, drop them and install again.
- * Returns the packages that were rejoined.
- */
-async function installOneRuntime(projectRoot: string): Promise<string[]> {
+/** Refresh only duplicated runtime packages, preserving the app's declared dependencies. */
+export async function installOneRuntime(
+  projectRoot: string,
+  run: (command: string, options: { cwd: string }) => Promise<{ isErr: boolean }> = runCommand,
+): Promise<string[]> {
   const lockPath = join(projectRoot, 'bun.lock')
   if (!existsSync(lockPath))
     return []
@@ -358,11 +344,23 @@ async function installOneRuntime(projectRoot: string): Promise<string[]> {
   const split = splitRuntimeFromLock(lock)
   if (split.length > 0) {
     const originalLock = readFileSync(lockPath)
-    writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`)
-    const installed = await runCommand('bun install', { cwd: projectRoot })
-    if (installed.isErr) {
+    const manifestPath = join(projectRoot, 'package.json')
+    const manifest = readFileSync(manifestPath)
+    try {
+      const updated = await run(`bun update ${split.join(' ')} --lockfile-only`, { cwd: projectRoot })
+      if (!readFileSync(manifestPath).equals(manifest))
+        throw new Error('Updating split STX runtime packages changed the application manifest.')
+      if (updated.isErr)
+        throw new Error(`Could not update ${split.join(', ')} in bun.lock.`)
+      const installed = await run('bun install --frozen-lockfile', { cwd: projectRoot })
+      if (installed.isErr)
+        throw new Error(`Installing the updated runtime failed for ${split.join(', ')}.`)
+    }
+    catch (error) {
+      if (!existsSync(manifestPath) || !readFileSync(manifestPath).equals(manifest))
+        writeFileSync(manifestPath, manifest)
       writeFileSync(lockPath, originalLock)
-      throw new Error(`Re-resolving ${split.join(', ')} to one version failed: run \`bun install\` and re-run buddy upgrade.`)
+      throw error
     }
   }
 
@@ -372,7 +370,7 @@ async function installOneRuntime(projectRoot: string): Promise<string[]> {
   const removed = pruneStaleWorkspaceRuntime(projectRoot, after)
   if (removed.length > 0)
     console.log(`  Removed stale workspace runtime installs: ${removed.join(', ')}.\n`)
-  const still = splitRuntimeFromLock(structuredClone(after))
+  const still = splitRuntimeFromLock(after)
   if (still.length > 0)
     console.warn(`  ${still.join(', ')} still resolve to more than one version: a dependency pins an STX release outside the framework's range. \`bun why ${still[0]}\` names it.`)
   return split.filter(name => !still.includes(name))

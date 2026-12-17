@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import { applyBumps, applyCraftFloor, applyRuntimePins, craftFloor, declaredCraftPackages, keepsNewerRelease, lockfileOnlyAddCommands, lockfileVersion, planPackageInstall, resolveCraftPins, baseVersion, frameworkPackageUpdateCommand, hasStacksDependency, installedStacksVersion, lockstepPackages, needsFrameworkInstall, pantryRefreshFailure, pantryRefreshTimeoutMs, pruneStaleWorkspaceRuntime, publishedRuntimePins, refreshPantryWorkspaceMetadata, resolvePublishedRuntimePins, splitRuntimeFromLock, standalonePackageUpdateCommand } from '../src/upgrade/packages'
+import { applyBumps, applyCraftFloor, applyRuntimePins, craftFloor, declaredCraftPackages, keepsNewerRelease, lockfileOnlyAddCommands, lockfileVersion, planPackageInstall, resolveCraftPins, baseVersion, frameworkPackageUpdateCommand, hasStacksDependency, installedStacksVersion, installOneRuntime, lockstepPackages, needsFrameworkInstall, pantryRefreshFailure, pantryRefreshTimeoutMs, pruneStaleWorkspaceRuntime, publishedRuntimePins, refreshPantryWorkspaceMetadata, resolvePublishedRuntimePins, splitRuntimeFromLock, standalonePackageUpdateCommand } from '../src/upgrade/packages'
 
 const temporaryProjects: string[] = []
 
@@ -502,7 +502,7 @@ describe('raised pins keep the app\'s bun.lock format', () => {
 describe('one STX runtime after an upgrade', () => {
   const entry = (name: string, version: string): unknown[] => [`${name}@${version}`, '', {}, 'sha512-x']
 
-  it('drops every entry of a runtime package the lock resolves twice, and nothing else', () => {
+  it('identifies split runtimes without invalidating the lock that Bun must read', () => {
     // The shape uplink was left in: a top-level copy another dependent's
     // range still allowed, and the framework's newer one nested beneath it.
     const lock = { packages: {
@@ -512,8 +512,36 @@ describe('one STX runtime after an upgrade', () => {
       'bun-plugin-stx': entry('bun-plugin-stx', '0.2.913'),
       '@stacksjs/actions': entry('@stacksjs/actions', '0.75.628'),
     } }
+    const original = structuredClone(lock)
     expect(splitRuntimeFromLock(lock)).toEqual(['@stacksjs/stx'])
-    expect(Object.keys(lock.packages)).toEqual(['bun-plugin-stx', '@stacksjs/actions'])
+    expect(lock).toEqual(original)
+  })
+
+  it('targets only duplicate resolutions and rolls back a failed frozen install', async () => {
+    const project = mkdtempSync(join(tmpdir(), 'stacks-upgrade-runtime-'))
+    temporaryProjects.push(project)
+    const path = join(project, 'bun.lock')
+    const packages = {
+      '@stacksjs/desktop': entry('@stacksjs/desktop', '0.2.1043'),
+      'stacks/@stacksjs/desktop': entry('@stacksjs/desktop', '0.2.1039'),
+      'other': entry('other', '1.0.0'),
+    }
+    const original = JSON.stringify({ packages })
+    writeFileSync(path, original)
+    writeFileSync(join(project, 'package.json'), '{}')
+    const commands: string[] = []
+    await expect(installOneRuntime(project, async (command, { cwd }) => {
+      expect(cwd).toBe(project)
+      commands.push(command)
+      if (commands.length === 1) {
+        expect(readFileSync(path, 'utf8')).toBe(original)
+        writeFileSync(path, JSON.stringify({ packages: { '@stacksjs/desktop': packages['@stacksjs/desktop'], 'other': packages.other } }))
+        return { isErr: false }
+      }
+      return { isErr: true }
+    })).rejects.toThrow('Installing the updated runtime failed')
+    expect(commands).toEqual(['bun update @stacksjs/desktop --lockfile-only', 'bun install --frozen-lockfile'])
+    expect(readFileSync(path, 'utf8')).toBe(original)
   })
 
   it('leaves a lock with one version of each alone', () => {
