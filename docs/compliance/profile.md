@@ -1,23 +1,24 @@
 ---
 title: Compliance Profile
-description: One setting that holds a Stacks app to SOC 2 or HIPAA defaults, without changing anything you configured yourself.
+description: One setting that holds a Stacks app to SOC 2, HIPAA or GDPR defaults, without changing anything you configured yourself.
 ---
 # Compliance Profile
 
-Much of what a SOC 2 or HIPAA auditor asks about is a setting somewhere in a Stacks app: how long audit records are kept, whether backups are encrypted and copied offsite, whether a restore is tested. Each has a default that suits most apps. The compliance profile is one switch that moves those defaults to what the standard expects. [SOC 2](/compliance/soc2) and [HIPAA](/compliance/hipaa) say what each standard asks.
+Much of what a SOC 2, HIPAA or GDPR audit asks about is a setting somewhere in a Stacks app: how long audit records are kept, whether backups are encrypted and copied offsite, whether a restore is tested. Each has a default that suits most apps. The compliance profile is one switch that moves those defaults to what the standard expects. [SOC 2](/compliance/soc2), [HIPAA](/compliance/hipaa) and [GDPR](/compliance/gdpr) say what each standard asks.
 
 ```ts
 // config/compliance.ts
 import type { ComplianceConfig } from '@stacksjs/types'
 
 export default {
-  profile: 'soc2', // false, 'soc2' or 'hipaa'
+  profile: 'soc2', // false, 'soc2', 'hipaa' or 'gdpr'
 } satisfies ComplianceConfig
 ```
 
 - `false`, the default, changes nothing.
 - `'soc2'` applies the defaults a SOC 2 audit looks for.
 - `'hipaa'` applies everything `'soc2'` does, plus what the HIPAA Security Rule adds. Use it for an app that stores protected health information.
+- `'gdpr'` applies the technical and organisational security defaults aligned with GDPR Art. 25 and Art. 32, plus bounded 1-year retention (Art. 5(1)(e)). Pair it with `personal` attributes, `traits.gdpr` declarations and `buddy gdpr:register`.
 
 ## Your settings still win
 
@@ -29,7 +30,9 @@ A misspelled profile, such as `'HIPAA'` or `'soc-2'`, is an error: the type chec
 
 ## What each profile sets
 
-| Setting | No profile | `soc2` | `hipaa` | Why |
+`gdpr` sets the same defaults as `soc2` (technical and organisational security under Art. 32 with bounded 366-day retention under Art. 5(1)(e)), and `buddy compliance:check --profile gdpr` additionally enforces finite log/audit retention, lawful `basis`/`purpose` on personal-data models, and a fresh Article 30 processing register.
+
+| Setting | No profile | `soc2` / `gdpr` | `hipaa` | Why |
 | --- | --- | --- | --- | --- |
 | Audit record retention (`logging.auditRetentionDays`) | every row kept | 366 days | 2,192 days (6 years) | SOC 2 auditors sample a year of evidence. HIPAA requires six years for security documentation (45 CFR 164.316(b)(2)). |
 | Activity feed retention (`logging.activityRetentionDays`) | every row kept | 366 days | 2,192 days (6 years) | The `activities` feed records who changed what, so it is kept as long as the audit records it helps explain. |
@@ -77,7 +80,7 @@ So `staging` counts as deployed, and so does an app that kept the `APP_ENV=devel
 
 ## See what is still missing
 
-`buddy compliance:check` holds the app to its profile, or to `--profile soc2|hipaa`, and reports each control as pass, fail or a manual check, mapped to SOC 2 criteria and HIPAA sections. It exits non-zero on a gap, so a deploy can gate on it. See [Compliance Check](/guide/buddy/compliance).
+`buddy compliance:check` holds the app to its profile, or to `--profile soc2|hipaa|gdpr`, and reports each control as pass, fail or a manual check, mapped to SOC 2 criteria, HIPAA sections and GDPR articles. It exits non-zero on a gap, so a deploy can gate on it. See [Compliance Check](/guide/buddy/compliance).
 
 ## Reading a profile in your own code
 
@@ -86,7 +89,7 @@ Packages read these settings through `complianceDefault()` from `@stacksjs/confi
 ```ts
 import { complianceDefault, complianceProfile } from '@stacksjs/config'
 
-complianceProfile() // false, 'soc2' or 'hipaa'
+complianceProfile() // false, 'soc2', 'hipaa' or 'gdpr'
 
 // Pass your app's own setting, or undefined when it has none. You get that
 // setting, or the profile's value, or the fallback in the last argument.
@@ -99,4 +102,4 @@ The profiles and their values are exported as `COMPLIANCE_PROFILES`.
 
 A profile configures software, and only the settings in the table above. The database TLS it requires does not check the server's certificate: [`buddy compliance:check`](/guide/buddy/compliance) says what is still open.
 
-SOC 2 and HIPAA also need things no framework can provide: written policies, security training, a risk analysis, vendor agreements (a Business Associate Agreement with AWS and every other vendor that handles PHI), access reviews and penetration tests. [SOC 2](/compliance/soc2#what-stays-with-your-organization) and [HIPAA](/compliance/hipaa#what-stays-with-your-organization) list them. For access reviews, Stacks gives the reviewer the list: see [Access Reviews](/compliance/access-reviews). See [Secure Development](/compliance/secure-development) for the GitHub side.
+SOC 2, HIPAA and GDPR also need things no framework can provide: written policies, security training, a risk analysis, vendor agreements (a Business Associate Agreement for HIPAA or Data Processing Agreement for GDPR with AWS and every other vendor), access reviews and penetration tests. [SOC 2](/compliance/soc2#what-stays-with-your-organization), [HIPAA](/compliance/hipaa#what-stays-with-your-organization) and [GDPR](/compliance/gdpr#what-stays-with-your-organization) list them. For access reviews, Stacks gives the reviewer the list: see [Access Reviews](/compliance/access-reviews). See [Secure Development](/compliance/secure-development) for the GitHub side.

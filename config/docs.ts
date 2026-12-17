@@ -282,6 +282,7 @@ const config: BunPressOptions = {
           items: [
             { text: 'SOC 2', link: '/compliance/soc2' },
             { text: 'HIPAA', link: '/compliance/hipaa' },
+            { text: 'GDPR', link: '/compliance/gdpr' },
             { text: 'Control Matrix', link: '/compliance/controls' },
             { text: 'Compliance Profile', link: '/compliance/profile' },
             { text: 'Compliance Check', link: '/guide/buddy/compliance' },

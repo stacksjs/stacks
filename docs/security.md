@@ -35,7 +35,7 @@ Three more pages cover neighbouring ground:
 
 These pages say what the software does. An audit also asks which requirement each feature answers and what shows it:
 
-- [SOC 2](/compliance/soc2) and [HIPAA](/compliance/hipaa): what each standard asks, what Stacks covers, and what stays with your organization.
+- [SOC 2](/compliance/soc2), [HIPAA](/compliance/hipaa) and [GDPR](/compliance/gdpr): what each standard asks, what Stacks covers, and what stays with your organization.
 - [Control Matrix](/compliance/controls): each control with its feature, its setting and its evidence.
 - [Compliance Evidence](/compliance/evidence): one command that collects the files an auditor asks for.
 

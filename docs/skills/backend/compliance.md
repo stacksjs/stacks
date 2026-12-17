@@ -11,7 +11,7 @@ Use for SOC 2/HIPAA readiness - buddy compliance:check, the compliance:evidence 
 Read the skill for the implementation workflow and its current signatures. The
 [Native capabilities](/skills/platform/native) catalog maps the package to
 source and retained evidence. Operators preparing for an audit should start with
-[SOC 2](/compliance/soc2) or [HIPAA](/compliance/hipaa) and the
+[SOC 2](/compliance/soc2), [HIPAA](/compliance/hipaa) or [GDPR](/compliance/gdpr) and the
 [Control Matrix](/compliance/controls), then read
 [Compliance Check](/guide/buddy/compliance),
 [Compliance Evidence](/compliance/evidence),

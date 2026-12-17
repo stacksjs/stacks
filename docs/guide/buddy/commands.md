@@ -1355,7 +1355,7 @@ buddy completion bash > /usr/local/etc/bash_completion.d/buddy
 
 ### `compliance:check`
 
-Check the app against SOC 2 or HIPAA: each control it can show, mapped to the criteria it supports, failing on a gap
+Check the app against SOC 2, HIPAA or GDPR: each control it can show, mapped to the criteria it supports, failing on a gap
 
 - Usage: `$ buddy compliance:check`
 - Namespace: `compliance`
@@ -1364,7 +1364,7 @@ Check the app against SOC 2 or HIPAA: each control it can show, mapped to the cr
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--profile` | Hold the app to this standard instead of the profile in config/compliance.ts: soc2 or hipaa | value, required | - |
+| `--profile` | Hold the app to this standard instead of the profile in config/compliance.ts: soc2, hipaa or gdpr | value, required | - |
 | `--cloud` | Also synthesize the AWS CloudFormation stack from config/cloud.ts and check its CloudTrail and CIS alarms | boolean, optional | `false` |
 | `--json` | Print the report as JSON | boolean, optional | `false` |
 
@@ -1373,6 +1373,7 @@ Examples:
 ```bash
 buddy compliance:check
 buddy compliance:check --profile hipaa
+buddy compliance:check --profile gdpr
 buddy compliance:check --cloud
 NODE_ENV=production buddy compliance:check --json
 ```
@@ -1390,7 +1391,7 @@ Write a dated evidence bundle for a compliance platform: one file per control, e
 | --- | --- | --- | --- |
 | `--out` | Write the bundle to this new or empty directory instead of storage/compliance/evidence/<time> | value, required | - |
 | `--url` | Probe this address for TLS and security headers instead of APP_URL | value, required | - |
-| `--profile` | Hold the app to this standard instead of the profile in config/compliance.ts: soc2 or hipaa | value, required | - |
+| `--profile` | Hold the app to this standard instead of the profile in config/compliance.ts: soc2, hipaa or gdpr | value, required | - |
 | `--json` | Print where the bundle went and what each file holds, as JSON | boolean, optional | `false` |
 
 Examples:

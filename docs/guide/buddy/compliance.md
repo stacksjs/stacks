@@ -1,15 +1,16 @@
 ---
 title: Compliance Check
-description: "Ask what a SOC 2 or HIPAA auditor would flag in your app. buddy compliance:check reports each control the app can show, maps it to the criteria it supports, and exits non-zero on a gap."
+description: "Ask what a SOC 2, HIPAA or GDPR auditor would flag in your app. buddy compliance:check reports each control the app can show, maps it to the criteria it supports, and exits non-zero on a gap."
 ---
 
 # Compliance Check
 
-`buddy compliance:check` answers "what would an auditor flag in this app?" without reading every config file. It checks the settings a SOC 2 or HIPAA audit asks about, says what it found, names the criteria each check gives evidence for, and tells you what to change.
+`buddy compliance:check` answers "what would an auditor flag in this app?" without reading every config file. It checks the settings a SOC 2, HIPAA or GDPR audit asks about, says what it found, names the criteria each check gives evidence for, and tells you what to change.
 
 ```bash
 ./buddy compliance:check                  # against the profile in config/compliance.ts
 ./buddy compliance:check --profile hipaa  # against a standard you have not adopted yet
+./buddy compliance:check --profile gdpr   # against GDPR articles and model declarations
 ./buddy compliance:check --cloud          # also synthesize and audit the AWS CloudFormation stack
 ./buddy compliance:check --json           # for CI, dashboards and evidence files
 ```
@@ -50,11 +51,11 @@ Checked against SOC 2 (the profile in config/compliance.ts).
 
 ## Which standard it checks against
 
-- `--profile soc2` or `--profile hipaa` picks the standard for this run.
+- `--profile soc2`, `--profile hipaa` or `--profile gdpr` picks the standard for this run.
 - Without the flag, the check uses the profile in `config/compliance.ts`. See [Compliance Profile](/compliance/profile).
 - With no profile set there, it checks against SOC 2 as a baseline and says so on the first line.
 
-HIPAA holds the app to everything SOC 2 does, with longer retention and a shorter idle timeout. [SOC 2](/compliance/soc2) and [HIPAA](/compliance/hipaa) say what each standard asks, and the [Control Matrix](/compliance/controls) lists every control with the check that reports on it.
+HIPAA holds the app to everything SOC 2 does, with longer retention and a shorter idle timeout. GDPR holds the app to bounded log and audit retention (never keeping them forever), lawful basis and purpose declarations on personal-data models, and a current Article 30 processing register. [SOC 2](/compliance/soc2), [HIPAA](/compliance/hipaa) and [GDPR](/compliance/gdpr) say what each standard asks, and the [Control Matrix](/compliance/controls) lists every control with the check that reports on it.
 
 ## Check the production settings
 
@@ -107,8 +108,10 @@ Because of the exit code, a deploy can be gated on it, like `migrate:status --re
 | `backup-recent` | The newest dump with a manifest in the backups directory is under 26 hours old. `manual` where the directory holds none, as on a laptop: run the check on the server that takes the backups. | A1.2 | 164.308(a)(7)(ii)(A) |
 | `restore-test` | The newest receipt `buddy db:restore-test` wrote passed and is under 32 days old. `manual` where there is no receipt. See [Testing a restore](/guide/buddy/db#testing-a-restore). | A1.3 | 164.308(a)(7)(ii)(D) |
 | `log-redaction` | Redaction is on: `scrub.enabled` in `config/logging.ts` is not `false`, and each entry in `scrub.keys` is a non-empty string or a RegExp, since the logger skips any other. The pass lists the keys the app adds to the framework's own. See [Redaction](/basics/logging#redaction). | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(a)(1) |
-| `log-retention` | Daily log files are kept at least as long as the standard asks: 366 days for SOC 2, 2,192 days (6 years) for HIPAA. `0` keeps every file. Set with `retentionDays` in `config/logging.ts` or `LOG_RETENTION_DAYS`. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
-| `audit-retention` | Audit rows are kept at least as long as the standard asks, by the same minimums. `0` keeps every row. The value is the one the daily audit prune uses: `AUDIT_RETENTION_DAYS`, then `auditRetentionDays` in `config/logging.ts`, then the app's own profile. So a `--profile hipaa` run fails an app on the `soc2` profile that sets no retention of its own, since `soc2` keeps rows a year. See [Audit Logging](/compliance/audit-logging). | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+| `log-retention` | Daily log files are kept at least as long as the standard asks: 366 days for SOC 2 and GDPR, 2,192 days (6 years) for HIPAA. `0` keeps every file under SOC 2 and HIPAA, and fails under GDPR (Art. 5(1)(e) storage limitation). Set with `retentionDays` in `config/logging.ts` or `LOG_RETENTION_DAYS`. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+| `audit-retention` | Audit rows are kept at least as long as the standard asks, by the same minimums (`0` fails under GDPR for storage limitation). The value is the one the daily audit prune uses: `AUDIT_RETENTION_DAYS`, then `auditRetentionDays` in `config/logging.ts`, then the app's own profile. See [Audit Logging](/compliance/audit-logging). | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+| `gdpr-declarations` | Every loaded model's `personal` attributes and `traits.gdpr` rules resolve with no declaration problems, so `buddy gdpr:export`, `gdpr:erase` and `gdpr:prune` can run. Under `--profile gdpr`, every model holding personal data also declares a lawful `basis` and `purpose` (Art. 6 / Art. 30). | P4.2, P5.1 | |
+| `processing-register` | Any committed `database/processing-register.md` (or `.json`) matches the current model declarations (same check as `buddy gdpr:register --check`). Under `--profile gdpr`, the register must be committed and current (Art. 30). | P1.1 | |
 
 More checks arrive as the rest of the [compliance work](https://github.com/stacksjs/stacks/issues/3595) lands, each with its row here.
 
@@ -154,6 +157,7 @@ See [CloudTrail and the CIS alarms](/compliance/infrastructure#cloudtrail-and-th
       "status": "fail",
       "soc2": ["A1.2"],
       "hipaa": ["164.308(a)(7)(ii)(A)"],
+      "gdpr": ["Art. 32(1)(c)"],
       "detail": "No backup destination is set, so `buddy db:backup` dumps stay on the same disk as the database.",
       "fix": "Set `backups.destination` in config/database.ts (or DB_BACKUP_DESTINATION), for example `disk://backups`."
     }

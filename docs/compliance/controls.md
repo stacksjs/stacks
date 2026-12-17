@@ -1,6 +1,6 @@
 ---
 title: Control Matrix
-description: Every security control a Stacks app provides, in one table - the SOC 2 criteria and HIPAA sections it supports, the feature that does it, the setting that turns it on, and the evidence that shows it.
+description: Every security and privacy control a Stacks app provides, in one table - the SOC 2 criteria, HIPAA sections and GDPR articles it supports, the feature that does it, the setting that turns it on, and the evidence that shows it.
 ---
 # Control Matrix
 
@@ -8,7 +8,7 @@ An audit asks the same three questions about every control: what requirement it 
 
 How to read a row:
 
-- **SOC 2** and **HIPAA** name the criteria and sections the control supports. [SOC 2](/compliance/soc2) and [HIPAA](/compliance/hipaa) say what each one asks.
+- **SOC 2**, **HIPAA** and **GDPR** name the criteria, sections and articles the control supports. [SOC 2](/compliance/soc2), [HIPAA](/compliance/hipaa) and [GDPR](/compliance/gdpr) say what each one asks.
 - **Setting** is what turns the control on. "Always on" means there is nothing to set.
 - **Evidence** is what you hand over. A name in code style ending in `.json` is a file in the bundle [`buddy compliance:evidence`](/compliance/evidence) writes. A check is a row in [`buddy compliance:check`](/guide/buddy/compliance), which the bundle includes as `compliance-check.json`.
 
@@ -124,14 +124,15 @@ See [Secure Development](/compliance/secure-development).
 
 ## Data handling
 
-| Control | SOC 2 | HIPAA | What does it | Setting | Evidence |
-| --- | --- | --- | --- | --- | --- |
-| Secrets are kept out of the logs | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(a)(1) | Passwords, tokens, keys, one-time codes and encrypted attributes become `[REDACTED]` before a line is written or sent | Always on. `scrub.keys` in `config/logging.ts` adds keys | The `log-redaction` check |
-| Malicious files are kept out | CC6.8 | 164.308(a)(5)(ii)(B) | Uploads and attachments are scanned, and a detection is quarantined | `driver` and `failClosed` in `config/malware.ts` | The records under `storage/quarantine/` |
-| Data is deleted when its time is up | C1.2, P4.2, P4.3 | | A retention declared on the model, applied every day | `retention` in the model's `gdpr` trait | The `retention` rows in `gdpr_requests` |
-| A person can get a copy of their data, and have it erased | P5.1 | | Access exports and erasure from what the models declare | `personal` attributes and the `gdpr` trait | The rows in `gdpr_requests`, and the processing register |
+| Control | SOC 2 | HIPAA | GDPR | What does it | Setting | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| Secrets are kept out of the logs | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(a)(1) | Art. 5(1)(c), Art. 25(1), Art. 32(1)(b) | Passwords, tokens, keys, one-time codes and encrypted attributes become `[REDACTED]` before a line is written or sent | Always on. `scrub.keys` in `config/logging.ts` adds keys | The `log-redaction` check |
+| Malicious files are kept out | CC6.8 | 164.308(a)(5)(ii)(B) | Art. 32(1)(b) | Uploads and attachments are scanned, and a detection is quarantined | `driver` and `failClosed` in `config/malware.ts` | The records under `storage/quarantine/` |
+| Data is deleted when its time is up | C1.2, P4.2, P4.3 | | Art. 5(1)(e) | A retention declared on the model, applied every day by `buddy gdpr:prune` | `retention` in the model's `gdpr` trait | The `gdpr-declarations` check, the `retention` rows in `gdpr_requests`, `processing-register.json` |
+| A person can get a copy of their data, and have it erased | P5.1 | | Art. 6(1), Art. 15, Art. 17, Art. 20 | Access exports and erasure from what the models declare | `personal` attributes and the `gdpr` trait (`basis`, `purpose`, `erasure`) | The `gdpr-declarations` check, the rows in `gdpr_requests`, `processing-register.json` |
+| Processing activities are recorded and kept current | P1.1 | | Art. 30 | `buddy gdpr:register` generates the register from your models; `--check` fails on drift | `personal` attributes and `traits.gdpr`, committed at `database/processing-register.md` (or `.json`) | The `processing-register` check, `processing-register.json` |
 
-The C and P criteria belong to SOC 2's optional confidentiality and privacy categories. See [Malware Scanning](/guide/malware-scanning) and [Personal Data and GDPR](/guide/gdpr).
+The C and P criteria belong to SOC 2's optional confidentiality and privacy categories. See [GDPR](/compliance/gdpr), [Malware Scanning](/guide/malware-scanning) and [Personal Data and GDPR](/guide/gdpr).
 
 ## Controls with no software
 
@@ -139,3 +140,4 @@ A list of controls is not complete with these rows alone. Policies, training, th
 
 - [What stays with your organization, for SOC 2](/compliance/soc2#what-stays-with-your-organization)
 - [What stays with your organization, for HIPAA](/compliance/hipaa#what-stays-with-your-organization)
+- [What stays with your organization, for GDPR](/compliance/gdpr#what-stays-with-your-organization)
