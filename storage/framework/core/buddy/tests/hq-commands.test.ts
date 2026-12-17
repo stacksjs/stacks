@@ -316,7 +316,8 @@ describe('buddy hq:connect', () => {
   it('names the services it knows when asked for one it does not', () => {
     expect(resolveHqServices([])).toEqual({ services: ['bughq', 'loghq'] })
     expect(resolveHqServices(['LogHQ', 'loghq'])).toEqual({ services: ['loghq'] })
-    expect(resolveHqServices(['sentry'])).toEqual({ error: 'Unknown service: sentry. Choose from bughq, loghq, analyticshq, statushq, supporthq, commshq, reportshq, mapshq.' })
+    expect(resolveHqServices(['SearchHQ', 'searchhq'])).toEqual({ services: ['searchhq'] })
+    expect(resolveHqServices(['sentry'])).toEqual({ error: 'Unknown service: sentry. Choose from bughq, loghq, analyticshq, statushq, supporthq, commshq, reportshq, mapshq, searchhq.' })
   })
 
   describe('writing .env', () => {
