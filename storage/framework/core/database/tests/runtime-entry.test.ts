@@ -1,6 +1,7 @@
 import type { BuildOutput, BunPlugin } from 'bun'
 import { describe, expect, it } from 'bun:test'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { db as rootDb } from '../src'
 import * as runtime from '../src/runtime'
 import { db as runtimeDb } from '../src/runtime'
@@ -99,5 +100,41 @@ describe('database runtime entry', () => {
     // plaintext.ts predicate is runtime support, not an env tooling import.
     const toolingModules = ['cli.ts', 'deployment.ts', 'tenants.ts', 'utils.ts']
     expect([...inputs].filter(source => toolingModules.some(module => source.endsWith(`/env/src/${module}`)))).toEqual([])
+  })
+
+  it('keeps heavy framework root barrels out of its static import statements', () => {
+    const transpiler = new Bun.Transpiler({ loader: 'ts' })
+    const srcRoot = resolve(import.meta.dir, '../src')
+    const visited = new Set<string>()
+    const forbidden: string[] = []
+    const forbiddenRoots = new Set([
+      '@stacksjs/config',
+      '@stacksjs/env',
+      '@stacksjs/logging',
+      '@stacksjs/path',
+      '@stacksjs/strings',
+    ])
+    const pending = [join(srcRoot, 'runtime.ts')]
+
+    while (pending.length > 0) {
+      const file = pending.pop()!
+      if (visited.has(file))
+        continue
+      visited.add(file)
+      const source = readFileSync(file, 'utf8')
+      for (const dep of transpiler.scanImports(source)) {
+        if (dep.kind !== 'import-statement')
+          continue
+        if (dep.path.startsWith('.')) {
+          const next = resolve(dirname(file), dep.path.endsWith('.ts') ? dep.path : `${dep.path}.ts`)
+          pending.push(next)
+        }
+        else if (forbiddenRoots.has(dep.path)) {
+          forbidden.push(`${file.slice(srcRoot.length + 1)} -> ${dep.path}`)
+        }
+      }
+    }
+
+    expect(forbidden).toEqual([])
   })
 })

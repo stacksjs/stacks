@@ -2,9 +2,9 @@ import type { UnsafeRowsResult } from './utils'
 import { sqlDateTime } from './sql-helpers'
 import { memoryUsage } from 'node:process'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { config } from '@stacksjs/config'
-import { env as envVars } from '@stacksjs/env'
-import { log } from '@stacksjs/logging'
+import { config } from '@stacksjs/config/runtime'
+import { env as envVars } from '@stacksjs/env/runtime'
+import { log } from '@stacksjs/logging/runtime'
 import { parseCaptureBindings, parseSensitiveColumn, persistQueryLogValues, queryLogError } from './query-log-bindings'
 import { normalizeQuery, parseQuery } from './query-parser'
 import { db, getDatabaseDialect } from './utils'
@@ -600,7 +600,7 @@ async function getExplainPlan(query: string, parameters?: any[]): Promise<Explai
   // We re-enter `db.unsafe(...)` inside queryLogContext so EXPLAIN itself
   // doesn't end up logged (which would recurse through the slow-query path).
   try {
-    const rawDriver = (await import('@stacksjs/config')).config?.database?.default
+    const rawDriver = (await import('@stacksjs/config/runtime')).config?.database?.default
     // Turso runs SQLite, so it explains like SQLite.
     const driver = typeof rawDriver === 'string' ? (isLibsqlDriver(rawDriver) ? 'sqlite' : rawDriver) : 'sqlite'
     if (!EXPLAIN_DIALECTS.has(driver)) return null

@@ -16,7 +16,7 @@
  * - `queue_workers`       (queue worker telemetry, `@stacksjs/queue`'s worker monitor)
  */
 
-import { log } from '@stacksjs/logging'
+import { log } from '@stacksjs/logging/runtime'
 import { dialectCapabilities, indexSqlForDialect, isDuplicateIndexError, resolvedDatabaseDriver } from './dialect'
 import { sqlHelpers } from './sql-helpers'
 import { tableExists } from './table-exists'
@@ -382,7 +382,7 @@ export async function migrateFrameworkFeatureTables(
       }
     }
 
-    if (options.verbose) log.success('Framework feature tables ready')
+    if (options.verbose) log.info('Framework feature tables ready')
     return { success: true, tables: migrated }
   }
   catch (error) {
