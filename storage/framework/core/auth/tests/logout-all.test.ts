@@ -21,7 +21,7 @@ import process from 'node:process'
 const DB_PATH = join(tmpdir(), `stacks-1957-logout-all-${process.pid}.sqlite`)
 process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
-process.env.APP_ENV = 'testing'
+process.env.APP_ENV = 'test'
 
 const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig } = await import('@stacksjs/database')
 const { ensureFrameworkAuthTables } = await import('./helpers/auth-schema')
@@ -57,7 +57,7 @@ beforeAll(async () => {
   releaseDbConfigLock = await acquireDbConfigLock()
   await ensureDatabaseConfigLoaded()
   initializeDbConfig({
-    app: { env: 'testing' },
+    app: { env: 'test' },
     database: {
       default: 'sqlite',
       connections: { sqlite: { database: DB_PATH, prefix: '' } },

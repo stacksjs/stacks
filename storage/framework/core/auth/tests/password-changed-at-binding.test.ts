@@ -25,7 +25,7 @@ import process from 'node:process'
 const DB_PATH = join(tmpdir(), `stacks-1957-binding-${process.pid}.sqlite`)
 process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
-process.env.APP_ENV = 'testing'
+process.env.APP_ENV = 'test'
 
 // ─── Email stub ─────────────────────────────────────────────────────────
 // resetPassword() fires sendPasswordChangedNotification() fire-and-forget
@@ -110,7 +110,7 @@ async function setStamp(userId: number, sqlExpr: string): Promise<void> {
 async function forceConfig(): Promise<void> {
   await ensureDatabaseConfigLoaded()
   initializeDbConfig({
-    app: { env: 'testing' },
+    app: { env: 'test' },
     database: {
       default: 'sqlite',
       connections: { sqlite: { database: DB_PATH, prefix: '' } },

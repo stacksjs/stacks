@@ -22,7 +22,7 @@ import { releaseOrm } from 'bun-query-builder'
 const DB_PATH = join(tmpdir(), `stacks-registration-abuse-${process.pid}.sqlite`)
 process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
-process.env.APP_ENV = 'testing'
+process.env.APP_ENV = 'test'
 
 const { configureOrm } = await import('bun-query-builder')
 const { config } = await import('@stacksjs/config')
@@ -49,7 +49,7 @@ async function forceConfig(): Promise<void> {
   configureOrm({ database: DB_PATH })
   await ensureDatabaseConfigLoaded()
   initializeDbConfig({
-    app: { env: 'testing' },
+    app: { env: 'test' },
     database: {
       default: 'sqlite',
       connections: { sqlite: { database: DB_PATH, prefix: '' } },

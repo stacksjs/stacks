@@ -35,14 +35,7 @@ import process from 'node:process'
 const DB_PATH = join(tmpdir(), `stacks-1944-${process.pid}.sqlite`)
 process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
-process.env.APP_ENV = 'testing'
-// This file awaits overridesReady to pin config.app/config.auth, which
-// triggers boot-time config validation. password-reset-revocation.test.ts
-// pins APP_ENV='testing' (not in the validator's allowlist) and other files
-// in a directory run may leave partial config; bypass validation so the pin
-// doesn't fail on an env value the suite already uses everywhere.
-process.env.SKIP_CONFIG_VALIDATION = 'true'
-
+process.env.APP_ENV = 'test'
 // ─── Email stub ─────────────────────────────────────────────────────────
 // Capture the real namespace with spread so afterAll can put it back: bun
 // does NOT restore mock.module between files in a directory run, and
@@ -118,7 +111,7 @@ beforeAll(async () => {
   releaseDbConfigLock = await acquireDbConfigLock()
   await ensureDatabaseConfigLoaded()
   initializeDbConfig({
-    app: { env: 'testing' },
+    app: { env: 'test' },
     database: {
       default: 'sqlite',
       connections: { sqlite: { database: DB_PATH, prefix: '' } },

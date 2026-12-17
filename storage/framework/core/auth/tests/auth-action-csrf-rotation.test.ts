@@ -15,7 +15,7 @@ import { ensureFrameworkAuthTables } from './helpers/auth-schema'
 const DB_PATH = join(tmpdir(), `stacks-auth-csrf-rotation-${process.pid}.sqlite`)
 process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
-process.env.APP_ENV = 'testing'
+process.env.APP_ENV = 'test'
 
 const LoginAction = (await import('../../../defaults/app/Actions/Auth/LoginAction')).default
 const RegisterAction = (await import('../../../defaults/app/Actions/Auth/RegisterAction')).default
@@ -33,7 +33,7 @@ async function pinDb(): Promise<void> {
   configureOrm({ database: DB_PATH })
   await ensureDatabaseConfigLoaded()
   initializeDbConfig({
-    app: { env: 'testing' },
+    app: { env: 'test' },
     database: {
       default: 'sqlite',
       connections: { sqlite: { database: DB_PATH, prefix: '' } },

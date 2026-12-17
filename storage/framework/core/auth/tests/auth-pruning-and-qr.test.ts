@@ -1,9 +1,30 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { db } from '@stacksjs/database/runtime'
+import { acquireDbConfigLock, closeDatabaseConnection, db, ensureDatabaseConfigLoaded, initializeDbConfig } from '@stacksjs/database/runtime'
 import { pruneExpiredAuthArtifacts } from '../src/auth-pruning'
 import { twoFactorQrDataUri } from '../src/authenticator'
 import { createBqbRbacStore } from '../src/rbac-store-bqb'
 import { generateTwoFactorSetup } from '../src/two-factor'
+
+// Pruning deletes every expired record. Give this suite its own database,
+// independent of any connection or file left by an earlier auth fixture.
+let releaseConfig: (() => void) | undefined
+beforeAll(async () => {
+  releaseConfig = await acquireDbConfigLock()
+  await ensureDatabaseConfigLoaded()
+  initializeDbConfig({
+    app: { env: 'test' },
+    database: { default: 'sqlite', connections: { sqlite: { database: ':memory:' } } },
+  })
+})
+
+afterAll(async () => {
+  try {
+    await closeDatabaseConnection()
+  }
+  finally {
+    releaseConfig?.()
+  }
+})
 
 describe('twoFactorQrDataUri & generateTwoFactorSetup', () => {
   test('returns a valid base64 SVG data URI alongside raw SVG', () => {
@@ -74,17 +95,11 @@ describe('pruneExpiredAuthArtifacts', () => {
     )
   })
 
-  afterAll(async () => {
-    await db.unsafe(`DELETE FROM password_resets WHERE email IN (?, ?, ?)`, [resetExpiredIso, resetExpiredSpace, resetActive])
-    await db.unsafe(`DELETE FROM two_factor_challenges WHERE id IN (?, ?)`, [challengeExpired, challengeActive])
-    await db.unsafe(`DELETE FROM hq_connect_codes WHERE code_hash IN (?, ?)`, [connectExpired, connectActive])
-  })
-
   test('prunes expired rows in both T and space timestamp formats while keeping active rows', async () => {
     const result = await pruneExpiredAuthArtifacts({ now, passwordResetTtlMinutes: 60 })
-    expect(result.passwordResets).toBeGreaterThanOrEqual(2)
-    expect(result.twoFactorChallenges).toBeGreaterThanOrEqual(1)
-    expect(result.hqConnectCodes).toBeGreaterThanOrEqual(1)
+    expect(result.passwordResets).toBe(2)
+    expect(result.twoFactorChallenges).toBe(1)
+    expect(result.hqConnectCodes).toBe(1)
 
     const remainingResets = await db.unsafe(
       `SELECT email FROM password_resets WHERE email IN (?, ?, ?)`,
@@ -109,10 +124,9 @@ describe('pruneExpiredAuthArtifacts', () => {
 describe('createBqbRbacStore missing-table resilience', () => {
   test('returns empty roles and permissions instead of throwing when tables are absent', async () => {
     const store = createBqbRbacStore()
-    // Ensure fresh store handles missing or present tables without crashing.
     const roles = await store.getUserRoles(999_999_991)
-    expect(Array.isArray(roles)).toBe(true)
+    expect(roles).toEqual([])
     const perms = await store.getUserPermissions!(999_999_991)
-    expect(Array.isArray(perms)).toBe(true)
+    expect(perms).toEqual([])
   })
 })
