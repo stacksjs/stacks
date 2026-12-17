@@ -265,6 +265,13 @@ export default {
     project: env.MAPSHQ_PROJECT_ID || undefined,
   },
 
+  searchhq: {
+    url: env.SEARCHHQ_URL || 'https://searchhq.org',
+    key: env.SEARCHHQ_KEY || undefined,
+    readKey: env.SEARCHHQ_READ_KEY || undefined,
+    project: env.SEARCHHQ_PROJECT_ID || undefined,
+  },
+
   // ReportsHQ runs inside this app, against this app's own database. It has
   // no ingest or read key and meters nothing: its one credential is a licence
   // key, checked offline. Without one, reports work in full and say so.

@@ -52,7 +52,7 @@ export interface HqServiceDefinition {
  * registry is typed by this, so a name without an entry, or an entry without
  * a name, does not compile.
  */
-export type HqServiceName = 'bughq' | 'loghq' | 'analyticshq' | 'statushq' | 'supporthq' | 'commshq' | 'reportshq' | 'mapshq'
+export type HqServiceName = 'bughq' | 'loghq' | 'analyticshq' | 'statushq' | 'supporthq' | 'commshq' | 'reportshq' | 'mapshq' | 'searchhq'
 
 export const HQ_SERVICE_REGISTRY: Record<HqServiceName, HqServiceDefinition> = {
   bughq: {
@@ -120,6 +120,14 @@ export const HQ_SERVICE_REGISTRY: Record<HqServiceName, HqServiceDefinition> = {
     urlFallbackEnv: 'MAPSHQ_API_URL',
     env: { key: 'MAPSHQ_KEY', readKey: 'MAPSHQ_READ_KEY', project: 'MAPSHQ_PROJECT_ID' },
     extraEnv: ['MAPSHQ_API_URL'],
+    capabilities: ['ingest', 'read', 'usage'],
+  },
+  searchhq: {
+    // Hosted zig-search full-text, geo and vector search.
+    label: 'SearchHQ',
+    defaultUrl: 'https://searchhq.org',
+    urlEnv: 'SEARCHHQ_URL',
+    env: { key: 'SEARCHHQ_KEY', readKey: 'SEARCHHQ_READ_KEY', project: 'SEARCHHQ_PROJECT_ID' },
     capabilities: ['ingest', 'read', 'usage'],
   },
 }
