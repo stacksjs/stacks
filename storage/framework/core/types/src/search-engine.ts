@@ -40,7 +40,7 @@ export interface SearchEngineOptions {
    * @default 'meilisearch'
    * @see https://stacksjs.com/docs/search-engine
    */
-  driver: 'meilisearch' | 'algolia' | 'opensearch' | 'typesense' | 'database' | 'collection' | 'null'
+  driver: 'meilisearch' | 'algolia' | 'opensearch' | 'typesense' | 'zig-search' | 'database' | 'collection' | 'null'
 
   opensearch?: {
     host: string
@@ -68,6 +68,17 @@ export interface SearchEngineOptions {
     port?: number
     protocol?: string
     apiKey?: string
+  }
+
+  zigSearch?: {
+    mode?: 'server' | 'embedded'
+    host?: string
+    port?: number
+    protocol?: 'http' | 'https'
+    apiKey?: string
+    namespace?: string
+    dataDir?: string
+    bindingPath?: string
   }
 
   filters?: {

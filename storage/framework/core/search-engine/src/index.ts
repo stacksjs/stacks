@@ -1,12 +1,13 @@
 import type { SearchEngineDriver } from '@stacksjs/types'
 import { overridesReady, searchEngine } from '@stacksjs/config'
 
-export type SearchDriver = 'meilisearch' | 'algolia' | 'opensearch' | 'typesense' | 'database' | 'collection' | 'null'
+export type SearchDriver = 'meilisearch' | 'algolia' | 'opensearch' | 'typesense' | 'zig-search' | 'database' | 'collection' | 'null'
 
 function importDriverModule(driver: string | undefined) {
   if (driver === 'algolia') return import('./drivers/algolia.ts')
   if (driver === 'opensearch') return import('./drivers/opensearch.ts')
   if (driver === 'typesense') return import('./drivers/typesense.ts')
+  if (driver === 'zig-search') return import('./drivers/zig-search.ts')
   if (driver === 'database') return import('./drivers/database.ts')
   if (driver === 'collection') return import('./drivers/collection.ts')
   if (driver === 'null') return import('./drivers/null.ts')
@@ -122,6 +123,10 @@ export function useOpensearch(): Promise<typeof import('./drivers/opensearch').d
 
 export function useTypesense(): Promise<typeof import('./drivers/typesense').default> {
   return import('./drivers/typesense').then(m => m.default)
+}
+
+export function useZigSearch(): Promise<typeof import('./drivers/zig-search').default> {
+  return import('./drivers/zig-search').then(m => m.default)
 }
 
 export function useDatabaseSearch(): Promise<typeof import('./drivers/database').default> {

@@ -1,5 +1,7 @@
 export * as meilisearch from './meilisearch'
 export * as algolia from './algolia'
+export * as typesense from './typesense'
+export * as zigSearch from './zig-search'
 export * as database from './database'
 export * as collection from './collection'
 export * as nullDriver from './null'

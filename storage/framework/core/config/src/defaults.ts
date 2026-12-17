@@ -829,6 +829,15 @@ export const defaults: StacksOptions = {
       protocol: plainEnv('TYPESENSE_PROTOCOL') || 'http',
       apiKey: plainEnv('TYPESENSE_API_KEY') || '',
     },
+    zigSearch: {
+      mode: (plainEnv('ZIG_SEARCH_MODE') || 'server') as 'server' | 'embedded',
+      host: plainEnv('ZIG_SEARCH_HOST') || '127.0.0.1',
+      port: Number(plainEnv('ZIG_SEARCH_PORT') || 8108),
+      protocol: (plainEnv('ZIG_SEARCH_PROTOCOL') || 'http') as 'http' | 'https',
+      apiKey: plainEnv('ZIG_SEARCH_API_KEY') || '',
+      namespace: plainEnv('ZIG_SEARCH_NAMESPACE') || 'default',
+      dataDir: plainEnv('ZIG_SEARCH_DATA_DIR') || '',
+    },
     opensearch: {
       host: plainEnv('OPENSEARCH_HOST') || 'localhost',
       port: Number(plainEnv('OPENSEARCH_PORT') || 9200),

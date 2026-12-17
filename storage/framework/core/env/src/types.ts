@@ -16,9 +16,11 @@ export const envEnum: EnumObject = {
   // throw on the first `mail.send()`. Use `smtp` for any SMTP relay
   // (including Postmark over SMTP). See stacksjs/stacks#1871 M-7.
   MAIL_MAILER: ['smtp', 'mailgun', 'ses', 'log', 'sendgrid', 'mailtrap', 'capture', 'commshq', 'stacks-mail', 'failover', 'round-robin'],
-  SEARCH_ENGINE_DRIVER: ['meilisearch', 'algolia', 'typesense', 'opensearch', 'database', 'collection', 'null'],
+  SEARCH_ENGINE_DRIVER: ['meilisearch', 'algolia', 'typesense', 'opensearch', 'zig-search', 'database', 'collection', 'null'],
   STORAGE_DRIVER: ['local', 'public', 's3', 'gcs', 'sftp', 'azure'],
   TYPESENSE_PROTOCOL: ['http', 'https'],
+  ZIG_SEARCH_PROTOCOL: ['http', 'https'],
+  ZIG_SEARCH_MODE: ['server', 'embedded'],
   OPENSEARCH_PROTOCOL: ['http', 'https'],
   MALWARE_DRIVER: ['auto', 'guardian', 'clamd', 'eicar', 'none'],
   FRONTEND_APP_ENV: ['development', 'staging', 'production'],
@@ -91,6 +93,11 @@ export interface FrameworkEnv {
   MAPSHQ_KEY: string | undefined
   MAPSHQ_READ_KEY: string | undefined
   MAPSHQ_PROJECT_ID: string | undefined
+  // SearchHQ, written by `buddy hq:connect searchhq`.
+  SEARCHHQ_URL: string | undefined
+  SEARCHHQ_KEY: string | undefined
+  SEARCHHQ_READ_KEY: string | undefined
+  SEARCHHQ_PROJECT_ID: string | undefined
   // BugHQ, written by `buddy hq:connect bughq`.
   BUGHQ_HOST: string | undefined
   BUGHQ_KEY: string | undefined
@@ -257,13 +264,20 @@ export interface FrameworkEnv {
   ZAVD_SOCKET: string | undefined
 
   // Search
-  SEARCH_ENGINE_DRIVER: 'meilisearch' | 'algolia' | 'typesense' | 'opensearch' | 'database' | 'collection' | 'null' | undefined
+  SEARCH_ENGINE_DRIVER: 'meilisearch' | 'algolia' | 'typesense' | 'opensearch' | 'zig-search' | 'database' | 'collection' | 'null' | undefined
   MEILISEARCH_HOST: string | undefined
   MEILISEARCH_KEY: string | undefined
   TYPESENSE_HOST: string | undefined
   TYPESENSE_PORT: number | undefined
   TYPESENSE_PROTOCOL: 'http' | 'https' | undefined
   TYPESENSE_API_KEY: string | undefined
+  ZIG_SEARCH_MODE: 'server' | 'embedded' | undefined
+  ZIG_SEARCH_HOST: string | undefined
+  ZIG_SEARCH_PORT: number | undefined
+  ZIG_SEARCH_PROTOCOL: 'http' | 'https' | undefined
+  ZIG_SEARCH_API_KEY: string | undefined
+  ZIG_SEARCH_NAMESPACE: string | undefined
+  ZIG_SEARCH_DATA_DIR: string | undefined
   OPENSEARCH_HOST: string | undefined
   OPENSEARCH_PORT: number | undefined
   OPENSEARCH_PROTOCOL: 'http' | 'https' | undefined

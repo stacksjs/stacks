@@ -6,6 +6,7 @@ import algolia, { configure as configureAlgolia } from '../src/drivers/algolia'
 import meilisearch from '../src/drivers/meilisearch'
 import opensearch from '../src/drivers/opensearch'
 import typesense from '../src/drivers/typesense'
+import zigSearch from '../src/drivers/zig-search'
 import { stubFetch } from './fixtures/fetch-stub'
 
 const SRC = join(import.meta.dir, '..', 'src')
@@ -38,7 +39,7 @@ describe('the SearchEngineDriver contract', () => {
     expect(members.length).toBeGreaterThan(40)
   })
 
-  for (const [name, driver] of Object.entries({ meilisearch, typesense, opensearch, algolia })) {
+  for (const [name, driver] of Object.entries({ meilisearch, typesense, opensearch, algolia, 'zig-search': zigSearch })) {
     test(`${name} implements every member`, () => {
       // `capabilities` is the one member that is data, not a method.
       const missing = members.filter(member => member !== 'capabilities' && typeof (driver as unknown as Record<string, unknown>)[member] !== 'function')
@@ -54,7 +55,7 @@ describe('the SearchEngineDriver contract', () => {
   })
 
   test('every driver module declares its default export as SearchEngineDriver', () => {
-    for (const file of ['meilisearch', 'typesense', 'opensearch', 'algolia']) {
+    for (const file of ['meilisearch', 'typesense', 'opensearch', 'algolia', 'zig-search']) {
       const source = readFileSync(join(SRC, 'drivers', `${file}.ts`), 'utf-8')
       expect(source).toMatch(/^const \w+: SearchEngineDriver = \{/m)
     }

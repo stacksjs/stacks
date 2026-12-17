@@ -16,7 +16,7 @@ import { stubFetch } from './fixtures/fetch-stub'
  */
 
 const ROOT = join(import.meta.dir, '..', '..', '..', '..', '..')
-const DRIVERS = ['meilisearch', 'algolia', 'typesense', 'opensearch', 'database', 'collection', 'null']
+const DRIVERS = ['meilisearch', 'algolia', 'typesense', 'opensearch', 'zig-search', 'database', 'collection', 'null']
 
 function read(path: string): string {
   return readFileSync(join(ROOT, path), 'utf8')
@@ -30,7 +30,7 @@ describe('the default search driver', () => {
     const envSource = read('config/env.ts')
     const envBlock = envSource.slice(envSource.indexOf('SEARCH_ENGINE_DRIVER: {'))
     const envDefault = envBlock.match(/default: '(\w+)'/)?.[1]
-    const envValues = [...(envBlock.match(/schema\.enum\(\[([^\]]*)\]\)/)?.[1] ?? '').matchAll(/'(\w+)'/g)].map(m => m[1])
+    const envValues = [...(envBlock.match(/schema\.enum\(\[([^\]]*)\]\)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map(m => m[1])
 
     const appConfigDefault = read('config/search-engine.ts').match(/driver: env\.SEARCH_ENGINE_DRIVER \|\| '(\w+)'/)?.[1]
 
@@ -62,6 +62,13 @@ describe('the default search driver', () => {
       'TYPESENSE_PORT',
       'TYPESENSE_PROTOCOL',
       'TYPESENSE_API_KEY',
+      'ZIG_SEARCH_MODE',
+      'ZIG_SEARCH_HOST',
+      'ZIG_SEARCH_PORT',
+      'ZIG_SEARCH_PROTOCOL',
+      'ZIG_SEARCH_API_KEY',
+      'ZIG_SEARCH_NAMESPACE',
+      'ZIG_SEARCH_DATA_DIR',
       'OPENSEARCH_HOST',
       'OPENSEARCH_PORT',
       'OPENSEARCH_PROTOCOL',

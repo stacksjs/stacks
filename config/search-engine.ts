@@ -26,6 +26,16 @@ export default {
     apiKey: env.TYPESENSE_API_KEY || '',
   },
 
+  zigSearch: {
+    mode: env.ZIG_SEARCH_MODE || 'server',
+    host: env.ZIG_SEARCH_HOST || '127.0.0.1',
+    port: env.ZIG_SEARCH_PORT || 8108,
+    protocol: env.ZIG_SEARCH_PROTOCOL || 'http',
+    apiKey: env.ZIG_SEARCH_API_KEY || '',
+    namespace: env.ZIG_SEARCH_NAMESPACE || 'default',
+    dataDir: env.ZIG_SEARCH_DATA_DIR || '',
+  },
+
   opensearch: {
     host: env.OPENSEARCH_HOST || 'localhost',
     port: env.OPENSEARCH_PORT || 9200,

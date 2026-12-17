@@ -1,0 +1,158 @@
+import type { FetchStub } from './fixtures/fetch-stub'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { searchEngine } from '@stacksjs/config'
+import zigSearch, { deriveZigSearchScopedKey } from '../src/drivers/zig-search'
+import { stubFetch } from './fixtures/fetch-stub'
+
+const original = (searchEngine as any).zigSearch
+let fetchStub: FetchStub | undefined
+const temps: string[] = []
+
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'stacks-zig-search-'))
+  temps.push(dir)
+  return dir
+}
+
+beforeEach(() => {
+  ;(searchEngine as any).zigSearch = {
+    mode: 'server',
+    host: 'zs.example.test',
+    port: 8108,
+    protocol: 'http',
+    apiKey: 'admin-key',
+    namespace: 'tenant-1',
+  }
+  zigSearch.resetClient?.()
+})
+
+afterEach(() => {
+  fetchStub?.restore()
+  fetchStub = undefined
+  ;(searchEngine as any).zigSearch = original
+  zigSearch.resetClient?.()
+  while (temps.length > 0) rmSync(temps.pop()!, { recursive: true, force: true })
+})
+
+describe('zig-search driver (server mode)', () => {
+  test('search sends native /v1/collections/{name}/search with Bearer key, namespace, filter, sort, and geo', async () => {
+    fetchStub = stubFetch(() => Response.json({
+      found: 1,
+      found_exact: true,
+      hits: [{ document: { id: '1', name: 'Alexanderplatz' }, score: { missing: 0, typos: 0, proximity: 0, attribute: 0, inexact: 0 } }],
+    }))
+
+    const res = await zigSearch.search('streets', {
+      q: 'alex',
+      limit: 5,
+      offset: 10,
+      filter: { country: 'DE' },
+      sort: { rank: 'desc' },
+      geo: { field: 'location', near: { lat: 52.52, lng: 13.405 }, radiusKm: 2 },
+    })
+
+    const req = fetchStub.requests[0]!
+    expect([req.method, req.url]).toEqual(['POST', 'http://zs.example.test:8108/v1/collections/streets/search'])
+    expect(req.headers.authorization).toBe('Bearer admin-key')
+    expect(req.headers['x-namespace']).toBe('tenant-1')
+    expect(req.json).toMatchObject({
+      q: 'alex',
+      limit: 5,
+      offset: 10,
+      filter: '(country = "DE") AND geo_radius(location, 52.52, 13.405, 2000)',
+      sort: '-rank,location@52.52:13.405',
+    })
+    expect(res.estimatedTotalHits).toBe(1)
+    expect(res.hits[0]!.name).toBe('Alexanderplatz')
+  })
+
+  test('offline scoped search keys follow zss_<id>.<b64url>.<hmac_hex>', async () => {
+    const scoped = await zigSearch.createScopedSearchKey('my-search-key', {
+      indexes: ['streets'],
+      filter: { tenant_id: 42 },
+      expiresAt: new Date('2030-01-01T00:00:00Z'),
+    })
+    expect(scoped.startsWith('zss_')).toBe(true)
+    expect(scoped.split('.').length).toBe(3)
+    expect(scoped).toBe(deriveZigSearchScopedKey('my-search-key', {
+      filter: 'tenant_id = 42',
+      collections: 'streets',
+      expires: 1893456000,
+    }))
+  })
+
+  test('health, aliases, and streaming import speak native /v1 endpoints', async () => {
+    fetchStub = stubFetch((req) => {
+      const path = new URL(req.url).pathname
+      if (path === '/health') return Response.json({ ok: true })
+      if (path === '/v1/aliases/live') return Response.json({ alias: 'live', collection: 'v2' })
+      if (path === '/v1/collections/items/documents') return Response.json({ indexed: 2 })
+      return Response.json({})
+    })
+
+    expect(await zigSearch.health()).toEqual({ ok: true })
+    expect(await zigSearch.upsertAlias('live', 'v2')).toEqual({ alias: 'live', index: 'v2' })
+    const imported = await zigSearch.importDocuments('items', [{ id: '1', name: 'A' }, { id: '2', name: 'B' }])
+    expect(imported).toEqual({ imported: 2, failed: 0, failureSample: [] })
+  })
+})
+
+const localBinding = join(homedir(), 'Code/Libraries/zig-search/ts/index.ts')
+const localLib = join(homedir(), 'Code/Libraries/zig-search/zig-out/lib/libzig-search.dylib')
+const describeEmbedded = existsSync(localBinding) && existsSync(localLib) ? describe : describe.skip
+
+describeEmbedded('zig-search driver (embedded mode — zero server)', () => {
+  test('runs createIndex, addDocuments, search, filters, aliases, multiSearch, and metrics in-process', async () => {
+    ;(searchEngine as any).zigSearch = {
+      mode: 'embedded',
+      dataDir: tempDir(),
+      bindingPath: localBinding,
+    }
+    zigSearch.resetClient?.()
+
+    expect(await zigSearch.health()).toEqual({ ok: true })
+
+    await zigSearch.createIndex('books_v1', {
+      schema: {
+        fields: [
+          { name: 'title', type: 'string' },
+          { name: 'author', type: 'string', facet: true, sort: true },
+          { name: 'year', type: 'int32', sort: true },
+        ],
+      },
+    })
+
+    await zigSearch.addDocuments('books_v1', [
+      { id: '1', title: 'The Hobbit', author: 'Tolkien', year: 1937 },
+      { id: '2', title: 'Dune', author: 'Herbert', year: 1965 },
+      { id: '3', title: 'The Lord of the Rings', author: 'Tolkien', year: 1954 },
+    ])
+
+    await zigSearch.upsertAlias('books', 'books_v1')
+
+    const found = await zigSearch.search('books', {
+      q: 'the',
+      filter: { author: 'Tolkien' },
+      sort: 'year:asc',
+      facets: ['author'],
+    })
+    expect(found.estimatedTotalHits).toBe(2)
+    expect(found.hits.map(h => h.id)).toEqual(['1', '3'])
+    expect(found.facetDistribution?.author).toEqual({ Tolkien: 2 })
+
+    const multi = await zigSearch.multiSearch([
+      { index: 'books', q: 'hobbit' },
+      { index: 'books', q: 'dune' },
+    ], {}, { union: true })
+    expect(multi.union!.hits.map(h => h.id)).toEqual(['1', '2'])
+
+    const m = await zigSearch.metrics()
+    expect(m.documents).toBe(3)
+
+    await zigSearch.deleteDocument('books_v1', '2')
+    expect((await zigSearch.metrics()).documents).toBe(2)
+  })
+})
