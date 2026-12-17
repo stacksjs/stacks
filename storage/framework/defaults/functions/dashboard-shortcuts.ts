@@ -40,7 +40,8 @@ export function matchesDashboardShortcut(event: KeyboardEvent, name: DashboardBi
     return false
   // Option can produce an accented character on a Mac. The physical letter
   // still names the announced binding for this modifier combination.
-  return event.key.toUpperCase() === key || (event.altKey && event.code === `Key${key}`)
+  const eventKey = typeof event.key === 'string' ? event.key : ''
+  return eventKey.toUpperCase() === key || (event.altKey && event.code === `Key${key}`)
 }
 
 export const DASHBOARD_SHORTCUT_GROUPS: DashboardShortcutGroup[] = [
@@ -188,7 +189,9 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
       return
     }
 
-    const key = event.key
+    const key = typeof event.key === 'string' ? event.key : ''
+    if (!key)
+      return
     const lower = key.toLowerCase()
 
     if (pendingChord && pendingChord.key === 'g' && now() - pendingChord.at <= CHORD_WINDOW_MS) {

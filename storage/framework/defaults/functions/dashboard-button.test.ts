@@ -30,4 +30,9 @@ describe('dashboard button variant toggles', () => {
     expect(apply(buttonVariantClasses.success, buttonVariantToggles('bare'))).toEqual([])
     expect(apply('', buttonVariantToggles('nope'))).toEqual(sorted(buttonVariantClasses.primary))
   })
+
+  test('dynamic caller classes bound on bare buttons are applied on the client', () => {
+    const caller = 'inline-flex gap-1.5 items-center tracking-wider uppercase'
+    expect(apply('', buttonVariantToggles('bare', caller))).toEqual(sorted(caller))
+  })
 })

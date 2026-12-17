@@ -40,5 +40,10 @@ export function buttonVariantToggles(variant: unknown, callerClass: unknown = ''
   const own = new Set(String(callerClass || '').split(/\s+/).filter(Boolean))
   const wanted = new Set((buttonVariantClasses[String(variant)] ?? buttonVariantClasses.primary).split(/\s+/).filter(Boolean))
   const all = new Set(Object.values(buttonVariantClasses).flatMap(list => list.split(/\s+/)).filter(Boolean))
-  return Object.fromEntries([...all].filter(token => !own.has(token)).map(token => [token, wanted.has(token)]))
+  const entries: Array<[string, boolean]> = [...all]
+    .filter(token => !own.has(token))
+    .map(token => [token, wanted.has(token)])
+  for (const token of own)
+    entries.push([token, true])
+  return Object.fromEntries(entries)
 }

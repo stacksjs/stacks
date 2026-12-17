@@ -57,12 +57,12 @@ const iconOnlySizes = {
 }
 
 const buttonClass = [
-  'inline-flex items-center justify-center',
+  'inline-flex items-center justify-center whitespace-nowrap',
   'font-medium tracking-tight',
   'transition-all duration-150',
   'select-none',
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 focus-visible:ring-offset-0',
-  'disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:pointer-events-none disabled:aria-busy:opacity-100 aria-disabled:aria-busy:opacity-100',
+  'disabled:opacity-55 disabled:cursor-not-allowed aria-disabled:opacity-55 aria-disabled:cursor-not-allowed aria-disabled:pointer-events-none disabled:aria-busy:opacity-100 aria-disabled:aria-busy:opacity-100',
   'active:scale-[0.98]',
   interaction === 'toggle'
     ? 'aria-pressed:text-blue-700 dark:aria-pressed:text-blue-300 aria-pressed:bg-blue-50 dark:aria-pressed:bg-blue-950/40 aria-pressed:border-blue-200 dark:aria-pressed:border-blue-900'

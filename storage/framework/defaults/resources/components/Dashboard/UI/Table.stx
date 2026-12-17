@@ -845,7 +845,7 @@ function selectCellClass(): string {
           :value="query()"
           @input="setQuery($event)"
           @keydown="handleSearchKeydown($event)"
-          class="pl-8 pr-3 py-1.5 w-56 text-sm bg-white dark:bg-neutral-800 border border-stone-300 rounded-lg dark:border-neutral-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          class="pl-8 pr-3 py-1 h-8 w-64 text-[13px] bg-white dark:bg-neutral-800 border border-stone-300 rounded-lg dark:border-neutral-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
       </div>
 
@@ -955,7 +955,7 @@ function selectCellClass(): string {
               <span :else>{{ column.label }}</span>
               <span
                 aria-hidden="true"
-                :class="'h-3.5 w-3.5 ' + (sortKey() === column.key ? (sortDirection() === 'asc' ? 'i-hugeicons-arrow-up-02' : 'i-hugeicons-arrow-down-02') : 'opacity-30 i-hugeicons-arrow-up-down')"
+                :class="'h-3.5 w-3.5 ' + (sortKey() === column.key ? (sortDirection() === 'asc' ? 'i-hugeicons-arrow-up-02' : 'i-hugeicons-arrow-down-02') : 'opacity-60 dark:opacity-50 i-hugeicons-arrow-up-down')"
               ></span>
             </Button>
             <span :else>
