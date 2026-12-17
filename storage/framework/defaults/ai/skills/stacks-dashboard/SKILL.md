@@ -1,6 +1,6 @@
 ---
 name: stacks-dashboard
-description: Use for the Stacks admin dashboard - route views, model CRUD, analytics/commerce/CMS/jobs panels, and 482 built-in dashboard components. Covers storage/framework/defaults/.
+description: Use for the Stacks admin dashboard - route views, model CRUD, analytics/commerce/CMS/jobs panels, and 483 built-in dashboard components. Covers storage/framework/defaults/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -8,7 +8,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Stacks Admin Panel
 
-The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 482 components, and a multi-section layout.
+The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 483 components, and a multi-section layout.
 
 ## Key Paths
 - Dashboard components: `storage/framework/defaults/resources/components/Dashboard/`
@@ -99,6 +99,7 @@ inject message HTML into the dashboard document.
 - `/marketing/reviews` - marketing review workflows
 
 ### Library
+- `/library/page-builder` - visual STX page builder, AI page generation (`POST /api/dashboard/page-builder/generate`), and direct `./resources/views` + `./resources/components` synchronization (`GET|DELETE /api/dashboard/page-builder`, `POST /api/dashboard/page-builder/save`). Managed visual pages carry a leading `{{-- @stacks-page-builder {...} --}}` comment for lossless round-tripping; hand-authored `.stx` views open in read-only source inspection mode and cannot be overwritten without explicit confirmation or deleted through the builder
 - `/library/components` - component browser
 - `/functions` - function registry and scaffold
 - `/releases` - release management
