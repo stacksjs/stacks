@@ -57,12 +57,15 @@ describe('CORS response finalization', () => {
   test('a throwing origin policy does not poison later requests', async () => {
     const router = createStacksRouter({ autoDiscoverRoutes: false })
     router.get('/cors-policy-error', () => ({ ok: true })).middleware('cors')
-    // Exercise the initial load and the already-resolved function separately.
-    for (let round = 0; round < 2; round++) {
-      config.cors = { origin: () => { throw new Error('policy unavailable') } }
+    for (const origin of [
+      () => { throw new Error('policy unavailable') },
+      async () => { throw new Error('policy unavailable') },
+    ]) {
+      config.cors = { origin, credentials: true }
       const failed = await router.handleRequest(request('/cors-policy-error'))
       expect(failed.status).toBe(200)
       expect(failed.headers.get('access-control-allow-origin')).toBeNull()
+      expect(failed.headers.get('access-control-allow-credentials')).toBeNull()
       expect(await failed.json()).toEqual({ ok: true })
       config.cors = { origin: '*' }
       expect((await router.handleRequest(request('/cors-policy-error'))).headers.get('access-control-allow-origin')).toBe('*')

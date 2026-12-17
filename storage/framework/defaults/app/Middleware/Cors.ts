@@ -173,8 +173,14 @@ async function computeAllowOriginAsync(
 ): Promise<string | null> {
   if (!requestOrigin)
     return cfg.origin === '*' && !cfg.credentials ? '*' : null
-  const allowed = await isOriginAllowed(requestOrigin, cfg.origin, request)
-  return resolveAllowOrigin(requestOrigin, cfg, Boolean(allowed))
+  try {
+    const allowed = await isOriginAllowed(requestOrigin, cfg.origin, request)
+    return resolveAllowOrigin(requestOrigin, cfg, allowed === true)
+  }
+  catch {
+    // An unavailable policy grants no cross-origin access on this request.
+    return null
+  }
 }
 
 let warnedWildcardWithCredentials = false
