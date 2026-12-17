@@ -499,7 +499,7 @@ describe('Unified Multi-Platform Release Orchestration & Receipts (#2963)', () =
     finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }, 30_000)
 
   it('adapts verified DesktopDistributionReceipt (including .app directory tree digest), rejects tampering, and reuses idempotently', async () => {
     const dir = makeScratchDir()

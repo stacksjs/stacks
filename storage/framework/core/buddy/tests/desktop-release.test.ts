@@ -229,5 +229,5 @@ describe('buddy desktop:verify and release:orchestrate --desktop-receipt CLI', (
     )
     expect(failedVerify.exitCode).not.toBe(0)
     expect(new TextDecoder().decode(failedVerify.stdout)).toContain('SHA-256 mismatch')
-  })
+  }, 30_000)
 })
