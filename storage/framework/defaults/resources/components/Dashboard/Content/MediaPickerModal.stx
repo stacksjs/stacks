@@ -1,0 +1,295 @@
+@import('../UI/Button', '../UI/Modal', '../UI/SearchFilter', '../UI/Select')
+
+<script client>
+import { dashboardApi } from '../../../../functions/dashboard-api'
+import { pushToast } from '../../../../functions/toasts'
+
+interface PickerFileItem {
+  id: string
+  name: string
+  type: string
+  size: number
+  path: string
+  lastModified: string | null
+  mime_type?: string
+  url?: string
+  thumbnail?: string
+  preview?: string
+  starred: boolean
+  tags?: string[]
+  shared: boolean
+  items?: PickerFileItem[]
+}
+
+interface PickerSnapshot {
+  disk: string
+  disks: Array<{ name: string, public: boolean }>
+  root: PickerFileItem
+}
+
+export interface SelectedMediaAsset {
+  url: string
+  path: string
+  name: string
+  thumbnail?: string
+}
+
+const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp'])
+
+const open = useReactiveProp('open', false)
+const imagesOnly = useReactiveProp('imagesOnly', true)
+const title = useReactiveProp('title', 'Select from MediaHQ')
+const emit = defineEmits(['close', 'select'])
+
+const loading = state(false)
+const loadError = state('')
+const uploading = state(false)
+const uploadError = state('')
+const disk = state('public')
+const allAssets = state<PickerFileItem[]>([])
+const searchQuery = state('')
+const tagFilter = state('all')
+const starredOnly = state(false)
+const chosenPath = state('')
+const uploadInput = useRef<HTMLInputElement>('mediaPickerUploadInput')
+
+let loadSeq = 0
+let wasOpen = false
+
+function flattenAssets(folder: PickerFileItem, out: PickerFileItem[] = []): PickerFileItem[] {
+  for (const child of folder.items || []) {
+    if (child.type === 'folder')
+      flattenAssets(child, out)
+    else
+      out.push(child)
+  }
+  return out
+}
+
+function isSelectableImage(item: PickerFileItem): boolean {
+  const mime = (item.mime_type || '').toLowerCase()
+  const ext = (item.type || '').toLowerCase()
+  if (mime === 'image/svg+xml' || ext === 'svg')
+    return false
+  return mime.startsWith('image/') || IMAGE_EXTS.has(ext)
+}
+
+function previewUrlFor(item: PickerFileItem): string {
+  return item.preview || item.thumbnail || item.url || ''
+}
+
+function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0)
+    return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB']
+  const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)))
+  return `${Number.parseFloat((bytes / 1024 ** idx).toFixed(1))} ${units[idx]}`
+}
+
+const tagOptions = derived(() => {
+  const unique = new Set<string>()
+  for (const item of allAssets()) {
+    for (const tag of item.tags || [])
+      unique.add(tag)
+  }
+  return [
+    { value: 'all', label: 'All tags' },
+    ...[...unique].sort((a, b) => a.localeCompare(b)).map(tag => ({ value: tag, label: `#${tag}` })),
+  ]
+})
+
+const filteredAssets = derived(() => {
+  const q = searchQuery().trim().toLowerCase()
+  const tag = tagFilter()
+  const onlyStarred = starredOnly()
+  const restrictImages = imagesOnly()
+  return allAssets().filter((item) => {
+    if (!item.url && !item.thumbnail)
+      return false
+    if (restrictImages && !isSelectableImage(item))
+      return false
+    if (onlyStarred && !item.starred)
+      return false
+    if (tag !== 'all' && !(item.tags || []).includes(tag))
+      return false
+    if (q) {
+      const matchName = item.name.toLowerCase().includes(q)
+      const matchPath = item.path.toLowerCase().includes(q)
+      const matchTag = (item.tags || []).some(t => t.toLowerCase().includes(q))
+      if (!matchName && !matchPath && !matchTag)
+        return false
+    }
+    return true
+  })
+})
+
+const selectedAsset = derived(() => filteredAssets().find(a => a.path === chosenPath()) || null)
+
+async function loadAssets(selectPath?: string): Promise<void> {
+  const req = ++loadSeq
+  loading.set(true)
+  loadError.set('')
+  try {
+    const payload = await dashboardApi<PickerSnapshot>(`/api/dashboard/files?disk=${encodeURIComponent(disk())}&limit=500`)
+    if (req !== loadSeq)
+      return
+    const list = payload?.root ? flattenAssets(payload.root) : []
+    allAssets.set(list)
+    if (selectPath)
+      chosenPath.set(selectPath)
+  }
+  catch (error) {
+    if (req !== loadSeq)
+      return
+    loadError.set(error instanceof Error ? error.message : String(error))
+  }
+  finally {
+    if (req === loadSeq)
+      loading.set(false)
+  }
+}
+
+effect(() => {
+  const isOpen = open()
+  if (isOpen && !wasOpen) {
+    chosenPath.set('')
+    uploadError.set('')
+    void loadAssets()
+  }
+  wasOpen = isOpen
+})
+
+function cardClass(item: PickerFileItem): string {
+  const active = chosenPath() === item.path
+  return `overflow-hidden bg-white dark:bg-neutral-800 border rounded-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${active ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-stone-200 dark:border-neutral-700 hover:border-blue-400'}`
+}
+
+function chooseAndInsert(item: PickerFileItem): void {
+  const url = item.thumbnail || item.url || ''
+  if (!url)
+    return
+  emit('select', {
+    url,
+    path: item.path,
+    name: item.name,
+    thumbnail: item.preview || item.thumbnail || item.url,
+  })
+}
+
+function confirmSelection(): void {
+  const current = selectedAsset()
+  if (current)
+    chooseAndInsert(current)
+}
+
+function handleCardKeydown(item: PickerFileItem, event: KeyboardEvent): void {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    if (chosenPath() === item.path)
+      chooseAndInsert(item)
+    else
+      chosenPath.set(item.path)
+  }
+}
+
+async function handleDirectUpload(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const files = input.files ? Array.from(input.files) : []
+  if (!files.length || uploading())
+    return
+  uploading.set(true)
+  uploadError.set('')
+  try {
+    const formData = new FormData()
+    formData.append('disk', disk())
+    formData.append('path', '')
+    for (const file of files)
+      formData.append('files', file)
+    const uploaded = await dashboardApi<Array<{ path: string }>>('/api/dashboard/files/uploads', {
+      method: 'POST',
+      formData,
+    })
+    const firstPath = Array.isArray(uploaded) && uploaded[0]?.path ? uploaded[0].path : undefined
+    pushToast('success', 'Uploaded to MediaHQ', { detail: files[0]?.name })
+    if (uploadInput.current)
+      uploadInput.current.value = ''
+    await loadAssets(firstPath)
+  }
+  catch (error) {
+    uploadError.set(error instanceof Error ? error.message : String(error))
+  }
+  finally {
+    uploading.set(false)
+  }
+}
+</script>
+
+<Modal :isOpen="open()" :title="title()" description="Choose an asset from MediaHQ or upload a new image directly to your public disk." size="xl" @close="emit('close')">
+  <div class="space-y-4">
+    <div class="flex flex-wrap gap-2 items-center justify-between">
+      <div class="flex flex-wrap gap-2 items-center">
+        <SearchFilter v-model:searchValue="searchQuery" placeholder="Search assets or #tags" ariaLabel="Search MediaHQ assets" />
+        <Select :if="tagOptions().length > 1" v-model:value="tagFilter" ariaLabel="Filter MediaHQ picker by tag" placeholder="" size="sm" :options="tagOptions()" />
+        <label class="inline-flex gap-1.5 items-center px-2.5 py-1.5 text-stone-700 text-xs dark:text-neutral-300 bg-stone-100 dark:bg-neutral-800 rounded-lg cursor-pointer">
+          <input type="checkbox" class="rounded cursor-pointer" :checked="starredOnly()" @change="starredOnly.set($event.target.checked)" />
+          Starred only
+        </label>
+      </div>
+      <div class="flex gap-2 items-center">
+        <label class="inline-flex gap-1.5 items-center px-3 py-1.5 font-medium text-white text-xs bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer">
+          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-upload-01"></span>
+          {{ uploading() ? 'Uploading...' : 'Upload image' }}
+          <input ref="mediaPickerUploadInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" class="sr-only" :disabled="uploading()" @change="handleDirectUpload($event)" />
+        </label>
+        <Button size="sm" variant="secondary" :loading="loading()" @click="loadAssets()">Refresh</Button>
+      </div>
+    </div>
+
+    <div :if="loadError()" role="alert" class="p-3 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+    <div :if="uploadError()" role="alert" class="p-3 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ uploadError() }}</div>
+
+    <div :if="loading() && !allAssets().length" role="status" class="grid gap-3 grid-cols-2 sm:grid-cols-4">
+      <div :for="n in [1, 2, 3, 4]" aria-hidden="true" data-dashboard-skeleton class="h-36 border border-stone-200 rounded-xl dark:border-neutral-800"></div>
+    </div>
+
+    <div :else-if="filteredAssets().length === 0" class="flex flex-col items-center justify-center py-12 text-center bg-stone-50 dark:bg-neutral-900/50 border border-dashed border-stone-300 rounded-xl dark:border-neutral-700">
+      <span aria-hidden="true" class="h-10 w-10 text-stone-400 i-hugeicons-image-01"></span>
+      <p class="mt-2 font-medium text-sm text-stone-800 dark:text-white">No matching images in MediaHQ</p>
+      <p class="mt-1 text-stone-500 text-xs dark:text-neutral-400">Upload a PNG, JPEG, WebP, or AVIF image above or open MediaHQ to manage assets.</p>
+    </div>
+
+    <div :else class="grid overflow-y-auto gap-3 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 p-1 max-h-[52vh]">
+      <div
+        :for="asset in filteredAssets()"
+        role="button"
+        tabindex="0"
+        :class="cardClass(asset)"
+        :aria-label="'Select ' + asset.name"
+        :aria-pressed="String(chosenPath() === asset.path)"
+        @click="chosenPath.set(asset.path)"
+        @dblclick="chooseAndInsert(asset)"
+        @keydown="handleCardKeydown(asset, $event)"
+      >
+        <div class="flex relative items-center justify-center h-28 bg-stone-100 dark:bg-neutral-900">
+          <img :if="previewUrlFor(asset)" :src="previewUrlFor(asset)" :alt="asset.name" loading="lazy" class="object-cover h-full w-full" />
+          <span :else aria-hidden="true" class="h-8 w-8 text-stone-400 i-hugeicons-image-01"></span>
+          <span :if="asset.starred" class="inline-flex absolute right-1.5 top-1.5 items-center justify-center h-5 w-5 text-amber-500 bg-white/90 dark:bg-neutral-900/80 rounded-full"><span aria-hidden="true" class="h-3 w-3 i-hugeicons-star"></span></span>
+        </div>
+        <div class="px-2.5 py-2">
+          <p class="font-medium text-stone-900 text-xs truncate dark:text-white" :title="asset.path">{{ asset.name }}</p>
+          <p class="mt-0.5 font-mono text-[10px] text-stone-500 truncate dark:text-neutral-400">{{ formatSize(asset.size) }}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <template #footer>
+    <div class="flex flex-wrap gap-2 items-center justify-between w-full">
+      <a href="/library/media" class="font-medium text-blue-600 text-xs dark:text-blue-400 hover:underline">Open full MediaHQ studio &rarr;</a>
+      <div class="flex gap-2 items-center">
+        <Button variant="secondary" @click="emit('close')">Cancel</Button>
+        <Button :disabled="!selectedAsset()" @click="confirmSelection()">Insert asset</Button>
+      </div>
+    </div>
+  </template>
+</Modal>

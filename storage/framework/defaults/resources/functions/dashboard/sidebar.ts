@@ -591,6 +591,7 @@ export function buildNavSections(
   if (toggles.library) {
     sections.push(['library', 'library', [
       { to: '/library/page-builder', icon: 'paintbrush', text: 'Page Builder', roles: ['admin', 'dev'] },
+      { to: '/library/media', icon: 'media', text: 'MediaHQ' },
       { to: '/library/components', icon: 'layout-table-01', text: 'Components' },
       { to: '/functions', icon: 'function', text: 'Functions' },
       { to: '/releases', icon: 'list-number', text: 'Releases' },
@@ -602,7 +603,7 @@ export function buildNavSections(
   if (toggles.content) {
     sections.push(['content', 'content', [
       { to: '/content/dashboard', icon: 'dashboard', text: 'Dashboard' },
-      { to: '/content/files', icon: 'files', text: 'Files' },
+      { to: '/content/files', icon: 'files', text: 'MediaHQ' },
       { to: '/content/blog', icon: 'post', text: 'Blog' },
       { to: '/content/pages', icon: 'file', text: 'Pages' },
       { to: '/content/posts', icon: 'post', text: 'Posts' },
@@ -980,6 +981,7 @@ const NAV_ICON_CLASSES: Record<string, string> = {
   'activity': 'i-f7-waveform',
   'settings': 'i-f7-gear-alt',
   'paintbrush': 'i-f7-paintbrush',
+  'media': 'i-f7-photo-on-rectangle',
   'users': 'i-f7-person-2',
   'user': 'i-f7-person',
   'group': 'i-f7-person-3',

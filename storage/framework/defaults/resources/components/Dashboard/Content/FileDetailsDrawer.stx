@@ -1,6 +1,17 @@
-@import('../UI/Button', '../UI/Drawer')
+@import('../UI/Button', '../UI/Drawer', '../UI/Select')
 <script client>
+import { dashboardApi } from '../../../../functions/dashboard-api'
 import { safeHttpUrl } from '../../../../functions/dashboard-browser-utils'
+import { pushToast } from '../../../../functions/toasts'
+
+interface FileTask {
+  kind: string
+  state: string
+  attempts?: number
+  error?: string
+  startedAt?: string
+  finishedAt?: string
+}
 
 interface FileItem {
   id: string
@@ -12,24 +23,603 @@ interface FileItem {
   mime_type?: string
   url?: string
   thumbnail?: string
-  starred: false
+  preview?: string
+  previewText?: string
+  starred: boolean
+  tags?: string[]
+  processing?: string | null
+  tasks?: FileTask[]
   shared: boolean
 }
 
+interface MediaVariant {
+  name: string
+  path: string
+  bytes: number
+  url?: string
+}
+
+interface MediaInspection {
+  disk: string
+  path: string
+  mimeType: string
+  bytes: number
+  isRasterImage: boolean
+  width: number | null
+  height: number | null
+  aspectRatio: string | null
+  format: string | null
+  dominantColor: string | null
+  variants: MediaVariant[]
+}
+
+interface TransformResponse {
+  disk: string
+  sourcePath: string
+  path: string
+  url?: string
+  width: number
+  height: number
+  bytes: number
+  format: string
+  mimeType: string
+}
+
 const item = useReactiveProp('item', null as FileItem | null)
-const disk = useReactiveProp('disk', '')
-const title = derived(() => item()?.name || 'File details')
-const description = derived(() => `File details · ${disk()} disk`)
+const disk = useReactiveProp('disk', 'public')
+const emit = defineEmits(['close', 'updated', 'delete'])
+
+const inspection = state<MediaInspection | null>(null)
+const inspecting = state(false)
+const actionError = state('')
+
+const renameOpen = state(false)
+const renameDraft = state('')
+const renaming = state(false)
+
+const tagDraft = state('')
+const savingTags = state(false)
+const togglingFavorite = state(false)
+const togglingVisibility = state(false)
+const duplicating = state(false)
+const reprocessingKind = state('')
+
+const transformOpen = state(false)
+const transformWidth = state('')
+const transformHeight = state('')
+const transformFit = state('inside')
+const transformFormat = state('webp')
+const transformQuality = state('85')
+const transformRotate = state('0')
+const transformEffect = state('none')
+const transformFlip = state(false)
+const transformFlop = state(false)
+const transformOutputName = state('')
+const transforming = state(false)
+
+const title = derived(() => item()?.name || 'Asset details')
+const description = derived(() => `MediaHQ inspector · ${disk()} disk`)
 const safeFileUrl = derived(() => safeHttpUrl(item()?.url))
-const emit = defineEmits(['close'])
+const isFolder = derived(() => item()?.type === 'folder')
+const mimeType = derived(() => (item()?.mime_type || '').toLowerCase())
+const isVideo = derived(() => mimeType().startsWith('video/') || ['mp4', 'mov', 'webm', 'mkv', 'm4v'].includes((item()?.type || '').toLowerCase()))
+const isAudio = derived(() => mimeType().startsWith('audio/') || ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'].includes((item()?.type || '').toLowerCase()))
+const isImage = derived(() => mimeType().startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp'].includes((item()?.type || '').toLowerCase()))
+const currentTags = derived(() => item()?.tags || [])
+const currentTasks = derived(() => item()?.tasks || [])
+const dimensionsLabel = derived(() => {
+  const info = inspection()
+  return info?.width && info?.height ? `${info.width} × ${info.height}` : '—'
+})
+const aspectRatioLabel = derived(() => inspection()?.aspectRatio || '—')
+const dominantColorHex = derived(() => inspection()?.dominantColor || '')
+const dominantSwatchStyle = derived(() => dominantColorHex() ? `background-color: ${dominantColorHex()}` : '')
+const inspectedVariants = derived(() => inspection()?.variants || [])
+const canTransform = derived(() => Boolean(!isFolder() && (inspection()?.isRasterImage || (isImage() && (item()?.type || '').toLowerCase() !== 'svg'))))
+const imgSnippet = derived(() => {
+  const url = safeFileUrl()
+  if (!url || !isImage())
+    return ''
+  const alt = (item()?.name || 'Media asset').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/"/g, '&quot;')
+  return `<img src="${url}" alt="${alt}" loading="lazy" />`
+})
+
+let inspectSeq = 0
+
+async function loadInspection(target: FileItem, targetDisk: string): Promise<void> {
+  if (!target || target.type === 'folder') {
+    inspection.set(null)
+    return
+  }
+  const req = ++inspectSeq
+  inspecting.set(true)
+  try {
+    const data = await dashboardApi<MediaInspection>(
+      `/api/dashboard/files/inspect?disk=${encodeURIComponent(targetDisk)}&path=${encodeURIComponent(target.path)}`,
+    )
+    if (req !== inspectSeq)
+      return
+    inspection.set(data)
+  }
+  catch {
+    if (req !== inspectSeq)
+      return
+    inspection.set(null)
+  }
+  finally {
+    if (req === inspectSeq)
+      inspecting.set(false)
+  }
+}
+
+effect(() => {
+  const current = item()
+  const activeDisk = disk()
+  actionError.set('')
+  renameOpen.set(false)
+  renameDraft.set(current?.name || '')
+  tagDraft.set('')
+  transformOpen.set(false)
+  transformWidth.set('')
+  transformHeight.set('')
+  transformFit.set('inside')
+  transformFormat.set('webp')
+  transformQuality.set('85')
+  transformRotate.set('0')
+  transformEffect.set('none')
+  transformFlip.set(false)
+  transformFlop.set(false)
+  transformOutputName.set('')
+  if (current)
+    void loadInspection(current, activeDisk)
+  else
+    inspection.set(null)
+})
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0)
+    return '0 B'
+  if (bytes === 0)
+    return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB']
+  const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)))
+  return `${Number.parseFloat((bytes / 1024 ** idx).toFixed(1))} ${units[idx]}`
+}
+
+function taskBadgeClass(taskState: string): string {
+  if (taskState === 'done')
+    return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+  if (taskState === 'failed')
+    return 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300'
+  if (taskState === 'running' || taskState === 'queued')
+    return 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+  return 'bg-stone-100 text-stone-600 dark:bg-neutral-700 dark:text-neutral-300'
+}
+
+async function toggleFavorite(): Promise<void> {
+  const current = item()
+  if (!current || togglingFavorite())
+    return
+  togglingFavorite.set(true)
+  actionError.set('')
+  try {
+    await dashboardApi('/api/dashboard/files/favorite', {
+      method: 'PUT',
+      body: { disk: disk(), path: current.path, favorite: !current.starred },
+    })
+    pushToast('success', current.starred ? 'Removed from favorites' : 'Added to favorites', { detail: current.name })
+    emit('updated', current.path)
+  }
+  catch (error) {
+    actionError.set(error instanceof Error ? error.message : String(error))
+  }
+  finally {
+    togglingFavorite.set(false)
+  }
+}
+
+async function submitRename(): Promise<void> {
+  const current = item()
+  const nextName = renameDraft().trim()
+  if (!current || !nextName || renaming())
+    return
+  renaming.set(true)
+  actionError.set('')
+  try {
+    const res = await dashboardApi<{ path?: string }>('/api/dashboard/files', {
+      method: 'PATCH',
+      body: { disk: disk(), path: current.path, name: nextName },
+    })
+    renameOpen.set(false)
+    pushToast('success', 'Asset renamed', { detail: nextName })
+    emit('updated', res?.path || current.path)
+  }
+  catch (error) {
+    actionError.set(error instanceof Error ? error.message : String(error))
+  }
+  finally {
+    renaming.set(false)
+  }
+}
+
+async function duplicateAsset(): Promise<void> {
+  const current = item()
+  if (!current || duplicating())
+    return
+  duplicating.set(true)
+  actionError.set('')
+  try {
+    const res = await dashboardApi<{ path?: string }>('/api/dashboard/files/duplicates', {
+      method: 'POST',
+      body: { disk: disk(), path: current.path },
+    })
+    pushToast('success', 'Asset duplicated', { detail: res?.path || current.name })
+    emit('updated', res?.path || current.path)
+  }
+  catch (error) {
+    actionError.set(error instanceof Error ? error.message : String(error))
+  }
+  finally {
+    duplicating.set(false)
+  }
+}
+
+async function toggleVisibility(): Promise<void> {
+  const current = item()
+  if (!current || togglingVisibility())
+    return
+  const nextVisibility = current.shared ? 'private' : 'public'
+  togglingVisibility.set(true)
+  actionError.set('')
+  try {
+    await dashboardApi('/api/dashboard/files/visibility', {
+      method: 'PUT',
+      body: { disk: disk(), path: current.path, visibility: nextVisibility },
+    })
+    pushToast('success', `Visibility set to ${nextVisibility}`, { detail: current.name })
+    emit('updated', current.path)
+  }
+  catch (error) {
+    actionError.set(error instanceof Error ? error.message : String(error))
+  }
+  finally {
+    togglingVisibility.set(false)
+  }
+}
+
+async function saveTags(nextTags: string[]): Promise<void> {
+  const current = item()
+  if (!current || savingTags())
+    return
+  savingTags.set(true)
+  actionError.set('')
+  try {
+    await dashboardApi('/api/dashboard/files/tags', {
+      method: 'PUT',
+      body: { disk: disk(), path: current.path, tags: nextTags },
+    })
+    tagDraft.set('')
+    pushToast('success', 'Tags updated', { detail: current.name })
+    emit('updated', current.path)
+  }
+  catch (error) {
+    actionError.set(error instanceof Error ? error.message : String(error))
+  }
+  finally {
+    savingTags.set(false)
+  }
+}
+
+function addTag(): void {
+  const raw = tagDraft().trim()
+  if (!raw)
+    return
+  const additions = raw.split(',').map(part => part.trim()).filter(Boolean)
+  if (!additions.length)
+    return
+  void saveTags([...currentTags(), ...additions])
+}
+
+function removeTag(tagToRemove: string): void {
+  void saveTags(currentTags().filter(tag => tag !== tagToRemove))
+}
+
+async function runReprocess(kinds: string[], label: string): Promise<void> {
+  const current = item()
+  if (!current || reprocessingKind())
+    return
+  reprocessingKind.set(label)
+  actionError.set('')
+  try {
+    await dashboardApi('/api/dashboard/files/reprocess', {
+      method: 'POST',
+      body: { disk: disk(), path: current.path, kinds },
+    })
+    pushToast('success', `${label} queued`, { detail: current.name })
+    emit('updated', current.path)
+    void loadInspection(current, disk())
+  }
+  catch (error) {
+    actionError.set(error instanceof Error ? error.message : String(error))
+  }
+  finally {
+    reprocessingKind.set('')
+  }
+}
+
+function applyPreset(preset: 'hero' | 'card' | 'square' | 'avatar' | 'mono'): void {
+  transformOpen.set(true)
+  transformRotate.set('0')
+  transformFlip.set(false)
+  transformFlop.set(false)
+  transformEffect.set('none')
+  transformFormat.set('webp')
+  transformQuality.set('85')
+  if (preset === 'hero') {
+    transformWidth.set('1600')
+    transformHeight.set('')
+    transformFit.set('inside')
+  }
+  else if (preset === 'card') {
+    transformWidth.set('800')
+    transformHeight.set('')
+    transformFit.set('inside')
+  }
+  else if (preset === 'square') {
+    transformWidth.set('512')
+    transformHeight.set('512')
+    transformFit.set('cover')
+  }
+  else if (preset === 'avatar') {
+    transformWidth.set('256')
+    transformHeight.set('256')
+    transformFit.set('cover')
+  }
+  else if (preset === 'mono') {
+    transformWidth.set('')
+    transformHeight.set('')
+    transformFit.set('inside')
+    transformEffect.set('grayscale')
+  }
+}
+
+async function runTransform(): Promise<void> {
+  const current = item()
+  if (!current || transforming())
+    return
+  transforming.set(true)
+  actionError.set('')
+  try {
+    const payload: Record<string, unknown> = {
+      disk: disk(),
+      path: current.path,
+      fit: transformFit(),
+      format: transformFormat(),
+      quality: Number(transformQuality()) || 85,
+      rotate: Number(transformRotate()) || 0,
+      flip: transformFlip(),
+      flop: transformFlop(),
+      effect: transformEffect(),
+    }
+    if (transformWidth().trim())
+      payload.width = Number(transformWidth().trim())
+    if (transformHeight().trim())
+      payload.height = Number(transformHeight().trim())
+    if (transformOutputName().trim())
+      payload.outputName = transformOutputName().trim()
+
+    const result = await dashboardApi<TransformResponse>('/api/dashboard/files/transform', {
+      method: 'POST',
+      body: payload,
+    })
+    pushToast('success', 'Transformed asset created', {
+      detail: `${result.path} (${result.width}×${result.height}, ${formatBytes(result.bytes)})`,
+    })
+    transformOutputName.set('')
+    emit('updated', result.path)
+  }
+  catch (error) {
+    actionError.set(error instanceof Error ? error.message : String(error))
+  }
+  finally {
+    transforming.set(false)
+  }
+}
 </script>
 
-<Drawer :isOpen="Boolean(item())" :title="title()" :description="description()" size="sm" @close="emit('close')">
-  <div class="p-5">
+<Drawer :isOpen="Boolean(item())" :title="title()" :description="description()" size="md" @close="emit('close')">
+  <div class="flex flex-col gap-5 p-5">
+    <div :if="actionError()" role="alert" class="p-3 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">{{ actionError() }}</div>
+
     <MediaInfoPanel :item="item()" />
-    <Button :if="safeFileUrl()" tag="a" :href="safeFileUrl()" target="_blank" rel="noopener noreferrer" fullWidth class="mt-5">
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-link-square-02"></span>
-      Open file
-    </Button>
+
+    <!-- Direct playable preview for video & audio assets -->
+    <video :if="isVideo() && safeFileUrl()" controls preload="metadata" class="max-h-56 w-full bg-black rounded-xl" :src="safeFileUrl()"></video>
+    <audio :if="isAudio() && safeFileUrl()" controls preload="metadata" class="w-full" :src="safeFileUrl()"></audio>
+
+    <!-- Dimensions, aspect ratio, dominant brand color (Meema-style media metadata) -->
+    <div :if="inspection()?.isRasterImage" class="grid gap-2 grid-cols-3 p-3 bg-stone-50 dark:bg-neutral-800/70 border border-black/[0.06] rounded-xl dark:border-white/[0.08]">
+      <div>
+        <p class="font-semibold text-[10px] text-stone-500 tracking-wider uppercase dark:text-neutral-400">Dimensions</p>
+        <p class="mt-0.5 font-mono font-semibold text-stone-900 text-xs dark:text-white">{{ dimensionsLabel() }}</p>
+      </div>
+      <div>
+        <p class="font-semibold text-[10px] text-stone-500 tracking-wider uppercase dark:text-neutral-400">Aspect</p>
+        <p class="mt-0.5 font-mono font-semibold text-stone-900 text-xs dark:text-white">{{ aspectRatioLabel() }}</p>
+      </div>
+      <div>
+        <p class="font-semibold text-[10px] text-stone-500 tracking-wider uppercase dark:text-neutral-400">Dominant</p>
+        <div :if="dominantColorHex()" class="flex gap-1.5 items-center mt-0.5">
+          <span class="shrink-0 h-3.5 w-3.5 border border-black/15 rounded-full dark:border-white/20" :style="dominantSwatchStyle()"></span>
+          <span class="font-mono text-[11px] text-stone-800 dark:text-neutral-200">{{ dominantColorHex() }}</span>
+          <CopyButton :value="dominantColorHex()" iconOnly ariaLabel="Copy dominant color" />
+        </div>
+        <p :else class="mt-0.5 text-stone-400 text-xs">—</p>
+      </div>
+    </div>
+
+    <!-- Quick actions -->
+    <div class="flex flex-wrap gap-2">
+      <Button size="sm" variant="secondary" :loading="togglingFavorite()" @click="toggleFavorite()">
+        <span aria-hidden="true" :class="'h-3.5 w-3.5 i-hugeicons-star ' + (item()?.starred ? 'text-amber-500' : '')"></span>
+        {{ item()?.starred ? 'Starred' : 'Star' }}
+      </Button>
+      <Button size="sm" variant="secondary" @click="renameOpen.set(!renameOpen())">
+        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-edit-02"></span>
+        Rename
+      </Button>
+      <Button size="sm" variant="secondary" :loading="duplicating()" @click="duplicateAsset()">
+        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-copy-01"></span>
+        Duplicate
+      </Button>
+      <Button size="sm" variant="secondary" :loading="togglingVisibility()" @click="toggleVisibility()">
+        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-globe-02"></span>
+        {{ item()?.shared ? 'Make private' : 'Make public' }}
+      </Button>
+      <CopyButton :if="imgSnippet()" :value="imgSnippet()" label="Copy <img>" />
+    </div>
+
+    <!-- Inline rename form -->
+    <form :if="renameOpen()" class="flex gap-2 items-center p-3 bg-stone-50 dark:bg-neutral-800/70 border border-black/[0.06] rounded-xl dark:border-white/[0.08]" @submit.prevent="submitRename()">
+      <input type="text" aria-label="New asset name" class="flex-1 px-2.5 py-1.5 min-w-0 text-sm text-stone-900 dark:text-white bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="renameDraft()" @input="renameDraft.set($event.target.value)" />
+      <Button type="submit" size="sm" :loading="renaming()">Save</Button>
+      <Button type="button" size="sm" variant="ghost" @click="renameOpen.set(false)">Cancel</Button>
+    </form>
+
+    <!-- Tags & AI Vision Auto-Tagging -->
+    <section class="pt-4 space-y-2.5 border-black/[0.06] border-t dark:border-white/[0.08]">
+      <div class="flex gap-2 items-center justify-between">
+        <h5 class="font-semibold text-stone-500 text-xs tracking-wider uppercase dark:text-neutral-400">Tags</h5>
+        <Button :if="isImage() && !isFolder()" size="xs" variant="secondary" :loading="reprocessingKind() === 'AI auto-tag'" @click="runReprocess(['tag'], 'AI auto-tag')">
+          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-sparkles"></span>
+          AI Auto-Tag
+        </Button>
+      </div>
+      <div :if="currentTags().length" class="flex flex-wrap gap-1.5">
+        <span :for="tag in currentTags()" class="inline-flex gap-1 items-center pl-2.5 pr-1 py-0.5 font-medium text-stone-700 text-xs dark:text-neutral-200 bg-stone-100 dark:bg-neutral-800 border border-black/[0.06] rounded-full dark:border-white/10">
+          {{ tag }}
+          <Button size="xs" variant="ghost" iconOnly :ariaLabel="'Remove tag ' + tag" :disabled="savingTags()" @click="removeTag(tag)">&times;</Button>
+        </span>
+      </div>
+      <p :else class="text-stone-400 text-xs dark:text-neutral-500">No tags yet. Add comma-separated tags or run AI Auto-Tag.</p>
+      <form class="flex gap-2 items-center" @submit.prevent="addTag()">
+        <input type="text" aria-label="Add tags" placeholder="hero, product, landing..." class="flex-1 px-2.5 py-1.5 min-w-0 text-stone-900 text-xs dark:text-white bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="tagDraft()" @input="tagDraft.set($event.target.value)" />
+        <Button type="submit" size="sm" variant="secondary" :loading="savingTags()" :disabled="!tagDraft().trim()">Add</Button>
+      </form>
+    </section>
+
+    <!-- Image Transform Studio -->
+    <section :if="canTransform()" class="pt-4 space-y-3 border-black/[0.06] border-t dark:border-white/[0.08]">
+      <div class="flex gap-2 items-center justify-between">
+        <div>
+          <h5 class="font-semibold text-stone-500 text-xs tracking-wider uppercase dark:text-neutral-400">Image Transform Studio</h5>
+          <p class="mt-0.5 text-[11px] text-stone-500 dark:text-neutral-400">Creates a non-destructive derived copy beside this image.</p>
+        </div>
+        <Button size="xs" variant="secondary" @click="transformOpen.set(!transformOpen())">
+          {{ transformOpen() ? 'Hide' : 'Transform' }}
+        </Button>
+      </div>
+
+      <div class="flex flex-wrap gap-1.5">
+        <Button size="xs" variant="secondary" @click="applyPreset('hero')">Hero 1600w</Button>
+        <Button size="xs" variant="secondary" @click="applyPreset('card')">Card 800w</Button>
+        <Button size="xs" variant="secondary" @click="applyPreset('square')">Square 512</Button>
+        <Button size="xs" variant="secondary" @click="applyPreset('avatar')">Avatar 256</Button>
+        <Button size="xs" variant="secondary" @click="applyPreset('mono')">Grayscale WebP</Button>
+      </div>
+
+      <form :if="transformOpen()" class="flex flex-col gap-3 p-3.5 bg-stone-50 dark:bg-neutral-800/60 border border-black/[0.06] rounded-xl dark:border-white/[0.08]" @submit.prevent="runTransform()">
+        <div class="grid gap-2.5 grid-cols-2">
+          <label class="grid gap-1 font-medium text-stone-700 text-xs dark:text-neutral-300">
+            Width (px)
+            <input type="number" min="1" max="8192" placeholder="Auto" class="px-2.5 py-1.5 w-full text-xs bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="transformWidth()" @input="transformWidth.set($event.target.value)" />
+          </label>
+          <label class="grid gap-1 font-medium text-stone-700 text-xs dark:text-neutral-300">
+            Height (px)
+            <input type="number" min="1" max="8192" placeholder="Auto" class="px-2.5 py-1.5 w-full text-xs bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="transformHeight()" @input="transformHeight.set($event.target.value)" />
+          </label>
+        </div>
+
+        <div class="grid gap-2.5 grid-cols-2">
+          <Select v-model:value="transformFormat" label="Format" size="sm" placeholder="" :options="[{ value: 'webp', label: 'WebP (recommended)' }, { value: 'png', label: 'PNG' }, { value: 'jpeg', label: 'JPEG' }, { value: 'avif', label: 'AVIF' }]" />
+          <Select v-model:value="transformFit" label="Resize fit" size="sm" placeholder="" :options="[{ value: 'inside', label: 'Inside (preserve aspect)' }, { value: 'cover', label: 'Cover (crop to fill)' }, { value: 'contain', label: 'Contain' }, { value: 'fill', label: 'Fill (stretch)' }, { value: 'outside', label: 'Outside' }]" />
+        </div>
+
+        <div class="grid gap-2.5 grid-cols-3">
+          <Select v-model:value="transformRotate" label="Rotate" size="sm" placeholder="" :options="[{ value: '0', label: '0°' }, { value: '90', label: '90°' }, { value: '180', label: '180°' }, { value: '270', label: '270°' }]" />
+          <Select v-model:value="transformEffect" label="Effect" size="sm" placeholder="" :options="[{ value: 'none', label: 'None' }, { value: 'grayscale', label: 'Grayscale' }, { value: 'sepia', label: 'Sepia' }, { value: 'sharpen', label: 'Sharpen' }, { value: 'blur', label: 'Blur' }]" />
+          <label class="grid gap-1 font-medium text-stone-700 text-xs dark:text-neutral-300">
+            Quality
+            <input type="number" min="1" max="100" class="px-2.5 py-1 h-7 w-full text-xs bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="transformQuality()" @input="transformQuality.set($event.target.value)" />
+          </label>
+        </div>
+
+        <div class="flex flex-wrap gap-4 items-center">
+          <label class="inline-flex gap-1.5 items-center text-stone-700 text-xs dark:text-neutral-300 cursor-pointer">
+            <input type="checkbox" class="rounded cursor-pointer" :checked="transformFlip()" @change="transformFlip.set($event.target.checked)" />
+            Flip vertical
+          </label>
+          <label class="inline-flex gap-1.5 items-center text-stone-700 text-xs dark:text-neutral-300 cursor-pointer">
+            <input type="checkbox" class="rounded cursor-pointer" :checked="transformFlop()" @change="transformFlop.set($event.target.checked)" />
+            Flip horizontal
+          </label>
+        </div>
+
+        <label class="grid gap-1 font-medium text-stone-700 text-xs dark:text-neutral-300">
+          Output filename (optional)
+          <input type="text" placeholder="Auto-named beside original" class="px-2.5 py-1.5 w-full text-xs bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="transformOutputName()" @input="transformOutputName.set($event.target.value)" />
+        </label>
+
+        <Button type="submit" fullWidth :loading="transforming()">
+          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-magic-wand-01"></span>
+          Generate transformed copy
+        </Button>
+      </form>
+    </section>
+
+    <!-- Processing pipeline & generated derivatives -->
+    <section :if="!isFolder()" class="pt-4 space-y-2.5 border-black/[0.06] border-t dark:border-white/[0.08]">
+      <div class="flex gap-2 items-center justify-between">
+        <h5 class="font-semibold text-stone-500 text-xs tracking-wider uppercase dark:text-neutral-400">Media Pipeline</h5>
+        <div class="flex gap-1.5">
+          <Button :if="isImage()" size="xs" variant="secondary" :loading="reprocessingKind() === 'Optimize'" @click="runReprocess(['optimize', 'preview'], 'Optimize')">Optimize</Button>
+          <Button size="xs" variant="secondary" :loading="reprocessingKind() === 'Preview'" @click="runReprocess(['preview'], 'Preview')">Preview</Button>
+        </div>
+      </div>
+
+      <ul :if="currentTasks().length" class="space-y-1.5">
+        <li :for="task in currentTasks()" class="flex gap-2 items-center justify-between px-2.5 py-1.5 text-xs bg-stone-50 dark:bg-neutral-800/60 rounded-lg">
+          <div class="min-w-0">
+            <span class="capitalize font-medium text-stone-800 dark:text-neutral-200">{{ task.kind }}</span>
+            <p :if="task.error" class="text-[11px] text-stone-500 truncate dark:text-neutral-400" :title="task.error">{{ task.error }}</p>
+          </div>
+          <span :class="'shrink-0 px-2 py-0.5 rounded-full font-medium text-[10px] capitalize ' + taskBadgeClass(task.state)">{{ task.state }}</span>
+        </li>
+      </ul>
+      <p :else class="text-stone-400 text-xs dark:text-neutral-500">No background media jobs recorded for this file yet.</p>
+
+      <div :if="inspectedVariants().length" class="pt-2 space-y-1.5">
+        <p class="font-semibold text-[11px] text-stone-500 dark:text-neutral-400">Generated derivatives ({{ inspectedVariants().length }})</p>
+        <div :for="variant in inspectedVariants()" class="flex gap-2 items-center justify-between px-2.5 py-1.5 text-xs bg-stone-50 dark:bg-neutral-800/60 rounded-lg">
+          <div class="min-w-0">
+            <p class="font-mono text-[11px] text-stone-800 truncate dark:text-neutral-200">{{ variant.name }}</p>
+            <p class="text-[10px] text-stone-500 dark:text-neutral-400">{{ formatBytes(variant.bytes) }}</p>
+          </div>
+          <CopyButton :if="variant.url" :value="variant.url" iconOnly :ariaLabel="'Copy ' + variant.name + ' URL'" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary external open + destructive delete -->
+    <div class="flex gap-2 pt-3 border-black/[0.06] border-t dark:border-white/[0.08]">
+      <Button :if="safeFileUrl()" tag="a" :href="safeFileUrl()" target="_blank" rel="noopener noreferrer" fullWidth>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-link-square-02"></span>
+        Open file
+      </Button>
+      <Button variant="danger" @click="item() && emit('delete', item())">
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-delete-02"></span>
+        Delete
+      </Button>
+    </div>
   </div>
 </Drawer>

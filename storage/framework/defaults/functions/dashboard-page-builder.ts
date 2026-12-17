@@ -518,9 +518,31 @@ export function compileClientStxPreview(doc: ClientBuilderDocument): string {
                 '      </div>',
               ].filter(Boolean).join('\n')
             : '',
+          typeof p.imageUrl === 'string' && p.imageUrl.trim()
+            ? `      <div class="overflow-hidden mt-12 rounded-2xl ${theme.surface}"><img src="${escapeStxText(safeStxHref(p.imageUrl, ''))}" alt="${escapeStxText(p.heading || 'Hero preview')}" class="object-cover max-h-[460px] w-full"></div>`
+            : '',
           '    </div>',
           '  </section>',
         ].filter(Boolean).join('\n')
+      case 'content-split': {
+        const bullets = Array.isArray(p.bullets) ? p.bullets : []
+        const hasImg = typeof p.imageUrl === 'string' && p.imageUrl.trim().length > 0
+        return [
+          `  <section data-builder-block="${escapeStxText(block.id)}" class="px-6 py-20">`,
+          '    <div class="grid gap-10 grid-cols-1 items-center lg:grid-cols-2 mx-auto max-w-6xl">',
+          '      <div>',
+          p.eyebrow ? `        <span class="font-semibold text-xs tracking-wider uppercase ${theme.accentText}">${escapeStxText(p.eyebrow)}</span>` : '',
+          `        <h2 class="mt-2 font-bold text-3xl ${theme.heading}">${escapeStxText(p.heading || '')}</h2>`,
+          p.body ? `        <p class="mt-4 text-base leading-relaxed ${theme.body}">${escapeStxText(p.body)}</p>` : '',
+          bullets.length > 0 ? `        <ul class="mt-6 space-y-2 text-sm">\n${bullets.map((b: any) => `          <li>${escapeStxText(b)}</li>`).join('\n')}\n        </ul>` : '',
+          '      </div>',
+          hasImg
+            ? `      <div class="overflow-hidden rounded-2xl ${theme.surface}"><img src="${escapeStxText(safeStxHref(p.imageUrl, ''))}" alt="${escapeStxText(p.heading || '')}" class="object-cover h-full w-full"></div>`
+            : `      <div class="p-8 rounded-2xl ${theme.surface}"><p class="font-semibold ${theme.heading}">${escapeStxText(p.heading || '')}</p></div>`,
+          '    </div>',
+          '  </section>',
+        ].filter(Boolean).join('\n')
+      }
       case 'features': {
         const items = Array.isArray(p.items) ? p.items : []
         const cols = Number(p.columns) === 2 ? 'md:grid-cols-2' : Number(p.columns) === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'

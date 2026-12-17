@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/ConfirmDialog', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/Modal')
+@import('../UI/Button', '../UI/ConfirmDialog', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/Modal', '../Content/MediaPickerModal')
 
 <script client>
 import type {
@@ -145,6 +145,7 @@ const overwriteConfirmOpen = state(false)
 const overwriteWarningText = state('')
 const deleteConfirmOpen = state(false)
 const deleteError = state('')
+const mediaPickerOpen = state(false)
 
 const activePalette = derived(() => palettePresetFor(doc().palette))
 const activeFontClass = derived(() => fontClassFor(doc().fontPair))
@@ -238,6 +239,30 @@ function updateDocument(updater: (current: ClientBuilderDocument) => ClientBuild
 
 function setPageField<K extends keyof ClientBuilderDocument>(key: K, value: ClientBuilderDocument[K]): void {
   updateDocument(curr => ({ ...curr, [key]: value }))
+}
+
+function safeCanvasImageUrl(raw: unknown): string {
+  const value = typeof raw === 'string' ? raw.trim() : ''
+  if (!value)
+    return ''
+  if (value.startsWith('/') && !value.startsWith('//'))
+    return value
+  if (/^https?:\/\//i.test(value))
+    return value
+  return ''
+}
+
+function openMediaPicker(): void {
+  mediaPickerOpen.set(true)
+}
+
+function handleMediaSelected(asset: { url?: string, name?: string }): void {
+  const safe = safeCanvasImageUrl(asset?.url)
+  if (safe) {
+    updateSelectedBlockProp('imageUrl', safe)
+    noticeMessage.set(`Inserted ${asset?.name || 'image'} from MediaHQ`)
+  }
+  mediaPickerOpen.set(false)
 }
 
 function updateSelectedBlockProp(propKey: string, value: any): void {
@@ -1014,6 +1039,9 @@ onMount(() => {
                       {{ block.props.secondaryLabel }}
                     </span>
                   </div>
+                  <div :if="safeCanvasImageUrl(block.props.imageUrl)" :class="'overflow-hidden mt-9 rounded-2xl ' + activePalette().surface">
+                    <img :src="safeCanvasImageUrl(block.props.imageUrl)" :alt="block.props.heading || 'Hero preview'" class="object-cover max-h-80 w-full" />
+                  </div>
                 </div>
               </div>
 
@@ -1060,7 +1088,10 @@ onMount(() => {
                       </li>
                     </ul>
                   </div>
-                  <div :class="'p-6 rounded-2xl ' + activePalette().surface">
+                  <div :if="safeCanvasImageUrl(block.props.imageUrl)" :class="'overflow-hidden rounded-2xl ' + activePalette().surface">
+                    <img :src="safeCanvasImageUrl(block.props.imageUrl)" :alt="block.props.heading || 'Section visual'" class="object-cover max-h-72 w-full" />
+                  </div>
+                  <div :else :class="'p-6 rounded-2xl ' + activePalette().surface">
                     <span class="font-mono text-[11px] uppercase opacity-60">./resources/views/{{ doc().viewPath }}</span>
                     <p :class="'mt-2 font-semibold text-base ' + activePalette().heading">{{ block.props.heading }}</p>
                     <p :class="'mt-1 text-xs ' + activePalette().body">Synchronized STX section block</p>
@@ -1287,6 +1318,20 @@ onMount(() => {
               </select>
             </label>
           </div>
+          <div class="pt-1 space-y-2">
+            <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+              Hero Image (MediaHQ or URL)
+              <input type="text" data-dashboard-field placeholder="/images/hero.webp" class="px-2.5 py-1.5 min-w-0 w-full font-mono bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.imageUrl || ''" @input="updateSelectedBlockProp('imageUrl', $event.target.value)" />
+            </label>
+            <div class="flex gap-2 items-center">
+              <Button size="xs" variant="secondary" @click="openMediaPicker()">
+                <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-image-01"></span>
+                Browse MediaHQ
+              </Button>
+              <Button :if="selectedBlock()?.props.imageUrl" size="xs" variant="ghost" @click="updateSelectedBlockProp('imageUrl', '')">Clear</Button>
+            </div>
+            <img :if="safeCanvasImageUrl(selectedBlock()?.props.imageUrl)" :src="safeCanvasImageUrl(selectedBlock()?.props.imageUrl)" alt="Selected hero image" class="object-cover h-24 w-full border border-black/10 rounded-lg dark:border-white/10" />
+          </div>
         </div>
 
         <!-- LOGO CLOUD PROPS -->
@@ -1342,6 +1387,20 @@ onMount(() => {
             Checklist Bullets (one per line)
             <textarea rows="3" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="(selectedBlock()?.props.bullets || []).join('\n')" @input="updateStringListProp('bullets', $event.target.value)"></textarea>
           </label>
+          <div class="pt-1 space-y-2">
+            <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+              Section Image (MediaHQ or URL)
+              <input type="text" data-dashboard-field placeholder="/images/feature.webp" class="px-2.5 py-1.5 min-w-0 w-full font-mono bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.imageUrl || ''" @input="updateSelectedBlockProp('imageUrl', $event.target.value)" />
+            </label>
+            <div class="flex gap-2 items-center">
+              <Button size="xs" variant="secondary" @click="openMediaPicker()">
+                <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-image-01"></span>
+                Browse MediaHQ
+              </Button>
+              <Button :if="selectedBlock()?.props.imageUrl" size="xs" variant="ghost" @click="updateSelectedBlockProp('imageUrl', '')">Clear</Button>
+            </div>
+            <img :if="safeCanvasImageUrl(selectedBlock()?.props.imageUrl)" :src="safeCanvasImageUrl(selectedBlock()?.props.imageUrl)" alt="Selected section image" class="object-cover h-24 w-full border border-black/10 rounded-lg dark:border-white/10" />
+          </div>
         </div>
 
         <!-- STATS PROPS -->
@@ -1654,5 +1713,12 @@ onMount(() => {
     :error="deleteError()"
     @close="if (!deleting()) deleteConfirmOpen.set(false)"
     @confirm="confirmDeleteManagedPage()"
+  />
+  <!-- MEDIAHQ ASSET PICKER MODAL -->
+  <MediaPickerModal
+    :open="mediaPickerOpen()"
+    title="Choose image from MediaHQ"
+    @close="mediaPickerOpen.set(false)"
+    @select="handleMediaSelected"
   />
 </section>
