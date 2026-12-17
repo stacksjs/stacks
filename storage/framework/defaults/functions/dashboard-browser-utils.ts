@@ -43,6 +43,21 @@ export function triggerJsonBlobDownload(payload: unknown, filename: string): voi
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
 }
 
+export function triggerTextBlobDownload(content: string, filename: string, mimeType = 'text/plain;charset=utf-8'): void {
+  if (typeof document === 'undefined' || typeof URL === 'undefined')
+    return
+  const blob = new Blob([content], { type: mimeType })
+  const objectUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = filename
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+}
+
 export async function copyToClipboard(text: string): Promise<boolean> {
   if (!text)
     return false

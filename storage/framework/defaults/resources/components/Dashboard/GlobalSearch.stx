@@ -6,6 +6,7 @@ export const applicationSections = buildWebSidebarSections().filter(section => s
 const isPageAvailable = dashboardPageVisibility()
 const SPOTLIGHT_PATHS = [
   '/',
+  '/library/page-builder',
   '/models',
   '/deployments',
   '/queue',
@@ -47,6 +48,7 @@ interface SpotlightItem extends SearchResultItem {
 
 const QUICK_PAGES: SpotlightItem[] = [
   { id: 'page-dashboard', title: 'Dashboard', subtitle: 'Overview metrics and recent activity', href: '/', icon: 'i-hugeicons-home-01', keywords: ['home', 'overview', 'stats'] },
+  { id: 'page-builder', title: 'Visual Page Builder', subtitle: 'Design STX pages visually, generate with AI, and sync to ./resources/views', href: '/library/page-builder', icon: 'i-hugeicons-paint-board', keywords: ['page builder', 'visual', 'squarespace', 'ai', 'resources', 'views', 'stx', 'blocks', 'landing'], roles: ['admin', 'dev'] },
   { id: 'page-models', title: 'Models', subtitle: 'Browse, filter, and export model records', href: '/models', icon: 'i-hugeicons-database-01', keywords: ['tables', 'records', 'data', 'crud'] },
   { id: 'page-deployments', title: 'Deployments', subtitle: 'Release history, previews, and rollbacks', href: '/deployments', icon: 'i-hugeicons-rocket-01', keywords: ['deploy', 'release', 'cloud', 'rollback'], roles: ['admin', 'dev'] },
   { id: 'page-queue', title: 'Queue', subtitle: 'Monitor background jobs and workers', href: '/queue', icon: 'i-hugeicons-layers-01', keywords: ['jobs', 'workers', 'failed', 'batches'], roles: ['admin', 'dev'] },
@@ -68,6 +70,7 @@ const QUICK_PAGES: SpotlightItem[] = [
 
 const QUICK_ACTIONS: SpotlightItem[] = [
   { id: 'action-onboarding', title: 'Show onboarding', href: DASHBOARD_ONBOARDING_PATH, icon: 'i-hugeicons-compass-01', keywords: ['welcome', 'setup', 'tour'] },
+  { id: 'action-ai-page-builder', title: 'Generate a Page with AI in Visual Page Builder', subtitle: 'Synthesize multi-section STX pages and save directly to ./resources/views', href: '/library/page-builder', icon: 'i-hugeicons-sparkles', keywords: ['ai page', 'generate page', 'visual builder', 'squarespace', 'resources'], roles: ['admin', 'dev'] },
   { id: 'action-browse-models', title: 'Browse & Export Model Data', subtitle: 'Jump to model tables with CSV & NDJSON export', href: '/models', icon: 'i-hugeicons-download-01', keywords: ['export', 'csv', 'ndjson', 'table'] },
   { id: 'action-audit-trail', title: 'Inspect Application Audit Trail', subtitle: 'Verify model_audits, auth_privileged_audits and security_events chains', href: '/operations/audit', icon: 'i-hugeicons-security-check', keywords: ['verify', 'chain', 'audit', 'impersonation', 'sign-in', 'sign in', 'login', 'security events'], roles: ['admin'] },
   { id: 'action-compliance-check', title: 'Run SOC 2, HIPAA & GDPR Compliance Checks', subtitle: 'Inspect automated security controls and export auditor evidence bundles', href: '/security/compliance', icon: 'i-hugeicons-shield-check', keywords: ['compliance', 'soc2', 'hipaa', 'gdpr', 'evidence', 'secureframe'], roles: ['admin'] },

@@ -1,0 +1,1665 @@
+@import('../UI/Button', '../UI/ConfirmDialog', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/Modal')
+
+<script client>
+import type {
+  ClientBuilderBlock,
+  ClientBuilderBlockType,
+  ClientBuilderDocument,
+  ClientBuilderFontPair,
+  ClientBuilderPalette,
+} from '../../../../functions/dashboard-page-builder'
+import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
+import { triggerTextBlobDownload } from '../../../../functions/dashboard-browser-utils'
+import {
+  AI_PROMPT_PRESETS,
+  blockIconFor,
+  blockLabelFor,
+  BUILDER_BLOCK_CATALOG,
+  BUILDER_PALETTE_PRESETS,
+  buildStarterTemplate,
+  compileClientStxPreview,
+  createClientBlock,
+  fontClassFor,
+  palettePresetFor,
+  routePreviewForViewPath,
+} from '../../../../functions/dashboard-page-builder'
+
+type StudioMode = 'visual' | 'split' | 'source'
+type ViewportDevice = 'desktop' | 'tablet' | 'mobile'
+type LeftTab = 'outline' | 'add' | 'resources'
+type RightTab = 'block' | 'page'
+
+interface ResourceViewEntry {
+  name: string
+  viewPath: string
+  relativePath: string
+  routePath: string
+  managed: boolean
+  bytes: number
+  updatedAt: string
+}
+
+interface ResourceFileEntry {
+  name: string
+  relativePath: string
+  category: 'components' | 'layouts' | 'partials'
+  tagName?: string
+  bytes: number
+  updatedAt: string
+}
+
+interface ResourcesInventory {
+  views: ResourceViewEntry[]
+  components: ResourceFileEntry[]
+  layouts: ResourceFileEntry[]
+  partials: ResourceFileEntry[]
+}
+
+interface AIStatusInfo {
+  provider: string | null
+  configured: boolean
+  problem: string | null
+  missingKey: string | null
+}
+
+interface ActiveLoadedView {
+  viewPath: string
+  relativePath: string
+  routePath: string
+  rawSource: string
+  managed: boolean
+  document: ClientBuilderDocument | null
+}
+
+interface PageBuilderIndexPayload {
+  canWriteFiles: boolean
+  ai: AIStatusInfo
+  resources: ResourcesInventory
+  activeView: ActiveLoadedView | null
+  starter: {
+    document: ClientBuilderDocument
+    stxSource: string
+  }
+}
+
+interface GenerateResponsePayload {
+  document: ClientBuilderDocument
+  stxSource: string
+  aiSource: 'provider' | 'blueprint'
+  provider: string | null
+  model: string | null
+}
+
+interface SaveResponsePayload {
+  savedPath: string
+  viewPath: string
+  routePath: string
+  bytes: number
+  stxSource: string
+  resources: ResourcesInventory
+}
+
+const initialDoc = buildStarterTemplate('saas')
+
+const doc = state<ClientBuilderDocument>(initialDoc)
+const selectedBlockId = state<string>(initialDoc.blocks[1]?.id || initialDoc.blocks[0]?.id || '')
+const studioMode = state<StudioMode>('visual')
+const viewport = state<ViewportDevice>('desktop')
+const leftTab = state<LeftTab>('outline')
+const rightTab = state<RightTab>('block')
+
+const loading = state(true)
+const saving = state(false)
+const deleting = state(false)
+const generating = state(false)
+const dirty = state(false)
+const canWriteFiles = state(true)
+
+const errorMessage = state('')
+const noticeMessage = state('')
+const inspectUnmanagedView = state<ActiveLoadedView | null>(null)
+
+const aiStatus = state<AIStatusInfo>({
+  provider: null,
+  configured: false,
+  problem: null,
+  missingKey: null,
+})
+
+const resources = state<ResourcesInventory>({
+  views: [],
+  components: [],
+  layouts: [],
+  partials: [],
+})
+
+const aiModalOpen = state(false)
+const aiPrompt = state('')
+const aiPageType = state('landing')
+const aiPalette = state<ClientBuilderPalette>('midnight')
+const aiTitle = state('')
+const aiViewPath = state('')
+const aiError = state('')
+
+const overwriteConfirmOpen = state(false)
+const overwriteWarningText = state('')
+const deleteConfirmOpen = state(false)
+const deleteError = state('')
+
+const activePalette = derived(() => palettePresetFor(doc().palette))
+const activeFontClass = derived(() => fontClassFor(doc().fontPair))
+const routePreview = derived(() => routePreviewForViewPath(doc().viewPath))
+const normalizedTargetLabel = derived(() => {
+  const raw = doc().viewPath.trim().replace(/^resources\/views\//, '').replace(/^\/+/, '')
+  const withExt = !raw ? 'launch.stx' : (raw.endsWith('.stx') ? raw : `${raw}.stx`)
+  return `resources/views/${withExt}`
+})
+
+const selectedBlock = derived(() => {
+  const id = selectedBlockId()
+  const list = doc().blocks
+  return list.find(b => b.id === id) || list[0] || null
+})
+
+const currentSavedViewEntry = derived(() => {
+  const target = normalizedTargetLabel()
+  return resources().views.find(v => v.relativePath === target) || null
+})
+
+const liveStxSource = derived(() => {
+  const unmanaged = inspectUnmanagedView()
+  if (unmanaged)
+    return unmanaged.rawSource
+  return compileClientStxPreview(doc())
+})
+
+const componentTagOptions = derived(() => {
+  const list = resources().components.filter(c => Boolean(c.tagName))
+  return list.length > 0
+    ? list.map(c => ({ tagName: c.tagName!, relativePath: c.relativePath }))
+    : [{ tagName: 'ContextMenu', relativePath: 'resources/components/ContextMenu.stx' }]
+})
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 1024)
+    return `${Math.max(0, Math.round(bytes || 0))} B`
+  return `${(bytes / 1024).toFixed(1)} KB`
+}
+
+function railTabClass(active: boolean): string {
+  return [
+    'px-1.5 py-1.5 text-[11px] font-semibold text-center rounded-md truncate transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+    active
+      ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-xs'
+      : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200',
+  ].join(' ')
+}
+
+function viewportContainerClass(): string {
+  if (viewport() === 'mobile')
+    return 'mx-auto w-full max-w-[390px] transition-all duration-200'
+  if (viewport() === 'tablet')
+    return 'mx-auto w-full max-w-[768px] transition-all duration-200'
+  return 'w-full transition-all duration-200'
+}
+
+function modePillClass(active: boolean): string {
+  return [
+    'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+    active
+      ? 'bg-blue-600 text-white shadow-xs'
+      : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700/70',
+  ].join(' ')
+}
+
+function blockWrapperClass(block: ClientBuilderBlock): string {
+  const isSelected = selectedBlock()?.id === block.id
+  return [
+    'group relative transition-all cursor-pointer',
+    isSelected
+      ? 'ring-2 ring-blue-500 ring-inset'
+      : 'hover:ring-1 hover:ring-blue-400/60 hover:ring-inset',
+  ].join(' ')
+}
+
+function outlineRowClass(block: ClientBuilderBlock): string {
+  const isSelected = selectedBlock()?.id === block.id
+  return [
+    'group flex items-center justify-between gap-2 px-2.5 py-2 text-left rounded-lg border transition-colors cursor-pointer',
+    isSelected
+      ? 'bg-blue-50/90 dark:bg-blue-950/50 border-blue-400/70 dark:border-blue-500/60 text-blue-900 dark:text-blue-200'
+      : 'bg-white dark:bg-neutral-800/80 border-black/5 dark:border-white/10 text-neutral-800 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-700/60',
+  ].join(' ')
+}
+
+function blockSummaryLine(block: ClientBuilderBlock): string {
+  const p = block.props || {}
+  if (block.type === 'custom-component')
+    return `<${p.componentName || 'Component'} />`
+  return String(p.heading || p.brand || p.label || blockLabelFor(block.type)).slice(0, 46)
+}
+
+function updateDocument(updater: (current: ClientBuilderDocument) => ClientBuilderDocument): void {
+  inspectUnmanagedView.set(null)
+  doc.update(updater)
+  dirty.set(true)
+}
+
+function setPageField<K extends keyof ClientBuilderDocument>(key: K, value: ClientBuilderDocument[K]): void {
+  updateDocument(curr => ({ ...curr, [key]: value }))
+}
+
+function updateSelectedBlockProp(propKey: string, value: any): void {
+  const current = selectedBlock()
+  if (!current)
+    return
+  updateDocument(curr => ({
+    ...curr,
+    blocks: curr.blocks.map(b =>
+      b.id === current.id
+        ? { ...b, props: { ...b.props, [propKey]: value } }
+        : b,
+    ),
+  }))
+}
+
+function updateBlockNestedItem(propKey: string, index: number, fieldKey: string, value: any): void {
+  const current = selectedBlock()
+  if (!current)
+    return
+  const existing = Array.isArray(current.props[propKey]) ? [...current.props[propKey]] : []
+  if (!existing[index])
+    return
+  existing[index] = { ...existing[index], [fieldKey]: value }
+  updateSelectedBlockProp(propKey, existing)
+}
+
+function addBlockNestedItem(propKey: string, templateItem: Record<string, any>): void {
+  const current = selectedBlock()
+  if (!current)
+    return
+  const existing = Array.isArray(current.props[propKey]) ? [...current.props[propKey]] : []
+  existing.push({ ...templateItem })
+  updateSelectedBlockProp(propKey, existing)
+}
+
+function removeBlockNestedItem(propKey: string, index: number): void {
+  const current = selectedBlock()
+  if (!current)
+    return
+  const existing = Array.isArray(current.props[propKey]) ? [...current.props[propKey]] : []
+  if (existing.length <= 1)
+    return
+  existing.splice(index, 1)
+  updateSelectedBlockProp(propKey, existing)
+}
+
+function updateStringListProp(propKey: string, rawNewlineText: string): void {
+  const lines = rawNewlineText
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+  updateSelectedBlockProp(propKey, lines)
+}
+
+function updatePricingTierFeatures(tierIndex: number, rawText: string): void {
+  const features = rawText
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+  updateBlockNestedItem('tiers', tierIndex, 'features', features)
+}
+
+function addSectionBlock(type: ClientBuilderBlockType, extraProps: Record<string, any> = {}): void {
+  const brand = doc().title || 'Stacks App'
+  const created = createClientBlock(type, brand, extraProps)
+  updateDocument((curr) => {
+    const blocks = [...curr.blocks]
+    const footerIndex = blocks.findIndex(b => b.type === 'footer')
+    if (type !== 'footer' && footerIndex !== -1)
+      blocks.splice(footerIndex, 0, created)
+    else
+      blocks.push(created)
+    return { ...curr, blocks }
+  })
+  selectedBlockId.set(created.id)
+  rightTab.set('block')
+  if (studioMode() === 'source')
+    studioMode.set('split')
+}
+
+function insertProjectComponent(comp: ResourceFileEntry): void {
+  const tagName = comp.tagName || comp.name.split('/').pop() || 'Component'
+  addSectionBlock('custom-component', {
+    componentName: tagName,
+    componentPath: comp.relativePath,
+  })
+  noticeMessage.set(`Inserted <${tagName} /> from ${comp.relativePath}.`)
+}
+
+function selectCustomComponentTag(tagName: string): void {
+  const matched = componentTagOptions().find(opt => opt.tagName === tagName)
+  updateSelectedBlockProp('componentName', tagName)
+  if (matched)
+    updateSelectedBlockProp('componentPath', matched.relativePath)
+}
+
+function moveBlock(blockId: string, delta: -1 | 1): void {
+  updateDocument((curr) => {
+    const idx = curr.blocks.findIndex(b => b.id === blockId)
+    const nextIdx = idx + delta
+    if (idx === -1 || nextIdx < 0 || nextIdx >= curr.blocks.length)
+      return curr
+    const blocks = [...curr.blocks]
+    const [moved] = blocks.splice(idx, 1)
+    blocks.splice(nextIdx, 0, moved!)
+    return { ...curr, blocks }
+  })
+}
+
+function duplicateBlock(blockId: string): void {
+  const source = doc().blocks.find(b => b.id === blockId)
+  if (!source)
+    return
+  const cloned = createClientBlock(source.type, doc().title, JSON.parse(JSON.stringify(source.props)))
+  updateDocument((curr) => {
+    const idx = curr.blocks.findIndex(b => b.id === blockId)
+    const blocks = [...curr.blocks]
+    blocks.splice(idx + 1, 0, cloned)
+    return { ...curr, blocks }
+  })
+  selectedBlockId.set(cloned.id)
+}
+
+function removeBlock(blockId: string): void {
+  if (doc().blocks.length <= 1)
+    return
+  updateDocument((curr) => {
+    const blocks = curr.blocks.filter(b => b.id !== blockId)
+    if (selectedBlockId() === blockId && blocks[0])
+      selectedBlockId.set(blocks[0].id)
+    return { ...curr, blocks }
+  })
+}
+
+function applyStarterTemplate(kind: 'saas' | 'pricing' | 'editorial' | 'showcase'): void {
+  const fresh = buildStarterTemplate(kind)
+  inspectUnmanagedView.set(null)
+  doc.set(fresh)
+  selectedBlockId.set(fresh.blocks[1]?.id || fresh.blocks[0]?.id || '')
+  dirty.set(true)
+  leftTab.set('outline')
+  noticeMessage.set(`Loaded "${fresh.title}" starter layout.`)
+}
+
+function startNewPage(): void {
+  const count = resources().views.filter(v => v.managed).length + 1
+  const fresh = buildStarterTemplate('saas')
+  fresh.viewPath = count === 1 ? 'launch.stx' : `page-${count}.stx`
+  fresh.title = count === 1 ? 'Launch Landing Page' : `Custom Page ${count}`
+  inspectUnmanagedView.set(null)
+  doc.set(fresh)
+  selectedBlockId.set(fresh.blocks[1]?.id || fresh.blocks[0]?.id || '')
+  dirty.set(true)
+  studioMode.set('visual')
+  noticeMessage.set(`Started new draft targeting resources/views/${fresh.viewPath}.`)
+}
+
+async function loadWorkspace(viewPath?: string): Promise<void> {
+  loading.set(true)
+  errorMessage.set('')
+  try {
+    const qs = viewPath ? `?path=${encodeURIComponent(viewPath)}` : ''
+    const payload = await dashboardApi<PageBuilderIndexPayload>(`/api/dashboard/page-builder${qs}`)
+    canWriteFiles.set(Boolean(payload.canWriteFiles))
+    if (payload.ai)
+      aiStatus.set(payload.ai)
+    if (payload.resources)
+      resources.set(payload.resources)
+
+    if (payload.activeView) {
+      if (payload.activeView.managed && payload.activeView.document) {
+        inspectUnmanagedView.set(null)
+        doc.set(payload.activeView.document)
+        selectedBlockId.set(payload.activeView.document.blocks[0]?.id || '')
+        dirty.set(false)
+        if (studioMode() === 'source')
+          studioMode.set('visual')
+        noticeMessage.set(`Opened ${payload.activeView.relativePath} in Visual Studio.`)
+      }
+      else {
+        inspectUnmanagedView.set(payload.activeView)
+        studioMode.set('source')
+        noticeMessage.set(`Inspecting hand-authored template ${payload.activeView.relativePath} (read-only unless you create a visual page).`)
+      }
+    }
+  }
+  catch (err) {
+    errorMessage.set(err instanceof Error ? err.message : 'Unable to load Visual Page Builder workspace.')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+function handleViewSelectChange(event: Event): void {
+  const val = (event.target as HTMLSelectElement).value
+  if (!val)
+    return
+  void loadWorkspace(val)
+}
+
+async function saveToResources(forceOverwrite = false): Promise<void> {
+  if (saving())
+    return
+  saving.set(true)
+  errorMessage.set('')
+  noticeMessage.set('')
+  try {
+    const payload = await dashboardApi<SaveResponsePayload>('/api/dashboard/page-builder/save', {
+      method: 'POST',
+      body: {
+        document: doc(),
+        overwrite: forceOverwrite,
+      },
+    })
+    overwriteConfirmOpen.set(false)
+    inspectUnmanagedView.set(null)
+    doc.update(curr => ({ ...curr, viewPath: payload.viewPath }))
+    if (payload.resources)
+      resources.set(payload.resources)
+    dirty.set(false)
+    noticeMessage.set(`Saved ${payload.savedPath} (${payload.bytes} bytes) — live route ${payload.routePath}.`)
+  }
+  catch (err) {
+    if (!forceOverwrite && err instanceof DashboardApiError && err.status === 409) {
+      overwriteWarningText.set(err.message)
+      overwriteConfirmOpen.set(true)
+      return
+    }
+    errorMessage.set(err instanceof Error ? err.message : 'Could not write STX page to ./resources/views.')
+  }
+  finally {
+    saving.set(false)
+  }
+}
+
+async function confirmDeleteManagedPage(): Promise<void> {
+  const entry = currentSavedViewEntry()
+  if (!entry || !entry.managed || deleting())
+    return
+  deleting.set(true)
+  deleteError.set('')
+  try {
+    const payload = await dashboardApi<{ deletedPath: string, resources: ResourcesInventory }>(
+      `/api/dashboard/page-builder?viewPath=${encodeURIComponent(entry.viewPath)}`,
+      { method: 'DELETE' },
+    )
+    deleteConfirmOpen.set(false)
+    if (payload.resources)
+      resources.set(payload.resources)
+    startNewPage()
+    noticeMessage.set(`Deleted ${payload.deletedPath}.`)
+  }
+  catch (err) {
+    deleteError.set(err instanceof Error ? err.message : 'Could not delete page.')
+  }
+  finally {
+    deleting.set(false)
+  }
+}
+
+function openAiModal(): void {
+  aiError.set('')
+  if (!aiPrompt().trim())
+    aiPrompt.set(AI_PROMPT_PRESETS[0]!.prompt)
+  aiPalette.set(doc().palette)
+  aiModalOpen.set(true)
+}
+
+function applyAiPreset(index: number): void {
+  const preset = AI_PROMPT_PRESETS[index]
+  if (!preset)
+    return
+  aiPrompt.set(preset.prompt)
+  aiPageType.set(preset.pageType)
+  aiPalette.set(preset.palette)
+}
+
+async function runAiGeneration(): Promise<void> {
+  if (generating())
+    return
+  if (aiPrompt().trim().length < 3) {
+    aiError.set('Enter a brief describing the page you want to generate.')
+    return
+  }
+  generating.set(true)
+  aiError.set('')
+  try {
+    const generated = await dashboardApi<GenerateResponsePayload>('/api/dashboard/page-builder/generate', {
+      method: 'POST',
+      body: {
+        prompt: aiPrompt().trim(),
+        pageType: aiPageType(),
+        palette: aiPalette(),
+        title: aiTitle().trim(),
+        ...(aiViewPath().trim() ? { viewPath: aiViewPath().trim() } : {}),
+      },
+    })
+    inspectUnmanagedView.set(null)
+    doc.set(generated.document)
+    selectedBlockId.set(generated.document.blocks[1]?.id || generated.document.blocks[0]?.id || '')
+    dirty.set(true)
+    aiModalOpen.set(false)
+    if (studioMode() === 'source')
+      studioMode.set('visual')
+    const engineLabel = generated.aiSource === 'provider'
+      ? `${generated.provider}${generated.model ? ` (${generated.model})` : ''}`
+      : 'Stacks Smart Blueprint AI'
+    noticeMessage.set(`Generated ${generated.document.blocks.length} visual sections with ${engineLabel}. Click "Save to ./resources/views" to write ${generated.document.viewPath}.`)
+  }
+  catch (err) {
+    aiError.set(err instanceof Error ? err.message : 'AI generation failed.')
+  }
+  finally {
+    generating.set(false)
+  }
+}
+
+function downloadStxFile(): void {
+  const filename = doc().viewPath.split('/').pop() || 'page.stx'
+  triggerTextBlobDownload(liveStxSource(), filename.endsWith('.stx') ? filename : `${filename}.stx`)
+}
+
+onMount(() => {
+  void loadWorkspace()
+})
+</script>
+
+<section data-page-builder-dashboard class="flex flex-col gap-4 p-4 sm:p-6 min-w-0">
+  <!-- Studio Top Header -->
+  <header class="flex flex-wrap gap-3 items-start justify-between">
+    <div class="min-w-0">
+      <div class="flex flex-wrap gap-2.5 items-center">
+        <h1 data-dashboard-ink class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">
+          Visual Page Builder
+        </h1>
+        <code class="px-2.5 py-0.5 font-mono text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 rounded-full dark:border-blue-800/60">
+          {{ inspectUnmanagedView() ? inspectUnmanagedView()?.relativePath : normalizedTargetLabel() }} &rarr; {{ inspectUnmanagedView() ? inspectUnmanagedView()?.routePath : routePreview() }}
+        </code>
+        <span
+          :if="dirty() && !inspectUnmanagedView()"
+          class="px-2 py-0.5 font-medium text-[11px] text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 rounded-full"
+        >
+          Unsaved draft
+        </span>
+        <span
+          :if="!dirty() && currentSavedViewEntry()?.managed && !inspectUnmanagedView()"
+          class="px-2 py-0.5 font-medium text-[11px] text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 rounded-full"
+        >
+          Synced to ./resources
+        </span>
+      </div>
+      <p data-dashboard-muted class="mt-1 text-neutral-600 text-sm dark:text-neutral-400">
+        Design responsive pages visually, generate layouts with AI, embed <code class="font-mono text-xs">./resources/components</code>, and write clean <code class="font-mono text-xs">.stx</code> views directly to <code class="font-mono text-xs">./resources/views</code>.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap gap-2 items-center">
+      <select
+        aria-label="Open existing ./resources/views file"
+        class="pl-3 pr-8 py-1.5 max-w-[230px] text-neutral-800 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-800 border border-black/10 rounded-lg dark:border-white/10 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none appearance-none cursor-pointer"
+        @change="handleViewSelectChange"
+      >
+        <option value="">Open ./resources/views ({{ resources().views.length }})...</option>
+        <option
+          :for="view in resources().views"
+          :key="view.viewPath"
+          :value="view.viewPath"
+        >
+          {{ view.managed ? '[Visual] ' : '[STX] ' }}{{ view.viewPath }} ({{ view.routePath }})
+        </option>
+      </select>
+
+      <Button size="sm" variant="secondary" @click="startNewPage()">
+        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-add-01"></span>
+        <span>New Page</span>
+      </Button>
+
+      <Button size="sm" variant="secondary" @click="openAiModal()">
+        <span aria-hidden="true" class="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400 i-hugeicons-sparkles"></span>
+        <span>Generate with AI</span>
+      </Button>
+
+      <Button
+        size="sm"
+        variant="primary"
+        :loading="saving()"
+        :disabled="!canWriteFiles() || Boolean(inspectUnmanagedView())"
+        @click="saveToResources(false)"
+      >
+        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-floppy-disk"></span>
+        <span>Save to ./resources/views</span>
+      </Button>
+    </div>
+  </header>
+
+  <ErrorBanner :message="errorMessage()" :loading="loading()" @retry="loadWorkspace()" />
+
+  <div :if="noticeMessage()" role="status" data-dashboard-card="default" class="flex flex-wrap gap-3 items-center justify-between px-4 py-2.5 text-emerald-800 text-xs sm:text-sm dark:text-emerald-200 bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200 rounded-xl dark:border-emerald-900/60">
+    <span>{{ noticeMessage() }}</span>
+    <Button size="xs" variant="ghost" @click="noticeMessage.set('')">Dismiss</Button>
+  </div>
+
+  <!-- Studio Control Bar: Mode · Viewport · Theme Swatches · Export -->
+  <div data-dashboard-card="default" class="flex flex-wrap gap-3 items-center justify-between px-3.5 py-2.5 min-w-0 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5">
+    <div class="flex flex-wrap gap-2.5 items-center min-w-0">
+      <div class="flex flex-wrap gap-1 p-0.5 bg-neutral-100 dark:bg-neutral-900/70 rounded-lg" role="group" aria-label="Studio workspace mode">
+        <button type="button" :class="modePillClass(studioMode() === 'visual')" @click="studioMode.set('visual')">
+          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-eye"></span>
+          <span>Visual Canvas</span>
+        </button>
+        <button type="button" :class="modePillClass(studioMode() === 'split')" @click="studioMode.set('split')">
+          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-grid-view"></span>
+          <span>Split View</span>
+        </button>
+        <button type="button" :class="modePillClass(studioMode() === 'source')" @click="studioMode.set('source')">
+          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-source-code"></span>
+          <span>.stx Source</span>
+        </button>
+      </div>
+
+      <div :if="studioMode() !== 'source'" class="flex flex-wrap gap-1 p-0.5 bg-neutral-100 dark:bg-neutral-900/70 rounded-lg" role="group" aria-label="Preview viewport width">
+        <button type="button" aria-label="Desktop viewport" :class="modePillClass(viewport() === 'desktop')" @click="viewport.set('desktop')">
+          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-laptop"></span>
+          <span>Desktop</span>
+        </button>
+        <button type="button" aria-label="Tablet viewport" :class="modePillClass(viewport() === 'tablet')" @click="viewport.set('tablet')">
+          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-tablet-01"></span>
+          <span>Tablet</span>
+        </button>
+        <button type="button" aria-label="Mobile viewport" :class="modePillClass(viewport() === 'mobile')" @click="viewport.set('mobile')">
+          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-smart-phone-01"></span>
+          <span>Mobile</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-2 items-center min-w-0">
+      <div class="flex flex-wrap gap-1.5 items-center min-w-0" role="group" aria-label="Quick color palette">
+        <span data-dashboard-muted class="mr-0.5 text-neutral-500 text-xs dark:text-neutral-400">Theme:</span>
+        <button
+          :for="preset in BUILDER_PALETTE_PRESETS"
+          :key="preset.id"
+          type="button"
+          :title="'Apply ' + preset.label + ' palette'"
+          :aria-label="'Apply ' + preset.label + ' palette'"
+          :aria-pressed="String(doc().palette === preset.id)"
+          :class="'px-2 py-1 text-xs font-medium rounded-md border transition-all cursor-pointer ' + (doc().palette === preset.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border-black/10 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-neutral-700')"
+          @click="setPageField('palette', preset.id)"
+        >
+          {{ preset.label }}
+        </button>
+      </div>
+
+      <CopyButton :value="liveStxSource()" label="Copy .stx" size="xs" variant="secondary" />
+      <Button size="xs" variant="secondary" @click="downloadStxFile()">Download .stx</Button>
+    </div>
+  </div>
+
+  <!-- Hand-authored View Read-Only Notice -->
+  <div :if="inspectUnmanagedView()" data-dashboard-card="default" class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 text-xs sm:text-sm bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200 rounded-xl dark:border-amber-900/60">
+    <div class="text-amber-900 dark:text-amber-200">
+      <strong>{{ inspectUnmanagedView()?.relativePath }}</strong> is a hand-authored <code class="font-mono">.stx</code> view without visual block markers, so Page Builder opens it in read-only source mode to protect your custom code.
+    </div>
+    <Button size="xs" variant="secondary" @click="startNewPage()">Create New Visual Page</Button>
+  </div>
+
+  <!-- 3-Pane Studio Workspace -->
+  <div class="grid gap-4 grid-cols-1 items-start xl:grid-cols-12 min-w-0">
+    <!-- LEFT RAIL: Page Outline · + Sections · ./resources Explorer -->
+    <aside data-dashboard-card="default" class="flex flex-col gap-3 xl:col-span-3 p-3.5 min-w-0 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5">
+      <div role="tablist" aria-label="Builder library tabs" class="grid gap-1 grid-cols-3 p-1 bg-neutral-100 dark:bg-neutral-900/70 rounded-lg">
+        <button
+          type="button"
+          role="tab"
+          title="Page section outline"
+          :aria-selected="String(leftTab() === 'outline')"
+          :class="railTabClass(leftTab() === 'outline')"
+          @click="leftTab.set('outline')"
+        >
+          Outline
+        </button>
+        <button
+          type="button"
+          role="tab"
+          title="Add visual section blocks and starter templates"
+          :aria-selected="String(leftTab() === 'add')"
+          :class="railTabClass(leftTab() === 'add')"
+          @click="leftTab.set('add')"
+        >
+          Blocks
+        </button>
+        <button
+          type="button"
+          role="tab"
+          title="Explore ./resources/views and ./resources/components"
+          :aria-selected="String(leftTab() === 'resources')"
+          :class="railTabClass(leftTab() === 'resources')"
+          @click="leftTab.set('resources')"
+        >
+          Files
+        </button>
+      </div>
+
+      <!-- LEFT TAB 1: PAGE OUTLINE -->
+      <div :if="leftTab() === 'outline'" class="flex flex-col gap-2 min-w-0">
+        <div class="flex items-center justify-between px-1">
+          <span data-dashboard-muted class="font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">
+            Page Sections ({{ doc().blocks.length }})
+          </span>
+          <button
+            type="button"
+            class="font-medium text-blue-600 text-xs dark:text-blue-400 hover:underline cursor-pointer"
+            @click="leftTab.set('add')"
+          >
+            + Add section
+          </button>
+        </div>
+
+        <div
+          :for="(block, idx) in doc().blocks"
+          :key="block.id"
+          :class="outlineRowClass(block)"
+          @click="selectedBlockId.set(block.id); rightTab.set('block')"
+        >
+          <div class="flex flex-1 gap-2 items-center min-w-0">
+            <span aria-hidden="true" :class="'shrink-0 h-4 w-4 opacity-75 ' + blockIconFor(block.type)"></span>
+            <div class="min-w-0">
+              <p class="font-semibold text-xs truncate">{{ blockLabelFor(block.type) }}</p>
+              <p class="text-[11px] truncate opacity-70">{{ blockSummaryLine(block) }}</p>
+            </div>
+          </div>
+
+          <div
+            :class="selectedBlock()?.id === block.id ? 'flex gap-0.5 items-center shrink-0' : 'hidden group-hover:flex gap-0.5 items-center shrink-0'"
+            @click.stop=""
+          >
+            <button
+              type="button"
+              :disabled="idx === 0"
+              :aria-label="'Move ' + blockLabelFor(block.type) + ' up'"
+              class="p-1 hover:bg-black/5 dark:hover:bg-white/10 rounded disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+              @click="moveBlock(block.id, -1)"
+            >
+              <span aria-hidden="true" class="block h-3.5 w-3.5 i-hugeicons-arrow-up-01"></span>
+            </button>
+            <button
+              type="button"
+              :disabled="idx === doc().blocks.length - 1"
+              :aria-label="'Move ' + blockLabelFor(block.type) + ' down'"
+              class="p-1 hover:bg-black/5 dark:hover:bg-white/10 rounded disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+              @click="moveBlock(block.id, 1)"
+            >
+              <span aria-hidden="true" class="block h-3.5 w-3.5 i-hugeicons-arrow-down-01"></span>
+            </button>
+            <button
+              type="button"
+              :aria-label="'Duplicate ' + blockLabelFor(block.type)"
+              class="p-1 hover:bg-black/5 dark:hover:bg-white/10 rounded cursor-pointer"
+              @click="duplicateBlock(block.id)"
+            >
+              <span aria-hidden="true" class="block h-3.5 w-3.5 i-hugeicons-copy-01"></span>
+            </button>
+            <button
+              type="button"
+              :disabled="doc().blocks.length <= 1"
+              :aria-label="'Remove ' + blockLabelFor(block.type)"
+              class="p-1 text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+              @click="removeBlock(block.id)"
+            >
+              <span aria-hidden="true" class="block h-3.5 w-3.5 i-hugeicons-delete-02"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- LEFT TAB 2: + ADD SECTIONS & STARTER TEMPLATES -->
+      <div :if="leftTab() === 'add'" class="flex flex-col gap-3 min-w-0">
+        <div>
+          <span data-dashboard-muted class="block px-1 font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">
+            Section Blocks
+          </span>
+          <div class="grid gap-1.5 grid-cols-1 mt-1.5">
+            <button
+              :for="entry in BUILDER_BLOCK_CATALOG"
+              :key="entry.type"
+              type="button"
+              :data-add-block="entry.type"
+              :aria-label="'Add ' + entry.label + ' section'"
+              class="flex gap-2.5 items-start p-2.5 text-left bg-neutral-50/80 dark:bg-neutral-900/50 hover:bg-blue-50/70 dark:hover:bg-blue-950/35 border border-black/5 rounded-lg dark:border-white/10 hover:border-blue-300 dark:hover:border-blue-700 transition-colors cursor-pointer"
+              @click="addSectionBlock(entry.type)"
+            >
+              <span aria-hidden="true" :class="'mt-0.5 shrink-0 h-4 w-4 text-blue-600 dark:text-blue-400 ' + entry.icon"></span>
+              <div class="min-w-0">
+                <p data-dashboard-ink class="font-semibold text-neutral-900 text-xs dark:text-white">{{ entry.label }}</p>
+                <p data-dashboard-muted class="text-[11px] text-neutral-500 dark:text-neutral-400">{{ entry.description }}</p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-2 border-black/5 border-t dark:border-white/10">
+          <span data-dashboard-muted class="block px-1 font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">
+            Full Page Starters
+          </span>
+          <div class="grid gap-1.5 grid-cols-2 mt-1.5">
+            <button type="button" class="px-2.5 py-2 font-medium text-left text-neutral-800 text-xs dark:text-neutral-200 bg-neutral-50 dark:bg-neutral-900/60 hover:bg-neutral-100 dark:hover:bg-neutral-700/60 border border-black/5 rounded-lg dark:border-white/10 cursor-pointer" @click="applyStarterTemplate('saas')">
+              SaaS Launch
+            </button>
+            <button type="button" class="px-2.5 py-2 font-medium text-left text-neutral-800 text-xs dark:text-neutral-200 bg-neutral-50 dark:bg-neutral-900/60 hover:bg-neutral-100 dark:hover:bg-neutral-700/60 border border-black/5 rounded-lg dark:border-white/10 cursor-pointer" @click="applyStarterTemplate('pricing')">
+              Pricing &amp; FAQ
+            </button>
+            <button type="button" class="px-2.5 py-2 font-medium text-left text-neutral-800 text-xs dark:text-neutral-200 bg-neutral-50 dark:bg-neutral-900/60 hover:bg-neutral-100 dark:hover:bg-neutral-700/60 border border-black/5 rounded-lg dark:border-white/10 cursor-pointer" @click="applyStarterTemplate('editorial')">
+              Editorial Story
+            </button>
+            <button type="button" class="px-2.5 py-2 font-medium text-left text-neutral-800 text-xs dark:text-neutral-200 bg-neutral-50 dark:bg-neutral-900/60 hover:bg-neutral-100 dark:hover:bg-neutral-700/60 border border-black/5 rounded-lg dark:border-white/10 cursor-pointer" @click="applyStarterTemplate('showcase')">
+              Dev Showcase
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- LEFT TAB 3: ./resources EXPLORER -->
+      <div :if="leftTab() === 'resources'" class="flex overflow-y-auto flex-col gap-3 max-h-[620px] min-w-0">
+        <div>
+          <span data-dashboard-muted class="block px-1 font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">
+            ./resources/views ({{ resources().views.length }})
+          </span>
+          <div class="flex flex-col gap-1 mt-1.5">
+            <button
+              :for="view in resources().views"
+              :key="view.relativePath"
+              type="button"
+              class="flex gap-2 items-center justify-between px-2.5 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-700/60 rounded-lg transition-colors cursor-pointer"
+              @click="loadWorkspace(view.viewPath)"
+            >
+              <div class="min-w-0">
+                <p data-dashboard-ink class="font-mono text-neutral-900 text-xs truncate dark:text-white">{{ view.viewPath }}</p>
+                <p data-dashboard-muted class="text-[11px] text-neutral-500 truncate dark:text-neutral-400">{{ view.routePath }} &middot; {{ formatBytes(view.bytes) }}</p>
+              </div>
+              <span
+                :class="view.managed
+                  ? 'shrink-0 px-1.5 py-0.5 text-[10px] font-medium rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                  : 'shrink-0 px-1.5 py-0.5 text-[10px] font-medium rounded bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300'"
+              >
+                {{ view.managed ? 'Visual' : 'STX' }}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-2 border-black/5 border-t dark:border-white/10">
+          <span data-dashboard-muted class="block px-1 font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">
+            ./resources/components ({{ resources().components.length }})
+          </span>
+          <p data-dashboard-muted class="mt-0.5 px-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+            Click Insert to embed a live STX component block on your page.
+          </p>
+          <div class="flex flex-col gap-1 mt-1.5">
+            <div
+              :for="comp in resources().components"
+              :key="comp.relativePath"
+              class="flex gap-2 items-center justify-between px-2.5 py-1.5 bg-neutral-50/70 dark:bg-neutral-900/40 rounded-lg"
+            >
+              <div class="min-w-0">
+                <code class="block font-mono text-neutral-800 text-xs truncate dark:text-neutral-200">{{ comp.name }}.stx</code>
+                <span data-dashboard-muted class="block text-[10px] text-neutral-500 dark:text-neutral-400">{{ formatBytes(comp.bytes) }}</span>
+              </div>
+              <button
+                :if="comp.tagName"
+                type="button"
+                class="shrink-0 px-2 py-0.5 font-medium text-[11px] text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 border border-blue-200/70 rounded dark:border-blue-800/60 cursor-pointer"
+                @click="insertProjectComponent(comp)"
+              >
+                + Insert
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div :if="resources().layouts.length > 0 || resources().partials.length > 0" class="pt-2 border-black/5 border-t dark:border-white/10">
+          <span data-dashboard-muted class="block px-1 font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">
+            Layouts &amp; Partials ({{ resources().layouts.length + resources().partials.length }})
+          </span>
+          <div class="flex flex-col gap-1 mt-1.5">
+            <div
+              :for="item in [...resources().layouts, ...resources().partials]"
+              :key="item.relativePath"
+              class="px-2.5 py-1 font-mono text-[11px] text-neutral-600 truncate dark:text-neutral-400"
+            >
+              {{ item.relativePath }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER STAGE: LIVE VISUAL CANVAS AND/OR .STX SOURCE -->
+    <div class="flex flex-col gap-4 xl:col-span-6 min-w-0">
+      <!-- VISUAL CANVAS -->
+      <div
+        :if="studioMode() !== 'source' && !inspectUnmanagedView()"
+        class="overflow-hidden p-3 sm:p-4 bg-neutral-200/70 dark:bg-neutral-950/70 border border-black/10 rounded-2xl dark:border-white/10"
+      >
+        <div :class="viewportContainerClass()">
+          <!-- Simulated Browser Chrome Bar -->
+          <div class="flex gap-2 items-center justify-between px-3.5 py-2 text-xs bg-neutral-100 dark:bg-neutral-900 border-b border-black/10 rounded-t-xl dark:border-white/10">
+            <div class="flex gap-1.5 items-center">
+              <span class="h-2.5 w-2.5 bg-red-400 rounded-full"></span>
+              <span class="h-2.5 w-2.5 bg-amber-400 rounded-full"></span>
+              <span class="h-2.5 w-2.5 bg-emerald-400 rounded-full"></span>
+            </div>
+            <code class="px-2.5 py-0.5 font-mono text-[11px] text-neutral-600 dark:text-neutral-300 bg-white dark:bg-neutral-800 rounded">
+              {{ routePreview() }}
+            </code>
+            <span class="text-[11px] text-neutral-500">{{ doc().palette }}</span>
+          </div>
+
+          <!-- Live Rendered Page Surface -->
+          <div
+            data-builder-live-canvas
+            :class="'overflow-hidden rounded-b-xl shadow-lg ' + activeFontClass() + ' ' + activePalette().page"
+          >
+            <div
+              :for="block in doc().blocks"
+              :key="block.id"
+              :data-canvas-block="block.id"
+              :class="blockWrapperClass(block)"
+              @click="selectedBlockId.set(block.id); rightTab.set('block')"
+            >
+              <!-- Selected Block Floating Label -->
+              <div
+                :if="selectedBlock()?.id === block.id"
+                class="flex absolute left-2 top-2 z-20 gap-1.5 items-center px-2 py-0.5 font-sans font-semibold text-[11px] text-white bg-blue-600 rounded shadow-sm pointer-events-none"
+              >
+                <span>{{ blockLabelFor(block.type) }}</span>
+              </div>
+
+              <!-- NAVBAR -->
+              <header :if="block.type === 'navbar'" :class="'px-6 py-4 border-b ' + activePalette().border">
+                <div class="flex flex-wrap gap-4 items-center justify-between mx-auto max-w-5xl">
+                  <span :class="'font-bold text-base tracking-tight ' + activePalette().heading">{{ block.props.brand }}</span>
+                  <div class="flex flex-wrap gap-5 items-center text-xs sm:text-sm">
+                    <span :for="(lnk, li) in block.props.links || []" :key="block.id + '-nav-' + li" class="opacity-80">
+                      {{ lnk.label }}
+                    </span>
+                    <span :if="block.props.ctaLabel" :class="'px-3.5 py-1.5 font-medium text-xs rounded-lg ' + activePalette().accentBg">
+                      {{ block.props.ctaLabel }}
+                    </span>
+                  </div>
+                </div>
+              </header>
+
+              <!-- HERO -->
+              <div :if="block.type === 'hero'" class="px-6 py-16 sm:py-20">
+                <div :class="'mx-auto max-w-4xl ' + (block.props.align === 'left' ? 'text-left' : 'text-center')">
+                  <span :if="block.props.eyebrow" :class="'inline-flex px-3 py-1 font-medium text-xs rounded-full ' + activePalette().badge">
+                    {{ block.props.eyebrow }}
+                  </span>
+                  <h2 :class="'mt-4 font-bold text-3xl sm:text-5xl tracking-tight ' + activePalette().heading">
+                    {{ block.props.heading }}
+                  </h2>
+                  <p :if="block.props.subheading" :class="'mt-4 max-w-2xl text-sm sm:text-base leading-relaxed ' + (block.props.align === 'left' ? '' : 'mx-auto ') + activePalette().body">
+                    {{ block.props.subheading }}
+                  </p>
+                  <div :class="'flex flex-wrap gap-3 items-center mt-7 ' + (block.props.align === 'left' ? 'justify-start' : 'justify-center')">
+                    <span :if="block.props.primaryLabel" :class="'px-5 py-2.5 font-semibold text-xs sm:text-sm rounded-xl ' + activePalette().accentBg">
+                      {{ block.props.primaryLabel }}
+                    </span>
+                    <span :if="block.props.secondaryLabel" :class="'px-5 py-2.5 font-semibold text-xs sm:text-sm rounded-xl ' + activePalette().secondaryBtn">
+                      {{ block.props.secondaryLabel }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- LOGO CLOUD -->
+              <div :if="block.type === 'logo-cloud'" :class="'px-6 py-8 border-y ' + activePalette().border + ' ' + activePalette().mutedSurface">
+                <p :if="block.props.label" class="font-medium text-[11px] text-center tracking-wider uppercase opacity-70">
+                  {{ block.props.label }}
+                </p>
+                <div class="flex flex-wrap gap-6 items-center justify-center mt-4">
+                  <span :for="(logo, lgi) in block.props.logos || []" :key="block.id + '-lg-' + lgi" class="font-semibold text-sm opacity-75">
+                    {{ logo }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- FEATURES -->
+              <div :if="block.type === 'features'" class="px-6 py-14">
+                <div class="mx-auto max-w-5xl">
+                  <div class="mx-auto max-w-xl text-center">
+                    <span :if="block.props.eyebrow" :class="'font-semibold text-xs tracking-wider uppercase ' + activePalette().accentText">{{ block.props.eyebrow }}</span>
+                    <h3 :class="'mt-1.5 font-bold text-2xl sm:text-3xl ' + activePalette().heading">{{ block.props.heading }}</h3>
+                    <p :if="block.props.subheading" :class="'mt-2 text-xs sm:text-sm ' + activePalette().body">{{ block.props.subheading }}</p>
+                  </div>
+                  <div :class="'grid gap-4 grid-cols-1 mt-8 ' + (Number(block.props.columns) === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3')">
+                    <div :for="(feat, fi) in block.props.items || []" :key="block.id + '-ft-' + fi" :class="'p-5 rounded-xl ' + activePalette().surface">
+                      <h4 :class="'font-semibold text-sm sm:text-base ' + activePalette().heading">{{ feat.title }}</h4>
+                      <p :class="'mt-1.5 text-xs leading-relaxed ' + activePalette().body">{{ feat.description }}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- CONTENT SPLIT -->
+              <div :if="block.type === 'content-split'" class="px-6 py-14">
+                <div class="grid gap-8 grid-cols-1 items-center md:grid-cols-2 mx-auto max-w-5xl">
+                  <div>
+                    <span :if="block.props.eyebrow" :class="'font-semibold text-xs tracking-wider uppercase ' + activePalette().accentText">{{ block.props.eyebrow }}</span>
+                    <h3 :class="'mt-1.5 font-bold text-2xl ' + activePalette().heading">{{ block.props.heading }}</h3>
+                    <p :class="'mt-3 text-xs sm:text-sm leading-relaxed ' + activePalette().body">{{ block.props.body }}</p>
+                    <ul class="mt-4 space-y-1.5 text-xs">
+                      <li :for="(bul, bi) in block.props.bullets || []" :key="block.id + '-b-' + bi" class="flex gap-2 items-start">
+                        <span :class="'font-bold ' + activePalette().accentText">&#10003;</span>
+                        <span>{{ bul }}</span>
+                      </li>
+                    </ul>
+                  </div>
+                  <div :class="'p-6 rounded-2xl ' + activePalette().surface">
+                    <span class="font-mono text-[11px] uppercase opacity-60">./resources/views/{{ doc().viewPath }}</span>
+                    <p :class="'mt-2 font-semibold text-base ' + activePalette().heading">{{ block.props.heading }}</p>
+                    <p :class="'mt-1 text-xs ' + activePalette().body">Synchronized STX section block</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- STATS -->
+              <div :if="block.type === 'stats'" :class="'px-6 py-10 border-y ' + activePalette().border + ' ' + activePalette().mutedSurface">
+                <div class="grid gap-6 grid-cols-2 sm:grid-cols-4 mx-auto max-w-5xl text-center">
+                  <div :for="(st, si) in block.props.items || []" :key="block.id + '-st-' + si">
+                    <p :class="'font-bold tabular-nums text-2xl sm:text-3xl ' + activePalette().heading">{{ st.value }}</p>
+                    <p :class="'mt-1 text-xs ' + activePalette().body">{{ st.label }}</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- PRICING -->
+              <div :if="block.type === 'pricing'" class="px-6 py-14">
+                <div class="mx-auto max-w-5xl">
+                  <div class="mx-auto max-w-xl text-center">
+                    <span :if="block.props.eyebrow" :class="'font-semibold text-xs tracking-wider uppercase ' + activePalette().accentText">{{ block.props.eyebrow }}</span>
+                    <h3 :class="'mt-1.5 font-bold text-2xl sm:text-3xl ' + activePalette().heading">{{ block.props.heading }}</h3>
+                  </div>
+                  <div class="grid gap-4 grid-cols-1 md:grid-cols-3 mt-8">
+                    <div :for="(tier, ti) in block.props.tiers || []" :key="block.id + '-tr-' + ti" :class="'flex flex-col p-5 rounded-2xl ' + activePalette().surface + (tier.highlighted ? ' ring-2 ring-indigo-500' : '')">
+                      <div class="flex items-center justify-between">
+                        <span :class="'font-semibold text-sm ' + activePalette().heading">{{ tier.name }}</span>
+                        <span :if="tier.highlighted" :class="'px-2 py-0.5 text-[10px] font-medium rounded-full ' + activePalette().badge">Popular</span>
+                      </div>
+                      <div class="flex gap-1 items-baseline mt-3">
+                        <span :class="'font-bold text-2xl sm:text-3xl ' + activePalette().heading">{{ tier.price }}</span>
+                        <span :class="'text-xs ' + activePalette().body">{{ tier.period }}</span>
+                      </div>
+                      <p :class="'mt-2 text-xs ' + activePalette().body">{{ tier.description }}</p>
+                      <ul class="flex-1 mt-4 space-y-1.5 text-xs">
+                        <li :for="(tf, tfi) in tier.features || []" :key="block.id + '-tf-' + ti + '-' + tfi" class="flex gap-1.5 items-start">
+                          <span :class="activePalette().accentText">&#10003;</span>
+                          <span>{{ tf }}</span>
+                        </li>
+                      </ul>
+                      <span :class="'block mt-5 px-3 py-2 font-semibold text-center text-xs rounded-lg ' + (tier.highlighted ? activePalette().accentBg : activePalette().secondaryBtn)">
+                        {{ tier.ctaLabel }}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TESTIMONIALS -->
+              <div :if="block.type === 'testimonials'" :class="'px-6 py-14 ' + activePalette().mutedSurface">
+                <div class="mx-auto max-w-5xl">
+                  <h3 :class="'font-bold text-2xl text-center ' + activePalette().heading">{{ block.props.heading }}</h3>
+                  <div class="grid gap-4 grid-cols-1 md:grid-cols-2 mt-8">
+                    <div :for="(tm, tmi) in block.props.items || []" :key="block.id + '-tm-' + tmi" :class="'p-5 rounded-xl ' + activePalette().surface">
+                      <p :class="'text-xs sm:text-sm italic leading-relaxed ' + activePalette().heading">&ldquo;{{ tm.quote }}&rdquo;</p>
+                      <p :class="'mt-3 font-semibold text-xs ' + activePalette().heading">{{ tm.author }}</p>
+                      <p :class="'text-[11px] ' + activePalette().body">{{ tm.role }}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- FAQ -->
+              <div :if="block.type === 'faq'" class="px-6 py-14">
+                <div class="mx-auto max-w-3xl">
+                  <h3 :class="'font-bold text-2xl text-center ' + activePalette().heading">{{ block.props.heading }}</h3>
+                  <div class="mt-7 space-y-2.5">
+                    <div :for="(fq, fqi) in block.props.items || []" :key="block.id + '-fq-' + fqi" :class="'p-4 rounded-xl ' + activePalette().surface">
+                      <p :class="'font-semibold text-xs sm:text-sm ' + activePalette().heading">{{ fq.question }}</p>
+                      <p :class="'mt-1.5 text-xs leading-relaxed ' + activePalette().body">{{ fq.answer }}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- CTA -->
+              <div :if="block.type === 'cta'" class="px-6 py-14">
+                <div :class="'mx-auto p-8 max-w-4xl text-center rounded-2xl ' + activePalette().surface">
+                  <h3 :class="'font-bold text-2xl sm:text-3xl ' + activePalette().heading">{{ block.props.heading }}</h3>
+                  <p :if="block.props.subheading" :class="'mt-2.5 mx-auto max-w-xl text-xs sm:text-sm ' + activePalette().body">{{ block.props.subheading }}</p>
+                  <div class="flex flex-wrap gap-3 items-center justify-center mt-6">
+                    <span :if="block.props.primaryLabel" :class="'px-5 py-2.5 font-semibold text-xs rounded-xl ' + activePalette().accentBg">{{ block.props.primaryLabel }}</span>
+                    <span :if="block.props.secondaryLabel" :class="'px-5 py-2.5 font-semibold text-xs rounded-xl ' + activePalette().secondaryBtn">{{ block.props.secondaryLabel }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- FOOTER -->
+              <footer :if="block.type === 'footer'" :class="'px-6 py-8 border-t ' + activePalette().border">
+                <div class="flex flex-wrap gap-4 items-center justify-between mx-auto max-w-5xl text-xs">
+                  <div>
+                    <p :class="'font-bold text-sm ' + activePalette().heading">{{ block.props.brand }}</p>
+                    <p :class="'mt-0.5 ' + activePalette().body">{{ block.props.tagline }}</p>
+                  </div>
+                  <div class="flex flex-wrap gap-4 opacity-75">
+                    <span :for="(fl, fli) in block.props.links || []" :key="block.id + '-fl-' + fli">{{ fl.label }}</span>
+                  </div>
+                </div>
+              </footer>
+
+              <!-- CUSTOM ./resources/components BLOCK -->
+              <div :if="block.type === 'custom-component'" class="px-6 py-10">
+                <div :class="'mx-auto p-5 max-w-4xl rounded-xl border-dashed ' + activePalette().surface">
+                  <div class="flex flex-wrap gap-2 items-center justify-between">
+                    <code :class="'font-mono font-semibold text-sm ' + activePalette().accentText">&lt;{{ block.props.componentName || 'Component' }} /&gt;</code>
+                    <span class="px-2 py-0.5 font-mono text-[11px] opacity-75">{{ block.props.componentPath || 'resources/components/' }}</span>
+                  </div>
+                  <p :class="'mt-1.5 text-xs ' + activePalette().body">
+                    Linked directly to your STX component in <code class="font-mono">./resources/components</code>.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LIVE .STX SOURCE VIEW -->
+      <div
+        :if="studioMode() === 'source' || studioMode() === 'split' || Boolean(inspectUnmanagedView())"
+        data-dashboard-card="default"
+        class="overflow-hidden text-neutral-100 bg-neutral-950 border border-black/10 rounded-xl dark:border-white/10"
+      >
+        <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 text-xs bg-neutral-900 border-b border-white/10">
+          <code class="font-mono text-blue-300">
+            {{ inspectUnmanagedView() ? inspectUnmanagedView()?.relativePath : normalizedTargetLabel() }}
+          </code>
+          <div class="flex gap-2 items-center">
+            <CopyButton :value="liveStxSource()" label="Copy STX" size="xs" variant="secondary" />
+          </div>
+        </div>
+        <pre class="overflow-x-auto overflow-y-auto p-4 max-h-[540px] font-mono leading-relaxed text-neutral-200 text-xs"><code>{{ liveStxSource() }}</code></pre>
+      </div>
+    </div>
+
+    <!-- RIGHT RAIL: BLOCK PROPERTY INSPECTOR & PAGE/SEO SETTINGS -->
+    <aside data-dashboard-card="default" class="flex flex-col gap-3 xl:col-span-3 p-3.5 min-w-0 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5">
+      <div role="tablist" aria-label="Inspector tabs" class="grid gap-1 grid-cols-2 p-1 bg-neutral-100 dark:bg-neutral-900/70 rounded-lg">
+        <button
+          type="button"
+          role="tab"
+          title="Selected block properties"
+          :aria-selected="String(rightTab() === 'block')"
+          :class="railTabClass(rightTab() === 'block')"
+          @click="rightTab.set('block')"
+        >
+          Inspector
+        </button>
+        <button
+          type="button"
+          role="tab"
+          title="Target ./resources/views path, SEO metadata, and theme"
+          :aria-selected="String(rightTab() === 'page')"
+          :class="railTabClass(rightTab() === 'page')"
+          @click="rightTab.set('page')"
+        >
+          Page Setup
+        </button>
+      </div>
+
+      <!-- RIGHT TAB 1: SELECTED BLOCK INSPECTOR -->
+      <div :if="rightTab() === 'block' && selectedBlock()" class="flex overflow-y-auto flex-col gap-3 pr-0.5 max-h-[680px] min-w-0 text-xs">
+        <div class="flex gap-2 items-center justify-between pb-2 border-b border-black/5 dark:border-white/10">
+          <div class="min-w-0">
+            <span data-dashboard-ink class="block font-semibold text-neutral-900 text-sm truncate dark:text-white">{{ blockLabelFor(selectedBlock()!.type) }}</span>
+            <code class="block font-mono text-[10px] text-neutral-500 truncate">{{ selectedBlock()?.id }}</code>
+          </div>
+          <div class="flex gap-1 shrink-0">
+            <Button size="xs" variant="ghost" ariaLabel="Duplicate selected block" @click="duplicateBlock(selectedBlock()!.id)">Duplicate</Button>
+          </div>
+        </div>
+
+        <!-- NAVBAR PROPS -->
+        <div :if="selectedBlock()?.type === 'navbar'" class="flex flex-col gap-2.5 min-w-0">
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Brand Name
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.brand || ''" @input="updateSelectedBlockProp('brand', $event.target.value)" />
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            CTA Button Label
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.ctaLabel || ''" @input="updateSelectedBlockProp('ctaLabel', $event.target.value)" />
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            CTA Link URL
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full font-mono bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.ctaHref || ''" @input="updateSelectedBlockProp('ctaHref', $event.target.value)" />
+          </label>
+        </div>
+
+        <!-- HERO PROPS -->
+        <div :if="selectedBlock()?.type === 'hero'" class="flex flex-col gap-2.5 min-w-0">
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Eyebrow Badge
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.eyebrow || ''" @input="updateSelectedBlockProp('eyebrow', $event.target.value)" />
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Headline
+            <textarea rows="2" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.heading || ''" @input="updateSelectedBlockProp('heading', $event.target.value)"></textarea>
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Subheading
+            <textarea rows="3" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.subheading || ''" @input="updateSelectedBlockProp('subheading', $event.target.value)"></textarea>
+          </label>
+          <div class="grid gap-2 grid-cols-1 2xl:grid-cols-2 min-w-0">
+            <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+              Primary CTA
+              <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.primaryLabel || ''" @input="updateSelectedBlockProp('primaryLabel', $event.target.value)" />
+            </label>
+            <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+              Primary URL
+              <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full font-mono bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.primaryHref || ''" @input="updateSelectedBlockProp('primaryHref', $event.target.value)" />
+            </label>
+          </div>
+          <div class="grid gap-2 grid-cols-1 2xl:grid-cols-2 min-w-0">
+            <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+              Secondary CTA
+              <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.secondaryLabel || ''" @input="updateSelectedBlockProp('secondaryLabel', $event.target.value)" />
+            </label>
+            <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+              Alignment
+              <select class="pl-2.5 pr-7 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700 appearance-none cursor-pointer" :value="selectedBlock()?.props.align || 'center'" @change="updateSelectedBlockProp('align', $event.target.value)">
+                <option value="center">Centered</option>
+                <option value="left">Left Aligned</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <!-- LOGO CLOUD PROPS -->
+        <div :if="selectedBlock()?.type === 'logo-cloud'" class="flex flex-col gap-2.5 min-w-0">
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Caption
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.label || ''" @input="updateSelectedBlockProp('label', $event.target.value)" />
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Brands (one per line)
+            <textarea rows="4" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="(selectedBlock()?.props.logos || []).join('\n')" @input="updateStringListProp('logos', $event.target.value)"></textarea>
+          </label>
+        </div>
+
+        <!-- FEATURES PROPS -->
+        <div :if="selectedBlock()?.type === 'features'" class="flex flex-col gap-2.5 min-w-0">
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Section Heading
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.heading || ''" @input="updateSelectedBlockProp('heading', $event.target.value)" />
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Columns
+            <select class="pl-2.5 pr-7 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700 appearance-none cursor-pointer" :value="String(selectedBlock()?.props.columns || 3)" @change="updateSelectedBlockProp('columns', Number($event.target.value))">
+              <option value="2">2 Columns</option>
+              <option value="3">3 Columns</option>
+              <option value="4">4 Columns</option>
+            </select>
+          </label>
+          <div class="flex items-center justify-between pt-1">
+            <span class="font-semibold text-neutral-600 dark:text-neutral-300">Feature Cards</span>
+            <button type="button" class="text-blue-600 dark:text-blue-400 hover:underline cursor-pointer" @click="addBlockNestedItem('items', { title: 'New Feature', description: 'Describe this capability.' })">+ Add card</button>
+          </div>
+          <div :for="(item, idx) in selectedBlock()?.props.items || []" :key="'feat-ed-' + idx" class="flex flex-col gap-1.5 p-2.5 min-w-0 bg-neutral-50 dark:bg-neutral-900/60 border border-black/5 rounded-lg dark:border-white/10">
+            <div class="flex gap-2 items-center justify-between min-w-0">
+              <input type="text" aria-label="Feature title" class="flex-1 px-2 py-1 min-w-0 font-medium bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="item.title" @input="updateBlockNestedItem('items', idx, 'title', $event.target.value)" />
+              <button type="button" aria-label="Remove feature card" class="shrink-0 text-red-500 cursor-pointer" @click="removeBlockNestedItem('items', idx)">&times;</button>
+            </div>
+            <textarea rows="2" aria-label="Feature description" class="px-2 py-1 min-w-0 w-full bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="item.description" @input="updateBlockNestedItem('items', idx, 'description', $event.target.value)"></textarea>
+          </div>
+        </div>
+
+        <!-- CONTENT SPLIT PROPS -->
+        <div :if="selectedBlock()?.type === 'content-split'" class="flex flex-col gap-2.5 min-w-0">
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Heading
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.heading || ''" @input="updateSelectedBlockProp('heading', $event.target.value)" />
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Narrative Copy
+            <textarea rows="3" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.body || ''" @input="updateSelectedBlockProp('body', $event.target.value)"></textarea>
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Checklist Bullets (one per line)
+            <textarea rows="3" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="(selectedBlock()?.props.bullets || []).join('\n')" @input="updateStringListProp('bullets', $event.target.value)"></textarea>
+          </label>
+        </div>
+
+        <!-- STATS PROPS -->
+        <div :if="selectedBlock()?.type === 'stats'" class="flex flex-col gap-2 min-w-0">
+          <div :for="(st, idx) in selectedBlock()?.props.items || []" :key="'stat-ed-' + idx" class="grid gap-1.5 grid-cols-2 p-2 min-w-0 bg-neutral-50 dark:bg-neutral-900/60 rounded-lg">
+            <input type="text" aria-label="Metric value" class="px-2 py-1 min-w-0 w-full font-bold bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="st.value" @input="updateBlockNestedItem('items', idx, 'value', $event.target.value)" />
+            <input type="text" aria-label="Metric label" class="px-2 py-1 min-w-0 w-full bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="st.label" @input="updateBlockNestedItem('items', idx, 'label', $event.target.value)" />
+          </div>
+        </div>
+
+        <!-- PRICING PROPS -->
+        <div :if="selectedBlock()?.type === 'pricing'" class="flex flex-col gap-2.5 min-w-0">
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Pricing Heading
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.heading || ''" @input="updateSelectedBlockProp('heading', $event.target.value)" />
+          </label>
+          <div :for="(tier, idx) in selectedBlock()?.props.tiers || []" :key="'tier-ed-' + idx" class="flex flex-col gap-1.5 p-2.5 min-w-0 bg-neutral-50 dark:bg-neutral-900/60 border border-black/5 rounded-lg dark:border-white/10">
+            <div class="grid gap-1.5 grid-cols-2 min-w-0">
+              <input type="text" aria-label="Plan name" class="px-2 py-1 min-w-0 w-full font-semibold bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="tier.name" @input="updateBlockNestedItem('tiers', idx, 'name', $event.target.value)" />
+              <input type="text" aria-label="Plan price" class="px-2 py-1 min-w-0 w-full font-mono bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="tier.price" @input="updateBlockNestedItem('tiers', idx, 'price', $event.target.value)" />
+            </div>
+            <textarea rows="2" aria-label="Plan features" class="px-2 py-1 min-w-0 w-full bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="(tier.features || []).join('\n')" @input="updatePricingTierFeatures(idx, $event.target.value)"></textarea>
+          </div>
+        </div>
+
+        <!-- TESTIMONIALS PROPS -->
+        <div :if="selectedBlock()?.type === 'testimonials'" class="flex flex-col gap-2.5 min-w-0">
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Heading
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.heading || ''" @input="updateSelectedBlockProp('heading', $event.target.value)" />
+          </label>
+          <div :for="(tm, idx) in selectedBlock()?.props.items || []" :key="'tm-ed-' + idx" class="flex flex-col gap-1.5 p-2.5 min-w-0 bg-neutral-50 dark:bg-neutral-900/60 rounded-lg">
+            <textarea rows="2" aria-label="Quote" class="px-2 py-1 min-w-0 w-full bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="tm.quote" @input="updateBlockNestedItem('items', idx, 'quote', $event.target.value)"></textarea>
+            <input type="text" aria-label="Author" class="px-2 py-1 min-w-0 w-full bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="tm.author" @input="updateBlockNestedItem('items', idx, 'author', $event.target.value)" />
+          </div>
+        </div>
+
+        <!-- FAQ PROPS -->
+        <div :if="selectedBlock()?.type === 'faq'" class="flex flex-col gap-2.5 min-w-0">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-neutral-700 dark:text-neutral-300">Questions</span>
+            <button type="button" class="text-blue-600 dark:text-blue-400 hover:underline cursor-pointer" @click="addBlockNestedItem('items', { question: 'New question?', answer: 'Helpful answer.' })">+ Add Q&amp;A</button>
+          </div>
+          <div :for="(fq, idx) in selectedBlock()?.props.items || []" :key="'fq-ed-' + idx" class="flex flex-col gap-1.5 p-2.5 min-w-0 bg-neutral-50 dark:bg-neutral-900/60 rounded-lg">
+            <input type="text" aria-label="FAQ question" class="px-2 py-1 min-w-0 w-full font-medium bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="fq.question" @input="updateBlockNestedItem('items', idx, 'question', $event.target.value)" />
+            <textarea rows="2" aria-label="FAQ answer" class="px-2 py-1 min-w-0 w-full bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-700" :value="fq.answer" @input="updateBlockNestedItem('items', idx, 'answer', $event.target.value)"></textarea>
+          </div>
+        </div>
+
+        <!-- CTA PROPS -->
+        <div :if="selectedBlock()?.type === 'cta'" class="flex flex-col gap-2.5 min-w-0">
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Heading
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.heading || ''" @input="updateSelectedBlockProp('heading', $event.target.value)" />
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Subheading
+            <textarea rows="2" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.subheading || ''" @input="updateSelectedBlockProp('subheading', $event.target.value)"></textarea>
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Primary Button Label
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.primaryLabel || ''" @input="updateSelectedBlockProp('primaryLabel', $event.target.value)" />
+          </label>
+        </div>
+
+        <!-- FOOTER PROPS -->
+        <div :if="selectedBlock()?.type === 'footer'" class="flex flex-col gap-2.5 min-w-0">
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Brand
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.brand || ''" @input="updateSelectedBlockProp('brand', $event.target.value)" />
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Tagline
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.tagline || ''" @input="updateSelectedBlockProp('tagline', $event.target.value)" />
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Copyright
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.copyright || ''" @input="updateSelectedBlockProp('copyright', $event.target.value)" />
+          </label>
+        </div>
+
+        <!-- CUSTOM ./resources/components PROPS -->
+        <div :if="selectedBlock()?.type === 'custom-component'" class="flex flex-col gap-2.5 min-w-0">
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Component from ./resources/components
+            <select
+              class="pl-2.5 pr-7 py-1.5 min-w-0 w-full font-mono bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700 appearance-none cursor-pointer"
+              :value="selectedBlock()?.props.componentName || ''"
+              @change="selectCustomComponentTag($event.target.value)"
+            >
+              <option :for="opt in componentTagOptions()" :key="opt.tagName" :value="opt.tagName">
+                &lt;{{ opt.tagName }} /&gt;
+              </option>
+            </select>
+            <code class="font-mono text-[10px] text-neutral-500 truncate">{{ selectedBlock()?.props.componentPath || 'resources/components/' }}</code>
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Optional Section Heading
+            <input type="text" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.sectionHeading || ''" @input="updateSelectedBlockProp('sectionHeading', $event.target.value)" />
+          </label>
+          <label class="grid gap-1 min-w-0 font-medium text-neutral-700 dark:text-neutral-300">
+            Props JSON
+            <textarea rows="3" spellcheck="false" data-dashboard-field class="px-2.5 py-1.5 min-w-0 w-full font-mono bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700" :value="selectedBlock()?.props.propsJson || '{}'" @input="updateSelectedBlockProp('propsJson', $event.target.value)"></textarea>
+          </label>
+        </div>
+      </div>
+
+      <!-- RIGHT TAB 2: PAGE METADATA, ./resources PATH & THEME -->
+      <div :if="rightTab() === 'page'" class="flex flex-col gap-3 min-w-0 text-xs">
+        <div class="grid gap-1 min-w-0">
+          <label for="pb-target-view-path" class="font-medium text-neutral-700 dark:text-neutral-300">
+            Target File in ./resources/views
+          </label>
+          <input
+            id="pb-target-view-path"
+            type="text"
+            data-dashboard-field
+            placeholder="pricing.stx or marketing/launch.stx"
+            class="px-2.5 py-1.5 min-w-0 w-full font-mono bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700"
+            :value="doc().viewPath"
+            @input="setPageField('viewPath', $event.target.value)"
+          />
+          <span class="text-[11px] text-neutral-500">
+            Writes <code class="break-all font-mono">{{ normalizedTargetLabel() }}</code> &rarr; serves at <code class="font-mono">{{ routePreview() }}</code>
+          </span>
+        </div>
+
+        <div class="grid gap-1 min-w-0">
+          <label for="pb-page-title" class="font-medium text-neutral-700 dark:text-neutral-300">
+            Page Title (&lt;title&gt;)
+          </label>
+          <input
+            id="pb-page-title"
+            type="text"
+            data-dashboard-field
+            class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700"
+            :value="doc().title"
+            @input="setPageField('title', $event.target.value)"
+          />
+        </div>
+
+        <div class="grid gap-1 min-w-0">
+          <label for="pb-meta-description" class="font-medium text-neutral-700 dark:text-neutral-300">
+            SEO Meta Description
+          </label>
+          <textarea
+            id="pb-meta-description"
+            rows="3"
+            data-dashboard-field
+            class="px-2.5 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700"
+            :value="doc().description"
+            @input="setPageField('description', $event.target.value)"
+          ></textarea>
+        </div>
+
+        <div class="grid gap-1 min-w-0">
+          <label for="pb-color-palette" class="font-medium text-neutral-700 dark:text-neutral-300">
+            Color Palette
+          </label>
+          <select
+            id="pb-color-palette"
+            class="pl-2.5 pr-7 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700 appearance-none cursor-pointer"
+            :value="doc().palette"
+            @change="setPageField('palette', $event.target.value as ClientBuilderPalette)"
+          >
+            <option :for="preset in BUILDER_PALETTE_PRESETS" :key="preset.id" :value="preset.id">{{ preset.label }}</option>
+          </select>
+        </div>
+
+        <div class="grid gap-1 min-w-0">
+          <label for="pb-font-pair" class="font-medium text-neutral-700 dark:text-neutral-300">
+            Typography Pairing
+          </label>
+          <select
+            id="pb-font-pair"
+            class="pl-2.5 pr-7 py-1.5 min-w-0 w-full bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700 appearance-none cursor-pointer"
+            :value="doc().fontPair"
+            @change="setPageField('fontPair', $event.target.value as ClientBuilderFontPair)"
+          >
+            <option value="modern">Modern Sans</option>
+            <option value="serif">Editorial Serif</option>
+            <option value="mono">Developer Mono</option>
+          </select>
+        </div>
+
+        <div :if="currentSavedViewEntry()?.managed" class="pt-3 border-black/5 border-t dark:border-white/10">
+          <p class="mb-2 text-[11px] text-neutral-500 dark:text-neutral-400">
+            Managed template: <code class="break-all font-mono">{{ currentSavedViewEntry()?.relativePath }}</code>
+          </p>
+          <Button size="sm" variant="danger" fullWidth @click="deleteConfirmOpen.set(true)">
+            <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-delete-02"></span>
+            <span>Delete Visual STX View</span>
+          </Button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- AI PAGE GENERATOR MODAL -->
+  <Modal
+    :isOpen="aiModalOpen()"
+    title="Generate Page with AI"
+    description="Describe your brand, audience, and desired sections. Generates an editable visual block tree linked directly to ./resources/views."
+    size="lg"
+    :closable="!generating()"
+    @close="if (!generating()) aiModalOpen.set(false)"
+  >
+    <div class="flex flex-col gap-4 text-sm">
+      <div class="flex flex-wrap gap-2 items-center justify-between px-3 py-2 text-xs bg-neutral-100 dark:bg-neutral-800 rounded-lg">
+        <span class="text-neutral-700 dark:text-neutral-300">
+          Engine:
+          <strong>{{ aiStatus().configured && aiStatus().provider ? ('Connected @stacksjs/ai (' + aiStatus().provider + ')') : 'Stacks Smart Blueprint AI (instant local synthesis)' }}</strong>
+        </span>
+        <span :if="!aiStatus().configured && aiStatus().missingKey" class="text-[11px] text-neutral-500 dark:text-neutral-400">
+          Set {{ aiStatus().missingKey }} for cloud LLM copywriting
+        </span>
+      </div>
+
+      <div>
+        <span class="block font-medium text-neutral-600 text-xs dark:text-neutral-400">Quick Brief Presets</span>
+        <div class="flex flex-wrap gap-1.5 mt-1.5">
+          <button
+            :for="(preset, pi) in AI_PROMPT_PRESETS"
+            :key="preset.label"
+            type="button"
+            class="px-2.5 py-1 font-medium text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 border border-blue-200/80 rounded-full dark:border-blue-800/60 cursor-pointer"
+            @click="applyAiPreset(pi)"
+          >
+            {{ preset.label }}
+          </button>
+        </div>
+      </div>
+
+      <label class="grid gap-1.5 font-medium text-neutral-800 text-xs dark:text-neutral-200">
+        Page Brief
+        <textarea
+          rows="4"
+          data-dashboard-field
+          placeholder="Describe your product, tone, and sections (e.g. hero, pricing tiers, customer quotes, FAQ)..."
+          class="p-3 text-sm bg-white dark:bg-neutral-900 border border-stone-300 rounded-xl dark:border-neutral-700"
+          :value="aiPrompt()"
+          @input="aiPrompt.set($event.target.value)"
+        ></textarea>
+      </label>
+
+      <div class="grid gap-3 grid-cols-1 sm:grid-cols-3 text-xs">
+        <label class="grid gap-1 font-medium text-neutral-700 dark:text-neutral-300">
+          Page Type
+          <select aria-label="AI page type" class="pl-2.5 pr-7 py-2 bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700 appearance-none cursor-pointer" :value="aiPageType()" @change="aiPageType.set($event.target.value)">
+            <option value="landing">Landing Page</option>
+            <option value="pricing">Pricing &amp; Plans</option>
+            <option value="product">Product Showcase</option>
+            <option value="about">About &amp; Story</option>
+            <option value="portfolio">Portfolio</option>
+          </select>
+        </label>
+
+        <label class="grid gap-1 font-medium text-neutral-700 dark:text-neutral-300">
+          Color Palette
+          <select aria-label="AI color palette" class="pl-2.5 pr-7 py-2 bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700 appearance-none cursor-pointer" :value="aiPalette()" @change="aiPalette.set($event.target.value as ClientBuilderPalette)">
+            <option :for="preset in BUILDER_PALETTE_PRESETS" :key="preset.id" :value="preset.id">{{ preset.label }}</option>
+          </select>
+        </label>
+
+        <label class="grid gap-1 font-medium text-neutral-700 dark:text-neutral-300">
+          Target ./resources/views Path
+          <input
+            type="text"
+            data-dashboard-field
+            placeholder="launch.stx"
+            class="px-2.5 py-2 font-mono bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700"
+            :value="aiViewPath()"
+            @input="aiViewPath.set($event.target.value)"
+          />
+        </label>
+      </div>
+
+      <p :if="aiError()" role="alert" class="text-red-600 text-xs dark:text-red-400">{{ aiError() }}</p>
+
+      <div class="flex gap-2 justify-end pt-2">
+        <Button variant="secondary" :disabled="generating()" @click="aiModalOpen.set(false)">Cancel</Button>
+        <Button variant="primary" :loading="generating()" @click="runAiGeneration()">
+          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-sparkles"></span>
+          <span>Generate Visual Page</span>
+        </Button>
+      </div>
+    </div>
+  </Modal>
+
+  <!-- OVERWRITE PROTECTION CONFIRMATION FOR HAND-AUTHORED VIEWS -->
+  <ConfirmDialog
+    :isOpen="overwriteConfirmOpen()"
+    title="Overwrite existing hand-authored STX view?"
+    :description="overwriteWarningText()"
+    confirmLabel="Overwrite STX File"
+    variant="warning"
+    :busy="saving()"
+    @close="if (!saving()) overwriteConfirmOpen.set(false)"
+    @confirm="saveToResources(true)"
+  />
+
+  <!-- DELETE MANAGED VIEW CONFIRMATION -->
+  <ConfirmDialog
+    :isOpen="deleteConfirmOpen()"
+    title="Delete visual STX view?"
+    :description="'Permanently delete ' + (currentSavedViewEntry()?.relativePath || '') + ' from ./resources/views?'"
+    confirmLabel="Delete File"
+    variant="danger"
+    :busy="deleting()"
+    :error="deleteError()"
+    @close="if (!deleting()) deleteConfirmOpen.set(false)"
+    @confirm="confirmDeleteManagedPage()"
+  />
+</section>

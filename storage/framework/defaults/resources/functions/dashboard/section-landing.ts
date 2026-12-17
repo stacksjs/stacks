@@ -10,9 +10,10 @@ interface LandingDefinition {
 
 const landings: Record<string, LandingDefinition> = {
   library: {
-    introduction: 'Browse the pieces of your project, from interface components to functions and installed packages.',
-    primary: '/library/components',
+    introduction: 'Browse the pieces of your project, from visual STX pages and interface components to functions and installed packages.',
+    primary: '/library/page-builder',
     featured: {
+      '/library/components': 'Explore and scaffold reusable STX interface components.',
       '/functions': 'Find the shared functions available in your application.',
       '/packages': 'See the packages your project installs and depends on.',
       '/releases': 'Look through released versions of the project.',

@@ -590,6 +590,7 @@ export function buildNavSections(
   // source directory.
   if (toggles.library) {
     sections.push(['library', 'library', [
+      { to: '/library/page-builder', icon: 'paintbrush', text: 'Page Builder', roles: ['admin', 'dev'] },
       { to: '/library/components', icon: 'layout-table-01', text: 'Components' },
       { to: '/functions', icon: 'function', text: 'Functions' },
       { to: '/releases', icon: 'list-number', text: 'Releases' },
