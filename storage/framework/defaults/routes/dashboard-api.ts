@@ -759,4 +759,12 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   // the Admin Panel and CLI evaluate identical controls.
   guard(route.get('/security/compliance', 'Actions/Dashboard/Security/ComplianceIndexAction').cache({ private: true, noStore: true }))
   guard(route.post('/security/compliance/evidence', 'Actions/Dashboard/Security/ComplianceEvidenceAction').rateLimit(6, 'minute'))
+
+  // Visual Page Builder + AI generation linked directly to ./resources/views
+  // and ./resources/components. Kept off DELEGABLE_DASHBOARD_API_GROUPS so
+  // reading/writing repository .stx templates remains strictly admin-only.
+  guard(route.get('/page-builder', 'Actions/Dashboard/Library/PageBuilderIndexAction').cache({ private: true, noStore: true }))
+  guard(route.post('/page-builder/generate', 'Actions/Dashboard/Library/PageBuilderGenerateAction').rateLimit(20, 'minute'))
+  guard(route.post('/page-builder/save', 'Actions/Dashboard/Library/PageBuilderSaveAction').rateLimit(30, 'minute'))
+  guard(route.delete('/page-builder', 'Actions/Dashboard/Library/PageBuilderDeleteAction').rateLimit(20, 'minute'))
 })
