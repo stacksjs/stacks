@@ -83,6 +83,7 @@ export {
 } from './desktop-distribution'
 export {
   adaptAndroidDeliveryReceipt,
+  adaptDesktopDeliveryReceipt,
   adaptIosDeliveryReceipt,
   buildArtifactRecord,
   canonicalizePackageDigests,

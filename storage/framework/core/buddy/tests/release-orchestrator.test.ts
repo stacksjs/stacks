@@ -1,12 +1,16 @@
 import type { AndroidPlayDeliveryReceipt } from '../src/android-play-delivery'
+import type { DesktopDistributionReceipt } from '../src/desktop-distribution'
 import type { IosAppStoreDeliveryReceipt } from '../src/ios-appstore-delivery'
 import { describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { computePathDigest } from '@stacksjs/desktop-build'
+import { computeDesktopReceiptSha256, DESKTOP_DISTRIBUTION_SCHEMA_VERSION } from '../src/desktop-distribution'
 import { sha256File } from '../src/ios-appstore-delivery'
 import {
   adaptAndroidDeliveryReceipt,
+  adaptDesktopDeliveryReceipt,
   adaptIosDeliveryReceipt,
   buildArtifactRecord,
   computeReleaseIdentity,
@@ -491,6 +495,120 @@ describe('Unified Multi-Platform Release Orchestration & Receipts (#2963)', () =
       )
       expect(verifyTampered.exitCode).not.toBe(0)
       expect(new TextDecoder().decode(verifyTampered.stdout)).toContain('artifact SHA-256 mismatch')
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('adapts verified DesktopDistributionReceipt (including .app directory tree digest), rejects tampering, and reuses idempotently', async () => {
+    const dir = makeScratchDir()
+    try {
+      const commit = 'abcdef0123456789abcdef0123456789abcdef01'
+      const version = '2.4.0'
+      const appDir = join(dir, 'Settlers.app')
+      mkdirSync(join(appDir, 'Contents', 'MacOS'), { recursive: true })
+      const bin = join(appDir, 'Contents', 'MacOS', 'Settlers')
+      writeFileSync(bin, '#!/bin/sh\necho ok\n', 'utf8')
+      chmodSync(bin, 0o755)
+      const appTreeSha = computePathDigest(appDir)
+
+      const dmgPath = writeFixtureArtifact(dir, 'Settlers-2.4.0-arm64.dmg', 'NOTARIZED-DMG-BYTES')
+      const msiPath = writeFixtureArtifact(dir, 'Settlers-2.4.0-x64.msi', 'AUTHENTICODE-MSI-BYTES')
+      const debPath = writeFixtureArtifact(dir, 'Settlers-2.4.0-amd64.deb', 'LINUX-DEB-BYTES')
+
+      const desktopBody: Omit<DesktopDistributionReceipt, 'receiptSha256'> = {
+        schemaVersion: DESKTOP_DISTRIBUTION_SCHEMA_VERSION,
+        generatedAt: '2026-12-18T01:15:00.000Z',
+        mode: 'apply',
+        status: 'distributed',
+        reusedFromReceipt: false,
+        app: { name: 'Settlers', bundleId: 'com.stacksjs.settlers', version, teamId: '3JJRNQW6B7' },
+        source: { commitSha: commit, tag: `v${version}`, branch: 'main' },
+        artifacts: [
+          { channel: 'direct-notarized', platform: 'darwin', architecture: 'arm64', kind: 'app', path: appDir, sha256: appTreeSha, bytes: 0, signed: true, notarized: true },
+          { channel: 'direct-notarized', platform: 'darwin', architecture: 'arm64', kind: 'dmg', path: dmgPath, sha256: sha256File(dmgPath).sha256, bytes: sha256File(dmgPath).bytes, signed: true, notarized: true },
+          { channel: 'windows', platform: 'win32', architecture: 'x64', kind: 'msi', path: msiPath, sha256: sha256File(msiPath).sha256, bytes: sha256File(msiPath).bytes, signed: true, notarized: false },
+          { channel: 'linux', platform: 'linux', architecture: 'x64', kind: 'deb', path: debPath, sha256: sha256File(debPath).sha256, bytes: sha256File(debPath).bytes, signed: true, notarized: false },
+        ],
+        verification: { macAppStore: null, macDirect: null, windows: [], linux: [], updateManifests: [] },
+        lifecycle: [],
+        deliveries: [{ channel: 'direct-notarized', store: 'github-releases', state: 'ready', referenceId: 'rel-2.4.0' }],
+        errors: [],
+        warnings: [],
+      }
+      const desktopReceipt: DesktopDistributionReceipt = {
+        ...desktopBody,
+        receiptSha256: computeDesktopReceiptSha256(desktopBody),
+      }
+      const desktopReceiptPath = writeFixtureArtifact(dir, 'desktop-distribution.json', `${JSON.stringify(desktopReceipt, null, 2)}\n`)
+      const unifiedPath = join(dir, 'unified.json')
+
+      let desktopRuns = 0
+      const first = await orchestrateUnifiedRelease({
+        mode: 'apply',
+        version,
+        source: { commit, branch: 'main' },
+        platforms: ['desktop'],
+        receiptPath: unifiedPath,
+        runners: {
+          desktop: ({ identity }) => {
+            desktopRuns++
+            const adapted = adaptDesktopDeliveryReceipt(desktopReceipt, identity, { subReceiptPath: desktopReceiptPath })
+            return {
+              outcome: adapted.outcome === 'reused' ? 'succeeded' : adapted.outcome,
+              artifacts: adapted.artifacts,
+              store: adapted.store,
+              subReceiptPath: adapted.subReceiptPath,
+              subReceiptSha256: adapted.subReceiptSha256,
+              error: adapted.error,
+              warnings: adapted.warnings,
+            }
+          },
+        },
+      })
+      expect(first.status).toBe('succeeded')
+      expect(desktopRuns).toBe(1)
+      expect(first.platforms[0]!.artifacts.map(a => a.kind)).toEqual(['bundle', 'dmg', 'msi', 'deb'])
+
+      const verified = verifyUnifiedReleaseReceipt(first, { verifyArtifactsOnDisk: true, expectedCommit: commit, expectedVersion: version })
+      expect(verified.valid).toBe(true)
+      expect(verified.verifiedArtifacts).toBe(4)
+
+      // Idempotent second run reuses the desktop job & verifies the .app tree digest on disk!
+      const second = await orchestrateUnifiedRelease({
+        mode: 'apply',
+        version,
+        source: { commit, branch: 'main' },
+        platforms: ['desktop'],
+        receiptPath: unifiedPath,
+        runners: {
+          desktop: () => {
+            desktopRuns++
+            throw new Error('Should have been reused')
+          },
+        },
+      })
+      expect(second.status).toBe('succeeded')
+      expect(second.platforms[0]!.outcome).toBe('reused')
+      expect(desktopRuns).toBe(1)
+
+      // Mutating a file inside the .app bundle invalidates on-disk receipt verification.
+      writeFileSync(bin, '#!/bin/sh\necho tampered\n', 'utf8')
+      const tamperedCheck = verifyUnifiedReleaseReceipt(first, { verifyArtifactsOnDisk: true })
+      expect(tamperedCheck.valid).toBe(false)
+      expect(tamperedCheck.errors.some(e => e.includes('artifact SHA-256 mismatch'))).toBe(true)
+
+      // Tampering with desktop receipt contents or passing wrong commit is refused by adapter.
+      const wrongIdentity = computeReleaseIdentity({ version, source: { commit: '1111111111111111111111111111111111111111' } })
+      const mismatched = adaptDesktopDeliveryReceipt(desktopReceipt, wrongIdentity)
+      expect(mismatched.outcome).toBe('failed')
+      expect(mismatched.error).toContain('does not match release identity commit')
+
+      const forgedReceipt: DesktopDistributionReceipt = { ...desktopReceipt, status: 'verified' }
+      const forged = adaptDesktopDeliveryReceipt(forgedReceipt, first.identity)
+      expect(forged.outcome).toBe('failed')
+      expect(forged.error).toContain('receiptSha256 does not match')
     }
     finally {
       rmSync(dir, { recursive: true, force: true })

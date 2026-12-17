@@ -9,10 +9,13 @@
  * and artifact outcomes.
  */
 import type { AndroidPlayDeliveryReceipt } from './android-play-delivery'
+import type { DesktopDistributionReceipt } from './desktop-distribution'
 import type { IosAppStoreDeliveryReceipt } from './ios-appstore-delivery'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { computePathDigest } from '@stacksjs/desktop-build'
+import { verifyDesktopDistributionReceipt } from './desktop-distribution'
 import { sha256File } from './ios-appstore-delivery'
 
 export const UNIFIED_RELEASE_SCHEMA_VERSION = '1.0.0' as const
@@ -41,8 +44,12 @@ export type ReleaseArtifactKind
   = | 'bundle'
     | 'dmg'
     | 'pkg'
+    | 'zip'
+    | 'msi'
     | 'exe'
     | 'appimage'
+    | 'deb'
+    | 'rpm'
     | 'ipa'
     | 'aab'
     | 'mapping'
@@ -472,7 +479,9 @@ function checkArtifactReusability(
     for (const artifact of job.artifacts) {
       if (!artifact.path || !existsSync(artifact.path))
         return { reusable: false, reason: `retained artifact missing: ${artifact.path || '(empty path)'}` }
-      const { sha256: actualSha } = sha256File(artifact.path)
+      const actualSha = lstatSync(artifact.path).isDirectory()
+        ? computePathDigest(artifact.path)
+        : sha256File(artifact.path).sha256
       if (actualSha !== artifact.sha256)
         return { reusable: false, reason: `artifact digest drifted for ${artifact.path}` }
     }
@@ -684,6 +693,110 @@ export function adaptAndroidDeliveryReceipt(
       referenceId: receipt.trackEdit?.editId ?? String(receipt.app.versionCode),
       trackOrChannel: receipt.app.track,
       detail: `${receipt.app.packageName} ${receipt.app.versionName} (${receipt.app.versionCode})`,
+    },
+    subReceiptPath: options.subReceiptPath ?? null,
+    subReceiptSha256: receipt.receiptSha256,
+    ...(errors.length > 0 ? { error: errors.join('; ') } : {}),
+    warnings,
+  }
+}
+
+function mapDesktopArtifactKind(kind: DesktopDistributionReceipt['artifacts'][number]['kind']): ReleaseArtifactKind {
+  switch (kind) {
+    case 'app': return 'bundle'
+    case 'dmg':
+    case 'pkg':
+    case 'zip':
+    case 'msi':
+    case 'exe':
+    case 'appimage':
+    case 'deb':
+    case 'rpm':
+      return kind
+    default:
+      return 'other'
+  }
+}
+
+/**
+ * Adapts a verified `DesktopDistributionReceipt` (`#2059`, S3-101) into a
+ * unified `PlatformReleaseJobResult` bound to `identity`.
+ */
+export function adaptDesktopDeliveryReceipt(
+  receipt: DesktopDistributionReceipt,
+  identity: ReleaseIdentity,
+  options: { subReceiptPath?: string | null, attemptCount?: number } = {},
+): PlatformReleaseJobResult {
+  const warnings = [...receipt.warnings]
+  const errors = [...receipt.errors]
+
+  const integrity = verifyDesktopDistributionReceipt(receipt)
+  if (!integrity.valid)
+    errors.push(...integrity.errors)
+
+  const receiptCommit = receipt.source?.commitSha?.trim().toLowerCase() ?? ''
+  if (!receiptCommit) {
+    errors.push(`Desktop receipt is missing source.commitSha (expected ${identity.source.commit}).`)
+  }
+  else if (receiptCommit !== identity.source.commit) {
+    errors.push(`Desktop receipt commit (${receipt.source.commitSha}) does not match release identity commit (${identity.source.commit}).`)
+  }
+  if (receipt.app?.version && receipt.app.version !== identity.version) {
+    errors.push(`Desktop receipt version (${receipt.app.version}) does not match release identity version (${identity.version}).`)
+  }
+  if (receipt.status === 'blocked' && errors.length === 0) {
+    errors.push('Desktop distribution receipt status is blocked.')
+  }
+
+  const artifacts: ReleaseArtifactRecord[] = (receipt.artifacts ?? []).map(entry => ({
+    kind: mapDesktopArtifactKind(entry.kind),
+    path: entry.path,
+    sha256: entry.sha256,
+    bytes: entry.bytes,
+    signed: entry.signed,
+    notarized: entry.notarized,
+  }))
+
+  let outcome: PlatformJobOutcome
+  if (errors.length > 0 || receipt.status === 'failed' || receipt.status === 'blocked')
+    outcome = 'failed'
+  else if (receipt.status === 'cancelled')
+    outcome = 'cancelled'
+  else if (receipt.status === 'planned')
+    outcome = 'planned'
+  else
+    outcome = 'succeeded'
+
+  const primaryDelivery = receipt.deliveries?.[0] ?? null
+  const storeKind: ReleaseStoreKind = primaryDelivery?.store
+    ?? (receipt.verification?.macAppStore ? 'app-store-connect' : 'github-releases')
+
+  const storeState: ReleaseStoreState = outcome === 'failed'
+    ? 'failed'
+    : outcome === 'planned'
+      ? 'planned'
+      : primaryDelivery?.state === 'uploaded'
+        ? 'uploaded'
+        : primaryDelivery?.state === 'ready' || primaryDelivery?.state === 'validated' || receipt.status === 'distributed' || receipt.status === 'verified'
+          ? 'ready'
+          : 'skipped'
+
+  return {
+    platform: 'desktop',
+    releaseId: identity.releaseId,
+    outcome,
+    attemptCount: options.attemptCount ?? 1,
+    startedAt: receipt.generatedAt,
+    finishedAt: receipt.generatedAt,
+    sourceCommit: receiptCommit,
+    packagesDigest: identity.packagesDigest,
+    artifacts,
+    store: {
+      store: storeKind,
+      state: storeState,
+      ...(primaryDelivery?.referenceId ? { referenceId: primaryDelivery.referenceId } : {}),
+      trackOrChannel: primaryDelivery?.channel ?? (receipt.verification?.macAppStore ? 'mac-app-store' : 'direct-notarized'),
+      detail: `${receipt.app.bundleId} ${receipt.app.version} (${artifacts.length} verified artifact(s))`,
     },
     subReceiptPath: options.subReceiptPath ?? null,
     subReceiptSha256: receipt.receiptSha256,
@@ -1049,13 +1162,22 @@ export function verifyUnifiedReleaseReceipt(
           errors.push(`[${job.platform}] missing artifact on disk: ${artifact.path}`)
           continue
         }
-        const { sha256: actualSha, bytes: actualBytes } = sha256File(artifact.path)
-        if (actualSha !== artifact.sha256)
-          errors.push(`[${job.platform}] artifact SHA-256 mismatch for ${artifact.path}`)
-        else if (actualBytes !== artifact.bytes)
-          errors.push(`[${job.platform}] artifact byte-size mismatch for ${artifact.path}`)
-        else
-          verifiedArtifacts++
+        if (lstatSync(artifact.path).isDirectory()) {
+          const actualSha = computePathDigest(artifact.path)
+          if (actualSha !== artifact.sha256)
+            errors.push(`[${job.platform}] artifact SHA-256 mismatch for ${artifact.path}`)
+          else
+            verifiedArtifacts++
+        }
+        else {
+          const { sha256: actualSha, bytes: actualBytes } = sha256File(artifact.path)
+          if (actualSha !== artifact.sha256)
+            errors.push(`[${job.platform}] artifact SHA-256 mismatch for ${artifact.path}`)
+          else if (actualBytes !== artifact.bytes)
+            errors.push(`[${job.platform}] artifact byte-size mismatch for ${artifact.path}`)
+          else
+            verifiedArtifacts++
+        }
       }
     }
   }
