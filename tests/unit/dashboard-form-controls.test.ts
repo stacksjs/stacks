@@ -187,6 +187,7 @@ describe('dialogs outside commerce', () => {
 const NATIVE_FILTER_CONTROLS_KEPT: Record<string, { selects: number, searches: number, because: string }> = {
   'GlobalSearch.stx': { selects: 0, searches: 1, because: 'the search palette: focused on open and driven by its own keys, not a filter row' },
   'Settings/DashboardSettingsSearch.stx': { selects: 0, searches: 1, because: 'the Settings window search opens the matching pane or file' },
+  'Library/PageBuilderDashboard.stx': { selects: 8, searches: 0, because: 'the view picker, three block properties, two page styles and two AI generation settings edit a single page' },
   'Settings/DashboardThemeEditor.stx': { selects: 3, searches: 0, because: 'layout, navigation and overview selectors inside the theme editor form, not a list filter' },
   'Settings/DashboardThemeManager.stx': { selects: 1, searches: 0, because: 'choosing which saved theme to edit in Appearance settings, not a list filter' },
   'Settings/DashboardThemePicker.stx': { selects: 0, searches: 1, because: 'searching bundled theme palettes inside Appearance settings, not a list filter' },
@@ -199,6 +200,21 @@ const NATIVE_FILTER_CONTROLS_KEPT: Record<string, { selects: number, searches: n
   'Analytics/EventAnalytics.stx': { selects: 1, searches: 0, because: 'the currency of an event being recorded, not a list filter' },
   'Commerce/Delivery/TabNavigation.stx': { selects: 1, searches: 0, because: 'the section menu on a narrow screen, not a list filter' },
 }
+
+it('keeps the page builder dropdowns scoped to file selection and editing', () => {
+  const editor = read('Library/PageBuilderDashboard.stx')
+  const bindings = [...editor.matchAll(/<select\b[^>]*?@change="([^"]+)"/g)].map(match => match[1])
+  expect(bindings).toEqual([
+    'handleViewSelectChange',
+    "updateSelectedBlockProp('align', $event.target.value)",
+    "updateSelectedBlockProp('columns', Number($event.target.value))",
+    'selectCustomComponentTag($event.target.value)',
+    "setPageField('palette', $event.target.value as ClientBuilderPalette)",
+    "setPageField('fontPair', $event.target.value as ClientBuilderFontPair)",
+    'aiPageType.set($event.target.value)',
+    'aiPalette.set($event.target.value as ClientBuilderPalette)',
+  ])
+})
 
 describe('list pages', () => {
   it('filter with the shared search box and dropdown', () => {

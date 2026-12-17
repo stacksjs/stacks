@@ -203,15 +203,6 @@ function viewportContainerClass(): string {
   return 'w-full transition-all duration-200'
 }
 
-function modePillClass(active: boolean): string {
-  return [
-    'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
-    active
-      ? 'bg-blue-600 text-white shadow-xs'
-      : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700/70',
-  ].join(' ')
-}
-
 function blockWrapperClass(block: ClientBuilderBlock): string {
   const isSelected = selectedBlock()?.id === block.id
   return [
@@ -469,7 +460,7 @@ async function saveToResources(forceOverwrite = false): Promise<void> {
     if (payload.resources)
       resources.set(payload.resources)
     dirty.set(false)
-    noticeMessage.set(`Saved ${payload.savedPath} (${payload.bytes} bytes) — live route ${payload.routePath}.`)
+    noticeMessage.set(`Saved ${payload.savedPath} (${payload.bytes} bytes). View it at ${payload.routePath}.`)
   }
   catch (err) {
     if (!forceOverwrite && err instanceof DashboardApiError && err.status === 409) {
@@ -655,51 +646,52 @@ onMount(() => {
   <div data-dashboard-card="default" class="flex flex-wrap gap-3 items-center justify-between px-3.5 py-2.5 min-w-0 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5">
     <div class="flex flex-wrap gap-2.5 items-center min-w-0">
       <div class="flex flex-wrap gap-1 p-0.5 bg-neutral-100 dark:bg-neutral-900/70 rounded-lg" role="group" aria-label="Studio workspace mode">
-        <button type="button" :class="modePillClass(studioMode() === 'visual')" @click="studioMode.set('visual')">
+        <Button size="sm" interaction="toggle" :pressed="studioMode() === 'visual'" :variant="studioMode() === 'visual' ? 'primary' : 'ghost'" @click="studioMode.set('visual')">
           <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-eye"></span>
           <span>Visual Canvas</span>
-        </button>
-        <button type="button" :class="modePillClass(studioMode() === 'split')" @click="studioMode.set('split')">
+        </Button>
+        <Button size="sm" interaction="toggle" :pressed="studioMode() === 'split'" :variant="studioMode() === 'split' ? 'primary' : 'ghost'" @click="studioMode.set('split')">
           <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-grid-view"></span>
           <span>Split View</span>
-        </button>
-        <button type="button" :class="modePillClass(studioMode() === 'source')" @click="studioMode.set('source')">
+        </Button>
+        <Button size="sm" interaction="toggle" :pressed="studioMode() === 'source'" :variant="studioMode() === 'source' ? 'primary' : 'ghost'" @click="studioMode.set('source')">
           <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-source-code"></span>
           <span>.stx Source</span>
-        </button>
+        </Button>
       </div>
 
       <div :if="studioMode() !== 'source'" class="flex flex-wrap gap-1 p-0.5 bg-neutral-100 dark:bg-neutral-900/70 rounded-lg" role="group" aria-label="Preview viewport width">
-        <button type="button" aria-label="Desktop viewport" :class="modePillClass(viewport() === 'desktop')" @click="viewport.set('desktop')">
+        <Button size="sm" interaction="toggle" ariaLabel="Desktop viewport" :pressed="viewport() === 'desktop'" :variant="viewport() === 'desktop' ? 'primary' : 'ghost'" @click="viewport.set('desktop')">
           <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-laptop"></span>
           <span>Desktop</span>
-        </button>
-        <button type="button" aria-label="Tablet viewport" :class="modePillClass(viewport() === 'tablet')" @click="viewport.set('tablet')">
+        </Button>
+        <Button size="sm" interaction="toggle" ariaLabel="Tablet viewport" :pressed="viewport() === 'tablet'" :variant="viewport() === 'tablet' ? 'primary' : 'ghost'" @click="viewport.set('tablet')">
           <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-tablet-01"></span>
           <span>Tablet</span>
-        </button>
-        <button type="button" aria-label="Mobile viewport" :class="modePillClass(viewport() === 'mobile')" @click="viewport.set('mobile')">
+        </Button>
+        <Button size="sm" interaction="toggle" ariaLabel="Mobile viewport" :pressed="viewport() === 'mobile'" :variant="viewport() === 'mobile' ? 'primary' : 'ghost'" @click="viewport.set('mobile')">
           <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-smart-phone-01"></span>
           <span>Mobile</span>
-        </button>
+        </Button>
       </div>
     </div>
 
     <div class="flex flex-wrap gap-2 items-center min-w-0">
       <div class="flex flex-wrap gap-1.5 items-center min-w-0" role="group" aria-label="Quick color palette">
         <span data-dashboard-muted class="mr-0.5 text-neutral-500 text-xs dark:text-neutral-400">Theme:</span>
-        <button
-          :for="preset in BUILDER_PALETTE_PRESETS"
-          :key="preset.id"
-          type="button"
-          :title="'Apply ' + preset.label + ' palette'"
-          :aria-label="'Apply ' + preset.label + ' palette'"
-          :aria-pressed="String(doc().palette === preset.id)"
-          :class="'px-2 py-1 text-xs font-medium rounded-md border transition-all cursor-pointer ' + (doc().palette === preset.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border-black/10 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-neutral-700')"
-          @click="setPageField('palette', preset.id)"
-        >
-          {{ preset.label }}
-        </button>
+        <span :for="preset in BUILDER_PALETTE_PRESETS" :key="preset.id">
+          <Button
+            size="xs"
+            interaction="toggle"
+            :title="'Apply ' + preset.label + ' palette'"
+            :ariaLabel="'Apply ' + preset.label + ' palette'"
+            :pressed="doc().palette === preset.id"
+            :variant="doc().palette === preset.id ? 'primary' : 'secondary'"
+            @click="setPageField('palette', preset.id)"
+          >
+            {{ preset.label }}
+          </Button>
+        </span>
       </div>
 
       <CopyButton :value="liveStxSource()" label="Copy .stx" size="xs" variant="secondary" />
@@ -811,15 +803,16 @@ onMount(() => {
             >
               <span aria-hidden="true" class="block h-3.5 w-3.5 i-hugeicons-copy-01"></span>
             </button>
-            <button
-              type="button"
+            <Button
+              size="xs"
+              variant="ghost"
+              iconOnly
               :disabled="doc().blocks.length <= 1"
-              :aria-label="'Remove ' + blockLabelFor(block.type)"
-              class="p-1 text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+              :ariaLabel="'Remove ' + blockLabelFor(block.type)"
               @click="removeBlock(block.id)"
             >
-              <span aria-hidden="true" class="block h-3.5 w-3.5 i-hugeicons-delete-02"></span>
-            </button>
+              <span aria-hidden="true" class="block h-3.5 w-3.5 text-red-600 dark:text-red-400 i-hugeicons-delete-02"></span>
+            </Button>
           </div>
         </div>
       </div>

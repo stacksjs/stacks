@@ -8,8 +8,7 @@ import { resolve } from 'node:path'
  * Saving with nothing changed returned to the list in silence, which read as
  * the click doing nothing; a save with no changes now says so rather than
  * claiming a success it did not have. The toasts stack in the top right,
- * over the workspace bar, where the dashboard's owner wants them (they spent
- * a day in the top left, over the sidebar's project switcher).
+ * below the sticky workspace bar so its controls stay accessible.
  */
 const layout = readFileSync(resolve('storage/framework/defaults/views/dashboard/layouts/default.stx'), 'utf8')
 const edit = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordEdit.stx'), 'utf8')
@@ -21,8 +20,9 @@ describe('feedback after Save changes', () => {
     const host = layout.match(/<div ref="dashboardToastHost"[^>]*\bclass="([^"]*)"[^>]*>([\s\S]*?)\n<\/div>/)
     expect(host).not.toBeNull()
     const classes = host![1]!.split(/\s+/)
-    expect(classes).toEqual(expect.arrayContaining(['fixed', 'right-4', 'top-4']))
-    expect(classes.filter(name => /^left-/.test(name))).toEqual([])
+    expect(classes).toEqual(expect.arrayContaining(['fixed', 'right-4']))
+    // Leave two spacing units below the mobile (h-14) and desktop (h-12) bars.
+    expect(classes.filter(name => /^(?:\w+:)?(?:left|top)-/.test(name))).toEqual(['top-16', 'lg:top-14'])
     // Every toast the layout draws is in that host, and neither list places itself.
     const lists = [...layout.matchAll(/<div aria-live="(assertive|polite)"[^>]*\bclass="([^"]*)"[^>]*>\s*<div\s+:for="toast in toasts\(\)\.filter\(/g)]
     expect(lists.map(list => list[1])).toEqual(['assertive', 'polite'])

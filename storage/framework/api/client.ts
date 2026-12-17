@@ -3420,6 +3420,34 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/dashboard/page-builder
+   */
+  getDashboardPageBuilder(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/page-builder", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /api/dashboard/page-builder
+   */
+  deleteDashboardPageBuilder(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/api/dashboard/page-builder", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/page-builder/generate
+   */
+  postDashboardPageBuilderGenerate(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/page-builder/generate", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/page-builder/save
+   */
+  postDashboardPageBuilderSave(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/page-builder/save", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/dashboard/pages
    */
   getDashboardPages(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -3788,6 +3816,20 @@ export function createClient(config: ClientConfig) {
    */
   getDashboardSearchEngine(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "GET", "/api/dashboard/search-engine", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/dashboard/security/compliance
+   */
+  getDashboardSecurityCompliance(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/security/compliance", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/security/compliance/evidence
+   */
+  postDashboardSecurityComplianceEvidence(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/security/compliance/evidence", {}, [], null, "application/json", [], options)
   },
 
   /**
