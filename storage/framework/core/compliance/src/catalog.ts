@@ -178,7 +178,7 @@ export const COMPLIANCE_POLICIES: readonly CompliancePolicyTemplate[] = Object.f
       'Require multi-factor authentication (TOTP authenticator or passkey) for all privileged and application accounts.',
       'Enforce minimum 12-character passwords, breached-password rejection, and password reuse history.',
       'Enforce 15-minute idle session timeouts, 12-hour maximum session lifetimes, and 90-day API key expirations.',
-      'Conduct quarterly access reviews using `buddy auth:access-review` and revoke departed user access within 24 hours.',
+      'Conduct quarterly access reviews using `buddy access:review` and revoke departed user access within 24 hours.',
     ],
     sections: [
       {
@@ -191,7 +191,7 @@ export const COMPLIANCE_POLICIES: readonly CompliancePolicyTemplate[] = Object.f
       },
       {
         heading: '3. Provisioning, Reviews & Revocation',
-        body: 'Access is granted on a documented least-privilege basis and recertified quarterly via `buddy auth:access-review --json`. Offboarding immediately revokes active sessions, tokens, and repository credentials.',
+        body: 'Access is granted on a documented least-privilege basis and recertified quarterly via `buddy access:review --json`. Offboarding immediately revokes active sessions, tokens, and repository credentials.',
       },
     ],
   },
@@ -590,7 +590,7 @@ export const COMPLIANCE_RISK_CATALOG: readonly ComplianceRiskTemplate[] = Object
     soc2: ['CC6.2', 'CC6.3'],
     hipaa: ['164.308(a)(4)(ii)(C)', '164.312(a)(1)'],
     gdpr: ['Art. 25(2)', 'Art. 32(4)'],
-    treatmentPlan: 'Cap API key lifetime to <= 90 days (`auth.apiKeys.maxLifetime`) and run quarterly `buddy auth:access-review` recertifications.',
+    treatmentPlan: 'Cap API key lifetime to <= 90 days (`auth.apiKeys.maxLifetime`) and run quarterly `buddy access:review` recertifications.',
   },
   {
     id: 'risk-gdpr-dsar-gap',
@@ -706,7 +706,7 @@ export const COMPLIANCE_PERSONNEL_TASKS: readonly CompliancePersonnelTask[] = Ob
     cadence: 'Quarterly (every 90 days)',
     audience: 'Security / Engineering Owner',
     evidenceExpected: 'Signed-off `access-review.json` export with revoked stale accounts',
-    cliCommand: './buddy auth:access-review --json',
+    cliCommand: './buddy access:review --json',
     soc2: ['CC6.2', 'CC6.3'],
     hipaa: ['164.308(a)(4)(ii)(C)'],
     gdpr: ['Art. 25(2)', 'Art. 32(4)'],

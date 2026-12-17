@@ -18,7 +18,7 @@ Switch between **SOC 2**, **HIPAA**, and **GDPR** at any time to compare automat
 4. **Vendors & Risks**:
    - **Subprocessor & Vendor Risk Catalog**: Automatically detects active third-party integrations from your `config/*` drivers (AWS, Stripe, email relays, AI providers, managed databases, search engines, Redis) with DPA, HIPAA BAA, and SOC 2 Type II due-diligence checklists.
    - **Dynamic Risk Assessment Register**: Evaluates inherent security and privacy risks against live `compliance:check` results to compute real-time mitigation status (`mitigated`, `partial`, `exposed`, `policy-driven`) and residual risk, exportable as JSON.
-   - **Personnel & Recurring Governance Tasks**: Tracks human and organizational controls auditors inspect alongside code (annual security & privacy training, onboarding NDAs, quarterly `buddy auth:access-review`, quarterly `buddy db:restore-test`, and annual tabletop drills).
+   - **Personnel & Recurring Governance Tasks**: Tracks human and organizational controls auditors inspect alongside code (annual security & privacy training, onboarding NDAs, quarterly `buddy access:review`, quarterly `buddy db:restore-test`, and annual tabletop drills).
 5. **Auditor Evidence**: Lists all 8 evidence collectors (`compliance-check.json`, `authentication.json`, `transport.json`, `access-review.json`, `backups.json`, `audit-log.json`, `retention.json`, and `processing-register.json`) and generates owner-only (`0700`) timestamped evidence bundles under `storage/compliance/evidence/` in one click.
 
 See [SOC 2](/compliance/soc2), [HIPAA](/compliance/hipaa), [GDPR](/compliance/gdpr), [Control Matrix](/compliance/controls), and [Compliance Evidence](/compliance/evidence) for full framework reference documentation.
