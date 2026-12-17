@@ -19,7 +19,22 @@ import type { ReleaseNotesConfig } from '@stacksjs/actions/release-notes'
 import type { PlayReleaseStatus } from '../google-play'
 import type { AppStoreConnectCredentials, DeliverIosAppStoreReleaseOptions } from '../app-store-connect'
 import { androidReleaseArtifacts, deliverAndroidGooglePlayRelease, formatAndroidDeliverySummary } from '../android-play-delivery'
+import type { AndroidPlayDeliveryReceipt } from '../android-play-delivery'
 import { AppStoreConnect, appStoreConnectCredentials, buildsToExpire, deliverIosAppStoreRelease, describeTeamTesterInvite, describeTesterSync, formatIosDeliverySummary, waitForBuild } from '../app-store-connect'
+import type { IosAppStoreDeliveryReceipt } from '../ios-appstore-delivery'
+import {
+  adaptAndroidDeliveryReceipt,
+  adaptIosDeliveryReceipt,
+  buildArtifactRecord,
+  formatUnifiedReleaseSummary,
+  isReleasePlatform,
+  orchestrateUnifiedRelease,
+  readUnifiedReleaseReceipt,
+  verifyUnifiedReleaseReceipt,
+  type PlatformReleaseRunner,
+  type ReleaseArtifactKind,
+  type ReleasePlatform,
+} from '../release-orchestrator'
 import { googlePlayCredentials, GooglePlayPublisher } from '../google-play'
 import { buildIpa, iosReleaseArtifacts, missingForUpload, removeBuildProducts, removeIpa, testFlightDelivery, uploadIpa } from '../ios-upload'
 import { bumpedVersion, iosReleaseSummary, iosVersionIn, nextBuildTag, nextUploadBuildTag, pushIosReleaseTag, unreleasableSite, withIosVersion } from '../release-ios'
@@ -1120,6 +1135,211 @@ export function release(buddy: CLI): void {
       catch (error) {
         if (temporary) rmSync(temporary, { force: true })
         await log.error('Release verification failed', error)
+        process.exitCode = ExitCode.FatalError
+      }
+    })
+
+  buddy
+    .command('release:orchestrate [tag]', 'Coordinate a unified multi-platform release under one release identity with idempotent receipt reuse')
+    .option('--platforms <list>', 'Comma-separated platforms (web,desktop,ios,android)', { default: 'web,desktop,ios,android' })
+    .option('--release-version <semver>', 'Explicit SemVer version (defaults to package.json version)')
+    .option('--commit <sha>', 'Explicit Git commit SHA (defaults to current HEAD)')
+    .option('--plan', 'Plan unified release without mutating stores', { default: false })
+    .option('--dry-run', 'Alias for --plan', { default: false })
+    .option('--receipt <path>', 'Path to read/write the unified release receipt JSON', { default: 'storage/framework/releases/unified-release-receipt.json' })
+    .option('--ios-receipt <path>', 'Ingest a verified iOS App Store delivery receipt JSON into the unified release')
+    .option('--android-receipt <path>', 'Ingest a verified Android Google Play delivery receipt JSON into the unified release')
+    .option('--artifact <spec>', 'Bind a local signed artifact as platform:kind:path (repeatable via comma-separated list)')
+    .option('--force', 'Ignore previously succeeded platform jobs and re-run every target', { default: false })
+    .option('--allow-dirty', 'Permit running from a dirty Git worktree', { default: false })
+    .option('--json', 'Print the unified release receipt as JSON', { default: false })
+    .action(async (
+      tag: string | undefined,
+      options: {
+        platforms?: string
+        releaseVersion?: string
+        commit?: string
+        plan?: boolean
+        dryRun?: boolean
+        receipt?: string
+        iosReceipt?: string
+        androidReceipt?: string
+        artifact?: string
+        force?: boolean
+        allowDirty?: boolean
+        json?: boolean
+      },
+    ) => {
+      try {
+        const root = process.cwd()
+        const pkgPath = join(root, 'package.json')
+        const pkg = existsSync(pkgPath) ? (JSON.parse(readFileSync(pkgPath, 'utf8')) as { name?: string, version?: string }) : {}
+        const version = String(options.releaseVersion || pkg.version || '0.0.0').trim()
+        const commit = String(options.commit || git('rev-parse', 'HEAD')).trim()
+        const branch = (() => {
+          try { return git('rev-parse', '--abbrev-ref', 'HEAD').trim() }
+          catch { return undefined }
+        })()
+        const dirty = (() => {
+          try { return git('status', '--porcelain').trim().length > 0 }
+          catch { return false }
+        })()
+
+        const parsedPlatforms = String(options.platforms || 'web,desktop,ios,android')
+          .split(',')
+          .map(p => p.trim().toLowerCase())
+          .filter(Boolean)
+        for (const p of parsedPlatforms) {
+          if (!isReleasePlatform(p))
+            throw new Error(`Unsupported platform "${p}". Choose from: web, desktop, ios, android.`)
+        }
+        const platforms = parsedPlatforms as ReleasePlatform[]
+
+        const artifactsByPlatform = new Map<ReleasePlatform, Array<{ kind: ReleaseArtifactKind, path: string }>>()
+        if (options.artifact) {
+          for (const spec of String(options.artifact).split(',').map(s => s.trim()).filter(Boolean)) {
+            const [rawPlat, rawKind, ...rest] = spec.split(':')
+            const filePath = rest.join(':')
+            if (!rawPlat || !isReleasePlatform(rawPlat) || !rawKind || !filePath)
+              throw new Error(`Invalid --artifact specification "${spec}". Expected platform:kind:path.`)
+            const list = artifactsByPlatform.get(rawPlat) ?? []
+            list.push({ kind: rawKind as ReleaseArtifactKind, path: filePath })
+            artifactsByPlatform.set(rawPlat, list)
+          }
+        }
+
+        const mode = (options.plan || options.dryRun) ? 'plan' : 'apply'
+        const runners: Partial<Record<ReleasePlatform, PlatformReleaseRunner>> = {}
+
+        for (const platform of platforms) {
+          runners[platform] = async (ctx) => {
+            const { identity } = ctx
+            if (platform === 'ios' && options.iosReceipt) {
+              const raw = JSON.parse(readFileSync(options.iosReceipt, 'utf8')) as IosAppStoreDeliveryReceipt
+              const adapted = adaptIosDeliveryReceipt(raw, identity, { subReceiptPath: options.iosReceipt })
+              return {
+                outcome: adapted.outcome === 'reused' ? 'succeeded' : adapted.outcome,
+                artifacts: adapted.artifacts,
+                store: adapted.store,
+                subReceiptPath: adapted.subReceiptPath,
+                subReceiptSha256: adapted.subReceiptSha256,
+                error: adapted.error,
+                warnings: adapted.warnings,
+              }
+            }
+            if (platform === 'android' && options.androidReceipt) {
+              const raw = JSON.parse(readFileSync(options.androidReceipt, 'utf8')) as AndroidPlayDeliveryReceipt
+              const adapted = adaptAndroidDeliveryReceipt(raw, identity, { subReceiptPath: options.androidReceipt })
+              return {
+                outcome: adapted.outcome === 'reused' ? 'succeeded' : adapted.outcome,
+                artifacts: adapted.artifacts,
+                store: adapted.store,
+                subReceiptPath: adapted.subReceiptPath,
+                subReceiptSha256: adapted.subReceiptSha256,
+                error: adapted.error,
+                warnings: adapted.warnings,
+              }
+            }
+
+            const boundArtifacts = (artifactsByPlatform.get(platform) ?? []).map(entry =>
+              buildArtifactRecord(entry.path, entry.kind, { signed: true }),
+            )
+            if (ctx.mode === 'plan') {
+              return {
+                outcome: 'planned',
+                artifacts: boundArtifacts,
+                store: {
+                  store: platform === 'ios' ? 'app-store-connect' : platform === 'android' ? 'google-play' : platform === 'desktop' ? 'github-releases' : 'web',
+                  state: 'planned',
+                  detail: `Planned ${platform} release for ${identity.releaseId}`,
+                },
+              }
+            }
+            if (boundArtifacts.length === 0) {
+              return {
+                outcome: 'failed',
+                error: `No verified sub-receipt or signed artifact supplied for ${platform}. Pass --${platform}-receipt or --artifact ${platform}:<kind>:<path>.`,
+              }
+            }
+            return {
+              outcome: 'succeeded',
+              artifacts: boundArtifacts,
+              store: {
+                store: platform === 'ios' ? 'app-store-connect' : platform === 'android' ? 'google-play' : platform === 'desktop' ? 'github-releases' : 'web',
+                state: 'ready',
+                detail: `Bound ${boundArtifacts.length} verified artifact(s) for ${identity.releaseId}`,
+              },
+            }
+          }
+        }
+
+        const receipt = await orchestrateUnifiedRelease({
+          mode,
+          version,
+          tag,
+          source: { commit, branch, dirty },
+          packages: pkg.name ? [{ name: pkg.name, version }] : [],
+          platforms,
+          runners,
+          receiptPath: options.receipt,
+          force: Boolean(options.force),
+          allowDirty: Boolean(options.allowDirty),
+        })
+
+        if (options.json) {
+          await printAsync(JSON.stringify(receipt, null, 2))
+        }
+        else {
+          await printAsync(formatUnifiedReleaseSummary(receipt))
+        }
+
+        if (receipt.status === 'failed' || receipt.status === 'partial' || receipt.status === 'cancelled')
+          process.exitCode = ExitCode.FatalError
+      }
+      catch (error) {
+        await log.error('Unified release orchestration failed', error)
+        process.exitCode = ExitCode.FatalError
+      }
+    })
+
+  buddy
+    .command('release:receipt <path>', 'Verify a unified multi-platform release receipt and its artifact/source digests')
+    .option('--verify-artifacts', 'Verify SHA-256 and byte sizes of all retained artifacts on disk', { default: false })
+    .option('--commit <sha>', 'Assert the receipt source commit matches this SHA')
+    .option('--release-version <semver>', 'Assert the receipt version matches this SemVer')
+    .option('--allow-incomplete', 'Exit 0 when integrity is valid even if aggregate status is partial or planned', { default: false })
+    .option('--json', 'Print verification report as JSON', { default: false })
+    .action(async (
+      receiptPath: string,
+      options: { verifyArtifacts?: boolean, commit?: string, releaseVersion?: string, allowIncomplete?: boolean, json?: boolean },
+    ) => {
+      try {
+        const receipt = readUnifiedReleaseReceipt(receiptPath)
+        if (!receipt)
+          throw new Error(`No valid unified release receipt found at ${receiptPath}`)
+
+        const report = verifyUnifiedReleaseReceipt(receipt, {
+          verifyArtifactsOnDisk: Boolean(options.verifyArtifacts),
+          expectedCommit: options.commit,
+          expectedVersion: options.releaseVersion,
+        })
+
+        if (options.json) {
+          await printAsync(JSON.stringify({ receipt, verification: report }, null, 2))
+        }
+        else {
+          await printAsync(formatUnifiedReleaseSummary(receipt))
+          await printAsync(report.valid
+            ? `Verification: VALID (${report.checkedPlatforms} platform(s), ${report.verifiedArtifacts} on-disk artifact(s) verified)`
+            : `Verification: INVALID (${report.errors.join('; ')})`)
+        }
+
+        const incomplete = receipt.status === 'failed' || receipt.status === 'partial' || receipt.status === 'cancelled'
+        if (!report.valid || (!options.allowIncomplete && incomplete))
+          process.exitCode = ExitCode.FatalError
+      }
+      catch (error) {
+        await log.error('Unified release receipt verification failed', error)
         process.exitCode = ExitCode.FatalError
       }
     })
