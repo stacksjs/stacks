@@ -9,6 +9,32 @@
  */
 export { COMPLIANCE_CHECKS, STANDARD_NAMES } from './checks'
 export {
+  allRegisteredComplianceCheckIds,
+  buildCriteriaCoverage,
+  COMPLIANCE_CRITERIA_CATALOG,
+  COMPLIANCE_PERSONNEL_TASKS,
+  COMPLIANCE_POLICIES,
+  COMPLIANCE_RISK_CATALOG,
+  detectSubprocessorCatalog,
+  evaluateRiskRegister,
+  renderPolicyTemplate,
+} from './catalog'
+export type {
+  ComplianceCriterionCoverage,
+  ComplianceCriterionSpec,
+  CompliancePersonnelTask,
+  CompliancePolicyTemplate,
+  ComplianceRiskTemplate,
+  ComplianceVendorEntry,
+  CriterionCoverageStatus,
+  EvaluatedComplianceRisk,
+  PolicyCategory,
+  PolicyRenderOptions,
+  RiskLevel,
+  RiskMitigationStatus,
+  StackIntegrationSignals,
+} from './catalog'
+export {
   CLOUD_COMPLIANCE_CHECKS,
   evaluateAlbAccessLogsTemplate,
   evaluateAlbDeletionProtectionTemplate,
