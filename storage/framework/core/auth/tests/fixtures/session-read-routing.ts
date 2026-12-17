@@ -32,6 +32,7 @@ const { SessionAuth } = await import('../../src/session-auth')
 const { Auth } = await import('../../src/authentication')
 const { createToken, revokeToken, createClient, revokeClient } = await import('../../src/tokens')
 const { ensureFrameworkAuthTables } = await import('../helpers/auth-schema')
+const { sealTwoFactorSecrets } = await import('../../../database/src/two-factor-secrets')
 const { migrateRbacTables } = await import('../../../database/src/rbac-tables')
 const { createBqbRbacStore } = await import('../../src/rbac-store-bqb')
 const { flushRbacCache, hasRole, hasPermission, setRbacStore } = await import('../../src/rbac')
@@ -240,6 +241,10 @@ try {
     })
   }
   catch (error) { failures.push(String(error)) }
+  // The lagged schema has no secret yet. A migration must still seal the
+  // primary's credential and report the real number of remaining rows.
+  assert.deepEqual(await withRoutingContext(() => sealTwoFactorSecrets()), { sealed: 1, remaining: 0 })
+  assert.deepEqual(await withRoutingContext(() => sealTwoFactorSecrets()), { sealed: 0, remaining: 0 })
   // Let only the enabled-state snapshot catch up, not the consumed step.
   await db.unsafe('UPDATE lagged.users SET two_factor_secret = $1, two_factor_enabled = true WHERE id = 1', [secret]).execute()
   const code = await generateTwoFactorToken(secret)

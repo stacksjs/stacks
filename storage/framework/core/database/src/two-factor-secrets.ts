@@ -23,10 +23,10 @@ export interface SealTwoFactorSecretsResult {
 }
 
 export async function sealTwoFactorSecrets(): Promise<SealTwoFactorSecretsResult> {
-  if (!await tableHasColumn('users', 'two_factor_secret'))
+  if (!await tableHasColumn('users', 'two_factor_secret', db.primary))
     return { sealed: 0, remaining: 0 }
 
-  const rows = await db.selectFrom('users')
+  const rows = await db.primary.selectFrom('users')
     .select(['id', 'two_factor_secret'])
     .whereNotNull('two_factor_secret')
     .execute() as Array<{ id: unknown, two_factor_secret: unknown }>
