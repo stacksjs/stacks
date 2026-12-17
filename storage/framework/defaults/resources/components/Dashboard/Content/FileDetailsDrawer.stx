@@ -109,9 +109,9 @@ const currentTags = derived(() => item()?.tags || [])
 const currentTasks = derived(() => item()?.tasks || [])
 const dimensionsLabel = derived(() => {
   const info = inspection()
-  return info?.width && info?.height ? `${info.width} × ${info.height}` : '—'
+  return info?.width && info?.height ? `${info.width} × ${info.height}` : '-'
 })
-const aspectRatioLabel = derived(() => inspection()?.aspectRatio || '—')
+const aspectRatioLabel = derived(() => inspection()?.aspectRatio || '-')
 const dominantColorHex = derived(() => inspection()?.dominantColor || '')
 const dominantSwatchStyle = derived(() => dominantColorHex() ? `background-color: ${dominantColorHex()}` : '')
 const inspectedVariants = derived(() => inspection()?.variants || [])
@@ -454,7 +454,7 @@ async function runTransform(): Promise<void> {
           <span class="font-mono text-[11px] text-stone-800 dark:text-neutral-200">{{ dominantColorHex() }}</span>
           <CopyButton :value="dominantColorHex()" iconOnly ariaLabel="Copy dominant color" />
         </div>
-        <p :else class="mt-0.5 text-stone-400 text-xs">—</p>
+        <p :else class="mt-0.5 text-stone-400 text-xs">-</p>
       </div>
     </div>
 

@@ -323,7 +323,7 @@ onDestroy(() => {
               </a>
               <a :if="detail.kind === 'image' && !failedImages()[detail.href]" :href="detail.href" target="_blank" rel="noopener noreferrer" class="inline-flex overflow-hidden relative items-center justify-center bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded-lg dark:border-neutral-700" :class="loadedImages()[detail.href] ? '' : 'h-16 w-16'">
                 <span :if="!loadedImages()[detail.href]" aria-hidden="true" class="h-6 w-6 text-neutral-400 dark:text-neutral-500 i-hugeicons-image-01"></span>
-                <img :data-record-image="detail.href" @load="markImageLoaded(detail.href)" @error="markImageFailed(detail.href)" :src="detail.href" :alt="detail.label" :class="loadedImages()[detail.href] ? 'block object-contain max-h-40 max-w-full' : 'absolute inset-0 h-full w-full opacity-0'" />
+                <img :src="detail.href" :alt="detail.label" loading="lazy" :data-record-image="detail.href" @load="markImageLoaded(detail.href)" @error="markImageFailed(detail.href)" :class="loadedImages()[detail.href] ? 'block object-contain max-h-40 max-w-full' : 'absolute inset-0 h-full w-full opacity-0'" />
               </a>
               <span :if="detail.kind === 'image' && failedImages()[detail.href]" class="inline-flex gap-1.5 items-center text-neutral-500 text-xs dark:text-neutral-400">
                 <span aria-hidden="true" class="h-4 w-4 i-hugeicons-image-not-found-01"></span>

@@ -722,7 +722,7 @@ onMount(() => { void loadFiles() })
               <button type="button" class="flex items-center max-w-md text-left" @click="onItemClick(row.item)"><span :class="row.iconClass"></span><span class="font-medium text-sm text-stone-900 truncate dark:text-white" x-text="row.name"></span></button>
             </template>
             <template :else-if="column.key === 'tags'">
-              <span class="text-stone-500 text-xs dark:text-neutral-400" x-text="row.tagsLabel || '—'"></span>
+              <span class="text-stone-500 text-xs dark:text-neutral-400" x-text="row.tagsLabel || '-'"></span>
             </template>
             <template :else>
               <span class="text-sm text-stone-500 dark:text-neutral-400" x-text="row.sizeLabel"></span>
