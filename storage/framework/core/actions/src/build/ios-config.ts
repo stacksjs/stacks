@@ -3,6 +3,7 @@ import type { IosMobileConfig, MobileCapabilities, MobileConfig, MobileCrashRepo
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { spotlightActivityTypes } from '@stacksjs/mobile'
+import { validateNativeAssets } from './native-assets'
 import { nativeScreenRoutes } from './native-screens'
 
 export interface CraftIosConfig {
@@ -439,6 +440,13 @@ export function validateIosMobileConfig(config: IosMobileConfig): void {
   if (config.capabilities?.watchApp) {
     const target = Number.parseFloat(config.watchDeploymentTarget ?? '9.0')
     if (!Number.isFinite(target) || target < 9) throw new Error('ios.watchDeploymentTarget must be watchOS 9.0 or newer')
+  }
+  if (config.nativeAssets && Object.keys(config.nativeAssets).length > 0) {
+    if (config.renderer !== 'native' && !Object.keys(config.nativeScreens ?? {}).length)
+      throw new Error('ios.nativeAssets requires ios.renderer \'native\' or ios.nativeScreens; for web views use ios.webAssets')
+    const assetErrors = validateNativeAssets(config.nativeAssets, 'ios.nativeAssets')
+    if (assetErrors.length > 0)
+      throw new Error(assetErrors[0]!)
   }
 }
 

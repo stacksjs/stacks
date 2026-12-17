@@ -9,7 +9,7 @@ export function writeIosShellSupport(output: string, config: IosMobileConfig, bu
   // stx's compiled screens land beside the project and Craft copies them into
   // dist/, which is what the app ships: the copy outside dist/ is build
   // output, and was committed as a second copy of every screen.
-  writeFileSync(join(output, '.gitignore'), '# Native sources are restored from the locked Craft package.\n*.swift\n# Compiled screens ship from dist/; this is the compiler\'s copy.\n/native-screens.js\n/native-screens/\n')
+  writeFileSync(join(output, '.gitignore'), '# Native sources are restored from the locked Craft package.\n*.swift\n# Compiled screens ship from dist/; this is the compiler\'s copy.\n/native-screens.js\n/native-screens/\n.stacks-native-assets.json\n')
   const scripts = join(output, 'ci_scripts')
   mkdirSync(scripts, { recursive: true })
   // Restoring build output does not boot the app or load its runtime preloader.

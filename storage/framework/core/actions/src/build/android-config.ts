@@ -1,6 +1,7 @@
 import { assertCraftSupportsNativeSensors, nativeSensorCapabilityKeys } from './native-sensors'
 import type { AndroidMobileConfig, MobileCapabilities } from '@stacksjs/types'
 import { NATIVE_APP_ROUTE, normalizeMobileUrl, toCraftCrashReporting } from './ios-config'
+import { validateNativeAssets } from './native-assets'
 import { nativeScreenRoutes } from './native-screens'
 
 export interface CraftAndroidConfig {
@@ -287,6 +288,13 @@ export function validateAndroidMobileConfig(config: AndroidMobileConfig): void {
     throw new Error('android.backgroundRefresh.minimumIntervalMinutes is at least 15 (WorkManager\'s shortest period)')
   for (const scheme of config.urlSchemes ?? []) {
     if (!/^[a-z][a-z0-9+.-]*$/i.test(scheme)) throw new Error(`Invalid Android URL scheme: ${scheme}`)
+  }
+  if (config.nativeAssets && Object.keys(config.nativeAssets).length > 0) {
+    if (config.renderer !== 'native' && !Object.keys(config.nativeScreens ?? {}).length)
+      throw new Error('android.nativeAssets requires android.renderer \'native\' or android.nativeScreens; for web views use android.webAssets')
+    const assetErrors = validateNativeAssets(config.nativeAssets, 'android.nativeAssets')
+    if (assetErrors.length > 0)
+      throw new Error(assetErrors[0]!)
   }
 }
 

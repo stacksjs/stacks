@@ -1,5 +1,6 @@
 import type { AndroidMobileConfig, MobileConfig } from '@stacksjs/types'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
@@ -8,7 +9,9 @@ import { projectPath, storagePath } from '@stacksjs/path'
 import { craftBuilderSpecifier, craftBuilderVersion } from './craft-entry'
 import { resolveCraftBuilderProvenance } from './craft-provenance'
 import { androidRelease, assertCraftSupportsAndroid, assertCraftSupportsAndroidMapProvider, toCraftAndroidConfig, uploadAndroidMapping, validateAndroidMobileConfig } from './android-config'
+import { writeAndroidShellSupport } from './android-shell'
 import { assertCraftSupportsChromeFonts, portablePaths, resolveCrashReporting, resolveMobilePath, resolveNativeFonts, assertCraftSupportsNativeFonts } from './ios-config'
+import { resolveNativeAssets, stageNativeAssets } from './native-assets'
 import { assertCraftSupportsRouteConstraints, compileNativeScreens } from './native-screens'
 import { androidIconTable, findMissingAndroidBundleSymbols, writeAndroidIconTable } from './android-icons'
 import { reportMobileBuildTarget } from './mobile-target'
@@ -69,10 +72,12 @@ const androidSection = configModule.default.android as AndroidMobileConfig | und
 if (!androidSection) throw new Error('config/mobile.ts must define an android section')
 // The shared `crashReporting` under Android's own; the shared gate unless
 // Android declares its own, which replaces it whole.
+const nativeAssets = resolveNativeAssets(configModule.default.nativeAssets, androidSection.nativeAssets)
 const config: AndroidMobileConfig = {
   ...androidSection,
   crashReporting: resolveCrashReporting(configModule.default.crashReporting, androidSection.crashReporting),
   nativeGate: androidSection.nativeGate ?? configModule.default.nativeGate,
+  ...(nativeAssets ? { nativeAssets } : {}),
 }
 validateAndroidMobileConfig(config)
 
@@ -148,6 +153,16 @@ if (splash?.resources) craftConfig.splashResources = splash.resources
 
 assertCraftSupportsAndroidMapProvider(config, builder.nativeMapProviders)
 await builder.init({ name: config.appName, packageName: config.packageName, output, config: craftConfig })
+// Stage static native assets into Android's assets directory before Gradle compiles the APK/AAB.
+const stagedNativeAssets = stageNativeAssets({
+  root: projectPath(),
+  destination: join(output, 'app/src/main/assets'),
+  assets: config.nativeAssets,
+  label: 'android.nativeAssets',
+  manifestFile: join(output, '.stacks-native-assets.json'),
+})
+if (stagedNativeAssets.length > 0)
+  log.info(`Bundled ${stagedNativeAssets.length} native asset file(s) into ${join(output, 'app/src/main/assets')}`)
 reportMobileBuildTarget({ renderer: config.renderer, site: craftConfig.devServerURL, nativeBundle: nativeBundle?.outFile, webAssets, fallbackWebAssets, production: release }, log)
 await builder.build(native
   ? { output, nativeBundlePath: nativeBundle!.outFile, iconsPath: iconsPath ?? undefined, release, bundle: appBundle, compile: process.env.STACKS_ANDROID_SKIP_GRADLE !== '1' }
@@ -159,6 +174,7 @@ await builder.build(native
       bundle: appBundle,
       compile: process.env.STACKS_ANDROID_SKIP_GRADLE !== '1',
     })
+writeAndroidShellSupport(output)
 
 // A minified release build's frames are renamed by R8: hand bughq the
 // mapping, keyed by the release the app's events name.
@@ -187,6 +203,8 @@ writeFileSync(`${output}/stacks-mobile.json`, `${JSON.stringify(portablePaths({
     fallback: fallbackWebAssets ? { kind: 'bundled', path: fallbackWebAssets } : undefined,
   },
   capabilities: config.capabilities ?? {},
+  generatedSourcesOwnedBy: 'craft-native',
+  ...(stagedNativeAssets.length > 0 ? { nativeAssets: stagedNativeAssets } : {}),
   builder: resolveCraftBuilderProvenance(process.env.CRAFT_ANDROID_SRC),
   craft: generatedConfig,
 }, output, projectPath()), null, 2)}\n`)

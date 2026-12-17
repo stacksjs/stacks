@@ -461,6 +461,11 @@ export interface IosMobileConfig {
   crashReporting?: MobileCrashReportingConfig
   /** The signed-out launch gate for iOS; replaces `MobileConfig.nativeGate` whole. */
   nativeGate?: MobileNativeGateConfig
+  /**
+   * Static asset files or directories bundled into iOS `dist/<name>` for offline
+   * native screens (sprites, audio, maps, shaders, data), merged over `MobileConfig.nativeAssets`.
+   */
+  nativeAssets?: Record<string, string>
 }
 
 export interface AndroidMobileConfig {
@@ -568,6 +573,11 @@ export interface AndroidMobileConfig {
   crashReporting?: MobileCrashReportingConfig
   /** The signed-out launch gate for Android; replaces `MobileConfig.nativeGate` whole. */
   nativeGate?: MobileNativeGateConfig
+  /**
+   * Static asset files or directories bundled into Android `app/src/main/assets/<name>`
+   * for offline native screens (sprites, audio, maps, shaders, data), merged over `MobileConfig.nativeAssets`.
+   */
+  nativeAssets?: Record<string, string>
 }
 
 /** Health data types, by the names the iOS build's HealthKit uses. */
@@ -744,6 +754,12 @@ export interface MobileConfig {
   crashReporting?: MobileCrashReportingConfig
   /** The signed-out launch gate for both platforms (see MobileNativeGateConfig). */
   nativeGate?: MobileNativeGateConfig
+  /**
+   * Static asset files or directories bundled onto every native mobile target
+   * (iOS `dist/<name>`, Android `app/src/main/assets/<name>`). Platform-level
+   * `nativeAssets` entries override or clear (empty string) individual keys.
+   */
+  nativeAssets?: Record<string, string>
   /** Release notes for testers (see MobileReleaseConfig). */
   release?: MobileReleaseConfig
   /**

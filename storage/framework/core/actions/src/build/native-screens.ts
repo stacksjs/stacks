@@ -105,11 +105,16 @@ export async function compileNativeScreens(
   /**
    * What the Craft builder does with route files: install them (`routes`),
    * evaluate stx's shared runtime before each (`runtime`, its
-   * `nativeRouteRuntime`), and give screens their messages a language at a
-   * time (`messages`, its `nativeMessages`).
+   * `nativeRouteRuntime`), give screens their messages a language at a time
+   * (`messages`, its `nativeMessages`), and optional `signal` for cancellation.
    */
-  options: { routes?: boolean, runtime?: boolean, messages?: boolean } = {},
+  options: { routes?: boolean, runtime?: boolean, messages?: boolean, signal?: AbortSignal } = {},
 ): Promise<{ outFile: string, diagnostics: NativeBundleResult['diagnostics'] } | null> {
+  if (options.signal?.aborted) {
+    const error = new Error(`Native screen compilation for ${section} cancelled before start`)
+    error.name = 'AbortError'
+    throw error
+  }
   const screens = nativeScreenFiles(config, root, section)
   const names = Object.keys(screens)
   const app = nativeAppFile(config, root, section)
@@ -122,6 +127,11 @@ export async function compileNativeScreens(
   // The keys the page shares with the Keychain are the web views' too: a
   // sign-in in a view compiled as a native screen is the app's session.
   const share = config.shareStorage && Object.keys(config.shareStorage).length ? { shareStorage: { ...config.shareStorage } } : {}
+  if (options.signal?.aborted) {
+    const error = new Error(`Native screen compilation for ${section} cancelled`)
+    error.name = 'AbortError'
+    throw error
+  }
   mkdirSync(output, { recursive: true })
   const outFile = join(output, 'native-screens.js')
   const routesDir = join(output, 'native-screens')
@@ -135,6 +145,12 @@ export async function compileNativeScreens(
     // the screens' code, as in the one-file bundle.
     const messages = sharedRuntime && options.messages && config.nativeMessages ? { dir: config.nativeMessages.dir, languages: [...config.nativeMessages.languages] } : undefined
     const result = await compileBundle({ screens, initialScreen: names[0], minify: true, routesDir, root, ...(sharedRuntime ? { sharedRuntime } : {}), ...(app ? { app } : {}), ...(messages ? { messages } : {}), ...share })
+    if (options.signal?.aborted) {
+      rmSync(routesDir, { recursive: true, force: true })
+      const error = new Error(`Native screen compilation for ${section} cancelled after route bundle compile`)
+      error.name = 'AbortError'
+      throw error
+    }
     if (result.routes && Object.keys(result.routes).length)
       return { outFile: routesDir, diagnostics: result.diagnostics ?? [] }
     // An stx without routesDir answered the one-file bundle's code instead.
@@ -143,5 +159,11 @@ export async function compileNativeScreens(
     return { outFile, diagnostics: result.diagnostics ?? [] }
   }
   const result = await compileBundle({ screens, initialScreen: names[0], minify: true, outFile, root, ...(app ? { app } : {}), ...share })
+  if (options.signal?.aborted) {
+    rmSync(outFile, { force: true })
+    const error = new Error(`Native screen compilation for ${section} cancelled after bundle compile`)
+    error.name = 'AbortError'
+    throw error
+  }
   return { outFile: result.outFile || outFile, diagnostics: result.diagnostics ?? [] }
 }

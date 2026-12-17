@@ -1,5 +1,6 @@
 import type { MobileConfig } from '@stacksjs/types'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
@@ -10,6 +11,7 @@ import { resolveCraftBuilderProvenance } from './craft-provenance'
 import { RELEASE_BUILD_NUMBER_ENV, releaseBuildNumber } from './ios-build-number'
 import { assertCraftSupportsAppShortcuts, assertCraftSupportsCapabilities, assertCraftSupportsCrashReporting, portablePaths, resolveCrashReporting, resolveMobilePath, resolveNativeFonts, assertCraftSupportsNativeFonts, toCraftIosConfig, validateIosMobileConfig, writeIosActivityTypes } from './ios-config'
 import { generateXcodeProject, resolveXcodegen } from './ios-toolchain'
+import { resolveNativeAssets, stageNativeAssets } from './native-assets'
 import { assertCraftSupportsRouteConstraints, compileNativeScreens } from './native-screens'
 import { writeIosShellSupport } from './ios-shell'
 import { reportMobileBuildTarget } from './mobile-target'
@@ -77,7 +79,9 @@ const configModule = await import(`${pathToFileURL(configPath).href}?t=${Date.no
 const mobile = configModule.default
 if (!mobile?.ios)
   throw new Error('Missing ios section in config/mobile.ts. Add an ios section before running `buddy build:ios`.')
-const config = releaseBuildNumber(mobile.ios, process.env[RELEASE_BUILD_NUMBER_ENV])
+const rawConfig = releaseBuildNumber(mobile.ios, process.env[RELEASE_BUILD_NUMBER_ENV])
+const nativeAssets = resolveNativeAssets(mobile.nativeAssets, rawConfig.nativeAssets)
+const config = nativeAssets ? { ...rawConfig, nativeAssets } : rawConfig
 validateIosMobileConfig(config)
 // The stx router swipes back itself; WebKit's gesture on as well fights it.
 if (config.swipeNavigation === true && config.swipeBack !== 'webview')
@@ -167,6 +171,18 @@ await builder.build(native
       generateProject: false,
     })
 
+// Stage declared static native assets into dist/ before xcodegen generates the
+// Xcode project, so every asset is bundled inside the iOS .app resource tree.
+const stagedNativeAssets = stageNativeAssets({
+  root: projectPath(),
+  destination: join(output, 'dist'),
+  assets: config.nativeAssets,
+  label: 'ios.nativeAssets',
+  manifestFile: join(output, '.stacks-native-assets.json'),
+})
+if (stagedNativeAssets.length > 0)
+  log.info(`Bundled ${stagedNativeAssets.length} native asset file(s) into ${join(output, 'dist')}`)
+
 // Craft would run xcodegen here itself, from PATH; the build runs Pantry's,
 // at the same point, so the project sees exactly the files it did before.
 if (xcodegen) {
@@ -200,6 +216,8 @@ writeFileSync(`${output}/stacks-mobile.json`, `${JSON.stringify(portablePaths({
     fallback: fallbackWebAssets ? { kind: 'bundled', path: fallbackWebAssets } : undefined,
   },
   capabilities: config.capabilities ?? {},
+  generatedSourcesOwnedBy: 'craft-native',
+  ...(stagedNativeAssets.length > 0 ? { nativeAssets: stagedNativeAssets } : {}),
   builder: resolveCraftBuilderProvenance(process.env.CRAFT_IOS_SRC),
   craft: generatedConfig,
 }, output, projectPath()), null, 2)}\n`)
