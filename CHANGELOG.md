@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.858...v0.75.859)
+
+## ✨ Features
+
+- **security**: add CSV formula-injection guard, GDPR Art. 15/20 export, batch ID validator, schedule conflict detector, and OpenMetrics serializer ([a45eb1b](https://github.com/stacksjs/stacks/commit/a45eb1b)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **search-engine**: align zig-search imports, presets and port parsing with framework contracts ([cb8ed40](https://github.com/stacksjs/stacks/commit/cb8ed40)) _(by Chris Breuer)_ ([#3706](https://github.com/stacksjs/stacks/issues/3706))
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.857...v0.75.858)
 
 ## ✨ Features
