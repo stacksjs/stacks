@@ -54,7 +54,7 @@ describe('Typesense scoped keys', () => {
     const key = await typesense.createScopedSearchKey(parent, { filter: { tenant_id: 42 }, expiresAt, limitMultiSearches: 3 })
 
     const { digest, embedded } = decodeTypesenseScopedKey(key, parent)
-    expect(embedded).toEqual({ filter_by: 'tenant_id:=`42`', expires_at: 1893456000, limit_multi_searches: 3 })
+    expect(embedded).toEqual({ filter_by: 'tenant_id:=42', expires_at: 1893456000, limit_multi_searches: 3 })
     expect(digest).toBe(createHmac('sha256', parent).update(JSON.stringify(embedded)).digest('base64'))
   })
 

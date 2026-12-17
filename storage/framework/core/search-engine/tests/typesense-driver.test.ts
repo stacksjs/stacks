@@ -79,6 +79,14 @@ describe('Typesense search', () => {
     expect(params.get('q')).toBe('*')
   })
 
+  test('a number or a boolean in an object filter is written bare, as Typesense reads them', async () => {
+    fetchStub = stubFetch(emptySearch)
+
+    await typesense.search('products', { q: '', query_by: ['name'], filter: { year: 1965, in_print: true, price: [10, 12.5], sku: '42' } })
+
+    expect(searchQuery().get('filter_by')).toBe('year:=1965 && in_print:=true && price:=[10,12.5] && sku:=`42`')
+  })
+
   test('an object filter is backtick-quoted and rejects backtick breakout', async () => {
     fetchStub = stubFetch(emptySearch)
 

@@ -161,6 +161,10 @@ function convertToFilterBy(filter: SearchFilter | undefined): string | undefined
     throw new TypeError(`[search/typesense] Unsupported filter: ${JSON.stringify(filter)}`)
 
   const quote = (value: unknown) => {
+    // A number or a boolean is written bare: Typesense refuses one in backticks
+    // ("Numerical field has an invalid comparator", "must be `true` or `false`").
+    if (typeof value === 'boolean' || typeof value === 'bigint' || (typeof value === 'number' && Number.isFinite(value)))
+      return String(value)
     const str = String(value)
     // Typesense backtick-quoted literals do not support backslash escaping of
     // backticks; reject backticks and control characters to prevent filter breakout.
