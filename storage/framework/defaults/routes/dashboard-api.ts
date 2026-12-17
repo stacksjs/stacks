@@ -435,6 +435,8 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   // regenerated - a better ladder, a model that has improved, an optimization
   // that ran before a preset changed.
   guard(route.post('/files/reprocess', 'Actions/Dashboard/Content/FileReprocessAction').rateLimit(15, 'minute'))
+  guard(route.get('/files/inspect', 'Actions/Dashboard/Content/FileInspectAction'))
+  guard(route.post('/files/transform', 'Actions/Dashboard/Content/FileTransformAction').rateLimit(20, 'minute'))
   guard(route.post('/files/duplicates', 'Actions/Dashboard/Content/FileDuplicateAction').rateLimit(20, 'minute'))
   guard(route.delete('/files', 'Actions/Dashboard/Content/FileDestroyAction'))
 
