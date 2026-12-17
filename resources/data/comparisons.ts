@@ -1536,7 +1536,83 @@ export const comparisons: Comparison[] = [
         pickThem: 'You already have a backend in any language, want it on managed servers with managed Postgres and autoscaling, and a bill per service is fine for what the team saves on operations.',
         pickStacks: 'You would rather start from a framework that already has auth, mail, jobs, and an admin, and run all of it on one server instead of paying for each process.',
       },
-      related: ['netlify', 'vercel', 'supabase'],
+      related: ['heroku', 'netlify', 'vercel'],
+    },
+  },
+  /*
+   * Heroku invented git push deploys and still runs them well, so the page
+   * concedes the workflow, review apps, and the add-on marketplace. It argues
+   * from Heroku's own Dev Center: a router that ends any request at 30
+   * seconds, dynos that restart daily and lose their files, a scheduler that
+   * may skip runs, autoscaling only on Performance dynos, and a bill per
+   * dyno and add-on. Figures are Heroku's own, checked today.
+   */
+  {
+    slug: 'heroku',
+    name: 'Heroku',
+    blurb: 'The platform that made git push a deploy. Stacks keeps the push and drops the per-dyno bill.',
+    kind: 'Cloud platform',
+    language: 'Any language, via buildpacks',
+    icon: 'i-hugeicons-cloud-cog',
+    group: 'ecosystems',
+    matrix: { auth: 'byo', orm: 'partial', jobs: 'partial', mail: 'byo', admin: 'byo', realtime: 'partial', deploy: 'hosted', updates: 'partial', mailbox: 'byo' },
+    checked: {
+      version: 'Heroku Cedar and Fir, December 2026',
+      on: '2026-12-16',
+      sources: [
+        { label: 'Pricing: dynos and data', url: 'https://www.heroku.com/pricing' },
+        { label: 'Request timeout', url: 'https://devcenter.heroku.com/articles/request-timeout' },
+        { label: 'Dyno restarts', url: 'https://devcenter.heroku.com/articles/dyno-restarts' },
+        { label: 'Dynos: the ephemeral filesystem', url: 'https://devcenter.heroku.com/articles/dynos' },
+        { label: 'Heroku Scheduler', url: 'https://devcenter.heroku.com/articles/scheduler' },
+        { label: 'Scaling and autoscaling', url: 'https://devcenter.heroku.com/articles/scaling' },
+        { label: 'Heroku Postgres plans', url: 'https://devcenter.heroku.com/articles/heroku-postgres-plans' },
+        { label: 'Review apps', url: 'https://devcenter.heroku.com/articles/github-integration-review-apps' },
+      ],
+    },
+    page: {
+      headline: 'Heroku made deploys a git push. Stacks keeps that and gives you the server.',
+      lede: 'Heroku taught a generation of developers that shipping should be one command, and it still does that well: push, a buildpack builds the app, and dynos run it next to managed Postgres and a marketplace of add-ons. The platform has rules of its own, though. Every request ends at 30 seconds, every dyno restarts at least once a day and loses its files, and each process, database, and add-on is a line on the bill. Stacks keeps the one-command deploy and runs the whole app on a server you own.',
+      summary: 'Heroku is a cloud platform from Salesforce that runs apps in dynos, built from buildpacks for most languages. Dynos run from $5 a month (Eco, which sleeps) and $7 (Basic) to $25 for Standard-1X and $250 for Performance-M. Heroku Postgres starts at $5 a month, Key-Value Store at $3, and pipelines with review apps preview every pull request. Fir is the next-generation platform, so far in Private Spaces.',
+      theirStrengths: [
+        { title: 'The original push to deploy', text: 'git push heroku main, a buildpack detects the language, and the app is running. Pipelines promote the same build from staging to production.' },
+        { title: 'Review apps', text: 'Every GitHub pull request can get a complete, disposable copy of the app with its own add-ons, billed only while it exists.' },
+        { title: 'The add-on marketplace', text: 'Postgres, Key-Value Store, email through SendGrid or Mailgun, logging, and monitoring attach to an app in one command, with their settings in config vars.' },
+        { title: 'Years of production', text: 'Mature Postgres with tiered uptime targets, Private and Shield Spaces for compliance, and a Dev Center that documents nearly every limit.' },
+      ],
+      ourStrengths: [
+        { title: 'No 30-second ceiling', text: 'Heroku\'s router ends any request that takes longer than 30 seconds, and the timeout is not configurable. A stream must send a byte every 55 seconds or be cut off, and WebSockets follow the same rules. On your own server, timeouts are yours to set.' },
+        { title: 'Files and processes that stay put', text: 'Heroku restarts every dyno at least once a day and discards any file written on it when it does. A Stacks server keeps its disk, and local storage, SQLite, and uploads work as written.' },
+        { title: 'A scheduler that runs every time', text: 'Heroku Scheduler runs jobs every 10 minutes, hourly, or daily, and its docs say that in rare cases a job is skipped or runs twice. app/Scheduler.ts runs every minute, or every second, inside your app.' },
+        { title: 'One server, not a bill per dyno', text: 'A web dyno and a worker on Standard-1X ($25 each), Postgres Standard-0 ($50), and the smallest Key-Value Store ($3) are $103 a month, with 512 MB per dyno. Autoscaling waits for Performance dynos at $250 each. A Stacks app runs web, workers, scheduler, and database on one server for one price.' },
+        { title: 'The parts Heroku leaves to add-ons', text: 'Sign-in, email, and an admin are add-ons or your own work on Heroku. Stacks ships auth with passkeys, 2FA and roles, mail, queues, realtime channels, and a dashboard over every model.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework, deployed to your servers', other: 'A cloud platform that runs your app in dynos' },
+        { dimension: 'Billing', stacks: 'Your server\'s price', other: 'Per dyno, plus each add-on' },
+        { dimension: 'Request time limit', stacks: 'Yours to set', other: '30 seconds, not configurable' },
+        { dimension: 'Filesystem', stacks: 'A real disk', other: 'Wiped on every restart, at least daily' },
+        { dimension: 'Database', stacks: 'ORM, migrations, any SQL database', other: 'Heroku Postgres add-on, from $5 a month' },
+        { dimension: 'User sign-in', stacks: 'Passkeys, 2FA, roles', other: 'An add-on or your own code' },
+        { dimension: 'Scheduled work', stacks: 'Every minute or second, in the app', other: 'Every 10 minutes at most; runs may be skipped' },
+        { dimension: 'Autoscaling', stacks: 'Size the server, or add more', other: 'Performance dynos and up, from $250 each' },
+        { dimension: 'Previews', stacks: 'A URL per pull request, on your own box', other: 'Review apps, billed like any app' },
+        { dimension: 'Admin', stacks: 'A dashboard over every model', other: 'Bring your own' },
+        mailServerRow('Email goes through an add-on like SendGrid or Mailgun'),
+        updatesRow('Buildpacks update the runtime; your dependencies are yours to keep current'),
+      ],
+      migration: [
+        { title: 'Database first', text: 'Capture a Heroku Postgres backup with heroku pg:backups, restore it into the database Stacks will use, and describe the tables as Stacks models so buddy generate:migrations can confirm the schema matches.' },
+        { title: 'Procfile becomes the app', text: 'The web process\'s routes become Stacks actions, each worker becomes queued jobs, and every Scheduler entry moves to app/Scheduler.ts. Config vars move to an encrypted .env.' },
+        { title: 'Ship it', text: 'buddy deploy provisions the server and ships the app. Lower the DNS TTL, move the domain when the new server is serving, and remove the dynos and add-ons.' },
+      ],
+      verdict: {
+        pickThem: 'Your app already runs on Heroku, its requests finish well under 30 seconds and keep nothing on disk, and paying per dyno and add-on is worth never thinking about a server.',
+        pickStacks: 'You want the one-command deploy without a request ceiling, daily restarts, or a growing add-on bill, and a framework that already has sign-in, mail, jobs, and an admin.',
+      },
+      related: ['render', 'rails', 'laravel'],
     },
   },
 
