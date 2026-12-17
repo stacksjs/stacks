@@ -30,6 +30,20 @@ export const buttonVariantClasses: Record<string, string> & { primary: string } 
   bare: ''
 }
 
+export const buttonSizeClasses: Record<string, string> & { md: string } = {
+  xs: 'text-[11px] px-2 py-1 rounded-md gap-1 h-6',
+  sm: 'text-[12px] px-2.5 py-1 rounded-md gap-1.5 h-7',
+  md: 'text-[13px] px-3 py-1.5 rounded-lg gap-1.5 h-8',
+  lg: 'text-[14px] px-4 py-2 rounded-lg gap-2 h-9',
+}
+
+export const buttonIconOnlySizeClasses: Record<string, string> & { md: string } = {
+  xs: 'h-6 w-6 rounded-md',
+  sm: 'h-7 w-7 rounded-md',
+  md: 'h-8 w-8 rounded-lg',
+  lg: 'h-9 w-9 rounded-lg',
+}
+
 /**
  * The variant's classes as a `:class` object: every class any variant sets,
  * each on or off, so a live change removes the first paint's colour instead
@@ -40,6 +54,40 @@ export function buttonVariantToggles(variant: unknown, callerClass: unknown = ''
   const own = new Set(String(callerClass || '').split(/\s+/).filter(Boolean))
   const wanted = new Set((buttonVariantClasses[String(variant)] ?? buttonVariantClasses.primary).split(/\s+/).filter(Boolean))
   const all = new Set(Object.values(buttonVariantClasses).flatMap(list => list.split(/\s+/)).filter(Boolean))
+  const entries: Array<[string, boolean]> = [...all]
+    .filter(token => !own.has(token))
+    .map(token => [token, wanted.has(token)])
+  for (const token of own)
+    entries.push([token, true])
+  return Object.fromEntries(entries)
+}
+
+/**
+ * Combined reactive `:class` map for both variant and size props so dynamic
+ * `:size` bindings (such as `<CopyButton size="xs" />`) never fall back to the
+ * server default `md` height.
+ */
+export function buttonStateToggles(
+  variant: unknown,
+  size: unknown = 'md',
+  iconOnly: unknown = false,
+  callerClass: unknown = '',
+): Record<string, boolean> {
+  const variantKey = String(variant)
+  const sizeKey = String(size)
+  const own = new Set(String(callerClass || '').split(/\s+/).filter(Boolean))
+  const wanted = new Set((buttonVariantClasses[variantKey] ?? buttonVariantClasses.primary).split(/\s+/).filter(Boolean))
+  if (variantKey !== 'bare') {
+    const sizeMap = iconOnly ? buttonIconOnlySizeClasses : buttonSizeClasses
+    const sizeTokens = (sizeMap[sizeKey] ?? sizeMap.md).split(/\s+/).filter(Boolean)
+    for (const token of sizeTokens)
+      wanted.add(token)
+  }
+  const all = new Set([
+    ...Object.values(buttonVariantClasses),
+    ...Object.values(buttonSizeClasses),
+    ...Object.values(buttonIconOnlySizeClasses),
+  ].flatMap(list => list.split(/\s+/)).filter(Boolean))
   const entries: Array<[string, boolean]> = [...all]
     .filter(token => !own.has(token))
     .map(token => [token, wanted.has(token)])

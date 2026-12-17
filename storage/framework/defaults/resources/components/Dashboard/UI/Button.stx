@@ -64,7 +64,7 @@ const buttonClass = [
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 focus-visible:ring-offset-0',
   'disabled:opacity-55 disabled:cursor-not-allowed aria-disabled:opacity-55 aria-disabled:cursor-not-allowed aria-disabled:pointer-events-none disabled:aria-busy:opacity-100 aria-disabled:aria-busy:opacity-100',
   'active:scale-[0.98]',
-  interaction === 'toggle'
+  interaction === 'toggle' && variant !== 'primary'
     ? 'aria-pressed:text-blue-700 dark:aria-pressed:text-blue-300 aria-pressed:bg-blue-50 dark:aria-pressed:bg-blue-950/40 aria-pressed:border-blue-200 dark:aria-pressed:border-blue-900'
     : '',
   customClass,
@@ -75,13 +75,16 @@ const buttonClass = [
 ].filter(Boolean).join(' ')
 </script>
 <script client>
-import { buttonVariantToggles } from '../../../../functions/dashboard-button'
+import { buttonStateToggles } from '../../../../functions/dashboard-button'
 
-// A bound `:variant` changes after the server render; the toggles move the
-// colour with it (stacksjs/stacks#3180).
+// Bound `:variant` and `:size` props can change after the server render (or
+// arrive through wrapper components like CopyButton); the toggles keep colour
+// and height in sync without stacking stale utility classes (stacksjs/stacks#3180).
 const liveVariant = useReactiveProp('variant', 'primary')
+const liveSize = useReactiveProp('size', 'md')
 const liveCallerClass = useReactiveProp('class', '')
-const variantToggles = derived(() => buttonVariantToggles(liveVariant(), liveCallerClass()))
+const liveIconOnly = useReactiveProp('iconOnly', false)
+const variantToggles = derived(() => buttonStateToggles(liveVariant(), liveSize(), liveIconOnly(), liveCallerClass()))
 const liveDisabled = useReactiveProp('disabled', false)
 const liveLoading = useReactiveProp('loading', false)
 const livePressed = useReactiveProp('pressed', false)
@@ -93,7 +96,6 @@ const liveType = useReactiveProp('type', 'button')
 const liveForm = useReactiveProp('form', '')
 const liveAriaLabel = useReactiveProp('ariaLabel', '')
 const liveTitle = useReactiveProp('title', '')
-const liveIconOnly = useReactiveProp('iconOnly', false)
 /**
  * What a pointer sees on hover. An icon-only button has no visible words, so
  * its accessible label doubles as the tooltip: a row of eye, pencil and trash
