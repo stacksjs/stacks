@@ -443,6 +443,11 @@ export function signtoolArgs(options: { file: string, certificatePath: string, c
   ]
 }
 
+/** `signtool` arguments that verify a Windows Authenticode signature against the default policy with verbose signer details. */
+export function signtoolVerifyArgs(file: string): string[] {
+  return ['signtool.exe', 'verify', '/pa', '/v', file]
+}
+
 /** The file names a release publishes for a target: the one an installed app updates from, and what a person downloads first. */
 export function releaseArtifactNames(config: Pick<ResolvedWebviewDesktop, 'appName' | 'version'>, target: DesktopTargetName): { update: string, downloads: string[] } {
   const { platform, architecture } = splitDesktopTarget(target)

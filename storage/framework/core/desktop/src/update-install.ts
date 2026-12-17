@@ -1,5 +1,6 @@
 import type { DesktopFetcher, DesktopUpdateManifest, DesktopUpdateTarget } from './updater'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { errorBody } from '@stacksjs/router/error-body'
@@ -256,6 +257,469 @@ export function installDesktopUpdate(options: InstallDesktopUpdateOptions): Inst
 }
 
 /**
+ * Compute a deterministic SHA-256 digest of either a single file or a directory
+ * tree (such as a macOS `.app` bundle), including sorted relative paths,
+ * symlink targets, executable bits, and file contents.
+ */
+export function computePathDigest(targetPath: string): string {
+  const stats = lstatSync(targetPath)
+  if (!stats.isDirectory()) {
+    return createHash('sha256').update(readFileSync(targetPath)).digest('hex')
+  }
+  const hash = createHash('sha256')
+  const walk = (dir: string, prefix = ''): void => {
+    for (const name of readdirSync(dir).sort()) {
+      const absolute = join(dir, name)
+      const rel = prefix ? `${prefix}/${name}` : name
+      const entryStats = lstatSync(absolute)
+      if (entryStats.isDirectory()) {
+        walk(absolute, rel)
+      }
+      else {
+        hash.update(rel)
+        if (entryStats.isSymbolicLink()) {
+          hash.update('\u0002')
+          hash.update(readlinkSync(absolute))
+        }
+        else {
+          hash.update(entryStats.mode & 0o111 ? '\u0001' : '\u0000')
+          hash.update(readFileSync(absolute))
+        }
+      }
+    }
+  }
+  walk(targetPath)
+  return hash.digest('hex')
+}
+
+export type DesktopInstallVerifyHook = (
+  installedPath: string,
+  context: { kind: DesktopInstallKind, previousBackupPath?: string, signal?: AbortSignal },
+) => void | Promise<void>
+
+export interface DesktopUpdateInstallLifecycleStep {
+  name: string
+  status: 'passed' | 'failed' | 'rolled-back' | 'skipped'
+  detail?: string
+  sha256?: string
+}
+
+export interface DesktopSwapVerificationResult {
+  previousDigest: string
+  installedDigest?: string
+  restoredDigest?: string
+  rolledBack: boolean
+  cancelled: boolean
+  error?: string
+  steps: DesktopUpdateInstallLifecycleStep[]
+}
+
+export interface DesktopVerifiedInstallResult {
+  status: 'installed' | 'rolled-back' | 'installing' | 'notice' | 'cancelled'
+  kind: DesktopInstallKind
+  targetPath?: string
+  version: string
+  previousDigest?: string
+  installedDigest?: string
+  restoredDigest?: string
+  rolledBack: boolean
+  error?: string
+  message?: string
+  relaunch?: () => void
+  steps: DesktopUpdateInstallLifecycleStep[]
+}
+
+/**
+ * Replace a macOS `.app` bundle with a staged archive, keeping the previous
+ * bundle until `verifyInstalled` confirms the new build starts cleanly. If
+ * verification fails or `signal` is aborted, the previous bundle is atomically
+ * restored and verified byte-for-byte against its pre-update digest.
+ */
+export async function swapMacosBundleWithVerification(options: {
+  archive: string
+  bundle: string
+  extract?: ExtractBundle
+  run?: RunUpdateCommand
+  allowUnsigned?: boolean
+  verifyInstalled?: DesktopInstallVerifyHook
+  signal?: AbortSignal
+}): Promise<DesktopSwapVerificationResult> {
+  const { bundle, signal } = options
+  const steps: DesktopUpdateInstallLifecycleStep[] = []
+  const previousDigest = computePathDigest(bundle)
+  steps.push({ name: 'snapshot-previous', status: 'passed', sha256: previousDigest, detail: bundle })
+
+  if (signal?.aborted) {
+    steps.push({ name: 'cancelled-before-extract', status: 'skipped', detail: 'Update aborted before extraction.' })
+    return { previousDigest, restoredDigest: previousDigest, rolledBack: false, cancelled: true, error: 'Update installation was cancelled.', steps }
+  }
+
+  const scratch = mkdtempSync(join(dirname(bundle), '.update-'))
+  const aside = `${bundle}.previous-${process.pid}`
+  const failedCopy = `${bundle}.failed-${process.pid}`
+  let swapped = false
+
+  try {
+    ;(options.extract ?? dittoExtract)(options.archive, scratch)
+    const unpacked = readdirSync(scratch).filter(entry => entry.endsWith('.app'))
+    if (unpacked.length !== 1)
+      throw new Error(`The update archive holds ${unpacked.length} apps; it has to hold exactly one.`)
+    const next = join(scratch, unpacked[0]!)
+    steps.push({ name: 'extract-update', status: 'passed', detail: unpacked[0]! })
+
+    assertMacosBundleTrusted(bundle, next, { run: options.run, allowUnsigned: options.allowUnsigned })
+    const incomingDigest = computePathDigest(next)
+    steps.push({ name: 'verify-signature', status: 'passed', sha256: incomingDigest })
+
+    if (signal?.aborted) {
+      steps.push({ name: 'cancelled-before-swap', status: 'skipped', detail: 'Update aborted before bundle swap.' })
+      return { previousDigest, restoredDigest: previousDigest, rolledBack: false, cancelled: true, error: 'Update installation was cancelled.', steps }
+    }
+
+    renameSync(bundle, aside)
+    try {
+      renameSync(next, bundle)
+      swapped = true
+      steps.push({ name: 'swap-bundle', status: 'passed', sha256: incomingDigest })
+    }
+    catch (swapError) {
+      renameSync(aside, bundle)
+      const restoredDigest = computePathDigest(bundle)
+      steps.push({ name: 'rollback-bundle', status: 'rolled-back', sha256: restoredDigest, detail: 'Restored previous bundle after rename failure.' })
+      throw swapError
+    }
+
+    if (options.verifyInstalled) {
+      try {
+        if (signal?.aborted)
+          throw new Error('Update installation was cancelled before post-install verification.')
+        await options.verifyInstalled(bundle, { kind: 'macos-bundle', previousBackupPath: aside, signal })
+        if (signal?.aborted)
+          throw new Error('Update installation was cancelled during post-install verification.')
+        steps.push({ name: 'verify-installed', status: 'passed', sha256: incomingDigest })
+      }
+      catch (verifyError) {
+        const message = verifyError instanceof Error ? verifyError.message : String(verifyError)
+        const cancelled = Boolean(signal?.aborted)
+        steps.push({ name: 'verify-installed', status: 'failed', detail: message })
+        if (existsSync(bundle))
+          renameSync(bundle, failedCopy)
+        renameSync(aside, bundle)
+        swapped = false
+        const restoredDigest = computePathDigest(bundle)
+        if (restoredDigest !== previousDigest)
+          throw new Error(`Rollback verification failed: restored digest ${restoredDigest} does not match ${previousDigest}.`)
+        steps.push({ name: 'rollback-bundle', status: 'rolled-back', sha256: restoredDigest, detail: 'Restored previous bundle byte-for-byte after post-install verification failure.' })
+        return {
+          previousDigest,
+          restoredDigest,
+          rolledBack: true,
+          cancelled,
+          error: message,
+          steps,
+        }
+      }
+    }
+
+    rmSync(aside, { recursive: true, force: true })
+    return {
+      previousDigest,
+      installedDigest: incomingDigest,
+      rolledBack: false,
+      cancelled: false,
+      steps,
+    }
+  }
+  finally {
+    rmSync(scratch, { recursive: true, force: true })
+    rmSync(failedCopy, { recursive: true, force: true })
+    if (!swapped && existsSync(aside) && existsSync(bundle))
+      rmSync(aside, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Replace a Linux AppImage atomically while retaining a backup until
+ * `verifyInstalled` succeeds. On failure or cancellation, restores the
+ * previous executable byte-for-byte and removes all temporary files.
+ */
+export async function replaceAppImageWithVerification(options: {
+  staged: string
+  appImage: string
+  verifyInstalled?: DesktopInstallVerifyHook
+  signal?: AbortSignal
+}): Promise<DesktopSwapVerificationResult> {
+  const { staged, appImage, signal } = options
+  const steps: DesktopUpdateInstallLifecycleStep[] = []
+  const previousDigest = computePathDigest(appImage)
+  steps.push({ name: 'snapshot-previous', status: 'passed', sha256: previousDigest, detail: appImage })
+
+  if (signal?.aborted) {
+    steps.push({ name: 'cancelled-before-replace', status: 'skipped', detail: 'AppImage update aborted before copy.' })
+    return { previousDigest, restoredDigest: previousDigest, rolledBack: false, cancelled: true, error: 'Update installation was cancelled.', steps }
+  }
+
+  const incoming = `${appImage}.update-${process.pid}`
+  const aside = `${appImage}.previous-${process.pid}`
+  const failedCopy = `${appImage}.failed-${process.pid}`
+  let swapped = false
+
+  try {
+    copyFileSync(staged, incoming)
+    chmodSync(incoming, 0o755)
+    const incomingDigest = computePathDigest(incoming)
+    steps.push({ name: 'stage-appimage', status: 'passed', sha256: incomingDigest })
+
+    if (signal?.aborted) {
+      steps.push({ name: 'cancelled-before-swap', status: 'skipped', detail: 'AppImage update aborted before swap.' })
+      return { previousDigest, restoredDigest: previousDigest, rolledBack: false, cancelled: true, error: 'Update installation was cancelled.', steps }
+    }
+
+    renameSync(appImage, aside)
+    try {
+      renameSync(incoming, appImage)
+      swapped = true
+      steps.push({ name: 'swap-appimage', status: 'passed', sha256: incomingDigest })
+    }
+    catch (swapError) {
+      renameSync(aside, appImage)
+      const restoredDigest = computePathDigest(appImage)
+      steps.push({ name: 'rollback-appimage', status: 'rolled-back', sha256: restoredDigest, detail: 'Restored previous AppImage after rename failure.' })
+      throw swapError
+    }
+
+    if (options.verifyInstalled) {
+      try {
+        if (signal?.aborted)
+          throw new Error('Update installation was cancelled before post-install verification.')
+        await options.verifyInstalled(appImage, { kind: 'linux-appimage', previousBackupPath: aside, signal })
+        if (signal?.aborted)
+          throw new Error('Update installation was cancelled during post-install verification.')
+        steps.push({ name: 'verify-installed', status: 'passed', sha256: incomingDigest })
+      }
+      catch (verifyError) {
+        const message = verifyError instanceof Error ? verifyError.message : String(verifyError)
+        const cancelled = Boolean(signal?.aborted)
+        steps.push({ name: 'verify-installed', status: 'failed', detail: message })
+        if (existsSync(appImage))
+          renameSync(appImage, failedCopy)
+        renameSync(aside, appImage)
+        chmodSync(appImage, 0o755)
+        swapped = false
+        const restoredDigest = computePathDigest(appImage)
+        if (restoredDigest !== previousDigest)
+          throw new Error(`Rollback verification failed: restored digest ${restoredDigest} does not match ${previousDigest}.`)
+        steps.push({ name: 'rollback-appimage', status: 'rolled-back', sha256: restoredDigest, detail: 'Restored previous AppImage byte-for-byte after post-install verification failure.' })
+        return {
+          previousDigest,
+          restoredDigest,
+          rolledBack: true,
+          cancelled,
+          error: message,
+          steps,
+        }
+      }
+    }
+
+    rmSync(aside, { force: true })
+    return {
+      previousDigest,
+      installedDigest: incomingDigest,
+      rolledBack: false,
+      cancelled: false,
+      steps,
+    }
+  }
+  finally {
+    rmSync(incoming, { force: true })
+    rmSync(failedCopy, { force: true })
+    if (!swapped && existsSync(aside) && existsSync(appImage))
+      rmSync(aside, { force: true })
+  }
+}
+
+/**
+ * Install a staged desktop update with optional post-install verification and
+ * automatic byte-identical rollback on failure or cancellation.
+ */
+export async function verifyAndInstallDesktopUpdate(
+  options: InstallDesktopUpdateOptions & { verifyInstalled?: DesktopInstallVerifyHook, signal?: AbortSignal },
+): Promise<DesktopVerifiedInstallResult> {
+  const installation = options.installation ?? detectInstallation()
+  const spawn = options.spawn ?? spawnDetached
+  const pid = options.pid ?? process.pid
+  const name = options.appName ?? 'The app'
+
+  if (options.signal?.aborted) {
+    return {
+      status: 'cancelled',
+      kind: installation.kind,
+      targetPath: installation.path ?? installation.executable,
+      version: options.manifest.version,
+      rolledBack: false,
+      error: 'Update installation was cancelled.',
+      steps: [{ name: 'preflight', status: 'skipped', detail: 'Cancelled before install started.' }],
+    }
+  }
+
+  switch (installation.kind) {
+    case 'macos-bundle': {
+      const outcome = await swapMacosBundleWithVerification({
+        archive: options.staged,
+        bundle: installation.path!,
+        extract: options.extract,
+        run: options.run,
+        allowUnsigned: options.allowUnsigned,
+        verifyInstalled: options.verifyInstalled,
+        signal: options.signal,
+      })
+      if (outcome.rolledBack) {
+        return {
+          status: 'rolled-back',
+          kind: installation.kind,
+          targetPath: installation.path,
+          version: options.manifest.version,
+          previousDigest: outcome.previousDigest,
+          restoredDigest: outcome.restoredDigest,
+          rolledBack: true,
+          error: outcome.error,
+          steps: outcome.steps,
+        }
+      }
+      if (outcome.cancelled) {
+        return {
+          status: 'cancelled',
+          kind: installation.kind,
+          targetPath: installation.path,
+          version: options.manifest.version,
+          previousDigest: outcome.previousDigest,
+          restoredDigest: outcome.restoredDigest,
+          rolledBack: false,
+          error: outcome.error,
+          steps: outcome.steps,
+        }
+      }
+      return {
+        status: 'installed',
+        kind: installation.kind,
+        targetPath: installation.path,
+        version: options.manifest.version,
+        previousDigest: outcome.previousDigest,
+        installedDigest: outcome.installedDigest,
+        rolledBack: false,
+        relaunch: () => spawn(['open', '-n', installation.path!, '--args', `--wait-pid=${pid}`]),
+        steps: outcome.steps,
+      }
+    }
+    case 'linux-appimage': {
+      const outcome = await replaceAppImageWithVerification({
+        staged: options.staged,
+        appImage: installation.path!,
+        verifyInstalled: options.verifyInstalled,
+        signal: options.signal,
+      })
+      if (outcome.rolledBack) {
+        return {
+          status: 'rolled-back',
+          kind: installation.kind,
+          targetPath: installation.path,
+          version: options.manifest.version,
+          previousDigest: outcome.previousDigest,
+          restoredDigest: outcome.restoredDigest,
+          rolledBack: true,
+          error: outcome.error,
+          steps: outcome.steps,
+        }
+      }
+      if (outcome.cancelled) {
+        return {
+          status: 'cancelled',
+          kind: installation.kind,
+          targetPath: installation.path,
+          version: options.manifest.version,
+          previousDigest: outcome.previousDigest,
+          restoredDigest: outcome.restoredDigest,
+          rolledBack: false,
+          error: outcome.error,
+          steps: outcome.steps,
+        }
+      }
+      return {
+        status: 'installed',
+        kind: installation.kind,
+        targetPath: installation.path,
+        version: options.manifest.version,
+        previousDigest: outcome.previousDigest,
+        installedDigest: outcome.installedDigest,
+        rolledBack: false,
+        relaunch: () => spawn([installation.path!, `--wait-pid=${pid}`]),
+        steps: outcome.steps,
+      }
+    }
+    case 'windows-msi': {
+      const steps: DesktopUpdateInstallLifecycleStep[] = []
+      assertSafeWindowsCmdPath(options.staged, 'installer')
+      assertSafeWindowsCmdPath(installation.executable, 'executable')
+      if (!Number.isInteger(pid) || pid <= 0)
+        throw new RangeError(`Invalid Windows updater PID: ${pid}`)
+      assertWindowsInstallerTrusted(installation.executable, options.staged, { run: options.run, allowUnsigned: options.allowUnsigned })
+      const installerDigest = existsSync(options.staged) ? computePathDigest(options.staged) : undefined
+      steps.push({ name: 'verify-authenticode', status: 'passed', ...(installerDigest ? { sha256: installerDigest } : {}) })
+      if (options.verifyInstalled) {
+        try {
+          await options.verifyInstalled(options.staged, { kind: 'windows-msi', signal: options.signal })
+          steps.push({ name: 'verify-installer', status: 'passed', ...(installerDigest ? { sha256: installerDigest } : {}) })
+        }
+        catch (verifyError) {
+          const message = verifyError instanceof Error ? verifyError.message : String(verifyError)
+          steps.push({ name: 'verify-installer', status: 'failed', detail: message })
+          return {
+            status: options.signal?.aborted ? 'cancelled' : 'rolled-back',
+            kind: installation.kind,
+            targetPath: installation.executable,
+            version: options.manifest.version,
+            rolledBack: !options.signal?.aborted,
+            error: message,
+            steps,
+          }
+        }
+      }
+      spawn(['cmd.exe', '/d', '/s', '/c', `msiexec /i "${options.staged}" /passive /norestart && start "" "${installation.executable}" --wait-pid=${pid}`])
+      steps.push({ name: 'launch-msiexec', status: 'passed', detail: options.staged })
+      return {
+        status: 'installing',
+        kind: installation.kind,
+        targetPath: installation.executable,
+        version: options.manifest.version,
+        installedDigest: installerDigest,
+        rolledBack: false,
+        steps,
+      }
+    }
+    case 'linux-package':
+      return {
+        status: 'notice',
+        kind: installation.kind,
+        targetPath: installation.executable,
+        version: options.manifest.version,
+        rolledBack: false,
+        message: `${name} ${options.manifest.version} is available. This copy was installed as a system package: update it with your package manager, or download the new package from ${new URL(options.manifest.url).origin}.`,
+        steps: [{ name: 'system-package-notice', status: 'skipped', detail: 'Managed by system package manager.' }],
+      }
+    default:
+      return {
+        status: 'notice',
+        kind: installation.kind,
+        targetPath: installation.executable,
+        version: options.manifest.version,
+        rolledBack: false,
+        message: `${name} ${options.manifest.version} is available, but this copy was not installed in a way that can update itself.`,
+        steps: [{ name: 'unmanaged-notice', status: 'skipped', detail: 'Not installed in a self-updating location.' }],
+      }
+  }
+}
+
+/**
  * Decide whether a verified update is eligible during a feed check.
  * Return `{ refuse }` to disable installation or `{ warn }` to require confirmation.
  */
@@ -293,6 +757,7 @@ export interface DesktopUpdaterOptions {
   fetcher?: DesktopFetcher
   installation?: DesktopInstallation
   install?: (options: InstallDesktopUpdateOptions) => InstallDesktopUpdateResult
+  verifyInstalled?: DesktopInstallVerifyHook
   allowUnsigned?: boolean
 }
 
@@ -402,7 +867,30 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
       mkdirSync(directory, { recursive: true })
       const staged = await stageDesktopUpdate(manifest, join(directory, ARTIFACT_NAMES[target.platform] ?? 'update.bin'), options.fetcher, options.trustedKeys, target)
       await options.beforeInstall?.(manifest, { version: options.currentVersion })
-      const outcome = (options.install ?? installDesktopUpdate)({ staged: staged.path, manifest, appName: options.appName, installation, allowUnsigned: options.allowUnsigned })
+      let outcome: InstallDesktopUpdateResult
+      if (options.install) {
+        outcome = options.install({ staged: staged.path, manifest, appName: options.appName, installation, allowUnsigned: options.allowUnsigned })
+      }
+      else if (options.verifyInstalled) {
+        const verified = await verifyAndInstallDesktopUpdate({
+          staged: staged.path,
+          manifest,
+          appName: options.appName,
+          installation,
+          allowUnsigned: options.allowUnsigned,
+          verifyInstalled: options.verifyInstalled,
+        })
+        if (verified.status === 'rolled-back' || verified.status === 'cancelled')
+          throw new Error(verified.error || 'Update failed post-install verification and was rolled back.')
+        outcome = verified.status === 'installed'
+          ? { status: 'installed', relaunch: verified.relaunch! }
+          : verified.status === 'installing'
+            ? { status: 'installing' }
+            : { status: 'notice', message: verified.message ?? '' }
+      }
+      else {
+        outcome = installDesktopUpdate({ staged: staged.path, manifest, appName: options.appName, installation, allowUnsigned: options.allowUnsigned })
+      }
       if (outcome.status === 'notice') {
         message = outcome.message
         return
