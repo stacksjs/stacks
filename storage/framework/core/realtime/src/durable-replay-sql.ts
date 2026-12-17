@@ -135,11 +135,13 @@ export function createSqlDurableReplayStore(options: SqlDurableReplayOptions): D
         if (messages.some((entry, index) => entry.seq !== (read.after?.seq ?? 0) + index + 1) || !replayGap(state, read.after) && messages.length !== Math.min(read.limit, state.highWaterMark - (read.after?.seq ?? 0))) throw new DurableReplayError('replay_storage_gap', 'Replay storage contains an unexplained sequence gap')
         return replayPage(state, read.after, messages, configuration.policy.maxReplayBytes)
       }
-      // Read-only fast path: avoids exclusive UPDATE locks and WAL writes on
-      // existing channels during replay/reconnect bursts.
+      // PostgreSQL READ COMMITTED takes a new snapshot per statement. Hold
+      // a shared checkpoint lock until the page and retention floor are read
+      // so an append or prune cannot move the head between those queries.
+      const lock = dialect === 'postgres' ? ' FOR SHARE' : ''
       const existing = await transaction(async (query) => {
         const run = makeRunner(query)
-        const row = (await run(`SELECT * FROM ${channels} WHERE ${[...predicates, 'name = ?'].join(' AND ')} LIMIT 1`, [...scopeValues, input.channel]))[0]
+        const row = (await run(`SELECT * FROM ${channels} WHERE ${[...predicates, 'name = ?'].join(' AND ')} LIMIT 1${lock}`, [...scopeValues, input.channel]))[0]
         if (!row)
           return null
         if (row.policy !== configuration.policyKey) throw new DurableReplayError('replay_policy_mismatch', 'Replay channel policy differs from its persisted configuration')
