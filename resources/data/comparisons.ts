@@ -1351,7 +1351,7 @@ export const comparisons: Comparison[] = [
       lede: 'Vercel is the smoothest way to put a web app on the internet: push a branch, get a preview, merge, and it is live on a global network. What it runs is functions, metered by CPU time, memory, and invocations, with a 4.5 MB body limit and a duration cap. The database, user sign-in, and email come from other vendors, each with its own bill. Stacks is the framework and those parts together, deployed to a server you own for a flat monthly price.',
       summary: 'Vercel is a hosting platform for web frameworks, with Next.js as its first-class citizen. Pro is $20 a month per developer seat, including $20 of usage credit, then pay as you go. It runs functions with Fluid compute, serves a global CDN, and adds Blob storage, Queues in beta, Workflows, cron jobs, and WebSockets. Databases come through the Vercel Marketplace from providers such as Neon, Upstash, and Supabase.',
       theirStrengths: [
-        { title: 'Preview deployments', text: 'Every push gets its own URL, so reviewers click a link instead of pulling a branch. It is the workflow other hosts copied.' },
+        { title: 'Preview deployments', text: 'Every push to any branch gets its own URL with nothing to set up, so reviewers click a link instead of pulling a branch. Stacks previews pull requests too, on your own box, after a one-time setup.' },
         { title: 'Next.js, first class', text: 'Vercel builds Next.js, and features like ISR and image optimization work on Vercel with no configuration.' },
         { title: 'A global network', text: 'Static assets and cached pages are served close to every visitor, and traffic spikes scale without anyone sizing a server.' },
         { title: 'More than functions now', text: 'WebSockets, Queues, Workflows, Blob storage, and cron jobs cover much of what used to need a server, without leaving the platform.' },
@@ -1374,7 +1374,7 @@ export const comparisons: Comparison[] = [
         { dimension: 'Request limits', stacks: 'Your server\'s', other: '4.5 MB bodies; 300 s default, 800 s max on Pro' },
         { dimension: 'WebSockets', stacks: 'Long-lived, on your server', other: 'Close when the function hits its duration' },
         { dimension: 'Billing', stacks: 'Your server\'s price', other: '$20 a seat, then metered CPU, memory, and calls' },
-        { dimension: 'Previews', stacks: 'A staging environment, deployed by command', other: 'A URL for every push, built in' },
+        { dimension: 'Previews', stacks: 'A URL per pull request, on your own box', other: 'A URL for every push, built in' },
         { dimension: 'Global CDN', stacks: 'Your cloud\'s, or a CDN in front', other: 'Built in' },
         mailServerRow('No email product; send through another provider'),
         updatesRow('The platform is updated; your app\'s dependencies are yours to keep current'),
@@ -1385,10 +1385,84 @@ export const comparisons: Comparison[] = [
         { title: 'Functions become jobs', text: 'Cron jobs move to the Stacks scheduler and queue consumers to Stacks jobs, then deploy with one command and switch DNS when it is ready.' },
       ],
       verdict: {
-        pickThem: 'The app is mostly a front end on Next.js, previews for every pull request matter to the team, and the database, auth, and email vendors are already chosen and paid for.',
+        pickThem: 'The app is mostly a front end on Next.js, the team wants previews and a global network with no server to set up, and the database, auth, and email vendors are already chosen and paid for.',
         pickStacks: 'You would rather own the backend than assemble it from vendors, want a bill that does not move with traffic, or need long-running work and connections a function limit would cut off.',
       },
-      related: ['nextjs', 'supabase', 'firebase'],
+      related: ['nextjs', 'netlify', 'supabase'],
+    },
+  },
+  /*
+   * Netlify is Vercel's oldest rival and, today, the more complete platform:
+   * a Postgres database, Identity, Forms, and previews that branch the
+   * database. So the page concedes a lot and argues the shape of it: credits
+   * that pause a site when they run out, function time limits, and
+   * long-lived connections only on an Early Access product. Figures are
+   * Netlify's own, from its pricing page and docs.
+   */
+  {
+    slug: 'netlify',
+    name: 'Netlify',
+    blurb: 'A platform that meters every deploy and request in credits. Stacks is the whole app on a server you own.',
+    kind: 'Hosting platform',
+    language: 'Any framework, JS functions',
+    icon: 'i-hugeicons-cloud-upload',
+    group: 'ecosystems',
+    matrix: { auth: 'hosted', orm: 'partial', jobs: 'partial', mail: 'byo', admin: 'byo', realtime: 'partial', deploy: 'hosted', updates: 'partial', mailbox: 'byo' },
+    checked: {
+      version: 'Netlify, December 2026',
+      on: '2026-12-16',
+      sources: [
+        { label: 'Pricing: plans and credit costs', url: 'https://www.netlify.com/pricing' },
+        { label: 'Billing FAQ: what happens when credits run out', url: 'https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/billing-faq-for-credit-based-plans' },
+        { label: 'Function limits: execution time and payloads', url: 'https://docs.netlify.com/build/functions/configuration' },
+        { label: 'Netlify Server: open connections, Early Access', url: 'https://docs.netlify.com/build/server' },
+        { label: 'Scheduled functions', url: 'https://docs.netlify.com/build/functions/scheduled-functions' },
+        { label: 'Deploy Previews', url: 'https://docs.netlify.com/deploy/deploy-types/deploy-previews' },
+        { label: 'Netlify Database', url: 'https://docs.netlify.com/build/data-and-storage/netlify-database' },
+      ],
+    },
+    page: {
+      headline: 'Netlify meters the app in credits. Stacks runs it on a server you own.',
+      lede: 'Netlify grew from static hosting into a real platform: Postgres, sign-in, forms, and previews that branch the database for every pull request. It also runs everything as metered credits, and its own billing FAQ says that when a month\'s credits are spent the sites pause. Functions stop at 60 seconds, and open connections need Netlify Server, still in Early Access. Stacks is the database, auth, jobs, and realtime in one framework, on a server whose price does not depend on traffic.',
+      summary: 'Netlify is a hosting platform for web frameworks with a global CDN, functions, edge functions, and background functions. Plans are Free, Personal at $9, and Pro at $20 a month with unlimited members, each with a monthly credit allowance spent on deploys, compute, bandwidth, and requests. It includes Netlify Database (managed Postgres), Identity, Blobs, unlimited Forms, scheduled functions, and Deploy Previews for every pull request.',
+      theirStrengths: [
+        { title: 'Previews with their own data', text: 'Every pull request gets a Deploy Preview, and with Netlify Database each one gets its own database branch with a copy of production data. Stacks previews get a database of their own, without production\'s data.' },
+        { title: 'Batteries for a site', text: 'Forms are free and unlimited, Identity adds sign-up and login at no extra cost, and Blobs stores files, all without a second vendor.' },
+        { title: 'A database on the platform', text: 'Netlify Database is managed Postgres built in, so a small app can keep its data without a Marketplace provider.' },
+        { title: 'A team price, not a seat price', text: 'Pro is $20 a month with unlimited members, and static pages are served from a global CDN with nothing to size.' },
+      ],
+      ourStrengths: [
+        { title: 'A site that does not pause', text: 'Netlify prices everything in credits: 15 per production deploy, 20 per GB of bandwidth, 10 per GB-hour of function compute. Its billing FAQ says that when the month\'s credits are used up, the sites pause and visitors see a "Site not available" page until the next cycle, an upgrade, a credit pack, or auto recharge, which is off by default. A Stacks server costs the same whatever the traffic does.' },
+        { title: 'No function stopwatch', text: 'A Netlify function stops after 60 seconds, a scheduled one after 30, and a background one after 15 minutes; buffered payloads are capped at 6 MB and background payloads at 256 KB. Stacks jobs run as long as their timeout says, with retries and batches.' },
+        { title: 'Realtime that is generally available', text: 'Netlify Functions cannot hold WebSocket connections; that needs Netlify Server, in Early Access until January 2027, with at most 3 instances, and full-stack frameworks do not run on it yet. Stacks realtime channels and broadcasting are part of the framework.' },
+        { title: 'The backend, not just the hosting', text: 'Netlify gives you a Postgres database and Identity; Stacks gives you models, migrations, relationships, auth with passkeys, 2FA and roles, queues, and an admin dashboard over every model, typed end to end.' },
+        mailServerStrength,
+        updatesStrength,
+      ],
+      rows: [
+        { dimension: 'What it is', stacks: 'A framework, deployed to your servers', other: 'A hosting platform with data services' },
+        { dimension: 'Billing', stacks: 'Your server\'s price', other: 'Monthly credits for deploys, compute, bandwidth, requests' },
+        { dimension: 'Out of budget', stacks: 'The server keeps running', other: 'Sites pause until more credits' },
+        { dimension: 'Database', stacks: 'ORM, migrations, any SQL database', other: 'Managed Postgres, or bring your own' },
+        { dimension: 'User sign-in', stacks: 'Passkeys, 2FA, roles', other: 'Netlify Identity, included' },
+        { dimension: 'Background work', stacks: 'Queues, workers, batches, retries', other: 'Background functions, 15 minutes each' },
+        { dimension: 'Request limits', stacks: 'Your server\'s', other: '60 s per function; 6 MB buffered payloads' },
+        { dimension: 'WebSockets', stacks: 'Built in', other: 'Netlify Server only, in Early Access' },
+        { dimension: 'Previews', stacks: 'A URL per pull request, with its own database', other: 'Per pull request, with a copy of production data' },
+        { dimension: 'Forms', stacks: 'Validated actions', other: 'Free and unlimited' },
+        mailServerRow('No email product; send through another provider'),
+        updatesRow('The platform is updated; your app\'s dependencies are yours to keep current'),
+      ],
+      migration: [
+        { title: 'Data first', text: 'Move the Postgres data into the database Stacks will use, describe the tables as Stacks models, and let buddy generate:migrations confirm the schema matches.' },
+        { title: 'Functions become actions and jobs', text: 'Each function becomes a Stacks action on a route, background functions become queued jobs, and scheduled functions move to app/Scheduler.ts.' },
+        { title: 'Sign-in and forms', text: 'Move Identity users into Stacks auth and point forms at actions that validate and store them, then deploy with one command and switch DNS.' },
+      ],
+      verdict: {
+        pickThem: 'The app is a site with forms, sign-in, and a small database, previews with real data matter to the team, and a monthly credit allowance comfortably covers the traffic.',
+        pickStacks: 'The app has outgrown function time limits, needs realtime that is generally available, or cannot risk pausing when a month\'s credits run out.',
+      },
+      related: ['vercel', 'supabase', 'nextjs'],
     },
   },
 

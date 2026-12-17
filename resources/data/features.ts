@@ -709,7 +709,7 @@ export default defineEvents({
         { title: 'Server or serverless', text: 'A long-running server by default; on AWS the same app can deploy serverless instead, chosen in config.' },
         { title: 'Many projects, one box', text: 'Several apps share a server behind one gateway, each with its own domains, certificates, and ports.' },
         { title: 'Rollback and backups', text: 'buddy deploy:rollback returns a site to its previous release, and db:backup, db:restore, storage:backup, and storage:restore cover the data.' },
-        { title: 'Push to deploy', text: 'The shipped CI workflow runs buddy deploy on every green push to main, and finishes green with a notice when a repo has no deploy secrets yet.' },
+        { title: 'Push to deploy, preview every pull request', text: 'The shipped CI workflow runs buddy deploy on every green push to main. A second deploys each pull request to its own URL on your box, with its own database and secrets, keeps the link current in one comment, and removes it when the pull request closes.' },
       ],
       code: {
         file: 'config/cloud.ts',
@@ -738,6 +738,7 @@ export const tsCloud: CloudConfig = {
       },
       commands: [
         'buddy deploy',
+        'buddy deploy:preview pr-123',
         'buddy cloud --diff',
         'buddy domains:add example.com',
       ],
