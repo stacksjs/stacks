@@ -371,8 +371,8 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
   box-shadow: 0 28px 70px rgba(var(--ink-rgb), 0.16);
 }
 
-/* One column per group, however many the list declares: Compare has four
-  (full-stack, backends, other ecosystems, commerce), the others three. */
+/* One column per group, however many the list declares: Compare has five
+  (full-stack, backends, other ecosystems, hosting, stores), the others three. */
 .mega-groups {
   display: grid;
   grid-auto-columns: 1fr;
@@ -1344,6 +1344,16 @@ input[type="email"]:focus {
   .mega--compact:has(.mega-group:nth-child(4)) .mega-aside {
     display: none;
   }
+}
+
+/* Five groups leave a column too narrow for its title at any width the
+  panel can take, so the aside always gives its room to them. */
+.mega--compact:has(.mega-group:nth-child(5)) .mega-inner {
+  grid-template-columns: 1fr;
+}
+
+.mega--compact:has(.mega-group:nth-child(5)) .mega-aside {
+  display: none;
 }
 
 .mega--compact .mega-link {

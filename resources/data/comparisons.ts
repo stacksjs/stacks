@@ -78,7 +78,7 @@ export interface Comparison {
   kind: string
   language: string
   icon: string
-  group: 'fullstack' | 'backends' | 'ecosystems' | 'commerce'
+  group: 'fullstack' | 'backends' | 'ecosystems' | 'hosting' | 'commerce'
   matrix: ComparisonMatrix
   checked: ComparisonCheck
   page: {
@@ -103,6 +103,7 @@ export const comparisonGroups = [
   { id: 'fullstack', title: 'Full-stack JS', text: 'Frameworks that render pages and own a routing layer.' },
   { id: 'backends', title: 'TypeScript backends', text: 'Server frameworks you would build an API or a service on.' },
   { id: 'ecosystems', title: 'Other ecosystems', text: 'The mature stacks outside TypeScript, and the hosted backends.' },
+  { id: 'hosting', title: 'Hosting platforms', text: 'The platforms that run your code, where Stacks runs on your own server.' },
   { id: 'commerce', title: 'Stores and site builders', text: 'The hosted stores and website builders a Stacks app replaces.' },
 ] as const
 
@@ -1331,7 +1332,7 @@ export const comparisons: Comparison[] = [
     kind: 'Hosting platform',
     language: 'Any framework, Next.js first',
     icon: 'i-hugeicons-cloud-server',
-    group: 'ecosystems',
+    group: 'hosting',
     matrix: { auth: 'byo', orm: 'byo', jobs: 'partial', mail: 'byo', admin: 'byo', realtime: 'partial', deploy: 'hosted', updates: 'partial', mailbox: 'byo' },
     checked: {
       version: 'Vercel, December 2026',
@@ -1406,7 +1407,7 @@ export const comparisons: Comparison[] = [
     kind: 'Hosting platform',
     language: 'Any framework, JS functions',
     icon: 'i-hugeicons-cloud-upload',
-    group: 'ecosystems',
+    group: 'hosting',
     matrix: { auth: 'hosted', orm: 'partial', jobs: 'partial', mail: 'byo', admin: 'byo', realtime: 'partial', deploy: 'hosted', updates: 'partial', mailbox: 'byo' },
     checked: {
       version: 'Netlify, December 2026',
@@ -1480,7 +1481,7 @@ export const comparisons: Comparison[] = [
     kind: 'Cloud platform',
     language: 'Any language, or Docker',
     icon: 'i-hugeicons-server-stack-01',
-    group: 'ecosystems',
+    group: 'hosting',
     matrix: { auth: 'byo', orm: 'partial', jobs: 'partial', mail: 'byo', admin: 'byo', realtime: 'partial', deploy: 'hosted', updates: 'partial', mailbox: 'byo' },
     checked: {
       version: 'Render, December 2026',
@@ -1554,7 +1555,7 @@ export const comparisons: Comparison[] = [
     kind: 'Cloud platform',
     language: 'Any language, via buildpacks',
     icon: 'i-hugeicons-cloud-cog',
-    group: 'ecosystems',
+    group: 'hosting',
     matrix: { auth: 'byo', orm: 'partial', jobs: 'partial', mail: 'byo', admin: 'byo', realtime: 'partial', deploy: 'hosted', updates: 'partial', mailbox: 'byo' },
     checked: {
       version: 'Heroku Cedar and Fir, December 2026',
