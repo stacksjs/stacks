@@ -8,7 +8,14 @@
  */
 import type { ComplianceProfile } from '@stacksjs/types'
 import process from 'node:process'
-import { deployedComplianceProfile, isDeployedEnvironment, isLocalHost } from '@stacksjs/config'
+
+type ComplianceModule = typeof import('@stacksjs/config/compliance')
+let cachedComplianceModule: ComplianceModule | undefined
+
+function loadComplianceModule(): ComplianceModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedComplianceModule ??= require('@stacksjs/config/compliance') as ComplianceModule
+}
 
 /** Drivers that reach their server over the network: Postgres, and the MySQL wire protocol. */
 const NETWORK_DRIVERS = new Set(['postgres', 'mysql', 'singlestore', 'vitess'])
@@ -58,6 +65,7 @@ export function resolveDatabaseTls(target: { driver: string, host?: string }, op
 
   const appEnv = 'appEnv' in options ? options.appEnv : process.env.APP_ENV
   const appUrl = 'appUrl' in options ? options.appUrl : process.env.APP_URL
+  const { deployedComplianceProfile, isDeployedEnvironment, isLocalHost } = loadComplianceModule()
   const standard = deployedComplianceProfile({ APP_ENV: appEnv, APP_URL: appUrl }, options.profile)
   if (standard === false || isLocalHost(target.host))
     return { ssl: false, refusal: null }

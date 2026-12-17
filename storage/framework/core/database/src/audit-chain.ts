@@ -29,7 +29,7 @@
  */
 import type { QueryBuilderDialect } from './dialect'
 import { createHash } from 'node:crypto'
-import { log } from '@stacksjs/logging'
+import { log } from '@stacksjs/logging/runtime'
 import { indexSqlForDialect, isDuplicateColumnError, isDuplicateIndexError } from './dialect'
 import { lockRow } from './row-lock'
 import { parseSqlDateTime, sqlDateTime, sqlHelpers } from './sql-helpers'

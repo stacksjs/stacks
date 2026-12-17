@@ -11,7 +11,14 @@
 import type { Dirent } from 'node:fs'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { plural, snakeCase } from '@stacksjs/strings'
+
+type StringsModule = typeof import('@stacksjs/strings')
+let cachedStringsModule: StringsModule | undefined
+
+function loadStringsModule(): StringsModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedStringsModule ??= require('@stacksjs/strings') as StringsModule
+}
 
 export interface ModelSource {
   /** Absolute path to the model file. */
@@ -85,5 +92,6 @@ export function declaredTableName(source: ModelSource): string {
     return declared[1].toLowerCase()
 
   const named = contents.match(/^\s*name:\s*['"`]([^'"`]+)['"`]/m)
+  const { plural, snakeCase } = loadStringsModule()
   return plural(snakeCase(named?.[1] ?? source.name)).toLowerCase()
 }

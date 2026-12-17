@@ -9,7 +9,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import { path } from '@stacksjs/path'
+import { appPath } from '@stacksjs/path/project'
 import type { ModelSource } from './model-declarations'
 import { collectModels, declaredTableName } from './model-declarations'
 
@@ -23,7 +23,7 @@ import { collectModels, declaredTableName } from './model-declarations'
  */
 export function appModelsForTable(table: string, options: { userRoot?: string } = {}): ModelSource[] {
   const wanted = table.toLowerCase()
-  return collectModels(options.userRoot ?? path.userModelsPath(), 'user')
+  return collectModels(options.userRoot ?? appPath('Models/'), 'user')
     .filter(model => declaredTableName(model) === wanted)
 }
 
