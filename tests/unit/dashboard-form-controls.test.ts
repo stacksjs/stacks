@@ -209,10 +209,10 @@ it('keeps the page builder dropdowns scoped to file selection and editing', () =
     "updateSelectedBlockProp('align', $event.target.value)",
     "updateSelectedBlockProp('columns', Number($event.target.value))",
     'selectCustomComponentTag($event.target.value)',
-    "setPageField('palette', $event.target.value as ClientBuilderPalette)",
-    "setPageField('fontPair', $event.target.value as ClientBuilderFontPair)",
+    "setPageField('palette', $event.target.value)",
+    "setPageField('fontPair', $event.target.value)",
     'aiPageType.set($event.target.value)',
-    'aiPalette.set($event.target.value as ClientBuilderPalette)',
+    'aiPalette.set($event.target.value)',
   ])
 })
 

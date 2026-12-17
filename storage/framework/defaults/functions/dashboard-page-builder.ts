@@ -123,16 +123,16 @@ export const BUILDER_PALETTE_PRESETS: readonly PalettePreset[] = [
     id: 'sunset',
     label: 'Sunset',
     swatch: 'bg-orange-100 ring-orange-500',
-    page: 'bg-amber-50/60 text-stone-900',
-    surface: 'bg-white border border-orange-200/80 shadow-xs',
-    mutedSurface: 'bg-orange-100/50',
-    border: 'border-orange-200/80',
+    page: 'bg-amber-50 text-stone-950',
+    surface: 'bg-white border border-orange-200 shadow-xs',
+    mutedSurface: 'bg-orange-50',
+    border: 'border-orange-200',
     heading: 'text-stone-950',
-    body: 'text-stone-600',
+    body: 'text-stone-700',
     accentBg: 'bg-orange-600 hover:bg-orange-500 text-white',
-    accentText: 'text-orange-600',
-    badge: 'bg-orange-100 text-orange-800 border border-orange-200',
-    secondaryBtn: 'bg-white hover:bg-orange-50 text-stone-900 border border-orange-200',
+    accentText: 'text-orange-700',
+    badge: 'bg-orange-100 text-orange-900 border border-orange-200',
+    secondaryBtn: 'bg-white hover:bg-orange-50 text-stone-900 border border-orange-300',
   },
 ]
 
@@ -186,6 +186,14 @@ export function fontClassFor(fontPair: ClientBuilderFontPair): string {
   if (fontPair === 'serif') return 'font-serif'
   if (fontPair === 'mono') return 'font-mono'
   return 'font-sans'
+}
+
+export function fontStyleFor(fontPair: ClientBuilderFontPair): string {
+  if (fontPair === 'serif')
+    return 'font-family: Georgia, Cambria, "Times New Roman", Times, serif;'
+  if (fontPair === 'mono')
+    return 'font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;'
+  return 'font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;'
 }
 
 export function blockLabelFor(type: ClientBuilderBlockType): string {
@@ -585,7 +593,10 @@ export function compileClientStxPreview(doc: ClientBuilderDocument): string {
       }
       case 'custom-component': {
         const tag = String(p.componentName || 'Component').replace(/[^A-Za-z0-9]/g, '') || 'Component'
-        return `  <section data-builder-block="${escapeStxText(block.id)}" class="px-6 py-12">\n    <div class="mx-auto max-w-6xl">\n      <${tag} />\n    </div>\n  </section>`
+        const headingLine = typeof p.sectionHeading === 'string' && p.sectionHeading.trim()
+          ? `      <h2 class="mb-6 font-bold text-2xl ${theme.heading}">${escapeStxText(p.sectionHeading)}</h2>\n`
+          : ''
+        return `  <section data-builder-block="${escapeStxText(block.id)}" class="px-6 py-12">\n    <div class="mx-auto max-w-6xl">\n${headingLine}      <${tag} />\n    </div>\n  </section>`
       }
       default: {
         const heading = p.heading || p.brand || p.label || blockLabelFor(block.type)

@@ -151,16 +151,16 @@ const PALETTE_CLASSES: Record<PageBuilderPalette, {
     secondaryBtn: 'bg-white/10 hover:bg-white/15 text-white border border-emerald-200/20',
   },
   sunset: {
-    page: 'bg-amber-50/60 text-stone-900',
-    surface: 'bg-white border border-orange-200/80 shadow-xs',
-    mutedSurface: 'bg-orange-100/50',
-    border: 'border-orange-200/80',
+    page: 'bg-amber-50 text-stone-950',
+    surface: 'bg-white border border-orange-200 shadow-xs',
+    mutedSurface: 'bg-orange-50',
+    border: 'border-orange-200',
     heading: 'text-stone-950',
-    body: 'text-stone-600',
+    body: 'text-stone-700',
     accentBg: 'bg-orange-600 hover:bg-orange-500 text-white',
-    accentText: 'text-orange-600',
-    badge: 'bg-orange-100 text-orange-800 border border-orange-200',
-    secondaryBtn: 'bg-white hover:bg-orange-50 text-stone-900 border border-orange-200',
+    accentText: 'text-orange-700',
+    badge: 'bg-orange-100 text-orange-900 border border-orange-200',
+    secondaryBtn: 'bg-white hover:bg-orange-50 text-stone-900 border border-orange-300',
   },
 }
 
@@ -1179,11 +1179,11 @@ export function synthesizeBlueprintPage(input: GeneratePageInput): PageBuilderDo
   const viewPath = 'viewPath' in validatedPath ? validatedPath.viewPath : 'generated-page.stx'
 
   const pageType = (input.pageType || '').toLowerCase()
-  const wantsPricing = pageType === 'pricing' || /\b(?:pricing|plan|tier|subscription|billing)\b/.test(lower)
-  const wantsFaq = pageType === 'pricing' || /\b(?:faq|question|support|help)\b/.test(lower)
-  const wantsTestimonials = /\b(?:testimonial|review|customer|quote|social proof|saas|landing)\b/.test(lower) || pageType === 'landing'
-  const wantsStats = /\b(?:stat|metric|number|kpi|enterprise|scale|benchmark)\b/.test(lower) || pageType === 'landing'
-  const wantsSplit = /\b(?:about|story|mission|workflow|product|showcase|portfolio)\b/.test(lower) || pageType === 'about' || pageType === 'product'
+  const wantsPricing = pageType === 'pricing' || /\b(?:pricing|plans?|tiers?|subscriptions?|billing)\b/.test(lower)
+  const wantsFaq = pageType === 'pricing' || /\b(?:faqs?|questions?|support|help)\b/.test(lower)
+  const wantsTestimonials = /\b(?:testimonials?|reviews?|customers?|quotes?|social proof|saas|landing)\b/.test(lower) || pageType === 'landing'
+  const wantsStats = /\b(?:stats?|metrics?|numbers?|kpis?|enterprise|scale|benchmarks?|impact)\b/.test(lower) || pageType === 'landing'
+  const wantsSplit = /\b(?:about|story|stories|mission|workflows?|products?|showcase|portfolio|splits?|narrative)\b/.test(lower) || pageType === 'about' || pageType === 'product'
 
   const isDevOrCloud = /\b(?:developer|cloud|cli|terminal|devops|api|platform|infra|edge|sdk)\b/.test(lower)
   const isHealthOrClimate = /\b(?:health|clinic|medical|climate|sustainability|eco|green|energy)\b/.test(lower)

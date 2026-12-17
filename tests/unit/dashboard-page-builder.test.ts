@@ -21,7 +21,7 @@ import PageBuilderDeleteAction from '../../storage/framework/defaults/app/Action
 import PageBuilderGenerateAction from '../../storage/framework/defaults/app/Actions/Dashboard/Library/PageBuilderGenerateAction'
 import PageBuilderIndexAction from '../../storage/framework/defaults/app/Actions/Dashboard/Library/PageBuilderIndexAction'
 import PageBuilderSaveAction from '../../storage/framework/defaults/app/Actions/Dashboard/Library/PageBuilderSaveAction'
-import { buildStarterTemplate, compileClientStxPreview } from '../../storage/framework/defaults/functions/dashboard-page-builder'
+import { AI_PROMPT_PRESETS, buildStarterTemplate, compileClientStxPreview, fontStyleFor, palettePresetFor } from '../../storage/framework/defaults/functions/dashboard-page-builder'
 import { buildWebSidebarSections } from '../../storage/framework/defaults/resources/functions/dashboard/sidebar'
 import { resolveDashboardApiAccessGroup } from '../../storage/framework/defaults/routes/dashboard-api'
 
@@ -320,5 +320,55 @@ describe('Dashboard Visual Page Builder, AI Synthesis & ./resources Sync', () =>
 
     const cmsPages = read('storage/framework/defaults/resources/components/Dashboard/Content/PagesDashboard.stx')
     expect(cmsPages).toContain('href="/library/page-builder"')
+  })
+
+  it('enforces Light/Dark contrast, side-by-side Split View, read-only inspector guard, typography, Sunset opacity, and plural AI blueprint sections', () => {
+    // 1. Plural keywords ("metrics", "testimonials") in Climate & Health preset synthesize stats + content-split + testimonials
+    const climatePreset = AI_PROMPT_PRESETS.find(p => p.label === 'Climate & Health Brand')
+    expect(climatePreset).toBeDefined()
+    const synthesized = synthesizeBlueprintPage({
+      prompt: climatePreset!.prompt,
+      pageType: climatePreset!.pageType,
+      palette: climatePreset!.palette,
+    })
+    const synthesizedTypes = synthesized.blocks.map(b => b.type)
+    expect(synthesizedTypes).toContain('stats')
+    expect(synthesizedTypes).toContain('content-split')
+    expect(synthesizedTypes).toContain('testimonials')
+
+    // 2. Opaque Sunset surface & explicit CSS font-family strings
+    expect(palettePresetFor('sunset').page).toContain('bg-amber-50 ')
+    expect(palettePresetFor('sunset').page).not.toContain('bg-amber-50/')
+    expect(fontStyleFor('serif')).toContain('Georgia')
+    expect(fontStyleFor('mono')).toContain('ui-monospace')
+    expect(fontStyleFor('modern')).toContain('ui-sans-serif')
+
+    // 3. Client STX preview emits custom-component sectionHeading
+    const customDoc = buildStarterTemplate('saas')
+    customDoc.blocks.push({
+      id: 'blk_custom_1',
+      type: 'custom-component',
+      props: { componentName: 'ContextMenu', componentPath: 'resources/components/ContextMenu.stx', sectionHeading: 'Live Menu Demo', propsJson: '{}' },
+    })
+    expect(compileClientStxPreview(customDoc)).toContain('Live Menu Demo')
+
+    // 4. PageBuilderDashboard UI invariants from live browser audit
+    const component = read('storage/framework/defaults/resources/components/Dashboard/Library/PageBuilderDashboard.stx')
+    const template = component.slice(component.indexOf('</script>'))
+    expect(template).not.toContain('!.')
+    expect(template).not.toContain(' as ClientBuilder')
+    // Never combine interaction="toggle" with :variant="... ? 'primary' : ..." (causes dark-on-dark in Light Mode)
+    expect(template).not.toMatch(/interaction="toggle"[^>]*:variant="[^"]*'primary'/)
+    // Side-by-side Split View grid, sticky rails, read-only inspector guard, and complete Inspector fields
+    expect(component).toContain('lg:grid-cols-2')
+    expect(template).toContain('Read-Only STX Template')
+    expect(template).toContain(':disabled="isReadOnlyInspect()"')
+    expect(template).toContain(':style="activeFontStyle()"')
+    expect(template).toContain('block.props.sectionHeading')
+    expect(template).toContain('aria-label="Nav link label"')
+    expect(template).toContain('aria-label="Author role"')
+    expect(template).toContain('Highlight as Popular tier')
+    expect(template).toContain('aria-label="Remove FAQ item"')
+    expect(template).toContain('aria-label="Footer link label"')
   })
 })
