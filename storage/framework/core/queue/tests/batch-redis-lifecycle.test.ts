@@ -1,61 +1,69 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { RedisClient } from 'bun'
-import { env } from '@stacksjs/env'
 import { queue as queueConfig } from '@stacksjs/config'
 
 const redisUrl = process.env.REDIS_URL || 'redis://127.0.0.1:6379/0'
 
-// Deliberately NOT `mock.module('@stacksjs/env', ...)`.
-//
-// Bun loads every test file before running any of them, and `src/batch.ts` binds
-// `envVars` from `@stacksjs/env` at import time. A module mock applied at the top
-// of this file therefore replaces the module for the ONE cached `batch.ts`
-// instance that every other queue test shares, so `getQueueDriver()` returned
-// 'redis' repo-wide and the seven `batch-add-races` cases failed with
-// "Batch batch-2282 not found" — reading Redis instead of their own database.
-// `mock.restore()` does not undo `mock.module`, so the afterAll here could not
-// have saved it either.
-//
-// `getQueueDriver()` and `batchRedisUrl()` both read their values at call time,
-// so overriding the live objects inside beforeAll/afterAll gets the same effect
-// scoped to this file's own run.
-const original: { driver: unknown, redis: unknown } = { driver: undefined, redis: undefined }
+// Use an isolated namespace and a different job driver. Every operation on
+// these records must follow the configured batch store, including cleanup.
+let config: { batching?: unknown, connections: Record<string, unknown> }
+const original: Record<string, unknown> = {}
+const prefix = `queue-test-${process.pid}`
+const index = `${prefix}:batches`
 
 const redis = new RedisClient(redisUrl)
 const batchId = `batch-redis-lifecycle-${process.pid}`
-const key = `stacks:batch:${batchId}`
+const key = `${prefix}:batch:${batchId}`
 
-const { recordBatchJobCompletion } = await import('../src/batch')
+const { Batch, DispatchedBatch, recordBatchJobCompletion } = await import('../src/batch')
 
 beforeAll(async () => {
-  original.driver = (env as Record<string, unknown>).QUEUE_DRIVER
-  ;(env as Record<string, unknown>).QUEUE_DRIVER = 'redis'
-
-  const connections = (queueConfig as { connections?: Record<string, unknown> })?.connections
-  if (connections) {
-    original.redis = connections.redis
-    connections.redis = { redis: { url: redisUrl } }
-  }
-
   await redis.connect()
+  config = queueConfig as typeof config
+  original.driver = process.env.QUEUE_DRIVER
+  original.batching = config.batching
+  original.redis = config.connections.redis
+  process.env.QUEUE_DRIVER = 'sync'
+  config.batching = { driver: 'redis', prefix }
+  config.connections.redis = { redis: { url: redisUrl } }
 })
 
 afterAll(async () => {
-  await redis.del(key)
-  redis.close()
-
-  const envBag = env as Record<string, unknown>
   if (original.driver === undefined)
-    delete envBag.QUEUE_DRIVER
+    delete process.env.QUEUE_DRIVER
   else
-    envBag.QUEUE_DRIVER = original.driver
-
-  const connections = (queueConfig as { connections?: Record<string, unknown> })?.connections
-  if (connections && original.redis !== undefined)
-    connections.redis = original.redis
+    process.env.QUEUE_DRIVER = String(original.driver)
+  if (original.batching === undefined)
+    delete config.batching
+  else
+    config.batching = original.batching
+  if (original.redis === undefined)
+    delete config.connections.redis
+  else
+    config.connections.redis = original.redis
+  await redis.del(key, index)
+  redis.close()
 })
 
 describe('Redis batch lifecycle accounting (#2354)', () => {
+  test('cancellation, deletion and pruning use the same batch store as reads', async () => {
+    const batch = new DispatchedBatch(batchId)
+    await redis.hset(key, { id: batchId, pending_jobs: '1', finished_at: '', cancelled_at: '' })
+    await redis.sadd(index, batchId)
+    expect((await batch.fresh())?.id).toBe(batchId)
+    await batch.cancel()
+    expect(await redis.hget(key, 'cancelled_at')).toBeTruthy()
+    await batch.delete()
+    expect(await redis.exists(key)).toBe(false)
+    expect(await redis.smembers(index)).toEqual([])
+
+    await redis.hset(key, { id: batchId, finished_at: '2020-01-01 00:00:00' })
+    await redis.sadd(index, batchId)
+    expect(await Batch.prune(24)).toBe(1)
+    expect(await redis.exists(key)).toBe(false)
+    expect(await redis.smembers(index)).toEqual([])
+  })
+
   test('a duplicate completion cannot push pending_jobs below zero', async () => {
     await redis.hset(key, {
       id: batchId,

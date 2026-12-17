@@ -1,4 +1,5 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { queue } from '@stacksjs/config'
 
 // Regression coverage for `DispatchedBatch.add()` (stacksjs/stacks#2282).
 //
@@ -10,17 +11,19 @@ import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 // dispatched, so `pending_jobs` could reach 0 while jobs were still running
 // and the terminal then/finally callbacks fired mid-batch.
 //
-// `@stacksjs/database` is mocked with an in-memory row store that honours the
+// `@stacksjs/database/runtime` is mocked with an in-memory row store that honours the
 // difference the fix depends on: a relative SQL fragment is evaluated against
 // the row AT WRITE TIME, an absolute value is not. That is exactly what makes
 // the concurrent cases below pass or fail.
 
-// Pin the driver so `incrementBatchCounters` takes the database branch rather
-// than trying to reach Redis. Restored in afterAll — bun runs test files in one
-// process, so leaving it set would silently pin the driver for every file that
-// happens to run after this one.
-const previousQueueDriver = process.env.QUEUE_DRIVER
-process.env.QUEUE_DRIVER = 'sync'
+// The batch store is independent of the driver that runs dispatched jobs.
+let config: { batching?: unknown }
+let previousBatching: unknown
+beforeAll(() => {
+  config = queue as typeof config
+  previousBatching = config.batching
+  config.batching = { driver: 'database' }
+})
 
 const BATCH_ID = 'batch-2282'
 
@@ -148,17 +151,17 @@ const db = {
 // so the real module is captured first and put back afterwards — otherwise the
 // files that load after this one import this test double instead of the real
 // database package and fail on missing exports.
-const realDatabase = { ...(await import('@stacksjs/database')) }
+const realDatabase = { ...(await import('@stacksjs/database/runtime')) }
 
-mock.module('@stacksjs/database', () => ({ db, sql }))
+mock.module('@stacksjs/database/runtime', () => ({ db, sql }))
 
 afterAll(() => {
-  mock.module('@stacksjs/database', () => realDatabase)
+  mock.module('@stacksjs/database/runtime', () => realDatabase)
 
-  if (previousQueueDriver === undefined)
-    delete process.env.QUEUE_DRIVER
+  if (previousBatching === undefined)
+    delete config.batching
   else
-    process.env.QUEUE_DRIVER = previousQueueDriver
+    config.batching = previousBatching
 })
 
 const { DispatchedBatch } = await import('../src/batch')

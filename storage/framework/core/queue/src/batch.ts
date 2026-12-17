@@ -499,7 +499,7 @@ export class DispatchedBatch {
     if (!existing || existing.cancelled_at)
       return
 
-    const driver = getQueueDriver()
+    const driver = await getBatchStoreDriver()
 
     const cancelledNow = driver === 'redis'
       ? await cancelBatchInRedis(this.id)
@@ -834,7 +834,7 @@ export function batchCounterIncrements<TExpression>(
 }
 
 async function deleteBatchRecord(id: string): Promise<void> {
-  const driver = getQueueDriver()
+  const driver = await getBatchStoreDriver()
 
   if (driver === 'redis') {
     await deleteBatchFromRedis(id)
@@ -845,7 +845,7 @@ async function deleteBatchRecord(id: string): Promise<void> {
 }
 
 async function pruneBatchRecords(olderThanHours: number): Promise<number> {
-  const driver = getQueueDriver()
+  const driver = await getBatchStoreDriver()
 
   if (driver === 'redis') {
     return pruneBatchesFromRedis(olderThanHours)
