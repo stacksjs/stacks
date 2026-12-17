@@ -2,6 +2,7 @@
 
 <script client>
 import type {
+  BuilderHistoryState,
   ClientBuilderBlock,
   ClientBuilderBlockType,
   ClientBuilderDocument,
@@ -18,11 +19,18 @@ import {
   BUILDER_PALETTE_PRESETS,
   buildStarterTemplate,
   compileClientStxPreview,
+  createBuilderHistory,
   createClientBlock,
   fontClassFor,
   fontStyleFor,
+  insertBuilderBlockAfter,
+  isEditableKeyboardTarget,
   palettePresetFor,
+  pushBuilderHistory,
+  redoBuilderHistory,
+  reorderBuilderBlocks,
   routePreviewForViewPath,
+  undoBuilderHistory,
 } from '../../../../functions/dashboard-page-builder'
 
 type StudioMode = 'visual' | 'split' | 'source'
@@ -151,11 +159,27 @@ const leftRailOpen = state(true)
 const rightRailOpen = state(true)
 const sourceWrap = state(true)
 
+const history = state<BuilderHistoryState>(createBuilderHistory())
+const draggedBlockId = state<string | null>(null)
+const dragOverBlockId = state<string | null>(null)
+const insertAfterBlockId = state<string | null>(null)
+let lastHistoryCoalesceKey = ''
+let lastHistoryCoalesceAt = 0
+
 const activePalette = derived(() => palettePresetFor(doc().palette))
 const activeFontClass = derived(() => fontClassFor(doc().fontPair))
 const activeFontStyle = derived(() => fontStyleFor(doc().fontPair))
 const isReadOnlyInspect = derived(() => Boolean(inspectUnmanagedView()))
 const effectiveStudioMode = derived<StudioMode>(() => isReadOnlyInspect() ? 'source' : studioMode())
+const canUndo = derived(() => !isReadOnlyInspect() && history().past.length > 0)
+const canRedo = derived(() => !isReadOnlyInspect() && history().future.length > 0)
+const insertAfterLabel = derived(() => {
+  const id = insertAfterBlockId()
+  if (!id)
+    return ''
+  const found = doc().blocks.find(b => b.id === id)
+  return found ? blockLabelFor(found.type) : ''
+})
 const selectedBlockTitle = derived(() => {
   const block = selectedBlock()
   return block ? blockLabelFor(block.type) : ''
@@ -268,12 +292,16 @@ function blockWrapperClass(block: ClientBuilderBlock): string {
 
 function outlineRowClass(block: ClientBuilderBlock): string {
   const isSelected = selectedBlock()?.id === block.id
+  const isDragging = draggedBlockId() === block.id
+  const isDropTarget = dragOverBlockId() === block.id && Boolean(draggedBlockId()) && draggedBlockId() !== block.id
   return [
     'group flex flex-col gap-1.5 px-2.5 py-2 text-left rounded-lg border transition-colors cursor-pointer',
     isSelected
       ? 'bg-blue-50/90 dark:bg-blue-950/50 border-blue-400/70 dark:border-blue-500/60 text-blue-900 dark:text-blue-200'
       : 'bg-white dark:bg-neutral-800/80 border-black/5 dark:border-white/10 text-neutral-800 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-700/60',
-  ].join(' ')
+    isDragging ? 'opacity-50' : '',
+    isDropTarget ? 'ring-2 ring-blue-500 border-blue-500' : '',
+  ].filter(Boolean).join(' ')
 }
 
 function blockSummaryLine(block: ClientBuilderBlock): string {
@@ -283,14 +311,68 @@ function blockSummaryLine(block: ClientBuilderBlock): string {
   return String(p.heading || p.brand || p.label || blockLabelFor(block.type)).slice(0, 46)
 }
 
-function updateDocument(updater: (current: ClientBuilderDocument) => ClientBuilderDocument): void {
+function resetStudioHistory(): void {
+  history.set(createBuilderHistory())
+  lastHistoryCoalesceKey = ''
+  lastHistoryCoalesceAt = 0
+  insertAfterBlockId.set(null)
+  draggedBlockId.set(null)
+  dragOverBlockId.set(null)
+}
+
+function recordHistorySnapshot(coalesceKey?: string): void {
+  const now = Date.now()
+  if (coalesceKey && coalesceKey === lastHistoryCoalesceKey && now - lastHistoryCoalesceAt < 650) {
+    lastHistoryCoalesceAt = now
+    return
+  }
+  history.update(curr => pushBuilderHistory(curr, doc()))
+  lastHistoryCoalesceKey = coalesceKey || ''
+  lastHistoryCoalesceAt = coalesceKey ? now : 0
+}
+
+function undoStudio(): void {
+  if (!canUndo())
+    return
+  const result = undoBuilderHistory(history(), doc())
+  if (!result.document)
+    return
+  history.set(result.history)
+  lastHistoryCoalesceKey = ''
+  lastHistoryCoalesceAt = 0
+  doc.set(result.document)
+  dirty.set(true)
+  const currentSelected = selectedBlockId()
+  if (!result.document.blocks.some(b => b.id === currentSelected))
+    selectedBlockId.set(result.document.blocks[0]?.id || '')
+}
+
+function redoStudio(): void {
+  if (!canRedo())
+    return
+  const result = redoBuilderHistory(history(), doc())
+  if (!result.document)
+    return
+  history.set(result.history)
+  lastHistoryCoalesceKey = ''
+  lastHistoryCoalesceAt = 0
+  doc.set(result.document)
+  dirty.set(true)
+  const currentSelected = selectedBlockId()
+  if (!result.document.blocks.some(b => b.id === currentSelected))
+    selectedBlockId.set(result.document.blocks[0]?.id || '')
+}
+
+function updateDocument(updater: (current: ClientBuilderDocument) => ClientBuilderDocument, coalesceKey?: string): void {
+  recordHistorySnapshot(coalesceKey)
   inspectUnmanagedView.set(null)
   doc.update(updater)
   dirty.set(true)
 }
 
 function setPageField(key: keyof ClientBuilderDocument, value: any): void {
-  updateDocument(curr => ({ ...curr, [key]: value }))
+  const coalesceKey = key === 'palette' || key === 'fontPair' ? undefined : `page:${String(key)}`
+  updateDocument(curr => ({ ...curr, [key]: value }), coalesceKey)
 }
 
 function safeCanvasImageUrl(raw: unknown): string {
@@ -311,13 +393,13 @@ function openMediaPicker(): void {
 function handleMediaSelected(asset: { url?: string, name?: string }): void {
   const safe = safeCanvasImageUrl(asset?.url)
   if (safe) {
-    updateSelectedBlockProp('imageUrl', safe)
+    updateSelectedBlockProp('imageUrl', safe, false)
     noticeMessage.set(`Inserted ${asset?.name || 'image'} from MediaHQ`)
   }
   mediaPickerOpen.set(false)
 }
 
-function updateSelectedBlockProp(propKey: string, value: any): void {
+function updateSelectedBlockProp(propKey: string, value: any, coalesce = true): void {
   const current = selectedBlock()
   if (!current)
     return
@@ -328,7 +410,7 @@ function updateSelectedBlockProp(propKey: string, value: any): void {
         ? { ...b, props: { ...b.props, [propKey]: value } }
         : b,
     ),
-  }))
+  }), coalesce ? `block:${current.id}:${propKey}` : undefined)
 }
 
 function updateBlockNestedItem(propKey: string, index: number, fieldKey: string, value: any): void {
@@ -339,7 +421,7 @@ function updateBlockNestedItem(propKey: string, index: number, fieldKey: string,
   if (!existing[index])
     return
   existing[index] = { ...existing[index], [fieldKey]: value }
-  updateSelectedBlockProp(propKey, existing)
+  updateSelectedBlockProp(propKey, existing, true)
 }
 
 function addBlockNestedItem(propKey: string, templateItem: Record<string, any>): void {
@@ -348,7 +430,7 @@ function addBlockNestedItem(propKey: string, templateItem: Record<string, any>):
     return
   const existing = Array.isArray(current.props[propKey]) ? [...current.props[propKey]] : []
   existing.push({ ...templateItem })
-  updateSelectedBlockProp(propKey, existing)
+  updateSelectedBlockProp(propKey, existing, false)
 }
 
 function removeBlockNestedItem(propKey: string, index: number): void {
@@ -359,7 +441,7 @@ function removeBlockNestedItem(propKey: string, index: number): void {
   if (existing.length <= 1)
     return
   existing.splice(index, 1)
-  updateSelectedBlockProp(propKey, existing)
+  updateSelectedBlockProp(propKey, existing, false)
 }
 
 function updateStringListProp(propKey: string, rawNewlineText: string): void {
@@ -367,7 +449,7 @@ function updateStringListProp(propKey: string, rawNewlineText: string): void {
     .split('\n')
     .map(line => line.trim())
     .filter(Boolean)
-  updateSelectedBlockProp(propKey, lines)
+  updateSelectedBlockProp(propKey, lines, true)
 }
 
 function updatePricingTierFeatures(tierIndex: number, rawText: string): void {
@@ -378,18 +460,25 @@ function updatePricingTierFeatures(tierIndex: number, rawText: string): void {
   updateBlockNestedItem('tiers', tierIndex, 'features', features)
 }
 
+function openInsertAfter(blockId: string): void {
+  insertAfterBlockId.set(blockId)
+  leftRailOpen.set(true)
+  leftTab.set('add')
+}
+
+function clearInsertAfter(): void {
+  insertAfterBlockId.set(null)
+}
+
 function addSectionBlock(type: ClientBuilderBlockType, extraProps: Record<string, any> = {}): void {
   const brand = doc().title || 'Stacks App'
   const created = createClientBlock(type, brand, extraProps)
-  updateDocument((curr) => {
-    const blocks = [...curr.blocks]
-    const footerIndex = blocks.findIndex(b => b.type === 'footer')
-    if (type !== 'footer' && footerIndex !== -1)
-      blocks.splice(footerIndex, 0, created)
-    else
-      blocks.push(created)
-    return { ...curr, blocks }
-  })
+  const targetAfterId = insertAfterBlockId()
+  updateDocument(curr => ({
+    ...curr,
+    blocks: insertBuilderBlockAfter(curr.blocks, targetAfterId, created),
+  }))
+  insertAfterBlockId.set(null)
   selectedBlockId.set(created.id)
   rightTab.set('block')
   if (studioMode() === 'source')
@@ -406,23 +495,74 @@ function insertProjectComponent(comp: ResourceFileEntry): void {
 }
 
 function selectCustomComponentTag(tagName: string): void {
+  const current = selectedBlock()
+  if (!current)
+    return
   const matched = componentTagOptions().find(opt => opt.tagName === tagName)
-  updateSelectedBlockProp('componentName', tagName)
-  if (matched)
-    updateSelectedBlockProp('componentPath', matched.relativePath)
+  updateDocument(curr => ({
+    ...curr,
+    blocks: curr.blocks.map(b =>
+      b.id === current.id
+        ? {
+            ...b,
+            props: {
+              ...b.props,
+              componentName: tagName,
+              ...(matched ? { componentPath: matched.relativePath } : {}),
+            },
+          }
+        : b,
+    ),
+  }))
 }
 
 function moveBlock(blockId: string, delta: -1 | 1): void {
+  const list = doc().blocks
+  const idx = list.findIndex(b => b.id === blockId)
+  const nextIdx = idx + delta
+  if (idx === -1 || nextIdx < 0 || nextIdx >= list.length)
+    return
   updateDocument((curr) => {
-    const idx = curr.blocks.findIndex(b => b.id === blockId)
-    const nextIdx = idx + delta
-    if (idx === -1 || nextIdx < 0 || nextIdx >= curr.blocks.length)
-      return curr
     const blocks = [...curr.blocks]
     const [moved] = blocks.splice(idx, 1)
     blocks.splice(nextIdx, 0, moved!)
     return { ...curr, blocks }
   })
+}
+
+function handleOutlineDragStart(blockId: string, event: DragEvent): void {
+  draggedBlockId.set(blockId)
+  dragOverBlockId.set(blockId)
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', blockId)
+  }
+}
+
+function handleOutlineDragOver(blockId: string, event: DragEvent): void {
+  if (!draggedBlockId())
+    return
+  dragOverBlockId.set(blockId)
+  if (event.dataTransfer)
+    event.dataTransfer.dropEffect = 'move'
+}
+
+function handleOutlineDrop(targetId: string): void {
+  const sourceId = draggedBlockId()
+  draggedBlockId.set(null)
+  dragOverBlockId.set(null)
+  if (!sourceId || sourceId === targetId)
+    return
+  updateDocument(curr => ({
+    ...curr,
+    blocks: reorderBuilderBlocks(curr.blocks, sourceId, targetId),
+  }))
+  selectedBlockId.set(sourceId)
+}
+
+function handleOutlineDragEnd(): void {
+  draggedBlockId.set(null)
+  dragOverBlockId.set(null)
 }
 
 function duplicateBlock(blockId: string): void {
@@ -442,6 +582,8 @@ function duplicateBlock(blockId: string): void {
 function removeBlock(blockId: string): void {
   if (doc().blocks.length <= 1)
     return
+  if (insertAfterBlockId() === blockId)
+    insertAfterBlockId.set(null)
   updateDocument((curr) => {
     const blocks = curr.blocks.filter(b => b.id !== blockId)
     if (selectedBlockId() === blockId && blocks[0])
@@ -452,6 +594,7 @@ function removeBlock(blockId: string): void {
 
 function applyStarterTemplate(kind: 'saas' | 'pricing' | 'editorial' | 'showcase'): void {
   const fresh = buildStarterTemplate(kind)
+  recordHistorySnapshot()
   inspectUnmanagedView.set(null)
   doc.set(fresh)
   selectedBlockId.set(fresh.blocks[1]?.id || fresh.blocks[0]?.id || '')
@@ -465,6 +608,7 @@ function startNewPage(): void {
   const fresh = buildStarterTemplate('saas')
   fresh.viewPath = count === 1 ? 'launch.stx' : `page-${count}.stx`
   fresh.title = count === 1 ? 'Launch Landing Page' : `Custom Page ${count}`
+  resetStudioHistory()
   inspectUnmanagedView.set(null)
   doc.set(fresh)
   selectedBlockId.set(fresh.blocks[1]?.id || fresh.blocks[0]?.id || '')
@@ -486,6 +630,7 @@ async function loadWorkspace(viewPath?: string): Promise<void> {
       resources.set(payload.resources)
 
     if (payload.activeView) {
+      resetStudioHistory()
       if (payload.activeView.managed && payload.activeView.document) {
         inspectUnmanagedView.set(null)
         doc.set(payload.activeView.document)
@@ -614,6 +759,7 @@ async function runAiGeneration(): Promise<void> {
         ...(aiViewPath().trim() ? { viewPath: aiViewPath().trim() } : {}),
       },
     })
+    recordHistorySnapshot()
     inspectUnmanagedView.set(null)
     doc.set(generated.document)
     selectedBlockId.set(generated.document.blocks[1]?.id || generated.document.blocks[0]?.id || '')
@@ -638,6 +784,46 @@ function downloadStxFile(): void {
   const filename = doc().viewPath.split('/').pop() || 'page.stx'
   triggerTextBlobDownload(liveStxSource(), filename.endsWith('.stx') ? filename : `${filename}.stx`)
 }
+
+function handleStudioKeydown(event: KeyboardEvent): void {
+  if (aiModalOpen() || overwriteConfirmOpen() || deleteConfirmOpen() || mediaPickerOpen())
+    return
+  const mod = event.metaKey || event.ctrlKey
+  const key = event.key.toLowerCase()
+  if (mod && key === 's') {
+    event.preventDefault()
+    if (canWriteFiles() && !isReadOnlyInspect())
+      void saveToResources(false)
+    return
+  }
+  if (isEditableKeyboardTarget(event.target))
+    return
+  if (mod && key === 'z' && !event.shiftKey) {
+    event.preventDefault()
+    undoStudio()
+    return
+  }
+  if ((mod && key === 'z' && event.shiftKey) || (event.ctrlKey && !event.metaKey && key === 'y')) {
+    event.preventDefault()
+    redoStudio()
+    return
+  }
+  if (event.altKey && !mod && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+    const id = selectedBlockIdValue()
+    if (!id || isReadOnlyInspect())
+      return
+    event.preventDefault()
+    moveBlock(id, event.key === 'ArrowUp' ? -1 : 1)
+  }
+}
+
+useEventListener('keydown', handleStudioKeydown)
+useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
+  if (dirty() && !saving() && !inspectUnmanagedView()) {
+    event.preventDefault()
+    event.returnValue = ''
+  }
+})
 
 onMount(() => {
   void loadWorkspace()
@@ -762,6 +948,17 @@ onMount(() => {
           <span>Inspector</span>
         </Button>
       </div>
+
+      <div class="flex gap-1 p-0.5 bg-neutral-100 dark:bg-neutral-900/70 rounded-lg" role="group" aria-label="Edit history">
+        <Button size="sm" variant="ghost" title="Undo (Cmd/Ctrl+Z)" ariaLabel="Undo last change" :disabled="!canUndo()" @click="undoStudio()">
+          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-undo-02"></span>
+          <span>Undo</span>
+        </Button>
+        <Button size="sm" variant="ghost" title="Redo (Cmd/Ctrl+Shift+Z)" ariaLabel="Redo change" :disabled="!canRedo()" @click="redoStudio()">
+          <span aria-hidden="true" class="h-3.5 w-3.5 -scale-x-100 i-hugeicons-undo-02"></span>
+          <span>Redo</span>
+        </Button>
+      </div>
     </div>
 
     <div class="flex flex-wrap gap-2 items-center min-w-0">
@@ -850,10 +1047,17 @@ onMount(() => {
         <div
           :for="(block, idx) in doc().blocks"
           :key="block.id"
+          :data-outline-block="block.id"
+          draggable="true"
           :class="outlineRowClass(block)"
           @click="selectedBlockId.set(block.id); rightTab.set('block')"
+          @dragstart.stop="handleOutlineDragStart(block.id, $event)"
+          @dragover.prevent.stop="handleOutlineDragOver(block.id, $event)"
+          @drop.prevent.stop="handleOutlineDrop(block.id)"
+          @dragend="handleOutlineDragEnd()"
         >
-          <div class="flex gap-2 items-center min-w-0 w-full">
+          <div class="flex gap-1.5 items-center min-w-0 w-full">
+            <span aria-hidden="true" title="Drag to reorder section" class="shrink-0 h-3.5 w-3.5 opacity-45 group-hover:opacity-80 cursor-grab active:cursor-grabbing i-hugeicons-arrow-up-down"></span>
             <span aria-hidden="true" :class="'shrink-0 h-4 w-4 opacity-75 ' + blockIconFor(block.type)"></span>
             <div class="flex-1 min-w-0">
               <p class="font-semibold text-xs truncate">{{ blockLabelFor(block.type) }}</p>
@@ -908,6 +1112,16 @@ onMount(() => {
 
       <!-- LEFT TAB 2: + ADD SECTIONS & STARTER TEMPLATES -->
       <div :if="leftTab() === 'add'" class="flex flex-col gap-3 min-w-0">
+        <div
+          :if="insertAfterBlockId()"
+          class="flex gap-2 items-center justify-between px-2.5 py-1.5 text-[11px] text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 rounded-lg dark:border-blue-800/60"
+        >
+          <span class="truncate">Inserting below <strong>{{ insertAfterLabel() }}</strong></span>
+          <button type="button" class="shrink-0 font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer" @click="clearInsertAfter()">
+            Reset
+          </button>
+        </div>
+
         <div>
           <span data-dashboard-muted class="block px-1 font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">
             Section Blocks
@@ -1042,9 +1256,23 @@ onMount(() => {
               <span class="h-2.5 w-2.5 bg-amber-400 rounded-full"></span>
               <span class="h-2.5 w-2.5 bg-emerald-400 rounded-full"></span>
             </div>
-            <code class="px-2.5 py-0.5 max-w-[14rem] font-mono text-[11px] text-neutral-600 truncate dark:text-neutral-300 bg-white dark:bg-neutral-800 rounded">
-              {{ routePreview() }}
-            </code>
+            <div class="flex gap-1.5 items-center min-w-0">
+              <code class="px-2.5 py-0.5 max-w-[14rem] font-mono text-[11px] text-neutral-600 truncate dark:text-neutral-300 bg-white dark:bg-neutral-800 rounded">
+                {{ routePreview() }}
+              </code>
+              <a
+                :if="(currentSavedViewEntry()?.managed || isReadOnlyInspect()) && !dirty()"
+                :href="routePreview()"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open live route in a new tab"
+                aria-label="Open live route in a new tab"
+                class="inline-flex gap-1 items-center shrink-0 px-2 py-0.5 font-medium text-[11px] text-blue-700 dark:text-blue-300 bg-white dark:bg-neutral-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 border border-black/10 rounded dark:border-white/10 transition-colors"
+              >
+                <span>Live</span>
+                <span aria-hidden="true" class="h-3 w-3 i-hugeicons-arrow-up-right-01"></span>
+              </a>
+            </div>
             <span class="shrink-0 text-[11px] text-neutral-500">{{ viewportLabel() }}</span>
           </div>
 
@@ -1055,18 +1283,69 @@ onMount(() => {
             :class="'overflow-hidden rounded-b-xl shadow-lg ' + activeFontClass() + ' ' + activePalette().page"
           >
             <div
-              :for="block in doc().blocks"
+              :for="(block, idx) in doc().blocks"
               :key="block.id"
               :data-canvas-block="block.id"
               :class="blockWrapperClass(block)"
               @click="selectedBlockId.set(block.id); rightTab.set('block')"
             >
-              <!-- Selected Block Floating Label (top-center so it never collides with Navbar logo or CTAs) -->
+              <!-- Selected Block Floating Action Toolbar (top-center so it never collides with Navbar logo or CTAs) -->
               <div
                 :if="selectedBlock()?.id === block.id"
-                class="flex absolute left-1/2 top-0.5 z-20 gap-1.5 items-center px-2 py-0.5 font-sans font-semibold text-[10px] text-white whitespace-nowrap bg-blue-600 rounded-full shadow-sm pointer-events-none -translate-x-1/2"
+                data-canvas-block-toolbar
+                class="flex absolute left-1/2 top-1.5 z-20 gap-0.5 items-center px-2 py-0.5 font-sans text-[10px] text-white whitespace-nowrap bg-blue-600 rounded-full shadow-md -translate-x-1/2"
+                @click.stop=""
               >
-                <span>{{ blockLabelFor(block.type) }}</span>
+                <span class="px-1 font-semibold">{{ blockLabelFor(block.type) }}</span>
+                <span aria-hidden="true" class="mx-0.5 h-3 w-px bg-white/30"></span>
+                <button
+                  type="button"
+                  title="Move up (Alt+Up)"
+                  aria-label="Move selected section up"
+                  :disabled="idx === 0"
+                  class="p-0.5 hover:bg-white/20 rounded-full disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  @click="moveBlock(block.id, -1)"
+                >
+                  <span aria-hidden="true" class="block h-3 w-3 i-hugeicons-arrow-up-01"></span>
+                </button>
+                <button
+                  type="button"
+                  title="Move down (Alt+Down)"
+                  aria-label="Move selected section down"
+                  :disabled="idx === doc().blocks.length - 1"
+                  class="p-0.5 hover:bg-white/20 rounded-full disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  @click="moveBlock(block.id, 1)"
+                >
+                  <span aria-hidden="true" class="block h-3 w-3 i-hugeicons-arrow-down-01"></span>
+                </button>
+                <button
+                  type="button"
+                  title="Duplicate section"
+                  aria-label="Duplicate selected section"
+                  class="p-0.5 hover:bg-white/20 rounded-full cursor-pointer"
+                  @click="duplicateBlock(block.id)"
+                >
+                  <span aria-hidden="true" class="block h-3 w-3 i-hugeicons-copy-01"></span>
+                </button>
+                <button
+                  type="button"
+                  title="Insert a new section below"
+                  aria-label="Insert section below"
+                  class="p-0.5 hover:bg-white/20 rounded-full cursor-pointer"
+                  @click="openInsertAfter(block.id)"
+                >
+                  <span aria-hidden="true" class="block h-3 w-3 i-hugeicons-add-01"></span>
+                </button>
+                <button
+                  type="button"
+                  title="Delete section"
+                  aria-label="Delete selected section"
+                  :disabled="doc().blocks.length <= 1"
+                  class="p-0.5 text-red-200 hover:text-white hover:bg-white/20 rounded-full disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  @click="removeBlock(block.id)"
+                >
+                  <span aria-hidden="true" class="block h-3 w-3 i-hugeicons-delete-02"></span>
+                </button>
               </div>
 
               <!-- NAVBAR -->
@@ -1130,7 +1409,7 @@ onMount(() => {
                     <h3 :class="'mt-1.5 font-bold text-2xl sm:text-3xl ' + activePalette().heading">{{ block.props.heading }}</h3>
                     <p :if="block.props.subheading" :class="'mt-2 text-xs sm:text-sm ' + activePalette().body">{{ block.props.subheading }}</p>
                   </div>
-                  <div :class="'grid gap-4 grid-cols-1 mt-8 ' + (viewport() === 'mobile' ? '' : (Number(block.props.columns) === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'))">
+                  <div :class="'grid gap-4 grid-cols-1 mt-8 ' + (viewport() === 'mobile' ? '' : (Number(block.props.columns) === 2 ? 'sm:grid-cols-2' : Number(block.props.columns) === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'))">
                     <div :for="(feat, fi) in block.props.items || []" :key="block.id + '-ft-' + fi" :class="'p-5 rounded-xl ' + activePalette().surface">
                       <h4 :class="'font-semibold text-sm sm:text-base ' + activePalette().heading">{{ feat.title }}</h4>
                       <p :class="'mt-1.5 text-xs leading-relaxed ' + activePalette().body">{{ feat.description }}</p>
@@ -1290,7 +1569,7 @@ onMount(() => {
             {{ inspectUnmanagedView() ? inspectUnmanagedView()?.relativePath : normalizedTargetLabel() }}
           </code>
           <div class="flex gap-2 items-center shrink-0">
-            <Button size="md" variant="secondary" @click="sourceWrap.set(!sourceWrap())">
+            <Button size="xs" variant="secondary" @click="sourceWrap.set(!sourceWrap())">
               {{ sourceWrap() ? 'No wrap' : 'Wrap lines' }}
             </Button>
             <CopyButton :value="liveStxSource()" label="Copy .stx" size="xs" variant="secondary" />

@@ -21,7 +21,22 @@ import PageBuilderDeleteAction from '../../storage/framework/defaults/app/Action
 import PageBuilderGenerateAction from '../../storage/framework/defaults/app/Actions/Dashboard/Library/PageBuilderGenerateAction'
 import PageBuilderIndexAction from '../../storage/framework/defaults/app/Actions/Dashboard/Library/PageBuilderIndexAction'
 import PageBuilderSaveAction from '../../storage/framework/defaults/app/Actions/Dashboard/Library/PageBuilderSaveAction'
-import { AI_PROMPT_PRESETS, buildStarterTemplate, compileClientStxPreview, fontStyleFor, palettePresetFor } from '../../storage/framework/defaults/functions/dashboard-page-builder'
+import {
+  AI_PROMPT_PRESETS,
+  buildStarterTemplate,
+  cloneBuilderDocument,
+  compileClientStxPreview,
+  createBuilderHistory,
+  createClientBlock,
+  fontStyleFor,
+  insertBuilderBlockAfter,
+  isEditableKeyboardTarget,
+  palettePresetFor,
+  pushBuilderHistory,
+  redoBuilderHistory,
+  reorderBuilderBlocks,
+  undoBuilderHistory,
+} from '../../storage/framework/defaults/functions/dashboard-page-builder'
 import { buildWebSidebarSections } from '../../storage/framework/defaults/resources/functions/dashboard/sidebar'
 import { resolveDashboardApiAccessGroup } from '../../storage/framework/defaults/routes/dashboard-api'
 
@@ -390,5 +405,100 @@ describe('Dashboard Visual Page Builder, AI Synthesis & ./resources Sync', () =>
     const mdToggles = buttonStateToggles('secondary', 'md', false, '')
     expect(mdToggles['h-8']).toBe(true)
     expect(mdToggles['h-6']).toBe(false)
+  })
+
+  it('manages deep-cloned undo/redo history, drag reordering, insert-after placement, and keyboard focus guards', () => {
+    const v1 = buildStarterTemplate('saas')
+    v1.title = 'Version One'
+    const v2 = cloneBuilderDocument(v1)
+    v2.title = 'Version Two'
+    const v3 = cloneBuilderDocument(v1)
+    v3.title = 'Version Three'
+
+    // History push, trimming, undo, redo, and invalidation of redo stack on new edit
+    let hist = createBuilderHistory()
+    expect(undoBuilderHistory(hist, v1).document).toBeNull()
+    expect(redoBuilderHistory(hist, v1).document).toBeNull()
+
+    hist = pushBuilderHistory(hist, v1, 2)
+    hist = pushBuilderHistory(hist, v2, 2)
+    expect(hist.past).toHaveLength(2)
+    // Mutating source v1 after pushing must not mutate stored snapshot
+    v1.title = 'Mutated After Push'
+    expect(hist.past[0]?.title).toBe('Version One')
+
+    // Exceeding limit trims oldest snapshot
+    const v4 = cloneBuilderDocument(v3)
+    v4.title = 'Version Four'
+    hist = pushBuilderHistory(hist, v3, 2)
+    expect(hist.past.map(d => d.title)).toEqual(['Version Two', 'Version Three'])
+
+    // Undo restores v3 and places v4 into future
+    const undone = undoBuilderHistory(hist, v4, 2)
+    expect(undone.document?.title).toBe('Version Three')
+    expect(undone.history.past.map(d => d.title)).toEqual(['Version Two'])
+    expect(undone.history.future.map(d => d.title)).toEqual(['Version Four'])
+
+    // Redo restores v4 and pushes v3 back into past
+    const redone = redoBuilderHistory(undone.history, undone.document!, 2)
+    expect(redone.document?.title).toBe('Version Four')
+    expect(redone.history.past.map(d => d.title)).toEqual(['Version Two', 'Version Three'])
+    expect(redone.history.future).toHaveLength(0)
+
+    // Pushing after undo clears future stack
+    const branched = pushBuilderHistory(undone.history, undone.document!, 2)
+    expect(branched.future).toHaveLength(0)
+
+    // Drag reordering blocks without mutating input array
+    const blocks = buildStarterTemplate('saas').blocks
+    const firstId = blocks[0]!.id
+    const thirdId = blocks[2]!.id
+    const movedDown = reorderBuilderBlocks(blocks, firstId, thirdId)
+    expect(movedDown[2]?.id).toBe(firstId)
+    expect(blocks[0]?.id).toBe(firstId)
+    const movedUp = reorderBuilderBlocks(movedDown, thirdId, firstId)
+    expect(movedUp.map(b => b.id)).toHaveLength(blocks.length)
+    expect(reorderBuilderBlocks(blocks, firstId, firstId).map(b => b.id)).toEqual(blocks.map(b => b.id))
+    expect(reorderBuilderBlocks(blocks, 'missing', firstId).map(b => b.id)).toEqual(blocks.map(b => b.id))
+
+    // Insert block after a chosen section or before footer by default
+    const cta = createClientBlock('cta', 'Test Brand')
+    const insertedAfterFirst = insertBuilderBlockAfter(blocks, firstId, cta)
+    expect(insertedAfterFirst[1]?.id).toBe(cta.id)
+
+    const insertedDefault = insertBuilderBlockAfter(blocks, null, cta)
+    expect(insertedDefault[insertedDefault.length - 1]?.type).toBe('footer')
+    expect(insertedDefault[insertedDefault.length - 2]?.id).toBe(cta.id)
+
+    const footer = createClientBlock('footer', 'Test Brand')
+    const insertedFooter = insertBuilderBlockAfter(blocks, null, footer)
+    expect(insertedFooter[insertedFooter.length - 1]?.id).toBe(footer.id)
+
+    // Keyboard shortcut guard skips editable targets and allows canvas/buttons
+    expect(isEditableKeyboardTarget({ tagName: 'INPUT' } as unknown as EventTarget)).toBe(true)
+    expect(isEditableKeyboardTarget({ tagName: 'textarea' } as unknown as EventTarget)).toBe(true)
+    expect(isEditableKeyboardTarget({ tagName: 'SELECT' } as unknown as EventTarget)).toBe(true)
+    expect(isEditableKeyboardTarget({ tagName: 'DIV', isContentEditable: true } as unknown as EventTarget)).toBe(true)
+    expect(isEditableKeyboardTarget({ tagName: 'DIV', isContentEditable: false } as unknown as EventTarget)).toBe(false)
+    expect(isEditableKeyboardTarget({ tagName: 'BUTTON' } as unknown as EventTarget)).toBe(false)
+    expect(isEditableKeyboardTarget(null)).toBe(false)
+
+    // Studio UI contracts for v2 capabilities & polish fixes
+    const component = read('storage/framework/defaults/resources/components/Dashboard/Library/PageBuilderDashboard.stx')
+    const template = component.slice(component.indexOf('</script>'))
+    expect(component).toContain("useEventListener('keydown', handleStudioKeydown)")
+    expect(component).toContain("useEventListener('beforeunload',")
+    expect(component).not.toMatch(/(?<![.\w])(?:document|window)\./)
+    expect(template).toContain('ariaLabel="Undo last change"')
+    expect(template).toContain('ariaLabel="Redo change"')
+    expect(template).toContain('draggable="true"')
+    expect(template).toContain('@dragstart.stop="handleOutlineDragStart(block.id, $event)"')
+    expect(template).toContain('@drop.prevent.stop="handleOutlineDrop(block.id)"')
+    expect(template).toContain('data-canvas-block-toolbar')
+    expect(template).toContain('aria-label="Insert section below"')
+    expect(template).toContain('sm:grid-cols-2 lg:grid-cols-4')
+    expect(template).toContain('aria-label="Open live route in a new tab"')
+    expect(template).toContain('<Button size="xs" variant="secondary" @click="sourceWrap.set(!sourceWrap())">')
+    expect(template).not.toContain('<Button size="md" variant="secondary" @click="sourceWrap.set(!sourceWrap())">')
   })
 })

@@ -13,7 +13,9 @@ Unlike hosted website builders that lock your markup behind a proprietary cloud 
 - **12 Responsive Section Blocks**: `Navigation Bar`, `Hero Banner`, `Logo Cloud`, `Features Grid`, `Content Split`, `Metrics Strip`, `Pricing Tiers`, `Testimonials`, `FAQ Accordion`, `Call to Action`, `Footer`, and `./resources Component` blocks.
 - **MediaHQ Asset Integration**: Click **Browse MediaHQ** inside `Hero Banner` or `Content Split` blocks to search, filter by tags or favorites, upload new images, and insert assets from [MediaHQ](/dashboard/mediahq) with live canvas previews and generated `<img>` markup.
 - **Themes & Typography**: Switch live between 5 palettes (`Midnight`, `Editorial`, `Ocean`, `Forest`, `Sunset`) and 3 typography pairings (`Modern Sans`, `Editorial Serif`, `Developer Mono`), or start from 4 one-click full-page starter templates.
-- **Live Preview & `.stx` Source Modes**: Toggle between **Visual Canvas**, **Split View**, and **`.stx Source`** with **Desktop**, **Tablet**, and **Mobile** preview frames, plus one-click copy and `.stx` file download.
+- **Undo / Redo History & Keyboard Shortcuts**: Undo (`Cmd/Ctrl+Z`) and redo (`Cmd/Ctrl+Shift+Z` or `Ctrl+Y`) across block edits, reordering, starter template switches, and AI generations (with coalesced typing snapshots and native text-input undo preserved while typing). Save directly with `Cmd/Ctrl+S`, reorder the selected section with `Alt+Up`/`Alt+Down`, and stay protected against accidental tab closure when you have unsaved edits.
+- **Drag-and-Drop Outline & On-Canvas Controls**: Drag sections in the **Outline** rail to reorder them, or use the interactive floating toolbar on the selected canvas section to move, duplicate, delete, or insert a new section directly below it.
+- **Live Preview & `.stx` Source Modes**: Toggle between **Visual Canvas**, **Split View**, and **`.stx Source`** with **Desktop**, **Tablet**, and **Mobile** preview frames, one-click **Live** route preview for saved pages, copy, and `.stx` file download.
 
 ## AI Page Generation
 
