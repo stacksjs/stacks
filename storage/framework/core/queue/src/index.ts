@@ -437,3 +437,5 @@ export type {
   WorkflowStore,
   WorkflowWaitSignalOptions,
 } from './workflow'
+
+export * from './job-heartbeat'

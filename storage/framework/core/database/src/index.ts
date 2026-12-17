@@ -284,4 +284,5 @@ export type {
 export * from './row-lease'
 export * from './errors'
 export * from './sqlite-pragmas'
+export * from './tenant-scope'
 export { readCommittedTransactionOptions, sqliteWriteOptions } from './transaction-options'

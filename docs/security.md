@@ -40,6 +40,29 @@ These pages say what the software does. An audit also asks which requirement eac
 - [Compliance Evidence](/compliance/evidence): one command that collects the files an auditor asks for.
 - [Admin Panel Compliance Center](/dashboard/compliance): inspect live controls, written policy templates, framework criteria coverage, auto-detected subprocessors, dynamic risk assessment, and 1-click evidence bundles at `/security/compliance`.
 
+## Security and cyber-physical primitives
+
+Beyond automatic defaults, Stacks exports composable primitives across `@stacksjs/security`, `@stacksjs/auth`, `@stacksjs/database`, and `@stacksjs/hq` for high-assurance and cyber-physical applications:
+
+| Primitive | Package | Purpose |
+| --- | --- | --- |
+| `sameOriginRequest()`, `isSafeExternalUrl()` | `@stacksjs/security` | Fail-closed Fetch-Metadata (`Sec-Fetch-Site`), `Origin`/`Referer` verification without trusting `Host`, and strict `https:` external URL allowlisting |
+| `createChainedRecord()`, `verifyChainedRecords()`, `buildEvidenceManifest()`, `verifyEvidenceManifest()` | `@stacksjs/security` | Tamper-evident SHA-256 hash chains and signed chain-of-custody evidence manifests |
+| `computeRetentionExpiry()`, `isEligibleForPurge()`, `createDeletionReceipt()` | `@stacksjs/security` | Automated TTL data retention with Legal Hold purge exemptions and cryptographic deletion receipts |
+| `signEnvelope()`, `verifyEnvelope()`, `MemoryNonceReplayStore` | `@stacksjs/security` | Detached Ed25519 signed envelopes with expiry, audience binding, and nonce replay protection (missions, prescriptions, OTA manifests) |
+| `hashAccessCode()`, `verifyPrimaryOrDuressCode()` | `@stacksjs/security` | Constant-time scrypt verification distinguishing primary vs. silent duress/coercion codes |
+| `createEscalationPlan()`, `evaluateEscalationState()`, `acknowledgeEscalation()` | `@stacksjs/security` | Multi-channel alert escalation ladder with ACK deadlines and SHA-256 acknowledgement receipts |
+| `completeSignInForUser()` | `@stacksjs/auth` | Unified sign-in finalizer enforcing TOTP 2FA challenges, passkey-only policy, and MFA enrollment across password, OAuth, and magic-link flows |
+| `evaluateStepUpRequirement()`, `stepUpRequiredResponse()` | `@stacksjs/auth` | Asymmetric step-up auth requiring fresh Passkey/TOTP re-verification on high-risk actions while exempting safety kill switches |
+| `sqliteSafetyPragmas()`, `applySqliteSafetyPragmas()` | `@stacksjs/database` | Enforces SQLite WAL, foreign keys, `busy_timeout`, `synchronous=NORMAL`, and `PRAGMA secure_delete = ON` |
+| `createHqLocalDiscoveryAgent()` | `@stacksjs/hq` | Loopback local-agent bridge rejecting `Origin: null`/cross-site requests, verifying constant-time Bearer tokens, confining `scanRoots` to `$HOME`, and capping `.env` reads |
+| `withIdempotencyKey()`, `MemoryIdempotencyStore` | `@stacksjs/security` | Deduplicates retried POST/PUT mutations via `Idempotency-Key` with `409 Conflict` payload-mismatch detection |
+| `signCapabilityToken()`, `verifyCapabilityToken()`, `buildSignedCapabilityUrl()` | `@stacksjs/security` | Expiring, scope-bound HMAC-SHA256 guest capability links for rescue pins, evidence views, and contractor passes |
+| `computeWeakEtag()`, `respondJsonWithEtag()` | `@stacksjs/security` | SHA-256 `ETag` generation and `If-None-Match` -> `304 Not Modified` responses |
+| `safeWebhookDispatch()` | `@stacksjs/security` | SSRF-guarded, HMAC-SHA256 signed outbound webhook delivery with replay timestamps and bounded timeouts |
+| `MemoryJobHeartbeatMonitor` | `@stacksjs/queue` | Detects silent cron death when critical scheduled jobs fail to run within their expected window |
+| `resolveScopedTenantId()`, `assertTenantAccess()` | `@stacksjs/database` | Enforces explicit tenant ID pinning across multi-tenant queries |
+
 ## Reporting a vulnerability
 
 To report a vulnerability in Stacks itself, follow the [security policy](https://github.com/stacksjs/stacks/security/policy) rather than opening a public issue.
