@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.855...v0.75.856)
+
+## ✨ Features
+
+- **security**: add signedEnvelope, duress verification, escalationLadder, and asymmetric stepUp primitives ([1008065](https://github.com/stacksjs/stacks/commit/1008065)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.854...v0.75.855)
 
 ## 🐛 Bug Fixes

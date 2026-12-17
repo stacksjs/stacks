@@ -2,7 +2,7 @@
   "name": "@stacksjs/notifications",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.855",
+  "version": "0.75.856",
   "description": "The Stacks notifications integration.",
   "author": "Chris Breuer",
   "contributors": [
