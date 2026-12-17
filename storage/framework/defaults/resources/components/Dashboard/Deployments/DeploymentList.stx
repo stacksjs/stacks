@@ -62,7 +62,7 @@ function rows(): DeploymentRecord[] {
       deployment.branch,
       deployment.environment,
       deployment.author,
-    ].some(value => value.toLowerCase().includes(query))
+    ].some(value => String(value ?? '').toLowerCase().includes(query))
   })
 }
 

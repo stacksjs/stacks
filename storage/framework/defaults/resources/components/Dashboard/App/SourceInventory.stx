@@ -119,7 +119,7 @@ function methodTone(method = 'ANY'): string {
 }
 
 const NAME_COLUMN = { key: 'name', label: 'Name', sortable: true, subtitleKey: 'description', class: 'font-medium text-neutral-900 dark:text-white' }
-const PATH_COLUMN = { key: 'path', label: 'Path', sortable: true, class: 'font-mono text-neutral-600 text-xs dark:text-neutral-300' }
+const PATH_COLUMN = { key: 'path', label: 'Path', sortable: true, class: 'max-w-xs break-all font-mono text-neutral-600 text-xs dark:text-neutral-300' }
 const MODIFIED_COLUMN = { key: 'modifiedAt', label: 'Modified', type: 'datetime' as const, sortable: true, align: 'right' as const, emptyText: 'Unknown', class: 'whitespace-nowrap' }
 
 /**

@@ -712,13 +712,10 @@ onMount(() => { void loadFiles() })
       </div>
 
       {{--
-        The list view. The page owns search, the folder path and the loading
-        and empty states; the table brings sorting and paging, which a large
-        folder had none of. Name is slotted for its icon and the click that
-        opens a folder, and size is slotted so it reads as a size while
-        sorting on the byte count underneath.
+        The list view stays mounted via :show so the nested Table and its
+        sortable header buttons hydrate cleanly on first load.
       --}}
-      <div :else-if="!loadError()">
+      <div :show="!loading() && !loadError() && filteredItems().length > 0 && viewMode() === 'list'">
         <Table :columns="FILE_COLUMNS" :data="fileRows()" paginated :page-size="50" empty-title="No items" empty-description="Nothing to show in this folder.">
           <template #cell="{ row, column }">
             <template :if="column.key === 'name'">

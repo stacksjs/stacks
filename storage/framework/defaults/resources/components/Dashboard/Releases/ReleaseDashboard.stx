@@ -25,7 +25,7 @@ const loadError = state('')
 function rows(): ReleaseRecord[] {
   const query = search().trim().toLowerCase()
   return releases().filter((release) => {
-    if (status() !== 'all' && release.status.toLowerCase() !== status())
+    if (status() !== 'all' && String(release.status || '').toLowerCase() !== status())
       return false
     if (!query)
       return true
@@ -35,7 +35,7 @@ function rows(): ReleaseRecord[] {
       release.status,
       release.notes,
       release.author,
-    ].some(value => value.toLowerCase().includes(query))
+    ].some(value => String(value ?? '').toLowerCase().includes(query))
   })
 }
 
@@ -65,7 +65,7 @@ const COLUMNS = [
 
 const releaseRows = derived(() => rows().map(release => ({
   ...release,
-  statusKey: release.status.toLowerCase(),
+  statusKey: String(release.status || '').toLowerCase(),
 })))
 
 async function loadReleases(): Promise<void> {
@@ -99,12 +99,17 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Releases" description="Release model records and recorded download totals.">
-  <Button variant="secondary" :loading="isLoading()" @click="loadReleases">
-    <span aria-hidden="true" :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
-    Refresh
-  </Button>
-  </PageHeader>
+  <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <p class="font-semibold text-blue-600 text-xs tracking-wide uppercase dark:text-blue-400">Library</p>
+      <h1 class="mt-1 font-bold text-2xl text-gray-900 dark:text-white">Releases</h1>
+      <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Release model records and recorded download totals.</p>
+    </div>
+    <Button variant="secondary" class="self-start" :loading="isLoading()" @click="loadReleases">
+      <span aria-hidden="true" :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      Refresh
+    </Button>
+  </header>
 
   <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadReleases" />
 

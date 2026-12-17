@@ -431,6 +431,18 @@ function handleRowAction(payload: { action: string, row: WebhookEndpointRecord }
   }
 }
 
+function reloadActiveDeliveries(): void {
+  const endpoint = deliveriesEndpoint()
+  if (endpoint)
+    void loadDeliveries(endpoint)
+}
+
+function sendTestToActiveEndpoint(): void {
+  const endpoint = deliveriesEndpoint()
+  if (endpoint)
+    void sendTest(endpoint)
+}
+
 onMount(() => {
   void loadCatalogue()
   void loadEndpoints()
@@ -559,12 +571,12 @@ onMount(() => {
       <div class="flex flex-wrap gap-2 items-center justify-between">
         <span class="text-neutral-500 text-xs dark:text-neutral-400">Showing up to 100 most recent attempts</span>
         <div class="flex gap-2">
-          <Button :if="deliveriesEndpoint()" variant="secondary" size="sm" :loading="loadingDeliveries()" @click="deliveriesEndpoint() && loadDeliveries(deliveriesEndpoint()!)">Refresh</Button>
-          <Button :if="deliveriesEndpoint()" size="sm" :loading="busyId() === deliveriesEndpoint()?.id" :disabled="busyId() !== ''" @click="deliveriesEndpoint() && sendTest(deliveriesEndpoint()!)">Send test event</Button>
+          <Button :if="deliveriesEndpoint()" variant="secondary" size="sm" :loading="loadingDeliveries()" @click="reloadActiveDeliveries()">Refresh</Button>
+          <Button :if="deliveriesEndpoint()" size="sm" :loading="busyId() === deliveriesEndpoint()?.id" :disabled="busyId() !== ''" @click="sendTestToActiveEndpoint()">Send test event</Button>
         </div>
       </div>
 
-      <ErrorBanner :message="deliveriesError()" :loading="loadingDeliveries()" @retry="deliveriesEndpoint() && loadDeliveries(deliveriesEndpoint()!)" />
+      <ErrorBanner :message="deliveriesError()" :loading="loadingDeliveries()" @retry="reloadActiveDeliveries()" />
 
       <div :if="loadingDeliveries() && deliveries().length === 0">
         <SkeletonList label="Loading deliveries" :rows="4" :framed="false" />

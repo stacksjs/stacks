@@ -28,7 +28,7 @@ const visibility = state('all')
 const COLUMNS = [
   // Slotted for the conditional link: a package with a `url` is a link to it,
   // one without is plain text, and the description sits under either.
-  { key: 'name', label: 'Package', sortable: true, slotted: true, class: 'max-w-md' },
+  { key: 'name', label: 'Package', sortable: true, slotted: true, class: 'max-w-xs' },
   { key: 'version', label: 'Version', sortable: true, emptyText: 'Unversioned', class: 'font-mono text-gray-500 dark:text-neutral-400' },
   {
     key: 'visibility',
@@ -42,7 +42,7 @@ const COLUMNS = [
     },
   },
   { key: 'dependencyCount', label: 'Dependencies', type: 'number' as const, sortable: true },
-  { key: 'path', label: 'Path', sortable: true, class: 'font-mono text-xs text-gray-500 dark:text-neutral-400' },
+  { key: 'path', label: 'Path', sortable: true, class: 'max-w-[240px] break-all font-mono text-xs text-gray-500 dark:text-neutral-400' },
 ]
 
 /**
@@ -114,7 +114,7 @@ onMount(() => { void loadPackages() })
       :page-reset-key="visibility()"
       row-key="path"
       searchable
-      search-placeholder="Search name, description, or path"
+      search-placeholder="Search packages or path"
       paginated
       :page-size="25"
       empty-title="No packages found"

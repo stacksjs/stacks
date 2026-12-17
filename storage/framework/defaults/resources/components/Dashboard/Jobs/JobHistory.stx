@@ -9,6 +9,16 @@ import { pushToast } from '../../../../functions/toasts'
 const queues = state<string[]>([])
 const selectedQueue = state('all')
 const selectedStatus = state('all')
+const queueOptions = derived(() => [
+  { value: 'all', label: 'All queues' },
+  ...queues().map(queue => ({ value: queue, label: queue })),
+])
+const statusOptions = [
+  { value: 'all', label: 'All statuses' },
+  { value: 'queued', label: 'Queued' },
+  { value: 'processing', label: 'Processing' },
+  { value: 'failed', label: 'Failed' },
+]
 
 // The server searches, filters and pages across the waiting and failed jobs
 // (stacksjs/stacks#3201); useServerList keeps the request order, paging and
@@ -98,8 +108,8 @@ onMount(() => {
     <div>
       <SearchFilter v-model:searchValue="searchQuery" placeholder="Search job names" ariaLabel="Search jobs" class="w-full" />
     </div>
-    <Select v-model:value="selectedQueue" ariaLabel="Queue" placeholder="" :options="[{ value: 'all', label: 'All queues' }, ...queues().map(queue => ({ value: queue, label: queue }))]" />
-    <Select v-model:value="selectedStatus" ariaLabel="Status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, { value: 'queued', label: 'Queued' }, { value: 'processing', label: 'Processing' }, { value: 'failed', label: 'Failed' }]" />
+    <Select v-model:value="selectedQueue" ariaLabel="Queue" placeholder="" :options="queueOptions()" />
+    <Select v-model:value="selectedStatus" ariaLabel="Status" placeholder="" :options="statusOptions" />
   </div>
 
   <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="load" />

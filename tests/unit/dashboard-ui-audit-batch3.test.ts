@@ -265,4 +265,76 @@ describe('Dashboard UI Audit Batch 3', () => {
     const modelsOverview = read('storage/framework/defaults/resources/components/Dashboard/Models/ModelsOverview.stx')
     expect(modelsOverview).toContain('sm:min-w-[11rem]')
   })
+
+  it('guards full-dashboard live browser audit fixes across UI primitives, analytics, activity, queries, and overlays', async () => {
+    const { dashboardAnalyticsFlow } = await import('../../storage/framework/core/actions/src/dashboard-analytics-flow')
+    const flowSvg = dashboardAnalyticsFlow()
+    expect(flowSvg).toContain('diagram-cylinder-rim')
+    expect(flowSvg).toContain('light-dark(#eaf3ff, #17253a)')
+
+    const analyticsHub = read('storage/framework/defaults/resources/components/Dashboard/Analytics/AnalyticsHub.stx')
+    expect(analyticsHub).toContain('class="block h-5 w-5 {{ card.icon }}"')
+
+    const css = read('storage/framework/defaults/styles/dashboard-theme.css')
+    expect(css).toContain('.dashboard-analytics-empty > span')
+    expect(css).toContain('html.dark,\nhtml[data-color-mode].dark')
+    expect(css).toContain('.dashboard-settings-source .stx-ce-scroller')
+
+    const table = read('storage/framework/defaults/resources/components/Dashboard/UI/Table.stx')
+    expect(table).toContain('h-8 w-64 text-[13px]')
+    expect(table).toContain('opacity-60 dark:opacity-50 i-hugeicons-arrow-up-down')
+
+    const select = read('storage/framework/defaults/resources/components/Dashboard/UI/Select.stx')
+    expect(select).toContain('leading-[30px]')
+    expect(select).toContain('whitespace-nowrap')
+
+    const button = read('storage/framework/defaults/resources/components/Dashboard/UI/Button.stx')
+    expect(button).toContain('whitespace-nowrap')
+    expect(button).toContain('disabled:opacity-55')
+
+    const activityLog = read('storage/framework/defaults/resources/components/Dashboard/Data/ActivityLog.stx')
+    expect(activityLog).not.toContain('<div :if="!loading() && filteredRecords().length > 0">')
+    expect(activityLog).toContain(':loading="loading()"')
+
+    const jobHistory = read('storage/framework/defaults/resources/components/Dashboard/Jobs/JobHistory.stx')
+    expect(jobHistory).toContain('const queueOptions = derived')
+    expect(jobHistory).toContain(':options="queueOptions()"')
+
+    const queries = read('storage/framework/defaults/resources/components/Dashboard/Queries/QueryDashboard.stx')
+    expect(queries).toContain('break-words font-mono')
+    expect(queries).toContain(':options="connectionOptions()"')
+
+    const sourceInventory = read('storage/framework/defaults/resources/components/Dashboard/App/SourceInventory.stx')
+    expect(sourceInventory).toContain('max-w-xs break-all font-mono')
+
+    const packages = read('storage/framework/defaults/resources/components/Dashboard/Library/PackagesDashboard.stx')
+    expect(packages).toContain('max-w-[240px] break-all font-mono')
+
+    const recordDetail = read('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordDetail.stx')
+    expect(recordDetail).toContain('markImageLoaded')
+    expect(recordDetail).toContain('data-record-image')
+
+    const terminal = read('storage/framework/defaults/resources/components/Dashboard/Deployments/LiveTerminalOutput.stx')
+    expect(terminal).toContain('variant="bare"')
+    expect(terminal).toContain('buttonClass="!p-1.5 !h-7 !w-7 rounded-md text-neutral-300 hover:text-white hover:bg-white/10"')
+
+    const fileManager = read('storage/framework/defaults/resources/components/Dashboard/Content/FileManagerDashboard.stx')
+    expect(fileManager).toContain(':show="!loading() && !loadError() && filteredItems().length > 0 && viewMode() === \'list\'"')
+
+    const dns = read('storage/framework/defaults/resources/components/Dashboard/Infrastructure/DnsDashboard.stx')
+    expect(dns).toContain('shrink-0 sm:w-44')
+
+    for (const file of [
+      'storage/framework/defaults/resources/components/Dashboard/Security/ComplianceDashboard.stx',
+      'storage/framework/defaults/resources/components/Dashboard/Security/QuarantineDashboard.stx',
+      'storage/framework/defaults/resources/components/Dashboard/Webhooks/WebhooksDashboard.stx',
+      'storage/framework/defaults/resources/components/Dashboard/Commerce/CommerceUpsellDetailsDialog.stx',
+    ]) {
+      const tpl = read(file)
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+      expect(tpl).not.toMatch(/\w+\(\)![,.)\s\]]/)
+      expect(tpl).not.toContain('!.')
+    }
+  })
 })

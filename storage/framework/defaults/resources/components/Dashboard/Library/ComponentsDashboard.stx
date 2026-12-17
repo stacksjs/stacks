@@ -27,6 +27,7 @@ const sourceRoot = state('resources/components')
 const loading = state(true)
 const loadError = state('')
 const selectedCategory = state('All')
+const categoryOptions = derived(() => categories().map(category => ({ value: category, label: category })))
 const dialogOpen = state(false)
 const saving = state(false)
 const saveError = state('')
@@ -182,7 +183,7 @@ onMount(() => {
         {{-- The options are bound as an attribute: an interpolation inside slot
              content is preserved but never evaluated on the installed stx.
              See stacksjs/stx#2095. --}}
-        <Select v-model:value="selectedCategory" ariaLabel="Filter by category" placeholder="" :options="[...categories().map(category => ({ value: category, label: category }))]" />
+        <Select v-model:value="selectedCategory" ariaLabel="Filter by category" placeholder="" :options="categoryOptions()" />
       </template>
     </Table>
   </section>

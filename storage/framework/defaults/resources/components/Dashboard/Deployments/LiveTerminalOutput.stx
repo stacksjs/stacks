@@ -82,7 +82,7 @@ onDestroy(() => {
       </div>
       <div class="flex gap-1.5 items-center mt-1">
         <p class="font-mono text-neutral-400 text-xs">{{ filePath() }}</p>
-        <CopyButton :value="filePath()" iconOnly ariaLabel="Copy deployment log path" />
+        <CopyButton :value="filePath()" iconOnly variant="bare" ariaLabel="Copy deployment log path" buttonClass="!p-1.5 !h-7 !w-7 rounded-md text-neutral-300 hover:text-white hover:bg-white/10" />
       </div>
     </div>
     <div class="flex flex-wrap gap-2 items-center">

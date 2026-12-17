@@ -231,9 +231,11 @@ onMount(() => {
         <h2 class="font-semibold text-neutral-900 dark:text-white">Configured records</h2>
         <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">The records declared in config/dns.ts. Changes made directly at your DNS provider do not appear here.</p>
       </div>
-      <div class="flex flex-col gap-2 sm:flex-row">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div class="sm:w-72"><SearchFilter v-model:searchValue="search" placeholder="Search records" ariaLabel="Search DNS records" /></div>
-        <Select v-model:value="typeFilter" ariaLabel="Filter DNS record type" placeholder="" :options="[{ value: 'all', label: 'All types' }, { value: 'A', label: 'A (IPv4 address)' }, { value: 'AAAA', label: 'AAAA (IPv6 address)' }, { value: 'CNAME', label: 'CNAME (alias)' }, { value: 'MX', label: 'MX (mail server)' }, { value: 'TXT', label: 'TXT (text)' }]" />
+        <div class="shrink-0 sm:w-44">
+          <Select v-model:value="typeFilter" ariaLabel="Filter DNS record type" placeholder="" :options="[{ value: 'all', label: 'All types' }, { value: 'A', label: 'A (IPv4 address)' }, { value: 'AAAA', label: 'AAAA (IPv6 address)' }, { value: 'CNAME', label: 'CNAME (alias)' }, { value: 'MX', label: 'MX (mail server)' }, { value: 'TXT', label: 'TXT (text)' }]" />
+        </div>
       </div>
     </div>
 

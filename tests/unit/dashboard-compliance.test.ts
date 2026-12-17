@@ -158,8 +158,14 @@ describe('Dashboard Compliance Admin Panel & Audit Fixes', () => {
     expect(component).toContain("id: 'criteria'")
     expect(component).toContain("id: 'governance'")
     expect(component).toContain('Download Full Policy Pack (.md)')
+    expect(component).toContain('activePolicyMarkdown()')
     expect(component).not.toMatch(/(?<![.\w])fetch\s*\(/)
     expect(component).not.toMatch(/(?<![.\w])(?:document|window)\./)
+    const templateOnly = component
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+    expect(templateOnly).not.toMatch(/\w+\(\)![,.)\s\]]/)
+    expect(templateOnly).not.toContain('!.')
 
     const apiRoutes = read('storage/framework/defaults/routes/dashboard-api.ts')
     expect(apiRoutes).toContain("route.get('/security/compliance', 'Actions/Dashboard/Security/ComplianceIndexAction').cache({ private: true, noStore: true })")

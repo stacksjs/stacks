@@ -243,6 +243,24 @@ function closeDeleteDialog(): void {
   pendingDelete.set(null)
 }
 
+function confirmRestore(): void {
+  const item = pendingRestore()
+  if (item)
+    void restoreItem(item, false)
+}
+
+function confirmForceRestore(): void {
+  const pending = pendingForceRestore()
+  if (pending)
+    void restoreItem(pending.item, true)
+}
+
+function confirmDelete(): void {
+  const item = pendingDelete()
+  if (item)
+    void deleteItem(item)
+}
+
 function handleRowAction(payload: { action: string, row: QuarantinedItem }): void {
   if (payload.action === 'view')
     inspectingItem.set(payload.row)
@@ -372,7 +390,7 @@ onMount(() => {
     :busy="actionBusy()"
     :error="restoreDialogError()"
     @close="closeRestoreDialog()"
-    @confirm="pendingRestore() && restoreItem(pendingRestore()!, false)"
+    @confirm="confirmRestore()"
   />
 
   <ConfirmDialog
@@ -385,7 +403,7 @@ onMount(() => {
     :busy="actionBusy()"
     :error="forceRestoreDialogError()"
     @close="closeForceRestoreDialog()"
-    @confirm="pendingForceRestore() && restoreItem(pendingForceRestore()!.item, true)"
+    @confirm="confirmForceRestore()"
   />
 
   <ConfirmDialog
@@ -397,6 +415,6 @@ onMount(() => {
     :busy="actionBusy()"
     :error="deleteDialogError()"
     @close="closeDeleteDialog()"
-    @confirm="pendingDelete() && deleteItem(pendingDelete()!)"
+    @confirm="confirmDelete()"
   />
 </section>

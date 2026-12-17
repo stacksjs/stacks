@@ -104,6 +104,12 @@ function deleteRecord(): void {
   emit('delete', current)
   emit('close')
 }
+
+function retryResponses(): void {
+  const current = record()
+  if (current)
+    void loadResponses(current.id)
+}
 </script>
 
 <Modal
@@ -134,7 +140,7 @@ function deleteRecord(): void {
     <section aria-label="Latest responses">
       <h3 class="font-semibold text-gray-900 text-sm dark:text-white">Latest responses</h3>
       <div :if="loadingResponses()" class="mt-3"><SkeletonList label="Loading responses" :rows="3" mark="none" :framed="false" /></div>
-      <div :else-if="responsesError()" class="mt-3"><ErrorBanner :message="responsesError()" :loading="loadingResponses()" @retry="record() && loadResponses(record()!.id)" /></div>
+      <div :else-if="responsesError()" class="mt-3"><ErrorBanner :message="responsesError()" :loading="loadingResponses()" @retry="retryResponses()" /></div>
       <p :else-if="responses().length === 0" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">No order has seen this offer yet.</p>
       <ul :else class="mt-3 divide-gray-100 divide-y dark:divide-neutral-700">
         <li :for="response in responses()" :key="response.id" class="flex gap-3 items-center justify-between py-2.5">

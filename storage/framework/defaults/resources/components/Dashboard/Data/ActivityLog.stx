@@ -190,13 +190,21 @@ onMount(() => {
       <div class="w-full sm:w-72"><SearchFilter v-model:searchValue="search" placeholder="Search activity log" ariaLabel="Search activity log" /></div>
     </div>
 
-    <div :if="loading()"><SkeletonTable label="Loading activity log" :framed="false" :rows="6" :columns="5" /></div>
-
-    <EmptyState :if="!loading() && !loadError() && filteredRecords().length === 0" icon="i-hugeicons-activity-03" :title="search() ? 'No matching records' : 'No activity has been recorded.'" :description="search() ? 'Try a different search term.' : 'New records will appear here automatically.'" />
-
-    <div :if="!loading() && filteredRecords().length > 0">
-      <Table :columns="COLUMNS" :data="recordRows()" paginated :page-size="25" :framed="false" :row-actions="rowActions()" action-label-key="description" @row-action="handleRowAction" />
-    </div>
+    <Table
+      :if="!loadError() || records().length > 0"
+      :columns="COLUMNS"
+      :data="recordRows()"
+      :loading="loading()"
+      :page-reset-key="search()"
+      paginated
+      :page-size="25"
+      :framed="false"
+      :row-actions="rowActions()"
+      action-label-key="description"
+      :empty-title="search() ? 'No matching records' : 'No activity has been recorded.'"
+      :empty-description="search() ? 'Try a different search term.' : 'New records will appear here automatically.'"
+      @row-action="handleRowAction"
+    />
   </Card>
 
   <ConfirmDialog

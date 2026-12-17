@@ -104,6 +104,10 @@ describe('Phase 6a: Dashboard keyboard shortcuts', () => {
     clock += 1500
     handler.handleKeydown(makeKeyEvent({ key: 'h' }))
 
+    // Synthetic or browser autofill keyboard events without a string key must not throw
+    expect(() => handler.handleKeydown(makeKeyEvent({ key: undefined as unknown as string }))).not.toThrow()
+    expect(() => handler.handleKeydown(makeKeyEvent({ key: undefined as unknown as string, altKey: true, shiftKey: true }))).not.toThrow()
+
     expect(calls).toEqual([
       'search',
       'help',

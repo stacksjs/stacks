@@ -77,6 +77,10 @@ const pageDescription = derived(() => mode() === 'slow'
 const emptyTitle = derived(() => mode() === 'slow' ? 'No slow queries in this range' : 'No query logs in this range')
 const hasActiveFilters = derived(() => Boolean(search().trim()) || connection() !== 'all' || type() !== 'all' || (mode() !== 'slow' && status() !== 'all'))
 const connections = derived(() => data().connections)
+const connectionOptions = derived(() => [
+  { value: 'all', label: 'All connections' },
+  ...connections().map(item => ({ value: item, label: item })),
+])
 const averageDuration = derived(() => `${counts().averageDuration.toFixed(2)} ms`)
 
 function clearFilters(): void {
@@ -190,7 +194,7 @@ onMount(() => {
           <div class="w-full sm:w-56">
             <SearchFilter v-model:searchValue="search" placeholder="Filter SQL..." ariaLabel="Filter SQL queries" />
           </div>
-          <Select v-model:value="connection" id="query-connection" ariaLabel="Connection" placeholder="" :options="[{ value: 'all', label: 'All connections' }, ...connections().map(item => ({ value: item, label: item }))]" />
+          <Select v-model:value="connection" id="query-connection" ariaLabel="Connection" placeholder="" :options="connectionOptions()" />
           <Select v-model:value="type" id="query-type" ariaLabel="Query type" placeholder="" :options="[{ value: 'all', label: 'All types' }, { value: 'SELECT', label: 'SELECT' }, { value: 'INSERT', label: 'INSERT' }, { value: 'UPDATE', label: 'UPDATE' }, { value: 'DELETE', label: 'DELETE' }, { value: 'OTHER', label: 'OTHER' }]" />
           <Select :if="mode() !== 'slow'" v-model:value="status" id="query-status" ariaLabel="Query status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, { value: 'completed', label: 'Completed' }, { value: 'slow', label: 'Slow' }, { value: 'failed', label: 'Failed' }]" />
         </div>
@@ -223,7 +227,7 @@ onMount(() => {
             <td class="pl-5 pr-4 py-3.5 max-w-2xl">
               <div class="flex gap-2 items-start">
                 <span :class="'inline-flex flex-none items-center px-2 py-0.5 font-semibold text-[10px] rounded ' + typeClass(query.type)">{{ query.type }}</span>
-                <code class="block break-all font-mono text-neutral-800 text-xs dark:text-neutral-200">{{ formatQuery(query.query) }}</code>
+                <code class="block break-words font-mono text-neutral-800 text-xs dark:text-neutral-200">{{ formatQuery(query.query) }}</code>
               </div>
             </td>
             <td class="px-4 py-3.5 text-neutral-500 text-sm dark:text-neutral-400">{{ query.connection }}</td>

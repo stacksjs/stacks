@@ -25,9 +25,24 @@ export function dashboardAnalyticsFlow(): string {
   })
   if (!svg)
     throw new Error('Could not render the request analytics flowchart.')
-  return svg.replace('</svg>', `<style>
+  // Split the database cylinder's lower top-rim arc into a separate stroke-only
+  // path so nonzero fill winding does not punch a transparent hole in the cap.
+  const fixedCylinder = svg.replace(
+    /(<path\b[^>]*\bd="M\s*[\d.]+\s+[\d.]+a[\d.\s-]+v[\d.]+a[\d.\s-]+z)\s+(M\s*[\d.]+\s+[\d.]+a[\d.\s-]+)"\s*\/>/,
+    '$1"/><path class="diagram-cylinder-rim" fill="none" stroke="#7baaf0" stroke-width="1.5" d="$2"/>',
+  )
+  return fixedCylinder.replace('</svg>', `<style>
     :root { color-scheme: light dark; }
-    .diagram-edge-label { fill: light-dark(#33587d, #bad4f6); }
-    g[paint-order="stroke"] { stroke: light-dark(#fff, #1f1f1f); }
+    [data-node-id="requests"] rect,
+    [data-node-id="records"] path:first-of-type { fill: light-dark(#eaf3ff, #17253a); stroke: light-dark(#7baaf0, #4f86d6); }
+    .diagram-cylinder-rim { stroke: light-dark(#7baaf0, #4f86d6); }
+    [data-node-id="requests"] text,
+    [data-node-id="records"] text { fill: light-dark(#163d79, #dbeafe); }
+    [data-node-id="traffic"] rect,
+    [data-node-id="performance"] rect { fill: light-dark(#eaf8f0, #122d22); stroke: light-dark(#72b995, #3d9970); }
+    [data-node-id="traffic"] text,
+    [data-node-id="performance"] text { fill: light-dark(#155338, #d1fae5); }
+    .diagram-edge-label { fill: light-dark(#33587d, #bad4f6); font-size: 12px; font-weight: 500; }
+    g[paint-order="stroke"] { stroke: light-dark(#fff, #171717); stroke-width: 6; }
   </style></svg>`)
 }

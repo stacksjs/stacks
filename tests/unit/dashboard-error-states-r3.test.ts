@@ -27,7 +27,7 @@ describe('Phase 5c-1: false-healthy empty state prevention and ErrorBanner stand
 
     const files = read('storage/framework/defaults/resources/components/Dashboard/Content/FileManagerDashboard.stx')
     expect(files).toContain(":else-if=\"!loadError() && viewMode() === 'grid'\"")
-    expect(files).toContain('<div :else-if="!loadError()">')
+    expect(files).toContain(":show=\"!loading() && !loadError() && filteredItems().length > 0 && viewMode() === 'list'\"")
 
     const billing = read('storage/framework/defaults/resources/components/Dashboard/Billing/BillingSettings.stx')
     expect(billing).toContain('<ErrorBanner :if="!loading() && loadError()" :message="loadError()"')
