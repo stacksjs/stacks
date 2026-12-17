@@ -62,6 +62,11 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `safeWebhookDispatch()` | `@stacksjs/security` | SSRF-guarded, HMAC-SHA256 signed outbound webhook delivery with replay timestamps and bounded timeouts |
 | `MemoryJobHeartbeatMonitor` | `@stacksjs/queue` | Detects silent cron death when critical scheduled jobs fail to run within their expected window |
 | `resolveScopedTenantId()`, `assertTenantAccess()` | `@stacksjs/database` | Enforces explicit tenant ID pinning across multi-tenant queries |
+| `sanitizeCsvCell()`, `toSafeCsv()` | `@stacksjs/security` | RFC 4180 CSV serializer neutralizing spreadsheet formula-injection (DDE) payloads |
+| `redactSensitiveFields()`, `buildGdprDataExport()` | `@stacksjs/security` | Declarative GDPR Art. 15/20 data-subject export with automatic secret redaction and SHA-256 digest |
+| `validateBatchIds()` | `@stacksjs/security` | Bounded, deduplicating bulk-mutation ID guard |
+| `detectScheduleConflicts()` | `@stacksjs/security` | Resource and time-window double-booking conflict detector |
+| `buildOpenMetricsText()` | `@stacksjs/security` | Prometheus / OpenMetrics 0.0.4 health telemetry serializer |
 
 ## Reporting a vulnerability
 
