@@ -1,11 +1,11 @@
 import type {
   CreateIndexOptions,
-  CurationRule,
-  ImportDocumentsOptions,
-  ImportDocumentsResult,
-  IndexAlias,
+  SearchCuration,
+  SearchImportOptions,
+  SearchImportResult,
+  SearchImportSource,
+  SearchAlias,
   ScopedSearchKeyOptions,
-  SearchCollectionSchema,
   SearchEngineDriver,
   SearchEngineHealth,
   SearchEngineMetrics,
@@ -25,6 +25,7 @@ import { searchEngine } from '@stacksjs/config'
 import { unsupportedFeature } from '../errors'
 import { guardedHealth } from '../health'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
+import { documentsFrom } from '../import-source'
 import { validateSearchSchema } from '../schema'
 
 export interface ZigSearchConfig {
@@ -478,40 +479,44 @@ async function addDocument(indexName: string, doc: any): Promise<any> {
   return addDocuments(indexName, [doc])
 }
 
-async function importDocuments(
-  indexName: string,
-  documents: Iterable<Record<string, unknown>> | AsyncIterable<Record<string, unknown>>,
-  options: ImportDocumentsOptions = {},
-): Promise<ImportDocumentsResult> {
+async function importDocuments(indexName: string, source: SearchImportSource, options: SearchImportOptions = {}): Promise<SearchImportResult> {
   const batchSize = options.batchSize ?? 1000
-  let batch: Array<Record<string, unknown>> = []
-  let imported = 0
-  let failed = 0
-  const failureSample: Array<{ index: number, error: string }> = []
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1)
+    throw new RangeError('batchSize must be a positive integer')
+  const sampleSize = options.failureSampleSize ?? 20
+  const batch: { doc: Record<string, unknown>, line: number }[] = []
+  const result: SearchImportResult = { imported: 0, failed: 0, failureSample: [] }
 
-  const flush = async () => {
-    if (batch.length === 0) return
-    const current = batch
-    batch = []
-    try {
-      await addDocuments(indexName, current)
-      imported += current.length
-    }
-    catch (err) {
-      failed += current.length
-      if (failureSample.length < 10) {
-        failureSample.push({ index: imported, error: (err as Error).message })
-      }
-    }
+  function refuse(line: number, error: string) {
+    result.failed++
+    if (result.failureSample.length < sampleSize)
+      result.failureSample.push({ line, error })
   }
 
-  for await (const doc of documents as AsyncIterable<Record<string, unknown>>) {
-    batch.push(doc)
+  async function flush() {
+    if (!batch.length) return
+    try {
+      await addDocuments(indexName, batch.map(entry => entry.doc))
+      result.imported += batch.length
+    }
+    catch (err) {
+      for (const entry of batch)
+        refuse(entry.line, err instanceof Error ? err.message : String(err))
+    }
+    batch.length = 0
+    options.onProgress?.({ imported: result.imported, failed: result.failed })
+  }
+
+  for await (const entry of documentsFrom(source, 'zig-search')) {
+    if (!entry.doc) {
+      refuse(entry.line, entry.error ?? 'Invalid document')
+      continue
+    }
+    batch.push({ doc: entry.doc, line: entry.line })
     if (batch.length >= batchSize) await flush()
   }
   await flush()
-
-  return { imported, failed, failureSample }
+  return result
 }
 
 async function updateDocument(indexName: string, doc: any): Promise<any> {
@@ -562,7 +567,7 @@ async function getDocument<T extends Record<string, any> = Record<string, unknow
 
 // ---- Aliases ----
 
-async function upsertAlias(alias: string, index: string): Promise<IndexAlias> {
+async function upsertAlias(alias: string, index: string): Promise<SearchAlias> {
   if (isEmbedded()) {
     const engine = await embeddedEngine()
     return engine.upsertAlias(alias, index)
@@ -571,7 +576,7 @@ async function upsertAlias(alias: string, index: string): Promise<IndexAlias> {
   return { alias, index }
 }
 
-async function getAlias(alias: string): Promise<IndexAlias | null> {
+async function getAlias(alias: string): Promise<SearchAlias | null> {
   if (isEmbedded()) {
     const engine = await embeddedEngine()
     return engine.getAlias(alias)
@@ -580,7 +585,7 @@ async function getAlias(alias: string): Promise<IndexAlias | null> {
   return all.find(a => a.alias === alias) ?? null
 }
 
-async function listAliases(): Promise<IndexAlias[]> {
+async function listAliases(): Promise<SearchAlias[]> {
   if (isEmbedded()) {
     const engine = await embeddedEngine()
     return engine.listAliases()
@@ -716,13 +721,13 @@ const faceting = subSetting('faceting', 'faceting', { maxValuesPerFacet: 100 })
 const typoTolerance = subSetting('typoTolerance', 'typo-tolerance', { enabled: true })
 const dictionary = subSetting('dictionary', 'dictionary', [])
 
-async function listCurations(index: string): Promise<CurationRule[]> {
+async function listCurations(index: string): Promise<SearchCuration[]> {
   if (isEmbedded()) return []
   const res = await request<{ items?: any[] }>('GET', `/curation_sets/${encodeURIComponent(index)}`)
-  return (res.items ?? []) as CurationRule[]
+  return (res.items ?? []) as SearchCuration[]
 }
 
-async function upsertCuration(index: string, rule: CurationRule): Promise<CurationRule> {
+async function upsertCuration(index: string, rule: SearchCuration): Promise<SearchCuration> {
   if (isEmbedded()) unsupportedFeature('zig-search', 'Curation rules in embedded mode', 'Use server mode for curation sets.')
   await request('PUT', `/curation_sets/${encodeURIComponent(index)}/items/${encodeURIComponent(rule.id)}`, rule)
   return rule
@@ -733,16 +738,21 @@ async function deleteCuration(index: string, id: string): Promise<void> {
   await request('DELETE', `/curation_sets/${encodeURIComponent(index)}/items/${encodeURIComponent(id)}`)
 }
 
-async function upsertPreset(name: string, value: SearchPreset['value']): Promise<SearchPreset> {
+interface ZigPreset { name: string, value: SearchPreset['params'] }
+
+function fromPreset({ name, value }: ZigPreset): SearchPreset {
+  return { name, params: value }
+}
+
+async function upsertPreset(name: string, value: SearchEngineSearchParams): Promise<SearchPreset> {
   if (isEmbedded()) unsupportedFeature('zig-search', 'Presets in embedded mode', 'Use server mode for stored presets.')
-  await request('PUT', `/presets/${encodeURIComponent(name)}`, { value })
-  return { name, value }
+  return fromPreset(await request<ZigPreset>('PUT', `/presets/${encodeURIComponent(name)}`, { value }))
 }
 
 async function getPreset(name: string): Promise<SearchPreset | null> {
   if (isEmbedded()) return null
   try {
-    return await request<SearchPreset>('GET', `/presets/${encodeURIComponent(name)}`)
+    return fromPreset(await request<ZigPreset>('GET', `/presets/${encodeURIComponent(name)}`))
   }
   catch (err) {
     if ((err as { status?: number })?.status === 404) return null
@@ -752,8 +762,8 @@ async function getPreset(name: string): Promise<SearchPreset | null> {
 
 async function listPresets(): Promise<SearchPreset[]> {
   if (isEmbedded()) return []
-  const res = await request<{ presets?: SearchPreset[] }>('GET', '/presets')
-  return res.presets ?? []
+  const res = await request<{ presets?: ZigPreset[] }>('GET', '/presets')
+  return (res.presets ?? []).map(fromPreset)
 }
 
 async function deletePreset(name: string): Promise<void> {

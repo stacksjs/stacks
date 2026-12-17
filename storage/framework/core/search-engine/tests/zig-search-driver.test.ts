@@ -156,3 +156,30 @@ describeEmbedded('zig-search driver (embedded mode — zero server)', () => {
     expect((await zigSearch.metrics()).documents).toBe(2)
   })
 })
+
+test('maps server preset values to the shared search parameters', async () => {
+  const params = { q: 'ramen' }
+  const preset = { name: 'lunch', value: params }
+  fetchStub = stubFetch(req => Response.json(req.url.endsWith('/presets') ? { presets: [preset] } : preset))
+  const expected = { name: 'lunch', params }
+  expect(await zigSearch.upsertPreset('lunch', params)).toEqual(expected)
+  expect(fetchStub.requests[0]?.json).toEqual({ value: params })
+  expect(await zigSearch.getPreset('lunch')).toEqual(expected)
+  expect(await zigSearch.listPresets()).toEqual([expected])
+})
+
+test('imports split NDJSON chunks and reports rejected source lines', async () => {
+  fetchStub = stubFetch(() => Response.json({ indexed: 1 }))
+  const data = new TextEncoder().encode('{"id":"1","name":"Café"}\n[]\n{"id":"2"}')
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const split = data.indexOf(195) + 1
+      controller.enqueue(data.slice(0, split))
+      controller.enqueue(data.slice(split))
+      controller.close()
+    },
+  })
+  const result = await zigSearch.importDocuments('items', stream, { batchSize: 1 })
+  expect(result).toEqual({ imported: 2, failed: 1, failureSample: [{ line: 2, error: 'not a JSON object' }] })
+  expect(fetchStub.requests.map(req => req.json)).toEqual([{ id: '1', name: 'Café' }, { id: '2' }])
+})

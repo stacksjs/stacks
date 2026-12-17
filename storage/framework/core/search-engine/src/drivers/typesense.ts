@@ -39,6 +39,7 @@ import type { ResolvedGeo } from '../params'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
 import { unsupportedFeature } from '../errors'
 import { guardedHealth, toNumber } from '../health'
+import { documentsFrom } from '../import-source'
 import { validateSearchSchema } from '../schema'
 
 type TypesenseConfig = {
@@ -114,7 +115,6 @@ function isNotFound(error: unknown): boolean {
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
-const MAX_IMPORT_LINE_BYTES = 16 * 1024 * 1024
 
 function withDefaultTimeout(signal?: AbortSignal, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): AbortSignal {
   const timeoutSignal = AbortSignal.timeout(timeoutMs)
@@ -1076,55 +1076,6 @@ async function postImportBatch(indexName: string, body: string, query: string): 
   }
 }
 
-/** Documents from either source: objects as they are, or NDJSON lines parsed one at a time. */
-async function* documentsFrom(source: SearchImportSource): AsyncGenerator<{ doc?: Record<string, unknown>, line: number, error?: string }> {
-  let line = 0
-  if (source instanceof ReadableStream) {
-    const decoder = new TextDecoder()
-    let buffered = ''
-    const parse = (text: string) => {
-      line++
-      if (text.trim() === '') return undefined
-      try {
-        const doc = JSON.parse(text)
-        if (!doc || typeof doc !== 'object' || Array.isArray(doc))
-          return { line, error: 'not a JSON object' }
-        return { doc: doc as Record<string, unknown>, line }
-      }
-      catch (error) {
-        return { line, error: `invalid JSON: ${(error as Error).message}` }
-      }
-    }
-    for await (const chunk of source as ReadableStream<Uint8Array>) {
-      buffered += decoder.decode(chunk, { stream: true })
-      if (buffered.length > MAX_IMPORT_LINE_BYTES)
-        throw new Error(`[search/typesense] NDJSON import line exceeds maximum length of ${MAX_IMPORT_LINE_BYTES} bytes`)
-      let newline = buffered.indexOf('\n')
-      while (newline !== -1) {
-        const entry = parse(buffered.slice(0, newline).replace(/\r$/, ''))
-        buffered = buffered.slice(newline + 1)
-        if (entry) yield entry
-        newline = buffered.indexOf('\n')
-      }
-      if (buffered.length > MAX_IMPORT_LINE_BYTES)
-        throw new Error(`[search/typesense] NDJSON import line exceeds maximum length of ${MAX_IMPORT_LINE_BYTES} bytes`)
-    }
-    buffered += decoder.decode()
-    if (buffered.length > 0) {
-      const entry = parse(buffered)
-      if (entry) yield entry
-    }
-    return
-  }
-  for await (const doc of source as AsyncIterable<Record<string, unknown>> | Iterable<Record<string, unknown>>) {
-    line++
-    if (!doc || typeof doc !== 'object' || Array.isArray(doc))
-      yield { line, error: 'not a document object' }
-    else
-      yield { doc, line }
-  }
-}
-
 interface ImportBatch { docs: Record<string, unknown>[], lines: number[] }
 
 /**
@@ -1201,7 +1152,7 @@ async function streamImport(indexName: string, source: SearchImportSource, optio
 
   try {
     let batch: ImportBatch = { docs: [], lines: [] }
-    for await (const entry of documentsFrom(source)) {
+    for await (const entry of documentsFrom(source, 'typesense')) {
       if (firstError) break
       if (entry.error || !entry.doc) {
         recordFailure({ line: entry.line, error: entry.error ?? 'not a document' })
