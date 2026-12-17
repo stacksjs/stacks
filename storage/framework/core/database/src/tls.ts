@@ -13,7 +13,7 @@ import { deployedComplianceProfile, isDeployedEnvironment, isLocalHost } from '@
 /** Drivers that reach their server over the network: Postgres, and the MySQL wire protocol. */
 const NETWORK_DRIVERS = new Set(['postgres', 'mysql', 'singlestore', 'vitess'])
 
-const STANDARD_NAMES = { soc2: 'SOC 2', hipaa: 'HIPAA' } as const
+const STANDARD_NAMES = { soc2: 'SOC 2', hipaa: 'HIPAA', gdpr: 'GDPR' } as const
 
 export interface DatabaseTls {
   /** Whether the connection asks the server for TLS. */

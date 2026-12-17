@@ -8,7 +8,7 @@ const loading = state(true)
 const couldNotCheck = state(false)
 const features = derived(() => app()?.features ?? [])
 const services = derived(() => app()?.services ?? [])
-const compliance = derived(() => app()?.compliance === 'soc2' ? 'SOC 2' : app()?.compliance === 'hipaa' ? 'HIPAA' : null)
+const compliance = derived(() => app()?.compliance === 'soc2' ? 'SOC 2' : app()?.compliance === 'hipaa' ? 'HIPAA' : app()?.compliance === 'gdpr' ? 'GDPR' : null)
 
 const statusLabels: Record<DashboardOnboardingAppData['services'][number]['status'], string> = {
   'set-up': 'Set up',

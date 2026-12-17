@@ -161,9 +161,9 @@ const SCHEMA: Partial<Record<keyof StacksConfig, SchemaSection>> = {
   compliance: {
     rules: {
       // `false` is a value here, not an absence, so checkOneOf (strings only) does not fit.
-      'profile': (value, path) => value == null || value === false || value === 'soc2' || value === 'hipaa'
+      'profile': (value, path) => value == null || value === false || value === 'soc2' || value === 'hipaa' || value === 'gdpr'
         ? []
-        : [{ path, message: `expected false, 'soc2' or 'hipaa', got ${JSON.stringify(value)}` }],
+        : [{ path, message: `expected false, 'soc2', 'hipaa' or 'gdpr', got ${JSON.stringify(value)}` }],
     },
   },
   queue: {

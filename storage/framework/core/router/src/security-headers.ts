@@ -107,8 +107,8 @@ function isDisabled(): boolean {
     }
     else {
       const profile = runtimeComplianceProfile
-      if (profile !== 'soc2' && profile !== 'hipaa')
-        throw new Error(`[config] compliance.profile must be false, 'soc2' or 'hipaa', got ${JSON.stringify(profile)}.`)
+      if (profile !== 'soc2' && profile !== 'hipaa' && profile !== 'gdpr')
+        throw new Error(`[config] compliance.profile must be false, 'soc2', 'hipaa' or 'gdpr', got ${JSON.stringify(profile)}.`)
       _isDisabledCache = loadComplianceModule().securityHeadersDisabled(process.env, profile)
     }
   }
@@ -161,8 +161,8 @@ function resolveApiCsp(): string | null {
     }
     else {
       const profile = runtimeComplianceProfile
-      if (profile !== 'soc2' && profile !== 'hipaa')
-        throw new Error(`[config] compliance.profile must be false, 'soc2' or 'hipaa', got ${JSON.stringify(profile)}.`)
+      if (profile !== 'soc2' && profile !== 'hipaa' && profile !== 'gdpr')
+        throw new Error(`[config] compliance.profile must be false, 'soc2', 'hipaa' or 'gdpr', got ${JSON.stringify(profile)}.`)
       _apiCspCache = loadComplianceModule().complianceDefault('apiCsp', undefined, false, profile) || null
     }
   }

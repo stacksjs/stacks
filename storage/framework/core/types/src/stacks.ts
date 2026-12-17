@@ -146,7 +146,7 @@ export interface StacksOptions {
   /**
    * **Compliance Options**
    *
-   * The standard the app is held to (`false`, `'soc2'` or `'hipaa'`). It only
+   * The standard the app is held to (`false`, `'soc2'`, `'hipaa'` or `'gdpr'`). It only
    * fills in settings left unset; see `complianceDefault()` in
    * `@stacksjs/config`.
    */

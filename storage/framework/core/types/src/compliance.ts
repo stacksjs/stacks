@@ -2,10 +2,12 @@
  * The standard an app is held to (stacksjs/stacks#3599).
  *
  * `false` changes nothing. `'soc2'` turns on the defaults a SOC 2 audit looks
- * for, and `'hipaa'` sets everything `'soc2'` does plus what the HIPAA
- * Security Rule adds, for an app that stores protected health information.
+ * for, `'hipaa'` sets everything `'soc2'` does plus what the HIPAA Security
+ * Rule adds for protected health information, and `'gdpr'` applies technical
+ * and organisational security defaults aligned with GDPR (Art. 5, Art. 25,
+ * Art. 30, Art. 32).
  */
-export type ComplianceProfile = false | 'soc2' | 'hipaa'
+export type ComplianceProfile = false | 'soc2' | 'hipaa' | 'gdpr'
 
 export interface ComplianceConfig {
   /**

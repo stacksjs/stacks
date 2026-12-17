@@ -291,21 +291,28 @@ const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
   vpcFlowLogRetentionDays: SIX_YEARS,
 })
 
-/** What each profile sets. `hipaa` always includes every key `soc2` has. */
+const GDPR: Readonly<ComplianceDefaults> = Object.freeze({
+  // Everything SOC 2 sets for Art. 32 security and bounded 1-year retention
+  // (Art. 5(1)(e) storage limitation, Art. 5(2) accountability).
+  ...SOC2,
+})
+
+/** What each profile sets. `hipaa` and `gdpr` include every key `soc2` has. */
 export const COMPLIANCE_PROFILES: Readonly<Record<ComplianceStandard, Readonly<ComplianceDefaults>>> = Object.freeze({
   soc2: SOC2,
   hipaa: HIPAA,
+  gdpr: GDPR,
 })
 
 /**
  * The app's profile. A misspelled one throws: an app that asked for HIPAA
- * must never quietly run with no profile at all.
+ * or GDPR must never quietly run with no profile at all.
  */
 export function complianceProfile(): ComplianceProfile {
   const profile = (config as { compliance?: { profile?: unknown } }).compliance?.profile ?? false
-  if (profile === false || profile === 'soc2' || profile === 'hipaa')
+  if (profile === false || profile === 'soc2' || profile === 'hipaa' || profile === 'gdpr')
     return profile
-  throw new Error(`[config] compliance.profile must be false, 'soc2' or 'hipaa', got ${JSON.stringify(profile)}.`)
+  throw new Error(`[config] compliance.profile must be false, 'soc2', 'hipaa' or 'gdpr', got ${JSON.stringify(profile)}.`)
 }
 
 /**

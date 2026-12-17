@@ -23,6 +23,7 @@ export default defineModel({
   ownership: customerOwnership(),
 
   traits: {
+    gdpr: { subject: { via: 'Customer' }, erasure: 'anonymize', basis: 'contract', purpose: 'Software license issuance and activation' },
     useUuid: true,
     useTimestamps: true,
     useSearch: {

@@ -39,9 +39,15 @@ describe('complianceDefault', () => {
 })
 
 describe('the profiles', () => {
-  test('hipaa sets everything soc2 sets', () => {
-    for (const key of Object.keys(COMPLIANCE_PROFILES.soc2))
+  test('hipaa and gdpr set everything soc2 sets', () => {
+    for (const key of Object.keys(COMPLIANCE_PROFILES.soc2)) {
       expect(COMPLIANCE_PROFILES.hipaa).toHaveProperty(key)
+      expect(COMPLIANCE_PROFILES.gdpr).toHaveProperty(key)
+    }
+    expect(COMPLIANCE_PROFILES.gdpr.auditRetentionDays).toBe(COMPLIANCE_PROFILES.soc2.auditRetentionDays)
+    expect(COMPLIANCE_PROFILES.gdpr.multiAzDatabases).toBe(false)
+    expect(COMPLIANCE_PROFILES.gdpr.mfaRequired).toBe(true)
+    expect(COMPLIANCE_PROFILES.gdpr.encryptedBackups).toBe(true)
   })
 
   test('soc2 keeps audit records for a year and hipaa for six', () => {
@@ -279,6 +285,10 @@ describe('choosing a profile', () => {
     expect(issues.map(issue => issue.path)).toEqual(['compliance.profile'])
     expect(validateConfig({ compliance: { profile: false } } as never)).toEqual([])
     expect(validateConfig({ compliance: { profile: 'hipaa' } } as never)).toEqual([])
+    expect(validateConfig({ compliance: { profile: 'gdpr' } } as never)).toEqual([])
+    config.compliance.profile = 'gdpr'
+    expect(complianceProfile()).toBe('gdpr')
+    expect(deployedComplianceProfile({ APP_ENV: 'production' }, 'gdpr')).toBe('gdpr')
   })
 
   test('no profile is the default, in the framework and in the app config a new project gets', async () => {
