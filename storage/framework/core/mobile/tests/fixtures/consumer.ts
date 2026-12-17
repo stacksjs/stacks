@@ -1,5 +1,10 @@
 import type { CraftMobileBridge, MobileApi } from '@stacksjs/mobile'
 import { crypto, getNativeMobileBridge, heartRate, location, mobile, storage } from '@stacksjs/mobile'
+import { craftRoot, deepLinks, followDeepLinks, hasNativeMobileHost, whenBridgeReady } from '@stacksjs/mobile/browser'
+
+const stop: () => void = followDeepLinks(path => path.toUpperCase(), deepLinks)
+const ready: Promise<boolean> = whenBridgeReady()
+void [stop, ready, craftRoot(), hasNativeMobileHost()]
 
 const services: MobileApi = mobile
 const bridge: CraftMobileBridge | null = getNativeMobileBridge()

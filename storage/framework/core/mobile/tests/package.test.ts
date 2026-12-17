@@ -91,6 +91,46 @@ test('the built mobile package has usable declarations and bundles for browsers'
     const direct = await bundledLength('one-api-direct', "import { secureStorage } from 'craft-native/mobile'\nconsole.log(secureStorage)\n")
     expect(throughPackage).toBeLessThanOrEqual(direct + 1536)
 
+    const bridgeBytes = await bundledLength('web-bridge', "export { craftRoot, hasNativeMobileHost, whenBridgeReady, deepLinks, followDeepLinks, deepLinkPath } from '@stacksjs/mobile/browser'\n")
+    expect(bridgeBytes).toBeLessThan(8192)
+    const bridge = await import(pathToFileURL(join(directory, 'web-bridge/web-bridge.js')).href)
+    expect(bridge.hasNativeMobileHost()).toBe(false)
+    expect(await bridge.whenBridgeReady()).toBe(false)
+    expect(await bridge.deepLinks.getInitialURL()).toBeNull()
+    expect(bridge.deepLinkPath('tipami://t?checkout=receipt')).toBe('/t?checkout=receipt')
+    expect(bridge.deepLinkPath('https://elsewhere.example/orders', 'https://tipami.org')).toBeNull()
+
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+    const host = Object.assign(new EventTarget(), { CraftAndroid: {} })
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: host })
+    try {
+      const opened: string[] = []
+      let deliver!: (detail: unknown) => void
+      let removed = false
+      const stop = bridge.followDeepLinks((path: string) => opened.push(path), bridge.deepLinks)
+      expect(bridge.hasNativeMobileHost()).toBe(true)
+      Object.assign(host, { craft: { platform: 'android', deepLinks: {
+        getInitialURL: async () => ({ url: 'tipami://places/cafe' }),
+        onLink(callback: typeof deliver) {
+          deliver = callback
+          return () => { removed = true }
+        },
+      } } })
+      host.dispatchEvent(new Event('craftReady'))
+      await Bun.sleep(0)
+      deliver({ url: 'tipami://places/cafe', initial: true })
+      deliver('tipami://t?checkout=receipt')
+      deliver({ url: 'tipami://orders' })
+      deliver('https://elsewhere.example/orders')
+      expect(opened).toEqual(['/places/cafe', '/t?checkout=receipt', '/orders'])
+      stop()
+      expect(removed).toBe(true)
+    }
+    finally {
+      if (original) Object.defineProperty(globalThis, 'window', original)
+      else Reflect.deleteProperty(globalThis, 'window')
+    }
+
     // The Bun-only testing subpath also retains types in an installed package.
     await writeFile(join(directory, 'testing-consumer.ts'), `
 import { prepareIosSimulatorDriver, serializeSimulatorSteps, createNativeMutationValidator, restoreIosShell } from '@stacksjs/mobile/testing'

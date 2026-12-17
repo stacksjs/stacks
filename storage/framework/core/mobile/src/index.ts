@@ -19,7 +19,6 @@ import {
   biometrics as craftBiometrics,
   brightness as craftBrightness,
   camera as craftCamera,
-  deepLinks as craftDeepLinks,
   device as craftDevice,
   haptics as craftHaptics,
   health as craftHealth,
@@ -44,7 +43,8 @@ import {
 import type { HealthDataType as CraftHealthDataType } from 'craft-native/mobile'
 import type { CraftHost } from './bridge'
 import { auth, background, browser, chrome, clipboard, contextMenu, db, dialog, files, orientation, refresh, shortcuts, statusBar, storeKit, symbols, widgets } from './native'
-import { afterBridge, callNative, craftHost, hasNativeMobileHost, nativeFunctionNow, onCraftEvent, subscribeWhenReady, whenBridgeReady } from './bridge'
+import { afterBridge, callNative, craftHost, hasNativeMobileHost, nativeFunctionNow, onCraftEvent, subscribeWhenReady } from './bridge'
+import { deepLinks } from './browser'
 import { storage } from './storage'
 import { crypto } from './crypto'
 import { scheduledWorkouts } from './scheduled-workouts'
@@ -55,7 +55,6 @@ import type {
   CameraApi,
   CraftMobileBridge,
   CraftReadyEvent,
-  DeepLinksApi,
   SnapshotsApi,
   DeviceApi,
   HapticsApi,
@@ -83,6 +82,7 @@ import type {
   WatchConnectivityApi,
 } from './types'
 
+export { deepLinks, normalizeDeepLinkURL } from './browser'
 export * from './bridge'
 export * from './controls'
 export * from './crash-reporting'
@@ -243,47 +243,6 @@ export const haptics: HapticsApi = {
   prepare: (kind) => {
     const prepare = nativeFunctionNow('haptics.prepare')
     return prepare ? Promise.resolve().then(() => prepare(kind)).then(() => {}, () => {}) : Promise.resolve()
-  },
-}
-export function normalizeDeepLinkURL(value: unknown): string | null {
-  if (typeof value === 'string') return value.trim() || null
-  if (!value || typeof value !== 'object') return null
-  const url = (value as { url?: unknown }).url
-  return typeof url === 'string' && url.trim() ? url : null
-}
-
-/**
- * Deep links, asked of the bridge once there is one.
- *
- * A page mounts before Craft installs its bridge, and a page that follows its
- * links from mount (NativeAppShell does) asked too early: getInitialURL found
- * no bridge and answered null, and the launch link, delivered a moment later
- * marked `initial`, was skipped as already handled. An app opened from a link
- * landed on its home screen. Both calls now wait for the bridge; Craft holds
- * any link that arrives meanwhile until the first subscriber.
- */
-export const deepLinks: DeepLinksApi = {
-  async getInitialURL() {
-    if (!await whenBridgeReady()) return null
-    return normalizeDeepLinkURL(await craftDeepLinks.getInitialURL?.())
-  },
-  onLink(callback) {
-    let stop: (() => void) | null = null
-    let cancelled = false
-    const subscribe = (): void => {
-      if (cancelled) return
-      stop = craftDeepLinks.onLink?.((value: unknown, link?: { initial?: boolean }) => {
-        const url = normalizeDeepLinkURL(value)
-        if (url) callback(url, { initial: link?.initial === true })
-      }) ?? null
-    }
-    // Synchronous when the bridge is already there.
-    if (host()?.craft) subscribe()
-    else void whenBridgeReady().then(subscribe)
-    return () => {
-      cancelled = true
-      stop?.()
-    }
   },
 }
 /**

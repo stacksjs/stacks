@@ -177,6 +177,7 @@
       "@stacksjs/maps/*": ["./core/maps/src/*.ts"],
       "@stacksjs/maps/*.js": ["./core/maps/src/*.ts"],
       "@stacksjs/mobile": ["./core/mobile/src/index.ts"],
+      "@stacksjs/mobile/browser": ["./core/mobile/src/browser.ts"],
       "@stacksjs/mobile/testing": ["./core/mobile/src/testing.ts"],
       "@stacksjs/model-meta": ["./core/model-meta/src/index.ts"],
       "@stacksjs/model-meta/*": ["./core/model-meta/src/*"],

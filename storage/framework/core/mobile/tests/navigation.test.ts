@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { backLabelFor, canGoBack, enterNavTrail, goBack } from '../src/navigation'
+import { backLabelFor, canGoBack, enterNavTrail, followDeepLinks, goBack } from '../src/navigation'
 import type { NavTrailEntry } from '../src/navigation'
 
 describe('back navigation', () => {
@@ -40,8 +40,41 @@ describe('deep links', () => {
     expect(deepLinkPath('not a url', origin)).toBeNull()
   })
 
+  it('keeps a newer link when the initial lookup resolves late', async () => {
+    const launch = Promise.withResolvers<string>()
+    const opened: string[] = []
+    let deliver!: (url: string, link?: { initial: boolean }) => void
+    const stop = followDeepLinks(path => opened.push(path), {
+      getInitialURL: () => launch.promise,
+      onLink(callback) { deliver = callback; return () => {} },
+    })
+    deliver('tipami://places/bakery', { initial: true })
+    deliver('tipami://t?checkout=receipt')
+    launch.resolve('tipami://places/bakery')
+    await launch.promise
+    expect(opened).toEqual(['/t?checkout=receipt'])
+    stop()
+  })
+
+  it('stops pending and queued navigation when the screen leaves', async () => {
+    const launch = Promise.withResolvers<string>()
+    const opened: string[] = []
+    let deliver!: (url: string) => void
+    let stops = 0
+    const stop = followDeepLinks(path => opened.push(path), {
+      getInitialURL: () => launch.promise,
+      onLink(callback) { deliver = callback; return () => { stops++ } },
+    })
+    stop()
+    stop()
+    deliver('tipami://orders')
+    launch.resolve('tipami://places/cafe')
+    await launch.promise
+    expect(opened).toEqual([])
+    expect(stops).toBe(1)
+  })
+
   it('opens the launch link once per session and every later link', async () => {
-    const { followDeepLinks } = await import('../src/navigation')
     const store = new Map<string, string>()
     const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
     Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {

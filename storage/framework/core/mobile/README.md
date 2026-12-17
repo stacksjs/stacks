@@ -367,6 +367,23 @@ hasNativeMobileHost() // true inside the phone shell, even before the bridge
 const native = await whenNativeMobile() // resolves once it knows, false in a browser
 ```
 
+## Deep links in shared web pages
+
+Use `@stacksjs/mobile/browser` for host detection and deep links in pages
+that also run in a browser. The entry bundles only the Craft link adapter and
+the Stacks bridge and navigation helpers.
+
+```ts
+import { deepLinks, followDeepLinks, hasNativeMobileHost } from '@stacksjs/mobile/browser'
+
+if (hasNativeMobileHost())
+  onDestroy(followDeepLinks(path => navigate(path), deepLinks))
+```
+
+Subscribe during setup. The listener waits for the bridge and accepts a
+newer link while the launch URL is loading. A late launch URL cannot replace
+that destination. Call the returned unsubscribe function when leaving the page.
+
 ## Device search index
 
 What a device may index is configuration (`config/mobile.ts`, `spotlight`): one

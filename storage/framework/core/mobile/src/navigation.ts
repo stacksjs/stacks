@@ -288,13 +288,21 @@ const HANDLED_KEY = 'stacks-mobile-deep-link'
  * the app does not open it again.
  */
 export function followDeepLinks(go: (path: string) => void, links: DeepLinksApi): () => void {
-  const open = (link: string): void => {
+  let disposed = false
+  let receivedNewerLink = false
+  const unsubscribe = links.onLink((link, detail) => {
+    if (disposed || detail?.initial) return
     const path = deepLinkPath(link)
-    if (path) go(path)
-  }
+    if (!path) return
+    receivedNewerLink = true
+    go(path)
+  })
 
   void links.getInitialURL().then((link) => {
-    if (!link) return
+    if (!link || (disposed && !receivedNewerLink)) return
+    const path = deepLinkPath(link)
+    if (!path) return
+    // A newer link supersedes the launch destination, including across a reload.
     try {
       if (sessionStorage.getItem(HANDLED_KEY) === link) return
       sessionStorage.setItem(HANDLED_KEY, link)
@@ -302,12 +310,12 @@ export function followDeepLinks(go: (path: string) => void, links: DeepLinksApi)
     catch {
       // No session storage: open it; a reload may open it again.
     }
-    open(link)
+    if (!disposed && !receivedNewerLink) go(path)
   }).catch(() => {})
 
-  return links.onLink((link, detail) => {
-    // The launch link is delivered here too; getInitialURL handles it.
-    if (detail?.initial) return
-    open(link)
-  })
+  return () => {
+    if (disposed) return
+    disposed = true
+    unsubscribe()
+  }
 }

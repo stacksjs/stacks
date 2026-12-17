@@ -165,6 +165,7 @@
       "@stacksjs/maps/*": ["./maps/src/*.ts"],
       "@stacksjs/maps/*.js": ["./maps/src/*.ts"],
       "@stacksjs/mobile": ["./mobile/src/index.ts"],
+      "@stacksjs/mobile/browser": ["./mobile/src/browser.ts"],
       "@stacksjs/mobile/testing": ["./mobile/src/testing.ts"],
       "@stacksjs/model-meta": ["./model-meta/src/index.ts"],
       "@stacksjs/model-meta/*": ["./model-meta/src/*"],
