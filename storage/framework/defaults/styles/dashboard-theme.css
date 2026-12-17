@@ -263,6 +263,31 @@ html[data-dashboard-layout] [data-dashboard-button="outline"]:hover {
   background: var(--dashboard-surface-muted);
 }
 
+/* Pressed toggle buttons always use the active theme's accent surface and
+   guaranteed high-contrast accent ink so utility aria-pressed colors can never
+   paint dark-blue text over a purple/accent primary gradient or vanish behind
+   the theme's secondary/ghost button rules. */
+html [data-dashboard-button="primary"][aria-pressed="true"],
+html.dark [data-dashboard-button="primary"][aria-pressed="true"],
+html[data-dashboard-layout] [data-dashboard-button="primary"][aria-pressed="true"],
+html.dark[data-dashboard-layout] [data-dashboard-button="primary"][aria-pressed="true"] {
+  color: var(--dashboard-accent-text, #fff);
+}
+
+html[data-dashboard-layout] :is([data-dashboard-button="ghost"], [data-dashboard-button="secondary"], [data-dashboard-button="outline"])[aria-pressed="true"],
+html.dark[data-dashboard-layout] :is([data-dashboard-button="ghost"], [data-dashboard-button="secondary"], [data-dashboard-button="outline"])[aria-pressed="true"] {
+  color: var(--dashboard-accent-text, #fff);
+  background: var(--dashboard-accent-fill, #1268eb);
+  border-color: var(--dashboard-accent-fill, #1268eb);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .14);
+}
+
+html[data-dashboard-layout] :is([data-dashboard-button="ghost"], [data-dashboard-button="secondary"], [data-dashboard-button="outline"])[aria-pressed="true"]:hover,
+html.dark[data-dashboard-layout] :is([data-dashboard-button="ghost"], [data-dashboard-button="secondary"], [data-dashboard-button="outline"])[aria-pressed="true"]:hover {
+  color: var(--dashboard-accent-text, #fff);
+  background: color-mix(in srgb, var(--dashboard-accent-fill, #1268eb) 88%, white);
+}
+
 .dashboard-analytics-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

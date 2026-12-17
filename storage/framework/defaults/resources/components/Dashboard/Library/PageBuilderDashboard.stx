@@ -783,7 +783,7 @@ onMount(() => {
       </div>
 
       <CopyButton :value="liveStxSource()" label="Copy .stx" size="xs" variant="secondary" />
-      <Button size="md" variant="secondary" @click="downloadStxFile()">Download .stx</Button>
+      <Button size="xs" variant="secondary" @click="downloadStxFile()">Download .stx</Button>
     </div>
   </div>
 
