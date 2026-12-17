@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Card', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/Modal', '../UI/SearchFilter', '../UI/StatsCard', '../UI/Tabs', '../UI/Toggle')
+@import('../UI/Button', '../UI/Card', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/Modal', '../UI/SearchFilter', '../UI/Select', '../UI/StatsCard', '../UI/Tabs', '../UI/Toggle')
 
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'
@@ -310,6 +310,13 @@ const policyCategories = derived(() => {
   for (const p of policies()) cats.add(p.category)
   return ['all', ...Array.from(cats)]
 })
+
+const policyCategoryOptions = derived(() =>
+  policyCategories().map(cat => ({
+    value: cat,
+    label: cat === 'all' ? 'All Categories' : cat,
+  })),
+)
 
 const filteredPolicies = derived(() => {
   const cat = policyCategoryFilter()
@@ -1083,24 +1090,22 @@ onMount(() => {
   <div :if="activeViewTab() === 'policies'" class="flex flex-col gap-4 min-w-0">
     <div data-dashboard-card="default" class="flex flex-wrap gap-3 items-center justify-between p-4 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5">
       <div class="flex flex-wrap gap-2 items-center min-w-0">
-        <input
-          type="search"
-          aria-label="Search compliance policies"
-          placeholder="Search policies, criteria, or check IDs..."
-          class="px-3 py-1.5 max-w-full w-64 text-neutral-800 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700"
-          :value="policySearch()"
-          @input="policySearch.set($event.target.value)"
-        />
-        <select
-          aria-label="Filter policy category"
-          class="pl-3 pr-8 py-1.5 text-neutral-800 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-900 border border-stone-300 rounded-lg dark:border-neutral-700 appearance-none cursor-pointer"
-          :value="policyCategoryFilter()"
-          @change="policyCategoryFilter.set($event.target.value)"
-        >
-          <option :for="cat in policyCategories()" :key="cat" :value="cat">
-            {{ cat === 'all' ? 'All Categories' : cat }}
-          </option>
-        </select>
+        <div class="flex-1 max-w-sm min-w-[220px]">
+          <SearchFilter
+            v-model:searchValue="policySearch"
+            placeholder="Search policies, criteria, or check IDs..."
+            ariaLabel="Search compliance policies"
+          />
+        </div>
+        <div class="w-52">
+          <Select
+            size="sm"
+            :value="policyCategoryFilter()"
+            :options="policyCategoryOptions()"
+            ariaLabel="Filter policy category"
+            @change="policyCategoryFilter.set(String($event))"
+          />
+        </div>
       </div>
       <Button size="sm" variant="secondary" :disabled="policies().length === 0" @click="downloadAllPoliciesPack()">
         <span aria-hidden="true" class="h-4 w-4 i-hugeicons-download-01"></span>
