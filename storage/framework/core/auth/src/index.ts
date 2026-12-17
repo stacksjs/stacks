@@ -144,6 +144,7 @@ export * from './page-gate'
 export * from './socials'
 export * from './social-accounts'
 export * from './complete-sign-in'
+export * from './step-up'
 
 // One-use, browser-bound codes that move a redirect flow's sign-in into a page.
 export * from './session-handoff'
