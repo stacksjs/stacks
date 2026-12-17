@@ -11,6 +11,7 @@ Unlike hosted website builders that lock your markup behind a proprietary cloud 
 ## Visual Studio Capabilities
 
 - **12 Responsive Section Blocks**: `Navigation Bar`, `Hero Banner`, `Logo Cloud`, `Features Grid`, `Content Split`, `Metrics Strip`, `Pricing Tiers`, `Testimonials`, `FAQ Accordion`, `Call to Action`, `Footer`, and `./resources Component` blocks.
+- **MediaHQ Asset Integration**: Click **Browse MediaHQ** inside `Hero Banner` or `Content Split` blocks to search, filter by tags or favorites, upload new images, and insert assets from [MediaHQ](/dashboard/mediahq) with live canvas previews and generated `<img>` markup.
 - **Themes & Typography**: Switch live between 5 palettes (`Midnight`, `Editorial`, `Ocean`, `Forest`, `Sunset`) and 3 typography pairings (`Modern Sans`, `Editorial Serif`, `Developer Mono`), or start from 4 one-click full-page starter templates.
 - **Live Preview & `.stx` Source Modes**: Toggle between **Visual Canvas**, **Split View**, and **`.stx Source`** with **Desktop**, **Tablet**, and **Mobile** preview frames, plus one-click copy and `.stx` file download.
 

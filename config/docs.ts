@@ -100,6 +100,7 @@ const config: BunPressOptions = {
           items: [
             { text: 'Onboarding', link: '/dashboard/onboarding' },
             { text: 'Page Builder', link: '/dashboard/page-builder' },
+            { text: 'MediaHQ', link: '/dashboard/mediahq' },
             { text: 'Compliance Center', link: '/dashboard/compliance' },
             { text: 'Themes', link: '/dashboard/themes' },
             { text: 'Preferences', link: '/dashboard/preferences' },

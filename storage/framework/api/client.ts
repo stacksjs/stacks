@@ -2650,6 +2650,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/dashboard/files/inspect
+   */
+  getDashboardFilesInspect(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/files/inspect", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * POST /api/dashboard/files/reprocess
    */
   postDashboardFilesReprocess(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -2661,6 +2668,13 @@ export function createClient(config: ClientConfig) {
    */
   putDashboardFilesTags(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "PUT", "/api/dashboard/files/tags", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/files/transform
+   */
+  postDashboardFilesTransform(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/files/transform", {}, [], null, "application/json", [], options)
   },
 
   /**
