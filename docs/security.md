@@ -25,7 +25,7 @@ Three more pages cover neighbouring ground:
 
 ```bash
 ./buddy security:scan        # the code: leaked credentials, vulnerable dependencies, dangerous calls
-./buddy compliance:check     # the settings: what a SOC 2 or HIPAA audit asks about
+./buddy compliance:check     # the settings: what a SOC 2, HIPAA, or GDPR audit asks about
 ```
 
 - `buddy security:scan` reads the repository: secrets in the code, dependencies with a known vulnerability, calls such as `eval`, unsafe workflow steps, and committed `.env` files or key material. It exits non-zero on a high or critical finding, and a new app's CI runs it on every push. See [Secure Development](/compliance/secure-development).
@@ -38,6 +38,7 @@ These pages say what the software does. An audit also asks which requirement eac
 - [SOC 2](/compliance/soc2), [HIPAA](/compliance/hipaa) and [GDPR](/compliance/gdpr): what each standard asks, what Stacks covers, and what stays with your organization.
 - [Control Matrix](/compliance/controls): each control with its feature, its setting and its evidence.
 - [Compliance Evidence](/compliance/evidence): one command that collects the files an auditor asks for.
+- [Admin Panel Compliance Center](/dashboard/compliance): inspect live controls, written policy templates, framework criteria coverage, auto-detected subprocessors, dynamic risk assessment, and 1-click evidence bundles at `/security/compliance`.
 
 ## Reporting a vulnerability
 

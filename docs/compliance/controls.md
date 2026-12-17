@@ -14,6 +14,8 @@ How to read a row:
 
 A control marked "not yet" is one the app cannot enforce today. Write it down as it is.
 
+You can also inspect every automated control, download written policy templates, browse the SOC 2 / HIPAA / GDPR criteria catalog, review auto-detected subprocessors and live risks, and collect evidence bundles directly in the Admin Panel at `/security/compliance` (see [Compliance Center](/dashboard/compliance)).
+
 ## Signing in
 
 | Control | SOC 2 | HIPAA | What does it | Setting | Evidence |

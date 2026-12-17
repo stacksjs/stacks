@@ -187,7 +187,8 @@ const deployLines = [
 const longTail = [
   { icon: 'i-hugeicons-credit-card', label: 'Stripe billing and Connect' },
   { icon: 'i-hugeicons-key-01', label: 'OAuth 2 server' },
-  { icon: 'i-hugeicons-shield-01', label: 'GDPR export and erasure' },
+  { icon: 'i-hugeicons-shield-01', label: 'SOC 2, HIPAA & GDPR compliance' },
+  { icon: 'i-hugeicons-paint-board', label: 'Visual Page Builder & AI studio' },
   { icon: 'i-hugeicons-flash', label: 'Cache' },
   { icon: 'i-hugeicons-checkmark-badge-01', label: 'Validation' },
   { icon: 'i-hugeicons-translate', label: 'i18n' },

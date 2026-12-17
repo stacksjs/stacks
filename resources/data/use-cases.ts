@@ -292,6 +292,7 @@ export default defineModel({
         { title: 'Tracking without the creep', text: 'Analytics has to exist, and increasingly it has to be first-party and privacy-preserving.' },
       ],
       capabilities: [
+        { title: 'Visual Page Builder & AI generation', text: 'Compose multi-section pages visually in the Admin Panel, generate layouts from a brief with AI, embed ./resources/components, and write clean .stx views straight to ./resources/views.' },
         { title: 'STX views', text: 'Single-file components with server and client scripts, layouts, and partials, rendered on the server with no build config to own.' },
         { title: 'Forms that go somewhere', text: 'Newsletter, contact, and lead forms post to actions, validate against the same schema, and queue their mail.' },
         { title: 'ts-css styling', text: 'Utility CSS with a design-token layer, dark mode, and no runtime cost on the page.' },
@@ -299,7 +300,7 @@ export default defineModel({
         { title: 'First-party analytics', text: 'Fathom or the self-hosted driver, configured in config/analytics.ts, without a tag manager.' },
         { title: 'Deploys in one command', text: 'buddy deploy builds the site, publishes the CDN, and updates DNS and certificates from config/cloud.ts.' },
       ],
-      stack: ['application-core', 'cms', 'cloud-deploys', 'storage'],
+      stack: ['application-core', 'dashboard', 'cms', 'cloud-deploys'],
       code: {
         file: 'resources/views/index.stx',
         code: `<script server>
@@ -841,14 +842,15 @@ buddy deploy`,
         { title: 'Onboarding at scale', text: 'A stack assembled from twenty libraries costs weeks of ramp per engineer.' },
       ],
       capabilities: [
+        { title: 'SOC 2, HIPAA & GDPR readiness', text: 'Enable a compliance profile in config/compliance.ts, verify app and AWS controls with buddy compliance:check --cloud, export auditor bundles via buddy compliance:evidence, and review policies, criteria, subprocessors, and risks in /security/compliance.' },
         { title: 'Infrastructure in the repo', text: 'config/cloud.ts describes sites, DNS, certificates, CDN, and mail records, so a change to production is a pull request.' },
         { title: 'Centralised authorisation', text: 'RBAC, gates in app/Gates.ts, and policies give one place to read what each role may do.' },
         { title: 'Model-driven migrations', text: 'Schema is diffed from models into reviewable SQL, against SQLite, MySQL, or PostgreSQL.' },
-        { title: 'Auditability', text: 'Model events, logging, and queue history record what happened without bolting on an audit library.' },
+        { title: 'Auditability', text: 'Hash-chained audit trails, security events, log scrubbing, and queue history record what happened without bolting on an audit library.' },
         { title: 'Typed end to end', text: 'Views, routes, actions, models, and the API client share types, so contract changes fail at build time.' },
         { title: 'Encrypted configuration', text: 'buddy env:encrypt keeps environment values in the repository safely, with rotation as a command.' },
       ],
-      stack: ['auth', 'cloud-deploys', 'testing', 'application-core'],
+      stack: ['auth', 'dashboard', 'cloud-deploys', 'testing'],
       code: {
         file: 'app/Gates.ts',
         code: `import { defineGates } from '@stacksjs/auth'
@@ -862,9 +864,10 @@ export default defineGates({
 })`,
       },
       commands: [
+        'buddy compliance:check --cloud',
+        'buddy compliance:evidence',
         'buddy env:encrypt',
         'buddy migrate --dry-run',
-        'buddy test',
       ],
       docs: '/docs/guide/auth',
       related: ['multi-tenant-platforms', 'internal-tools', 'background-jobs'],

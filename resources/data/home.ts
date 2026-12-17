@@ -89,4 +89,14 @@ export const faqs: Faq[] = [
     answer: 'A Stacks app checks in one AGENTS.md, and buddy setup:ai turns it into the files Claude Code, Codex, Cursor, Copilot, and Gemini each read. It also ships a skill for every subsystem, so an agent works from the real API of the framework rather than guessing one, and buddy lint, typecheck, and test gate its changes the same way they gate yours.',
     link: { label: 'Read AGENTS.md', url: 'https://github.com/stacksjs/stacks/blob/main/AGENTS.md', native: true },
   },
+  {
+    question: 'How does Stacks help with SOC 2, HIPAA, and GDPR compliance?',
+    answer: 'Stacks does not certify your company on its own, because compliance also depends on how you operate. Instead, one profile in config/compliance.ts turns on the technical controls auditors expect, buddy compliance:check verifies app and AWS controls, buddy compliance:evidence collects auditor bundles, and /security/compliance ships policy templates, criteria mapping, risk assessment, and subprocessor tracking.',
+    link: { label: 'Read compliance docs', url: '/docs/compliance/soc2', native: true },
+  },
+  {
+    question: 'Does Stacks include a visual page builder?',
+    answer: 'Yes. The Stacks Admin Panel includes a Visual Page Builder at /library/page-builder with 12 responsive section blocks, theme presets, and AI page generation. Every save writes clean, Git-owned .stx templates directly into ./resources/views and lets you embed your own ./resources/components without platform lock-in.',
+    link: { label: 'Stacks vs Squarespace', url: '/compare/squarespace' },
+  },
 ]

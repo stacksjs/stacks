@@ -16,9 +16,9 @@ Stacks is installed with Pantry and driven by the `buddy` CLI: `panx buddy new m
 - [Queues and mail](https://stacksjs.com/features/queues-and-mail): Jobs, batches, schedules, events, notifications, and worker-ready background workflows.
 - [Native apps](https://stacksjs.com/features/native-apps): The same STX UI ships as a web app, an iOS or Android app, and a desktop app with a system tray, from one codebase.
 - [CMS](https://stacksjs.com/features/cms): Posts, pages, taxonomy, media, a real dashboard, and generated content APIs.
-- [Auth](https://stacksjs.com/features/auth): Sessions, tokens, passkeys, social login, magic links, policies, guards, and rate limiting.
+- [Auth](https://stacksjs.com/features/auth): Sessions, tokens, passkeys, social login, magic links, policies, guards, rate limiting, and SOC 2, HIPAA, and GDPR compliance profiles.
 - [Commerce](https://stacksjs.com/features/commerce): Products, orders, customers, coupons, payments, shipping, tax, and gift cards, as models you already know how to query.
-- [Dashboard](https://stacksjs.com/features/dashboard): A generated admin panel for every model, plus analytics, operations, kanban, and marketing, in 375-plus components.
+- [Dashboard](https://stacksjs.com/features/dashboard): A generated admin panel for every model, with a visual STX page builder, compliance center, analytics, operations, kanban, and marketing, in 480-plus components.
 - [Storage](https://stacksjs.com/features/storage): Local, S3, signed URLs, uploads, visibility, and file utilities.
 - [AI](https://stacksjs.com/features/ai): Anthropic, OpenAI, and Ollama behind one chat driver, Bedrock alongside for AWS-hosted models, plus RAG, embeddings, and MCP.
 - [Testing](https://stacksjs.com/features/testing): Unit, feature, HTTP, browser, and database tests with factories and helpers.
@@ -89,6 +89,8 @@ Stacks is installed with Pantry and driven by the `buddy` CLI: `panx buddy new m
 - [Where can I deploy a Stacks app?](https://stacksjs.com/#faq): A Stacks app deploys anywhere you can reach over SSH: Hetzner, AWS, another Linux server, or a Raspberry Pi. buddy deploy builds the site, docs, blog, and API, then sets up DNS, TLS, storage, and mail from config/cloud.ts. There is no hosting platform to subscribe to, and a bad release rolls back with one command.
 - [I know Laravel. How different is Stacks?](https://stacksjs.com/#faq): Not very, on purpose. Models, migrations, queues, mail, events, gates, and an expressive CLI are Laravel ideas, and Stacks keeps their shape. What changes is the language: the model, the route, the view, and the API client are all TypeScript, typed against each other from the database row to the rendered page.
 - [How does Stacks work with AI coding agents?](https://stacksjs.com/#faq): A Stacks app checks in one AGENTS.md, and buddy setup:ai turns it into the files Claude Code, Codex, Cursor, Copilot, and Gemini each read. It also ships a skill for every subsystem, so an agent works from the real API of the framework rather than guessing one, and buddy lint, typecheck, and test gate its changes the same way they gate yours.
+- [How does Stacks help with SOC 2, HIPAA, and GDPR compliance?](https://stacksjs.com/#faq): Stacks does not certify your company on its own, because compliance also depends on how you operate. Instead, one profile in config/compliance.ts turns on the technical controls auditors expect, buddy compliance:check verifies app and AWS controls, buddy compliance:evidence collects auditor bundles, and /security/compliance ships policy templates, criteria mapping, risk assessment, and subprocessor tracking.
+- [Does Stacks include a visual page builder?](https://stacksjs.com/#faq): Yes. The Stacks Admin Panel includes a Visual Page Builder at /library/page-builder with 12 responsive section blocks, theme presets, and AI page generation. Every save writes clean, Git-owned .stx templates directly into ./resources/views and lets you embed your own ./resources/components without platform lock-in.
 
 ## Optional
 

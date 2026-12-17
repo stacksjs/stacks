@@ -30,13 +30,13 @@ features:
     details: "Posts, pages, taxonomy, media, a real dashboard, and generated content APIs."
   - title: "Auth"
     icon: 🔐
-    details: "Sessions, tokens, passkeys, social login, magic links, policies, guards, and rate limiting."
+    details: "Sessions, tokens, passkeys, social login, magic links, policies, guards, rate limiting, and SOC 2, HIPAA, and GDPR compliance profiles."
   - title: "Commerce"
     icon: 🛒
     details: "Products, orders, customers, coupons, payments, shipping, tax, and gift cards, as models you already know how to query."
   - title: "Dashboard"
     icon: 📊
-    details: "A generated admin panel for every model, plus analytics, operations, kanban, and marketing, in 375-plus components."
+    details: "A generated admin panel for every model, with a visual STX page builder, compliance center, analytics, operations, kanban, and marketing, in 480-plus components."
   - title: "Storage"
     icon: 🗂️
     details: "Local, S3, signed URLs, uploads, visibility, and file utilities."

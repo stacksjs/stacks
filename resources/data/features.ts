@@ -296,8 +296,8 @@ export default defineModel({
   {
     slug: 'auth',
     title: 'Auth',
-    blurb: 'Sessions, tokens, passkeys, social login, magic links, policies, guards, and rate limiting.',
-    menuBlurb: 'Sessions, passkeys, OAuth, and policies',
+    blurb: 'Sessions, tokens, passkeys, social login, magic links, policies, guards, rate limiting, and SOC 2, HIPAA, and GDPR compliance profiles.',
+    menuBlurb: 'Sessions, passkeys, OAuth, and compliance',
     icon: 'i-hugeicons-shield-key',
     group: 'build',
     bento: { cols: 4 },
@@ -315,6 +315,7 @@ export default defineModel({
         { title: 'Roles and permissions', text: 'RBAC with roles, permissions, and the relations already migrated.' },
         { title: 'Request protection', text: 'CSRF tokens on every state-mutating route by default, plus per-route and per-identity rate limits and account lockout after repeated failed logins.' },
         { title: 'OAuth 2 server', text: 'Be the identity provider, not just a client: authorization codes with PKCE, consent, client registration, token exchange, introspection, and revocation, for "Sign in with" your app or for guarding an MCP server.' },
+        { title: 'SOC 2, HIPAA & GDPR readiness', text: 'One profile in config/compliance.ts enables mandatory MFA, breached-password policies, idle timeouts, 90-day API key lifetimes, hash-chained audit logs, and GDPR Article 30 registers, verified by buddy compliance:check and buddy compliance:evidence.' },
       ],
       code: {
         file: 'app/Gates.ts',
@@ -417,17 +418,19 @@ export default new Action({
   {
     slug: 'dashboard',
     title: 'Dashboard',
-    blurb: 'A generated admin panel for every model, plus analytics, operations, kanban, and marketing, in 375-plus components.',
-    menuBlurb: 'Generated admin panel and analytics',
+    blurb: 'A generated admin panel for every model, with a visual STX page builder, compliance center, analytics, operations, kanban, and marketing, in 480-plus components.',
+    menuBlurb: 'Admin panel, page builder, and compliance',
     icon: 'i-hugeicons-dashboard-square-01',
     group: 'build',
     bento: { cols: 4 },
     page: {
       kicker: 'Build',
       headline: 'An admin panel that already knows your models.',
-      lede: 'Every model is already a CRUD screen in the dashboard, not a second implementation of the same list, form, and filters. Analytics, job monitoring, and commerce and content management ship as part of the same install.',
+      lede: 'Every model is already a CRUD screen in the dashboard, not a second implementation of the same list, form, and filters. A visual STX page builder with AI generation, a SOC 2/HIPAA/GDPR compliance center, analytics, job monitoring, and commerce and content management ship as part of the same install.',
       capabilities: [
         { title: 'Model views', text: 'List, create, edit, and delete screens generated from a model’s attributes, so a new field shows up without a hand-built form.' },
+        { title: 'Visual Page Builder & AI studio', text: 'Compose responsive multi-section pages visually at /library/page-builder, generate layouts with AI, embed ./resources/components, and write clean .stx views straight into ./resources/views.' },
+        { title: 'SOC 2, HIPAA & GDPR compliance center', text: 'Inspect live automated controls, written policy templates, framework criteria coverage, auto-detected subprocessors, risk assessment, and 1-click auditor evidence bundles at /security/compliance.' },
         { title: 'Analytics', text: 'Web, page, referrer, device, and browser breakdowns, plus event and blog analytics, from first-party tracking.' },
         { title: 'Jobs and queues', text: 'Watch queue depth, retries, and job history from the same dashboard that runs the app.' },
         { title: 'Commerce and content panels', text: 'Orders, products, customers, posts, and pages get their own dashboard sections without extra setup.' },

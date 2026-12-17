@@ -99,6 +99,8 @@ const config: BunPressOptions = {
           collapsed: true,
           items: [
             { text: 'Onboarding', link: '/dashboard/onboarding' },
+            { text: 'Page Builder', link: '/dashboard/page-builder' },
+            { text: 'Compliance Center', link: '/dashboard/compliance' },
             { text: 'Themes', link: '/dashboard/themes' },
             { text: 'Preferences', link: '/dashboard/preferences' },
           ],
