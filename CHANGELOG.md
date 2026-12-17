@@ -1,5 +1,86 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.853...v0.75.854)
+
+## ✨ Features
+
+- **security**: harden local discovery, add same-origin, external URL, retention, hash-chain, and sign-in policy primitives ([80cd25d](https://github.com/stacksjs/stacks/commit/80cd25d)) _(by Chris Breuer)_
+- **dashboard**: add undo/redo, drag reorder, on-canvas controls, and shortcuts to Page Builder ([c40e70a](https://github.com/stacksjs/stacks/commit/c40e70a)) _(by Chris)_
+- **dashboard**: add undo/redo history and block reorder helpers for Page Builder ([50cdec5](https://github.com/stacksjs/stacks/commit/50cdec5)) _(by Chris)_
+- **buddy**: add desktop:verify CLI command and release:orchestrate --desktop-receipt ([25d59ce](https://github.com/stacksjs/stacks/commit/25d59ce)) _(by Chris)_ ([stacksjs/stacks#2059](https://github.com/stacksjs/stacks/issues/2059))
+- **buddy**: bind desktop distribution receipts into unified release orchestrator ([47f359a](https://github.com/stacksjs/stacks/commit/47f359a)) _(by Chris)_ ([stacksjs/stacks#2059](https://github.com/stacksjs/stacks/issues/2059))
+- **buddy**: add desktop signing, artifact verification, and distribution receipts ([52c8223](https://github.com/stacksjs/stacks/commit/52c8223)) _(by Chris)_ ([stacksjs/stacks#2059](https://github.com/stacksjs/stacks/issues/2059))
+- **desktop**: add rollback-safe update verification and signtool verify helper ([0d121ad](https://github.com/stacksjs/stacks/commit/0d121ad)) _(by Chris)_ ([stacksjs/stacks#2059](https://github.com/stacksjs/stacks/issues/2059))
+- **build**: add unified native app packaging, offline bundle verification, and buddy build:native ([3fe2699](https://github.com/stacksjs/stacks/commit/3fe2699)) _(by Chris)_ ([stacksjs/stacks#2957](https://github.com/stacksjs/stacks/issues/2957))
+- **mobile**: add shared nativeAssets staging, Android shell source ownership, and cancellation-safe native compilation ([6869343](https://github.com/stacksjs/stacks/commit/6869343)) _(by Chris)_ ([stacksjs/stacks#2957](https://github.com/stacksjs/stacks/issues/2957))
+- **desktop**: support standalone offline native macOS apps, bundled assets, and Craft host flags ([2e0f3da](https://github.com/stacksjs/stacks/commit/2e0f3da)) _(by Chris)_ ([stacksjs/stacks#2957](https://github.com/stacksjs/stacks/issues/2957))
+- **dashboard**: launch MediaHQ asset studio and integrate MediaPickerModal into Page Builder ([efa1608](https://github.com/stacksjs/stacks/commit/efa1608)) _(by Chris)_
+- **dashboard**: add MediaHQ asset inspect and non-destructive image transform actions ([a1d1bde](https://github.com/stacksjs/stacks/commit/a1d1bde)) _(by Chris)_
+- **buddy**: add unified multi-platform release orchestrator and receipt verifier ([07922e5](https://github.com/stacksjs/stacks/commit/07922e5)) _(by Chris)_ ([stacksjs/stacks#2963](https://github.com/stacksjs/stacks/issues/2963))
+- **dashboard**: add policy library, criteria explorer, vendors, and risk register to /security/compliance ([7f79bf5](https://github.com/stacksjs/stacks/commit/7f79bf5)) _(by Chris)_
+- **compliance**: add policy library, criteria catalog, risk register, and subprocessor detector ([965a0a8](https://github.com/stacksjs/stacks/commit/965a0a8)) _(by Chris)_
+- **dashboard**: add visual page builder studio, AI modal, and navigation ([a26842e](https://github.com/stacksjs/stacks/commit/a26842e)) _(by Chris)_
+- **dashboard**: add visual page builder actions and resources sync ([bdc1517](https://github.com/stacksjs/stacks/commit/bdc1517)) _(by Chris)_
+- **dashboard**: add SOC 2, HIPAA, and GDPR compliance readiness UI and evidence bundles ([b9d65e0](https://github.com/stacksjs/stacks/commit/b9d65e0)) _(by Chris)_
+- **mobile**: ship a standalone browser bridge and preserve newer deep links ([9172bb6](https://github.com/stacksjs/stacks/commit/9172bb6)) _(by Chris Breuer)_ ([#3695](https://github.com/stacksjs/stacks/issues/3695), [stacksjs/tipami#326](https://github.com/stacksjs/tipami/issues/326))
+- **compliance**: add GDPR article mappings, automated checks, and processing-register evidence ([020676b](https://github.com/stacksjs/stacks/commit/020676b)) _(by glennmichael123)_
+- **config**: add gdpr compliance profile alongside soc2 and hipaa ([f417a7c](https://github.com/stacksjs/stacks/commit/f417a7c)) _(by glennmichael123)_
+- **marketing**: give hosting platforms their own Compare group ([e2ed5f8](https://github.com/stacksjs/stacks/commit/e2ed5f8)) _(by Chris Breuer)_
+- **marketing**: add a Stacks vs Heroku comparison page ([ac06f7c](https://github.com/stacksjs/stacks/commit/ac06f7c)) _(by Chris Breuer)_
+- **marketing**: add a Stacks vs Render comparison page ([44471fe](https://github.com/stacksjs/stacks/commit/44471fe)) _(by Chris Breuer)_
+- **marketing**: add a Stacks vs Netlify page, and say Stacks previews pull requests ([2e1bcff](https://github.com/stacksjs/stacks/commit/2e1bcff)) _(by Chris Breuer)_ ([#735](https://github.com/stacksjs/stacks/issues/735))
+- **marketing**: add a Stacks vs Vercel comparison page ([af32526](https://github.com/stacksjs/stacks/commit/af32526)) _(by Chris Breuer)_
+- **marketing**: add a Stacks vs Framer comparison page ([c4d2666](https://github.com/stacksjs/stacks/commit/c4d2666)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **search-engine**: write numbers and booleans bare in Typesense object filters ([8803fbe](https://github.com/stacksjs/stacks/commit/8803fbe)) _(by Chris Breuer)_
+- **buddy**: give multi-process release CLI tests explicit 30s timeouts ([4be0fc3](https://github.com/stacksjs/stacks/commit/4be0fc3)) _(by Chris)_
+- **dashboard**: theme pressed toggle button contrast and align Page Builder toolbar ([b18a839](https://github.com/stacksjs/stacks/commit/b18a839)) _(by Chris)_
+- **dashboard**: make Button :size reactive and guard primary aria-pressed classes ([be21a8b](https://github.com/stacksjs/stacks/commit/be21a8b)) _(by Chris)_
+- **dashboard**: use shared Toggle switch in MediaHQ and Page Builder controls ([a8c0488](https://github.com/stacksjs/stacks/commit/a8c0488)) _(by Chris)_
+- **dashboard**: restore copy and image lazy-loading contracts ([2949f0f](https://github.com/stacksjs/stacks/commit/2949f0f)) _(by Chris)_
+- **ci**: reference buddy access:review in compliance catalog and allowlist file-transform derivative writes ([4cae0b6](https://github.com/stacksjs/stacks/commit/4cae0b6)) _(by Chris)_
+- **dashboard**: resolve live browser audit defects across admin pages ([b4db7fa](https://github.com/stacksjs/stacks/commit/b4db7fa)) _(by Chris)_
+- **dashboard**: harden UI primitives, theme sync, and keyboard shortcut guards ([f8d5b1d](https://github.com/stacksjs/stacks/commit/f8d5b1d)) _(by Chris)_
+- **dashboard**: resolve Visual Page Builder browser audit contrast, layout, split-view, typography, and inspector issues ([01bb621](https://github.com/stacksjs/stacks/commit/01bb621)) _(by Chris)_
+- **dashboard**: use shared SearchFilter and Select controls in ComplianceDashboard policy toolbar ([716ed27](https://github.com/stacksjs/stacks/commit/716ed27)) _(by Chris)_
+- **dashboard**: use shared page builder controls and refresh dashboard API artifacts ([4311086](https://github.com/stacksjs/stacks/commit/4311086)) _(by Chris Breuer)_ ([#3701](https://github.com/stacksjs/stacks/issues/3701))
+- **dashboard**: resolve browser audit issues across errors, tables, selects, and spotlight ([2548a61](https://github.com/stacksjs/stacks/commit/2548a61)) _(by Chris)_
+- **router**: decode signed paths once and preserve native JSON failures ([6388f55](https://github.com/stacksjs/stacks/commit/6388f55)) _(by Chris Breuer)_ ([#3699](https://github.com/stacksjs/stacks/issues/3699))
+- **database**: seal two-factor credentials from the primary during migration ([9fb5938](https://github.com/stacksjs/stacks/commit/9fb5938)) _(by Chris Breuer)_ ([#3698](https://github.com/stacksjs/stacks/issues/3698))
+- **auth**: remove unscoped roles without affecting team assignments ([64473eb](https://github.com/stacksjs/stacks/commit/64473eb)) _(by Chris Breuer)_ ([#3697](https://github.com/stacksjs/stacks/issues/3697))
+- **orm**: preserve accessor inference and check column and validation overloads ([9c1fe30](https://github.com/stacksjs/stacks/commit/9c1fe30)) _(by Chris Breuer)_ ([#3696](https://github.com/stacksjs/stacks/issues/3696))
+- **upgrade**: preserve the dependency graph when joining STX runtimes ([f77d31d](https://github.com/stacksjs/stacks/commit/f77d31d)) _(by Chris Breuer)_ ([#3694](https://github.com/stacksjs/stacks/issues/3694))
+- **upgrade**: drop a storage/framework workspace whose manifest is gone before installing ([49722a6](https://github.com/stacksjs/stacks/commit/49722a6)) _(by Chris Breuer)_
+
+## ⚡ Performance Improvements
+
+- **router**: cache CSRF origin checks and preserve lazy native params ([ccce284](https://github.com/stacksjs/stacks/commit/ccce284)) _(by Chris)_
+- **database**: use runtime subpaths in feature-tables and query-logger ([9a546ba](https://github.com/stacksjs/stacks/commit/9a546ba)) _(by Chris)_
+- **database**: remove root-barrel imports from database runtime helpers ([dc754ac](https://github.com/stacksjs/stacks/commit/dc754ac)) _(by Chris)_
+
+## 📝 Documentation
+
+- **desktop**: document desktop:verify, distribution receipts, and rollback-safe updates ([48a97fa](https://github.com/stacksjs/stacks/commit/48a97fa)) _(by Chris)_ ([stacksjs/stacks#2059](https://github.com/stacksjs/stacks/issues/2059))
+- **dashboard**: document MediaHQ asset manager and refresh generated manifests ([ce10d46](https://github.com/stacksjs/stacks/commit/ce10d46)) _(by Chris)_
+- **buddy**: refresh buddy command reference and native skill catalog ([1d6960c](https://github.com/stacksjs/stacks/commit/1d6960c)) _(by Chris)_ ([stacksjs/stacks#2963](https://github.com/stacksjs/stacks/issues/2963))
+- **marketing**: showcase SOC 2, HIPAA, GDPR compliance center and Visual Page Builder ([312fad1](https://github.com/stacksjs/stacks/commit/312fad1)) _(by Chris)_
+- **mobile**: refresh native package catalog for the browser entry ([12d4f24](https://github.com/stacksjs/stacks/commit/12d4f24)) _(by Chris Breuer)_ ([#3695](https://github.com/stacksjs/stacks/issues/3695))
+- **compliance**: add GDPR compliance guide and update control matrix, profile, and evidence docs ([e7e36ac](https://github.com/stacksjs/stacks/commit/e7e36ac)) _(by glennmichael123)_
+
+## ✅ Tests
+
+- **dashboard**: cover visual page builder and refresh auto-import manifests ([0ec3012](https://github.com/stacksjs/stacks/commit/0ec3012)) _(by Chris)_
+- **auth**: isolate pruning and use the validated test environment ([c269005](https://github.com/stacksjs/stacks/commit/c269005)) _(by Chris Breuer)_ ([#3700](https://github.com/stacksjs/stacks/issues/3700))
+- **mobile**: align device fixtures with current bridge types ([fe3d57a](https://github.com/stacksjs/stacks/commit/fe3d57a)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.852...v0.75.853)
 
 ## ✨ Features
