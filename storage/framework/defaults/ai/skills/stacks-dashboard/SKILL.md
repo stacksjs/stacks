@@ -1,6 +1,6 @@
 ---
 name: stacks-dashboard
-description: Use for the Stacks admin dashboard - route views, model CRUD, analytics/commerce/CMS/jobs panels, and 481 built-in dashboard components. Covers storage/framework/defaults/.
+description: Use for the Stacks admin dashboard - route views, model CRUD, analytics/commerce/CMS/jobs panels, and 482 built-in dashboard components. Covers storage/framework/defaults/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -8,7 +8,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Stacks Admin Panel
 
-The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 481 components, and a multi-section layout.
+The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 482 components, and a multi-section layout.
 
 ## Key Paths
 - Dashboard components: `storage/framework/defaults/resources/components/Dashboard/`
@@ -198,6 +198,7 @@ review and must not be silently recorded.
 - `/health`, `/insights`, `/logs` - operational health and logs
 - `/servers`, `/serverless`, `/realtime` - runtime infrastructure
 - `/webhooks` - outbound webhook endpoints, secret rotation, test events, and delivery redelivery
+- `/security/compliance` - live SOC 2, HIPAA, and GDPR readiness checks, AWS CloudFormation (`--cloud`) controls, JSON report export, and owner-only (`0700`) auditor evidence bundle collection
 - `/security/quarantine` - quarantined upload inspection, release, and permanent deletion
 - `/management/permissions` - RBAC management
 - `/kanban` - model-backed board management

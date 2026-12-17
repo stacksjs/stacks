@@ -735,6 +735,8 @@ export const actions = {
   'Actions/Dashboard/Remote/terminal-sessions': '../defaults/app/Actions/Dashboard/Remote/terminal-sessions.ts',
   'Actions/Dashboard/Search/GlobalSearchAction': '../defaults/app/Actions/Dashboard/Search/GlobalSearchAction.ts',
   'Actions/Dashboard/Search/SearchEngineIndexAction': '../defaults/app/Actions/Dashboard/Search/SearchEngineIndexAction.ts',
+  'Actions/Dashboard/Security/ComplianceEvidenceAction': '../defaults/app/Actions/Dashboard/Security/ComplianceEvidenceAction.ts',
+  'Actions/Dashboard/Security/ComplianceIndexAction': '../defaults/app/Actions/Dashboard/Security/ComplianceIndexAction.ts',
   'Actions/Dashboard/Security/QuarantineDestroyAction': '../defaults/app/Actions/Dashboard/Security/QuarantineDestroyAction.ts',
   'Actions/Dashboard/Security/QuarantineIndexAction': '../defaults/app/Actions/Dashboard/Security/QuarantineIndexAction.ts',
   'Actions/Dashboard/Security/QuarantineRestoreAction': '../defaults/app/Actions/Dashboard/Security/QuarantineRestoreAction.ts',

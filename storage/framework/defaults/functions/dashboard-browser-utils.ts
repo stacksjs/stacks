@@ -27,6 +27,22 @@ export function triggerCsvBlobDownload(lines: string[], filename: string): void 
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
 }
 
+export function triggerJsonBlobDownload(payload: unknown, filename: string): void {
+  if (typeof document === 'undefined' || typeof URL === 'undefined')
+    return
+  const serialized = `${JSON.stringify(payload, null, 2)}\n`
+  const blob = new Blob([serialized], { type: 'application/json;charset=utf-8' })
+  const objectUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = filename.endsWith('.json') ? filename : `${filename}.json`
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+}
+
 export async function copyToClipboard(text: string): Promise<boolean> {
   if (!text)
     return false

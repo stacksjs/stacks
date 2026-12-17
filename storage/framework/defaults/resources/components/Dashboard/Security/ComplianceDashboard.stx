@@ -1,0 +1,860 @@
+@import('../UI/Button', '../UI/Card', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/SearchFilter', '../UI/StatsCard', '../UI/Tabs', '../UI/Toggle')
+
+<script client>
+import { dashboardApi } from '../../../../functions/dashboard-api'
+import { triggerJsonBlobDownload } from '../../../../functions/dashboard-browser-utils'
+
+type ComplianceStandard = 'soc2' | 'hipaa' | 'gdpr'
+type ComplianceStatus = 'pass' | 'fail' | 'manual'
+type StatusFilter = 'all' | ComplianceStatus
+type ScopeFilter = 'all' | 'app' | 'cloud'
+
+interface ComplianceCheckRow {
+  id: string
+  title: string
+  status: ComplianceStatus
+  soc2: string[]
+  hipaa: string[]
+  gdpr: string[]
+  detail: string
+  fix: string | null
+}
+
+interface ComplianceReportPayload {
+  version: number
+  profile: ComplianceStandard
+  configured: ComplianceStandard | false
+  generatedAt: string
+  summary: Record<ComplianceStatus, number>
+  checks: ComplianceCheckRow[]
+}
+
+interface FrameworkReadinessCard {
+  id: ComplianceStandard
+  label: string
+  isConfigured: boolean
+  total: number
+  summary: Record<ComplianceStatus, number>
+  readinessPercent: number
+  automatedPassPercent: number
+}
+
+interface EvidenceCatalogItem {
+  id: string
+  file: string
+  title: string
+  shows: string
+  checks: string[] | 'all'
+  supports: Record<ComplianceStandard, string[]>
+}
+
+interface BundleSummary {
+  name: string
+  directory: string
+  fileCount: number
+}
+
+interface EvidenceFileReceipt {
+  id: string
+  file: string
+  title: string
+  status: 'collected' | 'unavailable'
+  reason?: string
+  supports: Record<ComplianceStandard, string[]>
+}
+
+interface EvidenceReceiptPayload {
+  directory: string
+  collectedAt: string
+  profile: ComplianceStandard
+  writtenFiles: string[]
+  summary: {
+    collected: number
+    unavailable: number
+    total: number
+  }
+  files: EvidenceFileReceipt[]
+  recentBundles?: BundleSummary[]
+}
+
+interface ComplianceIndexPayload {
+  report: ComplianceReportPayload
+  configured: ComplianceStandard | false
+  cloudEnabled: boolean
+  cloudEnvironment: string
+  frameworks: FrameworkReadinessCard[]
+  evidenceItems: EvidenceCatalogItem[]
+  recentBundles: BundleSummary[]
+}
+
+const FRAMEWORK_SUBTITLES: Record<ComplianceStandard, string> = {
+  soc2: 'AICPA Trust Services Criteria',
+  hipaa: '45 CFR Part 164 Security Rule',
+  gdpr: 'Regulation (EU) 2016/679',
+}
+
+const STATUS_LABELS: Record<ComplianceStatus, string> = {
+  pass: 'Passing',
+  fail: 'Failing',
+  manual: 'Manual Review',
+}
+
+const selectedProfile = state<ComplianceStandard>('soc2')
+const profileInitialized = state(false)
+const cloudEnabled = state(false)
+const activeViewTab = state('controls')
+const statusFilter = state<StatusFilter>('all')
+const scopeFilter = state<ScopeFilter>('all')
+const criterionFilter = state('')
+const searchQuery = state('')
+
+const loading = state(true)
+const generatingEvidence = state(false)
+const errorMessage = state('')
+const evidenceError = state('')
+
+const report = state<ComplianceReportPayload | null>(null)
+const configuredProfile = state<ComplianceStandard | false>(false)
+const frameworks = state<FrameworkReadinessCard[]>([])
+const evidenceItems = state<EvidenceCatalogItem[]>([])
+const recentBundles = state<BundleSummary[]>([])
+const latestReceipt = state<EvidenceReceiptPayload | null>(null)
+
+let requestSeq = 0
+
+const activeFramework = derived(() => {
+  const current = selectedProfile()
+  return frameworks().find(fw => fw.id === current) || null
+})
+
+const activeStandardLabel = derived(() => {
+  const current = selectedProfile()
+  if (current === 'hipaa') return 'HIPAA'
+  if (current === 'gdpr') return 'GDPR'
+  return 'SOC 2'
+})
+
+const configuredBannerText = derived(() => {
+  const cfg = configuredProfile()
+  if (cfg === 'soc2') return 'Active profile in config/compliance.ts: SOC 2'
+  if (cfg === 'hipaa') return 'Active profile in config/compliance.ts: HIPAA'
+  if (cfg === 'gdpr') return 'Active profile in config/compliance.ts: GDPR'
+  return 'No profile active in config/compliance.ts (evaluating against selected standard)'
+})
+
+const checks = derived(() => report()?.checks ?? [])
+
+const summaryCounts = derived(() => report()?.summary ?? { pass: 0, fail: 0, manual: 0 })
+
+const automatedReadinessValue = derived(() => {
+  const fw = activeFramework()
+  if (!fw) return '0%'
+  return `${fw.automatedPassPercent}%`
+})
+
+const automatedReadinessSubtitle = derived(() => {
+  const s = summaryCounts()
+  const automated = s.pass + s.fail
+  if (automated === 0) return 'No automated checks evaluated yet'
+  return `${s.pass} of ${automated} automated controls passing`
+})
+
+const appChecksCount = derived(() => checks().filter(check => !check.id.startsWith('cloud-')).length)
+const cloudChecksCount = derived(() => checks().filter(check => check.id.startsWith('cloud-')).length)
+
+const filteredChecks = derived(() => {
+  const status = statusFilter()
+  const scope = scopeFilter()
+  const criterion = criterionFilter().trim().toLowerCase()
+  const needle = searchQuery().trim().toLowerCase()
+
+  return checks().filter((check) => {
+    if (status !== 'all' && check.status !== status)
+      return false
+    const isCloud = check.id.startsWith('cloud-')
+    if (scope === 'cloud' && !isCloud)
+      return false
+    if (scope === 'app' && isCloud)
+      return false
+    if (criterion) {
+      const allCriteria = [...check.soc2, ...check.hipaa, ...check.gdpr].map(entry => entry.toLowerCase())
+      if (!allCriteria.includes(criterion))
+        return false
+    }
+    if (needle) {
+      const haystack = [
+        check.id,
+        check.title,
+        check.detail,
+        check.fix ?? '',
+        ...check.soc2,
+        ...check.hipaa,
+        ...check.gdpr,
+      ].join(' ').toLowerCase()
+      if (!haystack.includes(needle))
+        return false
+    }
+    return true
+  })
+})
+
+const hasActiveFilters = derived(() => {
+  return statusFilter() !== 'all'
+    || scopeFilter() !== 'all'
+    || Boolean(criterionFilter().trim())
+    || Boolean(searchQuery().trim())
+})
+
+const viewTabs = derived(() => [
+  { id: 'controls', label: 'Controls & Checks', badge: checks().length },
+  { id: 'evidence', label: 'Auditor Evidence Catalog', badge: evidenceItems().length },
+])
+
+const cliCheckCommand = derived(() => {
+  const flag = `--profile ${selectedProfile()}`
+  return cloudEnabled() ? `./buddy compliance:check ${flag} --cloud` : `./buddy compliance:check ${flag}`
+})
+
+const cliEvidenceCommand = derived(() => `./buddy compliance:evidence --profile ${selectedProfile()}`)
+
+function formatTimestamp(iso: string | undefined): string {
+  if (!iso) return '-'
+  const parsed = new Date(iso)
+  if (Number.isNaN(parsed.getTime())) return iso
+  return parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
+
+function frameworkSubtitle(id: ComplianceStandard): string {
+  return FRAMEWORK_SUBTITLES[id] || ''
+}
+
+function frameworkCardClass(fw: FrameworkReadinessCard): string {
+  const isSelected = selectedProfile() === fw.id
+  return [
+    'flex flex-col gap-3 p-4 text-left rounded-xl border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+    isSelected
+      ? 'bg-white dark:bg-neutral-800 border-blue-500/70 dark:border-blue-400/70 ring-2 ring-blue-500/20 shadow-sm'
+      : 'bg-white dark:bg-neutral-800/90 border-black/10 dark:border-white/10 hover:border-stone-300 dark:hover:border-white/20 hover:shadow-sm',
+  ].join(' ')
+}
+
+function segmentWidthStyle(count: number, total: number): string {
+  if (!total || count <= 0) return 'width: 0%'
+  const pct = Math.max(2, Math.round((count / total) * 100))
+  return `width: ${pct}%`
+}
+
+function filterPillClass(active: boolean): string {
+  return [
+    'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+    active
+      ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-500 dark:border-blue-500 shadow-xs'
+      : 'bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border-stone-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-neutral-700/70',
+  ].join(' ')
+}
+
+function statusBadgeClass(status: ComplianceStatus): string {
+  if (status === 'pass')
+    return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60'
+  if (status === 'fail')
+    return 'bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300 border border-red-200/80 dark:border-red-800/60'
+  return 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60'
+}
+
+function statusDotClass(status: ComplianceStatus): string {
+  if (status === 'pass') return 'bg-emerald-500 dark:bg-emerald-400'
+  if (status === 'fail') return 'bg-red-500 dark:bg-red-400'
+  return 'bg-amber-500 dark:bg-amber-400'
+}
+
+function statusLabel(status: ComplianceStatus): string {
+  return STATUS_LABELS[status] || status
+}
+
+function checkPrimaryCriteria(check: ComplianceCheckRow): string[] {
+  const active = selectedProfile()
+  return check[active] || []
+}
+
+function checkCrossCriteria(check: ComplianceCheckRow): Array<{ standard: string, code: string }> {
+  const active = selectedProfile()
+  const entries: Array<{ standard: string, code: string }> = []
+  if (active !== 'soc2') {
+    for (const code of check.soc2) entries.push({ standard: 'SOC 2', code })
+  }
+  if (active !== 'hipaa') {
+    for (const code of check.hipaa) entries.push({ standard: 'HIPAA', code })
+  }
+  if (active !== 'gdpr') {
+    for (const code of check.gdpr) entries.push({ standard: 'GDPR', code })
+  }
+  return entries
+}
+
+function evidenceCriteriaForActive(item: EvidenceCatalogItem): string[] {
+  return item.supports[selectedProfile()] || []
+}
+
+async function loadCompliance(explicitProfile?: ComplianceStandard): Promise<void> {
+  const req = ++requestSeq
+  loading.set(true)
+  errorMessage.set('')
+  try {
+    const params = new URLSearchParams()
+    if (explicitProfile) {
+      params.set('profile', explicitProfile)
+    }
+    else if (profileInitialized()) {
+      params.set('profile', selectedProfile())
+    }
+    if (cloudEnabled()) {
+      params.set('cloud', '1')
+    }
+    const qs = params.toString()
+    const payload = await dashboardApi<ComplianceIndexPayload>(
+      `/api/dashboard/security/compliance${qs ? `?${qs}` : ''}`,
+    )
+    if (req !== requestSeq)
+      return
+
+    report.set(payload.report)
+    configuredProfile.set(payload.configured)
+    frameworks.set(Array.isArray(payload.frameworks) ? payload.frameworks : [])
+    evidenceItems.set(Array.isArray(payload.evidenceItems) ? payload.evidenceItems : [])
+    recentBundles.set(Array.isArray(payload.recentBundles) ? payload.recentBundles : [])
+    if (!profileInitialized()) {
+      selectedProfile.set(payload.report.profile)
+      profileInitialized.set(true)
+    }
+  }
+  catch (err) {
+    if (req !== requestSeq)
+      return
+    errorMessage.set(err instanceof Error ? err.message : 'Unable to evaluate compliance checks.')
+  }
+  finally {
+    if (req === requestSeq)
+      loading.set(false)
+  }
+}
+
+function selectFramework(standard: ComplianceStandard): void {
+  if (selectedProfile() === standard && report()?.profile === standard)
+    return
+  selectedProfile.set(standard)
+  profileInitialized.set(true)
+  criterionFilter.set('')
+  void loadCompliance(standard)
+}
+
+function handleCloudToggle(checked: boolean): void {
+  cloudEnabled.set(Boolean(checked))
+  if (!checked && scopeFilter() === 'cloud')
+    scopeFilter.set('all')
+  void loadCompliance(selectedProfile())
+}
+
+function toggleCriterionFilter(code: string): void {
+  if (criterionFilter().toLowerCase() === code.toLowerCase())
+    criterionFilter.set('')
+  else
+    criterionFilter.set(code)
+}
+
+function clearFilters(): void {
+  statusFilter.set('all')
+  scopeFilter.set('all')
+  criterionFilter.set('')
+  searchQuery.set('')
+}
+
+function exportJsonReport(): void {
+  const current = report()
+  if (!current)
+    return
+  const datePart = current.generatedAt ? current.generatedAt.slice(0, 10) : 'latest'
+  triggerJsonBlobDownload(current, `compliance-report-${current.profile}-${datePart}.json`)
+}
+
+async function generateEvidenceBundle(): Promise<void> {
+  if (generatingEvidence())
+    return
+  generatingEvidence.set(true)
+  evidenceError.set('')
+  try {
+    const receipt = await dashboardApi<EvidenceReceiptPayload>(
+      '/api/dashboard/security/compliance/evidence',
+      {
+        method: 'POST',
+        body: { profile: selectedProfile() },
+      },
+    )
+    latestReceipt.set(receipt)
+    if (Array.isArray(receipt.recentBundles))
+      recentBundles.set(receipt.recentBundles)
+    activeViewTab.set('evidence')
+  }
+  catch (err) {
+    evidenceError.set(err instanceof Error ? err.message : 'Unable to generate evidence bundle.')
+  }
+  finally {
+    generatingEvidence.set(false)
+  }
+}
+
+function handleTabChange(tabId: string): void {
+  activeViewTab.set(tabId)
+}
+
+onMount(() => {
+  void loadCompliance()
+})
+</script>
+
+<section data-compliance-dashboard class="flex flex-col gap-6 p-4 sm:p-6 min-w-0">
+  <header class="flex flex-wrap gap-4 items-start justify-between">
+    <div class="min-w-0">
+      <div class="flex flex-wrap gap-2.5 items-center">
+        <h1 data-dashboard-ink class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">
+          Compliance &amp; Readiness
+        </h1>
+        <span class="inline-flex gap-1.5 items-center px-2.5 py-0.5 font-medium text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 rounded-full dark:border-blue-800/60">
+          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-security-check"></span>
+          <span>{{ configuredBannerText() }}</span>
+        </span>
+      </div>
+      <p data-dashboard-muted class="mt-1.5 max-w-3xl text-neutral-600 text-sm dark:text-neutral-400">
+        Continuous verification across SOC 2, HIPAA, and GDPR controls evaluated directly against your running configuration, schemas, and audit logs.
+        <span :if="report()?.generatedAt" class="ml-1 text-neutral-500 text-xs dark:text-neutral-400">
+          Last evaluated at {{ formatTimestamp(report()?.generatedAt) }}.
+        </span>
+      </p>
+    </div>
+
+    <div class="flex flex-wrap gap-2.5 items-center">
+      <div data-dashboard-card="default" class="px-3 py-1.5 bg-white dark:bg-neutral-800/90 border border-black/10 rounded-lg dark:border-white/10">
+        <Toggle
+          :checked="cloudEnabled()"
+          size="sm"
+          label="AWS Cloud Checks"
+          ariaLabel="Include synthesized AWS CloudFormation infrastructure checks"
+          @change="handleCloudToggle"
+        />
+      </div>
+      <Button
+        variant="secondary"
+        :disabled="!report() || loading()"
+        @click="exportJsonReport()"
+      >
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-download-01"></span>
+        <span>Export JSON</span>
+      </Button>
+      <Button
+        variant="primary"
+        :loading="generatingEvidence()"
+        @click="generateEvidenceBundle()"
+      >
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-folder-01"></span>
+        <span>Generate Evidence Bundle</span>
+      </Button>
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadCompliance(selectedProfile())"
+      >
+        Refresh
+      </Button>
+    </div>
+  </header>
+
+  <ErrorBanner :message="errorMessage()" :loading="loading()" @retry="loadCompliance(selectedProfile())" />
+  <ErrorBanner :if="evidenceError()" :message="evidenceError()" :loading="generatingEvidence()" @retry="generateEvidenceBundle()" />
+
+  <div :if="latestReceipt()" role="status" data-dashboard-card="default" class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200 rounded-xl dark:border-emerald-900/60">
+    <div class="flex gap-3 items-start min-w-0">
+      <span aria-hidden="true" class="shrink-0 mt-0.5 h-5 w-5 text-emerald-600 dark:text-emerald-400 i-hugeicons-checkmark-circle-02"></span>
+      <div class="min-w-0 text-sm">
+        <p class="font-medium text-emerald-900 dark:text-emerald-200">
+          Auditor evidence bundle written ({{ latestReceipt()?.summary.collected }}/{{ latestReceipt()?.summary.total }} evidence files collected)
+        </p>
+        <p class="mt-0.5 break-all font-mono text-emerald-800 text-xs dark:text-emerald-300">
+          {{ latestReceipt()?.directory }}
+        </p>
+      </div>
+    </div>
+    <div class="flex gap-2 items-center">
+      <CopyButton :value="latestReceipt()?.directory || ''" label="Copy path" size="sm" variant="secondary" />
+      <Button size="xs" variant="ghost" @click="latestReceipt.set(null)">Dismiss</Button>
+    </div>
+  </div>
+
+  <!-- Framework Readiness Selector Cards (SOC 2 · HIPAA · GDPR) -->
+  <div class="grid gap-4 grid-cols-1 md:grid-cols-3" role="group" aria-label="Compliance standards">
+    <button
+      :for="fw in frameworks()"
+      :key="fw.id"
+      type="button"
+      data-dashboard-card="default"
+      :data-compliance-framework="fw.id"
+      :aria-pressed="String(selectedProfile() === fw.id)"
+      :class="frameworkCardClass(fw)"
+      @click="selectFramework(fw.id)"
+    >
+      <div class="flex gap-2 items-start justify-between w-full">
+        <div class="min-w-0">
+          <div class="flex flex-wrap gap-2 items-center">
+            <span data-dashboard-ink class="font-semibold text-base text-neutral-900 dark:text-white">{{ fw.label }}</span>
+            <span
+              :if="fw.isConfigured"
+              class="px-2 py-0.5 font-medium text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/70 rounded-full"
+            >
+              Configured
+            </span>
+          </div>
+          <p data-dashboard-muted class="mt-0.5 text-neutral-500 text-xs dark:text-neutral-400">
+            {{ frameworkSubtitle(fw.id) }}
+          </p>
+        </div>
+        <div class="shrink-0 text-right">
+          <span data-dashboard-ink class="font-bold tabular-nums text-neutral-900 text-xl dark:text-white">
+            {{ fw.automatedPassPercent }}%
+          </span>
+          <span data-dashboard-muted class="block text-[11px] text-neutral-500 dark:text-neutral-400">
+            automated pass
+          </span>
+        </div>
+      </div>
+
+      <div aria-hidden="true" class="flex overflow-hidden h-2 w-full bg-neutral-200/80 dark:bg-neutral-700/70 rounded-full">
+        <span class="h-full bg-emerald-500 duration-200 transition-all" :style="segmentWidthStyle(fw.summary.pass, fw.total)"></span>
+        <span class="h-full bg-amber-400 duration-200 transition-all" :style="segmentWidthStyle(fw.summary.manual, fw.total)"></span>
+        <span class="h-full bg-red-500 duration-200 transition-all" :style="segmentWidthStyle(fw.summary.fail, fw.total)"></span>
+      </div>
+
+      <div class="flex flex-wrap gap-3 items-center justify-between pt-0.5 w-full text-xs">
+        <span class="inline-flex gap-1.5 items-center text-emerald-700 dark:text-emerald-300">
+          <span class="h-2 w-2 bg-emerald-500 rounded-full"></span>
+          <span class="font-medium tabular-nums">{{ fw.summary.pass }}</span>
+          <span>Passing</span>
+        </span>
+        <span class="inline-flex gap-1.5 items-center text-red-700 dark:text-red-300">
+          <span class="h-2 w-2 bg-red-500 rounded-full"></span>
+          <span class="font-medium tabular-nums">{{ fw.summary.fail }}</span>
+          <span>Failing</span>
+        </span>
+        <span class="inline-flex gap-1.5 items-center text-amber-700 dark:text-amber-300">
+          <span class="h-2 w-2 bg-amber-400 rounded-full"></span>
+          <span class="font-medium tabular-nums">{{ fw.summary.manual }}</span>
+          <span>Manual</span>
+        </span>
+      </div>
+    </button>
+  </div>
+
+  <!-- Selected Framework Summary Metrics -->
+  <div class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+    <StatsCard
+      :title="activeStandardLabel() + ' Automated Score'"
+      :value="automatedReadinessValue()"
+      :subtitle="automatedReadinessSubtitle()"
+      icon="i-hugeicons-security-check"
+      iconBg="primary"
+      :loading="loading()"
+    />
+    <StatsCard
+      title="Passing Controls"
+      :value="String(summaryCounts().pass)"
+      subtitle="Verified directly from live config &amp; schema"
+      icon="i-hugeicons-checkmark-circle-02"
+      iconBg="success"
+      :loading="loading()"
+    />
+    <StatsCard
+      title="Failing Gaps"
+      :value="String(summaryCounts().fail)"
+      :subtitle="summaryCounts().fail === 0 ? 'Zero failing technical controls' : 'Controls requiring config or migration changes'"
+      icon="i-hugeicons-alert-02"
+      :iconBg="summaryCounts().fail > 0 ? 'danger' : 'success'"
+      :loading="loading()"
+    />
+    <StatsCard
+      title="Manual Verifications"
+      :value="String(summaryCounts().manual)"
+      subtitle="Operational receipts &amp; human review controls"
+      icon="i-hugeicons-shield-01"
+      iconBg="warning"
+      :loading="loading()"
+    />
+  </div>
+
+  <!-- Primary View Switcher -->
+  <div class="flex flex-wrap gap-3 items-center justify-between">
+    <Tabs
+      :tabs="viewTabs()"
+      :activeTab="activeViewTab()"
+      variant="pills"
+      size="sm"
+      ariaLabel="Compliance view sections"
+      @change="handleTabChange"
+    />
+
+    <div class="flex flex-wrap gap-2 items-center text-xs">
+      <code data-dashboard-card="default" class="px-2.5 py-1.5 font-mono text-neutral-700 text-xs dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-800 border border-black/5 rounded-md dark:border-white/10">
+        {{ activeViewTab() === 'evidence' ? cliEvidenceCommand() : cliCheckCommand() }}
+      </code>
+      <CopyButton
+        :value="activeViewTab() === 'evidence' ? cliEvidenceCommand() : cliCheckCommand()"
+        label="Copy CLI"
+        size="xs"
+        variant="secondary"
+      />
+    </div>
+  </div>
+
+  <!-- TAB 1: CONTROLS & CHECKS -->
+  <div :if="activeViewTab() === 'controls'" class="flex flex-col gap-4 min-w-0">
+    <div data-dashboard-card="default" class="flex flex-col gap-3 p-4 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5">
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div class="flex-1 max-w-md min-w-[220px]">
+          <SearchFilter
+            v-model:searchValue="searchQuery"
+            placeholder="Search control title, ID, criteria (CC6.1, 164.312, Art. 32)..."
+            ariaLabel="Search compliance controls"
+          />
+        </div>
+
+        <div class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Filter by check status">
+          <button type="button" :class="filterPillClass(statusFilter() === 'all')" @click="statusFilter.set('all')">
+            <span>All</span>
+            <span class="tabular-nums opacity-75">({{ checks().length }})</span>
+          </button>
+          <button type="button" :class="filterPillClass(statusFilter() === 'fail')" @click="statusFilter.set('fail')">
+            <span>Failing</span>
+            <span class="tabular-nums opacity-75">({{ summaryCounts().fail }})</span>
+          </button>
+          <button type="button" :class="filterPillClass(statusFilter() === 'manual')" @click="statusFilter.set('manual')">
+            <span>Manual</span>
+            <span class="tabular-nums opacity-75">({{ summaryCounts().manual }})</span>
+          </button>
+          <button type="button" :class="filterPillClass(statusFilter() === 'pass')" @click="statusFilter.set('pass')">
+            <span>Passing</span>
+            <span class="tabular-nums opacity-75">({{ summaryCounts().pass }})</span>
+          </button>
+        </div>
+      </div>
+
+      <div :if="cloudEnabled() || criterionFilter() || hasActiveFilters()" class="flex flex-wrap gap-2 items-center justify-between pt-2 border-black/5 border-t dark:border-white/5">
+        <div class="flex flex-wrap gap-1.5 items-center">
+          <div :if="cloudEnabled()" class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Filter by check scope">
+            <button type="button" :class="filterPillClass(scopeFilter() === 'all')" @click="scopeFilter.set('all')">
+              All Scopes ({{ checks().length }})
+            </button>
+            <button type="button" :class="filterPillClass(scopeFilter() === 'app')" @click="scopeFilter.set('app')">
+              Application ({{ appChecksCount() }})
+            </button>
+            <button type="button" :class="filterPillClass(scopeFilter() === 'cloud')" @click="scopeFilter.set('cloud')">
+              AWS Cloud ({{ cloudChecksCount() }})
+            </button>
+          </div>
+
+          <button
+            :if="criterionFilter()"
+            type="button"
+            class="inline-flex gap-1.5 items-center px-2.5 py-1 font-medium text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 rounded-full dark:border-blue-800/60 cursor-pointer"
+            @click="criterionFilter.set('')"
+          >
+            <span>Criterion: {{ criterionFilter() }}</span>
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+
+        <Button :if="hasActiveFilters()" size="xs" variant="ghost" @click="clearFilters()">
+          Clear filters
+        </Button>
+      </div>
+    </div>
+
+    <div :if="!loading() && filteredChecks().length === 0" data-dashboard-card="default" class="p-8 text-center bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5">
+      <p data-dashboard-ink class="font-semibold text-base text-neutral-900 dark:text-white">No controls match the active filter</p>
+      <p data-dashboard-muted class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">
+        Adjust your status, criterion, or search query to inspect other {{ activeStandardLabel() }} checks.
+      </p>
+      <div class="mt-4">
+        <Button size="sm" variant="secondary" @click="clearFilters()">Show all controls</Button>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-3 min-w-0">
+      <article
+        :for="check in filteredChecks()"
+        :key="check.id"
+        data-dashboard-card="default"
+        :data-compliance-check="check.id"
+        :data-compliance-status="check.status"
+        class="flex flex-col gap-3 p-4 sm:p-5 min-w-0 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5"
+      >
+        <div class="flex flex-wrap gap-3 items-start justify-between">
+          <div class="flex flex-wrap gap-2.5 items-center min-w-0">
+            <span :class="'inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-medium rounded-full shrink-0 ' + statusBadgeClass(check.status)">
+              <span aria-hidden="true" :class="'h-1.5 w-1.5 rounded-full ' + statusDotClass(check.status)"></span>
+              <span>{{ statusLabel(check.status) }}</span>
+            </span>
+            <h2 data-dashboard-ink class="font-semibold text-[15px] text-neutral-900 dark:text-white">
+              {{ check.title }}
+            </h2>
+            <code class="px-2 py-0.5 font-mono text-[11px] text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700/70 rounded">
+              {{ check.id }}
+            </code>
+            <span
+              :if="check.id.startsWith('cloud-')"
+              class="inline-flex gap-1 items-center px-2 py-0.5 font-medium text-[11px] text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200/70 rounded-full dark:border-sky-800/60"
+            >
+              <span aria-hidden="true" class="h-3 w-3 i-hugeicons-cloud"></span>
+              <span>AWS Cloud</span>
+            </span>
+          </div>
+
+          <!-- Mapped Active Standard Criteria Pills (clickable to filter) -->
+          <div class="flex flex-wrap gap-1.5 items-center">
+            <button
+              :for="code in checkPrimaryCriteria(check)"
+              :key="code"
+              type="button"
+              :title="'Filter controls mapped to ' + activeStandardLabel() + ' ' + code"
+              class="px-2 py-0.5 font-medium font-mono text-[11px] text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200/80 rounded dark:border-blue-800/60 transition-colors cursor-pointer"
+              @click="toggleCriterionFilter(code)"
+            >
+              {{ activeStandardLabel() }} {{ code }}
+            </button>
+          </div>
+        </div>
+
+        <p data-dashboard-muted class="leading-relaxed text-neutral-700 text-sm dark:text-neutral-300">
+          {{ check.detail }}
+        </p>
+
+        <div
+          :if="check.fix"
+          class="flex flex-wrap gap-3 items-start justify-between p-3 bg-neutral-50 dark:bg-neutral-900/60 border border-stone-200/80 rounded-lg dark:border-white/10"
+        >
+          <div class="flex-1 min-w-[200px]">
+            <span class="block font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">
+              Remediation / Verification
+            </span>
+            <p data-dashboard-ink class="mt-1 break-words text-neutral-800 text-xs sm:text-[13px] dark:text-neutral-200">
+              {{ check.fix }}
+            </p>
+          </div>
+          <CopyButton :value="check.fix || ''" label="Copy fix" size="xs" variant="secondary" />
+        </div>
+
+        <div class="flex flex-wrap gap-1.5 items-center pt-1">
+          <span data-dashboard-muted class="mr-1 text-[11px] text-neutral-500 dark:text-neutral-400">Cross-mapped:</span>
+          <button
+            :for="cross in checkCrossCriteria(check)"
+            :key="cross.standard + '-' + cross.code"
+            type="button"
+            class="px-1.5 py-0.5 font-mono text-[11px] text-neutral-600 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200/70 dark:hover:bg-neutral-700 border border-black/5 rounded dark:border-white/10 transition-colors cursor-pointer"
+            @click="toggleCriterionFilter(cross.code)"
+          >
+            {{ cross.standard }} {{ cross.code }}
+          </button>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <!-- TAB 2: AUDITOR EVIDENCE CATALOG -->
+  <div :if="activeViewTab() === 'evidence'" class="flex flex-col gap-4 min-w-0">
+    <Card
+      title="Automated Auditor Evidence Bundles"
+      subtitle="Collects point-in-time JSON artifacts and a control-mapped README into an owner-only (0700) folder under storage/compliance/evidence/ for Secureframe, Vanta, Drata, or external auditors."
+    >
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div class="text-neutral-600 text-sm dark:text-neutral-400">
+          Generating a bundle runs every live collector (<code class="font-mono text-xs">compliance-check.json</code>, <code class="font-mono text-xs">authentication.json</code>, <code class="font-mono text-xs">transport.json</code>, <code class="font-mono text-xs">access-review.json</code>, <code class="font-mono text-xs">backups.json</code>, <code class="font-mono text-xs">audit-log.json</code>, <code class="font-mono text-xs">retention.json</code>, and <code class="font-mono text-xs">processing-register.json</code>) against <strong>{{ activeStandardLabel() }}</strong>.
+        </div>
+        <Button variant="primary" :loading="generatingEvidence()" @click="generateEvidenceBundle()">
+          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-folder-01"></span>
+          <span>Collect {{ activeStandardLabel() }} Evidence Bundle</span>
+        </Button>
+      </div>
+
+      <div :if="latestReceipt()" class="mt-4 pt-4 border-stone-200/80 border-t dark:border-white/10">
+        <h3 data-dashboard-ink class="font-semibold text-neutral-900 text-sm dark:text-white">
+          Latest Bundle Receipt ({{ latestReceipt()?.directory }})
+        </h3>
+        <div class="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mt-2.5">
+          <div
+            :for="entry in latestReceipt()?.files || []"
+            :key="entry.id"
+            class="flex flex-col gap-1 p-2.5 text-xs bg-neutral-50 dark:bg-neutral-900/60 border border-stone-200/80 rounded-lg dark:border-white/10"
+          >
+            <div class="flex gap-2 items-center justify-between">
+              <code class="font-mono font-semibold text-neutral-900 dark:text-white">{{ entry.file }}</code>
+              <span
+                :class="entry.status === 'collected'
+                  ? 'px-1.5 py-0.5 rounded font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                  : 'px-1.5 py-0.5 rounded font-medium bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'"
+              >
+                {{ entry.status }}
+              </span>
+            </div>
+            <p :if="entry.reason" class="text-[11px] text-amber-700 dark:text-amber-300">{{ entry.reason }}</p>
+          </div>
+        </div>
+      </div>
+
+      <div :if="recentBundles().length > 0" class="mt-4 pt-4 border-stone-200/80 border-t dark:border-white/10">
+        <h3 data-dashboard-ink class="font-semibold text-neutral-900 text-sm dark:text-white">
+          Recent Bundles on Disk
+        </h3>
+        <div class="flex flex-col gap-2 mt-2">
+          <div
+            :for="bundle in recentBundles()"
+            :key="bundle.directory"
+            class="flex flex-wrap gap-2 items-center justify-between px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-900/60 border border-stone-200/80 rounded-lg dark:border-white/10"
+          >
+            <div class="flex flex-wrap gap-2.5 items-center min-w-0">
+              <span aria-hidden="true" class="h-4 w-4 text-neutral-500 i-hugeicons-folder-01"></span>
+              <code class="break-all font-mono text-neutral-800 dark:text-neutral-200">{{ bundle.directory }}</code>
+              <span data-dashboard-muted class="text-neutral-500 dark:text-neutral-400">({{ bundle.fileCount }} files)</span>
+            </div>
+            <CopyButton :value="bundle.directory" label="Copy" size="xs" variant="ghost" />
+          </div>
+        </div>
+      </div>
+    </Card>
+
+    <div class="grid gap-4 grid-cols-1 md:grid-cols-2">
+      <article
+        :for="item in evidenceItems()"
+        :key="item.id"
+        data-dashboard-card="default"
+        class="flex flex-col gap-2.5 p-4 sm:p-5 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5"
+      >
+        <div class="flex flex-wrap gap-2 items-start justify-between">
+          <div>
+            <code class="font-mono font-semibold text-blue-700 text-sm dark:text-blue-300">{{ item.file }}</code>
+            <h3 data-dashboard-ink class="mt-0.5 font-semibold text-neutral-900 text-sm dark:text-white">{{ item.title }}</h3>
+          </div>
+          <CopyButton :value="item.file" ariaLabel="Copy evidence filename" iconOnly />
+        </div>
+
+        <p data-dashboard-muted class="leading-relaxed text-neutral-600 text-xs sm:text-[13px] dark:text-neutral-300">
+          {{ item.shows }}
+        </p>
+
+        <div class="flex flex-wrap gap-1.5 items-center mt-auto pt-1">
+          <span
+            :for="code in evidenceCriteriaForActive(item)"
+            :key="item.id + '-' + code"
+            class="px-2 py-0.5 font-mono text-[11px] text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700/70 rounded"
+          >
+            {{ activeStandardLabel() }} {{ code }}
+          </span>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>

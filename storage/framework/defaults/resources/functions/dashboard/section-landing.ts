@@ -125,7 +125,7 @@ const landings: Record<string, LandingDefinition> = {
     },
     groups: {
       'Infrastructure': ['/serverless', '/dns', '/remote', '/mailboxes'],
-      'Team operations': ['/insights', '/kanban', '/ci', '/security/quarantine'],
+      'Team operations': ['/insights', '/kanban', '/ci', '/security/compliance', '/security/quarantine'],
     },
   },
   utilities: {

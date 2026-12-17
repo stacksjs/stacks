@@ -753,4 +753,10 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.get('/security/quarantine', 'Actions/Dashboard/Security/QuarantineIndexAction').cache({ private: true, noStore: true }))
   guard(route.post('/security/quarantine/{id}/restore', 'Actions/Dashboard/Security/QuarantineRestoreAction').rateLimit(15, 'minute'))
   guard(route.delete('/security/quarantine/{id}', 'Actions/Dashboard/Security/QuarantineDestroyAction'))
+
+  // SOC 2, HIPAA, and GDPR compliance readiness & auditor evidence bundles.
+  // Reuses `buddy compliance:check` and `buddy compliance:evidence` directly so
+  // the Admin Panel and CLI evaluate identical controls.
+  guard(route.get('/security/compliance', 'Actions/Dashboard/Security/ComplianceIndexAction').cache({ private: true, noStore: true }))
+  guard(route.post('/security/compliance/evidence', 'Actions/Dashboard/Security/ComplianceEvidenceAction').rateLimit(6, 'minute'))
 })

@@ -53,7 +53,7 @@ export { dashboardApi, dashboardStream, dashboardDownload, DashboardApiError } f
 export type { ApiRequestOptions } from '../defaults/functions/dashboard-api'
 export { badgeClasses, badgeDotClasses, badgeShowsDot, badgeClassToggles, badgeDotClassToggles } from '../defaults/functions/dashboard-badge'
 export type { BadgeVariant, BadgeSize } from '../defaults/functions/dashboard-badge'
-export { copyToClipboard, escapeDashboardCsvCell, triggerCsvBlobDownload, safeHttpUrl } from '../defaults/functions/dashboard-browser-utils'
+export { copyToClipboard, escapeDashboardCsvCell, triggerCsvBlobDownload, triggerJsonBlobDownload, safeHttpUrl } from '../defaults/functions/dashboard-browser-utils'
 export { buttonVariantToggles, buttonVariantClasses } from '../defaults/functions/dashboard-button'
 export { parseDashboardDate } from '../defaults/functions/dashboard-dates'
 export { formErrorMessages, slugify } from '../defaults/functions/dashboard-form'
