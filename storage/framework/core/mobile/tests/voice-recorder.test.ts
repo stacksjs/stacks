@@ -49,7 +49,9 @@ test('a stopped recording is reviewable, bounded, and erased on dispose', async 
     await recorder.start()
     active.ondataavailable({ data: new Blob(['yes']) })
     recorder.stop()
-    expect(await recorder.snapshot().audio!.text()).toBe('yes')
+    const audio = recorder.snapshot().audio
+    if (!(audio instanceof Blob)) throw new Error('Expected a browser recording')
+    expect(await audio.text()).toBe('yes')
     expect(stopped).toBe(1)
     await recorder.start()
     active.ondataavailable({ data: new Blob(['too large']) })

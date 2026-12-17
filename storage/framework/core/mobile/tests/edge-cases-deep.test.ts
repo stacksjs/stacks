@@ -3,6 +3,7 @@ import { bridgePending, callNative, hasNativeMobileHost, isIosUserAgent, nativeF
 import { keepBreadcrumb } from '../src/crash-reporting'
 import { largeTitleMetrics, observePageScroll, pageScrollTop, pullDistance, resolveScrollHost } from '../src/gestures'
 import { indoorVerdict, typedDistanceKm } from '../src/indoor'
+import type { RouteFix } from '../src/route'
 import { attachHeartRate, createRouteStats, fixDistance, paceLabel, routeReadInterval, speedLabel, usableFixes } from '../src/route'
 import { pauseSessionClock, resumeSessionClock, sessionClockElapsed, startSessionClock } from '../src/session-clock'
 import { rubberBand, settleSheet, sheetStops } from '../src/sheet-gesture'
@@ -73,7 +74,7 @@ describe('@stacksjs/mobile deep edge cases', () => {
 
   describe('route stats, heart-rate matching, and pace/speed formatting', () => {
     it('does not attach heart rates to fixes with NaN timestamps or invalid maxGapMs', () => {
-      const fixes = [
+      const fixes: RouteFix[] = [
         { latitude: 40, longitude: -105, accuracy: 5, timestamp: Number.NaN },
         { latitude: 40, longitude: -105, accuracy: 5, timestamp: 10_000 },
       ]

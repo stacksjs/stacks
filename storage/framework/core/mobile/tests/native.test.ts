@@ -51,7 +51,7 @@ describe('native passkeys', () => {
   })
 
   it('passes JSON server options to the system sheet and returns its JSON credential', async () => {
-    const credential = { id: 'key', rawId: 'key', type: 'public-key', response: { clientDataJSON: 'client-data' } }
+    const credential = { id: 'key', rawId: 'key', type: 'public-key' as const, response: { clientDataJSON: 'client-data' } }
     const create = mock(async () => credential)
     const get = mock(async () => credential)
     install({ craft: { passkeys: { isAvailable: async () => true, create, get } } })

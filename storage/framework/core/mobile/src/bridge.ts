@@ -39,7 +39,7 @@ export function craftRoot(): Record<string, any> | undefined {
 
 /** Detect iOS/iPadOS, including iPadOS 13+ desktop-class Safari (`Macintosh` + touch). */
 export function isIosUserAgent(
-  nav?: Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'>,
+  nav?: { userAgent: string, platform: string, maxTouchPoints: number },
   host: CraftHost | undefined = craftHost(),
 ): boolean {
   const n = nav ?? host?.navigator ?? (typeof navigator === 'undefined' ? undefined : navigator)
