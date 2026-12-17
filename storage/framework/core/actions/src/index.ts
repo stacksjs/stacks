@@ -65,7 +65,12 @@ export { assertPublicationAllowed, PUBLICATION_CHECK_SCRIPT, publicationChannels
 export type { PublicationChannel } from './publication-preflight'
 export { DEFAULT_IOS_DEPENDENCIES, IosToolchainError, loadIosDependencies, pantryExecutable, pantryInstallArgs, resolveXcodegen, XCODE_NOTE, xcodeDeveloperDir } from './build/ios-toolchain'
 export type { PantryTool } from './build/ios-toolchain'
-export { craftSupportsMaps, craftSupportsUpdater, craftSupportsWebkit, macosAgentActionFiles, macosAgentDevFiles, macosAgentDevManifest, macosAgentEntry, macosAgentRouteFiles, prepareMacosAgent, prepareMacosNative } from './build/macos-native'
+export { craftSupportsAudio, craftSupportsMaps, craftSupportsMedia, craftSupportsNotifications, craftSupportsUpdater, craftSupportsWebkit, macosAgentActionFiles, macosAgentDevFiles, macosAgentDevManifest, macosAgentEntry, macosAgentRouteFiles, prepareMacosAgent, prepareMacosNative } from './build/macos-native'
+export { ANDROID_SHELL_GITIGNORE, findAppOwnedNativeHostSources, writeAndroidShellSupport } from './build/android-shell'
+export { FORBIDDEN_NATIVE_ASSET_PATTERN, RESERVED_NATIVE_ASSET_NAMES, isAllowedNativeAssetPath, resolveNativeAssets, stageNativeAssets, validateNativeAssets } from './build/native-assets'
+export type { NativeAssetEntry, StageNativeAssetsOptions } from './build/native-assets'
+export { ALL_NATIVE_BUILD_TARGETS, buildNativeApplication, computeNativeReceiptSha256, formatNativeBuildSummary, parseNativeBuildTargets, readNativeBuildReceipt, verifyNativeBuildReceipt, verifyOfflineNativeBundle, writeNativeBuildReceipt } from './build/native-app'
+export type { BuildNativeApplicationOptions, CraftAndroidBuilderAdapter, CraftIosBuilderAdapter, NativeAppBuildReceipt, NativeBuildTarget, NativeTargetBuildResult, OfflineBundleNode, OfflineNativeVerificationResult, VerifyOfflineNativeBundleOptions } from './build/native-app'
 export type { PreparedMacosNative } from './build/macos-native'
 // stx conformance checks behind `buddy lint --stx`. Pure - returns a report
 // and never exits, so the command owns rendering and the exit code.

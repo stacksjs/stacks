@@ -255,6 +255,7 @@ export type BuildOption =
   | 'mobile'
   | 'android'
   | 'ios'
+  | 'native'
   | 'docs'
   | 'views'
   /** `--pages`, an alias for `--views`. */

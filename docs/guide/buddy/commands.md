@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **464 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **465 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -18,7 +18,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `api-key` | 1 |
 | `audit-log` | 3 |
 | `auth` | 4 |
-| `build` | 18 |
+| `build` | 19 |
 | `cache` | 3 |
 | `cdn` | 1 |
 | `cloud` | 15 |
@@ -643,6 +643,25 @@ Build the native iOS and Android applications
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `build:native`
+
+Build and package native desktop and mobile applications from shared STX/TS sources with offline verification
+
+- Usage: `$ buddy build:native`
+- Namespace: `build`
+- Aliases: `prod:native`
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--target` | Comma-separated targets (macos, ios, android, or all). Defaults to all configured native targets | value, required | - |
+| `--receipt` | Write the SHA-256 verifiable build receipt to this path | value, required | - |
+| `--no-verify-offline` | Skip offline bundle evaluation after packaging | boolean, optional, negated | `true` |
+| `--allow-webview` | Permit WebView renderer configurations instead of enforcing strict native targets | boolean, optional | `false` |
+| `--json` | Print the build receipt as JSON | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 

@@ -37,4 +37,14 @@ describe('desktop build command', () => {
 
     expect(buddy.commands.some(candidate => candidate.rawName === 'build:mobile')).toBeTrue()
   })
+
+  it('supports unified native build target and build:native command', () => {
+    const options = {} as BuildOptions
+    expect(applyBuildTarget('native', options)).toBeTrue()
+    expect(options.native).toBeTrue()
+
+    const buddy = cli('buddy')
+    build(buddy)
+    expect(buddy.commands.some(candidate => candidate.rawName === 'build:native')).toBeTrue()
+  })
 })

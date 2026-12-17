@@ -51,6 +51,7 @@ export function build(buddy: CLI): void {
     mobile: 'Build the native iOS and Android applications',
     android: 'Build the native Android application',
     ios: 'Build the native iOS application',
+    native: 'Build and package native desktop and mobile applications from shared STX/TS sources with offline verification',
     dmg: 'Package the desktop build as a macOS .app inside a .dmg',
     pages: 'Build your frontend',
     docs: 'Build your documentation',
@@ -182,6 +183,8 @@ export function build(buddy: CLI): void {
         succeeded = (await runBuildAction(Action.BuildAndroid, 'Android application', options)) && succeeded
       if (options.ios)
         succeeded = (await runBuildAction(Action.BuildIos, 'iOS application', options)) && succeeded
+      if (options.native)
+        succeeded = (await runBuildAction(Action.BuildNative, 'native applications', options)) && succeeded
       if (options.views)
         succeeded = (await runBuildAction(Action.BuildViews, 'frontend', options)) && succeeded
       if (options.stacks)
@@ -472,6 +475,36 @@ export function build(buddy: CLI): void {
     })
 
   buddy
+    .command('build:native', descriptions.native)
+    .alias('prod:native')
+    .option('--target <targets>', 'Comma-separated targets (macos, ios, android, or all). Defaults to all configured native targets')
+    .option('--receipt <path>', 'Write the SHA-256 verifiable build receipt to this path')
+    .option('--no-verify-offline', 'Skip offline bundle evaluation after packaging')
+    .option('--allow-webview', 'Permit WebView renderer configurations instead of enforcing strict native targets', { default: false })
+    .option('--json', 'Print the build receipt as JSON', { default: false })
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action(async (options: BuildOptions & { target?: string, receipt?: string, verifyOffline?: boolean, allowWebview?: boolean, json?: boolean }) => {
+      log.debug('Running `buddy build:native` ...', options)
+      if (options.target) process.env.STACKS_NATIVE_TARGETS = options.target
+      if (options.receipt) process.env.STACKS_NATIVE_RECEIPT_PATH = options.receipt
+      if (options.verifyOffline === false) process.env.STACKS_NATIVE_VERIFY_OFFLINE = '0'
+      if (options.allowWebview) process.env.STACKS_NATIVE_ALLOW_WEBVIEW = '1'
+      if (options.json) process.env.STACKS_NATIVE_JSON = '1'
+
+      const perf = options.json ? undefined : await intro('buddy build:native')
+      const result = await runAction(Action.BuildNative, options)
+      if (resultFailed(result)) {
+        if (!options.json)
+          await outro('While building the native application(s), there was an issue', { startTime: perf, useSeconds: true }, result.error)
+        process.exit(ExitCode.FatalError)
+      }
+
+      if (!options.json)
+        await outro('Native application build complete', { startTime: perf, useSeconds: true })
+    })
+
+  buddy
     .command('build:tvos', 'Build the native Apple TV (tvOS) application')
     .option('--simulator', 'Compile for the Apple TV Simulator (default)', { default: true })
     .option('--device', 'Compile for Apple TV hardware (appletvos)', { default: false })
@@ -559,6 +592,7 @@ function hasNoOptions(options: BuildOptions) {
     && !options.mobile
     && !options.android
     && !options.ios
+    && !options.native
     && !options.views
     && !options.pages
     && !options.docs
@@ -604,6 +638,9 @@ export function applyBuildTarget(target: string | undefined, options: BuildOptio
       return true
     case 'ios':
       options.ios = true
+      return true
+    case 'native':
+      options.native = true
       return true
     case 'views':
     case 'pages':
