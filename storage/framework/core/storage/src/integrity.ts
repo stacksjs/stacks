@@ -74,6 +74,6 @@ export async function writeWithIntegrity(
   }
 
   const sha256 = hash.digest('hex')
-  await Storage.disk(disk).put(key, payload, options.contentType ? { contentType: options.contentType } : undefined)
+  await Storage.disk(disk).write(key, payload)
   return { bytes: total, sha256 }
 }

@@ -1,11 +1,13 @@
-import type { AuthToken, TokenCreateOptions } from './tokens'
-import type { UserModel } from './user'
+import type { Auth } from './authentication'
+
+export type CompleteSignInTokenOptions = Parameters<typeof Auth.loginUsingId>[1]
+export type CompleteSignInLoginResult = NonNullable<Awaited<ReturnType<typeof Auth.loginUsingId>>>
 
 export interface CompleteSignInOptions {
   /** Whether the user opted into a persistent ("remember me") session. */
   remember?: unknown
   /** Additional token issuance options forwarded to `Auth.loginUsingId`. */
-  tokenOptions?: TokenCreateOptions & { recordSignIn?: boolean }
+  tokenOptions?: CompleteSignInTokenOptions
   /**
    * Optional dependency overrides for unit testing without hitting the DB.
    */
@@ -24,8 +26,8 @@ export interface CompleteSignInDeps {
   mfaEnrollmentPending?: (userId: number) => Promise<boolean>
   loginUsingId?: (
     userId: number,
-    options?: TokenCreateOptions & { recordSignIn?: boolean },
-  ) => Promise<{ user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null>
+    options?: CompleteSignInTokenOptions,
+  ) => Promise<CompleteSignInLoginResult | null>
 }
 
 export type CompleteSignInDecision
@@ -33,7 +35,7 @@ export type CompleteSignInDecision
     | { kind: 'passkey' }
     | {
       kind: 'login'
-      result: { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number }
+      result: CompleteSignInLoginResult
       mfaEnrollmentRequired: boolean
       remembered: boolean
     }

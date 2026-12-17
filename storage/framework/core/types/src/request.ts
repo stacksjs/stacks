@@ -423,11 +423,6 @@ export interface RequestInstance<
   all: () => TFields
 
   /**
-   * Parsed form-urlencoded or multipart body fields, when present.
-   */
-  formBody?: Record<string, unknown>
-
-  /**
    * Get only specified keys — returns a precisely picked type
    * @example request.only(['title', 'views']) // { title: string, views: number }
    */
