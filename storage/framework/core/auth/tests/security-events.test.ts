@@ -48,3 +48,8 @@ test('each auth path announces its event once, and every one is recorded', async
   expect(code, output).toBe(0)
   expect(output).toMatch(/security event paths OK \(\d+ events\)/)
 }, 90_000)
+
+test('unscoped role changes preserve team assignments and other users', async () => {
+  const { code, output } = await runFixture('unscoped-role-changes')
+  expect(code, output).toBe(0)
+}, 90_000)

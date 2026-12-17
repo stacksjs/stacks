@@ -23,7 +23,7 @@
  */
 
 import type { PermissionRecord, RbacStore, RoleRecord } from './rbac'
-import { db, lockRow, parseSqlDateTime, sql, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
+import { db, lockRow, parseSqlDateTime, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
 // `isUniqueViolation` now lives in the cycle-free `@stacksjs/orm` package so
 // every framework write path (auto-CRUD routes, commerce/cms) can share it —
 // see stacksjs/stacks#1957. Re-exported here so existing consumers
@@ -452,7 +452,7 @@ export function createBqbRbacStore(): RbacStore {
       if (!hasScope)
         return pivotDetach('user_roles', { user_id: userId, role_id: roleId })
       await db.deleteFrom('user_roles').where('user_id', '=', userId).where('role_id', '=', roleId).where('scope_key', '=', '').execute()
-      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('role_id', '=', roleId).whereRaw(sql`scope_key IS NULL`).execute()
+      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('role_id', '=', roleId).where('scope_key', 'is', null).execute()
     },
 
     async removeAllRolesFromUser(userId: number): Promise<void> {
@@ -460,7 +460,7 @@ export function createBqbRbacStore(): RbacStore {
       if (!hasScope)
         return pivotDetachAll('user_roles', 'user_id', userId)
       await db.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key', '=', '').execute()
-      await db.deleteFrom('user_roles').where('user_id', '=', userId).whereRaw(sql`scope_key IS NULL`).execute()
+      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key', 'is', null).execute()
     },
 
     async syncUserRoles(userId: number, roleIds: number[]): Promise<void> {
@@ -471,7 +471,7 @@ export function createBqbRbacStore(): RbacStore {
       await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
         await trx.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key', '=', '').execute()
-        await trx.deleteFrom('user_roles').where('user_id', '=', userId).whereRaw(sql`scope_key IS NULL`).execute()
+        await trx.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key', 'is', null).execute()
         if (unique.length === 0) return
         const rows = unique.map(id => ({ user_id: userId, role_id: id, scope_key: '' }))
         try {
