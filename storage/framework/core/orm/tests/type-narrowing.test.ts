@@ -153,7 +153,7 @@ describe('RequestInstance<TFields> narrowing structure', () => {
   })
 
   test('validate() return type is TFields (not any)', () => {
-    expect(content).toContain('=> Promise<TFields>')
+    expect(content).toContain('(): Promise<TFields>')
   })
 
   test('getValidated() return type is TFields (not any)', () => {

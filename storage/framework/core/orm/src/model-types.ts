@@ -133,15 +133,15 @@ type CastValueOf<TCast> =
             : TCast extends 'json' ? Record<string, unknown>
               : TCast extends { readonly type: 'enum', readonly values: readonly (infer E)[] } ? E
                 : TCast extends { readonly type: 'enum', readonly values: Readonly<Record<string, infer E>> } ? E
-                  : TCast extends CastsAttributes<infer TGet, any> ? TGet
-                    : TCast extends { readonly get: (...args: any[]) => infer TGet } ? TGet
+                  : TCast extends CastsAttributes<infer TGet, never> ? TGet
+                    : TCast extends { readonly get: (...args: never[]) => infer TGet } ? TGet
                       : unknown
 
 type CastAttributes<TDef> = TDef extends { readonly casts: infer TCasts extends Readonly<Record<string, unknown>> }
   ? { [K in Extract<keyof TCasts, string>]: CastValueOf<TCasts[K]> }
   : {}
 
-type AccessorAttributes<TDef> = TDef extends { readonly get: infer TGet extends Readonly<Record<string, (...args: any[]) => unknown>> }
+type AccessorAttributes<TDef> = TDef extends { readonly get: infer TGet extends Readonly<Record<string, (...args: never[]) => unknown>> }
   ? { readonly [K in Extract<keyof TGet, string>]: ReturnType<TGet[K]> }
   : {}
 

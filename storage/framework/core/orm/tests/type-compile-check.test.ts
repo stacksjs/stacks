@@ -116,7 +116,7 @@ describe('types.ts defines SelectedQuery and SelectedResult', () => {
     const content = readFileSync(typesFile, 'utf-8')
     expect(content).toContain('export interface SelectedQuery<TTable, TJson, K extends string>')
     // Chain methods use keyof TTable
-    expect(content).toContain('where<V = string>(column: keyof TTable')
+    expect(content).toContain('where<C extends keyof TTable>(column: C, ...args: [TTable[C]] | [Operator, TTable[C]])')
     expect(content).toContain('orderBy(column: keyof TTable')
     expect(content).toContain('whereNull(column: keyof TTable)')
     expect(content).toContain('groupBy(column: keyof TTable)')
@@ -495,7 +495,7 @@ describe('RequestInstance<TFields> is generic with model-aware narrowing', () =>
 
   test('validate() returns Promise<TFields>', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('validate: (rules?: RequestValidationRules, messages?: Record<string, string>) => Promise<TFields>')
+    expect(content).toContain('(rules?: RequestValidationRules, messages?: Record<string, string>): Promise<TFields>')
   })
 
   test('all() returns TFields', () => {

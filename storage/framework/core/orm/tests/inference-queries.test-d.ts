@@ -360,3 +360,27 @@ void (0 as unknown as [
   SecretHiddenInSerialized,
   typeof scopeAndAggregateInference,
 ])
+
+// A projected row still filters on the full table with column-specific values.
+type MenuRow = { id: number, name: string, price: number }
+declare const dishes: import('../dist/types').SelectedQuery<MenuRow, MenuRow, 'name'>
+const filteredDishes = dishes.where('price', '>', 200).where('name', 'Soup')
+type FilteredDishes = Expect<Equal<typeof filteredDishes, typeof dishes>>
+// @ts-expect-error An unknown menu column cannot become a filter.
+dishes.where('cost', 200)
+// @ts-expect-error The price predicate takes numeric cents.
+dishes.where('price', '200')
+// @ts-expect-error Operator predicates must match the column type too.
+dishes.where('name', '=', 200)
+
+declare const menuRequest: import('@stacksjs/types').RequestInstance<MenuRow>
+const modelValidation = menuRequest.validate()
+const namedValidation = menuRequest.validate({ name: 'required' })
+const inlineValidation = menuRequest.validate({
+  quantity: { rule: { __isRequired: true, validate: (value: number) => value > 0 } },
+  note: { rule: { validate: (value: string) => value.length < 200 } },
+})
+type ModelValidation = Expect<Equal<typeof modelValidation, Promise<MenuRow>>>
+type NamedValidation = Expect<Equal<typeof namedValidation, Promise<MenuRow>>>
+type Quantity = Expect<Equal<Awaited<typeof inlineValidation>['quantity'], number>>
+type OptionalNote = Expect<Equal<Awaited<typeof inlineValidation>['note'], string | undefined>>
