@@ -1,5 +1,4 @@
-import { db } from '@stacksjs/database/runtime'
-import { sql } from '@stacksjs/database/runtime'
+import { db, sql, tableHasColumn } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
 
 export interface UpdateErrorData {
@@ -62,10 +61,11 @@ export async function bulkUpdateStatus(ids: number[], status: number): Promise<b
  */
 export async function resolveGroup(type: string, message: string): Promise<boolean> {
   try {
+    const hasResolution = await tableHasColumn('errors', 'resolution')
     await db
       .updateTable('errors')
       .set({
-        resolution: 'resolved',
+        ...(hasResolution ? { resolution: 'resolved' } : { status: 1 }),
         updated_at: sql.raw('CURRENT_TIMESTAMP'),
       })
       .where('type', '=', type)
@@ -82,10 +82,11 @@ export async function resolveGroup(type: string, message: string): Promise<boole
 /** Ignore a grouped error. Writes `resolution`; see `resolveGroup`. */
 export async function ignoreGroup(type: string, message: string): Promise<boolean> {
   try {
+    const hasResolution = await tableHasColumn('errors', 'resolution')
     await db
       .updateTable('errors')
       .set({
-        resolution: 'ignored',
+        ...(hasResolution ? { resolution: 'ignored' } : { status: 2 }),
         updated_at: sql.raw('CURRENT_TIMESTAMP'),
       })
       .where('type', '=', type)
@@ -102,10 +103,11 @@ export async function ignoreGroup(type: string, message: string): Promise<boolea
 /** Return a grouped error to the queue. Writes `resolution`; see `resolveGroup`. */
 export async function unresolveGroup(type: string, message: string): Promise<boolean> {
   try {
+    const hasResolution = await tableHasColumn('errors', 'resolution')
     await db
       .updateTable('errors')
       .set({
-        resolution: 'unresolved',
+        ...(hasResolution ? { resolution: 'unresolved' } : { status: 0 }),
         updated_at: sql.raw('CURRENT_TIMESTAMP'),
       })
       .where('type', '=', type)

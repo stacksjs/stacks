@@ -709,6 +709,15 @@ function headerClass(column: DashboardTableColumn, index: number): string {
   ].filter(Boolean).join(' ')
 }
 
+function headerButtonClass(column: DashboardTableColumn): string {
+  const justify = column.align === 'right'
+    ? 'justify-end ml-auto'
+    : column.align === 'center'
+      ? 'justify-center mx-auto'
+      : 'justify-start'
+  return `inline-flex gap-1.5 items-center tracking-wider uppercase hover:text-stone-700 dark:hover:text-neutral-200 ${justify}`
+}
+
 function rowClass(index: number): string {
   return [
     hoverable() ? 'hover:bg-stone-50/50 dark:hover:bg-neutral-800/50' : '',
@@ -939,7 +948,7 @@ function selectCellClass(): string {
               :if="column.sortable"
               variant="bare"
               :ariaLabel="sortLabel(column)"
-              class="inline-flex gap-1.5 items-center tracking-wider uppercase hover:text-stone-700 dark:hover:text-neutral-200"
+              :class="headerButtonClass(column)"
               @click="sort(column)"
             >
               <abbr :if="column.description" :title="column.description" class="underline underline-offset-2 cursor-help decoration-dotted">{{ column.label }}</abbr>
@@ -972,7 +981,7 @@ function selectCellClass(): string {
               :aria-label="'Filter by ' + column.label"
               :value="columnFilters()[column.key] || ''"
               @change="setFilter(column.key, $event)"
-              class="px-1.5 py-1 w-full text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600"
+              class="pl-2 pr-7 py-1 w-full text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none appearance-none cursor-pointer"
             >
               <option value="">All</option>
               <option :for="option in column.filterOptions" :value="option">{{ option }}</option>
@@ -1091,7 +1100,7 @@ function selectCellClass(): string {
           aria-label="Rows per page"
           :value="String(pageSize())"
           @change="changePageSize($event)"
-          class="px-1.5 py-1 text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600"
+          class="pl-2 pr-7 py-1 text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none appearance-none cursor-pointer"
         >
           <option :for="option in effectivePageSizeOptions()" :value="String(option)">{{ option }} / page</option>
         </select>

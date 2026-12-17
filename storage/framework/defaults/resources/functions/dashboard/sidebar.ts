@@ -841,17 +841,30 @@ export function buildNavSections(
   }
 
   if (toggles.marketing) {
+    const remainingMarketingItems = categoryNavItems(discoveredModels, 'marketing', new Set([
+      'campaign', 'email-list', 'social-post', 'subscriber-email',
+    ]))
+    const campaignChildren = remainingMarketingItems.filter(item => modelStem(item) === 'campaign')
+    const nonCampaignMarketingItems = remainingMarketingItems.filter(item => modelStem(item) !== 'campaign')
+
     sections.push(['marketing', 'marketing', [
       { to: '/marketing/lists', icon: 'list-settings', text: 'Lists' },
       { to: '/marketing/social-posts', icon: 'clock', text: 'Social Posts' },
-      { to: '/marketing/campaigns', icon: 'rocket', text: 'Campaigns' },
+      campaignChildren.length > 0
+        ? {
+            id: 'marketing-campaigns',
+            to: '/marketing/campaigns',
+            icon: 'rocket',
+            text: 'Campaigns',
+            expanded: false,
+            children: campaignChildren,
+          }
+        : { to: '/marketing/campaigns', icon: 'rocket', text: 'Campaigns' },
       ...(toggles.commerce ? [{ to: '/marketing/abandoned-carts', icon: 'cart', text: 'Abandoned Carts' }] : []),
       // Product reviews are commerce records, so with commerce off this page
       // could only say so (stacksjs/stacks#3186).
       ...(toggles.commerce ? [{ to: '/marketing/reviews', icon: 'star', text: 'Reviews' }] : []),
-      ...groupRelatedModelItems(categoryNavItems(discoveredModels, 'marketing', new Set([
-        'campaign', 'email-list', 'social-post', 'subscriber-email',
-      ])), 'marketing-group'),
+      ...groupRelatedModelItems(nonCampaignMarketingItems, 'marketing-group'),
     ]])
   }
 
@@ -896,6 +909,7 @@ export function buildNavSections(
       { to: '/serverless', icon: 'zap', text: 'Serverless' },
       { to: '/dns', icon: 'globe-search', text: 'DNS' },
       { to: '/management/permissions', icon: 'lock', text: 'Permissions' },
+      { to: '/security/compliance', icon: 'shield', text: 'Compliance', roles: ['admin'] },
       { to: '/security/quarantine', icon: 'lock', text: 'Quarantine', roles: ['admin'] },
       { to: '/mailboxes', icon: 'mailbox', text: 'Mailboxes' },
       { to: '/logs', icon: 'log', text: 'Logs' },
@@ -986,6 +1000,7 @@ const NAV_ICON_CLASSES: Record<string, string> = {
   'puzzle': 'i-f7-square-on-square',
   'sale-tag': 'i-f7-tag',
   'server': 'i-f7-rectangle-stack',
+  'shield': 'i-f7-checkmark-shield',
   'star': 'i-f7-star',
   'truck': 'i-f7-car-fill',
   'zap': 'i-f7-bolt',

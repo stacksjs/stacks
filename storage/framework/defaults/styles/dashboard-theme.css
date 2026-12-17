@@ -71,8 +71,27 @@ select:disabled {
 }
 
 select[data-ui-select]::picker-icon,
-select.appearance-none::picker-icon {
+select.appearance-none::picker-icon,
+select:not([multiple]):not([size]):not([data-ui-select])::picker-icon {
   display: none;
+}
+
+select:not([multiple]):not([size]):not([data-ui-select]) {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='%23a3a3a3' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M18 9s-4.419 6-6 6s-6-6-6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 0.875rem 0.875rem;
+  padding-right: 2rem;
+}
+
+html [data-dashboard-button]:not(:disabled):not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+html :is(button:disabled, [data-dashboard-button]:disabled, [data-dashboard-button][aria-disabled="true"]) {
+  cursor: not-allowed !important;
 }
 
 /* STX also falls back to an inline opacity transition where the View
@@ -687,9 +706,15 @@ html[data-dashboard-theme="original"] [data-dashboard-field][aria-invalid="true"
 /* The spotlight command palette owns its focus indicator on the search header
    bar so the raw input never draws a clipped outline across the search icon
    and ESC badge. Inner surfaces follow the active theme's overlay tokens. */
+html [data-dashboard-global-search] input[data-dashboard-global-search-input],
+html [data-dashboard-global-search] input[data-dashboard-global-search-input]:focus,
+html [data-dashboard-global-search] input[data-dashboard-global-search-input]:focus-visible,
+html[data-dashboard-layout] [data-dashboard-global-search] [data-dashboard-global-search-header] input[data-dashboard-global-search-input]:focus,
 html[data-dashboard-layout] [data-dashboard-global-search] [data-dashboard-global-search-header] input[data-dashboard-global-search-input]:focus-visible,
+html[data-dashboard-theme="original"] [data-dashboard-global-search] [data-dashboard-global-search-header] input[data-dashboard-global-search-input]:focus,
 html[data-dashboard-theme="original"] [data-dashboard-global-search] [data-dashboard-global-search-header] input[data-dashboard-global-search-input]:focus-visible {
-  outline: none;
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 html[data-dashboard-layout] [data-dashboard-global-search-header],

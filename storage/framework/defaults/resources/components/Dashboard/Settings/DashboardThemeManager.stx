@@ -172,7 +172,7 @@ onDestroy(() => {
 
       <label class="grid gap-1 max-w-sm font-medium text-sm">
         Theme to manage
-        <select class="px-3 py-2 border rounded-lg" data-dashboard-field data-ui-select @change="selectManagedTheme($event)">
+        <select class="pl-3 pr-8 py-2 border rounded-lg appearance-none cursor-pointer" data-dashboard-field @change="selectManagedTheme($event)">
           <option :for="option in options()" :key="option.id" :value="option.id" :selected="option.id === selectedId()" :text="option.name"></option>
         </select>
       </label>

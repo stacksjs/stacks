@@ -125,7 +125,7 @@ const COLUMNS = [
   },
   { key: 'durationMs', label: 'Duration (ms)', type: 'number' as const, sortable: true, align: 'right' as const, class: 'font-mono whitespace-nowrap' },
   { key: 'ipAddress', label: 'Client', sortable: true, emptyText: 'Not recorded' },
-  { key: 'createdAt', label: 'Recorded', type: 'datetime' as const, sortable: true, align: 'right' as const, emptyText: 'Unknown', class: 'whitespace-nowrap' },
+  { key: 'createdAt', label: 'Recorded', type: 'datetime' as const, sortable: true, emptyText: 'Unknown', class: 'whitespace-nowrap' },
 ]
 
 const ROW_ACTIONS = [

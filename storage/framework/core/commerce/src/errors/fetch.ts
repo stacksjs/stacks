@@ -1,4 +1,4 @@
-import { db, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, sqlHelpers, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { formatDate } from '@stacksjs/orm'
 
@@ -40,26 +40,64 @@ export interface ErrorStats {
   trend: number
 }
 
+const LEGACY_RESOLUTION_SQL = `CASE WHEN status = 1 THEN 'resolved' WHEN status = 2 THEN 'ignored' ELSE 'unresolved' END`
+
+interface ErrorsSchemaState {
+  exists: boolean
+  hasResolution: boolean
+}
+
+async function inspectErrorsSchema(): Promise<ErrorsSchemaState> {
+  const exists = await tableExists('errors')
+  if (!exists)
+    return { exists: false, hasResolution: false }
+  const hasResolution = await tableHasColumn('errors', 'resolution')
+  return { exists: true, hasResolution }
+}
+
+function decodeLegacyResolution(row: { resolution?: unknown, status?: unknown }): ErrorResolution {
+  if (row.resolution === 'resolved' || row.resolution === 'ignored' || row.resolution === 'unresolved')
+    return row.resolution
+  if (Number(row.status) === 1)
+    return 'resolved'
+  if (Number(row.status) === 2)
+    return 'ignored'
+  return 'unresolved'
+}
+
+function normalizeErrorRecord(row: Record<string, unknown>): ErrorRecord {
+  return {
+    ...(row as unknown as ErrorRecord),
+    resolution: decodeLegacyResolution(row),
+  }
+}
+
 /**
  * Fetch a single error by ID
  */
 export async function fetchById(id: number): Promise<ErrorRecord | undefined> {
-  return await db
+  if (!(await tableExists('errors')))
+    return undefined
+  const row = await db
     .selectFrom('errors')
     .where('id', '=', id)
     .selectAll()
-    .executeTakeFirst() as unknown as ErrorRecord | undefined
+    .executeTakeFirst() as Record<string, unknown> | undefined
+  return row ? normalizeErrorRecord(row) : undefined
 }
 
 /**
  * Fetch all errors (raw, ungrouped)
  */
 export async function fetchAll(): Promise<ErrorRecord[]> {
-  return await db
+  if (!(await tableExists('errors')))
+    return []
+  const rows = await db
     .selectFrom('errors')
     .selectAll()
     .orderBy('created_at', 'desc')
-    .execute() as unknown as ErrorRecord[]
+    .execute() as unknown as Record<string, unknown>[]
+  return rows.map(normalizeErrorRecord)
 }
 
 /**
@@ -67,14 +105,32 @@ export async function fetchAll(): Promise<ErrorRecord[]> {
  * Same errors are aggregated instead of creating duplicate entries
  */
 export async function fetchGrouped(): Promise<GroupedError[]> {
+  const schema = await inspectErrorsSchema()
+  if (!schema.exists)
+    return []
+
   // Grouping reads the light columns only. Every row's stack and
   // additional_info are what made this read heavy, and a group shows one
   // stack, its representative's, which is fetched by id below.
-  const errors = await db
-    .selectFrom('errors')
-    .select(['id', 'type', 'message', 'resolution', 'created_at'])
-    .orderBy('created_at', 'desc')
-    .execute() as unknown as GroupingRow[]
+  const rawRows = schema.hasResolution
+    ? await db
+        .selectFrom('errors')
+        .select(['id', 'type', 'message', 'resolution', 'created_at'])
+        .orderBy('created_at', 'desc')
+        .execute() as unknown as Array<Record<string, unknown>>
+    : await db
+        .selectFrom('errors')
+        .select(['id', 'type', 'message', 'status', 'created_at'])
+        .orderBy('created_at', 'desc')
+        .execute() as unknown as Array<Record<string, unknown>>
+
+  const errors: GroupingRow[] = rawRows.map(row => ({
+    id: Number(row.id),
+    type: String(row.type ?? ''),
+    message: String(row.message ?? ''),
+    resolution: decodeLegacyResolution(row),
+    created_at: String(row.created_at ?? ''),
+  }))
 
   // Group errors by type + message combination
   const groupMap = new Map<string, {
@@ -202,6 +258,11 @@ interface RankedGroupRow {
  * on: SQLite 3.25, MySQL 8 and PostgreSQL.
  */
 export async function fetchGroupedPage(query: ErrorGroupQuery): Promise<GroupedErrorPage> {
+  const schema = await inspectErrorsSchema()
+  if (!schema.exists) {
+    return { groups: [], total: 0, page: 1, types: [] }
+  }
+
   const helpers = sqlHelpers(env.DB_CONNECTION || 'sqlite')
   const values: unknown[] = []
   const bind = (value: unknown): string => {
@@ -227,11 +288,13 @@ export async function fetchGroupedPage(query: ErrorGroupQuery): Promise<GroupedE
   else if (query.status !== 'all')
     groupFilters.push(`resolution = ${bind(query.status)}`)
 
+  const resolutionSelect = schema.hasResolution ? 'resolution' : `${LEGACY_RESOLUTION_SQL} AS resolution`
+
   // A derived table rather than a WITH clause: the SQLite driver decides a
   // statement returns rows by its first word, and answers a query that opens
   // with WITH as though it were a write, with no rows.
   const ranked = `(
-    SELECT id, type, message, resolution, created_at,
+    SELECT id, type, message, ${resolutionSelect}, created_at,
       ROW_NUMBER() OVER (PARTITION BY type, message ORDER BY created_at DESC, id DESC) AS group_rank,
       COUNT(id) OVER (PARTITION BY type, message) AS occurrences,
       MIN(created_at) OVER (PARTITION BY type, message) AS first_seen
@@ -302,10 +365,12 @@ export async function fetchByGroup(
   message: string,
   options?: { page?: number, perPage?: number },
 ): Promise<ErrorRecord[]> {
+  if (!(await tableExists('errors')))
+    return []
   const page = Math.max(1, Math.trunc(options?.page ?? 1))
   const perPage = Math.min(100, Math.max(1, Math.trunc(options?.perPage ?? 100)))
   const offset = (page - 1) * perPage
-  return await db
+  const rows = await db
     .selectFrom('errors')
     .where('type', '=', type)
     .where('message', '=', message)
@@ -313,7 +378,8 @@ export async function fetchByGroup(
     .orderBy('created_at', 'desc')
     .limit(perPage)
     .offset(offset)
-    .execute() as unknown as ErrorRecord[]
+    .execute() as unknown as Record<string, unknown>[]
+  return rows.map(normalizeErrorRecord)
 }
 
 /** How many errors were recorded at or after this moment. */
@@ -334,15 +400,24 @@ async function countSince(since: Date): Promise<number> {
  * (stacksjs/stacks#3181).
  */
 export async function fetchStats(): Promise<ErrorStats> {
+  const schema = await inspectErrorsSchema()
+  if (!schema.exists) {
+    return { total: 0, unresolved: 0, resolved: 0, ignored: 0, last_24h: 0, trend: 0 }
+  }
+
   const now = new Date()
   const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000)
   const twoDaysAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000)
 
-  const byResolution = await db
-    .selectFrom('errors')
-    .select(['resolution', db.fn.count('id').as('count')])
-    .groupBy('resolution')
-    .execute() as { resolution: ErrorResolution | null, count: number | string }[]
+  const byResolution = schema.hasResolution
+    ? await db
+        .selectFrom('errors')
+        .select(['resolution', db.fn.count('id').as('count')])
+        .groupBy('resolution')
+        .execute() as { resolution: ErrorResolution | null, count: number | string }[]
+    : await db.unsafe(
+        `SELECT ${LEGACY_RESOLUTION_SQL} AS resolution, COUNT(id) AS count FROM errors GROUP BY 1`,
+      ).execute() as { resolution: ErrorResolution | null, count: number | string }[]
 
   let total = 0
   let resolved = 0
@@ -384,11 +459,14 @@ export async function fetchTimeline(): Promise<{ hour: string, count: number }[]
   const now = new Date()
   const firstHour = new Date(now.getTime() - 23 * 60 * 60 * 1000)
   firstHour.setMinutes(0, 0, 0)
-  const errors = await db
-    .selectFrom('errors')
-    .select(['created_at'])
-    .where('created_at', '>=', formatDate(firstHour))
-    .execute() as unknown as Pick<ErrorRecord, 'created_at'>[]
+  const exists = await tableExists('errors')
+  const errors = exists
+    ? await db
+        .selectFrom('errors')
+        .select(['created_at'])
+        .where('created_at', '>=', formatDate(firstHour))
+        .execute() as unknown as Pick<ErrorRecord, 'created_at'>[]
+    : []
   const timeline: { hour: string, count: number }[] = []
 
   // Create hourly buckets for last 24 hours

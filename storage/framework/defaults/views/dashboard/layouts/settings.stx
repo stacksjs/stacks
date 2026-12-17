@@ -269,7 +269,7 @@ onDestroy(() => {
   </div>
 </div>
 
-<div ref="settingsToastHost" popover="manual" class="flex fixed inset-auto overflow-visible right-4 top-4 z-[110] flex-col gap-2 m-0 p-0 max-w-sm w-full bg-transparent border-0 pointer-events-none">
+<div ref="settingsToastHost" popover="manual" class="flex fixed inset-auto overflow-visible right-4 top-16 z-[110] flex-col gap-2 m-0 p-0 max-w-sm w-full bg-transparent border-0 pointer-events-none">
   <div aria-live="assertive" aria-atomic="false" class="flex flex-col gap-2">
     <div
       :for="toast in toasts().filter(item => item.type === 'error' || item.type === 'warning')"
