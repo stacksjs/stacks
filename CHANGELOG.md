@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.857...v0.75.858)
+
+## ✨ Features
+
+- **core**: add idempotency, capability URLs, ETag, safe webhooks, job heartbeat monitor, and tenant scope primitives ([56bb4e5](https://github.com/stacksjs/stacks/commit/56bb4e5)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.856...v0.75.857)
 
 ## ✨ Features
