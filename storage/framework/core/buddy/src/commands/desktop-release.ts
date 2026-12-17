@@ -1,10 +1,18 @@
 import type { CLI } from '@stacksjs/types'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import process from 'node:process'
 import { lazyRunAction as runAction } from '../lazy-action'
 import { intro, log, outro } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
+import {
+  executeDesktopDistribution,
+  formatDesktopDistributionSummary,
+  readDesktopDistributionReceipt,
+  verifyDesktopDistributionReceipt,
+} from '../desktop-distribution'
 import { resultFailed } from '../result'
 
 interface ReleaseDesktopOptions {
@@ -231,5 +239,165 @@ export function desktopRelease(buddy: CLI): void {
       }
       await outro('Exited', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
+    })
+
+  buddy
+    .command('desktop:verify', 'Verify signed macOS, Windows, and Linux desktop artifacts and emit or verify a DesktopDistributionReceipt')
+    .option('--verify-receipt <path>', 'Verify an existing DesktopDistributionReceipt JSON file instead of running artifact checks')
+    .option('--verify-artifacts', 'With --verify-receipt: re-hash every recorded artifact on disk', { default: false })
+    .option('--app-name <name>', 'Application display name')
+    .option('--bundle-id <id>', 'Reverse-DNS application bundle identifier')
+    .option('--app-version <semver>', 'Application SemVer version (defaults to package.json version)')
+    .option('--build-number <number>', 'Optional build number')
+    .option('--team-id <id>', 'Expected Apple Developer TeamIdentifier')
+    .option('--commit <sha>', 'Git commit SHA (defaults to HEAD)')
+    .option('--tag <tag>', 'Release tag (defaults to v<version>)')
+    .option('--mas-app <path>', 'Mac App Store .app bundle to verify (nested Mach-O, sandbox, embedded profile)')
+    .option('--mas-pkg <path>', 'Mac App Store signed .pkg installer to verify')
+    .option('--mac-app <path>', 'Direct-distribution macOS .app bundle to verify')
+    .option('--mac-dmg <path>', 'Direct-distribution macOS .dmg disk image to verify')
+    .option('--mac-zip <path>', 'Direct-distribution macOS update .zip archive to bind')
+    .option('--no-notarization', 'Skip notarization/stapler/spctl checks on direct macOS artifacts')
+    .option('--windows <paths>', 'Comma-separated Windows .msi/.exe paths to verify with Authenticode')
+    .option('--expected-publisher <subject>', 'Expected Windows Authenticode signer subject substring')
+    .option('--win-verifier <tool>', 'Windows verifier: signtool | powershell', { default: 'signtool' })
+    .option('--allow-unsigned', 'Allow unsigned Windows artifacts during local verification', { default: false })
+    .option('--linux <paths>', 'Comma-separated Linux .AppImage/.deb/.rpm paths to verify')
+    .option('--linux-sig <path>', 'Detached GPG signature (.asc/.sig) for a Linux artifact')
+    .option('--require-gpg', 'Require GPG detached signature verification on Linux artifacts', { default: false })
+    .option('--inspect-metadata', 'Inspect Linux .deb/.rpm metadata with dpkg-deb or rpm', { default: false })
+    .option('--receipt <path>', 'Write the verified DesktopDistributionReceipt JSON to this path')
+    .option('--plan', 'Plan mode (verify artifacts without performing store delivery)', { default: false })
+    .option('--force', 'Ignore any prior verified receipt at --receipt and re-verify', { default: false })
+    .option('--json', 'Print the verification report or receipt as JSON', { default: false })
+    .example('buddy desktop:verify --mac-app ./dist/App.app --mac-dmg ./dist/App.dmg --receipt ./receipts/desktop.json')
+    .example('buddy desktop:verify --windows ./dist/App.msi --expected-publisher "Stacks Corp" --linux ./dist/App.AppImage')
+    .example('buddy desktop:verify --verify-receipt ./receipts/desktop.json --verify-artifacts')
+    .action(async (options: {
+      verifyReceipt?: string
+      verifyArtifacts?: boolean
+      appName?: string
+      bundleId?: string
+      appVersion?: string
+      buildNumber?: string
+      teamId?: string
+      commit?: string
+      tag?: string
+      masApp?: string
+      masPkg?: string
+      macApp?: string
+      macDmg?: string
+      macZip?: string
+      notarization?: boolean
+      windows?: string
+      expectedPublisher?: string
+      winVerifier?: string
+      allowUnsigned?: boolean
+      linux?: string
+      linuxSig?: string
+      requireGpg?: boolean
+      inspectMetadata?: boolean
+      receipt?: string
+      plan?: boolean
+      force?: boolean
+      json?: boolean
+    }) => {
+      try {
+        if (options.verifyReceipt) {
+          const existing = readDesktopDistributionReceipt(options.verifyReceipt)
+          if (!existing)
+            throw new Error(`No valid DesktopDistributionReceipt found at ${options.verifyReceipt}`)
+          const report = verifyDesktopDistributionReceipt(existing, {
+            verifyArtifactsOnDisk: Boolean(options.verifyArtifacts),
+            expectedCommit: options.commit,
+            expectedVersion: options.appVersion,
+            expectedBundleId: options.bundleId,
+          })
+          if (options.json) {
+            process.stdout.write(`${JSON.stringify({ receipt: existing, verification: report }, null, 2)}\n`)
+          }
+          else {
+            process.stdout.write(`${formatDesktopDistributionSummary(existing)}\n`)
+            process.stdout.write(report.valid
+              ? `Verification: VALID (${report.verifiedArtifacts} on-disk artifact(s) verified)\n`
+              : `Verification: INVALID (${report.errors.join('; ')})\n`)
+          }
+          if (!report.valid)
+            process.exitCode = ExitCode.FatalError
+          return
+        }
+
+        const root = projectPath()
+        const pkgFile = join(root, 'package.json')
+        const pkg = existsSync(pkgFile) ? JSON.parse(readFileSync(pkgFile, 'utf8')) as { name?: string, version?: string } : {}
+        const version = String(options.appVersion || pkg.version || '0.0.0').trim()
+        const appName = String(options.appName || pkg.name || 'StacksApp').trim()
+        const bundleId = String(options.bundleId || `com.stacksjs.${appName.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}`).trim()
+        const commitSha = String(options.commit || Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: root, stdout: 'pipe' }).stdout.toString().trim()).trim()
+
+        const splitList = (value?: string): string[] =>
+          value ? value.split(',').map(v => v.trim()).filter(Boolean) : []
+
+        const winPaths = splitList(options.windows)
+        const linuxPaths = splitList(options.linux)
+        const verifier = options.winVerifier === 'powershell' ? 'powershell' : 'signtool'
+        const requireNotarized = options.notarization !== false
+
+        const receipt = await executeDesktopDistribution({
+          mode: options.plan ? 'plan' : 'apply',
+          app: {
+            name: appName,
+            bundleId,
+            version,
+            ...(options.buildNumber ? { buildNumber: options.buildNumber } : {}),
+            ...(options.teamId ? { teamId: options.teamId } : {}),
+          },
+          source: {
+            commitSha,
+            ...(options.tag ? { tag: options.tag } : {}),
+          },
+          ...(options.masApp || options.masPkg
+            ? { macAppStore: { appPath: options.masApp, packagePath: options.masPkg } }
+            : {}),
+          ...(options.macApp || options.macDmg || options.macZip
+            ? { macDirect: { appPath: options.macApp, dmgPath: options.macDmg, updateZipPath: options.macZip, requireNotarized } }
+            : {}),
+          ...(winPaths.length > 0
+            ? {
+                windows: winPaths.map(artifactPath => ({
+                  artifactPath,
+                  expectedPublisher: options.expectedPublisher,
+                  allowUnsigned: Boolean(options.allowUnsigned),
+                  verifier,
+                })),
+              }
+            : {}),
+          ...(linuxPaths.length > 0
+            ? {
+                linux: linuxPaths.map(artifactPath => ({
+                  artifactPath,
+                  expectedVersion: version,
+                  signaturePath: options.linuxSig,
+                  requireGpgSignature: Boolean(options.requireGpg),
+                  inspectMetadata: Boolean(options.inspectMetadata),
+                })),
+              }
+            : {}),
+          receiptPath: options.receipt,
+          force: Boolean(options.force),
+        })
+
+        if (options.json)
+          process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`)
+        else
+          process.stdout.write(`${formatDesktopDistributionSummary(receipt)}\n`)
+
+        if (receipt.status === 'failed' || receipt.status === 'blocked' || receipt.status === 'cancelled')
+          process.exitCode = ExitCode.FatalError
+      }
+      catch (error) {
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+        process.exitCode = ExitCode.FatalError
+      }
     })
 }

@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { readNativeArtifact } from 'ts-pantry/native'
 import { packageOnlyVersionProblem, recordMacosPantryArtifact, releaseDesktopEnvironment, releaseDesktopKind, releaseMacosEnvironment } from '../src/commands/desktop-release'
+
+const REPO_ROOT = resolve(import.meta.dir, '../../../../..')
+const BUN_BIN = existsSync(join(REPO_ROOT, 'pantry/.bin/bun')) ? join(REPO_ROOT, 'pantry/.bin/bun') : process.execPath
+const BUDDY_CLI = join(REPO_ROOT, 'storage/framework/core/buddy/src/cli.ts')
 
 /**
  * `buddy release:desktop`, as far as the command decides it: which of a
@@ -115,5 +119,115 @@ describe('--package-only and Pantry', () => {
     })
     // Pantry's own reader accepts it: complete, inside the project, the file there.
     expect(readNativeArtifact(root).path.endsWith('Library-1.4.0-arm64.dmg')).toBe(true)
+  })
+})
+
+describe('buddy desktop:verify and release:orchestrate --desktop-receipt CLI', () => {
+  test('verifies Linux artifacts, writes and verifies DesktopDistributionReceipt, and ingests into unified release receipt', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-desktop-verify-cli-'))
+    scratch.push(dir)
+    const commit = 'fedcba9876543210fedcba9876543210fedcba98'
+    const version = '1.9.0'
+    const appImage = join(dir, 'Settlers-1.9.0-x64.AppImage')
+    writeFileSync(appImage, Buffer.concat([Buffer.from([0x7F, 0x45, 0x4C, 0x46]), Buffer.from('linux-appimage-v1.9.0')]))
+    chmodSync(appImage, 0o755)
+    const deb = join(dir, 'Settlers-1.9.0-amd64.deb')
+    writeFileSync(deb, Buffer.concat([Buffer.from('!<arch>\n'), Buffer.from('debian-binary-v1.9.0')]))
+
+    const desktopReceiptPath = join(dir, 'desktop-receipt.json')
+    const unifiedReceiptPath = join(dir, 'unified-receipt.json')
+
+    const verifyRun = Bun.spawnSync(
+      [
+        BUN_BIN,
+        BUDDY_CLI,
+        'desktop:verify',
+        '--app-name',
+        'Settlers',
+        '--bundle-id',
+        'com.stacksjs.settlers',
+        '--app-version',
+        version,
+        '--commit',
+        commit,
+        '--linux',
+        `${appImage},${deb}`,
+        '--receipt',
+        desktopReceiptPath,
+        '--json',
+      ],
+      { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'pipe' },
+    )
+    expect(verifyRun.exitCode, new TextDecoder().decode(verifyRun.stderr)).toBe(0)
+    const desktopReceipt = JSON.parse(readFileSync(desktopReceiptPath, 'utf8'))
+    expect(desktopReceipt.status).toBe('verified')
+    expect(desktopReceipt.artifacts).toHaveLength(2)
+
+    const reverify = Bun.spawnSync(
+      [
+        BUN_BIN,
+        BUDDY_CLI,
+        'desktop:verify',
+        '--verify-receipt',
+        desktopReceiptPath,
+        '--verify-artifacts',
+        '--commit',
+        commit,
+        '--app-version',
+        version,
+        '--json',
+      ],
+      { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'pipe' },
+    )
+    expect(reverify.exitCode, new TextDecoder().decode(reverify.stderr)).toBe(0)
+
+    const orchestrate = Bun.spawnSync(
+      [
+        BUN_BIN,
+        BUDDY_CLI,
+        'release:orchestrate',
+        `v${version}`,
+        '--platforms',
+        'desktop',
+        '--release-version',
+        version,
+        '--commit',
+        commit,
+        '--desktop-receipt',
+        desktopReceiptPath,
+        '--receipt',
+        unifiedReceiptPath,
+        '--allow-dirty',
+        '--json',
+      ],
+      { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'pipe' },
+    )
+    expect(orchestrate.exitCode, new TextDecoder().decode(orchestrate.stderr)).toBe(0)
+
+    const checkUnified = Bun.spawnSync(
+      [
+        BUN_BIN,
+        BUDDY_CLI,
+        'release:receipt',
+        unifiedReceiptPath,
+        '--verify-artifacts',
+        '--commit',
+        commit,
+        '--release-version',
+        version,
+        '--json',
+      ],
+      { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'pipe' },
+    )
+    expect(checkUnified.exitCode, new TextDecoder().decode(checkUnified.stderr)).toBe(0)
+
+    // Corrupting an on-disk Linux artifact causes desktop:verify --verify-receipt to fail non-zero.
+    writeFileSync(appImage, 'CORRUPTED-APPIMAGE')
+    const failedVerify = Bun.spawnSync(
+      [BUN_BIN, BUDDY_CLI, 'desktop:verify', '--verify-receipt', desktopReceiptPath, '--verify-artifacts', '--json'],
+      { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'pipe' },
+    )
+    expect(failedVerify.exitCode).not.toBe(0)
+    expect(new TextDecoder().decode(failedVerify.stdout)).toContain('SHA-256 mismatch')
   })
 })

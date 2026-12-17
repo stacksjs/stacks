@@ -74,6 +74,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   'dev': { path: './commands/dev.ts', load: () => import('./commands/dev.ts'), exportName: 'dev' },
   'desktop:apple': { path: './commands/desktop-apple.ts', load: () => import('./commands/desktop-apple.ts'), exportName: 'desktopApple' },
   'desktop:keygen': { path: './commands/desktop-release.ts', load: () => import('./commands/desktop-release.ts'), exportName: 'desktopRelease' },
+  'desktop:verify': { path: './commands/desktop-release.ts', load: () => import('./commands/desktop-release.ts'), exportName: 'desktopRelease' },
   'release:desktop': { path: './commands/desktop-release.ts', load: () => import('./commands/desktop-release.ts'), exportName: 'desktopRelease' },
   'desktop:probe': { path: './commands/desktop-probe.ts', load: () => import('./commands/desktop-probe.ts'), exportName: 'desktopProbe' },
   'integrations:probe': { path: './commands/integrations-probe.ts', load: () => import('./commands/integrations-probe.ts'), exportName: 'integrationsProbe' },

@@ -21,9 +21,11 @@ import type { AppStoreConnectCredentials, DeliverIosAppStoreReleaseOptions } fro
 import { androidReleaseArtifacts, deliverAndroidGooglePlayRelease, formatAndroidDeliverySummary } from '../android-play-delivery'
 import type { AndroidPlayDeliveryReceipt } from '../android-play-delivery'
 import { AppStoreConnect, appStoreConnectCredentials, buildsToExpire, deliverIosAppStoreRelease, describeTeamTesterInvite, describeTesterSync, formatIosDeliverySummary, waitForBuild } from '../app-store-connect'
+import type { DesktopDistributionReceipt } from '../desktop-distribution'
 import type { IosAppStoreDeliveryReceipt } from '../ios-appstore-delivery'
 import {
   adaptAndroidDeliveryReceipt,
+  adaptDesktopDeliveryReceipt,
   adaptIosDeliveryReceipt,
   buildArtifactRecord,
   formatUnifiedReleaseSummary,
@@ -1147,6 +1149,7 @@ export function release(buddy: CLI): void {
     .option('--plan', 'Plan unified release without mutating stores', { default: false })
     .option('--dry-run', 'Alias for --plan', { default: false })
     .option('--receipt <path>', 'Path to read/write the unified release receipt JSON', { default: 'storage/framework/releases/unified-release-receipt.json' })
+    .option('--desktop-receipt <path>', 'Ingest a verified DesktopDistributionReceipt JSON into the unified release')
     .option('--ios-receipt <path>', 'Ingest a verified iOS App Store delivery receipt JSON into the unified release')
     .option('--android-receipt <path>', 'Ingest a verified Android Google Play delivery receipt JSON into the unified release')
     .option('--artifact <spec>', 'Bind a local signed artifact as platform:kind:path (repeatable via comma-separated list)')
@@ -1162,6 +1165,7 @@ export function release(buddy: CLI): void {
         plan?: boolean
         dryRun?: boolean
         receipt?: string
+        desktopReceipt?: string
         iosReceipt?: string
         androidReceipt?: string
         artifact?: string
@@ -1214,6 +1218,19 @@ export function release(buddy: CLI): void {
         for (const platform of platforms) {
           runners[platform] = async (ctx) => {
             const { identity } = ctx
+            if (platform === 'desktop' && options.desktopReceipt) {
+              const raw = JSON.parse(readFileSync(options.desktopReceipt, 'utf8')) as DesktopDistributionReceipt
+              const adapted = adaptDesktopDeliveryReceipt(raw, identity, { subReceiptPath: options.desktopReceipt })
+              return {
+                outcome: adapted.outcome === 'reused' ? 'succeeded' : adapted.outcome,
+                artifacts: adapted.artifacts,
+                store: adapted.store,
+                subReceiptPath: adapted.subReceiptPath,
+                subReceiptSha256: adapted.subReceiptSha256,
+                error: adapted.error,
+                warnings: adapted.warnings,
+              }
+            }
             if (platform === 'ios' && options.iosReceipt) {
               const raw = JSON.parse(readFileSync(options.iosReceipt, 'utf8')) as IosAppStoreDeliveryReceipt
               const adapted = adaptIosDeliveryReceipt(raw, identity, { subReceiptPath: options.iosReceipt })
