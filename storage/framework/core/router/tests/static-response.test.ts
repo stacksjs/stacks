@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { createStacksRouter } from '../src'
 
 describe('static responses', () => {
-  it('serves final response bytes without entering the request pipeline', async () => {
+  it('applies global middleware to prebuilt responses and method errors', async () => {
     const router = createStacksRouter({ autoDiscoverRoutes: false })
     let middlewareCalls = 0
 
@@ -32,17 +32,12 @@ describe('static responses', () => {
       expect(response.status).toBe(201)
       expect(await response.text()).toBe('ready')
       expect(response.headers.get('x-final')).toBe('yes')
-      expect(response.headers.get('x-global-middleware')).toBeNull()
-      expect(response.headers.get('x-request-id')).toBeNull()
-      expect(response.headers.get('x-content-type-options')).toBeNull()
-      expect(response.headers.get('access-control-allow-origin')).toBeNull()
-      expect(response.headers.get('content-encoding')).toBeNull()
-      expect(response.headers.get('set-cookie')).toBeNull()
-      expect(middlewareCalls).toBe(0)
+      expect(response.headers.get('x-global-middleware')).toBe('applied')
+      expect(middlewareCalls).toBe(1)
 
       const wrongMethod = await fetch(`http://127.0.0.1:${server.port}/ready`)
       expect(wrongMethod.status).toBe(405)
-      expect(middlewareCalls).toBe(1)
+      expect(middlewareCalls).toBe(2)
     }
     finally {
       server.stop()
@@ -71,6 +66,8 @@ describe('static responses', () => {
     try {
       const response = await fetch(`http://127.0.0.1:${server.port}/first-wins`)
       expect(await response.text()).toBe('first')
+      for (const header of ['x-request-id', 'x-content-type-options', 'access-control-allow-origin', 'content-encoding', 'set-cookie'])
+        expect(response.headers.get(header), header).toBeNull()
     }
     finally {
       server.stop()

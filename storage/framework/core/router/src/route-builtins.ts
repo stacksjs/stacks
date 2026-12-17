@@ -98,18 +98,14 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
     bunRouter.get('/__storage/{path}', async (req: Request) => {
       const url = new URL(req.url)
       const token = url.searchParams.get('token')
-      const params = (req as Request & { params?: Record<string, string> }).params
+      // Route params can already be decoded by native dispatch. Decode the URL
+      // exactly once so literal percent escapes remain part of the signed name.
       let rawPath: string
-      if (params?.path) {
-        rawPath = params.path
+      try {
+        rawPath = decodeURIComponent(url.pathname.replace(/^\/__storage\//, ''))
       }
-      else {
-        try {
-          rawPath = decodeURIComponent(url.pathname.replace(/^\/__storage\//, ''))
-        }
-        catch {
-          return new Response('Bad Request', { status: 400 })
-        }
+      catch {
+        return new Response('Bad Request', { status: 400 })
       }
 
       if (!token || typeof rawPath !== 'string' || rawPath.length === 0)

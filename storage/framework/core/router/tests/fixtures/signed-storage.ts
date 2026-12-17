@@ -45,6 +45,12 @@ for (const nativeRoutes of [false, true]) {
       await Storage.disk('first').write(literal, name)
       const literalToken = createSignedStorageToken(literal, { expiresIn: 3600 })
       await request(literal, literalToken, 200, name)
+      if (name.includes('%2F')) {
+        const nested = literal.replace('%2F', '/')
+        await Storage.disk('first').write(nested, 'different file')
+        await request(nested, literalToken, 403, 'Forbidden')
+        await request(literal, createSignedStorageToken(nested, { expiresIn: 3600 }), 403, 'Forbidden')
+      }
     }
     await Promise.all([
       request(file, undefined, 403, 'Forbidden'),

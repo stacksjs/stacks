@@ -58,8 +58,7 @@ Exact paths only; a `{param}` redirect stays an API route. A rule in
 
 ### Zero-allocation static responses
 
-Use `staticResponse()` only when the response is final at registration time and
-must bypass the request pipeline entirely:
+Use `staticResponse()` when the response is final at registration time.
 
 ```typescript
 route.staticResponse('GET', '/ready', new Response('{"ready":true}', {
@@ -67,7 +66,9 @@ route.staticResponse('GET', '/ready', new Response('{"ready":true}', {
 }))
 ```
 
-Bun serves that `Response` directly from its native route table. No handler,
+Global or conditional middleware keeps the response in the request pipeline.
+When direct dispatch is eligible, Bun serves the prebuilt response from its
+native route table. No handler,
 middleware, request ID, CSRF check or cookie, rate limit, request context,
 security or CORS header mutation, compression, or response formatting runs.
 Supply the final status, headers, and body bytes yourself.

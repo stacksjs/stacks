@@ -5517,7 +5517,7 @@ function formatResult(result: unknown, req: EnhancedRequest): Response {
   if (apiShaped) {
     if (typeof result === 'string' || typeof result === 'number' || typeof result === 'boolean')
       return formatJsonResult(result, req)
-    return serializedResponse(JSON.stringify(result) ?? '', 'application/json;charset=utf-8')
+    return Response.json(result)
   }
 
   return serializedResponse(String(result), 'text/plain; charset=utf-8')
@@ -8324,12 +8324,9 @@ export interface StacksRouterInstance {
   /**
    * Register final response bytes for Bun's direct static dispatch.
    *
-   * This deliberately bypasses the fetch handler and every Stacks request
-   * facility: middleware, request IDs, CSRF, cookies, rate limits, request
-   * context, response headers, compression, and response formatting do not
-   * run. The supplied Response must already contain the final status, headers,
-   * and body. The router instance is returned rather than a route chain so
-   * bypassed behavior cannot be attached accidentally.
+   * Direct dispatch requires a router without global or conditional middleware.
+   * Otherwise the response goes through the request pipeline so those policies
+   * still apply. Supply the final status, headers and body for direct dispatch.
    */
   staticResponse: (
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS',
