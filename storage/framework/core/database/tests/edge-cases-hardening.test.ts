@@ -275,6 +275,8 @@ describe('@stacksjs/database round-2 hardening edge cases', () => {
       const fakeConn = {
         async unsafe(sql: string, params: unknown[] = []) {
           queries.push({ sql, params })
+          if (sql.includes(' IN ('))
+            return [{ id: 30 }, { id: 10 }]
           if (params.includes(999)) return [{ id: 1 }, { id: 2 }]
           return [{ id: params[0] }]
         },
@@ -287,7 +289,9 @@ describe('@stacksjs/database round-2 hardening edge cases', () => {
       queries.length = 0
       const locked = await lockRows(fakeConn, 'orders', [30, '10', '010', 20], { scope: { tenant_id: 7 } })
       expect([...locked.keys()]).toEqual(['10', '20', '30'])
-      expect(queries.map(q => q.params)).toEqual([[7, 10], [7, 20], [7, 30]])
+      expect(queries.map(q => q.params)).toEqual([[7, 10, 20, 30]])
+      expect(queries[0]?.sql).toMatch(/ IN \(.*\) ORDER BY [`"]?id[`"]? ASC/)
+      expect([...locked.values()]).toEqual([{ id: 10 }, undefined, { id: 30 }])
 
       await expect(lockRows(fakeConn, 'orders', [1], { key: 'id', scope: { id: 2 } })).rejects.toThrow(/cannot replace/)
       await expect(lockRows(fakeConn, 'orders', [-1])).rejects.toThrow(/Invalid row key/)
