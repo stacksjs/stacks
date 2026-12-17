@@ -11,6 +11,7 @@ const PatientNote = defineModel({
   traits: { useTimestamps: false, useSearch: { searchable: ['title', 'medicalNote'], filterable: ['medical_note'] } },
   attributes: {
     title: { type: 'string', fillable: true },
+    visits: { type: 'number', fillable: true },
     medicalNote: { type: 'string', fillable: true, sensitive: true },
   },
 })
@@ -20,7 +21,7 @@ beforeAll(async () => {
   process.env.APP_KEY ??= 'sensitive-field-tests-encryption-key'
   unlock = await acquireDbConfigLock()
   configureOrm({ database: ':memory:' })
-  getDatabase().run('CREATE TABLE sensitive_patient_notes (id INTEGER PRIMARY KEY, title TEXT, medical_note TEXT)')
+  getDatabase().run('CREATE TABLE sensitive_patient_notes (id INTEGER PRIMARY KEY, title TEXT, visits INTEGER DEFAULT 0, medical_note TEXT)')
 })
 
 afterAll(() => {
@@ -76,4 +77,15 @@ test('leaves the ciphertext alone when only an unrelated field changes', async (
   expect(note.isDirty('medical_note')).toBe(false)
   await note.update({ title: 'Updated title' })
   expect(stored()).toEqual(before)
+})
+
+test('atomic increments encrypt only declared encrypted extras', async () => {
+  const note = await PatientNote.create({ title: 'Initial', visits: 0 })
+  const stored = () => getDatabase().query('SELECT visits, title, medical_note FROM sensitive_patient_notes WHERE id = ?').get(note.id)
+  await note.increment('visits', 1, { title: 'First', medical_note: 'private' })
+  expect(stored()).toEqual({ visits: 1, title: 'First', medical_note: expect.stringContaining('enc:') })
+  await PatientNote.where('id', '=', note.id).increment('visits', 1, { title: 'Second', medicalNote: 'new text' })
+  expect(stored()).toEqual({ visits: 2, title: 'Second', medical_note: expect.stringContaining('enc:') })
+  await expect(note.increment('visits', 1, { medical_note: 42 })).rejects.toThrow('requires a string')
+  expect(stored()).toMatchObject({ visits: 2 })
 })

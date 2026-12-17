@@ -937,11 +937,13 @@ async function executeAtomicIncrement(
 
   const extraColumns = new Set<string>()
   if (extra && typeof extra === 'object') {
+    const encrypted = new Set(getEncryptedKeysForDefinition(definition).map(toColumnName))
     for (const [k, v] of Object.entries(extra)) {
       const col = toColumnName(k)
       assertSafeIdentifier(col, { context: 'increment extra column' })
       setClauses.push(`${q(col)} = ?`)
-      params.push(await encryptValueInPlace(v, sensitiveColumn(definition, col)))
+      const sensitive = sensitiveColumn(definition, col)
+      params.push(sensitive || encrypted.has(col) ? await encryptValueInPlace(v, sensitive) : v)
       extraColumns.add(col)
     }
   }
