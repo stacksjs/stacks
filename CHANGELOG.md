@@ -1,5 +1,31 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.856...v0.75.857)
+
+## ✨ Features
+
+- **search-engine**: add zig-search driver with server and embedded modes ([e8a52f8](https://github.com/stacksjs/stacks/commit/e8a52f8)) _(by Chris Breuer)_
+- **hq**: register searchhq in HQ_SERVICE_REGISTRY and services config ([f409e43](https://github.com/stacksjs/stacks/commit/f409e43)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **cors**: deny origin grants when policy evaluation fails ([f950844](https://github.com/stacksjs/stacks/commit/f950844)) _(by Chris Breuer)_
+- **realtime**: keep PostgreSQL replay checkpoints stable while reading events ([41153be](https://github.com/stacksjs/stacks/commit/41153be)) _(by Chris Breuer)_
+- **orm**: only encrypt declared fields on atomic increments ([0f70dab](https://github.com/stacksjs/stacks/commit/0f70dab)) _(by Chris Breuer)_ ([#3704](https://github.com/stacksjs/stacks/issues/3704))
+- **queue**: use the configured batch store throughout the lifecycle ([fffc625](https://github.com/stacksjs/stacks/commit/fffc625)) _(by Chris Breuer)_ ([#3703](https://github.com/stacksjs/stacks/issues/3703))
+
+## 📝 Documentation
+
+- **skills**: refresh stacks-native catalog ([8b25e5f](https://github.com/stacksjs/stacks/commit/8b25e5f)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **database**: preserve the commerce schema and verify sorted bulk row locks ([9c586f0](https://github.com/stacksjs/stacks/commit/9c586f0)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.855...v0.75.856)
 
 ## ✨ Features
