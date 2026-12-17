@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **465 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **466 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -34,7 +34,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `dashboard` | 2 |
 | `db` | 9 |
 | `deploy` | 2 |
-| `desktop` | 3 |
+| `desktop` | 4 |
 | `dev` | 11 |
 | `dns` | 3 |
 | `docs` | 11 |
@@ -2060,6 +2060,53 @@ Examples:
 ```bash
 buddy desktop:probe --record
 buddy desktop:probe --browser=Safari --record
+```
+
+### `desktop:verify`
+
+Verify signed macOS, Windows, and Linux desktop artifacts and emit or verify a DesktopDistributionReceipt
+
+- Usage: `$ buddy desktop:verify`
+- Namespace: `desktop`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--verify-receipt` | Verify an existing DesktopDistributionReceipt JSON file instead of running artifact checks | value, required | - |
+| `--verify-artifacts` | With --verify-receipt: re-hash every recorded artifact on disk | boolean, optional | `false` |
+| `--app-name` | Application display name | value, required | - |
+| `--bundle-id` | Reverse-DNS application bundle identifier | value, required | - |
+| `--app-version` | Application SemVer version (defaults to package.json version) | value, required | - |
+| `--build-number` | Optional build number | value, required | - |
+| `--team-id` | Expected Apple Developer TeamIdentifier | value, required | - |
+| `--commit` | Git commit SHA (defaults to HEAD) | value, required | - |
+| `--tag` | Release tag (defaults to v<version>) | value, required | - |
+| `--mas-app` | Mac App Store .app bundle to verify (nested Mach-O, sandbox, embedded profile) | value, required | - |
+| `--mas-pkg` | Mac App Store signed .pkg installer to verify | value, required | - |
+| `--mac-app` | Direct-distribution macOS .app bundle to verify | value, required | - |
+| `--mac-dmg` | Direct-distribution macOS .dmg disk image to verify | value, required | - |
+| `--mac-zip` | Direct-distribution macOS update .zip archive to bind | value, required | - |
+| `--no-notarization` | Skip notarization/stapler/spctl checks on direct macOS artifacts | boolean, optional, negated | `true` |
+| `--windows` | Comma-separated Windows .msi/.exe paths to verify with Authenticode | value, required | - |
+| `--expected-publisher` | Expected Windows Authenticode signer subject substring | value, required | - |
+| `--win-verifier` | Windows verifier: signtool \| powershell | value, required | `"signtool"` |
+| `--allow-unsigned` | Allow unsigned Windows artifacts during local verification | boolean, optional | `false` |
+| `--linux` | Comma-separated Linux .AppImage/.deb/.rpm paths to verify | value, required | - |
+| `--linux-sig` | Detached GPG signature (.asc/.sig) for a Linux artifact | value, required | - |
+| `--require-gpg` | Require GPG detached signature verification on Linux artifacts | boolean, optional | `false` |
+| `--inspect-metadata` | Inspect Linux .deb/.rpm metadata with dpkg-deb or rpm | boolean, optional | `false` |
+| `--receipt` | Write the verified DesktopDistributionReceipt JSON to this path | value, required | - |
+| `--plan` | Plan mode (verify artifacts without performing store delivery) | boolean, optional | `false` |
+| `--force` | Ignore any prior verified receipt at --receipt and re-verify | boolean, optional | `false` |
+| `--json` | Print the verification report or receipt as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy desktop:verify --mac-app ./dist/App.app --mac-dmg ./dist/App.dmg --receipt ./receipts/desktop.json
+buddy desktop:verify --windows ./dist/App.msi --expected-publisher "Stacks Corp" --linux ./dist/App.AppImage
+buddy desktop:verify --verify-receipt ./receipts/desktop.json --verify-artifacts
 ```
 
 ### `dev`
@@ -6592,6 +6639,7 @@ Coordinate a unified multi-platform release under one release identity with idem
 | `--plan` | Plan unified release without mutating stores | boolean, optional | `false` |
 | `--dry-run` | Alias for --plan | boolean, optional | `false` |
 | `--receipt` | Path to read/write the unified release receipt JSON | value, required | `"storage/framework/releases/unified-release-receipt.json"` |
+| `--desktop-receipt` | Ingest a verified DesktopDistributionReceipt JSON into the unified release | value, required | - |
 | `--ios-receipt` | Ingest a verified iOS App Store delivery receipt JSON into the unified release | value, required | - |
 | `--android-receipt` | Ingest a verified Android Google Play delivery receipt JSON into the unified release | value, required | - |
 | `--artifact` | Bind a local signed artifact as platform:kind:path (repeatable via comma-separated list) | value, required | - |

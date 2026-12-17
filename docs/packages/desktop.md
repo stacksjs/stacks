@@ -358,12 +358,15 @@ signed bundle's executables again using `otool -L` and `nm -um`.
   writes lands in its own container.
 - **No secret-storage API.** Stacks does not wrap the Keychain, Credential Manager or
   Secret Service. An app that holds tokens needs its own.
-- **Updates are staged, not installed.** `stageDesktopUpdate` refuses a manifest without
+- **Updates are staged and rollback-safe.** `stageDesktopUpdate` refuses a manifest without
   a valid Ed25519 signature from a trusted key, refuses a build for another platform or
   architecture, refuses plain HTTP outside loopback, checks the exact size and SHA-256,
   then writes the file with mode `0700` through a temporary name and an atomic rename. A
   failed download, check or write leaves the update staged before it untouched and no
-  partial file behind. Applying it is the caller's job.
+  partial file behind. When installing through `verifyAndInstallDesktopUpdate` (or passing
+  `verifyInstalled` to `createDesktopUpdater`), macOS `.app` bundles and Linux AppImages
+  retain the previous installation until post-install verification passes and atomically
+  restore it byte-for-byte if verification fails or is cancelled via `AbortSignal`.
 
 ### Protocol handlers
 
@@ -375,6 +378,45 @@ signed bundle's executables again using `otool -L` and `nm -um`.
   added deep-link handling in its own packaging, and Stacks has not adopted it.
 - **Invite links are web links.** `createInviteLink` builds an `https://` URL to
   `/invite`, which opens in a browser, not in the app.
+
+## Verifying signed artifacts and emitting distribution receipts
+
+`buddy desktop:verify` checks desktop artifacts across every distribution channel and writes a
+tamper-evident `DesktopDistributionReceipt` JSON file (SHA-256 hashed and written atomically
+with mode `0600`) that plugs directly into `buddy release:orchestrate --desktop-receipt <path>`:
+
+- **Mac App Store (`.app` + `.pkg`)**: verifies every nested Mach-O binary (`codesign --verify --strict`),
+  the outer bundle seal (`codesign --verify --deep --strict`), Apple Distribution authority and
+  `TeamIdentifier`, `com.apple.security.app-sandbox=true`, `Contents/embedded.provisionprofile`,
+  and `pkgutil --check-signature` on the signed XAR `.pkg`.
+- **Direct notarized macOS (`.app` + `.dmg` + update `.zip`)**: verifies `Developer ID Application`
+  signing, hardened runtime (`runtime`), `xcrun stapler validate`, and Gatekeeper (`spctl`).
+- **Windows (`.msi` + `.exe`)**: verifies OLE/PE container headers and Authenticode signatures
+  with RFC3161 timestamping via `signtool verify /pa /v` (or PowerShell `Get-AuthenticodeSignature`),
+  failing closed on unsigned or publisher-mismatched artifacts.
+- **Linux (`.AppImage`, `.deb`, `.rpm`)**: verifies binary format headers (ELF, `ar`, RPM lead),
+  AppImage executable permissions, optional `dpkg-deb`/`rpm` package metadata, and optional
+  detached GPG signatures (`gpg --batch --verify`).
+
+```sh
+# Verify signed direct macOS, Windows, and Linux artifacts and emit a receipt
+buddy desktop:verify \
+  --app-name MyApp \
+  --bundle-id com.example.myapp \
+  --mac-app ./dist/MyApp.app \
+  --mac-dmg ./dist/MyApp-1.0.0-arm64.dmg \
+  --windows ./dist/MyApp-1.0.0-x64.msi \
+  --expected-publisher "Example Inc" \
+  --linux ./dist/MyApp-1.0.0-x64.AppImage,./dist/MyApp-1.0.0-amd64.deb \
+  --receipt ./storage/framework/releases/desktop-distribution.json
+
+# Re-verify a retained receipt against artifacts on disk
+buddy desktop:verify --verify-receipt ./storage/framework/releases/desktop-distribution.json --verify-artifacts
+
+# Bind the verified desktop receipt into a unified multi-platform release
+buddy release:orchestrate v1.0.0 --platforms web,desktop,ios,android \
+  --desktop-receipt ./storage/framework/releases/desktop-distribution.json
+```
 
 ## Querying it from code
 
