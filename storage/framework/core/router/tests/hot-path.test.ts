@@ -980,4 +980,58 @@ describe('a JSON body stays readable after the router has parsed it', () => {
       clearMiddlewareCache()
     }
   })
+
+  it('preserves lazy native params across repeated real Bun.serve static and parameterized requests', async () => {
+    const { createStacksRouter } = await import('../src')
+    const direct = createStacksRouter()
+    direct.get('/_hot/native-lazy-static', request => ({ keys: Object.keys(request.params) }))
+    direct.get('/_hot/native-lazy-param/{slug}', request => ({ slug: request.params.slug }))
+    const nativeServer = await direct.serve({ port: 0, hostname: '127.0.0.1', nativeRoutes: true })
+
+    try {
+      for (let i = 0; i < 3; i++) {
+        const staticRes = await fetch(`http://127.0.0.1:${nativeServer.port}/_hot/native-lazy-static`)
+        expect(staticRes.status).toBe(200)
+        expect(await staticRes.json()).toEqual({ keys: [] })
+
+        const paramRes = await fetch(`http://127.0.0.1:${nativeServer.port}/_hot/native-lazy-param/caf%C3%A9-${i}`)
+        expect(paramRes.status).toBe(200)
+        expect(await paramRes.json()).toEqual({ slug: `café-${i}` })
+      }
+    }
+    finally {
+      nativeServer.stop()
+    }
+  })
+
+  it('keeps application/json; charset=utf-8 POST actions on the validated fast path', async () => {
+    const { createStacksRouter } = await import('../src')
+    const { Action } = await import('../../actions/src')
+    const { schema } = await import('../../validation/src')
+    const isolated = createStacksRouter({ csrf: false })
+    isolated.post('/echo-utf8', new Action({
+      name: 'HotPathEchoUtf8',
+      validations: {
+        name: { rule: schema.string().required() },
+        count: { rule: schema.number().required() },
+      },
+      handle(req: any) {
+        return req.getValidated()
+      },
+    }) as any)
+
+    const payload = JSON.stringify({ name: 'grace', count: 9 })
+    for (const contentType of ['application/json; charset=utf-8', 'application/json;charset=utf-8']) {
+      const res = await isolated.handleRequest(new Request('http://127.0.0.1/echo-utf8', {
+        method: 'POST',
+        headers: {
+          'content-type': contentType,
+          'content-length': String(payload.length),
+        },
+        body: payload,
+      }))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ name: 'grace', count: 9 })
+    }
+  })
 })

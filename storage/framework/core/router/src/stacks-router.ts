@@ -2473,9 +2473,20 @@ function responseCachePolicyOf(response: Response | undefined): CachePolicy | un
 
 function hasRotatedRememberCookie(req: EnhancedRequest): boolean {
   const slots = req as unknown as Record<symbol, unknown>
-  return slots[REQUEST_AUTH_STATE_KEY] !== undefined
-    || slots[GUARD_REQUEST_STATE_KEY] !== undefined
-    || (globalThis as { Auth?: unknown }).Auth !== undefined
+  if ((slots[REQUEST_AUTH_STATE_KEY] as { rotatedRememberCookie?: string } | undefined)?.rotatedRememberCookie)
+    return true
+  const guardStates = slots[GUARD_REQUEST_STATE_KEY] as Map<string, { rotatedRememberCookie?: string }> | undefined
+  if (guardStates && guardStates.size > 0) {
+    for (const state of guardStates.values()) {
+      if (state?.rotatedRememberCookie)
+        return true
+    }
+  }
+  const globalAuth = (globalThis as {
+    Auth?: { consumeRotatedRememberCookie?: unknown, rotatedRememberCookie?: unknown }
+  }).Auth
+  return globalAuth !== undefined
+    && (typeof globalAuth.consumeRotatedRememberCookie === 'function' || typeof globalAuth.rotatedRememberCookie === 'function')
 }
 
 function isBuiltinCsrfOnlyResolved(): boolean {
@@ -3496,8 +3507,13 @@ function createMiddlewareHandler(
           return handleAsyncInContext(req)
 
         const contentType = req.headers.get('content-type') || ''
-        if (contentType !== 'application/json')
+        if (
+          contentType !== 'application/json'
+          && contentType !== 'application/json; charset=utf-8'
+          && contentType !== 'application/json;charset=utf-8'
+        ) {
           return handleAsyncInContext(req)
+        }
 
         const declaredLength = req.headers.get('content-length')
         if (declaredLength === null)
@@ -6328,17 +6344,46 @@ const STACKS_REQUEST_ENHANCED = Symbol.for('stacks.router.requestEnhanced')
  * shape through the normal paths; later requests attach that finished shape
  * directly, avoiding a second `Object.setPrototypeOf` on every dispatch.
  */
+interface FusedPrototypeEntry {
+  combined: object
+  hasNativeParams: boolean
+}
+
 function fuseRequestEnhancements(router: Router, initializeRequestIds = true): void {
   const original = router.enhanceRequest.bind(router)
-  const combinedPrototypes = new WeakMap<object, object>()
+  const combinedPrototypes = new WeakMap<object, FusedPrototypeEntry>()
+  let lastBasePrototype: object | undefined
+  let lastEntry: FusedPrototypeEntry | undefined
+
+  const lookupFusedEntry = (basePrototype: object): FusedPrototypeEntry | undefined => {
+    if (basePrototype === lastBasePrototype)
+      return lastEntry
+    const found = combinedPrototypes.get(basePrototype)
+    if (found) {
+      lastBasePrototype = basePrototype
+      lastEntry = found
+    }
+    return found
+  }
+
+  const recordFusedEntry = (basePrototype: object, enhanced: EnhancedRequest): FusedPrototypeEntry => {
+    const entry: FusedPrototypeEntry = {
+      combined: Object.getPrototypeOf(enhanced) as object,
+      hasNativeParams: 'params' in basePrototype,
+    }
+    combinedPrototypes.set(basePrototype, entry)
+    lastBasePrototype = basePrototype
+    lastEntry = entry
+    return entry
+  }
 
   router.enhanceRequest = (request: Request, params: Record<string, string> = {}): EnhancedRequest => {
     const basePrototype = Object.getPrototypeOf(request) as object
-    const combined = combinedPrototypes.get(basePrototype)
-    if (combined) {
+    const entry = lookupFusedEntry(basePrototype)
+    if (entry) {
       const enhanced = request as EnhancedRequest
       if (enhanced.params !== params) {
-        if ('params' in request) {
+        if (entry.hasNativeParams || 'params' in request) {
           Object.defineProperty(enhanced, 'params', {
             value: params,
             writable: true,
@@ -6350,14 +6395,37 @@ function fuseRequestEnhancements(router: Router, initializeRequestIds = true): v
           enhanced.params = params
         }
       }
-      Object.setPrototypeOf(enhanced, combined)
+      Object.setPrototypeOf(enhanced, entry.combined)
       if (initializeRequestIds && !enhanced._requestId)
         enhanced._requestId = incomingRequestId(enhanced) ?? generateRequestId()
       return enhanced
     }
 
     const enhanced = enhanceRequest(original(request, params), initializeRequestIds)
-    combinedPrototypes.set(basePrototype, Object.getPrototypeOf(enhanced) as object)
+    recordFusedEntry(basePrototype, enhanced)
+    return enhanced
+  }
+
+  // Native Bun.serve route dispatch already provides a lazy `params` getter on
+  // BunRequest.prototype (`entry.hasNativeParams === true`). Keeping it on the
+  // prototype avoids reading the native getter and allocating `{}` on every
+  // static route that never touches `req.params`.
+  ;(router as unknown as NativeRouterInternals)._enhanceNativeRequest = (request: Request): EnhancedRequest => {
+    const basePrototype = Object.getPrototypeOf(request) as object
+    const entry = lookupFusedEntry(basePrototype)
+    if (entry) {
+      const enhanced = request as EnhancedRequest
+      if (!entry.hasNativeParams && !Object.hasOwn(enhanced, 'params'))
+        enhanced.params = {}
+      Object.setPrototypeOf(enhanced, entry.combined)
+      if (initializeRequestIds && !enhanced._requestId)
+        enhanced._requestId = incomingRequestId(enhanced) ?? generateRequestId()
+      return enhanced
+    }
+
+    const nativeParams = (request as Request & { params?: Record<string, string> }).params ?? {}
+    const enhanced = enhanceRequest(original(request, nativeParams), initializeRequestIds)
+    recordFusedEntry(basePrototype, enhanced)
     return enhanced
   }
 }
@@ -6445,9 +6513,10 @@ function applyCsrfRenderToken(req: Request & { _csrfToken?: string }, cookieHead
 
 /** Only browser-shaped safe requests need a token before their handler renders. */
 function requestMayRenderHtml(req: Request): boolean {
-  const accept = req.headers.get('accept')
-  return accept?.includes('text/html') === true
-    || req.headers.get('sec-fetch-dest') === 'document'
+  const headers = req.headers
+  const accept = headers.get('accept')
+  return (accept !== null && accept.includes('text/html'))
+    || headers.get('sec-fetch-dest') === 'document'
 }
 
 /**
@@ -8539,6 +8608,7 @@ interface NativeRouterInternals {
   routes: Route[]
   globalMiddleware: unknown[]
   enhanceRequest: (request: Request, params?: Record<string, string>) => EnhancedRequest
+  _enhanceNativeRequest?: (request: Request) => EnhancedRequest
   applyModifiedCookies: (response: Response, request: EnhancedRequest) => Response
   errorHandler?: (error: Error) => Response | Promise<Response>
 }
@@ -8634,11 +8704,12 @@ function buildDirectNativeHandlers(
       continue
 
     const safeCsrfMethod = csrfEnabled && (route.method === 'GET' || route.method === 'HEAD' || route.method === 'OPTIONS')
+    const enhanceNative = nativeRouter._enhanceNativeRequest
     handlers.set(key, (request) => {
       const requestMarkers = request as unknown as Record<symbol, unknown>
       if (safeCsrfMethod) {
-        const cookie = request.headers.get('cookie') ?? ''
-        if (hasCsrfCookie(cookie)) {
+        const cookie = request.headers.get('cookie')
+        if (cookie && hasCsrfCookie(cookie)) {
           requestMarkers[CSRF_SEEDED_BY_HANDLE_REQUEST] = true
           requestMarkers[NATIVE_DIRECT_ROUTE_REQUEST] = true
         }
@@ -8650,8 +8721,9 @@ function buildDirectNativeHandlers(
         requestMarkers[NATIVE_DIRECT_ROUTE_REQUEST] = true
       }
 
-      const nativeParams = (request as Request & { params?: Record<string, string> }).params ?? {}
-      const enhancedRequest = nativeRouter.enhanceRequest(request, nativeParams)
+      const enhancedRequest = enhanceNative
+        ? enhanceNative(request)
+        : nativeRouter.enhanceRequest(request, (request as Request & { params?: Record<string, string> }).params ?? {})
       enhancedRequest.route = route
 
       return enterBunRouterContext(enhancedRequest, () => {
@@ -8737,9 +8809,9 @@ function wrapNativeRoutesForDatabaseContext(router: Router, dispatchInRoutingCon
 
         methods[method] = (request) => {
           if (safeMethod && csrfEnabled) {
-            const cookie = request.headers.get('cookie') ?? ''
+            const cookie = request.headers.get('cookie')
             const markedRequest = request as unknown as Record<symbol, unknown>
-            if (hasCsrfCookie(cookie)) {
+            if (cookie && hasCsrfCookie(cookie)) {
               markedRequest[CSRF_SEEDED_BY_HANDLE_REQUEST] = true
             }
             else {

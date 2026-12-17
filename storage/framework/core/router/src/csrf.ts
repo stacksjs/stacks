@@ -128,16 +128,25 @@ function isLoopbackHost(hostname: string): boolean {
   return lower === 'localhost' || lower === '127.0.0.1' || lower === '::1' || lower.endsWith('.localhost')
 }
 
-let cachedOriginsKey = ''
-let cachedOriginsList: Array<{ origin: string, host: string, hostname: string }> = []
+const EMPTY_HTTPS_ORIGINS: Array<{ origin: string, host: string, hostname: string }> = []
+let cachedEnvAppUrl: string | undefined = ''
+let cachedEnvFrontendUrl: string | undefined = ''
+let cachedConfigAppUrl = ''
+let cachedOriginsList: Array<{ origin: string, host: string, hostname: string }> = EMPTY_HTTPS_ORIGINS
 
 function configuredHttpsOrigins(): Array<{ origin: string, host: string, hostname: string }> {
   const configAppUrl = readConfiguredAppUrl()
-  const envAppUrl = process.env.APP_URL ?? ''
-  const envFrontendUrl = process.env.FRONTEND_APP_URL ?? ''
-  const cacheKey = `${envAppUrl}\0${envFrontendUrl}\0${configAppUrl}`
-  if (cacheKey === cachedOriginsKey)
+  const envAppUrl = process.env.APP_URL
+  const envFrontendUrl = process.env.FRONTEND_APP_URL
+  if (!envAppUrl && !envFrontendUrl && !configAppUrl)
+    return EMPTY_HTTPS_ORIGINS
+  if (
+    envAppUrl === cachedEnvAppUrl
+    && envFrontendUrl === cachedEnvFrontendUrl
+    && configAppUrl === cachedConfigAppUrl
+  ) {
     return cachedOriginsList
+  }
 
   const origins: Array<{ origin: string, host: string, hostname: string }> = []
   const rawValues = [envAppUrl, envFrontendUrl, configAppUrl]
@@ -161,9 +170,11 @@ function configuredHttpsOrigins(): Array<{ origin: string, host: string, hostnam
       // Ignore malformed env/config values
     }
   }
-  cachedOriginsKey = cacheKey
-  cachedOriginsList = origins
-  return origins
+  cachedEnvAppUrl = envAppUrl
+  cachedEnvFrontendUrl = envFrontendUrl
+  cachedConfigAppUrl = configAppUrl
+  cachedOriginsList = origins.length > 0 ? origins : EMPTY_HTTPS_ORIGINS
+  return cachedOriginsList
 }
 
 /**
