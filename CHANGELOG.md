@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.860...v0.75.861)
+
+## ✨ Features
+
+- **security**: add SQLite operational store, delegated RBAC, signed audit bundles, quota tracker, and secret scrubber ([ef0bf4e](https://github.com/stacksjs/stacks/commit/ef0bf4e)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.859...v0.75.860)
 
 ## ✨ Features
