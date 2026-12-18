@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { disableFeature, feature } from '@stacksjs/config'
 import { featureGatedMigrationFiles } from '../../src/migrations'
 
 const original = process.cwd()
-mkdirSync(join(original, 'storage/framework/runtime'), { recursive: true })
-const root = mkdtempSync(join(original, 'storage/framework/runtime/model-ownership-'))
-const defaults = join(original, 'storage/framework/defaults')
+const repoRoot = resolve(import.meta.dir, '../../../../../..')
+mkdirSync(join(repoRoot, 'storage/framework/runtime'), { recursive: true })
+const root = mkdtempSync(join(repoRoot, 'storage/framework/runtime/model-ownership-'))
+const defaults = join(repoRoot, 'storage/framework/defaults')
 const inherited = join(defaults, 'app/Models/Request.ts')
 disableFeature('dashboard')
 
