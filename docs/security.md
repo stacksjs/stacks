@@ -144,6 +144,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `validateRedirectHop()`, `safeGuardedFetch()` | `@stacksjs/security` | Redirect-safe SSRF HTTP fetch wrapper validating every 3xx hop manually against private and IMDS networks |
 | `addLaplaceNoise()`, `enforceKAnonymityBuckets()` | `@stacksjs/security` | Differential-privacy Laplace noise and strict `k`-anonymity bucket suppressor for multi-tenant analytics |
 | `sealAeadToken()`, `openAeadToken()` | `@stacksjs/security` | Stateless AES-256-GCM authenticated encrypted tokens (`v4.local`) with AAD binding and `nbf`/`exp` enforcement |
+| `mintMacaroon()`, `addMacaroonCaveat()`, `verifyMacaroon()` | `@stacksjs/security` | Offline-attenuable HMAC-chained Macaroon capabilities that narrow permissions without server round-trips |
+| `createSignedTreeHead()`, `verifySignedTreeHead()`, `verifyTreeHeadExtension()` | `@stacksjs/security` | Ed25519 Signed Tree Heads proving append-only audit log growth without split-view equivocation |
+| `zeroizeBuffer()`, `withEphemeralSecret()` | `@stacksjs/security` | Explicit byte-buffer zeroization wiping raw key material in a `finally` block after cryptographic use |
+| `createChaosFaultInjector()` | `@stacksjs/security` | Opt-in deterministic latency and HTTP 503 fault injector for safe cyber-physical readiness drills |
+| `createEventOrderGuard()` | `@stacksjs/security` | Per-device monotonic sequence and bounded out-of-order window guard for IoT telemetry streams |
+| `auditDependencyPolicy()` | `@stacksjs/security` | Supply-chain `package.json` policy auditor catching `*`/`latest`, HTTP tarballs, unpinned git refs, and blocklisted packages |
 
 ## Reporting a vulnerability
 
