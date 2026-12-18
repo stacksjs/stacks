@@ -1,5 +1,81 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.875...v0.75.876)
+
+## ✨ Features
+
+- **payments**: add metered billing periods, overage, spend-cap admission, and invoice preview helpers ([17d50dc](https://github.com/stacksjs/stacks/commit/17d50dc)) _(by Chris Breuer)_
+- **core**: upstream validation guards, router form/tenant helpers, SQLite pragmas, and ops security CLI ([258f4d2](https://github.com/stacksjs/stacks/commit/258f4d2)) _(by Chris Breuer)_
+- **security**: harden SSRF DNS guard, webhook dispatcher, SSE hub, and SQLite store ([d5f4176](https://github.com/stacksjs/stacks/commit/d5f4176)) _(by Chris Breuer)_
+- **cms**: lazy-load sites/slug/database in feeds, public resolvers, and tag updates ([89b5ba6](https://github.com/stacksjs/stacks/commit/89b5ba6)) _(by Chris)_
+- **cms**: make menus, publish, redirects, revisions, and taggables lazy-DB and prefix-aware ([8a44b58](https://github.com/stacksjs/stacks/commit/8a44b58)) _(by Chris)_
+- **cms**: route commentable queries through cmsTable without eager DB imports ([e2e32ee](https://github.com/stacksjs/stacks/commit/e2e32ee)) _(by Chris)_
+- **cms**: route page CRUD and document queries through cmsTable ([e78b0e7](https://github.com/stacksjs/stacks/commit/e78b0e7)) _(by Chris)_
+- **cms**: route post queries and static blog builder through cmsTable ([51e1076](https://github.com/stacksjs/stacks/commit/51e1076)) _(by Chris)_
+- **cms**: route author queries through cmsTable and drop static ORM imports ([f736202](https://github.com/stacksjs/stacks/commit/f736202)) _(by Chris)_
+- **cms**: add lazy database runtime, local date helpers, and table prefix resolver ([ecf2939](https://github.com/stacksjs/stacks/commit/ecf2939)) _(by Chris)_
+- **buddy**: add CMS prefix, subsystem, and bare-posts collision handling to cms:install ([736600a](https://github.com/stacksjs/stacks/commit/736600a)) _(by Chris)_
+- **config**: add CMS tablePrefix and subsystem resolution helpers ([616a3b9](https://github.com/stacksjs/stacks/commit/616a3b9)) _(by Chris)_
+- **features**: add CMS subsystem manifests and migration prefix rewriter ([ca4abcd](https://github.com/stacksjs/stacks/commit/ca4abcd)) _(by Chris)_
+- **testing**: capture Linux /proc/<pid>/io and /proc/diskstats delta on Chrome startup failure ([b878fb6](https://github.com/stacksjs/stacks/commit/b878fb6)) _(by Chris)_ ([stacksjs/stacks#2986](https://github.com/stacksjs/stacks/issues/2986))
+
+## 🐛 Bug Fixes
+
+- **security**: harden Wave 17-20 cryptography, verification, and guard primitives ([f775c74](https://github.com/stacksjs/stacks/commit/f775c74)) _(by Chris Breuer)_
+- **events**: decouple optional queue type import and annotate Event facade for isolated declarations ([bf6cf90](https://github.com/stacksjs/stacks/commit/bf6cf90)) _(by Chris)_
+- **waf**: add explicit ZigWafLibrary interface and leaf types import for isolated declarations ([b35033a](https://github.com/stacksjs/stacks/commit/b35033a)) _(by Chris)_
+- **arrays**: import Arrayable and Nullable from @stacksjs/types/utils for isolated declarations ([bb9ecf1](https://github.com/stacksjs/stacks/commit/bb9ecf1)) _(by Chris)_
+- **strings**: import HashAlgorithm from @stacksjs/types/hashing for isolated declarations ([411c36d](https://github.com/stacksjs/stacks/commit/411c36d)) _(by Chris)_
+- **github**: annotate default parameters for isolated declarations and add regression test ([6b59865](https://github.com/stacksjs/stacks/commit/6b59865)) _(by Chris)_
+- **env**: annotate SECRET_NAME_PATTERN for isolated declarations and add regression test ([b739d9d](https://github.com/stacksjs/stacks/commit/b739d9d)) _(by Chris)_ ([stacksjs/stacks#2959](https://github.com/stacksjs/stacks/issues/2959))
+- **types**: add stacks subpath entrypoint to build and package exports ([58f92a4](https://github.com/stacksjs/stacks/commit/58f92a4)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **security**: narrow request config import and add standalone declaration check test ([2a9dd6f](https://github.com/stacksjs/stacks/commit/2a9dd6f)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **security**: import app key config from @stacksjs/config/core-runtime ([b9d5974](https://github.com/stacksjs/stacks/commit/b9d5974)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **security**: add explicit public types for transparency, retention, quota, and webhooks ([37d9445](https://github.com/stacksjs/stacks/commit/37d9445)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **security**: add explicit factory return interfaces for bulkhead, consent, stuffing, and JIT ([5aee93d](https://github.com/stacksjs/stacks/commit/5aee93d)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **security**: annotate default parameter types for isolated declarations (batch 5) ([978b0c0](https://github.com/stacksjs/stacks/commit/978b0c0)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **security**: annotate default parameter types for isolated declarations (batch 4) ([5310b9b](https://github.com/stacksjs/stacks/commit/5310b9b)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **security**: annotate default parameter types for isolated declarations (batch 3) ([594b3c4](https://github.com/stacksjs/stacks/commit/594b3c4)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **security**: annotate public declarations in FIM, hash-chain, health-probes, and idempotency ([2bddeb8](https://github.com/stacksjs/stacks/commit/2bddeb8)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **security**: annotate default parameter types for isolated declarations (batch 2) ([61025ba](https://github.com/stacksjs/stacks/commit/61025ba)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **security**: annotate default parameter types for isolated declarations (batch 1) ([750315a](https://github.com/stacksjs/stacks/commit/750315a)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **types**: keep config option types self-contained for isolated declarations ([6974350](https://github.com/stacksjs/stacks/commit/6974350)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+- **dashboard**: reserve Your app onboarding step height to stop Continue shifting mid-click ([54bedc9](https://github.com/stacksjs/stacks/commit/54bedc9)) _(by Chris)_ ([stacksjs/stacks#3709](https://github.com/stacksjs/stacks/issues/3709))
+- **security**: make indexed reads safe under strict type checking ([a661891](https://github.com/stacksjs/stacks/commit/a661891)) _(by Chris Breuer)_ ([#3707](https://github.com/stacksjs/stacks/issues/3707))
+
+## ⚡ Performance Improvements
+
+- **router**: split cold action and middleware runtimes from stacks-router ([203fe8f](https://github.com/stacksjs/stacks/commit/203fe8f)) _(by Chris)_
+- **database**: bootstrap query-builder lazily on first runtime use ([0ce9c3b](https://github.com/stacksjs/stacks/commit/0ce9c3b)) _(by Chris)_
+- **database**: defer query-builder and node:crypto in runtime helpers ([cc86229](https://github.com/stacksjs/stacks/commit/cc86229)) _(by Chris)_
+- **env**: narrow @stacksjs/path runtime imports and expose query-builder config state ([e6db397](https://github.com/stacksjs/stacks/commit/e6db397)) _(by Chris)_
+
+## ♻️ Code Refactoring
+
+- **config**: extract leaf core-runtime proxy and annotate overrides ([0480245](https://github.com/stacksjs/stacks/commit/0480245)) _(by Chris)_ ([stacksjs/stacks#3708](https://github.com/stacksjs/stacks/issues/3708))
+
+## 📝 Documentation
+
+- refresh buddy commands reference and native skills catalog ([d9be914](https://github.com/stacksjs/stacks/commit/d9be914)) _(by Chris Breuer)_
+- **cms**: fix Post.content limit, document tablePrefix/subsystems, and add prefix e2e tests ([badf196](https://github.com/stacksjs/stacks/commit/badf196)) _(by Chris)_ ([stacksjs/stacks#3710](https://github.com/stacksjs/stacks/issues/3710))
+- **auth**: document first-party API keys in stacks-auth skill references ([aab723b](https://github.com/stacksjs/stacks/commit/aab723b)) _(by Chris)_ ([stacksjs/stacks#3555](https://github.com/stacksjs/stacks/issues/3555), [stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+
+## ✅ Tests
+
+- **security**: add Round 3 audit hardening regression suite ([11d74c5](https://github.com/stacksjs/stacks/commit/11d74c5)) _(by Chris Breuer)_
+- **router**: enforce deferred runtime graph and sync lockfile and catalog ([e82176a](https://github.com/stacksjs/stacks/commit/e82176a)) _(by Chris)_
+- **database**: verify lazy runtime import graph and pragma parity ([c3a8424](https://github.com/stacksjs/stacks/commit/c3a8424)) _(by Chris)_
+- **security**: pin the versioned SLSA provenance identifiers ([6bea4cf](https://github.com/stacksjs/stacks/commit/6bea4cf)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **alias**: refresh workspace tsconfig aliases for new @stacksjs/types leaf exports ([c29bbc7](https://github.com/stacksjs/stacks/commit/c29bbc7)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.874...v0.75.875)
 
 ## ✨ Features
