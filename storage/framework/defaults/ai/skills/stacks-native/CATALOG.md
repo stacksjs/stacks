@@ -21,7 +21,7 @@ duplication.
 | `@stacksjs/alias` | `stacks-alias` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/alias/skills/stacks-alias/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/alias/src/index.ts) | 5 |
 | `@stacksjs/analytics` | `stacks-analytics` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/analytics/skills/stacks-analytics/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/analytics/src/index.ts) | 14 |
 | `@stacksjs/api` | `stacks-api` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/api/skills/stacks-api/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/api/src/index.ts) | 23 |
-| `@stacksjs/arrays` | `stacks-arrays` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/skills/stacks-arrays/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/src/index.ts) | 14 |
+| `@stacksjs/arrays` | `stacks-arrays` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/skills/stacks-arrays/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/src/index.ts) | 15 |
 | `@stacksjs/audio` | `stacks-audio` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/audio/skills/stacks-audio/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/audio/src/index.ts) | 7 |
 | `@stacksjs/auth` | `stacks-auth` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/skills/stacks-auth/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/src/index.ts) | 175 |
 | `@stacksjs/browser` | `stacks-browser` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser/skills/stacks-browser/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser/src/index.ts) | 14 |
@@ -98,7 +98,7 @@ duplication.
 | `@stacksjs/sms` | `stacks-sms` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sms/skills/stacks-sms/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sms/src/index.ts) | 12 |
 | `@stacksjs/socials` | `stacks-socials` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/socials/skills/stacks-socials/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/socials/src/index.ts) | 28 |
 | `@stacksjs/storage` | `stacks-storage` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/skills/stacks-storage/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/src/index.ts) | 68 |
-| `@stacksjs/strings` | `stacks-strings` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/skills/stacks-strings/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/src/index.ts) | 17 |
+| `@stacksjs/strings` | `stacks-strings` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/skills/stacks-strings/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/src/index.ts) | 18 |
 | `@stacksjs/support` | `stacks-support` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/skills/stacks-support/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/src/index.ts) | 10 |
 | `@stacksjs/support-elements` | `stacks-support-elements` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/skills/stacks-support-elements/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/src/index.ts) | 3 |
 | `@stacksjs/telephony` | `stacks-telephony` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/skills/stacks-telephony/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/src/index.ts) | 7 |
@@ -110,7 +110,7 @@ duplication.
 | `@stacksjs/utils` | `stacks-utils` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/utils/skills/stacks-utils/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/utils/src/index.ts) | 35 |
 | `@stacksjs/validation` | `stacks-validation` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/skills/stacks-validation/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/src/index.ts) | 38 |
 | `@stacksjs/video` | `stacks-video` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/skills/stacks-video/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/src/index.ts) | 9 |
-| `@stacksjs/waf` | `stacks-waf` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/skills/stacks-waf/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/index.ts) | 6 |
+| `@stacksjs/waf` | `stacks-waf` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/skills/stacks-waf/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/index.ts) | 7 |
 | `@stacksjs/whois` | `stacks-whois` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/skills/stacks-whois/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/index.ts) | 8 |
 
 ## Source surfaces
@@ -184,7 +184,7 @@ Declared runtime exports: `arr`.
 
 Local source modules: [src/arr.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/src/arr.ts), [src/macro.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/src/macro.ts).
 
-Evidence directory: [14 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [15 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/arrays/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/audio
 
@@ -932,7 +932,7 @@ Declared runtime exports: `string`.
 
 Local source modules: [src/string.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/src/string.ts).
 
-Evidence directory: [17 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [18 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/support
 
@@ -1052,7 +1052,7 @@ Declared runtime exports: `DEFAULT_ALLOWED_METHODS`, `Waf`, `escapeSecLang`, `fi
 
 Local source modules: [src/ffi.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/ffi.ts), [src/library.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/library.ts), [src/rules.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/rules.ts).
 
-Evidence directory: [6 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [7 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/whois
 

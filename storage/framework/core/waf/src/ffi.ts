@@ -7,6 +7,7 @@
  * field it reads, so a wrong size fails loudly instead of reading past the end.
  */
 
+import type { Pointer } from 'bun:ffi'
 import { dlopen, FFIType, ptr } from 'bun:ffi'
 
 /** The ABI this binding was written against: major 1, minor 1. */
@@ -57,7 +58,24 @@ const symbols = {
   zig_waf_transaction_intervention: { args: [u64, FFIType.ptr], returns: FFIType.i32 },
 } as const
 
-export type ZigWafLibrary = ReturnType<typeof dlopen<typeof symbols>>['symbols']
+export type ZigWafPtr = Pointer | NodeJS.TypedArray | bigint | null
+export type ZigWafU64 = number | bigint
+
+export interface ZigWafLibrary {
+  zig_waf_abi_version: () => number
+  zig_waf_create_with_rules_at: (configPtr: ZigWafPtr, rulesPtr: ZigWafPtr, rulesLen: ZigWafU64, dataDirPtr: ZigWafPtr, dataDirLen: ZigWafU64, outPtr: ZigWafPtr) => number
+  zig_waf_destroy: (handle: ZigWafU64) => number
+  zig_waf_transaction_create: (handle: ZigWafU64, outPtr: ZigWafPtr) => number
+  zig_waf_transaction_destroy: (tx: ZigWafU64) => void
+  zig_waf_transaction_process_connection: (tx: ZigWafU64, clientPtr: ZigWafPtr, clientLen: ZigWafU64, clientPort: number, serverPtr: ZigWafPtr, serverLen: ZigWafU64, serverPort: number) => number
+  zig_waf_transaction_process_uri: (tx: ZigWafU64, uriPtr: ZigWafPtr, uriLen: ZigWafU64, methodPtr: ZigWafPtr, methodLen: ZigWafU64, protocolPtr: ZigWafPtr, protocolLen: ZigWafU64) => number
+  zig_waf_transaction_add_request_header: (tx: ZigWafU64, namePtr: ZigWafPtr, nameLen: ZigWafU64, valuePtr: ZigWafPtr, valueLen: ZigWafU64) => number
+  zig_waf_transaction_process_request_headers: (tx: ZigWafU64) => number
+  zig_waf_transaction_write_request_body: (tx: ZigWafU64, bodyPtr: ZigWafPtr, len: ZigWafU64) => number
+  zig_waf_transaction_process_request_body: (tx: ZigWafU64) => number
+  zig_waf_transaction_evaluate_phase: (tx: ZigWafU64, phase: number) => number
+  zig_waf_transaction_intervention: (tx: ZigWafU64, outPtr: ZigWafPtr) => number
+}
 
 const opened = new Map<string, ZigWafLibrary>()
 

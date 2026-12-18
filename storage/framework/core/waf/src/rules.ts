@@ -8,7 +8,7 @@
  * looks exactly like one that found nothing wrong.
  */
 
-import type { WafRuleExclusion } from '@stacksjs/types'
+import type { WafRuleExclusion } from '@stacksjs/types/security'
 import { readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
@@ -36,7 +36,7 @@ export interface WafRuleSettings {
 }
 
 /** The methods a Stacks API uses, on top of CRS's default. */
-export const DEFAULT_ALLOWED_METHODS = ['GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']
+export const DEFAULT_ALLOWED_METHODS: string[] = ['GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']
 
 export interface RenderedRules {
   text: string
