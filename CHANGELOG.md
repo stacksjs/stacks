@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.871...v0.75.872)
+
+## ✨ Features
+
+- **security**: add CycloneDX 1.5 SBOM, SLSA v1.0 provenance, secret leases, SSRF redirect guard, differential privacy, and AEAD tokens ([5a58d64](https://github.com/stacksjs/stacks/commit/5a58d64)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.870...v0.75.871)
 
 ## ✨ Features
