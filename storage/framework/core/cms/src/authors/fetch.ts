@@ -1,6 +1,7 @@
 import type { RowOf } from '@stacksjs/database/runtime'
 type AuthorJsonResponse = RowOf<'authors'>
 import { getDb } from '../database'
+import { cmsTableRef } from '../tables'
 
 /**
  * Fetch an author by ID
@@ -8,7 +9,7 @@ import { getDb } from '../database'
 export async function fetchById(id: number): Promise<AuthorJsonResponse | undefined> {
   const db = await getDb()
   return await db
-    .selectFrom('authors')
+    .selectFrom(cmsTableRef('authors'))
     .where('id', '=', id)
     .selectAll()
     .executeTakeFirst()
@@ -19,7 +20,7 @@ export async function fetchById(id: number): Promise<AuthorJsonResponse | undefi
  */
 export async function fetchAll(): Promise<AuthorJsonResponse[]> {
   const db = await getDb()
-  return await db.selectFrom('authors').selectAll().execute()
+  return await db.selectFrom(cmsTableRef('authors')).selectAll().execute()
 }
 
 /**
@@ -28,7 +29,7 @@ export async function fetchAll(): Promise<AuthorJsonResponse[]> {
 export async function findByName(name: string): Promise<AuthorJsonResponse | undefined> {
   const db = await getDb()
   return await db
-    .selectFrom('authors')
+    .selectFrom(cmsTableRef('authors'))
     .where('name', '=', name)
     .selectAll()
     .executeTakeFirst()
@@ -40,7 +41,7 @@ export async function findByName(name: string): Promise<AuthorJsonResponse | und
 export async function findByEmail(email: string): Promise<AuthorJsonResponse | undefined> {
   const db = await getDb()
   return await db
-    .selectFrom('authors')
+    .selectFrom(cmsTableRef('authors'))
     .where('email', '=', email)
     .selectAll()
     .executeTakeFirst()
@@ -52,7 +53,7 @@ export async function findByEmail(email: string): Promise<AuthorJsonResponse | u
 export async function findByUuid(uuid: string): Promise<AuthorJsonResponse | undefined> {
   const db = await getDb()
   return await db
-    .selectFrom('authors')
+    .selectFrom(cmsTableRef('authors'))
     .where('uuid', '=', uuid)
     .selectAll()
     .executeTakeFirst()
@@ -64,7 +65,7 @@ export async function findByUuid(uuid: string): Promise<AuthorJsonResponse | und
 export async function findByUserId(userId: number): Promise<AuthorJsonResponse | undefined> {
   const db = await getDb()
   return await db
-    .selectFrom('authors')
+    .selectFrom(cmsTableRef('authors'))
     .where('user_id', '=', userId)
     .selectAll()
     .executeTakeFirst()

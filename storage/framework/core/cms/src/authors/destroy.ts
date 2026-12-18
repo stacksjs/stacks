@@ -1,6 +1,7 @@
 import type { RowOf } from '@stacksjs/database/runtime'
 type AuthorJsonResponse = RowOf<'authors'>
 import { getDb } from '../database'
+import { cmsTableRef } from '../tables'
 
 /**
  * Delete an author by ID
@@ -12,7 +13,7 @@ export async function destroy(id: number): Promise<AuthorJsonResponse> {
   const db = await getDb()
   try {
     const result = await db
-      .deleteFrom('authors')
+      .deleteFrom(cmsTableRef('authors'))
       .where('id', '=', id)
       .returningAll()
       .executeTakeFirst()
@@ -41,7 +42,7 @@ export async function destroyMany(ids: number[]): Promise<number> {
   const db = await getDb()
   try {
     const result = await db
-      .deleteFrom('authors')
+      .deleteFrom(cmsTableRef('authors'))
       .where('id', 'in', ids)
       .execute()
 

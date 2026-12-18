@@ -2,10 +2,12 @@ import type { RowOf } from '@stacksjs/database/runtime'
 type AuthorJsonResponse = RowOf<'authors'>
 type NewAuthor = Partial<AuthorJsonResponse>
 import { randomUUIDv7 } from 'bun'
+import { HttpError } from '@stacksjs/error-handling/http-error'
+import { isUniqueViolation } from '@stacksjs/error-handling/unique-violation'
 import { getDb } from '../database'
+import { formatDate } from '../dates'
 import { resolveWrittenRow } from '../results'
-import { HttpError } from '@stacksjs/error-handling'
-import { formatDate, isUniqueViolation } from '@stacksjs/orm'
+import { cmsTable, cmsTableRef } from '../tables'
 
 interface AuthorData {
   name: string
@@ -22,7 +24,7 @@ export async function findOrCreate(data: AuthorData): Promise<AuthorJsonResponse
   try {
     // First, try to find an existing author by email or name
     const existingAuthor = await db
-      .selectFrom('authors')
+      .selectFrom(cmsTableRef('authors'))
       .where('email', '=', data.email)
       .orWhere('name', '=', data.name)
       .selectAll()
@@ -70,12 +72,12 @@ export async function findOrCreate(data: AuthorData): Promise<AuthorJsonResponse
     }
 
     const result = await db
-      .insertInto('authors')
+      .insertInto(cmsTableRef('authors'))
       .values(authorData)
       .returningAll()
       .executeTakeFirst()
 
-    const author = await resolveWrittenRow<AuthorJsonResponse>(db, 'authors', result)
+    const author = await resolveWrittenRow<AuthorJsonResponse>(db, cmsTable('authors'), result)
 
     if (!author)
       throw new Error('Failed to create author')
@@ -107,7 +109,7 @@ export async function store(data: NewAuthor): Promise<AuthorJsonResponse> {
   try {
     // First, try to find an existing author by email or name
     const existingAuthor = await db
-      .selectFrom('authors')
+      .selectFrom(cmsTableRef('authors'))
       .where('email', '=', data.email)
       .orWhere('name', '=', data.name)
       .selectAll()
@@ -127,12 +129,12 @@ export async function store(data: NewAuthor): Promise<AuthorJsonResponse> {
     }
 
     const result = await db
-      .insertInto('authors')
+      .insertInto(cmsTableRef('authors'))
       .values(authorData)
       .returningAll()
       .executeTakeFirst()
 
-    const author = await resolveWrittenRow<AuthorJsonResponse>(db, 'authors', result)
+    const author = await resolveWrittenRow<AuthorJsonResponse>(db, cmsTable('authors'), result)
 
     if (!author)
       throw new Error('Failed to create author')

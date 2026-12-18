@@ -1,11 +1,13 @@
 import type { RowOf } from '@stacksjs/database/runtime'
 type AuthorJsonResponse = RowOf<'authors'>
 type NewAuthor = Partial<AuthorJsonResponse>
+import { HttpError } from '@stacksjs/error-handling/http-error'
+import { isUniqueViolation } from '@stacksjs/error-handling/unique-violation'
 import { getDb } from '../database'
-import { fetchById } from './fetch'
+import { formatDate } from '../dates'
 import { isRow } from '../results'
-import { HttpError } from '@stacksjs/error-handling'
-import { formatDate, isUniqueViolation } from '@stacksjs/orm'
+import { cmsTableRef } from '../tables'
+import { fetchById } from './fetch'
 
 /**
  * Update an existing author
@@ -23,7 +25,7 @@ export async function update(id: number, data: Partial<NewAuthor>): Promise<Auth
     }
 
     const result = await db
-      .updateTable('authors')
+      .updateTable(cmsTableRef('authors'))
       .set(updateData)
       .where('id', '=', id)
       .returningAll()
