@@ -45,7 +45,7 @@ function compareSemver(a: [number, number, number], b: [number, number, number])
 export function evaluateAttestationPolicy(
   claim: DeviceAttestationClaim,
   policy: AttestationPolicyRule,
-  nowMs = Date.now(),
+  nowMs: number = Date.now(),
 ): AttestationPolicyVerdict {
   const failures: string[] = []
   const reqBoot = policy.requireSecureBoot ?? true

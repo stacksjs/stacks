@@ -27,7 +27,7 @@ export function createCanaryTokenManager(
   const namespace = options.namespace ?? 'canary_tokens'
 
   return {
-    mintCanary(tenantId: string | number, placementLabel: string, nowMs = Date.now()): {
+    mintCanary(tenantId: string | number, placementLabel: string, nowMs: number = Date.now()): {
       plaintext: string
       record: CanaryTokenRecord
     } {
@@ -46,7 +46,7 @@ export function createCanaryTokenManager(
       return { plaintext, record }
     },
 
-    inspectPresentedToken(candidate: string, nowMs = Date.now()): { tripped: boolean, record?: CanaryTokenRecord } {
+    inspectPresentedToken(candidate: string, nowMs: number = Date.now()): { tripped: boolean, record?: CanaryTokenRecord } {
       const clean = candidate.trim()
       if (!clean.startsWith(prefix))
         return { tripped: false }
@@ -65,7 +65,7 @@ export function createCanaryTokenManager(
       return { tripped: true, record: updated }
     },
 
-    listCanaries(tenantId: string | number, nowMs = Date.now()): CanaryTokenRecord[] {
+    listCanaries(tenantId: string | number, nowMs: number = Date.now()): CanaryTokenRecord[] {
       const tid = String(tenantId)
       return kv.list<CanaryTokenRecord>(namespace, nowMs)
         .map(item => item.value)

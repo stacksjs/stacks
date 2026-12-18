@@ -33,7 +33,7 @@ function sha256Hex(data: Uint8Array | Buffer): string {
 export function buildChunkedManifest(
   filename: string,
   data: Uint8Array | Buffer,
-  chunkSizeBytes = 1024 * 1024,
+  chunkSizeBytes: number = 1024 * 1024,
 ): ChunkedFileManifest {
   const safeChunkSize = Math.max(1024, Math.floor(chunkSizeBytes))
   const buf = Buffer.from(data)

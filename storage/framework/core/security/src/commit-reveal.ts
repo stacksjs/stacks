@@ -21,7 +21,7 @@ function serializePayload(payload: string | Record<string, unknown>): string {
   return typeof payload === 'string' ? payload : JSON.stringify(canonicalize(payload))
 }
 
-export function createCommitment(payload: string | Record<string, unknown>, customSaltHex?: string, nowMs = Date.now()): CommitmentEnvelope {
+export function createCommitment(payload: string | Record<string, unknown>, customSaltHex?: string, nowMs: number = Date.now()): CommitmentEnvelope {
   const canonical = serializePayload(payload)
   const saltHex = customSaltHex ?? randomBytes(16).toString('hex')
   const commitmentHex = createHash('sha256')
