@@ -25,7 +25,7 @@ export interface ReadinessReport {
   checks: ReadinessProbeResult[]
 }
 
-export function buildLivenessProbe(service = 'stacks-app', now = new Date()): {
+export function buildLivenessProbe(service: string = 'stacks-app', now: Date = new Date()): {
   ok: true
   status: 'alive'
   service: string
@@ -43,7 +43,7 @@ export function buildLivenessProbe(service = 'stacks-app', now = new Date()): {
 
 export async function evaluateReadinessProbes(
   probes: readonly ReadinessProbeCheck[],
-  now = new Date(),
+  now: Date = new Date(),
 ): Promise<ReadinessReport> {
   const checks: ReadinessProbeResult[] = []
 

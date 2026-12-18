@@ -14,7 +14,7 @@ export interface FimVerificationResult {
   deleted: string[]
 }
 
-export function buildFimBaseline(files: Record<string, string | Uint8Array>, nowMs = Date.now()): FimBaseline {
+export function buildFimBaseline(files: Record<string, string | Uint8Array>, nowMs: number = Date.now()): FimBaseline {
   const hashed: Record<string, string> = {}
   for (const key of Object.keys(files).sort()) {
     hashed[key] = createHash('sha256').update(files[key]!).digest('hex')

@@ -27,7 +27,7 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
 
   constructor(private readonly maxEntries = 5_000) {}
 
-  get(key: string, nowMs = Date.now()): StoredIdempotencyRecord | null {
+  get(key: string, nowMs: number = Date.now()): StoredIdempotencyRecord | null {
     const existing = this.records.get(key)
     if (!existing)
       return null
@@ -38,7 +38,7 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     return existing
   }
 
-  set(record: StoredIdempotencyRecord, nowMs = Date.now()): void {
+  set(record: StoredIdempotencyRecord, nowMs: number = Date.now()): void {
     for (const [k, v] of this.records.entries()) {
       if (v.expiresAtMs <= nowMs)
         this.records.delete(k)

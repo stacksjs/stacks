@@ -24,7 +24,7 @@ export interface EvidenceManifest<T = Record<string, unknown>> {
   signatureHmacSha256?: string
 }
 
-export const GENESIS_CHAIN_HASH = '0'.repeat(64)
+export const GENESIS_CHAIN_HASH: string = '0'.repeat(64)
 
 function sortKeysDeep(value: unknown): unknown {
   if (Array.isArray(value))
@@ -55,7 +55,7 @@ export function computeChainHash(prevHash: string, payload: unknown, createdAt: 
 }
 
 /** Build a tamper-evident chained record linked to `prevHash`. */
-export function createChainedRecord<T>(payload: T, prevHash = GENESIS_CHAIN_HASH, now: Date = new Date()): ChainedRecord<T> {
+export function createChainedRecord<T>(payload: T, prevHash: string = GENESIS_CHAIN_HASH, now: Date = new Date()): ChainedRecord<T> {
   const createdAt = now.toISOString()
   const normalizedPrev = prevHash || GENESIS_CHAIN_HASH
   return {
