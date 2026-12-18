@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.870...v0.75.871)
+
+## ✨ Features
+
+- **security**: add RFC 9449 DPoP, W3C SRI manifest, Bloom revocation filter, ANSI/BiDi log firewall, M-of-N quorum consensus, and SHA-256 FIM ([95df136](https://github.com/stacksjs/stacks/commit/95df136)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.869...v0.75.870)
 
 ## ✨ Features
