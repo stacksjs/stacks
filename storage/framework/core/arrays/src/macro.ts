@@ -1,4 +1,4 @@
-import type { Arrayable, Nullable } from '@stacksjs/types'
+import type { Arrayable, Nullable } from '@stacksjs/types/utils'
 import type { PartitionFilter } from './helpers'
 import { contains, containsAll, containsAny, containsNone, containsOnly, doesNotContain } from './contains'
 import {

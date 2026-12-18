@@ -1,4 +1,4 @@
-import type { Arrayable, Nullable } from '@stacksjs/types'
+import type { Arrayable, Nullable } from '@stacksjs/types/utils'
 
 /**
  * Convert `Arrayable<T>` to `Array<T>`
