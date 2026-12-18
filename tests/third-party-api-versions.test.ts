@@ -39,9 +39,10 @@ const transpiler = new Bun.Transpiler({ loader: 'ts' })
 /**
  * What the integration is to us, because a change does not mean the same thing
  * for each: `api` is a call that can break, `asset` a script we load, `link` a
- * URL shown to a person, `ours` a URL we serve ourselves.
+ * URL shown to a person, `ours` a URL we serve ourselves, and
+ * `identifier` a versioned type URI embedded in data.
  */
-type Kind = 'api' | 'asset' | 'link' | 'ours'
+type Kind = 'api' | 'asset' | 'link' | 'ours' | 'identifier'
 
 interface UrlPin {
   host: string
@@ -68,11 +69,14 @@ const URL_PINS: UrlPin[] = [
   { host: 'discord.com', versions: ['api/v10', 'api/v9'], kind: 'api', why: 'deliberate and overridable: v10 for bot accounts, v9 for the user-account surface' },
   { host: 'exp.host', versions: ['--/api/v2'], kind: 'api', why: 'current Expo push API' },
   { host: 'fcm.googleapis.com', versions: ['v1'], kind: 'api', why: 'HTTP v1; the legacy API it replaced is in RETIRED below' },
+  { host: 'in-toto.io', versions: ['Statement/v1'], kind: 'identifier', why: 'in-toto statement type for SLSA attestations' },
   { host: 'kassensichv-middleware.fiskaly.com', versions: ['api/v2'], kind: 'api', why: 'SIGN DE v2, the cloud TSE (@stacksjs/commerce/fiskaly); one host for test and live keys' },
   { host: 'lookups.twilio.com', versions: ['v2'], kind: 'api', why: 'current; v1 is the retired one' },
   { host: 'messaging.twilio.com', versions: ['v2'], kind: 'api', why: 'WhatsApp Senders v2; Twilio retires Senders v1 on 2026-09-01' },
   { host: 'postmaster.google.com', versions: ['v2'], kind: 'link', why: "a dashboard URL inside a hint a person reads, not a call" },
+  { host: 'slsa.dev', versions: ['provenance/v1'], kind: 'identifier', why: 'SLSA provenance predicate type' },
   { host: 'stacksjs.com', versions: ['schemas/ai-project-context/v1'], kind: 'ours', why: 'our own schema URL' },
+  { host: 'stacksjs.org', versions: ['builds/v1'], kind: 'identifier', why: 'default Stacks build type in SLSA provenance' },
   { host: 'verify.twilio.com', versions: ['v2'], kind: 'api', why: 'current' },
   { host: 'www.googleapis.com', versions: ['oauth2/v3'], kind: 'api', why: "Google's id_token signing keys; v3 is the current JWKS, v1 served certificates in a format that is not one" },
 ]
