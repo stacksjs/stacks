@@ -84,6 +84,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `encodeGeohash()`, `decodeGeohash()`, `geohashNeighbors()` | `@stacksjs/security` | Pure-TypeScript Geohash privacy bucketing and 8-neighbor cell lookup for anonymized regional alerts |
 | `computeRollingBaseline()`, `detectNumericAnomaly()` | `@stacksjs/security` | Z-score and hard-ceiling telemetry anomaly detector for sensors, batteries, and latencies |
 | `composeOperationalDigest()` | `@stacksjs/security` | HTML-escaped, plain-text, zero-em-dash operational and compliance digest composer |
+| `createPersistentNonceStore()` | `@stacksjs/security` | Crash-safe SQLite anti-replay nonce store with automatic TTL expiry for Ed25519 envelopes and capability tokens |
+| `createPersistentSseRingBuffer()` | `@stacksjs/security` | SQLite-backed per-tenant SSE ring buffer preserving `Last-Event-ID` reconnect replay across server restarts |
+| `createDeviceEnrollmentManager()`, `signEnrollmentChallenge()`, `computePublicKeyFingerprint()` | `@stacksjs/security` | Zero-trust edge hardware onboarding with single-use bootstrap tokens, Ed25519 CSR proof verification, and dual-key rotation |
+| `parseCspViolationReports()`, `aggregateCspViolations()` | `@stacksjs/security` | Hardened CSP Level 2 and Reporting API v1 violation sanitizer and deduplicating aggregator |
+| `createTenantAuditFeed()`, `maskIpAddress()` | `@stacksjs/security` | Secret-scrubbed, SHA-256 hash-chained per-tenant security audit log backed by `SqliteKvStore` |
+| `createLotTraceabilityChain()` | `@stacksjs/security` | Tamper-evident hash-chained supply-chain and EU EC 178/2002 lot traceability ledger |
 
 ## Reporting a vulnerability
 
