@@ -3,7 +3,7 @@
  * Replaces validator package with native TypeScript implementations
  */
 
-import type { HashAlgorithm } from '@stacksjs/types'
+import type { HashAlgorithm } from '@stacksjs/types/hashing'
 
 /**
  * Email validation

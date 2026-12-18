@@ -6,7 +6,16 @@ const { startTime } = await intro({
 })
 
 const result = await Bun.build({
-  entrypoints: ['./src/index.ts', './src/exit-code.ts', './src/mobile.ts', './src/library.ts', './src/stacks.ts'],
+  entrypoints: [
+    './src/index.ts',
+    './src/exit-code.ts',
+    './src/hashing.ts',
+    './src/library.ts',
+    './src/mobile.ts',
+    './src/security.ts',
+    './src/stacks.ts',
+    './src/utils.ts',
+  ],
   // Public entrypoints must share one enum object.
   splitting: true,
   outdir: './dist',
