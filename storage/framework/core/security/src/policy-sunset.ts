@@ -45,7 +45,7 @@ export function buildSunsetHeaders(rule: PolicySunsetRule): Record<string, strin
   return headers
 }
 
-export function evaluatePolicySunset(rule: PolicySunsetRule, nowMs = Date.now()): PolicySunsetEvaluation {
+export function evaluatePolicySunset(rule: PolicySunsetRule, nowMs: number = Date.now()): PolicySunsetEvaluation {
   const sunsetMs = Date.parse(rule.sunsetAt)
   const enforceMs = rule.enforceAt ? Date.parse(rule.enforceAt) : sunsetMs
   const depMs = rule.deprecationAt ? Date.parse(rule.deprecationAt) : Number.POSITIVE_INFINITY

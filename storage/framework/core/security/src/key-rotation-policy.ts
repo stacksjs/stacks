@@ -36,7 +36,7 @@ const DEFAULT_MAX_AGE: Record<CredentialRotationInput['kind'], number> = {
 
 export function evaluateKeyRotationStatus(
   input: CredentialRotationInput,
-  nowMs = Date.now(),
+  nowMs: number = Date.now(),
 ): CredentialRotationVerdict {
   const maxAgeDays = Math.max(7, Math.floor(input.maxAgeDays ?? DEFAULT_MAX_AGE[input.kind]))
   const warnBeforeDays = Math.max(1, Math.min(maxAgeDays - 1, Math.floor(input.warnBeforeDays ?? Math.min(30, Math.round(maxAgeDays * 0.2)))))
@@ -70,7 +70,7 @@ export function evaluateKeyRotationStatus(
 
 export function auditCredentialFleetRotation(
   items: CredentialRotationInput[],
-  nowMs = Date.now(),
+  nowMs: number = Date.now(),
 ): {
   total: number
   overdueCount: number

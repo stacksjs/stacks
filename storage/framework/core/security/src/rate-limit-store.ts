@@ -26,8 +26,8 @@ export function createPersistentRateLimiter(
     consume(
       bucketKey: string,
       limit: number,
-      windowSeconds = 60,
-      nowMs = Date.now(),
+      windowSeconds: number = 60,
+      nowMs: number = Date.now(),
     ): PersistentRateLimitResult {
       const safeLimit = Math.max(1, Math.floor(limit))
       const safeWinSec = Math.max(1, Math.floor(windowSeconds))

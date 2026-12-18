@@ -40,7 +40,7 @@ export function verifyMtlsClientPin(
     notAfterIso?: string
   },
   policy: MtlsPinPolicy,
-  nowMs = Date.now(),
+  nowMs: number = Date.now(),
 ): MtlsVerificationResult {
   const presented = normalizeHex(client.fingerprintSha256)
   if (!/^[a-f0-9]{64}$/.test(presented))
