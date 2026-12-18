@@ -1,5 +1,23 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.859...v0.75.860)
+
+## ✨ Features
+
+- **security**: add SSE hub, scoped tokens, circuit breaker, webhook dispatcher, capability headers, GDPR erasure, and geofence primitives ([fb64e40](https://github.com/stacksjs/stacks/commit/fb64e40)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **ai**: refresh native skills catalog for wave 5 release ([b046d9b](https://github.com/stacksjs/stacks/commit/b046d9b)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **buddy**: verify SearchHQ selection and available service names ([ceb08e1](https://github.com/stacksjs/stacks/commit/ceb08e1)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.858...v0.75.859)
 
 ## ✨ Features
