@@ -114,6 +114,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `evaluateRetentionDecisions()` | `@stacksjs/security` | Declarative GDPR Art. 5(1)(e) retention evaluator balancing statutory minimums, TTL ceilings, and Legal Hold locks |
 | `createCanaryTokenManager()` | `@stacksjs/security` | Honey-credential tripwire generator and detector raising immediate intrusion alerts if leaked tokens are presented |
 | `evaluateSloErrorBudget()` | `@stacksjs/security` | Rolling availability SLO and multi-window error-budget burn-rate calculator |
+| `classifyPayload()`, `evaluateEgressPolicy()`, `redactForClearance()` | `@stacksjs/security` | Field-level data classification (`public` to `critical_infra`) and clearance-gated egress DLP redaction guard |
+| `createConsentLedger()` | `@stacksjs/security` | Hash-chained GDPR Art. 7 and EU AI Act versioned consent grant/withdrawal ledger with signed proof export |
+| `computeContentDigest()`, `signHttpMessage()`, `verifyHttpMessage()` | `@stacksjs/security` | RFC 9421 / RFC 9530 HTTP Message Signatures (`Content-Digest`, `Signature-Input`, `Signature`) over method, path, and body |
+| `createTenantQuotaGuard()` | `@stacksjs/security` | Multi-dimensional tenant fair-use quota guard with soft-warn thresholds, burst caps, and `X-Quota-*` / `Retry-After` headers |
+| `createJitElevationManager()` | `@stacksjs/security` | Zero-trust Just-In-Time (JIT) break-glass elevation manager with dual-approval, mandatory reason binding, and auto-expiry |
+| `toOcsfEvent()`, `toCefLine()`, `exportSiemBatch()` | `@stacksjs/security` | Standards-compliant OCSF v1.1 JSON and ArcSight CEF SIEM event exporter with automatic PII masking |
 
 ## Reporting a vulnerability
 
