@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto'
-import { config } from '@stacksjs/config'
+import { config } from '@stacksjs/config/core-runtime'
 import { decrypt, encrypt, getPreviousAppKeys } from './crypt'
 
 /**

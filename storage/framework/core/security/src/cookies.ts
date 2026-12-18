@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { config } from '@stacksjs/config'
+import { config } from '@stacksjs/config/core-runtime'
 import { getPreviousAppKeys } from './crypt'
 
 const COOKIE_SIG_PREFIX = 's1.'

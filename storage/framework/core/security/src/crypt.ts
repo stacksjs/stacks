@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { config } from '@stacksjs/config'
+import { config } from '@stacksjs/config/core-runtime'
 import { decrypt as cryptoDecrypt, encrypt as cryptoEncrypt } from 'ts-security-crypto'
 
 /**
