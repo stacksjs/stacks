@@ -195,7 +195,7 @@ export async function githubJson<T>(
  * an `x-ratelimit-reset` epoch second. The retry budget is bounded so a
  * permanently rate-limited token doesn't hang callers indefinitely.
  */
-export async function ghFetch(url: string, attempt = 0, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
+export async function ghFetch(url: string, attempt: number = 0, timeoutMs: number = DEFAULT_TIMEOUT_MS): Promise<Response> {
   assertAllowedGitHubOrigin(url, GITHUB_API)
   const resolvedTimeoutMs = resolveTimeoutMs(timeoutMs)
   const res = await fetch(url, {

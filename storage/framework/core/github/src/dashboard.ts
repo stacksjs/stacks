@@ -293,6 +293,6 @@ export async function getDashboardData(opts: DashboardOptions): Promise<Dashboar
  * or delete it before re-fetching. Used by tests and by an eventual
  * "Refresh now" UI action.
  */
-export function clearDashboardCache(cachePath = DEFAULT_CACHE_PATH): void {
+export function clearDashboardCache(cachePath: string = DEFAULT_CACHE_PATH): void {
   caches.delete(cachePath)
 }
