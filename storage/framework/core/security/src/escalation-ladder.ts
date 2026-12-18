@@ -57,7 +57,7 @@ export interface EscalationState {
 export function createEscalationPlan(
   incidentId: string,
   steps: readonly EscalationStep[],
-  now = new Date(),
+  now: Date = new Date(),
 ): EscalationPlan {
   const sorted = [...steps]
     .map(step => ({
@@ -84,7 +84,7 @@ export function createInitialEscalationState(incidentId: string): EscalationStat
 export function evaluateEscalationState(
   plan: EscalationPlan,
   state: EscalationState,
-  now = new Date(),
+  now: Date = new Date(),
 ): {
   dueSteps: EscalationStep[]
   nextState: EscalationState

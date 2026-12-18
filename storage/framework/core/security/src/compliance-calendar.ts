@@ -27,7 +27,7 @@ export interface ComplianceDeadlineStatus {
 
 export function evaluateComplianceDeadlines(
   items: ComplianceDeadlineInput[],
-  nowMs = Date.now(),
+  nowMs: number = Date.now(),
 ): {
   overdueCount: number
   due7dCount: number

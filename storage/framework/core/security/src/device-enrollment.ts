@@ -70,8 +70,8 @@ export function createDeviceEnrollmentManager(
       tenantId: string | number,
       deviceClass: string,
       label: string,
-      ttlSeconds = 900,
-      nowMs = Date.now(),
+      ttlSeconds: number = 900,
+      nowMs: number = Date.now(),
     ): DeviceBootstrapToken {
       const ttl = Math.max(60, Math.min(3600, Math.floor(ttlSeconds)))
       const token = `${tokenPrefix}${randomBytes(24).toString('base64url')}`
@@ -95,7 +95,7 @@ export function createDeviceEnrollmentManager(
         publicKeyPem: string
         challengeSignatureBase64Url: string
       },
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): { ok: true, device: EnrolledDeviceRecord } | { ok: false, reason: string } {
       const deviceId = input.deviceId.trim()
       if (!/^[a-zA-Z0-9._:-]{3,80}$/.test(deviceId))
@@ -150,8 +150,8 @@ export function createDeviceEnrollmentManager(
     rotateDeviceKey(
       deviceId: string,
       newPublicKeyPem: string,
-      graceSeconds = 3600,
-      nowMs = Date.now(),
+      graceSeconds: number = 3600,
+      nowMs: number = Date.now(),
     ): { ok: true, device: EnrolledDeviceRecord } | { ok: false, reason: string } {
       const current = kv.get<EnrolledDeviceRecord>(devNs, deviceId, nowMs)
       if (!current)
@@ -184,7 +184,7 @@ export function createDeviceEnrollmentManager(
       deviceId: string,
       payload: string,
       signatureBase64Url: string,
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): { valid: boolean, usedGraceKey?: boolean, reason?: string, device?: EnrolledDeviceRecord } {
       const record = kv.get<EnrolledDeviceRecord>(devNs, deviceId, nowMs)
       if (!record)
@@ -213,7 +213,7 @@ export function createDeviceEnrollmentManager(
       }
     },
 
-    revokeDevice(deviceId: string, nowMs = Date.now()): boolean {
+    revokeDevice(deviceId: string, nowMs: number = Date.now()): boolean {
       const current = kv.get<EnrolledDeviceRecord>(devNs, deviceId, nowMs)
       if (!current)
         return false
@@ -227,7 +227,7 @@ export function createDeviceEnrollmentManager(
       return true
     },
 
-    listDevices(tenantId: string | number, nowMs = Date.now()): EnrolledDeviceRecord[] {
+    listDevices(tenantId: string | number, nowMs: number = Date.now()): EnrolledDeviceRecord[] {
       const tid = String(tenantId)
       return kv.list<EnrolledDeviceRecord>(devNs, nowMs)
         .map(item => item.value)

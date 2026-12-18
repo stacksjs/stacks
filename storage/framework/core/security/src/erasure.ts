@@ -37,7 +37,7 @@ export interface ErasurePlanReceipt {
 export function evaluateGdprErasurePlan(
   subjectId: string | number,
   categories: readonly RetentionLockInput[],
-  now = new Date(),
+  now: Date = new Date(),
 ): ErasurePlanReceipt {
   const nowMs = now.getTime()
   const decisions: ErasureCategoryDecision[] = categories.map((item) => {
