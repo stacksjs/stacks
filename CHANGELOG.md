@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.877...v0.75.878)
+
+## ✅ Tests
+
+- **database**: align sqlite-safety-pragmas test with buildSqliteSafetyPragmas export ([526b8cb](https://github.com/stacksjs/stacks/commit/526b8cb)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.876...v0.75.877)
 
 ## 🐛 Bug Fixes
