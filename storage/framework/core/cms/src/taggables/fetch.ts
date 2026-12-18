@@ -1,6 +1,6 @@
 import type { TaggableTable } from '@stacksjs/orm'
-import { sql } from '@stacksjs/database/runtime'
-import { getDb } from '../database'
+import { getDatabaseRuntime, getDb } from '../database'
+import { cmsTable, cmsTableRef } from '../tables'
 import { findOrCreate } from './store'
 
 /**
@@ -110,7 +110,7 @@ export async function countTaggedPosts(taggableType: string): Promise<number> {
   const db = await getDb()
   try {
     const result = await db
-      .selectFrom('taggable_models')
+      .selectFrom(cmsTableRef('taggable_models'))
       .where('taggable_type', '=', taggableType)
       .count()
 
@@ -155,16 +155,18 @@ export async function countTotalTags(): Promise<number> {
  * @returns The most used tag name and its count
  */
 export async function findMostUsedTag(taggableType?: string): Promise<{ name: string, count: number } | null> {
-  const db = await getDb()
+  const { db, sql } = await getDatabaseRuntime()
   try {
+    const tagsTable = cmsTable('tags')
+    const pivotTable = cmsTable('taggable_models')
     let query = db
-      .selectFrom('taggable_models')
-      .innerJoin('tags', 'tags.id', '=', 'taggable_models.tag_id')
-      .select(['tags.name', sql`count(*)`.as('usage_count')])
-      .groupBy('tags.name')
+      .selectFrom(cmsTableRef('taggable_models'))
+      .innerJoin(tagsTable, `${tagsTable}.id`, '=', `${pivotTable}.tag_id`)
+      .select([`${tagsTable}.name`, sql`count(*)`.as('usage_count')])
+      .groupBy(`${tagsTable}.name`)
 
     if (taggableType)
-      query = query.where('taggable_models.taggable_type', '=', taggableType)
+      query = query.where(`${pivotTable}.taggable_type`, '=', taggableType)
 
     const result = await query
       .orderBy('usage_count', 'desc')
@@ -194,13 +196,15 @@ export async function findMostUsedTag(taggableType?: string): Promise<{ name: st
  * @returns The least used tag name and its count
  */
 export async function findLeastUsedTag(): Promise<{ name: string, count: number } | null> {
-  const db = await getDb()
+  const { db, sql } = await getDatabaseRuntime()
   try {
+    const tagsTable = cmsTable('tags')
+    const pivotTable = cmsTable('taggable_models')
     const result = await (db
-      .selectFrom('taggable_models')
-      .innerJoin('tags', 'tags.id', '=', 'taggable_models.tag_id')
-      .select(['tags.name', sql`count(*)`.as('usage_count')])
-      .groupBy('tags.name'))
+      .selectFrom(cmsTableRef('taggable_models'))
+      .innerJoin(tagsTable, `${tagsTable}.id`, '=', `${pivotTable}.tag_id`)
+      .select([`${tagsTable}.name`, sql`count(*)`.as('usage_count')])
+      .groupBy(`${tagsTable}.name`))
       .orderBy('usage_count', 'asc')
       .executeTakeFirst()
 
@@ -228,13 +232,15 @@ export async function findLeastUsedTag(): Promise<{ name: string, count: number 
  * @returns Array of tags with their post counts
  */
 export async function fetchTagsWithPostCounts(): Promise<Array<{ name: string, postCount: number }>> {
-  const db = await getDb()
+  const { db, sql } = await getDatabaseRuntime()
   try {
+    const tagsTable = cmsTable('tags')
+    const pivotTable = cmsTable('taggable_models')
     const result = await (db
-      .selectFrom('tags')
-      .leftJoin('taggable_models', 'tags.id', '=', 'taggable_models.tag_id')
-      .select(['tags.name', sql`count(taggable_models.id)`.as('post_count')])
-      .groupBy('tags.name'))
+      .selectFrom(cmsTableRef('tags'))
+      .leftJoin(pivotTable, `${tagsTable}.id`, '=', `${pivotTable}.tag_id`)
+      .select([`${tagsTable}.name`, sql`count(${sql.ref(`${pivotTable}.id`)})`.as('post_count')])
+      .groupBy(`${tagsTable}.name`))
       .orderBy('post_count', 'desc')
       .limit(10)
       .execute()
@@ -259,13 +265,15 @@ export async function fetchTagsWithPostCounts(): Promise<Array<{ name: string, p
  * @returns Array of tags with their counts and percentages
  */
 export async function fetchTagDistribution(): Promise<Array<{ name: string, count: number, percentage: number }>> {
-  const db = await getDb()
+  const { db, sql } = await getDatabaseRuntime()
   try {
+    const tagsTable = cmsTable('tags')
+    const pivotTable = cmsTable('taggable_models')
     const result = await (db
-      .selectFrom('tags')
-      .leftJoin('taggable_models', 'tags.id', '=', 'taggable_models.tag_id')
-      .select(['tags.name', sql`count(taggable_models.id)`.as('count')])
-      .groupBy('tags.name'))
+      .selectFrom(cmsTableRef('tags'))
+      .leftJoin(pivotTable, `${tagsTable}.id`, '=', `${pivotTable}.tag_id`)
+      .select([`${tagsTable}.name`, sql`count(${sql.ref(`${pivotTable}.id`)})`.as('count')])
+      .groupBy(`${tagsTable}.name`))
       .orderBy('count', 'desc')
       .execute()
 

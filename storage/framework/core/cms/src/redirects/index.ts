@@ -1,6 +1,6 @@
-import { isPostgresWire, mutationCount, resolvedDatabaseDriver } from '@stacksjs/database/runtime'
-import { formatDate } from '@stacksjs/orm'
-import { getDb } from '../database'
+import { getDatabaseRuntime, getDb } from '../database'
+import { formatDate } from '../dates'
+import { cmsTable, cmsTableRef } from '../tables'
 
 export type RedirectStatusCode = 301 | 302 | 307 | 308 | 410
 
@@ -205,10 +205,11 @@ function isMissingColumnError(err: unknown): boolean {
  * has not been migrated onto the `redirects` table.
  */
 export async function recordRedirectHit(target: number | { siteId: number, fromPath: string }): Promise<boolean> {
-  const db = await getDb()
+  const { db, isPostgresWire, mutationCount, resolvedDatabaseDriver } = await getDatabaseRuntime()
   const now = formatDate(new Date())
   const isPg = isPostgresWire(resolvedDatabaseDriver())
   const ph = (index: number): string => (isPg ? `$${index}` : '?')
+  const redirectsTable = cmsTable('redirects')
 
   const runAtomicIncrement = async (withLastHitAt: boolean): Promise<boolean> => {
     const setClause = withLastHitAt
@@ -219,7 +220,7 @@ export async function recordRedirectHit(target: number | { siteId: number, fromP
     if (typeof target === 'number') {
       const idIdx = setParams.length + 1
       const result = await db.unsafe(
-        `UPDATE redirects SET ${setClause} WHERE id = ${ph(idIdx)}`,
+        `UPDATE ${redirectsTable} SET ${setClause} WHERE id = ${ph(idIdx)}`,
         [...setParams, target],
       )
       return mutationCount(result) > 0
@@ -228,7 +229,7 @@ export async function recordRedirectHit(target: number | { siteId: number, fromP
     const siteIdx = setParams.length + 1
     const fromIdx = setParams.length + 2
     const result = await db.unsafe(
-      `UPDATE redirects SET ${setClause} WHERE site_id = ${ph(siteIdx)} AND from_path = ${ph(fromIdx)}`,
+      `UPDATE ${redirectsTable} SET ${setClause} WHERE site_id = ${ph(siteIdx)} AND from_path = ${ph(fromIdx)}`,
       [...setParams, target.siteId, target.fromPath],
     )
     return mutationCount(result) > 0
@@ -270,7 +271,7 @@ export async function resolveRedirectDetailed(
 
   // 1. Try exact match first.
   const exact = await db
-    .selectFrom('redirects')
+    .selectFrom(cmsTableRef('redirects'))
     .where('site_id', '=', siteId)
     .where('from_path', '=', path)
     .selectAll()
@@ -297,7 +298,7 @@ export async function resolveRedirectDetailed(
 
   // 2. Fallback to wildcard/prefix matches (`from_path` ending in `*`).
   const wildcards = await db
-    .selectFrom('redirects')
+    .selectFrom(cmsTableRef('redirects'))
     .where('site_id', '=', siteId)
     .where('from_path', 'like', '%*')
     .selectAll()
@@ -379,7 +380,7 @@ export async function createRedirect(siteId: number, input: CreateRedirectInput)
     // Detect cyclic redirect chains (e.g. /a -> /b, /b -> /c, creating /c -> /a).
     if (targetComparable !== null) {
       const existing = await trx
-        .selectFrom('redirects')
+        .selectFrom(cmsTableRef('redirects'))
         .where('site_id', '=', siteId)
         .select(['from_path', 'to_path', 'status_code'])
         .execute() as Array<{ from_path: string, to_path: string | null, status_code: number }>
@@ -408,13 +409,13 @@ export async function createRedirect(siteId: number, input: CreateRedirectInput)
     }
 
     await trx
-      .deleteFrom('redirects')
+      .deleteFrom(cmsTableRef('redirects'))
       .where('site_id', '=', siteId)
       .where('from_path', '=', fromPath)
       .execute()
 
     await trx
-      .insertInto('redirects')
+      .insertInto(cmsTableRef('redirects'))
       .values({
         site_id: siteId,
         from_path: fromPath,
@@ -462,13 +463,13 @@ export async function recordSlugChangeRedirects(siteId: number, moves: PathMove[
       // A page moving back onto a path that previously redirected away from it
       // makes that redirect wrong - remove it.
       await trx
-        .deleteFrom('redirects')
+        .deleteFrom(cmsTableRef('redirects'))
         .where('site_id', '=', siteId)
         .where('from_path', '=', move.toPath)
         .execute()
 
       await trx
-        .deleteFrom('redirects')
+        .deleteFrom(cmsTableRef('redirects'))
         .where('site_id', '=', siteId)
         .where('from_path', '=', move.fromPath)
         .execute()
@@ -476,14 +477,14 @@ export async function recordSlugChangeRedirects(siteId: number, moves: PathMove[
       // Any existing redirect pointing AT the old path follows the move, so a
       // twice-renamed page keeps one-hop redirects.
       await trx
-        .updateTable('redirects')
+        .updateTable(cmsTableRef('redirects'))
         .set({ to_path: move.toPath, updated_at: now })
         .where('site_id', '=', siteId)
         .where('to_path', '=', move.fromPath)
         .execute()
 
       await trx
-        .insertInto('redirects')
+        .insertInto(cmsTableRef('redirects'))
         .values({
           site_id: siteId,
           from_path: move.fromPath,

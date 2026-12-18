@@ -1,5 +1,5 @@
-import { asRows } from '@stacksjs/database/runtime'
-import { getDb } from '../database'
+import { getDatabaseRuntime } from '../database'
+import { cmsTable, cmsTableRef } from '../tables'
 
 export interface MenuTreeItem {
   id: number
@@ -28,10 +28,10 @@ interface MenuItemRow {
  * updates navigation for free - and drop out while the page is unpublished.
  */
 export async function fetchMenuTree(siteId: number, handle: string): Promise<MenuTreeItem[]> {
-  const db = await getDb()
+  const { db, asRows } = await getDatabaseRuntime()
 
   const menu = await db
-    .selectFrom('menus')
+    .selectFrom(cmsTableRef('menus'))
     .where('site_id', '=', siteId)
     .where('handle', '=', handle)
     .select(['id'])
@@ -40,22 +40,24 @@ export async function fetchMenuTree(siteId: number, handle: string): Promise<Men
   if (!menu)
     return []
 
+  const menuItemsTable = cmsTable('menu_items')
+  const pagesTable = cmsTable('pages')
   const rows = asRows<MenuItemRow>(await db
-    .selectFrom('menu_items')
-    .leftJoin('pages', 'pages.id', '=', 'menu_items.page_id')
-    .where('menu_items.menu_id', '=', menu.id)
+    .selectFrom(cmsTableRef('menu_items'))
+    .leftJoin(pagesTable, `${pagesTable}.id`, '=', `${menuItemsTable}.page_id`)
+    .where(`${menuItemsTable}.menu_id`, '=', menu.id)
     .select([
-      'menu_items.id as id',
-      'menu_items.label as label',
-      'menu_items.url as url',
-      'menu_items.target as target',
-      'menu_items.parent_id as parent_id',
-      'menu_items.position as position',
-      'menu_items.visibility as visibility',
-      'pages.path as page_path',
-      'pages.status as page_status',
+      `${menuItemsTable}.id as id`,
+      `${menuItemsTable}.label as label`,
+      `${menuItemsTable}.url as url`,
+      `${menuItemsTable}.target as target`,
+      `${menuItemsTable}.parent_id as parent_id`,
+      `${menuItemsTable}.position as position`,
+      `${menuItemsTable}.visibility as visibility`,
+      `${pagesTable}.path as page_path`,
+      `${pagesTable}.status as page_status`,
     ])
-    .orderBy('menu_items.position', 'asc')
+    .orderBy(`${menuItemsTable}.position`, 'asc')
     .execute())
 
   const toItem = (row: MenuItemRow): MenuTreeItem | null => {

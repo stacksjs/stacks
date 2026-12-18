@@ -1,5 +1,6 @@
-import { formatDate } from '@stacksjs/orm'
 import { getDb } from '../database'
+import { formatDate } from '../dates'
+import { cmsTableRef } from '../tables'
 
 function isMissingColumnOrTableError(err: unknown): boolean {
   const msg = String((err as { message?: string } | null)?.message ?? '').toLowerCase()
@@ -21,7 +22,7 @@ export async function publishDuePages(now: Date = new Date()): Promise<number> {
   const cutoff = formatDate(now)
 
   const due = await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('status', '=', 'scheduled')
     .where('scheduled_at', 'is not', null)
     .where('scheduled_at', '<=', cutoff)
@@ -32,7 +33,7 @@ export async function publishDuePages(now: Date = new Date()): Promise<number> {
     return 0
 
   await db
-    .updateTable('pages')
+    .updateTable(cmsTableRef('pages'))
     .set({
       status: 'published',
       published_at: cutoff,
@@ -57,7 +58,7 @@ export async function publishDuePosts(now: Date = new Date()): Promise<number> {
   let due: { id: number }[] = []
   try {
     const byScheduledAt = await db
-      .selectFrom('posts')
+      .selectFrom(cmsTableRef('posts'))
       .where('status', '=', 'scheduled')
       .where('scheduled_at', 'is not', null)
       .where('scheduled_at', '<=', cutoff)
@@ -65,7 +66,7 @@ export async function publishDuePosts(now: Date = new Date()): Promise<number> {
       .execute() as { id: number }[]
 
     const byPublishedAt = await db
-      .selectFrom('posts')
+      .selectFrom(cmsTableRef('posts'))
       .where('status', '=', 'scheduled')
       .where('scheduled_at', 'is', null)
       .where('published_at', 'is not', null)
@@ -85,7 +86,7 @@ export async function publishDuePosts(now: Date = new Date()): Promise<number> {
     // Fallback: posts table without `scheduled_at` uses `published_at` as the schedule timestamp.
     try {
       due = await db
-        .selectFrom('posts')
+        .selectFrom(cmsTableRef('posts'))
         .where('status', '=', 'scheduled')
         .where('published_at', 'is not', null)
         .where('published_at', '<=', cutoff)
@@ -103,7 +104,7 @@ export async function publishDuePosts(now: Date = new Date()): Promise<number> {
     return 0
 
   await db
-    .updateTable('posts')
+    .updateTable(cmsTableRef('posts'))
     .set({
       status: 'published',
       published_at: cutoff,

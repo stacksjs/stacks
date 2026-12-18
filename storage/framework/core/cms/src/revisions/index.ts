@@ -1,5 +1,6 @@
-import { formatDate } from '@stacksjs/orm'
 import { getDb } from '../database'
+import { formatDate } from '../dates'
+import { cmsTableRef } from '../tables'
 
 export type RevisionEntityType = 'page' | 'post'
 
@@ -163,7 +164,7 @@ export async function storeRevision(
 
   const writeRevision = async (trx: any): Promise<number> => {
     const latest = await trx
-      .selectFrom('page_revisions')
+      .selectFrom(cmsTableRef('page_revisions'))
       .where('page_id', '=', pageId)
       .select(['revision'])
       .orderBy('revision', 'desc')
@@ -174,7 +175,7 @@ export async function storeRevision(
     const now = formatDate(new Date())
 
     await trx
-      .insertInto('page_revisions')
+      .insertInto(cmsTableRef('page_revisions'))
       .values({
         page_id: pageId,
         author_id: options.authorId ?? null,
@@ -189,7 +190,7 @@ export async function storeRevision(
       .execute()
 
     const stale = await trx
-      .selectFrom('page_revisions')
+      .selectFrom(cmsTableRef('page_revisions'))
       .where('page_id', '=', pageId)
       .select(['id'])
       .orderBy('revision', 'desc')
@@ -199,7 +200,7 @@ export async function storeRevision(
 
     if (stale.length > 0) {
       await trx
-        .deleteFrom('page_revisions')
+        .deleteFrom(cmsTableRef('page_revisions'))
         .where('id', 'in', stale.map(row => row.id))
         .execute()
     }
@@ -220,7 +221,7 @@ export async function storeRevision(
 export async function fetchRevisions(pageId: number, limit = 50): Promise<PageRevisionRow[]> {
   const db = await getDb()
   return await db
-    .selectFrom('page_revisions')
+    .selectFrom(cmsTableRef('page_revisions'))
     .where('page_id', '=', pageId)
     .select([...PAGE_REVISION_COLUMNS])
     .orderBy('revision', 'desc')
@@ -236,7 +237,7 @@ export async function restoreRevision(revisionId: number, options: { authorId?: 
   const db = await getDb()
 
   const revision = await db
-    .selectFrom('page_revisions')
+    .selectFrom(cmsTableRef('page_revisions'))
     .where('id', '=', revisionId)
     .select([...PAGE_REVISION_COLUMNS])
     .executeTakeFirst() as PageRevisionRow | undefined
@@ -245,7 +246,7 @@ export async function restoreRevision(revisionId: number, options: { authorId?: 
     throw new Error(`Page revision ${revisionId} not found`)
 
   const page = await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('id', '=', revision.page_id)
     .select(['id', 'title', 'blocks', 'meta_description'])
     .executeTakeFirst() as { id: number, title: string, blocks: string | null, meta_description: string | null } | undefined
@@ -260,7 +261,7 @@ export async function restoreRevision(revisionId: number, options: { authorId?: 
   }, { authorId: options.authorId, note: `before restoring revision ${revision.revision}` })
 
   await db
-    .updateTable('pages')
+    .updateTable(cmsTableRef('pages'))
     .set({
       title: revision.title,
       blocks: revision.blocks,
@@ -285,7 +286,7 @@ export async function storePostRevision(
   return runAtomicRevisionWrite(`post:${postId}`, async () => {
     return await db.transaction(async (trx: any) => {
       const latest = await trx
-        .selectFrom('post_revisions')
+        .selectFrom(cmsTableRef('post_revisions'))
         .where('post_id', '=', postId)
         .select(['revision'])
         .orderBy('revision', 'desc')
@@ -296,7 +297,7 @@ export async function storePostRevision(
       const now = formatDate(new Date())
 
       await trx
-        .insertInto('post_revisions')
+        .insertInto(cmsTableRef('post_revisions'))
         .values({
           post_id: postId,
           author_id: options.authorId ?? null,
@@ -313,7 +314,7 @@ export async function storePostRevision(
         .execute()
 
       const stale = await trx
-        .selectFrom('post_revisions')
+        .selectFrom(cmsTableRef('post_revisions'))
         .where('post_id', '=', postId)
         .select(['id'])
         .orderBy('revision', 'desc')
@@ -323,7 +324,7 @@ export async function storePostRevision(
 
       if (stale.length > 0) {
         await trx
-          .deleteFrom('post_revisions')
+          .deleteFrom(cmsTableRef('post_revisions'))
           .where('id', 'in', stale.map(row => row.id))
           .execute()
       }
@@ -336,7 +337,7 @@ export async function storePostRevision(
 export async function listPostRevisions(postId: number, limit = 50): Promise<PostRevisionRow[]> {
   const db = await getDb()
   return await db
-    .selectFrom('post_revisions')
+    .selectFrom(cmsTableRef('post_revisions'))
     .where('post_id', '=', postId)
     .select([...POST_REVISION_COLUMNS])
     .orderBy('revision', 'desc')
@@ -355,7 +356,7 @@ export async function restorePostRevision(revisionId: number, options: { authorI
   const db = await getDb()
 
   const revision = await db
-    .selectFrom('post_revisions')
+    .selectFrom(cmsTableRef('post_revisions'))
     .where('id', '=', revisionId)
     .select([...POST_REVISION_COLUMNS])
     .executeTakeFirst() as PostRevisionRow | undefined
@@ -364,7 +365,7 @@ export async function restorePostRevision(revisionId: number, options: { authorI
     throw new Error(`Post revision ${revisionId} not found`)
 
   const post = await db
-    .selectFrom('posts')
+    .selectFrom(cmsTableRef('posts'))
     .where('id', '=', revision.post_id)
     .selectAll()
     .executeTakeFirst() as Record<string, unknown> | undefined
@@ -394,7 +395,7 @@ export async function restorePostRevision(revisionId: number, options: { authorI
     updateSet.meta_description = revision.meta_description
 
   await db
-    .updateTable('posts')
+    .updateTable(cmsTableRef('posts'))
     .set(updateSet)
     .where('id', '=', Number(post.id))
     .execute()
