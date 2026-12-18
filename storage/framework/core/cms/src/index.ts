@@ -142,3 +142,12 @@ export type {
   RevisionEntityType,
   StoreRevisionOptions,
 } from './revisions'
+export {
+  CMS_PREFIXABLE_TABLES,
+  CMS_SUBSYSTEMS,
+  cmsSubsystem,
+  cmsSubsystems,
+  cmsTable,
+  cmsTablePrefix,
+} from './tables'
+export type { CmsSubsystem, CmsTableName } from './tables'
