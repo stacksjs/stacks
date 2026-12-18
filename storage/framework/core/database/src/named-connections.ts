@@ -35,7 +35,8 @@
 import type { SQLQueryBindings, Statement } from 'bun:sqlite'
 import { constants as sqliteConstants, Database as SqliteDatabase } from 'bun:sqlite'
 import { SQL } from 'bun'
-import { createQueryBuilder } from '@stacksjs/query-builder'
+import type { createQueryBuilder } from '@stacksjs/query-builder'
+import { loadQueryBuilder } from './query-builder-lazy'
 
 export type NamedConnectionDriver = 'sqlite' | 'postgres' | 'mysql'
 
@@ -692,7 +693,7 @@ function createState(config: ResolvedNamedConnection): ConnectionState {
     swapping: Promise.resolve(),
     generation: 0,
   } as unknown as ConnectionState
-  state.builder = guardBuilder(state, createQueryBuilder({ sql: connectionFacade(state) as never }))
+  state.builder = guardBuilder(state, loadQueryBuilder().createQueryBuilder({ sql: connectionFacade(state) as never }))
   return state
 }
 

@@ -8,8 +8,8 @@
  * semantics, exponential backoff retries, and dead-letter (`failed`) marking.
  */
 
-import { toDialectPlaceholders } from '@stacksjs/query-builder'
 import { mutationCount } from './affected-rows'
+import { loadQueryBuilder } from './query-builder-lazy'
 import { db, getDatabaseDialect } from './utils'
 
 export type OutboxStatus = 'pending' | 'processing' | 'published' | 'failed'
@@ -103,7 +103,7 @@ async function execQuery(handle: unknown, sql: string, params: unknown[] = []): 
   }
   const target = (handle ?? db) as { unsafe: (q: string, p?: unknown[]) => { execute: () => Promise<unknown> } }
   const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
-  const adapted = toDialectPlaceholders(sql, dialect)
+  const adapted = loadQueryBuilder().toDialectPlaceholders(sql, dialect)
   return normalizeRows(await target.unsafe(adapted, params).execute())
 }
 
@@ -114,7 +114,7 @@ async function execWrite(handle: unknown, sql: string, params: unknown[] = []): 
   }
   const target = (handle ?? db) as { unsafe: (q: string, p?: unknown[]) => { execute: () => Promise<unknown> } }
   const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
-  const adapted = toDialectPlaceholders(sql, dialect)
+  const adapted = loadQueryBuilder().toDialectPlaceholders(sql, dialect)
   return mutationCount(await target.unsafe(adapted, params).execute())
 }
 

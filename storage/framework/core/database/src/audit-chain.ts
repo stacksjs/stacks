@@ -27,8 +27,8 @@
  * - Appends take the head row's lock, so two writers never claim the same
  *   position, and a unique index on `chain_seq` refuses a second row there.
  */
+import process from 'node:process'
 import type { QueryBuilderDialect } from './dialect'
-import { createHash } from 'node:crypto'
 import { log } from '@stacksjs/logging/runtime'
 import { indexSqlForDialect, isDuplicateColumnError, isDuplicateIndexError } from './dialect'
 import { lockRow } from './row-lock'
@@ -111,8 +111,13 @@ export function auditChainSpec(table: string): AuditChainSpec {
 /** A row's hashed values: text or null, keyed in the spec's column order. */
 export type AuditChainRow = Record<string, string | null>
 
+let cachedCreateHash: typeof import('node:crypto').createHash | undefined
+function getCreateHash(): typeof import('node:crypto').createHash {
+  return cachedCreateHash ??= (process.getBuiltinModule('node:crypto') as typeof import('node:crypto')).createHash
+}
+
 function sha256(input: string): string {
-  return createHash('sha256').update(input).digest('hex')
+  return getCreateHash()('sha256').update(input).digest('hex')
 }
 
 /** The hash a chain starts from, before its first row. */

@@ -32,7 +32,7 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { settle, wait } from '@stacksjs/query-builder'
+import { loadQueryBuilder } from './query-builder-lazy'
 
 /**
  * One buffered side-effect waiting for the surrounding transaction
@@ -159,6 +159,7 @@ export function runInTransactionScope<T>(
   // Done where it is called when the transaction is: a callback that answers
   // in place commits in place, and its after-commit callbacks have run by the
   // next line. Anything that has to wait makes this a promise instead.
+  const { settle, wait } = loadQueryBuilder()
   return settle(function* (): Generator<unknown, T, unknown> {
     let result: T
     try {
@@ -182,6 +183,7 @@ export function runInTransactionScope<T>(
 }
 
 function runOwnedScope<T>(scope: TransactionScope, callback: () => T): T {
+  const { settle, wait } = loadQueryBuilder()
   return settle(function* (): Generator<unknown, T, unknown> {
     try {
       return (yield* wait(transactionStorage.run(scope, callback))) as T
@@ -212,6 +214,7 @@ function discardScope(scope: TransactionScope): void {
 }
 
 function flushScope(scope: TransactionScope): void | Promise<void> {
+  const { settle, wait } = loadQueryBuilder()
   return settle(function* (): Generator<unknown, void, unknown> {
     for (let i = 0; i < scope.pending.length; i++) {
       try {
