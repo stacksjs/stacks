@@ -59,7 +59,7 @@ export { isEncryptedValue }
  * makes once; missing a real secret is the incident. Anchored on word
  * boundaries so `KEYCLOAK_URL` does not match on `KEY`.
  */
-export const SECRET_NAME_PATTERN
+export const SECRET_NAME_PATTERN: RegExp
   = /(?:^|_)(?:PASSWORD|PASSWD|PASSPHRASE|SECRET|TOKEN|APIKEY|API_KEY|CREDENTIAL|CREDENTIALS|PRIVATE|SALT|DSN|CERT|CERTIFICATE|KEYSTORE|P12|PFX|JKS|SERVICE_ACCOUNT|CIPHER|SIGNATURE|WEBHOOK)(?:_|$)|(?:^|_)(?:ACCESS|SECRET)_KEY(?:_|$)|_KEY$/
 
 /**
