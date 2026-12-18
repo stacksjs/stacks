@@ -208,12 +208,12 @@ The instance methods are exactly the keys of `createBillableMethods` in
 
 Pure, provider-neutral helpers exported from `@stacksjs/payments` (and `@stacksjs/payments/metered-billing`):
 
-- `currentBillingPeriod(now?)` / `isBillingPeriodExpired(periodEnd, now?)` — UTC calendar month billing windows and rollover checks.
-- `calculateOverage(usedUnits, pricing)` — integer block overage pricing (`includedUnits`, `blockSize`, `unitCentsPerBlock`, `allowOverage`).
-- `evaluateUsageAdmission(input)` — pure, non-mutating check against free-tier hard stops and monthly `spendCapCents` so rejected calls never inflate persisted usage counters.
-- `normalizeSpendCapCents(value)` — validates `null` or a non-negative safe integer.
-- `calculatePeriodHours(createdAt, period, options?)` — clamps active hourly resource charges strictly to `[periodStart, min(now, periodEnd)]`.
-- `buildUpcomingInvoicePreview(input)` — composes plan base fee, metered overage blocks, period-clamped hourly resources, and spend-cap utilization (`capReached`, `capPercent`).
+- `currentBillingPeriod(now?)` / `isBillingPeriodExpired(periodEnd, now?)`: UTC calendar month billing windows and rollover checks.
+- `calculateOverage(usedUnits, pricing)`: integer block overage pricing (`includedUnits`, `blockSize`, `unitCentsPerBlock`, `allowOverage`).
+- `evaluateUsageAdmission(input)`: pure, non-mutating check against free-tier hard stops and monthly `spendCapCents` so rejected calls never inflate persisted usage counters.
+- `normalizeSpendCapCents(value)`: validates `null` or a non-negative safe integer.
+- `calculatePeriodHours(createdAt, period, options?)`: clamps active hourly resource charges strictly to `[periodStart, min(now, periodEnd)]`.
+- `buildUpcomingInvoicePreview(input)`: composes plan base fee, metered overage blocks, period-clamped hourly resources, and spend-cap utilization (`capReached`, `capPercent`).
 
 ## Disclosed References
 
