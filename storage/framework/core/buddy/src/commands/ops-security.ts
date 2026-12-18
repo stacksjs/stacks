@@ -14,7 +14,7 @@ export function opsSecurity(buddy: CLI): void {
     .option('--write-baseline <path>', 'Write current SHA-256 baseline manifest to disk')
     .option('--json', 'Output JSON report', { default: false })
     .action(async (options: { files?: string, baseline?: string, writeBaseline?: string, json?: boolean }) => {
-      const { createFimBaseline, verifyFimBaseline } = await import('@stacksjs/security')
+      const { buildFimBaseline, verifyFimBaseline } = await import('@stacksjs/security')
       const root = projectPath()
       const relPaths = (options.files ? String(options.files).split(',') : ['package.json', 'bun.lock', 'config/security.ts', 'config/server.ts'])
         .map(s => s.trim())
@@ -28,16 +28,16 @@ export function opsSecurity(buddy: CLI): void {
         }
       }
 
-      const current = createFimBaseline(filesMap)
+      const current = buildFimBaseline(filesMap)
       if (options.writeBaseline) {
         writeFileSync(resolve(root, String(options.writeBaseline)), JSON.stringify(current, null, 2), 'utf8')
       }
 
-      let report: unknown = { ok: true, filesChecked: Object.keys(current).length, baseline: current }
+      let report: unknown = { ok: true, filesChecked: current.fileCount, baseline: current }
       let failed = false
       if (options.baseline) {
         const baselinePath = resolve(root, String(options.baseline))
-        const expected = JSON.parse(readFileSync(baselinePath, 'utf8')) as Record<string, string>
+        const expected = JSON.parse(readFileSync(baselinePath, 'utf8')) as ReturnType<typeof buildFimBaseline>
         const diff = verifyFimBaseline(expected, filesMap)
         failed = !diff.intact
         report = { ok: diff.intact, ...diff }
@@ -48,7 +48,7 @@ export function opsSecurity(buddy: CLI): void {
         console.log(JSON.stringify(report, null, 2))
       }
       else {
-        await log.info(`[ops:fim-audit] Checked ${Object.keys(current).length} file(s); status=${failed ? 'DRIFT' : 'OK'}`)
+        await log.info(`[ops:fim-audit] Checked ${current.fileCount} file(s); status=${failed ? 'DRIFT' : 'OK'}`)
       }
       process.exit(failed ? ExitCode.FatalError : ExitCode.Success)
     })
@@ -57,7 +57,7 @@ export function opsSecurity(buddy: CLI): void {
     .command('ops:sbom-export', 'Generate a CycloneDX 1.5 Software Bill of Materials (SBOM) from package.json')
     .option('--out <path>', 'Optional file path to write CycloneDX JSON')
     .action(async (options: { out?: string }) => {
-      const { generateCycloneDxSbom } = await import('@stacksjs/security')
+      const { buildCycloneDxSbom } = await import('@stacksjs/security')
       const root = projectPath()
       const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as {
         name?: string
@@ -65,20 +65,16 @@ export function opsSecurity(buddy: CLI): void {
         dependencies?: Record<string, string>
         devDependencies?: Record<string, string>
       }
-      const components = Object.entries({ ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) }).map(([name, version]) => ({
-        name,
-        version: String(version),
-        scope: pkg.dependencies && name in pkg.dependencies ? 'required' as const : 'optional' as const,
-      }))
-      const sbom = generateCycloneDxSbom({
-        appName: pkg.name ?? 'stacks-app',
-        appVersion: pkg.version ?? '0.0.0',
-        components,
-      })
+      const sbom = buildCycloneDxSbom({
+        name: pkg.name ?? 'stacks-app',
+        version: pkg.version ?? '0.0.0',
+        dependencies: pkg.dependencies,
+        devDependencies: pkg.devDependencies,
+      }, { includeDev: true })
       const json = JSON.stringify(sbom, null, 2)
       if (options.out) {
         writeFileSync(resolve(root, String(options.out)), json, 'utf8')
-        await log.info(`[ops:sbom-export] Wrote CycloneDX 1.5 SBOM (${components.length} components) to ${options.out}`)
+        await log.info(`[ops:sbom-export] Wrote CycloneDX 1.5 SBOM (${sbom.components.length} components) to ${options.out}`)
       }
       else {
         // eslint-disable-next-line no-console
@@ -97,17 +93,14 @@ export function opsSecurity(buddy: CLI): void {
         dependencies?: Record<string, string>
         devDependencies?: Record<string, string>
       }
-      const specs = Object.entries({ ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) }).map(([name, range]) => ({
-        name,
-        range: String(range),
-      }))
-      const result = auditDependencyPolicy(specs)
+      const deps: Record<string, string> = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) }
+      const result = auditDependencyPolicy(deps)
       if (options.json) {
         // eslint-disable-next-line no-console
         console.log(JSON.stringify(result, null, 2))
       }
       else {
-        await log.info(`[ops:deps-audit] Evaluated ${specs.length} dependencies; compliant=${result.compliant}, findings=${result.findings.length}`)
+        await log.info(`[ops:deps-audit] Evaluated ${result.checkedCount} dependencies; compliant=${result.compliant}, violations=${result.violations.length}`)
       }
       process.exit(result.compliant ? ExitCode.Success : ExitCode.FatalError)
     })
@@ -121,13 +114,18 @@ export function opsSecurity(buddy: CLI): void {
       const root = projectPath()
       const policyPath = options.policy ? resolve(root, String(options.policy)) : null
       const entries = policyPath && existsSync(policyPath)
-        ? (JSON.parse(readFileSync(policyPath, 'utf8')) as Array<{ id: string, deprecateAtIso: string, sunsetAtIso: string }>)
+        ? (JSON.parse(readFileSync(policyPath, 'utf8')) as Array<{ id?: string, policyId?: string, title?: string, deprecateAtIso?: string, deprecationAt?: string, sunsetAtIso?: string, sunsetAt?: string }>)
         : []
       const nowMs = Date.now()
-      const results = entries.map(e => ({
-        id: e.id,
-        ...evaluatePolicySunset(e.deprecateAtIso, e.sunsetAtIso, nowMs),
-      }))
+      const results = entries.map((e) => {
+        const policyId = e.policyId ?? e.id ?? 'unnamed-policy'
+        return evaluatePolicySunset({
+          policyId,
+          title: e.title ?? policyId,
+          deprecationAt: e.deprecationAt ?? e.deprecateAtIso,
+          sunsetAt: e.sunsetAt ?? e.sunsetAtIso ?? '',
+        }, nowMs)
+      })
       if (options.json) {
         // eslint-disable-next-line no-console
         console.log(JSON.stringify({ checked: results.length, results }, null, 2))

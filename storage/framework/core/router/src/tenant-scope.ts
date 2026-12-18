@@ -104,8 +104,14 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
     priority: options.priority ?? 2,
     async handle(request) {
       const allowed = await options.resolveAllowedTenantIds(request)
-      if (allowed === null) failUnauthorized()
-      if (allowed.length === 0) failForbidden('No authorized tenant scope found.')
+      if (allowed === null) {
+        failUnauthorized()
+        return
+      }
+      if (allowed.length === 0) {
+        failForbidden('No authorized tenant scope found.')
+        return
+      }
 
       const allowedSet = new Set(allowed.map(id => String(id)))
 
