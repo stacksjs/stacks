@@ -1,4 +1,5 @@
 import { getDb } from '../database'
+import { cmsTableRef } from '../tables'
 import { fetchById } from './fetch'
 
 /**
@@ -19,7 +20,7 @@ export async function destroy(id: number): Promise<boolean> {
 
     // Delete the page
     const result = await db
-      .deleteFrom('pages')
+      .deleteFrom(cmsTableRef('pages'))
       .where('id', '=', id)
       .executeTakeFirst()
 
@@ -48,7 +49,7 @@ export async function bulkDestroy(ids: number[]): Promise<number> {
   try {
     // Delete all pages in the array
     const result = await db
-      .deleteFrom('pages')
+      .deleteFrom(cmsTableRef('pages'))
       .where('id', 'in', ids)
       .executeTakeFirst()
 

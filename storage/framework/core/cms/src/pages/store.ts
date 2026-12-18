@@ -1,9 +1,10 @@
 import type { RowOf } from '@stacksjs/database/runtime'
 type PageJsonResponse = RowOf<'pages'>
 type NewPage = Partial<PageJsonResponse>
-import { formatDate } from '@stacksjs/orm'
 import { getDb } from '../database'
+import { formatDate } from '../dates'
 import { resolveWrittenRow } from '../results'
+import { cmsTable, cmsTableRef } from '../tables'
 import { createPageDocument } from './document'
 
 /**
@@ -45,7 +46,7 @@ export async function store(data: NewPage): Promise<PageJsonResponse> {
     // callers expect a page record, and one missing `site_id` and `path` is
     // exactly the shape this function used to return by mistake.
     const result = await db
-      .selectFrom('pages')
+      .selectFrom(cmsTableRef('pages'))
       .selectAll()
       .where('id', '=', saved.id)
       .executeTakeFirst() as PageJsonResponse | undefined
@@ -68,12 +69,12 @@ export async function store(data: NewPage): Promise<PageJsonResponse> {
     }
 
     const written = await db
-      .insertInto('pages')
+      .insertInto(cmsTableRef('pages'))
       .values(pageData)
       .returningAll()
       .executeTakeFirst()
 
-    const result = await resolveWrittenRow<PageJsonResponse>(db, 'pages', written)
+    const result = await resolveWrittenRow<PageJsonResponse>(db, cmsTable('pages'), written)
 
     if (!result)
       throw new Error('Failed to create page')

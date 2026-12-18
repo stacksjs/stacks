@@ -1,6 +1,7 @@
 import type { RowOf } from '@stacksjs/database/runtime'
 type PageJsonResponse = RowOf<'pages'>
 import { getDb } from '../database'
+import { cmsTableRef } from '../tables'
 
 /**
  * Fetch a page by ID
@@ -8,7 +9,7 @@ import { getDb } from '../database'
 export async function fetchById(id: number): Promise<PageJsonResponse | undefined> {
   const db = await getDb()
   return await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('id', '=', id)
     .selectAll()
     .executeTakeFirst()
@@ -19,7 +20,7 @@ export async function fetchById(id: number): Promise<PageJsonResponse | undefine
  */
 export async function fetchAll(): Promise<PageJsonResponse[]> {
   const db = await getDb()
-  return await db.selectFrom('pages').selectAll().execute()
+  return await db.selectFrom(cmsTableRef('pages')).selectAll().execute()
 }
 
 /**
@@ -28,7 +29,7 @@ export async function fetchAll(): Promise<PageJsonResponse[]> {
 export async function fetchByTemplate(template: string): Promise<PageJsonResponse[]> {
   const db = await getDb()
   return await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('template', '=', template)
     .selectAll()
     .execute()
@@ -40,7 +41,7 @@ export async function fetchByTemplate(template: string): Promise<PageJsonRespons
 export async function fetchByAuthor(authorId: number): Promise<PageJsonResponse[]> {
   const db = await getDb()
   return await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('author_id', '=', authorId)
     .selectAll()
     .execute()
@@ -52,7 +53,7 @@ export async function fetchByAuthor(authorId: number): Promise<PageJsonResponse[
 export async function fetchByMinViews(minViews: number): Promise<PageJsonResponse[]> {
   const db = await getDb()
   return await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('views', '>=', minViews)
     .selectAll()
     .execute()
@@ -64,7 +65,7 @@ export async function fetchByMinViews(minViews: number): Promise<PageJsonRespons
 export async function fetchByMinConversions(minConversions: number): Promise<PageJsonResponse[]> {
   const db = await getDb()
   return await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('conversions', '>=', minConversions)
     .selectAll()
     .execute()
@@ -76,7 +77,7 @@ export async function fetchByMinConversions(minConversions: number): Promise<Pag
 export async function fetchPublishedAfter(timestamp: number): Promise<PageJsonResponse[]> {
   const db = await getDb()
   return await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('published_at', '>', timestamp)
     .selectAll()
     .execute()

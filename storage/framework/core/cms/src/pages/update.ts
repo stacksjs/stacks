@@ -2,9 +2,10 @@ import type { RowOf } from '@stacksjs/database/runtime'
 type PageJsonResponse = RowOf<'pages'>
 type PageUpdate = Partial<PageJsonResponse>
 import { getDb } from '../database'
-import { fetchById } from './fetch'
+import { formatDate } from '../dates'
 import { isRow } from '../results'
-import { formatDate } from '@stacksjs/orm'
+import { cmsTableRef } from '../tables'
+import { fetchById } from './fetch'
 
 /**
  * Update a page.
@@ -28,7 +29,7 @@ export async function update(id: number, data: Partial<PageUpdate>): Promise<Pag
 
   if (touchesDocument) {
     const current = await db
-      .selectFrom('pages')
+      .selectFrom(cmsTableRef('pages'))
       .where('id', '=', id)
       .select(['id', 'site_id', 'title', 'slug'])
       .executeTakeFirst() as { id: number, site_id: number | null, title: string, slug: string | null } | undefined
@@ -64,7 +65,7 @@ export async function update(id: number, data: Partial<PageUpdate>): Promise<Pag
     }
 
     const result = await db
-      .updateTable('pages')
+      .updateTable(cmsTableRef('pages'))
       .set(updateData)
       .where('id', '=', id)
       .returningAll()

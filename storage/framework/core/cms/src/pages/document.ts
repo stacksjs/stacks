@@ -1,11 +1,11 @@
 import type { PageBlock } from '../blocks/types'
-import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
-import { formatDate } from '@stacksjs/orm'
 import { slugify } from 'ts-slug'
 import { parseStoredBlocks, validateBlocks } from '../blocks/registry'
 import { getDb } from '../database'
+import { formatDate, parseSqlDateTime, sqlDateTime } from '../dates'
 import { recordSlugChangeRedirects } from '../redirects'
 import { storeRevision } from '../revisions'
+import { cmsTableRef } from '../tables'
 
 export interface SavePageDocumentInput {
   title: string
@@ -51,7 +51,7 @@ async function parentPath(db: Awaited<ReturnType<typeof getDb>>, siteId: number,
     return ''
 
   const parent = await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('id', '=', parentId)
     .where('site_id', '=', siteId)
     .select(['path'])
@@ -78,7 +78,7 @@ async function uniquePathFor(
   for (let attempt = 2; attempt < 100; attempt++) {
     const path = `${basePath}/${candidate}`
     let query = db
-      .selectFrom('pages')
+      .selectFrom(cmsTableRef('pages'))
       .where('site_id', '=', siteId)
       .where('path', '=', path)
       .select(['id'])
@@ -107,7 +107,7 @@ async function assertUniqueRootPath(
   excludePageId?: number,
 ): Promise<void> {
   let query = db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('site_id', '=', siteId)
     .where('path', '=', '/')
     .select(['id'])
@@ -125,7 +125,7 @@ async function collectTreeDescendants(
   rootPageId: number,
 ): Promise<Array<{ id: number, path: string }>> {
   const allSitePages = await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('site_id', '=', siteId)
     .select(['id', 'parent_id', 'path'])
     .execute() as Array<{ id: number, parent_id: number | null, path: string | null }>
@@ -174,7 +174,7 @@ export async function createPageDocument(siteId: number, input: SavePageDocument
 
   const now = formatDate(new Date())
   const written = await db
-    .insertInto('pages')
+    .insertInto(cmsTableRef('pages'))
     .values({
       site_id: siteId,
       author_id: input.authorId ?? null,
@@ -200,7 +200,7 @@ export async function createPageDocument(siteId: number, input: SavePageDocument
   if (!id) {
     // SQLite ignores RETURNING on some paths; re-select by unique (site, path).
     const row = await db
-      .selectFrom('pages')
+      .selectFrom(cmsTableRef('pages'))
       .where('site_id', '=', siteId)
       .where('path', '=', path)
       .select(['id'])
@@ -227,7 +227,7 @@ export async function updatePageDocument(siteId: number, pageId: number, input: 
 
   return await db.transaction(async (trx: any) => {
     const current = await trx
-      .selectFrom('pages')
+      .selectFrom(cmsTableRef('pages'))
       .where('id', '=', pageId)
       .where('site_id', '=', siteId)
       .select(['id', 'site_id', 'parent_id', 'title', 'slug', 'path', 'blocks', 'meta_description'])
@@ -246,7 +246,7 @@ export async function updatePageDocument(siteId: number, pageId: number, input: 
           throw new PageDocumentError('A page cannot be its own ancestor')
         visited.add(cursor)
         const ancestor = await trx
-          .selectFrom('pages')
+          .selectFrom(cmsTableRef('pages'))
           .where('id', '=', cursor)
           .where('site_id', '=', siteId)
           .select(['parent_id'])
@@ -272,7 +272,7 @@ export async function updatePageDocument(siteId: number, pageId: number, input: 
 
     const now = formatDate(new Date())
     await trx
-      .updateTable('pages')
+      .updateTable(cmsTableRef('pages'))
       .set({
         title: input.title,
         slug,
@@ -307,7 +307,7 @@ export async function updatePageDocument(siteId: number, pageId: number, input: 
       else {
         const escapedPrefix = prefix.replace(/[\\%_]/g, ch => `\\${ch}`)
         const candidates = await trx
-          .selectFrom('pages')
+          .selectFrom(cmsTableRef('pages'))
           .where('site_id', '=', siteId)
           .where('path', 'like', `${escapedPrefix}%`)
           .select(['id', 'path'])
@@ -321,7 +321,7 @@ export async function updatePageDocument(siteId: number, pageId: number, input: 
         const suffix = descendant.path.slice(prefix.length)
         const nextPath = path === '/' ? `/${suffix}` : `${path}/${suffix}`
         await trx
-          .updateTable('pages')
+          .updateTable(cmsTableRef('pages'))
           .set({ path: nextPath, updated_at: now })
           .where('id', '=', descendant.id)
           .where('site_id', '=', siteId)
@@ -390,7 +390,7 @@ export async function fetchPageDocument(siteId: number, pageId: number): Promise
   const db = await getDb()
 
   const row = await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('id', '=', pageId)
     .where('site_id', '=', siteId)
     .selectAll()
