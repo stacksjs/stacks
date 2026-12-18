@@ -9,7 +9,26 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import process from 'node:process'
 import { isPromise, isProxy } from 'node:util/types'
 import type { QueryHooks } from '@stacksjs/query-builder'
-import { config as queryBuilderConfig, createQueryBuilder, registerPersistentQueryHooks, resetConnection as resetQueryBuilderConnection, setConfig, settle, standingFor, wait } from '@stacksjs/query-builder'
+import { loadQueryBuilder, SQLITE_BOOTSTRAP_PRAGMAS } from './query-builder-lazy'
+
+type QueryBuilderModule = typeof import('@stacksjs/query-builder')
+
+const getQueryBuilderConfig = (): QueryBuilderModule['config'] => loadQueryBuilder().config
+const createQueryBuilder: QueryBuilderModule['createQueryBuilder'] = (...args) => loadQueryBuilder().createQueryBuilder(...args)
+const registerPersistentQueryHooks: QueryBuilderModule['registerPersistentQueryHooks'] = hooks => loadQueryBuilder().registerPersistentQueryHooks(hooks)
+const resetQueryBuilderConnection: QueryBuilderModule['resetConnection'] = () => loadQueryBuilder().resetConnection()
+export const setConfig: QueryBuilderModule['setConfig'] = (config) => {
+  ensureQueryBuilderBootstrapped()
+  return loadQueryBuilder().setConfig(config)
+}
+export const applySqlitePragmas: QueryBuilderModule['applySqlitePragmas'] = (instance) => {
+  ensureQueryBuilderBootstrapped()
+  return loadQueryBuilder().applySqlitePragmas(instance)
+}
+export { SQLITE_BOOTSTRAP_PRAGMAS }
+const settle: QueryBuilderModule['settle'] = gen => loadQueryBuilder().settle(gen)
+const standingFor: QueryBuilderModule['standingFor'] = (fn, target) => loadQueryBuilder().standingFor(fn, target)
+const wait: QueryBuilderModule['wait'] = value => loadQueryBuilder().wait(value)
 
 // Use default values to avoid circular dependencies initially
 // These can be overridden later once config is fully loaded
@@ -254,6 +273,7 @@ function applyDbConfig(config: DbConfigSource | null | undefined): void {
     ?? envVars.DB_QUERY_LOGGING_ENABLED
     ?? !isProductionEnvironment(appEnv)
 
+  _queryBuilderBootstrapped = true
   syncDatabaseQueryHooks()
 
   // Update bun-query-builder config
@@ -506,7 +526,7 @@ let migrationDirOrigin: { value: string | undefined } | undefined
  * a later Postgres generation inherited the MySQL directory (#2949).
  */
 export function qbMigrationDir(): string | undefined {
-  migrationDirOrigin ??= { value: queryBuilderConfig.migrationDir }
+  migrationDirOrigin ??= { value: getQueryBuilderConfig().migrationDir }
   return migrationDirOrigin.value
 }
 
@@ -608,7 +628,6 @@ function syncDatabaseQueryHooks(): void {
 }
 
 onSlowQueryRegistryChange(() => syncDatabaseQueryHooks())
-syncDatabaseQueryHooks()
 
 /**
  * The active connection's pool: its declared block over the framework's
@@ -703,7 +722,7 @@ function updateQueryBuilderConfig(): void {
     ? Boolean(queryBuilderSettings.verbose)
     : process.env.DB_VERBOSE === 'true'
 
-  setConfig({
+  loadQueryBuilder().setConfig({
     dialect: dialect as Parameters<typeof setConfig>[0]['dialect'],
     ...(sqlitePragmas ? { sqlite: { pragmas: sqlitePragmas } } : {}),
     vitess: {
@@ -730,9 +749,23 @@ function updateQueryBuilderConfig(): void {
   })
 }
 
-// Initialize config immediately at module load time with env defaults
-// This ensures bun-query-builder is configured before any queries run
-updateQueryBuilderConfig()
+let _queryBuilderBootstrapped = false
+
+/**
+ * Push Stacks' env/config defaults and query-logging hooks into
+ * `@stacksjs/query-builder` on first database use instead of eagerly at
+ * `@stacksjs/database/runtime` import time. If a caller already configured a
+ * connection directly on `@stacksjs/query-builder`, hooks are still installed
+ * without clobbering their dialect or database settings.
+ */
+export function ensureQueryBuilderBootstrapped(): void {
+  if (_queryBuilderBootstrapped)
+    return
+  _queryBuilderBootstrapped = true
+  syncDatabaseQueryHooks()
+  if (!loadQueryBuilder().isConnectionConfigured?.())
+    updateQueryBuilderConfig()
+}
 
 /**
  * Lazy query builder instance - only created when first accessed.
@@ -789,13 +822,10 @@ export async function assertDatabaseTlsAtBoot(): Promise<void> {
   assertDatabaseTls()
 }
 
-// SQLite bootstrap pragmas (stacksjs/stacks#1951) now live in
-// @stacksjs/query-builder — the one chokepoint every framework
-// query-builder instance is created through — so EVERY fresh sqlite
-// connection gets `foreign_keys = ON`, including builders created outside
-// this module (e.g. the ORM auto-CRUD routes). Re-exported here for
-// backwards compatibility with existing imports.
-export { applySqlitePragmas, SQLITE_BOOTSTRAP_PRAGMAS } from '@stacksjs/query-builder'
+// SQLite bootstrap pragmas (stacksjs/stacks#1951) are mirrored in
+// `./query-builder-lazy` and `applySqlitePragmas` delegates lazily to
+// `@stacksjs/query-builder`, so importing `@stacksjs/database/runtime` does
+// not eagerly pull `bun-query-builder` + `bunfig` before the first query.
 
 /**
  * SQLite transaction serialization (stacksjs/stacks#1953).
@@ -1261,6 +1291,7 @@ function getDb(): ReturnType<typeof createQueryBuilder> {
     // instance recreation (config reload nulls `_dbInstance`, and a config
     // change can swap bun-query-builder's signature-keyed singleton) is
     // re-bootstrapped without an explicit call here.
+    ensureQueryBuilderBootstrapped()
     assertDatabaseTls()
     _dbInstance = createQueryBuilder()
     applyTransactionDispatchScope(_dbInstance)
@@ -1402,6 +1433,7 @@ function getReplicaDb(replica: ReplicaConfig): ReturnType<typeof createQueryBuil
   const scheme = isMysqlWire(getDriver()) ? 'mysql' : 'postgres'
   const url = replicaConnectionUrl(scheme, resolved, tls.ssl)
 
+  ensureQueryBuilderBootstrapped()
   const sql = new SQL(url, replicaSqlOptions(scheme, toBunPoolOptions(getPoolConfig()), resolved.database))
   const instance = createQueryBuilder({ sql })
   _replicaInstances.set(key, instance)
@@ -2083,7 +2115,7 @@ const GUARDED_SQLITE_SELECT_METHODS = new Set<string | symbol>(['select', 'where
 
 
 function hasActiveQueryBuilderHooks(): boolean {
-  return Boolean(queryBuilderConfig.hooks && Object.values(queryBuilderConfig.hooks).some(value => value !== undefined))
+  return Boolean(getQueryBuilderConfig().hooks && Object.values(getQueryBuilderConfig().hooks!).some(value => value !== undefined))
 }
 
 function resolveDeferredSqliteTerminal(
@@ -2873,7 +2905,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       return proxy
     },
     latest(column?: unknown) {
-      const resolvedColumn = column ?? queryBuilderConfig.timestamps.defaultOrderColumn
+      const resolvedColumn = column ?? getQueryBuilderConfig().timestamps.defaultOrderColumn
       if (typeof resolvedColumn !== 'string' || !isSimpleSqliteColumn(resolvedColumn)) {
         const builder = materialize()
         const apply = builder.latest as unknown as (value?: unknown) => typeof builder
@@ -2883,7 +2915,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       return proxy
     },
     oldest(column?: unknown) {
-      const resolvedColumn = column ?? queryBuilderConfig.timestamps.defaultOrderColumn
+      const resolvedColumn = column ?? getQueryBuilderConfig().timestamps.defaultOrderColumn
       if (typeof resolvedColumn !== 'string' || !isSimpleSqliteColumn(resolvedColumn)) {
         const builder = materialize()
         const apply = builder.oldest as unknown as (value?: unknown) => typeof builder
@@ -3075,7 +3107,7 @@ function usesDeferredSqliteSelect(table: string): boolean {
     && !hasBeforeQueryHooks()
     && getDialect() === 'sqlite'
     && !isLibsqlDriver(getDriver())
-    && !queryBuilderConfig.softDeletes?.enabled
+    && !getQueryBuilderConfig().softDeletes?.enabled
     && !hasActiveQueryBuilderHooks()
     && isSimpleSqliteTable(table)
 }
@@ -3604,5 +3636,4 @@ const primaryDb = new Proxy({} as Omit<Db, 'read' | 'primary' | 'connection'>, {
   },
 })
 
-// Export setConfig if available
-export { setConfig }
+// `setConfig` is exported lazily above to avoid eager query-builder loading.

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { db, getDatabaseDialect } from './utils'
 import { assertSqlIdentifier, lockRow } from './row-lock'
 import { mutationCount } from './affected-rows'
@@ -23,7 +22,7 @@ export interface RowLease {
 export async function claimRowLease(table: string, scope: Record<string, string | number>, columns: RowLeaseColumns, ttlMs: number): Promise<RowLease | null> {
   for (const name of [table, ...Object.keys(scope), columns.token, columns.heartbeat]) assertSqlIdentifier(name)
   if (!Object.keys(scope).length || !Number.isSafeInteger(ttlMs) || ttlMs < 1) throw new RangeError('A row lease requires an owner scope and a positive TTL')
-  const token = randomUUID()
+  const token = crypto.randomUUID()
   const scoped = (query: any) => {
     for (const [column, value] of Object.entries(scope)) query = query.where(column, '=', value)
     return query

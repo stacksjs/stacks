@@ -19,7 +19,7 @@
 
 import process from 'node:process'
 import type { DbWriteResult } from '@stacksjs/database/runtime'
-import { db, dialectCapabilities, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, dialectCapabilities, ensureQueryBuilderBootstrapped, sqlDateTime } from '@stacksjs/database/runtime'
 import type { EnhancedRequest } from '@stacksjs/router'
 import { parseBearerToken, route } from '@stacksjs/router'
 import { projectPath, storagePath } from '@stacksjs/path'
@@ -99,6 +99,9 @@ interface DynamicDb {
 // whole, or from `DB_*` when there was no qb.ts - and the last writer won,
 // so a scaffold leftover `database: 'database/stacks.sqlite'` in qb.ts sent
 // every model query there. See ./project-query-builder-config.
+// Ensure `@stacksjs/query-builder` holds the env/config connection defaults
+// before inspecting `queryBuilderConfig` or checking `config/qb.ts` conflicts.
+ensureQueryBuilderBootstrapped()
 const qbConfigPath = projectPath('config/qb.ts')
 let projectQbConfig: QueryBuilderOptions | undefined
 try {

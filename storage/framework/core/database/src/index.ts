@@ -286,3 +286,11 @@ export * from './errors'
 export * from './sqlite-pragmas'
 export * from './tenant-scope'
 export { readCommittedTransactionOptions, sqliteWriteOptions } from './transaction-options'
+
+// Root `@stacksjs/database` already loads `@stacksjs/query-builder` for
+// migrations and schema tooling, so push env defaults and query hooks once on
+// root import for callers that inspect `bun-query-builder`'s global config
+// directly. Request-time callers on `@stacksjs/database/runtime` skip this
+// until the first query or explicit config call.
+import { ensureQueryBuilderBootstrapped } from './utils'
+ensureQueryBuilderBootstrapped()
