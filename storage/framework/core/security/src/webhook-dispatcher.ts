@@ -75,7 +75,7 @@ export function buildSignedWebhookEnvelope(
   endpoint: Pick<OutboundWebhookEndpoint, 'url' | 'secret' | 'previousSecret'>,
   event: string,
   payload: unknown,
-  now = new Date(),
+  now: Date = new Date(),
 ): SignedWebhookEnvelope {
   const timestamp = Math.floor(now.getTime() / 1000)
   const body = JSON.stringify({ event, timestamp, data: payload })

@@ -28,7 +28,7 @@ export function createPersistentTokenBucket(
     take(
       key: string,
       config: { capacity: number, refillPerSecond: number, cost?: number },
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): TokenBucketResult {
       const cap = Math.max(1, Number(config.capacity))
       const rate = Math.max(0.01, Number(config.refillPerSecond))

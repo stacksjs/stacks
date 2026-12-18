@@ -26,7 +26,7 @@ export interface SignedBackupManifest {
 export function buildBackupManifest(
   databaseName: string,
   snapshot: BackupSnapshotEntry,
-  generatedAt = new Date().toISOString(),
+  generatedAt: string = new Date().toISOString(),
 ): SignedBackupManifest {
   const body = { version: 1 as const, databaseName, generatedAt, snapshot }
   const manifestSha256 = createHash('sha256').update(JSON.stringify(body)).digest('hex')

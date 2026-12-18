@@ -39,7 +39,7 @@ export class MemoryNonceReplayStore implements NonceReplayStore {
 
   constructor(private readonly maxEntries = 10_000) {}
 
-  consume(nonce: string, expiresAtMs: number, nowMs = Date.now()): boolean {
+  consume(nonce: string, expiresAtMs: number, nowMs: number = Date.now()): boolean {
     for (const [key, exp] of this.seen.entries()) {
       if (exp <= nowMs)
         this.seen.delete(key)
