@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/datetime",
   "type": "module",
-  "version": "0.75.867",
+  "version": "0.75.868",
   "description": "The Stacks datetime helpers.",
   "author": "Chris Breuer",
   "contributors": [

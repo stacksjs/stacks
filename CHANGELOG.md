@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.867...v0.75.868)
+
+## ✨ Features
+
+- **security**: add data classification DLP, consent ledger, RFC 9421 signatures, tenant quotas, JIT elevation, and OCSF/CEF SIEM exporter ([c4fb089](https://github.com/stacksjs/stacks/commit/c4fb089)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.866...v0.75.867)
 
 ## ✨ Features
