@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.864...v0.75.865)
+
+## ✨ Features
+
+- **security**: add persistent SQLite rate limiter, firmware attestation, keyring envelope encryption, fetch-metadata CSRF guard, GFS backup manifest, and compliance calendar primitives ([d2d9576](https://github.com/stacksjs/stacks/commit/d2d9576)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.863...v0.75.864)
 
 ## ✨ Features
