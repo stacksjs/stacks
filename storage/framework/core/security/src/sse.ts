@@ -1,8 +1,11 @@
+import type { PersistentSseRingBuffer } from './persistent-sse'
+
 /**
  * Zero-dependency tenant-scoped Server-Sent Events (SSE) hub.
  *
  * Provides per-tenant event fan-out, bounded `Last-Event-ID` ring-buffer
- * replay on reconnect, heartbeat keep-alives, and per-tenant subscriber caps
+ * replay on reconnect (with optional crash-resilient SQLite persistence via
+ * `PersistentSseRingBuffer`), heartbeat keep-alives, and per-tenant subscriber caps
  * without requiring Redis or an external WebSocket server.
  */
 
@@ -17,6 +20,7 @@ export interface SseHubOptions {
   maxBufferPerTenant?: number
   maxSubscribersPerTenant?: number
   heartbeatIntervalMs?: number
+  persistence?: PersistentSseRingBuffer
 }
 
 export interface SseSubscriber {
@@ -49,6 +53,14 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
   let seq = 0
 
   function recentEvents(tenantId: string, afterEventId?: string | null): SseEventMessage[] {
+    if (options.persistence) {
+      return options.persistence.replayAfter(tenantId, afterEventId).map(item => ({
+        id: item.id,
+        event: item.event,
+        data: item.data,
+        timestamp: item.timestamp,
+      }))
+    }
     const list = buffers.get(tenantId) ?? []
     if (!afterEventId)
       return [...list]
@@ -57,18 +69,30 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
   }
 
   function publish(tenantId: string, event: string, data: unknown): SseEventMessage {
-    seq += 1
-    const msg: SseEventMessage = {
-      id: `${Date.now()}-${seq}`,
-      event,
-      data,
-      timestamp: new Date().toISOString(),
+    let msg: SseEventMessage
+    if (options.persistence) {
+      const persisted = options.persistence.append(tenantId, event, data)
+      msg = {
+        id: persisted.id,
+        event: persisted.event,
+        data: persisted.data,
+        timestamp: persisted.timestamp,
+      }
     }
-    const buf = buffers.get(tenantId) ?? []
-    buf.push(msg)
-    if (buf.length > maxBuffer)
-      buf.splice(0, buf.length - maxBuffer)
-    buffers.set(tenantId, buf)
+    else {
+      seq += 1
+      msg = {
+        id: `${Date.now()}-${seq}`,
+        event,
+        data,
+        timestamp: new Date().toISOString(),
+      }
+      const buf = buffers.get(tenantId) ?? []
+      buf.push(msg)
+      if (buf.length > maxBuffer)
+        buf.splice(0, buf.length - maxBuffer)
+      buffers.set(tenantId, buf)
+    }
 
     const frame = formatSseFrame(msg)
     const subs = subscribers.get(tenantId)

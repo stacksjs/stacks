@@ -55,9 +55,17 @@ export function isBlockedSsrfIp(rawIp: string): { blocked: boolean, reason?: str
   if (!ip)
     return { blocked: true, reason: 'empty_ip' }
 
-  // Block integer / hex / octal single-token IPv4 obfuscations (e.g. 2130706433, 0x7f000001)
+  // Block integer / hex / octal single-token OR dotted octal/hex IPv4 obfuscations (e.g. 2130706433, 0x7f000001, 0177.0.0.1, 0x7f.0.0.1)
   if (/^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(ip))
     return { blocked: true, reason: 'obfuscated_ip' }
+  if (ip.includes('.') && !ip.includes(':')) {
+    const segs = ip.split('.')
+    if (segs.length >= 2 && segs.length <= 4 && segs.every(s => /^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(s))) {
+      const hasObfuscated = segs.length !== 4 || segs.some(s => /^0x/i.test(s) || (s.length > 1 && s.startsWith('0')))
+      if (hasObfuscated)
+        return { blocked: true, reason: 'obfuscated_ip' }
+    }
+  }
 
   // Unwrap IPv4-mapped IPv6 addresses: ::ffff:a.b.c.d, ::ffff:xxxx:yyyy, or expanded 0:0:0:0:0:ffff:...
   const expandedMappedV4 = /^(?:0{1,4}:){5}ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)
@@ -66,16 +74,15 @@ export function isBlockedSsrfIp(rawIp: string): { blocked: boolean, reason?: str
 
   if (ip.startsWith('::ffff:')) {
     const tail = ip.slice(7)
-    if (tail.includes('.'))
+    if (tail.includes('.') && !tail.includes(':'))
       return isBlockedSsrfIp(tail)
     const [high, low, extra] = tail.split(':')
-    if (high && low && extra === undefined) {
+    if (high && low && extra === undefined && !tail.includes('.')) {
       const hi = Number.parseInt(high, 16)
       const lo = Number.parseInt(low, 16)
       if (!Number.isNaN(hi) && !Number.isNaN(lo))
         return isBlockedSsrfIp(`${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`)
     }
-    return { blocked: true, reason: 'ipv4_mapped_ipv6' }
   }
 
   const v4 = parseIpv4Octets(ip)
@@ -111,16 +118,39 @@ export function isBlockedSsrfIp(rawIp: string): { blocked: boolean, reason?: str
   if (v6 !== null) {
     if (v6 === 0n || v6 === 1n)
       return { blocked: true, reason: 'ipv6_loopback_or_unspecified' }
+    // IPv4-compatible IPv6 (::a.b.c.d / ::/96)
+    if ((v6 >> 32n) === 0n) {
+      const compat = v6 & 0xFFFFFFFFn
+      return isBlockedSsrfIp(`${(compat >> 24n) & 255n}.${(compat >> 16n) & 255n}.${(compat >> 8n) & 255n}.${compat & 255n}`)
+    }
+    // IPv4-mapped IPv6 (::ffff:0:0/96)
     if ((v6 >> 32n) === 0xFFFFn) {
       const mapped = v6 & 0xFFFFFFFFn
       return isBlockedSsrfIp(`${(mapped >> 24n) & 255n}.${(mapped >> 16n) & 255n}.${(mapped >> 8n) & 255n}.${mapped & 255n}`)
     }
-    // NAT64 well-known prefix 64:ff9b::/96
-    if ((v6 >> 32n) === 0x0064FF9B0000000000000000n)
+    // IPv4-translated IPv6 (::ffff:0:0/96 -> 0:0:0:0:ffff:0:xxxx:yyyy)
+    if ((v6 >> 32n) === 0xFFFF0000n) {
+      const translated = v6 & 0xFFFFFFFFn
+      return isBlockedSsrfIp(`${(translated >> 24n) & 255n}.${(translated >> 16n) & 255n}.${(translated >> 8n) & 255n}.${translated & 255n}`)
+    }
+    // NAT64 well-known prefix 64:ff9b::/96 and local-use 64:ff9b:1::/48
+    if ((v6 >> 32n) === 0x0064FF9B0000000000000000n || (v6 >> 80n) === 0x0064FF9B0001n)
       return { blocked: true, reason: 'ipv6_nat64' }
+    // Discard prefix 100::/64
+    if ((v6 >> 64n) === 0x0100000000000000n)
+      return { blocked: true, reason: 'ipv6_discard' }
+    // Teredo tunneling 2001::/32 & Documentation 2001:db8::/32
+    if ((v6 >> 96n) === 0x20010000n || (v6 >> 96n) === 0x20010DB8n)
+      return { blocked: true, reason: 'ipv6_special_or_teredo' }
+    // 6to4 tunneling 2002::/16 (embeds IPv4 in bits 16..47)
+    if ((v6 >> 112n) === 0x2002n)
+      return { blocked: true, reason: 'ipv6_6to4' }
     // fe80::/10 link-local
     if ((v6 >> 118n) === 0x3FAn)
       return { blocked: true, reason: 'ipv6_link_local' }
+    // fec0::/10 deprecated site-local (0xfec0 >> 6 === 0x3fb)
+    if ((v6 >> 118n) === 0x3FBn)
+      return { blocked: true, reason: 'ipv6_site_local' }
     // fc00::/7 ULA private
     if ((v6 >> 121n) === 0x7En)
       return { blocked: true, reason: 'ipv6_ula_private' }
@@ -146,12 +176,17 @@ export function validateOutboundSsrfUrl(rawUrl: string, resolvedIps: string[] = 
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:')
     return { allowed: false, reason: `disallowed_scheme:${u.protocol}` }
+  if (u.username || u.password)
+    return { allowed: false, reason: 'embedded_credentials_blocked' }
 
-  const host = u.hostname.toLowerCase()
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.local'))
+  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.local'))
     return { allowed: false, reason: 'local_hostname_blocked' }
 
-  const hostIpCheck = parseIpv4Octets(host) || host.includes(':') || /^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(host)
+  const hostIpCheck = parseIpv4Octets(host)
+    || host.includes(':')
+    || /^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(host)
+    || (host.includes('.') && host.split('.').every(s => /^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(s)))
     ? isBlockedSsrfIp(host)
     : { blocked: false }
   if (hostIpCheck.blocked)

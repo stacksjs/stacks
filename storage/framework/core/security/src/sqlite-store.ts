@@ -1,3 +1,4 @@
+import type { IdempotencyStore, StoredIdempotencyRecord } from './idempotency'
 import { Database } from 'bun:sqlite'
 
 /**
@@ -55,7 +56,6 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
   `)
   const delStmt = db.query('DELETE FROM stacks_security_kv WHERE namespace = ? AND item_key = ?')
   const listStmt = db.query('SELECT item_key, value_json, updated_at FROM stacks_security_kv WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
-  const purgeNsStmt = db.query('DELETE FROM stacks_security_kv WHERE namespace = ? AND expires_at_ms IS NOT NULL AND expires_at_ms <= ?')
   const purgeStmt = db.query('DELETE FROM stacks_security_kv WHERE expires_at_ms IS NOT NULL AND expires_at_ms <= ?')
   const countAllRawStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv')
   const countNsRawStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv WHERE namespace = ?')
@@ -80,7 +80,12 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
     },
 
     set<T = unknown>(namespace: string, key: string, value: T, ttlSeconds?: number | null, nowMs = Date.now()): void {
-      const exp = ttlSeconds && ttlSeconds > 0 ? nowMs + ttlSeconds * 1000 : null
+      if (ttlSeconds !== null && ttlSeconds !== undefined) {
+        if (typeof ttlSeconds !== 'number' || !Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
+          throw new RangeError('ttlSeconds must be a positive finite number when provided')
+        }
+      }
+      const exp = ttlSeconds !== null && ttlSeconds !== undefined ? nowMs + ttlSeconds * 1000 : null
       setStmt.run(namespace, key, JSON.stringify(value), exp, new Date(nowMs).toISOString())
     },
 
@@ -90,7 +95,6 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
     },
 
     list<T = unknown>(namespace: string, nowMs = Date.now()): Array<{ key: string, value: T, updatedAt: string }> {
-      purgeNsStmt.run(namespace, nowMs)
       const rows = listStmt.all(namespace, nowMs) as Array<{ item_key: string, value_json: string, updated_at: string }>
       const out: Array<{ key: string, value: T, updatedAt: string }> = []
       for (const row of rows) {
@@ -118,6 +122,63 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
 
     close(): void {
       db.close()
+    },
+  }
+}
+
+export interface JobHeartbeatRecord {
+  jobName: string
+  status: 'ok' | 'failed'
+  durationMs: number
+  lastRunAt: string
+  detail?: Record<string, unknown>
+}
+
+export interface SqliteJobHeartbeatStore {
+  record: (record: Omit<JobHeartbeatRecord, 'lastRunAt'> & { lastRunAt?: string }, nowMs?: number) => JobHeartbeatRecord
+  get: (jobName: string) => JobHeartbeatRecord | null
+  list: () => JobHeartbeatRecord[]
+}
+
+export function createSqliteIdempotencyStore(
+  kv: SqliteKvStore,
+  options: { namespace?: string } = {},
+): IdempotencyStore {
+  const namespace = options.namespace ?? 'http_idempotency'
+  return {
+    get(key: string, nowMs = Date.now()): StoredIdempotencyRecord | null {
+      return kv.get<StoredIdempotencyRecord>(namespace, key, nowMs)
+    },
+    set(record: StoredIdempotencyRecord, nowMs = Date.now()): void {
+      const ttlSeconds = Math.max(1, Math.ceil((record.expiresAtMs - nowMs) / 1000))
+      kv.set(namespace, record.key, record, ttlSeconds, nowMs)
+    },
+  }
+}
+
+export function createSqliteJobHeartbeatStore(
+  kv: SqliteKvStore,
+  options: { namespace?: string, ttlSeconds?: number } = {},
+): SqliteJobHeartbeatStore {
+  const namespace = options.namespace ?? 'job_heartbeats'
+  const ttlSeconds = options.ttlSeconds ?? 30 * 86_400
+  return {
+    record(input, nowMs = Date.now()): JobHeartbeatRecord {
+      const entry: JobHeartbeatRecord = {
+        jobName: input.jobName,
+        status: input.status,
+        durationMs: Number.isFinite(input.durationMs) ? Math.max(0, Math.round(input.durationMs)) : 0,
+        lastRunAt: input.lastRunAt ?? new Date(nowMs).toISOString(),
+        ...(input.detail ? { detail: input.detail } : {}),
+      }
+      kv.set(namespace, entry.jobName, entry, ttlSeconds, nowMs)
+      return entry
+    },
+    get(jobName: string): JobHeartbeatRecord | null {
+      return kv.get<JobHeartbeatRecord>(namespace, jobName)
+    },
+    list(): JobHeartbeatRecord[] {
+      return kv.list<JobHeartbeatRecord>(namespace).map(item => item.value)
     },
   }
 }
