@@ -54,7 +54,7 @@ describe('the automatic 422 emitted for an Action `validations:` block', () => {
   // The router path now delegates to `response.validationError` rather than
   // hand-building a body, so it cannot drift from the envelope again. Asserted
   // against the source, since exercising it needs a booted router + action.
-  const src = new URL('../src/stacks-router.ts', import.meta.url).pathname
+  const src = new URL('../src/action-runtime.ts', import.meta.url).pathname
 
   it('delegates instead of hand-building the body', async () => {
     const text = await Bun.file(src).text()

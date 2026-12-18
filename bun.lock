@@ -567,6 +567,7 @@
       "name": "@stacksjs/cms",
       "version": "0.75.875",
       "dependencies": {
+        "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
         "@stacksjs/error-handling": "workspace:*",
         "@stacksjs/orm": "workspace:*",

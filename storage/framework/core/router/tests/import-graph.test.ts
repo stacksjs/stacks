@@ -125,6 +125,14 @@ describe('router import graph', () => {
       '/router/src/body-parsers.ts',
       '/router/src/route-builtins.ts',
       '/router/src/route-discovery.ts',
+      '/router/src/csrf.ts',
+      '/router/src/security-headers.ts',
+      '/router/src/route-model-binding.ts',
+      '/router/src/request-capture.ts',
+      '/router/src/domain-constraints.ts',
+      '/router/src/action-validation.ts',
+      '/router/src/action-runtime.ts',
+      '/router/src/middleware-runtime.ts',
       '/database/src/replicas.ts',
     ]) {
       expect(staticPaths.some(source => source.endsWith(deferred))).toBe(false)
@@ -218,8 +226,11 @@ describe('router import graph', () => {
         && (entry.path.includes('ts-rate-limiter') || entry.path.endsWith('error-handling/src/http-error.ts'))) ?? []
     expect(eagerActionLimiterDependencies).toEqual([])
 
+    const middlewareRuntimeEntry = Object.entries(result.metafile?.inputs ?? {})
+      .find(([source]) => source.endsWith('router/src/middleware-runtime.ts'))
     const classOnlyHttpErrorImports = [
       ...(routerEntry?.[1].imports ?? []),
+      ...(middlewareRuntimeEntry?.[1].imports ?? []),
       ...(rateLimitEntry?.[1].imports ?? []),
     ].filter(entry => entry.original?.startsWith('@stacksjs/error-handling/http'))
     expect(classOnlyHttpErrorImports.length).toBeGreaterThan(0)
@@ -232,8 +243,12 @@ describe('router import graph', () => {
     // is required on demand for a message object and resolves the upstream
     // provider only when a failure needs its rule name. Neither eagerly loads
     // the validation package's graph on the success path.
-    const requestValidationImports = routerEntry?.[1].imports
-      .filter(entry => entry.original?.startsWith('@stacksjs/validation')) ?? []
+    const actionValidationEntry = Object.entries(result.metafile?.inputs ?? {})
+      .find(([source]) => source.endsWith('router/src/action-validation.ts'))
+    const requestValidationImports = [
+      ...(routerEntry?.[1].imports ?? []),
+      ...(actionValidationEntry?.[1].imports ?? []),
+    ].filter(entry => entry.original?.startsWith('@stacksjs/validation'))
     expect(requestValidationImports.map(entry => `${entry.kind}:${entry.original}`).sort()).toEqual([
       'dynamic-import:@stacksjs/validation/request-validator',
       'require-call:@stacksjs/validation/conditional',
