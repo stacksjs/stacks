@@ -67,6 +67,13 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `validateBatchIds()` | `@stacksjs/security` | Bounded, deduplicating bulk-mutation ID guard |
 | `detectScheduleConflicts()` | `@stacksjs/security` | Resource and time-window double-booking conflict detector |
 | `buildOpenMetricsText()` | `@stacksjs/security` | Prometheus / OpenMetrics 0.0.4 health telemetry serializer |
+| `createSseChannelHub()`, `formatSseFrame()` | `@stacksjs/security` | Zero-dependency tenant-scoped SSE hub with `Last-Event-ID` replay buffer, heartbeats, and subscriber caps |
+| `issueScopedToken()`, `rotateScopedToken()`, `verifyScopedToken()` | `@stacksjs/security` | Prefixed, SHA-256-hashed machine API keys with scope enforcement and grace-window rotation |
+| `createCircuitBreaker()` | `@stacksjs/security` | Sliding-window circuit breaker (`closed` / `open` / `half_open`) for resilient outbound calls |
+| `buildSignedWebhookEnvelope()`, `recordWebhookOutcome()` | `@stacksjs/security` | Signed outbound webhook delivery with SSRF guard, dual-secret rotation headers, exponential retry, and auto-pause |
+| `capabilityUrlHeaders()`, `privateApiHeaders()` | `@stacksjs/security` | Hardened `Referrer-Policy: no-referrer`, `private, no-store`, and CORP headers for sensitive and capability URLs |
+| `evaluateGdprErasurePlan()` | `@stacksjs/security` | GDPR Art. 17 erasure evaluator balancing Legal Hold and statutory retention with SHA-256 receipts |
+| `computePolygonAreaHectares()`, `hasRingSelfIntersection()`, `pointInPolygon()`, `normalizeRingToUnitSquare()` | `@stacksjs/security` | Pure-TypeScript WGS84 geospatial polygon validation, geodesic area, and `[0..1]` projection toolkit |
 
 ## Reporting a vulnerability
 
