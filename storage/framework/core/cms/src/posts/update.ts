@@ -1,10 +1,11 @@
 import type { RowOf } from '@stacksjs/database/runtime'
-import { formatDate } from '@stacksjs/orm'
 import { getDb } from '../database'
+import { formatDate } from '../dates'
 import { normalizePath } from '../public/resolve'
 import { recordSlugChangeRedirects } from '../redirects'
 import { isRow } from '../results'
 import { storePostRevision } from '../revisions'
+import { cmsTableRef } from '../tables'
 import { fetchById } from './fetch'
 
 type PostJsonResponse = RowOf<'posts'>
@@ -101,7 +102,7 @@ export async function update(
     }
 
     const result = await db
-      .updateTable('posts')
+      .updateTable(cmsTableRef('posts'))
       .set(updatePayload)
       .where('id', '=', id)
       .returningAll()

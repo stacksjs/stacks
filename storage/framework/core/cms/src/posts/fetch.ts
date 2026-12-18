@@ -1,6 +1,7 @@
 import type { RowOf } from '@stacksjs/database/runtime'
 type PostJsonResponse = RowOf<'posts'>
 import { getDb } from '../database'
+import { cmsTableRef } from '../tables'
 
 /**
  * A row read from `posts`, as the post its type says it is.
@@ -28,7 +29,7 @@ function asPosts(rows: unknown[]): PostJsonResponse[] {
 export async function fetchById(id: number): Promise<PostJsonResponse | undefined> {
   const db = await getDb()
   return asPost(await db
-    .selectFrom('posts')
+    .selectFrom(cmsTableRef('posts'))
     .where('id', '=', id)
     .selectAll()
     .executeTakeFirst())
@@ -39,7 +40,7 @@ export async function fetchById(id: number): Promise<PostJsonResponse | undefine
  */
 export async function fetchAll(): Promise<PostJsonResponse[]> {
   const db = await getDb()
-  return asPosts(await db.selectFrom('posts').selectAll().execute())
+  return asPosts(await db.selectFrom(cmsTableRef('posts')).selectAll().execute())
 }
 
 /**
@@ -48,7 +49,7 @@ export async function fetchAll(): Promise<PostJsonResponse[]> {
 export async function fetchByStatus(status: 'published' | 'draft' | 'scheduled' | 'archived'): Promise<PostJsonResponse[]> {
   const db = await getDb()
   return asPosts(await db
-    .selectFrom('posts')
+    .selectFrom(cmsTableRef('posts'))
     .where('status', '=', status)
     .selectAll()
     .execute())
@@ -60,7 +61,7 @@ export async function fetchByStatus(status: 'published' | 'draft' | 'scheduled' 
 export async function fetchByCategory(category: string): Promise<PostJsonResponse[]> {
   const db = await getDb()
   return asPosts(await db
-    .selectFrom('posts')
+    .selectFrom(cmsTableRef('posts'))
     .where('category', '=', category)
     .selectAll()
     .execute())
@@ -72,7 +73,7 @@ export async function fetchByCategory(category: string): Promise<PostJsonRespons
 export async function fetchByAuthor(authorId: number): Promise<PostJsonResponse[]> {
   const db = await getDb()
   return asPosts(await db
-    .selectFrom('posts')
+    .selectFrom(cmsTableRef('posts'))
     .where('author_id', '=', authorId)
     .selectAll()
     .execute())
@@ -84,7 +85,7 @@ export async function fetchByAuthor(authorId: number): Promise<PostJsonResponse[
 export async function fetchByMinViews(minViews: number): Promise<PostJsonResponse[]> {
   const db = await getDb()
   return asPosts(await db
-    .selectFrom('posts')
+    .selectFrom(cmsTableRef('posts'))
     .where('views', '>=', minViews)
     .selectAll()
     .execute())
@@ -96,7 +97,7 @@ export async function fetchByMinViews(minViews: number): Promise<PostJsonRespons
 export async function fetchPublishedAfter(timestamp: number): Promise<PostJsonResponse[]> {
   const db = await getDb()
   return asPosts(await db
-    .selectFrom('posts')
+    .selectFrom(cmsTableRef('posts'))
     .where('published_at', '>', timestamp)
     .selectAll()
     .execute())

@@ -1,6 +1,7 @@
 import { getDb } from '../database'
-import { fetchById } from './fetch'
 import { affectedRows } from '../results'
+import { cmsTableRef } from '../tables'
+import { fetchById } from './fetch'
 
 /**
  * Delete a post by ID
@@ -19,7 +20,7 @@ export async function destroy(id: number): Promise<boolean> {
     }
 
     const result = await db
-      .deleteFrom('posts')
+      .deleteFrom(cmsTableRef('posts'))
       .where('id', '=', id)
       .executeTakeFirst()
 
@@ -48,7 +49,7 @@ export async function bulkDestroy(ids: number[]): Promise<number> {
   try {
     // First verify which posts actually exist
     const existingPosts = await db
-      .selectFrom('posts')
+      .selectFrom(cmsTableRef('posts'))
       .select(['id'])
       .where('id', 'in', ids)
       .execute()
@@ -64,7 +65,7 @@ export async function bulkDestroy(ids: number[]): Promise<number> {
 
     for (const existingId of existingIds) {
       const result = await db
-        .deleteFrom('posts')
+        .deleteFrom(cmsTableRef('posts'))
         .where('id', '=', existingId)
         .executeTakeFirst()
 

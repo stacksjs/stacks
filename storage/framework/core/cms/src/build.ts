@@ -2,6 +2,7 @@ import type { BlogConfig } from '../../../../../config/blog'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { path as p } from '@stacksjs/path'
+import { cmsTable, cmsTableRef } from './tables'
 import { safeUrl } from './markdown'
 
 export interface BuildBlogOptions {
@@ -270,8 +271,9 @@ function isSafeImageUrl(raw: string): boolean {
 
 async function fetchPublishedPosts(): Promise<PostRow[]> {
   const nowMs = Date.now()
+  const postsTable = cmsTable('posts')
   const sqlitePosts = await queryLocalSqlite<PostRow>(
-    'select * from posts where status = \'published\' order by published_at desc',
+    `select * from "${postsTable}" where status = 'published' order by published_at desc`,
   )
   if (sqlitePosts)
     return sqlitePosts.filter(post => isAlreadyPublished(post.published_at, nowMs))
@@ -279,7 +281,7 @@ async function fetchPublishedPosts(): Promise<PostRow[]> {
   const { db } = await import('@stacksjs/database/runtime')
   const rows = await withTimeout(
     db
-      .selectFrom('posts')
+      .selectFrom(cmsTableRef('posts'))
       .where('status', '=', 'published')
       .orderBy('published_at', 'desc')
       .selectAll()
@@ -290,14 +292,15 @@ async function fetchPublishedPosts(): Promise<PostRow[]> {
 }
 
 async function fetchAuthors(): Promise<AuthorRow[]> {
-  const sqliteAuthors = await queryLocalSqlite<AuthorRow>('select * from authors order by created_at desc')
+  const authorsTable = cmsTable('authors')
+  const sqliteAuthors = await queryLocalSqlite<AuthorRow>(`select * from "${authorsTable}" order by created_at desc`)
   if (sqliteAuthors)
     return sqliteAuthors
 
   const { db } = await import('@stacksjs/database/runtime')
   return await withTimeout(
     db
-      .selectFrom('authors')
+      .selectFrom(cmsTableRef('authors'))
       .selectAll()
       .execute() as unknown as Promise<AuthorRow[]>,
     3000,

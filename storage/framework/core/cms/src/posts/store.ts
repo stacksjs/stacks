@@ -3,9 +3,10 @@ type PostJsonResponse = RowOf<'posts'>
 type NewPost = Partial<PostJsonResponse>
 import { randomUUIDv7 } from 'bun'
 import { getDb } from '../database'
-import { fetchById } from './fetch'
+import { formatDate } from '../dates'
 import { insertedId, isRow } from '../results'
-import { formatDate } from '@stacksjs/orm'
+import { cmsTableRef } from '../tables'
+import { fetchById } from './fetch'
 
 // Must match the CHECK constraint on posts.status.
 export const POST_STATUS_DRAFT = 'draft'
@@ -49,7 +50,7 @@ export async function store(data: NewPost & { body?: string, category?: string }
     }
 
     const result = await db
-      .insertInto('posts')
+      .insertInto(cmsTableRef('posts'))
       .values(postData)
       .returningAll()
       .executeTakeFirst()
@@ -105,7 +106,7 @@ export async function attach(
 
     for (const data of pivotData) {
       await db
-        .insertInto(tableName)
+        .insertInto(cmsTableRef(tableName))
         .values(data)
         .execute()
     }
@@ -140,14 +141,14 @@ export async function detach(
 
     // Build the delete query
     const query = db
-      .deleteFrom(tableName)
+      .deleteFrom(cmsTableRef(tableName))
       .where(postForeignKey, '=', postId)
       .where(postTypeField, '=', 'posts')
 
     if (ids) {
       for (const relatedId of ids) {
         await db
-          .deleteFrom(tableName)
+          .deleteFrom(cmsTableRef(tableName))
           .where(postForeignKey, '=', postId)
           .where(postTypeField, '=', 'posts')
           .where(relatedForeignKey, '=', relatedId)
@@ -189,7 +190,7 @@ export async function sync(
 
     // Get existing relationships
     const existingRelations = await db
-      .selectFrom(tableName)
+      .selectFrom(cmsTableRef(tableName))
       .select([relatedForeignKey])
       .where(postForeignKey, '=', postId)
       .where(postTypeField, '=', 'posts')
@@ -207,7 +208,7 @@ export async function sync(
     if (idsToRemove.length > 0) {
       for (const relatedId of idsToRemove) {
         await db
-          .deleteFrom(tableName)
+          .deleteFrom(cmsTableRef(tableName))
           .where(postForeignKey, '=', postId)
           .where(postTypeField, '=', 'posts')
           .where(relatedForeignKey, '=', relatedId)
@@ -226,7 +227,7 @@ export async function sync(
       }))
 
       await db
-        .insertInto(tableName)
+        .insertInto(cmsTableRef(tableName))
         .values(pivotData)
         .execute()
     }
