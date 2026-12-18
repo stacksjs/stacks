@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.865...v0.75.866)
+
+## ✨ Features
+
+- **security**: add webhook idempotency DLQ, PII masker, feature kill-switch, config drift guard, signed export envelope, and persistent token bucket primitives ([677f835](https://github.com/stacksjs/stacks/commit/677f835)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.864...v0.75.865)
 
 ## ✨ Features
