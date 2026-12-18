@@ -18,27 +18,16 @@ import type { Middleware } from './middleware'
 // and `req.input(...)` access in this file type-checks without `as any`
 // (stacksjs/stacks#1863 T-3).
 import './request-augmentation'
-import { flushRequestCaptures, observeHttpRequest, requestCaptureEnabled, setRuntimeCaptureSetting } from './request-capture'
 import { recordPeerSocketSource } from './peer-socket-store'
 import process from 'node:process'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { Buffer } from 'node:buffer'
-import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { log, report } from '@stacksjs/logging/runtime'
 import type { ResolvedRouteDeprecation, RouteDeprecationOptions } from './versioning'
-import type { BindableModelLike, RouteModelResolver } from './route-model-binding'
-import {
-  defineRouteModelBinding,
-  getRouteModelColumn,
-  hasExplicitRouteModelBinding,
-  hasRouteModelBindings,
-  parseRouteParamBindings,
-  registerRouteModelColumn,
-  resolveRouteModel,
-  verifyScopedBinding,
-} from './route-model-binding'
+import type { BindableModelLike, ParsedRouteParamBindings, RouteModelResolver } from './route-model-binding'
 import {
   recordLoadedRouterInstance,
   registerBootHook,
@@ -51,21 +40,21 @@ import {
   warnOnMultipleRouterInstances,
 } from './lifecycle-hooks'
 import type { BootHook, ShutdownHook } from './lifecycle-hooks'
-import {
-  BoundedMap,
-  compileDomainPattern,
-  compileParamConstraint,
-  extractRequestHostname,
-  matchDomainAndConstraints,
-} from './domain-constraints'
 export { resetBootHooks, resetShutdownHooks, runBootHooks, runShutdownHooks, warnOnMultipleRouterInstances }
 export type { BootHook, ShutdownHook }
 import { appPath, projectPath, storagePath } from '@stacksjs/path/project'
 import type { UploadedFile } from '@stacksjs/storage/uploaded-file'
 import type { RequestInstance } from '@stacksjs/types'
+import type { MiddlewareHandler } from './middleware-runtime'
+import type { RouterAction, StreamOptions } from './action-runtime'
+export type { RouterAction, StreamOptions }
 
 const FLASH_OLD_INPUT_COOKIE = '_stacks_old_input'
 const TRACING_CONFIGURED_KEY = Symbol.for('stacks.logging.tracingConfigured')
+const CONFIG_OVERRIDES_KEY = Symbol.for('@stacksjs/config:overrides')
+const ROUTE_MODEL_BINDING_STATE_KEY = Symbol.for('stacks.router.routeModelBindingState')
+const BUILTIN_CSRF_MIDDLEWARE_KEY = Symbol.for('@stacksjs/router:builtin-csrf-middleware')
+const FORM_REFUSAL_KEY = Symbol.for('stacks.formRefusal')
 
 type TracingModule = typeof import('@stacksjs/logging/tracing')
 type DeferModule = typeof import('./defer')
@@ -79,6 +68,14 @@ type RequestUtilsModule = typeof import('./request-utils')
 type BodyParsersModule = typeof import('./body-parsers')
 type RouteBuiltinsModule = typeof import('./route-builtins')
 type RouteDiscoveryModule = typeof import('./route-discovery')
+type CsrfFileModule = typeof import('./csrf')
+type RouteModelBindingModule = typeof import('./route-model-binding')
+type RequestCaptureModule = typeof import('./request-capture')
+type DomainConstraintsModule = typeof import('./domain-constraints')
+type ActionValidationModule = typeof import('./action-validation')
+type ActionRuntimeModule = typeof import('./action-runtime')
+type MiddlewareRuntimeModule = typeof import('./middleware-runtime')
+type SecurityHeadersModule = typeof import('./security-headers')
 
 let cachedTracingModule: TracingModule | undefined
 let cachedDeferModule: DeferModule | undefined
@@ -92,6 +89,17 @@ let cachedRequestUtilsModule: RequestUtilsModule | undefined
 let cachedBodyParsersModule: BodyParsersModule | undefined
 let cachedRouteBuiltinsModule: RouteBuiltinsModule | undefined
 let cachedRouteDiscoveryModule: RouteDiscoveryModule | undefined
+let cachedCsrfFileModule: CsrfFileModule | undefined
+let cachedRouteModelBindingModule: RouteModelBindingModule | undefined
+let cachedRequestCaptureModule: RequestCaptureModule | undefined
+let cachedDomainConstraintsModule: DomainConstraintsModule | undefined
+let cachedActionValidationModule: ActionValidationModule | undefined
+let cachedActionRuntimeModule: ActionRuntimeModule | undefined
+let cachedMiddlewareRuntimeModule: MiddlewareRuntimeModule | undefined
+let cachedSecurityHeadersModule: SecurityHeadersModule | undefined
+let pendingCsrfAppUrl: unknown
+let pendingCaptureSetting: unknown
+let pendingComplianceProfile: unknown
 
 function loadTracingModule(): TracingModule {
   // eslint-disable-next-line ts/no-require-imports
@@ -150,6 +158,139 @@ function loadRouteBuiltinsModule(): RouteBuiltinsModule {
 function loadRouteDiscoveryModule(): RouteDiscoveryModule {
   // eslint-disable-next-line ts/no-require-imports
   return cachedRouteDiscoveryModule ??= require('./route-discovery') as RouteDiscoveryModule
+}
+
+function loadCsrfFileModule(): CsrfFileModule {
+  if (!cachedCsrfFileModule) {
+    // eslint-disable-next-line ts/no-require-imports
+    cachedCsrfFileModule = require('./csrf') as CsrfFileModule
+    if (pendingCsrfAppUrl !== undefined)
+      cachedCsrfFileModule.setRuntimeCsrfAppUrl(pendingCsrfAppUrl)
+  }
+  return cachedCsrfFileModule
+}
+
+function setRuntimeCsrfAppUrlLazy(url: unknown): void {
+  pendingCsrfAppUrl = url
+  cachedCsrfFileModule?.setRuntimeCsrfAppUrl(url)
+}
+
+function loadRouteModelBindingModule(): RouteModelBindingModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedRouteModelBindingModule ??= require('./route-model-binding') as RouteModelBindingModule
+}
+
+function hasRouteModelBindingsFast(): boolean {
+  const state = (globalThis as Record<symbol, unknown>)[ROUTE_MODEL_BINDING_STATE_KEY] as {
+    bindings?: Map<string, unknown>
+    fallbackResolver?: unknown
+  } | undefined
+  return state !== undefined && (Boolean(state.fallbackResolver) || (state.bindings !== undefined && state.bindings.size > 0))
+}
+
+function getRouteModelColumnFast(param: string): string | undefined {
+  if ((globalThis as Record<symbol, unknown>)[ROUTE_MODEL_BINDING_STATE_KEY] === undefined)
+    return undefined
+  return loadRouteModelBindingModule().getRouteModelColumn(param)
+}
+
+function parseRouteParamBindingsFast(path: string): ParsedRouteParamBindings {
+  if (!path.includes('{') && !path.includes(':'))
+    return { normalizedPath: path, paramOrder: [], paramColumns: {} }
+  return loadRouteModelBindingModule().parseRouteParamBindings(path)
+}
+
+function loadRequestCaptureModule(): RequestCaptureModule {
+  if (!cachedRequestCaptureModule) {
+    // eslint-disable-next-line ts/no-require-imports
+    cachedRequestCaptureModule = require('./request-capture') as RequestCaptureModule
+    if (pendingCaptureSetting !== undefined)
+      cachedRequestCaptureModule.setRuntimeCaptureSetting(pendingCaptureSetting as Parameters<RequestCaptureModule['setRuntimeCaptureSetting']>[0])
+  }
+  return cachedRequestCaptureModule
+}
+
+function setRuntimeCaptureSettingLazy(setting: unknown): void {
+  pendingCaptureSetting = setting
+  cachedRequestCaptureModule?.setRuntimeCaptureSetting(setting as Parameters<RequestCaptureModule['setRuntimeCaptureSetting']>[0])
+}
+
+function requestCaptureEnabledFast(): boolean {
+  if (process.env.STACKS_DASHBOARD_WORKER === '1')
+    return false
+  if (cachedRequestCaptureModule)
+    return cachedRequestCaptureModule.requestCaptureEnabled()
+  if ((globalThis as Record<symbol, unknown>)[CONFIG_OVERRIDES_KEY] === undefined) {
+    const setting = pendingCaptureSetting
+    return setting === true || (typeof setting === 'object' && setting !== null && (setting as { enabled?: boolean }).enabled !== false)
+  }
+  return loadRequestCaptureModule().requestCaptureEnabled()
+}
+
+function loadDomainConstraintsModule(): DomainConstraintsModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedDomainConstraintsModule ??= require('./domain-constraints') as DomainConstraintsModule
+}
+
+function loadActionValidationModule(): ActionValidationModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedActionValidationModule ??= require('./action-validation') as ActionValidationModule
+}
+
+function loadActionRuntimeModule(): ActionRuntimeModule {
+  if (!cachedActionRuntimeModule) {
+    // eslint-disable-next-line ts/no-require-imports
+    const mod = require('./action-runtime') as ActionRuntimeModule
+    mod.configureActionRuntime({
+      formatResult,
+      getAllInputFor,
+      resolveDefaultsPath,
+      loadModuleResolutionModule,
+      setActionSkipsCsrf: (handlerKey, skips) => {
+        actionSkipsCsrfCache.set(handlerKey, skips)
+      },
+      getAppValidationResponder: () => appValidationResponder,
+    })
+    cachedActionRuntimeModule = mod
+  }
+  return cachedActionRuntimeModule
+}
+
+function loadSecurityHeadersModule(): SecurityHeadersModule {
+  if (!cachedSecurityHeadersModule) {
+    // eslint-disable-next-line ts/no-require-imports
+    cachedSecurityHeadersModule = require('./security-headers') as SecurityHeadersModule
+    if (pendingComplianceProfile !== undefined)
+      cachedSecurityHeadersModule.setRuntimeComplianceProfile(pendingComplianceProfile)
+  }
+  return cachedSecurityHeadersModule
+}
+
+function setRuntimeComplianceProfileLazy(profile: unknown): void {
+  pendingComplianceProfile = profile
+  if (cachedSecurityHeadersModule)
+    cachedSecurityHeadersModule.setRuntimeComplianceProfile(profile)
+}
+
+function loadMiddlewareRuntimeModule(): MiddlewareRuntimeModule {
+  if (!cachedMiddlewareRuntimeModule) {
+    // eslint-disable-next-line ts/no-require-imports
+    const mod = require('./middleware-runtime') as MiddlewareRuntimeModule
+    mod.configureMiddlewareRuntime({
+      frameworkDefaultsPath,
+      resolveDefaultsPath,
+      loadModuleResolutionModule,
+      getRouteStateRegistries: () => routeStateRegistries,
+      onMiddlewareProvided: () => {
+        resolvedMiddlewareEntryCache = undefined
+        resolvedMiddlewareChainCache = undefined
+        resolvedCsrfOnlyMiddleware = undefined
+      },
+      clearAllMiddlewareCaches: () => clearMiddlewareCache(),
+    })
+    cachedMiddlewareRuntimeModule = mod
+  }
+  return cachedMiddlewareRuntimeModule
 }
 
 function isTracingConfiguredFast(): boolean {
@@ -306,19 +447,7 @@ export function shouldUseNativeRoutesByDefault(routes: readonly Route[]): boolea
 import { getCurrentRequest, runWithRequestArgument, runWithRequestArguments, setAmbientRequestContext } from './request-context'
 import { publishRouteMatch, routeMatchedChannel } from './route-observer'
 import { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
-import {
-  BUILTIN_CSRF_MIDDLEWARE_KEY,
-  createCsrfCookie,
-  CSRF_COOKIE_NAME,
-  csrfCookieToken,
-  generateCsrfToken,
-  isValidCsrfRequest,
-  seedCsrfCookieIfMissing,
-  setRuntimeCsrfAppUrl,
-} from './csrf'
-import { type FormRefusal, formRefusalOf } from './refuse'
 import { internalServerErrorBody } from './error-body'
-import { applySecurityHeaders, createJsonSecurityHeaders, secureSerializedJsonResponse, setRuntimeComplianceProfile } from './security-headers'
 import type { CachePolicy } from './cache-control'
 
 type ErrorHandlerModule = typeof import('./error-handler')
@@ -343,10 +472,10 @@ async function loadProgrammaticRouterConfig(): Promise<void> {
           compliance?: { profile?: unknown }
         } | null
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          setRuntimeCaptureSetting(parsed.server?.captureRequests)
+          setRuntimeCaptureSettingLazy(parsed.server?.captureRequests)
           setRuntimeMaxRequestBodySize(parsed.server?.maxRequestBodySize)
-          setRuntimeComplianceProfile(parsed.compliance?.profile)
-          setRuntimeCsrfAppUrl(parsed.app?.url)
+          setRuntimeComplianceProfileLazy(parsed.compliance?.profile)
+          setRuntimeCsrfAppUrlLazy(parsed.app?.url)
           return
         }
       }
@@ -372,9 +501,9 @@ async function loadProgrammaticRouterConfig(): Promise<void> {
       }) as Promise<{ default?: { profile?: unknown } } | undefined>
       : Promise.resolve(undefined),
   ])
-  setRuntimeCaptureSetting(serverMod?.default?.captureRequests)
+  setRuntimeCaptureSettingLazy(serverMod?.default?.captureRequests)
   setRuntimeMaxRequestBodySize(serverMod?.default?.maxRequestBodySize)
-  setRuntimeComplianceProfile(complianceMod?.default?.profile)
+  setRuntimeComplianceProfileLazy(complianceMod?.default?.profile)
 }
 
 async function loadErrorHandlerModule(): Promise<ErrorHandlerModule> {
@@ -391,9 +520,11 @@ async function createMiddlewareErrorResponse(...args: Parameters<ErrorHandlerMod
   // page or a page of JSON. Everyone else gets the error as before
   // (stacksjs/stacks#3311).
   const [error, request] = args
-  const refusal = formRefusalOf(error)
-  if (refusal && isPageFormPost(request as EnhancedRequest))
-    return refusedByAction(request as EnhancedRequest, refusal)
+  if (error && typeof error === 'object' && FORM_REFUSAL_KEY in error) {
+    const refused = loadActionRuntimeModule().maybeRefuseMiddlewareForm(error, request as EnhancedRequest)
+    if (refused)
+      return refused
+  }
   return (await loadErrorHandlerModule()).createMiddlewareErrorResponse(...args)
 }
 
@@ -878,7 +1009,8 @@ const routerCacheIntrospections = new WeakMap<StacksRouterInstance, RouterCacheI
  * a router instance's compiled route manifest accurately.
  */
 export function getRouterCacheIntrospection(routerInstance: StacksRouterInstance): RouterCacheIntrospection | undefined {
-  return routerCacheIntrospections.get(routerInstance)
+  const resolved = routerInstance === route ? getDefaultRouteInstance() : routerInstance
+  return routerCacheIntrospections.get(resolved)
 }
 const routeStateRegistries = new Set<Map<string, RouteRuntimeState>>()
 const clearedRouteKeysByRegistry = new WeakMap<Map<string, RouteRuntimeState>, Set<string>>()
@@ -962,7 +1094,44 @@ function rateLimitWindowToSeconds(window: 'second' | 'minute' | 'hour' | 'day' |
  * is "set once at action-load time, then many reads" — refreshing on
  * get would buy nothing since reads dominate.
  */
-// BoundedMap is imported from `./domain-constraints`.
+class BoundedMap<K, V> {
+  private map: Map<K, V> | undefined
+
+  constructor(private readonly max: number) {}
+
+  get(key: K): V | undefined {
+    return this.map?.get(key)
+  }
+
+  has(key: K): boolean {
+    return this.map?.has(key) ?? false
+  }
+
+  set(key: K, value: V): this {
+    const map = this.map ??= new Map()
+    if (map.has(key))
+      map.delete(key)
+    map.set(key, value)
+    if (map.size > this.max) {
+      const oldest = map.keys().next().value
+      if (oldest !== undefined)
+        map.delete(oldest)
+    }
+    return this
+  }
+
+  delete(key: K): boolean {
+    return this.map?.delete(key) ?? false
+  }
+
+  clear(): void {
+    this.map = undefined
+  }
+
+  get size(): number {
+    return this.map?.size ?? 0
+  }
+}
 
 /**
  * Decide whether a request is authorized to read `/__routes` and
@@ -1452,7 +1621,7 @@ export function url(routeName: string, params: Record<string, UrlParamValue> = {
   for (const [key, rawValue] of Object.entries(effectiveParams)) {
     if (rawValue === undefined)
       continue
-    const preferredColumn = getRouteModelColumn(key)
+    const preferredColumn = getRouteModelColumnFast(key)
     const resolvedVal = resolveUrlParamValue(rawValue, preferredColumn)
     const curly = `{${key}}`
     const optional = `{${key}?}`
@@ -1606,20 +1775,6 @@ export function listRegisteredRoutes(): Array<{ method: string, path: string, na
   return out.sort((a, b) => a.path.localeCompare(b.path))
 }
 
-/** Represents a middleware module with a handle method */
-interface MiddlewareHandler {
-  handle: (req: EnhancedRequest) => Promise<void> | void
-  /**
-   * Optional execution priority. Lower numbers run earlier. Defaults to
-   * `DEFAULT_MIDDLEWARE_PRIORITY` (10) when unset — matches the
-   * `Middleware` class default in `./middleware.ts`. The chain is sorted
-   * by this field at request time so declared order can be authored
-   * for readability while execution order remains coherent (CORS
-   * before auth before throttle, etc.). See stacksjs/stacks#1863.
-   */
-  priority?: number
-}
-
 /**
  * How long the whole middleware chain gets before the router gives up on it
  * and answers 500, so a hung layer frees the worker instead of holding it.
@@ -1663,606 +1818,37 @@ function warnInvalidMiddlewarePriority(name: string, raw: unknown): void {
   )
 }
 
-/**
- * Adapt anything the `router.use(...)` API accepts into a shape bun-router's
- * `globalMiddleware` array understands.
- *
- * The bun-router contract is `(req, next) => Promise<Response>` — middleware
- * MUST call `next()` and return its Response, or the chain short-circuits to
- * a default `200 OK` empty body. The Stacks {@link Middleware} class uses a
- * simpler "return void to continue, throw a Response/HttpError to short-
- * circuit" contract, which is incompatible at the wire level.
- *
- * Previously callers had to remember to invoke `.toRouterHandler()` manually,
- * and forgetting silently broke every route in the chain. We now detect:
- *
- *  - real `Middleware` instances (via `instanceof`)
- *  - duck-typed objects with a `handle()` method (e.g. a default-exported
- *    plain object that mimics the Middleware shape — common in user code
- *    before they reach for the class)
- *
- * and route both through the same `next()`-aware wrapper. Bare functions and
- * string paths pass through unchanged.
- *
- * See stacksjs/stacks#1870 R-2.
- */
-function adaptMiddlewareForBunRouter(
-  /*
-   * The same union `use()` accepts, including the two-argument
-   * `(req, next) => Response` form. That arm was missing here, so the sync
-   * chaining path had to cast to reach this function at all - and a cast at
-   * the call site unchecks every other arm too. The bare-function
-   * pass-through at the end of this function is already the correct handling
-   * for it: bun-router has its own function branch.
-   */
-  middleware:
-    | ActionHandler
-    | BunMiddlewareHandler
-    | Middleware
-    | { handle: (req: EnhancedRequest) => void | Promise<void> },
-): BunMiddlewareHandler {
-  /*
-   * A `Middleware` is recognised by the seam it exposes rather than by
-   * `instanceof`, for two reasons. The class was this file's only value import
-   * of `./middleware`, so a router that registers no global middleware used to
-   * load the module for a type test it never passed. And `instanceof` misses an
-   * otherwise valid instance that came from a second physical copy of the
-   * package - a split install the router deliberately supports elsewhere - which
-   * would silently drop it onto the slower generic branch below.
-   *
-   * `toRouterHandler()` already returns `(req, next) => Promise<Response>`,
-   * which is exactly a MiddlewareHandler.
-   *
-   * Checked before the `{ handle() }` branch: an instance has both, and this is
-   * the optimized one.
-   */
-  if (
-    middleware
-    && typeof middleware === 'object'
-    && typeof (middleware as Partial<Middleware>).toRouterHandler === 'function'
-  ) {
-    return (middleware as Middleware).toRouterHandler()
-  }
-  // Duck-typed handler object: `{ handle(req) { … } }` without the class.
-  // Function values DO have a `.handle` property only if explicitly assigned;
-  // the `typeof !== 'function'` guard keeps bare functions on the pass-through
-  // path so they hit bun-router's existing function branch.
-  if (
-    middleware
-    && typeof middleware === 'object'
-    && typeof (middleware as { handle?: unknown }).handle === 'function'
-    && typeof middleware !== 'function'
-  ) {
-    const handle = (middleware as { handle: (req: EnhancedRequest) => void | Promise<void> }).handle.bind(middleware)
-    const wrapper: BunMiddlewareHandler = async (req, next) => {
-      try {
-        await handle(req)
-      }
-      catch (thrown) {
-        if (thrown instanceof Response) return thrown
-        throw thrown
-      }
-      return next()
-    }
-    return wrapper
-  }
-
-  /*
-   * Pass-through for the bare-function forms, which bun-router runs through
-   * its own function branch.
-   *
-   * `ActionHandler` is a broad union that also admits a route path string and
-   * a constructor; neither is usable as global middleware, and neither is what
-   * any caller passes here. The narrowing says which arm this line is for.
-   */
-  return middleware as BunMiddlewareHandler
-}
-
-/**
- * Cache for loaded middleware handlers
- */
-let middlewareCache: Map<string, MiddlewareHandler | null> | undefined
-
-/**
- * Cache for the middleware alias map (loaded once from app/Middleware.ts).
- *
- * Stored as a Promise so concurrent first-callers all await the same
- * import instead of each kicking off their own — without the promise
- * guard, 50 in-flight requests on a cold dev server can each trigger
- * the dynamic import in parallel, which Bun deduplicates eventually
- * but the redundant `if/await` overhead shows up as visible jitter.
- */
-let middlewareAliasesPromise: Promise<Record<string, string>> | null = null
-
-/**
- * Load the middleware alias map, defaults first and the application's own on
- * top. Maps short names (e.g., 'auth') to class names (e.g., 'Auth').
- *
- * MERGED rather than either/or. The app's file used to replace the defaults
- * wholesale, which reads as an override and behaves as a deletion: every alias
- * the framework adds after a project was scaffolded is missing from that
- * project, silently, and the only symptom is a route whose guard resolves to
- * something else or to nothing. `generate:types` already unions both files into
- * `MiddlewareAlias`, so the type said those aliases existed while the runtime
- * had never heard of them.
- */
-async function getMiddlewareAliases(): Promise<Record<string, string>> {
-  if (middlewareAliasesPromise) return middlewareAliasesPromise
-  middlewareAliasesPromise = (async (): Promise<Record<string, string>> => {
-    const merged: Record<string, string> = {}
-
-    for (const load of [
-      () => import(frameworkDefaultsPath('app/Middleware.ts')),
-      () => import(appPath('Middleware.ts')),
-    ]) {
-      try {
-        const module = await load()
-        Object.assign(merged, module.default ?? {})
-      }
-      catch {
-        // A project without an `app/Middleware.ts`, or a checkout without the
-        // defaults on disk, is normal. Only both missing leaves this empty.
-      }
-    }
-
-    return merged
-  })()
-  return middlewareAliasesPromise
-}
-
-/**
- * Convert a kebab-case / snake_case / lowercase identifier to PascalCase
- * for middleware class file lookup. Plain capitalize-first failed for
- * common shapes like `ensure-verified` (became `Ensure-verified` and
- * the file `app/Middleware/EnsureVerified.ts` was missed).
- *
- * Memoized + module-scoped regex: the input set is small and bounded
- * (one entry per registered middleware), so caching is essentially free
- * memory-wise but skips the split-filter-map pipeline on every request.
- */
-const PASCAL_SPLIT_REGEX = /[-_\s]+/
-let pascalCaseCache: Map<string, string> | undefined
-function toPascalCase(input: string): string {
-  if (!input) return input
-  const cached = pascalCaseCache?.get(input)
-  if (cached !== undefined) return cached
-  const out = input
-    .split(PASCAL_SPLIT_REGEX)
-    .filter(Boolean)
-    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
-    .join('')
-  const cache = pascalCaseCache ??= new Map()
-  cache.set(input, out)
-  return out
-}
-
-/**
- * Resolve a middleware alias to its class name
- * e.g., 'auth' → 'Auth', 'verified' → 'EnsureEmailIsVerified',
- *       'ensure-verified' → 'EnsureVerified'
- */
-async function resolveMiddlewareName(name: string): Promise<string> {
-  const aliases = await getMiddlewareAliases()
-  const resolved = aliases[name] || toPascalCase(name)
-  log.debug(`[middleware] Resolved: ${name} → ${resolved}`)
-  return resolved
-}
-
-/**
- * The generated middleware registry: class name to file, resolved absolute.
- *
- * `buddy generate` writes `storage/framework/auto-imports/middleware.ts` from
- * `app/Middleware/` and the framework defaults behind it - the same map
- * `MiddlewareClasses` is `keyof`'d from, so a class name that type-checks in
- * `app/Middleware.ts` is one that resolves here.
- *
- * Null when the file is absent, and `loadMiddleware` falls back to the two
- * paths it always tried, so a project that has not run `buddy generate` still
- * works.
- */
-let middlewareRegistryPromise: Promise<Record<string, string> | null> | null = null
-
-async function getMiddlewareRegistry(): Promise<Record<string, string> | null> {
-  if (middlewareRegistryPromise)
-    return middlewareRegistryPromise
-
-  middlewareRegistryPromise = (async () => {
-    const dir = storagePath('framework/auto-imports')
-    const registryPath = `${dir}/middleware.ts`
-    if (!existsSync(registryPath))
-      return null
-
-    const module = await import(registryPath) as { middleware?: Record<string, string> }
-    if (!module.middleware)
-      throw new Error(`Invalid middleware registry: ${registryPath}`)
-
-    const { resolveModulePath } = await loadModuleResolutionModule()
-    return Object.fromEntries(
-      Object.entries(module.middleware).map(([name, file]) => [name, resolveModulePath(file, dir)]),
-    )
-  })()
-
-  return middlewareRegistryPromise
-}
-
-/**
- * Middleware a compiled app carries inside itself.
- *
- * `loadMiddleware` finds a middleware by importing its file: through the
- * auto-import registry under `storage/framework`, then `app/Middleware/`, then
- * the framework defaults. All three are paths on disk, and a compiled binary
- * has no project tree beside it, so every route behind `auth` answered 500
- * there and the automatic `csrf` check failed on every write: the app's own
- * routes were unreachable in exactly the build that bundles them.
- *
- * The same answer as `provideActions`: the build imports each middleware
- * statically and registers the loaders here, keyed by class name (`'Auth'`),
- * so the router resolves a name inside the bundle. An alias (`'auth'`) is
- * accepted too, for a caller that has no alias map to resolve it through.
- */
-const providedMiddleware = new Map<string, () => Promise<{ default?: unknown }>>()
-
 export function provideMiddleware(loaders: Record<string, () => Promise<{ default?: unknown }>>): void {
-  for (const [name, load] of Object.entries(loaders))
-    providedMiddleware.set(name.endsWith('.ts') ? name.slice(0, -3) : name, load)
-  // A name that failed before it was provided must not stay failed,
-  // and any cached sorted chains referencing overridden aliases must rebuild.
-  middlewareCache = undefined
-  negatedMiddlewareCache = undefined
-  resolvedMiddlewareEntryCache = undefined
-  resolvedMiddlewareChainCache = undefined
-  resolvedCsrfOnlyMiddleware = undefined
+  loadMiddlewareRuntimeModule().provideMiddleware(loaders)
 }
 
-/**
- * Load a middleware by name.
- *
- * Returns null when the alias cannot be resolved to a module with a
- * usable `handle()` — callers MUST treat null as fatal for the route
- * (fail closed), never as "skip this middleware". A found-but-broken
- * file (no default export / no handle method) is cached as null so the
- * breakage is deterministic; a missing file is NOT cached, so creating
- * the file in dev fixes the alias without a restart.
- */
-async function loadMiddleware(name: string): Promise<MiddlewareHandler | null> {
-  // Imports that outlive a reload may finish for their original request, but
-  // must only populate the cache they started with.
-  const cachedMiddleware = middlewareCache ??= new Map()
-  if (cachedMiddleware.has(name)) {
-    return cachedMiddleware.get(name) ?? null
-  }
-
-  const className = await resolveMiddlewareName(name)
-
-  // A compiled app first. It has no auto-import registry and no source tree
-  // beside it, so neither lookup below can find anything: the build imports
-  // each middleware statically and hands the loaders over (provideMiddleware).
-  const provided = providedMiddleware.get(className) ?? providedMiddleware.get(name)
-  if (provided) {
-    try {
-      const middleware = await provided()
-      const handler = (middleware.default ?? null) as MiddlewareHandler | null
-      if (!handler || typeof handler.handle !== 'function') {
-        log.error(`[Router] Middleware '${name}' was provided by the build, but its module has no default export with a handle() method`)
-        cachedMiddleware.set(name, null)
-        return null
-      }
-      cachedMiddleware.set(name, handler)
-      return handler
-    }
-    catch (err: unknown) {
-      log.error(`[Router] Failed to load the middleware '${name}' the build provided:`, err)
-      return null
-    }
-  }
-
-  // The registry first: it is exact, it already encodes the app-over-defaults
-  // override, and it works inside a compiled binary where probing source
-  // directories finds nothing.
-  const registry = await getMiddlewareRegistry()
-  const registered = registry?.[className]
-  if (registered) {
-    try {
-      const middleware = await import(registered)
-      const handler = (middleware.default ?? null) as MiddlewareHandler | null
-      if (!handler || typeof handler.handle !== 'function') {
-        log.error(`[Router] Middleware '${name}' resolved to ${registered}, but the file has no default export with a handle() method`)
-        cachedMiddleware.set(name, null)
-        return null
-      }
-      cachedMiddleware.set(name, handler)
-      return handler
-    }
-    catch (err: unknown) {
-      // A registry entry that fails to IMPORT is a broken file, not a missing
-      // one, and the path fallback below would only find the same file again.
-      log.error(`[Router] Failed to load middleware '${name}' from ${registered}:`, err)
-      return null
-    }
-  }
-
-  // Try loading from app/Middleware first (user overrides)
-  let userPathError: unknown
-  try {
-    const userPath = appPath(`Middleware/${className}.ts`)
-    const middleware = await import(userPath)
-    const handler = (middleware.default ?? null) as MiddlewareHandler | null
-    if (!handler || typeof handler.handle !== 'function') {
-      // The file exists and shadows the framework default — a missing
-      // default export here is a bug in the user's middleware, not a
-      // reason to silently fall back to different behavior.
-      log.error(`[Router] Middleware '${name}' resolved to ${userPath}, but the file has no default export with a handle() method`)
-      cachedMiddleware.set(name, null)
-      return null
-    }
-    cachedMiddleware.set(name, handler)
-    return handler
-  }
-  catch (err: unknown) {
-    userPathError = err
-  }
-
-  // Fall back to framework defaults
-  try {
-    const defaultPath = resolveDefaultsPath(`app/Middleware/${className}.ts`)
-    const middleware = await import(defaultPath)
-    const handler = (middleware.default ?? null) as MiddlewareHandler | null
-    if (!handler || typeof handler.handle !== 'function') {
-      log.error(`[Router] Middleware '${name}' resolved to ${defaultPath}, but the file has no default export with a handle() method`)
-      cachedMiddleware.set(name, null)
-      return null
-    }
-    cachedMiddleware.set(name, handler)
-    return handler
-  }
-  catch (err: unknown) {
-    // Surface BOTH lookup failures — the user-path error was previously
-    // swallowed, which hid "user file exists but fails to import" behind
-    // a misleading defaults-only message.
-    const userMsg = userPathError instanceof Error ? userPathError.message : String(userPathError)
-    log.error(`[Router] Failed to load middleware '${name}' (resolved to '${className}'). app/Middleware: ${userMsg}; defaults:`, err)
-    return null
-  }
+export function middlewareAliases(): Promise<Record<string, string>> {
+  return loadMiddlewareRuntimeModule().middlewareAliases()
 }
 
-/**
- * The merged middleware alias map: the framework defaults, with the
- * application's own map on top.
- *
- * Exported for diagnostics and tests. A copy, so a caller cannot edit the
- * cached map out from under the router.
- */
-export async function middlewareAliases(): Promise<Record<string, string>> {
-  return { ...(await getMiddlewareAliases()) }
+export function loadMiddlewareHandlers(): Promise<Record<string, MiddlewareHandler>> {
+  return loadMiddlewareRuntimeModule().loadMiddlewareHandlers()
 }
 
-/**
- * Load the application's middleware behind every alias and class name.
- *
- * The returned values are the same class-style handlers used by API routes.
- * Renderers such as stx can therefore use `app/Middleware.ts` and
- * `app/Middleware/*.ts` as the single middleware registry instead of asking
- * the application to define a second set of anonymous page-only functions.
- */
-export async function loadMiddlewareHandlers(): Promise<Record<string, MiddlewareHandler>> {
-  const aliases = await getMiddlewareAliases()
-  const generated = await getMiddlewareRegistry()
-  const references = new Set([
-    ...Object.keys(aliases),
-    ...Object.values(aliases),
-    ...Object.keys(generated ?? {}),
-  ])
-  const handlers: Record<string, MiddlewareHandler> = {}
-
-  // Group references by canonical middleware class name so each module is
-  // imported once, sequentially. Concurrent `Promise.all` imports across the
-  // full middleware set can stall on a cold Bun bytecode cache (#3485).
-  const byClass = new Map<string, string[]>()
-  for (const reference of references) {
-    const className = aliases[reference] ?? reference
-    const group = byClass.get(className) ?? []
-    group.push(reference)
-    byClass.set(className, group)
-  }
-
-  for (const [className, refs] of byClass) {
-    const handler = await loadMiddleware(className)
-    if (!handler)
-      continue
-    for (const ref of refs)
-      handlers[ref] = handler
-  }
-
-  return handlers
-}
-
-/**
- * Negated middleware, by the name of the middleware being negated.
- *
- * Kept separate from `middlewareCache` so `'auth'` and `'!auth'` never collide,
- * and cleared alongside it on hot reload.
- */
-let negatedMiddlewareCache: Map<string, MiddlewareHandler> | undefined
-let routerHttpErrorModule: typeof import('@stacksjs/error-handling/http-error') | undefined
-
-/**
- * Whether a thrown value is a middleware saying "no" rather than crashing.
- *
- * The `Middleware` contract is "return to continue, throw a `Response` or an
- * HTTP error to short-circuit", so a refusal is recognisable: a `Response`, or
- * an error carrying a status. A `TypeError` from a bug inside the middleware is
- * neither, and must not be read as a refusal - that is the difference between
- * `!auth` letting a guest through and `!auth` letting everyone through because
- * `Auth` happened to throw on a malformed header.
- */
-function isShortCircuit(thrown: unknown): boolean {
-  if (thrown instanceof Response)
-    return true
-
-  return typeof thrown === 'object'
-    && thrown !== null
-    && ('status' in thrown || 'statusCode' in thrown)
-}
-
-/**
- * Invert a middleware: pass when it refuses, refuse when it passes.
- *
- * `!auth` (a route for guests only) and `!env:production` are documented in
- * `app/Middleware.ts`, are legal in the `MiddlewareReference` type, and have a
- * type-level test asserting `.middleware('!auth')` compiles. Nothing
- * implemented them. `resolveMiddlewareName('!auth')` looked up an alias that
- * was not there, PascalCased the string into `'!auth'`, failed to find
- * `app/Middleware/!auth.ts`, and returned null - which the router correctly
- * treats as fatal, so the documented syntax aborted boot with "Unresolvable
- * middleware alias(es)".
- */
-function negateMiddleware(name: string, inner: MiddlewareHandler, cache: Map<string, MiddlewareHandler>): MiddlewareHandler {
-  const cached = cache.get(name)
-  if (cached)
-    return cached
-
-  const negated: MiddlewareHandler = {
-    priority: inner.priority,
-    async handle(req) {
-      try {
-        await inner.handle(req)
-      }
-      catch (thrown) {
-        if (isShortCircuit(thrown))
-          return
-
-        throw thrown
-      }
-
-      const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
-      throw new HttpError(403, `Access denied. This route requires "${name}" not to apply.`)
-    },
-  }
-
-  cache.set(name, negated)
-
-  return negated
-}
-
-/**
- * Load the handler a parsed reference names, negated when it asked to be.
- */
-function loadParsedMiddleware(parsed: ParsedMiddleware): MiddlewareHandler | null | Promise<MiddlewareHandler | null> {
-  // Capture before loading: an old import must not fill a replacement cache
-  // with a negation of the old handler.
-  const negatedCache = parsed.negated ? (negatedMiddlewareCache ??= new Map()) : undefined
-  // Resolved modules are synchronous values. Keep cached failures as null so
-  // the caller still fails closed, and use the same cache hot reload clears.
-  const cached = middlewareCache?.get(parsed.name)
-  if (cached !== undefined)
-    return cached && negatedCache ? negateMiddleware(parsed.name, cached, negatedCache) : cached
-
-  return loadMiddleware(parsed.name).then(handler =>
-    handler && negatedCache ? negateMiddleware(parsed.name, handler, negatedCache) : handler,
-  )
-}
-
-/**
- * Clear the middleware cache (useful for hot-reload in development).
- *
- * `installMiddlewareHotReload()` will wire this up automatically when
- * called from the dev server — production should never invoke it.
- */
 export function clearMiddlewareCache(): void {
-  // Pending imports retain their old owner and cannot refill the new cache.
   corsHeaderApplierCache = {}
   compressionApplierCache = {}
-  middlewareCache = undefined
-  negatedMiddlewareCache = undefined
+  cachedMiddlewareRuntimeModule?.clearMiddlewareLoaderCaches()
+  cachedActionRuntimeModule?.clearActionResolutionCaches()
   resolvedMiddlewareEntryCache = undefined
   resolvedMiddlewareChainCache = undefined
   resolvedCsrfOnlyMiddleware = undefined
-  // In-flight parses keep their original map and cannot refill this cache
-  // with aliases from before a reload.
-  parsedMiddlewareCache = undefined
-  middlewareAliasesPromise = null
-  middlewareRegistryPromise = null
-  registeredActionResolver = undefined
-  // Action-level CSRF skip cache + route-handler key registry are
-  // populated lazily when actions load; they should be flushed in
-  // lockstep with the middleware cache so a hot-reloaded action that
-  // toggled its `skipCsrf` flag is re-read on the next request rather
-  // than serving from a stale answer (stacksjs/stacks#1863 T-8).
   actionSkipsCsrfCache.clear()
   routeHandlerKeyRegistry.clear()
   routeActionRegistry = undefined
-  // Same reasoning for the resolved CSRF middleware module: editing
-  // `app/Middleware/Csrf.ts` in dev has to be picked up without a restart, and
-  // it is now held as a module reference rather than re-imported per request.
   clearCsrfModuleCache()
 }
 
-/**
- * Watch `app/Middleware/` and `app/Middleware.ts` and invalidate the
- * cached middleware modules whenever a file changes. Intended for the
- * dev server only — calling this in production is a no-op (the
- * watcher handle is created but never fires anything user code cares
- * about). Returns a `disposer()` to stop watching.
- *
- * Without this hook, editing a middleware file in dev requires a
- * full server restart to see the change — the import map caches the
- * old version forever.
- */
 export function installMiddlewareHotReload(): () => void {
-  if (process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production') {
-    return () => { /* no-op outside dev */ }
-  }
-  let fsWatchers: Array<{ close: () => void }> = []
-  void (async () => {
-    try {
-      const fs = await import('node:fs')
-      const targets = [
-        appPath('Middleware'),
-        appPath('Middleware.ts'),
-      ]
-      for (const target of targets) {
-        try {
-          if (!fs.existsSync(target)) continue
-          const w = fs.watch(target, { recursive: true }, () => {
-            log.debug('[middleware] hot-reload: clearing cache')
-            clearMiddlewareCache()
-          })
-          fsWatchers.push(w)
-        }
-        catch { /* file not watchable — skip */ }
-      }
-    }
-    catch { /* node:fs not available — skip */ }
-  })()
-  return () => {
-    for (const w of fsWatchers) {
-      try { w.close() }
-      catch { /* ignore */ }
-    }
-    fsWatchers = []
-  }
+  return loadMiddlewareRuntimeModule().installMiddlewareHotReload()
 }
 
-/**
- * Drop every registered route-state mapping.
- *
- * The registry is module-scoped and lives for the life of the process, which
- * is what `listRegisteredRoutes()` and the boot-time validators read. That is
- * correct at runtime — routes are registered once at boot — but it means a
- * test that registers a route keeps it visible to every later caller in the
- * same process, including `assertRouteMiddlewareResolvable()`. A suite that
- * deliberately registers an unresolvable alias therefore made an unrelated
- * file's `serverResponse()` throw on routes it never declared.
- *
- * `clearMiddlewareCache()` deliberately does NOT do this: it flushes resolved
- * middleware so a hot-reloaded file is re-read, while the routes themselves
- * must survive. Clearing the route table is a separate, coarser action.
- */
 export function clearRouteMiddlewareRegistry(): void {
-  // Request handlers retain their route's array so chainable middleware can
-  // be read without a Map lookup on every dispatch. Empty those arrays before
-  // dropping the registry entries so this test/reset seam still affects live
-  // handlers exactly as it did before.
   for (const registry of routeStateRegistries) {
     const registeredKeys = clearedRouteKeysByRegistry.get(registry) ?? new Set<string>()
     for (const routeKey of registry.keys())
@@ -2277,156 +1863,17 @@ export function clearRouteMiddlewareRegistry(): void {
   routeStateRegistries.clear()
 }
 
-/**
- * Route keys that inherited `apiResponse: true` from a `route.group({
- * apiResponse: true }, …)` declaration. Checked at request time to flip
- * `req._forceJson`, which makes `formatResult()` skip content negotiation.
- * Action-level `apiResponse` (read from the resolved Action instance) is
- * applied separately and wins over the group setting.
- */
 let routeApiResponseRegistry: Set<string> | undefined
-
-/** Route keys whose `route.group({ validationResponse })` renders their validation failures. */
 let routeValidationResponseRegistry: Map<string, ValidationResponder> | undefined
 
-/** One middleware reference, taken apart. */
-interface ParsedMiddleware {
-  /** The alias or class name to load, with any leading `!` removed. */
-  readonly name: string
-  /** Whether the reference was negated with a leading `!`. */
-  readonly negated: boolean
-  /** Sanitized Server-Timing label for the original reference. */
-  readonly timingName: string
-  /** Whatever followed the first `:`, when the reference is not itself an alias. */
-  readonly params?: string
+export function findUnresolvableRouteMiddleware(): Promise<Array<{ alias: string, routes: string[] }>> {
+  return loadMiddlewareRuntimeModule().findUnresolvableRouteMiddleware()
 }
 
-let parsedMiddlewareCache: Map<string, ParsedMiddleware | Promise<ParsedMiddleware>> | undefined
-
-function parseMiddlewareEntry(middleware: string): ParsedMiddleware | Promise<ParsedMiddleware> {
-  const cache = parsedMiddlewareCache ??= new Map()
-  let parsed = cache.get(middleware)
-  if (!parsed) {
-    parsed = parseMiddlewareEntryUncached(middleware).then((resolved) => {
-      cache.set(middleware, resolved)
-      return resolved
-    }, (error) => {
-      cache.delete(middleware)
-      throw error
-    })
-    cache.set(middleware, parsed)
-  }
-  return parsed
+export function assertRouteMiddlewareResolvable(): Promise<void> {
+  return loadMiddlewareRuntimeModule().assertRouteMiddlewareResolvable()
 }
 
-/**
- * Parse a middleware reference into the name to load, its parameters, and
- * whether it was negated.
- *
- * The WHOLE reference is checked against the alias map before the colon is read
- * as a parameter separator, and that ordering is the fix for a guard that did
- * nothing. `app/Middleware.ts` ships `'env:production': 'EnvProduction'`, and
- * splitting first turned `.middleware('env:production')` into the alias `'env'`
- * with a parameter `'production'` - so it loaded `Env`, which accepts any of
- * the six known environments and ignores parameters outright. A route marked
- * production-only was open in local, dev and staging, and every one of the six
- * `env:*` aliases was unreachable. `'throttle:60,1'` is not an alias, so it
- * still splits and still passes `60,1` to `throttle`.
- *
- * Async because the alias map is loaded by dynamic import. The old sync
- * version could not consult it, which is why it did not.
- */
-async function parseMiddlewareEntryUncached(middleware: string): Promise<ParsedMiddleware> {
-  const timingName = middleware.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 32)
-  const negated = middleware.startsWith('!')
-  const bare = negated ? middleware.slice(1) : middleware
-  const aliases = await getMiddlewareAliases()
-
-  if (Object.hasOwn(aliases, bare))
-    return { name: bare, negated, timingName }
-
-  const colonIndex = bare.indexOf(':')
-  if (colonIndex === -1)
-    return { name: bare, negated, timingName }
-
-  return {
-    name: bare.substring(0, colonIndex),
-    negated,
-    timingName,
-    params: bare.substring(colonIndex + 1),
-  }
-}
-
-/**
- * Resolve every middleware alias referenced by a registered route and
- * report the ones that don't load. `csrf` is always checked too — it's
- * auto-injected on unsafe methods even when no route lists it.
- *
- * Resolution is inherently lazy (`.middleware(name)` is a sync chainable
- * that just records a string; the alias map and middleware modules load
- * via async dynamic import), so a throw at literal registration time is
- * impossible. Calling this after all routes are registered — the end of
- * `importRoutes()` and the compiled-binary boot in core/server — IS
- * effectively registration-time validation. See stacksjs/stacks#1957.
- */
-export async function findUnresolvableRouteMiddleware(): Promise<Array<{ alias: string, routes: string[] }>> {
-  const usage = new Map<string, { parsed: ParsedMiddleware, routes: string[] }>()
-  for (const registry of routeStateRegistries) {
-    for (const [routeKey, state] of registry) {
-      const entries = state.middleware
-      if (!entries)
-        continue
-      for (const entry of entries) {
-        // Shared aliases are synchronous after their first parse.
-        const pending = parseMiddlewareEntry(entry)
-        const parsed = pending instanceof Promise ? await pending : pending
-        // Reported without the parameters - those are the middleware's argument,
-        // not part of what has to resolve - but WITH the `!`, because `auth` and
-        // `!auth` are two different things to look up.
-        const alias = parsed.negated ? `!${parsed.name}` : parsed.name
-        const seen = usage.get(alias) ?? { parsed, routes: [] }
-        seen.routes.push(routeKey)
-        usage.set(alias, seen)
-      }
-    }
-  }
-  if (!usage.has('csrf'))
-    usage.set('csrf', { parsed: { name: 'csrf', negated: false, timingName: 'csrf' }, routes: ['(auto-injected on POST/PUT/PATCH/DELETE)'] })
-
-  const unresolvable: Array<{ alias: string, routes: string[] }> = []
-  for (const [alias, { parsed, routes }] of usage) {
-    const handler = await loadParsedMiddleware(parsed)
-    if (!handler || typeof handler.handle !== 'function')
-      unresolvable.push({ alias, routes })
-  }
-  return unresolvable
-}
-
-/**
- * Throw when any registered route references a middleware alias that
- * cannot be resolved. Fail-closed boot validation: a typo'd `auth` alias
- * must abort startup loudly, not serve the route unprotected (the
- * request-time guard in createMiddlewareHandler 500s as a backstop).
- */
-export async function assertRouteMiddlewareResolvable(): Promise<void> {
-  const unresolvable = await findUnresolvableRouteMiddleware()
-  if (unresolvable.length === 0)
-    return
-  const detail = unresolvable
-    .map(u => `"${u.alias}" (used by ${u.routes.join(', ')})`)
-    .join('; ')
-  throw new Error(`[Router] Unresolvable middleware alias(es): ${detail}. Check the alias map in app/Middleware.ts or add app/Middleware/<Class>.ts.`)
-}
-
-/**
- * Put the headers a middleware asked for on a response, as the success path
- * does after the action. Called first, so the router's own `X-Request-ID` and
- * `Server-Timing` still win a collision.
- *
- * A refusal returns from the middleware chain before that step, so a policy
- * set ahead of auth or CSRF - `Cache-Control: private, no-store` - was on the
- * 200 and missing from the 403 (stacksjs/stacks#2993).
- */
 function applyRequestedResponseHeaders(req: EnhancedRequest, headers: Headers): void {
   const requested = req._responseHeaders
   if (!requested || typeof requested !== 'object')
@@ -2544,7 +1991,7 @@ function finishSynchronousResult(
       const requestId = req._requestId
       if (requestId)
         finalized.headers.set('X-Request-ID', requestId)
-      applySecurityHeaders(finalized.headers)
+      loadSecurityHeadersModule().applySecurityHeaders(finalized.headers)
     }
     catch {
       return
@@ -2575,6 +2022,12 @@ function routeCapabilityFlags(routeKey: string, handler: StacksHandler, csrfEnab
 }
 
 let routeRateLimitModule: typeof import('./rate-limit') | undefined
+let routerHttpErrorModule: typeof import('@stacksjs/error-handling/http-error') | undefined
+
+function requestIsSecure(req: EnhancedRequest): boolean {
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+  return forwardedProto === 'https' || req.url.startsWith('https:')
+}
 
 function applyPendingFlashInputCookie(req: EnhancedRequest, response: Response): Response {
   return loadResponseCookiesModule().applyPendingFlashInputCookie(req, response, requestIsSecure(req))
@@ -2642,7 +2095,7 @@ function createMiddlewareHandler(
       if (ctxStore?.data)
         ctxStore.data.apiVersion = routeState.version
     }
-    if (!matchDomainAndConstraints(req, routeState, globalParamPatterns))
+    if ((routeState?.domainRegex || routeState?.paramConstraints || (globalParamPatterns !== undefined && globalParamPatterns.size > 0)) && !loadDomainConstraintsModule().matchDomainAndConstraints(req, routeState, globalParamPatterns))
       return await createNotFoundErrorResponse(new URL(req.url).pathname, req)
     if (routeMatchedChannel.hasSubscribers)
       publishRouteMatch(req, routeKey, handler, routeState?.middleware)
@@ -2710,7 +2163,7 @@ function createMiddlewareHandler(
      * read, the secure default remains in force and CSRF stays enabled.
      */
     if (handlerKey && (routeFlags & ROUTE_ACCEPTS_CSRF) !== 0 && actionSkipsCsrfCache.get(handlerKey) === undefined) {
-      const pending = resolveStringHandler(handlerKey)
+      const pending = loadActionRuntimeModule().resolveStringHandler(handlerKey)
       if (pending instanceof Promise) {
         try {
           await pending
@@ -2742,9 +2195,10 @@ function createMiddlewareHandler(
       if (routeModelsResolved)
         return null
       routeModelsResolved = true
-      if (!hasRouteParams || !hasRouteModelBindings())
+      if (!hasRouteParams || !hasRouteModelBindingsFast())
         return null
 
+      const rmb = loadRouteModelBindingModule()
       const boundModels: Record<string, unknown> = {}
       const paramsToCheck = routeParamOrder && routeParamOrder.length > 0
         ? routeParamOrder
@@ -2759,7 +2213,7 @@ function createMiddlewareHandler(
           continue
 
         const column = routeState?.paramColumns?.[paramName]
-        const resolution = await resolveRouteModel(paramName, rawValue, enhancedReq, {
+        const resolution = await rmb.resolveRouteModel(paramName, rawValue, enhancedReq, {
           column,
           withTrashed: routeState?.withTrashed,
           parentModels: { ...boundModels },
@@ -2768,7 +2222,7 @@ function createMiddlewareHandler(
         if (!resolution.bound)
           continue
 
-        const isExplicitBinding = hasExplicitRouteModelBinding(paramName)
+        const isExplicitBinding = rmb.hasExplicitRouteModelBinding(paramName)
         const hasCanMiddleware = routeState?.middleware?.some(
           m => typeof m === 'string' && (m === 'can' || m.startsWith('can:')),
         ) === true
@@ -2785,7 +2239,7 @@ function createMiddlewareHandler(
           routeState?.scopedBindings === true
           || (routeState?.scopedBindings !== false && column !== undefined)
         )
-        if (shouldScope && !verifyScopedBinding(lastParentParam!, lastParentModel, paramName, resolution.model)) {
+        if (shouldScope && !rmb.verifyScopedBinding(lastParentParam!, lastParentModel, paramName, resolution.model)) {
           const notFound = await createNotFoundErrorResponse(new URL(enhancedReq.url).pathname, enhancedReq)
           return await applyCorsIfConfigured(enhancedReq, notFound)
         }
@@ -2812,7 +2266,7 @@ function createMiddlewareHandler(
       && !routeState?.version
       && !routeState?.timeoutMs
     ) {
-      if (hasRouteParams && hasRouteModelBindings()) {
+      if (hasRouteParams && hasRouteModelBindingsFast()) {
         const bindingEarlyResponse = await ensureRouteModelsBound()
         if (bindingEarlyResponse)
           return bindingEarlyResponse
@@ -2972,9 +2426,10 @@ function createMiddlewareHandler(
           for (const middlewareEntry of unresolvedEntries) {
             let resolvedEntry = resolvedCache.get(middlewareEntry)
             if (!resolvedEntry) {
-              const pending = parseMiddlewareEntry(middlewareEntry)
+              const mwRuntime = loadMiddlewareRuntimeModule()
+              const pending = mwRuntime.parseMiddlewareEntry(middlewareEntry)
               const parsed = pending instanceof Promise ? await pending : pending
-              const loaded = loadParsedMiddleware(parsed)
+              const loaded = mwRuntime.loadParsedMiddleware(parsed)
               const middleware = loaded instanceof Promise ? await loaded : loaded
               if (middleware && typeof middleware.handle === 'function') {
                 const rawPriority = (middleware as { priority?: unknown }).priority
@@ -3179,7 +2634,7 @@ function createMiddlewareHandler(
 
       // Resolve Route Model Binding now that rate-limiting and middleware
       // (auth, CSRF, tenancy, throttle) have completed.
-      if (!routeModelsResolved && hasRouteParams && hasRouteModelBindings()) {
+      if (!routeModelsResolved && hasRouteParams && hasRouteModelBindingsFast()) {
         const bindingEarlyResponse = await ensureRouteModelsBound()
         if (bindingEarlyResponse)
           return bindingEarlyResponse
@@ -3355,7 +2810,7 @@ function createMiddlewareHandler(
             mergeServerTiming(h, timing)
           }
           if (!frameworkMetadataApplied)
-            applySecurityHeaders(h)
+            loadSecurityHeadersModule().applySecurityHeaders(h)
         }
 
         const errorMediaType = response.status >= 400
@@ -3476,14 +2931,14 @@ function createMiddlewareHandler(
             || routeState.domainRegex
             || routeState.paramConstraints
             || routeState.parseBody === false
-            || ((routeState.paramOrder?.length ?? 0) > 0 && hasRouteModelBindings())
+            || ((routeState.paramOrder?.length ?? 0) > 0 && hasRouteModelBindingsFast())
           ) {
             return handleAsyncInContext(req)
           }
         }
         if (
           (globalParamPatterns && globalParamPatterns.size > 0)
-          || (routeHasPathParams && hasRouteModelBindings())
+          || (routeHasPathParams && hasRouteModelBindingsFast())
           || routeMatchedChannel.hasSubscribers
         ) {
           return handleAsyncInContext(req)
@@ -3549,7 +3004,7 @@ function createMiddlewareHandler(
             }
           }
 
-          if (needsCsrf && !isValidCsrfRequest(req as unknown as Request & { _skipCsrf?: boolean, jsonBody?: unknown, formBody?: unknown }))
+          if (needsCsrf && !loadCsrfFileModule().isValidCsrfRequest(req as unknown as Request & { _skipCsrf?: boolean, jsonBody?: unknown, formBody?: unknown }))
             return handleAsyncInContext(req)
 
           if ((routeFlags & ROUTE_FORCES_JSON) !== 0)
@@ -3614,14 +3069,14 @@ function createMiddlewareHandler(
         || routeState.domainRegex
         || routeState.paramConstraints
         || routeState.timeoutMs
-        || ((routeState.paramOrder?.length ?? 0) > 0 && hasRouteModelBindings())
+        || ((routeState.paramOrder?.length ?? 0) > 0 && hasRouteModelBindingsFast())
       ) {
         return runWithRequestArgument(req, handleAsyncInContext, req)
       }
     }
     if (
       (globalParamPatterns && globalParamPatterns.size > 0)
-      || (routeHasPathParams && hasRouteModelBindings() && req.params !== undefined && Object.keys(req.params).length > 0)
+      || (routeHasPathParams && hasRouteModelBindingsFast() && req.params !== undefined && Object.keys(req.params).length > 0)
     ) {
       return runWithRequestArgument(req, handleAsyncInContext, req)
     }
@@ -3853,17 +3308,18 @@ function createChainableRoute(
       if (typeof param === 'string') {
         if (regex === undefined)
           throw new TypeError(`[Router] .where('${param}'): regex pattern is required`)
-        const compiled = compileParamConstraint(regex)
+        const compiled = loadDomainConstraintsModule().compileParamConstraint(regex)
         for (const state of states) {
           state.paramConstraints ??= {}
           state.paramConstraints[param] = compiled
         }
       }
       else {
+        const dc = loadDomainConstraintsModule()
         for (const [k, pattern] of Object.entries(param)) {
           if (pattern === undefined)
             continue
-          const compiled = compileParamConstraint(pattern)
+          const compiled = dc.compileParamConstraint(pattern)
           for (const state of states) {
             state.paramConstraints ??= {}
             state.paramConstraints[k] = compiled
@@ -3959,700 +3415,24 @@ function createChainableRoute(
   return chain
 }
 
-/**
- * Check if a file exists
- */
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    const file = Bun.file(path)
-    return await file.exists()
-  }
-  catch {
-    return false
-  }
-}
-
-/**
- * Reject handler paths that try to escape their expected root via
- * `..`/absolute paths/null bytes. Route definitions are author-trusted
- * today, but treating them as untrusted at the resolver boundary
- * costs nothing and prevents a future "let users register routes"
- * feature from turning into a path-traversal vector.
- */
-function assertSafeHandlerPath(handlerPath: string): void {
-  if (typeof handlerPath !== 'string' || handlerPath.length === 0) {
-    throw new Error(`[Router] Refusing to resolve handler '${String(handlerPath)}': empty or non-string`)
-  }
-  if (handlerPath.includes('\0')) {
-    throw new Error(`[Router] Refusing to resolve handler with null byte`)
-  }
-  if (handlerPath.startsWith('/') || /^[A-Za-z]:[\\/]/.test(handlerPath)) {
-    throw new Error(`[Router] Refusing to resolve absolute handler path '${handlerPath}'`)
-  }
-  // Disallow `../` segments. We do allow `./` because route definitions
-  // sometimes use `./Actions/Foo` style, but climbing out of `app/` is
-  // never legitimate.
-  const segments = handlerPath.split(/[/\\]/)
-  if (segments.some(s => s === '..')) {
-    throw new Error(`[Router] Refusing to resolve handler path '${handlerPath}' (contains '..' segment)`)
-  }
-}
-
-// Cache `import(fullPath)` promises so two routes that point at the
-// same action file share one in-flight import. Without this, registering
-// the same handler in two route groups (e.g. PostIndexAction under both
-// /cms and /blog) causes two parallel imports of the same module — and
-// the second one races against the first's mid-evaluation state, which
-// Bun surfaces as `Cannot access 'default' before initialization`.
-let _moduleImportCache: Map<string, Promise<any>> | undefined
-function cachedImport(fullPath: string): Promise<any> {
-  const cache = _moduleImportCache ??= new Map()
-  let p = cache.get(fullPath)
-  if (!p) {
-    p = import(fullPath)
-    cache.set(fullPath, p)
-  }
-  return p
-}
-
-// Resolved-handler cache. A string handler resolves to an immutable
-// RouteHandlerFn (module is import-cached, the action wrapper is rebuilt the
-// same way every time), so resolving it once per route and reusing the result
-// removes a per-request `fileExists` stat + closure allocation from the single
-// hottest path. Shares a promise while loading, then stores the function so
-// warm requests need no resolution await. Evicts on rejection for retries.
-// Same lifetime as `cachedImport` — a dev hot-reload restarts the process and
-// clears both, so this never serves a stale handler.
-let _resolvedHandlerCache: Map<string, RouteHandlerFn | Promise<RouteHandlerFn>> | undefined
-function resolveStringHandler(handlerPath: string): RouteHandlerFn | Promise<RouteHandlerFn> {
-  const cache = _resolvedHandlerCache ??= new Map()
-  let resolved = cache.get(handlerPath)
-  if (!resolved) {
-    resolved = resolveStringHandlerUncached(handlerPath).then((handler) => {
-      cache.set(handlerPath, handler)
-      return handler
-    }, (error) => {
-      cache.delete(handlerPath)
-      throw error
-    })
-    cache.set(handlerPath, resolved)
-  }
-  return resolved
-}
-
-/**
- * Resolve a string handler to an actual handler function
- * Supports user overrides: checks user's app/ first, then falls back to defaults
- */
-/**
- * The one 422 body a failed `validations:` block produces.
- *
- * This path used to hand-build `{ error: 'Validation failed', errors }`, which
- * made it the only error response in the framework without a `message`. Every
- * other one — `response.error()`, `unauthorized()`, `forbidden()`,
- * `notFound()`, and `validationError()` itself — goes through bun-router's
- * `response.error`, which emits `{ success: false, message, errors }`. So a
- * client correctly reading `data.message` got `undefined` for the one response
- * type forms hit most, and showed its own fallback string instead: a 5-character
- * password on `/login` reported "Invalid email or password" for a 422
- * (stacksjs/stacks#2227).
- *
- * Delegating rather than hand-building is the point: the envelope is defined in
- * exactly one place, so this path cannot drift from it again. A named helper
- * rather than an inline call so `createValidationErrorResponse` in
- * `error-handler.ts` — a third shape, nesting `errors` under `details` — has an
- * obvious thing to be reconciled with.
- */
-function validationFailureResponse(errors: Record<string, string[]>): Response {
-  return response.validationError(errors) as Response
-}
-
-/**
- * The page a form was posted from, as a path this application may send the
- * browser back to, or null when the request does not say or the form was not
- * on a page of this application's own.
- *
- * Only ever the path and query of the `Referer`, so the browser resolves it
- * against the address it posted to: behind the dev proxy and behind a load
- * balancer the router's own idea of its host is the upstream's.
- *
- * And only for a form on this origin. A form on another site that posts here
- * must not be able to choose a page of this one for a visitor to land on,
- * with its own values filled in. The browser says where a form was with
- * `Sec-Fetch-Site`, which no page can set and no proxy changes; a browser
- * too old to send it is held to its `Origin` and to the host the request was
- * made for. A page on a sibling subdomain is not sent back either: the
- * cookie that carries the messages would not reach it. Nor is a page whose
- * path begins with two slashes: as a `Location` that is another host.
- */
-function formPage(req: Request): string | null {
-  const referer = req.headers.get('referer')
-  if (!referer)
-    return null
-  let page: URL
-  try {
-    page = new URL(referer)
-  }
-  catch {
-    return null
-  }
-
-  const site = req.headers.get('sec-fetch-site')
-  if (site) {
-    if (site !== 'same-origin')
-      return null
-  }
-  else {
-    let host = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || req.headers.get('host')
-    if (!host) {
-      try {
-        host = new URL(req.url).host
-      }
-      catch {
-        return null
-      }
-    }
-    if (host !== page.host)
-      return null
-    const origin = req.headers.get('origin')
-    if (origin && origin !== page.origin)
-      return null
-  }
-  const target = `${page.pathname}${page.search}`
-  if (!isLocalPagePath(target))
-    return null
-  return target
-}
-
-/**
- * Whether this request is a form a browser posted as a page, so whatever
- * comes back is what the person sees.
- *
- * Not a GET, which a browser makes for a page and not for a form. Not a
- * caller that asked for data (`isApiRequest`: a JSON body, `fetch()`'s
- * `Accept: *\/*`, a client that sends no `Accept`). Not an action or route
- * group that answers JSON whoever asks (`apiResponse: true`). And, when the
- * browser says what it is fetching, a document or a frame: a script that
- * fetches with `Accept: text/html` is still a script, and is answered as one.
- */
-function isPageFormPost(req: EnhancedRequest): boolean {
-  // The Fetch standard upper-cases GET and HEAD however they were written.
-  const method = req.method
-  if (method === 'GET' || method === 'HEAD' || req._forceJson === true || req._rawBodyContentType === 'application/json')
-    return false
-  if (isApiRequest(req as unknown as Request))
-    return false
-  const destination = req.headers.get('sec-fetch-dest')
-  return !destination || destination === 'document' || destination === 'iframe' || destination === 'frame'
-}
-
-/**
- * Whether `path` is a page of this application a browser may be sent to: one
- * leading `/`, and nothing a browser reads as another host (`//evil`, `/\evil`,
- * a leading space or control character it strips first).
- */
-function isLocalPagePath(path: string): boolean {
-  if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\'))
-    return false
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001F\u007F\s\\]/.test(path.slice(0, 2)))
-    return false
-  try {
-    return new URL(path, 'http://stacks.invalid').host === 'stacks.invalid'
-  }
-  catch {
-    return false
-  }
-}
-
-/** Whether the request came over https, directly or through a proxy that says so. */
-function requestIsSecure(req: EnhancedRequest): boolean {
-  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
-  return forwardedProto === 'https' || req.url.startsWith('https:')
-}
-
-/**
- * Send the browser back to `page` with what it should be told, or null when
- * there is no application key to sign it with.
- */
-function backToPage(req: EnhancedRequest, page: string, told: { errors?: Record<string, string[]>, old?: Record<string, string | string[]>, notice?: string, formError?: string }): Response | null {
-  const flash = requireFormFlash()
-  const mark = page.indexOf('?')
-  const sealed = flash.sealFormFlash({
-    path: mark === -1 ? page : page.slice(0, mark),
-    errors: told.errors ?? {},
-    old: told.old ?? {},
-    notice: told.notice,
-    formError: told.formError,
-    expires: Date.now() + flash.FORM_FLASH_SECONDS * 1000,
-  }, (flash.config as { app?: { key?: string } }).app?.key)
-  if (!sealed)
-    return null
-  return new Response(null, {
-    status: 303,
-    headers: { 'location': page, 'set-cookie': flash.formFlashCookie(sealed, requestIsSecure(req)), 'cache-control': 'no-store' },
-  })
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
-
-/** A refusal as a page, for a browser with no page to be sent back to. */
-function refusedFormDocument(errors: Record<string, string[]>, status = 422): Response {
-  const messages = Object.values(errors).flat().map(message => `<li>${escapeHtml(message)}</li>`).join('')
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>This form could not be submitted</title></head><body style="margin:0;font-family:system-ui,sans-serif;background:#fafafa;color:#171717"><main style="max-width:32rem;margin:15vh auto;padding:0 1.5rem"><h1 style="font-size:1.25rem;margin:0 0 .75rem">This form could not be submitted</h1><ul style="margin:0 0 1rem;padding-left:1.25rem;line-height:1.6">${messages}</ul><p style="margin:0;color:#525252">Go back to the form, correct it and send it again.</p></main></body></html>`
-  return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
-}
-
-/**
- * Answer a request that failed validation (stacksjs/stacks#3309).
- *
- * A caller that asked for data gets the 422 body, as it always has. A browser
- * that posted a form gets its page back: it is sent to the page the form was
- * on, and the messages and what it posted go with it in a cookie that page
- * reads once (`requestContext.errors()`, `.old()`). The 422 body in a browser
- * tab was a page of JSON with the back button as the only way out, and
- * because `validations` run before `handle()`, no action could do anything
- * about it.
- *
- * Which caller this is follows what it asked for (`isApiRequest`), never the
- * endpoint: the same action answers a `fetch()` and a form.
- */
-function validationRefusal(req: EnhancedRequest, errors: Record<string, string[]>, responder?: ValidationResponder): Response {
-  if (!isPageFormPost(req)) {
-    const render = responder ?? req._validationResponse ?? appValidationResponder
-    return render ? render(errors, req as unknown as Request) : validationFailureResponse(errors)
-  }
-
-  const page = formPage(req as unknown as Request)
-  if (!page)
-    return refusedFormDocument(errors)
-
-  // No application key, so nothing to sign the cookie with, and an unsigned
-  // one is not read. The page saying what was wrong beats a silent redirect.
-  return backToPage(req, page, { errors, old: postedInput(req) }) ?? refusedFormDocument(errors)
-}
-
-/** What a refused form posted, less what must not travel, or nothing when it cannot be read back. */
-function postedInput(req: EnhancedRequest): Record<string, string | string[]> {
-  try {
-    return requireFormFlash().flashableInput(getAllInputFor(req))
-  }
-  catch {
-    // What was posted could not be read back. The message still goes.
-    return {}
-  }
-}
-
-/**
- * A refusal an action made itself, with `refuse()` (stacksjs/stacks#3311),
- * answered to a browser form: back to its page with the message, by field
- * when it names one and for the whole form when it does not, and with what
- * was posted. The status the action chose is kept for the page drawn when
- * there is nowhere to go back to.
- */
-function refusedByAction(req: EnhancedRequest, refusal: FormRefusal): Response {
-  const errors = { [refusal.field ?? '']: [refusal.message] }
-  const page = formPage(req as unknown as Request)
-  if (!page)
-    return refusedFormDocument(errors, refusal.status)
-  const told = refusal.field
-    ? { errors: { [refusal.field]: [refusal.message] } }
-    : { formError: refusal.message }
-  return backToPage(req, page, { ...told, old: postedInput(req) }) ?? refusedFormDocument(errors, refusal.status)
-}
-
-/**
- * What `authorize` or `before` answered, for the request that asked. They
- * stop the action with a `Response` of their own, which is sent as it is,
- * unless it is a `refuse()` and a browser form asked.
- */
-function hookAnswer(answer: Response, req: EnhancedRequest): Response {
-  const refusal = formRefusalOf(answer)
-  return refusal && isPageFormPost(req) ? refusedByAction(req, refusal) : answer
-}
-
-/**
- * Whether an action answered with data rather than with something it built
- * for the person to see.
- *
- * Data is a value the router serializes (an object, a list, a string, nothing
- * at all) or a `Response` the action made of JSON. A page it rendered, a
- * redirect, an error, a download and a stream are its own answer: that is
- * how an action that issues a secret shown once (a new API token) answers
- * with a page carrying it, and keeps it out of a redirect.
- */
-function answeredWithData(result: unknown): boolean {
-  if (!(result instanceof Response))
-    return !(result instanceof ReadableStream)
-  if (result.status < 200 || result.status > 299 || result.headers.has('content-disposition'))
-    return false
-  return result.status === 204 || JSON_CONTENT_TYPE.test(result.headers.get('content-type') ?? '')
-}
-
-/** A notice as a page, for a browser with no page to be sent back to. */
-function noticeDocument(notice: string): Response {
-  const text = escapeHtml(notice)
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text}</title></head><body style="margin:0;font-family:system-ui,sans-serif;background:#fafafa;color:#171717"><main style="max-width:32rem;margin:15vh auto;padding:0 1.5rem"><p role="status" style="font-size:1.25rem;margin:0">${text}</p></main></body></html>`
-  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
-}
-
-/**
- * Answer a request an action carried out (stacksjs/stacks#3312).
- *
- * The counterpart of {@link validationRefusal}. A browser form the action
- * answered with data is sent back to the page it was on, with the action's
- * `notice` for that page to show (`requestContext.notice()`). The data itself
- * was a page of JSON with the back button as the only way out, and it said
- * nothing a person could read: "revoked" and "broken" looked the same. Every
- * other caller gets the answer it always got.
- *
- * The words are the action's. With none the browser is still sent back, and
- * the page says nothing: a form that only reads has nothing to announce.
- */
-function actionAnswer(result: unknown, req: EnhancedRequest, action: RouterAction): Response {
-  if (!isPageFormPost(req))
-    return formatResult(result, req)
-  const refusal = formRefusalOf(result)
-  if (refusal)
-    return refusedByAction(req, refusal)
-  if (!answeredWithData(result))
-    return formatResult(result, req)
-
-  const declared = typeof action.notice === 'function' ? action.notice(result, req) : action.notice
-  const notice = typeof declared === 'string' ? declared.trim() : ''
-  // Where the action sends the browser next, else back to the form's page.
-  const onward = typeof action.next === 'function' ? action.next(result, req) : action.next
-  const page = (typeof onward === 'string' && isLocalPagePath(onward) ? onward : null) ?? formPage(req as unknown as Request)
-  if (!page)
-    return notice ? noticeDocument(notice) : formatResult(result, req)
-  if (!notice)
-    return new Response(null, { status: 303, headers: { 'location': page, 'cache-control': 'no-store' } })
-  // No application key to sign the notice with: say it here instead.
-  return backToPage(req, page, { notice }) ?? noticeDocument(notice)
-}
-
-let formFlashModule: typeof import('@stacksjs/config') | undefined
-/** `@stacksjs/config`, loaded the first time a form is sent back to its page and not before. */
-function requireFormFlash(): typeof import('@stacksjs/config') {
-  return formFlashModule ??= require('@stacksjs/config') as typeof import('@stacksjs/config')
-}
-
-/**
- * Whether this request is asking "would this be accepted?" rather than
- * "do this" (stacksjs/stacks#2226).
- *
- * An Action's `validations:` block was a server-only artifact: nothing could
- * read it from a template or a client script, so every form in every app
- * retyped the rules in the browser and the two copies drifted. The framework's
- * own defaults demonstrated it — the browser refused a 7-character password
- * that `POST /register` would have accepted.
- *
- * Rather than serialise the rules (a `schema.*` chain is a live object with
- * no faithful JSON projection), the client asks the real endpoint to run the
- * real rules and stops short of the side effect. Same shape as Laravel
- * Precognition, and deliberately header-compatible with it.
- *
- * `?_validate=1` is accepted too: a header cannot be set on a plain form
- * submission or a `<script client>` block using a bare fetch shorthand, and
- * requiring one would have put this out of reach of the simplest caller.
- */
 export function precognitionRequest(req: EnhancedRequest, knownHeader?: string | null): { only: string[] } | null {
-  const header = knownHeader === undefined ? req.headers?.get?.('Precognition') : knownHeader
-  const viaHeader = typeof header === 'string' && header.toLowerCase() === 'true'
-
-  let viaQuery = false
-  try {
-    // Ordinary action requests have no query to inspect. A true header also
-    // settles the decision without parsing the URL again.
-    if (!viaHeader && req.url.includes('?'))
-      viaQuery = new URL(req.url).searchParams.get('_validate') === '1'
-  }
-  catch {
-    viaQuery = false
-  }
-
-  if (!viaHeader && !viaQuery)
-    return null
-
-  // `Precognition-Validate-Only: email,password` narrows the run to the fields
-  // the form has actually touched, which is what makes validate-on-blur usable:
-  // without it, blurring the first field reports every later field as empty.
-  const only = (req.headers?.get?.('Precognition-Validate-Only') ?? '')
-    .split(',')
-    .map(field => field.trim())
-    .filter(Boolean)
-
-  return { only }
+  return loadActionRuntimeModule().precognitionRequest(req, knownHeader)
 }
 
-/**
- * The "nothing to report" answer to a precognition request. 204 rather than an
- * empty 200 so a client cannot mistake it for the action's real result.
- *
- * `Vary` because the same URL and method now has two different answers
- * depending on a request header — without it a shared cache is entitled to
- * serve this 204 to a caller that meant to submit.
- */
 export function precognitionSuccess(): Response {
-  return new Response(null, {
-    status: 204,
-    headers: {
-      'Precognition': 'true',
-      'Precognition-Success': 'true',
-      'Vary': 'Precognition, Precognition-Validate-Only',
-    },
-  })
+  return loadActionRuntimeModule().precognitionSuccess()
 }
-
-let registeredActionResolver: ReturnType<ModuleResolutionModule['loadRegisteredActionResolver']> | undefined
-
-/** Whether a registry entry names a file under the app's own `app/Actions`. */
-function isInsideAppActions(file: string): boolean {
-  const local = relative(appPath('Actions'), file)
-  return Boolean(local) && local !== '..' && !local.startsWith(`..${sep}`) && !isAbsolute(local)
-}
-
-const staleRegistryWarned = new Set<string>()
-
-/** Said once per action, since it names a registry to regenerate rather than a request that failed. */
-function warnStaleActionRegistry(name: string, registered: string, appFile: string): void {
-  if (staleRegistryWarned.has(name))
-    return
-  staleRegistryWarned.add(name)
-  log.warn(`[router] The action registry maps ${name} to ${registered}, but the app has ${appFile}; using the app's. The registry is stale: run \`./buddy generate:auto-imports\` and commit storage/framework/auto-imports if you track it.`)
-}
-
-/** Preserve source precedence; native app builds emit colocated .js Actions. */
-function appActionModulePath(sourcePath: string): string {
-  if (!sourcePath.endsWith('.ts') || lstatSync(sourcePath, { throwIfNoEntry: false }))
-    return sourcePath
-
-  const local = relative(appPath('Actions'), sourcePath)
-  if (!local || local === '..' || local.startsWith(`..${sep}`) || isAbsolute(local))
-    return sourcePath
-
-  const emitted = `${sourcePath.slice(0, -3)}.js`
-  return statSync(emitted, { throwIfNoEntry: false })?.isFile() ? emitted : sourcePath
-}
-
-/**
- * Action modules handed to the router already imported, by handler string.
- *
- * A compiled binary cannot import an action off disk: the file would resolve
- * its own `@stacksjs/*` imports from disk too, which is not where the bundle
- * keeps them. Something that compiles routes into a binary (the desktop agent
- * launcher) imports the actions those routes name statically and registers
- * them here, so `'Actions/SaveTab'` resolves inside the bundle.
- */
-const providedActions = new Map<string, () => Promise<{ default?: unknown }>>()
 
 export function provideActions(loaders: Record<string, () => Promise<{ default?: unknown }>>): void {
-  for (const [name, load] of Object.entries(loaders))
-    providedActions.set(name.endsWith('.ts') ? name.slice(0, -3) : name, load)
+  loadActionRuntimeModule().provideActions(loaders)
 }
 
-/**
- * The function a route would run for an action named by its handler string
- * (`'Actions/Orders/ShipOrderAction'`), without a route being registered for
- * it.
- *
- * For code that is given an action by name and has to run it as the router
- * would: the dashboard does, for the actions a model lists under
- * `dashboard.actions`. It is the route's own path, not a second one, so the
- * app's file wins over the framework's, and the action's `validations`,
- * `authorize` and `before` all run before `handle()` and its result comes
- * back as the response the route would have sent. An error `handle()` throws
- * is thrown from here; left alone, the route that called this answers it the
- * way it answers its own.
- *
- * The function takes the request an action is handed, so one action can pass
- * its own on.
- *
- * Only an action: a controller or a path outside `Actions/` is refused, since
- * what names it may be declared a long way from a routes file.
- */
-export async function resolveActionHandler(handlerPath: string): Promise<(request: RequestInstance<any, any>) => Response | Promise<Response>> {
-  if (typeof handlerPath !== 'string' || !/^Actions\/[\w/-]+(?:\.ts)?$/.test(handlerPath) || handlerPath.includes('Controller'))
-    throw new Error(`[Router] '${String(handlerPath)}' does not name an action. An action is named by its path under app/, as in 'Actions/Orders/ShipOrderAction'.`)
-  const handler = await resolveStringHandler(handlerPath)
-  // What an action is handed as `RequestInstance` is the router's own request
-  // object, so the one a caller holds is the one the named action is given.
-  return request => handler(request as unknown as EnhancedRequest)
+export function resolveActionHandler(handlerPath: string): Promise<(request: RequestInstance<any, any>) => Response | Promise<Response>> {
+  return loadActionRuntimeModule().resolveActionHandler(handlerPath)
 }
 
-/**
- * The action behind each handler string that has been resolved, for
- * {@link resolveActionValidations}. Resolving hands back only the function a
- * route runs, which is right for running one and says nothing about what it
- * takes.
- */
-const namedActions = new Map<string, RouterAction>()
-
-/**
- * What an action named by its handler string takes as input: its own
- * `validations`, or nothing when it declares none.
- *
- * For code that has to ask a person for an action's input before running it.
- * The dashboard does, for a model's `dashboard.actions`: an action that
- * validates a `reason` is given a form with a reason in it. The rules are
- * the action's own objects, the ones {@link resolveActionHandler} checks the
- * request against, so what is asked for and what is enforced cannot differ.
- *
- * Route parameters are part of an action's input too. Which of these are
- * parameters depends on the route that runs it, so that is the caller's to
- * leave out.
- */
-export async function resolveActionValidations(handlerPath: string): Promise<ActionValidations | undefined> {
-  // Resolving loads the action, and refuses anything that is not one.
-  await resolveActionHandler(handlerPath)
-  return namedActions.get(handlerPath)?.validations
-}
-
-async function resolveStringHandlerUncached(handlerPath: string): Promise<RouteHandlerFn> {
-  assertSafeHandlerPath(handlerPath)
-  let modulePath = handlerPath
-
-  // Remove trailing .ts if present
-  modulePath = modulePath.endsWith('.ts') ? modulePath.slice(0, -3) : modulePath
-
-  const provided = providedActions.get(modulePath)
-  if (provided) {
-    const action = (await provided()).default as RouterAction | undefined
-    if (!action || typeof action.handle !== 'function')
-      throw new Error(`Action '${handlerPath}' has no default export with a handle() method`)
-    namedActions.set(handlerPath, action)
-    return wrapAction(action, handlerPath)
-  }
-
-  // Handle controller-based routing (e.g., 'Controllers/MyController@method')
-  if (modulePath.includes('Controller')) {
-    const [controllerPath, methodName = 'index'] = modulePath.split('@')
-
-    // Try user path first, then fall back to defaults
-    const userPath = appPath(`${controllerPath}.ts`)
-    const defaultPath = resolveDefaultsPath(`app/${controllerPath}.ts`)
-    const fullPath = await fileExists(userPath) ? userPath : defaultPath
-
-    try {
-      const controller = await cachedImport(fullPath)
-
-      if (!controller.default || typeof controller.default !== 'function') {
-        throw new Error(`Controller ${controllerPath} does not export a default class`)
-      }
-
-      // eslint-disable-next-line new-cap
-      const instance = new controller.default()
-
-      if (typeof instance[methodName] !== 'function') {
-        throw new Error(`Method ${methodName} not found in controller ${controllerPath}`)
-      }
-
-      return async (req: EnhancedRequest) => {
-        const result = await instance[methodName](req)
-        return formatResult(result, req)
-      }
-    }
-    catch (error) {
-      log.error(`[Router] Failed to load controller '${fullPath}':`, error)
-      throw error
-    }
-  }
-
-  // Handle action-based routing (e.g., 'Actions/MyAction')
-  let fullPath: string
-
-  if (modulePath.includes('storage/framework/orm')) {
-    fullPath = modulePath
-  }
-  else if (modulePath.includes('OrmAction')) {
-    fullPath = storagePath(`framework/actions/src/${modulePath}.ts`)
-  }
-  else if (modulePath.includes('Actions')) {
-    // The registry first: it already encodes the app-over-defaults override,
-    // it is the same list the compiler checked the handler string against, and
-    // it works inside a compiled binary where probing source paths does not.
-    const resolveRegisteredAction = await (registeredActionResolver ??= loadModuleResolutionModule().then(({ loadRegisteredActionResolver }) => loadRegisteredActionResolver(storagePath('framework/auto-imports'))))
-    const registered = resolveRegisteredAction(modulePath)
-    const userPath = appActionModulePath(projectPath(`app/${modulePath}.ts`))
-
-    if (registered && !isInsideAppActions(registered) && await fileExists(userPath)) {
-      // The app has this action and the registry names another file: the
-      // registry predates the app's file. Every other branch here prefers the
-      // app, and so does the generator whenever it runs, so the app's file
-      // wins. A stale committed registry ran an app on the framework's
-      // default auth for a week, with nothing saying so (stacksjs/stacks#2947).
-      warnStaleActionRegistry(modulePath, registered, userPath)
-      fullPath = userPath
-    }
-    else if (registered) {
-      fullPath = appActionModulePath(registered)
-    }
-    else {
-      // Try user path first, then fall back to defaults
-      const defaultPath = resolveDefaultsPath(`app/${modulePath}.ts`)
-      fullPath = await fileExists(userPath) ? userPath : defaultPath
-    }
-  }
-  else {
-    // Generic app path - try user first, then defaults
-    const userPath = appPath(`${modulePath}.ts`)
-    const defaultPath = resolveDefaultsPath(`app/${modulePath}.ts`)
-    fullPath = await fileExists(userPath) ? userPath : defaultPath
-  }
-
-
-  try {
-    const actionModule = await cachedImport(fullPath)
-    const action = actionModule.default
-
-    if (!action) {
-      throw new Error(`Action '${handlerPath}' has no default export`)
-    }
-
-    if (typeof action.handle !== 'function') {
-      log.error(`[Router] Action '${handlerPath}' structure:`, Object.keys(action))
-      throw new Error(`Action '${handlerPath}' has no handle() method. Got: ${typeof action.handle}`)
-    }
-
-    namedActions.set(handlerPath, action)
-    return wrapAction(action, handlerPath)
-  }
-  catch (importError) {
-    log.error(`[Router] Failed to import action '${fullPath}':`, importError)
-    throw importError
-  }
-}
-
-/**
- * Anything the router is willing to treat as an action.
- *
- * Structural rather than `instanceof Action`, because an action can also be a
- * plain object with a `handle()` - the framework's own defaults include both
- * shapes - and because a duplicated install would make an `instanceof` check
- * reject a perfectly good action from the other copy of the package.
- */
-export interface RouterAction {
-  handle: (req: any) => unknown
-  validations?: ActionValidations
-  authorize?: (req: any) => unknown
-  before?: (req: any) => unknown
-  skipCsrf?: boolean
-  csrf?: boolean
-  apiResponse?: boolean
-  /** How this action answers a failed `validations` block (stacksjs/stacks#3588). */
-  validationResponse?: ValidationResponder
-  /** What to tell a person whose browser form this action carried out (stacksjs/stacks#3312). */
-  notice?: string | ((result: any, req: any) => string | null | undefined)
-  /** Where a browser form this action carried out goes next (stacksjs/stacks#3312). */
-  next?: string | ((result: any, req: any) => string | null | undefined)
-  model?: unknown
-  modelDefinition?: unknown
-  name?: string
-  responses?: unknown
-  responseHeaders?: unknown
-  requestHeaders?: unknown
+export function resolveActionValidations(handlerPath: string): Promise<ActionValidations | undefined> {
+  return loadActionRuntimeModule().resolveActionValidations(handlerPath)
 }
 
 /** Whether a route handler is an action rather than a plain function. */
@@ -4662,812 +3442,22 @@ export function isRouterAction(handler: unknown): handler is RouterAction {
     && typeof (handler as RouterAction).handle === 'function'
 }
 
-/**
- * Turn a resolved action into the function the route actually runs.
- *
- * Split out of the string-resolution path so registering an action by import
- * (`createTypedRouter().get('/x', ShowAction)`) and registering it by name
- * (`route.get('/x', 'Actions/ShowAction')`) share one runtime path. The two
- * forms differ only in when the module is loaded and in what the compiler can
- * see; everything below - validation, precognition, `authorize`, `before`,
- * result formatting, error reporting - is the same code for both.
- *
- * `handlerKey` identifies the action for the CSRF skip cache and for error
- * labels. It is the handler string when there is one, and the route key
- * otherwise.
- */
 export function wrapAction(action: RouterAction, handlerKey: string): RouteHandlerFn {
-  // Action-level CSRF opt-out flag. Read once at resolve time and
-  // memoize against the original handler path so the CSRF gate can
-  // skip lookups without re-importing the action on every request.
-  // Accept both spellings: `skipCsrf: true` (intent-explicit) and
-  // `csrf: false` (group-config-shaped).
-  const actionSkipsCsrf = action.skipCsrf === true || action.csrf === false
-  actionSkipsCsrfCache.set(handlerKey, actionSkipsCsrf)
-
-  // Action-level apiResponse: when `true`, force JSON responses for this
-  // route regardless of content negotiation. Wins over the group-level
-  // flag (which `createMiddlewareHandler` already applied).
-  const actionForcesJson = action.apiResponse === true
-
-  // A `next` written as a string is the application's own page or a mistake,
-  // and a mistake is said where the route is registered, not on the first
-  // shopper to finish the form.
-  if (typeof action.next === 'string' && !isLocalPagePath(action.next))
-    throw new Error(`Action '${action.name ?? handlerKey}' declares next: '${action.next}', which is not a path of this application. Write a path that starts with one '/'.`)
-
-  /*
-   * The rules `request.validate()` falls back to, derived once.
-   *
-   * An action with a model attached and no explicit `validations` gets its
-   * rules by reflecting over `Object.entries(model.attributes)` - and that
-   * was happening per request, for an action object that does not change
-   * between them. Every default `useApi`-generated CRUD action pays it, on
-   * every call, to rebuild the same object.
-   */
-  const requestValidationRules = action.validations
-    ?? modelValidationRules(action.modelDefinition ?? action.model)
-  const actionValidationEntries = action.validations
-    ? compileActionValidationEntries(action.validations)
-    : undefined
-  // Rules that need the request's bytes (`file().clean()`, `file().mime()`),
-  // run after the synchronous rules pass (stacksjs/stacks#3329). Most actions
-  // have none and keep the synchronous fast path.
-  const asyncValidationEntries = actionValidationEntries?.filter(
-    ([, validation]) => typeof (validation.rule as { validateAsync?: unknown })?.validateAsync === 'function',
-  ) ?? []
-  const routeSeparator = handlerKey.indexOf(':')
-  const actionMayHaveRouteParams = routeSeparator === -1
-    || handlerKey.indexOf('{', routeSeparator + 1) !== -1
-
-  const prepareRequest = (req: EnhancedRequest): Response | undefined => {
-    // A precognition request answers "would this be accepted?" and must
-    // never reach handle(). An action with no validations still returns early:
-    // running the handler because there was nothing to check would make
-    // the probe itself the side effect (#2226).
-    const precognitionHeader = req.headers.get('Precognition')
-    const requestHasQuery = req.url.includes('?')
-    const precognition = precognitionHeader === null && !requestHasQuery
-      ? null
-      : precognitionRequest(req, precognitionHeader)
-    if (precognition) {
-      if (!action.validations)
-        return precognitionSuccess()
-
-      const rules = precognition.only.length > 0
-        ? Object.fromEntries(
-            Object.entries(action.validations).filter(([field]) => precognition.only.includes(field)),
-          )
-        : action.validations
-
-      const precognitionResult = validateActionInputSync(
-        req,
-        rules,
-        rules === action.validations ? actionValidationEntries : undefined,
-        actionMayHaveRouteParams,
-        true,
-        requestHasQuery,
-      )
-      return precognitionResult.valid
-        ? precognitionSuccess()
-        : validationFailureResponse(precognitionResult.errors)
-    }
-
-    if (action.validations) {
-      const validationResult = validateActionInputSync(req, action.validations, actionValidationEntries, actionMayHaveRouteParams, true, requestHasQuery)
-      if (!validationResult.valid)
-        return validationRefusal(req, validationResult.errors, action.validationResponse)
-    }
-  }
-
-  const rethrowActionError = (handleError: unknown): never => {
-    report(handleError, { label: `[Router] action.handle() for '${handlerKey}'` })
-    throw handleError
-  }
-
-  const runAsyncValidations = async (req: EnhancedRequest): Promise<Response | undefined> => {
-    const input = getRequestInput(req, asyncValidationEntries, actionMayHaveRouteParams, req.url.includes('?'))
-    let errors: Record<string, string[]> | undefined
-    for (const entry of asyncValidationEntries) {
-      const [field, validation] = entry
-      const rule = validation.rule as unknown as { validateAsync: (value: unknown) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
-      let result: { valid: boolean, errors?: Array<{ message: string }> }
-      try {
-        result = await rule.validateAsync(input[field])
-      }
-      catch {
-        result = { valid: false, errors: [{ message: `${field} validation failed` }] }
-      }
-      if (result.valid) continue
-      const { decorate } = entry[2] ??= createValidationFieldLabel(field)
-      const messages = typeof validation.message === 'string'
-        ? [validation.message]
-        : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
-      ;(errors ??= Object.create(null))[field] = messages
-    }
-    return errors ? validationRefusal(req, errors, action.validationResponse) : undefined
-  }
-
-  if (typeof action.authorize !== 'function' && typeof action.before !== 'function' && asyncValidationEntries.length === 0) {
-    return (req: EnhancedRequest) => {
-      if (actionSkipsCsrf)
-        req._skipCsrf = true
-      if (actionForcesJson)
-        req._forceJson = true
-      req._requestValidationRules = requestValidationRules
-
-      try {
-        const earlyResponse = prepareRequest(req)
-        if (earlyResponse)
-          return earlyResponse
-
-        const result = action.handle(req)
-        return result instanceof Promise
-          ? result.then(
-              (value) => {
-                try {
-                  return actionAnswer(value, req, action)
-                }
-                catch (error) {
-                  return rethrowActionError(error)
-                }
-              },
-              rethrowActionError,
-            )
-          : actionAnswer(result, req, action)
-      }
-      catch (handleError) {
-        return rethrowActionError(handleError)
-      }
-    }
-  }
-
-  return async (req: EnhancedRequest) => {
-    if (actionSkipsCsrf) {
-      ;req._skipCsrf = true
-    }
-    if (actionForcesJson) {
-      ;req._forceJson = true
-    }
-    ;req._requestValidationRules = requestValidationRules
-    try {
-      const earlyResponse = prepareRequest(req)
-      if (earlyResponse)
-        return earlyResponse
-
-      if (asyncValidationEntries.length > 0) {
-        const refusal = await runAsyncValidations(req)
-        if (refusal)
-          return refusal
-      }
-
-      // Action lifecycle hooks (stacksjs/stacks#1870 R-5).
-      // `authorize` runs after validation so the handler can rely on
-      // a typed, validated payload when deciding access. A literal
-      // `false` short-circuits with a generic 403 (intentionally
-      // opaque to avoid info-disclosure); returning a Response lets
-      // the caller customise the status/body.
-      if (typeof action.authorize === 'function') {
-        const pendingAuth = action.authorize(req)
-        // Only objects and functions can be thenables. Keep their native
-        // await semantics, including a single read of a custom `then` getter,
-        // without scheduling a continuation for booleans or void results.
-        const auth = pendingAuth !== null && (typeof pendingAuth === 'object' || typeof pendingAuth === 'function')
-          ? await pendingAuth
-          : pendingAuth
-        if (auth instanceof Response) return hookAnswer(auth, req)
-        if (auth === false) {
-          return Response.json({ error: 'Forbidden' }, { status: 403 })
-        }
-      }
-
-      // `before` runs after authorize; returning a Response still
-      // short-circuits, returning void continues into `handle()`.
-      if (typeof action.before === 'function') {
-        const pendingBefore = action.before(req)
-        const pre = pendingBefore !== null && (typeof pendingBefore === 'object' || typeof pendingBefore === 'function')
-          ? await pendingBefore
-          : pendingBefore
-        if (pre instanceof Response) return hookAnswer(pre, req)
-      }
-
-      const pendingResult = action.handle(req)
-      const result = pendingResult instanceof Promise ? await pendingResult : pendingResult
-      return actionAnswer(result, req, action)
-    }
-    catch (handleError) {
-      return rethrowActionError(handleError)
-    }
-  }
+  return loadActionRuntimeModule().wrapAction(action, handlerKey)
 }
 
-// `ActionValidations` and `ValidationResult` are imported from
-// `@stacksjs/actions` — they're a single source of truth, owned by the
-// actions package. The previous local copies here drifted out of sync
-// during the #1865 typed-request work (stacksjs/stacks#1870 R-3).
-
-/**
- * Run an action's declarative `validations:` against the request.
- *
- * The action path uses this synchronous core because input collection and the
- * validator contract are synchronous. The exported wrapper below stays
- * Promise-based for compatibility with callers that chain or await it.
- */
-interface CompiledFastValidator {
-  accept: (value: unknown) => boolean
-  ruleCount: number
-  isRequired: boolean
+export function validateActionInput(req: EnhancedRequest, validations: ActionValidations): Promise<ValidationResult> {
+  return loadActionValidationModule().validateActionInput(req, validations)
 }
 
-type ActionValidationEntry = [
-  string,
-  ActionValidations[string],
-  ReturnType<typeof createValidationFieldLabel>?,
-  CompiledFastValidator?,
-]
-type CompiledActionValidationEntries = ActionValidationEntry[] & {
-  hasConditionals?: boolean
-  hasProtoKey?: boolean
-  allFastAccept?: boolean
-}
-const EMPTY_VALIDATION_ERRORS = Object.freeze({}) as Record<string, string[]>
-const VALID_ACTION_VALIDATION_RESULT = Object.freeze({
-  valid: true,
-  errors: EMPTY_VALIDATION_ERRORS,
-}) as ValidationResult
-
-const isNonEmptyString = (value: unknown): boolean => typeof value === 'string' && value.length > 0
-const isFiniteNumber = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value)
-const isBooleanValue = (value: unknown): boolean => typeof value === 'boolean'
-
-interface InspectableValidatorRule {
-  name?: string
-  isRequired?: boolean
-  rules?: Array<{ name?: string, message?: string, params?: Record<string, unknown> }>
-  __conditionals?: unknown[]
-}
-
-/**
- * Compile a zero-allocation acceptance check for standard primitive
- * ts-validation rules (`string`, `number`, `boolean` with optional length or
- * range bounds). Any failure or unrecognized rule falls back to
- * `rule.validate(value)` so error messages and custom rules stay identical.
- */
-function compileFastValidator(rule: unknown): CompiledFastValidator | undefined {
-  if (!rule || typeof rule !== 'object')
-    return undefined
-  const candidate = rule as InspectableValidatorRule
-  if (candidate.__conditionals?.length)
-    return undefined
-  if (Object.hasOwn(candidate, 'validate'))
-    return undefined
-  const proto = Object.getPrototypeOf(candidate) as object | null
-  if (!proto || Object.hasOwn(proto, 'validate'))
-    return undefined
-  const rules = candidate.rules
-  const isRequired = candidate.isRequired
-  if (!Array.isArray(rules) || typeof isRequired !== 'boolean' || rules.length === 0)
-    return undefined
-
-  if (candidate.name === 'string') {
-    let minLen = isRequired ? 1 : 0
-    let maxLen = Number.POSITIVE_INFINITY
-    let exactLen = -1
-    for (let i = 0; i < rules.length; i++) {
-      const r = rules[i]!
-      if (r.name === 'string')
-        continue
-      if (r.name === 'min' && typeof r.params?.min === 'number') {
-        if (r.params.min > minLen)
-          minLen = r.params.min
-        continue
-      }
-      if (r.name === 'max' && typeof r.params?.max === 'number') {
-        if (r.params.max < maxLen)
-          maxLen = r.params.max
-        continue
-      }
-      if (r.name === 'length' && typeof r.params?.length === 'number') {
-        exactLen = r.params.length
-        continue
-      }
-      return undefined
-    }
-    const accept = isRequired
-      ? (exactLen === -1 && minLen === 1 && maxLen === Number.POSITIVE_INFINITY
-          ? isNonEmptyString
-          : (value: unknown) => typeof value === 'string' && value.length >= minLen && value.length <= maxLen && (exactLen === -1 || value.length === exactLen))
-      : (exactLen === -1 && minLen === 0 && maxLen === Number.POSITIVE_INFINITY
-          ? (value: unknown) => value === undefined || value === null || typeof value === 'string'
-          : (value: unknown) => value === undefined || value === null || value === '' || (typeof value === 'string' && value.length >= minLen && value.length <= maxLen && (exactLen === -1 || value.length === exactLen)))
-    return { accept, ruleCount: rules.length, isRequired }
-  }
-
-  if (candidate.name === 'number') {
-    let minVal = Number.NEGATIVE_INFINITY
-    let maxVal = Number.POSITIVE_INFINITY
-    for (let i = 0; i < rules.length; i++) {
-      const r = rules[i]!
-      if (r.name === 'number')
-        continue
-      if (r.name === 'custom' && r.message === 'Must be a finite number')
-        continue
-      if (r.name === 'min' && typeof r.params?.min === 'number') {
-        if (r.params.min > minVal)
-          minVal = r.params.min
-        continue
-      }
-      if (r.name === 'max' && typeof r.params?.max === 'number') {
-        if (r.params.max < maxVal)
-          maxVal = r.params.max
-        continue
-      }
-      return undefined
-    }
-    const accept = isRequired
-      ? (minVal === Number.NEGATIVE_INFINITY && maxVal === Number.POSITIVE_INFINITY
-          ? isFiniteNumber
-          : (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= minVal && value <= maxVal)
-      : (minVal === Number.NEGATIVE_INFINITY && maxVal === Number.POSITIVE_INFINITY
-          ? (value: unknown) => value === undefined || value === null || value === '' || (typeof value === 'number' && Number.isFinite(value))
-          : (value: unknown) => value === undefined || value === null || value === '' || (typeof value === 'number' && Number.isFinite(value) && value >= minVal && value <= maxVal))
-    return { accept, ruleCount: rules.length, isRequired }
-  }
-
-  if (candidate.name === 'boolean' && rules.length === 1 && rules[0]!.name === 'boolean') {
-    const accept = isRequired
-      ? isBooleanValue
-      : (value: unknown) => value === undefined || value === null || value === '' || typeof value === 'boolean'
-    return { accept, ruleCount: 1, isRequired }
-  }
-
-  return undefined
-}
-
-/** Cache route entries; predicates run through validate exactly once, including failures. */
-function compileActionValidationEntries(validations: ActionValidations): CompiledActionValidationEntries {
-  const entries = Object.entries(validations).map(([field, validation]) => [
-    field,
-    validation,
-    undefined,
-    compileFastValidator(validation.rule),
-  ] as ActionValidationEntry) as CompiledActionValidationEntries
-  let hasConditionals = false
-  let hasProtoKey = false
-  let allFastAccept = entries.length > 0
-  for (let i = 0; i < entries.length; i++) {
-    const [field, validation, , fast] = entries[i]!
-    if (field === '__proto__')
-      hasProtoKey = true
-    if ((validation.rule as { __conditionals?: unknown[] }).__conditionals?.length)
-      hasConditionals = true
-    if (!fast)
-      allFastAccept = false
-  }
-  entries.hasConditionals = hasConditionals
-  entries.hasProtoKey = hasProtoKey
-  entries.allFastAccept = allFastAccept
-  return entries
-}
-
-function createValidationFieldLabel(field: string): { label: string, decorate: (message: string) => string } {
-  const label = field
-    .replace(/[-_]+/g, ' ')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/^./, c => c.toUpperCase())
-  const lowerField = field.toLowerCase()
-  return {
-    label,
-    decorate: (message: string) => {
-      if (message.toLowerCase().startsWith(lowerField) || message.includes(label))
-        return message
-      // ts-validation's messages are sentences of their own ("This field is
-      // required", "Must be at least 18"), so prefixing the label gave "Title
-      // This field is required" and "Age Must be at least 18". The label takes
-      // the place of "This field", and the word after it loses its capital
-      // unless it is an acronym ("URL").
-      if (message.startsWith('This field '))
-        return `${label} ${message.slice('This field '.length)}`
-      return `${label} ${/^[A-Z][a-z]/.test(message) ? message[0]!.toLowerCase() + message.slice(1) : message}`
-    },
-  }
-}
-
-function validateActionInputSync(
-  req: EnhancedRequest,
-  validations: ActionValidations,
-  compiledEntries?: CompiledActionValidationEntries,
-  mayHaveRouteParams = true,
-  reuseSuccessResult = false,
-  requestHasQuery = req.url.includes('?'),
-): ValidationResult {
-  let errors: Record<string, string[]> | undefined
-  const entries: CompiledActionValidationEntries = compiledEntries ?? Object.entries(validations)
-  const validated: Record<string, unknown> = compiledEntries && !compiledEntries.hasProtoKey
-    ? {}
-    : newInput()
-  let valid = true
-
-  const directJsonBody = !requestHasQuery
-    && !mayHaveRouteParams
-    && !req.formBody
-    && !req.files
-    && !(compiledEntries ? compiledEntries.hasConditionals : true)
-    && req.jsonBody
-    && typeof req.jsonBody === 'object'
-    && !Array.isArray(req.jsonBody)
-    ? req.jsonBody as Record<string, unknown>
-    : undefined
-
-  if (directJsonBody && compiledEntries?.allFastAccept) {
-    let allPassed = true
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i]!
-      const field = entry[0]
-      const rule = entry[1].rule as unknown as InspectableValidatorRule
-      const fast = entry[3]!
-      if (rule.rules?.length !== fast.ruleCount || rule.isRequired !== fast.isRequired) {
-        allPassed = false
-        break
-      }
-      const value = Object.hasOwn(directJsonBody, field) ? directJsonBody[field] : undefined
-      if (!fast.accept(value)) {
-        allPassed = false
-        break
-      }
-      if (value !== undefined)
-        validated[field] = value
-    }
-    if (allPassed) {
-      ;(req as EnhancedRequest & { _validatedInput?: Record<string, unknown> })._validatedInput = validated
-      return reuseSuccessResult
-        ? VALID_ACTION_VALIDATION_RESULT
-        : { valid: true, errors: {} }
-    }
-  }
-
-  // Pass `validations` so wire-stringified path/query values get coerced
-  // to the type the rule expects before they're tested. Without this,
-  // `schema.number()` on a path-param `id` 422s on every request because
-  // the URL delivers `"1"` not `1` and ts-validation's NumberValidator is
-  // a strict `typeof value === 'number'` check. See stacksjs/stacks#1865.
-  const input = directJsonBody ?? getRequestInput(req, entries, mayHaveRouteParams, requestHasQuery)
-
-  for (let entryIndex = 0; entryIndex < entries.length; entryIndex++) {
-    const entry = entries[entryIndex]!
-    const field = entry[0]
-    const validation = entry[1]
-    const value = directJsonBody
-      ? (Object.hasOwn(directJsonBody, field) ? directJsonBody[field] : undefined)
-      : input[field]
-    let rule = validation.rule
-    const fast = entry[3]
-    if (fast) {
-      const inspectable = rule as unknown as InspectableValidatorRule
-      if (inspectable.rules?.length === fast.ruleCount && inspectable.isRequired === fast.isRequired && fast.accept(value)) {
-        if (value !== undefined)
-          validated[field] = value
-        continue
-      }
-    }
-    let result: { valid: boolean, errors?: Array<{ message: string }> | Record<string, Array<{ message: string }>>, value?: unknown } | undefined
-
-    try {
-      if ((compiledEntries === undefined || compiledEntries.hasConditionals) && (rule as { __conditionals?: unknown[] }).__conditionals?.length)
-        rule = (require('@stacksjs/validation/conditional') as typeof import('@stacksjs/validation/conditional')).applyConditionals(rule, input)
-      result = validation.message && typeof validation.message === 'object'
-        ? validationMessages().validateRule(rule, value) as typeof result
-        : rule.validate(value)
-    }
-    catch {
-      result = { valid: false, errors: [{ message: `${field} validation failed` }] }
-    }
-
-    if (result && !result.valid) {
-      valid = false
-      const fieldErrors: string[] = []
-      // Friendlier label: snake_case → "snake case", camelCase → "camel case",
-      // capitalized so messages read naturally (`"Email is invalid"` rather
-      // than the bare `"is invalid"` clients used to receive).
-      // Compiled entries belong to the route. Cache only their fixed label
-      // and formatter, lazily, so accepted fields need no extra metadata.
-      const { label, decorate } = entry[2] ??= createValidationFieldLabel(field)
-
-      const reported = Array.isArray(result.errors) ? result.errors : Object.values(result.errors ?? {}).flat()
-      if (reported.length > 0) {
-        // A custom message if provided, otherwise the validator's own,
-        // decorated with the field label. A message object is keyed by rule
-        // name (`{ min: ... }`), as models and the actions guide write it,
-        // with a key named after the field answering for the rest; it used to
-        // be looked up by field name only, so a per-rule message never showed.
-        if (validation.message && typeof validation.message === 'object')
-          fieldErrors.push(...validationMessages().fieldErrorMessages(rule, value, reported, validation.message, field, decorate))
-        else if (validation.message)
-          fieldErrors.push(validation.message)
-        else
-          reported.forEach(err => fieldErrors.push(decorate(err.message)))
-      }
-      else {
-        fieldErrors.push(validation.message ? (typeof validation.message === 'string' ? validation.message : `${label} is invalid`) : `${label} is invalid`)
-      }
-
-      ;(errors ??= Object.create(null))[field] = fieldErrors
-    }
-    else if (value !== undefined) {
-      validated[field] = result && Object.hasOwn(result, 'value') ? result.value : value
-    }
-  }
-
-  /*
-   * Record what passed, so `request.getValidated()` and `request.safe()` have
-   * something to return.
-   *
-   * They are Laravel's `$request->validated()` under different names, and they
-   * returned `{}` after a request the router had just validated: the only way
-   * to populate them was to call `request.validate()` again inside the handler,
-   * redoing work that had already been done a few frames up. Meanwhile the
-   * declared return type promised the validated fields, so a handler reading
-   * `getValidated().email` type-checked and got `undefined`.
-   *
-   * Only the declared fields, and only the ones actually present - an absent
-   * optional field is absent here too, which matches both Laravel and the
-   * optional keys the inferred type now produces. The values are the coerced
-   * ones the rules were tested against, not the raw wire strings.
-   */
-  if (valid) {
-    ;(req as EnhancedRequest & { _validatedInput?: Record<string, unknown> })._validatedInput = validated
-  }
-
-  if (valid && reuseSuccessResult)
-    return VALID_ACTION_VALIDATION_RESULT
-
-  return {
-    valid,
-    errors: errors ?? {},
-  }
-}
-
-export async function validateActionInput(req: EnhancedRequest, validations: ActionValidations): Promise<ValidationResult> {
-  const syncResult = validateActionInputSync(req, validations)
-  if (!syncResult.valid)
-    return syncResult
-
-  const asyncEntries = Object.entries(validations).filter(([, validation]) =>
-    typeof (validation.rule as { validateAsync?: unknown })?.validateAsync === 'function',
-  )
-  if (asyncEntries.length === 0)
-    return syncResult
-
-  const compiledEntries = compileActionValidationEntries(validations)
-  const input = getRequestInput(req, compiledEntries, true, req.url.includes('?'))
-  let errors: Record<string, string[]> | undefined
-  for (const [field, validation] of asyncEntries) {
-    const rule = validation.rule as unknown as { validateAsync: (value: unknown) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
-    let result: { valid: boolean, errors?: Array<{ message: string }> }
-    try {
-      result = await rule.validateAsync(input[field])
-    }
-    catch {
-      result = { valid: false, errors: [{ message: `${field} validation failed` }] }
-    }
-    if (result.valid) continue
-    const { decorate } = createValidationFieldLabel(field)
-    const messages = typeof validation.message === 'string'
-      ? [validation.message]
-      : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
-    ;(errors ??= Object.create(null))[field] = messages
-  }
-  if (errors) {
-    delete (req as EnhancedRequest & { _validatedInput?: Record<string, unknown> })._validatedInput
-    return { valid: false, errors }
-  }
-  return syncResult
-}
-
-function modelValidationRules(model: any): ActionValidations | undefined {
-  if (!model?.attributes || typeof model.attributes !== 'object')
-    return
-
-  const rules: ActionValidations = {}
-  for (const [field, attribute] of Object.entries(model.attributes)) {
-    const validation = (attribute as { validation?: ActionValidations[string] } | null | undefined)?.validation
-    if (validation?.rule)
-      rules[field] = validation
-  }
-  return Object.keys(rules).length > 0 ? rules : undefined
-}
-
-/**
- * Get all input data from request (body + query params + path params).
- *
- * When `validations` is supplied, any string-valued field whose rule
- * expects a non-string primitive (number / boolean) is coerced before
- * validation runs. Wire formats deliver path and query params as
- * strings even when they "look like" numbers, and ts-validation's
- * `NumberValidator`/`BooleanValidator` are strict `typeof` checks —
- * without this coercion, `schema.number()` on a path-param id 422s on
- * every request. Body fields are left untouched because the JSON
- * parser already gave them their proper JS types
- * (see stacksjs/stacks#1865).
- */
-/**
- * A merged-input object with no prototype.
- *
- * Input was built on `{}` with `Object.assign`, and `JSON.parse` keeps a
- * `"__proto__"` key as an own property - which `Object.assign` then writes
- * through the `__proto__` setter. A body of `{"__proto__":{"isAdmin":true}}`
- * made `req.get('isAdmin')` true while `all()` and `keys()` showed nothing,
- * and `has('constructor')` was true for every request. With no prototype,
- * every key is just a key.
- */
 function newInput(): Record<string, unknown> {
   return Object.create(null) as Record<string, unknown>
 }
 
-/** Copy `source`'s own keys onto a {@link newInput} object. */
 function assignInput(target: Record<string, unknown>, source: Record<string, unknown>): Record<string, unknown> {
   for (const key of Object.keys(source))
     target[key] = source[key]
   return target
-}
-
-function getRequestInput(
-  req: EnhancedRequest,
-  validationEntries?: ActionValidationEntry[],
-  mayHaveRouteParams = true,
-  requestHasQuery = req.url.includes('?'),
-): Record<string, unknown> {
-  let input: Record<string, unknown> | undefined
-  let mayNeedCoercion = false
-
-  // Query, then body, then route params, later sources winning - the order
-  // `getAllInputFor()` uses, so validation checks the values the handler
-  // reads. The body used to win over route params here and lose to them
-  // there: `PATCH /items/abc` with `{ "id": 5 }` validated `id` as 5 while
-  // `req.get('id')` returned 'abc'. Built on a null-prototype object (see
-  // `newInput`).
-  //
-  // Leave bun-router's lazy query accessor untouched when the URL has no query
-  // string. When one is present, reuse the parsed `req.query`; only fall back
-  // to `new URL()` if this runs before enhancement.
-  if (requestHasQuery) {
-    const q = req.query
-    if (q) {
-      for (const key in q) {
-        ;(input ??= newInput())[key] = q[key]
-        mayNeedCoercion = true
-      }
-    }
-    else {
-      const url = new URL(req.url)
-      url.searchParams.forEach((value, key) => {
-        ;(input ??= newInput())[key] = value
-        mayNeedCoercion = true
-      })
-    }
-  }
-
-  // Use already-parsed body (from parseRequestBody) if available
-  if (req.jsonBody && typeof req.jsonBody === 'object' && !Array.isArray(req.jsonBody)) {
-    input = assignInput(input ?? newInput(), req.jsonBody as Record<string, unknown>)
-  }
-  else if (req.formBody && typeof req.formBody === 'object') {
-    input = assignInput(input ?? newInput(), req.formBody as Record<string, unknown>)
-    mayNeedCoercion = true
-  }
-
-  // Route params (strings too - bun-router doesn't know the pattern's types).
-  let hasRouteParams = false
-  if (mayHaveRouteParams && req.params) {
-    for (const key in req.params) {
-      if (!Object.hasOwn(req.params, key)) continue
-      ;(input ??= newInput())[key] = req.params[key]
-      hasRouteParams = true
-      mayNeedCoercion = true
-    }
-  }
-
-  // A static JSON action has already produced the exact merged input object
-  // that request.get()/all() would build again in the handler. Reuse it when
-  // no query, path, form, or file source can change precedence or contents.
-  if (
-    !requestHasQuery
-    && !mayHaveRouteParams
-    && req.jsonBody
-    && typeof req.jsonBody === 'object'
-    && !Array.isArray(req.jsonBody)
-    && !req.formBody
-    && !req.files
-  ) {
-    req._allInputCache = input
-  }
-
-  // Merge multipart files so file-shaped validations
-  // (`schema.file().image().maxBytes(...)`) see the `UploadedFile`
-  // instance under its field name. Body wins on collision — text
-  // fields and file uploads sharing a name is a pathological case the
-  // caller should disambiguate, and silently overwriting the body
-  // value with the file would be more surprising than the reverse.
-  // (stacksjs/stacks#1856)
-  if (req.files && typeof req.allFiles === 'function') {
-    try {
-      const files = req.allFiles() as Record<string, unknown>
-      for (const key of Object.keys(files ?? {})) {
-        const values = input ??= newInput()
-        if (!(key in values)) values[key] = files[key]
-      }
-    }
-    catch {
-      // allFiles() reads parsed multipart state — if parsing failed,
-      // skip file merge rather than fail the whole validation pass.
-    }
-  }
-
-  if (!validationEntries)
-    return input ?? {}
-
-  input ??= {}
-
-  // Coerce string values when the rule expects a non-string primitive.
-  // Path/query params are always strings on the wire; body-sourced
-  // values were already typed by the JSON parser, so `typeof value !==
-  // 'string'` skips them naturally. Form-body fields are still strings
-  // (multipart wire format) — same code path covers them.
-  let coerced = false
-  if (mayNeedCoercion) {
-    for (const [field, validation] of validationEntries) {
-      const value = input[field]
-      if (typeof value !== 'string') continue
-
-      const validatorName = (validation.rule as { name?: string })?.name
-      if (validatorName === 'number') {
-        // Require a finite decimal literal so empty/whitespace strings (`""`,
-        // `"   "`) and malformed inputs (`"abc"`, `"NaN"`, `"Infinity"`) stay
-        // as strings instead of silently coercing to `0` via `Number("")`.
-        const trimmed = value.trim()
-        if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)) {
-          const n = Number(trimmed)
-          if (Number.isFinite(n)) {
-            input[field] = n
-            coerced = true
-          }
-        }
-      }
-      else if (validatorName === 'boolean') {
-        // `on` is what a ticked checkbox with no `value` sends, so a plain
-        // `<input type="checkbox">` could never satisfy a boolean rule
-        // (stacksjs/stacks#3311). An unticked one sends nothing at all.
-        if (value === 'true' || value === '1' || value === 'on') {
-          input[field] = true
-          coerced = true
-        }
-        else if (value === 'false' || value === '0') {
-          input[field] = false
-          coerced = true
-        }
-      }
-      else if (validatorName === 'array') {
-        // A form and a query string say a list by repeating a name. Two
-        // occurrences arrive as an array and one as a string, so a rule that
-        // asks for an array refused every list of one (stacksjs/stacks#3309).
-        // One value is a list of one, and an empty field is an empty list.
-        // Not split on commas: a value may hold one.
-        input[field] = value === '' ? [] : [value]
-        coerced = true
-      }
-    }
-  }
-
-  if (
-    !coerced
-    && !req.formBody
-    && !req.files
-    && !hasRouteParams
-  ) {
-    ;req._allInputCache = input
-  }
-
-  return input
 }
 
 /**
@@ -5582,9 +3572,10 @@ function formatJsonResult(result: unknown, req: EnhancedRequest, linkHeader?: st
   const csrfCookie = canPreapplyMetadata && csrf && !(csrf instanceof Promise) && typeof csrf.createCsrfCookie === 'function'
     ? csrf.createCsrfCookie(req as unknown as Request, (req as unknown as { _csrfToken?: string })._csrfToken)
     : undefined
+  const securityHeaders = loadSecurityHeadersModule()
   const response = canPreapplyMetadata
-    ? secureSerializedJsonResponse(body, bodyLength, req._requestId, csrfCookie)
-    : new Response(body, { headers: createJsonSecurityHeaders() })
+    ? securityHeaders.secureSerializedJsonResponse(body, bodyLength, req._requestId, csrfCookie)
+    : new Response(body, { headers: securityHeaders.createJsonSecurityHeaders() })
   if (!canPreapplyMetadata)
     response.headers.set('Content-Length', String(bodyLength!))
   if (linkHeader)
@@ -5655,78 +3646,11 @@ function buildPaginatorLinkHeader(value: unknown): string | null {
  *
  * See stacksjs/stacks#1870 R-4.
  */
-export interface StreamOptions {
-  /**
-   * Preset for common stream shapes. `'sse'` sets
-   * `text/event-stream` + no-cache + keep-alive. `'ndjson'` sets
-   * `application/x-ndjson`. Falls back to `contentType` (or
-   * `application/octet-stream`) when omitted.
-   */
-  type?: 'sse' | 'ndjson'
-  /** Explicit Content-Type, ignored when `type` is set. */
-  contentType?: string
-  /** Extra headers merged after the preset. Last wins. */
-  headers?: HeadersInit
-  /** HTTP status, defaults to 200. */
-  status?: number
-}
-
-function iterableToStream(source: AsyncIterable<string | Uint8Array>): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder()
-  let iterator: AsyncIterator<string | Uint8Array> | undefined
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      iterator ??= source[Symbol.asyncIterator]()
-      try {
-        const { value, done } = await iterator.next()
-        if (done)
-          controller.close()
-        else
-          controller.enqueue(typeof value === 'string' ? encoder.encode(value) : value)
-      }
-      catch (err) {
-        controller.error(err)
-      }
-    },
-    async cancel(reason) {
-      await iterator?.return?.(reason)
-    },
-  }, { highWaterMark: 1 })
-}
-
 export function stream(
   source: ReadableStream | AsyncIterable<string | Uint8Array>,
   options: StreamOptions = {},
 ): Response {
-  const baseHeaders: Record<string, string> = {}
-  if (options.type === 'sse') {
-    baseHeaders['Content-Type'] = 'text/event-stream; charset=utf-8'
-    baseHeaders['Cache-Control'] = 'no-cache'
-    baseHeaders['Connection'] = 'keep-alive'
-  }
-  else if (options.type === 'ndjson') {
-    baseHeaders['Content-Type'] = 'application/x-ndjson; charset=utf-8'
-  }
-  else {
-    baseHeaders['Content-Type'] = options.contentType ?? 'application/octet-stream'
-  }
-
-  // Async-iterable (incl. generator) → ReadableStream, pulled: the next
-  // chunk is asked for only when the consumer wants one, so a slow or paused
-  // client paces the generator. It used to drain the whole iterable into the
-  // stream's queue from `start()`, so a generator producing faster than the
-  // client read grew the queue without bound - 130,000 chunks and 2.3 GB in
-  // 300ms with nobody reading. A cancelled response ends the generator.
-  const body: ReadableStream = source instanceof ReadableStream
-    ? source
-    : iterableToStream(source)
-
-  const merged = new Headers(baseHeaders)
-  if (options.headers) {
-    const extra = new Headers(options.headers)
-    extra.forEach((value, key) => merged.set(key, value))
-  }
-  return new Response(body, { status: options.status ?? 200, headers: merged })
+  return loadActionRuntimeModule().stream(source, options)
 }
 
 // Per-request merged input: query + JSON body + form body + route params, in
@@ -5795,12 +3719,6 @@ const nativeRequestBlob = Request.prototype.blob
 const nativeRequestClone = Request.prototype.clone
 let requestBodyEncoder: TextEncoder | undefined
 let requestValidationModule: typeof import('@stacksjs/validation/request-validator') | undefined
-let validationMessagesModule: typeof import('@stacksjs/validation/messages') | undefined
-
-/** The custom-message helper, loaded the first time a field has a message object. */
-function validationMessages(): typeof import('@stacksjs/validation/messages') {
-  return validationMessagesModule ??= require('@stacksjs/validation/messages') as typeof import('@stacksjs/validation/messages')
-}
 
 let UploadedFileConstructor: typeof import('@stacksjs/storage/uploaded-file').UploadedFile | undefined
 // Keep the module, not authorization decisions: gate definitions remain live.
@@ -6476,21 +4394,13 @@ interface CsrfModule {
   seedCsrfCookieIfMissing: (req: Request, res: Response, token?: string, responseHasNoCookies?: boolean) => Response
 }
 
-const BUILTIN_CSRF_MODULE: CsrfModule = {
-  generateCsrfToken,
-  CSRF_COOKIE_NAME,
-  csrfCookieToken,
-  createCsrfCookie,
-  seedCsrfCookieIfMissing,
-}
-
 function loadCsrfModule(): CsrfModule | null | Promise<CsrfModule | null> {
-  return BUILTIN_CSRF_MODULE
+  return loadCsrfFileModule()
 }
 
 /** Test / hot-reload seam: kept for compatibility with callers that reset middleware caches. */
 export function clearCsrfModuleCache(): void {
-  // Built-in CSRF helpers are statically bound from `./csrf`; nothing to clear.
+  // Built-in CSRF helpers are loaded lazily from `./csrf`; nothing to clear.
 }
 
 function applyCsrfRenderToken(req: Request & { _csrfToken?: string }, cookieHeader: string, mod: CsrfModule): void {
@@ -6755,7 +4665,7 @@ function createHandlerErrorResponse(error: unknown, req: EnhancedRequest, handle
   // dropped it in development (stacksjs/stacks#3012).
   const fieldErrors = status === 422 ? validationFieldErrors(error) : undefined
   if (fieldErrors)
-    return Promise.resolve(validationRefusal(req, fieldErrors))
+    return Promise.resolve(loadActionRuntimeModule().validationRefusal(req, fieldErrors))
   return createErrorResponse(
     error instanceof Error ? error : new Error(String(error)),
     req,
@@ -6782,7 +4692,7 @@ function wrapHandler(handler: StacksHandler, skipParsing = false, handlerKey = '
           req = enhanceRequest(req)
         }
 
-        const pending = resolveStringHandler(handlerPath)
+        const pending = loadActionRuntimeModule().resolveStringHandler(handlerPath)
         const resolvedHandler = pending instanceof Promise ? await pending : pending
         // Must await to catch async errors in try-catch
         return await resolvedHandler(req)
@@ -7437,7 +5347,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       ? rawHandler
       : resolveGroupControllerHandler(rawHandler, currentGroupController)
     const rawFullPath = currentPrefix + braceParams(path)
-    const { normalizedPath: fullPath, paramOrder, paramColumns } = parseRouteParamBindings(rawFullPath)
+    const { normalizedPath: fullPath, paramOrder, paramColumns } = parseRouteParamBindingsFast(rawFullPath)
     const baseKey = `${method}:${fullPath}`
     const routeKey = currentGroupDomain ? `${method}@${currentGroupDomain}:${fullPath}` : baseKey
     const handlerKind = _handler instanceof Response
@@ -7463,11 +5373,11 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       if (Object.keys(paramColumns).length > 0) {
         routeState.paramColumns = paramColumns
         for (const [paramName, colName] of Object.entries(paramColumns)) {
-          registerRouteModelColumn(paramName, colName)
+          loadRouteModelBindingModule().registerRouteModelColumn(paramName, colName)
         }
       }
       if (currentGroupDomain) {
-        const compiledDomain = compileDomainPattern(currentGroupDomain)
+        const compiledDomain = loadDomainConstraintsModule().compileDomainPattern(currentGroupDomain)
         routeState.domain = currentGroupDomain
         routeState.domainRegex = compiledDomain.regex
         routeState.domainParams = compiledDomain.params
@@ -7519,8 +5429,9 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     }
 
     const state = routeStates.get(routeKey)
-    const domainRegex = state?.domainRegex ?? compileDomainPattern(domain).regex
-    const domainParams = state?.domainParams ?? compileDomainPattern(domain).params
+    const compiled = state?.domainRegex && state?.domainParams ? undefined : loadDomainConstraintsModule().compileDomainPattern(domain)
+    const domainRegex = state?.domainRegex ?? compiled!.regex
+    const domainParams = state?.domainParams ?? compiled!.params
 
     let entries = domainDispatchers.get(baseKey)
     if (!entries) {
@@ -7528,7 +5439,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       domainDispatchers.set(baseKey, entries)
       const list = entries
       const dispatcher: RouteHandlerFn = async (req: EnhancedRequest) => {
-        const hostname = extractRequestHostname(req as unknown as Request)
+        const hostname = loadDomainConstraintsModule().extractRequestHostname(req as unknown as Request)
         for (const entry of list) {
           const match = entry.domainRegex.exec(hostname)
           if (!match)
@@ -7705,13 +5616,14 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Register global parameter regex constraint(s)
     pattern(param: string, regex: string | RegExp) {
-      globalParamPatterns.set(param, compileParamConstraint(regex))
+      globalParamPatterns.set(param, loadDomainConstraintsModule().compileParamConstraint(regex))
       return stacksRouter
     },
 
     patterns(map: Record<string, string | RegExp>) {
+      const dc = loadDomainConstraintsModule()
       for (const [param, regex] of Object.entries(map))
-        globalParamPatterns.set(param, compileParamConstraint(regex))
+        globalParamPatterns.set(param, dc.compileParamConstraint(regex))
       return stacksRouter
     },
 
@@ -7929,12 +5841,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Explicit route model binding (Laravel's Route::model / Route::bind)
     model(param: string, resolver: RouteModelResolver | BindableModelLike) {
-      defineRouteModelBinding(param, resolver)
+      loadRouteModelBindingModule().defineRouteModelBinding(param, resolver)
       return stacksRouter
     },
 
     bind(param: string, resolver: RouteModelResolver | BindableModelLike) {
-      defineRouteModelBinding(param, resolver)
+      loadRouteModelBindingModule().defineRouteModelBinding(param, resolver)
       return stacksRouter
     },
 
@@ -8005,7 +5917,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       // bunRouter.use() is async, so we need to call it properly
       // For synchronous chaining, we push directly to globalMiddleware
       // The sync path accepts the broader middleware union the async one does.
-      const adapted = adaptMiddlewareForBunRouter(middleware)
+      const adapted = loadMiddlewareRuntimeModule().adaptMiddlewareForBunRouter(middleware)
       bunRouter.globalMiddleware.push(adapted)
       return stacksRouter
     },
@@ -8041,8 +5953,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       else if (process.env.SKIP_CONFIG_LOADING !== 'true') {
         await loadProgrammaticRouterConfig()
       }
-      if (requestCaptureEnabled())
-        registerShutdownHookOnce('http-capture', flushRequestCaptures)
+      if (requestCaptureEnabledFast())
+        registerShutdownHookOnce('http-capture', () => loadRequestCaptureModule().flushRequestCaptures())
       // Warn (don't crash) on a split router (#1975/#1982). The route table is
       // now a process-global singleton, so a second instance pulled in by user
       // route files shares the same table — routing works — but a duplicated
@@ -8091,8 +6003,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Handle a request directly
     handleRequest(req: Request): Promise<Response> {
-      return requestCaptureEnabled()
-        ? observeHttpRequest(req, () => bunRouter.handleRequest(req))
+      return requestCaptureEnabledFast()
+        ? loadRequestCaptureModule().observeHttpRequest(req, () => bunRouter.handleRequest(req))
         : bunRouter.handleRequest(req)
     },
 
@@ -8568,7 +6480,36 @@ export interface StacksRouterInstance {
 // previous module-local singleton. Pairs with the request-context ALS, which
 // is globalized the same way so request state is shared across copies too.
 const ROUTE_SINGLETON_KEY = Symbol.for('@stacksjs/router:route-singleton')
-export const route: StacksRouterInstance = ((globalThis as Record<symbol, unknown>)[ROUTE_SINGLETON_KEY] ??= createStacksRouter()) as StacksRouterInstance
+const ROUTE_TARGET_KEY = Symbol.for('@stacksjs/router:route-singleton-target')
+function getDefaultRouteInstance(): StacksRouterInstance {
+  const g = globalThis as Record<symbol, unknown>
+  return (g[ROUTE_TARGET_KEY] ??= createStacksRouter()) as StacksRouterInstance
+}
+export const route: StacksRouterInstance = ((globalThis as Record<symbol, unknown>)[ROUTE_SINGLETON_KEY] ??= new Proxy({} as StacksRouterInstance, {
+  get(_target, prop, receiver) {
+    const instance = getDefaultRouteInstance()
+    const value = Reflect.get(instance, prop, instance)
+    if (typeof value !== 'function')
+      return value
+    return (...args: unknown[]) => {
+      const result = value.apply(instance, args)
+      return result === instance ? receiver : result
+    }
+  },
+  set(_target, prop, value) {
+    return Reflect.set(getDefaultRouteInstance(), prop, value)
+  },
+  has(_target, prop) {
+    return Reflect.has(getDefaultRouteInstance(), prop)
+  },
+  ownKeys() {
+    return Reflect.ownKeys(getDefaultRouteInstance())
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    const desc = Reflect.getOwnPropertyDescriptor(getDefaultRouteInstance(), prop)
+    return desc ? { ...desc, configurable: true } : undefined
+  },
+})) as StacksRouterInstance
 
 // Promise-based route loading to prevent race conditions under concurrency
 let routesLoadPromise: Promise<void> | null = null
@@ -8631,7 +6572,7 @@ function applyDirectNativeCookies(router: NativeRouterInternals, response: Respo
  * for every other error.
  */
 export function nativeRouteErrorResponse(): Response {
-  return new Response(JSON.stringify(internalServerErrorBody()), { status: 500, headers: createJsonSecurityHeaders() })
+  return new Response(JSON.stringify(internalServerErrorBody()), { status: 500, headers: loadSecurityHeadersModule().createJsonSecurityHeaders() })
 }
 
 function handleDirectNativeRouteError(router: NativeRouterInternals, error: unknown): Response | Promise<Response> {
@@ -8825,7 +6766,8 @@ function wrapNativeRoutesForDatabaseContext(router: Router, dispatchInRoutingCon
         }
       }
     }
-    if (requestCaptureEnabled()) {
+    if (requestCaptureEnabledFast()) {
+      const { observeHttpRequest } = loadRequestCaptureModule()
       for (const methods of Object.values(routes)) {
         for (const [method, handler] of Object.entries(methods))
           methods[method] = request => observeHttpRequest(request, () => handler(request))
@@ -8840,8 +6782,8 @@ function wrapHandleRequestForDatabaseContext(router: Router): void {
   if (databaseContextWrappedRouters.has(router)) return
   wrapNativeRoutesForDatabaseContext(router, dispatchInDatabaseRoutingContext)
   const original = router.handleRequest.bind(router)
-  router.handleRequest = request => requestCaptureEnabled()
-    ? observeHttpRequest(request, () => dispatchInDatabaseRoutingContext(original, request))
+  router.handleRequest = request => requestCaptureEnabledFast()
+    ? loadRequestCaptureModule().observeHttpRequest(request, () => dispatchInDatabaseRoutingContext(original, request))
     : dispatchInDatabaseRoutingContext(original, request)
   databaseContextWrappedRouters.add(router)
 }

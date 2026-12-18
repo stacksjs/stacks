@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { randomBytes } from 'node:crypto'
+import { Buffer } from 'node:buffer'
 import { log } from '@stacksjs/logging/runtime'
 
 /** Process-global symbol anchoring the per-request CSP nonce AsyncLocalStorage. */
@@ -93,7 +93,9 @@ function getCspNonceStorage(): AsyncLocalStorage<string> {
 
 /** Generate a cryptographically random 128-bit base64url CSP nonce. */
 export function generateCspNonce(): string {
-  return randomBytes(16).toString('base64url')
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64url')
 }
 
 /**
