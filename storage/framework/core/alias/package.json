@@ -2,7 +2,7 @@
   "name": "@stacksjs/alias",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.876",
+  "version": "0.75.877",
   "description": "The Stacks aliases.",
   "author": "Chris Breuer",
   "contributors": [

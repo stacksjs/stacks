@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.876...v0.75.877)
+
+## 🐛 Bug Fixes
+
+- **database**: resolve repo root via import.meta.dir in migration ownership test fixture ([17c8079](https://github.com/stacksjs/stacks/commit/17c8079)) _(by Chris Breuer)_
+- **types**: fix null narrowing in tenant-scope and security helper calls in ops-security ([a6d684d](https://github.com/stacksjs/stacks/commit/a6d684d)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **payments**: remove em-dashes from stacks-payments skill ([7f70e09](https://github.com/stacksjs/stacks/commit/7f70e09)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.875...v0.75.876)
 
 ## ✨ Features
