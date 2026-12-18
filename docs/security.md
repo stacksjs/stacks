@@ -138,6 +138,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `sanitizeLogLine()`, `sanitizeLogRecord()` | `@stacksjs/security` | Log-injection firewall stripping ANSI escapes, CRLF newlines, and Unicode BiDi trojan-source overrides |
 | `evaluateQuorumVotes()` | `@stacksjs/security` | Weighted M-of-N sensor and operator quorum consensus evaluator with staleness filtering |
 | `buildFimBaseline()`, `verifyFimBaseline()` | `@stacksjs/security` | SHA-256 File-Integrity Monitor (FIM) detecting added, modified, or deleted config and firmware files |
+| `buildCycloneDxSbom()` | `@stacksjs/security` | EU Cyber Resilience Act (CRA) CycloneDX v1.5 Software Bill of Materials builder with npm PURLs and SHA-256 digest |
+| `createSlsaAttestation()`, `verifySlsaAttestation()` | `@stacksjs/security` | Ed25519 DSSE-signed in-toto v1 / SLSA v1.0 build provenance attestations for firmware and compliance artifacts |
+| `createSecretLeaseManager()` | `@stacksjs/security` | Ephemeral Vault-style credential lease manager with max-TTL cap, renewal, and prefix bulk revocation |
+| `validateRedirectHop()`, `safeGuardedFetch()` | `@stacksjs/security` | Redirect-safe SSRF HTTP fetch wrapper validating every 3xx hop manually against private and IMDS networks |
+| `addLaplaceNoise()`, `enforceKAnonymityBuckets()` | `@stacksjs/security` | Differential-privacy Laplace noise and strict `k`-anonymity bucket suppressor for multi-tenant analytics |
+| `sealAeadToken()`, `openAeadToken()` | `@stacksjs/security` | Stateless AES-256-GCM authenticated encrypted tokens (`v4.local`) with AAD binding and `nbf`/`exp` enforcement |
 
 ## Reporting a vulnerability
 
