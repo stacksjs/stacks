@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.872...v0.75.873)
+
+## ✨ Features
+
+- **security**: add Macaroon capabilities, Signed Tree Heads, buffer zeroization, chaos fault injector, event-order guard, and dependency policy auditor ([8f8ed94](https://github.com/stacksjs/stacks/commit/8f8ed94)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.871...v0.75.872)
 
 ## ✨ Features
