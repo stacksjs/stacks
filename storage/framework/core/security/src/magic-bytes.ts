@@ -107,6 +107,7 @@ export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, s
   if (detectBinaryMagic(bytes) !== 'jpeg')
     return { bytes, strippedSegments: 0 }
 
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const out: Uint8Array[] = [bytes.subarray(0, 2)] // SOI 0xFFD8
   let offset = 2
   let strippedSegments = 0
@@ -126,7 +127,7 @@ export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, s
       break
     }
 
-    const marker = bytes[markerPos]
+    const marker = view.getUint8(markerPos)
     // Start of Scan (0xDA) or End of Image (0xD9): copy remainder verbatim.
     if (marker === 0xDA || marker === 0xD9) {
       out.push(bytes.subarray(offset))
@@ -145,7 +146,7 @@ export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, s
       break
     }
 
-    const segLength = (bytes[markerPos + 1] << 8) | bytes[markerPos + 2]
+    const segLength = view.getUint16(markerPos + 1)
     const nextOffset = markerPos + 1 + segLength
     if (segLength < 2 || nextOffset > bytes.length) {
       out.push(bytes.subarray(offset))

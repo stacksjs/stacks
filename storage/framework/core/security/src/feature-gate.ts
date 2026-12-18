@@ -25,14 +25,14 @@ export function createFeatureGateManager(
 
   function bucket0To99(flagKey: string, tenantId: string): number {
     const hash = createHash('sha256').update(`${flagKey}:${tenantId}`).digest()
-    return ((hash[0] << 8) | hash[1]) % 100
+    return hash.readUInt16BE(0) % 100
   }
 
   return {
     setPolicy(
       key: string,
       policy: Partial<Omit<FeatureFlagPolicy, 'key' | 'updatedAt'>>,
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): FeatureFlagPolicy {
       const clean = key.trim().slice(0, 80)
       const prev = kv.get<FeatureFlagPolicy>(namespace, clean, nowMs)
@@ -48,7 +48,7 @@ export function createFeatureGateManager(
       return next
     },
 
-    setTenantOverride(key: string, tenantId: string | number, enabled: boolean, nowMs = Date.now()): FeatureFlagPolicy {
+    setTenantOverride(key: string, tenantId: string | number, enabled: boolean, nowMs: number = Date.now()): FeatureFlagPolicy {
       const clean = key.trim().slice(0, 80)
       const prev = kv.get<FeatureFlagPolicy>(namespace, clean, nowMs)
       return this.setPolicy(clean, {
@@ -56,11 +56,11 @@ export function createFeatureGateManager(
       }, nowMs)
     },
 
-    triggerKillSwitch(key: string, killed = true, nowMs = Date.now()): FeatureFlagPolicy {
+    triggerKillSwitch(key: string, killed: boolean = true, nowMs: number = Date.now()): FeatureFlagPolicy {
       return this.setPolicy(key, { globalKillSwitch: killed }, nowMs)
     },
 
-    isEnabled(key: string, tenantId: string | number, fallback = true, nowMs = Date.now()): { enabled: boolean, reason: string } {
+    isEnabled(key: string, tenantId: string | number, fallback: boolean = true, nowMs: number = Date.now()): { enabled: boolean, reason: string } {
       const clean = key.trim().slice(0, 80)
       const tid = String(tenantId)
       const policy = kv.get<FeatureFlagPolicy>(namespace, clean, nowMs)
@@ -79,7 +79,7 @@ export function createFeatureGateManager(
       return { enabled: policy.defaultEnabled, reason: 'policy_default' }
     },
 
-    listPolicies(nowMs = Date.now()): FeatureFlagPolicy[] {
+    listPolicies(nowMs: number = Date.now()): FeatureFlagPolicy[] {
       return kv.list<FeatureFlagPolicy>(namespace, nowMs).map(item => item.value)
     },
   }

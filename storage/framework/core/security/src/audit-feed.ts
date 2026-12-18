@@ -75,7 +75,7 @@ export function createTenantAuditFeed(
         ip?: string | null
         metadata?: Record<string, unknown>
       },
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): TenantAuditEntry {
       const tid = String(tenantId)
       const list = kv.get<TenantAuditEntry[]>(namespace, tid, nowMs) ?? []
@@ -102,20 +102,22 @@ export function createTenantAuditFeed(
       return entry
     },
 
-    list(tenantId: string | number, limit = 50, nowMs = Date.now()): TenantAuditEntry[] {
+    list(tenantId: string | number, limit: number = 50, nowMs: number = Date.now()): TenantAuditEntry[] {
       const list = kv.get<TenantAuditEntry[]>(namespace, String(tenantId), nowMs) ?? []
       return list.slice(-Math.max(1, Math.min(500, Math.floor(limit)))).reverse()
     },
 
-    verifyChain(tenantId: string | number, nowMs = Date.now()): { valid: boolean, count: number, brokenAtSeq?: number } {
+    verifyChain(tenantId: string | number, nowMs: number = Date.now()): { valid: boolean, count: number, brokenAtSeq?: number } {
       const list = kv.get<TenantAuditEntry[]>(namespace, String(tenantId), nowMs) ?? []
-      for (let i = 0; i < list.length; i++) {
-        const item = list[i]
+      // Retention can remove the start of the chain. Only check links within the retained window.
+      let previousHash: string | undefined
+      for (const item of list) {
         const { entryHash, ...rest } = item
         if (hashAuditEntry(rest) !== entryHash)
           return { valid: false, count: list.length, brokenAtSeq: item.seq }
-        if (i > 0 && item.previousHash !== list[i - 1].entryHash)
+        if (previousHash !== undefined && item.previousHash !== previousHash)
           return { valid: false, count: list.length, brokenAtSeq: item.seq }
+        previousHash = entryHash
       }
       return { valid: true, count: list.length }
     },

@@ -68,10 +68,10 @@ export function isBlockedSsrfIp(rawIp: string): { blocked: boolean, reason?: str
     const tail = ip.slice(7)
     if (tail.includes('.'))
       return isBlockedSsrfIp(tail)
-    const hexParts = tail.split(':')
-    if (hexParts.length === 2) {
-      const hi = Number.parseInt(hexParts[0], 16)
-      const lo = Number.parseInt(hexParts[1], 16)
+    const [high, low, extra] = tail.split(':')
+    if (high && low && extra === undefined) {
+      const hi = Number.parseInt(high, 16)
+      const lo = Number.parseInt(low, 16)
       if (!Number.isNaN(hi) && !Number.isNaN(lo))
         return isBlockedSsrfIp(`${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`)
     }

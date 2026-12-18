@@ -40,7 +40,7 @@ function sanitizeUri(raw: unknown): string {
     return `${u.origin}${u.pathname}`.slice(0, 200)
   }
   catch {
-    return scrubSecretsFromString(trimmed.split('?')[0].split('#')[0]).slice(0, 200)
+    return scrubSecretsFromString(trimmed.replace(/[?#].*$/s, '')).slice(0, 200)
   }
 }
 
@@ -53,7 +53,7 @@ function cleanDirective(raw: unknown): string {
 
 export function parseCspViolationReports(
   payload: unknown,
-  nowIso = new Date().toISOString(),
+  nowIso: string = new Date().toISOString(),
 ): NormalizedCspViolation[] {
   const results: NormalizedCspViolation[] = []
 

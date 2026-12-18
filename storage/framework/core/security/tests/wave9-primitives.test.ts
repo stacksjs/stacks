@@ -32,6 +32,9 @@ describe('Wave 9 Stacks Core Security Primitives', () => {
 
     const stripped = stripJpegExifMetadata(jpegWithExif)
     expect(stripped.strippedSegments).toBe(1)
+    const embedded = new Uint8Array(jpegWithExif.length + 7)
+    embedded.set(jpegWithExif, 3)
+    expect(stripJpegExifMetadata(embedded.subarray(3, -4))).toEqual(stripped)
     expect(Buffer.from(stripped.bytes).toString('latin1')).not.toContain('GPS_HOME')
     expect(detectBinaryMagic(stripped.bytes)).toBe('jpeg')
 

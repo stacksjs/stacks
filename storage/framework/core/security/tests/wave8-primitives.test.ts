@@ -115,6 +115,27 @@ describe('Wave 8 Stacks Core Security Primitives', () => {
     expect(summary[0].count).toBe(2)
   })
 
+  it('verifies only the retained audit window and reports the last lot event', () => {
+    const kv = createSqliteKvStore(':memory:')
+    try {
+      const audit = createTenantAuditFeed(kv, { maxEntriesPerTenant: 20 })
+      for (let i = 0; i < 21; i++)
+        audit.record(12, { actor: 'operator', action: 'receive', target: String(i) })
+      expect(audit.list(12).at(-1)?.seq).toBe(2)
+      expect(audit.verifyChain(12)).toEqual({ valid: true, count: 20 })
+
+      const lots = createLotTraceabilityChain(kv)
+      expect(lots.verifyLotChain(12, 'fresh')).toEqual({ valid: true, steps: 0, tipHash: null })
+      lots.appendEvent(12, 'fresh', 'harvest', {})
+      const last = lots.appendEvent(12, 'fresh', 'delivery', {})
+      expect(lots.verifyLotChain(12, 'fresh').tipHash).toBe(last.eventHash)
+      expect(lots.listLots(12)).toEqual([{ lotCode: 'FRESH', steps: 2, latestStage: 'delivery', tipHash: last.eventHash }])
+    }
+    finally {
+      kv.close()
+    }
+  })
+
   it('records secret-scrubbed, hash-chained tenant audit feeds and lot traceability chains', () => {
     const kv = createSqliteKvStore(':memory:')
     const audit = createTenantAuditFeed(kv)

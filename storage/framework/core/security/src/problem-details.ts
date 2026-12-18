@@ -41,7 +41,7 @@ export function buildProblemDetails(input: {
   }
 
   if (input.instance)
-    problem.instance = scrubSecretsFromString(input.instance.split('?')[0].slice(0, 200))
+    problem.instance = scrubSecretsFromString(input.instance.replace(/\?.*$/s, '').slice(0, 200))
   if (input.requestId)
     problem.requestId = input.requestId.trim().slice(0, 64)
   if (input.errors)

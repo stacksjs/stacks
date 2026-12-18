@@ -50,7 +50,7 @@ export function createLotTraceabilityChain(
       lotCode: string,
       stage: string,
       payload: TPayload,
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): LotTraceEvent<TPayload> {
       const normalizedLot = lotCode.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '').slice(0, 64)
       if (!normalizedLot)
@@ -75,7 +75,7 @@ export function createLotTraceabilityChain(
     getLotHistory<TPayload = Record<string, unknown>>(
       tenantId: string | number,
       lotCode: string,
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): LotTraceEvent<TPayload>[] {
       return kv.get<LotTraceEvent<TPayload>[]>(namespace, storageKey(tenantId, lotCode), nowMs) ?? []
     },
@@ -83,31 +83,33 @@ export function createLotTraceabilityChain(
     verifyLotChain(
       tenantId: string | number,
       lotCode: string,
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): { valid: boolean, steps: number, brokenAtStep?: number, tipHash: string | null } {
       const list = kv.get<LotTraceEvent[]>(namespace, storageKey(tenantId, lotCode), nowMs) ?? []
-      for (let i = 0; i < list.length; i++) {
-        const item = list[i]
+      let tipHash: string | null = null
+      for (const item of list) {
         const { eventHash, ...rest } = item
         if (computeLotEventHash(rest) !== eventHash)
           return { valid: false, steps: list.length, brokenAtStep: item.step, tipHash: null }
-        const expectedPrev = i === 0 ? 'GENESIS' : list[i - 1].eventHash
-        if (item.previousHash !== expectedPrev)
+        if (item.previousHash !== (tipHash ?? 'GENESIS'))
           return { valid: false, steps: list.length, brokenAtStep: item.step, tipHash: null }
+        tipHash = eventHash
       }
       return {
         valid: true,
         steps: list.length,
-        tipHash: list.length > 0 ? list[list.length - 1].eventHash : null,
+        tipHash,
       }
     },
 
-    listLots(tenantId: string | number, nowMs = Date.now()): Array<{ lotCode: string, steps: number, latestStage: string, tipHash: string }> {
+    listLots(tenantId: string | number, nowMs: number = Date.now()): Array<{ lotCode: string, steps: number, latestStage: string, tipHash: string }> {
       const prefix = `${String(tenantId)}::`
       return kv.list<LotTraceEvent[]>(namespace, nowMs)
-        .filter(item => item.key.startsWith(prefix) && item.value.length > 0)
-        .map((item) => {
-          const last = item.value[item.value.length - 1]
+        .filter(item => item.key.startsWith(prefix))
+        .flatMap((item) => {
+          const last = item.value.at(-1)
+          if (!last)
+            return []
           return {
             lotCode: last.lotCode,
             steps: item.value.length,
