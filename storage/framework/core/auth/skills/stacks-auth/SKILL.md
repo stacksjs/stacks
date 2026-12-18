@@ -415,7 +415,7 @@ traits: {
 
 Load these reference files only when the task touches their scope:
 
-- [Auth, Tokens, Gates, RBAC, and Account Helpers Reference](references/api-reference.md) - Full static method signatures for Auth, Tokens, Gates, RBAC, Email Verification, Password Reset, Registration, User Helpers, Passkeys, Rate Limiter, Authorizable (Auth Class (authentication.ts) - Static Methods, Token System (tokens.ts), Authorization Gates (gate.ts), RBAC System (rbac.ts), Email Verification (email-verification.ts), Password Reset (password/reset.ts), Registration (register.ts), User Helpers (user.ts), Passkey/WebAuthn, Rate Limiter (rate-limiter.ts), Authorizable Mixin (authorizable.ts)).
+- [Auth, API Keys, Tokens, Gates, RBAC, and Account Helpers Reference](references/api-reference.md) - Full static method signatures for Auth, First-party API Keys, Tokens, Gates, RBAC, Email Verification, Password Reset, Registration, User Helpers, Passkeys, Rate Limiter, Authorizable (Auth Class (authentication.ts) - Static Methods, First-party API Keys (api-keys.ts, api-key-policy.ts), Token System (tokens.ts), Authorization Gates (gate.ts), RBAC System (rbac.ts), Email Verification (email-verification.ts), Password Reset (password/reset.ts), Registration (register.ts), User Helpers (user.ts), Passkey/WebAuthn, Rate Limiter (rate-limiter.ts), Authorizable Mixin (authorizable.ts)).
 - [Enterprise Identity, Recovery Endpoints, and Remote MCP Auth](references/enterprise-and-mcp.md) - Remote MCP authorization, token-only recovery endpoints, and enterprise relying-party identity (Remote MCP authorization, Token-only recovery endpoints, Enterprise relying-party identity).
 
 ## Gotchas

@@ -47,15 +47,68 @@ The `PersonalAccessToken` model maps the same table, so `owner.with('tokenable')
 lists exactly what `createToken` minted. It deliberately generates no CRUD
 routes: minting and revoking both carry semantics a generic route does not.
 
-### API keys and machine credentials: use these tokens, never a key column
+### First-party API keys (`api-keys.ts`, `api-key-policy.ts`)
 
-Anything a machine presents to an app is one of these tokens: an "API key",
-a read key, a deploy or CI token, a key for an agent or a dashboard. Do not
-add a `*_key` / `*_token` column, generate a random string, or write a
-comparison function. That is rebuilding, worse, what is already here: the
-hand-rolled version stores the secret readable, has one key per row, and has
-no scopes, expiry, listing or revocation. An existing hand-rolled key in an
-app is something to migrate, not a pattern to copy.
+Use the dedicated first-party API key system (`api_keys` table, created by `migrateAuthTables`) for server-to-server keys, browser publishable keys (`pk_`), service credentials, and team/project/user machine keys. Never add a hand-rolled `*_key` / `*_token` column, generate an ad-hoc secret string, or write a custom comparison function.
+
+Only the SHA-256 digest is stored; the plaintext (`CreatedApiKey.plaintext`) is returned once on creation or rotation. Lookups are cached in process (`cacheTtlSeconds`, default 30 s; `negativeCacheTtlSeconds`, default 5 s) and `last_used_at` updates are flushed in batches (`usageFlushSeconds`, default 60 s).
+
+```ts
+import {
+  apiKeysInUse,
+  createApiKey,
+  listApiKeys,
+  revokeApiKey,
+  rotateApiKey,
+  suspendApiKey,
+  unsuspendApiKey,
+  updateApiKey,
+  verifyApiKey,
+  verifyApiKeyValue,
+} from '@stacksjs/auth'
+
+// Secret key for servers (default prefix `sk_`). Under a compliance profile,
+// leaving `expiresAt` unset applies `config.auth.apiKeys.maxLifetime` (90 days).
+const { plaintext, key } = await createApiKey({
+  owner: { type: 'Team', id: team.id },
+  name: 'Billing sync worker',
+  kind: 'secret',
+  scopes: ['invoices:read'],
+  allowedIps: ['203.0.113.0/24'],
+})
+
+// Publishable key for browsers (default prefix `pk_`): requires `allowedOrigins`.
+const pub = await createApiKey({
+  owner: { type: 'Project', id: project.id },
+  name: 'Web SDK',
+  kind: 'publishable',
+  scopes: ['events:ingest'],
+  allowedOrigins: ['https://app.example.com', 'https://*.example.com'],
+})
+
+// Verify from a Request (`X-Api-Key` / `config.auth.apiKeys.header` or `Authorization: Bearer`)
+const check = await verifyApiKey(request, { scopes: ['invoices:read'] })
+// Or verify a key read outside standard headers:
+const direct = await verifyApiKeyValue(plaintext, { scopes: ['invoices:read'], ip: '203.0.113.10' })
+
+// Manage lifecycle: rotate with zero-downtime overlap, suspend, update, or revoke
+const rotated = await rotateApiKey(key.id, { overlapSeconds: 3600 })
+await updateApiKey(rotated.key.id, { scopes: ['invoices:read', 'invoices:write'] })
+await suspendApiKey(rotated.key.id)
+await unsuspendApiKey(rotated.key.id)
+const keys = await listApiKeys({ type: 'Team', id: team.id })
+await revokeApiKey(rotated.key.id)
+const audit = await apiKeysInUse()
+```
+
+- **Route middleware (`api`):** Protect routes with `.middleware('api')` or scoped `.middleware('api:geocode.read,billing.write')` (`storage/framework/defaults/app/Middleware/Api.ts`). Verified keys are attached to `request._apiKey` and `request._apiKeyOwner` (`{ type, id }`). Missing/unknown/revoked/expired keys return `401`; suspended keys or IP/origin/scope mismatches return `403`.
+- **Lifetime cap (`config.auth.apiKeys.maxLifetime`):** Read with `apiKeyMaxLifetimeMs()` / `apiKeyExpiryLimit(madeAt, maxLifetimeMs?)`. `createApiKey` and `updateApiKey` throw `ApiKeyLifetimeError` past the cap; `rotateApiKey` caps replacements at `now + maxLifetime`. `verifyApiKeyValue` continues accepting older keys while `buddy compliance:check` (`api-key-lifetime`) flags live keys via `apiKeysInUse()`.
+- **CLI and account offboarding:** `buddy make:api-key` mints keys from the CLI. `disableUser()` revokes user-owned API keys (`revokeOwnerApiKeys({ type: 'User', id })`) and `verifyApiKeyValue` refuses keys whose `User` owner is disabled.
+- **Additional helpers:** `apiKeyFromRequest(request)`, `apiKeyHasScopes(key, required)`, `originAllowed(origin, allowed)`, `ipAllowed(address, allowed)`, `flushApiKeyUsage()`, `clearApiKeyCache()`.
+
+### Scoped personal access tokens for user-owned CLI and OAuth credentials
+
+When a credential represents a user acting as themselves (a CLI login or a user-managed token on `/auth/tokens`) or must share the `oauth_access_tokens` table, use `createToken` / `findToken` rather than a custom column:
 
 ```ts
 import { createToken, findToken, revokeTokenById, tokens } from '@stacksjs/auth'

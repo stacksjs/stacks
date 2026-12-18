@@ -15,27 +15,27 @@ source and retained evidence; driver limits are explicit.
 ## Inside the skill
 
 - Key Paths
+- Changing the sign-in flow: `buddy make:auth`
 - Source Files
-- Auth Class (authentication.ts) - Static Methods
-- Token System (tokens.ts)
 - Two-Factor Authentication (authenticator.ts)
-- Authorization Gates (gate.ts)
-- RBAC System (rbac.ts)
+- Auth Cookies (`@stacksjs/auth/cookie`)
 - Session Auth (session-auth.ts)
+- Automatic logoff (session-policy.ts)
+- When the database fails
+- Required MFA (mfa-policy.ts, mfa.ts)
+- Password policy (password-policy.ts, password-checks.ts)
+- API key lifetime (api-key-policy.ts, api-keys.ts)
 - Last sign-in and access reviews
-- Email Verification (email-verification.ts)
-- Password Reset (password/reset.ts)
-- Registration (register.ts)
-- User Helpers (user.ts)
-- Passkey/WebAuthn (passkey.ts)
+- Disabled accounts
+- Security events
+- Durable database browser sessions
 - Auth Middleware (middleware.ts)
-- Rate Limiter (rate-limiter.ts)
-- Authorizable Mixin (authorizable.ts)
 - Configuration
 - Middleware Aliases (app/Middleware.ts)
 - Application Gates (app/Gates.ts)
 - Default API Routes
 - User Model Traits
+- Disclosed References
 - Gotchas
 - Build
 - Native account workflows
@@ -44,6 +44,8 @@ source and retained evidence; driver limits are explicit.
 ## Supporting references
 
 - [ACCOUNT-WORKFLOWS.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/skills/stacks-auth/ACCOUNT-WORKFLOWS.md)
+- [references/api-reference.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/skills/stacks-auth/references/api-reference.md)
+- [references/enterprise-and-mcp.md](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/skills/stacks-auth/references/enterprise-and-mcp.md)
 
 ## Using it
 
