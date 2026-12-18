@@ -1,28 +1,26 @@
 import { describe, expect, it } from 'bun:test'
-import { applySqliteSafetyPragmas, sqliteSafetyPragmas } from '../src/sqlite-pragmas'
+import { applySqliteSafetyPragmas, buildSqliteSafetyPragmas } from '../src/sqlite-pragmas'
 
-describe('sqliteSafetyPragmas()', () => {
-  it('includes foreign_keys, WAL, busy_timeout, synchronous, and secure_delete by default', async () => {
-    const statements = sqliteSafetyPragmas()
+describe('buildSqliteSafetyPragmas()', () => {
+  it('includes foreign_keys, busy_timeout, WAL, synchronous, and optional secure_delete', async () => {
+    const statements = buildSqliteSafetyPragmas({ secureDelete: true })
     expect(statements).toEqual([
-      'PRAGMA foreign_keys = ON',
-      'PRAGMA journal_mode = WAL',
-      'PRAGMA busy_timeout = 5000',
-      'PRAGMA synchronous = NORMAL',
-      'PRAGMA secure_delete = ON',
+      'PRAGMA foreign_keys = ON;',
+      'PRAGMA busy_timeout = 5000;',
+      'PRAGMA journal_mode = WAL;',
+      'PRAGMA synchronous = NORMAL;',
+      'PRAGMA secure_delete = ON;',
     ])
 
     const executed: string[] = []
     await applySqliteSafetyPragmas({
-      unsafe: (sql: string) => ({
-        execute: async () => {
-          executed.push(sql)
-        },
-      }),
-    }, { synchronous: 'FULL', busyTimeoutMs: 7500 })
+      unsafe: async (sql: string) => {
+        executed.push(sql)
+      },
+    }, { synchronous: 'FULL', busyTimeoutMs: 7500, secureDelete: true })
 
-    expect(executed).toContain('PRAGMA synchronous = FULL')
-    expect(executed).toContain('PRAGMA busy_timeout = 7500')
-    expect(executed).toContain('PRAGMA secure_delete = ON')
+    expect(executed).toContain('PRAGMA synchronous = FULL;')
+    expect(executed).toContain('PRAGMA busy_timeout = 7500;')
+    expect(executed).toContain('PRAGMA secure_delete = ON;')
   })
 })
