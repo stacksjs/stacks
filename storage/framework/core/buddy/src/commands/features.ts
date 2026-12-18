@@ -1,5 +1,5 @@
 import type { StacksFeature } from '@stacksjs/config'
-import type { FeatureName } from '@stacksjs/features'
+import type { CmsSubsystem, FeatureName } from '@stacksjs/features'
 import type { CLI } from '@stacksjs/types'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, statSync } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
@@ -45,19 +45,38 @@ import { resultError, resultFailed } from '../result'
  * to get it - which made `@stacksjs/database` depend on the CLI. Re-exported
  * so everything that reads these from `@stacksjs/buddy` still can.
  */
-export type { FeatureName } from '@stacksjs/features'
+export type { CmsSubsystem, CmsTableName, FeatureName } from '@stacksjs/features'
 export {
   appModelClaimsTable,
+  CMS_PREFIXABLE_TABLES,
+  CMS_SUBSYSTEMS,
+  cmsDisabledTables,
+  cmsModelAllowed,
+  cmsTablesForSubsystems,
   FEATURE_FILES,
   FEATURE_NAMES,
   FEATURE_TABLES,
   migrationFeature,
   migrationTable,
+  normalizeCmsTablePrefix,
+  rewriteCmsMigrationForPrefix,
 } from '@stacksjs/features'
 
 // Imported as well as re-exported: `export … from` forwards the names without
 // binding them here, and the commands below read the manifest directly.
-import { FEATURE_FILES, FEATURE_NAMES, migrationFeature } from '@stacksjs/features'
+import {
+  appModelClaimsTable,
+  CMS_SUBSYSTEMS,
+  cmsDisabledTables,
+  FEATURE_FILES,
+  FEATURE_NAMES,
+  FEATURE_TABLES,
+  migrationFeature,
+  migrationSqlTables,
+  migrationTable,
+  normalizeCmsTablePrefix,
+  rewriteCmsMigrationForPrefix,
+} from '@stacksjs/features'
 
 /**
  * Subdirectories inside a feature's manifest path that are owned by another
@@ -569,6 +588,281 @@ function findTopLevelEnabled(src: string): TopLevelEnabled | null {
   return null
 }
 
+interface TopLevelProperty {
+  start: number
+  end: number
+  valueText: string
+}
+
+/**
+ * Locate a top-level property inside `export default { ... }` without matching
+ * comments, strings, or nested objects. Indexes refer to `src`.
+ */
+function findTopLevelProperty(src: string, propName: string): TopLevelProperty | null {
+  const scan = withoutComments(src)
+  const exportStart = scan.search(/export default\s*\{/)
+  if (exportStart === -1) return null
+
+  const open = scan.indexOf('{', exportStart)
+  let depth = 0
+  let parenDepth = 0
+  let bracketDepth = 0
+  const propPattern = new RegExp(`^${propName}\\s*:`)
+
+  const skipString = (index: number): number => {
+    const quote = scan[index]
+    let i = index + 1
+    while (i < scan.length) {
+      if (scan[i] === '\\') {
+        i += 2
+        continue
+      }
+      if (scan[i] === quote)
+        return i
+      i++
+    }
+    return scan.length - 1
+  }
+
+  for (let i = open; i < scan.length; i++) {
+    const char = scan[i]!
+    if (char === '\'' || char === '"' || char === '`') {
+      i = skipString(i)
+      continue
+    }
+    if (char === '{') {
+      depth++
+      continue
+    }
+    if (char === '}') {
+      depth--
+      if (depth === 0) return null
+      continue
+    }
+    if (char === '(') {
+      parenDepth++
+      continue
+    }
+    if (char === ')') {
+      parenDepth = Math.max(0, parenDepth - 1)
+      continue
+    }
+    if (char === '[') {
+      bracketDepth++
+      continue
+    }
+    if (char === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1)
+      continue
+    }
+    if (depth !== 1 || parenDepth !== 0 || bracketDepth !== 0)
+      continue
+
+    const match = propPattern.exec(scan.slice(i))
+    if (!match) continue
+    if (i > 0 && /[\w$]/.test(scan[i - 1]!)) continue
+
+    let valueStart = i + match[0].length
+    while (valueStart < scan.length && /\s/.test(scan[valueStart]!))
+      valueStart++
+
+    let vDepth = 0
+    let vParen = 0
+    let vBracket = 0
+    let j = valueStart
+    for (; j < scan.length; j++) {
+      const c = scan[j]!
+      if (c === '\'' || c === '"' || c === '`') {
+        j = skipString(j)
+        continue
+      }
+      if (c === '{') {
+        vDepth++
+        continue
+      }
+      if (c === '}') {
+        if (vDepth === 0 && vParen === 0 && vBracket === 0)
+          break
+        vDepth--
+        continue
+      }
+      if (c === '(') {
+        vParen++
+        continue
+      }
+      if (c === ')') {
+        vParen = Math.max(0, vParen - 1)
+        continue
+      }
+      if (c === '[') {
+        vBracket++
+        continue
+      }
+      if (c === ']') {
+        vBracket = Math.max(0, vBracket - 1)
+        continue
+      }
+      if (c === ',' && vDepth === 0 && vParen === 0 && vBracket === 0)
+        break
+    }
+
+    let end = j
+    while (end > valueStart && /\s/.test(scan[end - 1]!))
+      end--
+
+    return {
+      start: i,
+      end,
+      valueText: src.slice(valueStart, end).trim(),
+    }
+  }
+
+  return null
+}
+
+/** Read `tablePrefix` declared in `config/cms.ts` without evaluating the config graph. */
+export function readCmsTablePrefix(root: string = projectPath()): string {
+  const path = join(root, 'config/cms.ts')
+  if (!existsSync(path))
+    return ''
+  const found = findTopLevelProperty(readFileSync(path, 'utf8'), 'tablePrefix')
+  if (!found)
+    return ''
+  const quoted = /^(['"])(.*)\1$/.exec(found.valueText)
+  if (!quoted)
+    return ''
+  return normalizeCmsTablePrefix(quoted[2])
+}
+
+export interface ParsedCmsSubsystems {
+  /** Full resolved subsystem map used when filtering CMS migrations. */
+  resolved: Record<CmsSubsystem, boolean>
+  /** Subsystem entries to persist into `config/cms.ts`, or `undefined` if no flags were passed. */
+  configPatch: Partial<Record<CmsSubsystem, boolean>> | undefined
+}
+
+/**
+ * Parse `--only` / `--without` flags for `buddy cms:install` (stacksjs/stacks#3710).
+ * Accepts comma-separated values (or repeated flags) from `CMS_SUBSYSTEMS`.
+ */
+export function parseCmsSubsystemFlags(
+  only?: string | string[],
+  without?: string | string[],
+): ParsedCmsSubsystems {
+  const splitList = (raw?: string | string[]): string[] => {
+    if (raw === undefined)
+      return []
+    const items = Array.isArray(raw) ? raw : [raw]
+    return items
+      .flatMap(item => item.split(','))
+      .map(item => item.trim().toLowerCase())
+      .filter(Boolean)
+  }
+
+  const onlyList = splitList(only)
+  const withoutList = splitList(without)
+  if (onlyList.length > 0 && withoutList.length > 0)
+    throw new Error(`Use either --only or --without with cms:install, not both. Valid subsystems: ${CMS_SUBSYSTEMS.join(', ')}.`)
+
+  const valid = new Set<string>(CMS_SUBSYSTEMS)
+  for (const name of [...onlyList, ...withoutList]) {
+    if (!valid.has(name))
+      throw new Error(`Unknown CMS subsystem "${name}". Valid subsystems: ${CMS_SUBSYSTEMS.join(', ')}.`)
+  }
+
+  if (onlyList.length > 0) {
+    const selected = new Set(onlyList)
+    const resolved = Object.fromEntries(CMS_SUBSYSTEMS.map(name => [name, selected.has(name)])) as Record<CmsSubsystem, boolean>
+    return { resolved, configPatch: { ...resolved } }
+  }
+
+  if (withoutList.length > 0) {
+    const excluded = new Set(withoutList)
+    const resolved = Object.fromEntries(CMS_SUBSYSTEMS.map(name => [name, !excluded.has(name)])) as Record<CmsSubsystem, boolean>
+    const configPatch: Partial<Record<CmsSubsystem, boolean>> = {}
+    for (const name of CMS_SUBSYSTEMS) {
+      if (excluded.has(name))
+        configPatch[name] = false
+    }
+    return { resolved, configPatch }
+  }
+
+  const resolved = Object.fromEntries(CMS_SUBSYSTEMS.map(name => [name, true])) as Record<CmsSubsystem, boolean>
+  return { resolved, configPatch: undefined }
+}
+
+export interface SetCmsConfigOptions {
+  tablePrefix?: string
+  subsystems?: Partial<Record<CmsSubsystem, boolean>>
+  root?: string
+  dryRun?: boolean
+}
+
+function insertIntoDefaultExport(src: string, entry: string, path: string): string {
+  const enabledFound = findTopLevelEnabled(src)
+  if (enabledFound) {
+    let cursor = enabledFound.index + enabledFound.length
+    while (cursor < src.length && (src[cursor] === ' ' || src[cursor] === '\t'))
+      cursor++
+    if (src[cursor] === ',')
+      return `${src.slice(0, cursor + 1)}\n  ${entry},${src.slice(cursor + 1)}`
+    return `${src.slice(0, enabledFound.index + enabledFound.length)},\n  ${entry},${src.slice(enabledFound.index + enabledFound.length)}`
+  }
+  const insertRegex = /(export default\s*\{)/
+  if (!insertRegex.test(src))
+    throw new Error(`Could not locate \`export default {\` in ${path} - please update config/cms.ts manually.`)
+  return src.replace(insertRegex, `$1\n  ${entry},`)
+}
+
+/**
+ * Persist `tablePrefix` and/or `subsystems` into `config/cms.ts`.
+ * Returns `true` when the file content changed (or would change under `dryRun`).
+ */
+export async function setCmsConfigOptions(options: SetCmsConfigOptions): Promise<boolean> {
+  const hasPrefix = options.tablePrefix !== undefined
+  const subsystemEntries = options.subsystems
+    ? CMS_SUBSYSTEMS.filter(name => typeof options.subsystems?.[name] === 'boolean')
+        .map(name => [name, Boolean(options.subsystems?.[name])] as const)
+    : []
+  const hasSubsystems = subsystemEntries.length > 0
+
+  if (!hasPrefix && !hasSubsystems)
+    return false
+
+  const root = options.root ?? projectPath()
+  const path = join(root, 'config/cms.ts')
+  const file = Bun.file(path)
+  let src = (await file.exists()) ? await file.text() : STARTER_TEMPLATES.cms
+  const original = src
+
+  if (hasPrefix) {
+    const normalized = normalizeCmsTablePrefix(options.tablePrefix)
+    const propText = `tablePrefix: '${normalized}'`
+    const existing = findTopLevelProperty(src, 'tablePrefix')
+    if (existing)
+      src = src.slice(0, existing.start) + propText + src.slice(existing.end)
+    else
+      src = insertIntoDefaultExport(src, propText, path)
+  }
+
+  if (hasSubsystems) {
+    const lines = subsystemEntries.map(([name, value]) => `    ${name}: ${value},`)
+    const blockText = `subsystems: {\n${lines.join('\n')}\n  }`
+    const existing = findTopLevelProperty(src, 'subsystems')
+    if (existing)
+      src = src.slice(0, existing.start) + blockText + src.slice(existing.end)
+    else
+      src = insertIntoDefaultExport(src, blockText, path)
+  }
+
+  if (src === original)
+    return false
+
+  if (options.dryRun !== true)
+    await Bun.write(path, src)
+  return true
+}
+
 /**
  * What `config/<feature>.ts` declares, without resolving config.
  *
@@ -594,25 +888,54 @@ export function readFeatureFlag(feature: StacksFeature, root: string = projectPa
  * reported separately. Scans the dialect subdirectories too, since Postgres
  * gets its own corpus under `database/migrations/postgres`.
  */
-function migrationOwnerInDir(dir: string, file: string, sqlName: string = file): FeatureName | null {
+function migrationOwnerInDir(dir: string, file: string, sqlName: string = file, cmsPrefix = ''): FeatureName | null {
   const byName = migrationFeature(sqlName)
   if (byName !== null)
     return byName
+  const lowerPrefix = cmsPrefix.toLowerCase()
+  const isPrefixedCmsTable = (tbl: string): boolean => {
+    if (!lowerPrefix || !tbl.startsWith(lowerPrefix))
+      return false
+    const base = tbl.slice(lowerPrefix.length)
+    return FEATURE_TABLES.cms.includes(base) || base === 'post_revisions'
+  }
+  if (lowerPrefix) {
+    const table = migrationTable(sqlName)
+    if (table && isPrefixedCmsTable(table))
+      return 'cms'
+  }
   const full = join(dir, file)
   try {
     if (!statSync(full).isFile())
       return null
-    return migrationFeature(sqlName, readFileSync(full, 'utf8'))
+    const sql = readFileSync(full, 'utf8')
+    const bySql = migrationFeature(sqlName, sql)
+    if (bySql !== null)
+      return bySql
+    if (lowerPrefix) {
+      const touched = migrationSqlTables(sql)
+      if (touched.length > 0 && touched.every(isPrefixedCmsTable))
+        return 'cms'
+    }
+    return null
   }
   catch {
     return null
   }
 }
 
-export function featureMigrationCounts(feature: FeatureName, root: string = projectPath()): { active: number, hidden: number } {
+export function featureMigrationCounts(
+  feature: FeatureName,
+  root: string = projectPath(),
+  options: { tablePrefix?: string } = {},
+): { active: number, hidden: number } {
   const counts = { active: 0, hidden: 0 }
   const base = join(root, 'database/migrations')
   if (!existsSync(base)) return counts
+
+  const cmsPrefix = feature === 'cms'
+    ? normalizeCmsTablePrefix(options.tablePrefix ?? readCmsTablePrefix(root))
+    : ''
 
   const dirs = [base]
   for (const entry of readdirSync(base, { withFileTypes: true })) {
@@ -625,7 +948,7 @@ export function featureMigrationCounts(feature: FeatureName, root: string = proj
       const hidden = file.endsWith('.sql.disabled')
       if (!hidden && !file.endsWith('.sql')) continue
       const sqlName = hidden ? file.slice(0, -'.disabled'.length) : file
-      if (migrationOwnerInDir(dir, file, sqlName) !== feature) continue
+      if (migrationOwnerInDir(dir, file, sqlName, cmsPrefix) !== feature) continue
       if (hidden) counts.hidden++
       else counts.active++
     }
@@ -634,35 +957,114 @@ export function featureMigrationCounts(feature: FeatureName, root: string = proj
   return counts
 }
 
+export interface CopyFeatureMigrationsOptions {
+  dryRun?: boolean
+  /** Override CMS subsystem selection when copying CMS migrations. */
+  subsystems?: Partial<Record<CmsSubsystem, boolean>>
+  /** Prefix CMS tables/indexes when copying CMS migrations (e.g. `'cms_'`). */
+  tablePrefix?: string
+  /** Override framework defaults root used when checking `appModelClaimsTable` (tests). */
+  templateRoot?: string
+  /** Override `@stacksjs/defaults` root (tests). */
+  defaultsRoot?: string
+}
+
 /**
  * Copy the feature's migrations from the framework's corpus in
- * `@stacksjs/defaults` into the project, unless it already has any of them.
+ * `@stacksjs/defaults` into the project, unless it already has them.
  * `buddy new` leaves a disabled feature's migrations out (stacksjs/stacks#3679).
+ *
+ * For `cms`, respects subsystem selection (`subsystems`), skips unprefixed
+ * migrations whose target table is already claimed by an app model under
+ * `app/Models/`, and rewrites filenames + SQL when `tablePrefix` is set
+ * (stacksjs/stacks#3710).
  */
 export async function copyFeatureMigrations(
   feature: FeatureName,
   root: string = projectPath(),
-  options: { dryRun?: boolean } = {},
+  options: CopyFeatureMigrationsOptions = {},
 ): Promise<string[]> {
-  const { active, hidden } = featureMigrationCounts(feature, root)
-  if (active + hidden > 0)
-    return []
+  if (feature !== 'cms') {
+    const { active, hidden } = featureMigrationCounts(feature, root)
+    if (active + hidden > 0)
+      return []
+  }
 
-  const defaults = packagedDefaultsRoot(root)
+  const defaults = options.defaultsRoot ?? packagedDefaultsRoot(root)
   if (!defaults)
     throw new Error(`@stacksjs/defaults is not installed, so there are no ${feature} migrations to copy. Install the project's dependencies first.`)
 
   const source = join(defaults, 'project/database/migrations')
-  const copied = readdirSync(source).filter(file => migrationOwnerInDir(source, file) === feature).sort()
-  if (options.dryRun !== true) {
-    mkdirSync(join(root, 'database/migrations'), { recursive: true })
+  const sourceFiles = readdirSync(source).filter(file => migrationOwnerInDir(source, file) === feature).sort()
+
+  if (feature !== 'cms') {
+    if (options.dryRun !== true) {
+      mkdirSync(join(root, 'database/migrations'), { recursive: true })
+      const targets: string[] = []
+      try {
+        for (const file of sourceFiles) {
+          const target = join(root, 'database/migrations', file)
+          // Before the copy, so a half-written file is removed too.
+          targets.push(target)
+          await cp(join(source, file), target)
+        }
+      }
+      catch (error) {
+        await Promise.all(targets.map(target => rm(target, { force: true })))
+        throw error
+      }
+    }
+    return sourceFiles
+  }
+
+  const tablePrefix = normalizeCmsTablePrefix(options.tablePrefix ?? readCmsTablePrefix(root))
+  const resolvedSubsystems: Record<CmsSubsystem, boolean> = {
+    pages: options.subsystems?.pages ?? true,
+    posts: options.subsystems?.posts ?? true,
+    taxonomy: options.subsystems?.taxonomy ?? true,
+    comments: options.subsystems?.comments ?? true,
+    feeds: options.subsystems?.feeds ?? true,
+  }
+  const disabledTables = new Set(cmsDisabledTables(resolvedSubsystems))
+
+  const migrationsDir = join(root, 'database/migrations')
+  const existingNames = new Set<string>()
+  if (existsSync(migrationsDir)) {
+    for (const entry of readdirSync(migrationsDir)) {
+      if (entry.endsWith('.sql.disabled'))
+        existingNames.add(entry.slice(0, -'.disabled'.length))
+      else if (entry.endsWith('.sql'))
+        existingNames.add(entry)
+    }
+  }
+
+  const planned: Array<{ filename: string, sql: string }> = []
+  for (const file of sourceFiles) {
+    const rawSql = readFileSync(join(source, file), 'utf8')
+    const table = migrationTable(file)
+    const touched = table ? [table] : migrationSqlTables(rawSql)
+    if (touched.length > 0 && touched.every(t => disabledTables.has(t)))
+      continue
+    if (!tablePrefix && touched.length > 0 && touched.every(t => appModelClaimsTable(t, root, options.templateRoot)))
+      continue
+
+    const rewritten = tablePrefix
+      ? rewriteCmsMigrationForPrefix(file, rawSql, tablePrefix)
+      : { filename: file, sql: rawSql }
+
+    if (existingNames.has(rewritten.filename))
+      continue
+    planned.push(rewritten)
+  }
+
+  if (options.dryRun !== true && planned.length > 0) {
+    mkdirSync(migrationsDir, { recursive: true })
     const targets: string[] = []
     try {
-      for (const file of copied) {
-        const target = join(root, 'database/migrations', file)
-        // Before the copy, so a half-written file is removed too.
+      for (const entry of planned) {
+        const target = join(migrationsDir, entry.filename)
         targets.push(target)
-        await cp(join(source, file), target)
+        await Bun.write(target, entry.sql)
       }
     }
     catch (error) {
@@ -670,7 +1072,8 @@ export async function copyFeatureMigrations(
       throw error
     }
   }
-  return copied
+
+  return planned.map(entry => entry.filename)
 }
 
 /** Delete the migrations of every feature that is off (missing, unset, or `enabled: false`). */
@@ -842,17 +1245,62 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
     .command(`${feature}:install`, `Activate the ${feature} feature bundle — ${desc.replace(/\.$/, '')}`)
   if (feature === 'dashboard')
     installCmd.alias('admin:install')
+  if (feature === 'cms') {
+    installCmd
+      .option('--prefix <prefix>', 'Prefix CMS-managed database tables and indexes (for example `cms_` -> `cms_posts`, `cms_pages`) to avoid collisions with app tables.')
+      .option('--only <subsystems>', `Enable only the listed CMS subsystems (comma-separated: ${CMS_SUBSYSTEMS.join(', ')}).`)
+      .option('--without <subsystems>', `Disable the listed CMS subsystems (comma-separated: ${CMS_SUBSYSTEMS.join(', ')}).`)
+  }
   installCmd
     .option('--publish-all', `Also copy every ${feature} file into the project so you can edit it in place. Not needed to run the feature - see \`publish:action\`/\`publish:model\` to take ownership of one file at a time.`)
     .option('--force', `With --publish-all, overwrite existing ${feature} files (default skips existing paths so the copy is idempotent).`)
     .option('--dry-run', `Say what ${feature}:install would change, and change nothing.`, { default: false })
-    .action(async (options: { publishAll?: boolean, force?: boolean, dryRun?: boolean }) => {
+    .action(async (options: { publishAll?: boolean, force?: boolean, dryRun?: boolean, prefix?: string, only?: string | string[], without?: string | string[] }) => {
       try {
         const dryRun = isDryRun(options)
         const mark = dryRun ? '·' : '✓'
+        const root = projectPath()
+
+        let cmsPrefixOpt: string | undefined
+        let cmsSubsystemsResolved: Record<CmsSubsystem, boolean> | undefined
+        let cmsConfigPatch: Partial<Record<CmsSubsystem, boolean>> | undefined
+        let postsCollisionNote: string | null = null
+
+        if (feature === 'cms') {
+          if (options.prefix !== undefined)
+            cmsPrefixOpt = normalizeCmsTablePrefix(options.prefix)
+          const parsed = parseCmsSubsystemFlags(options.only, options.without)
+          cmsSubsystemsResolved = { ...parsed.resolved }
+          cmsConfigPatch = parsed.configPatch ? { ...parsed.configPatch } : undefined
+
+          const effectivePrefix = cmsPrefixOpt ?? readCmsTablePrefix(root)
+          if (!effectivePrefix && cmsSubsystemsResolved.posts && appModelClaimsTable('posts', root)) {
+            if (!options.only) {
+              cmsSubsystemsResolved.posts = false
+              cmsConfigPatch = { ...(cmsConfigPatch ?? {}), posts: false }
+              postsCollisionNote = `  → Detected an app model claiming table 'posts'; disabled the CMS 'posts' subsystem to avoid a collision. Pass --prefix cms_ to run CMS posts alongside your app's posts table.`
+            }
+            else {
+              postsCollisionNote = `  → Detected an app model claiming table 'posts'; skipped unprefixed CMS 'posts' migrations to avoid a collision. Pass --prefix cms_ to store CMS posts in cms_posts.`
+            }
+          }
+        }
+
         // Before the flag, so a failed copy leaves the feature off.
-        const migrations = await copyFeatureMigrations(feature, projectPath(), { dryRun })
+        const migrations = await copyFeatureMigrations(feature, root, {
+          dryRun,
+          subsystems: cmsSubsystemsResolved,
+          tablePrefix: cmsPrefixOpt,
+        })
         const outcome = await setFeatureEnabled(feature, true, { createIfMissing: true, dryRun })
+        const cmsConfigChanged = feature === 'cms'
+          ? await setCmsConfigOptions({
+              tablePrefix: cmsPrefixOpt,
+              subsystems: cmsConfigPatch,
+              root,
+              dryRun,
+            })
+          : false
         switch (outcome) {
           case 'created':
             console.log(dryRun ? `${mark} Would create ${configRel} with '${feature}' enabled.` : `${mark} Created ${configRel} with '${feature}' enabled.`)
@@ -864,6 +1312,19 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
             console.log(`${mark} '${feature}' is already enabled in ${configRel}.`)
             break
         }
+
+        if (cmsConfigChanged) {
+          const details: string[] = []
+          if (cmsPrefixOpt !== undefined)
+            details.push(`tablePrefix: '${cmsPrefixOpt}'`)
+          if (cmsConfigPatch)
+            details.push(`subsystems: ${Object.entries(cmsConfigPatch).map(([k, v]) => `${k}=${v}`).join(', ')}`)
+          console.log(dryRun
+            ? `${mark} Would update ${configRel} (${details.join('; ')}).`
+            : `${mark} Updated ${configRel} (${details.join('; ')}).`)
+        }
+        if (postsCollisionNote)
+          console.log(postsCollisionNote)
 
         if (migrations.length > 0) {
           console.log(dryRun

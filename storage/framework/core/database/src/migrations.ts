@@ -1100,11 +1100,16 @@ export async function featureGatedMigrationFiles(dir: string = migrationDirector
       }
       if (!table) {
         const sql = readFileSync(join(dir, file), 'utf8')
+        const touched = migrationSqlTables(sql)
         const feature = migrationFeature(file) ?? migrationFeature(file, sql)
         if (feature && disabledFeatures.has(feature)) {
-          const touched = migrationSqlTables(sql)
           if (touched.length === 0 || touched.every(name => owners.has(name)))
             gated.push({ file, feature, table: null })
+        }
+        else if (touched.length > 0 && touched.every(name => owners.has(name))) {
+          const singleFeature = new Set(touched.map(name => owners.get(name)))
+          if (singleFeature.size === 1)
+            gated.push({ file, feature: owners.get(touched[0]!)!, table: null })
         }
       }
     }
@@ -1123,17 +1128,23 @@ export async function featureGatedMigrationFiles(dir: string = migrationDirector
  */
 async function featureGatedTables(dir: string): Promise<Array<{ table: string, feature: string }>> {
   try {
-    const { FEATURE_NAMES, FEATURE_TABLES, migrationFeature } = await import('@stacksjs/features')
-    const { feature: isFeatureEnabled } = await import('@stacksjs/config')
+    const { cmsDisabledTables, FEATURE_NAMES, FEATURE_TABLES, migrationFeature, migrationTable } = await import('@stacksjs/features')
+    const { cmsSubsystems, cmsTablePrefix, feature: isFeatureEnabled } = await import('@stacksjs/config')
 
     const disabled = FEATURE_NAMES.filter(name => !isFeatureEnabled(name))
-    if (disabled.length === 0) return []
+    const cmsPartialDisabled = isFeatureEnabled('cms') ? cmsDisabledTables(cmsSubsystems()) : []
+    if (disabled.length === 0 && cmsPartialDisabled.length === 0) return []
+    const cmsPrefix = cmsTablePrefix()
+    const prefixedCmsTables = cmsPrefix
+      ? new Set([...FEATURE_TABLES.cms, 'post_revisions'].map(table => `${cmsPrefix}${table}`))
+      : null
     const appTables = await appModelTables()
     const appCreated = new Set<string>()
     if (existsSync(dir)) {
       const schemaDialect = getDialect() === 'postgres' ? 'postgres' : getDialect() === 'mysql' ? 'mysql' : 'sqlite'
       for (const file of readdirSync(dir).filter(f => isMigrationFile(f))) {
-        if (migrationFeature(file)) continue
+        const fileTable = migrationTable(file)
+        if (migrationFeature(file) || (fileTable && prefixedCmsTables?.has(fileTable))) continue
         const sql = isTypeScriptMigrationFile(file)
           ? (await compileTypeScriptMigrationSql(join(dir, file), schemaDialect)).join(';\n')
           : readFileSync(join(dir, file), 'utf8')
@@ -1143,9 +1154,32 @@ async function featureGatedTables(dir: string): Promise<Array<{ table: string, f
       }
     }
 
-    return disabled.flatMap(feature => FEATURE_TABLES[feature]
-      .filter(table => !appTables.has(table) && !appCreated.has(table))
-      .map(table => ({ table, feature })))
+    const gated: Array<{ table: string, feature: string }> = []
+    const seen = new Set<string>()
+    const addGated = (table: string, feature: string, ignoreAppCreated = false): void => {
+      if (seen.has(table) || appTables.has(table) || (!ignoreAppCreated && appCreated.has(table)))
+        return
+      seen.add(table)
+      gated.push({ table, feature })
+    }
+
+    for (const feature of disabled) {
+      for (const table of FEATURE_TABLES[feature]) {
+        addGated(table, feature)
+        if (feature === 'cms' && cmsPrefix)
+          addGated(`${cmsPrefix}${table}`, 'cms', true)
+      }
+      if (feature === 'cms' && cmsPrefix)
+        addGated(`${cmsPrefix}post_revisions`, 'cms', true)
+    }
+
+    for (const table of cmsPartialDisabled) {
+      addGated(table, 'cms')
+      if (cmsPrefix)
+        addGated(`${cmsPrefix}${table}`, 'cms', true)
+    }
+
+    return gated
   }
   catch {
     // See hideDisabledFeatureMigrations: the gate is best-effort.

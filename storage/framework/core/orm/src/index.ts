@@ -644,7 +644,7 @@ const FRAMEWORK_MODEL_MANIFEST: Array<[name: string, subdirs: string[], feature:
 // no eager-pre-init pipeline.
 queueMicrotask(async () => {
   try {
-    const { feature } = await import('@stacksjs/config')
+    const { cmsModelEnabled, feature } = await import('@stacksjs/config')
 
     // User always loads (gated on 'core' which is implicitly true). Done
     // first because so many framework packages statically import User.
@@ -660,6 +660,7 @@ queueMicrotask(async () => {
 
     for (const [name, subdirs, featureFlag] of FRAMEWORK_MODEL_MANIFEST) {
       if (!feature(featureFlag)) continue
+      if (featureFlag === 'cms' && !cmsModelEnabled(name)) continue
       // eslint-disable-next-line no-await-in-loop
       const M = await loadUserlandModel(name, subdirs)
       if (M) _loaded[name] = M

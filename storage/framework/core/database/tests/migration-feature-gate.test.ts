@@ -20,7 +20,9 @@ import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { config } from '@stacksjs/config/core-runtime'
 import { migrationFeature, migrationTable } from '../../buddy/src/commands/features'
+import { featureGatedMigrationFiles } from '../src/migrations'
 
 let root: string
 
@@ -161,5 +163,41 @@ describe('Migration feature-gate - filesystem pass', () => {
     expect(files).toContain('0000000045-create-posts-table.sql')
     expect(files).toContain('0000000095-create-users-table.sql')
     expect(files.filter(f => f.endsWith('.disabled'))).toEqual([])
+  })
+})
+
+describe('Migration feature-gate - CMS subsystems & tablePrefix (#3710)', () => {
+  test('gates only disabled CMS subsystems and prefixed CMS migrations while keeping enabled CMS tables active', async () => {
+    const dir = join(root, 'database/migrations')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, '0000000023-create-pages-table.sql'), 'CREATE TABLE "pages" ("id" INTEGER PRIMARY KEY);\n')
+    await writeFile(join(dir, '0000000026-create-authors-table.sql'), 'CREATE TABLE "authors" ("id" INTEGER PRIMARY KEY);\n')
+    await writeFile(join(dir, '0000000045-create-posts-table.sql'), 'CREATE TABLE "posts" ("id" INTEGER PRIMARY KEY);\n')
+    await writeFile(join(dir, '0000000132-add-trait-model-owner-ids.sql'), 'ALTER TABLE "taggable_models" ADD COLUMN "extra" INTEGER;\n')
+    await writeFile(join(dir, '0000000023-create-cms_pages-table.sql'), 'CREATE TABLE "cms_pages" ("id" INTEGER PRIMARY KEY);\n')
+    await writeFile(join(dir, '0000000045-create-cms_posts-table.sql'), 'CREATE TABLE "cms_posts" ("id" INTEGER PRIMARY KEY);\n')
+
+    const cmsCfg = (config as unknown as { cms: Record<string, unknown> }).cms
+    const saved = { ...cmsCfg }
+    try {
+      cmsCfg.enabled = true
+      cmsCfg.tablePrefix = 'cms_'
+      cmsCfg.subsystems = { pages: true, posts: false, taxonomy: true, comments: true, feeds: true }
+
+      const gated = await featureGatedMigrationFiles(dir)
+      const gatedFiles = gated.map(entry => entry.file)
+
+      expect(gatedFiles).toContain('0000000045-create-posts-table.sql')
+      expect(gatedFiles).toContain('0000000045-create-cms_posts-table.sql')
+      expect(gatedFiles).toContain('0000000132-add-trait-model-owner-ids.sql')
+      expect(gatedFiles).not.toContain('0000000023-create-pages-table.sql')
+      expect(gatedFiles).not.toContain('0000000026-create-authors-table.sql')
+      expect(gatedFiles).not.toContain('0000000023-create-cms_pages-table.sql')
+    }
+    finally {
+      for (const key of Object.keys(cmsCfg))
+        delete cmsCfg[key]
+      Object.assign(cmsCfg, saved)
+    }
   })
 })
