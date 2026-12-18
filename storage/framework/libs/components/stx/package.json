@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/hello-world-stx",
   "type": "module",
-  "version": "0.75.868",
+  "version": "0.75.869",
   "description": "Your STX component library description",
   "author": "Chris Breuer",
   "contributors": [

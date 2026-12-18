@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.868...v0.75.869)
+
+## ✨ Features
+
+- **security**: add Merkle proofs, CIDR/XFF guard, offline Ed25519 entitlements, credential-stuffing detector, RFC 9116 security.txt, and commit-reveal ([81ebe4d](https://github.com/stacksjs/stacks/commit/81ebe4d)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.867...v0.75.868)
 
 ## ✨ Features
