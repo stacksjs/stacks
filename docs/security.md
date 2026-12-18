@@ -96,6 +96,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `verifyInboundWebhookSignature()` | `@stacksjs/security` | Inbound dual-secret HMAC-SHA256 webhook verifier with constant-time compare, timestamp skew guard, and replay rejection |
 | `evaluateDataResidencyExport()` | `@stacksjs/security` | EU/EEA data-residency allowlist and unredacted PII field-classification export guard |
 | `computeIncidentSlaMetrics()` | `@stacksjs/security` | Incident response timeline analyzer computing MTTA, MTTR, and critical SLA breach counts |
+| `createPersistentRateLimiter()` | `@stacksjs/security` | Crash-safe SQLite sliding-window rate limiter emitting `X-RateLimit-*` and `Retry-After` headers across restarts |
+| `signFirmwareManifest()`, `verifyFirmwareAttestation()` | `@stacksjs/security` | Ed25519-signed edge/IoT firmware manifest verifier with semver security floor and CVE revocation blocklist |
+| `encryptWithKeyRing()`, `decryptWithKeyRing()`, `needsKeyRingReEncryption()` | `@stacksjs/security` | Dual-key AES-256-GCM envelope encryption with key-ID (`kid`) headers for zero-downtime master-key rotation |
+| `verifySameOriginRequest()` | `@stacksjs/security` | Fetch-Metadata (`Sec-Fetch-Site`) and `Origin`/`Referer` same-origin CSRF guard for cookie-backed forms |
+| `buildBackupManifest()`, `verifyBackupManifest()`, `planGfsBackupRetention()` | `@stacksjs/security` | Signed database backup manifest verifier and Grandfather-Father-Son (GFS) retention pruning planner |
+| `evaluateComplianceDeadlines()` | `@stacksjs/security` | Statutory notice-window and renewal deadline countdown evaluator (`green` / `due_30d` / `due_7d` / `overdue`) |
 
 ## Reporting a vulnerability
 
