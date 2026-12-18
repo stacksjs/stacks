@@ -102,6 +102,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `verifySameOriginRequest()` | `@stacksjs/security` | Fetch-Metadata (`Sec-Fetch-Site`) and `Origin`/`Referer` same-origin CSRF guard for cookie-backed forms |
 | `buildBackupManifest()`, `verifyBackupManifest()`, `planGfsBackupRetention()` | `@stacksjs/security` | Signed database backup manifest verifier and Grandfather-Father-Son (GFS) retention pruning planner |
 | `evaluateComplianceDeadlines()` | `@stacksjs/security` | Statutory notice-window and renewal deadline countdown evaluator (`green` / `due_30d` / `due_7d` / `overdue`) |
+| `createWebhookIdempotencyGuard()` | `@stacksjs/security` | Crash-safe inbound webhook delivery deduplicator and per-tenant dead-letter queue (DLQ) backed by `SqliteKvStore` |
+| `maskEmailAddress()`, `maskIban()`, `maskPhoneNumber()`, `maskPiiInText()` | `@stacksjs/security` | Deterministic format-preserving PII masker for logs, support views, and CSV exports |
+| `createFeatureGateManager()` | `@stacksjs/security` | Per-tenant deterministic rollout flags and instant SQLite-persisted emergency kill-switches |
+| `evaluateProductionSecurityPosture()` | `@stacksjs/security` | Startup config-drift guard catching `APP_DEBUG=true`, weak `APP_KEY`, disabled firewall, or credentialed wildcard CORS |
+| `createSignedExportEnvelope()`, `verifySignedExportEnvelope()` | `@stacksjs/security` | Tamper-evident Ed25519 + SHA-256 export wrapper for regulatory CSV and JSON archives |
+| `createPersistentTokenBucket()` | `@stacksjs/security` | Burst-tolerant persistent token-bucket rate limiter backed by `SqliteKvStore` for IoT telemetry |
 
 ## Reporting a vulnerability
 
