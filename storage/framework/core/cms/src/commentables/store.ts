@@ -1,14 +1,15 @@
 import type { CommentablesTable } from '@stacksjs/orm'
-import { sqlDateTime } from '@stacksjs/database/runtime'
 import { getDb } from '../database'
+import { sqlDateTime } from '../dates'
 import { resolveWrittenRow } from '../results'
+import { cmsTable, cmsTableRef } from '../tables'
 
 // SQLite returns only { changes, lastInsertRowid } from an insert/update, not
 // the row, so `.returningAll()` cannot be trusted across drivers. After a write
 // we re-read the row by its id: for a create, resolveWrittenRow derives the id
 // from the write result; for an update we already hold it.
 async function readComment(db: any, id: number): Promise<CommentablesTable> {
-  const row = await db.selectFrom('commentables').where('id', '=', id).selectAll().executeTakeFirst()
+  const row = await db.selectFrom(cmsTableRef('commentables')).where('id', '=', id).selectAll().executeTakeFirst()
 
   if (!row)
     throw new Error(`Comment ${id} not found after write`)
@@ -114,7 +115,7 @@ async function assertParentBelongsToTarget(
   commentablesType: string,
 ): Promise<void> {
   const parent = await db
-    .selectFrom('commentables')
+    .selectFrom(cmsTableRef('commentables'))
     .where('id', '=', parentId)
     .select(['id', 'commentables_id', 'commentables_type'])
     .executeTakeFirst() as { id: number, commentables_id: number, commentables_type: string } | undefined
@@ -164,12 +165,12 @@ export async function createComment(
   }
 
   const written = await db
-    .insertInto('commentables')
+    .insertInto(cmsTableRef('commentables'))
     .values(commentData)
     .returningAll()
     .executeTakeFirst()
 
-  const comment = await resolveWrittenRow<CommentablesTable>(db, 'commentables', written)
+  const comment = await resolveWrittenRow<CommentablesTable>(db, cmsTable('commentables'), written)
 
   if (!comment)
     throw new Error('Failed to create comment')
@@ -195,7 +196,7 @@ export async function updateComment(
     updates.status = assertValidCommentStatus(input.status)
 
   await db
-    .updateTable('commentables')
+    .updateTable(cmsTableRef('commentables'))
     .set(updates)
     .where('id', '=', id)
     .execute()
@@ -207,7 +208,7 @@ export async function approveComment(id: number): Promise<CommentablesTable> {
   const db = await getDb()
   const now = sqlDateTime()
   await db
-    .updateTable('commentables')
+    .updateTable(cmsTableRef('commentables'))
     .set({
       status: 'approved',
       approved_at: now as unknown as number,
@@ -223,7 +224,7 @@ export async function rejectComment(id: number): Promise<CommentablesTable> {
   const db = await getDb()
   const now = sqlDateTime()
   await db
-    .updateTable('commentables')
+    .updateTable(cmsTableRef('commentables'))
     .set({
       status: 'rejected',
       rejected_at: now as unknown as number,
@@ -238,7 +239,7 @@ export async function rejectComment(id: number): Promise<CommentablesTable> {
 export async function deleteComment(id: number): Promise<void> {
   const db = await getDb()
   await db
-    .deleteFrom('commentables')
+    .deleteFrom(cmsTableRef('commentables'))
     .where('id', '=', id)
     .execute()
 }
@@ -320,12 +321,12 @@ export async function store(
     }
 
     const written = await db
-      .insertInto('commentables')
+      .insertInto(cmsTableRef('commentables'))
       .values(commentData)
       .returningAll()
       .executeTakeFirst()
 
-    const result = await resolveWrittenRow<CommentablesTable>(db, 'commentables', written)
+    const result = await resolveWrittenRow<CommentablesTable>(db, cmsTable('commentables'), written)
 
     if (!result) {
       throw new Error('Failed to create comment')

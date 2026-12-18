@@ -1,6 +1,6 @@
-import { sqlDateTime } from '@stacksjs/database/runtime'
 import { getDb } from '../database'
-import { formatDate } from '@stacksjs/orm'
+import { formatDate, sqlDateTime } from '../dates'
+import { cmsTable, cmsTableRef } from '../tables'
 
 export interface Commentable {
   id?: number
@@ -30,7 +30,7 @@ export async function fetchComments(options: {
   offset?: number
 } = {}): Promise<Commentable[]> {
   const db = await getDb()
-  let query = db.selectFrom('commentables')
+  let query = db.selectFrom(cmsTableRef('commentables'))
 
   if (options.status)
     query = query.where('status', '=', options.status)
@@ -53,7 +53,7 @@ export async function fetchComments(options: {
 export async function fetchCommentById(id: number): Promise<Commentable | undefined> {
   const db = await getDb()
   return db
-    .selectFrom('commentables')
+    .selectFrom(cmsTableRef('commentables'))
     .where('id', '=', id)
     .selectAll()
     .executeTakeFirst() as unknown as Promise<Commentable | undefined>
@@ -66,7 +66,7 @@ export async function fetchCommentsByCommentables(
 ): Promise<Commentable[]> {
   const db = await getDb()
   let query = db
-    .selectFrom('commentables')
+    .selectFrom(cmsTableRef('commentables'))
     .where('commentables_id', '=', commentables_id)
     .where('commentables_type', '=', commentables_type)
 
@@ -92,7 +92,7 @@ export async function fetchCommentCountByPeriod(days: number): Promise<number> {
   const db = await getDb()
   try {
     const result = await db
-      .selectFrom('commentables')
+      .selectFrom(cmsTableRef('commentables'))
       .where('created_at', '>=', sqlDateTime(new Date(Date.now() - days * 24 * 60 * 60 * 1000)))
       .count()
 
@@ -111,7 +111,7 @@ export async function fetchCommentsByStatus(status: CommentStatus, options: { li
   const db = await getDb()
   try {
     let query = db
-      .selectFrom('commentables')
+      .selectFrom(cmsTableRef('commentables'))
       .where('status', '=', status)
 
     if (options.limit)
@@ -136,11 +136,11 @@ export async function calculateApprovalRate(): Promise<{ approved: number, total
   try {
     const [approvedCount, totalCount] = await Promise.all([
       db
-        .selectFrom('commentables')
+        .selectFrom(cmsTableRef('commentables'))
         .where('status', '=', 'approved')
         .count(),
       db
-        .selectFrom('commentables')
+        .selectFrom(cmsTableRef('commentables'))
         .count(),
     ])
 
@@ -177,17 +177,19 @@ export interface DateRange {
 export async function fetchPostsWithMostComments(dateRange: DateRange, options: { limit?: number } = {}): Promise<PostWithCommentCount[]> {
   const db = await getDb()
   try {
+    const postsTable = cmsTable('posts')
+    const commentablesTable = cmsTable('commentables')
     let query = db
-      .selectFrom('posts')
-      .leftJoin('commentables', 'posts.id', '=', 'commentables.commentables_id')
-      .where('commentables.created_at', '>=', formatDate(dateRange.startDate))
-      .where('commentables.created_at', '<=', formatDate(dateRange.endDate))
+      .selectFrom(cmsTableRef('posts'))
+      .leftJoin(commentablesTable, `${postsTable}.id`, '=', `${commentablesTable}.commentables_id`)
+      .where(`${commentablesTable}.created_at`, '>=', formatDate(dateRange.startDate))
+      .where(`${commentablesTable}.created_at`, '<=', formatDate(dateRange.endDate))
       .select([
-        'posts.id',
-        'posts.title',
+        `${postsTable}.id`,
+        `${postsTable}.title`,
       ])
-      .groupBy('posts.id', 'posts.title')
-      .orderBy('posts.id', 'desc')
+      .groupBy(`${postsTable}.id`, `${postsTable}.title`)
+      .orderBy(`${postsTable}.id`, 'desc')
 
     if (options.limit)
       query = query.limit(options.limit)
@@ -242,7 +244,7 @@ export async function fetchStatusDistributionDonut(dateRange: DateRange): Promis
   const db = await getDb()
   try {
     const results = await db
-      .selectFrom('commentables')
+      .selectFrom(cmsTableRef('commentables'))
       .where('created_at', '>=', formatDate(dateRange.startDate))
       .where('created_at', '<=', formatDate(dateRange.endDate))
       .select([
@@ -280,7 +282,7 @@ export async function fetchMonthlyCommentCounts(dateRange: DateRange): Promise<L
   const db = await getDb()
   try {
     const results = await db
-      .selectFrom('commentables')
+      .selectFrom(cmsTableRef('commentables'))
       .where('created_at', '>=', formatDate(dateRange.startDate))
       .where('created_at', '<=', formatDate(dateRange.endDate))
       .select([

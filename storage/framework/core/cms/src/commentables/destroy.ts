@@ -1,4 +1,5 @@
 import { getDb } from '../database'
+import { cmsTableRef } from '../tables'
 import { fetchCommentById } from './fetch'
 
 /**
@@ -19,7 +20,7 @@ export async function destroy(id: number): Promise<boolean> {
 
     // Delete the comment
     const result = await db
-      .deleteFrom('commentables')
+      .deleteFrom(cmsTableRef('commentables'))
       .where('id', '=', id)
       .executeTakeFirst()
 
@@ -48,7 +49,7 @@ export async function bulkDestroy(ids: number[]): Promise<number> {
   try {
     // Delete all comments in the array
     const result = await db
-      .deleteFrom('commentables')
+      .deleteFrom(cmsTableRef('commentables'))
       .where('id', 'in', ids)
       .executeTakeFirst()
 

@@ -1,6 +1,7 @@
 import type { CommentablesTable } from '@stacksjs/orm'
 import { getDb } from '../database'
-import { formatDate } from '@stacksjs/orm'
+import { formatDate } from '../dates'
+import { cmsTableRef } from '../tables'
 
 interface CommentUpdate {
   title?: string
@@ -52,13 +53,13 @@ export async function update(id: number, data: CommentUpdate): Promise<Commentab
 
     // Update the comment record
     await db
-      .updateTable('commentables')
+      .updateTable(cmsTableRef('commentables'))
       .set(commentData)
       .where('id', '=', id)
       .execute()
 
     const updatedComment = await db
-      .selectFrom('commentables')
+      .selectFrom(cmsTableRef('commentables'))
       .where('id', '=', id)
       .selectAll()
       .executeTakeFirst()
