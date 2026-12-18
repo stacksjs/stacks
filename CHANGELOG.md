@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.869...v0.75.870)
+
+## ✨ Features
+
+- **security**: add GF(256) Shamir secret sharing, Key Transparency log, safe redirects, bulkhead limiter, SQL query guard, and ABAC policy engine ([076c38b](https://github.com/stacksjs/stacks/commit/076c38b)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.868...v0.75.869)
 
 ## ✨ Features
