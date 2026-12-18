@@ -54,7 +54,7 @@ duplication.
 | `@stacksjs/enums` | `stacks-enums` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/enums/skills/stacks-enums/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/enums/src/index.ts) | 5 |
 | `@stacksjs/env` | `stacks-env` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/env/skills/stacks-env/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/env/src/index.ts) | 38 |
 | `@stacksjs/error-handling` | `stacks-error-handling` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/error-handling/skills/stacks-error-handling/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/error-handling/src/index.ts) | 17 |
-| `@stacksjs/events` | `stacks-events` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/skills/stacks-events/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/src/index.ts) | 19 |
+| `@stacksjs/events` | `stacks-events` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/skills/stacks-events/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/src/index.ts) | 20 |
 | `@stacksjs/faker` | `stacks-faker` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/faker/skills/stacks-faker/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/faker/src/index.ts) | 2 |
 | `@stacksjs/feature-flags` | `stacks-feature-flags` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/feature-flags/skills/stacks-feature-flags/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/feature-flags/src/index.ts) | 15 |
 | `@stacksjs/features` | `stacks-features` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/features/skills/stacks-features/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/features/src/index.ts) | 5 |
@@ -90,7 +90,7 @@ duplication.
 | `@stacksjs/search-engine` | `stacks-search-engine` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/search-engine/skills/stacks-search-engine/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/search-engine/src/index.ts) | 30 |
 | `@stacksjs/security` | `stacks-security` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/security/skills/stacks-security/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/security/src/index.ts) | 44 |
 | `@stacksjs/server` | `stacks-server` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/server/skills/stacks-server/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/server/src/index.ts) | 43 |
-| `@stacksjs/settings` | `stacks-settings` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/skills/stacks-settings/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/src/index.ts) | 1 |
+| `@stacksjs/settings` | `stacks-settings` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/skills/stacks-settings/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/src/index.ts) | 2 |
 | `@stacksjs/shell` | `stacks-shell` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/shell/skills/stacks-shell/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/shell/src/index.ts) | 2 |
 | `@stacksjs/sites` | `stacks-sites` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sites/skills/stacks-sites/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/sites/src/index.ts) | 6 |
 | `@stacksjs/skills` | `stacks-skills` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/skills/skills/stacks-skills/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/skills/src/index.ts) | 2 |
@@ -506,7 +506,7 @@ Declared runtime exports: `Event`, `all`, `appListenersBooted`, `bootAppListener
 
 Local source modules: [src/discover.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/src/discover.ts).
 
-Evidence directory: [19 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [20 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/events/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/faker
 
@@ -854,7 +854,7 @@ Declared runtime exports: `DatabaseSettingsStore`, `MemorySettingsStore`, `REDAC
 
 Local source modules: [src/crypto.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/src/crypto.ts), [src/settings.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/src/settings.ts), [src/stores.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/src/stores.ts), [src/types.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/src/types.ts).
 
-Evidence directory: [1 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [2 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/settings/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/shell
 

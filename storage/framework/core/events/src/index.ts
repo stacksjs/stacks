@@ -741,7 +741,7 @@ export function createEmitter<Events extends EventMap>(
  * Backward-compatible alias for the legacy `mitt()` export. Behaves
  * identically to {@link createEmitter}.
  */
-export const mitt = createEmitter
+export const mitt: typeof createEmitter = createEmitter
 
 // Default export keeps `import mitt from '@stacksjs/events'` shape working.
 export default createEmitter
@@ -1254,7 +1254,19 @@ const off: Off = emitter.off
  * Laravel-style `Event` facade exposing `Event.defer(...)` alongside `dispatch`,
  * `listen`, `once`, and `off`.
  */
-export const Event = {
+export interface EventFacade {
+  defer: typeof deferEvents
+  dispatch: Dispatch
+  dispatchAsync: DispatchAsync
+  dispatchAndCollect: DispatchAndCollect
+  dispatchAndCollectInPlace: DispatchAndCollectInPlace
+  listen: Listen
+  on: Listen
+  once: Listen
+  off: Off
+}
+
+export const Event: EventFacade = {
   defer: deferEvents,
   dispatch,
   dispatchAsync,

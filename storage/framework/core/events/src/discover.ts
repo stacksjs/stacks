@@ -167,6 +167,41 @@ export function defineListener<const T extends EventSubscription>(
   return listener
 }
 
+interface QueuedListenerJobBuilder {
+  onQueue: (name: string) => QueuedListenerJobBuilder
+  delay: (seconds: number) => QueuedListenerJobBuilder
+  tries: (count: number) => QueuedListenerJobBuilder
+  backoff: (delays: number[]) => QueuedListenerJobBuilder
+  afterCommit: () => QueuedListenerJobBuilder
+  withoutCommit: () => QueuedListenerJobBuilder
+  dispatch: () => Promise<unknown>
+}
+
+interface OptionalQueueModule {
+  isFaked: () => boolean
+  getFakeQueue: () => {
+    dispatch: (name: string, payload: unknown, options?: {
+      queue?: string
+      delay?: number
+      tries?: number
+      backoff?: number | number[]
+    }) => unknown
+  } | null | undefined
+  resolveQueueDriver: () => string
+  job: (name: string, payload: unknown) => QueuedListenerJobBuilder
+  Job: new <T>(options: {
+    name: string
+    queue?: string
+    tries?: number
+    backoff?: number | number[]
+    afterCommit?: boolean
+    handle: (data: T) => Promise<void> | void
+  }) => {
+    dispatch: (data: T) => Promise<unknown>
+    dispatchAfter: (delaySeconds: number, data: T) => Promise<unknown>
+  }
+}
+
 /**
  * Enqueue a `shouldQueue: true` listener onto `@stacksjs/queue`, preserving
  * `Context`, respecting `shouldQueueWhen`, `afterCommit`, and `queue.fake()`.
@@ -196,13 +231,13 @@ async function dispatchQueuedListener(
   const listenerName = listener.name
     || (modulePath ? basename(modulePath, extname(modulePath)) : 'QueuedListener')
 
-  let queueMod: typeof import('@stacksjs/queue')
+  let queueMod: OptionalQueueModule
   try {
     // Keep the optional peer specifier non-literal so `bun build --minify`
     // does not statically bundle `@stacksjs/queue` (and its email/cloud deps)
     // into apps that only use in-process events or the ORM.
     const queuePkg = ['@stacksjs', 'queue'].join('/')
-    queueMod = await import(queuePkg) as typeof import('@stacksjs/queue')
+    queueMod = await import(queuePkg) as OptionalQueueModule
   }
   catch {
     // Graceful fallback if `@stacksjs/queue` is unavailable in a minimal runtime
