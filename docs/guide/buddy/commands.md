@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **466 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **470 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -65,6 +65,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `migrate` | 9 |
 | `model` | 2 |
 | `monitoring` | 2 |
+| `ops` | 4 |
 | `optimize` | 1 |
 | `package` | 1 |
 | `phone` | 4 |
@@ -5558,6 +5559,62 @@ Create a new Stacks project
 | `--ref` | Scaffold from an explicit Stacks tag, branch or commit | value, required | - |
 | `--provider` | Cloud provider for the scaffolded config/cloud.ts: hetzner, aws, ssh. Asked interactively when omitted; hetzner in a non-interactive shell | value, required | - |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `ops:deps-audit`
+
+Audit package.json dependencies against Stacks dependency supply-chain policy
+
+- Usage: `$ buddy ops:deps-audit`
+- Namespace: `ops`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output JSON report | boolean, optional | `false` |
+
+### `ops:fim-audit`
+
+Verify File Integrity Monitor (FIM) SHA-256 baseline for critical project files
+
+- Usage: `$ buddy ops:fim-audit`
+- Namespace: `ops`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--files` | Comma-separated relative file paths to hash (defaults to package.json,bun.lock,config/security.ts) | value, required | - |
+| `--baseline` | Path to baseline JSON manifest to compare against | value, required | - |
+| `--write-baseline` | Write current SHA-256 baseline manifest to disk | value, required | - |
+| `--json` | Output JSON report | boolean, optional | `false` |
+
+### `ops:sbom-export`
+
+Generate a CycloneDX 1.5 Software Bill of Materials (SBOM) from package.json
+
+- Usage: `$ buddy ops:sbom-export`
+- Namespace: `ops`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--out` | Optional file path to write CycloneDX JSON | value, required | - |
+
+### `ops:sunset-audit`
+
+Inspect RFC 8594 API/policy deprecation sunset windows
+
+- Usage: `$ buddy ops:sunset-audit`
+- Namespace: `ops`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--policy` | JSON file containing an array of { id, deprecateAtIso, sunsetAtIso } entries | value, required | - |
+| `--json` | Output JSON report | boolean, optional | `false` |
 
 ### `optimize`
 
