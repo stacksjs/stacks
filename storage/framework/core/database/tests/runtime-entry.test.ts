@@ -112,7 +112,9 @@ describe('database runtime entry', () => {
       '@stacksjs/env',
       '@stacksjs/logging',
       '@stacksjs/path',
+      '@stacksjs/query-builder',
       '@stacksjs/strings',
+      'node:crypto',
     ])
     const pending = [join(srcRoot, 'runtime.ts')]
 
@@ -136,5 +138,70 @@ describe('database runtime entry', () => {
     }
 
     expect(forbidden).toEqual([])
+  })
+
+  it('defers @stacksjs/query-builder, bun-query-builder, bunfig, and @stacksjs/path root until first query', () => {
+    const runtimeEntry = resolve(import.meta.dir, '../src/runtime.ts')
+    const script = [
+      `const mod = await import(${JSON.stringify(runtimeEntry)})`,
+      'const before = Object.keys(require.cache)',
+      'const rows = await mod.db.unsafe("SELECT 1 AS n").execute()',
+      'const after = Object.keys(require.cache)',
+      'console.log(JSON.stringify({ before, after, rows }))',
+    ].join('\n')
+
+    const run = Bun.spawnSync({
+      cmd: [process.execPath, '--no-env-file', '-e', script],
+      cwd: resolve(import.meta.dir, '../../../../..'),
+      env: { ...process.env, DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: ':memory:' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+
+    expect(run.exitCode).toBe(0)
+    const { before, after, rows } = JSON.parse(run.stdout.toString().trim()) as {
+      before: string[]
+      after: string[]
+      rows: Array<{ n: number }>
+    }
+
+    expect(before.some(path => path.includes('bun-query-builder'))).toBe(false)
+    expect(before.some(path => path.includes('/bunfig/'))).toBe(false)
+    expect(before.some(path => path.includes('/core/query-builder/'))).toBe(false)
+    expect(before.some(path => path.endsWith('/core/path/dist/index.js') || path.endsWith('/core/path/src/index.ts'))).toBe(false)
+
+    expect(rows).toEqual([{ n: 1 }])
+    expect(after.some(path => path.includes('bun-query-builder'))).toBe(true)
+  })
+
+  it('preserves a connection configured directly via @stacksjs/query-builder before first db access', () => {
+    const runtimeEntry = resolve(import.meta.dir, '../src/runtime.ts')
+    const script = [
+      `const mod = await import(${JSON.stringify(runtimeEntry)})`,
+      'const qb = await import("@stacksjs/query-builder")',
+      'qb.setConfig({ dialect: "sqlite", database: { database: ":memory:" } })',
+      'await mod.db.unsafe("CREATE TABLE t_lazy_cfg (id INTEGER PRIMARY KEY)").execute()',
+      'await mod.db.unsafe("INSERT INTO t_lazy_cfg (id) VALUES (7)").execute()',
+      'const rows = await mod.db.unsafe("SELECT id FROM t_lazy_cfg").execute()',
+      'console.log(JSON.stringify({ dialect: qb.config.dialect, dbPath: qb.config.database?.database, rows }))',
+    ].join('\n')
+
+    const run = Bun.spawnSync({
+      cmd: [process.execPath, '--no-env-file', '-e', script],
+      cwd: resolve(import.meta.dir, '../../../../..'),
+      env: { ...process.env, DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: 'database/should-not-overwrite.sqlite' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+
+    expect(run.exitCode).toBe(0)
+    const parsed = JSON.parse(run.stdout.toString().trim()) as {
+      dialect: string
+      dbPath: string
+      rows: Array<{ id: number }>
+    }
+    expect(parsed.dialect).toBe('sqlite')
+    expect(parsed.dbPath).toBe(':memory:')
+    expect(parsed.rows).toEqual([{ id: 7 }])
   })
 })

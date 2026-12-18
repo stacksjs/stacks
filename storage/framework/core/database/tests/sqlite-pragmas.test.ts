@@ -71,8 +71,10 @@ beforeAll(async () => {
 })
 
 describe('sqlite bootstrap pragmas (stacksjs/stacks#1951)', () => {
-  it('exports the bootstrap pragma list with FK enforcement', () => {
+  it('exports the bootstrap pragma list with FK enforcement', async () => {
+    const { SQLITE_BOOTSTRAP_PRAGMAS: queryBuilderPragmas } = await import('@stacksjs/query-builder')
     expect(typeof applySqlitePragmas).toBe('function')
+    expect(SQLITE_BOOTSTRAP_PRAGMAS).toEqual(queryBuilderPragmas)
     expect(SQLITE_BOOTSTRAP_PRAGMAS).toContain('PRAGMA foreign_keys = ON')
     expect(SQLITE_BOOTSTRAP_PRAGMAS).toContain('PRAGMA busy_timeout = 5000')
   })

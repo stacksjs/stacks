@@ -7,7 +7,7 @@
 // profile under test. No query is sent.
 import process from 'node:process'
 import { config as queryBuilderConfig } from 'bun-query-builder'
-import { initializeDbConfig } from '../../src/utils'
+import { ensureQueryBuilderBootstrapped, initializeDbConfig } from '../../src/utils'
 
 const driver = process.argv[2]
 if (driver !== 'sqlite' && driver !== 'postgres' && driver !== 'mysql')
@@ -42,7 +42,13 @@ function expectHooks(expected: string, profile: string): void {
 const fastProfile = 'no hooks'
 const diagnostics = '["onQueryEnd","onQueryError"]'
 
-// What the module installed from the pinned environment at import.
+// Importing `utils` must not install any hooks (or eagerly mutate bun-query-builder).
+const hooksAtImport = Object.keys(queryBuilderConfig.hooks ?? {})
+if (hooksAtImport.length !== 0)
+  throw new Error(`${driver}, at import: expected no hooks, installed ${JSON.stringify(hooksAtImport)}`)
+
+// What lazy bootstrap installs from the pinned environment before any query runs.
+ensureQueryBuilderBootstrapped()
 expectHooks(fastProfile, 'production without query logging, from the environment')
 
 initialize('production', false)
