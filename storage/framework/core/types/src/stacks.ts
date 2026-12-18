@@ -1,51 +1,48 @@
-import type { ConfigNamespaces } from './index'
-import type {
-  AiConfig,
-  AnalyticsConfig,
-  AppConfig,
-  AuthConfig,
-  BinaryConfig,
-  CacheConfig,
-  CloudConfig,
-  CmsConfig,
-  CommerceConfig,
-  ComplianceConfig,
-  CorsConfig,
-  DashboardConfig,
-  DatabaseConfig,
-  DebugbarConfig,
-  DnsConfig,
-  DocsConfig,
-  EmailConfig,
-  ErrorConfig,
-  FeatureFlagsConfig,
-  FilesystemsConfig,
-  GitConfig,
-  HashingConfig,
-  ImagesConfig,
-  LibraryConfig,
-  LoggingConfig,
-  MalwareConfig,
-  MapsConfig,
-  MarketingConfig,
-  MonitoringConfig,
-  NotificationConfig,
-  PaymentConfig,
-  Ports,
-  QueueConfig,
-  RealtimeConfig,
-  SaasConfig,
-  SearchEngineConfig,
-  FormsConfig,
-  SitesConfig,
-  SmsConfig,
-  SocialsConfig,
-  SecurityConfig,
-  ServerConfig,
-  ServicesConfig,
-  Team,
-  UiConfig,
-} from '.'
+import type { AiConfig } from './ai'
+import type { AnalyticsConfig } from './analytics'
+import type { AppConfig } from './app'
+import type { AuthConfig } from './auth'
+import type { BinaryConfig } from './binary'
+import type { CacheConfig } from './cache'
+import type { CloudConfig } from './cloud'
+import type { CmsConfig } from './cms'
+import type { CommerceConfig } from './commerce'
+import type { ComplianceConfig } from './compliance'
+import type { CorsConfig } from './cors'
+import type { DashboardConfig } from './dashboard'
+import type { DatabaseConfig } from './database'
+import type { DebugbarConfig } from './debugbar'
+import type { DnsConfig } from './dns'
+import type { DocsConfig } from './docs'
+import type { EmailConfig } from './email'
+import type { ErrorConfig } from './errors'
+import type { FeatureFlagsConfig } from './feature-flags'
+import type { FormsConfig } from './forms'
+import type { GitConfig } from './git'
+import type { HashingConfig } from './hashing'
+import type { ImagesConfig } from './images'
+import type { LibraryConfig } from './library'
+import type { LoggingConfig } from './logging'
+import type { MalwareConfig } from './malware'
+import type { MapsConfig } from './maps'
+import type { MarketingConfig } from './marketing'
+import type { MonitoringConfig } from './monitoring'
+import type { NotificationConfig } from './notifications'
+import type { PaymentConfig } from './payments'
+import type { Ports } from './ports'
+import type { QueueConfig } from './queue'
+import type { RealtimeConfig } from './realtime'
+import type { SaasConfig } from './saas'
+import type { SearchEngineConfig } from './search-engine'
+import type { SecurityConfig } from './security'
+import type { ServerConfig } from './server'
+import type { ServicesConfig } from './services'
+import type { SitesConfig } from './sites'
+import type { SmsConfig } from './sms'
+import type { SocialsConfig } from './socials'
+import type { FilesystemsConfig } from './storage'
+import type { Team } from './team'
+import type { UiConfig } from './ui'
 
 /**
  * **Stacks Options**
@@ -440,30 +437,6 @@ export interface StacksOptions {
 }
 
 export type StacksConfig = Partial<StacksOptions>
-
-/**
- * **App config namespaces** (stacksjs/stacks#3582)
- *
- * Every `config/<name>.ts` an app adds that is not a framework or tool config
- * file is loaded as `config.<name>`. Augment this interface to type it:
- *
- *   // config/fleet.ts
- *   export interface FleetConfig { engine: 'typesense' | 'meilisearch' }
- *
- *   declare module '@stacksjs/types' {
- *     interface ConfigNamespaces { fleet: FleetConfig }
- *   }
- *
- *   export default { engine: 'typesense' } satisfies FleetConfig
- *
- * It is its own interface rather than an augmentation of `StacksOptions`
- * because the framework's defaults are typed as a complete `StacksOptions`:
- * a required key added there would be one the defaults lack, and an app that
- * compiles the framework from source would fail to typecheck. `config` is
- * typed `StacksOptions & ConfigNamespaces`, so both halves read the same way.
- */
-/** What `config` from `@stacksjs/config` is: the framework's sections plus the app's own. */
-export type LoadedConfig = StacksOptions & ConfigNamespaces
 
 /** One problem a config file's `validate` export reports; `path` is relative to its section. */
 export interface ConfigValidatorIssue {

@@ -1,9 +1,43 @@
-import type { UploadedFile } from '@stacksjs/storage'
-import type { AuthToken} from '@stacksjs/types'
-// `Infer<T extends Validator<U>>` resolves to the validator's output
-// type — `Infer<typeof schema.string()> → string`. Type-only import
-// keeps this package free of a runtime ts-validation dependency.
 import type { Infer, IsRequired } from '@stacksjs/ts-validation'
+import type { AuthToken } from './oauth'
+import type { MalwareDriverName, MalwareScanResult } from './malware'
+
+export interface UploadedFileStoreOptions {
+  scan?: boolean | {
+    driver?: MalwareDriverName
+    timeoutMs?: number
+    quarantine?: boolean
+  }
+}
+
+/** Structural contract matching `@stacksjs/storage`'s `UploadedFile` without dragging storage into `@stacksjs/types`. */
+export interface UploadedFile {
+  readonly name: string
+  readonly extension: string
+  readonly mimeType: string
+  readonly size: number
+  readonly file: File
+  hashName: (extension?: string) => string
+  arrayBuffer: () => Promise<ArrayBuffer>
+  bytes: () => Promise<Uint8Array>
+  text: () => Promise<string>
+  scan: () => Promise<MalwareScanResult>
+  isValid: () => boolean
+  store: (path?: string, disk?: string, options?: UploadedFileStoreOptions) => Promise<string>
+  storeAs: (path: string, name: string, disk?: string, options?: UploadedFileStoreOptions) => Promise<string>
+  storePublicly: (path?: string, options?: UploadedFileStoreOptions) => Promise<string>
+  storePubliclyAs: (path: string, name: string, options?: UploadedFileStoreOptions) => Promise<string>
+  move: (path: string, disk?: string, options?: UploadedFileStoreOptions) => Promise<string>
+  getClientOriginalName: () => string
+  getClientOriginalExtension: () => string
+  getClientMimeType: () => string
+  getSize: () => string
+  isOneOf: (mimeTypes: string[]) => boolean
+  isImage: () => boolean
+  isVideo: () => boolean
+  isAudio: () => boolean
+  isPdf: () => boolean
+}
 
 /**
  * The row `request.user()` resolves to.

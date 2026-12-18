@@ -60,7 +60,10 @@ export interface StackRegistryEntry {
  * Third-party stack authors: submit a PR to add your stack here.
  * Once merged, all Stacks users will get autocomplete for your stack name.
  */
-export const stackExtensionRegistry = {
+export const stackExtensionRegistry: Readonly<{
+  calendar: Readonly<StackRegistryEntry>
+  table: Readonly<StackRegistryEntry>
+}> = {
   calendar: {
     github: 'stacksjs/calendar',
     package: '@stacksjs/calendar',
@@ -71,7 +74,7 @@ export const stackExtensionRegistry = {
     package: '@stacksjs/table',
     description: 'Typed table drivers and an STX data table component',
   },
-} as const satisfies Record<string, StackRegistryEntry>
+}
 
 /**
  * All known stack extension names, derived from the registry.

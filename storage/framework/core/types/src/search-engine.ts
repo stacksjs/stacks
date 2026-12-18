@@ -17,7 +17,7 @@ import type {
   Synonyms,
   TypoTolerance,
 } from 'meilisearch'
-import type { MaybePromise } from '.'
+import type { MaybePromise } from './promise'
 
 // type Search = any
 // type Page = any

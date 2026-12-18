@@ -1,3 +1,5 @@
+import type { StacksOptions } from './stacks'
+
 /**
  * Augmentation target: every model this application has, by the name the ORM
  * exposes it under. Declared in the package entry so `declare module '@stacksjs/types'`
@@ -21,6 +23,13 @@ export interface TableRegistry {}
  */
 // eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
 export interface ConfigNamespaces {}
+
+/**
+ * **App config namespaces** (stacksjs/stacks#3582)
+ *
+ * What `config` from `@stacksjs/config` is: the framework's sections plus the app's own.
+ */
+export type LoadedConfig = StacksOptions & ConfigNamespaces
 
 export * from './ai'
 export * from './analytics'
