@@ -23,11 +23,16 @@ export class BulkheadRejectedError extends Error {
   }
 }
 
+export interface BulkheadLimiter {
+  run: <T>(task: () => Promise<T>) => Promise<T>
+  stats: () => BulkheadStats
+}
+
 /**
  * Adaptive concurrency bulkhead that caps in-flight upstream work and sheds
  * excess load with HTTP 503 semantics before worker memory is exhausted.
  */
-export function createBulkheadLimiter(options: BulkheadOptions) {
+export function createBulkheadLimiter(options: BulkheadOptions): BulkheadLimiter {
   const maxConcurrent = Math.max(1, options.maxConcurrent)
   const maxQueue = Math.max(0, options.maxQueue ?? 0)
   const queueTimeoutMs = Math.max(10, options.queueTimeoutMs ?? 5000)

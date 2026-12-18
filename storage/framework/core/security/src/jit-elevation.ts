@@ -33,7 +33,16 @@ export interface JitElevationOptions {
   defaultTtlSeconds?: number
 }
 
-export function createJitElevationManager(options: JitElevationOptions = {}) {
+export interface JitElevationManager {
+  requestElevation: (input: RequestJitElevationInput) => JitElevationGrant
+  approveElevation: (grantId: string, approverId: string, nowMs?: number) => JitElevationGrant
+  revokeElevation: (grantId: string, revokedBy: string, reason?: string, nowMs?: number) => JitElevationGrant
+  isElevated: (actorId: string, scope: string, nowMs?: number) => boolean
+  listActive: (nowMs?: number) => JitElevationGrant[]
+  auditLog: (nowMs?: number) => JitElevationGrant[]
+}
+
+export function createJitElevationManager(options: JitElevationOptions = {}): JitElevationManager {
   const maxTtlSeconds = options.maxTtlSeconds ?? 1800
   const defaultTtlSeconds = options.defaultTtlSeconds ?? 900
   const grants = new Map<string, JitElevationGrant>()

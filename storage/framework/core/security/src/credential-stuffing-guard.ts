@@ -37,7 +37,11 @@ export function haversineDistanceKm(a: GeoPoint, b: GeoPoint): number {
   return Number((2 * R * Math.asin(Math.min(1, Math.sqrt(s)))).toFixed(1))
 }
 
-export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}) {
+export interface CredentialStuffingGuard {
+  recordAttempt: (event: AuthAttemptEvent) => AuthThreatAssessment
+}
+
+export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}): CredentialStuffingGuard {
   const windowMs = options.windowMs ?? 15 * 60_000
   const sprayThreshold = options.sprayDistinctAccountsThreshold ?? 5
   const stuffingThreshold = options.stuffingDistinctIpsThreshold ?? 5

@@ -41,7 +41,17 @@ function hashConsentEntry(payload: Omit<ConsentRecord, 'entryHash'>): string {
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex')
 }
 
-export function createConsentLedger(initialRecords: ConsentRecord[] = []) {
+export interface ConsentLedger {
+  recordConsent: (input: RecordConsentInput) => ConsentRecord
+  latestConsent: (subjectId: string, purpose: string) => ConsentRecord | null
+  hasValidConsent: (subjectId: string, purpose: string, requiredPolicyVersion?: string) => boolean
+  verifyChain: () => boolean
+  listSubjectConsents: (subjectId: string) => ConsentRecord[]
+  exportConsentProof: (subjectId: string, signingKey: string, nowMs?: number) => ConsentProofExport
+  allRecords: () => ConsentRecord[]
+}
+
+export function createConsentLedger(initialRecords: ConsentRecord[] = []): ConsentLedger {
   const records: ConsentRecord[] = [...initialRecords]
 
   function recordConsent(input: RecordConsentInput): ConsentRecord {
