@@ -1,42 +1,74 @@
+/**
+ * Per-connection SQLite safety PRAGMAs helper.
+ *
+ * Applies `foreign_keys = ON`, `busy_timeout`, `journal_mode = WAL`, and
+ * `synchronous = NORMAL` per handle (tracked via WeakSet rather than a
+ * process-wide boolean) so new or reopened connections always receive safety
+ * PRAGMAs without race conditions.
+ */
+
 export interface SqliteSafetyPragmaOptions {
-  /** Enforce foreign key constraints at runtime. Default `true`. */
-  foreignKeys?: boolean
-  /** Enable write-ahead logging for concurrent web/API access. Default `true`. */
-  wal?: boolean
-  /** Busy timeout in milliseconds. Default `5000`. */
   busyTimeoutMs?: number
-  /** Synchronization mode. Default `'NORMAL'`. */
-  synchronous?: 'NORMAL' | 'FULL'
-  /**
-   * Zero freed pages on delete (`PRAGMA secure_delete = ON`) so purged PII,
-   * expired clips, and revoked tokens are not left in SQLite freelist pages.
-   * Default `true`.
-   */
+  walMode?: boolean
+  foreignKeys?: boolean
   secureDelete?: boolean
+  synchronous?: 'OFF' | 'NORMAL' | 'FULL' | 'EXTRA'
 }
 
-/** Build the ordered list of runtime SQLite safety PRAGMA statements. */
-export function sqliteSafetyPragmas(options: SqliteSafetyPragmaOptions = {}): string[] {
+export interface SqliteExecutable {
+  run?: (sql: string) => unknown
+  exec?: (sql: string) => unknown
+  unsafe?: (sql: string) => Promise<unknown> | unknown
+}
+
+const appliedHandles = new WeakSet<object>()
+const inFlightHandles = new WeakMap<object, Promise<void>>()
+
+export function buildSqliteSafetyPragmas(options: SqliteSafetyPragmaOptions = {}): string[] {
+  const busyMs = Number.isFinite(options.busyTimeoutMs) ? Math.max(0, Math.floor(options.busyTimeoutMs!)) : 5000
+  const sync = options.synchronous ?? 'NORMAL'
   const statements: string[] = []
-  if (options.foreignKeys !== false)
-    statements.push('PRAGMA foreign_keys = ON')
-  if (options.wal !== false)
-    statements.push('PRAGMA journal_mode = WAL')
-  const timeout = Number.isFinite(options.busyTimeoutMs) ? Math.max(0, Math.floor(options.busyTimeoutMs!)) : 5000
-  statements.push(`PRAGMA busy_timeout = ${timeout}`)
-  statements.push(`PRAGMA synchronous = ${options.synchronous === 'FULL' ? 'FULL' : 'NORMAL'}`)
-  if (options.secureDelete !== false)
-    statements.push('PRAGMA secure_delete = ON')
+  if (options.foreignKeys !== false) statements.push('PRAGMA foreign_keys = ON;')
+  statements.push(`PRAGMA busy_timeout = ${busyMs};`)
+  if (options.walMode !== false) statements.push('PRAGMA journal_mode = WAL;')
+  statements.push(`PRAGMA synchronous = ${sync};`)
+  if (options.secureDelete) statements.push('PRAGMA secure_delete = ON;')
   return statements
 }
 
-/** Execute runtime SQLite safety PRAGMAs against any driver exposing `unsafe(sql).execute()`. */
 export async function applySqliteSafetyPragmas(
-  database: { unsafe: (sql: string) => { execute: () => Promise<unknown> } },
+  handle: SqliteExecutable,
   options: SqliteSafetyPragmaOptions = {},
-): Promise<string[]> {
-  const statements = sqliteSafetyPragmas(options)
-  for (const sql of statements)
-    await database.unsafe(sql).execute()
-  return statements
+): Promise<void> {
+  if (!handle || typeof handle !== 'object') return
+  if (appliedHandles.has(handle)) return
+  const existing = inFlightHandles.get(handle)
+  if (existing) {
+    await existing
+    return
+  }
+
+  const runPromise = (async () => {
+    const statements = buildSqliteSafetyPragmas(options)
+    for (const sql of statements) {
+      if (typeof handle.run === 'function') {
+        handle.run(sql)
+      }
+      else if (typeof handle.exec === 'function') {
+        handle.exec(sql)
+      }
+      else if (typeof handle.unsafe === 'function') {
+        await handle.unsafe(sql)
+      }
+    }
+    appliedHandles.add(handle)
+  })()
+
+  inFlightHandles.set(handle, runPromise)
+  try {
+    await runPromise
+  }
+  finally {
+    inFlightHandles.delete(handle)
+  }
 }

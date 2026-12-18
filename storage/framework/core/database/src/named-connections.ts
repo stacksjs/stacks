@@ -387,6 +387,13 @@ export function openSqliteFile(options: Omit<NamedConnectionOptions, 'driver'> &
     ? new SqliteDatabase(sqliteFilename(resolved.database!, true), sqliteConstants.SQLITE_OPEN_READONLY | sqliteConstants.SQLITE_OPEN_URI)
     : new SqliteDatabase(resolved.database!, resolved.readonly ? { readonly: true } : { create: true, readwrite: true })
   try {
+    if (!resolved.readonly && !resolved.immutable) {
+      const explicitKeys = new Set(Object.keys(resolved.pragmas ?? {}).map(k => k.toLowerCase()))
+      if (!explicitKeys.has('foreign_keys'))
+        database.run('PRAGMA foreign_keys = ON;')
+      if (!explicitKeys.has('busy_timeout'))
+        database.run('PRAGMA busy_timeout = 5000;')
+    }
     for (const statement of pragmaStatements(resolved))
       database.run(statement)
   }

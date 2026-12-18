@@ -84,6 +84,7 @@ export * from './rollback'
 export * from './schema-dump'
 export * from './row-lock'
 export * from './named-connections'
+export * from './sqlite-pragmas'
 
 
 // Types (compatibility layer for Kysely types)

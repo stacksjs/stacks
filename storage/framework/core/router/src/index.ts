@@ -454,3 +454,22 @@ export type {
   PermissionsPolicyConfig,
   SecurityHeadersMiddlewareOptions,
 } from './security-headers'
+
+// Dual HTML/JSON form response negotiation & safe locale-preserving redirects
+export {
+  isSafeRelativeRedirectPath,
+  localePrefixFromRequest,
+  localizedLocation,
+  normalizedAppUrl,
+  seeOther,
+  wantsHtml,
+} from './form-response'
+export type { FormLocaleOptions } from './form-response'
+
+// Request correlation ID & tenant scope middleware factories
+export {
+  createRequestCorrelationMiddleware,
+  createTenantScopeMiddleware,
+  resolveSafeRequestId,
+} from './tenant-scope'
+export type { RequestCorrelationHandler, TenantScopeMiddlewareOptions } from './tenant-scope'
