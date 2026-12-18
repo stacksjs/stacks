@@ -1,6 +1,7 @@
 import type { Cdp } from '@stacksjs/testing/browser'
+import type { DashboardE2E } from './harness'
 import { click, navigate, waitFor } from '@stacksjs/testing/browser'
-import { expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { dashboardE2EAvailable, startDashboardE2E } from './harness'
 
 const stage = '[data-onboarding-theme]'
@@ -17,10 +18,24 @@ async function press(cdp: Cdp, key: string, code: string, keyCode: number): Prom
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
 }
 
-test.skipIf(!dashboardE2EAvailable)('onboarding previews and saves both themes and the sidebar style', async () => {
-  const e2e = await startDashboardE2E({ onboarding: true })
-  const { browser: { cdp }, origin } = e2e
-  try {
+async function waitForStepHeading(cdp: Cdp, label: string, predicate: string): Promise<void> {
+  await waitFor(() => cdp.evaluate<boolean>(`location.pathname !== '/onboarding'
+    || ((${predicate}) && document.activeElement?.id === 'onboarding-title')`), 10_000, { label })
+}
+
+describe.skipIf(!dashboardE2EAvailable)('dashboard theme onboarding', () => {
+  let e2e: DashboardE2E | undefined
+
+  beforeAll(async () => {
+    e2e = await startDashboardE2E({ onboarding: true })
+  }, 180_000)
+
+  afterAll(async () => {
+    await e2e?.close()
+  })
+
+  test('onboarding previews and saves both themes and the sidebar style', async () => {
+    const { browser: { cdp }, origin } = e2e!
     const setSystemAppearance = (value: 'light' | 'dark') => cdp.send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-color-scheme', value }],
     })
@@ -59,9 +74,13 @@ test.skipIf(!dashboardE2EAvailable)('onboarding previews and saves both themes a
     }
 
     for (let step = 0; step < 6 && await cdp.evaluate('location.pathname') === '/onboarding'; step++) {
-      const before = await cdp.evaluate('document.querySelector("[data-dashboard-onboarding]").dataset.onboardingStep')
+      const before = await cdp.evaluate<string>('document.querySelector("[data-dashboard-onboarding]").dataset.onboardingStep')
       await click(cdp, next)
-      await waitFor(() => cdp.evaluate(`location.pathname !== '/onboarding' || document.querySelector("[data-dashboard-onboarding]").dataset.onboardingStep !== ${JSON.stringify(before)}`), 10_000)
+      await waitForStepHeading(
+        cdp,
+        `next step heading focus after ${before}`,
+        `document.querySelector("[data-dashboard-onboarding]")?.dataset.onboardingStep !== ${JSON.stringify(before)}`,
+      )
     }
     await waitFor(() => cdp.evaluate('location.pathname === "/" && !!document.querySelector("[data-dashboard-web-sidebar]")'), 30_000, { label: 'the dashboard after finishing onboarding' })
     expect(await cdp.evaluate('({ mode: document.documentElement.dataset.colorMode, theme: document.documentElement.dataset.dashboardTheme, systemDark: matchMedia("(prefers-color-scheme: dark)").matches })')).toEqual({
@@ -77,8 +96,61 @@ test.skipIf(!dashboardE2EAvailable)('onboarding previews and saves both themes a
     expect(preferences.appearance.sidebarStyle).toBe('arc')
     expect(preferences.themes).toMatchObject({ light: 'stacks-claywork', dark: 'stacks-deep-sound' })
     expect(preferences.onboarding.completedAt).toEqual(expect.any(String))
-  }
-  finally {
-    await e2e.close()
-  }
-}, 240_000)
+  }, 240_000)
+
+  test('keeps Continue stationary when the Your app check finishes mid-click (stacksjs/stacks#3709)', async () => {
+    const { browser: { cdp }, origin } = e2e!
+    await navigate(cdp, `${origin}/onboarding`)
+    await waitForStepHeading(cdp, 'Welcome heading focus', 'document.querySelector("[data-dashboard-onboarding]")?.dataset.onboardingStep === "welcome"')
+    await click(cdp, next)
+    await waitForStepHeading(cdp, 'Theme heading focus', 'document.querySelector("[data-dashboard-onboarding]")?.dataset.onboardingStep === "theme"')
+
+    let pausedRequestId: string | null = null
+    let resolvePaused: (() => void) | undefined
+    const paused = new Promise<void>((resolve) => { resolvePaused = resolve })
+    const offFetch = cdp.on('Fetch.requestPaused', (event) => {
+      pausedRequestId = String((event as { requestId?: unknown }).requestId ?? '')
+      resolvePaused?.()
+    })
+    await cdp.send('Fetch.enable', {
+      patterns: [{ urlPattern: '*/api/dashboard/onboarding/app*', requestStage: 'Response' }],
+    })
+    try {
+      await click(cdp, next)
+      await waitForStepHeading(cdp, 'Your app heading focus', 'document.querySelector("[data-dashboard-onboarding]")?.dataset.onboardingStep === "your-app"')
+      await paused
+
+      const beforeBtnY = await cdp.evaluate<number>(`document.querySelector('${next}').getBoundingClientRect().y`)
+      let midClickBtnY = beforeBtnY
+      const guardedCdp = new Proxy(cdp, {
+        get(target, prop, receiver) {
+          if (prop === 'send') {
+            return async <T = Record<string, unknown>>(method: string, params?: Record<string, unknown>): Promise<T> => {
+              if (method === 'Input.dispatchMouseEvent' && params?.type === 'mouseReleased' && pausedRequestId) {
+                const requestId = pausedRequestId
+                pausedRequestId = null
+                await target.send('Fetch.continueResponse', { requestId })
+                await waitFor(() => target.evaluate('Boolean(document.querySelector(".onboarding-app-results"))'), 10_000, { label: 'Your app setup results' })
+                await target.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+                midClickBtnY = await target.evaluate<number>(`document.querySelector('${next}').getBoundingClientRect().y`)
+              }
+              return target.send<T>(method, params)
+            }
+          }
+          const value = Reflect.get(target, prop, receiver)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+
+      await click(guardedCdp, next)
+      expect(midClickBtnY).toBe(beforeBtnY)
+      await waitForStepHeading(cdp, 'Devices heading focus', 'document.querySelector("[data-dashboard-onboarding]")?.dataset.onboardingStep === "devices"')
+    }
+    finally {
+      offFetch()
+      if (pausedRequestId)
+        await cdp.send('Fetch.continueResponse', { requestId: pausedRequestId }).catch(() => {})
+      await cdp.send('Fetch.disable').catch(() => {})
+    }
+  }, 60_000)
+})

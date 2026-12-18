@@ -109,7 +109,7 @@ onMount(async () => {
     <div :if="step().id === 'theme'" class="onboarding-step onboarding-step-theme">
       <DashboardOnboardingTheme />
     </div>
-    <div :if="step().id === 'your-app'" class="onboarding-step">
+    <div :if="step().id === 'your-app'" class="onboarding-step onboarding-step-app">
       <DashboardOnboardingApp />
     </div>
     <div :if="step().id === 'devices' && devices()?.mode === 'local'" class="onboarding-step">
@@ -167,6 +167,7 @@ onMount(async () => {
 .onboarding-title:focus { outline: none; }
 .onboarding-title-secondary { display: block; color: var(--dashboard-muted, light-dark(#52525b, #a1a1aa)); font-weight: 450; }
 .onboarding-step { margin-top: 23px; max-width: 28rem; min-height: 5rem; }
+.onboarding-step-app { block-size: clamp(5rem, 45vh, 28rem); }
 .onboarding-step p { color: var(--dashboard-muted, light-dark(#52525b, #a1a1aa)); font-size: 1rem; line-height: 1.6; }
 .onboarding-actions { margin-top: 24px; }
 .onboarding-primary, .onboarding-secondary { min-height: 44px; border-radius: 999px; padding: 0 17px; font-weight: 600; }

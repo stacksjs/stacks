@@ -91,8 +91,11 @@ onMount(loadSetup)
 </div>
 
 <style>
+[data-onboarding-app] {
+  block-size: clamp(5rem, 45vh, 28rem);
+}
 .onboarding-app-results {
-  max-block-size: min(45vh, 28rem);
+  max-block-size: 100%;
   overflow: auto;
   padding: 0 8px 4px 0;
   scrollbar-gutter: stable;

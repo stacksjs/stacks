@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { toSvg } from 'ts-qr-codes'
 import { dashboardOnboardingDevices } from '../../storage/framework/defaults/resources/functions/dashboard/onboarding-devices'
 import {
@@ -48,5 +50,21 @@ describe('dashboard onboarding', () => {
       expect(dashboardOnboardingDevices(7, url)).toBeNull()
       expect(dashboardOnboardingSteps([dashboardDeviceStep(dashboardOnboardingDevices(7, url))])).toEqual([])
     }
+  })
+
+  test('reserves block size on the Your app step so async setup results do not shift Continue (stacksjs/stacks#3709)', () => {
+    const onboarding = readFileSync(
+      resolve('storage/framework/defaults/resources/components/Dashboard/DashboardOnboarding.stx'),
+      'utf8',
+    )
+    const appStep = readFileSync(
+      resolve('storage/framework/defaults/resources/components/Dashboard/DashboardOnboardingApp.stx'),
+      'utf8',
+    )
+
+    expect(onboarding).toContain('class="onboarding-step onboarding-step-app"')
+    expect(onboarding).toContain('.onboarding-step-app { block-size: clamp(5rem, 45vh, 28rem); }')
+    expect(appStep).toContain('[data-onboarding-app] {\n  block-size: clamp(5rem, 45vh, 28rem);\n}')
+    expect(appStep).toContain('max-block-size: 100%;')
   })
 })
