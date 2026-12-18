@@ -6,7 +6,7 @@
  * the alias `~config/` in your tsconfig.json file.
  */
 
-import type { StacksConfig } from '@stacksjs/types'
+import type { StacksConfig } from '@stacksjs/types/stacks'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -156,7 +156,7 @@ export const overrides: StacksConfig = sharedOverrides ?? (() => {
  * Both present is ambiguous rather than wrong, so it warns and takes the
  * primary instead of guessing silently.
  */
-export function resolveUserConfigName(names: [string, ...string[]], root = projectPath()): string {
+export function resolveUserConfigName(names: [string, ...string[]], root: string = projectPath()): string {
   const present = names.filter(candidate => existsSync(resolve(root, 'config', `${candidate}.ts`)))
 
   if (present.length > 1) {
@@ -180,7 +180,7 @@ export function resolveUserConfigName(names: [string, ...string[]], root = proje
  * `config.database.default` was `sqlite` with DB_CONNECTION=postgres
  * (stacksjs/stacks#3356).
  */
-export function userConfigUrl(name: string, root = projectPath()): string {
+export function userConfigUrl(name: string, root: string = projectPath()): string {
   return pathToFileURL(resolve(root, 'config', `${name}.ts`)).href
 }
 

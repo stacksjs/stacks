@@ -11,7 +11,7 @@
  * need are easy enough to express by hand.
  */
 
-import type { StacksConfig } from '@stacksjs/types'
+import type { StacksConfig } from '@stacksjs/types/stacks'
 import { capabilityDrivers, findCapability, type CapabilityCategory } from './capabilities'
 import { isCiphertext } from './plain-env'
 

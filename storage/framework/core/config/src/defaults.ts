@@ -1,4 +1,4 @@
-import type { StacksOptions } from '@stacksjs/types'
+import type { StacksOptions } from '@stacksjs/types/stacks'
 import { appPath, projectPath } from '@stacksjs/path/project'
 import { hqServiceConnectionDefaults } from '@stacksjs/hq/registry'
 import { plainEnv } from './plain-env'
