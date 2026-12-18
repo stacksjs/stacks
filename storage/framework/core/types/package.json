@@ -54,6 +54,12 @@
       "bun": "./dist/library.js",
       "import": "./dist/library.js",
       "default": "./dist/library.js"
+    },
+    "./stacks": {
+      "types": "./dist/stacks.d.ts",
+      "bun": "./dist/stacks.js",
+      "import": "./dist/stacks.js",
+      "default": "./dist/stacks.js"
     }
   },
   "module": "dist/index.js",
@@ -109,6 +115,12 @@
         "bun": "./dist/library.js",
         "import": "./dist/library.js",
         "default": "./dist/library.js"
+      },
+      "./stacks": {
+        "types": "./dist/stacks.d.ts",
+        "bun": "./dist/stacks.js",
+        "import": "./dist/stacks.js",
+        "default": "./dist/stacks.js"
       }
     }
   },
