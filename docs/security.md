@@ -108,6 +108,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `evaluateProductionSecurityPosture()` | `@stacksjs/security` | Startup config-drift guard catching `APP_DEBUG=true`, weak `APP_KEY`, disabled firewall, or credentialed wildcard CORS |
 | `createSignedExportEnvelope()`, `verifySignedExportEnvelope()` | `@stacksjs/security` | Tamper-evident Ed25519 + SHA-256 export wrapper for regulatory CSV and JSON archives |
 | `createPersistentTokenBucket()` | `@stacksjs/security` | Burst-tolerant persistent token-bucket rate limiter backed by `SqliteKvStore` for IoT telemetry |
+| `createPasskeyChallengeManager()`, `verifyAuthenticatorSignCount()` | `@stacksjs/security` | Single-use WebAuthn / Passkey challenge lifecycle manager and sign-count authenticator clone detector |
+| `verifyMtlsClientPin()` | `@stacksjs/security` | Zero-trust mTLS client X.509 SHA-256 fingerprint pin verifier and renewal countdown guard |
+| `isBlockedSsrfIp()`, `validateOutboundSsrfUrl()` | `@stacksjs/security` | Hardened SSRF IP/CIDR blocker rejecting loopback, RFC 1918, AWS IMDS, CGNAT, and IPv4-mapped IPv6 bypasses |
+| `evaluateRetentionDecisions()` | `@stacksjs/security` | Declarative GDPR Art. 5(1)(e) retention evaluator balancing statutory minimums, TTL ceilings, and Legal Hold locks |
+| `createCanaryTokenManager()` | `@stacksjs/security` | Honey-credential tripwire generator and detector raising immediate intrusion alerts if leaked tokens are presented |
+| `evaluateSloErrorBudget()` | `@stacksjs/security` | Rolling availability SLO and multi-window error-budget burn-rate calculator |
 
 ## Reporting a vulnerability
 
