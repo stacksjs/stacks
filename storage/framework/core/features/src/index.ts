@@ -16,13 +16,13 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { frameworkPath, projectPath } from '@stacksjs/path'
-import { FEATURE_NAMES, type FeatureName } from './names'
+import { CMS_PREFIXABLE_TABLES, CMS_SUBSYSTEMS, FEATURE_NAMES, type CmsSubsystem, type FeatureName } from './names'
 
 // Re-exported, so the package's surface is unchanged. They live in their own
 // import-free module because `@stacksjs/config` needs only the names and is
 // imported far too early to pay for this file's `node:fs` and path graph.
-export { FEATURE_NAMES } from './names'
-export type { FeatureName } from './names'
+export { CMS_PREFIXABLE_TABLES, CMS_SUBSYSTEMS, FEATURE_NAMES } from './names'
+export type { CmsSubsystem, CmsTableName, FeatureName } from './names'
 
 /**
  * Per-feature stamped file/directory manifest. Paths are relative to the
@@ -439,4 +439,166 @@ export function appModelClaimsTable(table: string, root: string = projectPath(),
       .replace(/(^|\s)\/\/.*$/gm, '$1')
     return declaration.test(stripped)
   })
+}
+
+/**
+ * CMS tables owned by each optional CMS subsystem (stacksjs/stacks#3710).
+ *
+ * `authors` is referenced by both `pages`/`page_revisions` and `posts`, so it
+ * stays active whenever either `pages` or `posts` is enabled and is only gated
+ * out when both are disabled.
+ */
+export const CMS_SUBSYSTEM_TABLES: Record<CmsSubsystem, readonly string[]> = {
+  pages: ['pages', 'page_revisions', 'redirects', 'menus', 'menu_items'],
+  posts: ['posts', 'post_revisions'],
+  taxonomy: ['tags'],
+  comments: ['comments', 'commentables'],
+  feeds: [],
+}
+
+/** Framework CMS models grouped by subsystem (`Author` follows `pages || posts`). */
+export const CMS_SUBSYSTEM_MODELS: Record<CmsSubsystem, readonly string[]> = {
+  pages: ['Page', 'PageRevision', 'Redirect', 'Menu', 'MenuItem'],
+  posts: ['Post'],
+  taxonomy: ['Tag', 'Categorizable'],
+  comments: ['Comment'],
+  feeds: [],
+}
+
+/**
+ * Active CMS tables for a subsystem map.
+ *
+ * - `authors` stays active whenever `pages || posts` is enabled because
+ *   `pages.author_id` and `page_revisions.author_id` reference `authors(id)`.
+ * - `taggable_models` requires both `taxonomy && posts` because its migration
+ *   declares foreign keys to both `tags(id)` and `posts(id)`.
+ */
+export function cmsTablesForSubsystems(enabled: Readonly<Record<CmsSubsystem, boolean>>): string[] {
+  const tables = new Set<string>()
+  for (const subsystem of CMS_SUBSYSTEMS) {
+    if (!enabled[subsystem])
+      continue
+    for (const table of CMS_SUBSYSTEM_TABLES[subsystem])
+      tables.add(table)
+  }
+  if (enabled.pages || enabled.posts)
+    tables.add('authors')
+  if (enabled.taxonomy && enabled.posts)
+    tables.add('taggable_models')
+  return [...tables]
+}
+
+/** CMS tables disabled by a subsystem map (complement of {@link cmsTablesForSubsystems} over `FEATURE_TABLES.cms`). */
+export function cmsDisabledTables(enabled: Readonly<Record<CmsSubsystem, boolean>>): string[] {
+  const active = new Set(cmsTablesForSubsystems(enabled))
+  return [...new Set([...FEATURE_TABLES.cms, 'post_revisions'])].filter(table => !active.has(table))
+}
+
+/** Whether a framework CMS model should load for the given subsystem map. */
+export function cmsModelAllowed(modelName: string, enabled: Readonly<Record<CmsSubsystem, boolean>>): boolean {
+  if (modelName === 'Author')
+    return Boolean(enabled.pages || enabled.posts)
+  for (const subsystem of CMS_SUBSYSTEMS) {
+    if (CMS_SUBSYSTEM_MODELS[subsystem].includes(modelName))
+      return Boolean(enabled[subsystem])
+  }
+  return true
+}
+
+const VALID_TABLE_PREFIX = /^(?:[a-z][a-z0-9_]*)?$/i
+
+/** Validate a CMS `tablePrefix` (empty string or SQL identifier prefix like `cms_`). */
+export function normalizeCmsTablePrefix(prefix: unknown): string {
+  if (prefix === undefined || prefix === null || prefix === '')
+    return ''
+  if (typeof prefix !== 'string')
+    throw new TypeError(`[cms] config.cms.tablePrefix must be a string, received ${typeof prefix}.`)
+  const trimmed = prefix.trim()
+  if (!VALID_TABLE_PREFIX.test(trimmed))
+    throw new RangeError(`[cms] Invalid config.cms.tablePrefix "${prefix}". Use ASCII letters, digits, and underscores starting with a letter (for example "cms_").`)
+  return trimmed
+}
+
+const CMS_PREFIXABLE_SET = new Set<string>(CMS_PREFIXABLE_TABLES)
+
+/**
+ * Rewrite a CMS migration filename and SQL body to target prefixed CMS tables
+ * (e.g. `cms_posts`, `cms_pages`) and prefixed schema-global index names while
+ * leaving core tables (`sites`, `users`), columns, comments, and string
+ * literals intact (stacksjs/stacks#3710).
+ */
+export function rewriteCmsMigrationForPrefix(
+  filename: string,
+  sql: string,
+  prefix: string,
+): { filename: string, sql: string } {
+  const normalized = normalizeCmsTablePrefix(prefix)
+  if (!normalized)
+    return { filename, sql }
+
+  const prefixedTable = (name: string): string => {
+    const lower = name.toLowerCase()
+    return CMS_PREFIXABLE_SET.has(lower) ? `${normalized}${lower}` : name
+  }
+
+  let nextFilename = filename
+  nextFilename = nextFilename.replace(
+    /(-(?:create|align)-)([a-z0-9_]+)(-table\.sql)$/i,
+    (_m, head: string, tbl: string, tail: string) => `${head}${prefixedTable(tbl)}${tail}`,
+  )
+  nextFilename = nextFilename.replace(
+    /(-(?:alter|backfill)-)([a-z0-9_]+)(-.+\.sql)$/i,
+    (_m, head: string, tbl: string, tail: string) => `${head}${prefixedTable(tbl)}${tail}`,
+  )
+  nextFilename = nextFilename.replace(
+    /(-rebuild-)([a-z0-9_]+)(\.sql)$/i,
+    (_m, head: string, tbl: string, tail: string) => `${head}${prefixedTable(tbl)}${tail}`,
+  )
+  nextFilename = nextFilename.replace(
+    /([-_]index-in-)([a-z0-9_]+)(\.sql)$/i,
+    (_m, head: string, tbl: string, tail: string) => `${head}${prefixedTable(tbl)}${tail}`,
+  )
+  nextFilename = nextFilename.replace(
+    /(-create-)([a-z0-9_]+?)(_[^-]+-index-in-)/i,
+    (_m, head: string, tbl: string, tail: string) => `${head}${prefixedTable(tbl)}${tail}`,
+  )
+
+  const rewriteCodeSegment = (segment: string): string => {
+    let out = segment
+    // Prefix schema-global index names in CREATE [UNIQUE] INDEX statements.
+    out = out.replace(
+      /\b(CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+)(["`]?)([a-zA-Z_][a-zA-Z0-9_]*)\2(\s+ON\s+)/gi,
+      (_m, lead: string, quote: string, idx: string, onKw: string) => {
+        const nextIdx = idx.toLowerCase().startsWith(normalized.toLowerCase()) ? idx : `${normalized}${idx}`
+        return `${lead}${quote}${nextIdx}${quote}${onKw}`
+      },
+    )
+    // Prefix CMS table names (and `_qb_tmp_<table>` SQLite rebuild names) in SQL clauses.
+    out = out.replace(
+      /\b(CREATE\s+(?:(?:TEMP|TEMPORARY)\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|REFERENCES|RENAME\s+TO|FROM|JOIN|UPDATE|INSERT\s+(?:OR\s+\w+\s+)?INTO|DELETE\s+FROM|ON)(\s+(?:["`]?(?:main|public)["`]?\s*\.\s*)?)(["`]?)((?:_qb_tmp_)?)([a-zA-Z_][a-zA-Z0-9_]*)\3(?=\s|\(|;|$|,)/gi,
+      (_m, kw: string, mid: string, quote: string, tmp: string, tbl: string) => {
+        const lower = tbl.toLowerCase()
+        if (!CMS_PREFIXABLE_SET.has(lower))
+          return `${kw}${mid}${quote}${tmp}${tbl}${quote}`
+        return `${kw}${mid}${quote}${tmp}${normalized}${lower}${quote}`
+      },
+    )
+    return out
+  }
+
+  // Split SQL into comments / single-quoted literals (kept verbatim) vs SQL code.
+  const tokenPattern = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'/g
+  let result = ''
+  let lastIndex = 0
+  for (const match of sql.matchAll(tokenPattern)) {
+    const start = match.index ?? 0
+    if (start > lastIndex)
+      result += rewriteCodeSegment(sql.slice(lastIndex, start))
+    result += match[0]
+    lastIndex = start + match[0].length
+  }
+  if (lastIndex < sql.length)
+    result += rewriteCodeSegment(sql.slice(lastIndex))
+
+  return { filename: nextFilename, sql: result }
 }
