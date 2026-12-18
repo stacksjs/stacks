@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.866...v0.75.867)
+
+## ✨ Features
+
+- **security**: add passkey challenge lifecycle, mTLS pin verifier, SSRF DNS guard, GDPR retention scheduler, canary tripwire, and SLO error-budget primitives ([3cc8743](https://github.com/stacksjs/stacks/commit/3cc8743)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.865...v0.75.866)
 
 ## ✨ Features
