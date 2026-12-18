@@ -126,6 +126,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `createCredentialStuffingGuard()`, `haversineDistanceKm()` | `@stacksjs/security` | Distributed password-spray, credential-stuffing, and impossible-travel velocity anomaly detector |
 | `buildSecurityTxt()`, `validateSecurityTxt()` | `@stacksjs/security` | RFC 9116 `/.well-known/security.txt` builder and CI staleness linter |
 | `createCommitment()`, `verifyCommitmentReveal()` | `@stacksjs/security` | Cryptographic `SHA-256(salt \|\| payload)` commit-reveal envelope for pre-committed plans and sealed bids |
+| `splitSecret()`, `combineShares()` | `@stacksjs/security` | Information-theoretic GF(256) Shamir Secret Sharing (`k`-of-`n`) for master-key escrow and multi-party recovery |
+| `createKeyTransparencyLog()` | `@stacksjs/security` | Append-only hash-chained public-key transparency log with monotonic epochs and equivocation detection |
+| `validateSafeRedirectUrl()`, `buildSafeContentDisposition()` | `@stacksjs/security` | Open-redirect blocker (`//evil.com`, `javascript:`, backslashes) and CRLF-safe RFC 6266 download header builder |
+| `createBulkheadLimiter()` | `@stacksjs/security` | Adaptive concurrency bulkhead and queue load-shedder isolating slow external dependencies with HTTP 503 |
+| `assertSafeSqlIdentifier()`, `resolveSafeOrderBy()`, `resolveSafePagination()` | `@stacksjs/security` | Dynamic SQL column/sort-direction allowlist guard and bounded pagination cap against `LIMIT` DoS |
+| `evaluateAbacPolicy()` | `@stacksjs/security` | Explicit-deny-wins Attribute-Based Access Control (ABAC) engine over subject, resource, action, and environment |
 
 ## Reporting a vulnerability
 
