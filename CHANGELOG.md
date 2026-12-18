@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.874...v0.75.875)
+
+## ✨ Features
+
+- **security**: add envelope KMS, clock-skew guard, signed receipts, RBAC permission matrix, X.509 cert-chain guard, and config schema guard ([84b4ab7](https://github.com/stacksjs/stacks/commit/84b4ab7)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.873...v0.75.874)
 
 ## ✨ Features
