@@ -79,6 +79,11 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `createSignedAuditBundle()`, `verifySignedAuditBundle()` | `@stacksjs/security` | Multi-artifact compliance bundle packer with per-file SHA-256 digests, root hash, and Ed25519 signature verification |
 | `createQuotaTracker()` | `@stacksjs/security` | Sliding-window per-tenant API/webhook quota tracker emitting `X-RateLimit-*` and `Retry-After` headers |
 | `containsRawSecret()`, `scrubSecretsFromObject()` | `@stacksjs/security` | Runtime secret and credential scrubber for outbound webhooks, logs, and telemetry |
+| `resolveRequestId()`, `createSecurityAuditEvent()` | `@stacksjs/security` | Log-injection-safe `X-Request-Id` validation and secret-scrubbed structured security audit events |
+| `buildLivenessProbe()`, `evaluateReadinessProbes()` | `@stacksjs/security` | Standardized Kubernetes/load-balancer liveness and bounded-timeout dependency readiness probes |
+| `encodeGeohash()`, `decodeGeohash()`, `geohashNeighbors()` | `@stacksjs/security` | Pure-TypeScript Geohash privacy bucketing and 8-neighbor cell lookup for anonymized regional alerts |
+| `computeRollingBaseline()`, `detectNumericAnomaly()` | `@stacksjs/security` | Z-score and hard-ceiling telemetry anomaly detector for sensors, batteries, and latencies |
+| `composeOperationalDigest()` | `@stacksjs/security` | HTML-escaped, plain-text, zero-em-dash operational and compliance digest composer |
 
 ## Reporting a vulnerability
 
