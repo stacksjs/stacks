@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.878...v0.75.879)
+
+## 🐛 Bug Fixes
+
+- **types**: add explicit return/export types for clean .d.ts emission in composables, queue, and utils ([4c65dc0](https://github.com/stacksjs/stacks/commit/4c65dc0)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.877...v0.75.878)
 
 ## ✅ Tests
