@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.861...v0.75.862)
+
+## ✨ Features
+
+- **security**: add correlation IDs, health probes, geohash privacy, anomaly detector, and operational digest composer ([c31dbca](https://github.com/stacksjs/stacks/commit/c31dbca)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.860...v0.75.861)
 
 ## ✨ Features
