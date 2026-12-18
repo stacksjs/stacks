@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.863...v0.75.864)
+
+## ✨ Features
+
+- **security**: add magic-bytes EXIF scrubber, RFC 9457 Problem Details, key rotation SLA, inbound webhook verifier, data residency guard, and incident MTTA/MTTR primitives ([a157e44](https://github.com/stacksjs/stacks/commit/a157e44)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.862...v0.75.863)
 
 ## ✨ Features
