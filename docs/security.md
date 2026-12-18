@@ -156,6 +156,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `buildChunkedManifest()`, `verifyChunkDigest()`, `verifyChunkedManifest()` | `@stacksjs/security` | Content-addressable SHA-256 chunk manifest builder and per-chunk verifier for resumable multi-GB uploads |
 | `evaluatePolicySunset()`, `buildSunsetHeaders()` | `@stacksjs/security` | RFC 8594 `Sunset`/`Deprecation` header builder and scheduled API or regulatory policy cutover evaluator |
 | `evaluateAttestationPolicy()` | `@stacksjs/security` | Declarative hardware and edge device attestation policy evaluator (semver firmware, PCR allowlist, secure boot) |
+| `wrapDataKey()`, `encryptEnvelopePayload()`, `decryptEnvelopePayload()` | `@stacksjs/security` | AES-256-GCM envelope encryption (KEK/DEK separation) enabling master-key rotation without bulk re-encryption |
+| `validateClockSkew()`, `computeClockDriftStats()` | `@stacksjs/security` | NTP/GNSS timestamp freshness and RTC clock-drift guard for signed webhooks, IoT frames, and TOTP windows |
+| `createSignedReceipt()`, `verifySignedReceipt()` | `@stacksjs/security` | Ed25519 non-repudiation action and delivery receipts binding actor, action, payload SHA-256, and chain hash |
+| `compilePermissionMatrix()`, `evaluatePermissionMatrix()` | `@stacksjs/security` | Declarative RBAC permission matrix compiler with wildcard namespace matching (`security:*`) and deny overrides |
+| `validateCertificateChain()` | `@stacksjs/security` | Native X.509 PEM certificate validator checking expiry headroom, SAN/CN hostname match, and CA issuer signatures |
+| `verifyConfigSchema()` | `@stacksjs/security` | Fail-closed startup security configuration validator enforcing HTTPS URLs, secret length floors, and forbidden defaults |
 
 ## Reporting a vulnerability
 
