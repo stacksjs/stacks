@@ -120,6 +120,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `createTenantQuotaGuard()` | `@stacksjs/security` | Multi-dimensional tenant fair-use quota guard with soft-warn thresholds, burst caps, and `X-Quota-*` / `Retry-After` headers |
 | `createJitElevationManager()` | `@stacksjs/security` | Zero-trust Just-In-Time (JIT) break-glass elevation manager with dual-approval, mandatory reason binding, and auto-expiry |
 | `toOcsfEvent()`, `toCefLine()`, `exportSiemBatch()` | `@stacksjs/security` | Standards-compliant OCSF v1.1 JSON and ArcSight CEF SIEM event exporter with automatic PII masking |
+| `buildMerkleTree()`, `getMerkleProof()`, `verifyMerkleProof()` | `@stacksjs/security` | Domain-separated SHA-256 Merkle tree and `O(log N)` inclusion proof verifier for selective regulatory disclosure |
+| `parseCidr()`, `ipMatchesCidr()`, `extractTrustedClientIp()`, `evaluateIpAccessPolicy()` | `@stacksjs/security` | IPv4/IPv6 CIDR allow/deny guard and anti-spoofing rightmost-untrusted-hop `X-Forwarded-For` extractor |
+| `signEntitlementToken()`, `verifyEntitlementToken()`, `hasEntitlementFeature()` | `@stacksjs/security` | Offline Ed25519-signed capability and hardware-bound seat entitlement certificates for air-gapped edge nodes |
+| `createCredentialStuffingGuard()`, `haversineDistanceKm()` | `@stacksjs/security` | Distributed password-spray, credential-stuffing, and impossible-travel velocity anomaly detector |
+| `buildSecurityTxt()`, `validateSecurityTxt()` | `@stacksjs/security` | RFC 9116 `/.well-known/security.txt` builder and CI staleness linter |
+| `createCommitment()`, `verifyCommitmentReveal()` | `@stacksjs/security` | Cryptographic `SHA-256(salt \|\| payload)` commit-reveal envelope for pre-committed plans and sealed bids |
 
 ## Reporting a vulnerability
 
