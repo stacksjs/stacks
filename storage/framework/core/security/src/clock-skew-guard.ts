@@ -35,8 +35,26 @@ export function validateClockSkew(timestampMs: number, options?: ClockSkewOption
     }
   }
   const nowMs = options?.nowMs ?? Date.now()
-  const maxPast = Math.max(0, options?.maxPastSkewMs ?? 30_000)
-  const maxFuture = Math.max(0, options?.maxFutureSkewMs ?? 5_000)
+  if (!Number.isFinite(nowMs) || nowMs <= 0) {
+    return {
+      valid: false,
+      skewMs: 0,
+      direction: 'invalid_timestamp',
+      reason: 'Reference clock nowMs must be a positive finite epoch millisecond value',
+    }
+  }
+  const rawMaxPast = options?.maxPastSkewMs ?? 30_000
+  const rawMaxFuture = options?.maxFutureSkewMs ?? 5_000
+  if (!Number.isFinite(rawMaxPast) || rawMaxPast < 0 || !Number.isFinite(rawMaxFuture) || rawMaxFuture < 0) {
+    return {
+      valid: false,
+      skewMs: 0,
+      direction: 'invalid_timestamp',
+      reason: 'Skew bounds maxPastSkewMs and maxFutureSkewMs must be finite non-negative numbers',
+    }
+  }
+  const maxPast = rawMaxPast
+  const maxFuture = rawMaxFuture
   const skewMs = timestampMs - nowMs
 
   if (skewMs < -maxPast) {
@@ -59,20 +77,28 @@ export function validateClockSkew(timestampMs: number, options?: ClockSkewOption
 }
 
 export function computeClockDriftStats(skewSamplesMs: readonly number[], maxAllowedAbsMs = 5_000): ClockDriftStats {
+  const validLimit = Number.isFinite(maxAllowedAbsMs) && maxAllowedAbsMs >= 0
   if (skewSamplesMs.length === 0) {
-    return { sampleCount: 0, meanSkewMs: 0, maxAbsSkewMs: 0, exceedsThreshold: false }
+    return { sampleCount: 0, meanSkewMs: 0, maxAbsSkewMs: 0, exceedsThreshold: !validLimit }
   }
   let sum = 0
   let maxAbs = 0
+  let validCount = 0
+  let hasInvalidSample = false
   for (const s of skewSamplesMs) {
+    if (!Number.isFinite(s)) {
+      hasInvalidSample = true
+      continue
+    }
     sum += s
+    validCount += 1
     const abs = Math.abs(s)
     if (abs > maxAbs) maxAbs = abs
   }
   return {
     sampleCount: skewSamplesMs.length,
-    meanSkewMs: Number((sum / skewSamplesMs.length).toFixed(2)),
+    meanSkewMs: validCount > 0 ? Number((sum / validCount).toFixed(2)) : 0,
     maxAbsSkewMs: maxAbs,
-    exceedsThreshold: maxAbs > maxAllowedAbsMs,
+    exceedsThreshold: hasInvalidSample || !validLimit || maxAbs > maxAllowedAbsMs,
   }
 }

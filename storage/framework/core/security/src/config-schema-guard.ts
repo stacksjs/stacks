@@ -57,13 +57,16 @@ export function verifyConfigSchema(
         if (parsed.protocol !== 'https:') {
           violations.push({ key: rule.key, rule: 'requireHttps', message: `Config "${rule.key}" must use https://` })
         }
+        else if (parsed.username || parsed.password) {
+          violations.push({ key: rule.key, rule: 'requireHttps', message: `Config "${rule.key}" must not embed credentials in URL` })
+        }
       }
       catch {
         violations.push({ key: rule.key, rule: 'requireHttps', message: `Config "${rule.key}" is not a valid HTTPS URL` })
       }
     }
 
-    if (rule.forbiddenValues && rule.forbiddenValues.includes(value)) {
+    if (rule.forbiddenValues && rule.forbiddenValues.some(f => f.trim().toLowerCase() === value.toLowerCase())) {
       violations.push({
         key: rule.key,
         rule: 'forbiddenValues',
@@ -75,7 +78,7 @@ export function verifyConfigSchema(
       violations.push({
         key: rule.key,
         rule: 'allowedValues',
-        message: `Config "${rule.key}" value "${value}" is not in allowed set [${rule.allowedValues.join(', ')}]`,
+        message: `Config "${rule.key}" is not in allowed set [${rule.allowedValues.join(', ')}]`,
       })
     }
   }

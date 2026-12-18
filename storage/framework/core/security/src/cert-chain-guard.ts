@@ -32,6 +32,13 @@ export function validateCertificateChain(options: CertChainValidationOptions): C
   const nowMs = options.nowMs ?? Date.now()
   const minRemainingDays = options.minRemainingDays ?? 30
 
+  if (!Number.isFinite(nowMs) || nowMs <= 0) {
+    failures.push('Validation reference clock nowMs must be a positive finite epoch millisecond value')
+  }
+  if (!Number.isFinite(minRemainingDays) || minRemainingDays < 0) {
+    failures.push('minRemainingDays must be a finite non-negative number')
+  }
+
   let leaf: X509Certificate
   try {
     leaf = new X509Certificate(options.leafCertPem)
@@ -45,22 +52,27 @@ export function validateCertificateChain(options: CertChainValidationOptions): C
       validFrom: '',
       validTo: '',
       remainingDays: 0,
-      failures: ['Failed to parse leaf X.509 PEM certificate'],
+      failures: [...failures, 'Failed to parse leaf X.509 PEM certificate'],
     }
   }
 
   const fromMs = Date.parse(leaf.validFrom)
   const toMs = Date.parse(leaf.validTo)
-  const remainingDays = Number.isFinite(toMs) ? Math.floor((toMs - nowMs) / 86_400_000) : 0
+  const remainingDays = Number.isFinite(toMs) && Number.isFinite(nowMs) ? Math.floor((toMs - nowMs) / 86_400_000) : 0
 
-  if (Number.isFinite(fromMs) && nowMs < fromMs) {
-    failures.push(`Certificate is not yet valid (validFrom=${leaf.validFrom})`)
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
+    failures.push('Leaf certificate has invalid validity dates')
   }
-  if (Number.isFinite(toMs) && nowMs >= toMs) {
-    failures.push(`Certificate has expired (validTo=${leaf.validTo})`)
-  }
-  else if (remainingDays < minRemainingDays) {
-    failures.push(`Certificate expires in ${remainingDays} day(s), below ${minRemainingDays}-day renewal headroom`)
+  else if (Number.isFinite(nowMs)) {
+    if (nowMs < fromMs) {
+      failures.push(`Certificate is not yet valid (validFrom=${leaf.validFrom})`)
+    }
+    if (nowMs >= toMs) {
+      failures.push(`Certificate has expired (validTo=${leaf.validTo})`)
+    }
+    else if (Number.isFinite(minRemainingDays) && remainingDays < minRemainingDays) {
+      failures.push(`Certificate expires in ${remainingDays} day(s), below ${minRemainingDays}-day renewal headroom`)
+    }
   }
 
   if (options.expectedHost) {
@@ -73,6 +85,22 @@ export function validateCertificateChain(options: CertChainValidationOptions): C
   if (options.caCertPem) {
     try {
       const ca = new X509Certificate(options.caCertPem)
+      if (!ca.ca) {
+        failures.push('CA certificate does not assert BasicConstraints CA:TRUE')
+      }
+      const caFromMs = Date.parse(ca.validFrom)
+      const caToMs = Date.parse(ca.validTo)
+      if (!Number.isFinite(caFromMs) || !Number.isFinite(caToMs)) {
+        failures.push('CA certificate has invalid validity dates')
+      }
+      else if (Number.isFinite(nowMs)) {
+        if (nowMs < caFromMs) {
+          failures.push(`CA certificate is not yet valid (validFrom=${ca.validFrom})`)
+        }
+        if (nowMs >= caToMs) {
+          failures.push(`CA certificate has expired (validTo=${ca.validTo})`)
+        }
+      }
       if (!leaf.checkIssued(ca) || !leaf.verify(ca.publicKey)) {
         failures.push('Leaf certificate was not cryptographically issued by the provided CA certificate')
       }

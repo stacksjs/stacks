@@ -62,6 +62,24 @@ export function extractIdempotencyKey(request: { headers?: Headers | null }): st
   return clean
 }
 
+const NON_CACHEABLE_STATUSES = new Set([401, 403, 408, 429])
+
+interface InFlightReservation {
+  payloadHash: string
+  promise: Promise<{ status: number, headers: Record<string, string>, body: string, cacheable: boolean }>
+}
+
+const inFlightByStore = new WeakMap<IdempotencyStore, Map<string, InFlightReservation>>()
+
+function getInFlightMap(store: IdempotencyStore): Map<string, InFlightReservation> {
+  let map = inFlightByStore.get(store)
+  if (!map) {
+    map = new Map()
+    inFlightByStore.set(store, map)
+  }
+  return map
+}
+
 export async function withIdempotencyKey(options: {
   scope: string
   idempotencyKey: string | null
@@ -75,7 +93,8 @@ export async function withIdempotencyKey(options: {
     return await options.execute()
 
   const nowMs = (options.now ?? new Date()).getTime()
-  const ttlMs = Math.max(30, Math.min(86_400, options.ttlSeconds ?? 3600)) * 1000
+  const rawTtl = options.ttlSeconds ?? 3600
+  const ttlMs = (Number.isFinite(rawTtl) ? Math.max(30, Math.min(86_400, rawTtl)) : 3600) * 1000
   const compositeKey = `${options.scope}:${options.idempotencyKey}`
   const payloadHash = sha256Hex(canonicalSecurityJson(options.payload))
 
@@ -96,23 +115,62 @@ export async function withIdempotencyKey(options: {
     })
   }
 
-  const response = await options.execute()
-  if (response.status >= 200 && response.status < 500) {
+  const inFlight = getInFlightMap(options.store)
+  const pending = inFlight.get(compositeKey)
+  if (pending) {
+    if (pending.payloadHash !== payloadHash) {
+      return Response.json(
+        { error: 'idempotency_conflict', message: 'Idempotency-Key already in progress with a different request payload.' },
+        { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
+      )
+    }
+    const completed = await pending.promise
+    return new Response(completed.body, {
+      status: completed.status,
+      headers: {
+        ...completed.headers,
+        'X-Idempotent-Replayed': 'true',
+      },
+    })
+  }
+
+  let resolveReservation!: (value: { status: number, headers: Record<string, string>, body: string, cacheable: boolean }) => void
+  let rejectReservation!: (reason?: unknown) => void
+  const reservationPromise = new Promise<{ status: number, headers: Record<string, string>, body: string, cacheable: boolean }>((resolve, reject) => {
+    resolveReservation = resolve
+    rejectReservation = reject
+  })
+  // Prevent unhandled rejection if no concurrent waiter subscribes.
+  reservationPromise.catch(() => {})
+  inFlight.set(compositeKey, { payloadHash, promise: reservationPromise })
+
+  try {
+    const response = await options.execute()
     const body = await response.clone().text()
     const headers: Record<string, string> = {}
     response.headers.forEach((value, key) => {
       if (key.toLowerCase() !== 'set-cookie')
         headers[key] = value
     })
-    await options.store.set({
-      key: compositeKey,
-      payloadHash,
-      status: response.status,
-      headers,
-      body,
-      expiresAtMs: nowMs + ttlMs,
-    }, nowMs)
+    const cacheable = response.status >= 200 && response.status < 500 && !NON_CACHEABLE_STATUSES.has(response.status)
+    if (cacheable) {
+      await options.store.set({
+        key: compositeKey,
+        payloadHash,
+        status: response.status,
+        headers,
+        body,
+        expiresAtMs: nowMs + ttlMs,
+      }, nowMs)
+    }
+    resolveReservation({ status: response.status, headers, body, cacheable })
+    return response
   }
-
-  return response
+  catch (err) {
+    rejectReservation(err)
+    throw err
+  }
+  finally {
+    inFlight.delete(compositeKey)
+  }
 }

@@ -40,7 +40,11 @@ export function verifySameOriginRequest(
   const cookie = readHeader(request.headers, 'cookie')
   const auth = readHeader(request.headers, 'authorization')
 
-  const allowedSet = new Set<string>((options.allowedOrigins ?? []).map(o => o.replace(/\/+$/, '').toLowerCase()))
+  const allowedSet = new Set<string>(
+    (options.allowedOrigins ?? [])
+      .map(o => o.trim().replace(/\/+$/, '').toLowerCase())
+      .filter(Boolean),
+  )
   if (request.url) {
     try {
       allowedSet.add(new URL(request.url).origin.toLowerCase())
@@ -48,9 +52,13 @@ export function verifySameOriginRequest(
     catch {}
   }
 
+  const isCookieBacked = Boolean(cookie) && !(options.allowNonCookieApiClients !== false && /^bearer\s+/i.test(auth))
+
   if (origin) {
     if (origin.toLowerCase() === 'null')
       return { allowed: false, reason: 'null_origin' }
+    if (allowedSet.size === 0 && isCookieBacked)
+      return { allowed: false, reason: 'missing_allowed_origins' }
     const norm = origin.replace(/\/+$/, '').toLowerCase()
     if (allowedSet.size > 0 && !allowedSet.has(norm))
       return { allowed: false, reason: 'origin_mismatch' }
@@ -60,6 +68,8 @@ export function verifySameOriginRequest(
   if (referer) {
     try {
       const refOrigin = new URL(referer).origin.toLowerCase()
+      if (allowedSet.size === 0 && isCookieBacked)
+        return { allowed: false, reason: 'missing_allowed_origins' }
       if (allowedSet.size > 0 && !allowedSet.has(refOrigin))
         return { allowed: false, reason: 'referer_mismatch' }
       return { allowed: true }
@@ -69,7 +79,7 @@ export function verifySameOriginRequest(
     }
   }
 
-  if (cookie && !(options.allowNonCookieApiClients !== false && /^bearer\s+/i.test(auth)))
+  if (isCookieBacked)
     return { allowed: false, reason: 'missing_origin_with_cookie' }
 
   return { allowed: true }

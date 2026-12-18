@@ -19,35 +19,62 @@ const DIGITS = '0123456789'
 const UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const LOWER = 'abcdefghijklmnopqrstuvwxyz'
 
+function createCtrHmacByteStream(secretKey: string | Buffer, domain: string, value: string): () => number {
+  let blockCounter = 0
+  let block: Buffer = Buffer.alloc(0)
+  let offset = 0
+  return () => {
+    if (offset >= block.length) {
+      block = createHmac('sha256', secretKey)
+        .update(JSON.stringify(['stacks:fpe:v2', domain, value, blockCounter]), 'utf8')
+        .digest()
+      blockCounter += 1
+      offset = 0
+    }
+    const b = block[offset]!
+    offset += 1
+    return b
+  }
+}
+
+function sampleUnbiasedChar(nextByte: () => number, alphabet: string): string {
+  const n = alphabet.length
+  const limit = 256 - (256 % n)
+  let b = nextByte()
+  while (b >= limit) {
+    b = nextByte()
+  }
+  return alphabet[b % n]!
+}
+
 export function createFormatPreservingToken(
   value: string,
   secretKey: string | Buffer,
   options?: FormatPreservingOptions,
 ): string {
-  const preservePrefix = Math.max(0, options?.preservePrefixLength ?? 0)
+  if ((typeof secretKey === 'string' && secretKey.trim().length === 0) || (Buffer.isBuffer(secretKey) && secretKey.length === 0)) {
+    throw new RangeError('Format-preserving token secretKey must not be empty')
+  }
+  const rawPrefix = options?.preservePrefixLength ?? 0
+  const preservePrefix = Number.isFinite(rawPrefix) ? Math.max(0, Math.floor(rawPrefix)) : 0
   const domain = options?.domain ?? 'stacks:fpe:v1'
   const prefix = value.slice(0, preservePrefix)
   const body = value.slice(preservePrefix)
 
-  // Derive a deterministic byte stream using counter-mode HMAC-SHA256.
-  const digest = createHmac('sha256', secretKey).update(`${domain}:${value}`, 'utf8').digest()
+  // True counter-mode HMAC-SHA256 stream with rejection sampling (zero modulo bias).
+  const nextByte = createCtrHmacByteStream(secretKey, domain, value)
   let out = prefix
-  let streamIdx = 0
 
   for (let i = 0; i < body.length; i++) {
     const ch = body[i]!
-    const byteVal = digest[streamIdx % digest.length]! ^ ((streamIdx * 31) & 0xff)
     if (ch >= '0' && ch <= '9') {
-      out += DIGITS[byteVal % DIGITS.length]!
-      streamIdx += 1
+      out += sampleUnbiasedChar(nextByte, DIGITS)
     }
     else if (ch >= 'A' && ch <= 'Z') {
-      out += UPPER[byteVal % UPPER.length]!
-      streamIdx += 1
+      out += sampleUnbiasedChar(nextByte, UPPER)
     }
     else if (ch >= 'a' && ch <= 'z') {
-      out += LOWER[byteVal % LOWER.length]!
-      streamIdx += 1
+      out += sampleUnbiasedChar(nextByte, LOWER)
     }
     else {
       out += ch

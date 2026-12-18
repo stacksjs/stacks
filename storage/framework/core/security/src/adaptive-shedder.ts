@@ -28,12 +28,16 @@ export interface AdaptiveShedder {
   snapshot: () => AdaptiveShedderSnapshot
 }
 
+function finiteOr(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
 export function createAdaptiveShedder(options?: AdaptiveShedderOptions): AdaptiveShedder {
-  const minLimit = Math.max(1, options?.minLimit ?? 4)
-  const maxLimit = Math.max(minLimit, options?.maxLimit ?? 128)
-  let limit = Math.min(maxLimit, Math.max(minLimit, options?.initialLimit ?? 16))
-  const targetLatencyMs = Math.max(1, options?.targetLatencyMs ?? 120)
-  const alpha = Math.min(0.9, Math.max(0.05, options?.ewmaAlpha ?? 0.25))
+  const minLimit = Math.max(1, finiteOr(options?.minLimit, 4))
+  const maxLimit = Math.max(minLimit, finiteOr(options?.maxLimit, 128))
+  let limit = Math.min(maxLimit, Math.max(minLimit, finiteOr(options?.initialLimit, 16)))
+  const targetLatencyMs = Math.max(1, finiteOr(options?.targetLatencyMs, 120))
+  const alpha = Math.min(0.9, Math.max(0.05, finiteOr(options?.ewmaAlpha, 0.25)))
 
   let inFlight = 0
   let ewmaLatencyMs = targetLatencyMs
@@ -64,11 +68,12 @@ export function createAdaptiveShedder(options?: AdaptiveShedderOptions): Adaptiv
       if (released) return
       released = true
       inFlight = Math.max(0, inFlight - 1)
-      const safeLatency = Math.max(0.1, latencyMs)
+      const invalidLatency = !Number.isFinite(latencyMs) || latencyMs < 0
+      const safeLatency = invalidLatency ? targetLatencyMs * 2 : Math.max(0.1, latencyMs)
       ewmaLatencyMs = alpha * safeLatency + (1 - alpha) * ewmaLatencyMs
 
-      if (failed || ewmaLatencyMs > targetLatencyMs * 1.5) {
-        // Multiplicative decrease under congestion or upstream errors
+      if (failed || invalidLatency || ewmaLatencyMs > targetLatencyMs * 1.5) {
+        // Multiplicative decrease under congestion, upstream errors, or invalid telemetry
         limit = Math.max(minLimit, limit * 0.75)
       }
       else if (ewmaLatencyMs <= targetLatencyMs) {

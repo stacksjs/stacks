@@ -24,11 +24,14 @@ export interface DetachedJwsVerifyResult {
   reason?: string
 }
 
+const BASE64URL_RE = /^[A-Za-z0-9_-]+$/
+
 function toBase64Url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
 }
 
-function fromBase64Url(input: string): Buffer {
+function fromBase64Url(input: string): Buffer | null {
+  if (!BASE64URL_RE.test(input) || input.length % 4 === 1) return null
   const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (input.length % 4)) % 4)
   return Buffer.from(padded, 'base64')
 }
@@ -61,6 +64,9 @@ export function verifyDetachedJws(
   payload: Uint8Array | Buffer | string,
   publicKeyPem: string,
 ): DetachedJwsVerifyResult {
+  if (typeof compactDetachedJws !== 'string') {
+    return { valid: false, reason: 'Invalid detached JWS format (expected string)' }
+  }
   const parts = compactDetachedJws.split('.')
   if (parts.length !== 3 || parts[1] !== '') {
     return { valid: false, reason: 'Invalid detached JWS format (expected header..signature)' }
@@ -70,16 +76,41 @@ export function verifyDetachedJws(
     return { valid: false, reason: 'Missing JWS protected header or signature segment' }
   }
 
-  let header: DetachedJwsHeader
+  const headerBytes = fromBase64Url(encodedHeader)
+  if (!headerBytes) {
+    return { valid: false, reason: 'Invalid base64url encoding in JWS protected header' }
+  }
+
+  let parsed: unknown
   try {
-    header = JSON.parse(fromBase64Url(encodedHeader).toString('utf8')) as DetachedJwsHeader
+    parsed = JSON.parse(headerBytes.toString('utf8'))
   }
   catch {
     return { valid: false, reason: 'Malformed base64url JWS protected header' }
   }
 
-  if (header.alg !== 'EdDSA' || header.b64 !== false || !Array.isArray(header.crit) || !header.crit.includes('b64')) {
-    return { valid: false, header, reason: 'Unsupported detached JWS header parameters' }
+  const raw = (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+    ? parsed as Record<string, unknown>
+    : null
+  const crit: unknown[] | null = raw && Array.isArray(raw.crit) ? raw.crit : null
+
+  // RFC 7515 §4.1.11: reject any unknown critical header extensions
+  if (
+    !raw
+    || raw.alg !== 'EdDSA'
+    || raw.b64 !== false
+    || !crit
+    || crit.length === 0
+    || !crit.includes('b64')
+    || !crit.every(item => item === 'b64')
+  ) {
+    return { valid: false, reason: 'Unsupported detached JWS header parameters' }
+  }
+  const header = raw as unknown as DetachedJwsHeader
+
+  const sigBytes = fromBase64Url(encodedSig)
+  if (!sigBytes || sigBytes.length !== 64) {
+    return { valid: false, header, reason: 'Invalid Ed25519 detached JWS signature encoding or length' }
   }
 
   try {
@@ -88,7 +119,6 @@ export function verifyDetachedJws(
       Buffer.from(`${encodedHeader}.`, 'ascii'),
       payloadBytes,
     ])
-    const sigBytes = fromBase64Url(encodedSig)
     const ok = verify(null, signingInput, publicKeyPem, sigBytes)
     return ok ? { valid: true, header } : { valid: false, header, reason: 'Ed25519 signature verification failed' }
   }

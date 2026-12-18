@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { createHash, randomUUID, sign, verify } from 'node:crypto'
+import { createHash, randomUUID, sign, timingSafeEqual, verify } from 'node:crypto'
 
 /**
  * Ed25519 Non-Repudiation Action & Delivery Receipts.
@@ -21,9 +21,22 @@ export interface SignedActionReceipt {
   signatureHex: string
 }
 
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/i
+const ED25519_SIG_HEX_RE = /^[0-9a-f]{128}$/i
+
 function canonicalReceiptBytes(r: Omit<SignedActionReceipt, 'signatureHex'>): Buffer {
   return Buffer.from(
-    `stacks:receipt:v1:${r.receiptId}:${r.actor}:${r.action}:${r.target}:${r.payloadSha256}:${r.issuedAt}:${r.previousReceiptHash}`,
+    JSON.stringify([
+      'stacks:receipt:v1',
+      r.version,
+      r.receiptId,
+      r.actor,
+      r.action,
+      r.target,
+      r.payloadSha256.toLowerCase(),
+      r.issuedAt,
+      r.previousReceiptHash,
+    ]),
     'utf8',
   )
 }
@@ -58,9 +71,22 @@ export function verifySignedReceipt(
   publicKeyPem: string,
   expectedPayload?: string | Uint8Array | Buffer,
 ): { valid: boolean, reason?: string } {
+  if (!receipt || typeof receipt !== 'object') {
+    return { valid: false, reason: 'Receipt must be an object' }
+  }
+  if (receipt.version !== '1.0') {
+    return { valid: false, reason: 'Unsupported receipt version' }
+  }
+  if (typeof receipt.payloadSha256 !== 'string' || !SHA256_HEX_RE.test(receipt.payloadSha256)) {
+    return { valid: false, reason: 'Malformed receipt payloadSha256' }
+  }
+  if (typeof receipt.signatureHex !== 'string' || !ED25519_SIG_HEX_RE.test(receipt.signatureHex)) {
+    return { valid: false, reason: 'Malformed receipt Ed25519 signature hex' }
+  }
   if (expectedPayload !== undefined) {
-    const actualHash = createHash('sha256').update(expectedPayload).digest('hex')
-    if (actualHash !== receipt.payloadSha256) {
+    const actualHash = createHash('sha256').update(expectedPayload).digest()
+    const committedHash = Buffer.from(receipt.payloadSha256, 'hex')
+    if (actualHash.length !== committedHash.length || !timingSafeEqual(actualHash, committedHash)) {
       return { valid: false, reason: 'Payload SHA-256 does not match receipt commitment' }
     }
   }
