@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { projectPath } from '@stacksjs/path'
+import { projectPath } from '@stacksjs/path/project'
 
 /**
  * Which environment variables hold numbers.

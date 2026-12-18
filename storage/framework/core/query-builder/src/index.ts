@@ -163,6 +163,16 @@ export function setConfig(config: QueryBuilderConfig): void {
  */
 let connectionConfigured = false
 
+/**
+ * Whether `setConfig` has already received a `dialect` or `database` setting
+ * in this process. `@stacksjs/database/runtime` checks this on lazy bootstrap
+ * so it never overwrites a connection a caller configured directly through
+ * `@stacksjs/query-builder`.
+ */
+export function isConnectionConfigured(): boolean {
+  return connectionConfigured
+}
+
 setModelDatabaseResolver(() => {
   if (!connectionConfigured || bunQbConfig.dialect !== 'sqlite' || bunQueryBuilder.resolveLibSQLTarget())
     return undefined

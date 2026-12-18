@@ -1,6 +1,6 @@
 import type { EnvKey, StacksEnv } from './types'
 import p from 'node:process'
-import { projectPath } from '@stacksjs/path'
+import { projectPath } from '@stacksjs/path/project'
 import fs from 'node:fs'
 import { isDeclaredNumericEnvKey, isDeclaredStringEnvKey, NUMERIC_ENV_SUFFIXES } from './numeric-keys'
 import { envEnum } from './types'
