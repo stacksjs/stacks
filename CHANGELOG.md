@@ -1,5 +1,23 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.873...v0.75.874)
+
+## ✨ Features
+
+- **security**: add detached JWS, adaptive latency shedder, format-preserving tokens, chunked manifests, RFC 8594 policy sunset, and hardware attestation evaluator ([0bd0541](https://github.com/stacksjs/stacks/commit/0bd0541)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **security**: harden Shamir, Merkle, CIDR/SSRF, DLP, DPoP, Bloom, firmware, EXIF, mTLS, retention, quota, and SQLite store ([fca8e12](https://github.com/stacksjs/stacks/commit/fca8e12)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- refresh native skills catalog and generated types for Wave 19 ([9465059](https://github.com/stacksjs/stacks/commit/9465059)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.872...v0.75.873)
 
 ## ✨ Features
