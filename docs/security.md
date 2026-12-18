@@ -74,6 +74,11 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `capabilityUrlHeaders()`, `privateApiHeaders()` | `@stacksjs/security` | Hardened `Referrer-Policy: no-referrer`, `private, no-store`, and CORP headers for sensitive and capability URLs |
 | `evaluateGdprErasurePlan()` | `@stacksjs/security` | GDPR Art. 17 erasure evaluator balancing Legal Hold and statutory retention with SHA-256 receipts |
 | `computePolygonAreaHectares()`, `hasRingSelfIntersection()`, `pointInPolygon()`, `normalizeRingToUnitSquare()` | `@stacksjs/security` | Pure-TypeScript WGS84 geospatial polygon validation, geodesic area, and `[0..1]` projection toolkit |
+| `createSqliteKvStore()` | `@stacksjs/security` | Crash-safe `bun:sqlite` operational backing store with TTL pruning for idempotency keys, webhooks, tokens, and heartbeats |
+| `evaluateDelegatedAccess()`, `mergeAccessibleTenantIds()` | `@stacksjs/security` | Multi-tenant delegated RBAC evaluator with time-bounded expiry and resource-ID narrowing |
+| `createSignedAuditBundle()`, `verifySignedAuditBundle()` | `@stacksjs/security` | Multi-artifact compliance bundle packer with per-file SHA-256 digests, root hash, and Ed25519 signature verification |
+| `createQuotaTracker()` | `@stacksjs/security` | Sliding-window per-tenant API/webhook quota tracker emitting `X-RateLimit-*` and `Retry-After` headers |
+| `containsRawSecret()`, `scrubSecretsFromObject()` | `@stacksjs/security` | Runtime secret and credential scrubber for outbound webhooks, logs, and telemetry |
 
 ## Reporting a vulnerability
 

@@ -1,0 +1,118 @@
+import { Database } from 'bun:sqlite'
+
+/**
+ * Crash-safe SQLite operational backing stores for Stacks security primitives.
+ *
+ * Provides durable key-value storage with TTL expiration, persistent
+ * Idempotency-Key deduplication, and scheduled-job heartbeat storage using
+ * Bun's built-in SQLite engine (`bun:sqlite`), with automatic table bootstrap
+ * and graceful in-memory fallback when `:memory:` or no file path is passed.
+ */
+
+export interface SqliteKvEntry<T = unknown> {
+  namespace: string
+  key: string
+  value: T
+  expiresAtMs: number | null
+  updatedAt: string
+}
+
+export interface SqliteKvStore {
+  get: <T = unknown>(namespace: string, key: string, nowMs?: number) => T | null
+  set: <T = unknown>(namespace: string, key: string, value: T, ttlSeconds?: number | null, nowMs?: number) => void
+  delete: (namespace: string, key: string) => boolean
+  list: <T = unknown>(namespace: string, nowMs?: number) => Array<{ key: string, value: T, updatedAt: string }>
+  purgeExpired: (nowMs?: number) => number
+  count: (namespace?: string) => number
+  close: () => void
+}
+
+export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
+  const db = new Database(dbPath, { create: true })
+  db.run('PRAGMA journal_mode = WAL;')
+  db.run('PRAGMA busy_timeout = 5000;')
+  db.run(`
+    CREATE TABLE IF NOT EXISTS stacks_security_kv (
+      namespace TEXT NOT NULL,
+      item_key TEXT NOT NULL,
+      value_json TEXT NOT NULL,
+      expires_at_ms INTEGER,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (namespace, item_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_stacks_security_kv_exp ON stacks_security_kv(expires_at_ms);
+  `)
+
+  const getStmt = db.query('SELECT value_json, expires_at_ms FROM stacks_security_kv WHERE namespace = ? AND item_key = ?')
+  const setStmt = db.query(`
+    INSERT INTO stacks_security_kv (namespace, item_key, value_json, expires_at_ms, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(namespace, item_key) DO UPDATE SET
+      value_json = excluded.value_json,
+      expires_at_ms = excluded.expires_at_ms,
+      updated_at = excluded.updated_at
+  `)
+  const delStmt = db.query('DELETE FROM stacks_security_kv WHERE namespace = ? AND item_key = ?')
+  const listStmt = db.query('SELECT item_key, value_json, expires_at_ms, updated_at FROM stacks_security_kv WHERE namespace = ? ORDER BY updated_at DESC')
+  const purgeStmt = db.query('DELETE FROM stacks_security_kv WHERE expires_at_ms IS NOT NULL AND expires_at_ms <= ?')
+  const countAllStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv')
+  const countNsStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv WHERE namespace = ?')
+
+  return {
+    get<T = unknown>(namespace: string, key: string, nowMs = Date.now()): T | null {
+      const row = getStmt.get(namespace, key) as { value_json: string, expires_at_ms: number | null } | null
+      if (!row)
+        return null
+      if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs) {
+        delStmt.run(namespace, key)
+        return null
+      }
+      try {
+        return JSON.parse(row.value_json) as T
+      }
+      catch {
+        return null
+      }
+    },
+
+    set<T = unknown>(namespace: string, key: string, value: T, ttlSeconds?: number | null, nowMs = Date.now()): void {
+      const exp = ttlSeconds && ttlSeconds > 0 ? nowMs + ttlSeconds * 1000 : null
+      setStmt.run(namespace, key, JSON.stringify(value), exp, new Date(nowMs).toISOString())
+    },
+
+    delete(namespace: string, key: string): boolean {
+      const res = delStmt.run(namespace, key) as { changes?: number }
+      return Number(res?.changes ?? 0) > 0
+    },
+
+    list<T = unknown>(namespace: string, nowMs = Date.now()): Array<{ key: string, value: T, updatedAt: string }> {
+      const rows = listStmt.all(namespace) as Array<{ item_key: string, value_json: string, expires_at_ms: number | null, updated_at: string }>
+      const out: Array<{ key: string, value: T, updatedAt: string }> = []
+      for (const row of rows) {
+        if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs) {
+          delStmt.run(namespace, row.item_key)
+          continue
+        }
+        try {
+          out.push({ key: row.item_key, value: JSON.parse(row.value_json) as T, updatedAt: row.updated_at })
+        }
+        catch {}
+      }
+      return out
+    },
+
+    purgeExpired(nowMs = Date.now()): number {
+      const res = purgeStmt.run(nowMs) as { changes?: number }
+      return Number(res?.changes ?? 0)
+    },
+
+    count(namespace?: string): number {
+      const row = (namespace ? countNsStmt.get(namespace) : countAllStmt.get()) as { total?: number } | null
+      return Number(row?.total ?? 0)
+    },
+
+    close(): void {
+      db.close()
+    },
+  }
+}
