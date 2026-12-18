@@ -1,3 +1,4 @@
+import type { ChainedRecord } from './hash-chain'
 import { createChainedRecord, GENESIS_CHAIN_HASH } from './hash-chain'
 
 export interface RetentionSubject {
@@ -40,11 +41,20 @@ export function isEligibleForPurge(subject: RetentionSubject, now: Date = new Da
   return expiry.getTime() <= now.getTime()
 }
 
+export interface DeletionReceiptPayload {
+  event: 'retention.purged'
+  resourceType: string
+  resourceId: string
+  reason: DeletionReceiptInput['reason']
+  actor: string
+  artifactCount: number
+}
+
 /**
  * Create a tamper-evident proof-of-deletion receipt suitable for GDPR Art. 6(1)(f)
  * and BDSG §4 retention compliance logs.
  */
-export function createDeletionReceipt(input: DeletionReceiptInput) {
+export function createDeletionReceipt(input: DeletionReceiptInput): ChainedRecord<DeletionReceiptPayload> {
   return createChainedRecord(
     {
       event: 'retention.purged',

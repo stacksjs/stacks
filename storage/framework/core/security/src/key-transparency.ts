@@ -23,7 +23,20 @@ function hashEntry(base: Omit<KeyTransparencyEntry, 'entryHash'>): string {
   return createHash('sha256').update(JSON.stringify(base)).digest('hex')
 }
 
-export function createKeyTransparencyLog(initialEntries: KeyTransparencyEntry[] = []) {
+export interface KeyTransparencyLog {
+  append: (input: {
+    entityId: string
+    publicKeyPemOrFingerprint: string
+    action: KeyTransparencyEntry['action']
+    actor: string
+    nowMs?: number
+  }) => KeyTransparencyEntry
+  verifyKeyHistory: (trustedAnchor?: { epoch: number, entryHash: string }) => KeyHistoryVerification
+  currentKeyFor: (entityId: string) => KeyTransparencyEntry | null
+  allEntries: () => KeyTransparencyEntry[]
+}
+
+export function createKeyTransparencyLog(initialEntries: KeyTransparencyEntry[] = []): KeyTransparencyLog {
   const entries: KeyTransparencyEntry[] = [...initialEntries]
 
   function append(input: {

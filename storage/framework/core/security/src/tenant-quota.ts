@@ -25,7 +25,13 @@ interface QuotaWindowState {
   used: number
 }
 
-export function createTenantQuotaGuard(policies: Record<string, QuotaDimensionPolicy>) {
+export interface TenantQuotaGuard {
+  consume: (tenantId: string, dimension: string, amount?: number, nowMs?: number) => QuotaConsumptionResult
+  snapshot: (tenantId: string, nowMs?: number) => Record<string, { used: number, limit: number, remaining: number, utilizationPct: number }>
+  getThrottledTotal: () => number
+}
+
+export function createTenantQuotaGuard(policies: Record<string, QuotaDimensionPolicy>): TenantQuotaGuard {
   const buckets = new Map<string, QuotaWindowState>()
   let throttledTotal = 0
 

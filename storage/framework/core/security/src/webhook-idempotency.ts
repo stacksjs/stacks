@@ -28,7 +28,7 @@ export function createWebhookIdempotencyGuard(
   const dedupTtl = Math.max(60, Math.floor(options.dedupTtlSeconds ?? 86_400))
 
   return {
-    claimDelivery(deliveryId: string, nowMs = Date.now()): boolean {
+    claimDelivery(deliveryId: string, nowMs: number = Date.now()): boolean {
       const id = deliveryId.trim().slice(0, 128)
       if (!id)
         return false
@@ -44,7 +44,7 @@ export function createWebhookIdempotencyGuard(
 
     enqueueDeadLetter<TPayload = Record<string, unknown>>(
       entry: Omit<DeadLetterEntry<TPayload>, 'attempts' | 'failedAt'>,
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): DeadLetterEntry<TPayload> {
       const key = `${entry.tenantId}:${entry.deliveryId}`
       const existing = kv.get<DeadLetterEntry<TPayload>>(dlqNs, key, nowMs)
@@ -59,7 +59,7 @@ export function createWebhookIdempotencyGuard(
 
     listDeadLetters<TPayload = Record<string, unknown>>(
       tenantId: string | number,
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): DeadLetterEntry<TPayload>[] {
       const p = `${String(tenantId)}:`
       return kv.list<DeadLetterEntry<TPayload>>(dlqNs, nowMs)
