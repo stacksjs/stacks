@@ -150,6 +150,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `createChaosFaultInjector()` | `@stacksjs/security` | Opt-in deterministic latency and HTTP 503 fault injector for safe cyber-physical readiness drills |
 | `createEventOrderGuard()` | `@stacksjs/security` | Per-device monotonic sequence and bounded out-of-order window guard for IoT telemetry streams |
 | `auditDependencyPolicy()` | `@stacksjs/security` | Supply-chain `package.json` policy auditor catching `*`/`latest`, HTTP tarballs, unpinned git refs, and blocklisted packages |
+| `signDetachedJws()`, `verifyDetachedJws()` | `@stacksjs/security` | RFC 7797 detached-payload Ed25519 JWS compact signatures (`header..signature`) for large binary artifacts |
+| `createAdaptiveShedder()` | `@stacksjs/security` | Little's Law / Vegas latency-adaptive concurrency shedder scaling in-flight limits from EWMA latency drift |
+| `createFormatPreservingToken()`, `verifyFormatPreservingToken()` | `@stacksjs/security` | Deterministic HMAC-keyed format-preserving pseudonymizer for regulated numeric and alphanumeric identifiers |
+| `buildChunkedManifest()`, `verifyChunkDigest()`, `verifyChunkedManifest()` | `@stacksjs/security` | Content-addressable SHA-256 chunk manifest builder and per-chunk verifier for resumable multi-GB uploads |
+| `evaluatePolicySunset()`, `buildSunsetHeaders()` | `@stacksjs/security` | RFC 8594 `Sunset`/`Deprecation` header builder and scheduled API or regulatory policy cutover evaluator |
+| `evaluateAttestationPolicy()` | `@stacksjs/security` | Declarative hardware and edge device attestation policy evaluator (semver firmware, PCR allowlist, secure boot) |
 
 ## Reporting a vulnerability
 
