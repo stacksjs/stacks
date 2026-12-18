@@ -1152,6 +1152,9 @@ Activate the cms feature bundle — Post/Page/Author/Comment/Tag models + conten
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `--prefix` | Prefix CMS-managed database tables and indexes (for example `cms_` -> `cms_posts`, `cms_pages`) to avoid collisions with app tables. | value, required | - |
+| `--only` | Enable only the listed CMS subsystems (comma-separated: pages, posts, taxonomy, comments, feeds). | value, required | - |
+| `--without` | Disable the listed CMS subsystems (comma-separated: pages, posts, taxonomy, comments, feeds). | value, required | - |
 | `--publish-all` | Also copy every cms file into the project so you can edit it in place. Not needed to run the feature - see `publish:action`/`publish:model` to take ownership of one file at a time. | boolean, optional | - |
 | `--force` | With --publish-all, overwrite existing cms files (default skips existing paths so the copy is idempotent). | boolean, optional | - |
 | `--dry-run` | Say what cms:install would change, and change nothing. | boolean, optional | `false` |

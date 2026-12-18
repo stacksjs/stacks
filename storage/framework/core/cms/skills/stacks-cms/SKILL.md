@@ -14,7 +14,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 - Models: `storage/framework/defaults/app/Models/` (Comment, Tag)
 - Actions: `storage/framework/defaults/app/Actions/Cms/`
 - Routes: `routes/api.ts` (CMS and blog endpoints)
-- Config: `config/blog.ts`
+- Config: `config/cms.ts`, `config/blog.ts`
 
 ## Source Files
 ```
@@ -69,7 +69,7 @@ interface CmsNamespace {
 | Field | Type | Validation | Default |
 |-------|------|------------|---------|
 | title | string | required, 3-255 chars | - |
-| content | string | required, 10-1000 chars | - |
+| content | string | required, 10-100000 chars | - |
 | excerpt | string | optional, 10-500 chars | - |
 | poster | string | optional, valid URL | - |
 | views | number | - | 0 |
@@ -241,6 +241,41 @@ What authors get from plain markdown:
 Tune the look with custom properties (`--me-radius`, `--me-gap`, `--me-block-space`, `--me-caption-color`, `--me-zoom-backdrop`) on the post body. `imageSize(bytes)` and `publicImageResolver(dir)` are exported for other uses.
 
 File-backed blog posts (`@stacksjs/cms/blog`) also support YAML block-list `tags` in frontmatter, safe `<video>` figures (`renderPostBody(md, { allowVideos: true })`), and tag helpers: `normalizeTag`, `tagSlug`, `tagsOf`, `collectTagCounts`, `filterPostsByTag`, and `adjacentPosts`.
+
+## Configuration, Table Prefix & Subsystems (`config/cms.ts`)
+
+Apps that already own a `posts` table (for example an `app/Models/Post.ts` model) can avoid collisions with two independent opt-ins in `config/cms.ts`:
+
+```typescript
+export default {
+  enabled: true,
+  // Prefix every CMS-managed table and index (`cms_posts`, `cms_pages`, `cms_authors`, ...).
+  // Core tables (`users`, `sites`) and shared ORM trait tables are never prefixed.
+  tablePrefix: 'cms_',
+  // Or disable individual subsystems while keeping the rest:
+  subsystems: {
+    pages: true,
+    posts: false,
+    taxonomy: true,
+    comments: true,
+    feeds: true,
+  },
+} satisfies CmsConfig
+```
+
+Install with CLI flags to persist these options and filter or rewrite copied migrations automatically:
+
+```bash
+./buddy cms:install --prefix cms_         # rewrites CMS migrations + indexes to cms_*
+./buddy cms:install --without posts       # skips CMS posts migrations & Post model
+./buddy cms:install --only pages,feeds    # enables only block pages (+ authors) and feeds
+```
+
+If an app already declares an app model claiming `table: 'posts'` and runs `./buddy cms:install` without `--prefix`, the installer disables the CMS `posts` subsystem automatically and preserves the app's `posts` table.
+
+### Lazy Database Initialization
+
+Importing from `@stacksjs/cms` does **not** load or initialize `@stacksjs/database` or `@stacksjs/orm` at module evaluation time. Pure utilities (`defineBlock`, `validateBlocks`, `renderSafeMarkdown`, `sanitizeRichText`, `generateRssFeed`, `generateAtomFeed`, `generateXmlSitemap`, `normalizePath`, `cmsTable`, `cmsSubsystem`) work without a configured database; `@stacksjs/database/runtime` is imported lazily on the first DB-backed query call.
 
 ## Blog Configuration (config/blog.ts)
 

@@ -24,6 +24,7 @@ source and retained evidence; driver limits are explicit.
 - Comments API
 - Routes
 - Post Bodies: Images, Grids, Zoom and Embeds
+- Configuration, Table Prefix & Subsystems (`config/cms.ts`)
 - Blog Configuration (config/blog.ts)
 - Database Tables
 - Gotchas
