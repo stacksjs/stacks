@@ -19,4 +19,15 @@ import type { CmsConfig } from '@stacksjs/types'
  */
 export default {
   enabled: false,
+
+  // Prefix CMS-managed tables (e.g. `cms_posts`, `cms_pages`, `cms_authors`)
+  // to avoid colliding with an existing `posts` table in the app:
+  // tablePrefix: 'cms_',
+
+  // Or disable individual subsystems while keeping others active:
+  // pages: true,
+  // posts: false,
+  // taxonomy: true,
+  // comments: true,
+  // feeds: true,
 } satisfies CmsConfig

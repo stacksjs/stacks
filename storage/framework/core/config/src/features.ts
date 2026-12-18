@@ -14,7 +14,7 @@
 
 import { FEATURE_NAMES as INSTALLABLE_FEATURES, type FeatureName } from '@stacksjs/features/names'
 import type { AppFeatureFlags } from './index'
-import { config } from './runtime'
+import { config } from './core-runtime'
 
 /**
  * Every name `feature()` answers for: the installable bundles, plus two gates

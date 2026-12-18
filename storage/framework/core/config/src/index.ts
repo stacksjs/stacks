@@ -53,3 +53,4 @@ export {
 } from './config-cache'
 export * from './capabilities'
 export { COMPLIANCE_PROFILES, complianceDefault, complianceProfile, type ComplianceDefaults, type ComplianceStandard, deployedComplianceProfile, isDeployedEnvironment, isLocalHost, securityHeadersDisabled } from './compliance'
+export { CMS_PREFIXABLE_TABLES, CMS_SUBSYSTEMS, cmsModelEnabled, cmsSubsystem, cmsSubsystems, cmsTable, cmsTablePrefix, type CmsSubsystem, type CmsTableName } from './cms'
