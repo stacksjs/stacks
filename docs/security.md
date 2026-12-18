@@ -132,6 +132,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `createBulkheadLimiter()` | `@stacksjs/security` | Adaptive concurrency bulkhead and queue load-shedder isolating slow external dependencies with HTTP 503 |
 | `assertSafeSqlIdentifier()`, `resolveSafeOrderBy()`, `resolveSafePagination()` | `@stacksjs/security` | Dynamic SQL column/sort-direction allowlist guard and bounded pagination cap against `LIMIT` DoS |
 | `evaluateAbacPolicy()` | `@stacksjs/security` | Explicit-deny-wins Attribute-Based Access Control (ABAC) engine over subject, resource, action, and environment |
+| `computeJwkThumbprint()`, `createDpopProof()`, `verifyDpopProof()` | `@stacksjs/security` | RFC 9449 OAuth/API Demonstrating Proof-of-Possession (DPoP) sender-constrained Ed25519 token binding |
+| `computeSriIntegrity()`, `buildSriManifest()`, `verifySriIntegrity()` | `@stacksjs/security` | W3C Subresource Integrity (`sha384`/`sha512`) asset manifest builder and tamper verifier |
+| `createBloomRevocationFilter()` | `@stacksjs/security` | Compact base64-serializable Bloom revocation filter for offline edge credential and device revocation |
+| `sanitizeLogLine()`, `sanitizeLogRecord()` | `@stacksjs/security` | Log-injection firewall stripping ANSI escapes, CRLF newlines, and Unicode BiDi trojan-source overrides |
+| `evaluateQuorumVotes()` | `@stacksjs/security` | Weighted M-of-N sensor and operator quorum consensus evaluator with staleness filtering |
+| `buildFimBaseline()`, `verifyFimBaseline()` | `@stacksjs/security` | SHA-256 File-Integrity Monitor (FIM) detecting added, modified, or deleted config and firmware files |
 
 ## Reporting a vulnerability
 
