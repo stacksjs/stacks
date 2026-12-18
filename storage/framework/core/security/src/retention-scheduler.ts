@@ -29,7 +29,7 @@ export interface RetentionDecision {
 export function evaluateRetentionDecisions(
   records: RetentionRecordInput[],
   rules: RetentionPolicyRule[],
-  nowMs = Date.now(),
+  nowMs: number = Date.now(),
 ): { purgeIds: string[], retainIds: string[], decisions: RetentionDecision[] } {
   const ruleMap = new Map(rules.map(r => [r.category, r]))
   const decisions: RetentionDecision[] = []

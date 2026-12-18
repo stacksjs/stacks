@@ -24,7 +24,7 @@ export interface DelegatedAccessDecision {
 export function mergeAccessibleTenantIds(
   ownedTenantIds: readonly number[],
   grants: readonly DelegatedTenantGrant[],
-  now = new Date(),
+  now: Date = new Date(),
 ): number[] {
   const nowMs = now.getTime()
   const out = new Set<number>()

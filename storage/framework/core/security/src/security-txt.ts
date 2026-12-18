@@ -33,7 +33,7 @@ export function buildSecurityTxt(config: SecurityTxtConfig): string {
   return `${lines.join('\n')}\n`
 }
 
-export function validateSecurityTxt(content: string, nowMs = Date.now()): SecurityTxtValidation {
+export function validateSecurityTxt(content: string, nowMs: number = Date.now()): SecurityTxtValidation {
   const errors: string[] = []
   const warnings: string[] = []
   const lines = content.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0 && !l.startsWith('#'))

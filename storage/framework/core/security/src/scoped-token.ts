@@ -95,7 +95,7 @@ export function verifyScopedToken(
   plaintext: string,
   record: ScopedTokenRecord,
   requiredScope?: string,
-  now = new Date(),
+  now: Date = new Date(),
 ): { valid: boolean, reason?: string, usedPreviousKey?: boolean } {
   if (record.revokedAt)
     return { valid: false, reason: 'Token has been revoked.' }
