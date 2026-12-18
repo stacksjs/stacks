@@ -1,5 +1,5 @@
 import process from 'node:process'
-import { config } from '@stacksjs/config'
+import { config } from '@stacksjs/config/core-runtime'
 
 export interface HeaderReadable {
   headers?: {
