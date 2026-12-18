@@ -58,6 +58,7 @@ export function splitSecret(
   secret: string | Uint8Array,
   totalShares: number,
   threshold: number,
+  maxSecretBytes = 65_536,
 ): ShamirShare[] {
   if (!Number.isInteger(totalShares) || !Number.isInteger(threshold) || threshold < 2 || totalShares < threshold || totalShares > 255) {
     throw new RangeError('Shamir split requires 2 <= threshold <= totalShares <= 255')
@@ -65,6 +66,9 @@ export function splitSecret(
   const secretBytes = typeof secret === 'string' ? Buffer.from(secret, 'utf8') : Buffer.from(secret)
   if (secretBytes.length === 0) {
     throw new RangeError('Secret must not be empty')
+  }
+  if (secretBytes.length > maxSecretBytes) {
+    throw new RangeError(`Secret exceeds maximum allowed length of ${maxSecretBytes} bytes`)
   }
 
   const buffers = Array.from({ length: totalShares }, () => Buffer.alloc(secretBytes.length))
@@ -96,18 +100,26 @@ export function combineShares(shares: readonly ShamirShare[]): Buffer {
   if (shares.length < 2) {
     throw new Error('At least 2 shares are required to reconstruct a secret')
   }
+  const requiredThreshold = Math.max(2, ...shares.map(s => (Number.isInteger(s.threshold) ? s.threshold : 2)))
+  if (shares.length < requiredThreshold) {
+    throw new Error(`At least ${requiredThreshold} shares are required to satisfy threshold`)
+  }
   const seen = new Set<number>()
   const decoded = shares.map((s) => {
-    if (s.id < 1 || s.id > 255 || seen.has(s.id)) {
+    if (!Number.isInteger(s.id) || s.id < 1 || s.id > 255 || seen.has(s.id)) {
       throw new Error(`Invalid or duplicate share id: ${s.id}`)
     }
+    const cleanHex = String(s.dataHex ?? '').trim()
+    if (cleanHex.length === 0 || cleanHex.length % 2 !== 0 || !/^[a-f0-9]+$/i.test(cleanHex)) {
+      throw new Error(`Invalid hex payload for share id ${s.id}`)
+    }
     seen.add(s.id)
-    return { id: s.id, bytes: Buffer.from(s.dataHex, 'hex') }
+    return { id: s.id, bytes: Buffer.from(cleanHex, 'hex') }
   })
 
   const len = decoded[0]!.bytes.length
-  if (decoded.some(d => d.bytes.length !== len)) {
-    throw new Error('All Shamir shares must have equal byte length')
+  if (len === 0 || decoded.some(d => d.bytes.length !== len)) {
+    throw new Error('All Shamir shares must have equal non-empty byte length')
   }
 
   const out = Buffer.alloc(len)

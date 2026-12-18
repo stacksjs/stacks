@@ -47,8 +47,9 @@ export function buildMerkleTree(items: ReadonlyArray<string | Uint8Array>): Merk
     const next: string[] = []
     for (let i = 0; i < current.length; i += 2) {
       const left = current[i]!
-      const right = current[i + 1] ?? left
-      next.push(hashPair(left, right))
+      const right = current[i + 1]
+      // Promote odd trailing node without duplicating (prevents CVE-2012-2459 odd-leaf malleability)
+      next.push(right === undefined ? left : hashPair(left, right))
     }
     layers.push(next)
     current = next
@@ -63,7 +64,7 @@ export function buildMerkleTree(items: ReadonlyArray<string | Uint8Array>): Merk
 }
 
 export function getMerkleProof(tree: MerkleTreeResult, leafIndex: number): MerkleInclusionProof {
-  if (leafIndex < 0 || leafIndex >= tree.leafCount) {
+  if (!Number.isInteger(leafIndex) || leafIndex < 0 || leafIndex >= tree.leafCount) {
     throw new RangeError(`Leaf index ${leafIndex} out of bounds (leafCount=${tree.leafCount})`)
   }
   const steps: MerkleProofStep[] = []
@@ -72,11 +73,13 @@ export function getMerkleProof(tree: MerkleTreeResult, leafIndex: number): Merkl
   for (let layerIdx = 0; layerIdx < tree.layers.length - 1; layerIdx++) {
     const layer = tree.layers[layerIdx]!
     const isRight = idx % 2 === 1
-    const siblingIdx = isRight ? idx - 1 : Math.min(idx + 1, layer.length - 1)
-    steps.push({
-      position: isRight ? 'left' : 'right',
-      hash: layer[siblingIdx]!,
-    })
+    const siblingIdx = isRight ? idx - 1 : idx + 1
+    if (siblingIdx < layer.length) {
+      steps.push({
+        position: isRight ? 'left' : 'right',
+        hash: layer[siblingIdx]!,
+      })
+    }
     idx = Math.floor(idx / 2)
   }
 
@@ -89,13 +92,19 @@ export function getMerkleProof(tree: MerkleTreeResult, leafIndex: number): Merkl
 }
 
 export function verifyMerkleProof(item: string | Uint8Array, proof: MerkleInclusionProof): boolean {
+  if (!Number.isInteger(proof.leafIndex) || proof.leafIndex < 0)
+    return false
+  if (!/^[a-f0-9]{64}$/i.test(proof.leafHash) || !/^[a-f0-9]{64}$/i.test(proof.root))
+    return false
   let computed = hashLeaf(item)
-  if (computed !== proof.leafHash)
+  if (computed !== proof.leafHash.toLowerCase())
     return false
   for (const step of proof.steps) {
+    if ((step.position !== 'left' && step.position !== 'right') || !/^[a-f0-9]{64}$/i.test(step.hash))
+      return false
     computed = step.position === 'left'
       ? hashPair(step.hash, computed)
       : hashPair(computed, step.hash)
   }
-  return computed === proof.root
+  return computed === proof.root.toLowerCase()
 }

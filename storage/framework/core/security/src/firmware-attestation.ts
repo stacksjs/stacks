@@ -26,15 +26,33 @@ export interface FirmwareAttestationResult {
   reasons: string[]
 }
 
+function normalizeSemverTag(v: string): string {
+  return v.trim().replace(/^v/i, '').split('+')[0]!.trim()
+}
+
 export function compareSemver(a: string, b: string): number {
-  const parse = (v: string) => v.replace(/^v/i, '').split('-')[0].split('.').map(n => Number.parseInt(n, 10) || 0)
-  const pa = parse(a)
-  const pb = parse(b)
+  const splitVer = (raw: string) => {
+    const norm = normalizeSemverTag(raw)
+    const dashIdx = norm.indexOf('-')
+    const core = dashIdx >= 0 ? norm.slice(0, dashIdx) : norm
+    const prerelease = dashIdx >= 0 ? norm.slice(dashIdx + 1) : ''
+    const nums = core.split('.').map(n => Number.parseInt(n, 10) || 0)
+    return { nums, prerelease }
+  }
+  const pa = splitVer(a)
+  const pb = splitVer(b)
   for (let i = 0; i < 3; i++) {
-    const diff = (pa[i] ?? 0) - (pb[i] ?? 0)
+    const diff = (pa.nums[i] ?? 0) - (pb.nums[i] ?? 0)
     if (diff !== 0)
       return diff > 0 ? 1 : -1
   }
+  // SemVer 2.0.0: a pre-release version has lower precedence than the normal release
+  if (pa.prerelease && !pb.prerelease)
+    return -1
+  if (!pa.prerelease && pb.prerelease)
+    return 1
+  if (pa.prerelease !== pb.prerelease)
+    return pa.prerelease < pb.prerelease ? -1 : 1
   return 0
 }
 
@@ -97,7 +115,8 @@ export function verifyFirmwareAttestation(
   if (policy.expectedArtifactSha256 && manifest.artifactSha256.toLowerCase() !== policy.expectedArtifactSha256.toLowerCase())
     reasons.push('Measured binary SHA-256 does not match signed firmware manifest.')
 
-  if (policy.revokedVersions?.includes(manifest.version))
+  const normalizedVersion = normalizeSemverTag(manifest.version)
+  if (policy.revokedVersions?.some(v => normalizeSemverTag(v) === normalizedVersion))
     reasons.push(`Firmware version ${manifest.version} is revoked due to a security advisory (CVE blocklist).`)
 
   if (policy.minVersion && compareSemver(manifest.version, policy.minVersion) < 0)

@@ -6,8 +6,23 @@ export interface CommitmentEnvelope {
   committedAt: string
 }
 
+function canonicalize(value: unknown, depth = 0): unknown {
+  if (depth > 32 || value === null || typeof value !== 'object')
+    return value
+  if (Array.isArray(value))
+    return value.map(v => canonicalize(v, depth + 1))
+  const sorted: Record<string, unknown> = {}
+  for (const k of Object.keys(value as Record<string, unknown>).sort())
+    sorted[k] = canonicalize((value as Record<string, unknown>)[k], depth + 1)
+  return sorted
+}
+
+function serializePayload(payload: string | Record<string, unknown>): string {
+  return typeof payload === 'string' ? payload : JSON.stringify(canonicalize(payload))
+}
+
 export function createCommitment(payload: string | Record<string, unknown>, customSaltHex?: string, nowMs = Date.now()): CommitmentEnvelope {
-  const canonical = typeof payload === 'string' ? payload : JSON.stringify(payload)
+  const canonical = serializePayload(payload)
   const saltHex = customSaltHex ?? randomBytes(16).toString('hex')
   const commitmentHex = createHash('sha256')
     .update(`${saltHex}:${canonical}`, 'utf8')
@@ -25,7 +40,7 @@ export function verifyCommitmentReveal(
   saltHex: string,
   revealedPayload: string | Record<string, unknown>,
 ): boolean {
-  const canonical = typeof revealedPayload === 'string' ? revealedPayload : JSON.stringify(revealedPayload)
+  const canonical = serializePayload(revealedPayload)
   const recomputed = createHash('sha256')
     .update(`${saltHex}:${canonical}`, 'utf8')
     .digest('hex')

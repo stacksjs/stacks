@@ -78,7 +78,7 @@ export function createJitElevationManager(options: JitElevationOptions = {}) {
     if (grant.status !== 'pending_approval') {
       throw new Error(`Cannot approve JIT grant in status ${grant.status}`)
     }
-    if (approverId.trim() === grant.actorId) {
+    if (approverId.trim().toLowerCase() === grant.actorId.trim().toLowerCase()) {
       throw new Error('Dual-approval elevation cannot be self-approved')
     }
     grant.approvedBy = approverId.trim()

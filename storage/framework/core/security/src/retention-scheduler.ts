@@ -36,8 +36,20 @@ export function evaluateRetentionDecisions(
 
   for (const rec of records) {
     const createdMs = Date.parse(rec.createdAt)
-    const ageDays = Number.isFinite(createdMs) ? Math.max(0, Math.floor((nowMs - createdMs) / 86_400_000)) : 0
     const rule = ruleMap.get(rec.category)
+
+    if (!Number.isFinite(createdMs)) {
+      decisions.push({
+        recordId: rec.recordId,
+        category: rec.category,
+        ageDays: 0,
+        action: 'retain_active',
+        reason: 'Invalid createdAt timestamp; retained safely pending manual verification.',
+      })
+      continue
+    }
+
+    const ageDays = Math.max(0, Math.floor((nowMs - createdMs) / 86_400_000))
 
     if (rec.legalHoldActive) {
       decisions.push({

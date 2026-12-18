@@ -34,9 +34,12 @@ export function createTenantQuotaGuard(policies: Record<string, QuotaDimensionPo
   }
 
   function consume(tenantId: string, dimension: string, amount = 1, nowMs = Date.now()): QuotaConsumptionResult {
-    const policy = policies[dimension]
+    const policy = Object.prototype.hasOwnProperty.call(policies, dimension) ? policies[dimension] : undefined
     if (!policy) {
       throw new Error(`Unknown quota dimension: ${dimension}`)
+    }
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
+      throw new RangeError(`Invalid quota amount: ${String(amount)}`)
     }
     const nowSec = Math.floor(nowMs / 1000)
     const windowStartSec = Math.floor(nowSec / policy.windowSeconds) * policy.windowSeconds

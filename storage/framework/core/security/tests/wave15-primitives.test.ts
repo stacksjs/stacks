@@ -22,8 +22,8 @@ describe('Wave 15 Stacks Core Security Primitives', () => {
     expect(combineShares([shares[0]!, shares[2]!, shares[4]!]).toString('utf8')).toBe(secret)
     expect(combineShares([shares[1]!, shares[3]!, shares[4]!]).toString('utf8')).toBe(secret)
 
-    // Fewer than threshold yields garbage (never matches original)
-    expect(combineShares([shares[0]!, shares[1]!]).toString('utf8')).not.toBe(secret)
+    // Fewer than threshold is rejected fail-closed instead of returning corrupted bytes
+    expect(() => combineShares([shares[0]!, shares[1]!])).toThrow(/threshold/i)
   })
 
   it('tracks public-key epochs in a Key Transparency log and detects equivocation', () => {

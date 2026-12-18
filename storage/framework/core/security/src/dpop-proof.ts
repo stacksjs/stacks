@@ -86,7 +86,14 @@ export function verifyDpopProof(input: VerifyDpopProofInput): VerifyDpopProofRes
     return { valid: false, reason: 'malformed_dpop_json' }
   }
 
-  if (header.typ !== 'dpop+jwt' || header.alg !== 'EdDSA' || !header.jwk || header.jwk.kty !== 'OKP' || header.jwk.crv !== 'Ed25519') {
+  if (
+    header.typ !== 'dpop+jwt'
+    || header.alg !== 'EdDSA'
+    || !header.jwk
+    || header.jwk.kty !== 'OKP'
+    || header.jwk.crv !== 'Ed25519'
+    || 'd' in header.jwk
+  ) {
     return { valid: false, reason: 'invalid_dpop_header' }
   }
 
@@ -118,7 +125,7 @@ export function verifyDpopProof(input: VerifyDpopProofInput): VerifyDpopProofRes
 
   const nowSec = input.nowSec ?? Math.floor(Date.now() / 1000)
   const maxAge = input.maxAgeSec ?? 120
-  if (typeof payload.iat !== 'number' || Math.abs(nowSec - payload.iat) > maxAge) {
+  if (typeof payload.iat !== 'number' || !Number.isFinite(payload.iat) || Math.abs(nowSec - payload.iat) > maxAge) {
     return { valid: false, jkt, reason: 'dpop_iat_out_of_window' }
   }
 
@@ -129,7 +136,8 @@ export function verifyDpopProof(input: VerifyDpopProofInput): VerifyDpopProofRes
     }
   }
 
-  if (!payload.jti) return { valid: false, jkt, reason: 'missing_jti' }
+  if (typeof payload.jti !== 'string' || payload.jti.trim().length < 4 || payload.jti.length > 256)
+    return { valid: false, jkt, reason: 'missing_jti' }
   if (input.seenJti) {
     if (input.seenJti.has(payload.jti)) {
       return { valid: false, jkt, jti: payload.jti, reason: 'dpop_jti_replay' }

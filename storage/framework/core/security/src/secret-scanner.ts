@@ -8,7 +8,7 @@
 
 const SECRET_KEY_RE = /(password|passwd|secret|token|private_key|api_key|totp|recovery_code|authorization|cookie)/i
 const SECRET_VALUE_PATTERNS: readonly RegExp[] = [
-  /\b(?:of|stx|sk)_(?:live|test)_[a-zA-Z0-9_-]{12,}\b/g,
+  /\b(?:of|stx|sk)_(?:live|test|boot|canary)_[a-zA-Z0-9_-]{12,}\b/g,
   /\bwhsec_[a-fA-F0-9]{16,}\b/g,
   /\bBearer\s+[a-zA-Z0-9._~+/-]{16,}=*/gi,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
@@ -33,8 +33,10 @@ export function scrubSecretsFromString(text: string): string {
 }
 
 export function scrubSecretsFromObject<T>(value: T, depth = 0): T {
-  if (depth > 12 || value === null || value === undefined)
+  if (value === null || value === undefined)
     return value
+  if (depth > 12)
+    return '[REDACTED_DEPTH_LIMIT]' as unknown as T
   if (typeof value === 'string')
     return scrubSecretsFromString(value) as unknown as T
   if (Array.isArray(value))

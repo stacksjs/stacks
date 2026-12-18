@@ -53,35 +53,62 @@ function higherLevel(a: DataClassificationLevel, b: DataClassificationLevel): Da
   return DATA_CLASSIFICATION_RANK[a] >= DATA_CLASSIFICATION_RANK[b] ? a : b
 }
 
+function resolveRank(level: DataClassificationLevel | string): number {
+  return Object.prototype.hasOwnProperty.call(DATA_CLASSIFICATION_RANK, level)
+    ? DATA_CLASSIFICATION_RANK[level as DataClassificationLevel]
+    : 0
+}
+
+function classifyValue(value: unknown): { level: DataClassificationLevel, reason: string } | null {
+  if (typeof value === 'string') {
+    if (/-----BEGIN [A-Z ]+PRIVATE KEY-----/.test(value)) {
+      return { level: 'critical_infra', reason: 'detected PEM private key material' }
+    }
+    if (/\b[A-Z]{2}\d{2}[A-Z0-9]{11,28}\b/.test(value)) {
+      return { level: 'restricted_pii', reason: 'detected IBAN value' }
+    }
+    if (/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(value)) {
+      return { level: 'restricted_pii', reason: 'detected email address value' }
+    }
+  }
+  return null
+}
+
 function classifyFieldName(key: string, value: unknown, rules: ClassificationRule[]): { level: DataClassificationLevel, reason: string } | null {
   for (const rule of rules) {
     if (rule.fieldPattern.test(key)) {
       return { level: rule.level, reason: rule.reason }
     }
   }
-  if (typeof value === 'string') {
-    if (/\b[A-Z]{2}\d{2}[A-Z0-9]{11,28}\b/.test(value)) {
-      return { level: 'restricted_pii', reason: 'detected IBAN value' }
-    }
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      return { level: 'restricted_pii', reason: 'detected email address value' }
-    }
-    if (/-----BEGIN [A-Z ]+PRIVATE KEY-----/.test(value)) {
-      return { level: 'critical_infra', reason: 'detected PEM private key material' }
-    }
-  }
-  return null
+  return classifyValue(value)
 }
+
+const MAX_DLP_DEPTH = 16
+const MAX_DLP_NODES = 5000
 
 function walkClassify(
   node: unknown,
   prefix: string,
   rules: ClassificationRule[],
   findings: ClassificationFinding[],
+  depth: number,
+  counter: { nodes: number },
 ): void {
-  if (node == null || typeof node !== 'object') return
+  if (node == null) return
+  counter.nodes += 1
+  if (depth > MAX_DLP_DEPTH || counter.nodes > MAX_DLP_NODES) {
+    findings.push({ path: prefix || '$', level: 'critical_infra', reason: 'payload depth or size limit exceeded' })
+    return
+  }
+  if (typeof node !== 'object') {
+    const valMatch = classifyValue(node)
+    if (valMatch) {
+      findings.push({ path: prefix || '$', level: valMatch.level, reason: valMatch.reason })
+    }
+    return
+  }
   if (Array.isArray(node)) {
-    node.forEach((item, index) => walkClassify(item, `${prefix}[${index}]`, rules, findings))
+    node.forEach((item, index) => walkClassify(item, `${prefix}[${index}]`, rules, findings, depth + 1, counter))
     return
   }
   for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
@@ -91,7 +118,7 @@ function walkClassify(
       findings.push({ path, level: match.level, reason: match.reason })
     }
     if (value && typeof value === 'object') {
-      walkClassify(value, path, rules, findings)
+      walkClassify(value, path, rules, findings, depth + 1, counter)
     }
   }
 }
@@ -99,7 +126,7 @@ function walkClassify(
 export function classifyPayload(payload: unknown, customRules: ClassificationRule[] = []): PayloadClassificationResult {
   const rules = [...customRules, ...DEFAULT_RULES]
   const findings: ClassificationFinding[] = []
-  walkClassify(payload, '', rules, findings)
+  walkClassify(payload, '', rules, findings, 0, { nodes: 0 })
   let highestLevel: DataClassificationLevel = 'public'
   for (const f of findings) {
     highestLevel = higherLevel(highestLevel, f.level)
@@ -113,32 +140,47 @@ export function redactForClearance(
   customRules: ClassificationRule[] = [],
 ): unknown {
   const rules = [...customRules, ...DEFAULT_RULES]
-  const maxRank = DATA_CLASSIFICATION_RANK[maxAllowedLevel]
+  const maxRank = resolveRank(maxAllowedLevel)
+  const counter = { nodes: 0 }
 
-  function transform(node: unknown): unknown {
-    if (node == null || typeof node !== 'object') return node
-    if (Array.isArray(node)) return node.map(item => transform(item))
+  function transform(node: unknown, depth: number): unknown {
+    if (node == null) return node
+    counter.nodes += 1
+    if (depth > MAX_DLP_DEPTH || counter.nodes > MAX_DLP_NODES) {
+      return '[REDACTED:depth_limit]'
+    }
+    if (typeof node !== 'object') {
+      const valMatch = classifyValue(node)
+      if (valMatch && resolveRank(valMatch.level) > maxRank) {
+        return `[REDACTED:${valMatch.level}]`
+      }
+      return node
+    }
+    if (Array.isArray(node)) return node.map(item => transform(item, depth + 1))
     const out: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
       const match = classifyFieldName(key, value, rules)
-      if (match && DATA_CLASSIFICATION_RANK[match.level] > maxRank) {
+      if (match && resolveRank(match.level) > maxRank) {
         out[key] = `[REDACTED:${match.level}]`
       }
       else {
-        out[key] = transform(value)
+        out[key] = transform(value, depth + 1)
       }
     }
     return out
   }
 
-  return transform(payload)
+  return transform(payload, 0)
 }
 
 export function evaluateEgressPolicy(payload: unknown, policy: EgressPolicy): EgressPolicyDecision {
   const classification = classifyPayload(payload, policy.rules)
-  const maxRank = DATA_CLASSIFICATION_RANK[policy.maxAllowedLevel]
+  const effectiveMaxLevel: DataClassificationLevel = Object.prototype.hasOwnProperty.call(DATA_CLASSIFICATION_RANK, policy.maxAllowedLevel)
+    ? policy.maxAllowedLevel
+    : 'public'
+  const maxRank = resolveRank(effectiveMaxLevel)
   const blockedPaths = classification.findings
-    .filter(f => DATA_CLASSIFICATION_RANK[f.level] > maxRank)
+    .filter(f => resolveRank(f.level) > maxRank)
     .map(f => f.path)
 
   if (blockedPaths.length === 0) {
@@ -146,7 +188,7 @@ export function evaluateEgressPolicy(payload: unknown, policy: EgressPolicy): Eg
       allowed: true,
       destination: policy.destination,
       highestLevel: classification.highestLevel,
-      maxAllowedLevel: policy.maxAllowedLevel,
+      maxAllowedLevel: effectiveMaxLevel,
       blockedPaths: [],
       redactedPayload: payload,
     }
@@ -157,9 +199,9 @@ export function evaluateEgressPolicy(payload: unknown, policy: EgressPolicy): Eg
       allowed: true,
       destination: policy.destination,
       highestLevel: classification.highestLevel,
-      maxAllowedLevel: policy.maxAllowedLevel,
+      maxAllowedLevel: effectiveMaxLevel,
       blockedPaths,
-      redactedPayload: redactForClearance(payload, policy.maxAllowedLevel, policy.rules),
+      redactedPayload: redactForClearance(payload, effectiveMaxLevel, policy.rules),
     }
   }
 
@@ -167,7 +209,7 @@ export function evaluateEgressPolicy(payload: unknown, policy: EgressPolicy): Eg
     allowed: false,
     destination: policy.destination,
     highestLevel: classification.highestLevel,
-    maxAllowedLevel: policy.maxAllowedLevel,
+    maxAllowedLevel: effectiveMaxLevel,
     blockedPaths,
   }
 }

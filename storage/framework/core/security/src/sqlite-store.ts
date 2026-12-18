@@ -23,7 +23,7 @@ export interface SqliteKvStore {
   delete: (namespace: string, key: string) => boolean
   list: <T = unknown>(namespace: string, nowMs?: number) => Array<{ key: string, value: T, updatedAt: string }>
   purgeExpired: (nowMs?: number) => number
-  count: (namespace?: string) => number
+  count: (namespace?: string, nowMs?: number) => number
   close: () => void
 }
 
@@ -31,6 +31,7 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
   const db = new Database(dbPath, { create: true })
   db.run('PRAGMA journal_mode = WAL;')
   db.run('PRAGMA busy_timeout = 5000;')
+  db.run('PRAGMA secure_delete = ON;')
   db.run(`
     CREATE TABLE IF NOT EXISTS stacks_security_kv (
       namespace TEXT NOT NULL,
@@ -53,10 +54,13 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
       updated_at = excluded.updated_at
   `)
   const delStmt = db.query('DELETE FROM stacks_security_kv WHERE namespace = ? AND item_key = ?')
-  const listStmt = db.query('SELECT item_key, value_json, expires_at_ms, updated_at FROM stacks_security_kv WHERE namespace = ? ORDER BY updated_at DESC')
+  const listStmt = db.query('SELECT item_key, value_json, updated_at FROM stacks_security_kv WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
+  const purgeNsStmt = db.query('DELETE FROM stacks_security_kv WHERE namespace = ? AND expires_at_ms IS NOT NULL AND expires_at_ms <= ?')
   const purgeStmt = db.query('DELETE FROM stacks_security_kv WHERE expires_at_ms IS NOT NULL AND expires_at_ms <= ?')
-  const countAllStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv')
-  const countNsStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv WHERE namespace = ?')
+  const countAllRawStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv')
+  const countNsRawStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv WHERE namespace = ?')
+  const countAllActiveStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv WHERE expires_at_ms IS NULL OR expires_at_ms > ?')
+  const countNsActiveStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?)')
 
   return {
     get<T = unknown>(namespace: string, key: string, nowMs = Date.now()): T | null {
@@ -86,13 +90,10 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
     },
 
     list<T = unknown>(namespace: string, nowMs = Date.now()): Array<{ key: string, value: T, updatedAt: string }> {
-      const rows = listStmt.all(namespace) as Array<{ item_key: string, value_json: string, expires_at_ms: number | null, updated_at: string }>
+      purgeNsStmt.run(namespace, nowMs)
+      const rows = listStmt.all(namespace, nowMs) as Array<{ item_key: string, value_json: string, updated_at: string }>
       const out: Array<{ key: string, value: T, updatedAt: string }> = []
       for (const row of rows) {
-        if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs) {
-          delStmt.run(namespace, row.item_key)
-          continue
-        }
         try {
           out.push({ key: row.item_key, value: JSON.parse(row.value_json) as T, updatedAt: row.updated_at })
         }
@@ -106,8 +107,12 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
       return Number(res?.changes ?? 0)
     },
 
-    count(namespace?: string): number {
-      const row = (namespace ? countNsStmt.get(namespace) : countAllStmt.get()) as { total?: number } | null
+    count(namespace?: string, nowMs?: number): number {
+      const row = (
+        typeof nowMs === 'number' && Number.isFinite(nowMs)
+          ? (namespace ? countNsActiveStmt.get(namespace, nowMs) : countAllActiveStmt.get(nowMs))
+          : (namespace ? countNsRawStmt.get(namespace) : countAllRawStmt.get())
+      ) as { total?: number } | null
       return Number(row?.total ?? 0)
     },
 

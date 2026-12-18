@@ -26,8 +26,10 @@ export function createBloomRevocationFilter(options: {
   hashCount?: number
   initialBase64?: string
 } = {}): BloomRevocationFilter {
-  const bitCount = Math.max(64, Math.ceil((options.bitCount ?? 2048) / 8) * 8)
-  const hashCount = Math.max(2, Math.min(8, options.hashCount ?? 4))
+  const rawBits = Number.isFinite(options.bitCount) ? Number(options.bitCount) : 2048
+  const rawHashes = Number.isFinite(options.hashCount) ? Number(options.hashCount) : 4
+  const bitCount = Math.min(1_048_576, Math.max(64, Math.ceil(rawBits / 8) * 8))
+  const hashCount = Math.max(2, Math.min(8, Math.floor(rawHashes)))
   const byteLen = bitCount / 8
   const bits = new Uint8Array(byteLen)
   let added = 0

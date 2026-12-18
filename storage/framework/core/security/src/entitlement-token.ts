@@ -14,7 +14,7 @@ export interface EntitlementPayload {
 export interface VerifyEntitlementResult {
   valid: boolean
   payload?: EntitlementPayload
-  reason?: 'malformed_token' | 'invalid_signature' | 'expired' | 'hardware_mismatch'
+  reason?: 'malformed_token' | 'invalid_signature' | 'expired' | 'hardware_mismatch' | 'subject_mismatch'
   daysRemaining?: number
 }
 
@@ -37,7 +37,7 @@ export function signEntitlementToken(payload: EntitlementPayload, privateKeyPem:
 export function verifyEntitlementToken(
   token: string,
   publicKeyPem: string,
-  options: { expectedHardwareId?: string, nowMs?: number } = {},
+  options: { expectedHardwareId?: string, expectedSubjectId?: string, nowMs?: number } = {},
 ): VerifyEntitlementResult {
   const parts = token.trim().split('.')
   if (parts.length !== 3) {
@@ -45,6 +45,17 @@ export function verifyEntitlementToken(
   }
   const [headerB64, payloadB64, sigB64] = parts
   const signingInput = `${headerB64}.${payloadB64}`
+
+  let header: { alg?: string, typ?: string }
+  try {
+    header = JSON.parse(b64uDecode(headerB64!).toString('utf8')) as { alg?: string, typ?: string }
+  }
+  catch {
+    return { valid: false, reason: 'malformed_token' }
+  }
+  if (header.alg !== 'Ed25519' || header.typ !== 'STX-ENTITLEMENT-V1') {
+    return { valid: false, reason: 'malformed_token' }
+  }
 
   let sigOk = false
   try {
@@ -71,7 +82,11 @@ export function verifyEntitlementToken(
     return { valid: false, payload, reason: 'expired', daysRemaining: 0 }
   }
 
-  if (options.expectedHardwareId && payload.hardwareId && payload.hardwareId !== options.expectedHardwareId) {
+  if (options.expectedSubjectId && payload.subjectId !== options.expectedSubjectId) {
+    return { valid: false, payload, reason: 'subject_mismatch' }
+  }
+
+  if (options.expectedHardwareId && (!payload.hardwareId || payload.hardwareId !== options.expectedHardwareId)) {
     return { valid: false, payload, reason: 'hardware_mismatch' }
   }
 

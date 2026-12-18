@@ -78,10 +78,24 @@ export function detectBinaryMagic(bytes: Uint8Array): DetectedFileType {
   return 'unknown'
 }
 
+const PDF_ACTIVE_PATTERNS = [
+  /\/JavaScript\b/i,
+  /\/JS\b/,
+  /\/OpenAction\b/i,
+  /\/Launch\b/i,
+  /\/AA\b/,
+]
+
 export function containsPolyglotScript(bytes: Uint8Array): boolean {
-  const sampleLen = Math.min(bytes.length, 65_536)
+  const sampleLen = Math.min(bytes.length, 1024 * 1024)
   const text = Buffer.from(bytes.subarray(0, sampleLen)).toString('latin1')
   return POLYGLOT_PATTERNS.some(re => re.test(text))
+}
+
+export function containsPdfActiveContent(bytes: Uint8Array): boolean {
+  const sampleLen = Math.min(bytes.length, 1024 * 1024)
+  const text = Buffer.from(bytes.subarray(0, sampleLen)).toString('latin1')
+  return PDF_ACTIVE_PATTERNS.some(re => re.test(text))
 }
 
 /**
@@ -103,7 +117,16 @@ export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, s
       break
     }
 
-    const marker = bytes[offset + 1]
+    // Skip ITU-T T.81 consecutive 0xFF marker fill bytes before reading the marker byte.
+    let markerPos = offset + 1
+    while (markerPos < bytes.length && bytes[markerPos] === 0xFF)
+      markerPos += 1
+    if (markerPos >= bytes.length) {
+      out.push(bytes.subarray(offset))
+      break
+    }
+
+    const marker = bytes[markerPos]
     // Start of Scan (0xDA) or End of Image (0xD9): copy remainder verbatim.
     if (marker === 0xDA || marker === 0xD9) {
       out.push(bytes.subarray(offset))
@@ -112,18 +135,18 @@ export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, s
 
     // Standalone restart/padding markers without length field.
     if (marker === 0x00 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD8)) {
-      out.push(bytes.subarray(offset, offset + 2))
-      offset += 2
+      out.push(bytes.subarray(offset, markerPos + 1))
+      offset = markerPos + 1
       continue
     }
 
-    if (offset + 3 >= bytes.length) {
+    if (markerPos + 2 >= bytes.length) {
       out.push(bytes.subarray(offset))
       break
     }
 
-    const segLength = (bytes[offset + 2] << 8) | bytes[offset + 3]
-    const nextOffset = offset + 2 + segLength
+    const segLength = (bytes[markerPos + 1] << 8) | bytes[markerPos + 2]
+    const nextOffset = markerPos + 1 + segLength
     if (segLength < 2 || nextOffset > bytes.length) {
       out.push(bytes.subarray(offset))
       break
@@ -166,7 +189,9 @@ export function inspectUploadedBinary(
     }
   }
 
-  const polyglotScriptDetected = detectedType !== 'pdf' && containsPolyglotScript(bytes)
+  const polyglotScriptDetected = detectedType === 'pdf'
+    ? containsPdfActiveContent(bytes) || containsPolyglotScript(bytes)
+    : containsPolyglotScript(bytes)
   if (polyglotScriptDetected) {
     return {
       detectedType,
