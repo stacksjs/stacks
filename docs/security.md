@@ -90,6 +90,12 @@ Beyond automatic defaults, Stacks exports composable primitives across `@stacksj
 | `parseCspViolationReports()`, `aggregateCspViolations()` | `@stacksjs/security` | Hardened CSP Level 2 and Reporting API v1 violation sanitizer and deduplicating aggregator |
 | `createTenantAuditFeed()`, `maskIpAddress()` | `@stacksjs/security` | Secret-scrubbed, SHA-256 hash-chained per-tenant security audit log backed by `SqliteKvStore` |
 | `createLotTraceabilityChain()` | `@stacksjs/security` | Tamper-evident hash-chained supply-chain and EU EC 178/2002 lot traceability ledger |
+| `detectBinaryMagic()`, `stripJpegExifMetadata()`, `inspectUploadedBinary()` | `@stacksjs/security` | Binary magic-byte sniffer, polyglot HTML/SVG upload blocker, and lossless JPEG EXIF GPS stripper |
+| `buildProblemDetails()`, `problemJsonResponse()` | `@stacksjs/security` | RFC 9457 (`application/problem+json`) structured API error builder with correlation ID and secret scrubbing |
+| `evaluateKeyRotationStatus()`, `auditCredentialFleetRotation()` | `@stacksjs/security` | Cryptographic key and certificate age SLA policy evaluator (`healthy` / `rotate_soon` / `overdue`) |
+| `verifyInboundWebhookSignature()` | `@stacksjs/security` | Inbound dual-secret HMAC-SHA256 webhook verifier with constant-time compare, timestamp skew guard, and replay rejection |
+| `evaluateDataResidencyExport()` | `@stacksjs/security` | EU/EEA data-residency allowlist and unredacted PII field-classification export guard |
+| `computeIncidentSlaMetrics()` | `@stacksjs/security` | Incident response timeline analyzer computing MTTA, MTTR, and critical SLA breach counts |
 
 ## Reporting a vulnerability
 
