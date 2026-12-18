@@ -173,6 +173,14 @@ describe.skipIf(process.platform === 'win32')('browser startup failure evidence'
     expect(error.diagnostics.maxPortPollGapMs).toBeGreaterThanOrEqual(0)
     expect(error.diagnostics.resourcesAtStart?.cpuCount).toBeGreaterThan(0)
     expect(error.diagnostics.resourcesAtFailure?.totalMemory).toBeGreaterThan(0)
+    if (process.platform === 'linux') {
+      expect(error.diagnostics.linuxProcessIo?.readBytes).toBeGreaterThanOrEqual(0)
+      expect(Array.isArray(error.diagnostics.linuxDiskstatsDelta)).toBe(true)
+    }
+    else {
+      expect(error.diagnostics.linuxProcessIo).toBeUndefined()
+      expect(error.diagnostics.linuxDiskstatsDelta).toBeUndefined()
+    }
     expect(error.diagnostics.elapsedMs).toBeLessThan(3_000)
     expect(error.diagnostics.portFileExisted).toBe(true)
     expect(error.diagnostics.cleanupError).toBeNull()

@@ -59,7 +59,11 @@ import process from 'node:process'
 import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { chromeHasUpdater as hasChromeUpdater, findChrome as discoverChrome, prepareMacChrome as prepareChrome } from './chrome'
 import type { A11yAuditOptions, A11yAuditResult } from './a11y'
+import type { LinuxDiskstatDelta, LinuxDiskstatEntry, LinuxProcessIo } from './linux-io'
 import { auditDomAccessibilityScript, formatA11yViolations } from './a11y'
+import { diffLinuxDiskstats, readLinuxDiskstats, readLinuxProcessIo } from './linux-io'
+
+export type { LinuxDiskstatDelta, LinuxDiskstatEntry, LinuxProcessIo } from './linux-io'
 
 // ---------------------------------------------------------------------------
 // Waiting
@@ -838,6 +842,7 @@ interface StartupProgress {
   started: number
   phase: ChromeStartupPhase
   phaseStartedMs: Partial<Record<ChromeStartupPhase, number>>
+  diskstatsAtStart?: ReadonlyMap<string, LinuxDiskstatEntry> | null
 }
 
 function startupPhase(progress: StartupProgress, phase: ChromeStartupPhase): void {
@@ -854,13 +859,20 @@ export interface ChromeHostResources {
   linux?: Record<string, string | null>
 }
 
-function chromeHostResources(): ChromeHostResources {
+function chromeHostResources(processIoRaw?: string | null): ChromeHostResources {
   return {
     cpuCount: availableParallelism(), loadAverage: loadavg(), freeMemory: freemem(), totalMemory: totalmem(),
-    ...(process.platform === 'linux' ? { linux: Object.fromEntries(Object.entries({
-      cpuPressure: '/proc/pressure/cpu', memoryPressure: '/proc/pressure/memory', ioPressure: '/proc/pressure/io',
-      cpuQuota: '/sys/fs/cgroup/cpu.max', cpuStat: '/sys/fs/cgroup/cpu.stat', memoryEvents: '/sys/fs/cgroup/memory.events',
-    }).map(([name, path]) => [name, portEvidence(path)])) } : {}),
+    ...(process.platform === 'linux'
+      ? {
+          linux: {
+            ...Object.fromEntries(Object.entries({
+              cpuPressure: '/proc/pressure/cpu', memoryPressure: '/proc/pressure/memory', ioPressure: '/proc/pressure/io',
+              cpuQuota: '/sys/fs/cgroup/cpu.max', cpuStat: '/sys/fs/cgroup/cpu.stat', memoryEvents: '/sys/fs/cgroup/memory.events',
+            }).map(([name, path]) => [name, portEvidence(path)])),
+            ...(processIoRaw !== undefined ? { processIo: processIoRaw } : {}),
+          },
+        }
+      : {}),
   }
 }
 
@@ -882,6 +894,10 @@ export interface ChromeLaunchDiagnostics {
   maxPortPollGapMs?: number
   resourcesAtStart?: ChromeHostResources
   resourcesAtFailure?: ChromeHostResources
+  /** Chrome's own `/proc/<pid>/io` counters on Linux, captured before cleanup (stacksjs/stacks#2986). */
+  linuxProcessIo?: LinuxProcessIo | null
+  /** Active-device `/proc/diskstats` delta between launch start and failure on Linux (stacksjs/stacks#2986). */
+  linuxDiskstatsDelta?: LinuxDiskstatDelta[] | null
   exitCodeBeforeCleanup: number | null
   signalCodeBeforeCleanup: string | number | null
   exitCode: number | null
@@ -1064,7 +1080,11 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
       if (!options.profile) rmSync(profile, { recursive: true, force: true })
     }
     catch (failure) { cleanupError = String(failure) }
-    throw new ChromeLaunchError(error, { pid, chromePath, profile, temporaryProfile: !options.profile, elapsedMs: Date.now() - started, phase: progress.phase, phaseStartedMs: { ...progress.phaseStartedMs }, exitCodeBeforeCleanup: null, signalCodeBeforeCleanup: null, exitCode: null, signalCode: null, portFileExisted: false, portFileContents: null, stderrTail: '', stderrTruncated: false, cleanupError })
+    const resourcesAtFailure = chromeHostResources()
+    const linuxIo = process.platform === 'linux'
+      ? { linuxProcessIo: null, linuxDiskstatsDelta: diffLinuxDiskstats(progress.diskstatsAtStart ?? null, readLinuxDiskstats()) }
+      : {}
+    throw new ChromeLaunchError(error, { pid, chromePath, profile, temporaryProfile: !options.profile, elapsedMs: Date.now() - started, phase: progress.phase, phaseStartedMs: { ...progress.phaseStartedMs }, resourcesAtStart, resourcesAtFailure, ...linuxIo, exitCodeBeforeCleanup: null, signalCodeBeforeCleanup: null, exitCode: null, signalCode: null, portFileExisted: false, portFileContents: null, stderrTail: '', stderrTruncated: false, cleanupError })
   }
   const chrome = owner
 
@@ -1123,13 +1143,18 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
     let portFileModifiedAfterStartMs: number | null = null
     try { portFileModifiedAfterStartMs = statSync(portFile).mtimeMs - observation.started }
     catch { /* No readable port file is itself retained evidence. */ }
-    const resourcesAtFailure = chromeHostResources()
+    const processIo = process.platform === 'linux' ? readLinuxProcessIo(pid) : null
+    const diskstatsAtFailure = process.platform === 'linux' ? readLinuxDiskstats() : null
+    const resourcesAtFailure = chromeHostResources(processIo ? processIo.raw : undefined)
+    const linuxIo = process.platform === 'linux'
+      ? { linuxProcessIo: processIo?.parsed ?? null, linuxDiskstatsDelta: diffLinuxDiskstats(observation.diskstatsAtStart ?? null, diskstatsAtFailure) }
+      : {}
     let cleanupError: string | null = null
     if (cleanup) {
       try { await close() }
       catch (failed) { cleanupError = failed instanceof Error ? failed.message : String(failed) }
     }
-    return new ChromeLaunchError(error, { pid, chromePath, profile, temporaryProfile: !options.profile, elapsedMs, phase, phaseStartedMs, exitCodeBeforeCleanup, signalCodeBeforeCleanup, exitCode: commandExit?.code ?? null, signalCode: commandExit?.signal ?? null, portFileExisted, portFileContents, portFileModifiedAfterStartMs, portFileObservedMs, maxPortPollGapMs, resourcesAtStart, resourcesAtFailure, stderrTail, stderrTruncated, cleanupError })
+    return new ChromeLaunchError(error, { pid, chromePath, profile, temporaryProfile: !options.profile, elapsedMs, phase, phaseStartedMs, exitCodeBeforeCleanup, signalCodeBeforeCleanup, exitCode: commandExit?.code ?? null, signalCode: commandExit?.signal ?? null, portFileExisted, portFileContents, portFileModifiedAfterStartMs, portFileObservedMs, maxPortPollGapMs, resourcesAtStart, resourcesAtFailure, ...linuxIo, stderrTail, stderrTruncated, cleanupError })
   }
 
   try {
@@ -1404,7 +1429,12 @@ export async function launch(options: LaunchOptions = {}): Promise<LaunchedChrom
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError('startTimeoutMs must be positive and finite')
   const chromePath = resolveChrome(options)
   const started = Date.now()
-  const progress: StartupProgress = { started, phase: 'process-acquire', phaseStartedMs: { 'process-acquire': 0 } }
+  const progress: StartupProgress = {
+    started,
+    phase: 'process-acquire',
+    phaseStartedMs: { 'process-acquire': 0 },
+    diskstatsAtStart: process.platform === 'linux' ? readLinuxDiskstats() : undefined,
+  }
   const shared = !options.profile && options.shared !== false && process.env.STACKS_BROWSER_SHARED !== '0'
   return shared
     ? await launchShared(options, chromePath, started, timeoutMs, progress)
