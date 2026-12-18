@@ -329,7 +329,7 @@ export {
 // at import time. Reach it through `getRedisQueue()` rather than a subpath: the
 // package has one public entry, and the driver moving files should not be a
 // breaking change for anyone.
-export async function getRedisQueue() {
+export async function getRedisQueue(): Promise<typeof import('./drivers/redis').RedisQueue> {
   const { RedisQueue } = await import('./drivers/redis')
   return RedisQueue
 }

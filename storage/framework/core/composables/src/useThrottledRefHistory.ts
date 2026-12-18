@@ -1,4 +1,5 @@
 import type { Ref } from '@stacksjs/stx'
+import type { UseManualRefHistoryReturn } from './useManualRefHistory'
 import { watch } from '@stacksjs/stx'
 import { useManualRefHistory } from './useManualRefHistory'
 
@@ -8,7 +9,7 @@ import { useManualRefHistory } from './useManualRefHistory'
 export function useThrottledRefHistory<T>(
   source: Ref<T>,
   options?: { capacity?: number, clone?: boolean, throttle?: number },
-) {
+): UseManualRefHistoryReturn<T> {
   const interval = options?.throttle ?? 200
   const { history, commit, undo, redo, canUndo, canRedo, clear, last } = useManualRefHistory(source, options)
 

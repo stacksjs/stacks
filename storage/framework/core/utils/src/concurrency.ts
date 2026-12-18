@@ -290,7 +290,7 @@ export interface ConcurrencyDriverHandle {
   defer: typeof deferTasks
 }
 
-function driver(name: ConcurrencyDriver): ConcurrencyDriverHandle {
+export function driver(name: ConcurrencyDriver): ConcurrencyDriverHandle {
   const boundRun: typeof run = ((
     tasks: any,
     options: ConcurrencyRunOptions = {},
@@ -303,7 +303,12 @@ function driver(name: ConcurrencyDriver): ConcurrencyDriverHandle {
   }
 }
 
-export const Concurrency = {
+export const Concurrency: {
+  run: typeof run
+  map: typeof map
+  defer: typeof deferTasks
+  driver: typeof driver
+} = {
   run,
   map,
   defer: deferTasks,

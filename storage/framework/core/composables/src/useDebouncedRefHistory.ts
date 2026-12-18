@@ -1,4 +1,5 @@
 import type { Ref } from '@stacksjs/stx'
+import type { UseManualRefHistoryReturn } from './useManualRefHistory'
 import { useManualRefHistory } from './useManualRefHistory'
 import { watch } from '@stacksjs/stx'
 
@@ -8,7 +9,7 @@ import { watch } from '@stacksjs/stx'
 export function useDebouncedRefHistory<T>(
   source: Ref<T>,
   options?: { capacity?: number, clone?: boolean, debounce?: number },
-) {
+): UseManualRefHistoryReturn<T> {
   const delay = options?.debounce ?? 200
   const { history, commit, undo, redo, canUndo, canRedo, clear, last } = useManualRefHistory(source, options)
 
