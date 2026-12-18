@@ -1,7 +1,8 @@
 import type { PageBlock } from '../blocks/types'
-import { parseSqlDateTime } from '@stacksjs/database/runtime'
 import { parseStoredBlocks } from '../blocks/registry'
 import { getDb } from '../database'
+import { parseSqlDateTime } from '../dates'
+import { cmsTableRef } from '../tables'
 import { verifyPreviewToken } from './preview'
 
 export interface PublishedPage {
@@ -84,7 +85,7 @@ export async function resolvePreviewPage(
   const path = normalizePath(rawPath)
 
   const row = await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('id', '=', payload.id)
     .where('site_id', '=', siteId)
     .select(['id', 'site_id', 'title', 'path', 'slug', 'template', 'meta_description', 'blocks', 'published_at'])
@@ -120,7 +121,7 @@ export async function resolvePreviewPost(
 
   const db = await getDb()
   const row = await db
-    .selectFrom('posts')
+    .selectFrom(cmsTableRef('posts'))
     .where('id', '=', payload.id)
     .selectAll()
     .executeTakeFirst() as Record<string, unknown> | undefined
@@ -157,7 +158,7 @@ export async function resolvePublishedPage(
   const path = normalizePath(rawPath)
 
   const row = await db
-    .selectFrom('pages')
+    .selectFrom(cmsTableRef('pages'))
     .where('site_id', '=', siteId)
     .where('path', '=', path)
     .where('status', '=', 'published')

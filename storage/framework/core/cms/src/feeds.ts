@@ -1,7 +1,7 @@
-import { isPostgresWire, resolvedDatabaseDriver } from '@stacksjs/database/runtime'
-import { getDb } from './database'
+import { getDatabaseRuntime, getDb } from './database'
 import { normalizePath } from './public/resolve'
 import { sanitizeRichText } from './public/sanitize'
+import { cmsTable, cmsTableRef } from './tables'
 
 export interface FeedEnclosure {
   url: string
@@ -334,7 +334,7 @@ export function generateXmlSitemap(entries: ReadonlyArray<SitemapEntry>): string
 }
 
 async function loadPublishedPostRows(siteId?: number, limit = 50): Promise<Record<string, unknown>[]> {
-  const db = await getDb()
+  const { db, isPostgresWire, resolvedDatabaseDriver } = await getDatabaseRuntime()
   const nowDate = new Date()
   const nowMs = nowDate.getTime()
   const nowIso = nowDate.toISOString()
@@ -342,6 +342,7 @@ async function loadPublishedPostRows(siteId?: number, limit = 50): Promise<Recor
   const safeLimit = Math.max(1, Math.min(10_000, Math.floor(Number.isFinite(limit) ? limit : 50)))
   const isPg = isPostgresWire(resolvedDatabaseDriver())
   const ph = (index: number): string => (isPg ? `$${index}` : '?')
+  const postsTable = cmsTable('posts')
 
   const params: unknown[] = ['published', nowIso, nowSql]
   // Compare ISO-8601 timestamps ('...T...') against nowIso and SQL space-separated
@@ -361,7 +362,7 @@ async function loadPublishedPostRows(siteId?: number, limit = 50): Promise<Recor
   let rows: Record<string, unknown>[] = []
   try {
     const result = await db.unsafe(
-      `SELECT * FROM posts WHERE ${clauses.join(' AND ')} ORDER BY published_at DESC LIMIT ${limitPh}`,
+      `SELECT * FROM ${postsTable} WHERE ${clauses.join(' AND ')} ORDER BY published_at DESC LIMIT ${limitPh}`,
       params,
     )
     rows = Array.isArray(result)
@@ -454,7 +455,7 @@ export async function buildCmsSitemap(options: BuildCmsSitemapOptions): Promise<
   if (options.includePages !== false) {
     try {
       let pageQuery = db
-        .selectFrom('pages')
+        .selectFrom(cmsTableRef('pages'))
         .where('status', '=', 'published')
         .select(['path', 'updated_at', 'published_at'])
 

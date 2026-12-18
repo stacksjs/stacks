@@ -1,8 +1,7 @@
 import type { TaggableTable } from '@stacksjs/orm'
 import { getDb } from '../database'
-import { fetchTagById } from './fetch'
 import { isRow } from '../results'
-import { uniqueSlug } from '@stacksjs/slug'
+import { fetchTagById } from './fetch'
 
 interface UpdateTagData {
   id: number
@@ -35,6 +34,7 @@ export async function update(data: UpdateTagData): Promise<TaggableTable> {
         throw new Error('Tag name cannot be empty')
       }
 
+      const { uniqueSlug } = await import('@stacksjs/slug')
       const slug = await uniqueSlug(data.name, { table: 'taggables', column: 'slug' })
 
       // Enforce unique slugs on update

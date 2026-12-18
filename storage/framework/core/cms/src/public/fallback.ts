@@ -1,5 +1,4 @@
 import type { CmsSiteContextLike } from './render'
-import { requestHost, resolveSiteByHost, sitesOptions } from '@stacksjs/sites'
 import { registerDefaultBlocks } from '../blocks/defaults'
 import { resolveRedirectDetailed } from '../redirects'
 import { renderCmsPage } from './render'
@@ -109,6 +108,7 @@ export async function cmsNotFoundFallback(req: Request): Promise<Response | null
   if (isStaticAssetPath(url.pathname))
     return null
 
+  const { requestHost, resolveSiteByHost, sitesOptions } = await import('@stacksjs/sites')
   const options = sitesOptions()
   if (!options.enabled)
     return null
