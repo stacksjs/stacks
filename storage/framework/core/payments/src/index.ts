@@ -36,6 +36,10 @@ export { subscriptionGrantsAccess, subscriptionPeriod } from './subscription-sta
 export * from './entitlements'
 export { DEFAULT_USAGE_METERS, isUsageMeter, usageMeters } from './usage-meters'
 
+// Metered billing primitives: periods, overage blocks, spend-cap admission,
+// period-clamped hourly charges, and driver-agnostic upcoming invoice previews.
+export * from './metered-billing'
+
 // What a checkout.session.* webhook means: paid, processing, failed or expired.
 export * from './checkout-outcome'
 
