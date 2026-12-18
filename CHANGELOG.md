@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.862...v0.75.863)
+
+## ✨ Features
+
+- **security**: add persistent replay nonce, SSE replay, device enrollment, CSP report, audit feed, and lot traceability primitives ([cb9fd8f](https://github.com/stacksjs/stacks/commit/cb9fd8f)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.861...v0.75.862)
 
 ## ✨ Features
