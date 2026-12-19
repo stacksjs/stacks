@@ -550,7 +550,15 @@ test('audience tag edits retain source and exclusion filters until explicitly cl
 test('a damaged segment never expands a targeted campaign to the entire list', async () => {
   const list = await lists.create({ name: 'Weekly', slug: 'weekly' })
   await subscribe('reader@example.com', { list: list.id })
-  for (const segment of ['{"tags":', '[]', 'null']) {
+  expect(await resolveCampaignRecipients({ email_list_id: list.id, segment_definition: '{}' })).toHaveLength(1)
+  for (const segment of [
+    '{"tags":', '[]', 'null', '{"excludeListIds":["7"]}', '{"excludeListIds":[1,0]}',
+    '{"subscribedAfter":"invalid"}', '{"subscribedBefore":123}', '{"tags":null}', '{"excludeTags":[" "]}',
+    '{"sources":["api",7]}', '{"tagsMatch":"some"}', '{"excludeListId":7}', '{"attributeLogic":false}',
+    '{"attributes":[null]}', '{"attributes":[{"field":"age","op":"gt","value":"21"}]}',
+    '{"attributes":[{"field":"plan","op":"notIn","value":"staff"}]}',
+    '{"attributes":[{"field":"plan","op":"neq"}]}', '{"attributes":[{"field":"","op":"notExists"}]}',
+  ]) {
     await expect(resolveCampaignRecipients({ email_list_id: list.id, segment_definition: segment })).rejects.toThrow('segment')
   }
 })

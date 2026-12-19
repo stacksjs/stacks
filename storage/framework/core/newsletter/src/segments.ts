@@ -108,6 +108,70 @@ export function normalizeSegmentFilter(input: {
   }
 }
 
+function isNonemptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function validPredicate(predicate: unknown): boolean {
+  if (!predicate || typeof predicate !== 'object' || Array.isArray(predicate)
+    || Object.keys(predicate).some(key => !['field', 'op', 'value'].includes(key)))
+    return false
+
+  const { field, op, value } = predicate as SegmentAttributePredicate
+  if (!isNonemptyString(field))
+    return false
+
+  const scalar = (v: unknown) => typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)
+  switch (op) {
+    case 'exists':
+    case 'notExists':
+      return true
+    case 'eq':
+    case 'neq':
+      return value === null || scalar(value)
+    case 'contains':
+    case 'startsWith':
+    case 'endsWith':
+      return scalar(value) && value !== ''
+    case 'in':
+    case 'notIn':
+      return Array.isArray(value) && value.every(item => item === null || scalar(item))
+    case 'lt':
+    case 'lte':
+    case 'gt':
+    case 'gte':
+      return Number.isFinite(value)
+    default:
+      return false
+  }
+}
+
+// Validate before normalization can discard an invalid exclusion or date bound.
+function validStoredSegment(segment: object): boolean {
+  if (Object.getPrototypeOf(segment) !== Object.prototype && Object.getPrototypeOf(segment) !== null)
+    return false
+  return Object.entries(segment).every(([key, value]) => {
+    switch (key) {
+      case 'tags':
+      case 'excludeTags':
+      case 'sources':
+        return Array.isArray(value) && value.every(isNonemptyString)
+      case 'excludeListIds':
+        return Array.isArray(value) && value.every(id => Number.isSafeInteger(id) && id > 0)
+      case 'tagsMatch':
+      case 'attributeLogic':
+        return value === 'any' || value === 'all'
+      case 'subscribedAfter':
+      case 'subscribedBefore':
+        return (isNonemptyString(value) || value instanceof Date) && toTimestampMs(value) !== null
+      case 'attributes':
+        return Array.isArray(value) && value.every(validPredicate)
+      default:
+        return false
+    }
+  })
+}
+
 /** Parse a stored `campaigns.segment_definition` JSON value into a `SegmentFilter`. */
 export function parseSegmentDefinition(raw: unknown, strict = false): SegmentFilter {
   if (raw == null)
@@ -129,7 +193,7 @@ export function parseSegmentDefinition(raw: unknown, strict = false): SegmentFil
       return invalid()
     }
   }
-  if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded))
+  if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded) || (strict && !validStoredSegment(decoded)))
     return invalid()
   return normalizeSegmentFilter({ segment: decoded as SegmentFilter })
 }
