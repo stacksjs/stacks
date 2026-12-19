@@ -2,6 +2,7 @@ import type { EnvKey, StacksEnv } from './types'
 import p from 'node:process'
 import { projectPath } from '@stacksjs/path/project'
 import fs from 'node:fs'
+import { inlineCommentIndex } from './inline-comment'
 import { isDeclaredNumericEnvKey, isDeclaredStringEnvKey, NUMERIC_ENV_SUFFIXES } from './numeric-keys'
 import { envEnum } from './types'
 
@@ -89,7 +90,7 @@ const handler: ProxyHandler<StacksEnv> = {
     // Otherwise only names that are clearly numeric settings. IDs and codes
     // stay strings, and so does anything with a leading zero, which a number
     // would lose - except a plain `0`, which is a setting, not a code.
-    if (typeof value === 'string' && /^\d+$/.test(value) && (value === '0' || !value.startsWith('0')) && NUMERIC_ENV_SUFFIXES.some(s => key.endsWith(s)))
+    if (typeof value === 'string' && /^\d+$/.test(value) && (value === '0' || !value.startsWith('0')) && NUMERIC_ENV_SUFFIXES.some(s => key.endsWith(s)) && !isDeclaredStringEnvKey(key))
       return Number(value)
 
     // If the string value looks like a boolean, coerce it. Use a case-
@@ -135,12 +136,6 @@ export function writeEnv(key: EnvKey, value: string, options?: { path: string })
   const envPath = options?.path || projectPath('.env')
   const env = fs.readFileSync(envPath, 'utf-8')
 
-  // Split the file into lines
-  const lines = env.split('\n')
-
-  // Find the line with the variable we want to update
-  const index = lines.findIndex(line => line.startsWith(`${key}=`))
-
   // Quote value if it contains spaces, quotes, newlines, or special characters.
   // Escape `$` as `\$` inside double quotes so `$2b$...` / `$VAR` values survive reload verbatim.
   const needsQuoting = /[\s"'#$\\]/.test(value)
@@ -148,14 +143,26 @@ export function writeEnv(key: EnvKey, value: string, options?: { path: string })
     ? `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`
     : value
 
-  // If the variable exists, update it
-  if (index !== -1)
-    lines[index] = `${key}=${quotedValue}`
-  // Otherwise, add a new line
-  else lines.push(`${key}=${quotedValue}`)
+  // The parser uses the last assignment, including exported declarations.
+  const lines = env.split(/(?<=\n)/)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!
+    const equals = line.indexOf('=')
+    if (equals < 0 || line.slice(0, equals).trim().replace(/^export\s+/, '') !== key)
+      continue
+    const raw = line.slice(equals + 1)
+    const comment = inlineCommentIndex(raw)
+    const prefix = line.slice(0, equals + 1)
+    const spacing = raw.slice(0, comment < 0 ? undefined : comment).match(/^[ \t]*/)?.[0] ?? ''
+    const suffix = comment < 0 ? raw.match(/\r?\n$/)?.[0] ?? '' : raw.slice(comment)
+    lines[i] = prefix + spacing + quotedValue + suffix
+    fs.writeFileSync(envPath, lines.join(''))
+    return
+  }
 
-  // Join the lines back into a string and write it to the .env file
-  fs.writeFileSync(envPath, lines.join('\n'))
+  const newline = env.includes('\r\n') ? '\r\n' : '\n'
+  const separator = env && !env.endsWith('\n') ? newline : ''
+  fs.writeFileSync(envPath, env + separator + key + '=' + quotedValue + (env.endsWith('\n') ? newline : ''))
 }
 
 /**

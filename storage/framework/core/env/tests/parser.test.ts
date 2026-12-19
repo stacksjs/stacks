@@ -465,3 +465,20 @@ SECRET_KEY="my-secret-key"
     expect(parsed.DATABASE_URL).toBe('postgresql://user:pass@localhost/db')
   })
 })
+
+it('keeps hashes and literal expressions inside quotes before trailing comments', () => {
+  const src = [
+    'A="blue # sky" # note',
+    "B='${MODE}' # note",
+    'C= # intentionally empty',
+    'D=#123456',
+    'E="say \\"hi\\"" # note with a "quote"',
+  ].join('\n')
+  expect(parse(src, { processEnv: { MODE: 'dev' } }).parsed).toEqual({
+    A: 'blue # sky',
+    B: '${MODE}',
+    C: '',
+    D: '#123456',
+    E: 'say "hi"',
+  })
+})

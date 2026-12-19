@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { arch, hostname, platform, release, userInfo } from 'node:os'
 import { basename, dirname } from 'node:path'
 import { decryptValue } from './crypto'
+import { inlineCommentIndex } from './inline-comment'
 import { plaintextEnv } from './plaintext-env'
 
 export interface ParseOptions {
@@ -29,6 +30,10 @@ export interface ParseResult {
  * Parse a .env file content
  */
 export function parse(src: string, options: ParseOptions = {}): ParseResult {
+  return parseLayer(src, options, {})
+}
+
+function parseLayer(src: string, options: ParseOptions & { overload?: boolean }, previous: Record<string, string>): ParseResult {
   const parsed: Record<string, string> = {}
   const errors: string[] = []
   const skippedEncrypted: string[] = []
@@ -68,7 +73,9 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
       continue
     }
-    let value = match[2].trim()
+    const raw = match[2]
+    const comment = inlineCommentIndex(raw)
+    let value = (comment < 0 ? raw : raw.slice(0, comment)).trim()
     let isSingleQuoted = false
     let wasDecrypted = false
     const ESCAPED_DOLLAR_SENTINEL = '\u0000__STACKS_ESC_DOLLAR__\u0000'
@@ -87,12 +94,6 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
     else if (value.startsWith(`'`) && value.endsWith(`'`) && value.length >= 2) {
       isSingleQuoted = true
       value = value.slice(1, -1)
-    }
-    else {
-      // Strip inline `# ...` comments preceded by whitespace in unquoted values
-      const commentIdx = value.search(/\s+#/)
-      if (commentIdx !== -1)
-        value = value.slice(0, commentIdx).trimEnd()
     }
 
     // Handle encrypted values. Both prefixes are accepted:
@@ -130,7 +131,12 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
     // values cannot trigger second-order command execution.
     if (!wasDecrypted && !isSingleQuoted) {
       value = expandCommands(value)
-      value = expandVariables(value, { ...processEnv, ...parsed })
+      if (value.includes('${')) {
+        // Match the merge order both within this file and across layers.
+        value = expandVariables(value, options.overload
+          ? { ...processEnv, ...previous, ...parsed }
+          : { ...processEnv, ...parsed, ...previous })
+      }
     }
 
     if (value.includes(ESCAPED_DOLLAR_SENTINEL))
@@ -362,7 +368,7 @@ export async function loadEnvFiles(
       }
 
       const src = await content.text()
-      const { parsed, errors, skippedEncrypted } = parse(src, options)
+      const { parsed, errors, skippedEncrypted } = parseLayer(src, options, allParsed)
 
       allErrors.push(...errors)
       allSkipped.push(...skippedEncrypted)

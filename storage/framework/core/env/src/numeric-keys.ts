@@ -79,6 +79,9 @@ const declaredStringKeys = new Set<string>()
 export function registerNumericEnvKeys(schema: Record<string, unknown>): void {
   for (const [key, entry] of Object.entries(schema)) {
     const validation = (entry as { validation?: { name?: unknown } } | undefined)?.validation
+    // A reloaded schema can change a key's type in either direction.
+    declaredNumericKeys.delete(key)
+    declaredStringKeys.delete(key)
     if (validation?.name === 'number')
       declaredNumericKeys.add(key)
     else if (validation?.name === 'string' || validation?.name === 'enum')

@@ -102,3 +102,26 @@ describe('an app process that never imports config/env.ts', () => {
     }
   })
 })
+
+it('respects string and enum declarations even for names ending in a numeric suffix', () => {
+  defineEnv({
+    STACKS_PROBE_PRINT_SIZE: { validation: { name: 'string' } },
+    STACKS_PROBE_RUN_LIMIT: { validation: { name: 'enum' } },
+  } as never)
+  set('STACKS_PROBE_PRINT_SIZE', '12')
+  set('STACKS_PROBE_RUN_LIMIT', '0')
+  expect((env as Record<string, unknown>).STACKS_PROBE_PRINT_SIZE).toBe('12')
+  expect((env as Record<string, unknown>).STACKS_PROBE_RUN_LIMIT).toBe('0')
+})
+
+it('uses the latest declaration when a schema is reloaded', () => {
+  const probe = env as Record<string, unknown>
+  defineEnv({ STACKS_PROBE_UNIT: { validation: { name: 'number' } } } as never)
+  set('STACKS_PROBE_UNIT', '007')
+  expect(probe.STACKS_PROBE_UNIT).toBe(7)
+  defineEnv({ STACKS_PROBE_UNIT: { validation: { name: 'string' } } } as never)
+  expect(probe.STACKS_PROBE_UNIT).toBe('007')
+  defineEnv({ STACKS_PROBE_UNIT: { validation: { name: 'boolean' } } } as never)
+  set('STACKS_PROBE_UNIT', 'false')
+  expect(probe.STACKS_PROBE_UNIT).toBe(false)
+})

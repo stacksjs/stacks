@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parse } from '../src/parser'
+import { loadEnvFiles, parse } from '../src/parser'
 import { writeEnv } from '../src/runtime'
 
 describe('Env hardening: writeEnv $ escaping and parser export / inline comment / \\$ support', () => {
@@ -35,4 +35,37 @@ describe('Env hardening: writeEnv $ escaping and parser export / inline comment 
     expect(parsed.URL).toBe('https://example.com#anchor')
     expect(parsed.LITERAL).toBe('cost is $50 and production')
   })
+})
+
+it('updates the effective exported assignment in place and keeps its comment and line endings', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stacks-env-update-'))
+  try {
+    const path = join(dir, '.env')
+    writeFileSync(path, 'APP_NAME=base\r\n  export APP_NAME = "old # title" # site\r\n')
+    writeEnv('APP_NAME', 'new name', { path })
+    const content = readFileSync(path, 'utf8')
+    expect(parse(content, { processEnv: {} }).parsed.APP_NAME).toBe('new name')
+    expect(content).toBe('APP_NAME=base\r\n  export APP_NAME = "new name" # site\r\n')
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('expands references to preceding files using the effective merged value', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stacks-env-layer-'))
+  try {
+    const files = ['base', 'override', 'derived'].map(name => join(dir, name))
+    writeFileSync(files[0]!, 'COLOR=blue')
+    writeFileSync(files[1]!, 'COLOR=green\nLOCAL=${COLOR}')
+    writeFileSync(files[2]!, 'TITLE=${COLOR} sky')
+    for (const overload of [true, false]) {
+      const { parsed } = await loadEnvFiles(files, { processEnv: {}, overload })
+      expect(parsed.LOCAL).toBe(overload ? 'green' : 'blue')
+      expect(parsed.TITLE).toBe(overload ? 'green sky' : 'blue sky')
+    }
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
