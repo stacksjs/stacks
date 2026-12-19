@@ -104,14 +104,14 @@ duplication.
 | `@stacksjs/telephony` | `stacks-telephony` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/skills/stacks-telephony/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/src/index.ts) | 7 |
 | `@stacksjs/testing` | `stacks-testing` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/testing/skills/stacks-testing/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/testing/src/index.ts) | 45 |
 | `@stacksjs/tinker` | `stacks-tinker` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tinker/skills/stacks-tinker/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tinker/src/index.ts) | 9 |
-| `@stacksjs/tunnel` | `stacks-tunnel` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/skills/stacks-tunnel/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/src/index.ts) | 4 |
+| `@stacksjs/tunnel` | `stacks-tunnel` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/skills/stacks-tunnel/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/src/index.ts) | 5 |
 | `@stacksjs/types` | `stacks-types` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/types/skills/stacks-types/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/types/src/index.ts) | 3 |
 | `@stacksjs/ui` | `stacks-ui` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ui/skills/stacks-ui/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/ui/src/index.ts) | 8 |
 | `@stacksjs/utils` | `stacks-utils` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/utils/skills/stacks-utils/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/utils/src/index.ts) | 35 |
 | `@stacksjs/validation` | `stacks-validation` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/skills/stacks-validation/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/validation/src/index.ts) | 38 |
 | `@stacksjs/video` | `stacks-video` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/skills/stacks-video/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/video/src/index.ts) | 9 |
 | `@stacksjs/waf` | `stacks-waf` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/skills/stacks-waf/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/index.ts) | 7 |
-| `@stacksjs/whois` | `stacks-whois` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/skills/stacks-whois/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/index.ts) | 8 |
+| `@stacksjs/whois` | `stacks-whois` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/skills/stacks-whois/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/index.ts) | 9 |
 
 ## Source surfaces
 
@@ -992,7 +992,7 @@ Declared runtime exports: `closeLocalTunnel`, `createLocalTunnel`, `createLocalT
 
 Local source modules: [src/tunnel.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/src/tunnel.ts).
 
-Evidence directory: [4 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [5 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tunnel/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/types
 
@@ -1062,4 +1062,4 @@ Declared runtime exports: `SocksClient`, `WhoIsParser`, `batchWhois`, `encodeIPv
 
 Local source modules: [src/constants.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/constants.ts), [src/socks.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/socks.ts), [src/types.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/types.ts), [src/utils.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/src/utils.ts).
 
-Evidence directory: [8 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [9 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/whois/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
