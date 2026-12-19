@@ -159,6 +159,9 @@ function shouldBuffer(channel: string): boolean {
 export function recordBroadcast(channel: string, event: string, data: unknown): number | null {
   if (!registry || !shouldBuffer(channel)) return null
 
+  // Retain the JSON the client sees, including custom toJSON values.
+  const encoded = JSON.stringify({ data })
+  const snapshot = JSON.parse(encoded).data
   const now = Date.now()
   let state = registry.state.get(channel)
   if (!state) {
@@ -190,7 +193,7 @@ export function recordBroadcast(channel: string, event: string, data: unknown): 
     seq: state.nextSeq++,
     ts: now,
     event,
-    data,
+    data: snapshot,
   }
   lastIssued = Math.max(lastIssued, msg.seq)
   state.messages.push(msg)
@@ -238,7 +241,7 @@ export function replaySince(channel: string, sinceSeq: number): BufferedMessage[
   }
   // Binary-search would be marginally faster; linear is fine at
   // maxPerChannel=100 and clearer for the buffer's volume.
-  return state.messages.filter(m => m.seq > sinceSeq)
+  return structuredClone(state.messages.filter(m => m.seq > sinceSeq))
 }
 
 /**

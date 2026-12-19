@@ -70,7 +70,7 @@ export function emitToUser<T = unknown>(
   data?: T,
   options?: Omit<EmitOptions, 'private'>,
 ): void {
-  emit(`private-user.${userId}`, event, data, { ...options, private: true })
+  emit(`private-user.${userId}`, event, data, { ...options, presence: false, private: true })
 }
 
 /**

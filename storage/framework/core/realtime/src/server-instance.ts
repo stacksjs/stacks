@@ -507,16 +507,23 @@ export function setServer(server: BroadcastServer | null): void {
   Broadcast.setServer(server as BroadcastServer)
 
   if (server) {
+    let skipFanout = false
     let activeExclude: string | string[] | undefined
     const origBroadcast = typeof server.broadcast === 'function' ? server.broadcast.bind(server) : null
     if (origBroadcast) {
       server.broadcast = ((channel: string, event: string, data?: unknown, exclude?: string | string[]) => {
+        // Suppress only this forwarded call. Nested broadcasts from other
+        // hooks are independent local events and must reach peer nodes.
+        const previousSkip = skipFanout
+        skipFanout = forwardingFromCluster
+        forwardingFromCluster = false
         const prevExclude = activeExclude
         activeExclude = exclude
         try {
           return origBroadcast(channel, event, data, exclude)
         }
         finally {
+          skipFanout = previousSkip
           activeExclude = prevExclude
         }
       }) as typeof server.broadcast
@@ -525,7 +532,7 @@ export function setServer(server: BroadcastServer | null): void {
       const { channel, event, data } = payload
       const hookExclude = (payload as { exclude?: string | string[] }).exclude ?? activeExclude
       const seq = recordBroadcast(channel, event, data)
-      if (clusterFanout && !forwardingFromCluster) {
+      if (clusterFanout && !skipFanout) {
         void clusterFanout.emit(channel, event, data, hookExclude).catch((err) => {
           log.error(`[realtime] Redis cluster fan-out failed for channel '${channel}' event '${event}':`, err)
         })
