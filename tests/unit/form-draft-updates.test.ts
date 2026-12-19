@@ -94,3 +94,19 @@ test('a refused durable write cannot issue a successful save receipt', async () 
     write.mockRestore()
   }
 })
+
+test('invalid step numbers cannot reset or strand a draft', async () => {
+  const { token } = await start()
+  for (const stepIndex of [-1, 2, 0.5, false, '0x1']) {
+    const result = await save({ token, stepIndex, values: { name: 'Invalid' } })
+    expect(result.status).toBe(422)
+  }
+  expect(await resume(token)).toMatchObject({ step_index: 1, values: { name: 'Pat' } })
+})
+
+test('malformed draft answers and form validation flags never silently succeed', async () => {
+  for (const values of [[], 'invalid', null])
+    expect((await save({ values })).status).toBe(422)
+  expect((await save({ step_index: '1', validate_step: 'true', values: { email: 'invalid' } })).status).toBe(422)
+  expect((await save({ step_index: '1', validate_step: 'false', values: { email: 'partial' } })).status).toBe(201)
+})

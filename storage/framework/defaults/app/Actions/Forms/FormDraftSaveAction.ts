@@ -9,6 +9,7 @@ import {
 } from '@stacksjs/forms'
 import { rateLimit, response } from '@stacksjs/router'
 import { requestHost, resolveSiteByHost, sitesOptions } from '@stacksjs/sites'
+import { InputValidationError, parseBooleanInput, parseObjectInput } from '@stacksjs/validation/input'
 import { getFormDraftStore } from './draft-store'
 
 export const MAX_FORM_DRAFT_TTL_MS = 7 * 86_400_000
@@ -26,25 +27,17 @@ async function siteIdForRequest(request: any): Promise<number | null | undefined
   return site?.id
 }
 
-async function readJsonBody(request: any): Promise<Record<string, unknown>> {
-  if (typeof request?.all === 'function') {
-    const all = request.all()
-    if (all && typeof all === 'object')
-      return all as Record<string, unknown>
-  }
+async function readJsonBody(request: any): Promise<unknown> {
+  if (typeof request?.all === 'function')
+    return request.all()
   if (request?.body && typeof request.body === 'object' && !(request.body instanceof ReadableStream))
-    return request.body as Record<string, unknown>
-  if (typeof request?.json === 'function') {
-    try {
-      const parsed = await request.json()
-      if (parsed && typeof parsed === 'object')
-        return parsed as Record<string, unknown>
-    }
-    catch {
-      return {}
-    }
+    return request.body
+  try {
+    return await request.json()
   }
-  return {}
+  catch {
+    return null
+  }
 }
 
 // The forms package serializes the merge/write. Keep the action's preceding
@@ -122,11 +115,20 @@ export default new Action({
         return response.json({ message: 'Too many draft save requests. Please slow down.' }, { status: 429 })
     }
 
-    const body = await readJsonBody(request)
-    const rawValues = body.values ?? body.data
-    const patch: Record<string, unknown> = rawValues && typeof rawValues === 'object' && !Array.isArray(rawValues)
-      ? rawValues as Record<string, unknown>
-      : {}
+    let body: Record<string, unknown>
+    let patch: Record<string, unknown>
+    let shouldValidateStep: boolean | undefined
+    try {
+      body = parseObjectInput(await readJsonBody(request), 'Draft')
+      const rawValues = body.values === undefined ? body.data : body.values
+      patch = rawValues === undefined ? {} : parseObjectInput(rawValues, 'Draft values')
+      shouldValidateStep = parseBooleanInput(body.validateStep ?? body.validate_step, 'validateStep')
+    }
+    catch (error) {
+      if (error instanceof InputValidationError)
+        return response.json({ message: error.message }, { status: 422 })
+      throw error
+    }
 
     let draftId: string | undefined
     let expiresAt: number | undefined
@@ -152,9 +154,10 @@ export default new Action({
 
       const values = { ...previous?.values, ...patch }
       const rawStepIndex = body.stepIndex ?? body.step_index ?? previous?.stepIndex ?? 0
-      const stepIndex = Number.isInteger(Number(rawStepIndex)) && Number(rawStepIndex) >= 0
-        ? Number(rawStepIndex)
-        : 0
+      const stepIndex = typeof rawStepIndex === 'string' && /^\d+$/.test(rawStepIndex.trim()) ? Number(rawStepIndex) : rawStepIndex
+      const steps = resolveFormSteps(form)
+      if (typeof stepIndex !== 'number' || !Number.isSafeInteger(stepIndex) || stepIndex < 0 || stepIndex >= Math.max(1, steps.length))
+        return response.json({ errors: { _form: 'Invalid form step index.' }, step_index: rawStepIndex }, { status: 422 })
 
       let serializedValuesBytes = 0
       try {
@@ -170,8 +173,7 @@ export default new Action({
         )
       }
 
-      const shouldValidateStep = body.validateStep === true || body.validate_step === true
-      if (shouldValidateStep && resolveFormSteps(form).length > 0) {
+      if (shouldValidateStep && steps.length > 0) {
         const validation = validateFormStep(form, stepIndex, values)
         if (!validation.ok) {
           return response.json({ errors: validation.errors, step_index: stepIndex }, { status: 422 })
