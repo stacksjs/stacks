@@ -203,14 +203,14 @@ export function quotaExceededResponse(
   const limit = refusal instanceof QuotaExceededError ? refusal.limit : (refusal.limit ?? 0)
   const upgradeUrl = options.upgradeUrl ?? (refusal instanceof QuotaExceededError ? refusal.upgradeUrl : null)
   const resetAt = nextPeriodStart(options.period, now)
-  const headers: Record<string, string> = {
+  const headers = new Headers({
     'content-type': 'application/json',
     'cache-control': 'no-store',
     [USAGE_HEADER]: formatUsageHeader({ meter: refusal.meter, used, limit, state: 'over', upgradeUrl }),
     ...options.headers,
-  }
+  })
   if (resetAt)
-    headers['retry-after'] = String(Math.max(1, Math.ceil((resetAt.getTime() - now.getTime()) / 1000)))
+    headers.set('retry-after', String(Math.max(1, Math.ceil((resetAt.getTime() - now.getTime()) / 1000))))
   return new Response(JSON.stringify({
     error: 'quota_exceeded',
     message: `Usage limit reached for ${refusal.meter}: ${used} of ${limit}.`,

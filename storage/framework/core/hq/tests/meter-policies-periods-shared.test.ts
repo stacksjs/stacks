@@ -416,3 +416,14 @@ describe('shared admission', () => {
     expect(sent.slice(1)).toEqual(['INCRBY maps:fresh 4', 'TTL maps:fresh', 'EXPIRE maps:fresh 60'])
   })
 })
+
+test('the computed quota reset replaces a pre-existing Retry-After regardless of header case', () => {
+  const refusal = new QuotaExceededError({ meter: 'requests', used: 10, limit: 10 })
+  const response = quotaExceededResponse(refusal, {
+    now: new Date('2028-02-28T23:59:58.500Z'),
+    period: { anchorDay: 31 },
+    headers: { 'Retry-After': '60', 'X-Trace': 'local' },
+  })
+  expect(response.headers.get('retry-after')).toBe('2')
+  expect(response.headers.get('x-trace')).toBe('local')
+})

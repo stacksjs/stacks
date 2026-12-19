@@ -269,9 +269,10 @@ function text(value: unknown): string | null {
 }
 
 function toUsageReport(value: unknown): UsageReport | null {
-  if (!isRow(value) || typeof value.meter !== 'string' || typeof value.used !== 'number' || !Number.isFinite(value.used))
+  if (!isRow(value) || typeof value.meter !== 'string' || !value.meter.trim()
+    || typeof value.used !== 'number' || !Number.isSafeInteger(value.used) || value.used < 0)
     return null
-  if (!(value.limit === null || (typeof value.limit === 'number' && Number.isFinite(value.limit))))
+  if (!(value.limit === null || (typeof value.limit === 'number' && Number.isSafeInteger(value.limit) && value.limit >= 0)))
     return null
   if (typeof value.state !== 'string' || !STATES.has(value.state) || !isAnyPeriod(value.period) || typeof value.upgradeUrl !== 'string')
     return null

@@ -258,3 +258,11 @@ describe('readers', () => {
     }
   })
 })
+
+test('invalid usage counts fail the report instead of reaching dashboards', async () => {
+  const valid = { meter: 'errors', used: 2, limit: 10, period: '2026-02', state: 'ok', upgradeUrl: 'https://bughq.test/pricing' }
+  for (const invalid of [{ used: -1 }, { limit: -1 }, { used: 0.5 }, { limit: Number.MAX_SAFE_INTEGER + 1 }, { meter: ' ' }]) {
+    const client = createHqClient({ services, ...respond([valid, { ...valid, ...invalid }]) })
+    expect(await client.getUsage('bughq')).toMatchObject({ ok: false, reason: 'bad_response' })
+  }
+})
