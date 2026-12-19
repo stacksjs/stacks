@@ -314,8 +314,8 @@ function parseYaml(content: string): TranslationMessages {
  * Check if a string looks like a locale code
  */
 function isLocaleCode(str: string): boolean {
-  // Match patterns like "en", "en-US", "zh-Hans", etc.
-  return /^[a-z]{2}(?:-[A-Z]{2})?(?:-[A-Za-z]+)?$/i.test(str)
+  // Language, optional script, then an optional alphabetic or numeric region.
+  return /^[a-z]{2,3}(?:[-_][a-z]{4})?(?:[-_](?:[a-z]{2}|[0-9]{3}))?$/i.test(str)
 }
 
 const FORBIDDEN_NESTED_KEYS = new Set(['__proto__', 'constructor', 'prototype'])

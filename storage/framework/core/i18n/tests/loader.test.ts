@@ -71,6 +71,21 @@ describe('i18n loader', () => {
     expect(i18n.t('greeting')).toBe('Hello')
   })
 
+  it.each(['zh-Hant-TW', 'pt_PT', 'es-419'])('recognizes %s as a locale at boot and below a namespace', async (locale) => {
+    const { loadFromDirectory, loadFromDirectorySync } = await import('../src/loader')
+    mkdirSync(join(tmpDir, locale))
+    mkdirSync(join(tmpDir, 'admin', locale), { recursive: true })
+    writeFileSync(join(tmpDir, locale, 'shop.json'), '{"title":"Shop"}')
+    writeFileSync(join(tmpDir, 'admin', locale, 'users.yml'), 'title: Users')
+    const options = { directory: tmpDir, register: false }
+    const expected = { [locale]: { shop: { title: 'Shop' } } }
+    expect(loadFromDirectorySync(options)).toEqual(expected)
+    expect(await loadFromDirectory(options)).toEqual(expected)
+    const nested = { [locale]: { ...expected[locale], admin: { users: { title: 'Users' } } } }
+    expect(loadFromDirectorySync({ ...options, recursive: true })).toEqual(nested)
+    expect(await loadFromDirectory({ ...options, recursive: true })).toEqual(nested)
+  })
+
   it('preserves parent namespaces when a locale directory appears below them', async () => {
     const { loadFromDirectory, loadFromDirectorySync } = await import('../src/loader')
     mkdirSync(join(tmpDir, 'admin', 'en'), { recursive: true })
