@@ -174,15 +174,20 @@ export async function applySetCacheHeaders(
   const headers = new Headers(response.headers)
 
   const cacheControl = buildCacheControlHeader(options)
-  if (cacheControl && !headers.has('cache-control'))
+  if (cacheControl)
     headers.set('Cache-Control', cacheControl)
-  else if (cacheControl)
-    headers.set('Cache-Control', cacheControl)
+
+  // Conditional headers must not turn redirects or failures into 304/412.
+  if (!response.ok)
+    return cacheControl ? new Response(response.body, { status: response.status, statusText: response.statusText, headers }) : response
 
   let bodyBytes: Uint8Array | null = null
   let etag = headers.get('etag')
 
-  if (options.etag && !etag && response.status >= 200 && response.status < 300) {
+  // A range cannot identify the complete representation, and event streams may never finish.
+  const partial = response.status === 206 || headers.has('content-range')
+  const eventStream = /^text\/event-stream\s*(?:;|$)/i.test(headers.get('content-type') ?? '')
+  if (options.etag && !etag && response.body && !partial && !eventStream) {
     bodyBytes = new Uint8Array(await response.arrayBuffer())
     const digest = createHash('sha256').update(bodyBytes).digest('base64url').slice(0, 27)
     etag = options.strongEtag ? `"${digest}"` : `W/"${digest}"`

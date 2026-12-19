@@ -203,6 +203,9 @@ export async function applyCompression(
   // body, and the client already knows what to expect.
   if (response.headers.get('content-encoding')) return response
 
+  // Byte offsets refer to the original representation.
+  if (response.status === 206 || response.headers.has('content-range')) return response
+
   if (bodySizeUpperBound !== undefined && Number.isSafeInteger(bodySizeUpperBound) && bodySizeUpperBound >= 0 && bodySizeUpperBound < MIN_COMPRESS_BYTES)
     return response
 
