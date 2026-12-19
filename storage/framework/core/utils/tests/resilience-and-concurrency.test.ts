@@ -310,3 +310,7 @@ test('state observers cannot replace a failed call or trigger fallback for a suc
   expect(await breaker.execute(() => 'paid', () => 'retry')).toBe('paid')
   expect(breaker.state()).toBe('closed')
 })
+
+test('worker exit without a result rejects the task', async () => {
+  await expect(Concurrency.driver('worker').run([() => process.exit(0)])).rejects.toThrow(/exited/)
+})

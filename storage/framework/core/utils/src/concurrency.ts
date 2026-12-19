@@ -80,6 +80,10 @@ self.onmessage = async () => {
       reject(error)
     }
 
+    worker.addEventListener('close', () => {
+      finishReject(new Error('Worker exited without returning a result'))
+    }, { once: true })
+
     worker.onmessage = (event: MessageEvent) => {
       const data = event.data as
         | { ok: true, value: T }
