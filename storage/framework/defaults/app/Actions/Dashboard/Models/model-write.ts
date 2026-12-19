@@ -341,14 +341,15 @@ export function isErasureSubject(Model: any): boolean {
  * other field error these endpoints return.
  */
 export function duplicateFieldErrors(Model: any, columns: string[], error?: unknown): Record<string, string[]> {
+  const combination = duplicateIndexErrors(Model, columns, error)
+  if (Object.keys(combination).length > 0)
+    return combination
   const errors: Record<string, string[]> = {}
   for (const [name, definition] of Object.entries((Model?.attributes ?? {}) as Record<string, any>)) {
     if (definition?.unique === true && columns.includes(snakeCase(name)))
       errors[name] = [`${modelColumnLabel(Model, name)} is already in use.`]
   }
-  if (Object.keys(errors).length > 0)
-    return errors
-  return duplicateIndexErrors(Model, columns, error)
+  return errors
 }
 
 /**

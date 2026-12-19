@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { applyModelFilters } from './model-filters'
-import { modelCreateFields, modelSchemaColumns, parseRowKey, prepareModelFields } from './model-write'
+import { duplicateFieldErrors, modelCreateFields, modelSchemaColumns, parseRowKey, prepareModelFields } from './model-write'
 import { serializeRowsToNdjson } from './ModelExportAction'
 import ModelSaveAction from './ModelSaveAction'
 
@@ -80,4 +80,14 @@ test('NDJSON preserves large integer keys and nested totals without losing preci
   const rows = [{ id: 9007199254740993n, summary: { total: 17n }, quantity: 4, extra: 5 }]
   expect(serializeRowsToNdjson(['id', 'summary', 'quantity'], rows))
     .toBe('{"id":"9007199254740993","summary":{"total":"17"},"quantity":4}\n')
+})
+
+test('a composite conflict identifies the pair even when the form also writes a unique code', () => {
+  const model = {
+    attributes: { code: { unique: true }, section: {}, position: {} },
+    indexes: [{ unique: true, name: 'slot_position', columns: ['section', 'position'] }],
+  }
+  const error = new Error('UNIQUE constraint failed: slots.section, slots.position')
+  expect(duplicateFieldErrors(model, ['code', 'section', 'position'], error))
+    .toEqual({ section: ['That section and position combination is already in use.'] })
 })
