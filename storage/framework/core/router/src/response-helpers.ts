@@ -577,7 +577,12 @@ export async function fileResponse(
 
   // HTTP Range handling (RFC 9110 §14)
   const rangeHeader = req?.headers.get('range')
-  if (rangeHeader) {
+  const ifRange = req?.headers.get('if-range')
+  // A weak tag cannot establish that two byte ranges belong to the same file.
+  const canResume = ifRange == null || (ifRange.startsWith('"')
+    ? ifRange === headers.get('etag')
+    : Number.isFinite(Date.parse(ifRange)) && ifRange === headers.get('last-modified'))
+  if (rangeHeader && canResume) {
     const parsedRange = parseSingleByteRange(rangeHeader, size)
     if (parsedRange === 'unsatisfiable') {
       headers.set('Content-Range', `bytes */${size}`)

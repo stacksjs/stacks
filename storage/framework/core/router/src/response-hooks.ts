@@ -146,8 +146,12 @@ export async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, res
   const headers = new Headers(response.headers)
 
   const cacheControl = formatCacheHeadersDirective(options)
-  if (cacheControl)
+  if (cacheControl && (response.status < 400 || options.noStore || options.private))
     headers.set('Cache-Control', cacheControl)
+
+  // Preconditions must not replace an error or redirect with 304/412.
+  if (!response.ok)
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 
   if (options.lastModified !== undefined && !headers.has('last-modified')) {
     const lm = options.lastModified instanceof Date

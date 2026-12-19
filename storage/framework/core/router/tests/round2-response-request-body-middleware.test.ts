@@ -504,3 +504,35 @@ describe('Built-in HTTP middleware factories', () => {
     expect(resFirst?.status).toBe(201)
   })
 })
+
+describe('file validators', () => {
+  function fixture(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-validators-'))
+    tempDirs.push(dir)
+    const path = join(dir, 'version.txt')
+    writeFileSync(path, 'current')
+    return path
+  }
+
+  it('resumes a download only when If-Range matches the current strong tag or date', async () => {
+    const path = fixture()
+    const lastModified = 'Sun, 06 Nov 1994 08:49:37 GMT'
+    async function resume(validator: string) {
+      return response.file(path, {
+        headers: { 'ETag': '"v2"', 'Last-Modified': lastModified },
+        request: new Request('http://localhost/file', { headers: { 'Range': 'bytes=3-', 'If-Range': validator } }),
+      })
+    }
+    for (const validator of ['"v1"', 'W/"v2"', 'Sun, 06 Nov 1994 08:49:38 GMT']) {
+      const full = await resume(validator)
+      expect(full.status).toBe(200)
+      expect(full.headers.has('content-range')).toBe(false)
+      expect(await full.text()).toBe('current')
+    }
+    for (const validator of ['"v2"', lastModified]) {
+      const partial = await resume(validator)
+      expect(partial.status).toBe(206)
+      expect(await partial.text()).toBe('rent')
+    }
+  })
+})

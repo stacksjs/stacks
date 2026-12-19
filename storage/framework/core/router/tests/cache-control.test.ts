@@ -131,3 +131,18 @@ describe('the helpers', () => {
     expect(ifNoneMatchMatches('"x"', 'W/"abc"')).toBe(false)
   })
 })
+
+it('keeps handler failures intact under conditional cache.headers requests', async () => {
+  const router = createStacksRouter({ csrf: false, autoDiscoverRoutes: false })
+  router.get('/unavailable', () => new Response('retry later', {
+    status: 503,
+    headers: { ETag: '"v1"' },
+  })).middleware('cache.headers:public;max_age=60')
+  for (const [key, value] of Object.entries({ 'If-None-Match': '"v1"', 'If-Match': '"old"' })) {
+    const headers = { [key]: value }
+    const res = await router.handleRequest(get('/unavailable', headers))
+    expect(res.status).toBe(503)
+    expect(await res.text()).toBe('retry later')
+    expect(res.headers.get('cache-control') ?? '').not.toContain('public')
+  }
+})
