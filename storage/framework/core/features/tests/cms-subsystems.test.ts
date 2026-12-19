@@ -149,3 +149,21 @@ it('prefixes the same conditional and conflict-resolution targets as the migrati
   expect(rewriteCmsMigrationForPrefix('001-auto-misc.sql', sql, 'blog_').sql)
     .toBe('ALTER TABLE IF EXISTS public.blog_posts ADD title text; UPDATE OR IGNORE blog_posts SET title = NULL; REPLACE INTO blog_posts (id) VALUES (1);')
 })
+
+it('ignores migration-like folder names on both path styles', () => {
+  for (const separator of ['/', '\\']) {
+    const folder = `archive-alter-posts-2025${separator}`
+    expect(migrationFeature(`${folder}001-auto-misc.sql`)).toBeNull()
+    expect(migrationFeature(`${folder}002-alter-orders-status.sql`)).toBe('commerce')
+    expect(rewriteCmsMigrationForPrefix(`${folder}003-backfill-pages-url.sql`, '', 'blog_').filename)
+      .toBe(`${folder}003-backfill-blog_pages-url.sql`)
+  }
+})
+
+it('prefixes complete multiword table names in generated index filenames', () => {
+  for (const suffix of ['-index', '_index']) {
+    const file = `001-create-menu_items_slug_unique${suffix}-in-menu_items.sql`
+    expect(rewriteCmsMigrationForPrefix(file, '', 'blog_').filename)
+      .toBe(`001-create-blog_menu_items_slug_unique${suffix}-in-blog_menu_items.sql`)
+  }
+})

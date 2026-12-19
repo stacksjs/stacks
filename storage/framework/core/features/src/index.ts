@@ -271,6 +271,10 @@ export const FEATURE_TABLES: Record<FeatureName, readonly string[]> = {
   ],
 }
 
+function migrationBasename(path: string): string {
+  return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
+}
+
 /**
  * Parse a migration filename like `0000000045-create-posts-table.sql` or
  * `0000000085-alter-posts-author_id.sql` to extract the table name it
@@ -284,20 +288,21 @@ export const FEATURE_TABLES: Record<FeatureName, readonly string[]> = {
  * forms read the table from the segment immediately after the verb.
  */
 export function migrationTable(filename: string): string | null {
-  const inMatch = filename.match(/[-_]index-in-([a-z0-9_]+)\.sql$/i)
+  const name = migrationBasename(filename)
+  const inMatch = name.match(/[-_]index-in-([a-z0-9_]+)\.sql$/i)
   if (inMatch) return inMatch[1]?.toLowerCase() ?? null
-  const createMatch = filename.match(/-create-([a-z0-9_]+)-table\.sql$/i)
+  const createMatch = name.match(/-create-([a-z0-9_]+)-table\.sql$/i)
   if (createMatch) return createMatch[1]?.toLowerCase() ?? null
-  const alignMatch = filename.match(/-align-([a-z0-9_]+)-table\.sql$/i)
+  const alignMatch = name.match(/-align-([a-z0-9_]+)-table\.sql$/i)
   if (alignMatch) return alignMatch[1]?.toLowerCase() ?? null
-  const alterMatch = filename.match(/-alter-([a-z0-9_]+)-.+\.sql$/i)
+  const alterMatch = name.match(/-alter-([a-z0-9_]+)-.+\.sql$/i)
   if (alterMatch) return alterMatch[1]?.toLowerCase() ?? null
-  const backfillMatch = filename.match(/-backfill-([a-z0-9_]+)-.+\.sql$/i)
+  const backfillMatch = name.match(/-backfill-([a-z0-9_]+)-.+\.sql$/i)
   if (backfillMatch) return backfillMatch[1]?.toLowerCase() ?? null
   // `<ts>-rebuild-<table>.sql` is what the generator names a SQLite table
   // rebuild. Unnamed here, it fell through to the SQL-body inference, which is
   // the weaker of the two answers.
-  const rebuildMatch = filename.match(/-rebuild-([a-z0-9_]+)\.sql$/i)
+  const rebuildMatch = name.match(/-rebuild-([a-z0-9_]+)\.sql$/i)
   if (rebuildMatch) return rebuildMatch[1]?.toLowerCase() ?? null
   return null
 }
@@ -561,7 +566,8 @@ export function rewriteCmsMigrationForPrefix(
     return CMS_PREFIXABLE_SET.has(lower) ? `${normalized}${lower}` : name
   }
 
-  let nextFilename = filename
+  let nextFilename = migrationBasename(filename)
+  const directory = filename.slice(0, filename.length - nextFilename.length)
   nextFilename = nextFilename.replace(
     /(-(?:create|align)-)([a-z0-9_]+)(-table\.sql)$/i,
     (_m, head: string, tbl: string, tail: string) => `${head}${prefixedTable(tbl)}${tail}`,
@@ -574,13 +580,16 @@ export function rewriteCmsMigrationForPrefix(
     /(-rebuild-)([a-z0-9_]+)(\.sql)$/i,
     (_m, head: string, tbl: string, tail: string) => `${head}${prefixedTable(tbl)}${tail}`,
   )
+  // The trailing table determines ownership. An underscore in the table
+  // name is indistinguishable from a column separator in the index name.
   nextFilename = nextFilename.replace(
-    /([-_]index-in-)([a-z0-9_]+)(\.sql)$/i,
-    (_m, head: string, tbl: string, tail: string) => `${head}${prefixedTable(tbl)}${tail}`,
-  )
-  nextFilename = nextFilename.replace(
-    /(-create-)([a-z0-9_]+?)(_[^-]+-index-in-)/i,
-    (_m, head: string, tbl: string, tail: string) => `${head}${prefixedTable(tbl)}${tail}`,
+    /(?:(-create-)([a-z0-9_]+))?([-_]index-in-)([a-z0-9_]+)(\.sql)$/i,
+    (_m, head: string, index: string, marker: string, table: string, tail: string) => {
+      const target = prefixedTable(table)
+      const prefixIndex = target !== table && index?.toLowerCase().startsWith(`${table.toLowerCase()}_`)
+      const leading = index ? `${head}${prefixIndex ? normalized : ''}${index}` : ''
+      return `${leading}${marker}${target}${tail}`
+    },
   )
 
   const rewriteCodeSegment = (segment: string): string => {
@@ -619,5 +628,5 @@ export function rewriteCmsMigrationForPrefix(
   if (lastIndex < sql.length)
     result += rewriteCodeSegment(sql.slice(lastIndex))
 
-  return { filename: nextFilename, sql: result }
+  return { filename: directory + nextFilename, sql: result }
 }
