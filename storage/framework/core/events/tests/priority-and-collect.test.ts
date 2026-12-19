@@ -208,3 +208,34 @@ describe('emitAndCollectInPlace', () => {
     expect(createEmitter<Record<string, number>>().emitAndCollectInPlace('thing', 1)).toEqual([])
   })
 })
+
+describe('one-time listeners in overlapping snapshots', () => {
+  test('a nested dispatch can consume a wildcard before the outer dispatch reaches it', () => {
+    const bus = createEmitter<{ step: number }>()
+    const received: unknown[] = []
+    bus.on('step', (n) => {
+      if (n === 1) bus.emit('step', 2)
+    })
+    bus.once('*', (name, n) => { received.push([name, n]) })
+    bus.emit('step', 1)
+    expect(received).toEqual([['step', 2]])
+  })
+
+  for (const mode of ['emitAsync', 'emitAndCollect', 'emitAndCollectInPlace'] as const) {
+    test(`${mode} omits an already consumed listener from the results`, async () => {
+      const bus = createEmitter<{ step: number }>()
+      const received: number[] = []
+      const gate = Promise.withResolvers<void>()
+      bus.on('step', async (n) => {
+        if (n === 1) await gate.promise
+      })
+      bus.once('step', (n) => { received.push(n) })
+      const first = bus[mode]('step', 1)
+      const second = await bus[mode]('step', 2)
+      gate.resolve()
+      expect(await first).toHaveLength(1)
+      expect(second).toHaveLength(2)
+      expect(received).toEqual([2])
+    })
+  }
+})

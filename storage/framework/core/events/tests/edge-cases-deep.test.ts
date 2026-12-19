@@ -303,3 +303,25 @@ describe('@stacksjs/events deep edge cases', () => {
     expect(tenantLog).toEqual(['a:1', 'b:2'])
   })
 })
+
+describe('deferred scope lifetime', () => {
+  for (const abort of [false, true]) {
+    test(`detached tasks can emit after a scope ${abort ? 'rejects' : 'resolves'}`, async () => {
+      const bus = createEmitter<{ step: number }>()
+      const seen: number[] = []
+      const gate = Promise.withResolvers<void>()
+      let detached: Promise<void> | undefined
+      bus.on('step', n => { seen.push(n) })
+      const scopeResult = bus.defer(() => {
+        bus.emit('step', 1)
+        detached = gate.promise.then(() => bus.emit('step', 2))
+        if (abort) throw new Error('aborted')
+      })
+      if (abort) await expect(scopeResult).rejects.toThrow('aborted')
+      else await scopeResult
+      gate.resolve()
+      await detached
+      expect(seen).toEqual(abort ? [2] : [1, 2])
+    })
+  }
+})

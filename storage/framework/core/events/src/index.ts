@@ -150,6 +150,7 @@ interface DeferredDispatch {
 }
 
 interface DeferFrame {
+  closed?: boolean
   filter: Set<EventType> | null
   targetEmitter: Emitter<any> | null
   queue: DeferredDispatch[]
@@ -163,6 +164,7 @@ function getDeferStorage(): AsyncLocalStorage<DeferFrame[]> {
 }
 
 function frameMatches(frame: DeferFrame, target: Emitter<any>, type: EventType): boolean {
+  if (frame.closed) return false
   if (frame.targetEmitter !== null && frame.targetEmitter !== target)
     return false
   if (frame.filter === null)
@@ -222,14 +224,23 @@ async function runDeferredScope<T>(
     queue: [],
   }
 
-  // If callback throws/rejects, `frame.queue` is discarded automatically.
-  const result = await storage.run([...parentFrames, frame], () => callback())
+  const queue = frame.queue
+  let result: T
+  try {
+    result = await storage.run([...parentFrames, frame], callback)
+  }
+  finally {
+    // Detached work inherits the frame through AsyncLocalStorage. Stop
+    // accepting events and release buffered payloads even on rollback.
+    frame.closed = true
+    frame.queue = []
+  }
 
   // Flush buffered events in order under the parent defer context:
   // if an outer defer frame also covers an event, promote it there;
   // otherwise dispatch it now.
   await storage.run(parentFrames, async () => {
-    for (const item of frame.queue) {
+    for (const item of queue) {
       const parentMatch = findMatchingDeferFrame(parentFrames, item.emitter, item.type)
       if (parentMatch) {
         parentMatch.queue.push(item)
@@ -268,6 +279,7 @@ export async function deferEvents<T>(
   return await runDeferredScope(callback, eventsToDefer, null)
 }
 
+const ONCE_CONSUMED = Symbol('once consumed')
 const ASYNC_HANDLER_TAG = Symbol.for('stacks.events.handler.error')
 
 /**
@@ -414,7 +426,12 @@ export function createEmitter<Events extends EventMap>(
   }
 
   function once(type: any, handler: any) {
+    // Removing the registration cannot invalidate snapshots already taken
+    // by a nested or concurrent dispatch. Only the first invocation counts.
+    let consumed = false
     const wrapped: any = (...args: any[]) => {
+      if (consumed) return ONCE_CONSUMED
+      consumed = true
       off(type, wrapped)
       return handler(...args)
     }
@@ -574,7 +591,8 @@ export function createEmitter<Events extends EventMap>(
       if (!handlers) return
       for (const handler of handlers) {
         try {
-          const result = isWildcard ? (handler as WildcardHandler<any>)(type, evt) : (handler as Handler<any>)(evt)
+          const result: unknown = isWildcard ? (handler as WildcardHandler<any>)(type, evt) : (handler as Handler<any>)(evt)
+          if (result === ONCE_CONSUMED) continue
           results.push(isPromiseLike(result) ? await result : result)
         }
         catch (err) {
@@ -632,7 +650,8 @@ export function createEmitter<Events extends EventMap>(
       if (!handlers) return
       for (const handler of handlers) {
         try {
-          const result = isWildcard ? (handler as WildcardHandler<any>)(type, evt) : (handler as Handler<any>)(evt)
+          const result: unknown = isWildcard ? (handler as WildcardHandler<any>)(type, evt) : (handler as Handler<any>)(evt)
+          if (result === ONCE_CONSUMED) continue
           const value = isPromiseLike(result) ? await result : result
           results.push({ ok: true, value })
         }
@@ -688,6 +707,7 @@ export function createEmitter<Events extends EventMap>(
       for (let index = from + 1; index < calls.length; index++) {
         try {
           const result = calls[index]!()
+          if (result === ONCE_CONSUMED) continue
           outcomes.push({ ok: true, value: isPromiseLike(result) ? await result : result })
         }
         catch (err) {
@@ -700,6 +720,7 @@ export function createEmitter<Events extends EventMap>(
     for (let index = 0; index < calls.length; index++) {
       try {
         const result = calls[index]!()
+        if (result === ONCE_CONSUMED) continue
         if (isPromiseLike(result))
           return later(index, result)
         outcomes.push({ ok: true, value: result })
