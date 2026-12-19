@@ -262,6 +262,16 @@ export function isInstalledDefaultsRoot(path: string): boolean {
   return /[/\\]@stacksjs[/\\]defaults$/.test(path) && !/[/\\]install[/\\]cache[/\\]/.test(path)
 }
 
+/** Read only the project's own install. Resolving a missing module can trigger Bun auto-install. */
+export function localDefaultsRoot(projectRoot: string): string | null {
+  for (const dir of ['node_modules', 'pantry']) {
+    const candidate = join(projectRoot, dir, '@stacksjs', 'defaults')
+    if (existsSync(join(candidate, 'package.json')))
+      return candidate
+  }
+  return null
+}
+
 /**
  * Where the installed `@stacksjs/defaults` lives for a project, or null when
  * it is not installed. Resolved through `package.json` because the package
@@ -278,12 +288,10 @@ export function packagedDefaultsRoot(projectRoot: string = projectPath()): strin
   // looked before the install (`buddy new` imports the new app's
   // config/deps.ts before installing anything) keeps answering "not
   // installed" afterwards. Not memoised while missing, for the same reason.
-  for (const dir of ['node_modules', 'pantry']) {
-    const candidate = join(projectRoot, dir, '@stacksjs', 'defaults')
-    if (existsSync(join(candidate, 'package.json'))) {
-      packagedDefaultsRoots.set(projectRoot, candidate)
-      return candidate
-    }
+  const local = localDefaultsRoot(projectRoot)
+  if (local) {
+    packagedDefaultsRoots.set(projectRoot, local)
+    return local
   }
 
   // The resolver, once, for a layout neither of those covers (a hoisted

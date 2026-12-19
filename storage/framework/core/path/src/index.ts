@@ -29,7 +29,7 @@ import {
   toNamespacedPath,
 } from 'node:path'
 import process from 'node:process'
-import { appPath, defaultsPath, frameworkDefaultsRoot, frameworkPath, packagedDefaultsRoot, projectPath, storagePath, usesVendoredDefaults } from './project'
+import { appPath, defaultsPath, frameworkDefaultsRoot, frameworkPath, localDefaultsRoot, projectPath, storagePath, usesVendoredDefaults } from './project'
 import { findProject } from './projects'
 
 export type { GenerationFileGuard } from './generation'
@@ -1136,7 +1136,7 @@ function notApplicable(): DefaultsSkew {
 
 /** Where `buddy upgrade` reads the managed scaffold from. */
 export function defaultsPackagePath(projectRoot: string = projectPath()): string {
-  return packagedDefaultsRoot(projectRoot) ?? join(projectRoot, 'node_modules/@stacksjs/defaults')
+  return localDefaultsRoot(projectRoot) ?? join(projectRoot, 'node_modules/@stacksjs/defaults')
 }
 
 /** Version field of a package manifest, or null when it cannot be read. */

@@ -56,6 +56,19 @@ describe('framework defaults provenance', () => {
     expect(frameworkDefaultsRoot(root)).toBe(join(root, 'storage/framework/defaults'))
   })
 
+  it('limits upgrade provenance to the app install and prefers node_modules over pantry', () => {
+    const app = join(root, 'apps/site')
+    write('apps/site/package.json', '{}')
+    write('node_modules/@stacksjs/defaults/package.json', '{"name":"@stacksjs/defaults","version":"2.0.0"}')
+    expect(installedDefaultsVersion(app)).toBeNull()
+    expect(defaultsPackagePath(app)).toBe(join(app, 'node_modules/@stacksjs/defaults'))
+
+    write('apps/site/pantry/@stacksjs/defaults/package.json', '{"version":"1.0.0"}')
+    expect(installedDefaultsVersion(app)).toBe('1.0.0')
+    write('apps/site/node_modules/@stacksjs/defaults/package.json', '{"version":"1.1.0"}')
+    expect(installedDefaultsVersion(app)).toBe('1.1.0')
+  })
+
   it('detects drift against pantry installs', () => {
     write('pantry/@stacksjs/defaults/package.json', '{"name":"@stacksjs/defaults","version":"1.1.0"}')
     write(`storage/framework/defaults/${DEFAULTS_SYNC_MARKER}`, '{"version":"1.0.0"}')
