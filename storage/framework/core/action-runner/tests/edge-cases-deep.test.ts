@@ -51,3 +51,24 @@ describe('@stacksjs/action-runner deep edge cases', () => {
     expect(await runNamedAction('x')).toBe('second')
   })
 })
+
+// Keep replacements for the optional action package isolated from other suites.
+function withFallback(source: string): string {
+  const child = Bun.spawnSync([process.execPath, '--no-env-file', '-e', `
+    import { mock } from 'bun:test'
+    import { getActionRunner, resetActionRunner, runNamedAction, setActionRunner } from '../src/index'
+    mock.module('@stacksjs/actions/run-action', () => ({ runAction: async () => 'fallback' }))
+    ${source}
+  `], { cwd: import.meta.dir })
+  if (child.exitCode !== 0)
+    throw new Error(child.stderr.toString())
+  return child.stdout.toString().trim()
+}
+
+test('an explicit runner registered during fallback resolution wins dispatch and stays installed', () => {
+  expect(withFallback(`
+    const pending = runNamedAction('probe')
+    setActionRunner(async () => 'registered')
+    console.log(await pending, await runNamedAction('probe'))
+  `)).toBe('registered registered')
+})

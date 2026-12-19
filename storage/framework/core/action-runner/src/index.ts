@@ -84,6 +84,9 @@ export async function runNamedAction(action: Action | string, options?: ActionOp
     loaded = await import(actionsPackage) as { runAction?: ActionRunner }
   }
   catch (cause) {
+    const runner = getActionRunner()
+    if (runner)
+      return await runner(action, options)
     if (!isModuleNotFoundError(cause, actionsPackage)) {
       throw new Error(
         `Failed to load ${actionsPackage} while running action "${action}": `
@@ -92,6 +95,11 @@ export async function runNamedAction(action: Action | string, options?: ActionOp
       )
     }
   }
+
+  // Import yields control, allowing an embedding application to install a runner.
+  const runner = getActionRunner()
+  if (runner)
+    return await runner(action, options)
 
   if (loaded?.runAction) {
     // Cache it, so a caller pays the resolution once rather than per call.
