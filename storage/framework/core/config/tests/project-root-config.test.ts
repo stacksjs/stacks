@@ -57,3 +57,27 @@ describe('project config resolution', () => {
     expect(result.name, result.stderr).toBe('Fixture From Project Config')
   }, 30_000)
 })
+
+test('rejects invalid cached settings at boot unless validation is explicitly skipped', () => {
+  const cacheDir = join(root, 'storage/framework/cache')
+  mkdirSync(cacheDir, { recursive: true })
+  try {
+    writeFileSync(join(cacheDir, 'config.json'), JSON.stringify({ ports: { api: 70000 } }))
+    function boot(skip: boolean) {
+      return Bun.spawnSync([process.execPath, '-e', `
+        const { overridesReady } = await import(${JSON.stringify(configEntry)})
+        await overridesReady
+      `], {
+        cwd: root,
+        env: { ...process.env, SKIP_CONFIG_LOADING: '', SKIP_CONFIG_CACHE: '', SKIP_CONFIG_VALIDATION: String(skip) },
+      })
+    }
+    const invalid = boot(false)
+    expect(invalid.exitCode).not.toBe(0)
+    expect(invalid.stderr.toString()).toContain('ports.api')
+    expect(boot(true).exitCode).toBe(0)
+  }
+  finally {
+    rmSync(cacheDir, { recursive: true, force: true })
+  }
+})

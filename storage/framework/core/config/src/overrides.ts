@@ -278,6 +278,43 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
     }
   }
 
+  async function validateLoadedConfig(namespaceIssues: ConfigValidationIssue[]): Promise<StacksConfig> {
+    // Boot-time validation (stacksjs/stacks#1874 F-6). The validators
+    // exist in `validators.ts` but were previously never invoked
+    // automatically — a typo like `database: { default: 'mysq' }`
+    // would slip through and surface as a hard-to-diagnose runtime
+    // crash deep inside a query builder. Now: gather all issues,
+    // print a structured report, and throw with a clear summary so
+    // the bug stops at boot instead of trickling downstream.
+    if (skipConfigValidation) {
+      for (const issue of namespaceIssues) {
+        // eslint-disable-next-line no-console
+        console.warn(`[config] ${issue.path}: ${issue.message} (not loaded)`)
+      }
+      return overrides
+    }
+
+    const issues = [
+      ...namespaceIssues,
+      ...validateConfig(overrides),
+      ...await runConfigValidators(validators, overrides as Record<string, unknown>),
+    ]
+    if (issues.length > 0) {
+      // eslint-disable-next-line no-console
+      console.error('[config] Configuration issues detected:')
+      for (const issue of issues) {
+        // eslint-disable-next-line no-console
+        console.error(`  • ${issue.path}: ${issue.message}`)
+      }
+      const summary = issues.map(i => `  • ${i.path}: ${i.message}`).join('\n')
+      throw new Error(
+        `[config] ${issues.length} configuration issue(s) detected at boot:\n${summary}\n`
+        + `Set SKIP_CONFIG_VALIDATION=true to bypass (e.g. when running migrations against partial config).`,
+      )
+    }
+    return overrides
+  }
+
   // Read the config directory once so we only dynamically import files that
   // actually exist on disk instead of firing ~35 failing `import()` calls on
   // every boot.
@@ -297,7 +334,7 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
           ;(overrides as Record<string, unknown>)[key] = section
         }
         recordConfigSource(source)
-        return overrides
+        return validateLoadedConfig([])
       })
       : Promise.all(USER_CONFIG_FILES.map(async ([key, ...names]) => {
         if (bundled) {
@@ -341,40 +378,7 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
       const app = names.filter(name => source.loaded.includes(name))
       if (app.length) source.app = app
 
-      // Boot-time validation (stacksjs/stacks#1874 F-6). The validators
-      // exist in `validators.ts` but were previously never invoked
-      // automatically — a typo like `database: { default: 'mysq' }`
-      // would slip through and surface as a hard-to-diagnose runtime
-      // crash deep inside a query builder. Now: gather all issues,
-      // print a structured report, and throw with a clear summary so
-      // the bug stops at boot instead of trickling downstream.
-      if (skipConfigValidation) {
-        for (const issue of namespaceIssues) {
-          // eslint-disable-next-line no-console
-          console.warn(`[config] ${issue.path}: ${issue.message} (not loaded)`)
-        }
-        return overrides
-      }
-
-      const issues = [
-        ...namespaceIssues,
-        ...validateConfig(overrides),
-        ...await runConfigValidators(validators, overrides as Record<string, unknown>),
-      ]
-      if (issues.length > 0) {
-        // eslint-disable-next-line no-console
-        console.error('[config] Configuration issues detected:')
-        for (const issue of issues) {
-          // eslint-disable-next-line no-console
-          console.error(`  • ${issue.path}: ${issue.message}`)
-        }
-        const summary = issues.map(i => `  • ${i.path}: ${i.message}`).join('\n')
-        throw new Error(
-          `[config] ${issues.length} configuration issue(s) detected at boot:\n${summary}\n`
-          + `Set SKIP_CONFIG_VALIDATION=true to bypass (e.g. when running migrations against partial config).`,
-        )
-      }
-      return overrides
+      return validateLoadedConfig(namespaceIssues)
     }).finally(() => {
       // Recorded whether or not validation passed, so a failed boot can say what it read.
       source.loaded.sort()
