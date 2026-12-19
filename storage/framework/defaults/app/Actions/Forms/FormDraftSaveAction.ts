@@ -47,6 +47,28 @@ async function readJsonBody(request: any): Promise<Record<string, unknown>> {
   return {}
 }
 
+// The forms package serializes the merge/write. Keep the action's preceding
+// read and validation in order too, so concurrent patches see the same state
+// that will be merged. Across workers the store still needs coordination.
+const pendingUpdates = new Map<string, Promise<void>>()
+
+async function withDraftUpdate<T>(draftId: string | undefined, run: () => Promise<T>): Promise<T> {
+  if (!draftId)
+    return run()
+
+  const previous = pendingUpdates.get(draftId)
+  const { promise, resolve } = Promise.withResolvers<void>()
+  pendingUpdates.set(draftId, promise)
+  try {
+    if (previous) await previous
+    return await run()
+  }
+  finally {
+    if (pendingUpdates.get(draftId) === promise) pendingUpdates.delete(draftId)
+    resolve()
+  }
+}
+
 /**
  * Save (or update) an in-progress multi-step wizard form draft and return a
  * signed resume token.
@@ -101,31 +123,13 @@ export default new Action({
     }
 
     const body = await readJsonBody(request)
-    const rawStepIndex = body.stepIndex ?? body.step_index ?? 0
-    const stepIndex = Number.isInteger(Number(rawStepIndex)) && Number(rawStepIndex) >= 0
-      ? Number(rawStepIndex)
-      : 0
-
     const rawValues = body.values ?? body.data
-    const values: Record<string, unknown> = rawValues && typeof rawValues === 'object' && !Array.isArray(rawValues)
+    const patch: Record<string, unknown> = rawValues && typeof rawValues === 'object' && !Array.isArray(rawValues)
       ? rawValues as Record<string, unknown>
       : {}
 
-    let serializedValuesBytes = 0
-    try {
-      serializedValuesBytes = Buffer.byteLength(JSON.stringify(values), 'utf8')
-    }
-    catch {
-      return response.json({ message: 'Draft values must be JSON-serializable.' }, { status: 400 })
-    }
-    if (serializedValuesBytes > MAX_FORM_DRAFT_VALUES_BYTES) {
-      return response.json(
-        { message: `Draft payload exceeds maximum size of ${MAX_FORM_DRAFT_VALUES_BYTES} bytes.` },
-        { status: 413 },
-      )
-    }
-
     let draftId: string | undefined
+    let expiresAt: number | undefined
     const existingToken = typeof body.token === 'string' && body.token.trim() ? body.token.trim() : undefined
     if (existingToken) {
       const verified = verifyFormDraftToken(existingToken, { formUuid: form.uuid })
@@ -134,37 +138,69 @@ export default new Action({
         return response.json({ message: 'Invalid or expired draft token.', reason: verified.reason }, { status })
       }
       draftId = verified.payload.draftId
+      expiresAt = verified.payload.expiresAt
     }
 
-    const shouldValidateStep = body.validateStep === true || body.validate_step === true
-    if (shouldValidateStep && resolveFormSteps(form).length > 0) {
-      const validation = validateFormStep(form, stepIndex, values)
-      if (!validation.ok) {
-        return response.json({ errors: validation.errors, step_index: stepIndex }, { status: 422 })
+    const store = getFormDraftStore()
+    return withDraftUpdate(draftId, async () => {
+      const saveTime = Date.now()
+      if (expiresAt !== undefined && saveTime > expiresAt)
+        return response.json({ message: 'Invalid or expired draft token.', reason: 'expired' }, { status: 410 })
+      const previous = draftId ? await store.get(draftId, saveTime) : null
+      if (draftId && (!previous || previous.formUuid !== form.uuid || previous.expiresAt < saveTime))
+        return response.json({ message: 'Form draft not found.', reason: 'not_found' }, { status: 404 })
+
+      const values = { ...previous?.values, ...patch }
+      const rawStepIndex = body.stepIndex ?? body.step_index ?? previous?.stepIndex ?? 0
+      const stepIndex = Number.isInteger(Number(rawStepIndex)) && Number(rawStepIndex) >= 0
+        ? Number(rawStepIndex)
+        : 0
+
+      let serializedValuesBytes = 0
+      try {
+        serializedValuesBytes = Buffer.byteLength(JSON.stringify(values), 'utf8')
       }
-    }
+      catch {
+        return response.json({ message: 'Draft values must be JSON-serializable.' }, { status: 400 })
+      }
+      if (serializedValuesBytes > MAX_FORM_DRAFT_VALUES_BYTES) {
+        return response.json(
+          { message: `Draft payload exceeds maximum size of ${MAX_FORM_DRAFT_VALUES_BYTES} bytes.` },
+          { status: 413 },
+        )
+      }
 
-    const ttlMs = typeof body.ttlMs === 'number' && Number.isFinite(body.ttlMs) && body.ttlMs > 0
-      ? Math.min(Math.floor(body.ttlMs), MAX_FORM_DRAFT_TTL_MS)
-      : undefined
+      const shouldValidateStep = body.validateStep === true || body.validate_step === true
+      if (shouldValidateStep && resolveFormSteps(form).length > 0) {
+        const validation = validateFormStep(form, stepIndex, values)
+        if (!validation.ok) {
+          return response.json({ errors: validation.errors, step_index: stepIndex }, { status: 422 })
+        }
+      }
 
-    const saved = await saveFormDraft(getFormDraftStore(), {
-      formUuid: form.uuid,
-      stepIndex,
-      values,
-      draftId,
-      resumeToken: existingToken,
-      ttlMs,
+      const ttlMs = typeof body.ttlMs === 'number' && Number.isFinite(body.ttlMs) && body.ttlMs > 0
+        ? Math.min(Math.floor(body.ttlMs), MAX_FORM_DRAFT_TTL_MS)
+        : undefined
+
+      const saved = await saveFormDraft(store, {
+        formUuid: form.uuid,
+        stepIndex,
+        values: patch,
+        nowMs: saveTime,
+        draftId,
+        resumeToken: existingToken,
+        ttlMs,
+      })
+
+      return response.json(
+        {
+          draft_id: saved.draftId,
+          token: saved.token,
+          step_index: stepIndex,
+          expires_at: saved.expiresAt,
+        },
+        { status: 201, headers: { 'Cache-Control': 'private, no-store' } },
+      )
     })
-
-    return response.json(
-      {
-        draft_id: saved.draftId,
-        token: saved.token,
-        step_index: stepIndex,
-        expires_at: saved.expiresAt,
-      },
-      { status: 201, headers: { 'Cache-Control': 'private, no-store' } },
-    )
   },
 })

@@ -68,7 +68,8 @@ export class CacheBackedFormDraftStore implements FormDraftStore {
       return
     }
     const ttlSeconds = Math.max(1, Math.ceil((draft.expiresAt - Date.now()) / 1000))
-    await store.set(`${this.keyPrefix}${draft.draftId}`, draft, ttlSeconds)
+    if (!await store.set(`${this.keyPrefix}${draft.draftId}`, draft, ttlSeconds))
+      throw new Error('Could not save form draft')
   }
 
   async delete(draftId: string): Promise<void> {
