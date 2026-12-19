@@ -560,3 +560,26 @@ test('global pending status blocks legacy active memberships until confirmation'
   await db.updateTable('subscribers').set({ status: 'pending' }).where('id', '=', reader.subscriberId).execute()
   expect(await resolveCampaignRecipients(reader.listId)).toHaveLength(0)
 })
+
+test('provider reports affect only the named recipient and campaign of a batch', async () => {
+  for (const [index, recipient] of ['Ada@example.com', 'other@example.com', 'ada@example.com'].entries()) {
+    await db.insertInto('campaign_sends').values({
+      campaign_id: index === 2 ? 2 : 1, recipient, provider_message_id: 'shared', status: 'sent', idempotency_key: String(index),
+    } as never).execute()
+  }
+  await recordComplaint('ada@example.com', { campaignId: 1, providerMessageId: 'shared', reason: 'spam' })
+  expect(await campaignStats(1)).toMatchObject({ complaints: 1 })
+  expect(await campaignStats(2)).toMatchObject({ complaints: 0 })
+  await recordBounce('OTHER@example.com', { type: 'hard', campaignId: 1 })
+  expect(await campaignStats(1)).toMatchObject({ bounces: 1, complaints: 1 })
+})
+
+test('editing or clearing variants preserves unrelated channel settings', async () => {
+  const list = await lists.create({ name: 'Weekly', slug: 'weekly' })
+  const campaign = await campaigns.create({ name: 'Weekly', subject: 'Hi', template: 'hi', emailListId: list.id })
+  await db.updateTable('campaigns').set({ channel_settings: '{"tracking":false}' } as never).where('id', '=', campaign.id).execute()
+  const updated = await campaigns.update(campaign.id, { variants: [{ name: 'a', allocation: 1 }] })
+  expect(JSON.parse(updated!.channel_settings!)).toMatchObject({ tracking: false, variants: [{ id: 'a' }] })
+  const cleared = await campaigns.update(campaign.id, { variants: [] })
+  expect(JSON.parse(cleared!.channel_settings!)).toEqual({ tracking: false })
+})

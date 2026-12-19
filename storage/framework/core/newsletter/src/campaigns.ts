@@ -471,9 +471,16 @@ export function campaignUpdateData(
     data.segment_definition = JSON.stringify(segment)
   }
   if (patch.variants !== undefined) {
-    data.channel_settings = patch.variants.length > 0
-      ? JSON.stringify({ variants: normalizeCampaignVariants(patch.variants) })
-      : JSON.stringify({})
+    const raw = campaignValue(current, 'channel_settings', 'channelSettings')
+    const decoded: unknown = typeof raw === 'string' && raw.trim() ? JSON.parse(raw) : raw || {}
+    if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded))
+      throw new Error('[newsletter] Invalid campaign channel settings')
+    const settings: Record<string, unknown> = { ...decoded }
+    if (patch.variants.length > 0)
+      settings.variants = normalizeCampaignVariants(patch.variants)
+    else
+      delete settings.variants
+    data.channel_settings = JSON.stringify(settings)
   }
   if (patch.experimentMetric !== undefined)
     data.experiment_metric = patch.experimentMetric

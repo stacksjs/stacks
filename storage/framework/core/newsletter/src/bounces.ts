@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { db, mutationCount, sqlDateTime, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, mutationCount, sqlDateTime, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { normalizeEmail, subscriberIdsForEmail, unsubscribeAll } from './subscriptions'
 
 export type BounceType = 'hard' | 'soft'
@@ -198,25 +198,19 @@ async function updateCampaignSendDelivery(
     return
 
   try {
-    let query = db
-      .updateTable('campaign_sends')
-      .set({
-        status,
-        error: options.reason ?? status,
-        failed_at: now,
-        updated_at: now,
-      } as never)
+    // A provider message can cover several recipients in the same batch.
+    const { param } = sqlHelpers(getDatabaseDialect())
+    const values: Array<string | number> = [status, options.reason ?? status, now, now, options.email]
+    let predicate = `LOWER(TRIM(recipient)) = ${param(5)}`
+    if (options.providerMessageId)
+      predicate += ` AND provider_message_id = ${param(values.push(options.providerMessageId))}`
+    if (options.campaignId !== undefined)
+      predicate += ` AND campaign_id = ${param(values.push(options.campaignId))}`
 
-    if (options.providerMessageId) {
-      query = query.where('provider_message_id', '=', options.providerMessageId)
-    }
-    else if (options.campaignId !== undefined) {
-      query = query
-        .where('campaign_id', '=', options.campaignId)
-        .where('recipient', '=', options.email)
-    }
-
-    await query.execute()
+    await db.unsafe(
+      `UPDATE campaign_sends SET status = ${param(1)}, error = ${param(2)}, failed_at = ${param(3)}, updated_at = ${param(4)} WHERE ${predicate}`,
+      values,
+    ).execute()
   }
   catch {
     // Minimal schemas without `campaign_sends` still update subscriber/list tables.
