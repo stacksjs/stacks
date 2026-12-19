@@ -31,12 +31,14 @@ async function defaultOutboxHandler(message: OutboxMessage): Promise<void> {
     return
   }
 
-  try {
-    const { dispatch } = await import('@stacksjs/events')
-    await dispatch(message.topic as never, message.payload as never)
-  }
-  catch {
-    log.debug(`[outbox] relayed message ${message.id} on topic '${message.topic}' (no event listener registered)`)
+  // Fire-and-forget dispatch would acknowledge the row before listeners settle.
+  const { dispatchAndCollect } = await import('@stacksjs/events')
+  const results = await dispatchAndCollect(message.topic as never, message.payload as never)
+  if (results.length === 0)
+    throw new Error(`[outbox] No listener registered for topic '${message.topic}'`)
+  for (const result of results) {
+    if (!result.ok)
+      throw result.error
   }
 }
 
