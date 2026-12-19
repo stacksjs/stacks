@@ -28,6 +28,7 @@ import type { ActionOptions } from '@stacksjs/types'
 export type ActionRunner = (action: Action | string, options?: ActionOptions) => Promise<any>
 
 let registered: ActionRunner | null = null
+let registrationVersion = 0
 
 /**
  * Supply the runner. Called by `@stacksjs/actions` on import; an application
@@ -35,12 +36,13 @@ let registered: ActionRunner | null = null
  * own, or pass `null` to clear it.
  */
 export function setActionRunner(runner: ActionRunner | null): void {
+  registrationVersion++
   registered = runner
 }
 
 /** Clear any registered or cached action runner. */
 export function resetActionRunner(): void {
-  registered = null
+  setActionRunner(null)
 }
 
 /** The registered runner, if the action layer has been loaded. */
@@ -78,6 +80,7 @@ export async function runNamedAction(action: Action | string, options?: ActionOp
   if (registered)
     return await registered(action, options)
 
+  const version = registrationVersion
   const actionsPackage = '@stacksjs/actions/run-action'
   let loaded: { runAction?: ActionRunner } | null = null
   try {
@@ -102,9 +105,10 @@ export async function runNamedAction(action: Action | string, options?: ActionOp
     return await runner(action, options)
 
   if (loaded?.runAction) {
-    // Cache it, so a caller pays the resolution once rather than per call.
-    registered = loaded.runAction
-    return await registered(action, options)
+    // A reset during import clears the cache even for this in-flight lookup.
+    if (version === registrationVersion)
+      registered = loaded.runAction
+    return await loaded.runAction(action, options)
   }
 
   throw new Error(

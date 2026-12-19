@@ -72,3 +72,11 @@ test('an explicit runner registered during fallback resolution wins dispatch and
     console.log(await pending, await runNamedAction('probe'))
   `)).toBe('registered registered')
 })
+
+test('reset during import keeps the fallback out of the cache without canceling existing work', () => {
+  expect(withFallback(`
+    const pending = runNamedAction('probe')
+    resetActionRunner()
+    console.log(await pending, getActionRunner() === null)
+  `)).toBe('fallback true')
+})
