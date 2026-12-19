@@ -149,3 +149,21 @@ describe('captured dashboard mail', () => {
       .rejects.toThrow('one HTML filename')
   })
 })
+
+function capture(body: string, sender = 'sender@example.test'): string {
+  return `<!--
+  Captured by @stacksjs/email log driver at 2026-07-29T12:00:00.000Z
+  From:    ${sender}
+  To:      reader@example.test
+  Subject: Update
+-->
+${body}\n`
+}
+
+it('keeps separate captures sent to the same recipient within one millisecond', async () => {
+  const directory = await temporaryDirectory()
+  await writeFile(join(directory, 'first.html'), capture('<p>First</p>'))
+  await writeFile(join(directory, 'second.html'), capture('<p>Second</p>'))
+  const { messages } = await listCapturedMail(directory)
+  expect(messages.map(message => message.preview).sort()).toEqual(['First', 'Second'])
+})

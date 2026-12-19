@@ -190,12 +190,8 @@ function memoryMessage(email: CapturedLogEmail, index: number): CapturedMailMess
   }
 }
 
-function memoryMessages(): CapturedMailMessage[] {
-  return LogEmailDriver.captured().map(memoryMessage)
-}
-
 function dedupeKey(message: CapturedMailSummary): string {
-  return `${message.sentAt}|${message.from}|${message.to}|${message.subject}`
+  return JSON.stringify([message.sentAt, message.from, message.to, message.cc, message.bcc, message.subject.trim(), message.preview])
 }
 
 /**
@@ -260,13 +256,19 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
     }
   })
 
-  const seen = new Set<string>()
+  // Each send can have a disk and a memory copy. Match these one-to-one,
+  // never collapse distinct sends within either source.
+  const diskCopies = new Map<string, number>()
   const messages: CapturedMailSummary[] = []
   for (const message of [...disk.filter((entry): entry is CapturedMailMessage => entry !== null), ...memory]) {
     const key = dedupeKey(message)
-    if (seen.has(key))
+    const copies = diskCopies.get(key) ?? 0
+    if (message.source === 'disk')
+      diskCopies.set(key, copies + 1)
+    else if (copies > 0) {
+      diskCopies.set(key, copies - 1)
       continue
-    seen.add(key)
+    }
     messages.push({
       id: message.id,
       source: message.source,

@@ -70,3 +70,19 @@ describe('dashboard mail preferences', () => {
     expect(() => serializeMailPreference(record)).toThrow('MailPreference.filters must contain valid JSON')
   })
 })
+
+test('editing one preference preserves unrelated settings and accepts explicit clears', async () => {
+  const { inputFromRequest } = await import('./InboxPreferenceUpdateAction')
+  const current = {
+    ...defaultMailPreference('qa@example.test'),
+    labels: '["Invoices"]',
+    signature: 'Hello',
+    sendAndArchive: false,
+    vacationStartDate: '2026-06-10',
+  }
+  const changes: Record<string, unknown> = { signature: '', theme: 'dark' }
+  const result = inputFromRequest({ get: key => changes[key] }, current.mailbox, current)
+  expect(result.input).toEqual({ ...current, ...changes })
+  changes.vacationEndDate = '2026-06-09'
+  expect(inputFromRequest({ get: key => changes[key] }, current.mailbox, current).fields.vacationEndDate).toContain('on or after')
+})
