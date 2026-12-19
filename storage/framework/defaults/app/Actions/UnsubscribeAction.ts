@@ -1,7 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { unsubscribeAll } from '@stacksjs/newsletter'
-import { EmailList, EmailListSubscriber, Subscriber } from '@stacksjs/orm'
+import { unsubscribe, unsubscribeAll } from '@stacksjs/newsletter'
+import { EmailList, Subscriber } from '@stacksjs/orm'
 import { subscriptionPage as unsubscribePage } from './subscription-page'
 
 const HTML_HEADERS = { 'Content-Type': 'text/html; charset=utf-8' }
@@ -32,26 +32,19 @@ export default new Action({
     // a single-list unsubscribe than nuke their entire subscription.
     // UUIDs are universally unique so the lookups never collide.
     try {
-      const pivot = await EmailListSubscriber.where('uuid', token).first()
-
-      if (pivot) {
-        const subscriber = await Subscriber.find(pivot.subscriber_id)
-        const list = await EmailList.find(pivot.email_list_id)
+      const result = await unsubscribe(token)
+      if (result.ok && result.listId) {
+        const list = await EmailList.find(result.listId)
         const listName = list?.name ?? 'this list'
 
-        if (pivot.status === 'unsubscribed') {
-          return new Response(unsubscribePage('Already unsubscribed', `${subscriber?.email ?? 'You'} has already been unsubscribed from ${listName}.`, true), {
+        if (result.alreadyUnsubscribed) {
+          return new Response(unsubscribePage('Already unsubscribed', `${result.email ?? 'Your address'} has already been unsubscribed from ${listName}.`, true), {
             status: 200,
             headers: HTML_HEADERS,
           })
         }
 
-        await pivot.update({
-          status: 'unsubscribed',
-          unsubscribed_at: new Date().toISOString(),
-        })
-
-        return new Response(unsubscribePage('Unsubscribed', `${subscriber?.email ?? 'You'} has been successfully unsubscribed from ${listName}. You will no longer receive emails from this list.`, true), {
+        return new Response(unsubscribePage('Unsubscribed', `${result.email ?? 'Your address'} has been successfully unsubscribed from ${listName}. You will no longer receive emails from this list.`, true), {
           status: 200,
           headers: HTML_HEADERS,
         })
@@ -66,20 +59,18 @@ export default new Action({
         })
       }
 
-      if (subscriber.status === 'unsubscribed') {
+      // Retry the whole opt-out even if a previous attempt only changed
+      // the subscriber row. The newsletter service preserves suppressions.
+      const changed = await unsubscribeAll(subscriber.email)
+      if (!changed && subscriber.status === 'unsubscribed') {
         return new Response(unsubscribePage('Already unsubscribed', `${subscriber.email} has already been unsubscribed.`, true), {
           status: 200,
           headers: HTML_HEADERS,
         })
       }
 
-      await subscriber.update({
-        status: 'unsubscribed',
-        unsubscribed_at: new Date().toISOString(),
-      })
-      // The global link means every list. Campaigns send to list memberships,
-      // so marking only the subscriber row left them all still receiving.
-      await unsubscribeAll(subscriber.email)
+      if (subscriber.status === 'pending' || subscriber.status === 'subscribed')
+        await subscriber.update({ unsubscribed_at: new Date().toISOString() })
 
       return new Response(unsubscribePage('Unsubscribed', `${subscriber.email} has been successfully unsubscribed. You will no longer receive emails from us.`, true), {
         status: 200,

@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { confirm } from '@stacksjs/newsletter'
+import { confirm, subscriberIdsForEmail } from '@stacksjs/newsletter'
+import { EmailListSubscriber } from '@stacksjs/orm'
 import { sendSubscriptionConfirmation } from '../Mail/SubscriptionConfirmation'
 import { subscriptionPage } from './subscription-page'
 
@@ -36,14 +37,23 @@ export default new Action({
       if (result.alreadyConfirmed)
         return html('Already confirmed', `${result.email ?? 'Your address'} is already subscribed. Nothing else to do.`, true)
 
-      if (result.email) {
-        sendSubscriptionConfirmation({ to: result.email, token }).catch((err: unknown) => {
-          const message = err instanceof Error ? err.message : String(err)
-          console.error(`Failed to send welcome email to ${result.email}:`, message)
-        })
+      // Confirmation links expire. A welcome email needs the active list
+      // membership's own unsubscribe link, even after that expiration.
+      if (result.email && result.listId) {
+        const ids = await subscriberIdsForEmail(result.email)
+        const membership = ids.length && await EmailListSubscriber.whereIn('subscriber_id', ids)
+          .where('email_list_id', result.listId)
+          .where('status', 'subscribed')
+          .first()
+        if (membership && membership.uuid) {
+          sendSubscriptionConfirmation({ to: result.email, token: membership.uuid }).catch((err: unknown) => {
+            const message = err instanceof Error ? err.message : String(err)
+            console.error('Failed to send welcome email:', message)
+          })
+        }
       }
 
-      return html('You are subscribed', `Thanks for confirming. ${result.email ?? 'Your address'} is on the list, and a welcome email is on its way.`, true)
+      return html('You are subscribed', `Thanks for confirming. ${result.email ?? 'Your address'} is on the list.`, true)
     }
     catch (error: unknown) {
       console.error('Confirm subscription error:', error instanceof Error ? error.message : String(error))

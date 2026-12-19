@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
-import { emailAddress, NewsletterListUnavailableError, subscribe } from '@stacksjs/newsletter'
+import { emailAddress, NewsletterListUnavailableError, signConfirmationToken, subscribe } from '@stacksjs/newsletter'
 import { SubscriberEmail } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import { sendSubscriptionConfirmRequest } from '../Mail/SubscriptionConfirmRequest'
@@ -102,7 +102,7 @@ export default new Action({
         // confirmation email. The rate limit above bounds how often.
         if (result.created || result.reactivated)
           await SubscriberEmail.create({ email, source, subscriber_id: result.subscriberId })
-        confirmRequest(email, result.token)
+        confirmRequest(email, signConfirmationToken({ subscriptionId: result.subscriberId, email, listId: result.listId }))
         return pendingAnswer()
       }
 
