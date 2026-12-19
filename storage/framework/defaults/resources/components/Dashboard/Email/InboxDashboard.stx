@@ -216,11 +216,16 @@ async function confirmDelete(): Promise<void> {
   if (!email || isDeleting())
     return
 
+  const originalMailbox = mailbox()
   isDeleting.set(true)
   try {
-    if (await deleteInboxEmail(email.id, mailbox())) {
+    if (await deleteInboxEmail(email.id, originalMailbox) && mailbox() === originalMailbox) {
+      // A refresh started before confirmation can still contain the deleted message.
+      loadSeq++
+      isLoading.set(false)
       emails.set(emails().filter(item => item.id !== email.id))
-      closeEmail()
+      if (selectedEmailId() === email.id)
+        closeEmail()
     }
   }
   finally {

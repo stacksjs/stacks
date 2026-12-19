@@ -64,6 +64,10 @@ describe('Phase 4b: store races, cross-record corruption, debounce cleanup, and 
     const inbox = read('storage/framework/defaults/resources/components/Dashboard/Email/InboxDashboard.stx')
     expect(inbox).toContain('let loadSeq = 0')
     expect(inbox).toContain('selectedEmailId() === email.id')
+    const deletion = inbox.slice(inbox.indexOf('async function confirmDelete'), inbox.indexOf('onMount(() =>'))
+    expect(deletion).toContain('mailbox() === originalMailbox')
+    expect(deletion).toMatch(/loadSeq\+\+\s+isLoading.set\(false\)/)
+    expect(deletion).toMatch(/if \(selectedEmailId\(\) === email.id\)\s+closeEmail\(\)/)
 
     const captured = read('storage/framework/defaults/resources/components/Dashboard/Email/CapturedMailDashboard.stx')
     expect(captured).toContain('let listVersion = 0')
