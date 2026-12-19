@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { Context } from '@stacksjs/utils'
 import {
   Bus,
@@ -11,6 +11,7 @@ import {
   FailOnException,
   fake,
   forgetFailedJob,
+  getInlineJob,
   getMemoryQueue,
   Job,
   job,
@@ -636,6 +637,66 @@ describe('Queue Laravel-parity features', () => {
       mq.fail(popped3.id, 'old-err')
       expect(mq.pruneFailed(0)).toBe(1)
       expect(mq.failedJobs()).toHaveLength(0)
+    })
+
+    test('a rejected memory dispatch never publishes its handler', async () => {
+      process.env.QUEUE_DRIVER = 'memory'
+      const handler = new Job({ name: 'Rejected', handle() {} })
+      const uuid = crypto.randomUUID()
+      const random = spyOn(crypto, 'randomUUID').mockReturnValue(uuid)
+      try {
+        await expect(handler.dispatch({ unsupported: 1n })).rejects.toThrow()
+        expect(getMemoryQueue().size()).toBe(0)
+        expect(getInlineJob(`inline:Rejected:${uuid}`)).toBeUndefined()
+      }
+      finally {
+        random.mockRestore()
+      }
+    })
+
+    test('inline handlers live through manual retry and are released on acknowledgment or disposal', async () => {
+      process.env.QUEUE_DRIVER = 'memory'
+      const mq = getMemoryQueue('inline', { maxFailed: 1 })
+      let calls = 0
+      const handler = new Job({
+        name: 'Transient',
+        queue: 'inline',
+        handle() {
+          if (++calls === 1) throw new Error('retry me')
+        },
+      })
+      const enqueue = async () => {
+        await handler.dispatch()
+        const item = mq.peek()!
+        return { id: item.id, key: JSON.parse(item.payload).inlineJobKey }
+      }
+
+      const first = await enqueue()
+      await drainMemoryQueue('inline')
+      expect(getInlineJob(first.key)).toBeDefined()
+      mq.retry(mq.failedJobs('inline')[0]!.uuid)
+      await drainMemoryQueue('inline')
+      expect(calls).toBe(2)
+      expect(getInlineJob(first.key)).toBeUndefined()
+
+      const discarded = await enqueue()
+      mq.fail(discarded.id, 'discard')
+      const retained = await enqueue()
+      const failed = mq.fail(retained.id, 'keep')!
+      expect(getInlineJob(discarded.key)).toBeUndefined()
+      const pending = await enqueue()
+      mq.clear('inline', false)
+      expect(getInlineJob(pending.key)).toBeUndefined()
+      expect(getInlineJob(retained.key)).toBeDefined()
+      mq.forgetFailed(failed.uuid)
+      expect(getInlineJob(retained.key)).toBeUndefined()
+      const pruned = await enqueue()
+      mq.fail(pruned.id, 'prune')
+      mq.pruneFailed(0)
+      expect(getInlineJob(pruned.key)).toBeUndefined()
+      const reset = await enqueue()
+      resetMemoryQueues()
+      expect(getInlineJob(reset.key)).toBeUndefined()
     })
 
     test('forgetFailedJob and pruneFailedJobs work on global memory driver', async () => {

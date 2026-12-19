@@ -7,8 +7,18 @@
  */
 
 import type { JobMiddleware } from '../middleware'
+import { unregisterInlineJob } from '../inline-registry'
 
-export interface MemoryQueueItem {
+interface InlineJobOwner {
+  /** Per-dispatch key only. Named handlers and chains manage their own lifetime. */
+  ownedInlineJobKey?: string
+}
+
+function disposeHandler(item: InlineJobOwner): void {
+  if (item.ownedInlineJobKey) unregisterInlineJob(item.ownedInlineJobKey)
+}
+
+export interface MemoryQueueItem extends InlineJobOwner {
   id: string
   queue: string
   payload: string
@@ -22,7 +32,7 @@ export interface MemoryQueueItem {
   createdAt: number
 }
 
-export interface MemoryFailedJob {
+export interface MemoryFailedJob extends InlineJobOwner {
   id: string
   uuid: string
   queue: string
@@ -33,7 +43,7 @@ export interface MemoryFailedJob {
   failedAt: Date
 }
 
-export interface MemoryPushOptions {
+export interface MemoryPushOptions extends InlineJobOwner {
   /** Process-local callbacks, kept outside the serialized envelope. */
   middleware?: JobMiddleware[]
   queue?: string
@@ -107,6 +117,7 @@ export class MemoryQueue {
       queue,
       payload: serialized,
       middleware: options.middleware?.slice(),
+      ownedInlineJobKey: options.ownedInlineJobKey,
       attempts: 0,
       maxTries: options.maxTries,
       timeout: options.timeout,
@@ -171,6 +182,9 @@ export class MemoryQueue {
    * Acknowledge successful completion of a reserved job, deleting it from the queue.
    */
   ack(id: string): boolean {
+    const item = this.store.items.get(String(id))
+    if (!item) return false
+    disposeHandler(item)
     return this.store.items.delete(String(id))
   }
 
@@ -202,6 +216,7 @@ export class MemoryQueue {
       queue: item.queue,
       payload: item.payload,
       middleware: item.middleware,
+      ownedInlineJobKey: item.ownedInlineJobKey,
       exception: error instanceof Error ? (error.stack || error.message) : String(error),
       attempts: item.attempts,
       failedAt: new Date(),
@@ -209,7 +224,7 @@ export class MemoryQueue {
 
     this.store.failed.push(failedRecord)
     if (this.store.failed.length > this.maxFailed) {
-      this.store.failed.splice(0, this.store.failed.length - this.maxFailed)
+      this.store.failed.splice(0, this.store.failed.length - this.maxFailed).forEach(disposeHandler)
     }
     return { ...failedRecord }
   }
@@ -226,7 +241,11 @@ export class MemoryQueue {
     const failed = this.store.failed[idx]
     if (!failed) return null
 
-    const item = this.push(failed.payload, { queue: failed.queue, middleware: failed.middleware })
+    const item = this.push(failed.payload, {
+      queue: failed.queue,
+      middleware: failed.middleware,
+      ownedInlineJobKey: failed.ownedInlineJobKey,
+    })
     this.store.failed.splice(idx, 1)
     return item
   }
@@ -261,7 +280,7 @@ export class MemoryQueue {
       entry => entry.id === String(failedId) || entry.uuid === String(failedId),
     )
     if (idx === -1) return false
-    this.store.failed.splice(idx, 1)
+    this.store.failed.splice(idx, 1).forEach(disposeHandler)
     return true
   }
 
@@ -272,15 +291,17 @@ export class MemoryQueue {
   pruneFailed(hours = 24, now: number = Date.now()): number {
     if (!Number.isFinite(hours))
       return 0
-    if (hours <= 0) {
-      const count = this.store.failed.length
-      this.store.failed = []
-      return count
-    }
-
     const cutoff = now - hours * 3600 * 1000
+    return this.removeFailed(entry => hours <= 0 || entry.failedAt.getTime() < cutoff)
+  }
+
+  private removeFailed(matches: (entry: MemoryFailedJob) => boolean): number {
     const before = this.store.failed.length
-    this.store.failed = this.store.failed.filter(entry => entry.failedAt.getTime() >= cutoff)
+    this.store.failed = this.store.failed.filter((entry) => {
+      if (!matches(entry)) return true
+      disposeHandler(entry)
+      return false
+    })
     return before - this.store.failed.length
   }
 
@@ -351,21 +372,10 @@ export class MemoryQueue {
    * Clear pending/reserved items (and optionally failed jobs) for a specific queue or all queues.
    */
   clear(queue?: string, includeFailed = true): void {
-    if (queue) {
-      for (const [id, item] of this.store.items) {
-        if (item.queue === queue)
-          this.store.items.delete(id)
-      }
-      if (includeFailed) {
-        this.store.failed = this.store.failed.filter(f => f.queue !== queue)
-      }
+    for (const [id, item] of this.store.items) {
+      if (!queue || item.queue === queue) this.ack(id)
     }
-    else {
-      this.store.items.clear()
-      if (includeFailed) {
-        this.store.failed = []
-      }
-    }
+    if (includeFailed) this.removeFailed(entry => !queue || entry.queue === queue)
   }
 }
 
@@ -381,8 +391,7 @@ export function getMemoryQueue(queueName = 'default', config?: MemoryQueueConfig
  */
 export function resetMemoryQueues(): void {
   const store = getGlobalStore()
-  store.items.clear()
-  store.failed = []
+  getMemoryQueue().clear()
   store.nextId = 1
   store.nextFailedId = 1
 }

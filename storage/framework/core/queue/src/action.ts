@@ -242,23 +242,8 @@ export class Job<T = unknown> {
     })
   }
 
-  private buildPlainEnvelope(payload?: unknown, registerInline = false): JobEnvelope {
+  private buildPlainEnvelope(payload?: unknown, inlineJobKey?: string): JobEnvelope {
     const jobName = this.name ?? this.constructor.name
-    let inlineJobKey: string | undefined
-    if (registerInline && (typeof this.handle === 'function' || this.action)) {
-      inlineJobKey = `inline:${jobName}:${crypto.randomUUID()}`
-      registerInlineJob(inlineJobKey, {
-        name: jobName,
-        handle: this.handle as ((payload: any, context?: any) => unknown) | undefined,
-        action: this.action as string | (() => unknown) | undefined,
-        middleware: this.middleware,
-        tries: typeof this.tries === 'number' ? this.tries : undefined,
-        timeout: this.timeout,
-        backoff: (Array.isArray(this.backoff) || typeof this.backoff === 'number') ? this.backoff : undefined,
-        encrypted: this.encrypted,
-      })
-    }
-
     return createEnvelope(
       jobName,
       payload,
@@ -282,7 +267,7 @@ export class Job<T = unknown> {
     const availableAt = opts?.delay ? now + opts.delay : now
 
     // Build and serialize synchronously before awaiting databaseModule (unless encrypted)
-    let envelope = this.buildPlainEnvelope(payload, false)
+    let envelope = this.buildPlainEnvelope(payload)
     if (this.encrypted) {
       envelope = await encryptEnvelopePayload(envelope)
     }
@@ -307,23 +292,42 @@ export class Job<T = unknown> {
   }
 
   private async dispatchToMemory(payload?: any, opts?: { delay?: number }): Promise<void> {
-    let envelope = this.buildPlainEnvelope(payload, true)
+    const jobName = this.name ?? this.constructor.name
+    const inlineJobKey = (typeof this.handle === 'function' || this.action)
+      ? `inline:${jobName}:${crypto.randomUUID()}`
+      : undefined
+    let envelope = this.buildPlainEnvelope(payload, inlineJobKey)
     if (this.encrypted) {
       envelope = await encryptEnvelopePayload(envelope)
     }
     const payloadJson = serializeEnvelope(envelope)
     const { getMemoryQueue } = await import('./drivers/memory')
     getMemoryQueue(this.queue || 'default').push(payloadJson, {
+      ownedInlineJobKey: inlineJobKey,
       queue: this.queue || 'default',
       delay: opts?.delay,
       maxTries: typeof this.tries === 'number' ? this.tries : undefined,
       timeout: this.timeout,
       backoff: (Array.isArray(this.backoff) || typeof this.backoff === 'number') ? this.backoff : undefined,
     })
+    // Publish the handler only once the synchronous push succeeds. Serialization,
+    // encryption and capacity errors must leave no entry in the registry.
+    if (inlineJobKey) {
+      registerInlineJob(inlineJobKey, {
+        name: jobName,
+        handle: this.handle as ((payload: any, context?: any) => unknown) | undefined,
+        action: this.action as string | (() => unknown) | undefined,
+        middleware: this.middleware,
+        tries: typeof this.tries === 'number' ? this.tries : undefined,
+        timeout: this.timeout,
+        backoff: (Array.isArray(this.backoff) || typeof this.backoff === 'number') ? this.backoff : undefined,
+        encrypted: this.encrypted,
+      })
+    }
   }
 
   private async dispatchToSqs(payload?: any, opts?: { delay?: number }): Promise<void> {
-    let envelope = this.buildPlainEnvelope(payload, false)
+    let envelope = this.buildPlainEnvelope(payload)
     if (this.encrypted) {
       envelope = await encryptEnvelopePayload(envelope)
     }
@@ -337,7 +341,7 @@ export class Job<T = unknown> {
   }
 
   private async dispatchToRedis(payload?: any, opts?: { delay?: number }): Promise<void> {
-    let envelope = this.buildPlainEnvelope(payload, false)
+    let envelope = this.buildPlainEnvelope(payload)
     if (this.encrypted) {
       envelope = await encryptEnvelopePayload(envelope)
     }
