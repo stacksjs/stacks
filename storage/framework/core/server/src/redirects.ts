@@ -211,11 +211,30 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
     return undefined
 
   const pathname = normalizePath(url.pathname)
+  if (pathname === PROTECTED_PREFIX.slice(0, -1) || pathname.startsWith(PROTECTED_PREFIX))
+    return undefined
+
   const rule = rules.get(pathname) ?? matchSubtree(pathname, rules)
   if (!rule)
     return undefined
 
   let location = rule.to
+  const base = URL.parse(location, url)
+  if (!base)
+    return undefined
+
+  if (base.origin === url.origin) {
+    // Matching ignores queries and fragments, so these would redirect forever.
+    const destination = normalizePath(base.pathname)
+    if (destination === rule.from)
+      return undefined
+
+    // A move into a child of the source (including /* to /en) would
+    // prepend the target again on every visit to the destination.
+    const nested = rule.from === '/' || destination.startsWith(`${rule.from}/`)
+    if (rule.subtree && nested && (pathname === destination || pathname.startsWith(`${destination}/`)))
+      return undefined
+  }
 
   // Append the part of the path the prefix did not claim, so a subtree rule
   // lands on the matching page rather than the target's root.
@@ -248,8 +267,7 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
     location += location.includes('?') ? `&${url.search.slice(1)}` : url.search
   }
 
-  const target = URL.parse(location, url)
-  const external = target && (target.protocol === 'http:' || target.protocol === 'https:') && target.origin !== url.origin
+  const external = base.origin !== url.origin
 
   if (external && requestHeaders?.get('X-STX-Router') === 'true') {
     // stx would otherwise follow the redirect as a fetch subject to CORS.

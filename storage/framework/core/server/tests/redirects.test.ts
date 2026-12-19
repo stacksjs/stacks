@@ -334,3 +334,33 @@ export const routeRedirects = {
     expect(res2?.headers.get('Location')).not.toStartWith('/\\')
   })
 })
+
+test('a site-wide redirect leaves the API to its own router', () => {
+  const rules = resolveRedirectRules({ '/*': 'https://new.example.org' })
+  expect(resolveRedirect(at('/api'), rules)).toBeUndefined()
+  expect(resolveRedirect(at('/api/orders'), rules)).toBeUndefined()
+  expect(resolveRedirect(at('/api-guide'), rules)?.status).toBe(301)
+})
+
+test('a local subtree move stops once the request reaches the destination', () => {
+  const rules = resolveRedirectRules({ '/*': '/en', '/en/old': '/en/new' })
+  expect(resolveRedirect(at('/help'), rules)?.headers.get('location')).toBe('/en/help')
+  expect(resolveRedirect(at('/en/help'), rules)).toBeUndefined()
+  expect(resolveRedirect(at('/en'), rules)).toBeUndefined()
+  expect(resolveRedirect(at('/english'), rules)?.headers.get('location')).toBe('/en/english')
+  expect(resolveRedirect(at('/en/old'), rules)?.headers.get('location')).toBe('/en/new')
+  const nested = resolveRedirectRules({ '/docs/*': 'http://localhost/docs/v2' })
+  expect(resolveRedirect(at('/docs/v2/intro'), nested)).toBeUndefined()
+})
+
+test('same-origin self redirects stop even with a query, fragment or absolute URL', () => {
+  const rules = resolveRedirectRules({
+    '/here': '/here?x=1',
+    '/docs': '/docs#intro',
+    '/posts/*': 'http://localhost/posts',
+  })
+  expect(resolveRedirect(at('/here?x=1'), rules)).toBeUndefined()
+  expect(resolveRedirect(at('/docs'), rules)).toBeUndefined()
+  expect(resolveRedirect(at('/posts/42'), rules)).toBeUndefined()
+  expect(resolveRedirect(new URL('https://old.example.org/posts/42'), rules)?.status).toBe(301)
+})

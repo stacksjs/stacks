@@ -173,7 +173,7 @@ export function resolveRewrite(pathname: string, rules?: RewriteRules): string |
     return undefined
 
   const path = normalizePath(pathname)
-  if (!path)
+  if (!path || path === PROTECTED_PREFIX.slice(0, -1) || path.startsWith(PROTECTED_PREFIX))
     return undefined
 
   const exact = rules.get(path)

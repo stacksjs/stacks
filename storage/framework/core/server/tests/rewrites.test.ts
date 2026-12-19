@@ -106,3 +106,10 @@ describe('describeRewriteRules', () => {
     expect(describeRewriteRules(resolveRewriteRules())).toBe('')
   })
 })
+
+it('keeps API requests out of both catch-all and bare prefix rewrites', () => {
+  const rules = resolveRewriteRules({ '/*': '/api/pages/*', '/a*': '/api/a*' })
+  expect(resolveRewrite('/api', rules)).toBeUndefined()
+  expect(resolveRewrite('/api/orders', rules)).toBeUndefined()
+  expect(resolveRewrite('/api-guide', rules)).toBe('/api/api-guide')
+})
