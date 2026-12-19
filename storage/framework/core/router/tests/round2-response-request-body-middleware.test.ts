@@ -514,6 +514,29 @@ describe('file validators', () => {
     return path
   }
 
+  it('ignores a Range on HEAD and reports the full file length', async () => {
+    const res = await response.file(fixture(), {
+      request: new Request('http://localhost/file', { method: 'HEAD', headers: { Range: 'bytes=2-' } }),
+    })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-length')).toBe('7')
+    expect(res.headers.has('content-range')).toBe(false)
+    expect(res.body).toBeNull()
+  })
+
+  it('revalidates against overridden file response headers', async () => {
+    const path = fixture()
+    const lastModified = 'Sun, 06 Nov 1994 08:49:37 GMT'
+    for (const [name, value] of Object.entries({ 'If-None-Match': 'W/"v2"', 'If-Modified-Since': lastModified })) {
+      const res = await response.file(path, {
+        headers: { 'ETag': '"v2"', 'Last-Modified': lastModified },
+        request: new Request('http://localhost/file', { headers: { [name]: value } }),
+      })
+      expect(res.status).toBe(304)
+      expect(res.body).toBeNull()
+    }
+  })
+
   it('resumes a download only when If-Range matches the current strong tag or date', async () => {
     const path = fixture()
     const lastModified = 'Sun, 06 Nov 1994 08:49:37 GMT'
@@ -549,4 +572,9 @@ it('keeps streamed JSON valid when a value has no JSON representation', async ()
     tail: true,
   })
   expect(await streamed.json()).toEqual({ items: [null, null, 3], tail: true })
+})
+
+it('frames every SSE data and comment line, including bare carriage returns', async () => {
+  const stream = response.sse(['one\rtwo', { comment: 'a\rb', data: 'three\r\nfour\rfive' }])
+  expect(await stream.text()).toBe('data: one\ndata: two\n\n: a\n: b\ndata: three\ndata: four\ndata: five\n\n')
 })

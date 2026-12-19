@@ -7,6 +7,7 @@ import type { KnownRouteName } from '@stacksjs/bun-router'
 import type { RequiresUrlParams, UrlParams, UrlParamValue } from './stacks-router'
 import { realpath, stat, unlink } from 'node:fs/promises'
 import { basename, isAbsolute, relative, resolve } from 'node:path'
+import { ifNoneMatchMatches } from './cache-control'
 import { isSecureCsrfOrigin } from './csrf'
 import { getCurrentRequest } from './request-context'
 import { url as resolveNamedUrl } from './stacks-router'
@@ -276,13 +277,13 @@ export function streamJson(
 
 function formatSseMessage(item: string | SseEvent): string {
   if (typeof item === 'string') {
-    const lines = item.split(/\r?\n/).map(line => `data: ${line}`).join('\n')
+    const lines = item.split(/\r\n|[\r\n]/).map(line => `data: ${line}`).join('\n')
     return `${lines}\n\n`
   }
 
   const lines: string[] = []
   if (item.comment !== undefined) {
-    for (const line of String(item.comment).split(/\r?\n/))
+    for (const line of String(item.comment).split(/\r\n|[\r\n]/))
       lines.push(`: ${line}`)
   }
   if (item.id !== undefined)
@@ -293,7 +294,7 @@ function formatSseMessage(item: string | SseEvent): string {
     lines.push(`retry: ${Math.max(0, Math.floor(item.retry))}`)
 
   const payload = typeof item.data === 'string' ? item.data : JSON.stringify(item.data)
-  for (const line of payload.split(/\r?\n/))
+  for (const line of payload.split(/\r\n|[\r\n]/))
     lines.push(`data: ${line}`)
 
   return `${lines.join('\n')}\n\n`
@@ -354,13 +355,6 @@ export function streamDownload(
 
 function weakFileEtag(size: number, mtimeMs: number): string {
   return `W/"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`
-}
-
-function etagMatchesHeader(header: string | null, etag: string): boolean {
-  if (!header) return false
-  const stripWeak = (v: string) => v.trim().replace(/^W\//, '')
-  const target = stripWeak(etag)
-  return header.split(',').some(part => part.trim() === '*' || stripWeak(part) === target)
 }
 
 function parseSingleByteRange(
@@ -559,8 +553,8 @@ export async function fileResponse(
   const method = (req?.method ?? 'GET').toUpperCase()
   if (req && (method === 'GET' || method === 'HEAD') && options.etag !== false) {
     const ifNoneMatch = req.headers.get('if-none-match')
-    if (ifNoneMatch && etag) {
-      if (etagMatchesHeader(ifNoneMatch, etag)) {
+    if (ifNoneMatch !== null) {
+      if (ifNoneMatchMatches(ifNoneMatch, headers.get('etag') ?? '')) {
         return new Response(null, { status: 304, headers })
       }
     }
@@ -568,7 +562,8 @@ export async function fileResponse(
       const ifModifiedSince = req.headers.get('if-modified-since')
       if (ifModifiedSince) {
         const sinceMs = Date.parse(ifModifiedSince)
-        if (Number.isFinite(sinceMs) && Math.floor(mtimeMs / 1000) * 1000 <= sinceMs) {
+        const modifiedMs = Date.parse(headers.get('last-modified') ?? '')
+        if (Number.isFinite(sinceMs) && modifiedMs <= sinceMs) {
           return new Response(null, { status: 304, headers })
         }
       }
@@ -582,7 +577,7 @@ export async function fileResponse(
   const canResume = ifRange == null || (ifRange.startsWith('"')
     ? ifRange === headers.get('etag')
     : Number.isFinite(Date.parse(ifRange)) && ifRange === headers.get('last-modified'))
-  if (rangeHeader && canResume) {
+  if (method === 'GET' && rangeHeader && canResume) {
     const parsedRange = parseSingleByteRange(rangeHeader, size)
     if (parsedRange === 'unsatisfiable') {
       headers.set('Content-Range', `bytes */${size}`)
@@ -594,8 +589,6 @@ export async function fileResponse(
       const chunkLength = end - start + 1
       headers.set('Content-Range', `bytes ${start}-${end}/${size}`)
       headers.set('Content-Length', String(chunkLength))
-      if (method === 'HEAD')
-        return new Response(null, { status: 206, headers })
 
       const sliceStream = bunFile.slice(start, end + 1).stream()
       const body = options.deleteFileAfterSend

@@ -104,3 +104,17 @@ describe('shutdown hooks', () => {
     expect(ran).toBe(true)
   })
 })
+
+it('shares the active shutdown when a hook triggers another stop', async () => {
+  resetShutdownHooks()
+  let calls = 0
+  let nested: Promise<void> | undefined
+  route.stopping('close', () => {
+    if (++calls === 1)
+      nested = runShutdownHooks()
+  })
+  const shutdown = runShutdownHooks()
+  await shutdown
+  expect(calls).toBe(1)
+  expect(nested).toBe(shutdown)
+})

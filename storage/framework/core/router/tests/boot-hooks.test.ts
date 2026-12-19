@@ -92,3 +92,19 @@ describe('boot hooks', () => {
     expect(true).toBe(true)
   })
 })
+
+it('makes concurrent servers wait for the same pending preparation', async () => {
+  resetBootHooks()
+  const gate = Promise.withResolvers<void>()
+  const events: string[] = []
+  route.booting('warm', async () => {
+    await gate.promise
+    events.push('ready')
+  })
+  const first = runBootHooks()
+  const second = runBootHooks().then(() => { events.push('serving') })
+  await Promise.resolve()
+  gate.resolve()
+  await Promise.all([first, second])
+  expect(events).toEqual(['ready', 'serving'])
+})

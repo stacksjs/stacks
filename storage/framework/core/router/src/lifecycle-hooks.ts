@@ -28,7 +28,7 @@ export interface BootHook {
 const bootHooks: BootHook[] = []
 
 /** Hooks already run, so a second `serve()` in one process does not repeat them. */
-let bootHooksRun = false
+let bootHooksRun: Promise<void> | undefined
 
 export function registerBootHook(name: string, run: () => void | Promise<void>): void {
   bootHooks.push({ name, run })
@@ -37,12 +37,11 @@ export function registerBootHook(name: string, run: () => void | Promise<void>):
 /**
  * Run every registered boot hook, once per process.
  */
-export async function runBootHooks(): Promise<void> {
-  if (bootHooksRun)
-    return
+export function runBootHooks(): Promise<void> {
+  return bootHooksRun ??= Promise.resolve().then(prepareServer)
+}
 
-  bootHooksRun = true
-
+async function prepareServer(): Promise<void> {
   for (const hook of bootHooks) {
     try {
       await hook.run()
@@ -57,7 +56,7 @@ export async function runBootHooks(): Promise<void> {
 /** For tests, and for a process that genuinely re-boots. */
 export function resetBootHooks(): void {
   bootHooks.length = 0
-  bootHooksRun = false
+  bootHooksRun = undefined
 }
 
 /**
@@ -99,6 +98,8 @@ export function registerShutdownHookOnce(name: string, run: () => void | Promise
 export function runShutdownHooks(): Promise<void> {
   const state = shutdownHooks()
   state.running ??= Promise.all(state.hooks.map(async (hook) => {
+    // Publish the shared promise before a hook can initiate shutdown again.
+    await Promise.resolve()
     try {
       await hook.run()
     }
