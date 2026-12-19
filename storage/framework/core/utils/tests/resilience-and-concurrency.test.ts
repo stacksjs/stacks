@@ -299,3 +299,14 @@ describe('CircuitBreaker', () => {
     CircuitBreaker.clear()
   })
 })
+
+test('state observers cannot replace a failed call or trigger fallback for a successful probe', async () => {
+  const breaker = createCircuitBreaker({
+    failureThreshold: 1,
+    resetTimeoutMs: 0,
+    onStateChange() { throw new Error('telemetry failed') },
+  })
+  await expect(breaker.execute(() => { throw new Error('offline') })).rejects.toThrow('offline')
+  expect(await breaker.execute(() => 'paid', () => 'retry')).toBe('paid')
+  expect(breaker.state()).toBe('closed')
+})

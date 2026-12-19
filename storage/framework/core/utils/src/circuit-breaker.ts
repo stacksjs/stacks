@@ -120,7 +120,15 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
     if (currentState === to) return
     const from = currentState
     currentState = to
-    onStateChange?.({ name, from, to, reason, timestamp })
+    // Observers must never turn a completed operation into a failed call.
+    if (onStateChange) {
+      try {
+        void Promise.resolve(onStateChange({ name, from, to, reason, timestamp })).catch(() => {})
+      }
+      catch {
+        // The state change has already committed.
+      }
+    }
   }
 
   function computeResetDelay(): number {
