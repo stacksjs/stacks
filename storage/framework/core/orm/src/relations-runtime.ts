@@ -457,6 +457,41 @@ export async function executeOrmSql(
   return normalizeRows(await target.unsafe(adapted, params).execute())
 }
 
+export interface BulkStatement {
+  sql: string
+  params: unknown[]
+}
+
+export async function executeBulkStatements(statements: BulkStatement[]): Promise<number> {
+  const write = async () => {
+    let affected = 0
+    for (const { sql, params } of statements)
+      affected += await executeOrmWrite(sql, params)
+    return affected
+  }
+  // Splitting a single logical write at the parameter limit must preserve atomicity.
+  if (statements.length < 2 || isPretending()) return write()
+  if (isInTransaction()) return db.savepoint(write)
+  // Use the same SQLite handle as executeOrmWrite. A separately configured
+  // ORM can have its own in-memory database. Never yield inside its transaction.
+  if (getDatabaseDialect() === 'sqlite') {
+    const sqlite = getDatabase()
+    if (sqlite && typeof sqlite.transaction === 'function') {
+      if (hasBeforeQueryHooks()) {
+        for (let i = 0; i < statements.length; i++) await runBeforeQueryHooks()
+      }
+      markContextWrote()
+      return sqlite.transaction(() => {
+        let count = 0
+        for (const { sql, params } of statements)
+          count += mutationCount(sqlite.run(sql, ...(params as any[])))
+        return count
+      })()
+    }
+  }
+  return db.transaction(write)
+}
+
 export async function executeOrmWrite(sql: string, params: unknown[] = []): Promise<number> {
   if (isPretending()) {
     recordPretendedQuery(sql, params)

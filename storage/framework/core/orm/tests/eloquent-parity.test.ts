@@ -223,6 +223,7 @@ describe('ORM Eloquent parity suite', () => {
     db = getDatabase()
 
     db.run(`CREATE TABLE ep_authors (
+      uuid TEXT,
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       first_name TEXT,
       last_name TEXT,
@@ -231,7 +232,7 @@ describe('ORM Eloquent parity suite', () => {
       active INTEGER DEFAULT 1,
       secret_note TEXT,
       street TEXT,
-      city TEXT,
+      city TEXT DEFAULT 'Unknown',
       created_at TEXT,
       updated_at TEXT
     )`)
@@ -559,6 +560,54 @@ describe('ORM Eloquent parity suite', () => {
   })
 
   describe('chunkById, lazy, lazyById, and upsert', () => {
+    it('uses database defaults for omitted columns in mixed insertOrIgnore rows', async () => {
+      await Author.insertOrIgnore([{ email: 'a@test.dev', city: 'Bonn' }, { email: 'b@test.dev' }])
+      expect(Author.where('email', 'b@test.dev').first().city).toBe('Unknown')
+    })
+
+    it('retains the existing UUID on a natural-key conflict', async () => {
+      const Writer = defineModel({
+        name: 'EpWriter',
+        table: 'ep_authors',
+        traits: { useUuid: true },
+        attributes: { email: { fillable: true }, city: { fillable: true } },
+      } as const)
+      await Writer.upsert([{ email: 'writer@test.dev', city: 'Rome' }], 'email')
+      const original = Writer.first()?.uuid
+      expect(original).toBeTruthy()
+      await Writer.upsert([{ email: 'writer@test.dev', city: 'Milan' }], 'email')
+      expect(Writer.first()?.uuid).toBe(original)
+    })
+
+    it('distinguishes omitted columns from explicit nulls in a mixed upsert', async () => {
+      const one = await Author.create({ email: 'one@test.dev', city: 'London' })
+      const two = await Author.create({ email: 'two@test.dev', city: 'Paris' })
+      await Author.upsert([{ email: 'one@test.dev', firstName: 'New' }, { email: 'two@test.dev', city: null }], 'email')
+      expect(Author.find(one.id).city).toBe('London')
+      expect(Author.find(two.id).city).toBeNull()
+    })
+
+    it('keeps stored attributes when an upsert omits columns with declared defaults', async () => {
+      const author = await Author.create({ email: 'existing@test.dev', role: 'editor', active: 0 })
+      await Author.upsert([{ email: 'existing@test.dev', firstName: 'Revised' }], 'email')
+      const updated = Author.find(author.id)
+      expect(updated.firstName).toBe('Revised')
+      expect(updated.role).toBe('editor')
+      expect(updated.active).toBe(0)
+    })
+
+    it('rolls back earlier upsert chunks when a later row fails', async () => {
+      db.run("CREATE TRIGGER reject_bad_author BEFORE INSERT ON ep_authors WHEN NEW.email = 'bad' BEGIN SELECT RAISE(ABORT, 'invalid author'); END")
+      try {
+        const rows = Array.from({ length: 300 }, (_, index) => ({ email: String(index) }))
+        await expect(Author.upsert([...rows, { email: 'bad' }], 'email')).rejects.toThrow(/invalid author/)
+        expect(Author.count()).toBe(0)
+      }
+      finally {
+        db.run('DROP TRIGGER reject_bad_author')
+      }
+    })
+
     it('iterates with chunkById (including early stop), lazy, and lazyById', async () => {
       for (let i = 1; i <= 5; i++) {
         await Author.create({ firstName: `User${i}`, lastName: 'Test', email: `u${i}@example.com`, active: 1 })

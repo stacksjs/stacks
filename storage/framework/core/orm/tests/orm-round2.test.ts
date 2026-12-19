@@ -182,7 +182,7 @@ describe('ORM Round 2 parity suite', () => {
     )`)
     sqlite.run(`CREATE TABLE r2_documents (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      title TEXT,
+      title TEXT UNIQUE,
       content TEXT,
       version INTEGER NOT NULL DEFAULT 1,
       created_at TEXT,
@@ -514,6 +514,29 @@ describe('ORM Round 2 parity suite', () => {
   })
 
   describe('Optimistic Locking trait', () => {
+    it('rejects a changed primary key before a locked save can overwrite another row', async () => {
+      const first = await Document.create({ title: 'First', content: 'Draft' })
+      const second = await Document.create({ title: 'Second', content: 'Independent' })
+      first.id = second.id
+      first.content = 'Revised'
+      await expect(Promise.resolve().then(() => first.save())).rejects.toThrow(/primary key/)
+      expect(Document.find(second.id).content).toBe('Independent')
+    })
+
+    it('invalidates stale instances after an upsert with explicit update columns', async () => {
+      const stale = await Document.create({ title: 'Spec', content: 'Initial' })
+      await Document.upsert([{ title: 'Spec', content: 'Current' }], 'title', ['content'])
+      expect(Document.find(stale.id).version).toBe(2)
+      await expect(Promise.resolve().then(() => stale.update({ content: 'Stale' }))).rejects.toBeInstanceOf(StaleObjectError)
+    })
+
+    it('checks a stale custom version supplied by attribute name on static update', async () => {
+      const entry = await Ledger.create({ label: 'Initial' })
+      await Ledger.update(entry.id, { label: 'Current', lockVersion: 1 })
+      await expect(Promise.resolve().then(() => Ledger.update(entry.id, { label: 'Stale', lockVersion: 1 }))).rejects.toBeInstanceOf(StaleObjectError)
+      expect(Ledger.find(entry.id).label).toBe('Current')
+    })
+
     it('increments version on save and throws StaleObjectError on concurrent stale update', async () => {
       const doc = await Document.create({ title: 'Spec v1', content: 'Initial' })
       expect(doc.version).toBe(1)

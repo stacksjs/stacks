@@ -84,6 +84,8 @@ import {
   attachRelationAggregates,
   buildRelationExistsClause,
   executeOrmSql,
+  type BulkStatement,
+  executeBulkStatements,
   executeOrmWrite,
   getDeclaredRelationNames,
   loadMissingRelations,
@@ -1016,6 +1018,9 @@ async function executeOptimisticInstanceUpdate(
   const pkVal = target._attributes?.[pk] ?? target.id
   if (pkVal == null)
     throw new Error(`[ORM] Cannot update ${def.name} without primary key '${pk}'`)
+
+  if (target._original?.[pk] !== pkVal)
+    throw new Error(`[ORM] Cannot change the primary key of ${def.name} during an optimistic update`)
 
   assertSafeIdentifier(def.table, { context: 'optimistic lock table' })
   assertSafeIdentifier(pk, { context: 'optimistic lock primary key' })
@@ -3397,6 +3402,27 @@ function withDeclaredDefaults(
   return Object.assign(out, missing)
 }
 
+interface BulkChunk {
+  columns: string[]
+  updates: string[]
+  rows: Record<string, unknown>[]
+}
+
+// Only consecutive rows with matching insert and update columns may share
+// SQL. Keep input order when the same conflict key occurs more than once.
+function appendBulkRow(chunks: BulkChunk[], row: Record<string, unknown>, updates: string[] = []): void {
+  const columns = Object.keys(row)
+  const last = chunks.at(-1)
+  if (last && last.rows.length < Math.floor(900 / columns.length)
+    && columns.length === last.columns.length && last.columns.every(col => Object.hasOwn(row, col))
+    && updates.length === last.updates.length && last.updates.every(col => updates.includes(col))) {
+    last.rows.push(row)
+  }
+  else {
+    chunks.push({ columns, updates, rows: [row] })
+  }
+}
+
 /**
  * Add Laravel-style static CRUD sugar to a Stacks model.
  *
@@ -3514,14 +3540,18 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
                 encryptedData[alias] = yield* wait(encryptValueInPlace(encryptedData[alias], sensitiveColumn(definition, key)))
             }
           }
-          const expectedVersionRaw = encryptedData[versionCol]
+          let expectedVersionRaw: unknown
           const setClauses: string[] = []
           const params: unknown[] = []
           const writtenCols = new Set<string>()
           const tenancyCfg = resolveTenancyConfig(definition.traits as Record<string, unknown> | undefined)
           for (const [k, v] of Object.entries(encryptedData)) {
             const col = toColumnName(k)
-            if (col === pk || col === versionCol) continue
+            if (col === versionCol) {
+              expectedVersionRaw = v
+              continue
+            }
+            if (col === pk) continue
             if (tenancyCfg && !Tenancy.isSuspended() && Tenancy.current() !== null && col === tenancyCfg.column && String(v) !== String(Tenancy.current()))
               throw new MassAssignmentException(definition.name, k, 'guarded')
             assertSafeIdentifier(col, { context: 'static optimistic update col' })
@@ -3709,14 +3739,19 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       const encryptedKeys = getEncryptedKeysForDefinition(definition)
       const now = sqlDateTime()
 
-      const preparedRows: Record<string, unknown>[] = []
-      const allColumnsSet = new Set<string>()
+      const chunks: BulkChunk[] = []
+      const uniqueSet = new Set(uniqueCols)
+      const tenantCol = tenancyCfg && !Tenancy.isSuspended() ? tenancyCfg.column : null
+      const optVersionCol = optLock?.column ?? null
+      const requested = updateColumns?.map(c => toColumnName(String(c)))
+      for (const col of requested ?? []) assertSafeIdentifier(col, { context: 'upsert updateColumn' })
 
       for (const rawRow of rows) {
         applyMassAssignmentRules(definition, rawRow)
         let processed: Record<string, unknown> = await applyDefinedSetters(definition, rawRow)
         if (casts && Object.keys(casts).length > 0)
           processed = castAttributes(processed, casts, 'set')
+        const supplied = new Set(Object.keys(processed).filter(key => processed[key] !== undefined).map(toColumnName))
         processed = withDeclaredDefaults(definition, processed)
         if (encryptedKeys.length > 0) {
           processed = { ...processed }
@@ -3732,20 +3767,16 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           const col = toColumnName(k)
           assertSafeIdentifier(col, { context: 'upsert column' })
           snakeRow[col] = v
-          allColumnsSet.add(col)
         }
         if (hasUuid && !snakeRow.uuid) {
           snakeRow.uuid = crypto.randomUUID()
-          allColumnsSet.add('uuid')
         }
         if (hasTimestamps) {
           if (snakeRow.created_at === undefined) {
             snakeRow.created_at = now
-            allColumnsSet.add('created_at')
           }
           if (snakeRow.updated_at === undefined) {
             snakeRow.updated_at = now
-            allColumnsSet.add('updated_at')
           }
         }
         const withTenant = applyTenancyDefaultsToPayload(definition as Record<string, any>, snakeRow)
@@ -3754,39 +3785,29 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
             const col = toColumnName(tk)
             assertSafeIdentifier(col, { context: 'upsert tenant column' })
             snakeRow[col] = tv
-            allColumnsSet.add(col)
           }
         }
         if (optLock && snakeRow[optLock.column] === undefined) {
           assertSafeIdentifier(optLock.column, { context: 'upsert optimistic lock column' })
           snakeRow[optLock.column] = 1
-          allColumnsSet.add(optLock.column)
         }
-        preparedRows.push(snakeRow)
+        // Defaults and generated UUIDs belong to inserts only.
+        if (hasUuid && !processed.uuid) supplied.delete('uuid')
+        if (hasTimestamps) supplied.add('updated_at')
+        const updates = (requested ?? [...supplied].filter(c => !uniqueSet.has(c) && c !== pk && c !== 'created_at'))
+          .filter(c => c !== tenantCol && supplied.has(c))
+        if (optVersionCol && updates.length > 0 && !updates.includes(optVersionCol))
+          updates.push(optVersionCol)
+        appendBulkRow(chunks, snakeRow, updates)
       }
-
-      const columns = [...allColumnsSet]
-      const uniqueSet = new Set(uniqueCols)
-      const tenantCol = tenancyCfg && !Tenancy.isSuspended() ? tenancyCfg.column : null
-      const optVersionCol = optLock?.column ?? null
-      const rawUpdateCols = updateColumns !== undefined
-        ? updateColumns.map(c => toColumnName(String(c)))
-        : columns.filter(c => !uniqueSet.has(c) && c !== pk && c !== 'created_at')
-      const resolvedUpdateCols = rawUpdateCols.filter(c => c !== tenantCol)
-
-      for (const col of resolvedUpdateCols) assertSafeIdentifier(col, { context: 'upsert updateColumn' })
 
       const dialect = getDatabaseDialect()
       const isMysqlWire = dialect === 'mysql' || (dialect as string) === 'singlestore' || (dialect as string) === 'vitess'
       const qTable = quoteSqlIdent(definition.table, dialect)
-      const qCols = columns.map(c => quoteSqlIdent(c, dialect)).join(', ')
-      const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
-      const maxRowsPerChunk = Math.max(1, Math.floor(900 / Math.max(1, columns.length)))
-
-      markContextWrote()
-      let totalAffected = 0
-      for (let start = 0; start < preparedRows.length; start += maxRowsPerChunk) {
-        const chunk = preparedRows.slice(start, start + maxRowsPerChunk)
+      const statements: BulkStatement[] = []
+      for (const { columns, updates: resolvedUpdateCols, rows: chunk } of chunks) {
+        const qCols = columns.map(c => quoteSqlIdent(c, dialect)).join(', ')
+        const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
         const valuesSql = chunk.map(() => rowPlaceholder).join(', ')
         const params: unknown[] = []
         for (const row of chunk) {
@@ -3820,17 +3841,17 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
                 return `${qc} = ${qTable}.${qc} + 1`
               return `${qc} = excluded.${qc}`
             }).join(', ')
-            const tenantGuard = tenantCol && allColumnsSet.has(tenantCol)
+            const tenantGuard = tenantCol && columns.includes(tenantCol)
               ? ` WHERE ${qTable}.${quoteSqlIdent(tenantCol, dialect)} = excluded.${quoteSqlIdent(tenantCol, dialect)}`
               : ''
             sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON CONFLICT ${conflictTarget} DO UPDATE SET ${setClause}${tenantGuard}`
           }
         }
 
-        totalAffected += await executeOrmWrite(sql, params)
+        statements.push({ sql, params })
       }
 
-      return totalAffected
+      return executeBulkStatements(statements)
     }
   }
 
@@ -3850,8 +3871,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       const optLock = resolveOptimisticLockingConfig(traits)
       const now = sqlDateTime()
 
-      const preparedRows: Record<string, unknown>[] = []
-      const allColumnsSet = new Set<string>()
+      const chunks: BulkChunk[] = []
 
       for (const rawRow of rows) {
         applyMassAssignmentRules(definition, rawRow)
@@ -3865,41 +3885,31 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           const col = toColumnName(k)
           assertSafeIdentifier(col, { context: 'insertOrIgnore column' })
           snakeRow[col] = v
-          allColumnsSet.add(col)
         }
         if (hasUuid && !snakeRow.uuid) {
           snakeRow.uuid = crypto.randomUUID()
-          allColumnsSet.add('uuid')
         }
         if (hasTimestamps) {
           if (snakeRow.created_at === undefined) {
             snakeRow.created_at = now
-            allColumnsSet.add('created_at')
           }
           if (snakeRow.updated_at === undefined) {
             snakeRow.updated_at = now
-            allColumnsSet.add('updated_at')
           }
         }
         if (optLock && snakeRow[optLock.column] === undefined) {
           assertSafeIdentifier(optLock.column, { context: 'insertOrIgnore optimistic lock column' })
           snakeRow[optLock.column] = 1
-          allColumnsSet.add(optLock.column)
         }
-        preparedRows.push(snakeRow)
+        appendBulkRow(chunks, snakeRow)
       }
 
-      const columns = [...allColumnsSet]
       const dialect = getDatabaseDialect()
       const qTable = quoteSqlIdent(definition.table, dialect)
-      const qCols = columns.map(c => quoteSqlIdent(c, dialect)).join(', ')
-      const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
-      const maxRowsPerChunk = Math.max(1, Math.floor(900 / Math.max(1, columns.length)))
-
-      markContextWrote()
-      let totalAffected = 0
-      for (let start = 0; start < preparedRows.length; start += maxRowsPerChunk) {
-        const chunk = preparedRows.slice(start, start + maxRowsPerChunk)
+      const statements: BulkStatement[] = []
+      for (const { columns, rows: chunk } of chunks) {
+        const qCols = columns.map(c => quoteSqlIdent(c, dialect)).join(', ')
+        const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
         const valuesSql = chunk.map(() => rowPlaceholder).join(', ')
         const params: unknown[] = []
         for (const row of chunk) {
@@ -3914,10 +3924,10 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         else
           sql = `INSERT OR IGNORE INTO ${qTable} (${qCols}) VALUES ${valuesSql}`
 
-        totalAffected += await executeOrmWrite(sql, params)
+        statements.push({ sql, params })
       }
 
-      return totalAffected
+      return executeBulkStatements(statements)
     }
   }
 
