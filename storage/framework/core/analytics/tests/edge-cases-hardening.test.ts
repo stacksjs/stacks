@@ -21,8 +21,10 @@ afterEach(() => {
 describe('analytics hardening — retention rollups, prototype keys, invalid dates & SQL table guard', () => {
   // Exercise database driver representations of integer primary keys.
   function pagedEvents(ids: Array<string | bigint>) {
+    let pages = 0
     return {
       selectFrom() {
+        if (++pages > ids.length + 1) throw new Error('Unexpected extra page')
         let cursor: unknown
         return {
           select() { return this },
@@ -42,7 +44,7 @@ describe('analytics hardening — retention rollups, prototype keys, invalid dat
   }
 
   it('continues across digit boundaries with numeric string and bigint IDs', async () => {
-    for (const ids of [['9', '10', '11'], [9007199254740993n, 9007199254740994n, 9007199254740995n]]) {
+    for (const ids of [['9', '10', '11'], ['1', '10', '9'], [9007199254740993n, 9007199254740994n, 9007199254740995n]]) {
       const rollup = await rollupDailyAnalytics({ batchSize: 1, db: pagedEvents(ids) })
       expect(rollup.totalEvents).toBe(3)
     }
@@ -50,6 +52,16 @@ describe('analytics hardening — retention rollups, prototype keys, invalid dat
 
   it('rejects a stalled page instead of returning a partial rollup with duplicates', async () => {
     await expect(rollupDailyAnalytics({ batchSize: 1, db: pagedEvents(['9', '9']) }))
+      .rejects.toThrow(/cursor/i)
+  })
+
+  it('rejects a loop alternating numeric and lexical cursor comparisons', async () => {
+    await expect(rollupDailyAnalytics({ batchSize: 1, db: pagedEvents(['9', '10', '9']) }))
+      .rejects.toThrow(/cursor/i)
+  })
+
+  it('rejects a short final page starting with the previous cursor', async () => {
+    await expect(rollupDailyAnalytics({ batchSize: 3, db: pagedEvents(['1', '2', '3', '3', '4']) }))
       .rejects.toThrow(/cursor/i)
   })
 

@@ -150,15 +150,26 @@ function mapToNullSafeRecord(map: Map<string, number>): Record<string, number> {
 
 type EventCursor = number | bigint | string
 
-function cursorAdvances(prev: EventCursor | null, next: EventCursor): boolean {
-  if (prev === null)
-    return true
-  // A BIGINT may arrive as decimal text. The database orders it numerically,
-  // while text primary keys (including digit-only ones) may sort lexically.
-  if (typeof prev === 'string' && typeof next === 'string') {
-    return next > prev || (/^\d+$/.test(prev) && /^\d+$/.test(next) && BigInt(next) > BigInt(prev))
+// BIGINT keys may arrive as decimal strings and text keys may be digit-only.
+// At least one ordering must hold for the entire scan, including short pages.
+class RollupCursor {
+  lastId: EventCursor | null = null
+  private numeric = true
+  private lexical = true
+
+  advance(id: EventCursor | null | undefined): void {
+    if (id == null || id === '' || (typeof id === 'number' && !Number.isSafeInteger(id)))
+      throw new Error('[analytics] Rollup cursor is invalid')
+
+    const prev = this.lastId
+    this.lexical &&= typeof id === 'string' && (prev === null || id > prev)
+    this.numeric &&= typeof id === 'number' || typeof id === 'bigint' || (typeof id === 'string' && /^-?\d+$/.test(id))
+    if (this.numeric && prev !== null)
+      this.numeric = typeof id === 'string' && typeof prev === 'string' ? BigInt(id) > BigInt(prev) : id > prev
+    if (!this.lexical && !this.numeric)
+      throw new Error('[analytics] Rollup cursor did not advance')
+    this.lastId = id
   }
-  return next > prev
 }
 
 const DEFAULT_ROLLUP_BATCH_SIZE = 5_000
@@ -211,7 +222,7 @@ export async function rollupDailyAnalytics(
   const utmSourcesMap = new Map<string, number>()
   const utmCampaignsMap = new Map<string, number>()
 
-  let lastId: EventCursor | null = null
+  const cursor = new RollupCursor()
   while (true) {
     interface PaginatedQuery {
       where?: (col: string, op: string, val: unknown) => PaginatedQuery
@@ -236,8 +247,8 @@ export async function rollupDailyAnalytics(
       created_at?: string | null
     }>
 
-    const cursorQuery = lastId !== null && typeof baseQuery.where === 'function'
-      ? baseQuery.where('id', '>', lastId)
+    const cursorQuery = cursor.lastId !== null && typeof baseQuery.where === 'function'
+      ? baseQuery.where('id', '>', cursor.lastId)
       : baseQuery
 
     if (typeof cursorQuery?.orderBy === 'function') {
@@ -260,6 +271,7 @@ export async function rollupDailyAnalytics(
     totalEvents += batch.length
 
     for (const row of batch) {
+      if (paginated) cursor.advance(row.id)
       const props = parseProperties(row.properties)
       incrementBounded(eventsByNameMap, row.name, maxCardinality)
 
@@ -291,14 +303,6 @@ export async function rollupDailyAnalytics(
 
     if (!paginated || batch.length < batchSize)
       break
-
-    const nextCursor = batch[batch.length - 1]!.id
-    if (nextCursor === null || nextCursor === undefined || nextCursor === ''
-      || (typeof nextCursor === 'number' && !Number.isSafeInteger(nextCursor))
-      || !cursorAdvances(lastId, nextCursor)) {
-      throw new Error('[analytics] Rollup cursor is invalid or did not advance')
-    }
-    lastId = nextCursor
   }
 
   const topPages = [...pageCounts.entries()]
