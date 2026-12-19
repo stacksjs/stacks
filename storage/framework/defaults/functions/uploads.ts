@@ -249,22 +249,28 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
       xhr.timeout = DIRECT_UPLOAD_TIMEOUT_MS
       xhr.setRequestHeader('Content-Type', presigned.contentType)
 
-      xhr.upload.onprogress = (event) => {
-        if (seq !== uploadSeq) return
-        if (event.lengthComputable && event.total > 0) {
-          const percent = Math.floor((event.loaded / event.total) * 100)
-          progress.set(percent)
+      function reportProgress(percent: number): void {
+        progress.set(percent)
+        try {
           options.onProgress?.(percent)
+        }
+        catch {
+          // Optional observers cannot change the storage result.
         }
       }
 
+      xhr.upload.onprogress = (event) => {
+        if (seq !== uploadSeq || activeXhr !== xhr || !event.lengthComputable || event.total <= 0) return
+        const percent = Math.floor((event.loaded / event.total) * 100)
+        // Reserve completion for a successful PUT, even when all bytes were sent.
+        if (percent > progress() && percent < 100) reportProgress(percent)
+      }
+
       xhr.onload = () => {
-        if (activeXhr === xhr) activeXhr = null
+        if (activeXhr !== xhr) return
+        activeXhr = null
         if (xhr.status >= 200 && xhr.status < 300) {
-          if (seq === uploadSeq) {
-            progress.set(100)
-            options.onProgress?.(100)
-          }
+          if (seq === uploadSeq) reportProgress(100)
           resolve()
         }
         else {

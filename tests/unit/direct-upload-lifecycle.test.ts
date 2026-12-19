@@ -129,3 +129,41 @@ it('never returns malformed confirmation fields as a successful upload', async (
     expect(handle.error()).toBeTruthy()
   }
 })
+
+it('reports only increasing, bounded progress and one completion', async () => {
+  const seen: number[] = []
+  const handle = useDirectUpload({ ...options, onProgress: percent => seen.push(percent) })
+  const result = handle.upload(file)
+  await Bun.sleep(0)
+  const put = puts[0]!
+  for (const loaded of [2, 1, Number.NaN, 5, 4]) {
+    put.upload.onprogress({ loaded, total: 4, lengthComputable: true })
+  }
+  put.onload()
+  await result
+  put.upload.onprogress({ loaded: 1, total: 4, lengthComputable: true })
+  expect(seen).toEqual([50, 100])
+  expect(handle.progress()).toBe(100)
+})
+
+it('does not signal completion on a failed PUT or accept late progress', async () => {
+  const handle = useDirectUpload(options)
+  const result = handle.upload(file)
+  await Bun.sleep(0)
+  const put = puts[0]!
+  put.upload.onprogress({ loaded: 4, total: 4, lengthComputable: true })
+  put.status = 503
+  put.onload()
+  expect(await result).toBeNull()
+  put.upload.onprogress({ loaded: 3, total: 4, lengthComputable: true })
+  expect(handle.progress()).toBe(0)
+})
+
+it('a throwing progress observer cannot leave a successful PUT pending', async () => {
+  const handle = useDirectUpload({ ...options, onProgress: () => { throw new Error('observer failed') } })
+  const result = handle.upload(file)
+  await Bun.sleep(0)
+  puts[0]!.onload()
+  expect((await result)?.path).toBe(signed.path)
+  expect(handle.isUploading()).toBe(false)
+})
