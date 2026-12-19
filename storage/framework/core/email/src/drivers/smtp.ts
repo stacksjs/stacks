@@ -181,7 +181,6 @@ export class SMTPDriver extends BaseEmailDriver {
 
       const fromAddress = message.from?.address || config.email.from?.address || ''
       const fromName = message.from?.name || config.email.from?.name || ''
-      const toAddresses = this.formatAddresses(message.to)
 
       // Build email content via the shared MIME helper. Reply-To,
       // custom headers, and attachments all flow through the same code
@@ -193,7 +192,7 @@ export class SMTPDriver extends BaseEmailDriver {
         : fromAddress
       const built = buildMimeMessage({
         from: formattedFrom,
-        to: toAddresses.join(', '),
+        to: this.formatAddresses(message.to).join(', '),
         cc: message.cc ? this.formatAddresses(message.cc).join(', ') : undefined,
         replyTo: replyToAddresses.length > 0 ? replyToAddresses.join(', ') : undefined,
         customHeaders: filterStringHeaders(message.headers),
@@ -210,9 +209,9 @@ export class SMTPDriver extends BaseEmailDriver {
 
       // Send via SMTP
       const recipients = [...new Set([
-        ...toAddresses,
-        ...this.formatAddresses(message.cc),
-        ...this.formatAddresses(message.bcc),
+        ...this.envelopeAddresses(message.to),
+        ...this.envelopeAddresses(message.cc),
+        ...this.envelopeAddresses(message.bcc),
       ])]
       // The envelope sender is where bounces go and what SPF is checked
       // against. It is the From address unless the message names another.
@@ -524,7 +523,7 @@ export class SMTPDriver extends BaseEmailDriver {
     })
   }
 
-  protected formatAddresses(addresses: string | string[] | EmailAddress[] | undefined): string[] {
+  private envelopeAddresses(addresses: string | string[] | EmailAddress[] | undefined): string[] {
     if (!addresses)
       return []
 

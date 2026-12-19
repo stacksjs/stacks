@@ -158,7 +158,9 @@ describe('SMTP wire-level round trip', () => {
       const driver = new SMTPDriver()
       const result = await driver.send({
         from: { name: 'Stacks Beta', address: 'noreply@example.test' },
-        to: 'recipient@example.test',
+        to: [{ name: 'Reader, Ada', address: 'recipient@example.test' }],
+        cc: [{ name: 'Copy', address: 'copy@example.test' }],
+        replyTo: { name: 'Support', address: 'reply@example.test' },
         subject: 'Beta SMTP Round Trip',
         html: '<p>Hello from Stacks</p>',
         text: 'Hello from Stacks\n.leading dot line',
@@ -170,7 +172,10 @@ describe('SMTP wire-level round trip', () => {
       expect(tx.authUser).toBe('mailer@example.test')
       expect(tx.authPass).toBe('test-smtp-password')
       expect(tx.mailFrom).toBe('<noreply@example.test>')
-      expect(tx.rcptTo).toEqual(['<recipient@example.test>'])
+      expect(tx.rcptTo).toEqual(['<recipient@example.test>', '<copy@example.test>'])
+      expect(tx.data).toContain('To: "Reader, Ada" <recipient@example.test>')
+      expect(tx.data).toContain('Cc: Copy <copy@example.test>')
+      expect(tx.data).toContain('Reply-To: Support <reply@example.test>')
       expect(tx.data).toContain('Subject: Beta SMTP Round Trip')
       expect(tx.data).toContain('Hello from Stacks')
     }
