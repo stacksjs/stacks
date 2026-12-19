@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   clearUrlDefaults,
   createStacksRouter,
@@ -340,3 +343,30 @@ it('Discovery normalizes outer slashes consistently on CRUD and singleton regist
     ['settings.show', '/settings'],
   ])
 })
+
+it('typechecks generated helpers with interface, class and custom column route keys', () => {
+  const router = createStacksRouter({ csrf: false })
+  router.get('/orders/{order:code}', () => 'ok').name('orders.show')
+  const directory = mkdtempSync(join(tmpdir(), 'wayfinder-'))
+  try {
+    writeFileSync(join(directory, 'routes.ts'), generateWayfinderRoutes(router).code)
+    writeFileSync(join(directory, 'consumer.ts'), `
+import { ordersShow } from './routes'
+interface Order { id: number }
+class Invoice { id = 3 }
+const order: Order = { id: 2 }
+ordersShow.url({ order })
+ordersShow.form({ order: new Invoice() })
+ordersShow.url({ order: { code: 'draft' } })
+`)
+    writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({
+      compilerOptions: { strict: true, noEmit: true, target: 'ESNext', module: 'Preserve', types: [] },
+      files: ['consumer.ts'],
+    }))
+    const check = Bun.spawnSync([process.execPath, 'x', '--bun', 'tsc', '--project', directory, '--pretty', 'false'])
+    expect(check.exitCode, check.stdout.toString() + check.stderr.toString()).toBe(0)
+  }
+  finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}, 30_000)
