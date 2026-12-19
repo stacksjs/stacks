@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { WorkerSnapshot } from '@stacksjs/queue'
+import { batchStore } from './batch-store'
 import { readDashboardWorkerSnapshots } from './worker-snapshots'
 
 /**
@@ -28,4 +29,11 @@ describe('readDashboardWorkerSnapshots', () => {
     const outage = new Error('connection refused')
     await expect(readDashboardWorkerSnapshots(async () => { throw outage }, async () => false)).rejects.toBe(outage)
   })
+})
+
+test('honors the configured batch store even when the queue driver is different', () => {
+  expect(batchStore('database', 'redis')).toBe('database')
+  expect(batchStore('redis', 'database')).toBe('redis')
+  expect(batchStore('', 'redis')).toBe('redis')
+  expect(batchStore('', 'sqs')).toBe('database')
 })

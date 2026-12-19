@@ -1,8 +1,31 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { FailedJob } from '@stacksjs/orm'
-import { executeFailedJobs } from '@stacksjs/queue'
+import { db } from '@stacksjs/database/runtime'
+import { retryFailedJob } from '@stacksjs/queue'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
+
+// Count acknowledgements, since concurrent inserts and removals change the table size.
+export async function retryFailedRecords(
+  rows: readonly { id: unknown }[],
+  retry: (id: number) => Promise<void>,
+): Promise<number> {
+  let count = 0
+  for (const row of rows) {
+    const id = Number(row.id)
+    if (!Number.isSafeInteger(id) || id <= 0)
+      throw new TypeError('Invalid failed job id.')
+    try {
+      await retry(id)
+      count++
+    }
+    catch (error) {
+      // Another operator can claim or forget this row between listing and locking.
+      if (!(error instanceof Error && error.message === `Failed job ${id} not found`))
+        throw error
+    }
+  }
+  return count
+}
 
 export default new Action({
   name: 'QueueRetryFailedAction',
@@ -14,10 +37,8 @@ export default new Action({
       return denied
 
     try {
-      const before = await FailedJob.count()
-      await executeFailedJobs()
-      const after = await FailedJob.count()
-      const requeued = Math.max(0, before - after)
+      const rows = await db.selectFrom('failed_jobs').select(['id']).execute()
+      const requeued = await retryFailedRecords(rows, retryFailedJob)
 
       return { success: true, message: `Re-queued ${requeued} failed job${requeued === 1 ? '' : 's'}`, count: requeued }
     }

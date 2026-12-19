@@ -1,11 +1,11 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { config } from '@stacksjs/config'
 import { db, tableExists } from '@stacksjs/database/runtime'
 import { Batch } from '@stacksjs/queue'
 import { response } from '@stacksjs/router'
 import { resolveIndexPagination } from '../../Commerce/commerce-action'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
+import { batchStore } from './batch-store'
 
 interface BatchRow {
   id: string
@@ -72,7 +72,8 @@ export default new Action({
       let total = 0
       let data: ReturnType<typeof serializeBatch>[] = []
 
-      if (await tableExists('job_batches')) {
+      const usesRedis = batchStore() === 'redis'
+      if (!usesRedis && await tableExists('job_batches')) {
         const [countRow, rows] = await Promise.all([
           db.selectFrom('job_batches').select(db.fn.count('id').as('total')).executeTakeFirst() as Promise<{ total?: unknown } | undefined>,
           db.selectFrom('job_batches')
@@ -85,7 +86,7 @@ export default new Action({
         total = Number(countRow?.total ?? 0) || 0
         data = (Array.isArray(rows) ? rows : []).map(serializeBatch)
       }
-      else if (String(config.queue?.default || '').toLowerCase() === 'redis') {
+      else if (usesRedis) {
         const batches = await Batch.all()
         total = batches.length
         const pageSlice = batches.slice(offset, offset + perPage)

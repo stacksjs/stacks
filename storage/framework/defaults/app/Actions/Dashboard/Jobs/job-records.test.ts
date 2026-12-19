@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { retryFailedRecords } from '../Queue/QueueRetryFailedAction'
 import {
   matchesJobSearch,
   normalizeActiveJob,
@@ -162,4 +163,38 @@ it('does not resolve malformed job references to other jobs during retry or insp
   for (const invalid of ['failed-1e3', '0x10', 'job-3.5', 'failed-9007199254740993', '0', 'failed-']) {
     expect(parseJobReference(invalid).id).toBe('')
   }
+})
+
+it('counts confirmed retries and keeps going after a concurrent retry claims a job', async () => {
+  const retried: number[] = []
+  const count = await retryFailedRecords([{ id: 1 }, { id: '2' }, { id: 3 }], async (id) => {
+    if (id === 2)
+      throw new Error('Failed job 2 not found')
+    retried.push(id)
+  })
+  expect(retried).toEqual([1, 3])
+  expect(count).toBe(2)
+  await expect(retryFailedRecords([{ id: 4 }], async () => {
+    throw new Error('Table not found')
+  })).rejects.toThrow('Table not found')
+})
+
+it('reads queue epoch seconds returned as strings and treats a zero reservation as waiting', () => {
+  const row = {
+    id: 19, queue: 'reports', attempts: 0, payload: '{}', available_at: '1785000000',
+    created_at: '2026-07-25 17:20:00', reserved_at: '0',
+  }
+  const waiting = normalizeActiveJob(record(row))
+  expect(waiting.status).toBe('queued')
+  expect(waiting.available_at).toBe('2026-07-25T17:20:00.000Z')
+  expect(waiting.started_at).toBeUndefined()
+  expect(normalizeActiveJob(record({ ...row, reserved_at: '1785000010' })).started_at).toBe('2026-07-25T17:20:10.000Z')
+})
+
+it('retains explicit database time zone offsets on failure history', () => {
+  const failed = normalizeFailedJob(record({
+    id: 8, queue: 'default', payload: '{}', connection: 'database', exception: 'Timeout',
+    failed_at: '2026-07-25 20:21:00+03:00', created_at: '2026-07-25 17:20:00Z',
+  }))
+  expect(failed.finished_at).toBe('2026-07-25T17:21:00.000Z')
 })

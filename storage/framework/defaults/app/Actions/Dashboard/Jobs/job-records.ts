@@ -106,10 +106,15 @@ function timestampValue(
     time = value.getTime()
   else if (typeof value === 'number' && Number.isInteger(value) && value >= 0)
     time = value * 1000
-  else if (typeof value === 'string' && value.trim())
-    time = new Date(/^\d{4}-\d{2}-\d{2} \d/.test(value) ? `${value.replace(' ', 'T')}Z` : value).getTime()
+  else if (typeof value === 'string' && /^\d+$/.test(value.trim()))
+    time = Number(value) * 1000
+  else if (typeof value === 'string' && value.trim()) {
+    const stamp = value.trim().replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T')
+    const unzoned = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(stamp)
+    time = Date.parse(unzoned ? `${stamp}Z` : stamp)
+  }
 
-  if (!Number.isFinite(time))
+  if (!Number.isFinite(time) || time > 8.64e15)
     throw new TypeError(`${model}.${key} must be a valid timestamp.`)
   return new Date(time).toISOString()
 }
@@ -159,7 +164,7 @@ export function normalizeActiveJob(record: ModelRecord): NormalizedJob {
   // Reserved is `queuedJobState`'s rule: set and not 0. A 0 parsed as 1970
   // and read as processing here while the queue and the stats called it
   // waiting (stacksjs/stacks#3201).
-  const reserved = queuedJobState({ reserved_at: record.get('reserved_at'), available_at: record.get('available_at') }) === 'processing'
+  const reserved = queuedJobState({ reserved_at: reservedAt && Date.parse(reservedAt), available_at: record.get('available_at') }) === 'processing'
 
   return {
     id: jobReference('job', id),
