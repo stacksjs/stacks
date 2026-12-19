@@ -1647,13 +1647,19 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         log.debug(`[scheduler] task ${taskName} ran less than ${interval}s ago; skipping this tick (withInterval)`)
         return false
       }
-      const skipCheck = this.shouldSkipByFiltersSync(taskName)
-      if (typeof skipCheck === 'boolean' ? skipCheck : await skipCheck) {
-        Schedule.lastRunOutcome.set(taskName, { skipped: true })
-        return false
+      try {
+        const skipCheck = this.shouldSkipByFiltersSync(taskName)
+        if (typeof skipCheck === 'boolean' ? skipCheck : await skipCheck) {
+          Schedule.lastRunOutcome.set(taskName, { skipped: true })
+          return false
+        }
+        // A different tick may have started while the filters were pending.
+        if (this.generation !== Schedule.generation || (typeof skipCheck !== 'boolean' && (overlaps() || !Schedule.isEnabled(taskName)))) return false
       }
-      // A different tick may have started while the filters were pending.
-      if (this.generation !== Schedule.generation || (typeof skipCheck !== 'boolean' && (overlaps() || !Schedule.isEnabled(taskName)))) return false
+      catch (error) {
+        await reportFailure(error, missed)
+        throw error
+      }
       // Re-check maxRuns and interval synchronously after any async filter await,
       // then reserve runCount / lastStartedAt / activeRuns BEFORE awaiting claimSlot
       // or body() so concurrent ticks (e.g. allowOverlapping()) cannot race past them.
@@ -1683,7 +1689,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         catch (error) {
           rollbackReservation()
           activeRuns--
-          reportFailure(error, missed)
+          await reportFailure(error, missed)
           throw error
         }
         if (!claimed || this.generation !== Schedule.generation) {
@@ -1696,8 +1702,10 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       let settle: () => void = () => {}
       const tracked = new Promise<void>((resolve) => { settle = resolve })
       Schedule.inFlight.set(tracked, taskName)
+      // On failure resume after the last hook attempted, including one that threw.
+      const afterHooks = this.afterHooks.values()
       let acquired = false
-      let failure: unknown
+      let failure: Error | undefined
       let capturedOutput: string | undefined
       let skippedByLock = false
       try {
@@ -1736,7 +1744,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
             for (const hook of this.successHooks) {
               await hook(capturedOutput)
             }
-            for (const hook of this.afterHooks) {
+            for (const hook of afterHooks) {
               await hook(capturedOutput)
             }
             if (this.emailOutputAddresses.length > 0) {
@@ -1752,8 +1760,8 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         )
       }
       catch (error) {
-        failure = error
         const errObj = error instanceof Error ? error : new Error(String(error))
+        failure = errObj
         const errorOutput = typeof (error as { output?: unknown })?.output === 'string'
           ? (error as { output: string }).output
           : capturedOutput
@@ -1767,7 +1775,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
             log.error(`[scheduler] onFailure hook for ${taskName} threw: ${hookErr instanceof Error ? hookErr.message : String(hookErr)}`)
           }
         }
-        for (const hook of this.afterHooks) {
+        for (const hook of afterHooks) {
           try {
             await hook(errorOutput)
           }
@@ -1790,7 +1798,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
           })
         }
 
-        reportFailure(error, missed)
+        await reportFailure(error, missed)
         throw error
       }
       finally {
@@ -1812,7 +1820,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
             finishedAt: new Date(finished).toISOString(),
             durationMs,
             status: failure === undefined ? 'success' : 'failed',
-            error: failure === undefined ? undefined : String(failure instanceof Error ? failure.message : failure).slice(0, 500),
+            error: failure?.message.slice(0, 500),
           })
           await emitScheduleHeartbeat(finished)
           await recordScheduledTaskObservability({
@@ -1822,7 +1830,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
             status: failure === undefined ? 'ok' : 'failed',
             durationMs,
             output: capturedOutput,
-            error: failure === undefined ? undefined : (failure instanceof Error ? failure : String(failure)),
+            error: failure,
             startedAt: now,
           })
         }
@@ -1831,10 +1839,14 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       }
       return true
     }
-    const reportFailure = (error: unknown, missed?: Date): void => {
+    const reportFailure = async (error: unknown, missed?: Date): Promise<void> => {
       reportFailedTask(error, taskName, taskExpression, missed)
-      if (this.options.catch)
-        this.options.catch(error as Error)
+      try {
+        await this.options.catch?.(error instanceof Error ? error : new Error(String(error)))
+      }
+      catch (handlerError) {
+        log.error(`[scheduler] error handler for ${taskName} failed: ${String(handlerError)}`)
+      }
     }
     const executeTask = (slot: number): Promise<boolean> => runTask(task, slot)
 

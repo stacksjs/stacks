@@ -62,3 +62,37 @@ describe('failed task reporting (stacksjs/stacks#3656)', () => {
     expect(events).toHaveLength(0)
   })
 })
+
+it('does not repeat after hooks when one of them throws', async () => {
+  const calls: string[] = []
+  new Schedule(() => 'ok').withName('after-failure').yearly()
+    .after(() => { calls.push('first') })
+    .after(() => { calls.push('failed'); throw new Error('after failed') })
+    .after(() => { calls.push('last') })
+  await Promise.resolve()
+  await expect(Schedule.runNow('after-failure')).rejects.toThrow('after failed')
+  expect(calls).toEqual(['first', 'failed', 'last'])
+})
+
+it('reports failures in async task predicates once', async () => {
+  const events = captured()
+  const handled: string[] = []
+  new Schedule(() => {}).withName('predicate-failure').yearly()
+    .when(async () => { throw new Error('filter failed') })
+    .withErrorHandler(error => handled.push(error.message))
+  await Promise.resolve()
+  await expect(Schedule.runNow('predicate-failure')).rejects.toThrow('filter failed')
+  expect(handled).toEqual(['filter failed'])
+  expect(events).toHaveLength(1)
+})
+
+it('waits for async error handlers and preserves the original rejection', async () => {
+  const calls: string[] = []
+  await register('async-handler', () => { throw new Error('task failed') }, async (error) => {
+    await Bun.sleep(20)
+    calls.push(error.message)
+    throw new Error('handler failed')
+  })
+  await expect(Schedule.runNow('async-handler')).rejects.toThrow('task failed')
+  expect(calls).toEqual(['task failed'])
+})

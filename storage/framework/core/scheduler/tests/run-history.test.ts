@@ -73,3 +73,10 @@ test('a test process never writes the project\'s real history', () => {
   expect(saved.historyFile).not.toBe(frameworkPath('runtime/scheduler-history.json'))
   expect(saved.historyFile).toBe(join(tmpdir(), 'stacks-scheduler-history-test.json'))
 })
+
+test('a rejection without a reason is a failed run', async () => {
+  new Schedule(() => Promise.reject()).hourly().withName('no-reason')
+  await Promise.resolve()
+  await Schedule.runNow('no-reason').catch(() => {})
+  expect(Schedule.lastRuns()['no-reason']?.status).toBe('failed')
+})
