@@ -83,16 +83,17 @@ export abstract class BaseChatDriver implements ChatDriver {
     }
 
     if (message.onError) {
-      const customResult = message.onError(err)
-      const handlerResult = customResult instanceof Promise
-        ? await customResult
-        : customResult
-
-      result = {
-        ...result,
-        ...handlerResult,
-        success: false,
-        provider: this.name,
+      try {
+        const handlerResult = await message.onError(err)
+        result = {
+          ...result,
+          ...handlerResult,
+          success: false,
+          provider: this.name,
+        }
+      }
+      catch {
+        log.warn(`[${this.name}] Message error callback failed`)
       }
     }
 

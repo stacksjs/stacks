@@ -61,7 +61,9 @@ export class MetaMessagingClient {
       const data = await chatJson<{ message_id?: string, recipient_id?: string, error?: { code?: number } }>(response)
       if (data.error)
         return { outcome: 'rejected', error: `Meta error ${data.error.code ?? 'unknown'}`, httpStatus: response.status }
-      if (!data.message_id)
+      if (data.recipient_id !== undefined && data.recipient_id !== recipientId)
+        return { outcome: 'unknown', error: 'Meta acknowledgement recipient mismatch', httpStatus: response.status }
+      if (typeof data.message_id !== 'string' || !data.message_id.trim())
         return { outcome: 'unknown', error: 'Meta acknowledgement has no message ID', httpStatus: response.status }
       return { outcome: 'accepted', messageId: data.message_id, recipientId: data.recipient_id, httpStatus: response.status }
     }

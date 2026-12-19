@@ -100,3 +100,10 @@ describe('Slack', () => {
     expect(sent.at(-1)?.body).toMatchObject({ channel: '#ops', text: 'a &lt; b' })
   })
 })
+
+it('sends Slack reply and icon options under the names Slack reads', async () => {
+  await slack.sendWebhook(SLACK, 'reply', { threadTs: '123.456', iconEmoji: ':bell:' })
+  expect(sent[0]?.body).toEqual({ text: 'reply', thread_ts: '123.456', icon_emoji: ':bell:' })
+  await slack.sendWebhook(SLACK, 'icon', { iconUrl: 'https://example.test/a.png' })
+  expect(sent[1]?.body).toEqual({ text: 'icon', icon_url: 'https://example.test/a.png' })
+})

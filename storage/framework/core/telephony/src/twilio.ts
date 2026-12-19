@@ -221,8 +221,12 @@ export class TwilioTelephony implements Telephony {
   /** First page, max 50. Use the exact phone filter to reconcile a provision operation. */
   async listNumbers(phoneNumber?: string): Promise<PhoneNumber[]> {
     const query = new URLSearchParams({ PageSize: '50' })
-    if (phoneNumber) query.set('PhoneNumber', phone(phoneNumber))
-    return rows(await this.request('IncomingPhoneNumbers.json', 'GET', query), 'incoming_phone_numbers').map(numberResult)
+    if (phoneNumber !== undefined) query.set('PhoneNumber', phone(phoneNumber))
+    return rows(await this.request('IncomingPhoneNumbers.json', 'GET', query), 'incoming_phone_numbers').map((value) => {
+      const number = numberResult(value)
+      if (phoneNumber !== undefined && number.phoneNumber !== phoneNumber) badResponse()
+      return number
+    })
   }
 
   async provisionNumber(input: ProvisionNumber, options: WriteOptions): Promise<PhoneNumber> {
@@ -279,10 +283,16 @@ export class TwilioTelephony implements Telephony {
   /** First page, max 50. Results can lag a write and do not prove an absent call was never created. */
   async listCalls(filter: CallFilter = {}): Promise<Call[]> {
     const query = new URLSearchParams({ PageSize: '50' })
-    if (filter.from) query.set('From', phone(filter.from))
-    if (filter.to) query.set('To', phone(filter.to))
-    if (filter.parentSid !== undefined) query.set('ParentCallSid', sid(filter.parentSid, 'CA'))
-    return rows(await this.request('Calls.json', 'GET', query), 'calls').map(callResult)
+    const { from, to, parentSid } = filter
+    if (from !== undefined) query.set('From', phone(from))
+    if (to !== undefined) query.set('To', phone(to))
+    if (parentSid !== undefined) query.set('ParentCallSid', sid(parentSid, 'CA'))
+    return rows(await this.request('Calls.json', 'GET', query), 'calls').map((value) => {
+      const call = callResult(value)
+      if ((from !== undefined && call.from !== from) || (to !== undefined && call.to !== to)
+        || (parentSid !== undefined && call.parentSid?.toLowerCase() !== parentSid.toLowerCase())) badResponse()
+      return call
+    })
   }
 
   async redirectCall(callSid: string, input: CallInstructions, options: WriteOptions): Promise<Call> {

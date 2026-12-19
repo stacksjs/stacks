@@ -215,3 +215,18 @@ test('resource reads and control operations verify the requested SID before retu
   await expect(provider.endCall(otherCall, 'completed', { operationKey: 'end' })).rejects.toMatchObject({ code: 'write_uncertain' })
   await expect(provider.configureSmsNumber(otherNumber, number.voice_url, { operationKey: 'route' })).rejects.toMatchObject({ code: 'write_uncertain' })
 })
+
+test('reconciliation never broadens an empty filter or returns unrelated resources', async () => {
+  let requests = 0
+  const provider = new TwilioTelephony({ accountSid, authToken: 'test-only', journal: new MemoryOperationJournal(), fetch: async () => {
+    requests++
+    return Response.json({ incoming_phone_numbers: [number], calls: [call] })
+  } })
+  await expect(provider.listNumbers('')).rejects.toMatchObject({ code: 'validation' })
+  await expect(provider.listCalls({ from: '' })).rejects.toMatchObject({ code: 'validation' })
+  await expect(provider.listCalls({ to: '' })).rejects.toMatchObject({ code: 'validation' })
+  expect(requests).toBe(0)
+  await expect(provider.listNumbers('+14155550101')).rejects.toMatchObject({ code: 'invalid_response' })
+  await expect(provider.listCalls({ parentSid: callSid })).rejects.toMatchObject({ code: 'invalid_response' })
+  await expect(provider.listCalls({ to: '+16135550101' })).rejects.toMatchObject({ code: 'invalid_response' })
+})

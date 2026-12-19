@@ -74,6 +74,11 @@ export interface SlackAttachment {
   ts?: number
 }
 
+function webhookPayload(message: SlackMessage): Record<string, unknown> {
+  const { threadTs, iconUrl, iconEmoji, ...fields } = message
+  return { ...fields, thread_ts: threadTs, icon_url: iconUrl, icon_emoji: iconEmoji }
+}
+
 let config: SlackConfig = {}
 
 /**
@@ -238,6 +243,7 @@ export class SlackDriver extends BaseChatDriver {
     const text = escapeSlackText(message.content || message.subject || '')
     const payload: SlackMessage = {
       text,
+      threadTs: typeof message.data?.threadTs === 'string' ? message.data.threadTs : undefined,
       // `from` is an object - `{ id?, name?, avatar? }` - and `username` is a
       // string, so the whole object was being handed over and arrived as
       // "[object Object]". The sender's name is what this field is for.
@@ -255,7 +261,7 @@ export class SlackDriver extends BaseChatDriver {
     await chatRequest(this.fetcher, settings.webhookUrl!, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(webhookPayload(payload)),
     })
 
     return {}
@@ -290,11 +296,11 @@ export class SlackDriver extends BaseChatDriver {
 
     const result = await chatJson<{ ok: boolean, ts?: string, error?: string }>(response)
 
-    if (!result.ok) {
+    if (result?.ok === false) {
       throw new ChatTransportError(`Slack API error: ${result.error}`, 'rejected', result.error === 'ratelimited' ? 429 : undefined)
     }
 
-    if (!result.ts)
+    if (result?.ok !== true || typeof result.ts !== 'string' || !result.ts.trim())
       throw new ChatTransportError('Slack acknowledgement has no message ID', 'unknown')
     return { ts: result.ts }
   }
@@ -359,7 +365,7 @@ export async function sendWebhook(
     await chatRequest(fetch, webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(webhookPayload(payload)),
     })
 
     return {

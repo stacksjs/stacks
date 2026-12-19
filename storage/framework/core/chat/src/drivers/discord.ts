@@ -287,7 +287,7 @@ export class DiscordDriver extends BaseChatDriver {
     }
 
     const result = await chatJson<{ id?: string }>(response)
-    if (!result.id)
+    if (typeof result?.id !== 'string' || !result.id.trim())
       throw new ChatTransportError('Discord acknowledgement has no message ID', 'unknown')
     return { id: result.id }
   }
@@ -311,7 +311,7 @@ export class DiscordDriver extends BaseChatDriver {
 
 
     const result = await chatJson<{ id: string }>(response)
-    if (!result.id)
+    if (typeof result?.id !== 'string' || !result.id.trim())
       throw new ChatTransportError('Discord acknowledgement has no message ID', 'unknown')
     return { id: result.id }
   }

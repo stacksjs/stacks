@@ -184,3 +184,40 @@ it('prevents partial bot sends when multiple channels are supplied and unwraps a
     expect(channels).toEqual(['123'])
   }
 })
+
+it('keeps malformed bot acknowledgements uncertain without calling success handlers', async () => {
+  for (const Driver of [SlackDriver, DiscordDriver]) {
+    for (const body of [null, {}, { ok: 'false', ts: 'value', id: 42 }, { ok: true, ts: ' ', id: ' ' }]) {
+      let accepted = false
+      const driver = new Driver({ botToken: 'scoped' }, { fetch: transport(() => Response.json(body)) })
+      const result = await driver.send({ to: '123', content: 'hello', onSuccess: () => { accepted = true } })
+      expect(result).toMatchObject({ success: false, data: { outcome: 'unknown' } })
+      expect(accepted).toBe(false)
+    }
+  }
+})
+
+it('does not credit a Meta acknowledgement to the wrong recipient', async () => {
+  for (const receipt of [{ recipient_id: '456', message_id: 'other' }, { recipient_id: '789', message_id: 123 }]) {
+    const client = new MetaMessagingClient({ provider: 'messenger', accountId: '123', apiVersion: 'v27.0', accessToken: 'token' }, { fetch: transport(() => Response.json(receipt)) })
+    const result = await client.sendText('789', 'hello')
+    expect(result.outcome).toBe('unknown')
+    expect(result.messageId).toBeUndefined()
+  }
+})
+
+it('retains the provider failure when the application error hook rejects', async () => {
+  const driver = new SlackDriver({ botToken: 'scoped' }, { fetch: transport(() => new Response(null, { status: 503 })) })
+  const result = await driver.send({ to: '123', content: 'hello', onError: async () => { throw new Error('hook failed') } })
+  expect(result).toMatchObject({ success: false, data: { outcome: 'unknown', httpStatus: 503 } })
+})
+
+it('posts a Slack webhook reply in the requested thread', async () => {
+  let payload: unknown
+  const driver = new SlackDriver({ webhookUrl: 'https://hooks.slack.com/services/T/B/X' }, { fetch: transport((url, init) => {
+    payload = JSON.parse(String(init.body))
+    return new Response('ok')
+  }) })
+  await driver.send({ content: 'reply', data: { threadTs: '123.456' } })
+  expect(payload).toMatchObject({ text: 'reply', thread_ts: '123.456' })
+})
