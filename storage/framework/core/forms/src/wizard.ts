@@ -414,6 +414,9 @@ export async function saveFormDraft(
     draftId = randomUUID()
   }
 
+  // Capture this autosave before a queued predecessor or store lookup yields.
+  const { formUuid, stepIndex, resumeToken } = input
+  const values = structuredClone(input.values)
   const pending = pendingSaves.get(store) ?? new Map<string, Promise<void>>()
   pendingSaves.set(store, pending)
   const previous = pending.get(draftId)
@@ -421,25 +424,25 @@ export async function saveFormDraft(
   pending.set(draftId, promise)
   try {
     if (previous) await previous
-    const existing = input.resumeToken ? await store.get(draftId, nowMs) : null
-    if (input.resumeToken && (!existing || nowMs > existing.expiresAt))
+    const existing = resumeToken ? await store.get(draftId, nowMs) : null
+    if (resumeToken && (!existing || nowMs > existing.expiresAt))
       throw new Error('[forms] Draft not found or expired')
-    if (existing && existing.formUuid !== input.formUuid)
+    if (existing && existing.formUuid !== formUuid)
       throw new Error('[forms] Draft belongs to a different form')
 
     const draft: StoredFormDraft = {
       draftId,
-      formUuid: input.formUuid,
-      stepIndex: input.stepIndex,
-      values: { ...(existing?.values ?? {}), ...input.values },
+      formUuid,
+      stepIndex,
+      values: { ...(existing?.values ?? {}), ...values },
       createdAt: existing?.createdAt ?? nowMs,
       updatedAt: nowMs,
       expiresAt,
     }
     const token = createFormDraftToken({
       draftId,
-      formUuid: input.formUuid,
-      stepIndex: input.stepIndex,
+      formUuid,
+      stepIndex,
       expiresAt,
       nowMs,
     }, secret)

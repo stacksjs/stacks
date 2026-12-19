@@ -383,6 +383,14 @@ test('in-memory draft answers stay unchanged until explicitly saved', async () =
   if (first.ok && Array.isArray(first.draft.values.choices)) first.draft.values.choices.push('green')
   const second = await resumeFormDraft(store, saved.token, { secret: SIGNING_SECRET })
   expect(second.ok && second.draft.values.choices).toEqual(['red'])
+
+  const pending = saveFormDraft(store, {
+    formUuid: 'signup', stepIndex: 1, values: { choices }, resumeToken: saved.token,
+  }, SIGNING_SECRET)
+  choices.push('purple')
+  const updated = await pending
+  const third = await resumeFormDraft(store, updated.token, { secret: SIGNING_SECRET })
+  expect(third.ok && third.draft.values.choices).toEqual(['red', 'blue'])
 })
 
 test('updating an evicted draft reports the missing answers without evicting another draft', async () => {
