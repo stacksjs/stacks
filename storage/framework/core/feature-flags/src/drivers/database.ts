@@ -40,15 +40,22 @@ function isUniqueViolation(error: unknown): boolean {
 export class DatabaseFeatureFlagDriver implements FeatureDriver {
   readonly table: string
   private readonly ready: Promise<void>
+  private readonly dialect: DatabaseFeatureFlagDriverOptions['dialect']
 
   constructor(
     private readonly database: FeatureDatabaseClient,
     options: DatabaseFeatureFlagDriverOptions = {},
   ) {
     this.table = featureFlagTableName(options.table)
+    this.dialect = options.dialect
     this.ready = options.autoCreate
       ? ensureFeatureFlagTable(database, { table: this.table, dialect: options.dialect })
       : Promise.resolve()
+  }
+
+  private timestamp(): string {
+    const iso = new Date().toISOString()
+    return this.dialect === 'mysql' ? iso.slice(0, 19).replace('T', ' ') : iso
   }
 
   async get(name: string, scopeKey: string): Promise<FeatureValue | undefined> {
@@ -97,7 +104,7 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
   async set(name: string, scopeKey: string, value: FeatureValue): Promise<void> {
     await this.ready
     const serialized = serialize(value)
-    const now = new Date().toISOString()
+    const now = this.timestamp()
     const row = { name, scope: scopeKey, value: serialized, created_at: now, updated_at: now }
     // The native builder chooses the conflict syntax for its dialect. Expiry
     // cleanup can run immediately before or after this write without losing it.
@@ -132,7 +139,7 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
   async add(name: string, scopeKey: string, value: FeatureValue): Promise<FeatureValue> {
     const stored = await this.get(name, scopeKey)
     if (stored !== undefined) return stored
-    const now = new Date().toISOString()
+    const now = this.timestamp()
     try {
       await this.database
         .insertInto(this.table)

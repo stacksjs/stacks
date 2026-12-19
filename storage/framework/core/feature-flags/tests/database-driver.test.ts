@@ -167,3 +167,19 @@ it('persists a renewal when expiry cleanup races the write', async () => {
   const reader = createFeatureFlags({ driver: new DatabaseFeatureFlagDriver(database, { table: driver.table }), now: () => 102 })
   expect(await reader.active('race-renewal')).toBe(true)
 })
+
+it('writes MySQL-compatible TIMESTAMP values for set and add', async () => {
+  // SQLite preserves the timestamp strings the driver passes to the builder.
+  const mysql = new DatabaseFeatureFlagDriver(database, { table: driver.table, dialect: 'mysql' })
+  await mysql.set('mysql-time', 'tenant:1', true)
+  await mysql.add('mysql-time', 'tenant:2', false)
+  const rows = await database.selectFrom(driver.table)
+    .where('name', '=', 'mysql-time')
+    .select(['created_at', 'updated_at'])
+    .execute()
+  expect(rows).toHaveLength(2)
+  for (const row of rows) {
+    expect(row.created_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+    expect(row.updated_at).toBe(row.created_at)
+  }
+})
