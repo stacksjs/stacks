@@ -98,12 +98,21 @@ export function urlForPage(view: PaginatorView, page: number): string {
     const hashIndex = template.indexOf('#')
     const base = hashIndex === -1 ? template : template.slice(0, hashIndex)
     const hash = hashIndex === -1 ? '' : template.slice(hashIndex)
-    if (/[?&]page=[^&]*/.test(base))
-      return `${base.replace(/([?&])page=[^&]*/, `$1page=${page}`)}${hash}`
-    // Template has no page= param yet (rare — paginator built without P2
-    // enrichment but a URL was attached manually); append it before any #hash.
-    const sep = base.endsWith('?') || base.endsWith('&') ? '' : (base.includes('?') ? '&' : '?')
-    return `${base}${sep}page=${page}${hash}`
+    const queryIndex = base.indexOf('?')
+    if (queryIndex === -1) return `${base}?page=${page}${hash}`
+
+    // Keep other parameters byte-for-byte, including nested URLs and repeated filters.
+    const params: string[] = []
+    let replaced = false
+    for (const field of base.slice(queryIndex + 1).split('&')) {
+      if (field === 'page' || field.startsWith('page=')) {
+        if (!replaced) params.push(`page=${page}`)
+        replaced = true
+      }
+      else if (field) params.push(field)
+    }
+    if (!replaced) params.push(`page=${page}`)
+    return `${base.slice(0, queryIndex)}?${params.join('&')}${hash}`
   }
   return `?page=${page}`
 }

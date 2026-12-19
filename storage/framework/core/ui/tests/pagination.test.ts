@@ -122,3 +122,9 @@ describe('paginatorVariant', () => {
     expect(paginatorVariant([])).toBe('unknown') // arrays are typeof object but excluded
   })
 })
+
+test('pagination only replaces query keys and preserves nested URLs, filters and fragments', () => {
+  const next = '/docs/a&page=old?return=/list?page=3&tag=a%20b&page=1&page=2#results'
+  expect(urlForPage({ next_page_url: next }, 8)).toBe('/docs/a&page=old?return=/list?page=3&tag=a%20b&page=8#results')
+  expect(urlForPage({ first_page_url: '/docs?page&sort=date' }, 4)).toBe('/docs?page=4&sort=date')
+})
