@@ -146,6 +146,44 @@ describe('renaming a team', () => {
 describe('deleting a team', () => {
   const confirm = { name: 'Maps', password: 'correct horse battery' }
 
+  test('a rename during the delete hook invalidates the typed name', async () => {
+    const hook = auth.teams.beforeDelete
+    try {
+      auth.teams.beforeDelete = () => db.unsafe("UPDATE teams SET name = 'Maps HQ' WHERE id = 1").execute()
+      const result = await run(DeleteTeamAction, request(OWNER, 1, confirm))
+      expect(result.status).toBe(409)
+      expect(await count('SELECT COUNT(*) AS n FROM team_members WHERE team_id = 1')).toBe(3)
+    }
+    finally {
+      auth.teams.beforeDelete = hook
+    }
+  })
+
+  test('a skipped deletion rolls back the membership and invitation cleanup', async () => {
+    await db.unsafe('CREATE TRIGGER skip_delete BEFORE DELETE ON teams BEGIN SELECT RAISE(IGNORE); END').execute()
+    try {
+      expect((await run(DeleteTeamAction, request(OWNER, 1, confirm))).status).toBe(409)
+      expect(await count('SELECT COUNT(*) AS n FROM team_members WHERE team_id = 1')).toBe(3)
+      expect(await count('SELECT COUNT(*) AS n FROM team_invitations WHERE team_id = 1')).toBe(1)
+      expect(await count('SELECT COUNT(*) AS n FROM activities')).toBe(0)
+    }
+    finally {
+      await db.unsafe('DROP TRIGGER skip_delete').execute()
+    }
+  })
+
+  test('ownership transferred during the delete hook preserves the new owner’s team', async () => {
+    const hook = auth.teams.beforeDelete
+    try {
+      auth.teams.beforeDelete = () => db.unsafe("UPDATE team_members SET role = CASE user_id WHEN 2 THEN 'owner' ELSE 'admin' END WHERE team_id = 1 AND user_id IN (1, 2)").execute()
+      expect((await run(DeleteTeamAction, request(OWNER, 1, confirm))).status).toBe(409)
+      expect(await count("SELECT COUNT(*) AS n FROM team_members WHERE team_id = 1 AND role = 'owner' AND user_id = 2")).toBe(1)
+    }
+    finally {
+      auth.teams.beforeDelete = hook
+    }
+  })
+
   test('only the owner, with their password and the name typed back', async () => {
     expect((await run(DeleteTeamAction, request(ADMIN, 1, confirm))).status).toBe(403)
     expect((await run(DeleteTeamAction, request(OWNER, 2, confirm))).status).toBe(404)

@@ -11,9 +11,9 @@ import type { StacksEvents } from '@stacksjs/events'
 import { dispatch } from '@stacksjs/events'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { parsePositiveId } from '../Dashboard/Teams/team-records'
+import { changedRows, parsePositiveId } from '../Dashboard/Teams/team-records'
 import { deleteTeamReferences } from './delete-team-references'
-import { teamOperationalError } from './team-response'
+import { TeamStateConflictError, teamOperationalError } from './team-response'
 
 class TeamReferencesRemain extends Error {
   constructor(readonly tables: string[]) {
@@ -76,7 +76,12 @@ export default new Action({
 
     try {
       await db.transaction(async () => {
-        await lockRow(db, 'teams', { id: teamId })
+        const current = await lockRow(db, 'teams', { id: teamId })
+        if (!current || current.name !== team?.name)
+          throw new TeamStateConflictError('The team changed before it could be deleted. Confirm its name again.')
+        const owner = await lockRow(db, 'team_members', { team_id: teamId, user_id: userId, status: 'active' })
+        if (owner?.role !== TEAM_OWNER_ROLE)
+          throw new TeamStateConflictError('Team ownership changed before the team could be deleted.')
         // The team's own invitations and memberships go first: an app that
         // defines TeamMember or TeamInvitation itself owns those tables, so
         // the reference check below would otherwise count them as blockers.
@@ -86,10 +91,14 @@ export default new Action({
         const remaining = await deleteTeamReferences(teamId)
         if (remaining.length)
           throw new TeamReferencesRemain(remaining)
-        await db.deleteFrom('teams').where('id', '=', teamId).execute()
+        const deleted = await db.deleteFrom('teams').where('id', '=', teamId).executeTakeFirst()
+        if (changedRows(deleted) !== 1)
+          throw new TeamStateConflictError('The team could not be removed. No changes were committed.')
       }, readCommittedTransactionOptions())
     }
     catch (error) {
+      if (error instanceof TeamStateConflictError)
+        return response.json({ message: error.message }, 409)
       if (error instanceof TeamReferencesRemain)
         return Response.json({ message: error.message, tables: error.tables }, { status: 409 })
       return teamOperationalError(error, 'The team could not be deleted.', 'DeleteTeamAction', 500)
