@@ -9,6 +9,7 @@ import { chooseBun, createPickierSupport, disableNextLineComment, isLintedFile, 
 import { CodeActionKind, document, fakeVscode, flush } from './fake-vscode'
 
 const ROOT = '/work/app'
+const unsortedTemplate = `<div class="${['text-red-500', 'flex'].join(' ')}">Hello</div>\n`
 
 interface Worker {
   answer?: (request: PickierRequest) => PickierResult
@@ -92,7 +93,7 @@ describe('helpers', () => {
 
 describe('diagnostics', () => {
   it('reports STX template issues through the same worker as Buddy lint', async () => {
-    const file = document(`${ROOT}/resources/views/index.stx`, '<div class="text-red-500 flex">Hello</div>\n', 'stx')
+    const file = document(`${ROOT}/resources/views/index.stx`, unsortedTemplate, 'stx')
     const { diagnostics, spawned } = setup({
       documents: [file],
       worker: {
@@ -165,7 +166,7 @@ describe('fixing and formatting', () => {
   const FIXED = 'const x = 1\n'
 
   it('offers fixes, formatting, and HTML disable comments for STX without suggesting a JavaScript line comment', async () => {
-    const file = document(`${ROOT}/resources/views/index.stx`, '<div class="text-red-500 flex">Hello</div>\n', 'stx')
+    const file = document(`${ROOT}/resources/views/index.stx`, unsortedTemplate, 'stx')
     const fixed = '<div class="flex text-red-500">Hello</div>\n'
     const { codeActionProviders, codeActionSelectors, formatters, formattingSelectors } = setup({
       worker: { answer: request => request.op === 'lint' ? { op: 'lint', issues: [] } : { op: request.op, text: fixed } },
