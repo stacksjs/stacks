@@ -4,7 +4,7 @@ import { db } from '@stacksjs/database/runtime'
 import { transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError } from '../dashboard-response'
-import { findRow, slugify, str, timestamp } from './content-input'
+import { findRow, rowId, slugify, str, timestamp } from './content-input'
 
 /**
  * `PATCH /api/dashboard/categories/{id}` — updates a CMS category from the dashboard.
@@ -14,10 +14,9 @@ export default new Action({
   description: 'Updates a CMS category from the dashboard.',
   method: 'PATCH',
   async handle(request: RequestInstance) {
-    const rawId = str(request.getParam('id')).trim()
-    if (!/^\d+$/.test(rawId))
+    const id = rowId(request)
+    if (!id)
       return response.json({ message: 'Invalid category id.' }, 400)
-    const id = Number(rawId)
 
     const name = str(request.get('name')).trim()
     const description = str(request.get('description'))

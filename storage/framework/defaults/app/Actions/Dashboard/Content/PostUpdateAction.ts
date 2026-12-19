@@ -4,6 +4,7 @@ import { db } from '@stacksjs/database/runtime'
 import { transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError } from '../dashboard-response'
+import { rowId } from './content-input'
 import { findPost, invalidPostContent, invalidPostReference, postPayload, publishedAtFor, syncPostRelations, timestamp } from './post-input'
 
 /**
@@ -17,9 +18,9 @@ export default new Action({
   description: 'Updates a CMS post from the dashboard.',
   method: 'PATCH',
   async handle(request: RequestInstance) {
-    const id = Number(request.getParam('id'))
+    const id = rowId(request)
 
-    if (!Number.isInteger(id) || id <= 0)
+    if (!id)
       return response.json({ message: 'A valid post id is required.' }, 422)
 
     const payload = postPayload(request)

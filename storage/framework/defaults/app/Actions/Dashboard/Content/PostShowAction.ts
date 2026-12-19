@@ -3,6 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError } from '../dashboard-response'
+import { rowId } from './content-input'
 
 /**
  * `GET /api/dashboard/posts/{id}` — the body of one post, for the editor.
@@ -17,9 +18,9 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
   async handle(request: RequestInstance) {
-    const id = Number(request.getParam('id'))
+    const id = rowId(request)
 
-    if (!Number.isInteger(id) || id <= 0)
+    if (!id)
       return response.json({ message: 'A valid post id is required.' }, 422)
 
     try {

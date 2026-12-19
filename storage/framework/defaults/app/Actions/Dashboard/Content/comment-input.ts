@@ -29,7 +29,9 @@ export function normalizeCommentStatus(value: unknown): CommentStatus {
  * error, and the CHECK constraint would reject it anyway — as a 500.
  */
 export function parseCommentStatus(value: unknown): CommentStatus | undefined {
-  const status = str(value).toLowerCase()
+  if (typeof value !== 'string')
+    return undefined
+  const status = value.trim().toLowerCase()
 
   return isCommentStatus(status) ? status : undefined
 }
@@ -48,6 +50,8 @@ export const COMMENT_SOURCES = ['comments', 'commentables'] as const
 export type CommentSource = typeof COMMENT_SOURCES[number]
 
 export function parseCommentSource(value: unknown): CommentSource | undefined {
+  if (value !== undefined && typeof value !== 'string')
+    return undefined
   const source = str(value).trim().toLowerCase()
   if (!source)
     return 'comments'
@@ -176,9 +180,16 @@ export function newestFirst(a: DashboardComment, b: DashboardComment): number {
   // PostgreSQL and MySQL hand timestamps back as Dates, and `String(date)`
   // starts with the weekday, so it compared Thursday before Wednesday whatever
   // the year (stacksjs/stacks#3193).
-  const at = (value: string | Date | null) => (value instanceof Date ? value.toISOString() : str(value)).replace('T', ' ').slice(0, 19)
+  const at = (value: string | Date | null) => {
+    const text = value instanceof Date ? value.toISOString() : str(value)
+    const normalized = text.replace('T', ' ')
+    const fraction = normalized.slice(19).match(/^\.(\d+)/)?.[1] ?? ''
+    return normalized.slice(0, 19) + fraction.padEnd(9, '0')
+  }
 
-  return at(b.created_at).localeCompare(at(a.created_at)) || b.key.localeCompare(a.key)
+  // Each source was limited using numeric id DESC. Reordering ties as
+  // strings here would move records between pages as that limit grows.
+  return at(b.created_at).localeCompare(at(a.created_at)) || b.source.localeCompare(a.source) || b.id - a.id
 }
 
 /**
