@@ -147,9 +147,9 @@ export async function stageDesktopUpdate(
 }
 
 interface ParsedSemVer {
-  major: number
-  minor: number
-  patch: number
+  major: bigint
+  minor: bigint
+  patch: bigint
   prerelease: string[]
 }
 
@@ -158,11 +158,11 @@ export function compareVersions(left: string, right: string): number {
   const rightParts = parseVersion(right)
 
   if (leftParts.major !== rightParts.major)
-    return Math.sign(leftParts.major - rightParts.major)
+    return leftParts.major < rightParts.major ? -1 : 1
   if (leftParts.minor !== rightParts.minor)
-    return Math.sign(leftParts.minor - rightParts.minor)
+    return leftParts.minor < rightParts.minor ? -1 : 1
   if (leftParts.patch !== rightParts.patch)
-    return Math.sign(leftParts.patch - rightParts.patch)
+    return leftParts.patch < rightParts.patch ? -1 : 1
 
   const leftPre = leftParts.prerelease
   const rightPre = rightParts.prerelease
@@ -184,8 +184,13 @@ export function compareVersions(left: string, right: string): number {
       continue
     const aNumeric = /^\d+$/.test(a)
     const bNumeric = /^\d+$/.test(b)
-    if (aNumeric && bNumeric)
-      return Math.sign(Number(a) - Number(b))
+    if (aNumeric && bNumeric) {
+      const leftNumber = BigInt(a)
+      const rightNumber = BigInt(b)
+      if (leftNumber === rightNumber)
+        continue
+      return leftNumber < rightNumber ? -1 : 1
+    }
     // Numeric identifiers always have lower precedence than non-numeric identifiers.
     if (aNumeric !== bNumeric)
       return aNumeric ? -1 : 1
@@ -267,9 +272,9 @@ function parseVersion(version: string): ParsedSemVer {
   if (!match)
     throw new Error(`Invalid semantic version: ${version}`)
   return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3]),
+    major: BigInt(match[1]!),
+    minor: BigInt(match[2]!),
+    patch: BigInt(match[3]!),
     prerelease: match[4] ? match[4].split('.') : [],
   }
 }

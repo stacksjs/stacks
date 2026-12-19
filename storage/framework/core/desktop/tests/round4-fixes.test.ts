@@ -222,3 +222,8 @@ describe('@stacksjs/desktop round 4 fixes', () => {
     })
   })
 })
+
+it('ranks numeric release and prerelease components beyond integer precision', () => {
+  expect(compareVersions('1.2.9007199254740993', '1.2.9007199254740992')).toBe(1)
+  expect(compareVersions('1.2.3-rc.9007199254740992', '1.2.3-rc.9007199254740993')).toBe(-1)
+})

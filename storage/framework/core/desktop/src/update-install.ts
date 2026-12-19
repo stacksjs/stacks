@@ -1,7 +1,7 @@
 import type { DesktopFetcher, DesktopUpdateManifest, DesktopUpdateTarget } from './updater'
 import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve, win32 } from 'node:path'
 import process from 'node:process'
 import { errorBody } from '@stacksjs/router/error-body'
 import { updateFeedUrl } from './update-feed'
@@ -40,7 +40,7 @@ export function detectInstallation(options: { platform?: string, execPath?: stri
     if (bundleEnv && bundleEnv.endsWith('.app'))
       return { kind: 'macos-bundle', path: bundleEnv, executable: env.STACKS_DESKTOP_EXECUTABLE?.trim() || execPath }
   }
-  const name = basename(execPath).toLowerCase()
+  const name = (platform === 'win32' ? win32.basename(execPath) : basename(execPath)).toLowerCase()
   // `bun app.ts`: a run from source, with nothing installed to replace.
   if (name === 'bun' || name === 'bun.exe') return { kind: 'unmanaged', executable: execPath }
   if (platform === 'darwin') {
@@ -858,6 +858,7 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
       // An update already in place is not looked for again; the next launch runs it.
       if (state === 'installed' || state === 'installing') return
       state = 'checking'
+      manifest = null
       error = warning = message = undefined
       manifest = await checkForDesktopUpdate({
         currentVersion: options.currentVersion,

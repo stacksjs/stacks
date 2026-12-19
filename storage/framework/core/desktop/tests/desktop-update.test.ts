@@ -479,6 +479,23 @@ describe('the updater an agent holds', () => {
     expect(seen).toHaveLength(2)
   })
 
+  test('a failed refresh drops the last offer and its release notes', async () => {
+    let offline = false
+    const { updater: made } = updater({
+      fetcher: async () => offline ? new Response(null, { status: 503 }) : Response.json(release()),
+    })
+    expect((await made.check()).state).toBe('available')
+    offline = true
+    const failed = await made.check()
+    expect(failed.state).toBe('error')
+    expect(failed.version).toBeUndefined()
+    expect(failed.notes).toBeUndefined()
+  })
+
+  test('a Windows Bun source launch stays unmanaged on every host', () => {
+    expect(detectInstallation({ platform: 'win32', execPath: 'C:\\Tools\\Bun.exe', env: {} }).kind).toBe('unmanaged')
+  })
+
   test('check, install, relaunch', async () => {
     const seen: string[] = []
     const { updater: made, installs, relaunched } = updater({ fetcher: fetcher(release(), seen) })
