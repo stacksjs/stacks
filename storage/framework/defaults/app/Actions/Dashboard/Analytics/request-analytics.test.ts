@@ -157,3 +157,12 @@ test('keeps traffic in separate UTC hours across midnight and offset boundaries'
   const report = buildWebAnalytics(rows, 'day', new Date('2026-07-29T12:30:00Z'))
   expect(report.traffic.map(row => row.date)).toEqual(['2026-07-28T12:00Z', '2026-07-28T23:00Z', '2026-07-29T12:00Z'])
 })
+
+test('keeps API roots and static downloads in request totals but out of page views', () => {
+  const paths = ['/', '/api?x=1', '/api-docs', '/assets/app.mjs', '/photo.webp?v=3', '/hero.avif', '/movie.mp4']
+  const report = buildWebAnalytics(paths.map(path => ({
+    method: 'GET', path, statusCode: 200, durationMs: 20, ipAddress: '', userAgent: '', createdAt: now.toISOString(),
+  })), 'day', now)
+  expect(report.pages.map(page => page.path)).toEqual(['/', '/api-docs'])
+  expect(report.overview).toMatchObject({ successfulRequests: 7, pageViews: 2 })
+})

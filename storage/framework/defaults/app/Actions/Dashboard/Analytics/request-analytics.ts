@@ -130,9 +130,9 @@ function isPageRequest(row: RequestAnalyticsRow): boolean {
   const path = pagePath(row.path)
   return row.method.toUpperCase() === 'GET'
     && row.statusCode < 400
-    && !path.startsWith('/api/')
+    && path !== '/api' && !path.startsWith('/api/')
     && !path.startsWith('/__')
-    && !/\.(?:css|js|map|png|jpe?g|gif|svg|ico|woff2?|ttf)$/i.test(path)
+    && !/\.(?:css|m?js|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|mp4|webm|mp3|wav)$/i.test(path)
 }
 
 function matchesScope(row: RequestAnalyticsRow, scope: AnalyticsScope): boolean {

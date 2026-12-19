@@ -79,3 +79,13 @@ describe('marketing list records', () => {
     }))).toBe('List description must be 500 characters or fewer.')
   })
 })
+
+test('limits weekly growth to the same lists as the other summary totals', () => {
+  const result = normalizeMarketingLists(
+    [{ id: 7, name: 'Weekly' }],
+    [{ email_list_id: 7, status: 'subscribed', count: 4 }],
+    [{ email_list_id: 7, count: 2 }, { email_list_id: 12, count: 8 }],
+    [],
+  )
+  expect(result.summary).toMatchObject({ subscribers: 4, newThisWeek: 2 })
+})

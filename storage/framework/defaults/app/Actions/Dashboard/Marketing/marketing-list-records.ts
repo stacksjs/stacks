@@ -123,7 +123,7 @@ export function normalizeMarketingLists(
       total: records.length,
       active: records.filter(record => record.status === 'active').length,
       subscribers: records.reduce((sum, record) => sum + record.subscriberCount, 0),
-      newThisWeek: [...newMemberships.values()].reduce((sum, count) => sum + count, 0),
+      newThisWeek: records.reduce((sum, record) => sum + (newMemberships.get(record.id) ?? 0), 0),
       campaigns: records.reduce((sum, record) => sum + record.campaignCount, 0),
       counterDriftLists: records.filter(record => record.countDrift).length,
     },
