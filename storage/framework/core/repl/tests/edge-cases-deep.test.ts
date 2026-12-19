@@ -85,3 +85,32 @@ describe('@stacksjs/repl deep edge cases', () => {
     }
   })
 })
+
+test('resolves a relative loadFile inside the configured session directory', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'stacks-repl-cwd-'))
+  const file = 'relative-repl-fixture.ts'
+  writeFileSync(join(cwd, file), 'const loadedAnswer = 42')
+  try {
+    const run = await startRepl({ stacksPreload: false, cwd, loadFile: file, eval: 'if (loadedAnswer !== 42) throw Error()' })
+    expect(run.exitCode).toBe(0)
+  }
+  finally {
+    Reflect.deleteProperty(globalThis, 'loadedAnswer')
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+test('separates semicolon-free bootstrap and setup scripts', async () => {
+  try {
+    const run = await startRepl({
+      stacksPreload: false,
+      bootstrap: 'let answerFromSetup = 41 // initial value',
+      setup: '(() => { answerFromSetup++ })()',
+      eval: 'if (answerFromSetup !== 42) throw Error()',
+    })
+    expect(run.exitCode).toBe(0)
+  }
+  finally {
+    Reflect.deleteProperty(globalThis, 'answerFromSetup')
+  }
+})

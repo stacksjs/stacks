@@ -1,8 +1,8 @@
 import type { Skill, SkillMetadata } from './types'
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { appPath, frameworkPath, isAbsolute, join, projectPath, resolve, sep } from '@stacksjs/path'
 
-function collectPackageSkillDirs(parentDir: string, seenRealpaths: Set<string>, checkDedupe: boolean): string[] {
+function collectPackageSkillDirs(parentDir: string, seenRealpaths: Set<string>): string[] {
   if (!existsSync(parentDir))
     return []
 
@@ -27,15 +27,10 @@ function collectPackageSkillDirs(parentDir: string, seenRealpaths: Set<string>, 
     try {
       if (!statSync(skillsDir).isDirectory())
         continue
-      if (checkDedupe) {
-        const canonical = realpathSync(skillsDir)
-        if (seenRealpaths.has(canonical))
-          continue
-        seenRealpaths.add(canonical)
-      }
-      else if (seenRealpaths.size > 0 || lstatSync(pkgDir).isSymbolicLink()) {
-        seenRealpaths.add(realpathSync(skillsDir))
-      }
+      const canonical = realpathSync(skillsDir)
+      if (seenRealpaths.has(canonical))
+        continue
+      seenRealpaths.add(canonical)
       dirs.push(skillsDir)
     }
     catch {
@@ -62,19 +57,8 @@ export function packageSkillPaths(root?: string): string[] {
   const coreRoot = root ? join(root, 'storage/framework/core') : frameworkPath('core')
   const nodeModulesRoot = root ? join(root, 'node_modules/@stacksjs') : projectPath('node_modules/@stacksjs')
 
-  const coreDirs = collectPackageSkillDirs(coreRoot, seen, false)
-  if (coreDirs.length > 0 && existsSync(nodeModulesRoot)) {
-    for (const dir of coreDirs) {
-      try {
-        seen.add(realpathSync(dir))
-      }
-      catch {
-        // Ignore transient entries.
-      }
-    }
-  }
-
-  const installedDirs = collectPackageSkillDirs(nodeModulesRoot, seen, coreDirs.length > 0)
+  const coreDirs = collectPackageSkillDirs(coreRoot, seen)
+  const installedDirs = collectPackageSkillDirs(nodeModulesRoot, seen)
   return [...coreDirs, ...installedDirs]
 }
 
@@ -243,10 +227,15 @@ export function listSkills(sources: readonly string[] = skillSources()): string[
   const names = new Set<string>()
 
   for (const source of sources) {
-    if (!existsSync(source))
+    let entries: string[]
+    try {
+      entries = readdirSync(source)
+    }
+    catch {
       continue
+    }
 
-    for (const entry of readdirSync(source)) {
+    for (const entry of entries) {
       const entryPath = join(source, entry)
       try {
         if (statSync(entryPath).isDirectory() && isSkillFile(join(entryPath, 'SKILL.md')))

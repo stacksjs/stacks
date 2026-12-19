@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getSkill, listSkills, loadSkillMetadata, resolveSkillPath, validateSkill } from '../src/index'
+import { getSkill, listSkills, loadSkillMetadata, packageSkillPaths, resolveSkillPath, validateSkill } from '../src/index'
 
 const tempDirs: string[] = []
 
@@ -132,4 +132,22 @@ describe('@stacksjs/skills deep edge cases', () => {
     expect(skill?.references).toEqual([])
     expect(skill?.assets).toEqual([])
   })
+})
+
+test('listing skips a source that is a file and continues to fallback skills', () => {
+  const root = makeTempDir()
+  const file = join(root, 'invalid')
+  writeFileSync(file, 'not a directory')
+  mkdirSync(join(root, 'working'))
+  writeFileSync(join(root, 'working/SKILL.md'), 'fixture')
+  expect(listSkills([file, root])).toEqual(['working'])
+})
+
+test('package aliases within a workspace share one skill tree', () => {
+  const root = makeTempDir()
+  const core = join(root, 'storage/framework/core')
+  const skills = join(core, 'alpha/skills')
+  mkdirSync(skills, { recursive: true })
+  symlinkSync(join(core, 'alpha'), join(core, 'beta'), 'junction')
+  expect(packageSkillPaths(root)).toEqual([skills])
 })

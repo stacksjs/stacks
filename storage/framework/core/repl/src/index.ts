@@ -78,8 +78,9 @@ export async function startRepl(config: ReplConfig = {}): Promise<{ exitCode: nu
   const setupParts: string[] = []
   if (config.loadFile) {
     const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
     try {
-      setupParts.push(readFileSync(config.loadFile, 'utf-8'))
+      setupParts.push(readFileSync(resolve(config.cwd ?? process.cwd(), config.loadFile), 'utf-8'))
     }
     catch (err) {
       console.error(`Failed to load file: ${config.loadFile}`, err)
@@ -107,7 +108,7 @@ export async function startRepl(config: ReplConfig = {}): Promise<{ exitCode: nu
     await config.setup()
   }
 
-  const combinedSetup = setupParts.length > 0 ? `${setupParts.join('\n')}\n` : undefined
+  const combinedSetup = setupParts.length > 0 ? `${setupParts.join('\n;\n')}\n` : undefined
 
   const tinkerConfig: TinkerConfig = {
     ...config,
