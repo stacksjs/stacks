@@ -266,3 +266,12 @@ test('CloudFront responses missing invalidation IDs do not count as successful p
   expect(result.ok).toBe(false)
   expect(result.results[0]?.error).toContain('invalidation ID')
 })
+
+test('a Cloudflare client setup failure is reported before any purge attempt', async () => {
+  const config = { infrastructure: { dns: { provider: 'cloudflare', domain: 'example.test', proxied: true } } }
+  const result = await purgeCloudflareDnsCache(config, {
+    env: { CLOUDFLARE_API_TOKEN: 'fixture' },
+    createClient: () => { throw new Error('client unavailable') },
+  })
+  expect(result).toMatchObject({ attempted: false, purged: false, error: 'client unavailable' })
+})

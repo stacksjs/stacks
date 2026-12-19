@@ -317,6 +317,7 @@ export async function purgeCloudflareDnsCache(
   if (!target)
     return { attempted: false, purged: false }
 
+  let attempted = false
   try {
     let client: CloudflarePurgeClient | undefined = options.createClient?.(target)
     if (!client) {
@@ -325,6 +326,7 @@ export async function purgeCloudflareDnsCache(
         return { attempted: false, purged: false, zone: target.zone, hosts: target.hosts, error: 'Installed @stacksjs/ts-cloud does not export CloudflareProvider.' }
       client = new cloud.CloudflareProvider(target.apiToken, { zoneId: target.zoneId, accountId: target.accountId }) as CloudflarePurgeClient
     }
+    attempted = true
     const ok = await client.purgeCache(target.zone, { purgeEverything: true })
     if (!ok) {
       return {
@@ -338,7 +340,7 @@ export async function purgeCloudflareDnsCache(
     return { attempted: true, purged: true, zone: target.zone, hosts: target.hosts }
   }
   catch (err) {
-    return { attempted: true, purged: false, zone: target.zone, hosts: target.hosts, error: message(err) }
+    return { attempted, purged: false, zone: target.zone, hosts: target.hosts, error: message(err) }
   }
 }
 
