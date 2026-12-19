@@ -213,6 +213,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   'mcp': { path: './commands/mcp.ts', load: () => import('./commands/mcp.ts'), exportName: 'mcp' },
   'migrate': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
   'migrate:fresh': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
+  'migrate:verify-models': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
   'migrate:rollback': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
   'migrate:refresh': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
   'migrate:reset': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },

@@ -2057,6 +2057,32 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       process.exit(ExitCode.Success)
     })
 
+  buddy
+    .command('migrate:verify-models', 'Check generated migrations for coverage of the active model tables')
+    .action(async () => {
+      const { activeMigrationDirectory, appOwnedAuthTables, declaredTableName, listModelSources, runtimeOwnedTables, verifyModelDrivenMigrationCorpus } = await import('@stacksjs/database')
+      const migrationsDir = await activeMigrationDirectory()
+      const runtimeOwned = new Set(runtimeOwnedTables(appOwnedAuthTables().keys()))
+      const expectedTables = new Set<string>()
+      for (const model of listModelSources() ?? []) {
+        // Respect re-exports and computed table names just as generation does.
+        const definition = (await import(model.file)).default
+        const table = typeof definition?.table === 'string' ? definition.table.toLowerCase() : declaredTableName(model)
+        if (!runtimeOwned.has(table))
+          expectedTables.add(table)
+      }
+      const report = verifyModelDrivenMigrationCorpus({ migrationsDir, expectedTables: [...expectedTables].sort() })
+      if (!report.checkedFiles)
+        await log.error(`No migrations found in ${relativeMigrationDirectory(migrationsDir)}`)
+      if (report.handWrittenFiles.length)
+        await log.error(`Hand-written migrations: ${report.handWrittenFiles.join(', ')}`)
+      if (report.missingTables.length)
+        await log.error(`Missing model tables: ${report.missingTables.join(', ')}`)
+      if (report.ok)
+        await log.success(`Verified ${expectedTables.size} model tables in ${report.checkedFiles} generated migrations`)
+      process.exit(report.ok ? ExitCode.Success : ExitCode.FatalError)
+    })
+
   // `buddy migrate:status` — compare the corpus on disk, the `migrations`
   // ledger, and the live schema.
   //
