@@ -1,6 +1,9 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { authors, posts } from '@stacksjs/cms'
+import { formatDate } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { storedBoolean } from '@stacksjs/validation/input'
+import { postInput } from './post-input'
 
 // Category + tag attach was removed because it referenced helpers
 // (`categories.findOrCreateByName`, `findOrCreateMany`) that don't
@@ -18,6 +21,10 @@ export default new Action({
     if (!user)
       return response.unauthorized('Authentication required')
 
+    const input = postInput(request, true)
+    if ('error' in input)
+      return response.json(input, 422)
+
     // `name` is a column of the default User model, not of every User model,
     // so it is read as what it is: possibly absent. An author with no name
     // falls back to the email, which every authenticated user has.
@@ -26,20 +33,20 @@ export default new Action({
       email: user.email,
     })
 
-    const status = request.get('status') || 'draft'
-
     const data = {
       author_id: author.id,
       title: request.get('title'),
       excerpt: request.get('excerpt'),
       content: request.get('content'),
-      status,
+      ...input,
+      status: input.status ?? 'draft',
+      ...(input.status === 'published' ? { published_at: formatDate(new Date()) } : {}),
       poster: request.get('poster'),
       views: 0,
     }
 
-    const model = await posts.store(data)
+    const model = await posts.store(data as Parameters<typeof posts.store>[0])
 
-    return response.json(model)
+    return response.json({ ...model, is_featured: storedBoolean(model.is_featured, false) })
   },
 })

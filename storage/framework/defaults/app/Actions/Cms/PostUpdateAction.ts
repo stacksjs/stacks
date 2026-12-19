@@ -3,6 +3,8 @@ import { hasAnyRole } from '@stacksjs/auth'
 import { posts } from '@stacksjs/cms'
 import { formatDate } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { storedBoolean } from '@stacksjs/validation/input'
+import { postInput } from './post-input'
 
 const EDITOR_ROLES = ['admin', 'superadmin', 'super-admin', 'owner', 'moderator', 'editor']
 
@@ -35,16 +37,24 @@ export default new Action({
     if (!isOwner && !(await hasAnyRole(user, EDITOR_ROLES)))
       return response.json({ error: 'Forbidden' }, 403)
 
+    const input = postInput(request, false)
+    if ('error' in input)
+      return response.json(input, 422)
+
     // Only the fields the request sent: an absent one copied through
     // request.get() reached the query as undefined, which binds NULL and
     // erased the stored value (stacksjs/stacks#3010).
     const data = {
-      ...request.only(['title', 'excerpt', 'content', 'status', 'poster']),
+      ...request.only(['title', 'excerpt', 'content', 'poster']),
+      ...input,
+      ...(input.status && input.status !== 'published' ? { published_at: null } : {}),
       updated_at: formatDate(new Date()),
     }
 
-    const model = await posts.update(id, data)
+    // posts.published_at is nullable in the migration, though the generated
+    // row type only describes its value on a published post.
+    const model = await posts.update(id, data as Parameters<typeof posts.update>[1])
 
-    return response.json(model)
+    return response.json({ ...model, is_featured: storedBoolean(model.is_featured, false) })
   },
 })

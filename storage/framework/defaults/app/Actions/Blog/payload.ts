@@ -2,6 +2,7 @@ import type { BlogPostInput } from '@stacksjs/actions'
 import type { RequestInstance } from '@stacksjs/types'
 import { BlogAdminError, getBlogPost } from '@stacksjs/actions'
 import { parseBooleanInput, parseObjectInput, parseTextInput } from '@stacksjs/validation/input'
+import { schema } from '@stacksjs/validation/runtime'
 
 /**
  * saveBlogPost replaces the whole file. A PATCH supplies only the body keys
@@ -21,6 +22,11 @@ export function blogPayload(request: RequestInstance, originalSlug = ''): BlogPo
   for (const field of ['draft', 'featured'] as const) {
     input[field] = parseBooleanInput(data[field], field) ?? current?.[field] ?? false
   }
+
+  // schema.date also validates native date-input strings.
+  const dateRule: { validate(value: string | Date): { valid: boolean } } = schema.date()
+  if (input.date && !dateRule.validate(input.date).valid)
+    throw new BlogAdminError('Date must be a valid calendar date in YYYY-MM-DD format.')
 
   return input
 }
