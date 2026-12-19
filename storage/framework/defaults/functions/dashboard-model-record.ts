@@ -585,7 +585,18 @@ export type ModelCreateResult = { ok: true, id: string | number | null } | Model
  */
 export function modelWriteFailure(reason: unknown): ModelWriteFailure {
   if (reason instanceof DashboardApiError) {
-    const errors = Object.fromEntries(Object.entries(reason.fields ?? {}).map(([field, message]) => [field, [message]]))
+    const errors: Record<string, string[]> = Object.fromEntries(Object.entries(reason.fields ?? {}).map(([field, message]) => [field, [message]]))
+    // The shared API client keeps only the first message per field.
+    const details = (reason.body as { errors?: unknown } | null)?.errors
+    if (reason.status === 422 && details && typeof details === 'object' && !Array.isArray(details)) {
+      for (const [field, value] of Object.entries(details)) {
+        if (!Array.isArray(value))
+          continue
+        const messages = value.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+        if (messages.length)
+          errors[field] = messages.map(message => message.trim())
+      }
+    }
     // With field messages to show, the top of the form points at them. The
     // server's own summary for these is "Validation failed", which names
     // nothing the visitor can look for.
@@ -602,10 +613,11 @@ export function modelWriteFailure(reason: unknown): ModelWriteFailure {
  * The API names fields as the model does (`firstName`); an edit form's inputs
  * are the row's columns (`first_name`). Either spelling finds its message.
  */
-export function modelFieldError(errors: Record<string, string[]>, field: string): string {
+export function modelFieldError(errors: Record<string, string | string[]>, field: string): string {
   const column = (name: string) => name.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase()
   const key = Object.keys(errors).find(name => name === field || column(name) === column(field))
-  return key ? errors[key]?.[0] || '' : ''
+  const messages = key ? errors[key] : undefined
+  return typeof messages === 'string' ? messages : messages?.join(' ') || ''
 }
 
 export async function updateModelRecord(slug: string, id: string | number, fields: Record<string, unknown>): Promise<ModelUpdateResult> {

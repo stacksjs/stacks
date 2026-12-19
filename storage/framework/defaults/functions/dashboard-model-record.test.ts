@@ -244,6 +244,17 @@ describe('creating a model record', () => {
 })
 
 describe('a refused edit', () => {
+  it('also displays a single string returned by the write endpoint', () => {
+    expect(modelFieldError({ firstName: 'Required.' }, 'first_name')).toBe('Required.')
+  })
+
+  it('shows all validation messages for a field and ignores blank entries', () => {
+    const errors = { firstName: ['', 'Too short.', 'Letters only.'] }
+    const failure = modelWriteFailure(new DashboardApiError('Validation failed.', 422, undefined, { errors }))
+    expect(failure.error).toBe('Check the field marked below.')
+    expect(modelFieldError(failure.errors, 'first_name')).toBe('Too short. Letters only.')
+  })
+
   it('finds a field\'s message whichever way the field is spelled', () => {
     // The API names fields as the model does; an edit form's inputs are columns.
     const errors = { firstName: ['Too short.'], email: ['Already in use.'] }

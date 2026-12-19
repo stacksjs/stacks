@@ -35,6 +35,14 @@ describe('a record\'s related rows, changed on its edit page', () => {
     expect(modelDraftListRows(lines, drafts).map(row => row.state)).toEqual(['kept', 'kept'])
   })
 
+  it('starts from the visible row when the detail map is incomplete', () => {
+    const panel = { ...lines, values: {} }
+    const values = modelDraftValues(panel, {}, '10')
+    expect(values).toEqual({ sku: 'A-1', unitPrice: '5' })
+    const drafts = modelDraftPut({}, panel, '10', { ...values, unitPrice: '8' })
+    expect(modelRelatedSaveChanges([panel], drafts)[0]!.update).toEqual([{ id: 10, fields: { unitPrice: 8 } }])
+  })
+
   it('sends only the fields an edit changed', () => {
     const start = modelDraftValues(lines, {}, '10')
     const drafts = modelDraftPut({}, lines, '10', { ...start, unitPrice: '7' })

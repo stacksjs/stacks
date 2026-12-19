@@ -201,6 +201,8 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
     },
 
     openCreate(): void {
+      if (saving())
+        return
       editing.set(null)
       editorMode.set('create')
       editorError.set('')
@@ -208,6 +210,8 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
     },
 
     openEdit(record: T): void {
+      if (saving())
+        return
       editing.set(record)
       editorMode.set('edit')
       editorError.set('')
@@ -223,6 +227,8 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
     },
 
     requestDelete(record: T): void {
+      if (deleteBusy())
+        return
       deleting.set(record)
       deleteError.set('')
     },
@@ -430,14 +436,18 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
     syncUrl()
     try {
       const query = params()
-      query.set('page', String(page()))
+      const requestedPage = page()
+      query.set('page', String(requestedPage))
       query.set('per_page', String(perPage()))
       const result = await options.fetch(query, controller?.signal)
       if (disposed || current !== request)
         return
-      records.set(Array.isArray(result.records) ? result.records : [])
+      if (!Array.isArray(result?.records))
+        throw new TypeError('Server returned a page without records')
+      records.set(result.records)
       total.set(Number(result.total) || 0)
-      const serverPage = Math.max(1, Math.trunc(Number(result.page)) || 1)
+      const reportedPage = Number(result.page)
+      const serverPage = Number.isSafeInteger(reportedPage) && reportedPage > 0 ? reportedPage : requestedPage
       if (serverPage !== page()) {
         page.set(serverPage)
         syncUrl()

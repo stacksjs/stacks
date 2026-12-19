@@ -164,6 +164,22 @@ describe('useRecordsDashboard', () => {
     expect(d.editing()).toBe(row)
   })
 
+  it('keeps the target and error of a pending save or delete when another row is clicked', () => {
+    const list = seeded(2)
+    const [first, second] = list.records()
+    list.openEdit(first!)
+    list.saving.set(true)
+    list.editorError.set('Retrying')
+    list.openCreate()
+    list.openEdit(second!)
+    expect(list.editing()?.id).toBe(1)
+    expect(list.editorError()).toBe('Retrying')
+    list.requestDelete(first!)
+    list.deleteBusy.set(true)
+    list.requestDelete(second!)
+    expect(list.deleting()?.id).toBe(1)
+  })
+
   it('will not close the editor mid-save', () => {
     // Otherwise a slow PATCH can land on a dialog the user already dismissed.
     const d = seeded(3)
@@ -253,6 +269,14 @@ describe('useServerList', () => {
     expect(list.loading()).toBe(false)
   })
 
+  it('stays on the requested page when the server omits its optional page number', async () => {
+    const list = useServerList<string>({ fetch: async () => ({ records: ['last'], total: 51 }) })
+    list.page.set(3)
+    await list.load()
+    expect(list.page()).toBe(3)
+    expect(list.records()).toEqual(['last'])
+  })
+
   it('keeps only the newest answer when two overlap', async () => {
     const api = server()
     const list = useServerList<string>({ fetch: api.fetch, defaultSort: { sort: 'created', direction: 'desc' } })
@@ -330,6 +354,18 @@ describe('useServerList', () => {
     expect(api.asked[1]!.get('sort')).toBe('newest')
     expect(api.asked[1]!.get('direction')).toBe('desc')
     expect(api.asked[1]!.get('page')).toBe('1')
+  })
+
+  it('retains the last good page and reports a malformed response', async () => {
+    let first = true
+    const list = useServerList<string>({ fetch: async () => first ? { records: ['one'], total: 1 } : { total: 3 } })
+    await list.load()
+    first = false
+    await list.load()
+    expect(list.loadError()).toContain('without records')
+    expect(list.records()).toEqual(['one'])
+    expect(list.total()).toBe(1)
+    expect(list.loading()).toBe(false)
   })
 
   it('reports a failed load, and ignores one that a newer load replaced', async () => {
