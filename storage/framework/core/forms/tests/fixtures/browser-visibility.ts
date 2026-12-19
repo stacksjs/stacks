@@ -9,9 +9,13 @@ import { field, form } from './definitions'
 const source = resolve(import.meta.dir, '../../../../defaults/resources/views/cms/blocks/form.stx')
 const definition = form([
   field('kind', 'select', { options: { choices: [{ label: 'Personal', value: 'personal' }, { label: 'Business', value: 'business' }] } }),
-  field('company', 'text', { conditions: { action: 'show', logic: 'all', rules: [{ field: 'kind', op: 'eq', value: 'business' }] } }),
+  field('company', 'text'),
   field('tax', 'text', { conditions: { action: 'hide', logic: 'all', rules: [{ field: 'company', op: 'eq', value: 'exempt' }] } }),
 ])
+definition.steps = [{
+  id: 'business', title: 'Business', fields: ['company'],
+  condition: { action: 'show', logic: 'all', rules: [{ field: 'kind', op: 'eq', value: 'business' }] },
+}]
 const directory = await mkdtemp(join(tmpdir(), 'stacks-form-browser-'))
 const page = join(directory, 'form.stx')
 // Supply the CMS block's prop without booting an unrelated CMS page or database.
@@ -34,6 +38,7 @@ try {
   await waitFor(() => cdp.evaluate('document.querySelectorAll("select").length === 1'), 12_000, { label: 'form fields to hydrate' })
   const labels = () => cdp.evaluate<string[]>('Array.from(document.querySelectorAll("label")).filter(label => label.getBoundingClientRect().height > 0).map(label => label.textContent.trim())')
   assert((await labels()).some(label => label.startsWith('tax')))
+  assert(!(await labels()).some(label => label.startsWith('company')))
   await cdp.evaluate('(() => { const select = document.querySelector("select"); select.focus(); select.value = "business"; select.dispatchEvent(new Event("change", {bubbles:true})); return true })()')
   await waitFor(async () => (await labels()).some(label => label.startsWith('company')), 3000)
   assert.equal(await cdp.evaluate('document.querySelector("select").value'), 'business')

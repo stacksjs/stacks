@@ -165,14 +165,13 @@ export function validateFormStep(
     }
   }
 
-  const mergedValues = { ...values, ...coerced }
   return {
     ok: true,
     stepIndex,
     stepId: step.id,
     skipped: false,
     values: coerced,
-    ...navigation(steps, activeFormSteps(form, mergedValues), stepIndex),
+    ...navigation(steps, active, stepIndex),
   }
 }
 

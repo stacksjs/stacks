@@ -54,13 +54,30 @@ export function evaluateConditions(conditions: FieldConditions | null | undefine
   return conditions.action === 'show' ? matched : !matched
 }
 
+type VisibilityField = Pick<FormFieldDefinition, 'name' | 'conditions'> & { position?: number, type?: string }
+
+/** Use the stored representation for visibility. Validation still checks the raw answer. */
+export function normalizeFieldValue(type: string | undefined, value: unknown): unknown {
+  if (value == null || (typeof value === 'string' && !value.trim()) || type === 'section_break')
+    return undefined
+  if (type === 'checkbox')
+    return value === true || value === 'true' ? true : value === false || value === 'false' ? false : undefined
+  if (type === 'currency' || type === 'number' || type === 'rating')
+    return toNumericOperand(value) ?? undefined
+  if (type === 'url' || type === 'time')
+    return typeof value === 'string' ? value.trim() : undefined
+  if (Array.isArray(value))
+    return value.length && value.every(item => typeof item === 'string') ? [...value] : undefined
+  return typeof value === 'object' ? undefined : value
+}
+
 /** Resolve controller visibility before using its value, independent of field order. */
-export function visibleFields<T extends Pick<FormFieldDefinition, 'name' | 'conditions'> & { position?: number }>(fields: T[], values: Record<string, unknown>): T[] {
+export function visibleFields<T extends VisibilityField>(fields: T[], values: Record<string, unknown>): T[] {
   return resolveVisibility(fields, [], values).fields
 }
 
 /** Step and field rules share a dependency graph. Only visible answers may control either. */
-export function resolveVisibility<T extends Pick<FormFieldDefinition, 'name' | 'conditions'> & { position?: number }>(
+export function resolveVisibility<T extends VisibilityField>(
   fields: T[],
   steps: FormStep[],
   values: Record<string, unknown>,
@@ -81,7 +98,7 @@ export function resolveVisibility<T extends Pick<FormFieldDefinition, 'name' | '
     for (const rule of condition?.rules ?? []) {
       const controller = byName.get(rule.field)
       if (controller && visible(controller) && Object.hasOwn(values, rule.field))
-        controllers[rule.field] = values[rule.field]
+        controllers[rule.field] = normalizeFieldValue(controller.type, values[rule.field])
     }
     return evaluateConditions(condition, controllers)
   }

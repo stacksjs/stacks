@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { activeFormSteps, validateFormStep } from '../src/wizard'
 import { validateSubmission } from '../src/validate'
 import { visibleFields } from '../src/conditions'
 import { field, form } from './fixtures/definitions'
@@ -94,4 +95,24 @@ test('repeating a multiselect choice cannot meet a minimum selection count', () 
   const definition = form([field('colors', 'multiselect', { options: { min: 2, choices } })])
   expect(validateSubmission(definition, { colors: ['red', 'red'] }).ok).toBe(false)
   expect(validateSubmission(definition, { colors: ['red', 'green'] }).ok).toBe(true)
+})
+
+test('wizard and final submission apply payment conditions to the same numeric answer', () => {
+  const definition = form([field('count', 'number'), field('fee', 'currency')], {
+    payment: { mode: 'field_sum' },
+    steps: [
+      { id: 'start', title: 'Start', fields: ['count'] },
+      { id: 'pay', title: 'Pay', fields: ['fee'], condition: {
+        action: 'show', logic: 'all', rules: [{ field: 'count', op: 'eq', value: 1 }],
+      } },
+    ],
+  })
+  const values = { count: '01' }
+  expect(validateFormStep(definition, 0, values)).toMatchObject({ ok: true, values: { count: 1 }, nextStepIndex: 1 })
+  expect(validateSubmission(definition, values)).toMatchObject({ ok: false, errors: { fee: 'fee is required' } })
+  expect(activeFormSteps(definition, values)).toHaveLength(2)
+  expect(validateFormStep(definition, 1, values).ok).toBe(false)
+  expect(validateSubmission(definition, { ...values, fee: '1200' })).toMatchObject({ ok: true, amountCents: 1200 })
+  expect(validateSubmission(definition, { count: { toString: null }, fee: '1200' }).ok).toBe(false)
+  expect(validateSubmission(definition, { count: true, fee: '1200' }).ok).toBe(false)
 })

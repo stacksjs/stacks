@@ -8,7 +8,7 @@
 <div class="mx-auto px-6 py-8 max-w-xl cms-form" data-form-uuid="{{ props.formUuid }}">
   <script client>
   import type { PublicFormDefinition, PublicFormField, SubmissionErrors } from '@stacksjs/forms'
-  import { visibleFields } from '@stacksjs/forms/conditions'
+  import { resolveVisibility } from '@stacksjs/forms/conditions'
   import { moneyInputError, moneyInputStep, parseMoneyInput } from '@stacksjs/commerce/money'
 
   // `_form` carries a whole-form failure; the rest are keyed by field name.
@@ -75,7 +75,9 @@
   }
 
   function fieldVisible(field: PublicFormField): boolean {
-    try { return visibleFields(definition()?.fields ?? [], values()).includes(field) }
+    const form = definition()
+    if (!form) return false
+    try { return resolveVisibility(form.fields, form.steps ?? [], values()).fields.includes(field) }
     catch { return false }
   }
 

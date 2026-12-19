@@ -1,7 +1,7 @@
 import type { FieldOptions, FormDefinition, FormFieldDefinition, SubmissionErrors, ValidateSubmissionResult } from './types'
 import { isCalendarDate } from '@stacksjs/datetime'
 import { isReservedFieldName } from './field-name'
-import { resolveVisibility } from './conditions'
+import { normalizeFieldValue, resolveVisibility } from './conditions'
 import { isOwnedUploadPath } from './uploads'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -218,15 +218,7 @@ export function checkFieldValue(field: FormFieldDefinition, value: unknown, form
 }
 
 export function coerceFieldValue(field: FormFieldDefinition, value: unknown): unknown {
-  if (field.type === 'checkbox')
-    return value === true || value === 'true'
-  if (field.type === 'currency' || field.type === 'number' || field.type === 'rating')
-    return Number(typeof value === 'string' ? value.trim() : value)
-  if (field.type === 'url' || field.type === 'time')
-    return typeof value === 'string' ? value.trim() : value
-  if (field.type === 'multiselect' && Array.isArray(value))
-    return [...value]
-  return value
+  return normalizeFieldValue(field.type, value)
 }
 
 function pickEmail(form: FormDefinition, fields: FormFieldDefinition[], values: Record<string, unknown>): string | null {
