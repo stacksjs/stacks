@@ -5,6 +5,7 @@ import { toSnakeCaseKeys } from '@stacksjs/orm'
 
 import { response } from '@stacksjs/router'
 import { commerceIdentifier, commerceMinorAmountAliasError, commerceNotFound } from './commerce-action'
+import { giftCardInputError } from './GiftCardInput'
 
 export default new Action({
   name: 'GiftCard Update',
@@ -18,6 +19,10 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
+
+    const inputError = giftCardInputError(request)
+    if (inputError)
+      return inputError
 
     const initialErr = commerceMinorAmountAliasError(request, ['initial_balance', 'initialBalance'], 'Initial balance', { min: 1 })
     if (initialErr)

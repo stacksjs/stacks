@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { tax } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { commerceIdentifier, commerceNotFound } from './commerce-action'
+import { commerceAliasError, commerceIdentifier, commerceNotFound } from './commerce-action'
 
 export default new Action({
   name: 'TaxRate Update',
@@ -16,6 +16,9 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
+    const conflict = commerceAliasError(request, ['is_default'])
+    if (conflict)
+      return conflict
     const data = toSnakeCaseKeys(request.only([
       'name',
       'rate',

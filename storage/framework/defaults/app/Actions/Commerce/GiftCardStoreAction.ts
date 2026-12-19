@@ -5,6 +5,7 @@ import { toSnakeCaseKeys } from '@stacksjs/orm'
 
 import { response } from '@stacksjs/router'
 import { commerceMinorAmountAliasError } from './commerce-action'
+import { giftCardInputError } from './GiftCardInput'
 
 export default new Action({
   name: 'GiftCard Store',
@@ -14,7 +15,11 @@ export default new Action({
   async handle(request: RequestInstance) {
     await request.validate()
 
-    const initialErr = commerceMinorAmountAliasError(request, ['initial_balance', 'initialBalance'], 'Initial balance', { min: 1 })
+    const inputError = giftCardInputError(request)
+    if (inputError)
+      return inputError
+
+    const initialErr = commerceMinorAmountAliasError(request, ['initial_balance', 'initialBalance'], 'Initial balance', { min: 1, required: true })
     if (initialErr)
       return initialErr
     const currentErr = commerceMinorAmountAliasError(request, ['current_balance', 'currentBalance'], 'Current balance', { min: 0 })

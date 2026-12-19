@@ -5,6 +5,7 @@ import { toSnakeCaseKeys } from '@stacksjs/orm'
 
 import { response } from '@stacksjs/router'
 import { commerceCouponBoundsError } from './commerce-action'
+import { couponInputError } from './CouponInput'
 
 export default new Action({
   name: 'Coupon Store',
@@ -13,10 +14,6 @@ export default new Action({
   model: Coupon,
   async handle(request) {
     await request.validate()
-
-    const boundsError = commerceCouponBoundsError(request)
-    if (boundsError)
-      return boundsError
 
     const data = toSnakeCaseKeys(request.only([
       'product_id',
@@ -43,6 +40,14 @@ export default new Action({
       'end_date',
       'endDate',
     ]))
+
+    const inputError = couponInputError(request, data)
+    if (inputError)
+      return inputError
+
+    const boundsError = commerceCouponBoundsError(request)
+    if (boundsError)
+      return boundsError
 
     const model = await coupons.store(data)
 
