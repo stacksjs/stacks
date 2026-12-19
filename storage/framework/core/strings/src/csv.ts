@@ -18,6 +18,6 @@ export function toCsv(header: readonly string[], rows: readonly (readonly unknow
   return (options.bom ? '\uFEFF' : '') + [header, ...rows].map((row) => {
     const record = row.map(cell => csvCell(cell, options)).join(',')
     // An unquoted empty field on its own is indistinguishable from a blank line.
-    return row.length === 1 && record === '' ? '""' : record
+    return (row.length || header.length) === 1 && record === '' ? '""' : record
   }).join('\r\n')
 }
