@@ -49,6 +49,17 @@ describe('@stacksjs/i18n Round 5+6 security & pluralization hardening', () => {
       expect(await loader.loadLocale('de', 'nested/de.yml')).toEqual({ hello: 'Hallo' })
     })
 
+    test('honors the code execution opt-out at every directory depth', async () => {
+      const loader = createLoader(rootDir, { allowCodeExecution: false, recursive: true, register: false })
+      await expect(loader.load()).rejects.toThrow(/allowCodeExecution/i)
+      rmSync(join(rootDir, 'script.js'))
+      mkdirSync(join(rootDir, 'nested', 'fr'))
+      writeFileSync(join(rootDir, 'nested', 'fr', 'labels.ts'), 'export default { title: "Titre" }')
+      await expect(loader.load()).rejects.toThrow(/allowCodeExecution/i)
+      const trusted = createLoader(rootDir, { allowCodeExecution: true, recursive: true, register: false })
+      expect((await trusted.load()).fr).toBeDefined()
+    })
+
     test('blocks arbitrary .js/.ts code execution by default in createLoader().loadLocale() and allows explicit opt-in', async () => {
       const safeLoader = createLoader(rootDir)
       await expect(safeLoader.loadLocale('en', 'script.js')).rejects.toThrow(/allowCodeExecution/i)

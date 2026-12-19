@@ -111,7 +111,7 @@ export async function loadFromDirectory(options: LoaderOptions): Promise<Transla
     return translations
   }
 
-  await loadDirectory(directory, translations, extensions, recursive, namespaceSeparator, '')
+  await loadDirectory(directory, translations, extensions, recursive, namespaceSeparator, '', options.allowCodeExecution)
 
   // Also register with global i18n
   if (options.register !== false)
@@ -266,6 +266,7 @@ async function loadDirectory(
   recursive: boolean,
   namespaceSeparator: string,
   namespace: string,
+  allowCodeExecution: boolean | undefined,
 ): Promise<void> {
   const entries = readdirSync(dir, { withFileTypes: true })
 
@@ -278,7 +279,7 @@ async function loadDirectory(
 
       // If it looks like a locale code, load all files in it as that locale
       if (isLocaleCode(locale)) {
-        await loadLocaleDirectory(fullPath, locale, translations, extensions)
+        await loadLocaleDirectory(fullPath, locale, translations, extensions, allowCodeExecution)
       }
       else if (recursive) {
         // Otherwise, treat as namespace
@@ -293,6 +294,7 @@ async function loadDirectory(
           recursive,
           namespaceSeparator,
           newNamespace,
+          allowCodeExecution,
         )
       }
     }
@@ -309,7 +311,7 @@ async function loadDirectory(
           translations[locale] = {}
         }
 
-        const messages = await loadFile(fullPath)
+        const messages = await loadFile(fullPath, { allowCodeExecution })
 
         if (namespace) {
           // Nest under namespace
@@ -332,6 +334,7 @@ async function loadLocaleDirectory(
   locale: string,
   translations: Translations,
   extensions: string[],
+  allowCodeExecution: boolean | undefined,
 ): Promise<void> {
   if (!locale || FORBIDDEN_NESTED_KEYS.has(locale))
     return
@@ -353,7 +356,7 @@ async function loadLocaleDirectory(
     if (!namespace || FORBIDDEN_NESTED_KEYS.has(namespace))
       continue
 
-    const messages = await loadFile(fullPath)
+    const messages = await loadFile(fullPath, { allowCodeExecution })
 
     // If the file is named after the locale (e.g., "en.json" in "en" folder), merge at root
     if (namespace === locale) {
