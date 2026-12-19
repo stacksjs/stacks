@@ -101,3 +101,20 @@ it('keeps the latest inbox refresh when the previous request finishes last', asy
     globalThis.fetch = previous
   }
 })
+
+it('extracts an angle-bracket mailbox when the sender has no display name', () => {
+  expect(parseInboxSender('  <sender@example.test>  ')).toEqual({
+    name: 'sender@example.test',
+    email: 'sender@example.test',
+  })
+})
+
+it('preserves native emoji alongside quoted-printable text and at preview boundaries', () => {
+  expect(normalizeInboxPreview('Hi 👋 caf=C3=A9')).toBe('Hi 👋 café')
+  expect(normalizeInboxPreview('Hi 👋 there', 4)).toBe('Hi 👋')
+  expect(normalizeInboxPreview('Content-Transfer-Encoding: quoted-printable code=3D42')).toBe('code=42')
+})
+
+it('leaves ordinary text comparisons and query strings intact', () => {
+  expect(normalizeInboxPreview('5 < 8 and 10 > 3, order?id=42')).toBe('5 < 8 and 10 > 3, order?id=42')
+})
