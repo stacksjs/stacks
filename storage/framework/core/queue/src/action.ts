@@ -1,3 +1,4 @@
+import { enqueueAfterCommit, isInTransaction } from '@stacksjs/database/runtime'
 import type { JobOptions } from '@stacksjs/types'
 import type { JobEnvelope } from './envelope'
 import type { JobMiddleware } from './middleware'
@@ -102,30 +103,20 @@ export class Job<T = unknown> {
       return
     }
 
-    // Transaction-aware buffering (matching `job()` in ./job.ts).
-    // Only touch databaseModule/config when not explicitly opted out, and check
-    // afterCommit synchronously where possible to avoid extra microtask yields.
-    const envAfterCommit = process.env.QUEUE_AFTER_COMMIT
-    const explicitlyDisabled = this.afterCommit === false
-      || (this.afterCommit === undefined && (envAfterCommit === 'false' || envAfterCommit === '0'))
-    if (!explicitlyDisabled) {
-      const dbRuntime = await (databaseModule ??= import('@stacksjs/database/runtime').catch((error) => {
-        databaseModule = undefined
-        throw error
-      }))
-      if (dbRuntime.isInTransaction()) {
-        const shouldDefer = this.afterCommit === true || (await resolveAfterCommitDefault()) !== false
-        if (shouldDefer) {
-          const snapshot = captureContextSnapshot()
-          const enqueued = dbRuntime.enqueueAfterCommit(async () => {
-            await runWithContextSnapshot(snapshot, () => this.dispatchImmediate(payload))
-          })
-          if (enqueued) return
-        }
-      }
+    return this.dispatchWhenReady(payload)
+  }
+
+  private async dispatchWhenReady(payload: T | undefined, opts?: { delay: number }): Promise<void> {
+    if (this.afterCommit !== false && isInTransaction()
+      && (this.afterCommit === true || (await resolveAfterCommitDefault()) !== false)) {
+      const snapshot = captureContextSnapshot()
+      const enqueued = enqueueAfterCommit(async () => {
+        await runWithContextSnapshot(snapshot, () => this.dispatchImmediate(payload, opts))
+      })
+      if (enqueued) return
     }
 
-    await this.dispatchImmediate(payload)
+    await this.dispatchImmediate(payload, opts)
   }
 
   private async dispatchImmediate(payload: T | undefined, opts?: { delay?: number }): Promise<void> {
@@ -205,40 +196,7 @@ export class Job<T = unknown> {
       return
     }
 
-    const driver = getQueueDriver()
-
-    if (driver === 'redis') {
-      return this.dispatchToRedis(payload, { delay: delaySeconds })
-    }
-
-    if (driver === 'database') {
-      return this.dispatchToDatabase(payload, { delay: delaySeconds })
-    }
-
-    if (driver === 'memory') {
-      return this.dispatchToMemory(payload, { delay: delaySeconds })
-    }
-
-    if (driver === 'sqs') {
-      return this.dispatchToSqs(payload, { delay: delaySeconds })
-    }
-
-    if (driver === 'sync') {
-      await new Promise(resolve => setTimeout(resolve, delaySeconds * 1000))
-      return await this.dispatchNow(...([payload] as JobPayloadArgs<T>))
-    }
-
-    if (driver === 'beanstalkd') {
-      throw new Error(
-        `[queue] Driver "${driver}" is not implemented yet. `
-        + `Set QUEUE_DRIVER to one of: redis, database, sqs, memory, sync.`,
-      )
-    }
-
-    throw new Error(
-      `[queue] Unknown QUEUE_DRIVER "${driver}". `
-      + `Allowed values: redis, database, sqs, memory, sync.`,
-    )
+    return this.dispatchWhenReady(payload, { delay: delaySeconds })
   }
 
   /**

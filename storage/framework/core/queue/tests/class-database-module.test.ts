@@ -6,6 +6,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Job } from '../src/action'
+import { getMemoryQueue } from '../src/drivers/memory'
+import { onQueueEvent } from '../src/events'
 import { restore } from '../src/testing'
 
 const schema = 'CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT, payload TEXT, attempts INTEGER, reserved_at INTEGER, available_at INTEGER, created_at TEXT)'
@@ -121,5 +123,34 @@ test('warm delayed dispatch defers SQL and both entrypoints observe database rep
     first.close()
     second.close()
     rmSync(fixture, { recursive: true, force: true })
+  }
+})
+
+test('delayed dispatch enqueues and emits once after commit and never on rollback or failure', async () => {
+  process.env.QUEUE_DRIVER = 'memory'
+  const queue = getMemoryQueue('delayed-transaction')
+  const job = new Job({ name: 'DelayedTransaction', queue: 'delayed-transaction', afterCommit: true })
+  const added: unknown[] = []
+  const unsubscribe = onQueueEvent('job:added', (event) => { added.push(event.data) })
+  try {
+    await expect(db.transaction(async () => {
+      await job.dispatchAfter(0, 'rolled back')
+      throw new Error('rollback')
+    })).rejects.toThrow('rollback')
+    expect(queue.size()).toBe(0)
+    expect(added).toEqual([])
+    await expect(job.dispatchAfter(1, 1n)).rejects.toThrow('BigInt')
+    await db.transaction(async () => {
+      await job.dispatchAfter(60, 'committed')
+      expect(queue.size()).toBe(0)
+      expect(added).toEqual([])
+    })
+    expect(queue.size()).toBe(1)
+    expect(queue.readySize()).toBe(0)
+    expect(added).toEqual(['committed'])
+  }
+  finally {
+    unsubscribe()
+    queue.clear('delayed-transaction')
   }
 })

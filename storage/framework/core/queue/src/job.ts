@@ -306,10 +306,29 @@ class JobBuilder {
     return this
   }
 
+  private snapshotDispatch(): JobBuilder {
+    // The data belongs to this dispatch. Keep executable middleware and key
+    // functions in process, copying their containers rather than cloning code.
+    const { middleware, unique, ...data } = this.options
+    const buffered = new JobBuilder(this.name, structuredClone(this.payload))
+    buffered.options = {
+      ...structuredClone(data),
+      middleware: middleware?.slice(),
+      unique: typeof unique === 'object' ? { ...unique } : unique,
+    }
+    return buffered
+  }
+
   /**
    * Dispatch the job to the queue
    */
   async dispatch(): Promise<DispatchResult> {
+    // Capture before the first await: a caller can reuse this builder while
+    // the first dispatch is still resolving the transaction policy.
+    const mode = this.txMode
+    const buffered = mode !== 'immediate' && isInTransaction() ? this.snapshotDispatch() : undefined
+    const snapshot = buffered ? structuredClone(captureContextSnapshot()) : undefined
+
     // Check if queue is faked (testing mode)
     const { isFaked, getFakeQueue } = await (testingModule ??= import('./testing').catch((error) => {
       testingModule = undefined
@@ -330,24 +349,14 @@ class JobBuilder {
     // dispatch. `after` warns once and dispatches anyway — caller
     // asked for "after commit" without a commit to wait on; silently
     // dropping their intent would surprise them.
-    if (this.txMode !== 'immediate') {
-      const globalAfterCommit = this.txMode === 'auto' ? await resolveAfterCommitDefault() : undefined
-      const shouldBuffer = this.txMode === 'after' || globalAfterCommit !== false
-      const inTx = shouldBuffer ? isInTransaction() : false
-      if (inTx) {
-        // Buffer — capture `this` state and current Context snapshot into a closure.
-        const snapshot = captureContextSnapshot()
-        const buffered = this.runDispatchPipeline.bind(this)
-        const enqueued = enqueueAfterCommit(async () => {
-          await runWithContextSnapshot(snapshot, async () => {
-            await buffered()
-          })
-        })
-        if (enqueued) return { status: 'deferred' }
-      }
-      else if (this.txMode === 'after') {
-        warnAfterCommitOutsideTransaction()
-      }
+    if (buffered && (mode === 'after' || (await resolveAfterCommitDefault()) !== false)) {
+      const enqueued = enqueueAfterCommit(async () => {
+        await runWithContextSnapshot(snapshot, () => buffered.runDispatchPipeline())
+      })
+      if (enqueued) return { status: 'deferred' }
+    }
+    else if (mode === 'after') {
+      warnAfterCommitOutsideTransaction()
     }
 
     return await this.runDispatchPipeline()
@@ -372,6 +381,12 @@ class JobBuilder {
         this.options.encrypted = declared.encrypted
     }
 
+    // Validate the lifetime and run any caller-supplied key function before
+    // taking either claim. A configuration error must leave the key reusable.
+    const requestedLock = this.options.unique
+      ? uniqueLockClaim(this.name, this.payload, this.options.unique)
+      : undefined
+
     // Idempotency-key claim (stacksjs/stacks#1872 Q-8, hardened in #1984). We
     // INSERT the dedup row UP FRONT and let the UNIQUE constraint be the gate,
     // instead of the old check-then-act (SELECT → dispatch → INSERT), under
@@ -393,17 +408,18 @@ class JobBuilder {
     // worker when the job starts or finishes, or below if the dispatch fails.
     let uniqueReleased = false
     let uniqueClaim: UniqueLockClaim | undefined
-    if (this.options.unique) {
-      uniqueClaim = uniqueLockClaim(this.name, this.payload, this.options.unique)
-      if (!await acquireUniqueLock(uniqueClaim)) {
-        if (claimedKey && this.options.idempotencyKey)
-          await releaseDispatchKey(this.options.idempotencyKey)
-        return { status: 'skipped', reason: 'unique' }
-      }
-    }
-    this.uniqueClaim = uniqueClaim
 
     try {
+      if (requestedLock) {
+        if (!await acquireUniqueLock(requestedLock)) {
+          if (claimedKey && this.options.idempotencyKey)
+            await releaseDispatchKey(this.options.idempotencyKey)
+          return { status: 'skipped', reason: 'unique' }
+        }
+        uniqueClaim = requestedLock
+      }
+      this.uniqueClaim = uniqueClaim
+
       // Quarantine short-circuit (stacksjs/stacks#1885 / #1984). A job+payload
       // that a poison-detector or an operator (`queue:quarantine`) has
       // quarantined skips the queue and lands directly in the DLQ, instead of

@@ -215,10 +215,12 @@ export class MemoryQueue {
     )
     if (idx === -1) return null
 
-    const [failed] = this.store.failed.splice(idx, 1)
+    const failed = this.store.failed[idx]
     if (!failed) return null
 
-    return this.push(failed.payload, { queue: failed.queue })
+    const item = this.push(failed.payload, { queue: failed.queue })
+    this.store.failed.splice(idx, 1)
+    return item
   }
 
   /**

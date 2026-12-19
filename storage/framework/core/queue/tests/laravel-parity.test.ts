@@ -540,6 +540,23 @@ describe('Queue Laravel-parity features', () => {
   // 5. Memory Driver & Failed Job Helpers
   // ===========================================================================
   describe('Memory Queue Driver & Failed Job Helpers', () => {
+    test('a full queue preserves every failure it could not retry', () => {
+      const queue = new MemoryQueue('bounded', { isolated: true, maxSize: 1 })
+      const first = queue.fail(queue.push('A').id, 'offline')!
+      const second = queue.push('B')
+      expect(() => queue.retry(first.uuid)).toThrow('capacity')
+      expect(queue.failedJobs()).toEqual([first])
+      queue.ack(second.id)
+      expect(queue.retry(first.id)?.payload).toBe('A')
+      expect(queue.failedJobs()).toEqual([])
+
+      queue.fail(queue.pop()!.id, 'offline')
+      const last = queue.fail(queue.push('C').id, 'offline')!
+      expect(() => queue.retryAll()).toThrow('capacity')
+      expect(queue.peek()?.payload).toBe('A')
+      expect(queue.failedJobs()).toEqual([last])
+    })
+
     test('supports full FIFO, delayed, ack, release, fail, retry, forget, prune lifecycle', async () => {
       const mq = new MemoryQueue('test-q', { isolated: true })
       const now = 1_700_000_000_000

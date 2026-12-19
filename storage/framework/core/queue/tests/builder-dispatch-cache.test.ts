@@ -128,3 +128,36 @@ test('warm enqueues read each concurrent trace context and leave untraced envelo
     expect(envelopes.find(envelope => envelope.payload.value === trace)).toMatchObject({ traceId: trace })
   }
 })
+
+test('a failed unique lock setup allows one corrected dispatch with the same idempotency key', async () => {
+  const make = () => job('Inspire').withIdempotencyKey('correctable')
+  await expect(make().unique({ for: 0 }).dispatch()).rejects.toThrow(RangeError)
+  await db.unsafe('CREATE TABLE queue_unique_locks (lock_key TEXT PRIMARY KEY, expires_at INTEGER, owner TEXT)').execute()
+  await db.unsafe("CREATE TRIGGER block_lock BEFORE INSERT ON queue_unique_locks BEGIN SELECT RAISE(ABORT, 'blocked lock'); END").execute()
+  await expect(make().unique().dispatch()).rejects.toThrow('blocked lock')
+  await db.unsafe('DROP TRIGGER block_lock').execute()
+  expect(await make().unique().dispatch()).toEqual({ status: 'queued' })
+  expect(await make().dispatch()).toEqual({ status: 'skipped', reason: 'idempotency' })
+  expect(await db.selectFrom('jobs').selectAll().execute()).toHaveLength(1)
+})
+
+test('each deferred dispatch captures its own payload, options and context before the builder is reused', async () => {
+  const payload = { nested: { value: 1 } }
+  const context = { account: 'one' }
+  const backoff = [5]
+  const builder = job('Inspire', payload).onQueue('first').withContext(context).backoff(backoff)
+  await db.transaction(async () => {
+    const first = builder.dispatch()
+    payload.nested.value = 2
+    context.account = 'two'
+    backoff[0] = 10
+    const second = builder.onQueue('second').dispatch()
+    expect(await first).toEqual({ status: 'deferred' })
+    expect(await second).toEqual({ status: 'deferred' })
+    builder.onQueue('unused')
+  })
+  const rows = await db.selectFrom('jobs').orderBy('id', 'asc').selectAll().execute()
+  expect(rows.map(row => row.queue)).toEqual(['first', 'second'])
+  expect(JSON.parse(rows[0]!.payload)).toMatchObject({ payload: { nested: { value: 1 } }, context: { account: 'one' }, options: { backoff: [5] } })
+  expect(JSON.parse(rows[1]!.payload)).toMatchObject({ payload: { nested: { value: 2 } }, context: { account: 'two' }, options: { backoff: [10] } })
+})
