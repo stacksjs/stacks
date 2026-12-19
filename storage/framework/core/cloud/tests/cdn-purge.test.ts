@@ -223,3 +223,20 @@ describe('Cloudflare proxied DNS cache purge', () => {
     expect(failed.error).toContain('rate limited')
   })
 })
+
+test('blank CloudFront prefixes never expand to a distribution-wide invalidation', async () => {
+  const paths: string[] = []
+  const purger = cloudfrontPurger({
+    distributionId: 'E123',
+    client: {
+      async createInvalidation(input) {
+        paths.push(...input.paths)
+        return { Id: 'I1', Status: 'InProgress' }
+      },
+    },
+    sleep: async () => {},
+  })
+  const results = await purger.purge({ prefixes: ['', '  ', '/assets/'] })
+  expect(paths).toEqual(['/assets/*'])
+  expect(results).toContainEqual(expect.objectContaining({ kind: 'prefix', items: ['', '  '], ok: false }))
+})

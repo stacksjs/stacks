@@ -185,10 +185,17 @@ export function cloudfrontPurger(options: CloudFrontPurgerOptions): CdnPurger {
         results.push(await call('everything', [], ['/*']))
         return results
       }
-      for (const batch of chunk(request.urls ?? [], size))
-        results.push(await call('url', batch, batch.map(pathOf)))
-      for (const batch of chunk(request.prefixes ?? [], size))
-        results.push(await call('prefix', batch, batch.map(prefix => `${pathOf(prefix).replace(/\*+$/, '')}*`)))
+      for (const [kind, items] of [['url', request.urls], ['prefix', request.prefixes]] as const) {
+        if (!items?.length)
+          continue
+        const blank = items.filter(item => !item.trim())
+        if (blank.length)
+          results.push({ kind, items: blank, ok: false, error: 'CloudFront invalidation paths cannot be blank.' })
+        for (const batch of chunk(items.filter(item => item.trim()), size)) {
+          const paths = batch.map(pathOf)
+          results.push(await call(kind, batch, kind === 'prefix' ? paths.map(path => `${path.replace(/\*+$/, '')}*`) : paths))
+        }
+      }
       if (request.tags?.length)
         results.push({ kind: 'tag', items: request.tags, ok: false, error: 'CloudFront cannot invalidate by cache tag; purge by URL or prefix.' })
       return results
