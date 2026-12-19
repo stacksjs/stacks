@@ -326,3 +326,17 @@ it('Discovery uses the bound column or the model key when building a Wayfinder p
   expect(mod.ordersShow.url({ order })).toBe('/orders/a%2Fb')
   expect(mod.ordersShow.form({ order: { ...order, getRouteKeyName: () => 'id' } }).action).toBe('/orders/10')
 })
+
+it('Discovery normalizes outer slashes consistently on CRUD and singleton registrations', () => {
+  const router = createStacksRouter({ csrf: false })
+  router.resource('/posts/', 'Actions/Blog/Blog', { only: ['show'] })
+  router.apiResource('photos/', 'Photo', { only: ['show'] })
+  router.singleton('/profile/', 'Profile', { only: ['show'] })
+  router.apiSingleton('settings/', 'Settings', { only: ['show'] })
+  expect(generateWayfinderRoutes(router).routes.map(r => [r.name, r.path])).toEqual([
+    ['posts.show', '/posts/{id}'],
+    ['photos.show', '/photos/{id}'],
+    ['profile.show', '/profile'],
+    ['settings.show', '/settings'],
+  ])
+})

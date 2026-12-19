@@ -39,6 +39,10 @@ export interface ResourceRouterSurface {
   loadDiscoveredRoutes: () => Promise<void>
 }
 
+function normalizeResourceName(name: string): string {
+  return name.replace(/^\/+|\/+$/g, '')
+}
+
 function resolveResourceHandlerBase(handler: string): string {
   const base = handler.endsWith('Action') ? handler.slice(0, -'Action'.length) : handler
   return base.startsWith('Actions/') ? base : `Actions/${base}`
@@ -57,27 +61,28 @@ export function mountResourceRoutes(
       ? actions.filter(a => !options.except!.includes(a))
       : actions
 
+  const cleanName = normalizeResourceName(name)
   const handlerBase = resolveResourceHandlerBase(handler)
-  log.debug(`[router] Resource: /${name} → ${handlerBase}*Action [${activeActions.join(', ')}]`)
+  log.debug(`[router] Resource: /${cleanName} → ${handlerBase}*Action [${activeActions.join(', ')}]`)
   const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
 
   const registerRoutes = () => {
     for (const action of activeActions) {
       switch (action) {
         case 'index':
-          router.get(`/${name}`, sibling('IndexAction')).name(`${name}.index`)
+          router.get(`/${cleanName}`, sibling('IndexAction')).name(`${cleanName}.index`)
           break
         case 'store':
-          router.post(`/${name}`, sibling('StoreAction')).name(`${name}.store`)
+          router.post(`/${cleanName}`, sibling('StoreAction')).name(`${cleanName}.store`)
           break
         case 'show':
-          router.get(`/${name}/:id`, sibling('ShowAction')).name(`${name}.show`)
+          router.get(`/${cleanName}/:id`, sibling('ShowAction')).name(`${cleanName}.show`)
           break
         case 'update':
-          router.put(`/${name}/:id`, sibling('UpdateAction')).name(`${name}.update`)
+          router.put(`/${cleanName}/:id`, sibling('UpdateAction')).name(`${cleanName}.update`)
           break
         case 'destroy':
-          router.delete(`/${name}/:id`, sibling('DestroyAction')).name(`${name}.destroy`)
+          router.delete(`/${cleanName}/:id`, sibling('DestroyAction')).name(`${cleanName}.destroy`)
           break
       }
     }
@@ -102,7 +107,7 @@ export function mountApiResourceRoutes(
       ? actions.filter(a => !options.except!.includes(a))
       : actions
 
-  const cleanName = name.replace(/^\/+/, '')
+  const cleanName = normalizeResourceName(name)
   const handlerBase = resolveResourceHandlerBase(handler)
   const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
 
@@ -152,7 +157,7 @@ export function mountSingletonRoutes(
       ? baseActions.filter(a => !options.except!.includes(a))
       : baseActions
 
-  const cleanName = name.replace(/^\/+/, '')
+  const cleanName = normalizeResourceName(name)
   const handlerBase = resolveResourceHandlerBase(handler)
   const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
 
@@ -205,7 +210,7 @@ export function mountApiSingletonRoutes(
       ? baseActions.filter(a => !options.except!.includes(a))
       : baseActions
 
-  const cleanName = name.replace(/^\/+/, '')
+  const cleanName = normalizeResourceName(name)
   const handlerBase = resolveResourceHandlerBase(handler)
   const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
 

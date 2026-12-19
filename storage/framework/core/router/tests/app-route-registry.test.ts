@@ -96,3 +96,27 @@ describe('the entrypoints that load an app\'s routes', () => {
     expect(source).not.toMatch(/import\(path\.appPath\('Routes\.ts'\)\)/)
   })
 })
+
+it('Discovery reports root-mounted routes with middleware and their actual source filename', async () => {
+  const root = project()
+  mkdirSync(join(root, 'routes'))
+  const router = join(import.meta.dir, '../src/stacks-router.ts')
+  writeFileSync(join(root, 'routes', 'reports.ts'), `
+    import { route } from ${JSON.stringify(router)}
+    route.get('/root-discovery-report', () => 'ok')
+  `)
+  // Keep the fixture's registration out of the test process's global router.
+  const loader = join(import.meta.dir, '../src/route-loader.ts')
+  const probe = Bun.spawnSync([process.execPath, '-e', `
+    import { listRootMountedAppRoutes, loadRoutes } from ${JSON.stringify(loader)}
+    await loadRoutes({ web: { path: 'reports.ts', middleware: 'auth' } })
+    console.log(JSON.stringify(listRootMountedAppRoutes()))
+  `], { cwd: root, env: { ...process.env, STACKS_DEFAULT_ROUTES: 'none' } })
+  expect(probe.exitCode).toBe(0)
+  expect(JSON.parse(probe.stdout.toString().trim().split('\n').at(-1)!)).toContainEqual({ method: 'GET', path: '/root-discovery-report', file: 'routes/reports.ts' })
+})
+
+it('Discovery falls back when an array is exported in place of a route registry', async () => {
+  project(`export default ['api']`)
+  expect(await appRouteRegistry()).toEqual(DEFAULT_ROUTE_REGISTRY)
+})

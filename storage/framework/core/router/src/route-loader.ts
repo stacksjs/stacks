@@ -83,7 +83,7 @@ export async function appRouteRegistry(): Promise<RouteRegistry> {
     return DEFAULT_ROUTE_REGISTRY
 
   const registry = (await import(file)).default as RouteRegistry | undefined
-  if (!registry || typeof registry !== 'object' || Object.keys(registry).length === 0) {
+  if (!registry || typeof registry !== 'object' || Array.isArray(registry) || Object.keys(registry).length === 0) {
     log.debug('[route-loader] app/Routes.ts exports no registry; using the default')
     return DEFAULT_ROUTE_REGISTRY
   }
@@ -104,6 +104,9 @@ export async function loadRoutes(registry: RouteRegistry): Promise<void> {
     log.debug(`[route-loader] Loading: ${config.path} prefix=${prefix || '/'} middleware=[${middleware.join(', ')}]`)
 
     try {
+      // Middleware-only groups still mount at the root. Diff their registrations
+      // too, so the views server can report GET routes it would otherwise mask.
+      const before = prefix ? undefined : registeredRouteKeys()
       if (prefix || middleware.length > 0) {
         await route.group({
           prefix,
@@ -113,12 +116,10 @@ export async function loadRoutes(registry: RouteRegistry): Promise<void> {
         })
       }
       else {
-        // Root-mounted, and this is one of the app's own files rather than a
-        // framework default (those load later, from loadFrameworkRoutes).
-        // Diff the table around the import so we know which routes came from
-        // it, since the registry entry names a file and not its contents.
-        const before = registeredRouteKeys()
         await importRouteFile(config.path)
+      }
+      if (before) {
+        const file = `routes/${assertSafeRouteName(config.path)}.ts`
         for (const entry of currentRouteTable()) {
           const method = String(entry.method ?? '').toUpperCase()
           const path = String(entry.path ?? '')
@@ -127,7 +128,7 @@ export async function loadRoutes(registry: RouteRegistry): Promise<void> {
           // The registry names a file relative to routes/, so print the
           // path a reader can actually open.
           const routes = rootMountedAppRoutes ??= []
-          routes.push({ method, path, file: `routes/${config.path}.ts` })
+          routes.push({ method, path, file })
         }
       }
     }
