@@ -253,46 +253,37 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
   // Search up to ~4 years
   const maxTime = d.getTime() + 4 * 365.25 * 24 * 60 * 60 * 1000
 
+  // A change of UTC offset can expose a matching minute inside a jump.
+  // Compare the expected and actual local clock, halving across a change
+  // until we can safely advance, always by at least one minute.
+  function advanceLocal(minutes: number, parts: ReturnType<typeof getParts>): void {
+    const start = d.getTime()
+    const minuteOfWeek = (parts.dow * 24 + parts.hour) * 60 + parts.minute
+    while (minutes > 1) {
+      d.setTime(start + minutes * 60_000)
+      if (Number.isFinite(d.getTime())) {
+        const next = getParts(d)
+        if ((next.dow * 24 + next.hour) * 60 + next.minute === (minuteOfWeek + minutes) % (7 * 24 * 60))
+          return
+      }
+      minutes = Math.floor(minutes / 2)
+    }
+    d.setTime(start + 60_000)
+  }
+
   while (d.getTime() < maxTime) {
     const parts = getParts(d)
 
-    // In a timezone, skip in local units with a 2-hour DST safety margin so we
-    // never overshoot local midnight on a spring-forward day, while jumping
-    // across mismatched months and days in O(1) iterations instead of hourly.
-    if (tz) {
-      if (!months.has(parts.month)) {
-        const dim = daysInCalendarMonth(parts.year, parts.month)
-        const monthJumpMs = ((dim - parts.day) * 24 + (21 - parts.hour)) * 3_600_000 - parts.minute * 60_000
-        d.setTime(d.getTime() + (monthJumpMs > 3_600_000 ? monthJumpMs : (60 - parts.minute) * 60_000))
-        continue
-      }
-      const dayMatches = domWild && dowWild
-        ? true
-        : domWild
-          ? daysOfWeek.has(parts.dow)
-          : dowWild
-            ? daysOfMonth.has(parts.day)
-            : daysOfMonth.has(parts.day) || daysOfWeek.has(parts.dow)
-      if (!dayMatches) {
-        const dayJumpMs = (22 - parts.hour) * 3_600_000 - parts.minute * 60_000
-        d.setTime(d.getTime() + (dayJumpMs > 3_600_000 ? dayJumpMs : (60 - parts.minute) * 60_000))
-        continue
-      }
-      if (!hours.has(parts.hour)) {
-        d.setTime(d.getTime() + (60 - parts.minute) * 60_000)
-        continue
-      }
-      if (!minutes.has(parts.minute)) {
-        d.setTime(d.getTime() + 60_000)
-        continue
-      }
-      return new Date(d.getTime())
-    }
-
     // Month check
     if (!months.has(parts.month)) {
-      d.setUTCMonth(d.getUTCMonth() + 1, 1)
-      d.setUTCHours(0, 0, 0, 0)
+      if (tz) {
+        const days = daysInCalendarMonth(parts.year, parts.month) - parts.day + 1
+        advanceLocal((days * 24 - parts.hour) * 60 - parts.minute, parts)
+      }
+      else {
+        d.setUTCMonth(d.getUTCMonth() + 1, 1)
+        d.setUTCHours(0, 0, 0, 0)
+      }
       continue
     }
 
@@ -311,14 +302,22 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
       dayMatch = domMatch || dowMatch // POSIX OR
 
     if (!dayMatch) {
-      d.setUTCDate(d.getUTCDate() + 1)
-      d.setUTCHours(0, 0, 0, 0)
+      if (tz) {
+        advanceLocal((24 - parts.hour) * 60 - parts.minute, parts)
+      }
+      else {
+        d.setUTCDate(d.getUTCDate() + 1)
+        d.setUTCHours(0, 0, 0, 0)
+      }
       continue
     }
 
     // Hour check
     if (!hours.has(parts.hour)) {
-      d.setUTCHours(d.getUTCHours() + 1, 0, 0, 0)
+      if (tz)
+        advanceLocal(60 - parts.minute, parts)
+      else
+        d.setUTCHours(d.getUTCHours() + 1, 0, 0, 0)
       continue
     }
 

@@ -53,3 +53,16 @@ describe('parse', () => {
     expect(local(next, 'Asia/Tokyo')).toBe('2026-10-05 09:00')
   })
 })
+
+it('checks the first local minute after a mid-hour clock change in either direction', () => {
+  const options = { tz: 'Pacific/Chatham' }
+  // Spring skips 02:45 to 03:45. Autumn repeats 02:45 to 03:44.
+  expect(parse('45 3 * * *', Date.parse('2026-09-26T12:00Z'), options)?.toISOString()).toBe('2026-09-26T14:00:00.000Z')
+  expect(parseCron('45 2 * * *', Date.parse('2026-04-04T13:20Z'), options)?.toISOString()).toBe('2026-04-04T14:00:00.000Z')
+})
+
+it('keeps local midnight after Samoa skipped December 30, 2011', () => {
+  const options = { tz: 'Pacific/Apia' }
+  expect(parseCron('0 0 1 JAN *', Date.parse('2011-12-01T12:00Z'), options)?.toISOString()).toBe('2011-12-31T10:00:00.000Z')
+  expect(parseCron('0 0 31 DEC *', Date.parse('2011-12-30T08:00Z'), options)?.toISOString()).toBe('2011-12-30T10:00:00.000Z')
+})
