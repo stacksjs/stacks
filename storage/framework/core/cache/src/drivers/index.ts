@@ -146,17 +146,18 @@ export type CacheBackend = Pick<CacheManager,
   pruneExpired?: () => Promise<number>
 }
 
+interface ActiveLoad {
+  readers: number
+  fill?: Promise<unknown>
+  flexible?: { background: boolean, promise: Promise<unknown> }
+}
+
 export class StacksCache implements CacheDriver {
   private manager: CacheBackend
-  /**
-   * In-flight fetcher map for cache stampede prevention. When N concurrent
-   * callers all `remember()` the same missing key, we run the fetcher
-   * exactly once and let everyone await the same promise — instead of
-   * triggering N parallel DB hits / N API calls / N expensive computes.
-   */
-  private inflight = new Map<string, Promise<unknown>>()
-  private flexibleInflight = new Map<string, Promise<void>>()
-  private flexibleColdInflight = new Map<string, Promise<unknown>>()
+  // The object identity is the publication token. Keep it only while
+  // readers are active, including the initial asynchronous cache lookup.
+  private readonly loads = new Map<string, ActiveLoad>()
+  private readonly publishing = new Map<string, Promise<boolean>>()
 
   /**
    * Hard cap on how long a single `getOrSet` fetcher can hold its
@@ -171,6 +172,55 @@ export class StacksCache implements CacheDriver {
   constructor(manager: CacheBackend, opts: { inflightTimeoutMs?: number } = {}) {
     this.manager = manager
     this.inflightTimeoutMs = opts.inflightTimeoutMs ?? 30_000
+  }
+
+  private async withLoad<T>(key: string, read: (load: ActiveLoad) => Promise<T>): Promise<T> {
+    const load = this.loads.get(key) ?? { readers: 0 }
+    this.loads.set(key, load)
+    load.readers++
+    try {
+      return await read(load)
+    }
+    finally {
+      if (--load.readers === 0 && this.loads.get(key) === load)
+        this.loads.delete(key)
+    }
+  }
+
+  // Detach outstanding readers synchronously. They still get their result,
+  // but a new read cannot join them. Only wait for writes already handed
+  // to the backend, never for a slow or hung user callback.
+  private async mutate<T>(keys: string[] | undefined, write: () => Promise<T>): Promise<T> {
+    if (keys) {
+      for (const key of keys)
+        this.loads.delete(key)
+    }
+    else {
+      this.loads.clear()
+    }
+    if (this.publishing.size) {
+      const pending = keys ? keys.map(key => this.publishing.get(key)).filter(Boolean) : [...this.publishing.values()]
+      if (pending.length)
+        await Promise.allSettled(pending)
+    }
+    return write()
+  }
+
+  private async publish(key: string, load: ActiveLoad, value: unknown, ttl?: number): Promise<boolean> {
+    const previous = this.publishing.get(key)
+    if (previous)
+      await previous.catch(() => false)
+    if (this.loads.get(key) !== load)
+      return false
+    const writing = this.manager.set(key, value, ttl)
+    this.publishing.set(key, writing)
+    try {
+      return await writing
+    }
+    finally {
+      if (this.publishing.get(key) === writing)
+        this.publishing.delete(key)
+    }
   }
 
   async get<T>(key: string): Promise<T | undefined> {
@@ -199,7 +249,7 @@ export class StacksCache implements CacheDriver {
   async set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
     if (cacheOperationChannel.hasSubscribers)
       cacheOperationChannel.publish({ type: 'write', key, ttl } satisfies CacheOperation)
-    return await this.manager.set(key, value, ttl)
+    return this.mutate([key], () => this.manager.set(key, value, ttl))
   }
 
   /**
@@ -208,16 +258,18 @@ export class StacksCache implements CacheDriver {
    * `stdTTL` is configured); explicit number = seconds; `0` = forever.
    */
   async mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
-    return await this.manager.mset(entries)
+    return this.mutate(entries.map(entry => entry.key), () => this.manager.mset(entries))
   }
 
   async setForever<T>(key: string, value: T): Promise<boolean> {
-    if (cacheOperationChannel.hasSubscribers)
-      cacheOperationChannel.publish({ type: 'write', key, ttl: 0 } satisfies CacheOperation)
-    return await this.manager.set(key, value, 0)
+    return this.set(key, value, 0)
   }
 
   async getOrSet<T>(key: string, fetcher: () => T | Promise<T>, ttl?: number): Promise<T> {
+    return this.withLoad(key, load => this.readOrFill(key, load, fetcher, ttl))
+  }
+
+  private async readOrFill<T>(key: string, load: ActiveLoad, fetcher: () => T | Promise<T>, ttl?: number): Promise<T> {
     // First check the cache directly (fast path).
     const observed = cacheOperationChannel.hasSubscribers
     const started = observed ? performance.now() : 0
@@ -231,48 +283,45 @@ export class StacksCache implements CacheDriver {
     // If another caller is already computing this key, wait for that result
     // instead of starting a parallel fetch. This is what stops a cold cache
     // from triggering N database hits when N requests land at the same instant.
-    const pending = this.inflight.get(key)
+    const pending = load.fill
     if (pending) return await (pending as Promise<T>)
 
-    // Own the fetcher deadline here rather than manager.fetch(), which
-    // maintains another in-flight map and can retain a timed-out fetch.
-    const timeoutMs = this.inflightTimeoutMs
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        reject(new Error(`[cache] getOrSet('${key}') timed out after ${timeoutMs}ms`))
-      }, timeoutMs)
-    })
-
     const compute = async (): Promise<T> => {
-      let value: T
-      try {
-        // A late fetch is ignored after this race rejects: it cannot publish.
-        // The deferred call also turns a synchronous throw into a rejection.
-        value = await Promise.race([Promise.resolve().then(fetcher), deadline])
-      }
-      finally { clearTimeout(timer) }
-
-      // Publication cannot be cancelled through CacheBackend. Stop the fetcher
-      // deadline before starting it, and retain ownership until it finishes so
-      // a retry cannot race an older write. Backend I/O uses its own deadlines.
-      await this.manager.set(key, value, ttl)
-      this.manager.emit('fetch', key, value, ttl)
+      const value = await this.fetchValue(`getOrSet('${key}')`, fetcher)
+      if (await this.publish(key, load, value, ttl))
+        this.manager.emit('fetch', key, value, ttl)
       // The caller that computed the value reports the miss, with the time
       // the fetcher took. Callers that waited on it report nothing.
       if (observed)
         cacheOperationChannel.publish({ type: 'miss', key, ttl, durationMs: performance.now() - started } satisfies CacheOperation)
       return value
     }
-    const guarded = compute()
-    const settle = (): void => {
-      if (this.inflight.get(key) === guarded)
-        this.inflight.delete(key)
+    const filling = compute()
+    load.fill = filling
+    try {
+      return await filling
     }
-    guarded.then(settle, settle)
+    finally {
+      load.fill = undefined
+    }
+  }
 
-    this.inflight.set(key, guarded)
-    return await guarded
+  // Time out only the callback. A timed-out fetch cannot publish, and a
+  // backend write that already started must be allowed to finish.
+  private async fetchValue<T>(operation: string, callback: () => T | Promise<T>): Promise<T> {
+    const timeoutMs = this.inflightTimeoutMs
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(`[cache] ${operation} timed out after ${timeoutMs}ms`))
+      }, timeoutMs)
+    })
+    try {
+      return await Promise.race([Promise.resolve().then(callback), deadline])
+    }
+    finally {
+      clearTimeout(timer)
+    }
   }
 
   /**
@@ -341,88 +390,60 @@ export class StacksCache implements CacheDriver {
       // Zero stale window means do not cache — passing 0 to `set()` would store forever.
       return await Promise.resolve().then(callback)
     }
-    const now = Date.now()
-    const cached = await this.manager.get<FlexibleEnvelope<T>>(key)
-
-    if (isFlexibleEnvelope<T>(cached)) {
-      if (now < cached.freshUntil)
-        return cached.value
-
-      if (now < cached.staleUntil) {
-        if (!this.flexibleInflight.has(key)) {
-          const timeoutMs = this.inflightTimeoutMs
-          let refresh!: Promise<void>
-          refresh = (async () => {
-            let timer: ReturnType<typeof setTimeout> | undefined
-            try {
-              const deadline = new Promise<never>((_, reject) => {
-                timer = setTimeout(() => {
-                  reject(new Error(`[cache] flexible('${key}') background refresh timed out after ${timeoutMs}ms`))
-                }, timeoutMs)
-              })
-              const freshValue = await Promise.race([Promise.resolve().then(callback), deadline])
-              const refreshedAt = Date.now()
-              const nextEnvelope: FlexibleEnvelope<T> = {
-                __stacks_flexible__: true,
-                value: freshValue,
-                freshUntil: refreshedAt + freshSeconds * 1000,
-                staleUntil: refreshedAt + effectiveStale * 1000,
-              }
-              await this.manager.set(key, nextEnvelope, effectiveStale)
-            }
-            catch {
-              // Swallow background refresh errors safely so stale callers never see unhandled rejections.
-            }
-            finally {
-              clearTimeout(timer)
-              if (this.flexibleInflight.get(key) === refresh)
-                this.flexibleInflight.delete(key)
-            }
-          })()
-          this.flexibleInflight.set(key, refresh)
+    return this.withLoad(key, async (load) => {
+      const cached = await this.manager.get<FlexibleEnvelope<T>>(key)
+      const now = Date.now()
+      if (isFlexibleEnvelope<T>(cached) && now < cached.staleUntil) {
+        if (now >= cached.freshUntil && !load.flexible && this.loads.get(key) === load) {
+          // Keep the load alive after the stale reader returns. Refresh
+          // failures must never reject that reader or go unhandled.
+          void this.withLoad(key, () => this.fillFlexible(key, load, callback, freshSeconds, effectiveStale, true))
+            .catch(() => undefined)
         }
         return cached.value
       }
-    }
 
-    const existingCold = this.flexibleColdInflight.get(key)
-    if (existingCold)
-      return await (existingCold as Promise<T>)
+      if (load.flexible && !load.flexible.background)
+        return await (load.flexible.promise as Promise<T>)
 
-    const timeoutMs = this.inflightTimeoutMs
-    const computeCold = async (): Promise<T> => {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      let value: T
-      try {
-        const deadline = new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            reject(new Error(`[cache] flexible('${key}') timed out after ${timeoutMs}ms`))
-          }, timeoutMs)
-        })
-        value = await Promise.race([Promise.resolve().then(callback), deadline])
+      // A cold fill supersedes an older refresh even if its callback is
+      // still running. Both use the same slot to decide who can publish.
+      return this.fillFlexible(key, load, callback, freshSeconds, effectiveStale, false)
+    })
+  }
+
+  private async fillFlexible<T>(
+    key: string,
+    load: ActiveLoad,
+    callback: () => T | Promise<T>,
+    freshSeconds: number,
+    staleSeconds: number,
+    background: boolean,
+  ): Promise<T> {
+    const compute = async (): Promise<T> => {
+      const value = await this.fetchValue(`flexible('${key}')`, callback)
+      if (load.flexible?.promise === pending) {
+        const storedAt = Date.now()
+        const envelope: FlexibleEnvelope<T> = {
+          __stacks_flexible__: true,
+          value,
+          freshUntil: storedAt + freshSeconds * 1000,
+          staleUntil: storedAt + staleSeconds * 1000,
+        }
+        await this.publish(key, load, envelope, staleSeconds)
       }
-      finally {
-        clearTimeout(timer)
-      }
-      const storedAt = Date.now()
-      const envelope: FlexibleEnvelope<T> = {
-        __stacks_flexible__: true,
-        value,
-        freshUntil: storedAt + freshSeconds * 1000,
-        staleUntil: storedAt + effectiveStale * 1000,
-      }
-      await this.manager.set(key, envelope, effectiveStale)
       return value
     }
 
-    const pending = computeCold()
-    const cleanup = (): void => {
-      if (this.flexibleColdInflight.get(key) === pending)
-        this.flexibleColdInflight.delete(key)
+    const pending = compute()
+    load.flexible = { background, promise: pending }
+    try {
+      return await pending
     }
-    pending.then(cleanup, cleanup)
-    this.flexibleColdInflight.set(key, pending)
-    return await pending
+    finally {
+      if (load.flexible?.promise === pending)
+        load.flexible = undefined
+    }
   }
 
   /**
@@ -453,7 +474,7 @@ export class StacksCache implements CacheDriver {
       for (const key of Array.isArray(keys) ? keys : [keys])
         cacheOperationChannel.publish({ type: 'forget', key } satisfies CacheOperation)
     }
-    return await this.manager.del(keys)
+    return this.mutate(Array.isArray(keys) ? keys : [keys], () => this.manager.del(keys))
   }
 
   async has(key: string): Promise<boolean> {
@@ -465,19 +486,19 @@ export class StacksCache implements CacheDriver {
   }
 
   async remove(key: string): Promise<void> {
-    await this.manager.del(key)
+    await this.del(key)
   }
 
   async deleteMany(keys: string[]): Promise<number> {
-    return await this.manager.del(keys)
+    return this.del(keys)
   }
 
   async clear(): Promise<void> {
-    await this.manager.flush()
+    await this.flush()
   }
 
   async flush(): Promise<void> {
-    await this.manager.flush()
+    await this.mutate(undefined, () => this.manager.flush())
   }
 
   async keys(pattern?: string): Promise<string[]> {
@@ -498,7 +519,7 @@ export class StacksCache implements CacheDriver {
    * callers racing on one key see exactly one `true`.
    */
   async add<T>(key: string, value: T, ttl?: number): Promise<boolean> {
-    return await this.manager.add<T>(key, value, ttl)
+    return this.mutate([key], () => this.manager.add<T>(key, value, ttl))
   }
 
   /**
@@ -507,16 +528,16 @@ export class StacksCache implements CacheDriver {
    * like `add`. Throws when the stored value is not an integer.
    */
   async increment(key: string, amount = 1): Promise<number> {
-    return await this.manager.increment(key, amount)
+    return this.mutate([key], () => this.manager.increment(key, amount))
   }
 
   /** `increment` by `-amount`. */
   async decrement(key: string, amount = 1): Promise<number> {
-    return await this.manager.decrement(key, amount)
+    return this.mutate([key], () => this.manager.decrement(key, amount))
   }
 
   async take<T>(key: string): Promise<T | undefined> {
-    return await this.manager.take<T>(key)
+    return this.mutate([key], () => this.manager.take<T>(key))
   }
 
   /**
@@ -577,11 +598,11 @@ export class StacksCache implements CacheDriver {
   }
 
   async close(): Promise<void> {
-    await this.manager.close()
+    await this.mutate(undefined, () => this.manager.close())
   }
 
   async disconnect(): Promise<void> {
-    await this.manager.close()
+    await this.close()
   }
 
   /**

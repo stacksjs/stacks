@@ -5,6 +5,7 @@ import {
   createCache,
   createFailoverCache,
   createMemoryCache,
+  createLruCache,
   runWithCacheMemoScope,
   StacksCache,
 } from '../src'
@@ -287,4 +288,41 @@ describe('sear() alias', () => {
     expect(await cache.sear(facadeKey, () => 'persisted')).toBe('persisted')
     await cache.forget(facadeKey)
   })
+})
+
+describe('flexible publication order', () => {
+  for (const operation of ['cold', 'set', 'delete', 'clear'] as const) {
+    it(`a late background refresh cannot undo a later ${operation}`, async () => {
+      const cache = createLruCache()
+      const now = Date.now()
+      const clock = spyOn(Date, 'now').mockReturnValue(now)
+      const refresh = Promise.withResolvers<string>()
+      try {
+        expect(await cache.flexible('item', [1, 2], () => 'first')).toBe('first')
+        clock.mockReturnValue(now + 1500)
+        expect(await cache.flexible('item', [1, 2], () => refresh.promise)).toBe('first')
+        clock.mockReturnValue(now + 2500)
+        if (operation === 'cold')
+          expect(await cache.flexible('item', [1, 2], () => 'latest')).toBe('latest')
+        else if (operation === 'set')
+          await cache.set('item', 'explicit')
+        else if (operation === 'delete')
+          await cache.del('item')
+        else
+          await cache.clear()
+
+        refresh.resolve('stale')
+        await Bun.sleep(0)
+        if (operation === 'cold')
+          expect(await cache.flexible('item', [1, 2], () => 'miss')).toBe('latest')
+        else
+          expect(await cache.get('item')).toBe(operation === 'set' ? 'explicit' : undefined)
+      }
+      finally {
+        clock.mockRestore()
+        refresh.resolve('stale')
+        await cache.close()
+      }
+    })
+  }
 })

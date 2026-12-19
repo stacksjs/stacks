@@ -176,3 +176,85 @@ describe('StacksCache.getOrSet - inflight timeout (#1876 C-2)', () => {
     expect(await cache.getOrSet('failing', async () => 'recovered')).toBe('recovered')
   })
 })
+
+describe('cache fill publication order', () => {
+  for (const operation of ['set', 'mset', 'del', 'flush', 'clear'] as const) {
+    test(`a slow fill cannot undo a later ${operation}`, async () => {
+      const cache = freshCache()
+      const entered = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<string>()
+      const loading = cache.getOrSet('item', () => {
+        entered.resolve()
+        return release.promise
+      })
+      await entered.promise
+      if (operation === 'set')
+        await cache.set('item', 'new')
+      else if (operation === 'mset')
+        await cache.mset([{ key: 'item', value: 'new' }])
+      else if (operation === 'del')
+        await cache.del('item')
+      else
+        await cache[operation]()
+
+      release.resolve('old')
+      expect(await loading).toBe('old')
+      expect(await cache.get('item')).toBe(operation === 'set' || operation === 'mset' ? 'new' : undefined)
+      await cache.close()
+    })
+  }
+
+  test('a caller after deletion starts a new fill while the old one is still pending', async () => {
+    const cache = freshCache()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<string>()
+    const loading = cache.rememberForever('item', () => {
+      entered.resolve()
+      return release.promise
+    })
+    await entered.promise
+    await cache.forget('item')
+    const replacement = cache.rememberForever('item', () => 'new')
+    release.resolve('old')
+    expect(await loading).toBe('old')
+    expect(await replacement).toBe('new')
+    expect(await cache.get('item')).toBe('new')
+    await cache.close()
+  })
+
+  test('a write in the same turn as the initial lookup supersedes its result', async () => {
+    const cache = freshCache()
+    const loading = cache.getOrSet('item', () => 'old')
+    await cache.setForever('item', 'new')
+    await loading
+    expect(await cache.get('item')).toBe('new')
+    await cache.close()
+  })
+})
+
+test('an explicit write follows a fill that already reached the backend', async () => {
+  const writing = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  class DelayedStore extends SqliteCacheStore {
+    override async set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
+      if (value === 'old') {
+        writing.resolve()
+        await release.promise
+      }
+      return super.set(key, value, ttl)
+    }
+  }
+  const cache = new StacksCache(new DelayedStore({ path: ':memory:' }))
+  try {
+    const first = cache.getOrSet('item', () => 'old')
+    await writing.promise
+    const explicit = cache.set('item', 'new')
+    release.resolve()
+    await Promise.all([first, explicit])
+    expect(await cache.get('item')).toBe('new')
+  }
+  finally {
+    release.resolve()
+    await cache.close()
+  }
+})
