@@ -22,3 +22,34 @@ test('keyset pages accept an in-place query result', async () => {
   expect(first.has_more).toBe(true)
   expect(first.next_cursor).toBeString()
 })
+
+function pageQuery(id: number | string | null) {
+  return {
+    where() { return this },
+    orderBy() { return this },
+    orderByRaw() { return this },
+    limit() { return this },
+    execute() { return [{ id }, { id: 1 }] },
+  }
+}
+
+test('joined keyset columns need distinct projected keys', async () => {
+  await expect(keysetPage(pageQuery(2), {
+    order: [{ column: 'posts.id' }, { column: 'comments.id' }],
+    perPage: 1,
+    scope: 'joined',
+  })).rejects.toThrow(/distinct/i)
+})
+
+test('keyset pages never issue a cursor too large to use on the next request', async () => {
+  const options = { order: [{ column: 'id' }], perPage: 1, scope: 'large' }
+  await expect(keysetPage(pageQuery('x'.repeat(6400)), options)).rejects.toThrow(/cursor/i)
+})
+
+test('a nullable cursor cannot resume against a non-nullable order', async () => {
+  const options = { perPage: 1, scope: 'nullable' }
+  const page = await keysetPage(pageQuery(null), { ...options, order: [{ column: 'id', nullable: true }] })
+  const order = [{ column: 'id', nullable: false }]
+  await expect(keysetPage(pageQuery(2), { ...options, order, cursor: page.next_cursor })).rejects.toThrow(/cursor/i)
+  await expect(keysetPage(pageQuery(null), { ...options, order })).rejects.toThrow(/cursor/i)
+})
