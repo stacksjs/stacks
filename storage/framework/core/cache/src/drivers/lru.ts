@@ -412,6 +412,7 @@ export class LruCacheStore extends EventEmitter {
     this.bytes += size - entry.size
     entry.size = size
     entry.value = next
+    this.touch(fullKey, entry)
     this.evictUntilWithinLimits()
     return next
   }

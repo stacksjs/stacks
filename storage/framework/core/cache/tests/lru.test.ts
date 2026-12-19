@@ -6,6 +6,26 @@ import { describe, expect, setSystemTime, test } from 'bun:test'
 import { cacheFromConfig, createCache, createLruCache, createMemoryCache, LruCacheStore } from '../src/drivers'
 
 describe('the lru driver', () => {
+  test('promotes counters on both increment and decrement before capacity eviction', async () => {
+    for (const operation of ['increment', 'decrement'] as const) {
+      const cache = createLruCache({ maxKeys: 2 })
+      const tagged = cache.tags(['counters'])
+      await tagged.set('counter', 5)
+      await cache.set('older', 1)
+      await cache[operation]('counter')
+      await cache.set('new', 2)
+      expect(await cache.keys()).toEqual(['counter', 'new'])
+      await tagged.flush()
+      expect(await cache.keys()).toEqual(['new'])
+    }
+
+    const bytes = createLruCache({ maxBytes: 4 })
+    await bytes.set('counter', 9)
+    await bytes.set('older', 1)
+    await bytes.increment('counter')
+    expect(await bytes.keys()).toEqual(['counter'])
+  })
+
   test('preserves the prior value, expiry, order and stats when a replacement fails', async () => {
     const store = new LruCacheStore({ maxBytes: 20 })
     await store.set('key', 'valid', 60)
