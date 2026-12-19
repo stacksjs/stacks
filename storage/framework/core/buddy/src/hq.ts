@@ -83,6 +83,8 @@ export interface HqConnectOptions {
   timeoutMs?: number
   /** Default two seconds. The services allow about two polls a second. */
   pollIntervalMs?: number
+  /** Preselect the inbox check on one approval. Never send billing credentials to Buddy. */
+  bundle?: boolean
   /** How many times, a second apart, to look for a test record before calling the read a failure. */
   readAttempts?: number
   /**
@@ -246,9 +248,14 @@ async function connectOne(service: HqServiceName, url: string, options: HqConnec
 
   const body = await started.json().catch(() => null)
   const code = isRecord(body) && typeof body.code === 'string' && /^[\w-]{16,128}$/.test(body.code) ? body.code : null
-  const approveUrl = isRecord(body) ? httpUrl(body.approveUrl, base) : null
+  let approveUrl = isRecord(body) ? httpUrl(body.approveUrl, base) : null
   if (!code || !approveUrl)
     return outcome('failed', 'the service answered something that is not a connect code')
+  if (options.bundle && !new URL(approveUrl).hash) {
+    // A fragment selects a visible checkbox. It grants no authority and never enters server logs.
+    approveUrl += '#bundle'
+    deps.print('Check the bundle option on the approval page and confirm the private link in your billing inbox.')
+  }
   const confirmCode = isRecord(body) && typeof body.confirmCode === 'string' && /^[\w-]{1,32}$/.test(body.confirmCode) ? body.confirmCode : null
 
   deps.print('')
@@ -471,7 +478,8 @@ export async function runHqConnect(services: HqServiceName[], config: HqServices
       continue
     }
 
-    const { outcome, grant } = await connectOne(service, url, options, deps)
+    const bundle = options.bundle && !outcomes.some(entry => entry.status === 'connected')
+    const { outcome, grant } = await connectOne(service, url, { ...options, bundle }, deps)
     if (!grant) {
       if (outcome.status === 'unavailable')
         deps.print(`${label}: not available yet`)

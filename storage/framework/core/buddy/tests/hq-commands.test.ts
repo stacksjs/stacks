@@ -74,6 +74,16 @@ function expectNoKeyPrinted(output: string, ...services: FakeHqService[]): void 
 const OPTIONS = { app: 'my-app', pollIntervalMs: 2000, timeoutMs: 60_000, readAttempts: 2 }
 
 describe('buddy hq:connect', () => {
+  it('preselects a single bundle check while connecting two services', async () => {
+    const bug = createFakeHqService({ service: 'bughq', approveOnPoll: 1 })
+    const log = createFakeHqService({ service: 'loghq', approveOnPoll: 1 })
+    const h = harness([bug, log])
+    const result = await runHqConnect(['bughq', 'loghq'], configFor(bug, log), { ...OPTIONS, bundle: true }, h.deps)
+    expect(result.ok).toBe(true)
+    expect(h.opened.map(link => new URL(link).hash)).toEqual(['#bundle', ''])
+    expectNoKeyPrinted(h.output(), bug, log)
+  })
+
   it('connects each service once it is approved, writes its keys and verifies them', async () => {
     const bughq = createFakeHqService({ service: 'bughq', approveOnPoll: 1 })
     const loghq = createFakeHqService({ service: 'loghq', approveOnPoll: 3 })

@@ -142,6 +142,7 @@ function connectCommand(supportOnly = false) {
     options: {
       '--env <environment>': 'Also write the keys to .env.<environment>, the file a deploy to that environment reads (production, staging)',
       '--no-open': 'Print the approve link without opening the browser',
+      '--bundle': { description: 'Select the Stacks bundle email check on the first approval page', default: false },
       '--no-verify': 'Skip service read checks and test log/error delivery',
       '--timeout <seconds>': { description: 'How long to wait for each approval', default: 600 },
       '--messenger': { description: 'Explicitly mount the identified HQ.support messenger in the app layout', default: false },
@@ -154,6 +155,7 @@ function connectCommand(supportOnly = false) {
     examples: supportOnly ? ['buddy support:install', 'buddy support:install --no-open', 'buddy support:install --env production', 'buddy support:install --sdk-only', 'buddy support:install --sdk-only --sdk-version 0.75.701'] : [
       'buddy hq:connect',
       'buddy hq:connect loghq',
+      'buddy hq:connect bughq --bundle',
       'buddy hq:connect bughq loghq --no-open',
       'buddy hq:connect bughq loghq --env production',
       'buddy hq:connect mapshq',
@@ -167,7 +169,7 @@ function connectCommand(supportOnly = false) {
         process.exit(1)
       }
 
-      const flags = options as { env?: string, open?: boolean, verify?: boolean, timeout?: number | string, messenger?: boolean, layout?: string, sdkOnly?: boolean, 'sdk-only'?: boolean, sdkVersion?: string }
+      const flags = options as { env?: string, open?: boolean, bundle?: boolean, verify?: boolean, timeout?: number | string, messenger?: boolean, layout?: string, sdkOnly?: boolean, 'sdk-only'?: boolean, sdkVersion?: string }
       const sdkOnly = supportOnly && (flags.sdkOnly || flags['sdk-only'])
       const sdkVersion = flags.sdkVersion
       if (sdkVersion !== undefined && !/^\d+\.\d+\.\d+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?$/.test(sdkVersion)) {
@@ -229,6 +231,7 @@ function connectCommand(supportOnly = false) {
           app,
           environment,
           open: flags.open !== false,
+          bundle: flags.bundle === true,
           verify: flags.verify !== false,
           timeoutMs: (Number.isFinite(seconds) && seconds > 0 ? seconds : 600) * 1000,
           routes: routeSyncInput,
