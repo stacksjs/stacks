@@ -243,12 +243,12 @@ export class ImageBuilder {
     const path = resolve(this.options.outputDir, filename)
     if (this.targetStorage) {
       const key = this.targetStorage.prefix ? `${this.targetStorage.prefix}/${filename}` : filename
+      const encoded = await encode(output, format, { quality: this.targetQuality, progressive: true })
       if (await this.targetStorage.adapter.fileExists(key)) {
         const existing = await this.targetStorage.adapter.stat(key)
-        if (existing.size > 0)
+        if (existing.size === encoded.byteLength)
           return { width: output.width, height: output.height, bytes: existing.size, format, mimeType: mime[format], path: key, url: await this.targetStorage.adapter.publicUrl(key), cacheKey }
       }
-      const encoded = await encode(output, format, { quality: this.targetQuality, progressive: true })
       const written = await this.targetStorage.adapter.write(key, encoded)
       if (written.size !== encoded.byteLength)
         throw new Error(`Incomplete image write for ${key}: expected ${encoded.byteLength} bytes, stored ${written.size}`)

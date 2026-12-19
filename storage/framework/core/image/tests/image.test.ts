@@ -82,13 +82,23 @@ test('rejects a partial storage write before returning a variant URL', async () 
   const root = await mkdtemp(join(tmpdir(), 'stacks-image-partial-'))
   dirs.push(root)
   await writeFile(join(root, 'source.png'), await encode(createImageData(4, 4), 'png'))
+  let stored: Uint8Array | undefined
+  let writes = 0
   const builder = image('source.png', { root }).formats(['png']).storage({
-    fileExists: async () => false,
-    stat: async () => ({ size: 0 }),
-    write: async () => ({ size: 1 }),
+    fileExists: async () => stored !== undefined,
+    stat: async () => ({ size: stored!.byteLength }),
+    write: async (path, bytes) => {
+      stored = ++writes === 1 ? bytes.slice(0, 1) : bytes
+      return { size: stored.byteLength }
+    },
     publicUrl: async path => `/${path}`,
   })
   await expect(builder.generate()).rejects.toThrow(/incomplete/i)
+  const [repaired] = (await builder.generate()).variants
+  expect(repaired!.bytes).toBeGreaterThan(1)
+  expect(repaired!.bytes).toBe(stored!.byteLength)
+  await builder.generate()
+  expect(writes).toBe(2)
 })
 
 test('uses specific image preferences before wildcard weights', () => {
