@@ -302,7 +302,9 @@ export async function recordBounce(email: string, options: RecordBounceOptions):
  * Record a spam complaint (FBL / abuse report).
  *
  * Immediately transitions the subscriber and ALL list memberships across every
- * list to `'complained'` so the address is globally suppressed.
+ * list to `'complained'` so the address is globally suppressed. Tables without
+ * that status use `'bounced'` until migrated. The campaign send and result
+ * retain the complaint and its reason.
  */
 export async function recordComplaint(email: string, options: RecordComplaintOptions = {}): Promise<RecordComplaintResult> {
   const normalized = normalizeEmail(email)
@@ -311,7 +313,13 @@ export async function recordComplaint(email: string, options: RecordComplaintOpt
 
   const now = sqlDateTime()
   const subscriberIds = await subscriberIdsForEmail(normalized)
-  const { updatedMemberships, updatedSubscribers } = await markSubscribersStatus(subscriberIds, 'complained', now, true)
+  const { updatedMemberships, updatedSubscribers } = await markSubscribersStatus(subscriberIds, 'complained', now, true).catch((error: unknown) => {
+    // Older subscriber tables only allow 'bounced' as a permanent suppression.
+    // The first transaction rolled back, so retry both tables together.
+    if (!(error instanceof Error) || !/check constraint.*status|status.*check constraint|invalid input value for enum.*complained|data truncated for column 'status'/i.test(error.message))
+      throw error
+    return markSubscribersStatus(subscriberIds, 'bounced', now, true)
+  })
   await updateCampaignSendDelivery('complained', now, {
     email: normalized,
     reason: options.reason ?? 'Spam complaint',

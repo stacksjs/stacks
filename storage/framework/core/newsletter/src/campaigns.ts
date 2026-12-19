@@ -11,7 +11,7 @@ import type {
 import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { allocateDeliveryVariant } from './delivery'
 import { lists } from './lists'
-import { normalizeSegmentFilter, resolveCampaignRecipients } from './segments'
+import { normalizeSegmentFilter, parseSegmentDefinition, resolveCampaignRecipients } from './segments'
 import { normalizeEmail } from './subscriptions'
 
 /**
@@ -426,6 +426,7 @@ export function campaignCreateData(
 export function campaignUpdateData(
   patch: Partial<CreateCampaignInput>,
   emailListId?: number,
+  current?: CampaignLike,
 ): Record<string, CampaignWriteValue> {
   const data: Record<string, CampaignWriteValue> = {}
 
@@ -449,9 +450,20 @@ export function campaignUpdateData(
     data.scheduled_at = patch.scheduledAt || null
     data.status = patch.scheduledAt ? 'scheduled' : 'draft'
   }
-  if (hasSegmentInput(patch)) {
+  if (patch.segment !== undefined || patch.tags !== undefined || patch.excludeListIds !== undefined || patch.excludeTags !== undefined) {
+    // An explicit segment replaces the definition. Shorthand edits replace
+    // just the named fields, including an empty array to clear that field.
+    const base = patch.segment ?? parseSegmentDefinition(campaignValue(current, 'segment_definition', 'segmentDefinition'), true)
+    if (!patch.segment) {
+      if (patch.tags !== undefined)
+        delete base.tags
+      if (patch.excludeListIds !== undefined)
+        delete base.excludeListIds
+      if (patch.excludeTags !== undefined)
+        delete base.excludeTags
+    }
     const segment = normalizeSegmentFilter({
-      segment: patch.segment,
+      segment: base,
       tags: patch.tags,
       excludeListIds: patch.excludeListIds,
       excludeTags: patch.excludeTags,
@@ -984,7 +996,7 @@ export const campaigns = {
     const emailListId = shouldResolveList
       ? await resolveListId(patch as CreateCampaignInput)
       : undefined
-    const data = campaignUpdateData(patch, emailListId)
+    const data = campaignUpdateData(patch, emailListId, campaign)
     if (Object.keys(data).length > 0) {
       await db
         .updateTable('campaigns')

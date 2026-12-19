@@ -109,7 +109,15 @@ export function normalizeSegmentFilter(input: {
 }
 
 /** Parse a stored `campaigns.segment_definition` JSON value into a `SegmentFilter`. */
-export function parseSegmentDefinition(raw: unknown): SegmentFilter {
+export function parseSegmentDefinition(raw: unknown, strict = false): SegmentFilter {
+  if (raw == null)
+    return {}
+  const invalid = (): SegmentFilter => {
+    if (strict)
+      throw new Error('[newsletter] Invalid stored campaign segment')
+    return {}
+  }
+
   let decoded = raw
   if (typeof raw === 'string') {
     if (!raw.trim())
@@ -118,11 +126,11 @@ export function parseSegmentDefinition(raw: unknown): SegmentFilter {
       decoded = JSON.parse(raw)
     }
     catch {
-      return {}
+      return invalid()
     }
   }
   if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded))
-    return {}
+    return invalid()
   return normalizeSegmentFilter({ segment: decoded as SegmentFilter })
 }
 
@@ -263,7 +271,7 @@ function lookupExternalMetadata(
 /**
  * Resolve eligible campaign recipients from the database, honoring:
  * - active list membership (`email_list_subscribers.status = 'subscribed'`)
- * - global suppression (`subscribers.status` not in `unsubscribed`, `bounced`, `complained`)
+ * - confirmed subscriber (`subscribers.status = 'subscribed'`)
  * - exclusion lists (`excludeListIds`)
  * - tag filters (`tags`, `excludeTags`)
  * - subscription date ranges (`subscribedAfter`, `subscribedBefore`)
@@ -283,7 +291,7 @@ export async function resolveCampaignRecipients(
 
   const storedSegment = typeof campaignOrListId === 'number'
     ? {}
-    : parseSegmentDefinition(campaignOrListId.segment_definition ?? campaignOrListId.segmentDefinition)
+    : parseSegmentDefinition(campaignOrListId.segment_definition ?? campaignOrListId.segmentDefinition, true)
 
   const filter = normalizeSegmentFilter({
     segment: {
@@ -375,7 +383,7 @@ export async function resolveCampaignRecipients(
     const subscriber = subscriberById.get(subscriberId)
     if (!subscriber)
       continue
-    if (subscriber.status === 'unsubscribed' || subscriber.status === 'bounced' || subscriber.status === 'complained')
+    if (subscriber.status !== 'subscribed')
       continue
 
     const email = normalizeEmail(subscriber.email)

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { db } from '@stacksjs/database/runtime'
 import { buildMigrationPlan, generateSql, loadModels } from 'bun-query-builder'
-import { confirm, emailAddress, lists, NewsletterListUnavailableError, subscribe, unsubscribe } from '../../src'
+import { confirm, emailAddress, lists, NewsletterListUnavailableError, recordComplaint, subscribe, unsubscribe, unsubscribeAll } from '../../src'
 
 const TABLES = ['email_list_subscribers', 'email_lists', 'subscribers']
 const plan = buildMigrationPlan(await loadModels({ modelsDir: join(import.meta.dir, '../../../../defaults/app/Models') }), { dialect: 'sqlite' })
@@ -124,5 +124,20 @@ assert.equal((await membership(imported.token)).status, 'subscribed')
 const promoted = await subscribe('new@example.com', { list: 'digest' })
 assert.equal(promoted.pending, false)
 assert.equal((await membership(promoted.token)).status, 'subscribed')
+
+// Opt-out links must never downgrade a complaint to a reversible unsubscribe.
+const blocked = await subscribe('blocked@example.com')
+await recordComplaint(blocked.email)
+const blockedStatus = (await membership(blocked.token)).status
+assert.ok(blockedStatus === 'complained' || blockedStatus === 'bounced')
+await unsubscribe(blocked.token)
+await unsubscribeAll(blocked.email)
+assert.equal((await membership(blocked.token)).status, blockedStatus)
+assert.equal((await subscribe(blocked.email, { list: 'launch' })).suppressed, true)
+
+const concurrent = await subscribe('twice@example.com', { list: 'digest', confirmation: 'list' })
+const confirmations = await Promise.all([1, 2].map(() => confirm(concurrent.token, { allowLegacyUuid: true })))
+assert.ok(confirmations.every(result => result.ok))
+assert.equal(confirmations.filter(result => !result.alreadyConfirmed).length, 1)
 
 console.log('newsletter subscribe OK')

@@ -667,33 +667,47 @@ export async function confirm(
   if (!pivot || pivot.status === 'unsubscribed' || pivot.status === 'bounced' || pivot.status === 'complained')
     return { ok: false }
 
-  const person = await db
-    .selectFrom('subscribers')
-    .select(['email', 'status'])
-    .where('id', '=', Number(pivot.subscriber_id))
-    .executeTakeFirst() as { email: string, status: string } | undefined
+  const { id, subscriber_id: subscriberId, email_list_id: listId } = pivot
+  return await db.transaction(async (tx) => {
+    const person = await tx
+      .selectFrom('subscribers')
+      .select(['email', 'status'])
+      .where('id', '=', Number(subscriberId))
+      .executeTakeFirst() as { email: string, status: string } | undefined
 
-  if (person?.status === 'bounced' || person?.status === 'complained')
-    return { ok: false }
+    if (!person || !['pending', 'subscribed'].includes(person.status))
+      return { ok: false }
 
-  if (pivot.status === 'subscribed')
-    return { ok: true, alreadyConfirmed: true, email: person?.email, listId: pivot.email_list_id }
+    // Only the request that changes pending to subscribed sends a welcome.
+    // A concurrent unsubscribe, bounce or complaint must win over this link.
+    const changed = await tx
+      .updateTable('email_list_subscribers')
+      .set({ status: 'subscribed', subscribed_at: sqlDateTime() })
+      .where('id', '=', Number(id))
+      .where('status', '=', 'pending')
+      .executeTakeFirst()
 
-  await db
-    .updateTable('email_list_subscribers')
-    .set({ status: 'subscribed', subscribed_at: sqlDateTime() })
-    .where('id', '=', Number(pivot.id))
-    .execute()
+    if (!mutationCount(changed)) {
+      const current = await tx.selectFrom('email_list_subscribers')
+        .select(['status'])
+        .where('id', '=', Number(id))
+        .executeTakeFirst() as { status: string } | undefined
+      if (current?.status !== 'subscribed')
+        return { ok: false }
+      return { ok: true, alreadyConfirmed: true, email: person.email, listId }
+    }
 
-  if (person?.status === 'pending') {
-    await db
-      .updateTable('subscribers')
-      .set({ status: 'subscribed' })
-      .where('id', '=', Number(pivot.subscriber_id))
-      .execute()
-  }
+    if (person.status === 'pending') {
+      await tx
+        .updateTable('subscribers')
+        .set({ status: 'subscribed' })
+        .where('id', '=', Number(subscriberId))
+        .where('status', '=', 'pending')
+        .execute()
+    }
 
-  return { ok: true, email: person?.email, listId: pivot.email_list_id }
+    return { ok: true, email: person.email, listId }
+  }, sqliteWriteOptions())
 }
 
 export async function unsubscribe(token: string): Promise<UnsubscribeResult> {
@@ -718,7 +732,7 @@ export async function unsubscribe(token: string): Promise<UnsubscribeResult> {
     return row?.email
   }
 
-  if (pivot.status === 'unsubscribed') {
+  if (pivot.status === 'unsubscribed' || pivot.status === 'bounced' || pivot.status === 'complained') {
     return {
       ok: true,
       alreadyUnsubscribed: true,
@@ -731,6 +745,7 @@ export async function unsubscribe(token: string): Promise<UnsubscribeResult> {
     .updateTable('email_list_subscribers')
     .set({ status: 'unsubscribed', unsubscribed_at: sqlDateTime() })
     .where('id', '=', Number(pivot.id))
+    .where('status', 'in', ['subscribed', 'pending'])
     .execute()
 
   return {
@@ -766,6 +781,7 @@ export async function unsubscribeAll(email: string): Promise<number> {
         .updateTable('subscribers')
         .set({ status: 'unsubscribed', updated_at: now } as never)
         .where('id', 'in', chunk)
+        .where('status', 'in', ['subscribed', 'pending'])
         .execute()
     }
   }, sqliteWriteOptions())

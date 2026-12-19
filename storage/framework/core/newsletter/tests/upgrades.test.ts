@@ -530,3 +530,33 @@ describe('campaign A/B testing, pause/resume, tracking stats & timestamp fix', (
     })
   })
 })
+
+test('audience tag edits retain source and exclusion filters until explicitly cleared', async () => {
+  const list = await lists.create({ name: 'Readers', slug: 'readers' })
+  const reader = await subscribe('reader@example.com', { list: list.id })
+  const campaign = await campaigns.create({
+    name: 'Readers', subject: 'Hi', template: 'hi', emailListId: list.id,
+    segment: { sources: ['api'] }, excludeTags: ['staff'],
+  })
+  const subscriberMetadata = { [reader.email]: { tags: ['new', 'staff'] } }
+
+  await campaigns.update(campaign.id, { tags: ['new'] })
+  expect(await campaigns.recipients(campaign.id, { subscriberMetadata })).toHaveLength(0)
+  await campaigns.update(campaign.id, { excludeTags: [] })
+  expect(await campaigns.recipients(campaign.id, { subscriberMetadata })).toHaveLength(1)
+  expect(await campaigns.recipients(campaign.id)).toHaveLength(0)
+})
+
+test('a damaged segment never expands a targeted campaign to the entire list', async () => {
+  const list = await lists.create({ name: 'Weekly', slug: 'weekly' })
+  await subscribe('reader@example.com', { list: list.id })
+  for (const segment of ['{"tags":', '[]', 'null']) {
+    await expect(resolveCampaignRecipients({ email_list_id: list.id, segment_definition: segment })).rejects.toThrow('segment')
+  }
+})
+
+test('global pending status blocks legacy active memberships until confirmation', async () => {
+  const reader = await subscribe('reader@example.com')
+  await db.updateTable('subscribers').set({ status: 'pending' }).where('id', '=', reader.subscriberId).execute()
+  expect(await resolveCampaignRecipients(reader.listId)).toHaveLength(0)
+})
