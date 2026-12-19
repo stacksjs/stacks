@@ -56,7 +56,7 @@ export async function teamSeatUsage(teamId: number, connection: typeof db = db, 
   const now = Date.now()
   const pending = invitations.filter(invitation =>
     Number(invitation.id) !== options.excludeInvitationId
-    && !(timestampMs(invitation.expires_at) <= now),
+    && timestampMs(invitation.expires_at) > now,
   ).length
   const limit = await teamsConfig().seatLimit?.(teamId)
   return {

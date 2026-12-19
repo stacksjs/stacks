@@ -126,6 +126,18 @@ describe('the team list', () => {
 })
 
 describe('renaming a team', () => {
+  test('a skipped rename reports a conflict without a false activity entry', async () => {
+    await db.unsafe('CREATE TRIGGER skip_rename BEFORE UPDATE ON teams BEGIN SELECT RAISE(IGNORE); END').execute()
+    try {
+      expect((await run(UpdateTeamAction, request(ADMIN, 1, { name: 'Maps HQ' }))).status).toBe(409)
+      expect(await count('SELECT COUNT(*) AS n FROM activities')).toBe(0)
+      expect((await run(UpdateTeamAction, request(ADMIN, 1, { name: 'Maps' }))).status).toBe(200)
+    }
+    finally {
+      await db.unsafe('DROP TRIGGER skip_rename').execute()
+    }
+  })
+
   test('a manager renames it and the change is filed', async () => {
     const renamed = await run(UpdateTeamAction, request(ADMIN, 1, { name: '  Maps   HQ ' }))
     expect(renamed).toEqual({ status: 200, body: { id: 1, name: 'Maps HQ' } })

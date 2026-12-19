@@ -1,6 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { TEAM_OWNER_ROLE } from '@stacksjs/auth/team-roles'
+import { assignableTeamRoles, TEAM_OWNER_ROLE } from '@stacksjs/auth/team-roles'
 import { confirmUserPassword } from '@stacksjs/auth/team-seats'
 import { finishPasskeyConfirmation, PasskeyError } from '@stacksjs/auth'
 import type { AuthenticationCredentialJSON } from '@stacksjs/ts-auth'
@@ -12,9 +12,6 @@ import { passkeyParty } from '../Auth/passkey-config'
 import { changedRows, parsePositiveId, sqlTimestamp } from '../Dashboard/Teams/team-records'
 import { TeamStateConflictError, teamOperationalError } from './team-response'
 
-/** The role the outgoing owner keeps. */
-const PREVIOUS_OWNER_ROLE = 'admin'
-
 /**
  * Hand a team to another of its members (stacksjs/stacks#3590).
  *
@@ -25,7 +22,8 @@ const PREVIOUS_OWNER_ROLE = 'admin'
  * away. The target
  * has to be an active member. The new owner and the outgoing one change places
  * in one transaction, so the team is never without an owner and never gains a
- * second one through this action; the outgoing owner stays on as an admin.
+ * second one through this action; the outgoing owner stays on as an admin
+ * or takes the target's previous role if the app has no admin role.
  */
 export default new Action({
   name: 'Transfer Team Ownership',
@@ -57,7 +55,7 @@ export default new Action({
     if (!confirmed)
       return response.json({ message: 'Confirm your password or passkey to transfer this team.' }, 403)
 
-    let result: Response | null
+    let result: Response | string
     try {
       result = await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
@@ -70,22 +68,32 @@ export default new Action({
         if (!target)
           return response.json({ message: 'The new owner has to be an active member of the team.' }, 422)
 
+        if (target.role === TEAM_OWNER_ROLE)
+          return response.json({ message: 'That member already owns this team.' }, 409)
+
+        const roles = assignableTeamRoles()
+        const previousOwnerRole = roles.includes('admin') ? 'admin' : String(target.role)
+        if (!roles.includes(previousOwnerRole))
+          return response.json({ message: 'Choose a member with a configured non-owner role.' }, 422)
+
         const now = sqlTimestamp()
         const promoted = await (trx as any)
           .updateTable('team_members')
           .set({ role: TEAM_OWNER_ROLE, updated_at: now })
           .where('id', '=', Number(target.id))
+          .where('status', '=', 'active')
           .where('role', '=', String(target.role))
           .executeTakeFirst()
         const demoted = await (trx as any)
           .updateTable('team_members')
-          .set({ role: PREVIOUS_OWNER_ROLE, updated_at: now })
+          .set({ role: previousOwnerRole, updated_at: now })
           .where('id', '=', Number(requester.id))
+          .where('status', '=', 'active')
           .where('role', '=', TEAM_OWNER_ROLE)
           .executeTakeFirst()
         if (changedRows(promoted) !== 1 || changedRows(demoted) !== 1)
           throw new TeamStateConflictError('The team changed while it was being transferred. Try again.')
-        return null
+        return previousOwnerRole
       })
     }
     catch (error) {
@@ -94,7 +102,7 @@ export default new Action({
       return teamOperationalError(error, 'The team could not be transferred.', 'TransferTeamOwnershipAction', 500)
     }
 
-    if (result)
+    if (result instanceof Response)
       return result
 
     await logActivity({
@@ -105,7 +113,7 @@ export default new Action({
       properties: { from_user_id: requesterId, to_user_id: targetUserId },
       changes: { owner: { from: requesterId, to: targetUserId } },
     })
-    return { transferred: true, teamId, ownerId: targetUserId, previousOwnerRole: PREVIOUS_OWNER_ROLE }
+    return { transferred: true, teamId, ownerId: targetUserId, previousOwnerRole: result }
   },
 })
 
