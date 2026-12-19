@@ -38,7 +38,7 @@ const datatype: DatatypeCompatibility = {
     return baseFaker.string.uuid()
   },
   string(length?: number): string {
-    return baseFaker.string.alphanumeric({ length: length ?? 10 })
+    return string.alphanumeric(length)
   },
   array<T>(generator: () => T, length?: number): T[] {
     if (length !== undefined) {
@@ -74,20 +74,24 @@ number.float = (options?: { min?: number, max?: number, precision?: number, frac
   })
 }
 
+type StringOptions = number | { length?: number, casing?: 'upper' | 'lower' | 'mixed' }
+
 interface StringCompatibility {
-  alpha: (options?: number | { length?: number, casing?: 'upper' | 'lower' | 'mixed' }) => string
-  alphanumeric: (options?: number | { length?: number, casing?: 'upper' | 'lower' | 'mixed' }) => string
+  alpha: (options?: StringOptions) => string
+  alphanumeric: (options?: StringOptions) => string
+}
+
+function stringOptions(options?: StringOptions) {
+  const settings = typeof options === 'number' ? { length: options } : options
+  const length = Math.floor(settings?.length ?? 10)
+  return { ...settings, length: Number.isSafeInteger(length) && length > 0 ? length : 0 }
 }
 
 type EnhancedString = Omit<typeof baseFaker.string, keyof StringCompatibility> & StringCompatibility
 
 const string = Object.create(baseFaker.string) as EnhancedString
-string.alpha = (options?: number | { length?: number, casing?: 'upper' | 'lower' | 'mixed' }): string => {
-  return baseFaker.string.alpha(typeof options === 'number' ? { length: options } : options)
-}
-string.alphanumeric = (options?: number | { length?: number, casing?: 'upper' | 'lower' | 'mixed' }): string => {
-  return baseFaker.string.alphanumeric(typeof options === 'number' ? { length: options } : options)
-}
+string.alpha = options => baseFaker.string.alpha(stringOptions(options))
+string.alphanumeric = options => baseFaker.string.alphanumeric(stringOptions(options))
 
 interface FinanceCompatibility {
   creditCardNumber: (options?: string | { issuer?: string, formatted?: boolean }) => string

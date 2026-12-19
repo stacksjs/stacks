@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import { faker } from '../src/index'
 
 describe('@stacksjs/faker deep edge cases', () => {
@@ -113,4 +114,21 @@ describe('@stacksjs/faker deep edge cases', () => {
     expect(desc?.enumerable).toBe(true)
     expect(desc?.value).toBe(faker.datatype)
   })
+})
+
+test('string generators reject unbounded lengths without entering the generator loop', () => {
+  const result = Bun.spawnSync({
+    cmd: [process.execPath, '-e', `
+      import { faker } from './src/index'
+      console.log(JSON.stringify([
+        faker.string.alpha(Infinity),
+        faker.string.alphanumeric({ length: Infinity }),
+        faker.datatype.string(Infinity),
+      ]))
+    `],
+    cwd: join(import.meta.dir, '..'),
+    timeout: 2000,
+  })
+  expect(result.exitCode).toBe(0)
+  expect(JSON.parse(result.stdout.toString())).toEqual(['', '', ''])
 })
