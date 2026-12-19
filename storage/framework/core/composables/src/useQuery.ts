@@ -208,11 +208,16 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
     set<T>(key: QueryKey, value: T | ((old: T | undefined) => T)): void {
       const e = entry<T>(key)
       const next = typeof value === 'function' ? (value as (old: T | undefined) => T)(e.data) : value
+      // A completed write supersedes any earlier query or prefetch.
+      const previous = e.controller
+      e.controller = null
+      e.inflight = null
       e.data = next
       e.updatedAt = Date.now()
       e.status = 'success'
       e.error = null
       e.invalidated = false
+      previous?.abort()
       notify(e.hash)
     },
 
@@ -681,25 +686,32 @@ export function useMutation<TData, TVars = void, TCtx = unknown>(
     isPending.value = true
     error.value = null
     let ctx: TCtx | undefined
+    let result: TData | undefined
+    let failure: Error | null = null
     try {
-      if (opts.onMutate) ctx = await opts.onMutate(vars)
-      const result = await opts.mutationFn(vars)
+      try {
+        if (opts.onMutate) ctx = await opts.onMutate(vars)
+        result = await opts.mutationFn(vars)
+      }
+      catch (err: unknown) {
+        failure = err instanceof Error ? err : new Error(String(err))
+        error.value = failure
+        await opts.onError?.(failure, vars, ctx)
+        throw failure
+      }
       data.value = result
       await opts.onSuccess?.(result, vars, ctx)
-      await opts.onSettled?.(result, null, vars, ctx)
       return result
     }
-    catch (err: unknown) {
-      const e = err instanceof Error ? err : new Error(String(err))
-      error.value = e
-      await opts.onError?.(e, vars, ctx)
-      await opts.onSettled?.(undefined, e, vars, ctx)
-      throw e
-    }
     finally {
-      inFlightCount = Math.max(0, inFlightCount - 1)
-      if (inFlightCount === 0)
-        isPending.value = false
+      try {
+        await opts.onSettled?.(result, failure, vars, ctx)
+      }
+      finally {
+        inFlightCount = Math.max(0, inFlightCount - 1)
+        if (inFlightCount === 0)
+          isPending.value = false
+      }
     }
   }
 

@@ -431,3 +431,27 @@ describe('default queryClient is usable but isolated per test via clear()', () =
     expect(queryClient.get(['ping'])).toBeUndefined()
   })
 })
+
+test('an older fetch cannot overwrite an explicit cache write', async () => {
+  const client = createQueryClient()
+  const stale = Promise.withResolvers<string>()
+  const query = useQuery({ client, queryKey: ['name'], queryFn: () => stale.promise })
+  const pending = query.refetch()
+  client.set(['name'], 'saved')
+  stale.resolve('old')
+  await pending
+  expect(client.get(['name'])).toBe('saved')
+  expect(query.data.value).toBe('saved')
+  query.unsubscribe()
+})
+
+test('a failing settlement hook cannot roll back a successful mutation or run twice', async () => {
+  const onSettled = mock(() => { throw new Error('refresh failed') })
+  const onError = mock(() => {})
+  const mutation = useMutation({ mutationFn: async () => 'saved', onSettled, onError })
+  await expect(mutation.mutateAsync()).rejects.toThrow('refresh failed')
+  expect(onSettled).toHaveBeenCalledTimes(1)
+  expect(onError).not.toHaveBeenCalled()
+  expect(mutation.data.value).toBe('saved')
+  expect(mutation.isPending.value).toBe(false)
+})
