@@ -121,6 +121,50 @@ describe('Stacks model-to-TS migration emitter and corpus verifier', () => {
     expect(src).toContain(`await Schema.dropIfExists("kv_overrides")`)
   })
 
+  it('counts only surviving tables in forward SQL and requires complete identifiers', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-verify-'))
+    try {
+      writeFileSync(join(dir, '001.sql'), `-- qb:generated
+        -- CREATE TABLE projects(id INT);
+        /* CREATE TABLE tasks(id INT); */
+        SELECT '; CREATE TABLE invoices(id INT);';
+        CREATE TABLE tags(id INT); DROP TABLE tags;
+        CREATE TABLE "report-items" (id INT);
+        CREATE TABLE draft(id INT);
+        -- down
+        CREATE TABLE archived(id INT);
+      `)
+      writeFileSync(join(dir, '002.sql'), '-- qb:generated\nALTER TABLE draft RENAME TO published;')
+      const expectedTables = ['projects', 'tasks', 'invoices', 'tags', 'report', 'report-items', 'draft', 'published', 'archived']
+      expect(verifyModelDrivenMigrationCorpus({ migrationsDir: dir, expectedTables }).missingTables)
+        .toEqual(['projects', 'tasks', 'invoices', 'tags', 'report', 'draft', 'archived'])
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('reads generated Schema calls without executing source or crediting rollback code', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-verify-'))
+    try {
+      writeFileSync(join(dir, '001.ts'), `// qb:generated
+        throw new Error('verification must not import this file')
+        const text = 'Schema.create("ignored", t => t.id())'
+        // Schema.create("comment", t => t.id())
+        export async function down() { await Schema.create("projects", t => t.id()) }
+      `)
+      writeFileSync(join(dir, '002.ts'), emitTypeScriptCreateTableMigration({
+        table: 'report-items', columns: [{ ...required, name: 'value', type: 'text' }], indexes: [],
+      }))
+      const expectedTables = ['projects', 'comment', 'ignored', 'report', 'report-items']
+      expect(verifyModelDrivenMigrationCorpus({ migrationsDir: dir, expectedTables }).missingTables)
+        .toEqual(['projects', 'comment', 'ignored', 'report'])
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('verifies model-driven migration corpus and catches hand-written files or missing tables', () => {
     const dir = mkdtempSync(join(tmpdir(), 'stacks-verify-'))
     try {
