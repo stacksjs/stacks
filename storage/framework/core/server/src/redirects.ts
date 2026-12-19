@@ -218,8 +218,7 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
   if (!rule)
     return undefined
 
-  let location = rule.to
-  const base = URL.parse(location, url)
+  const base = URL.parse(rule.to, url)
   if (!base)
     return undefined
 
@@ -236,6 +235,11 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
       return undefined
   }
 
+  // Keep the fragment separate until both path and query are complete.
+  const hashIndex = rule.to.indexOf('#')
+  const fragment = hashIndex === -1 ? '' : rule.to.slice(hashIndex)
+  let location = hashIndex === -1 ? rule.to : rule.to.slice(0, hashIndex)
+
   // Append the part of the path the prefix did not claim, so a subtree rule
   // lands on the matching page rather than the target's root.
   if (rule.subtree) {
@@ -246,8 +250,8 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
       const safeRemainder = remainder.replace(/\\/g, '/').replace(/^\/+/, '/')
       const qIdx = location.indexOf('?')
       if (qIdx !== -1) {
-        const base = location.slice(0, qIdx).replace(/\/$/, '')
-        location = `${base}${safeRemainder}${location.slice(qIdx)}`
+        const prefix = location.slice(0, qIdx).replace(/\/$/, '')
+        location = `${prefix}${safeRemainder}${location.slice(qIdx)}`
       }
       else {
         location = location.replace(/\/$/, '') + safeRemainder
@@ -267,6 +271,7 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
     location += location.includes('?') ? `&${url.search.slice(1)}` : url.search
   }
 
+  location += fragment
   const external = base.origin !== url.origin
 
   if (external && requestHeaders?.get('X-STX-Router') === 'true') {

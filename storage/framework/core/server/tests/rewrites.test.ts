@@ -113,3 +113,13 @@ it('keeps API requests out of both catch-all and bare prefix rewrites', () => {
   expect(resolveRewrite('/api/orders', rules)).toBeUndefined()
   expect(resolveRewrite('/api-guide', rules)).toBe('/api/api-guide')
 })
+
+it('ignores malformed wildcard destinations while loading other rules', () => {
+  const rules = resolveRewriteRules({
+    // @ts-expect-error Simulate malformed app configuration at runtime.
+    '/invalid/*': null,
+    '/working/*': '/api/working/*',
+  })
+  expect(resolveRewrite('/invalid/foo', rules)).toBeUndefined()
+  expect(resolveRewrite('/working/foo', rules)).toBe('/api/working/foo')
+})

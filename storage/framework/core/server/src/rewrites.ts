@@ -68,7 +68,7 @@ export function resolveRewriteRules(input: RewriteConfig = {}): RewriteRules {
     const prefix = rawFrom.endsWith('*')
     const slashBoundary = rawFrom.endsWith('/*')
     const from = normalizePath(prefix ? rawFrom.slice(0, -1) : rawFrom)
-    if (!from)
+    if (!from || typeof rawTo !== 'string')
       continue
 
     // A rewrite FROM an /api path is meaningless: it is already there.

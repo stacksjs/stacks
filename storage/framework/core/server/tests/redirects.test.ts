@@ -364,3 +364,14 @@ test('same-origin self redirects stop even with a query, fragment or absolute UR
   expect(resolveRedirect(at('/posts/42'), rules)).toBeUndefined()
   expect(resolveRedirect(new URL('https://old.example.org/posts/42'), rules)?.status).toBe(301)
 })
+
+test('inserts subtree paths and merged queries before the target fragment', () => {
+  const rules = resolveRedirectRules({
+    '/docs/*': '/guide#intro',
+    '/old': '/guide?version=2#intro',
+  })
+  expect(resolveRedirect(at('/docs/api?lang=de'), rules)?.headers.get('location'))
+    .toBe('/guide/api?lang=de#intro')
+  expect(resolveRedirect(at('/old?lang=de'), rules)?.headers.get('location'))
+    .toBe('/guide?version=2&lang=de#intro')
+})

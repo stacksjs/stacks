@@ -74,7 +74,7 @@ describe('error reporters', () => {
   test('contains a reporter that throws without interrupting error persistence', async () => {
     const reports: ErrorReport[] = []
     const written = Promise.withResolvers<void>()
-    const appendFile = spyOn(fs.promises, 'appendFile').mockImplementation(async (file, data) => {
+    const appendFile = spyOn(fs.promises, 'appendFile').mockImplementation(async (...[, data]) => {
       if (String(data).includes('Error: original failure')) written.resolve()
     })
     attach([], {
