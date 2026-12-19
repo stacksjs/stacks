@@ -165,3 +165,19 @@ test('an invalid shared increment result cannot grant a lease or a batch', async
     expect(counter.buffered()).toEqual([])
   }
 })
+
+test('concurrent callers can spend more than sixteen leases without false refusals', async () => {
+  const counter = createCounter({ store: createMemoryCounterStore(), sharedStore: createMemoryAdmissionStore(), leaseSize: 1, flushMs: 0 })
+  const outcomes = await Promise.all(Array.from({ length: 32 }, () => counter.admitShared('org', 'requests', 30, 'hard-request')))
+  expect(outcomes.filter(outcome => outcome.accept)).toHaveLength(30)
+  expect(counter.usageOf('org', 'requests')).toBe(30)
+})
+
+test('refused work does not increase the overage reported on an admission', async () => {
+  const counter = createCounter({ store: createMemoryCounterStore(), sharedStore: createMemoryAdmissionStore(), flushMs: 0 })
+  counter.admit('org', 'local', 10, 'hard-send', 12)
+  expect(counter.admit('org', 'local', 10, 'hard-send', 3)).toMatchObject({ accept: false, used: 12, overage: 2 })
+  await counter.admitShared('org', 'shared', 10, 'hard-send', 12)
+  for (const units of [1, 3])
+    expect(await counter.admitShared('org', 'shared', 10, 'hard-send', units)).toMatchObject({ accept: false, used: 12, overage: 2 })
+})

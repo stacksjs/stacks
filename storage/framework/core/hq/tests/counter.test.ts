@@ -373,3 +373,74 @@ test('a failed MySQL total lookup does not replay the successful increment', asy
   expect(used).toBe(3)
   expect(counter.usageOf(1, 'emails')).toBe(3)
 })
+
+test('a read during a committed flush counts each unit only once', async () => {
+  const durable = createMemoryCounterStore()
+  const written = Promise.withResolvers<void>()
+  const acknowledged = Promise.withResolvers<void>()
+  const counter = createCounter({
+    flushMs: 0,
+    store: {
+      ...durable,
+      async add(delta) {
+        const total = await durable.add(delta)
+        written.resolve()
+        await acknowledged.promise
+        return total
+      },
+    },
+  })
+  counter.record('org', 'emails', 3)
+  const flushing = counter.flush()
+  await written.promise
+  counter.record('org', 'emails', 2)
+  const reading = counter.read('org', 'emails')
+  acknowledged.resolve()
+  await flushing
+  expect(await reading).toBe(5)
+})
+
+test('reset discards stale priming reads and lets the new period view load immediately', async () => {
+  const stale = Promise.withResolvers<number>()
+  let calls = 0
+  const counter = createCounter({
+    store: { ...createMemoryCounterStore(), read: async () => ++calls === 1 ? stale.promise : 4 },
+    flushMs: 0,
+  })
+  const first = counter.prime(1, 'requests')
+  counter.reset()
+  const second = counter.prime(1, 'requests')
+  stale.resolve(100)
+  await Promise.all([first, second])
+  expect(counter.usageOf(1, 'requests')).toBe(4)
+})
+
+test('a failed write from before reset cannot requeue stale units into a fresh counter', async () => {
+  const writing = Promise.withResolvers<void>()
+  const failed = Promise.withResolvers<number>()
+  const durable = createMemoryCounterStore()
+  const counter = createCounter({
+    store: {
+      ...durable,
+      async add(delta) {
+        if (delta.delta !== 8)
+          return durable.add(delta)
+        writing.resolve()
+        return failed.promise
+      },
+    },
+    flushMs: 0,
+    maxFlushRetries: 1,
+    onError: () => {},
+  })
+  counter.record(1, 'requests', 8)
+  const flushing = counter.flush()
+  await writing.promise
+  counter.reset()
+  counter.record(1, 'requests', 3)
+  failed.reject(new Error('write failed'))
+  await flushing
+  await counter.flush()
+  expect(durable.totals().map(row => row.delta)).toEqual([3])
+  expect(counter.usageOf(1, 'requests')).toBe(3)
+})

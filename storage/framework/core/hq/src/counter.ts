@@ -196,6 +196,17 @@ function admissionUnits(quantity: number | undefined): number {
   return units
 }
 
+// Keep the reason for refusing the candidate, but report only usage that
+// actually accrued, including any overage already spent inside the grace.
+function refused(evaluation: UsageEvaluation, used: number, meter: string): Admission {
+  const result: Admission = { ...evaluation, used, allowed: false, accept: false, meter }
+  if (result.limit !== null && used > result.limit)
+    result.overage = used - result.limit
+  else
+    delete result.overage
+  return result
+}
+
 function ownerId(owner: string | number | null | undefined): string | null {
   if (owner === null || owner === undefined)
     return null
@@ -336,11 +347,14 @@ export function createCounter(options: CounterOptions): UsageCounter {
       running = store.read(key)
         .then((total) => {
           // A flush that answered while this read was out is newer; keep it.
-          if (!known.has(keyId))
+          if (priming.get(keyId) === running && !known.has(keyId))
             setKnown(keyId, Number.isFinite(total) ? total : 0)
         })
         .catch(error => onError(error, key))
-        .finally(() => priming.delete(keyId))
+        .finally(() => {
+          if (priming.get(keyId) === running)
+            priming.delete(keyId)
+        })
       priming.set(keyId, running)
     }
     return running
@@ -372,12 +386,14 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const evaluation = evaluate(candidate, limit, policy, sequence)
 
     recordForPeriods(id, evaluation.allowed ? meter : droppedMeter(meter), periods, units)
+    if (!evaluation.allowed)
+      return refused(evaluation, kept ?? 0, meter)
     return {
       ...evaluation,
-      used: evaluation.allowed ? candidate : candidate - units,
+      used: candidate,
       meter,
-      accept: evaluation.allowed,
-      ...(evaluation.allowed ? { counted: { owner: id, periods, ...(units > 1 ? { quantity: units } : {}) } } : {}),
+      accept: true,
+      counted: { owner: id, periods, ...(units > 1 ? { quantity: units } : {}) },
     }
   }
 
@@ -460,7 +476,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
       return
     // Start the shared total from the durable one, so a process (or a Redis)
     // that restarts mid-period does not begin again from zero.
-    const durable = await store.read(key) + (inFlight.get(keyId) ?? 0) + (pending.get(keyId) ?? 0)
+    const durable = await readTotal(key)
     await shared!.setIfAbsent(sharedKey(key), durable, ttl)
     markSharedPrimed(keyId)
   }
@@ -526,12 +542,12 @@ export function createCounter(options: CounterOptions): UsageCounter {
       if ((options.sharedFailure ?? 'closed') === 'open')
         return admit(id, meter, limit, resolved, units)
       const known = local(keyId) ?? 0
-      return { ...evaluate(known + units, limit, resolved), used: known, allowed: false, accept: false, state: 'over', meter }
+      return { ...evaluate(known, limit, resolved), allowed: false, accept: false, state: 'over', meter }
     }
     if (ceiling !== null && total > ceiling) {
       const used = total - units
       recordForPeriods(id, droppedMeter(meter), periods, units)
-      return { ...evaluate(total, limit, resolved), used, allowed: false, accept: false, meter }
+      return refused(evaluate(total, limit, resolved), used, meter)
     }
     recordForPeriods(id, meter, periods, units)
     return { ...evaluate(total, limit, resolved), allowed: true, used: total, meter, accept: true, counted: { owner: id, periods, shared: true, quantity: units, block: true } }
@@ -556,12 +572,11 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const key: CounterKey = { owner: id, meter, period: periods[0]! }
     const keyId = keyOf(key)
     const ceiling = graceCeiling(limit, resolved)
-    const MAX_LEASE_ATTEMPTS = 16
 
     let lease = leases.get(keyId)
-    for (let attempt = 0; attempt < MAX_LEASE_ATTEMPTS; attempt++) {
-      if (lease && lease.remaining > 0)
-        break
+    // Each round either reaches the ceiling or lets at least one waiter
+    // spend a unit. A retry cap would refuse callers with quota left.
+    while (!lease || lease.remaining === 0) {
       try {
         let running = leasing.get(keyId)
         if (!running) {
@@ -604,7 +619,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
         const used = Math.max(lease.total, local(keyId) ?? 0)
         const evaluation = evaluate(used + 1, limit, resolved)
         recordForPeriods(id, droppedMeter(meter), periods)
-        return { ...evaluation, used, allowed: false, accept: false, meter }
+        return refused(evaluation, used, meter)
       }
     }
 
@@ -612,7 +627,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
       const used = Math.max(lease?.total ?? 0, local(keyId) ?? 0)
       const evaluation = evaluate(used + 1, limit, resolved)
       recordForPeriods(id, droppedMeter(meter), periods)
-      return { ...evaluation, used, allowed: false, accept: false, meter }
+      return refused(evaluation, used, meter)
     }
 
     lease.remaining--
@@ -652,6 +667,8 @@ export function createCounter(options: CounterOptions): UsageCounter {
   const MAX_FLUSH_RETRIES = Math.max(0, Math.floor(options.maxFlushRetries ?? 0))
   const MAX_REQUEUE_KEYS = 100_000
   const maxFlushConcurrency = Math.max(1, Math.floor(options.maxFlushConcurrency ?? 16))
+  let generation = 0
+  const reads = new Map<string, { active: number }>()
   let activeFlush: Promise<void> | null = null
   let flushPendingAgain = false
 
@@ -669,7 +686,10 @@ export function createCounter(options: CounterOptions): UsageCounter {
   }
 
   async function runFlushPass(): Promise<void> {
+    const started = generation
     await releaseLeases()
+    if (generation !== started)
+      return
     const periods = currentPeriods()
     if (pending.size === 0) {
       pruneExpiredPeriods(periods)
@@ -680,13 +700,19 @@ export function createCounter(options: CounterOptions): UsageCounter {
     // usage while sustained outages still keep memory strictly bounded.
     const batch = [...pending.entries()]
     pending.clear()
-    for (const [id, delta] of batch)
+    for (const [id, delta] of batch) {
+      reads.delete(id)
       bump(inFlight, id, delta)
+    }
 
     await runBounded(batch, maxFlushConcurrency, async ([id, delta]) => {
+      if (generation !== started)
+        return
       const key = parseKey(id)
       try {
         const total = await store.add({ ...key, delta })
+        if (generation !== started)
+          return
         flushRetries.delete(id)
         if (typeof total === 'number' && Number.isFinite(total))
           setKnown(id, total)
@@ -694,6 +720,8 @@ export function createCounter(options: CounterOptions): UsageCounter {
           setKnown(id, (known.get(id) ?? 0) + delta)
       }
       catch (error) {
+        if (generation !== started)
+          return
         onError(error, key)
         const attempts = (flushRetries.get(id) ?? 0) + 1
         if (attempts <= MAX_FLUSH_RETRIES && (pending.has(id) || pending.size < MAX_REQUEUE_KEYS)) {
@@ -705,12 +733,14 @@ export function createCounter(options: CounterOptions): UsageCounter {
         }
       }
       finally {
-        bump(inFlight, id, -delta)
+        if (generation === started)
+          bump(inFlight, id, -delta)
       }
     })
 
     // Totals and priming state for a period that has ended will never be asked for again.
-    pruneExpiredPeriods(periods)
+    if (generation === started)
+      pruneExpiredPeriods(periods)
   }
 
   async function flush(): Promise<void> {
@@ -734,19 +764,41 @@ export function createCounter(options: CounterOptions): UsageCounter {
     }
   }
 
+  // The store may have committed an in-flight write before acknowledging
+  // it. Wait for that write and retry if another flush crossed the read.
+  async function readTotal(key: CounterKey): Promise<number> {
+    const id = keyOf(key)
+    while (true) {
+      while (inFlight.has(id) && activeFlush)
+        await activeFlush
+      const readers = reads.get(id) ?? { active: 0 }
+      reads.set(id, readers)
+      readers.active++
+      try {
+        const buffered = pending.get(id) ?? 0
+        const total = await store.read(key)
+        if (reads.get(id) === readers)
+          return total + buffered
+      }
+      finally {
+        readers.active--
+        if (!readers.active && reads.get(id) === readers)
+          reads.delete(id)
+      }
+    }
+  }
+
   async function read(owner: string | number, meter: string, period?: string): Promise<number> {
     const id = ownerId(owner)
     if (id === null)
       return 0
     const key = { owner: id, meter, period: period ?? current(id, meter).period }
-    const keyId = keyOf(key)
-    const buffered = (inFlight.get(keyId) ?? 0) + (pending.get(keyId) ?? 0)
     try {
-      return await store.read(key) + buffered
+      return await readTotal(key)
     }
     catch (error) {
       onError(error, key)
-      return (known.get(keyId) ?? 0) + buffered
+      return local(keyOf(key)) ?? 0
     }
   }
 
@@ -789,6 +841,10 @@ export function createCounter(options: CounterOptions): UsageCounter {
   }
 
   function reset(): void {
+    generation++
+    reads.clear()
+    flushRetries.clear()
+    priming.clear()
     pending.clear()
     inFlight.clear()
     known.clear()
