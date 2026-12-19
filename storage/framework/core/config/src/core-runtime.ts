@@ -137,8 +137,9 @@ function readMerged(prop: string): unknown {
   const o = (overrides as unknown as Record<string | symbol, unknown>)[prop]
   const d = (defaults as unknown as Record<string | symbol, unknown>)[prop]
 
-  const hasOverride = o !== undefined && (typeof o !== 'object' || o === null || Object.keys(o).length > 0)
-  if (!hasOverride)
+  // Only an empty plain override with a framework default is a scaffold.
+  // App namespaces can intentionally export {}, [], a Date or a Map.
+  if (o === undefined || (d !== undefined && isPlainObject(o) && Object.keys(o).length === 0))
     return d
 
   if (!isPlainObject(o) || !isPlainObject(d))

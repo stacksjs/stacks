@@ -474,3 +474,14 @@ it('updates one array element by path without losing its siblings or mutating th
   expect(configArray('regions.nodes')).toEqual([{ name: 'renamed', active: true }, { name: 'b' }])
   expect(nodes[0]?.name).toBe('a')
 })
+
+it('keeps empty app namespaces and collection values available in the live config', () => {
+  testSections.push('regions', 'palette', 'expiry')
+  configSet('regions', [])
+  configSet('palette', {})
+  const expiry = new Date(0)
+  configSet('expiry', expiry)
+  expect(configArray('regions')).toEqual([])
+  expect(configGet('palette')).toEqual({})
+  expect(configGet('expiry')).toBe(expiry)
+})
