@@ -505,4 +505,38 @@ describe('@stacksjs/commerce deep edge cases — abandoned carts & inventory hol
     expect(await confirmInventoryHold('missing-id', { store })).toEqual({ ok: false, reason: 'not-found' })
     expect(await releaseInventoryHold('missing-id', { store })).toEqual({ ok: false, reason: 'not-found' })
   })
+
+  test('a hold cannot confirm with stock deduction if the store cannot deduct', async () => {
+    const store = createMemoryInventoryHoldStore({ 1: 1 })
+    delete store.decrementPhysicalStock
+    const result = await reserveInventory({ cartId: 'a', productId: 1, quantity: 1 }, { store })
+    if (!result.ok)
+      throw new Error(result.reason)
+    expect(await confirmInventoryHold(result.hold.id, { store, decrementStock: true }))
+      .toEqual({ ok: false, reason: 'stock-decrement-failed' })
+    expect(await availableStock(1, { store })).toBe(0)
+    expect((await confirmInventoryHold(result.hold.id, { store })).ok).toBe(true)
+  })
+
+  test('invalid hold clocks cannot bypass an existing reservation or expiry', async () => {
+    const store = createMemoryInventoryHoldStore({ 1: 1 })
+    const input = { cartId: 'a', productId: 1, quantity: 1 }
+    const first = await reserveInventory(input, { store, now: 0 })
+    if (!first.ok)
+      throw new Error(first.reason)
+    const invalid = { store, now: new Date(Number.NaN) }
+    await expect(reserveInventory({ ...input, cartId: 'b' }, invalid)).rejects.toThrow(RangeError)
+    await expect(confirmInventoryHold(first.hold.id, invalid)).rejects.toThrow(RangeError)
+    expect(await availableStock(1, { store, now: 0 })).toBe(0)
+  })
+
+  test('non-finite physical stock cannot back inventory holds', async () => {
+    const store = createMemoryInventoryHoldStore({ 1: Number.NaN })
+    store.setStock(2, Number.POSITIVE_INFINITY)
+    for (const productId of [1, 2]) {
+      expect(await reserveInventory({ cartId: 'a', productId, quantity: 1 }, { store }))
+        .toEqual({ ok: false, reason: 'insufficient-stock', available: 0 })
+      expect(await availableStock(productId, { store })).toBe(0)
+    }
+  })
 })

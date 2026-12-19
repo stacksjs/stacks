@@ -41,7 +41,7 @@ export interface ReservationSlotInput {
   nowMinute?: number | null
   /** Default cashback percent for slots (default 0). */
   cashbackPercent?: number
-  /** Number of tables/capacity per slot (default 6). */
+  /** Seats available per slot before bookings (default 18). */
   slotCapacity?: number
   /** Existing bookings keyed by HH:MM -> total seats booked. */
   bookedByTime?: Record<string, number>
@@ -114,7 +114,9 @@ export function generateReservationSlots(input: ReservationSlotInput): Reservati
   const openMinute = Math.max(0, Math.min(23 * 60, Math.round(input.openMinute ?? 11 * 60 + 30)))
   const closeMinute = Math.max(openMinute + 30, Math.min(24 * 60, Math.round(input.closeMinute ?? 21 * 60 + 30)))
   const step = Math.max(15, Math.min(60, Math.round(input.stepMinutes ?? 30)))
-  const capacity = Math.max(partySize, Math.round(input.slotCapacity ?? 18))
+  const capacity = input.slotCapacity ?? 18
+  if (!Number.isSafeInteger(capacity) || capacity < partySize)
+    return []
   const cashbackPercent = Math.max(0, Math.min(50, Math.round(Number(input.cashbackPercent ?? 0))))
   const booked = input.bookedByTime ?? {}
   const minAllowedMinute = typeof input.nowMinute === 'number' && Number.isFinite(input.nowMinute)

@@ -137,9 +137,15 @@ CREATE TABLE IF NOT EXISTS inventory_holds (
 const DEFAULT_TTL_SECONDS = 900
 
 function toNowMs(now?: number | Date): number {
-  if (now instanceof Date)
-    return now.getTime()
-  return typeof now === 'number' && Number.isFinite(now) ? now : Date.now()
+  const ms = now instanceof Date ? now.getTime() : now ?? Date.now()
+  if (!Number.isSafeInteger(ms))
+    throw new RangeError('Inventory hold time must be valid epoch milliseconds')
+  return ms
+}
+
+function physicalUnits(quantity: number): number {
+  const units = Math.floor(quantity)
+  return Number.isSafeInteger(units) && units > 0 ? units : 0
 }
 
 function isMissingTableError(err: unknown): boolean {
@@ -166,12 +172,12 @@ export function createMemoryInventoryHoldStore(initialStock: Record<number, numb
   const holds = new Map<string, InventoryHold>()
 
   for (const [id, qty] of Object.entries(initialStock)) {
-    stock.set(Number(id), Math.max(0, Math.floor(qty)))
+    stock.set(Number(id), physicalUnits(qty))
   }
 
   return {
     setStock(productId: number, quantity: number) {
-      stock.set(productId, Math.max(0, Math.floor(quantity)))
+      stock.set(productId, physicalUnits(quantity))
     },
     getStock(productId: number) {
       return stock.has(productId) ? stock.get(productId)! : null
@@ -275,8 +281,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
       if (!row)
         return null
 
-      const count = Number(row.inventory_count)
-      return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0
+      return physicalUnits(Number(row.inventory_count))
     },
     async decrementPhysicalStock(productId: number, quantity: number) {
       const affected = await adjustInventoryOnConnection(db, productId, -quantity, formatDate(new Date()))
@@ -362,8 +367,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
         if (!productRow)
           return { ok: false, reason: 'product-not-found', available: 0 } as ReserveInventoryResult
 
-        const rawCount = Number(productRow.inventory_count)
-        const physical = Number.isFinite(rawCount) ? Math.max(0, Math.floor(rawCount)) : 0
+        const physical = physicalUnits(Number(productRow.inventory_count))
 
         const activeRows = await trx
           .selectFrom('inventory_holds')
@@ -567,7 +571,7 @@ export async function availableStock(
 
   const activeHolds = await store.listActiveHoldsForProduct(productId, nowMs)
   const reserved = activeHolds.reduce((sum, hold) => sum + Math.max(0, hold.quantity), 0)
-  return Math.max(0, physical - reserved)
+  return Math.max(0, physicalUnits(physical) - reserved)
 }
 
 /**
@@ -665,6 +669,9 @@ export async function confirmInventoryHold(
       await store.updateHoldStatus(holdId, 'expired', nowMs, { expectedStatus: 'active', maxExpiresAt: nowMs })
       return { ok: false, reason: 'expired', status: 'expired' }
     }
+
+    if (options.decrementStock && !store.decrementPhysicalStock)
+      return { ok: false, reason: 'stock-decrement-failed' }
 
     // Atomically transition 'active' -> 'confirmed' BEFORE decrementing physical
     // stock so two concurrent confirmations (even across processes) can never

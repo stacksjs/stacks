@@ -137,4 +137,11 @@ describe('commerce reservations, multi-cart, and enhanced dish modifiers', () =>
     ], '2026-12-04')
     expect(upcoming.map(r => r.id)).toEqual([1])
   })
+
+  test('large parties cannot create more available seats than configured', () => {
+    const slot = { date: '2028-02-29', openMinute: 690, closeMinute: 720, partySize: 5 }
+    expect(generateReservationSlots({ ...slot, slotCapacity: 4 })).toEqual([])
+    expect(generateReservationSlots({ ...slot, slotCapacity: 0 })).toEqual([])
+    expect(generateReservationSlots({ ...slot, slotCapacity: 5 })[0]?.seatsAvailable).toBe(5)
+  })
 })
