@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadPost, loadPosts } from '@stacksjs/cms/blog'
-import { getBlogPost, saveBlogPost } from '../src/blog-admin'
+import { getBlogPost, listBlogPosts, saveBlogPost } from '../src/blog-admin'
 
 let dir: string
 let previousDir: string | undefined
@@ -71,5 +71,29 @@ describe('editing file-backed posts', () => {
     writeFileSync(join(dir, 'notes.md'), '---\ntitle: Notes\ndate: 2025-04-01\ndraft: True # still editing\n---\nBody')
     expect(loadPosts({ dir })).toEqual([])
     expect(getBlogPost('notes')?.draft).toBe(true)
+  })
+
+  it('keeps leading code-block indentation on repeated saves', () => {
+    const body = '    const one = 1\n    const two = 2'
+    saveBlogPost({ title: 'Code', body })
+    saveBlogPost({ ...getBlogPost('code')!, originalSlug: 'code' })
+    expect(getBlogPost('code')?.body).toBe(body)
+    expect(loadPost('code', { dir })?.body).toBe(`\n${body}\n`)
+  })
+
+  it('rejects impossible publication dates without changing the original', () => {
+    saveBlogPost({ title: 'Leap', date: '2024-02-29' })
+    for (const date of ['2025-02-29', '2025-04-31', '2025-13-01'])
+      expect(() => saveBlogPost({ originalSlug: 'leap', title: 'Leap', date })).toThrow(/date/i)
+    expect(getBlogPost('leap')?.date).toBe('2024-02-29')
+  })
+
+  it('skips directories with a Markdown suffix in admin and public reads', () => {
+    mkdirSync(join(dir, 'assets.md'))
+    saveBlogPost({ title: 'Example' })
+    expect(listBlogPosts().map(post => post.slug)).toEqual(['example'])
+    expect(loadPosts({ dir }).map(post => post.slug)).toEqual(['example'])
+    expect(getBlogPost('assets')).toBeNull()
+    expect(loadPost('assets', { dir })).toBeNull()
   })
 })

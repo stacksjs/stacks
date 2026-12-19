@@ -177,9 +177,12 @@ function toFileContents(post: BlogPost, original: string): string {
       fm.push(line)
   }
 
-  const body = post.body.replace(/\s+$/, '')
+  return `---\n${fm.join('\n')}\n---\n\n${post.body}\n`
+}
 
-  return `---\n${fm.join('\n')}\n---\n\n${body}\n`
+// Drop separator lines, but keep the indentation of a leading code block.
+function normalizeBody(body: string): string {
+  return body.replace(/\r\n/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd()
 }
 
 function readingTimeFor(body: string): { wordCount: number, readingTime: number } {
@@ -201,9 +204,7 @@ function hydrate(slug: string, raw: string, updatedAt: string): BlogPost {
     poster: data.poster ?? '',
     featured: data.featured === 'true',
     draft: data.draft === 'true',
-    // Trimmed at both ends to match what `saveBlogPost` writes, so an unchanged
-    // post does not gain a blank line every time it is saved.
-    body: body.trim(),
+    body: normalizeBody(body),
     wordCount,
     readingTime,
     updatedAt,
@@ -226,9 +227,10 @@ export function listBlogPosts(): BlogPost[] {
 
   return readdirSync(contentDir())
     .filter(f => f.endsWith('.md') && !f.startsWith('.'))
-    .map((f) => {
+    .flatMap((f) => {
       const path = join(contentDir(), f)
-      return hydrate(f.replace(/\.md$/, ''), readFileSync(path, 'utf-8'), statSync(path).mtime.toISOString())
+      const stat = statSync(path, { throwIfNoEntry: false })
+      return stat?.isFile() ? [hydrate(f.replace(/\.md$/, ''), readFileSync(path, 'utf-8'), stat.mtime.toISOString())] : []
     })
     // A post needs a title to be a post. This skips prose docs that live
     // alongside the posts, matching what the public blog considers renderable.
@@ -242,10 +244,11 @@ export function listBlogPosts(): BlogPost[] {
 
 export function getBlogPost(slug: string): BlogPost | null {
   const file = fileFor(slug)
-  if (!existsSync(file))
+  const stat = statSync(file, { throwIfNoEntry: false })
+  if (!stat?.isFile())
     return null
 
-  return hydrate(slug, readFileSync(file, 'utf-8'), statSync(file).mtime.toISOString())
+  return hydrate(slug, readFileSync(file, 'utf-8'), stat.mtime.toISOString())
 }
 
 /**
@@ -269,7 +272,7 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
   if (existsSync(fileFor(slug)) && (!originalSlug || isRename))
     throw new BlogAdminError(`A post with the slug "${slug}" already exists.`, 409)
 
-  if (originalSlug && !existsSync(fileFor(originalSlug)))
+  if (originalSlug && !statSync(fileFor(originalSlug), { throwIfNoEntry: false })?.isFile())
     throw new BlogAdminError(`No post found with the slug "${originalSlug}".`, 404)
 
   const original = originalSlug ? readFileSync(fileFor(originalSlug), 'utf8') : ''
@@ -278,7 +281,11 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
     throw new BlogAdminError('Date must be in YYYY-MM-DD format.')
 
-  const body = String(input.body ?? previous?.body ?? '').trim()
+  const day = new Date(`${date}T00:00:00Z`)
+  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date)
+    throw new BlogAdminError('Date must be a valid calendar date.')
+
+  const body = normalizeBody(String(input.body ?? previous?.body ?? ''))
   if (Buffer.byteLength(body, 'utf-8') > 512 * 1024)
     throw new BlogAdminError('Post body must be 512 KB or smaller.', 422)
   const poster = String(input.poster ?? previous?.poster ?? '').trim()
@@ -328,7 +335,7 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
 
 export function deleteBlogPost(slug: string): boolean {
   const file = fileFor(slug)
-  if (!existsSync(file))
+  if (!statSync(file, { throwIfNoEntry: false })?.isFile())
     return false
 
   unlinkSync(file)

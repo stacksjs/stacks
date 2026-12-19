@@ -42,7 +42,7 @@
  * Authors are resolved through a lookup the app supplies, usually its own
  * public profiles; see `createAuthorResolver`.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { renderPostHtml } from './article'
@@ -402,7 +402,7 @@ export function loadPosts(options: BlogDirOptions = {}): PostMeta[] {
     const slug = file.replace(/\.md$/, '')
     if (!file.endsWith('.md') || !SLUG.test(slug))
       continue
-    const post = toPost(slug, readFileSync(join(dir, file), 'utf8'))
+    const post = loadPost(slug, { dir })
     if (post) {
       // eslint-disable-next-line unused-imports/no-unused-vars
       const { body, ...meta } = post
@@ -418,7 +418,7 @@ export function loadPost(slug: unknown, options: BlogDirOptions = {}): Post | nu
   if (!SLUG.test(name))
     return null
   const file = join(options.dir ?? blogContentDir(), `${name}.md`)
-  if (!existsSync(file))
+  if (!statSync(file, { throwIfNoEntry: false })?.isFile())
     return null
   return toPost(name, readFileSync(file, 'utf8'))
 }

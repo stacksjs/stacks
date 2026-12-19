@@ -149,15 +149,18 @@ async function loadBunPress(): Promise<BunPress | null> {
         // BunPress is optional for apps that use their own blog renderer.
       }
 
+      let lastFailure: Error | undefined
       for (const entry of new Set(candidates)) {
         try {
           return (await import(entry)) as unknown as BunPress
         }
         catch (cause) {
           const detail = cause instanceof Error ? cause.message : String(cause)
-          throw new Error(`[blog] Failed to import BunPress from ${entry}: ${detail}`, { cause })
+          lastFailure = new Error(`[blog] Failed to import BunPress from ${entry}: ${detail}`, { cause })
         }
       }
+      if (lastFailure)
+        throw lastFailure
       return null
     })()
   }
