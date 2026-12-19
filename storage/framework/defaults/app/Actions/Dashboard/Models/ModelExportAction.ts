@@ -75,7 +75,8 @@ export function serializeRowsToNdjson(
     const projected: Record<string, unknown> = {}
     for (const col of columns)
       projected[col] = row[col] ?? null
-    return JSON.stringify(projected)
+    // JSON numbers cannot preserve every 64-bit key a driver returns.
+    return JSON.stringify(projected, (_key, value) => typeof value === 'bigint' ? value.toString() : value)
   })
   return `${lines.join('\n')}\n`
 }

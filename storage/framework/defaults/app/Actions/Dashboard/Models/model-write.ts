@@ -202,11 +202,8 @@ export function modelSchemaColumns(Model: any): string[] {
   for (const name of Object.keys(Model?.attributes ?? {}))
     add(snakeCase(name))
 
-  for (const relation of Model?.belongsTo ?? []) {
-    const name = typeof relation === 'string' ? relation : relation?.model
-    if (typeof name === 'string' && name.trim())
-      add(`${snakeCase(name)}_id`)
-  }
+  for (const relation of belongsToRelations(Model))
+    add(relation.column)
 
   const traits = Model?.traits ?? {}
   if (traits.useUuid)
@@ -485,17 +482,17 @@ export function modelCreateFields(Model: any): ModelCreateField[] {
       relation: { model: relation.model, slug: relation.slug, label: humanize(relation.model) },
       ...(help ? { help } : {}),
     }
-    const declared = fields.find(field => field.name === relation.field)
+    const declared = fields.find(field => field.name === relation.field || field.name === relation.column)
     if (declared) {
-      Object.assign(declared, asRelation, { options: [] })
+      Object.assign(declared, asRelation, { name: relation.field, options: [] })
       continue
     }
     fields.push({ name: relation.field, required: false, defaultValue: '', options: [], ...asRelation })
   }
 
   return fields.sort((left, right) => {
-    const leftOrder = attributes[left.name]?.order ?? Number.MAX_SAFE_INTEGER
-    const rightOrder = attributes[right.name]?.order ?? Number.MAX_SAFE_INTEGER
+    const leftOrder = (attributes[left.name] ?? attributes[snakeCase(left.name)])?.order ?? Number.MAX_SAFE_INTEGER
+    const rightOrder = (attributes[right.name] ?? attributes[snakeCase(right.name)])?.order ?? Number.MAX_SAFE_INTEGER
     return leftOrder - rightOrder
   })
 }
@@ -539,6 +536,17 @@ export function modelFieldProblems(Model: any, tableColumns: string[] = []): str
 /** Physical database columns accepted by the model's generic update API. */
 export function modelWritableColumns(Model: any): string[] {
   return modelCreateFields(Model).map(field => snakeCase(field.name))
+}
+
+/** Check the local day before Date can roll an impossible day into the next month. */
+export function isModelDate(value: unknown, withTime = false): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:$|[T ])/i.test(value))
+    return false
+  const day = value.slice(0, 10)
+  const date = new Date(day)
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day)
+    return false
+  return withTime ? Number.isFinite(Date.parse(value)) : value === day
 }
 
 /** A moment as the framework stores one: UTC, `YYYY-MM-DD HH:MM:SS`. */
@@ -603,10 +611,7 @@ function normalizeValidationValue(rule: any, value: unknown): unknown {
   if (typeof value !== 'string')
     return value
   if (rule?.name === 'date') {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-    if (!match)
-      return value
-    return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+    return new Date(value)
   }
   if (rule?.name === 'datetime') {
     const parsed = new Date(value)
@@ -641,24 +646,29 @@ export function prepareModelFields(
       continue
     }
 
+    const definition = attributes[field.name] ?? attributes[column]
     const rawValue = hasAttribute ? body[field.name] : body[column]
     // A link to a record keyed by a string it declares keeps that string.
     const keyedByString = field.type === 'relation' && stringKeyed.has(field.name)
     const value = keyedByString
       ? (rawValue === '' || rawValue === null || rawValue === undefined ? null : parseStringKey(rawValue) ?? rawValue)
-      : normalizeModelValue(field.type, rawValue, attributes[field.name]?.validation?.rule)
+      : normalizeModelValue(field.type, rawValue, definition?.validation?.rule)
     if ((value === '' || value === null || value === undefined) && field.required) {
       errors[field.name] = [`${field.label} is required.`]
       continue
     }
     if ((value === '' || value === null || value === undefined) && !field.required) {
-      const definition = attributes[field.name]
       if (partial) {
         data[field.name] = value === '' && definition?.nullable === false ? '' : null
       }
       else if (rawValue === null && definition?.default !== undefined && definition?.nullable !== false) {
         data[field.name] = null
       }
+      continue
+    }
+
+    if ((field.type === 'date' || field.type === 'datetime') && !isModelDate(rawValue, field.type === 'datetime')) {
+      errors[field.name] = [`${field.label} must be a valid ${field.type === 'date' ? 'date' : 'date and time'}.`]
       continue
     }
 
@@ -698,7 +708,6 @@ export function prepareModelFields(
       continue
     }
 
-    const definition = attributes[field.name]
     const rule = definition?.validation?.rule
     if (rule && typeof rule.validate === 'function') {
       const result = rule.validate(normalizeValidationValue(rule, value))

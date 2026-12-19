@@ -23,7 +23,7 @@
  */
 import { db, sqlDateTime } from '@stacksjs/database/runtime'
 import { belongsToRelations } from './model-relations'
-import { humanizeIdentifier, modelColumnLabel, modelFieldType } from './model-write'
+import { humanizeIdentifier, isModelDate, modelColumnLabel, modelFieldType } from './model-write'
 
 /** How a filter is asked for. `text` is an exact value: only for a field the model named. */
 export type ModelFilterKind = 'choice' | 'boolean' | 'relation' | 'date' | 'datetime' | 'number' | 'text'
@@ -335,9 +335,6 @@ export function parseFilters(raw: string | null): Record<string, ModelFilterValu
   return out
 }
 
-/** A day as a date column stores it. */
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-
 /** A model's query, as far as a filter needs it. */
 interface FilterQuery {
   where: (...args: any[]) => FilterQuery
@@ -381,25 +378,14 @@ export function applyModelFilters<Query extends FilterQuery>(
         chain = chain.where(column, numeric)
       }
       else if (filter?.kind === 'date') {
-        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-        const parsed = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null
-        const validDay = Boolean(
-          match
-          && parsed
-          && !Number.isNaN(parsed.getTime())
-          && parsed.getUTCFullYear() === Number(match[1])
-          && parsed.getUTCMonth() === Number(match[2]) - 1
-          && parsed.getUTCDate() === Number(match[3]),
-        )
-        if (!validDay)
+        if (!isModelDate(value))
           return { query, error: `${called} must be a day, as 2026-01-31.` }
         chain = chain.where(column, value)
       }
       else if (filter?.kind === 'datetime') {
-        const moment = new Date(value)
-        if (Number.isNaN(moment.getTime()))
+        if (!isModelDate(value, true))
           return { query, error: `${called} must be a date and time.` }
-        chain = chain.where(column, sqlDateTime(moment))
+        chain = chain.where(column, sqlDateTime(new Date(value)))
       }
       else {
         chain = chain.where(column, value)
@@ -428,17 +414,16 @@ export function applyModelFilters<Query extends FilterQuery>(
           continue
         if (filter!.kind === 'date') {
           // A day, compared as the column stores days: both ends included.
-          if (!DAY.test(given) || Number.isNaN(Date.parse(given)))
+          if (!isModelDate(given))
             return { query, error: `${called} ${edge} must be a day, as 2026-01-31.` }
           chain = chain.where(column, edge === 'from' ? '>=' : '<=', given)
         }
         else {
           // A moment. The page sends where the viewer's day starts and where
           // the day after their last one does, so "to" is not included.
-          const moment = new Date(given)
-          if (Number.isNaN(moment.getTime()))
+          if (!isModelDate(given, true))
             return { query, error: `${called} ${edge} must be a date and time.` }
-          chain = chain.where(column, edge === 'from' ? '>=' : '<', sqlDateTime(moment))
+          chain = chain.where(column, edge === 'from' ? '>=' : '<', sqlDateTime(new Date(given)))
         }
       }
       continue
