@@ -1,3 +1,4 @@
+import { storedBoolean } from '@stacksjs/validation/input'
 import { dashboardApi } from '../dashboard-api'
 
 export interface BillingSubscription {
@@ -105,18 +106,18 @@ function normalizeSubscription(value: unknown): BillingSubscription | null {
     id: idText(stored.provider_id, stored.providerId, provider.id, stored.uuid, stored.id),
     plan: text(stored.plan, stored.type, price.name),
     type: text(stored.type, stored.plan),
-    status: text(stored.provider_status, stored.providerStatus, provider.status),
-    amount: number(stored.unit_price ?? stored.unitPrice ?? priceAmount.amount),
+    status: text(provider.status, stored.provider_status, stored.providerStatus),
+    amount: number(priceAmount.amount) ?? number(stored.unit_price ?? stored.unitPrice),
     currency: text(priceAmount.currency),
     periodEnd: timestamp(provider.currentPeriodEnd ?? stored.ends_at ?? stored.endsAt),
-    cancelAtPeriodEnd: Boolean(provider.cancelAtPeriodEnd),
+    cancelAtPeriodEnd: storedBoolean(provider.cancelAtPeriodEnd, false),
   }
 }
 
 function normalizePaymentMethod(value: unknown, defaultId: string): BillingPaymentMethod {
   const method = record(value)
   const card = record(method.card)
-  const id = idText(method.id, method.provider_id, method.providerId, method.uuid)
+  const id = idText(method.provider_id, method.providerId, method.id, method.uuid)
 
   return {
     id,
@@ -124,7 +125,7 @@ function normalizePaymentMethod(value: unknown, defaultId: string): BillingPayme
     lastFour: text(method.last4, card.last4, method.last_four, method.lastFour),
     expMonth: number(card.exp_month ?? method.exp_month ?? method.expMonth),
     expYear: number(card.exp_year ?? method.exp_year ?? method.expYear),
-    isDefault: Boolean(method.is_default ?? method.isDefault) || Boolean(id && id === defaultId),
+    isDefault: storedBoolean(method.is_default ?? method.isDefault, false) || Boolean(id && id === defaultId),
   }
 }
 
@@ -144,7 +145,7 @@ function normalizeTransaction(value: unknown): BillingTransaction {
 export async function fetchBillingOverview(): Promise<BillingOverview> {
   const payload = record(await dashboardApi('/api/dashboard/billing'))
   const defaultMethod = record(payload.defaultPaymentMethod)
-  const defaultId = idText(defaultMethod.id, defaultMethod.provider_id, defaultMethod.providerId, defaultMethod.uuid)
+  const defaultId = idText(defaultMethod.provider_id, defaultMethod.providerId, defaultMethod.id, defaultMethod.uuid)
   const paymentMethods = records(payload.paymentMethods).map(method => normalizePaymentMethod(method, defaultId))
 
   if (defaultId && !paymentMethods.some(method => method.id === defaultId))

@@ -1,13 +1,12 @@
 import { expect, mock, test } from 'bun:test'
+import cancel from '@stacksjs/defaults/app/Actions/Payment/CancelSubscriptionAction.ts'
 import checkout from '@stacksjs/defaults/app/Actions/Payment/CreateCheckoutAction.ts'
 import create from '@stacksjs/defaults/app/Actions/Payment/CreateSubscriptionAction.ts'
-import update from '@stacksjs/defaults/app/Actions/Payment/UpdateSubscriptionAction.ts'
-
-import cancel from '@stacksjs/defaults/app/Actions/Payment/CancelSubscriptionAction.ts'
+import active from '@stacksjs/defaults/app/Actions/Payment/FetchActiveSubscriptionAction.ts'
 import setDefault from '@stacksjs/defaults/app/Actions/Payment/SetDefaultPaymentAction.ts'
 import storeCard from '@stacksjs/defaults/app/Actions/Payment/StorePaymentMethodAction.ts'
 import record from '@stacksjs/defaults/app/Actions/Payment/StoreTransactionAction.ts'
-import active from '@stacksjs/defaults/app/Actions/Payment/FetchActiveSubscriptionAction.ts'
+import update from '@stacksjs/defaults/app/Actions/Payment/UpdateSubscriptionAction.ts'
 import { BILLABLE_INSTANCE_METHODS } from '@stacksjs/orm'
 
 function billingRequest(input: Record<string, unknown>, methods: Record<string, unknown>) {
@@ -16,7 +15,6 @@ function billingRequest(input: Record<string, unknown>, methods: Record<string, 
   }]))
   return {
     get: (name: string) => input[name],
-    getParam: (name: string) => input[name],
     user: async () => ({ id: 3, ...billable, ...methods }),
   } as never
 }

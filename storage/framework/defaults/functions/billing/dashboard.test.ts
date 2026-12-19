@@ -67,3 +67,32 @@ describe('fetchBillingOverview', () => {
     ])
   })
 })
+
+it('matches a stored default card by provider ID and decodes false flags', async () => {
+  serve({
+    defaultPaymentMethod: { id: 8, provider_id: 'pm_2' },
+    paymentMethods: [
+      { id: 'pm_1', is_default: '0' },
+      { id: 'pm_2', last4: '4242' },
+    ],
+  })
+  const { paymentMethods } = await fetchBillingOverview()
+  expect(paymentMethods.map(method => [method.id, method.isDefault, method.lastFour])).toEqual([
+    ['pm_1', false, ''],
+    ['pm_2', true, '4242'],
+  ])
+})
+
+it('shows the latest provider subscription status and price when the local plan is stale', async () => {
+  serve({
+    subscription: {
+      subscription: { provider_status: 'active', unit_price: 100 },
+      providerSubscription: {
+        status: 'past_due', cancelAtPeriodEnd: 'false',
+        price: { amount: { amount: 200, currency: 'eur' } },
+      },
+    },
+  })
+  const { subscription } = await fetchBillingOverview()
+  expect(subscription).toMatchObject({ status: 'past_due', amount: 200, currency: 'eur', cancelAtPeriodEnd: false })
+})
