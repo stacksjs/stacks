@@ -1326,7 +1326,7 @@ export class PendingRequest {
 
     if (body instanceof FormData || (this._bodyFormat === 'multipart' && (this._attachments.length > 0 || body !== undefined))) {
       const formData = new FormData()
-      if (body instanceof FormData) {
+      if (body instanceof FormData || body instanceof URLSearchParams) {
         body.forEach((value, key) => {
           formData.append(key, value)
           if (typeof value === 'string')
@@ -1367,13 +1367,22 @@ export class PendingRequest {
     if (body === undefined)
       return { serialized: undefined, data }
 
-    if (body instanceof Uint8Array || typeof body === 'string') {
+    if (ArrayBuffer.isView(body))
+      return { serialized: new Uint8Array(body.buffer, body.byteOffset, body.byteLength).slice(), data }
+    if (body instanceof ArrayBuffer)
+      return { serialized: new Uint8Array(body.slice(0)), data }
+    if (typeof body === 'string')
       return { serialized: body, data }
-    }
 
-    if (this._bodyFormat === 'form') {
+    if (this._bodyFormat === 'form' || body instanceof URLSearchParams) {
       const params = new URLSearchParams()
-      if (body && typeof body === 'object') {
+      if (body instanceof URLSearchParams) {
+        body.forEach((value, key) => {
+          params.append(key, value)
+          data[key] = value
+        })
+      }
+      else if (body && typeof body === 'object') {
         for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
           if (v !== undefined && v !== null) {
             params.append(k, String(v))

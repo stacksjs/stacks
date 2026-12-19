@@ -450,3 +450,36 @@ it('keeps multipart file values and original names when overriding the media typ
   expect(copy.name).toBe('me.png')
   expect(await copy.text()).toBe('avatar')
 })
+
+it('sends ArrayBuffer and offset binary views as bytes instead of JSON', async () => {
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      return new Response(await request.arrayBuffer())
+    },
+  })
+  servers.push(server)
+  const bytes = new Uint8Array([10, 255, 0, 20])
+  const raw = await Http.put(server.url.href, bytes.buffer)
+  expect([...raw.bytes()]).toEqual([10, 255, 0, 20])
+  const view = await Http.put(server.url.href, new DataView(bytes.buffer, 1, 2))
+  expect([...view.bytes()]).toEqual([255, 0])
+})
+
+it('sends URLSearchParams without losing repeated fields or form encoding', async () => {
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      return Response.json({ type: request.headers.get('content-type'), text: await request.text() })
+    },
+  })
+  servers.push(server)
+  const params = new URLSearchParams([['tag', 'a+b'], ['tag', 'c d']])
+  for (const request of [Http.create(), Http.asForm()]) {
+    const result = await request.post(server.url.href, params)
+    expect(result.json('type')).toContain('application/x-www-form-urlencoded')
+    expect(result.json('text')).toBe('tag=a%2Bb&tag=c+d')
+  }
+})
