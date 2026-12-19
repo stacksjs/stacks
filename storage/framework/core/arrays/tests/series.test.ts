@@ -38,3 +38,11 @@ test('update precedence compares real instants across timezone offsets', () => {
   expect(mergeDailySeries([...rows].reverse())[0]?.values.n).toBe(2)
   expect(rows[0]?.values.n).toBe(1)
 })
+
+test('series summaries use chronological order and skip invalid calendar dates', () => {
+  const newer = { date: '2026-01-01T23:00:00Z', value: 2 }
+  const older = { date: '2026-01-02T00:30:00+03:00', value: 4 }
+  const points = [newer, older, { date: 'bad', value: 8 }, { date: '2026-02-30', value: 10 }]
+  expect(summarizeSeries(points)).toEqual({ count: 2, latest: newer, average: 3, lowest: 2, highest: 4 })
+  expect(summarizeSeries(points.slice(2)).latest).toBeNull()
+})

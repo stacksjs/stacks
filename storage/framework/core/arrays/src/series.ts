@@ -21,8 +21,17 @@ export function finiteNumeric(value: unknown): number | null {
   return Number.isFinite(number) ? number : null
 }
 
+function validDay(day: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false
+  const parsed = new Date(`${day}T00:00:00Z`)
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day
+}
+
 function updateInstant(value: string | undefined): number {
-  const instant = value ? Date.parse(value) : NaN
+  if (!value) return -Infinity
+  // Date.parse silently normalizes impossible dates such as February 30.
+  if (/^\d{4}-\d{2}-\d{2}(?:$|[Tt ])/.test(value) && !validDay(value.slice(0, 10))) return -Infinity
+  const instant = Date.parse(value)
   return Number.isFinite(instant) ? instant : -Infinity
 }
 
@@ -37,9 +46,7 @@ export function mergeDailySeries(rows: readonly DailyObservation[], priority: re
     || a.source.localeCompare(b.source))
   const days = new Map<string, DailySeriesPoint>()
   for (const row of sorted) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.day)) continue
-    const parsed = new Date(`${row.day}T00:00:00Z`)
-    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== row.day) continue
+    if (!validDay(row.day)) continue
     const point = days.get(row.day) || { date: row.day, values: {}, sources: {} }
     for (const [key, raw] of Object.entries(row.values)) {
       if (Object.hasOwn(point.values, key)) continue
@@ -63,13 +70,28 @@ export interface NumericSeriesSummary {
 }
 /** Statistics over valid observations, including zero; latest is by date rather than input order. */
 export function summarizeSeries(points: readonly NumericSeriesPoint[]): NumericSeriesSummary {
-  const valid = points.filter(point => Number.isFinite(point.value)).sort((a, b) => a.date.localeCompare(b.date))
+  const values: number[] = []
+  let latest: NumericSeriesPoint | null = null
+  let latestTime = -Infinity
   let lowest = Infinity
   let highest = -Infinity
-  for (const point of valid) {
+  for (const point of points) {
+    if (!Number.isFinite(point.value)) continue
+    const time = updateInstant(point.date)
+    if (!Number.isFinite(time)) continue
+    if (time >= latestTime) {
+      latest = point
+      latestTime = time
+    }
+    values.push(point.value)
     lowest = Math.min(lowest, point.value)
     highest = Math.max(highest, point.value)
   }
-  return { count: valid.length, latest: valid.at(-1) ?? null, average: valid.length ? average(valid.map(point => point.value)) : null,
-    lowest: valid.length ? lowest : null, highest: valid.length ? highest : null }
+  return {
+    count: values.length,
+    latest,
+    average: values.length ? average(values) : null,
+    lowest: values.length ? lowest : null,
+    highest: values.length ? highest : null,
+  }
 }
