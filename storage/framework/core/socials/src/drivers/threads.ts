@@ -12,7 +12,7 @@ import type {
   TimelineResult,
 } from '../types'
 import { rejectPostVideo } from '../media'
-import { exceedsLimit } from '../text'
+import { exceedsLimit, limitAltText } from '../text'
 import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 import { isMissingGraphObject } from '../meta-graph'
@@ -263,7 +263,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     const imageFields = (image: { url?: string, altText?: string }): Record<string, string> => ({
       media_type: 'IMAGE',
       image_url: image.url!,
-      ...(image.altText?.trim() ? { alt_text: image.altText.trim().slice(0, THREADS_MAX_ALT_TEXT) } : {}),
+      ...(image.altText?.trim() ? { alt_text: limitAltText(image.altText.trim(), THREADS_MAX_ALT_TEXT) } : {}),
     })
 
     // 1) Create the container: one per carousel item, then one that holds them.

@@ -11,7 +11,7 @@ import type {
 } from '../types'
 import { rejectPostVideo } from '../media'
 import { isMissingGraphObject, META_GRAPH_VERSION } from '../meta-graph'
-import { exceedsLimit } from '../text'
+import { exceedsLimit, limitAltText } from '../text'
 import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 
@@ -288,7 +288,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     // container itself takes none.
     const imageFields = (image: { url?: string, altText?: string }): Record<string, string> => ({
       image_url: image.url!,
-      ...(image.altText?.trim() ? { alt_text: image.altText.trim().slice(0, INSTAGRAM_MAX_ALT_TEXT) } : {}),
+      ...(image.altText?.trim() ? { alt_text: limitAltText(image.altText.trim(), INSTAGRAM_MAX_ALT_TEXT) } : {}),
     })
 
     // 1) Create the container: one per carousel item, then one that holds them.

@@ -1137,7 +1137,7 @@ describe('LinkedIn', () => {
     })
     expect(json(sent.at(-1)!).content).toEqual({ multiImage: { images: [{ id: 'urn:li:image:1', altText: 'a cat' }, { id: 'urn:li:image:2' }] } })
     expect(sent.filter(s => s.method === 'PUT').map(s => s.headers.get('content-type'))).toEqual(['image/png', 'image/jpeg'])
-    expect(result).toEqual({ provider: 'linkedin', uri: 'urn:li:share:9', url: 'https://www.linkedin.com/feed/update/urn:li:share:9' })
+    expect(result).toEqual({ provider: 'linkedin', uri: 'urn:li:share:9', url: 'https://www.linkedin.com/feed/update/urn:li:share:9', warnings: ['LinkedIn published the attached images and omitted the link card.'] })
   })
 
   it('sends a version LinkedIn has not retired', async () => {
@@ -1409,7 +1409,7 @@ it('distinguishes a Bluesky retry from a different post with the same text', asy
   const uri = 'at://did:plc:example/app.bsky.feed.post/3retry'
   const driver = new BlueskyPublishingDriver()
   const post = { text: 'Look', external: { title: 'Link', uri: 'https://example.com/new' } }
-  let stored = { uri, cid: 'cid1', value: { text: 'Look', embed: {} } }
+  const stored = { uri, cid: 'cid1', value: { text: 'Look', embed: {} } }
   const sent = mockFetch(url => url.includes('getRecord') ? stored : new Response('Record already exists', { status: 400 }))
   const publish = () => driver.publish(identity, post, { rkey: '3retry' })
   await expect(publish()).rejects.toThrow()
@@ -1470,4 +1470,13 @@ it('checks each carousel item before creating the parent container', async () =>
     await expect(driver.publish(identity, { text: 'photos', media })).rejects.toThrow('ERROR')
     expect(sent.some(request => form(request).media_type === 'CAROUSEL')).toBe(false)
   }
+})
+
+it('keeps complete graphemes when shortening image descriptions', async () => {
+  const sent = mockFetch(() => ({ data: { id: '9' } }))
+  const prefix = 'a'.repeat(999)
+  await new TwitterPublishingDriver().publish({ handle: 'example', accessToken: 'AT' }, {
+    text: 'Caption', media: [{ bytes: PNG, altText: prefix + '👩🏽‍💻' }],
+  })
+  expect(json(sent[1]!).metadata.alt_text.text).toBe(prefix)
 })

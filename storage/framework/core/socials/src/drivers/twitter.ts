@@ -25,7 +25,7 @@ import { apiFailure, SocialApiError } from '../errors'
 import { ConfigException } from '../exceptions'
 import { fetchPostImage, rejectPostVideo, resolvePostImage } from '../media'
 import { createS256Proof } from '../pkce'
-import { exceedsLimit } from '../text'
+import { exceedsLimit, limitAltText } from '../text'
 
 export class TwitterProvider extends AbstractProvider implements ProviderInterface {
   protected baseUrl = 'https://twitter.com'
@@ -332,7 +332,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
       await this.request(`${this.apiBase}/2/media/metadata`, {
         method: 'POST',
         headers: { 'authorization': `Bearer ${accessToken}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ id: mediaId, metadata: { alt_text: { text: altText.slice(0, X_MAX_ALT_TEXT) } } }),
+        body: JSON.stringify({ id: mediaId, metadata: { alt_text: { text: limitAltText(altText, X_MAX_ALT_TEXT) } } }),
       })
       return true
     }

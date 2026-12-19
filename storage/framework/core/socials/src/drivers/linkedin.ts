@@ -17,7 +17,7 @@ import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 import { fetchPostImage, rejectPostVideo, resolvePostImage } from '../media'
 import { createS256Proof } from '../pkce'
-import { exceedsLimit } from '../text'
+import { exceedsLimit, limitAltText } from '../text'
 
 /**
  * The `LinkedIn-Version` sent unless a driver is given another.
@@ -376,7 +376,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
       if (!image) continue
       const id = await this.uploadImage(identity.accessToken, author, image.bytes, image.mimeType)
       const altText = item.altText?.trim()
-      images.push({ id, ...(altText ? { altText: altText.slice(0, LINKEDIN_MAX_ALT_TEXT) } : {}) })
+      images.push({ id, ...(altText ? { altText: limitAltText(altText, LINKEDIN_MAX_ALT_TEXT) } : {}) })
     }
 
     const record: Record<string, unknown> = {
@@ -393,6 +393,8 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     }
 
     const warnings: string[] = []
+    if (images.length && post.external)
+      warnings.push('LinkedIn published the attached images and omitted the link card.')
     if (images.length === 1) {
       record.content = { media: images[0] }
     }

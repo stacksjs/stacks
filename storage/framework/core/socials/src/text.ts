@@ -37,6 +37,16 @@ function graphemeSegmenter(): Intl.Segmenter {
   return segmenter
 }
 
+/**
+ * Keep the network's conservative UTF-16 budget without splitting a grapheme
+ * across the cut, including emoji made up of more than one code point.
+ */
+export function limitAltText(text: string, limit: number): string {
+  if (text.length <= limit) return text
+  const boundary = graphemeSegmenter().segment(text).containing(limit)
+  return text.slice(0, boundary?.index ?? limit)
+}
+
 /** The number of user-perceived characters. */
 export function graphemes(text: string): number {
   let count = 0

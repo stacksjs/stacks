@@ -15,7 +15,7 @@ import type {
 } from '../types'
 import { fetchPublicUrl } from '@stacksjs/security'
 import { fetchPostImage, resolvePostImage, validatePostVideo } from '../media'
-import { exceedsLimit, graphemes } from '../text'
+import { exceedsLimit, limitAltText, graphemes } from '../text'
 import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 
@@ -335,7 +335,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     const filename = mimeType === 'video/mp4' ? 'upload.mp4' : 'upload'
     form.set('file', new Blob([new Uint8Array(bytes)], { type: mimeType || 'image/jpeg' }), filename)
     // Mastodon keeps up to 1,500 characters of description.
-    if (altText?.trim()) form.set('description', altText.trim().slice(0, 1500))
+    if (altText?.trim()) form.set('description', limitAltText(altText.trim(), 1500))
 
     return await this.request<MastodonMediaAttachment>(
       `${this.instanceOf(identity)}/api/v2/media`,
