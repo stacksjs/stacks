@@ -1,14 +1,14 @@
 import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test'
-import { refreshDatabase } from '../../../core/commerce/src/tests/setup'
+import { refreshDatabase } from '../../../commerce/src/tests/setup'
 import { db } from '@stacksjs/database/runtime'
-import * as receipts from '../Mail/OrderConfirmation'
-import add from '../Actions/Storefront/AddToCartAction'
-import place from '../Actions/Storefront/PlaceOrderAction'
-import contact from '../Actions/Storefront/CheckoutContactAction'
-import shipping from '../Actions/Storefront/CheckoutShippingAction'
-import update from '../Actions/Storefront/UpdateCartItemAction'
-import getCart from '../Actions/Storefront/GetCartAction'
-import { cartCookie } from './CartCookie'
+import * as receipts from '../../../../defaults/app/Mail/OrderConfirmation'
+import add from '../../../../defaults/app/Actions/Storefront/AddToCartAction'
+import place from '../../../../defaults/app/Actions/Storefront/PlaceOrderAction'
+import contact from '../../../../defaults/app/Actions/Storefront/CheckoutContactAction'
+import shipping from '../../../../defaults/app/Actions/Storefront/CheckoutShippingAction'
+import update from '../../../../defaults/app/Actions/Storefront/UpdateCartItemAction'
+import getCart from '../../../../defaults/app/Actions/Storefront/GetCartAction'
+import { cartCookie } from '../../../../defaults/app/Storefront/CartCookie'
 
 const receipt = spyOn(receipts, 'sendOrderConfirmation').mockResolvedValue(undefined)
 const previousKey = process.env.APP_KEY

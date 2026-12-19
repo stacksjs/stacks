@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { db, ensureDatabaseConfigLoaded, initializeDbConfig, resetDatabaseConnection } from '@stacksjs/database/runtime'
 import { applyTestSchema } from '@stacksjs/testing/schema'
-import add from '../../Actions/Storefront/AddToCartAction'
-import update from '../../Actions/Storefront/UpdateCartItemAction'
-import { cartCookie } from '../CartCookie'
+import add from '../../../../defaults/app/Actions/Storefront/AddToCartAction'
+import update from '../../../../defaults/app/Actions/Storefront/UpdateCartItemAction'
+import { cartCookie } from '../../../../defaults/app/Storefront/CartCookie'
 
 await ensureDatabaseConfigLoaded()
 const dialect = process.env.DB_CONNECTION === 'postgres' ? 'postgres' : 'sqlite'
