@@ -36,11 +36,15 @@ describe('Round 4 Commit 5a: Feature Dashboards P1 Fixes (#110-#118)', () => {
     expect(recovery).toContain('@invalidate="restorePlan.set(null)"')
 
     const dest = readSource('storage/framework/defaults/resources/components/Dashboard/Operations/RecoveryDestinationDialog.stx')
+    expect(dest).toMatch(/id="recovery-destination-lock"[^>]+:required="true"/)
+    expect(dest).toContain('!/^\\d+$/.test(lockDays())')
     expect(dest).toContain('secretAccessKey.set(\'\')')
     expect(dest).toContain('encryptionKey.set(\'\')')
     expect(dest).toContain('if (!open())\n    resetForm()')
 
     const policy = readSource('storage/framework/defaults/resources/components/Dashboard/Operations/RecoveryPolicyDialog.stx')
+    expect(policy).toContain('[keepLast(), expireAfterDays(), expectedRpoMinutes(), expectedRtoMinutes()]')
+    expect(policy).toContain('!/^\\d+$/.test(value)')
     expect(policy).toContain('if (!open())\n    resetForm()')
   })
 

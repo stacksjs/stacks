@@ -1,6 +1,7 @@
 @import('../UI/Button', '../UI/Select')
 <script client>
 import type { BackupResourceKind, RecoveryDataService, RecoveryDestination, RecoveryPolicyInput, RecoveryResource } from '../../../../functions/operations'
+import { pushToast } from '../../../../functions/toasts'
 
 const open = useReactiveProp('isOpen', false)
 const busy = useReactiveProp('busy', false)
@@ -64,6 +65,11 @@ function split(value: string): string[] {
 function submit(): void {
   if (busy())
     return
+  const counts = [keepLast(), expireAfterDays(), expectedRpoMinutes(), expectedRtoMinutes()]
+  if (counts.some(value => !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1)) {
+    pushToast('error', 'Enter positive whole numbers for retention and recovery times.')
+    return
+  }
   emit('save', {
     name: name().trim(),
     destinationId: destinationId(),
