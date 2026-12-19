@@ -171,7 +171,7 @@ export interface ScreenshotReport {
   bun: string
   results: ScreenshotResult[]
   models: ScreenshotModelPlan
-  inventory: Array<{ id: string, title: string, path: string, sources: string[], skip?: string }>
+  inventory: Array<{ id: string, title: string, path: string, targetHash?: string, sources: string[], skip?: string }>
   films?: ScreenshotFilm[]
   docsPage?: ScreenshotDocsPage
 }
@@ -276,7 +276,11 @@ export async function validateScreenshotConfig(config: ScreenshotConfig, root = 
 }
 
 function screenshotInventory(config: ScreenshotConfig): ScreenshotReport['inventory'] {
-  return config.pages.map(page => ({ id: page.id, title: page.title, path: new URL(typeof page.path === 'string' ? page.path : page.route!, config.baseUrl).pathname, sources: page.sources ?? [], ...(page.skip ? { skip: page.skip } : {}) }))
+  return config.pages.map((page) => {
+    const target = new URL(typeof page.path === 'string' ? page.path : page.route!, config.baseUrl)
+    // Preserve the public pathname while detecting changes to private query parameters.
+    return { id: page.id, title: page.title, path: target.pathname, targetHash: hash(target.href), sources: page.sources ?? [], ...(page.skip ? { skip: page.skip } : {}) }
+  })
 }
 
 async function load(configFile: string): Promise<ScreenshotConfig> {
@@ -482,7 +486,7 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
     if ((await lstat(file)).isSymbolicLink()) throw new Error('Screenshot manifest must not be a symlink')
     previous = JSON.parse(await readFile(file, 'utf8')) as ScreenshotReport
     if (previous.generator !== '@stacksjs/docs/screenshots') throw new Error('Refusing to overwrite an unowned manifest')
-    if ((options.only?.length || options.viewports?.length) && (previous.configHash !== report.configHash || previous.models?.sourceHash !== report.models.sourceHash)) throw new Error('Capture inputs or SDK changed; use a fresh output directory or run a complete capture before updating individual screens')
+    if ((options.only?.length || options.viewports?.length) && (previous.configHash !== report.configHash || previous.models?.sourceHash !== report.models.sourceHash || JSON.stringify(previous.inventory) !== JSON.stringify(report.inventory))) throw new Error('Capture inputs or SDK changed; use a fresh output directory or run a complete capture before updating individual screens')
   }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
   const owned = new Set(previous?.results.map(result => result.file).filter(Boolean))
@@ -637,6 +641,7 @@ function coversInventory(report: ScreenshotReport, config: ScreenshotConfig): bo
         if (page.viewports && !page.viewports.includes(viewport.name)) continue
         const row = rows.get(`${page.id}/${profile}/${viewport.name}`)
         if (!row || row.status !== (page.skip ? 'skipped' : 'captured')) return false
+        if (row.viewport.width !== viewport.width || row.viewport.height !== viewport.height) return false
         expected++
       }
     }

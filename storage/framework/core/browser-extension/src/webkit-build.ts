@@ -1,4 +1,4 @@
-import type { ExtensionConfig, RuleResource } from './types'
+import type { ContentScript, ExtensionConfig, RuleResource } from './types'
 import type { DnrRule, WebKitConversionReport, WebKitCosmeticRule, WebKitRuleGroup } from './webkit'
 import type { WebKitUserScript } from './webkit-scripts'
 import { existsSync } from 'node:fs'
@@ -87,6 +87,20 @@ export async function buildWebKit(config: ExtensionConfig, options: { outdir: st
   const maxRulesPerList = webkit.maxRulesPerList ?? 50_000
   const messageHandler = webkit.messageHandler ?? webkitSlug(config.name)
 
+  const excluded = new Set(webkit.excludeScripts ?? [])
+  const planned = new Map<string, { cs: ContentScript, id: string, file: string }>()
+  for (const cs of config.content ?? []) {
+    const id = contentScriptOut(cs.entry, cs.out).replace(/\.js$/, '')
+    if (excluded.has(id))
+      continue
+    const file = `scripts/${id}.js`
+    const destination = join(outdir, file)
+    const other = planned.get(destination)
+    if (other)
+      throw new Error(`[browser-extension] ${cs.entry} and ${other.cs.entry} both write ${file}. Choose distinct output filenames.`)
+    planned.set(destination, { cs, id, file })
+  }
+
   await cleanOutput(outdir, cwd)
   await mkdir(join(outdir, 'lists'), { recursive: true })
   await mkdir(join(outdir, 'scripts'), { recursive: true })
@@ -110,15 +124,10 @@ export async function buildWebKit(config: ExtensionConfig, options: { outdir: st
   }
 
   // 2. Content scripts as WKUserScript sources.
-  const excluded = new Set(webkit.excludeScripts ?? [])
   const scripts: WebKitManifestScript[] = []
-  for (const cs of config.content ?? []) {
-    const id = contentScriptOut(cs.entry, cs.out).replace(/\.js$/, '')
-    if (excluded.has(id))
-      continue
+  for (const { cs, id, file } of planned.values()) {
     const world = cs.world === 'MAIN' ? 'page' : 'isolated'
     const wrapped = wrapForWebKit(await bundleScript(cs.entry, cwd, options.minify ?? true), { handler: messageHandler, world })
-    const file = `scripts/${id}.js`
     await Bun.write(join(outdir, file), wrapped.source)
     scripts.push({
       id,

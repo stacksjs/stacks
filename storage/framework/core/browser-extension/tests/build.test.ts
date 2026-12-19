@@ -75,6 +75,26 @@ describe('browser extension builds', () => {
     }, { cwd, version: '1' })).rejects.toThrow('array of rules')
   })
 
+  it('checks WebKit scripts across worlds before removing output and skips excluded IDs', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'extension-webkit-'))
+    dirs.push(cwd)
+    const previous = join(cwd, 'dist-webkit', 'previous')
+    await Bun.write(previous, 'keep')
+    const config: ExtensionConfig = {
+      name: 'Duplicate',
+      description: 'Fixture',
+      content: [
+        { entry: 'a/foo.ts', matches: ['<all_urls>'] },
+        { entry: 'b/foo.ts', matches: ['<all_urls>'], world: 'MAIN' },
+      ],
+    }
+    await expect(buildExtension(config, { cwd, target: 'webkit', version: '1' })).rejects.toThrow('foo.js')
+    expect(await Bun.file(previous).text()).toBe('keep')
+    config.webkit = { excludeScripts: ['foo'] }
+    await buildExtension(config, { cwd, target: 'webkit', version: '1' })
+    expect((await Bun.file(join(cwd, 'dist-webkit', 'manifest.json')).json()).scripts).toEqual([])
+  })
+
   it('reports content scripts that would overwrite one another', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'extension-scripts-'))
     dirs.push(cwd)

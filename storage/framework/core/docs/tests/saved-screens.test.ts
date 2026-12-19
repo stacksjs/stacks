@@ -93,3 +93,18 @@ test('publishing cannot reuse an old route after changing the inventory', async 
   await Bun.write(join(root, 'config/screenshots.ts'), `export default ${JSON.stringify(changed)}`)
   await expect(publishScreenshots({ root })).rejects.toThrow('inventory')
 })
+
+test.each(['query', 'width', 'height'])('publishing rejects a new %s under the same route and viewport names', async (change) => {
+  const path = '/?view=private-fixture'
+  const { root, manifest } = await saved({ pages: [{ ...page, path }] })
+  const original = await Bun.file(manifest).text()
+  expect(original).not.toContain('private-fixture')
+  const changed = {
+    ...config,
+    pages: [{ ...page, path: change === 'query' ? '/?view=public' : path }],
+    viewports: viewports.map(viewport => change === 'query' ? viewport : { ...viewport, [change]: 700 }),
+  }
+  await Bun.write(join(root, 'config/screenshots.ts'), `export default ${JSON.stringify(changed)}`)
+  await expect(publishScreenshots({ root })).rejects.toThrow('inventory')
+  expect(await Bun.file(manifest).text()).toBe(original)
+})
