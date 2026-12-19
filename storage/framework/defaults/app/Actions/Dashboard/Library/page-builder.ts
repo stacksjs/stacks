@@ -6,6 +6,8 @@ import { buddyProviderStatus } from '../Buddy/buddy-chat'
 
 export const PAGE_BUILDER_MARKER_PREFIX = '{{-- @stacks-page-builder '
 export const PAGE_BUILDER_MARKER_SUFFIX = ' --}}'
+const RESERVED_VIEW_DIRS = new Set(['layouts', 'partials', 'components', 'dashboard'])
+const MAX_VIEW_SEGMENTS = 4
 const MAX_SCANNED_FILES = 250
 const MAX_BLOCKS_PER_PAGE = 40
 
@@ -245,11 +247,10 @@ export function validateRelativeViewPath(rawInput: unknown): { viewPath: string,
 
   const withoutExt = cleaned.slice(0, -'.stx'.length)
   const segments = withoutExt.split('/')
-  if (segments.length > 4)
+  if (segments.length > MAX_VIEW_SEGMENTS)
     return { error: 'View path may contain at most 4 directory levels.' }
 
-  const reservedTopDirs = new Set(['layouts', 'partials', 'components', 'dashboard'])
-  if (segments.length > 1 && reservedTopDirs.has(segments[0]!.toLowerCase()))
+  if (segments.length > 1 && RESERVED_VIEW_DIRS.has(segments[0]!.toLowerCase()))
     return { error: `resources/views/${segments[0]}/ is reserved for layout/partial templates.` }
 
   for (const seg of segments) {
@@ -460,6 +461,8 @@ export function normalizeBuilderDocument(raw: unknown, fallbackViewPath = 'landi
 
   const rawBlocks = Array.isArray(input.blocks) ? input.blocks.slice(0, MAX_BLOCKS_PER_PAGE) : []
   const blocks: PageBuilderBlock[] = []
+  const usedIds = new Set<string>()
+  const reservedIds = new Set(rawBlocks.map(block => block?.id))
 
   for (let i = 0; i < rawBlocks.length; i++) {
     const candidate = rawBlocks[i]
@@ -472,9 +475,14 @@ export function normalizeBuilderDocument(raw: unknown, fallbackViewPath = 'landi
     const rawProps = (rec.props && typeof rec.props === 'object' && !Array.isArray(rec.props))
       ? (rec.props as Record<string, unknown>)
       : {}
-    const id = typeof rec.id === 'string' && /^[a-z0-9_-]{2,64}$/i.test(rec.id)
-      ? rec.id
-      : makeBlockId(rec.type, i)
+    let id = typeof rec.id === 'string' ? rec.id : ''
+    if (!/^[a-z0-9_-]{2,64}$/i.test(id) || usedIds.has(id)) {
+      let next = i
+      do {
+        id = makeBlockId(rec.type, next++)
+      } while (usedIds.has(id) || reservedIds.has(id))
+    }
+    usedIds.add(id)
 
     blocks.push({
       id,
@@ -532,6 +540,11 @@ function renderCustomComponentAttrs(propsJson: unknown): string {
   }
 }
 
+function builderImageUrl(value: unknown): string {
+  const url = safeBuilderUrl(value, '')
+  return url.startsWith('/') || /^https?:\/\//i.test(url) ? url : ''
+}
+
 function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLASSES)[PageBuilderPalette]): string {
   const p = block.props || {}
 
@@ -558,7 +571,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
 
     case 'hero': {
       const centered = p.align !== 'left'
-      const hasImage = typeof p.imageUrl === 'string' && p.imageUrl.trim().length > 0
+      const imageUrl = builderImageUrl(p.imageUrl)
       return [
         `  <section data-builder-block="${escapeHtml(block.id)}" class="px-6 py-20 md:py-28">`,
         `    <div class="mx-auto max-w-5xl ${centered ? 'text-center' : 'text-left'}">`,
@@ -581,8 +594,8 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
               '      </div>',
             ].filter(Boolean).join('\n')
           : '',
-        hasImage
-          ? `      <div class="overflow-hidden mt-12 rounded-2xl ${theme.surface}"><img src="${escapeHtml(safeBuilderUrl(p.imageUrl, ''))}" alt="${escapeHtml(p.heading || 'Hero preview')}" class="object-cover max-h-[460px] w-full"></div>`
+        imageUrl
+          ? `      <div class="overflow-hidden mt-12 rounded-2xl ${theme.surface}"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(p.heading || 'Hero preview')}" class="object-cover max-h-[460px] w-full"></div>`
           : '',
         '    </div>',
         '  </section>',
@@ -629,10 +642,10 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
 
     case 'content-split': {
       const bullets = Array.isArray(p.bullets) ? p.bullets.slice(0, 8) : []
-      const hasImage = typeof p.imageUrl === 'string' && p.imageUrl.trim().length > 0
+      const imageUrl = builderImageUrl(p.imageUrl)
       const mediaFirst = p.imagePosition === 'left'
-      const mediaPanel = hasImage
-        ? `        <div class="overflow-hidden rounded-2xl ${theme.surface}"><img src="${escapeHtml(safeBuilderUrl(p.imageUrl, ''))}" alt="${escapeHtml(p.heading || '')}" class="object-cover h-full w-full"></div>`
+      const mediaPanel = imageUrl
+        ? `        <div class="overflow-hidden rounded-2xl ${theme.surface}"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(p.heading || '')}" class="object-cover h-full w-full"></div>`
         : `        <div class="flex flex-col justify-center p-8 min-h-64 rounded-2xl ${theme.surface}"><span class="font-mono text-xs uppercase opacity-60">./resources/views</span><p class="mt-3 font-semibold text-xl ${theme.heading}">${escapeHtml(p.heading || '')}</p><p class="mt-2 text-sm ${theme.body}">Live STX template synchronized with your Stacks workspace.</p></div>`
       const textPanel = [
         '        <div>',
@@ -897,7 +910,7 @@ export function parsePageBuilderFromStx(
   }
 }
 
-function walkStxDirectory(dir: string, acc: string[] = []): string[] {
+function walkStxDirectory(dir: string, include?: (path: string, directory: boolean) => boolean, acc: string[] = []): string[] {
   if (!existsSync(dir) || acc.length >= MAX_SCANNED_FILES)
     return acc
 
@@ -925,10 +938,10 @@ function walkStxDirectory(dir: string, acc: string[] = []): string[] {
     catch {
       continue
     }
-    if (stat.isSymbolicLink())
+    if (stat.isSymbolicLink() || (include && !include(full, stat.isDirectory())))
       continue
     if (stat.isDirectory()) {
-      walkStxDirectory(full, acc)
+      walkStxDirectory(full, include, acc)
     }
     else if (stat.isFile() && extname(entry.name).toLowerCase() === '.stx') {
       acc.push(full)
@@ -943,15 +956,17 @@ export function scanProjectResources(projectRoot: string): ProjectResourcesInven
   const layoutsRoot = resolve(projectRoot, 'resources/layouts')
   const partialsRoot = resolve(projectRoot, 'resources/partials')
 
-  const reservedViewSubdirs = new Set(['layouts', 'partials', 'components', 'dashboard'])
-
   const views: ResourceViewEntry[] = []
-  for (const full of walkStxDirectory(viewsRoot)) {
-    const relToViews = relative(viewsRoot, full).split(sep).join('/')
-    const firstSeg = relToViews.split('/')[0]?.toLowerCase() || ''
-    if (relToViews.includes('/') && reservedViewSubdirs.has(firstSeg))
-      continue
+  const isView = (full: string, directory: boolean): boolean => {
+    const path = relative(viewsRoot, full).split(sep).join('/')
+    if (directory)
+      return !RESERVED_VIEW_DIRS.has(path.toLowerCase()) && path.split('/').length < MAX_VIEW_SEGMENTS
+    const result = validateRelativeViewPath(path)
+    return 'viewPath' in result && result.viewPath === path
+  }
 
+  for (const full of walkStxDirectory(viewsRoot, isView)) {
+    const relToViews = relative(viewsRoot, full).split(sep).join('/')
     const stats = lstatSync(full)
     let managed = false
     try {

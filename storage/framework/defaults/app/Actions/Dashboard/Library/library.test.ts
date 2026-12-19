@@ -73,3 +73,35 @@ test('editing a renamed view writes to the current path and leaves the original 
   expect(saveProjectViewDocument(root, { ...loaded.document, title: 'Changed' })).toMatchObject({ viewPath: 'renamed.stx' })
   expect(readProjectViewFile(root, draft.viewPath)).toMatchObject({ document: { title: 'Original' } })
 })
+
+test('saved hero and split sections only render usable images and preserve URL escaping', () => {
+  const doc = normalizeBuilderDocument({
+    blocks: [
+      { type: 'hero', props: { imageUrl: '#pricing' } },
+      { type: 'content-split', props: { imageUrl: 'mailto:studio@example.test' } },
+      { type: 'hero', props: { imageUrl: 'unfinished' } },
+      { type: 'content-split', props: { imageUrl: '/preview.jpg?w=80&h=50' } },
+    ],
+  })
+  const markup = compilePageBuilderToStx(doc)
+  expect(markup.match(/<img src="[^"]*"/g)).toEqual(['<img src="/preview.jpg?w=80&amp;h=50"'])
+})
+
+test('duplicate block identifiers stay individually editable after repeated saves', () => {
+  const blocks = ['same', 'same', 'blk_hero_2'].map(id => ({ id, type: 'hero', props: { heading: id } }))
+  const doc = normalizeBuilderDocument({ blocks })
+  const ids = doc.blocks.map(block => block.id)
+  expect(new Set(ids).size).toBe(3)
+  expect(ids[2]).toBe('blk_hero_2')
+  expect(normalizeBuilderDocument(doc)).toEqual(doc)
+})
+
+test('ineligible files cannot exhaust the page list before editable views are scanned', () => {
+  const reserved = join(views, 'dashboard')
+  mkdirSync(reserved)
+  for (let i = 0; i < 250; i++)
+    writeFileSync(join(reserved, `widget-${i}.stx`), '')
+  writeFileSync(join(views, 'post.[id].stx'), '')
+  saveProjectViewDocument(root, { ...draft, viewPath: 'shop/index.stx' })
+  expect(scanProjectResources(root).views.map(entry => entry.viewPath)).toEqual(['shop/index.stx'])
+})
