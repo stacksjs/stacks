@@ -232,6 +232,21 @@ describe('toAISseResponse', () => {
 })
 
 describe('multi-turn runAgent & client.runAgent', () => {
+  test('rejects ambiguous tool call IDs before any tool in the batch executes', async () => {
+    let writes = 0
+    const call = { id: 'same', name: 'write', arguments: {} }
+    const client = makeMockClient('openai', {
+      async generate() {
+        return { model: 'mock', content: '', toolCalls: [call, { ...call }] }
+      },
+    })
+    await expect(client.runAgent({
+      prompt: 'Save',
+      tools: { write: { execute: () => ++writes } },
+    })).rejects.toThrow(/tool call ID/)
+    expect(writes).toBe(0)
+  })
+
   test('runs parallel tool calls, validates schemas, accumulates usage, and invokes onStepFinish', async () => {
     let turn = 0
     const toolOrder: string[] = []
@@ -464,6 +479,28 @@ describe('parseAIObject arrays and upgraded validateAISchema', () => {
 })
 
 describe('model pricing & tenant BudgetGuard', () => {
+  test('cost includes the missing token category when the total is known', () => {
+    expect(calculateCostUsd('gpt-4o', { totalTokens: 1000, promptTokens: 800 })).toBe(0.004)
+    expect(calculateCostUsd('gpt-4o', { totalTokens: 1000, completionTokens: 200 })).toBe(0.004)
+    const guard = createAIBudgetGuard({ autoTrack: false, maxCostUsd: 0.003 })
+    expect(() => guard.record({ model: 'gpt-4o', totalTokens: 1000, promptTokens: 800 }))
+      .toThrow(AIBudgetExceededError)
+  })
+
+  test('a stale nonzero total cannot discount known input and output tokens', () => {
+    const guard = createAIBudgetGuard({ autoTrack: false, maxTokens: 10 })
+    expect(() => guard.record({ promptTokens: 9, completionTokens: 4, totalTokens: 9 }))
+      .toThrow(AIBudgetExceededError)
+    expect(guard.usage().totalTokens).toBe(13)
+  })
+
+  test('record returns an independent snapshot of recorded spend', () => {
+    const guard = createAIBudgetGuard({ autoTrack: false, maxTokens: 10 })
+    const receipt = guard.record({ totalTokens: 10 })
+    receipt.totalTokens = 0
+    expect(() => guard.check()).toThrow(AIBudgetExceededError)
+  })
+
   test('calculates cost for built-in and custom models and enforces tenant budgets via recordUsage hook', () => {
     expect(MODEL_PRICING['gpt-4o']).toBeDefined()
     expect(MODEL_PRICING['claude-sonnet-4-6']).toBeDefined()

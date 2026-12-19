@@ -141,12 +141,13 @@ export function calculateCostUsd(model: string, usage: TokenUsageInput): number 
 
   const promptTokens = nonNegativeFinite(usage.promptTokens)
   const completionTokens = nonNegativeFinite(usage.completionTokens)
-  const effectivePrompt = promptTokens === 0 && completionTokens === 0 && usage.totalTokens
-    ? nonNegativeFinite(usage.totalTokens)
-    : promptTokens
+  const total = nonNegativeFinite(usage.totalTokens)
+  // If both sides are missing, preserve the total-only input rate.
+  const effectivePrompt = promptTokens || Math.max(0, total - completionTokens)
+  const effectiveCompletion = completionTokens || Math.max(0, total - effectivePrompt)
 
   const cost = (effectivePrompt / 1_000_000) * rates.inputPerMillion
-    + (completionTokens / 1_000_000) * rates.outputPerMillion
+    + (effectiveCompletion / 1_000_000) * rates.outputPerMillion
   return Math.round(cost * 1e10) / 1e10
 }
 
@@ -373,10 +374,7 @@ export class BudgetGuard {
     const safeCost = nonNegativeFinite(entry.costUsd)
     const safePrompt = nonNegativeFinite(entry.promptTokens)
     const safeCompletion = nonNegativeFinite(entry.completionTokens)
-    const safeTotalRaw = nonNegativeFinite(entry.totalTokens)
-    const safeTotal = safeTotalRaw === 0 && (safePrompt > 0 || safeCompletion > 0)
-      ? (safePrompt + safeCompletion)
-      : safeTotalRaw
+    const safeTotal = Math.max(nonNegativeFinite(entry.totalTokens), safePrompt + safeCompletion)
 
     const baseCost = nonNegativeFinite(current.costUsd)
     const basePrompt = nonNegativeFinite(current.promptTokens)
@@ -530,7 +528,7 @@ export class BudgetGuard {
       })
     }
 
-    return updated
+    return { ...updated }
   }
 
   /** Return current window usage snapshot for a tenant. */

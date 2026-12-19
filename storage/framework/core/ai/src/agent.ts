@@ -324,6 +324,14 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
       break
     }
 
+    // Validate the entire turn before starting any side-effecting tools.
+    const ids = new Set<string>()
+    for (const call of requestedCalls) {
+      if (typeof call.id !== 'string' || !call.id.trim() || ids.has(call.id))
+        throw new Error('Each tool call ID must be non-empty and unique within a turn')
+      ids.add(call.id)
+    }
+
     const historySnapshot = [...history]
 
     const executed = parallelToolCalls
