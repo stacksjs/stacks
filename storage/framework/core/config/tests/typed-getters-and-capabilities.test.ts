@@ -485,3 +485,23 @@ it('keeps empty app namespaces and collection values available in the live confi
   expect(configGet('palette')).toEqual({})
   expect(configGet('expiry')).toBe(expiry)
 })
+
+it('isolates nested edits to merged config from shipped defaults and the source object', async () => {
+  await runtimeMod.overridesReady
+  const original = overrides.library
+  const source = { name: 'Test', custom: { count: 1 } }
+  try {
+    configSet('library' as string, source)
+    const merged = configArray<string>('library.functions.files')
+    expect(merged).not.toBe(runtimeMod.defaults.library?.functions?.files)
+    merged.push('new')
+    configGet<{ count: number }>('library.custom').count++
+    expect(source.custom.count).toBe(1)
+    configSet('library.name', 'Renamed')
+    expect(configArray('library.functions.files')).toContain('new')
+    expect(configGet('library.custom.count')).toBe(2)
+  }
+  finally {
+    configSet('library' as string, original)
+  }
+})

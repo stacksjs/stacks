@@ -149,7 +149,7 @@ function readMerged(prop: string): unknown {
   if (cached && cached.from === o)
     return cached.merged
 
-  const merged = overlay(d, o)
+  const merged = clonePlainValue(overlay(d, o)) as Record<string, unknown>
   const baseline = clonePlainValue(merged) as Record<string, unknown>
   mergedSections.set(prop, { from: o, merged, baseline })
 
