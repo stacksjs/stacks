@@ -33,7 +33,7 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
 import { isSealed, openSealed, seal } from '@stacksjs/security'
 import { verifyTOTPWithCounter } from '@stacksjs/ts-auth'
@@ -211,7 +211,7 @@ export async function stashPendingTwoFactorSecret(userId: number, secret: string
       .where('user_id', '=', userId).select(['secret', 'expires_at']).executeTakeFirst()
     if (stored?.secret !== sealed || parseSqlDateTime(stored.expires_at)?.getTime() !== parseSqlDateTime(expiresAt)?.getTime())
       throw new Error('[auth] Pending two-factor setup could not be stored.')
-  })
+  }, sqliteWriteOptions())
 }
 
 /**
@@ -262,7 +262,7 @@ export async function disableTwoFactor(userId: number): Promise<void> {
     await persistTwoFactorState(userId, null, false, null)
     await revokeTwoFactorRecoveryCodes(userId)
     await revokeTwoFactorChallenges(userId)
-  })
+  }, sqliteWriteOptions())
 }
 
 /** Invalidate backup credentials, including on installations predating their schema. */
@@ -272,7 +272,7 @@ export async function revokeTwoFactorRecoveryCodes(userId: number): Promise<void
       await db.deleteFrom('two_factor_recovery_codes').where('user_id', '=', userId).execute()
       if (await db.primary.selectFrom('two_factor_recovery_codes').select('user_id').where('user_id', '=', userId).executeTakeFirst())
         throw new Error('[auth] Two-factor recovery codes could not be revoked.')
-    })
+    }, sqliteWriteOptions())
   }
   catch (error) {
     const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : String(error)
@@ -298,7 +298,7 @@ async function persistTwoFactorState(userId: number, secret: string | null, enab
     if (stored.two_factor_secret !== value || Boolean(stored.two_factor_enabled) !== enabled)
       throw new Error('[auth] Two-factor state could not be stored.')
     return true
-  })
+  }, sqliteWriteOptions())
 }
 
 /**
@@ -373,7 +373,7 @@ export async function createTwoFactorChallenge(userId: number, options: number |
       .where('user_id', '=', userId).select('id').execute()
     if (stored.length !== 1 || stored[0]?.id !== id)
       throw new Error('[auth] Two-factor login challenge could not be stored.')
-  })
+  }, sqliteWriteOptions())
 
   return id
 }
@@ -431,7 +431,7 @@ export async function withTwoFactorChallenge<T>(
       return { value: await db.transaction(() => complete(userId, { remembered: challengeToken.startsWith(REMEMBERED_CHALLENGE_PREFIX) })) }
     }
     catch (error) { return { error } }
-  })
+  }, sqliteWriteOptions())
   if ('error' in outcome) throw outcome.error
   return outcome.value
 }
@@ -446,7 +446,7 @@ export async function revokeTwoFactorChallenges(userId: number): Promise<void> {
         .where('user_id', '=', userId).select('id').executeTakeFirst()
       if (remaining)
         throw new Error('[auth] Two-factor login challenges could not be revoked.')
-    })
+    }, sqliteWriteOptions())
   }
   catch (error) {
     // Native SQL errors may be plain records rather than Error instances.

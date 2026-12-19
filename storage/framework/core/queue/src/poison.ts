@@ -67,11 +67,31 @@ export function hashPayload(payload: unknown): string {
   return hash('sha256', serializePayload(payload), 'hex').slice(0, 32)
 }
 
-function canonicalJson(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalJson)
+const MAX_CANONICAL_DEPTH = 32
+
+function sqlDateTime(date: Date = new Date()): string {
+  return date.toISOString().slice(0, 19).replace('T', ' ')
+}
+
+function canonicalJson(value: unknown, depth: number = 0, seen: WeakSet<object> = new WeakSet()): unknown {
+  if (depth >= MAX_CANONICAL_DEPTH)
+    return '[MAX_DEPTH]'
+  if (Array.isArray(value)) {
+    if (seen.has(value))
+      return '[CIRCULAR]'
+    seen.add(value)
+    const out = value.map(item => canonicalJson(item, depth + 1, seen))
+    seen.delete(value)
+    return out
+  }
   if (value && typeof value === 'object') {
+    if (seen.has(value))
+      return '[CIRCULAR]'
+    seen.add(value)
     const record = value as Record<string, unknown>
-    return Object.fromEntries(Object.keys(record).sort().map(key => [key, canonicalJson(record[key])]))
+    const out = Object.fromEntries(Object.keys(record).sort().map(key => [key, canonicalJson(record[key], depth + 1, seen)]))
+    seen.delete(value)
+    return out
   }
   return value
 }
@@ -106,7 +126,7 @@ async function payloadState(tx: QueueTransaction, jobName: string, keys: { curre
   const first = active.map(row => parseSqlDateTime(row.window_start)!.getTime())
   const merged = {
     failure_count: active.reduce((total, row) => total + Number(row.failure_count), 0),
-    window_start: first.length ? new Date(Math.min(...first)).toISOString() : now,
+    window_start: first.length ? sqlDateTime(new Date(Math.min(...first))) : now,
     quarantined_at: current.quarantined_at ?? legacy.quarantined_at,
   }
   await tx.updateTable('job_quarantine').set(merged).where('id', '=', Number(current.id)).execute()
@@ -179,7 +199,7 @@ export async function isQuarantined(jobName: string, payload: unknown): Promise<
       .select(['id', 'payload_hash'])
       .executeTakeFirst()
     if (row?.payload_hash === keys.legacy) {
-      await db.transaction(tx => payloadState(tx, jobName, keys, new Date().toISOString(), 60 * 60_000), sqliteWriteOptions())
+      await db.transaction(tx => payloadState(tx, jobName, keys, sqlDateTime(), 60 * 60_000), sqliteWriteOptions())
     }
     return Boolean(row)
   }

@@ -62,7 +62,11 @@ export function uniqueLockClaim(jobName: string, payload: unknown, options: bool
   const ttl = settings.for ?? 3600
   if (!Number.isFinite(ttl) || ttl <= 0)
     throw new RangeError(`[queue] A unique job's lock lifetime must be a positive number of seconds, got ${String(ttl)}`)
-  return { key: `${jobName}:${identity}`, until: settings.until ?? 'processed', ttl: Math.ceil(ttl), owner: randomUUID() }
+  const rawKey = `${jobName}:${identity}`
+  const key = rawKey.length <= 255
+    ? rawKey
+    : `${jobName.slice(0, 180)}:${createHash('sha256').update(rawKey).digest('hex')}`
+  return { key, until: settings.until ?? 'processed', ttl: Math.ceil(ttl), owner: randomUUID() }
 }
 
 const lockTables = new WeakMap<object, Promise<void>>()
@@ -109,19 +113,31 @@ const nowSeconds = (): number => Math.floor(Date.now() / 1000)
  */
 export async function acquireUniqueLock(claim: UniqueLockClaim): Promise<boolean> {
   const db = await database()
+  const { getDatabaseDialect, mutationCount, sqlHelpers } = await import('@stacksjs/database/runtime')
+  const dialect = sqlHelpers(getDatabaseDialect())
   const owner = claim.owner ?? randomUUID()
   claim.owner = owner
-  await db.deleteFrom(TABLE).where('lock_key', '=', claim.key).where('expires_at', '<=', nowSeconds()).execute()
-  try {
-    await db.insertInto(TABLE).values({ lock_key: claim.key, expires_at: nowSeconds() + claim.ttl, owner }).execute()
-    return true
+  const boundedKey = claim.key.length <= 255
+    ? claim.key
+    : `sha256:${createHash('sha256').update(claim.key).digest('hex')}`
+  claim.key = boundedKey
+  await db.deleteFrom(TABLE).where('lock_key', '=', boundedKey).where('expires_at', '<=', nowSeconds()).execute()
+
+  const expiresAt = nowSeconds() + claim.ttl
+  if (!dialect.isMysql) {
+    // Conflict-free insert prevents aborting an enclosing PostgreSQL transaction (25P02).
+    const claimed = await db.unsafe(
+      `INSERT INTO ${TABLE} (lock_key, expires_at, owner) VALUES (${[1, 2, 3].map(i => dialect.param(i)).join(', ')}) ON CONFLICT (lock_key) DO NOTHING RETURNING lock_key`,
+      [boundedKey, expiresAt, owner],
+    ).execute()
+    return Array.isArray(claimed) && claimed.length > 0
   }
-  catch (error) {
-    const message = String((error as Error)?.message ?? error).toLowerCase()
-    if (message.includes('unique') || message.includes('duplicate') || message.includes('primary key'))
-      return false
-    throw error
-  }
+
+  const inserted = await db.unsafe(
+    `INSERT IGNORE INTO ${TABLE} (lock_key, expires_at, owner) VALUES (?, ?, ?)`,
+    [boundedKey, expiresAt, owner],
+  ).execute()
+  return mutationCount(inserted) > 0
 }
 
 /** Release a lock (idempotent, fenced on owner token when supplied). */

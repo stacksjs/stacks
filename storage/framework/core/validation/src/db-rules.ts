@@ -66,7 +66,9 @@ async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
   const { db } = await import('@stacksjs/database/runtime')
   // Always read from primary so uniqueness/existence checks don't race stale read replicas.
   const conn: any = (db as any).primary ?? db
-  let query: any = conn.selectFrom(spec.table).where(spec.column, '=', spec.value)
+  let query: any = spec.value === null
+    ? conn.selectFrom(spec.table).where(spec.column, 'is', null)
+    : conn.selectFrom(spec.table).where(spec.column, '=', spec.value)
   if (spec.ignore !== undefined && spec.ignore.id !== undefined && spec.ignore.id !== null) {
     assertSafeIdentifier(spec.ignore.idColumn, 'database rule ignore idColumn')
     query = query.where(spec.ignore.idColumn, '!=', spec.ignore.id)
@@ -74,10 +76,16 @@ async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
 
   for (const cond of spec.conditions) {
     assertSafeIdentifier(cond.column, 'database rule condition column')
-    if (cond.type === 'eq')
-      query = query.where(cond.column, '=', cond.value)
-    else if (cond.type === 'neq')
-      query = query.where(cond.column, '!=', cond.value)
+    if (cond.type === 'eq') {
+      query = cond.value === null
+        ? query.where(cond.column, 'is', null)
+        : query.where(cond.column, '=', cond.value)
+    }
+    else if (cond.type === 'neq') {
+      query = cond.value === null
+        ? query.where(cond.column, 'is not', null)
+        : query.where(cond.column, '!=', cond.value)
+    }
     else if (cond.type === 'null')
       query = query.where(cond.column, 'is', null)
     else if (cond.type === 'notNull')

@@ -388,13 +388,13 @@ export class LruCacheStore extends EventEmitter {
    * when absent or expired; an existing key keeps its expiry. No await between
    * the read and the write, so it is atomic within the process.
    */
-  async increment(key: string, amount = 1): Promise<number> {
+  async increment(key: string, amount = 1, ttl?: number): Promise<number> {
     if (!Number.isSafeInteger(amount))
       throw new TypeError(`Cannot increment cache key "${key}" by ${amount}: not an integer`)
     const fullKey = this.k(key)
     const entry = this.live(fullKey)
     if (!entry) {
-      this.write(key, amount)
+      this.write(key, amount, ttl)
       return amount
     }
     if (typeof entry.value !== 'number' || !Number.isSafeInteger(entry.value))

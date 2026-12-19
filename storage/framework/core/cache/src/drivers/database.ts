@@ -498,7 +498,7 @@ export class DatabaseCacheStore extends EventEmitter {
    * conflict-free insertion, row locking on Postgres/MySQL, and BEGIN IMMEDIATE
    * on SQLite), creating it at `amount` when absent or expired.
    */
-  async increment(key: string, amount = 1): Promise<number> {
+  async increment(key: string, amount = 1, ttl?: number): Promise<number> {
     if (!Number.isSafeInteger(amount))
       throw new TypeError(`Cannot increment cache key "${key}" by ${amount}: not an integer`)
 
@@ -507,7 +507,7 @@ export class DatabaseCacheStore extends EventEmitter {
 
     const step = async (client: DatabaseCacheClient): Promise<number> => {
       const now = Date.now()
-      const defaultExpiry = this.expiryFor(undefined)
+      const defaultExpiry = this.expiryFor(ttl)
 
       // Cold-key atomic insert-if-absent eliminates lost updates when two concurrent
       // callers both see no row before taking a row lock on Postgres/MySQL.
@@ -629,7 +629,7 @@ export class DatabaseCacheStore extends EventEmitter {
 
     const sql = dialect === 'postgres'
       ? `DELETE FROM ${qualified} WHERE cache_key LIKE $1 ESCAPE '\\' AND expires_at IS NOT NULL AND expires_at <= $2`
-      : `DELETE FROM ${qualified} WHERE cache_key LIKE ? AND expires_at IS NOT NULL AND expires_at <= ?`
+      : `DELETE FROM ${qualified} WHERE BINARY cache_key LIKE ? ESCAPE '\\\\' AND expires_at IS NOT NULL AND expires_at <= ?`
     const res = await db.unsafe(sql, [`${escapeLike(this.prefix)}:%`, now])
     return affectedCount(res)
   }
@@ -664,7 +664,7 @@ export class DatabaseCacheStore extends EventEmitter {
     else {
       const sql = dialect === 'postgres'
         ? `SELECT COUNT(*) AS n FROM ${qualified} WHERE cache_key LIKE $1 ESCAPE '\\' AND (expires_at IS NULL OR expires_at > $2)`
-        : `SELECT COUNT(*) AS n FROM ${qualified} WHERE cache_key LIKE ? AND (expires_at IS NULL OR expires_at > ?)`
+        : `SELECT COUNT(*) AS n FROM ${qualified} WHERE BINARY cache_key LIKE ? ESCAPE '\\\\' AND (expires_at IS NULL OR expires_at > ?)`
       rows = extractRows<{ n: number | string }>(await db.unsafe(sql, [`${escapeLike(this.prefix)}:%`, now]))
     }
 

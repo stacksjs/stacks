@@ -8,7 +8,7 @@ import type { VerifiedRegistrationResponse } from '@stacksjs/ts-auth'
 import { Buffer } from 'node:buffer'
 import type { Insertable } from '@stacksjs/database/runtime'
 
-import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { User } from '@stacksjs/orm'
 
 type UserModel = NonNullable<Awaited<ReturnType<typeof User.find>>>
@@ -213,7 +213,7 @@ export async function updatePasskeyCounter(
         .where('user_id', '=', userId)
         .execute()
       return true
-    })
+    }, sqliteWriteOptions())
   }
 
   const claimed = await db

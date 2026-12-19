@@ -265,7 +265,7 @@ export class SqliteCacheStore extends EventEmitter {
    * when absent or expired; an existing key keeps its expiry. Atomic across
    * processes: the read and write run in one immediate transaction.
    */
-  async increment(key: string, amount = 1): Promise<number> {
+  async increment(key: string, amount = 1, ttl?: number): Promise<number> {
     if (!Number.isSafeInteger(amount))
       throw new TypeError(`Cannot increment cache key "${key}" by ${amount}: not an integer`)
     const k = this.k(key)
@@ -274,7 +274,7 @@ export class SqliteCacheStore extends EventEmitter {
       const row = this.db.query(`SELECT value, expires_at FROM ${this.qualified} WHERE cache_key = ?`).get(k) as { value: string, expires_at: number | null } | null
       if (!row || (row.expires_at != null && row.expires_at <= now)) {
         this.db.query(`INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`)
-          .run(k, JSON.stringify(amount), this.expiryFor(undefined))
+          .run(k, JSON.stringify(amount), this.expiryFor(ttl))
         return amount
       }
       const current = JSON.parse(row.value) as unknown

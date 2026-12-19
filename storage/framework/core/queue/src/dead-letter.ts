@@ -176,6 +176,9 @@ export async function retryDeadLetterJob(id: number): Promise<boolean> {
  * Returns the number of rows deleted; 0 when the table is missing.
  */
 export async function purgeDeadLetterJobs(olderThanDays: number = 30): Promise<number> {
+  if (!Number.isFinite(olderThanDays) || olderThanDays < 0) {
+    throw new RangeError('purgeDeadLetterJobs olderThanDays must be a finite number >= 0')
+  }
   try {
     const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000)
       .toISOString().slice(0, 19).replace('T', ' ')
