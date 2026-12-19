@@ -12,9 +12,8 @@ export default new Action({
     if (!rawId || !/^[A-Za-z0-9_:-]{1,128}$/.test(rawId))
       return response.json({ error: 'A valid error id is required' }, 422)
 
-    const id = /^\d+$/.test(rawId) ? Number(rawId) : rawId
     try {
-      const result = await readErrorById(id)
+      const result = await readErrorById(rawId)
 
       if (!result.data) {
         return response.json({ error: 'Error not found' }, 404)

@@ -2,9 +2,11 @@ import type { RequestInstance } from '@stacksjs/types'
 import { errors } from '@stacksjs/commerce'
 import { expect, spyOn, test } from 'bun:test'
 import { resetDashboardProviders, resolveDashboardDriver } from '../../storage/framework/defaults/app/Actions/Dashboard/dashboard-provider'
+import * as errorProvider from '../../storage/framework/defaults/app/Actions/Monitoring/error-provider'
 import destroy from '../../storage/framework/defaults/app/Actions/Monitoring/ErrorDestroyAction'
 import ignore from '../../storage/framework/defaults/app/Actions/Monitoring/ErrorIgnoreAction'
 import resolve from '../../storage/framework/defaults/app/Actions/Monitoring/ErrorResolveAction'
+import show from '../../storage/framework/defaults/app/Actions/Monitoring/ErrorShowAction'
 import reopen from '../../storage/framework/defaults/app/Actions/Monitoring/ErrorUnresolveAction'
 
 const mutations = [
@@ -53,5 +55,18 @@ test('a list of messages cannot be coerced to the name of a local group', async 
   }
   finally {
     write.mockRestore()
+  }
+})
+
+test('opaque digit-only issue ids retain leading zeros and full precision', async () => {
+  const read = spyOn(errorProvider, 'readErrorById').mockResolvedValue({ data: undefined })
+  try {
+    for (const id of ['0007', '9007199254740993']) {
+      await show.handle({ getParam: () => id } as unknown as RequestInstance)
+      expect(read).toHaveBeenLastCalledWith(id)
+    }
+  }
+  finally {
+    read.mockRestore()
   }
 })

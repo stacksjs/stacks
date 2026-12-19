@@ -3,7 +3,7 @@ import { dashboardApi } from '../dashboard-api'
 import { useStorage } from '@stacksjs/browser/composables/useStorage'
 
 export interface GroupedError {
-  id: number
+  id: number | string
   type: string
   message: string
   stack: string | null
@@ -14,7 +14,7 @@ export interface GroupedError {
 }
 
 export interface ErrorRecord {
-  id: number
+  id: number | string
   type: string
   message: string
   stack: string | null
