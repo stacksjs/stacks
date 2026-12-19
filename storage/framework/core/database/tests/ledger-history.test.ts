@@ -121,6 +121,20 @@ describe('whether the next migrate would run anything', () => {
     expect(audit.drift).toBe(false)
   })
 
+  it('keeps failed TypeScript captures visible to --require-applied until recorded', async () => {
+    const file = '0000000002-alter-teams.ts'
+    writeFileSync(join(dir, file), "export default () => { throw new Error('capture failed') }")
+    const before = await auditMigrationLedger({ dir, dialect: 'sqlite', run })
+    expect(before.behind).toBe(true)
+    expect(before.entries.find(entry => entry.file === file)).toMatchObject({ recorded: false, status: 'unverifiable' })
+
+    db.run('INSERT INTO migrations (migration) VALUES (?)', [file])
+    const after = await auditMigrationLedger({ dir, dialect: 'sqlite', run })
+    expect(after.behind).toBe(false)
+    expect(after.entries.find(entry => entry.file === file)).toMatchObject({ recorded: true, status: 'unverifiable' })
+    expect(after.orphans).toEqual([])
+  })
+
   it('a data migration that has not run is behind, though the schema cannot show it', async () => {
     writeFileSync(join(dir, '0000000002-seed-teams.sql'), `INSERT INTO "teams" ("name") VALUES ('first');`)
     const audit = await auditMigrationLedger({ dir, dialect: 'sqlite', run })

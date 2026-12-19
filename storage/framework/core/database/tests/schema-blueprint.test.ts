@@ -243,6 +243,19 @@ describe('TypeScript migrations — execution, ledger, and no down() required', 
     expect(isMigrationFile('notes.md')).toBe(false)
   })
 
+  it('captures data-only handlers without running writes and rejects unsupported schema APIs', async () => {
+    const dir = makeTempDir('stacks-ts-data-')
+    const data = join(dir, 'data.ts')
+    writeFileSync(data, `export default async ({ db }) => {
+      await db.unsafe('UPDATE non_existent_fixture SET value = 1').execute()
+    }`)
+    expect(await compileTypeScriptMigrationSql(data, 'sqlite')).toEqual([])
+
+    const unsupported = join(dir, 'unsupported.ts')
+    writeFileSync(unsupported, "export default async ({ db }) => db.schema.createTable('teams').execute()")
+    await expect(compileTypeScriptMigrationSql(unsupported, 'sqlite')).rejects.toThrow('db.schema')
+  })
+
   it('executes zero-wrapper default functions, top-level await, defineMigration(fn), and legacy up() exports against real SQLite', async () => {
     const dir = makeTempDir('stacks-ts-mig-')
     const sqlite = new Database(':memory:')
@@ -295,8 +308,12 @@ export default defineMigration(async ({ schema }) => {
 `)
 
     try {
+      expect(await compileTypeScriptMigrationSql(file3, 'sqlite')).toEqual([])
       const r1 = await executeTypeScriptMigration(file1, { dialect: 'sqlite', executor: exec, recordInLedger: true, batch: 1 })
       const r2 = await executeTypeScriptMigration(file2, { dialect: 'sqlite', executor: exec, recordInLedger: true, batch: 1 })
+      const before = await auditMigrationLedger({ dir, dialect: 'sqlite', run: async sql => sqlite.query(sql).all() as Record<string, unknown>[] })
+      expect(before.behind).toBe(true)
+      expect(before.entries.find(entry => entry.file.endsWith('add-status-to-invoices.ts'))?.status).toBe('pending')
       const r3 = await executeTypeScriptMigration(file3, { dialect: 'sqlite', executor: exec, recordInLedger: true, batch: 1 })
 
       expect(r1.migration).toBe('0000000001-create-accounts-table.ts')
@@ -340,6 +357,7 @@ export default defineMigration(async ({ schema }) => {
       const byFile = new Map(audit.entries.map(e => [e.file, e.status]))
       expect(byFile.get('0000000001-create-accounts-table.ts')).toBe('applied')
       expect(byFile.get('0000000002-create-invoices-table.ts')).toBe('applied')
+      expect(byFile.get('0000000003-add-status-to-invoices.ts')).toBe('applied')
       expect(audit.orphans).toEqual([])
     }
     finally {

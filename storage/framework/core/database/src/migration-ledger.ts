@@ -73,7 +73,7 @@ export type MigrationStatus =
   | 'pending'
   /** Not recorded, and only some effects are present — needs a human. */
   | 'partial'
-  /** Nothing schema-visible to check (pure DML). Status cannot be inferred. */
+  /** No schema evidence, either pure DML or failed SQL capture. */
   | 'unverifiable'
   /** Recorded, but effects are missing — the schema drifted away from history. */
   | 'reverted'
@@ -1016,12 +1016,12 @@ export async function auditMigrationLedger(options: {
   // its own, to tell a deliberate later drop from a lost effect.
   const sources = new Map<string, string>()
   const gated = files.filter(file => gate?.exclude.has(file))
-  for (const file of files) {
-    if (gate?.exclude.has(file))
-      continue
+  // The runner queues filenames independently of our ability to inspect SQL.
+  const enabled = files.filter(file => !gate?.exclude.has(file))
+  for (const file of enabled) {
     try {
       const sql = isTypeScriptMigrationFile(file)
-        ? (await compileTypeScriptMigrationSql(join(dir, file), dialect)).join(';\n')
+        ? (await compileTypeScriptMigrationSql(join(dir, file), dialect, schema)).join(';\n')
         : readFileSync(join(dir, file), 'utf8')
       sources.set(file, gate ? gate.rewrite(sql) : sql)
     }
@@ -1034,31 +1034,29 @@ export async function auditMigrationLedger(options: {
   // list ran after it. Keyed by effect so the lookup is exact — dropping
   // `trails_country_state_index` must not excuse a missing table of the same
   // name, nor an index of that name on a different migration's behalf.
-  const readFiles = [...sources.keys()]
   const removedLater = new Map<string, Set<string>>()
   // Tables a later migration drops. Everything ON a dropped table goes with it
   // - indexes, columns, constraints - and no engine records those individually,
   // so an index effect is not looked for by name once its table is gone.
   const tablesDroppedLater = new Map<string, Set<string>>()
-  for (let i = 0; i < readFiles.length; i++) {
+  for (let i = 0; i < enabled.length; i++) {
     const laterKeys = new Set<string>()
     const laterTables = new Set<string>()
-    for (let j = i + 1; j < readFiles.length; j++) {
-      for (const removal of migrationRemovals(sources.get(readFiles[j]!)!)) {
+    for (let j = i + 1; j < enabled.length; j++) {
+      for (const removal of migrationRemovals(sources.get(enabled[j]!) ?? '')) {
         laterKeys.add(removalKey(removal))
         if (removal.kind === 'table')
           laterTables.add(removal.name.toLowerCase())
       }
     }
-    removedLater.set(readFiles[i]!, laterKeys)
-    tablesDroppedLater.set(readFiles[i]!, laterTables)
+    removedLater.set(enabled[i]!, laterKeys)
+    tablesDroppedLater.set(enabled[i]!, laterTables)
   }
 
   const entries: MigrationLedgerEntry[] = []
-  for (const file of readFiles) {
-    const sql = sources.get(file)!
-
-    const effects = verifiableEffects(migrationEffects(sql), dialect)
+  for (const file of enabled) {
+    const sql = sources.get(file)
+    const effects = sql === undefined ? [] : verifiableEffects(migrationEffects(sql), dialect)
     const isRecorded = recorded.has(file)
     const dropped = removedLater.get(file) ?? new Set<string>()
     /*
@@ -1092,30 +1090,24 @@ export async function auditMigrationLedger(options: {
       || (effect.table !== undefined && droppedTables.has(effect.table.toLowerCase()))
     const present = effects.filter(survives)
     const absent = effects.filter(effect => !survives(effect))
-    const status = classifyMigration(isRecorded, present, absent)
+    const status = sql === undefined ? 'unverifiable' : classifyMigration(isRecorded, present, absent)
     counts[status] += 1
     entries.push({ file, logical: logicalName(file), recorded: isRecorded, status, effects, present, absent })
   }
 
-  // Planned against the files that were actually READ, which is what the
-  // classification above used. Planning against the raw directory listing
-  // instead would let an unreadable file produce a remap target that has no
-  // entry, so the audit's report and the reconciler's actions could disagree.
-  // Gated files are still the corpus: a ledger row naming one is not an
-  // orphan, and a renumbered one still has a counterpart.
-  const readable = [...entries.map(entry => entry.file), ...gated].sort()
-  const readableSet = new Set(readable)
-  // Rows of another corpus come out before planning, so no logical-name match
-  // can repoint one onto a file of this corpus that never ran here.
-  const foreign = foreignLedgerRows(ledger.filter(row => !readableSet.has(row)), dir)
+  // Gated files and failed captures still exist on disk. Never remap an
+  // older ledger row onto an unreadable file and silently skip its execution.
+  const onDisk = new Set(files)
+  const foreign = foreignLedgerRows(ledger.filter(row => !onDisk.has(row)), dir)
   const foreignSet = new Set(foreign.map(row => row.migration))
   const own = ledger.filter(row => !foreignSet.has(row))
-  const remapPlan = planLedgerRemap(own, readable)
+  const remapPlan = planLedgerRemap(own, files)
+  remapPlan.remap = remapPlan.remap.filter(({ to }) => sources.has(to) || gate?.exclude.has(to))
   const renamedTo = new Map(remapPlan.remap.map(r => [r.from, r.to]))
-  const history = historyRows(remapPlan, readable, new Set(own))
+  const history = historyRows(remapPlan, files, new Set(own))
   const historySet = new Set(history)
   const orphans: LedgerOrphan[] = own
-    .filter(row => !readableSet.has(row) && !historySet.has(row))
+    .filter(row => !onDisk.has(row) && !historySet.has(row))
     .map(row => ({ migration: row, renamedTo: renamedTo.get(row) }))
 
   const behind = entries.some(entry => !entry.recorded)

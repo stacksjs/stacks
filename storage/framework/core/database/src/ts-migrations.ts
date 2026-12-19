@@ -33,7 +33,7 @@
  */
 
 import type { SchemaDialect } from './blueprint'
-import type { SchemaBuilder, SchemaSqlExecutor } from './schema'
+import type { SchemaBuilder, SchemaSnapshot, SchemaSqlExecutor } from './schema'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -258,13 +258,6 @@ export async function loadTypeScriptMigration(filePath: string): Promise<SchemaM
   }
 }
 
-/**
- * Compile a TypeScript migration's `Schema.*` operations into SQL statements
- * for `dialect` without executing them against any database.
- *
- * Supports direct default functions, `defineMigration(fn)`, top-level
- * `await Schema.*`, and legacy `{ up }` exports.
- */
 function sourceUsesTopLevelMigrationApi(absPath: string): boolean {
   try {
     const src = readFileSync(absPath, 'utf8')
@@ -275,28 +268,39 @@ function sourceUsesTopLevelMigrationApi(absPath: string): boolean {
   }
 }
 
+/**
+ * Compile a TypeScript migration's `Schema.*` operations into SQL statements
+ * for `dialect` without executing them against any database.
+ *
+ * Supports direct default functions, `defineMigration(fn)`, top-level
+ * `await Schema.*`, and legacy `{ up }` exports.
+ */
 export async function compileTypeScriptMigrationSql(
   filePath: string,
   dialect: SchemaDialect = normalizeSchemaDialect(getDatabaseDialect()),
+  snapshot?: SchemaSnapshot,
 ): Promise<string[]> {
   const abs = resolve(filePath)
-  const { statements } = await runWithSchemaContext({ mode: 'capture', dialect }, async () => {
+  const { statements } = await runWithSchemaContext({ mode: 'capture', dialect, snapshot }, () => db.pretend(async () => {
     const ctx = activeSchemaContext()!
     const mod = await importMigrationModule(abs, ctx)
     const resolved = resolveMigrationExport(mod)
     if (resolved.handler) {
-      await resolved.handler({ schema: Schema, db, dialect })
-      if (ctx.statements.length === 0) {
-        throw new Error(
-          `TypeScript migration "${basename(abs)}" exported a handler that produced 0 Schema DDL statements. `
-          + 'Use Stacks `Schema.create` / `Schema.table` (or auto-generate from `app/Models/` via `buddy generate:migrations`) instead of Kysely `db.schema`.',
-        )
-      }
+      // Conditional and data-only handlers can legitimately emit no DDL.
+      // Diagnose the unsupported Kysely API only when it is actually used.
+      const captureDb = Object.create(db, {
+        schema: {
+          get() {
+            throw new Error(`TypeScript migration "${basename(abs)}" uses Kysely db.schema. Use Stacks Schema.create or Schema.table.`)
+          },
+        },
+      }) as typeof db
+      await resolved.handler({ schema: Schema, db: captureDb, dialect })
       return
     }
     if (ctx.statements.length === 0 && !sourceUsesTopLevelMigrationApi(abs))
       throw missingMigrationHandlerError(abs)
-  })
+  }))
   return statements
 }
 

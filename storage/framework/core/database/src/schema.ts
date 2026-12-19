@@ -18,7 +18,14 @@ export interface SchemaSqlExecutor {
   unsafe: (sql: string, params?: unknown[]) => { execute: () => Promise<unknown> }
 }
 
+/** Lowercase catalog names for evaluating migration guards without live queries. */
+export interface SchemaSnapshot {
+  tables: ReadonlySet<string>
+  columns: ReadonlyMap<string, ReadonlySet<string>>
+}
+
 export interface SchemaContext {
+  snapshot?: SchemaSnapshot
   mode: 'execute' | 'capture'
   dialect: SchemaDialect
   executor?: SchemaSqlExecutor
@@ -89,6 +96,7 @@ export async function runWithSchemaContext<T>(
     mode: 'execute' | 'capture'
     dialect?: SchemaDialect
     executor?: SchemaSqlExecutor
+    snapshot?: SchemaSnapshot
   },
   callback: () => T | Promise<T>,
 ): Promise<{ result: T, statements: string[] }> {
@@ -96,6 +104,7 @@ export async function runWithSchemaContext<T>(
     mode: options.mode,
     dialect: options.dialect ?? normalizeSchemaDialect(getDatabaseDialect()),
     executor: options.executor,
+    snapshot: options.snapshot,
     statements: [],
     queue: Promise.resolve(),
   }
@@ -234,7 +243,7 @@ export class SchemaBuilder {
   public async hasTable(table: string): Promise<boolean> {
     const ctx = activeSchemaContext()
     if (ctx?.mode === 'capture')
-      return false
+      return ctx.snapshot?.tables.has(table.toLowerCase()) ?? false
     const dialect = this.resolveDialect()
     const executor = this.resolveExecutor()
     return tableExists(table, executor, dialect)
@@ -244,7 +253,7 @@ export class SchemaBuilder {
   public async hasColumn(table: string, column: string): Promise<boolean> {
     const ctx = activeSchemaContext()
     if (ctx?.mode === 'capture')
-      return false
+      return ctx.snapshot?.columns.get(table.toLowerCase())?.has(column.toLowerCase()) ?? false
     const dialect = this.resolveDialect()
     const executor = this.resolveExecutor()
     return tableHasColumn(table, column, executor, dialect)
@@ -263,7 +272,7 @@ export class SchemaBuilder {
   public async getColumnListing(table: string): Promise<string[]> {
     const ctx = activeSchemaContext()
     if (ctx?.mode === 'capture')
-      return []
+      return Array.from(ctx.snapshot?.columns.get(table.toLowerCase()) ?? [])
     const dialect = this.resolveDialect()
     const executor = this.resolveExecutor()
 
