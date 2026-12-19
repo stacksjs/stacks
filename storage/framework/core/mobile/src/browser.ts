@@ -1,5 +1,5 @@
 import { deepLinks as craftDeepLinks } from 'craft-native/mobile'
-import { craftHost, whenBridgeReady } from './bridge'
+import { subscribeWhenReady, whenBridgeReady } from './bridge'
 import type { DeepLinksApi } from './types'
 
 export { craftRoot, hasNativeMobileHost, whenBridgeReady } from './bridge'
@@ -29,21 +29,9 @@ export const deepLinks: DeepLinksApi = {
     return normalizeDeepLinkURL(await craftDeepLinks.getInitialURL?.())
   },
   onLink(callback) {
-    let stop: (() => void) | null = null
-    let cancelled = false
-    const subscribe = (): void => {
-      if (cancelled) return
-      stop = craftDeepLinks.onLink?.((value: unknown, link?: { initial?: boolean }) => {
-        const url = normalizeDeepLinkURL(value)
-        if (url) callback(url, { initial: link?.initial === true })
-      }) ?? null
-    }
-    // Synchronous when the bridge is already there.
-    if (craftHost()?.craft) subscribe()
-    else void whenBridgeReady().then(subscribe)
-    return () => {
-      cancelled = true
-      stop?.()
-    }
+    return subscribeWhenReady(() => craftDeepLinks.onLink?.((value: unknown, link?: { initial?: boolean }) => {
+      const url = normalizeDeepLinkURL(value)
+      if (url) callback(url, { initial: link?.initial === true })
+    }), 15_000)
   },
 }

@@ -93,14 +93,22 @@ export function whenBridgeReady(timeoutMs = 15_000): Promise<boolean> {
   if (!current || !bridgePending() || typeof current.addEventListener !== 'function') return Promise.resolve(false)
 
   return new Promise<boolean>((resolve) => {
-    const done = (): void => {
-      clearTimeout(timer)
-      current.removeEventListener('craftReady', done)
-      resolve(Boolean(current.craft))
-    }
-    const timer = setTimeout(done, timeoutMs)
-    current.addEventListener('craftReady', done)
+    listenForBridge(current, timeoutMs, () => resolve(Boolean(current.craft)))
   })
+}
+
+function listenForBridge(current: CraftHost, timeoutMs: number, ready: () => void): () => void {
+  const done = (): void => {
+    cancel()
+    ready()
+  }
+  const timer = setTimeout(done, timeoutMs)
+  const cancel = (): void => {
+    clearTimeout(timer)
+    current.removeEventListener('craftReady', done)
+  }
+  current.addEventListener('craftReady', done)
+  return cancel
 }
 
 const BLOCKED_LOOKUP_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -195,15 +203,23 @@ export async function afterBridge<T>(run: () => T | Promise<T>, timeoutMs = BRID
 export function subscribeWhenReady(subscribe: () => (() => void) | void, timeoutMs = BRIDGE_WAIT_MS): () => void {
   let stop: (() => void) | void
   let cancelled = false
-  if (!bridgePending()) {
+  const current = craftHost()
+  if (!bridgePending() || !current || typeof current.addEventListener !== 'function') {
     stop = subscribe()
   }
   else {
-    void whenBridgeReady(timeoutMs).then(() => {
-      if (!cancelled) stop = subscribe()
+    stop = listenForBridge(current, timeoutMs, () => {
+      stop = undefined
+      queueMicrotask(() => {
+        if (cancelled) return
+        const unsubscribe = subscribe()
+        if (cancelled) unsubscribe?.()
+        else stop = unsubscribe
+      })
     })
   }
   return () => {
+    if (cancelled) return
     cancelled = true
     if (typeof stop === 'function') stop()
   }

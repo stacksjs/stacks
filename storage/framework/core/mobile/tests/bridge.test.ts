@@ -187,3 +187,17 @@ describe('non-DOM globalThis fallback and macos native host detection', () => {
     expect(hasNativeHost()).toBe(false)
   })
 })
+
+it('unsubscribing immediately releases a pending deep link readiness listener', () => {
+  const current = Object.assign(setHost(), { CraftAndroid: {} })
+  const remove = current.removeEventListener.bind(current)
+  let removals = 0
+  current.removeEventListener = (...args) => {
+    if (args[0] === 'craftReady') removals++
+    remove(...args)
+  }
+  const stop = deepLinks.onLink(() => {})
+  stop()
+  stop()
+  expect(removals).toBe(1)
+})

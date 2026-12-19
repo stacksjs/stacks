@@ -318,3 +318,33 @@ test('a permanent refusal stops sibling retries while preserving the session for
   expect(server.attempts.get(1)).toBe(1)
   expect(server.sessions.has(storage.getItem('draft')!)).toBe(true)
 })
+
+test('a late action response never forgets the next upload session', async () => {
+  const file = fileOf(PART)
+  const storage = memoryStorage()
+  const key = uploadResumeKey(file, '/attach')
+  const server = fakeServer()
+  const replacement = 'b'.repeat(32)
+  await sendUpload('/attach', file, {
+    storage,
+    threshold: 1,
+    transport: async (path, init) => {
+      if (path !== '/attach') return server.transport(path, init)
+      storage.setItem(key, replacement)
+      return new Response(null, { status: 204 })
+    },
+  })
+  expect(storage.getItem(key)).toBe(replacement)
+})
+
+test('unavailable resume storage does not prevent sending the file', async () => {
+  const server = fakeServer()
+  const denied = (): never => { throw new Error('Storage blocked') }
+  const result = await uploadInParts(fileOf(PART), {
+    endpoint: '/uploads',
+    transport: server.transport,
+    resumeKey: 'draft',
+    storage: { getItem: denied, setItem: denied, removeItem: denied },
+  })
+  expect(result.received).toEqual([0])
+})

@@ -84,7 +84,7 @@ export function uploadResumeKey(file: Blob & { name?: string, lastModified?: num
 
 const defaultTransport: UploadTransport = (path, init) => fetch(path, { credentials: 'include', ...init })
 
-function storageOf(options: UploadInPartsOptions): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null {
+function storageOf(options: Pick<UploadInPartsOptions, 'storage'>): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null {
   if (options.storage !== undefined)
     return options.storage
   try {
@@ -93,6 +93,16 @@ function storageOf(options: UploadInPartsOptions): Pick<Storage, 'getItem' | 'se
   catch {
     // Private browsing, or a frame without storage: no resuming, nothing else lost.
     return null
+  }
+}
+
+function forgetSession(store: ReturnType<typeof storageOf>, key: string | undefined, id: string): void {
+  try {
+    if (key && store?.getItem(key) === id)
+      store.removeItem(key)
+  }
+  catch {
+    // The browser can withdraw access to storage while a request is in flight.
   }
 }
 
@@ -176,7 +186,13 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
 
   // Continue the session this file had, when the server still has it and it is this file's.
   let session: UploadSession | null = null
-  const remembered = store?.getItem(options.resumeKey!) || null
+  let remembered: string | null = null
+  try {
+    if (options.resumeKey) remembered = store?.getItem(options.resumeKey) ?? null
+  }
+  catch {
+    // A blocked store only disables resuming.
+  }
   if (remembered && /^[a-f0-9]{32}$/.test(remembered)) {
     const response = await attempt(() => transport(`${endpoint}/${remembered}`, { method: 'GET', signal }))
     if (!response.ok && response.status !== 404 && response.status !== 410)
@@ -185,7 +201,7 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
     if (found?.upload?.id === remembered && found.upload.size === file.size)
       session = found.upload
     else
-      store?.removeItem(options.resumeKey!)
+      forgetSession(store, options.resumeKey, remembered)
   }
 
   if (!session) {
@@ -208,8 +224,14 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
     throw new UploadRefused('The upload server returned an invalid session.', 502, null)
   }
   const { id, partBytes, parts } = session
-  if (options.resumeKey && id !== remembered)
-    store?.setItem(options.resumeKey, id)
+  if (options.resumeKey && id !== remembered) {
+    try {
+      store?.setItem(options.resumeKey, id)
+    }
+    catch {
+      // A full store must not strand an upload that already has a session.
+    }
+  }
   const have = new Set(session.received)
   const sizeOf = (index: number): number => Math.min(partBytes, file.size - index * partBytes)
   const flying = new Map<number, number>()
@@ -261,8 +283,8 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
     flying.delete(index)
     if (!response.ok) {
       // The session is gone (expired, or removed): the next call starts a new one.
-      if (response.status === 404 && options.resumeKey)
-        store?.removeItem(options.resumeKey)
+      if (response.status === 404)
+        forgetSession(store, options.resumeKey, id)
       throw await refusal(response, 'The upload could not be sent. Try again.')
     }
     settled += sizeOf(index)
@@ -284,8 +306,7 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
     await Promise.allSettled(workers)
     if (isAbort(error) || signal?.aborted) {
       // Cancelled on purpose: the server need not keep the parts, and the next pick starts clean.
-      if (options.resumeKey)
-        store?.removeItem(options.resumeKey)
+      forgetSession(store, options.resumeKey, id)
       void transport(`${endpoint}/${id}`, { method: 'DELETE', keepalive: true }).catch(() => {})
     }
     throw error
@@ -306,7 +327,7 @@ export function forgetUpload(resumeKey: string, storage?: Pick<Storage, 'removeI
 }
 
 /** A file up to this size goes in one request: sending it in parts would only add round trips. */
-export const DEFAULT_SINGLE_REQUEST_BYTES = 8 * 1024 * 1024
+export const DEFAULT_SINGLE_REQUEST_BYTES: number = 8 * 1024 * 1024
 
 export interface SendUploadOptions extends Omit<UploadInPartsOptions, 'endpoint' | 'resumeKey' | 'storage'> {
   /** Where the session routes live. Default `/uploads`. */
@@ -332,12 +353,8 @@ export interface SendUploadOptions extends Omit<UploadInPartsOptions, 'endpoint'
 const blobSessions = new WeakMap<Blob, Map<string, string>>()
 
 function blobStorage(file: Blob) {
-  let sessions = blobSessions.get(file)
-  if (!sessions) {
-    sessions = new Map()
-    blobSessions.set(file, sessions)
-  }
-  const items = sessions
+  const items = blobSessions.get(file) ?? new Map<string, string>()
+  blobSessions.set(file, items)
   return {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, id: string) => { items.set(key, id) },
@@ -362,7 +379,9 @@ function appendField(body: FormData, name: string, value: string | Blob, fallbac
  * in one multipart request; a large one in parts through the upload session
  * routes (`uploadInParts`), then the action is posted the session's id in
  * place of the file. The same file sent again carries on from the parts that
- * arrived. Answers the action's response; a refusal while sending parts is
+ * arrived. For an unnamed Blob, retries must reuse the same object, since
+ * its size alone cannot identify the content across reloads.
+ * Answers the action's response; a refusal while sending parts is
  * answered as a response too, with the server's status and words, so a
  * caller reads every outcome the same way. Only a cancel or a network failure
  * that outlasts the retries throws.
@@ -409,7 +428,7 @@ export async function sendUpload(path: string, file: unknown, options: SendUploa
   const response = await transport(path, { method: 'POST', body, ...(options.signal ? { signal: options.signal } : {}) })
   const spent = options.spent ?? (status => status < 300 || status === 404 || status === 422)
   // Taken, or refused for what it is: either way the session is done with, and the same file sent again starts anew.
-  if (spent(response.status) && storage !== null) forgetUpload(resumeKey, storage)
+  if (spent(response.status)) forgetSession(storageOf({ storage }), resumeKey, session.id)
   return response
 }
 
