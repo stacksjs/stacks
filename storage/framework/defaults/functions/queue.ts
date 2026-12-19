@@ -115,7 +115,11 @@ export function useQueue() {
 
   async function retryFailedJobs() {
     try {
-      await retryQueueFailures()
+      const result = await retryQueueFailures()
+      if (result?.success !== true) {
+        error.value = 'Failed to retry failed jobs.'
+        return
+      }
       await fetchAll()
     }
     catch (e) {

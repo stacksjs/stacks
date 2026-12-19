@@ -117,7 +117,9 @@ export function useJobs() {
 
   async function retryOneJob(id: string) {
     try {
-      await retryJob(id)
+      const result = await retryJob(id)
+      if (result?.success !== true)
+        throw new Error(result?.message)
       await loadJobs()
     }
     catch {
@@ -127,7 +129,9 @@ export function useJobs() {
 
   async function retryAllFailedJobs() {
     try {
-      await retryFailedJobs()
+      const result = await retryFailedJobs()
+      if (result?.success !== true)
+        throw new Error(result?.message)
       await loadJobs()
     }
     catch {
