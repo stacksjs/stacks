@@ -126,3 +126,44 @@ describe('cachedComputation', () => {
     expect(await forced).toBe('current')
   })
 })
+
+it('starts a new read immediately after invalidating a pending plan', async () => {
+  const { cache } = counter()
+  const before = cache.get()
+  cache.invalidate()
+  const after = cache.get()
+  expect(await before).toBe('value-1')
+  expect(await after).toBe('value-2')
+})
+
+it('never lets an older plan replace a refresh that finished first', async () => {
+  const old = Promise.withResolvers<string>()
+  let calls = 0
+  const cache = cachedComputation({
+    ttlMs: 30_000,
+    compute: async () => ++calls === 1 ? old.promise : 'new',
+  })
+  const first = cache.get()
+  expect(await cache.get({ fresh: true })).toBe('new')
+  old.resolve('old')
+  expect(await first).toBe('old')
+  expect(await cache.get()).toBe('new')
+})
+
+it('keeps readers on the same refresh when a superseded read fails', async () => {
+  const old = Promise.withResolvers<string>()
+  const refresh = Promise.withResolvers<string>()
+  let calls = 0
+  const cache = cachedComputation({
+    ttlMs: 30_000,
+    compute: async () => ++calls === 1 ? old.promise : refresh.promise,
+  })
+  const first = cache.get()
+  const forced = cache.get({ fresh: true })
+  old.reject(new Error('stale'))
+  await expect(first).rejects.toThrow('stale')
+  const joined = cache.get()
+  refresh.resolve('new')
+  expect(await Promise.all([forced, joined])).toEqual(['new', 'new'])
+  expect(calls).toBe(2)
+})

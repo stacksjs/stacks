@@ -41,16 +41,20 @@ export function cachedComputation<T>(options: CachedComputationOptions<T>): Cach
     if (inFlight)
       return await inFlight
 
-    inFlight = options.compute()
+    const pending = options.compute()
+    inFlight = pending
     try {
-      const value = await inFlight
-      cached = { value, computedAt: now() }
+      const value = await pending
+      // A newer read or invalidation may have superseded this plan.
+      if (inFlight === pending)
+        cached = { value, computedAt: now() }
       return value
     }
     finally {
       // Cleared on failure too, so one rejected computation does not wedge
       // every later caller onto the same rejected promise.
-      inFlight = null
+      if (inFlight === pending)
+        inFlight = null
     }
   }
 
@@ -71,6 +75,7 @@ export function cachedComputation<T>(options: CachedComputationOptions<T>): Cach
     },
     invalidate(): void {
       cached = null
+      inFlight = null
     },
   }
 }

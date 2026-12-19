@@ -58,12 +58,14 @@ export function parseSchedulerRegistry(output: string): SchedulerTask[] {
     const job = value as Record<string, unknown>
     if (typeof job.name !== 'string' || !job.name.trim())
       throw new SchedulerOperationError('A scheduled task is missing its name.')
+    if (typeof job.enabled !== 'boolean')
+      throw new SchedulerOperationError('A scheduled task has an invalid enabled state.')
     return {
       name: job.name,
       pattern: typeof job.pattern === 'string' ? job.pattern : '',
       timezone: typeof job.timezone === 'string' ? job.timezone : 'UTC',
       nextRun: typeof job.nextRun === 'string' ? job.nextRun : null,
-      enabled: job.enabled !== false,
+      enabled: job.enabled,
     }
   })
 }
