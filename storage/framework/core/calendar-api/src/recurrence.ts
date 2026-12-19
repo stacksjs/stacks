@@ -15,6 +15,8 @@ export interface RecurrenceRule {
   interval: number
   count?: number
   until?: Date
+  /** Compare a date-only UNTIL with the occurrence's calendar day in the series timezone. */
+  untilDateOnly?: boolean
   /** Months of the year: 1 (January) to 12 (December). */
   byMonth?: number[]
   /**
@@ -132,6 +134,8 @@ export function parseRRule(rule: string): RecurrenceRule | null {
     if (!isValidCalendarDate(y, m, d) || !isValidTimeOfDay(hh, mm, ss))
       return null
     parsed.until = new Date(Date.UTC(y, m - 1, d, hh, mm, ss))
+    if (match[4] === undefined)
+      parsed.untilDateOnly = true
   }
 
   // RFC 5545: COUNT and UNTIL MUST NOT occur in the same rule.
@@ -427,11 +431,11 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
       }
     }
   }
-  else if (rule.byDay && !rule.byMonthDay) {
+  else if (rule.byDay) {
     const total = daysInYear(targetYear)
     for (let offset = 0; offset < total; offset++) {
       const candidate = utcDay(targetYear, 0, 1 + offset)
-      if (rule.byDay.some(entry => isByDayInYear(entry, candidate)))
+      if (byMonthDayMatches(candidate) && rule.byDay.some(entry => isByDayInYear(entry, candidate)))
         days.push(candidate)
     }
   }
@@ -439,7 +443,7 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
     const length = daysInMonth(targetYear, month)
     for (let day = 1; day <= length; day++) {
       const candidate = utcDay(targetYear, month, day)
-      if (byMonthDayMatches(candidate) && byDayInMonth(candidate))
+      if (byMonthDayMatches(candidate))
         days.push(candidate)
     }
   }
@@ -452,7 +456,7 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
   return { start: yearStart, days: applyBySetPos(days, rule.bySetPos) }
 }
 
-function parseExdates(exdates: ReadonlyArray<Date | string> | undefined): { instants: Set<number>, dates: Set<string> } {
+function parseExdates(exdates: ReadonlyArray<Date | string> | undefined, formatter: Intl.DateTimeFormat | null): { instants: Set<number>, dates: Set<string> } {
   const instants = new Set<number>()
   const dates = new Set<string>()
   if (!exdates?.length)
@@ -489,34 +493,29 @@ function parseExdates(exdates: ReadonlyArray<Date | string> | undefined): { inst
       continue
     }
 
-    const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/)
-    if (isoMatch) {
-      const y = Number(isoMatch[1])
-      const m = Number(isoMatch[2])
-      const d = Number(isoMatch[3])
-      const hh = Number(isoMatch[4])
-      const mm = Number(isoMatch[5])
-      const ss = Number(isoMatch[6])
+    const timestamp = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$/i)
+      ?? trimmed.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/i)
+    if (timestamp) {
+      const y = Number(timestamp[1])
+      const m = Number(timestamp[2])
+      const d = Number(timestamp[3])
+      const hh = Number(timestamp[4])
+      const mm = Number(timestamp[5])
+      const ss = Number(timestamp[6])
       if (!isValidCalendarDate(y, m, d) || !isValidTimeOfDay(hh, mm, ss))
         throw new RangeError(`Invalid EXDATE date-time: "${entry}"`)
-      const parsed = new Date(trimmed)
-      if (Number.isNaN(parsed.getTime()))
-        throw new RangeError(`Invalid EXDATE date-time: "${entry}"`)
-      instants.add(parsed.getTime())
-      continue
-    }
 
-    const basicDateTime = trimmed.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/)
-    if (basicDateTime) {
-      const y = Number(basicDateTime[1])
-      const m = Number(basicDateTime[2])
-      const d = Number(basicDateTime[3])
-      const hh = Number(basicDateTime[4])
-      const mm = Number(basicDateTime[5])
-      const ss = Number(basicDateTime[6])
-      if (!isValidCalendarDate(y, m, d) || !isValidTimeOfDay(hh, mm, ss))
+      const basic = timestamp.length === 8
+      const zone = basic ? timestamp[7] : timestamp[8]
+      const ms = basic ? 0 : Number((timestamp[7] ?? '').padEnd(3, '0').slice(0, 3))
+      const parsed = !zone && formatter
+        ? wallTimeToUtc(y, m, d, hh, mm, ss, formatter).getTime() + ms
+        : zone && zone.toUpperCase() !== 'Z'
+          ? Date.parse(trimmed)
+          : Date.UTC(y, m - 1, d, hh, mm, ss, ms)
+      if (Number.isNaN(parsed))
         throw new RangeError(`Invalid EXDATE date-time: "${entry}"`)
-      instants.add(Date.UTC(y, m - 1, d, hh, mm, ss))
+      instants.add(parsed)
       continue
     }
 
@@ -560,7 +559,7 @@ export function expandRecurrence(
         second: dtstart.getUTCSeconds(),
       }
 
-  const excluded = parseExdates(options?.exdates)
+  const excluded = parseExdates(options?.exdates, formatter)
 
   const results: Date[] = []
   const hardCap = 1000
@@ -590,7 +589,8 @@ export function expandRecurrence(
       occurrence.setUTCMilliseconds(dtstart.getUTCMilliseconds())
       if (occurrence.getTime() < dtstart.getTime())
         continue
-      if (occurrence.getTime() > windowEnd.getTime() || (rule.until && occurrence.getTime() > rule.until.getTime()))
+      const cutoffValue = rule.untilDateOnly ? day : occurrence
+      if (occurrence.getTime() > windowEnd.getTime() || (rule.until && cutoffValue > rule.until))
         return results
       if (rule.count !== undefined && emitted >= rule.count)
         return results

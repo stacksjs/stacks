@@ -132,3 +132,29 @@ it('selects the first copy of a repeated local time in a later period', () => {
   expect(expandRecurrence(parseRRule('FREQ=DAILY;COUNT=3')!, start, start, new Date('2026-10-28'), { timezone: 'Europe/Berlin' }))
     .toEqual([start, new Date('2026-10-25T00:30:00Z'), new Date('2026-10-26T01:30:00Z')])
 })
+
+it('uses the local date for a date-only UNTIL and the instant for a UTC UNTIL', () => {
+  const start = new Date('2026-09-02T04:00:00Z') // Sept 1, 21:00 Pacific
+  const end = new Date('2026-09-05')
+  const options = { timezone: 'America/Los_Angeles' }
+  expect(expandRecurrence(parseRRule('FREQ=DAILY;UNTIL=20260902')!, start, start, end, options))
+    .toEqual([start, new Date('2026-09-03T04:00:00Z')])
+  expect(expandRecurrence(parseRRule('FREQ=DAILY;UNTIL=20260902T235959Z')!, start, start, end, options))
+    .toEqual([start])
+})
+
+it('interprets offset-free EXDATE timestamps in the series timezone', () => {
+  const start = new Date('2026-03-07T14:00:00Z')
+  const dates = expandRecurrence(parseRRule('FREQ=DAILY;COUNT=4')!, start, start, new Date('2026-03-12'), {
+    timezone: 'America/New_York',
+    exdates: ['2026-03-08T09:00:00', '20260309T090000', '2026-03-10T09:00:00Z'],
+  })
+  expect(dates).toEqual([start, new Date('2026-03-10T13:00:00Z')])
+})
+
+it('applies yearly ordinal weekdays across the year when intersecting month days', () => {
+  expect(expand('FREQ=YEARLY;BYDAY=-1FR;BYMONTHDAY=25,26,27,28,29,30,31', '2026-12-25', '2026-01-01', '2027-12-31'))
+    .toEqual(['2026-12-25', '2027-12-31'])
+  expect(expand('FREQ=YEARLY;BYDAY=FR;BYMONTHDAY=13', '2026-02-13', '2026-01-01', '2026-12-31'))
+    .toEqual(['2026-02-13', '2026-03-13', '2026-11-13'])
+})
