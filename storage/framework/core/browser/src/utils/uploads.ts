@@ -196,13 +196,17 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
     if (!response.ok)
       throw await refusal(response, 'The upload could not be started.')
     session = ((await response.json().catch(() => null)) as { upload?: UploadSession } | null)?.upload ?? null
-    if (!session?.id || !(session.partBytes > 0) || !(session.parts > 0))
-      throw new UploadRefused('The upload could not be started.', response.status, null)
-    if (options.resumeKey)
-      store?.setItem(options.resumeKey, session.id)
   }
 
+  if (!session?.id || typeof session.id !== 'string' || session.size !== file.size
+    || !Number.isSafeInteger(session.partBytes) || session.partBytes <= 0
+    || session.parts !== Math.ceil(file.size / session.partBytes) || session.parts <= 0
+    || !Array.isArray(session.received)) {
+    throw new UploadRefused('The upload server returned an invalid session.', 502, null)
+  }
   const { id, partBytes, parts } = session
+  if (options.resumeKey && id !== remembered)
+    store?.setItem(options.resumeKey, id)
   const have = new Set(session.received)
   const sizeOf = (index: number): number => Math.min(partBytes, file.size - index * partBytes)
   const flying = new Map<number, number>()
@@ -309,6 +313,24 @@ export interface SendUploadOptions extends Omit<UploadInPartsOptions, 'endpoint'
   spent?: (status: number) => boolean
 }
 
+// A plain Blob has no stable identity across page loads. Keep its resumable
+// session with this particular object so another same-sized file cannot claim it.
+const blobSessions = new WeakMap<Blob, Map<string, string>>()
+
+function blobStorage(file: Blob) {
+  let sessions = blobSessions.get(file)
+  if (!sessions) {
+    sessions = new Map()
+    blobSessions.set(file, sessions)
+  }
+  const items = sessions
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, id: string) => { items.set(key, id) },
+    removeItem: (key: string) => { items.delete(key) },
+  }
+}
+
 const isBlob = (value: unknown): value is Blob => typeof Blob !== 'undefined' && value instanceof Blob
 
 function appendField(body: FormData, name: string, value: string | Blob, fallbackName: string): void {
@@ -356,9 +378,10 @@ export async function sendUpload(path: string, file: unknown, options: SendUploa
 
   const picked = file as Blob & { name?: string, lastModified?: number }
   const resumeKey = uploadResumeKey({ name: picked.name ?? name, size: file.size, lastModified: picked.lastModified ?? 0 } as Blob & { name: string, lastModified: number }, options.purpose ?? path)
+  const storage = (!picked.name || picked.lastModified === undefined) && options.storage !== null ? blobStorage(file) : options.storage
   let session: UploadSession
   try {
-    session = await uploadInParts(file, { ...options, transport, endpoint: options.endpoint ?? '/uploads', name, resumeKey })
+    session = await uploadInParts(file, { ...options, storage, transport, endpoint: options.endpoint ?? '/uploads', name, resumeKey })
   }
   catch (cause) {
     if (cause instanceof UploadRefused)
@@ -371,7 +394,7 @@ export async function sendUpload(path: string, file: unknown, options: SendUploa
   const response = await transport(path, { method: 'POST', body, ...(options.signal ? { signal: options.signal } : {}) })
   const spent = options.spent ?? (status => status < 300 || status === 404 || status === 422)
   // Taken, or refused for what it is: either way the session is done with, and the same file sent again starts anew.
-  if (spent(response.status)) forgetUpload(resumeKey, options.storage === undefined ? undefined : options.storage)
+  if (spent(response.status) && storage !== null) forgetUpload(resumeKey, storage)
   return response
 }
 

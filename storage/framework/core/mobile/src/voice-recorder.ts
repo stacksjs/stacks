@@ -51,6 +51,7 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
     cancel()
     const mine = owner
     publish({ status: 'requesting', audio: null, error: null })
+    if (owner !== mine) return
     try {
       const startNative = nativeFunctionNow('audioRecording.start')
       if (startNative) {
@@ -102,6 +103,10 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
     }
   }
   async function stop() {
+    if (snapshot.status === 'requesting') {
+      cancel()
+      return
+    }
     if (!nativeOwner) {
       if (recorder && recorder.state !== 'inactive') {
         const active = recorder

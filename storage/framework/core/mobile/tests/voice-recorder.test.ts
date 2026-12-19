@@ -129,3 +129,28 @@ test('recording uploads use the actual native FormData file contract', () => {
     if (previousForm) Object.defineProperty(globalThis, 'FormData', previousForm)
   }
 })
+
+test('stopping during native microphone startup prevents a late recording', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const start = Promise.withResolvers<boolean>()
+  let cancelled = 0
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { craft: { audioRecording: {
+    start: () => start.promise,
+    stop: () => ({ path: '/tmp/voice', size: 1, durationSeconds: 1 }),
+    cancel: () => { cancelled++ },
+  } } } })
+  const recorder = createVoiceRecorder()
+  try {
+    const pending = recorder.start()
+    await recorder.stop()
+    start.resolve(true)
+    await pending
+    expect(recorder.snapshot().status).toBe('idle')
+    expect(cancelled).toBe(1)
+  }
+  finally {
+    recorder.dispose()
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+})

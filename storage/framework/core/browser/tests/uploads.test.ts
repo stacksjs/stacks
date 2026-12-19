@@ -237,3 +237,33 @@ describe('sending a file to an action', () => {
     expect(server.calls).toEqual([])
   })
 })
+
+test('two anonymous blobs with matching sizes never share pending bytes', async () => {
+  const server = fakeServer()
+  const storage = memoryStorage()
+  const sent: string[] = []
+  const transport: typeof server.transport = async (path, init) => {
+    if (path !== '/attach') return server.transport(path, init)
+    const id = (init.body as FormData).get('upload') as string
+    sent.push(new TextDecoder().decode(server.joined(id)))
+    return new Response(null, { status: sent.length === 1 ? 503 : 200 })
+  }
+  const options = { transport, storage, threshold: 1 }
+  await sendUpload('/attach', new Blob(['old']), options)
+  await sendUpload('/attach', new Blob(['new']), options)
+  expect(sent).toEqual(['old', 'new'])
+})
+
+test('an upload plan that omits the final bytes cannot succeed or post the action', async () => {
+  const calls: string[] = []
+  const result = await sendUpload('/attach', fileOf(PART + 1), {
+    threshold: PART,
+    storage: null,
+    transport: async (path) => {
+      calls.push(path)
+      return Response.json({ upload: { id: 'a'.repeat(32), size: PART + 1, parts: 1, partBytes: PART, received: [] } }, { status: 201 })
+    },
+  })
+  expect(result.ok).toBe(false)
+  expect(calls).toEqual(['/uploads'])
+})
