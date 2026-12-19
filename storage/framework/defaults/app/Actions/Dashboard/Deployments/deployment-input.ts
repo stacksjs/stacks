@@ -1,6 +1,7 @@
 import type { ReadableRecord } from '@stacksjs/orm'
 export interface DeploymentCommandInput {
   environment?: unknown
+  env?: unknown
   domain?: unknown
 }
 
@@ -11,10 +12,34 @@ export function booleanValue(value: unknown): boolean {
   return value === true || value === 1 || value === '1' || value === 'true' || value === 'on'
 }
 
-export function deploymentCommandArgs(input: DeploymentCommandInput): string[] {
-  const environment = String(input.environment || 'production').trim().toLowerCase()
+export function deploymentDryRun(...flags: unknown[]): boolean {
+  return flags.some((flag) => {
+    const value = typeof flag === 'string' ? flag.trim().toLowerCase() : flag
+    if (value === undefined || value === false || value === 0 || value === '0' || value === 'false' || value === 'off')
+      return false
+    if (booleanValue(value))
+      return true
+    throw new Error('The dry run flag must be a boolean.')
+  })
+}
+
+function normalizeEnvironment(value: unknown): string {
+  const environment = typeof value === 'string' ? value.trim().toLowerCase() : ''
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(environment))
     throw new Error('Environment must contain only letters, numbers, underscores, and hyphens.')
+  return environment === 'prod' ? 'production' : environment === 'dev' ? 'development' : environment
+}
+
+export function deploymentEnvironment(input: DeploymentCommandInput): string {
+  const environment = input.environment === undefined ? undefined : normalizeEnvironment(input.environment)
+  const env = input.env === undefined ? undefined : normalizeEnvironment(input.env)
+  if (environment && env && environment !== env)
+    throw new Error('Environment and env conflict.')
+  return environment ?? env ?? 'production'
+}
+
+export function deploymentCommandArgs(input: DeploymentCommandInput): string[] {
+  const environment = deploymentEnvironment(input)
 
   const args = ['deploy', '--env', environment, '--no-interaction', '--yes']
   const domain = String(input.domain || '').trim().toLowerCase()

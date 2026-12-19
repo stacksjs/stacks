@@ -5,7 +5,7 @@ import process from 'node:process'
 import { Deployment } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError, dashboardOperationalIssue, requireDashboardAdmin } from '../dashboard-response'
-import { booleanValue, deploymentCommandArgs, deploymentPreviewCommandArgs } from './deployment-input'
+import { booleanValue, deploymentCommandArgs, deploymentDryRun, deploymentPreviewCommandArgs } from './deployment-input'
 import { runDeploymentPreview } from './deployment-preview'
 
 function gitValue(args: string[]): string {
@@ -48,12 +48,19 @@ export default new Action({
     if (denied)
       return denied
 
-    const dryRun = booleanValue(request.get('dryRun') || request.get('dry_run'))
+    let dryRun: boolean
+    try {
+      dryRun = deploymentDryRun(request.get('dryRun'), request.get('dry_run'))
+    }
+    catch {
+      return response.json({ success: false, message: 'The dry run flag must be a boolean.' }, { status: 422 })
+    }
     if (dryRun) {
       let previewArgs: string[]
       try {
         previewArgs = deploymentPreviewCommandArgs({
-          environment: request.get('environment') || request.get('env'),
+          environment: request.get('environment'),
+          env: request.get('env'),
           domain: request.get('domain'),
         })
       }
@@ -88,7 +95,8 @@ export default new Action({
     let args: string[]
     try {
       args = deploymentCommandArgs({
-        environment: request.get('environment') || request.get('env'),
+        environment: request.get('environment'),
+        env: request.get('env'),
         domain: request.get('domain'),
       })
     }

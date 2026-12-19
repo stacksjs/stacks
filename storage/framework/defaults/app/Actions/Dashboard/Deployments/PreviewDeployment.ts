@@ -19,7 +19,8 @@ export default new Action({
     let args: string[]
     try {
       args = deploymentPreviewCommandArgs({
-        environment: request.get('environment') || request.get('env'),
+        environment: request.get('environment'),
+        env: request.get('env'),
         domain: request.get('domain'),
       })
     }

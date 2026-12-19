@@ -1,4 +1,5 @@
 import { runBoundedBuddy } from '../dashboard-subprocess'
+import { deploymentEnvironment } from './deployment-input'
 
 export interface DeploymentRollbackInput {
   environment: string
@@ -25,19 +26,33 @@ export class DeploymentRollbackError extends Error {
   }
 }
 
-function identifier(value: unknown, label: string, required = false): string {
-  const normalized = String(value || '').trim().toLowerCase()
-  if (!normalized && !required) return ''
+function identifier(value: unknown, label: string): string {
+  if (value === undefined || value === null) return ''
+  if (typeof value !== 'string')
+    throw new DeploymentRollbackError(`${label} must be a string.`)
+  const normalized = value.trim().toLowerCase()
+  if (!normalized) return ''
   if (!/^[a-z0-9][a-z0-9._-]{0,127}$/.test(normalized))
     throw new DeploymentRollbackError(`${label} must contain only letters, numbers, dots, underscores, and hyphens.`)
   return normalized
 }
 
 export function deploymentRollbackInput(input: Record<string, unknown>): DeploymentRollbackInput {
+  let environment: string
+  try {
+    environment = deploymentEnvironment(input)
+  }
+  catch (error) {
+    throw new DeploymentRollbackError(error instanceof Error ? error.message : 'Invalid rollback environment.')
+  }
+  const release = identifier(input.release, 'Release')
+  const to = identifier(input.to, 'Release')
+  if (release && to && release !== to)
+    throw new DeploymentRollbackError('Release and to conflict.')
   return {
-    environment: identifier(input.environment || 'production', 'Environment', true),
+    environment,
     site: identifier(input.site, 'Site') || undefined,
-    release: identifier(input.release || input.to, 'Release') || undefined,
+    release: release || to || undefined,
   }
 }
 

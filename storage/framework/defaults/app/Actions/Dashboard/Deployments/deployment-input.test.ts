@@ -4,6 +4,7 @@ import {
   booleanValue,
   deploymentCommandArgs,
   deploymentPreviewCommandArgs,
+  deploymentDryRun,
   tailLines,
 } from './deployment-input'
 
@@ -56,5 +57,24 @@ describe('dashboard deployment inputs', () => {
     expect(booleanValue('on')).toBe(true)
     expect(booleanValue('false')).toBe(false)
     expect(tailLines('one\ntwo\nthree', 2)).toBe('two\nthree')
+  })
+
+  it('never lets an ambiguous dry run request fall through to deployment', () => {
+    expect(deploymentDryRun(undefined, ' ON ')).toBe(true)
+    expect(deploymentDryRun('false', true)).toBe(true)
+    expect(deploymentDryRun('0', false)).toBe(false)
+    expect(deploymentDryRun()).toBe(false)
+    expect(() => deploymentDryRun('ture')).toThrow('dry')
+    expect(() => deploymentDryRun(['true'])).toThrow('dry')
+  })
+
+  it('uses the same explicit environment for preview and execution', () => {
+    for (const args of [deploymentCommandArgs, deploymentPreviewCommandArgs]) {
+      expect(args({ env: ' Dev ' })[2]).toBe('development')
+      expect(args({ environment: 'prod', env: 'production' })[2]).toBe('production')
+      expect(() => args({ environment: 'staging', env: 'prod' })).toThrow('conflict')
+      for (const environment of ['', null, false, 0, ['qa']])
+        expect(() => args({ environment })).toThrow('Environment')
+    }
   })
 })
