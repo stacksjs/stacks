@@ -5,6 +5,7 @@ import { schema } from '@stacksjs/validation/runtime'
 import { readCartCookie } from '../../Storefront/CartCookie'
 
 const CART_COOKIE = 'stacks_cart'
+const emailRule = schema.string().email().max(255).required()
 
 /**
  * Step 1 of multi-step checkout. Persists the shopper's email on the
@@ -24,13 +25,14 @@ export default new Action({
   // and a script gets the 422 body. Checked by hand in `handle`, a form was
   // answered with a page of JSON (stacksjs/stacks#3309).
   validations: {
-    email: { rule: schema.string().email().required(), message: 'Enter a valid email address.' },
+    email: { rule: emailRule, message: 'Enter a valid email address.' },
   },
 
   async handle(request: any) {
-    const email = String(request.get('email') ?? '').trim().toLowerCase()
+    const input = request.get('email')
+    const email = typeof input === 'string' ? input.trim().toLowerCase() : ''
     // For a caller that runs the action without the router in front of it.
-    if (!email || !email.includes('@'))
+    if (!emailRule.validate(email).valid)
       return refuse('Enter a valid email address.', { field: 'email' })
 
     const token = readCartCookie(request, CART_COOKIE)

@@ -4,6 +4,8 @@ import { db } from '@stacksjs/database/runtime'
 import * as receipts from '../Mail/OrderConfirmation'
 import add from '../Actions/Storefront/AddToCartAction'
 import place from '../Actions/Storefront/PlaceOrderAction'
+import contact from '../Actions/Storefront/CheckoutContactAction'
+import shipping from '../Actions/Storefront/CheckoutShippingAction'
 import update from '../Actions/Storefront/UpdateCartItemAction'
 import getCart from '../Actions/Storefront/GetCartAction'
 import { cartCookie } from './CartCookie'
@@ -131,4 +133,30 @@ test('malformed adds and additions beyond the line limit leave the requested qua
   expect(await drawer()).toMatchObject({ total_items: 2 })
   expect(await add.handle(request({ slug: 'socks' }) as never)).toMatchObject({ ok: true })
   expect(await drawer()).toMatchObject({ total_items: 3, subtotal: 2550 })
+})
+
+test('drawer totals use line quantities and unit prices when cached amounts are stale', async () => {
+  await database.updateTable('carts').set({ total_items: 10, subtotal: 0 }).where('id', '=', 1).execute()
+  await database.updateTable('cart_items').set({ total_price: 800 }).where('id', '=', 1).execute()
+  expect(await drawer()).toMatchObject({
+    items: [{ qty: 2, lineTotal: 1700, lineTotalLabel: '$17.00' }],
+    total_items: 2, subtotal: 1700, subtotalLabel: '$17.00',
+  })
+})
+
+test('direct checkout contact calls reject an incomplete email address', async () => {
+  for (const email of ['tester@', 'bad @example.test', ['test@example.test']])
+    expect(await contact.handle(request({ email }) as never)).toMatchObject({ status: 422 })
+  expect(await contact.handle(request({ email: ' TEST@example.test ' }) as never)).toMatchObject({ ok: true })
+})
+
+test('invalid shipping fields identify the error and preserve the previous postal code', async () => {
+  const address = { shipping_name: 'Ada', shipping_address: '42 Way', shipping_city: 'Town', shipping_state: 'CA', shipping_zip: '01234' }
+  for (const patch of [{ shipping_zip: '0'.repeat(21) }, { shipping_city: {} }, { shipping_state: ' ' }]) {
+    const result = await shipping.handle(request({ ...address, ...patch }) as never) as Response
+    expect(result.status).toBe(422)
+    expect((await result.json()).errors).toHaveProperty(Object.keys(patch)[0])
+  }
+  expect(await database.selectFrom('carts').selectAll().executeTakeFirst()).toMatchObject({ shipping_zip: '12345' })
+  expect(await shipping.handle(request(address) as never)).toMatchObject({ ok: true })
 })

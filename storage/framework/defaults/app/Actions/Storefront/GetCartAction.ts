@@ -47,7 +47,7 @@ export default new Action({
     const currency = storefrontCurrency(cart.currency)
     const items = rawItems.map((row: any) => {
       const price = Number(row.unit_price)
-      const lineTotal = Number(row.total_price || 0)
+      const lineTotal = price * Number(row.quantity)
       return {
         id: row.id,
         slug: row.product_sku,
@@ -60,11 +60,12 @@ export default new Action({
         lineTotalLabel: storefrontMoney(lineTotal, currency),
       }
     })
-    const subtotal = Number(cart.subtotal || 0)
+    const subtotal = items.reduce((sum: number, item: { lineTotal: number }) => sum + item.lineTotal, 0)
+    const totalItems = items.reduce((sum: number, item: { qty: number }) => sum + item.qty, 0)
 
     return response.json({
       items,
-      total_items: Number(cart.total_items || 0),
+      total_items: totalItems,
       subtotal,
       subtotalLabel: storefrontMoney(subtotal, currency),
       currency,
