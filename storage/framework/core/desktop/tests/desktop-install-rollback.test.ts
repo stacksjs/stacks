@@ -382,6 +382,9 @@ test('another installer cannot replace an AppImage while its smoke check is pend
   const pending = replaceAppImageWithVerification({ appImage, staged, verifyInstalled: () => gate.promise })
   try {
     await expect(replaceAppImageWithVerification({ appImage, staged })).rejects.toThrow('in progress')
+    const alias = join(dir, 'alias')
+    symlinkSync(dir, alias, 'dir')
+    await expect(replaceAppImageWithVerification({ appImage: join(alias, 'Game.AppImage'), staged })).rejects.toThrow('in progress')
   }
   finally {
     gate.reject(new Error('smoke check failed'))
@@ -435,5 +438,29 @@ test('AppImage rollback preserves the original executable mode', async () => {
     staged,
     verifyInstalled: () => { throw new Error('failed') },
   })
+  expect(statSync(appImage).mode & 0o777).toBe(0o700)
+})
+
+test.each(['permissions', 'directory', 'symlink'])('AppImage verification rejects a broken executable after a change to %s', async (change) => {
+  const dir = makeTempDir('stacks-verify-')
+  const appImage = join(dir, 'Game.AppImage')
+  const staged = join(dir, 'next')
+  writeFileSync(appImage, 'original', { mode: 0o700 })
+  writeFileSync(staged, 'candidate', { mode: 0o755 })
+  const result = await replaceAppImageWithVerification({
+    appImage,
+    staged,
+    verifyInstalled: (path) => {
+      if (change === 'permissions')
+        return chmodSync(path, 0o644)
+      rmSync(path)
+      if (change === 'directory')
+        mkdirSync(path)
+      else
+        symlinkSync(staged, path)
+    },
+  })
+  expect(result.rolledBack).toBe(true)
+  expect(readFileSync(appImage, 'utf8')).toBe('original')
   expect(statSync(appImage).mode & 0o777).toBe(0o700)
 })

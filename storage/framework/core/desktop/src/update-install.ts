@@ -1,6 +1,6 @@
 import type { DesktopFetcher, DesktopUpdateManifest, DesktopUpdateTarget } from './updater'
 import { createHash } from 'node:crypto'
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync } from 'node:fs'
+import { accessSync, chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join, resolve, win32 } from 'node:path'
 import process from 'node:process'
 import { errorBody } from '@stacksjs/router/error-body'
@@ -121,7 +121,10 @@ const dittoExtract: ExtractBundle = (archive, into) => {
 const pendingSwaps = new Set<string>()
 
 function availableTarget(path: string): string {
-  const target = resolve(path)
+  // A swap changes the leaf. Its parent identifies the same destination
+  // through aliases even while the leaf is absent or has been replaced.
+  const absolute = resolve(path)
+  const target = join(realpathSync.native(dirname(absolute)), basename(absolute))
   if (pendingSwaps.has(target))
     throw new Error(`A desktop update is already in progress for ${target}.`)
   return target
@@ -508,6 +511,9 @@ export async function replaceAppImageWithVerification(options: {
         await options.verifyInstalled(appImage, { kind: 'linux-appimage', previousBackupPath: aside, signal })
         if (signal?.aborted)
           throw new Error('Update installation was cancelled during post-install verification.')
+        if (!lstatSync(appImage).isFile())
+          throw new Error('The installed AppImage is no longer a regular file.')
+        accessSync(appImage, constants.X_OK)
         if (computePathDigest(appImage) !== incomingDigest)
           throw new Error('The installed application changed during post-install verification.')
         steps.push({ name: 'verify-installed', status: 'passed', sha256: incomingDigest })
@@ -546,7 +552,7 @@ export async function replaceAppImageWithVerification(options: {
   finally {
     pendingSwaps.delete(target)
     rmSync(incoming, { force: true })
-    rmSync(failedCopy, { force: true })
+    rmSync(failedCopy, { recursive: true, force: true })
   }
 }
 
