@@ -91,3 +91,54 @@ describe('generated SDK requests', () => {
     }
   })
 })
+
+function typecheck(...files: string[]) {
+  const tsc = join(import.meta.dir, '../../../../../node_modules/.bin/tsc')
+  const result = Bun.spawnSync([
+    tsc, '--noEmit', '--strict', '--skipLibCheck', '--target', 'esnext', '--module', 'esnext', ...files,
+  ], { cwd: directory })
+  expect(result.stdout.toString() + result.stderr.toString()).toBe('')
+  expect(result.exitCode).toBe(0)
+}
+
+describe('generated SDK source', () => {
+  it('emits valid, distinct TypeScript names even for reserved, numeric and colliding options', () => {
+    const files = [
+      ['2026Client', 'class'],
+      ['default', 'ApiClientError'],
+      ['Client', 'ClientOptions'],
+      ['Client', 'Client'],
+      ['ApiRequestOptions', 'unknown'],
+      ['Headers', 'Promise'],
+      ['My$Client', '$Route'],
+    ].map(([clientName, pathTypeName], index) => {
+      const name = join(directory, `names-${index}.ts`)
+      writeFileSync(name, generateTypeScriptSdk({}, { clientName, pathTypeName }))
+      return name
+    })
+    typecheck(...files)
+  })
+
+  it('keeps option and spec literals intact in the generated module', async () => {
+    const name = join(directory, 'quoted.ts')
+    const apiKeyHeader = "Partner's-Key"
+    const defaultBaseUrl = "https://example.test/partner's\\team"
+    const route = "/partner's/\\service"
+    writeFileSync(name, generateTypeScriptSdk({
+      info: { version: '1.0 */ preview' },
+      paths: { [route]: { get: {} } },
+    }, { apiKeyHeader, defaultBaseUrl }))
+    typecheck(name)
+    const sdk = await import(name)
+    const client = new sdk.StacksApiClient({
+      token: 'partner-token',
+      authMode: 'api-key',
+      fetch: async (url: string, init: RequestInit) => {
+        expect(url).toBe(defaultBaseUrl + route)
+        expect(new Headers(init.headers).get(apiKeyHeader)).toBe('partner-token')
+        return new Response()
+      },
+    })
+    await client.request(route)
+  })
+})

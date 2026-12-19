@@ -19,17 +19,32 @@ export interface TypeScriptSdkOptions {
   apiKeyHeader?: string
 }
 
+// Strict-mode bindings, TypeScript type names and identifiers used by the emitted module.
+const reservedNames = new Set(`arguments await break case catch class const continue debugger default delete do else
+  enum eval export extends false finally for function if implements import in instanceof interface let new null
+  package private protected public return static super switch this throw true try typeof var void while with yield
+  any bigint boolean never number object string symbol undefined unknown
+  ApiClientError ApiRequestOptions AbortSignal Array Error Headers JSON Object Promise Record Response String
+  TypeError URLSearchParams Uint8Array encodeURIComponent fetch globalThis`.split(/\s+/))
+
+function sdkIdentifier(value: string | undefined, fallback: string, used: string[] = []): string {
+  let name = value?.replace(/[^A-Za-z0-9_$]/g, '') || fallback
+  while (/^\d/.test(name) || reservedNames.has(name) || used.includes(name))
+    name = `_${name}`
+  return name
+}
+
 export function generateTypeScriptSdk(
   spec: SdkOpenApiSpec,
   options: TypeScriptSdkOptions = {},
 ): string {
-  const clientName = (options.clientName ?? 'StacksApiClient').replace(/[^A-Za-z0-9_$]/g, '') || 'StacksApiClient'
-  const pathTypeName = (options.pathTypeName ?? 'ApiPath').replace(/[^A-Za-z0-9_$]/g, '') || 'ApiPath'
+  const clientName = sdkIdentifier(options.clientName, 'StacksApiClient')
+  const pathTypeName = sdkIdentifier(options.pathTypeName, 'ApiPath', [clientName, `${clientName}Options`])
   const defaultBaseUrl = String(options.defaultBaseUrl ?? 'https://localhost').replace(/\/+$/, '')
   const apiKeyHeader = (options.apiKeyHeader ?? 'X-API-Key').replace(/[\r\n]/g, '')
   const paths = Object.keys(spec.paths ?? {}).sort()
-  const pathUnion = paths.length > 0 ? paths.map(p => `  | '${p.replace(/'/g, '\\\'')}'`).join('\n') : `  | string`
-  const version = String(spec.info?.version ?? '1.0.0')
+  const pathUnion = paths.length > 0 ? paths.map(p => `  | ${JSON.stringify(p)}`).join('\n') : '  | string'
+  const version = String(spec.info?.version ?? '1.0.0').replaceAll('*/', '*\\/')
 
   return `/**
  * Auto-generated TypeScript SDK (${version}) from OpenAPI 3.1 (${paths.length} paths).
@@ -80,7 +95,7 @@ export class ${clientName} {
   private readonly fetcher: typeof fetch
 
   constructor(options: ${clientName}Options = {}) {
-    this.baseUrl = (options.baseUrl ?? '${defaultBaseUrl.replace(/'/g, '\\\'')}').replace(/\\/+$/, '')
+    this.baseUrl = (options.baseUrl ?? ${JSON.stringify(defaultBaseUrl)}).replace(/\\/+$/, '')
     this.token = options.token
     this.authMode = options.authMode ?? 'bearer'
     this.csrfToken = options.csrfToken
@@ -121,7 +136,7 @@ export class ${clientName} {
       headers.set(name, value)
     if (this.token) {
       if (this.authMode === 'api-key')
-        headers.set('${apiKeyHeader}', this.token)
+        headers.set(${JSON.stringify(apiKeyHeader)}, this.token)
       else
         headers.set('Authorization', \`Bearer \${this.token}\`)
     }
