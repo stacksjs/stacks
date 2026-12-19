@@ -69,6 +69,13 @@ describe('Health registry & runner', () => {
     expect((await registry.run({ timeoutMs: 10 })).ok).toBe(false)
   })
 
+  test('a check named * cannot populate the full registry cache', async () => {
+    const registry = createHealthRegistry({ cacheTtlMs: 60_000 })
+    registry.checks([CustomCheck.new('*', () => true), CustomCheck.new('db', () => false)])
+    expect((await registry.run({ only: ['*'] })).ok).toBe(true)
+    expect((await registry.run()).ok).toBe(false)
+  })
+
   test('registers checks, runs them concurrently, and computes ok/warning/failed overall status', async () => {
     const registry = createHealthRegistry()
     registry.checks([

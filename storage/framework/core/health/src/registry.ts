@@ -234,13 +234,12 @@ export class HealthRegistry {
   async run(options: HealthRunOptions = {}): Promise<HealthReport> {
     // Canonicalize `options.only` against registered check names so arbitrary
     // caller query strings cannot cause unbounded reportCache memory growth.
-    let cacheKey = '*'
+    let validOnly: string[] | null = null
     if (options.only) {
       const registered = new Set(this.registered.map(c => c.name))
-      const validOnly = [...new Set(options.only)].filter(name => registered.has(name)).sort()
-      cacheKey = validOnly.length > 0 ? validOnly.join('\0') : '__none__'
+      validOnly = [...new Set(options.only)].filter(name => registered.has(name)).sort()
     }
-    cacheKey = JSON.stringify([options.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS, cacheKey])
+    const cacheKey = JSON.stringify([options.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS, validOnly])
     const cacheTtlMs = options.cacheTtlMs ?? this.defaultCacheTtlMs
 
     if (!options.fresh && cacheTtlMs > 0) {
