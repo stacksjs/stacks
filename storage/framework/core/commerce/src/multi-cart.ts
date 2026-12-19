@@ -77,8 +77,8 @@ export function summarizeMerchantCarts(
     const slug = String(cart.slug ?? '').trim()
     if (!slug)
       continue
-    const savedAt = Number(cart.savedAt ?? 0)
-    if (maxAge > 0 && savedAt > 0 && now - savedAt > maxAge)
+    const savedAt = Number(cart.savedAt)
+    if (!Number.isFinite(savedAt) || (maxAge > 0 && now - savedAt > maxAge))
       continue
 
     const lines = Array.isArray(cart.lines) ? cart.lines : []

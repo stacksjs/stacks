@@ -108,11 +108,24 @@ export function formatReservationTime(minuteOfDay: number, use24Hour = false): {
   return { time, label: `${hour12}:${String(minutes).padStart(2, '0')} ${period}` }
 }
 
+function isPartySize(size: number): boolean {
+  return Number.isInteger(size) && size >= 1 && size <= 20
+}
+
+function isReservationDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+    return false
+  const midnight = Date.parse(date)
+  return Number.isFinite(midnight) && new Date(midnight).toISOString().slice(0, 10) === date
+}
+
 /** Generate bookable dine-out reservation time slots for a given date and party size. */
 export function generateReservationSlots(input: ReservationSlotInput): ReservationSlot[] {
-  const partySize = Math.max(1, Math.min(20, Math.round(Number(input.partySize) || 2)))
-  const openMinute = Math.max(0, Math.min(23 * 60, Math.round(input.openMinute ?? 11 * 60 + 30)))
-  const closeMinute = Math.max(openMinute + 30, Math.min(24 * 60, Math.round(input.closeMinute ?? 21 * 60 + 30)))
+  const partySize = Number(input.partySize)
+  if (!isPartySize(partySize) || !isReservationDate(input.date))
+    return []
+  const openMinute = Math.max(0, Math.ceil(input.openMinute ?? 11 * 60 + 30))
+  const closeMinute = Math.min(24 * 60, Math.floor(input.closeMinute ?? 21 * 60 + 30))
   const step = Math.max(15, Math.min(60, Math.round(input.stepMinutes ?? 30)))
   const capacity = input.slotCapacity ?? 18
   if (!Number.isSafeInteger(capacity) || capacity < partySize)
@@ -125,7 +138,7 @@ export function generateReservationSlots(input: ReservationSlotInput): Reservati
 
   const slots: ReservationSlot[] = []
   // Stop 30 minutes before close so diners can actually finish a meal.
-  const lastSeating = Math.max(openMinute, closeMinute - 30)
+  const lastSeating = closeMinute - 30
   for (let m = openMinute; m <= lastSeating; m += step) {
     if (minAllowedMinute >= 0 && m < minAllowedMinute)
       continue
@@ -167,12 +180,12 @@ export function validateReservationRequest(input: ReservationRequestInput): Rese
   if (guestName.length < 2)
     return { ok: false, reason: 'Enter a guest name for the reservation.' }
 
-  const partySize = Math.round(Number(input.partySize))
-  if (!Number.isFinite(partySize) || partySize < 1 || partySize > 20)
+  const partySize = Number(input.partySize)
+  if (!isPartySize(partySize))
     return { ok: false, reason: 'Party size must be between 1 and 20 guests.' }
 
   const date = String(input.date ?? '').trim()
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+  if (!isReservationDate(date))
     return { ok: false, reason: 'Choose a valid reservation date.' }
 
   const time = String(input.time ?? '').trim()
@@ -253,6 +266,6 @@ export function filterUpcomingReservations<T extends { status?: string, reserved
     if (status === 'cancelled' || status === 'canceled' || status === 'completed' || status === 'no_show')
       return false
     const date = String(r.reservedDate ?? '').slice(0, 10)
-    return !date || date >= cutoff
+    return isReservationDate(date) && date >= cutoff
   })
 }

@@ -539,4 +539,14 @@ describe('@stacksjs/commerce deep edge cases — abandoned carts & inventory hol
       expect(await availableStock(productId, { store })).toBe(0)
     }
   })
+
+  test('a successful hold always has a representable future expiry', async () => {
+    const store = createMemoryInventoryHoldStore({ 1: 1 })
+    const input = { cartId: 'a', productId: 1, quantity: 1 }
+    for (const ttlSeconds of [0.0001, Number.MAX_VALUE]) {
+      await expect(reserveInventory({ ...input, ttlSeconds }, { store, now: 0 })).rejects.toThrow(RangeError)
+    }
+    const valid = await reserveInventory({ ...input, ttlSeconds: 0.001 }, { store, now: 0 })
+    expect(valid).toMatchObject({ ok: true, hold: { expiresAt: 1 } })
+  })
 })

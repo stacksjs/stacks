@@ -595,6 +595,8 @@ export async function reserveInventory(
   const store = options.store ?? getInventoryHoldStore()
   const nowMs = toNowMs(options.now)
   const expiresAt = nowMs + Math.round(ttlSeconds * 1000)
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= nowMs)
+    throw new RangeError('ttlSeconds must yield a future expiry in safe integer milliseconds')
 
   return withProductLock(input.productId, async () => {
     if (typeof store.reserveHold === 'function') {

@@ -144,4 +144,42 @@ describe('commerce reservations, multi-cart, and enhanced dish modifiers', () =>
     expect(generateReservationSlots({ ...slot, slotCapacity: 0 })).toEqual([])
     expect(generateReservationSlots({ ...slot, slotCapacity: 5 })[0]?.seatsAvailable).toBe(5)
   })
+
+  test('only real calendar dates can offer slots or appear in upcoming bookings', () => {
+    const input = { guestName: 'Maya', partySize: 2, time: '18:00' }
+    for (const date of ['2027-02-29', '2028-04-31', '2028-13-01']) {
+      expect(validateReservationRequest({ ...input, date }).ok).toBe(false)
+      expect(generateReservationSlots({ ...input, date })).toEqual([])
+    }
+    const date = '2028-02-29'
+    expect(validateReservationRequest({ ...input, date }).ok).toBe(true)
+    expect(generateReservationSlots({ ...input, date }).length).toBeGreaterThan(0)
+    const valid = { reservedDate: date }
+    expect(filterUpcomingReservations([{}, { reservedDate: '2028-02-31' }, valid], date)).toEqual([valid])
+  })
+
+  test('a reservation needs a whole party of one to twenty for both search and booking', () => {
+    const input = { guestName: 'Maya', date: '2028-02-29', time: '18:00', slotCapacity: 25 }
+    for (const partySize of [0, 1.5, 20.1, 21, Number.NaN]) {
+      expect(generateReservationSlots({ ...input, partySize })).toEqual([])
+      expect(validateReservationRequest({ ...input, partySize }).ok).toBe(false)
+    }
+    expect(generateReservationSlots({ ...input, partySize: 20 }).length).toBeGreaterThan(0)
+  })
+
+  test('late and short shifts cannot offer seats outside their opening hours', () => {
+    const input = { date: '2028-02-29', partySize: 2, openMinute: 23 * 60 + 30 }
+    expect(generateReservationSlots({ ...input, closeMinute: 1440 }).map(slot => slot.time)).toEqual(['23:30'])
+    expect(generateReservationSlots({ ...input, closeMinute: 1439 })).toEqual([])
+    expect(generateReservationSlots({ ...input, closeMinute: 1410 })).toEqual([])
+    expect(generateReservationSlots({ ...input, closeMinute: 1200 })).toEqual([])
+  })
+
+  test('an invalid or epoch timestamp cannot make an old cart last forever', () => {
+    const cart = { slug: 'bistro', lines: [{ productId: 1, quantity: 1, unitCents: 100 }] }
+    const options = { nowMs: 2000, maxAgeMs: 1000 }
+    const snapshots = [0, Number.NaN, Number.POSITIVE_INFINITY, 1500].map(savedAt => ({ ...cart, savedAt }))
+    expect(summarizeMerchantCarts(snapshots, options).map(summary => summary.savedAt)).toEqual([1500])
+    expect(summarizeMerchantCarts([{ ...cart, savedAt: 0 }], { ...options, maxAgeMs: 0 })).toHaveLength(1)
+  })
 })
