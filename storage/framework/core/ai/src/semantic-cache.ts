@@ -152,6 +152,8 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
   // Map preserves insertion order; we delete+reinsert on access for O(1) LRU.
   const entries = new Map<string, CacheEntry<T>>()
 
+  // A deletion can leave this hint early, never late. Only scan at capacity when due.
+  let nextExpiry = Number.POSITIVE_INFINITY
   let exactHits = 0
   let semanticHits = 0
   let misses = 0
@@ -171,6 +173,18 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
   }
 
   function evictIfNeeded(): void {
+    if (entries.size <= maxEntries)
+      return
+    const timestamp = now()
+    if (nextExpiry <= timestamp) {
+      nextExpiry = Number.POSITIVE_INFINITY
+      for (const [hash, entry] of entries) {
+        if (isExpired(entry, timestamp))
+          entries.delete(hash)
+        else if (entry.expiresAt !== undefined)
+          nextExpiry = Math.min(nextExpiry, entry.expiresAt)
+      }
+    }
     while (entries.size > maxEntries) {
       const oldestKey = entries.keys().next().value
       if (oldestKey === undefined)
@@ -223,9 +237,10 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
       let bestEntry: CacheEntry<T> | undefined
       let bestSimilarity = Number.NEGATIVE_INFINITY
       const expiredHashes: string[] = []
+      const lookupTime = now()
 
       for (const entry of entries.values()) {
-        if (isExpired(entry, timestamp)) {
+        if (isExpired(entry, lookupTime)) {
           expiredHashes.push(entry.hash)
           continue
         }
@@ -290,6 +305,8 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
 
     entries.delete(hash)
     entries.set(hash, entry)
+    if (expiresAt !== undefined)
+      nextExpiry = Math.min(nextExpiry, expiresAt)
     evictIfNeeded()
   }
 
@@ -369,6 +386,7 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
 
   function clear(): void {
     entries.clear()
+    nextExpiry = Number.POSITIVE_INFINITY
     exactHits = 0
     semanticHits = 0
     misses = 0

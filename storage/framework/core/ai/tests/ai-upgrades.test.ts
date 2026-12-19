@@ -504,6 +504,14 @@ describe('parseAIObject arrays and upgraded validateAISchema', () => {
 })
 
 describe('model pricing & tenant BudgetGuard', () => {
+  test('remaining allowance excludes expired reservations without a separate check', () => {
+    let now = 0
+    const guard = createAIBudgetGuard({ maxTokens: 10, autoTrack: false, now: () => now })
+    guard.reserve('tenant', { tokens: 5 })
+    now = 6 * 60_000
+    expect(guard.remaining('tenant').tokens).toBe(10)
+  })
+
   test('cost includes the missing token category when the total is known', () => {
     expect(calculateCostUsd('gpt-4o', { totalTokens: 1000, promptTokens: 800 })).toBe(0.004)
     expect(calculateCostUsd('gpt-4o', { totalTokens: 1000, completionTokens: 200 })).toBe(0.004)
@@ -584,6 +592,30 @@ describe('model pricing & tenant BudgetGuard', () => {
 })
 
 describe('createSemanticCache', () => {
+  test('drops expired entries before evicting older live results at capacity', async () => {
+    let now = 0
+    const cache = createSemanticCache({ maxEntries: 2, now: () => now })
+    await cache.set('kept', 'long-lived')
+    await cache.set('expired', 'short-lived', { ttlMs: 1 })
+    now = 5
+    await cache.set('new', 'new')
+    expect((await cache.get('kept'))?.value).toBe('long-lived')
+    expect(cache.stats().evictions).toBe(0)
+  })
+
+  test('rechecks expiration after waiting for a query embedding', async () => {
+    let now = 0
+    const cache = createSemanticCache({
+      now: () => now,
+      embedder: async () => {
+        now = 20
+        return [1, 0]
+      },
+    })
+    await cache.set('one', 'expired', { embedding: [1, 0], ttlMs: 10 })
+    expect(await cache.get('similar')).toBeUndefined()
+  })
+
   test('uses exact-hash fast path without embedder, performs cosine similarity lookup, and enforces LRU + TTL', async () => {
     let embedCalls = 0
     const vectors: Record<string, number[]> = {

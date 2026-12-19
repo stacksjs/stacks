@@ -336,6 +336,7 @@ export class BudgetGuard {
   }
 
   private getReservedTotals(tenantId: string): { costUsd: number, tokens: number } {
+    this.pruneExpiredReservations()
     return this.reservedByTenant.get(tenantId) ?? { costUsd: 0, tokens: 0 }
   }
 
@@ -410,7 +411,6 @@ export class BudgetGuard {
    * {@link AIBudgetExceededError} if over limit.
    */
   check(tenantId = this.defaultTenant, estimate?: { costUsd?: number, tokens?: number }): void {
-    this.pruneExpiredReservations()
     const snap = this.getActiveSnapshot(tenantId)
     const reserved = this.getReservedTotals(tenantId)
     const estCost = nonNegativeFinite(estimate?.costUsd)
