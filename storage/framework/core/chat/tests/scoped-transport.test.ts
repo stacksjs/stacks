@@ -57,6 +57,7 @@ describe('scoped chat transport', () => {
 
   it('runs captured delivery callbacks on the original message instance', async () => {
     class Message {
+      [key: string]: unknown
       to = '123'
       content = 'hello'
       handled = false

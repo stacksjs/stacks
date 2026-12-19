@@ -697,11 +697,11 @@ describe('search.ts driver fixes (Ollama batched /api/embed, fallback, retry, co
     const documents = [{ id: 'a', content: 'one' }, { id: 'b', content: 'two' }]
     for (const embedding of [undefined, [], 'value', [null], ['1'], [1, 2]]) {
       const data = [{ index: 0, embedding: [1] }, { index: 1, embedding }]
-      globalThis.fetch = (async () => Response.json({ data })) as typeof fetch
+      globalThis.fetch = (async () => Response.json({ data })) as unknown as typeof fetch
       await expect(index.add(documents)).rejects.toThrow(/embedding/i)
       expect(index.size).toBe(0)
     }
-    globalThis.fetch = (async () => new Response('{"data":[{"embedding":[1]},{"embedding":[1e999]}]}')) as typeof fetch
+    globalThis.fetch = (async () => new Response('{"data":[{"embedding":[1]},{"embedding":[1e999]}]}')) as unknown as typeof fetch
     await expect(index.add(documents)).rejects.toThrow(/embedding/i)
     expect(index.size).toBe(0)
   })

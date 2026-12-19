@@ -5798,6 +5798,7 @@ export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivo
   chunkMap: <TResult>(count: number, callback: (item: PaginationRecord<TDef>, index: number) => TResult | Promise<TResult>, column?: QueryColumnName<QueryDefinition<TDef>>) => Promise<TResult[]>
   lazy: (chunkSize?: number) => AsyncIterable<PaginationRecord<TDef>>
   lazyById: (chunkSize?: number, column?: QueryColumnName<QueryDefinition<TDef>>) => AsyncIterable<PaginationRecord<TDef>>
+  insertOrIgnore: (rows: ModelWriteData<TDef> | ReadonlyArray<ModelWriteData<TDef>>) => Promise<number>
   upsert: (rows: ReadonlyArray<ModelWriteData<TDef> | ModelForceWriteData<TDef>>, uniqueBy: QueryColumnName<QueryDefinition<TDef>> | readonly QueryColumnName<QueryDefinition<TDef>>[], updateColumns?: readonly QueryColumnName<QueryDefinition<TDef>>[]) => Promise<number>
   // Read-replica / primary routing
   onWriteConnection: () => StacksQueryBuilderFor<TDef>
