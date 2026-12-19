@@ -560,6 +560,24 @@ describe('ORM Eloquent parity suite', () => {
   })
 
   describe('chunkById, lazy, lazyById, and upsert', () => {
+    const BareAuthor = defineModel({
+      name: 'EpBareAuthor',
+      table: 'ep_authors',
+      attributes: { email: { fillable: true }, city: { fillable: true } },
+    } as const)
+
+    it('inserts consecutive default-only rows and distinguishes undefined from null', async () => {
+      const rows = [{ city: 'Bonn' }, {}, {}, { city: undefined }, { city: null }]
+      expect(await BareAuthor.insertOrIgnore(rows)).toBe(5)
+      expect(BareAuthor.orderBy('id', 'asc').pluck('city')).toEqual(['Bonn', 'Unknown', 'Unknown', 'Unknown', null])
+    })
+
+    it('upserts default-only rows without overwriting a conflicting city with undefined', async () => {
+      await BareAuthor.upsert([{ email: 'a@test.dev', city: 'Bonn' }], 'email')
+      await BareAuthor.upsert([{ email: 'a@test.dev', city: undefined }, {}, { city: undefined }, { city: null }], 'email')
+      expect(BareAuthor.orderBy('id', 'asc').pluck('city')).toEqual(['Bonn', 'Unknown', 'Unknown', null])
+    })
+
     it('uses database defaults for omitted columns in mixed insertOrIgnore rows', async () => {
       await Author.insertOrIgnore([{ email: 'a@test.dev', city: 'Bonn' }, { email: 'b@test.dev' }])
       expect(Author.where('email', 'b@test.dev').first().city).toBe('Unknown')

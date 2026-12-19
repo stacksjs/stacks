@@ -3402,6 +3402,10 @@ function withDeclaredDefaults(
   return Object.assign(out, missing)
 }
 
+function definedBulkValues(row: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined))
+}
+
 interface BulkChunk {
   columns: string[]
   updates: string[]
@@ -3413,7 +3417,8 @@ interface BulkChunk {
 function appendBulkRow(chunks: BulkChunk[], row: Record<string, unknown>, updates: string[] = []): void {
   const columns = Object.keys(row)
   const last = chunks.at(-1)
-  if (last && last.rows.length < Math.floor(900 / columns.length)
+  // DEFAULT VALUES inserts one row at a time.
+  if (last && columns.length > 0 && last.rows.length < Math.floor(900 / columns.length)
     && columns.length === last.columns.length && last.columns.every(col => Object.hasOwn(row, col))
     && updates.length === last.updates.length && last.updates.every(col => updates.includes(col))) {
     last.rows.push(row)
@@ -3748,7 +3753,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
 
       for (const rawRow of rows) {
         applyMassAssignmentRules(definition, rawRow)
-        let processed: Record<string, unknown> = await applyDefinedSetters(definition, rawRow)
+        let processed: Record<string, unknown> = await applyDefinedSetters(definition, definedBulkValues(rawRow))
         if (casts && Object.keys(casts).length > 0)
           processed = castAttributes(processed, casts, 'set')
         const supplied = new Set(Object.keys(processed).filter(key => processed[key] !== undefined).map(toColumnName))
@@ -3766,7 +3771,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         for (const [k, v] of Object.entries(processed)) {
           const col = toColumnName(k)
           assertSafeIdentifier(col, { context: 'upsert column' })
-          snakeRow[col] = v
+          if (v !== undefined) snakeRow[col] = v
         }
         if (hasUuid && !snakeRow.uuid) {
           snakeRow.uuid = crypto.randomUUID()
@@ -3834,7 +3839,12 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         else {
           const conflictTarget = `(${uniqueCols.map(c => quoteSqlIdent(c, dialect)).join(', ')})`
           if (resolvedUpdateCols.length === 0) {
-            sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON CONFLICT ${conflictTarget} DO NOTHING`
+            // SQLite forbids ON CONFLICT after DEFAULT VALUES. Assigning NULL to
+            // its implicit rowid allocates a key and keeps the conflict target.
+            const values = columns.length > 0
+              ? `(${qCols}) VALUES ${valuesSql}`
+              : dialect === 'sqlite' ? '(_rowid_) VALUES (NULL)' : 'DEFAULT VALUES'
+            sql = `INSERT INTO ${qTable} ${values} ON CONFLICT ${conflictTarget} DO NOTHING`
           }
           else {
             const setClause = resolvedUpdateCols.map((c) => {
@@ -3877,7 +3887,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
 
       for (const rawRow of rows) {
         applyMassAssignmentRules(definition, rawRow)
-        let processed: Record<string, unknown> = await applyDefinedSetters(definition, rawRow)
+        let processed: Record<string, unknown> = await applyDefinedSetters(definition, definedBulkValues(rawRow))
         if (casts && Object.keys(casts).length > 0)
           processed = castAttributes(processed, casts, 'set')
         processed = withDeclaredDefaults(definition, processed)
@@ -3886,7 +3896,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         for (const [k, v] of Object.entries(processed)) {
           const col = toColumnName(k)
           assertSafeIdentifier(col, { context: 'insertOrIgnore column' })
-          snakeRow[col] = v
+          if (v !== undefined) snakeRow[col] = v
         }
         if (hasUuid && !snakeRow.uuid) {
           snakeRow.uuid = crypto.randomUUID()
@@ -3910,6 +3920,13 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       const qTable = quoteSqlIdent(definition.table, dialect)
       const statements: BulkStatement[] = []
       for (const { columns, rows: chunk } of chunks) {
+        if (columns.length === 0 && (dialect === 'sqlite' || dialect === 'postgres')) {
+          const sql = dialect === 'postgres'
+            ? `INSERT INTO ${qTable} DEFAULT VALUES ON CONFLICT DO NOTHING`
+            : `INSERT OR IGNORE INTO ${qTable} DEFAULT VALUES`
+          statements.push({ sql, params: [] })
+          continue
+        }
         const qCols = columns.map(c => quoteSqlIdent(c, dialect)).join(', ')
         const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
         const valuesSql = chunk.map(() => rowPlaceholder).join(', ')
