@@ -179,6 +179,7 @@ export function workspacePackageRows(projectRoot = process.cwd()): WorkspacePack
         homepage?: string
         repository?: unknown
         dependencies?: Record<string, string>
+        optionalDependencies?: Record<string, string>
         peerDependencies?: Record<string, string>
       }
       try {
@@ -201,6 +202,7 @@ export function workspacePackageRows(projectRoot = process.cwd()): WorkspacePack
         url: externalUrl(manifest.homepage) || externalUrl(manifest.repository),
         dependencyCount: Object.keys({
           ...manifest.dependencies,
+          ...manifest.optionalDependencies,
           ...manifest.peerDependencies,
         }).length,
       } satisfies WorkspacePackageRow
@@ -212,7 +214,7 @@ export async function workspacePackageRowsAsync(projectRoot = process.cwd()): Pr
   const now = Date.now()
   const cached = workspaceRowsCache.get(projectRoot)
   if (cached && cached.expiresAt > now)
-    return cached.rows
+    return cached.rows.map(row => ({ ...row }))
 
   const lockPath = join(projectRoot, 'bun.lock')
   let lockRaw: string
@@ -272,6 +274,7 @@ export async function workspacePackageRowsAsync(projectRoot = process.cwd()): Pr
       homepage?: string
       repository?: unknown
       dependencies?: Record<string, string>
+      optionalDependencies?: Record<string, string>
       peerDependencies?: Record<string, string>
     }
     try {
@@ -294,6 +297,7 @@ export async function workspacePackageRowsAsync(projectRoot = process.cwd()): Pr
       url: externalUrl(manifest.homepage) || externalUrl(manifest.repository),
       dependencyCount: Object.keys({
         ...manifest.dependencies,
+        ...manifest.optionalDependencies,
         ...manifest.peerDependencies,
       }).length,
     } satisfies WorkspacePackageRow
@@ -301,5 +305,5 @@ export async function workspacePackageRowsAsync(projectRoot = process.cwd()): Pr
 
   rows.sort((a, b) => a.name.localeCompare(b.name))
   workspaceRowsCache.set(projectRoot, { expiresAt: Date.now() + WORKSPACE_ROWS_CACHE_TTL_MS, rows })
-  return rows
+  return rows.map(row => ({ ...row }))
 }

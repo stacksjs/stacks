@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { workspacePackageRows, workspacePackageRowsAsync } from './library-source'
 import {
   compilePageBuilderToStx,
   deleteProjectViewDocument,
@@ -104,4 +105,31 @@ test('ineligible files cannot exhaust the page list before editable views are sc
   writeFileSync(join(views, 'post.[id].stx'), '')
   saveProjectViewDocument(root, { ...draft, viewPath: 'shop/index.stx' })
   expect(scanProjectResources(root).views.map(entry => entry.viewPath)).toEqual(['shop/index.stx'])
+})
+
+function writeWorkspace(fields: Record<string, unknown>): void {
+  mkdirSync(join(root, 'packages/ui'), { recursive: true })
+  writeFileSync(join(root, 'bun.lock'), JSON.stringify({ workspaces: { 'packages/ui': {} } }))
+  writeFileSync(join(root, 'packages/ui/package.json'), JSON.stringify({ name: 'ui', ...fields }))
+}
+
+test('package counts include optional runtime dependencies once without development tools', async () => {
+  writeWorkspace({
+    dependencies: { widget: '1' },
+    optionalDependencies: { widget: '2', icon: '1' },
+    peerDependencies: { framework: '3' },
+    devDependencies: { inspector: '1' },
+  })
+  expect(workspacePackageRows(root)[0]?.dependencyCount).toBe(3)
+  expect((await workspacePackageRowsAsync(root))[0]?.dependencyCount).toBe(3)
+})
+
+test('package list consumers can edit their snapshot without corrupting later requests', async () => {
+  writeWorkspace({ version: '1.0.0' })
+  const rows = await workspacePackageRowsAsync(root)
+  rows[0]!.name = 'edited'
+  const next = await workspacePackageRowsAsync(root)
+  expect(next[0]?.name).toBe('ui')
+  next.pop()
+  expect(await workspacePackageRowsAsync(root)).toHaveLength(1)
 })
