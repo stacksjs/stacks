@@ -1,5 +1,6 @@
+import type { OrderStatus } from '../../orders/events'
 import { randomUUIDv7 } from 'bun'
-import { db } from '@stacksjs/database/runtime'
+import { db, enqueueAfterCommit, lockRow, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import {
   emitDeliveryAssigned,
   emitDeliveryCompleted,
@@ -76,107 +77,85 @@ export async function assignStop(input: AssignStopInput): Promise<Record<string,
   return stop ?? {}
 }
 
-/**
- * The courier is now driving to this stop.
- *
- * Also moves the order to OUT_FOR_DELIVERY, which is the state the customer's
- * tracking page and notifications key on.
- */
+/** Only the dropoff leg puts an order out for delivery when driving starts. */
 export async function startStop(stopId: number): Promise<Record<string, unknown> | null> {
-  await db
-    .updateTable('delivery_stops')
-    .set({ status: 'en_route' })
-    .where('id', '=', stopId)
-    .execute()
-
-  const stop = await stopById(stopId)
-  if (!stop)
-    return null
-
-  // Only the dropoff leg puts an order out for delivery. Driving to the
-  // merchant to collect it is not the customer's order being on its way, and
-  // saying so starts the tracking page and its notifications an entire pickup
-  // too early.
-  if (stop.order_id != null && !isPickup(stop))
-    await setOrderStatus(stop.order_id as number, 'OUT_FOR_DELIVERY')
-
-  await emitDeliveryStarted(stop)
-
-  return stop
+  return transitionStop(stopId, 'en_route')
 }
 
-/** Handover done. Completes the stop and marks the order delivered. */
+/** A completed pickup puts the order on the vehicle. Only a dropoff delivers it. */
 export async function completeStop(stopId: number, notes?: string): Promise<Record<string, unknown> | null> {
-  const completedAt = new Date().toISOString()
-
-  await db
-    .updateTable('delivery_stops')
-    .set({
-      status: 'completed',
-      completed_at: completedAt,
-      // A courier who completes without the arrival radius ever tripping (GPS
-      // off, indoors, a handover in a car park) still arrived. Backfill rather
-      // than leave a completed stop that was never reached.
-      ...(await hasArrived(stopId) ? {} : { arrived_at: completedAt }),
-      ...(notes ? { notes } : {}),
-    })
-    .where('id', '=', stopId)
-    .execute()
-
-  const stop = await stopById(stopId)
-  if (!stop)
-    return null
-
-  // Collecting the order is not delivering it. A completed pickup advances the
-  // order to OUT_FOR_DELIVERY instead: it has left the merchant and is on the
-  // vehicle, which is exactly what the customer should be told.
-  if (stop.order_id != null)
-    await setOrderStatus(stop.order_id as number, isPickup(stop) ? 'OUT_FOR_DELIVERY' : 'DELIVERED')
-
-  await emitDeliveryCompleted(stop)
-  await closeRouteIfDone(stop.delivery_route_id as number)
-
-  return stop
+  return transitionStop(stopId, 'completed', notes)
 }
 
-/**
- * The stop could not be completed.
- *
- * The order goes back to SHIPPED rather than staying OUT_FOR_DELIVERY: it is
- * on its way back to the depot, and a customer watching a map should not be
- * told a vehicle is still coming.
- */
+/** A failed dropoff sends the order back to the depot. A failed pickup leaves it with the merchant. */
 export async function failStop(stopId: number, reason: string): Promise<Record<string, unknown> | null> {
-  await db
-    .updateTable('delivery_stops')
-    .set({ status: 'failed', notes: reason })
-    .where('id', '=', stopId)
-    .execute()
-
-  const stop = await stopById(stopId)
-  if (!stop)
-    return null
-
-  // A failed pickup leaves the order exactly where it was - still with the
-  // merchant, waiting for another courier. Sending it to SHIPPED would claim
-  // it left a building it never left; the `delivery:failed` event is what
-  // dispatch listens to in order to re-offer the job.
-  if (stop.order_id != null && !isPickup(stop))
-    await setOrderStatus(stop.order_id as number, 'SHIPPED')
-
-  await emitDeliveryFailed(stop, reason)
-  await closeRouteIfDone(stop.delivery_route_id as number)
-
-  return stop
+  return transitionStop(stopId, 'failed', reason)
 }
 
-/** Start a route. Until this runs, pings from its courier find no active route. */
-export async function startRoute(routeId: number): Promise<void> {
-  await db
-    .updateTable('delivery_routes')
-    .set({ status: 'active', started_at: new Date().toISOString() })
-    .where('id', '=', routeId)
-    .execute()
+type StopTransition = 'en_route' | 'completed' | 'failed'
+
+function orderTarget(status: StopTransition, pickup: boolean): OrderStatus | null {
+  if (pickup)
+    return status === 'completed' ? 'OUT_FOR_DELIVERY' : null
+  if (status === 'failed')
+    return 'SHIPPED'
+  return status === 'completed' ? 'DELIVERED' : 'OUT_FOR_DELIVERY'
+}
+
+async function transitionStop(stopId: number, status: StopTransition, notes?: string): Promise<Record<string, unknown> | null> {
+  return db.transaction(async (tx) => {
+    const stop = await lockRow(tx, 'delivery_stops', { id: stopId })
+    if (!stop || !['pending', 'en_route', 'arrived'].includes(stop.status))
+      return null
+    if (status === 'en_route' && stop.status !== 'pending')
+      return null
+
+    // Serialize even different stops on the same route before the first
+    // snapshot read. The last writer must see its sibling's committed result.
+    const route = await lockRow(tx, 'delivery_routes', { id: stop.delivery_route_id })
+    if (!route || route.status === 'completed' || route.status === 'cancelled')
+      return null
+
+    const target = orderTarget(status, isPickup(stop))
+    if (target && stop.order_id != null && !await setOrderStatus(tx, stop.order_id, target))
+      return null
+
+    const now = new Date().toISOString()
+    const changes = {
+      status,
+      // A handover with GPS off still counts as arrival.
+      ...(status === 'completed' ? { completed_at: now, ...(stop.arrived_at == null ? { arrived_at: now } : {}) } : {}),
+      ...(notes ? { notes } : {}),
+    }
+    await tx.updateTable('delivery_stops').set(changes).where('id', '=', stopId).execute()
+    if (status !== 'en_route')
+      await closeRouteIfDone(tx, route.id, route.courier_id)
+
+    const updated = { ...stop, ...changes }
+    enqueueAfterCommit(() => {
+      if (status === 'completed')
+        return emitDeliveryCompleted(updated)
+      if (status === 'failed')
+        return emitDeliveryFailed(updated, notes)
+      return emitDeliveryStarted(updated)
+    })
+    return updated
+  }, sqliteWriteOptions())
+}
+
+/** Return whether the route is active, preserving the timestamp on retries. */
+export async function startRoute(routeId: number): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const route = await lockRow(tx, 'delivery_routes', { id: routeId })
+    if (route?.status !== 'planned')
+      return route?.status === 'active'
+
+    await tx.updateTable('delivery_routes')
+      .set({ status: 'active', started_at: new Date().toISOString() })
+      .where('id', '=', routeId)
+      .execute()
+    return true
+  }, sqliteWriteOptions())
 }
 
 /**
@@ -186,11 +165,8 @@ export async function startRoute(routeId: number): Promise<void> {
  * remember to end their shift for the dispatch map to stop showing them as
  * out on a run.
  */
-async function closeRouteIfDone(routeId: number | null | undefined): Promise<void> {
-  if (routeId == null)
-    return
-
-  const open = await db
+async function closeRouteIfDone(tx: typeof db.primary, routeId: number, courierId: number | null): Promise<void> {
+  const open = await tx
     .selectFrom('delivery_stops')
     .where('delivery_route_id', '=', routeId)
     .where('status', 'in', ['pending', 'en_route', 'arrived'])
@@ -200,13 +176,7 @@ async function closeRouteIfDone(routeId: number | null | undefined): Promise<voi
   if (open)
     return
 
-  const route = await db
-    .selectFrom('delivery_routes')
-    .where('id', '=', routeId)
-    .select(['courier_id'])
-    .executeTakeFirst() as { courier_id: number | null } | undefined
-
-  await db
+  await tx
     .updateTable('delivery_routes')
     .set({ status: 'completed', completed_at: new Date().toISOString() })
     .where('id', '=', routeId)
@@ -215,11 +185,11 @@ async function closeRouteIfDone(routeId: number | null | undefined): Promise<voi
   // Hand the courier back. Leaving them `on_delivery` after their last stop is
   // how a dispatch board ends up showing a van out on a run that finished
   // hours ago.
-  if (route?.courier_id != null) {
-    await db
+  if (courierId != null) {
+    await tx
       .updateTable('couriers')
       .set({ status: 'active' })
-      .where('id', '=', route.courier_id)
+      .where('id', '=', courierId)
       .execute()
   }
 }
@@ -241,38 +211,26 @@ async function closeRouteIfDone(routeId: number | null | undefined): Promise<voi
  * Only one intermediate hop is ever taken. Anything further apart than that is
  * a genuine illegal transition and stays refused, loudly.
  */
-async function setOrderStatus(orderId: number, next: string): Promise<void> {
-  const order = await db
-    .selectFrom('orders')
-    .where('id', '=', orderId)
-    .select(['id', 'status'])
-    .executeTakeFirst() as { id: number, status: string } | undefined
-
+async function setOrderStatus(tx: typeof db.primary, orderId: number, next: OrderStatus): Promise<boolean> {
+  const order = await lockRow(tx, 'orders', { id: orderId })
   if (!order)
-    return
-
+    return false
   if (order.status === next)
-    return
+    return true
 
-  const events = await import('../../orders/events')
-  const { canTransition, emitForStatus } = events
-
-  const path = transitionPath(order.status, next, canTransition)
+  const { canTransition, emitForStatus } = await import('../../orders/events')
+  const path = transitionPath(order.status as OrderStatus, next, canTransition)
   if (path.length === 0) {
     const { log } = await import('@stacksjs/logging').catch(() => ({ log: null })) as { log: { warn: (m: string) => void } | null }
     log?.warn(`[delivery] refused to move order ${orderId} from ${order.status} to ${next}: no legal transition`)
-    return
+    return false
   }
 
   for (const step of path) {
-    await db
-      .updateTable('orders')
-      .set({ status: step })
-      .where('id', '=', orderId)
-      .execute()
-
-    await emitForStatus(step as never, { ...order, status: step })
+    await tx.updateTable('orders').set({ status: step }).where('id', '=', orderId).execute()
+    enqueueAfterCommit(() => emitForStatus(step, { id: orderId, status: step }))
   }
+  return true
 }
 
 /**
@@ -280,23 +238,23 @@ async function setOrderStatus(orderId: number, next: string): Promise<void> {
  * when there is no route of at most two hops.
  */
 function transitionPath(
-  from: string,
-  to: string,
-  canTransition: (a: never, b: never) => boolean,
-): string[] {
+  from: OrderStatus,
+  to: OrderStatus,
+  canTransition: (a: OrderStatus, b: OrderStatus) => boolean,
+): OrderStatus[] {
   if (from === to)
     return []
 
-  if (canTransition(from as never, to as never))
+  if (canTransition(from, to))
     return [to]
 
   // One intermediate hop. PROCESSING first, because "accepted and being
   // prepared" is the step a storefront order actually skips.
-  for (const middle of ['PROCESSING', 'SHIPPED']) {
+  for (const middle of ['PROCESSING', 'SHIPPED'] as const) {
     if (middle === from || middle === to)
       continue
 
-    if (canTransition(from as never, middle as never) && canTransition(middle as never, to as never))
+    if (canTransition(from, middle) && canTransition(middle, to))
       return [middle, to]
   }
 
@@ -311,26 +269,6 @@ async function nextSequence(routeId: number): Promise<number> {
     .execute() as { sequence: number }[]
 
   return rows.reduce((max, row) => Math.max(max, row.sequence ?? 0), 0) + 1
-}
-
-async function hasArrived(stopId: number): Promise<boolean> {
-  const row = await db
-    .selectFrom('delivery_stops')
-    .where('id', '=', stopId)
-    .select(['arrived_at'])
-    .executeTakeFirst() as { arrived_at: string | null } | undefined
-
-  return row?.arrived_at != null
-}
-
-async function stopById(id: number): Promise<Record<string, unknown> | null> {
-  const row = await db
-    .selectFrom('delivery_stops')
-    .where('id', '=', id)
-    .selectAll()
-    .executeTakeFirst()
-
-  return (row as Record<string, unknown>) ?? null
 }
 
 async function stopByUuid(uuid: string): Promise<Record<string, unknown> | null> {

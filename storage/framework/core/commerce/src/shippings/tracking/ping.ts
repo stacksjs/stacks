@@ -1,6 +1,6 @@
 import type { Coordinates } from './geo'
 import { randomUUIDv7 } from 'bun'
-import { db } from '@stacksjs/database/runtime'
+import { db, mutationCount } from '@stacksjs/database/runtime'
 import {
   emitDeliveryArrived,
   emitDeliveryNearby,
@@ -243,6 +243,7 @@ async function recordCourierPingSerialized(input: CourierPingInput): Promise<Cou
       .updateTable('delivery_stops')
       .set({ eta_at: etaSeconds == null ? stop.eta_at : new Date(etaBaseMs + etaSeconds * 1000).toISOString() })
       .where('id', '=', stop.id)
+      .where('status', 'in', ['pending', 'en_route', 'arrived'])
       .execute()
   }
 
@@ -264,24 +265,34 @@ async function recordCourierPingSerialized(input: CourierPingInput): Promise<Cou
     })
   }
 
+  // The position broadcast can outlive the stop. Claim each threshold
+  // only while the stop is still open and the latch is still clear.
   if (crossedNearby && stop) {
-    await db
+    const result = await db
       .updateTable('delivery_stops')
       .set({ notified_nearby_at: recordedAt })
       .where('id', '=', stop.id)
+      .where('status', '=', 'en_route')
+      .where('notified_nearby_at', 'is', null)
       .execute()
 
-    await emitDeliveryNearby(stop as unknown as Record<string, unknown>, distanceToStopMeters as number, etaSeconds)
+    crossedNearby = mutationCount(result) === 1
+    if (crossedNearby)
+      await emitDeliveryNearby(stop as unknown as Record<string, unknown>, distanceToStopMeters as number, etaSeconds)
   }
 
   if (crossedArrival && stop) {
-    await db
+    const result = await db
       .updateTable('delivery_stops')
       .set({ status: 'arrived', arrived_at: recordedAt })
       .where('id', '=', stop.id)
+      .where('status', 'in', ['pending', 'en_route', 'arrived'])
+      .where('arrived_at', 'is', null)
       .execute()
 
-    await emitDeliveryArrived({ ...stop, status: 'arrived', arrived_at: recordedAt } as unknown as Record<string, unknown>)
+    crossedArrival = mutationCount(result) === 1
+    if (crossedArrival)
+      await emitDeliveryArrived({ ...stop, status: 'arrived', arrived_at: recordedAt } as unknown as Record<string, unknown>)
   }
 
   return {

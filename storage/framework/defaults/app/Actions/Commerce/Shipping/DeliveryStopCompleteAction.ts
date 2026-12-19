@@ -2,7 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { shippings } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
-import { commerceIdentifier, commerceNotFound } from '../commerce-action'
+import { commerceIdentifier } from '../commerce-action'
 import { assertStopBelongsToCourier, courierFromSession } from './courier-session'
 import { stopTransitionError } from './delivery-transition'
 
@@ -38,7 +38,7 @@ export default new Action({
     const notes = request.get<string>('notes')
     const stop = await shippings.tracking.completeStop(id, typeof notes === 'string' && notes ? notes : undefined)
     if (!stop)
-      return commerceNotFound('DeliveryStop', id)
+      return response.json({ message: 'This delivery stop can no longer be updated.' }, 409)
 
     return response.json(stop)
   },

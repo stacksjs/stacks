@@ -35,9 +35,8 @@ export default new Action({
     const route = await db.selectFrom('delivery_routes').where('id', '=', id).select(['status']).executeTakeFirst()
     if (!route)
       return commerceNotFound('DeliveryRoute', id)
-    if (route.status === 'planned')
-      await shippings.tracking.startRoute(id)
-    else if (route.status !== 'active')
+    const active = route.status === 'active' || (route.status === 'planned' && await shippings.tracking.startRoute(id))
+    if (!active)
       return response.json({ message: 'This delivery route is closed.' }, 409)
 
     return response.json({ id, status: 'active' })

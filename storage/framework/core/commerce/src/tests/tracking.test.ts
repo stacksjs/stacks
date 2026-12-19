@@ -228,6 +228,90 @@ describe('Courier tracking', () => {
     })
   })
 
+  describe('concurrent delivery updates', () => {
+    it('closes a route when its last two stops finish together and ignores a late start', async () => {
+      const routeId = await makeRoute(await makeCourier())
+      const a = await assignStop({ deliveryRouteId: routeId, address: '1 Test Street' })
+      const b = await assignStop({ deliveryRouteId: routeId, address: '2 Test Street' })
+      await startRoute(routeId)
+      const results = await Promise.all([completeStop(Number(a.id)), failStop(Number(b.id), 'closed')])
+      expect(results.filter(Boolean)).toHaveLength(2)
+      const route = () => db.selectFrom('delivery_routes').where('id', '=', routeId).select(['status']).executeTakeFirst()
+      expect((await route())?.status).toBe('completed')
+      await startRoute(routeId)
+      expect((await route())?.status).toBe('completed')
+    })
+
+    it('rolls back the handover and suppresses events when closing the route fails', async () => {
+      const routeId = await makeRoute(await makeCourier())
+      const orderId = await makeOrder('OUT_FOR_DELIVERY')
+      const { id } = await assignStop({ deliveryRouteId: routeId, orderId, address: '1 Test Street' })
+      await startRoute(routeId)
+      await db.unsafe(`CREATE TRIGGER reject_close BEFORE UPDATE ON delivery_routes
+        BEGIN SELECT RAISE(ABORT, 'closing failed'); END`).execute()
+      const emitted: string[] = []
+      const completed = () => { emitted.push('completed') }
+      events.on('delivery:completed', completed)
+      events.on('order:delivered', completed)
+      try {
+        await expect(completeStop(Number(id))).rejects.toThrow(/closing failed/)
+        expect((await stopRow(Number(id))).status).toBe('pending')
+        expect(await orderStatus(orderId)).toBe('OUT_FOR_DELIVERY')
+        expect(emitted).toEqual([])
+      }
+      finally {
+        events.off('delivery:completed', completed)
+        events.off('order:delivered', completed)
+        await db.unsafe('DROP TRIGGER reject_close').execute()
+      }
+    })
+
+    it('ignores an arrival ping when the stop closes during ingestion', async () => {
+      const courierId = await makeCourier()
+      const routeId = await makeRoute(courierId)
+      const { id } = await assignStop({ deliveryRouteId: routeId, address: '1 Test Street', ...DROPOFF })
+      await startRoute(routeId)
+      await startStop(Number(id))
+      // Reproduce the other writer taking the stop between the fix and its threshold update.
+      await db.unsafe(`CREATE TRIGGER close_during_ping AFTER INSERT ON courier_pings
+        BEGIN UPDATE delivery_stops SET status = 'failed'; END`).execute()
+      try {
+        const result = await recordCourierPing({ courierId, ...DROPOFF })
+        expect(result.crossedArrival).toBe(false)
+        expect(await stopRow(Number(id))).toMatchObject({ status: 'failed', arrived_at: null, eta_at: null })
+      }
+      finally {
+        await db.unsafe('DROP TRIGGER close_during_ping').execute()
+      }
+    })
+
+    it('accepts only one handover result and publishes only the winning event', async () => {
+      const routeId = await makeRoute(await makeCourier())
+      const orderId = await makeOrder('OUT_FOR_DELIVERY')
+      const { id } = await assignStop({ deliveryRouteId: routeId, orderId, address: '1 Test Street' })
+      await startRoute(routeId)
+      await startStop(Number(id))
+      const emitted: string[] = []
+      const completed = () => { emitted.push('completed') }
+      const failed = () => { emitted.push('failed') }
+      events.on('delivery:completed', completed)
+      events.on('delivery:failed', failed)
+      try {
+        const results = await Promise.all([completeStop(Number(id), 'signed'), failStop(Number(id), 'closed')])
+        expect(results.filter(Boolean)).toHaveLength(1)
+        const winner = results[0] ? 'completed' : 'failed'
+        expect(await stopRow(Number(id))).toMatchObject({ status: winner, notes: results[0] ? 'signed' : 'closed' })
+        expect(await orderStatus(orderId)).toBe(results[0] ? 'DELIVERED' : 'SHIPPED')
+        expect(await startStop(Number(id))).toBeNull()
+        expect(emitted).toEqual([winner])
+      }
+      finally {
+        events.off('delivery:completed', completed)
+        events.off('delivery:failed', failed)
+      }
+    })
+  })
+
   describe('pickup and dropoff legs', () => {
     it('starting a pickup leaves the order where it is', async () => {
       const courierId = await makeCourier()
