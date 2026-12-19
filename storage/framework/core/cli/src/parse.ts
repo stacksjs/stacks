@@ -228,8 +228,14 @@ export function buddyOptionArgs(options: Record<string, unknown>): string[] {
 
     if (value === true)
       args.push(`--${key}`)
-    else
-      args.push(`--${key}`, String(value))
+    else {
+      // A separate leading dash can enable another flag or end option parsing.
+      const token = String(value)
+      if (token.startsWith('-'))
+        args.push(`--${key}=${token}`)
+      else
+        args.push(`--${key}`, token)
+    }
   }
   return args
 }

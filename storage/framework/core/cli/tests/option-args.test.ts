@@ -45,3 +45,9 @@ describe('buddyOptionArgs', () => {
     expect(options.privacy).toBe(false)
   })
 })
+
+it('keeps flag-shaped values from enabling flags or dropping later options', async () => {
+  const { options } = await roundTrip({ name: '--fresh', key: '--', id: '-42', dryRun: true })
+  expect(options).toMatchObject({ name: '--fresh', key: '--', id: '-42', dryRun: true })
+  expect(options.fresh).toBeUndefined()
+})
