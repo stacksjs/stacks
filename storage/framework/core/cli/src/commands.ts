@@ -253,7 +253,7 @@ export async function loadCommands(cli: CLI, options: LoadCommandsOptions): Prom
 
       const before = ((cli).commands as Array<{ name?: string }> | undefined)?.length ?? 0
 
-      module.default(cli)
+      await module.default(cli)
 
       if (bootOnce)
         bootBeforeActions(cli, before, bootOnce)

@@ -406,3 +406,27 @@ describe('defineCommand', () => {
     })
   })
 })
+
+it('awaits asynchronous factories before applying aliases and reporting loaded files', async () => {
+  const paths = project({
+    'app/Commands/Slow.ts': `export const aliases = ['show']
+      export default async (cli) => {
+        await Bun.sleep(5)
+        cli.command('display')
+      }`,
+  })
+  const cli = fakeCli()
+  await loadCommands(cli, paths)
+  expect(cli.commands[0]?.aliases).toEqual(['show'])
+})
+
+it('reports rejected factories and continues loading other commands', async () => {
+  const paths = project({
+    'app/Commands/Bad.ts': 'export default async () => { throw new Error("missing plugin") }',
+    'app/Commands/Ok.ts': command('ok'),
+  })
+  const errors: unknown[] = []
+  const loaded = await loadCommands(fakeCli(), { ...paths, onError: (_, error) => errors.push(error) })
+  expect(loaded.map(c => c.file)).toEqual(['Ok'])
+  expect(errors).toEqual([new Error('missing plugin')])
+})
