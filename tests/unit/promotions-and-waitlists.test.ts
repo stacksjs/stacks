@@ -15,6 +15,8 @@ import taxRateUpdate from '../../storage/framework/defaults/app/Actions/Commerce
 import waitlistProductStore from '../../storage/framework/defaults/app/Actions/Commerce/WaitlistProductStoreAction'
 import waitlistProductUpdate from '../../storage/framework/defaults/app/Actions/Commerce/WaitlistProductUpdateAction'
 import waitlistRestaurantUpdate from '../../storage/framework/defaults/app/Actions/Commerce/WaitlistRestaurantUpdateAction'
+import waitlistProductStatus from '../../storage/framework/defaults/app/Actions/Commerce/WaitlistProductStatusAction'
+import waitlistProductTimeSeries from '../../storage/framework/defaults/app/Actions/Commerce/WaitlistProductTimeSeriesAction'
 
 const dir = mkdtempSync(join(tmpdir(), 'stacks-promotions-'))
 let release: () => void
@@ -49,6 +51,8 @@ beforeAll(async () => {
     id INTEGER PRIMARY KEY, status TEXT, party_size INTEGER, queue_position INTEGER, updated_at TEXT, seated_at TEXT
   )`).execute()
   await db.unsafe("INSERT INTO waitlist_restaurants (id, party_size, status) VALUES (1, 2, 'waiting')").execute()
+  await db.unsafe(`INSERT INTO waitlist_products (created_at, status) VALUES
+    ('2026-03-01 08:00:00', 'waiting'), ('2026-03-01 23:59:59', 'cancelled'), ('2026-03-02 00:00:00', 'waiting')`).execute()
 })
 
 afterAll(() => {
@@ -144,4 +148,18 @@ test('invalid quantities, party sizes and queue positions cannot partially apply
   for (const change of [{ partySize: 1.25 }, { queue_position: -1 }, { party_size: 2, partySize: 4 }])
     expect((await waitlistRestaurantUpdate.handle(request({ status: 'seated', ...change }))).status).toBe(422)
   expect(await waitlists.restaurant.fetchById(1)).toMatchObject({ status: 'waiting', seatedAt: null })
+})
+
+test('waitlist reports include the entire final calendar date but respect explicit times', async () => {
+  const startDate = '2026-03-01'
+  const full = await waitlistProductStatus.handle(request({ startDate, endDate: startDate }))
+  expect(await full.json()).toMatchObject({ totalCount: 2, statusCounts: { waiting: 1, cancelled: 1 } })
+  const partial = await waitlistProductStatus.handle(request({ startDate, endDate: '2026-03-01T12:00:00Z' }))
+  expect(await partial.json()).toMatchObject({ totalCount: 1 })
+  expect((await waitlistProductStatus.handle(request({ startDate: '2026-02-29', endDate: startDate }))).status).toBe(422)
+})
+
+test('waitlist graphs group SQL timestamps into one data point per calendar day', async () => {
+  const graph = await waitlistProductTimeSeries.handle(request({ startDate: '2026-03-01', endDate: '2026-03-01T23:59:59Z' }))
+  expect(await graph.json()).toMatchObject({ data: [{ date: '2026-03-01', count: 2 }], totalDays: 1, averageWaitlistsPerDay: 2 })
 })
