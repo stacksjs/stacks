@@ -229,6 +229,66 @@ describe('LazyCollection (sync & async streaming)', () => {
       expect(LazyCollection.range(1, 7).sliding(2, 3).toArray()).toEqual([[1, 2], [4, 5]])
     })
 
+    test('range() stops at an endpoint or when its step rounds back to the current value', () => {
+      const limit = 2 ** 53
+      for (const sign of [1, -1]) {
+        const start = sign * limit
+        expect(LazyCollection.range(start, start, sign).take(3).toArray()).toEqual([start])
+        expect(LazyCollection.range(start, start + 2 * sign).take(3).toArray()).toEqual([start])
+      }
+    })
+
+    test('remember() shares one cursor between synchronous and asynchronous readers', async () => {
+      for (const syncFirst of [true, false]) {
+        let starts = 0
+        const source = LazyCollection.make(function* () {
+          starts++
+          yield* [1, 2, 3]
+        }).remember()
+
+        if (syncFirst) {
+          expect(source.first()).toBe(1)
+          const items = []
+          for await (const item of source) items.push(item)
+          expect(items).toEqual([1, 2, 3])
+        }
+        else {
+          for await (const item of source) {
+            expect(item).toBe(1)
+            break
+          }
+          expect([...source]).toEqual([1, 2, 3])
+        }
+        expect(starts).toBe(1)
+      }
+    })
+
+    test('remember() discards failed prefixes before retrying a factory', async () => {
+      let attempts = 0
+      const flaky = LazyCollection.make(function* () {
+        yield 1
+        if (++attempts === 1) throw new Error('transient')
+        yield 2
+      }).remember()
+      const paused = flaky[Symbol.iterator]()
+      expect(paused.next().value).toBe(1)
+      expect(() => flaky.toArray()).toThrow('transient')
+      expect(() => paused.next()).toThrow('transient')
+      expect(flaky.toArray()).toEqual([1, 2])
+      expect(flaky.toArray()).toEqual([1, 2])
+      expect(attempts).toBe(2)
+
+      const failing = LazyCollection.make(async function* () {
+        yield 1
+        throw new Error('persistent')
+      }).remember()
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const seen: number[] = []
+        await expect(failing.forEach(item => { seen.push(item) })).rejects.toThrow('persistent')
+        expect(seen).toEqual([1])
+      }
+    })
+
     test('remember() memoizes iterated elements and resumes upstream without re-running', () => {
       let generated = 0
       const remembered = LazyCollection.make(function* () {

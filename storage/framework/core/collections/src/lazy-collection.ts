@@ -200,15 +200,13 @@ implements Iterable<T>, AsyncIterable<T> {
     }
 
     return new LazyCollection<number, false>(function* () {
-      if (resolvedStep > 0) {
-        for (let i = start; i <= end; i += resolvedStep) {
-          yield i
-        }
-      }
-      else {
-        for (let i = start; i >= end; i += resolvedStep) {
-          yield i
-        }
+      let current = start
+      while (resolvedStep > 0 ? current <= end : current >= end) {
+        yield current
+        if (current === end) return
+        const next = current + resolvedStep
+        if (next === current) return
+        current = next
       }
     }, false)
   }
@@ -1075,94 +1073,91 @@ implements Iterable<T>, AsyncIterable<T> {
   /**
    * Memoizes already-iterated items so re-iterating replays cached elements
    * without re-executing the upstream source, and only pulls additional items
-   * as needed beyond what was previously consumed.
+   * as needed beyond what was previously consumed. A failed pass ends all
+   * its readers. The next iteration retries with a fresh cache.
    */
   remember(): LazyCollection<T, IsAsync> {
     const self = this
-    const cache: T[] = []
+    let pass: { cache: T[], error?: unknown } = { cache: [] }
     let syncIterator: Iterator<T> | null = null
     let asyncIterator: AsyncIterator<T> | null = null
-    let pendingNext: Promise<IteratorResult<T>> | null = null
+    let pendingNext: Promise<void> | null = null
     let exhausted = false
 
-    const pullNextAsync = (): Promise<IteratorResult<T>> => {
-      if (pendingNext) return pendingNext
-      if (!asyncIterator) {
-        asyncIterator = self[Symbol.asyncIterator]()
+    function store(next: IteratorResult<T>): void {
+      if (next.done) exhausted = true
+      else pass.cache.push(next.value)
+    }
+
+    function fail(err: unknown): never {
+      pass.error = err
+      pass = { cache: [] }
+      throw err
+    }
+
+    // Both reader types pull from the same cursor. Only promote it when the
+    // upstream actually becomes async, retaining its existing continuation.
+    function pullNextSync(): void {
+      try {
+        syncIterator ??= self.rawSyncIterator()
+        store(syncIterator.next())
       }
-      const iter = asyncIterator
-      pendingNext = iter.next().then(
-        (res) => {
-          pendingNext = null
-          if (res.done) {
-            exhausted = true
-          }
-          else {
-            cache.push(res.value)
-          }
-          return res
-        },
-        (err) => {
-          pendingNext = null
-          asyncIterator = null
-          throw err
-        },
-      )
-      return pendingNext
+      catch (err) {
+        syncIterator = null
+        if (err instanceof AsyncTransition) {
+          asyncIterator = (err.stream as AsyncIterable<T>)[Symbol.asyncIterator]()
+          return
+        }
+        fail(err)
+      }
+    }
+
+    async function pullNextAsync(): Promise<void> {
+      asyncIterator ??= self[Symbol.asyncIterator]()
+      try {
+        store(await asyncIterator.next())
+      }
+      catch (err) {
+        asyncIterator = null
+        fail(err)
+      }
     }
 
     const iterateAsyncFrom = async function* (startIndex: number): AsyncGenerator<T, void, undefined> {
       let index = startIndex
+      const reader = pass
       while (true) {
-        if (index < cache.length) {
-          yield cache[index++]!
+        if (reader !== pass) throw reader.error
+        if (index < reader.cache.length) {
+          yield reader.cache[index++]!
           continue
         }
         if (exhausted) return
-        await pullNextAsync()
+        if (self.isAsync || asyncIterator) {
+          pendingNext ??= pullNextAsync().finally(() => { pendingNext = null })
+          await pendingNext
+        }
+        else {
+          pullNextSync()
+        }
       }
     }
 
     return this.createDerived<T, IsAsync>(
       function* () {
         let index = 0
+        const reader = pass
         while (true) {
-          if (index < cache.length) {
-            yield cache[index++]!
+          if (reader !== pass) throw reader.error
+          if (index < reader.cache.length) {
+            yield reader.cache[index++]!
             continue
           }
           if (exhausted) return
-          if (!syncIterator) {
-            try {
-              syncIterator = self.rawSyncIterator()
-            }
-            catch (err) {
-              if (err instanceof AsyncTransition) {
-                asyncIterator = (err.stream as AsyncIterable<T>)[Symbol.asyncIterator]()
-                throw new AsyncTransition<T>(iterateAsyncFrom(index))
-              }
-              throw err
-            }
+          if (asyncIterator) {
+            throw new AsyncTransition<T>(iterateAsyncFrom(index))
           }
-          let next: IteratorResult<T>
-          try {
-            next = syncIterator.next()
-          }
-          catch (err) {
-            syncIterator = null
-            if (err instanceof AsyncTransition) {
-              asyncIterator = (err.stream as AsyncIterable<T>)[Symbol.asyncIterator]()
-              throw new AsyncTransition<T>(iterateAsyncFrom(index))
-            }
-            throw err
-          }
-          if (next.done) {
-            exhausted = true
-            return
-          }
-          cache.push(next.value)
-          index++
-          yield next.value
+          pullNextSync()
         }
       },
       async function* () {
