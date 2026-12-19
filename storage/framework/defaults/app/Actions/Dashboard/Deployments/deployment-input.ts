@@ -61,7 +61,7 @@ export function deploymentPreviewCommandArgs(input: DeploymentCommandInput): str
 export function averageRecordedDuration(records: DeploymentRecordLike[]): number | null {
   const durations = records
     .map(record => record.get('duration'))
-    .filter(duration => duration !== null && duration !== undefined && duration !== '')
+    .filter(duration => typeof duration === 'number' || (typeof duration === 'string' && duration.trim() !== ''))
     .map(duration => Number(duration))
     .filter(duration => Number.isFinite(duration) && duration >= 0)
 
@@ -73,5 +73,6 @@ export function averageRecordedDuration(records: DeploymentRecordLike[]): number
 export function tailLines(content: string, limit = 250): string {
   if (limit <= 0)
     return ''
-  return content.split(/\r?\n/).slice(-limit).join('\n')
+  const lines = content.split(/\r?\n/)
+  return lines.slice(content.endsWith('\n') ? -limit - 1 : -limit).join('\n')
 }

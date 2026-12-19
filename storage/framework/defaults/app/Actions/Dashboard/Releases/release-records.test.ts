@@ -39,4 +39,15 @@ describe('dashboard release records', () => {
       latestVersion: '2.0.0',
     })
   })
+
+  it('totals only whole download counts from the release history', () => {
+    const releases = [true, [23], '1.5', '0x10', ' 30 ', 5].map(downloads => normalizeReleaseRecord({ downloads }))
+    expect(summarizeReleases(releases).downloads).toBe(35)
+  })
+
+  it('normalizes padded release metadata while keeping authored notes intact', () => {
+    const latest = normalizeReleaseRecord({ version: '  ', status: ' Published ', type: ' patch ', notes: '  code' })
+    expect(latest).toMatchObject({ version: 'Unversioned', type: 'patch', status: 'published', notes: '  code' })
+    expect(summarizeReleases([latest]).published).toBe(1)
+  })
 })

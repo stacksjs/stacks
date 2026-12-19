@@ -84,4 +84,14 @@ describe('dashboard deployment inputs', () => {
     for (const invalid of [`${domain}d`, ['test.example.com'], false])
       expect(() => deploymentPreviewCommandArgs({ domain: invalid })).toThrow('Domain')
   })
+
+  it('does not count whitespace, booleans or arrays as recorded durations', () => {
+    expect(averageRecordedDuration([record('  '), record(true), record([12]), record(0), record('60')])).toBe(30)
+  })
+
+  it('counts actual terminal lines even when the last entry ends in a newline', () => {
+    expect(tailLines('one\r\ntwo\r\nthree\r\n', 2)).toBe('two\nthree\n')
+    expect(tailLines('one\ntwo\n', 1)).toBe('two\n')
+    expect(tailLines('one\n\n', 1)).toBe('\n')
+  })
 })
