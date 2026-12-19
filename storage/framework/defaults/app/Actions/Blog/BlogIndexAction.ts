@@ -9,7 +9,7 @@ export default new Action({
     const posts = listBlogPosts()
 
     return response.json({
-      posts,
+      posts: posts.map(({ body, ...summary }) => summary),
       publishedCount: posts.filter(p => !p.draft).length,
       draftCount: posts.filter(p => p.draft).length,
       featuredCount: posts.filter(p => p.featured).length,
