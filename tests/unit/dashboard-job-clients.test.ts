@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
-import { useJobs } from '../../storage/framework/defaults/functions/jobs'
+import { fetchJob, fetchJobs, useJobs } from '../../storage/framework/defaults/functions/jobs'
+import { fetchDashboardQuery } from '../../storage/framework/defaults/functions/queries'
 import { useQueue } from '../../storage/framework/defaults/functions/queue'
 import { useRealtimeStats } from '../../storage/framework/defaults/functions/realtime'
 
@@ -16,7 +17,7 @@ function respond(...responses: (Response | Promise<Response>)[]) {
     if (!response)
       throw new Error('Unexpected request')
     return response
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   return requests
 }
 
@@ -35,7 +36,7 @@ test('a refused retry never reloads the dashboard as if it succeeded', async () 
 })
 
 function page(total: number) {
-  return Response.json({ data: [{ id: `job-${total}` }], total })
+  return Response.json({ data: [{ id: `job-${total}`, source: 'job', recordId: String(total) }], total })
 }
 
 test('a superseded history request cannot overwrite a newer page, error or loading state', async () => {
@@ -121,4 +122,36 @@ test('late realtime responses cannot restore obsolete event counts', async () =>
   slow.resolve(snapshot(3))
   await previous
   expect(realtime.stats.value.connectionsTriggered).toBe(12)
+})
+
+test('a deleted query reaches the empty detail state while other failures remain errors', async () => {
+  respond(Response.json({}, { status: 404 }), Response.json({}, { status: 422 }))
+  expect(await fetchDashboardQuery('12')).toBeNull()
+  await expect(fetchDashboardQuery('x')).rejects.toMatchObject({ status: 422 })
+})
+
+test('invalid job rows cannot replace valid history or supply the wrong retry target', async () => {
+  respond(page(3), Response.json({ data: [null], total: 12 }), Response.json({ job: { id: 'failed-4', source: 'failed', recordId: '4' } }))
+  const jobs = useJobs()
+  await jobs.fetchJobs()
+  await jobs.fetchJobs()
+  expect(jobs.error.value).toBe('Failed to load job history.')
+  expect(jobs.totalJobs.value).toBe(3)
+  expect(jobs.jobs.value[0]?.id).toBe('job-3')
+  await expect(fetchJob('failed-3')).rejects.toThrow('Invalid job')
+})
+
+test('fractional and nonfinite paging inputs cannot produce invalid job offsets', async () => {
+  const requests = respond(page(1), page(1))
+  await fetchJobs({ page: 2.7, perPage: 12.5 })
+  await fetchJobs({ page: Number.POSITIVE_INFINITY, perPage: Number.NaN })
+  expect(requests[0]?.path).toBe('/api/dashboard/jobs?page=2&per_page=12')
+  expect(requests[1]?.path).toBe('/api/dashboard/jobs')
+})
+
+test('query details reject missing rows in a success envelope and nonnumeric durations', async () => {
+  respond(Response.json({}), Response.json({ query: { id: 3, query: 'SELECT 1', duration: '1' } }), Response.json({ query: null }))
+  await expect(fetchDashboardQuery('3')).rejects.toThrow('Invalid query')
+  await expect(fetchDashboardQuery('3')).rejects.toThrow('Invalid query')
+  expect(await fetchDashboardQuery('3')).toBeNull()
 })
