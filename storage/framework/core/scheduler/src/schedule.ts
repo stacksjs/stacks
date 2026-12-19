@@ -15,6 +15,7 @@ import type {
 import type { NotificationChannel, NotificationPayload, NotificationRecipient, NotifyOptions } from '@stacksjs/notifications'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -249,7 +250,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   // started for it, so scheduling the same job on the same cadence twice (a
   // Job's `rate` auto-scheduled by the runner + an explicit Scheduler.ts entry)
   // creates ONE timer, not two. See start().
-  private static scheduledKeys = new Map<string, RegisteredJob>()
+  private static scheduledKeys = new Set<string>()
   private registeredJob?: RegisteredJob
   private cronPattern = ''
   private intervalMs: number | null = null
@@ -1440,7 +1441,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       // has its process's output captured there.
       const outputPath = this.handlesOwnOutput ? null : this.outputPath
       const outputAppend = this.outputAppend
-      wrappedTask = () => {
+      wrappedTask = async () => {
         let output: number | 'inherit' = 'inherit'
         if (outputPath) {
           try {
@@ -1462,16 +1463,17 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
           output = 'inherit'
         }
 
-        const child = spawn(buddy, ['schedule:run-one', taskName, '--in-process'], {
-          cwd: process.cwd(),
-          detached: true,
-          stdio: ['ignore', output, output],
-        })
-        // The child holds its own copy of the descriptor.
-        closeOutput()
-        child.on('error', (error) => {
-          log.error(`[scheduler] background task ${taskName} failed to start (${buddy}): ${error.message}`)
-        })
+        let child
+        try {
+          child = spawn(buddy, ['schedule:run-one', taskName, '--in-process'], {
+            cwd: process.cwd(),
+            detached: true,
+            stdio: ['ignore', output, output],
+          })
+        }
+        finally {
+          closeOutput()
+        }
         // Crash visibility (stacksjs/stacks#1877 S-2): `.unref()` hands the
         // child to the OS, so its exit is the only signal there is.
         child.on('exit', (code, signal) => {
@@ -1480,6 +1482,8 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
           else if (signal)
             log.warn(`[scheduler] background task ${taskName} (pid: ${child.pid}) terminated by signal ${signal}`)
         })
+        // Wait only for launch. A spawn error rejects the caller.
+        await once(child, 'spawn')
         child.unref()
         log.info(`Task ${taskName} spawned in background (pid: ${child.pid})`)
       }
@@ -1551,22 +1555,6 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   private start(): RegisteredJob {
     if (!this.cronPattern && this.intervalMs === null) {
       return { stop: () => {}, run: async () => {}, nextRun: () => null }
-    }
-
-    // Dedupe: the same job scheduled on the same cadence twice — e.g. a Job's
-    // `rate` auto-scheduled by the runner AND an explicit `schedule.job(...)` in
-    // the app's Scheduler.ts — must create ONE timer, not two (else it fires
-    // twice). Key on the normalized name + pattern, so a job intentionally
-    // scheduled on two DIFFERENT cadences still gets both timers.
-    const dedupeKey = this.options.name
-      ? `${this.options.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}::${this.cronPattern || `every:${this.intervalMs}`}`
-      : null
-    if (dedupeKey) {
-      const existing = Schedule.scheduledKeys.get(dedupeKey)
-      if (existing) {
-        log.debug(`[scheduler] duplicate schedule for "${this.options.name}" (${this.cronPattern || `every ${this.intervalMs}ms`}) skipped`)
-        return existing
-      }
     }
 
     // A background task is run by name in a child process, which has nothing
@@ -1701,6 +1689,24 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       let settle: () => void = () => {}
       const tracked = new Promise<void>((resolve) => { settle = resolve })
       Schedule.inFlight.set(tracked, taskName)
+      // A detached launcher owns the reservation, but only the child can
+      // acquire the job lock, execute hooks and report a run outcome.
+      if (body !== taskHere) {
+        try {
+          await body()
+          return true
+        }
+        catch (error) {
+          rollbackReservation()
+          await reportFailure(error, missed)
+          throw error
+        }
+        finally {
+          activeRuns--
+          Schedule.inFlight.delete(tracked)
+          settle()
+        }
+      }
       // On failure resume after the last hook attempted, including one that threw.
       const afterHooks = this.afterHooks.values()
       let acquired = false
@@ -1708,9 +1714,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       let capturedOutput: string | undefined
       let skippedByLock = false
       try {
-        // The child owns a background run's lock. For in-process work
-        // guard hooks and history as well as the task itself.
-        if (body === taskHere && (this.shouldPreventOverlap || this.shouldRunOnOneServer)) {
+        if (this.shouldPreventOverlap || this.shouldRunOnOneServer) {
           acquired = await this.acquireLock(taskName)
           if (!acquired) {
             skippedByLock = true
@@ -1863,6 +1867,20 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       ...(this.runsInMaintenanceMode ? { evenInMaintenanceMode: true } : {}),
     }
 
+    // Dedupe: the same job scheduled on the same cadence twice — e.g. a Job's
+    // `rate` auto-scheduled by the runner AND an explicit `schedule.job(...)` in
+    // the app's Scheduler.ts — must create ONE timer, not two (else it fires
+    // twice). Key on the normalized name + pattern, so a job intentionally
+    // scheduled on two DIFFERENT cadences still gets both timers.
+    const dedupeKey = this.options.name
+      ? `${this.options.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}::${this.cronPattern || `every:${this.intervalMs}`}`
+      : null
+    if (dedupeKey && Schedule.scheduledKeys.has(dedupeKey)) {
+      log.debug(`[scheduler] duplicate schedule for "${this.options.name}" (${this.cronPattern || `every ${this.intervalMs}ms`}) skipped`)
+      // Explicit replay still belongs to this instance and its own guards.
+      return job
+    }
+
     if (this.intervalMs !== null) {
       // Sub-minute scheduling (everySecond): use setInterval.
       // .unref() so the timer doesn't pin the event loop open after
@@ -1924,7 +1942,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       Schedule.inProcessRuns.set(this.options.name, async () => { await runTask(taskHere) })
     }
     if (dedupeKey) {
-      Schedule.scheduledKeys.set(dedupeKey, job)
+      Schedule.scheduledKeys.add(dedupeKey)
     }
 
     log.info(`Scheduled task with pattern: ${this.cronPattern} in timezone: ${this.zone()}`)

@@ -121,3 +121,19 @@ test('a locked-out attempt runs no before hooks and leaves no phantom running re
     internals.activeLocks.delete(name)
   }
 })
+
+test('deduplicated timers keep replay predicates, callbacks and context on their owner', async () => {
+  Date.now = () => NOW
+  const calls: string[] = []
+  const first = new Schedule(() => { calls.push('first') }).withName('report-a')
+  first.everyMinute()
+  let enabled = false
+  const second = new Schedule<string>((context) => { calls.push(context ?? 'missing') })
+    .withName('reporta').withContext('second').when(() => enabled)
+  second.everyMinute()
+  const since = NOW - 60_000
+  expect(await second.runMissed({ since })).toBe(0)
+  enabled = true
+  expect(await second.runMissed({ since })).toBe(1)
+  expect(calls).toEqual(['second'])
+})

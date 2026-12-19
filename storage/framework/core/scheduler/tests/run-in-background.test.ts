@@ -95,6 +95,35 @@ describe('runInBackground()', () => {
     expect(seen).toEqual(['from the enclosing scope'])
   })
 
+  it('leaves hooks and run history to the process that executes the task', async () => {
+    process.chdir(project)
+    rmSync(join(project, 'spawned-args'), { force: true })
+    const name = freshName('lifecycle')
+    const events: string[] = []
+    new Schedule(() => { events.push('run') }).everyMinute().runInBackground().withName(name)
+      .before(() => { events.push('before') })
+      .onSuccess(() => { events.push('success') })
+      .after(() => { events.push('after') })
+    await Promise.resolve()
+    await Schedule.runNow(name)
+    expect(await waitFor(join(project, 'spawned-args'))).toContain(name)
+    expect(events).toEqual([])
+    expect(Schedule.lastRuns()[name]).toBeUndefined()
+    await Schedule.runNow(name, { inProcess: true })
+    expect(events).toEqual(['before', 'run', 'success', 'after'])
+    expect(Schedule.lastRuns()[name]?.status).toBe('success')
+  })
+
+  it('reports a missing launcher without reporting a completed run', async () => {
+    const empty = mkdtempSync(join(project, 'empty-'))
+    process.chdir(empty)
+    const name = freshName('missing-launcher')
+    new Schedule(() => {}).everyMinute().runInBackground().withName(name)
+    await Promise.resolve()
+    await expect(Schedule.runNow(name)).rejects.toThrow()
+    expect(Schedule.lastRuns()[name]).toBeUndefined()
+  })
+
   it('captures the background process output in sendOutputTo()', async () => {
     process.chdir(project)
     const output = join(project, 'task.log')
