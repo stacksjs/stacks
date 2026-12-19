@@ -101,4 +101,14 @@ describe('i18n loader', () => {
     expect(await loader.loadLocale('de', 'local.json')).toEqual({ privateKey: 'Only here' })
     expect(te('privateKey', 'de')).toBe(false)
   })
+
+  it('rejects non-object JSON catalogs with their source path', async () => {
+    const { loadFile, loadFileSync } = await import('../src/loader')
+    const file = join(tmpDir, 'bad.json')
+    for (const source of ['null', '["title"]', '"label"']) {
+      writeFileSync(file, source)
+      expect(() => loadFileSync(file)).toThrow(/object.*bad.json/i)
+      await expect(loadFile(file)).rejects.toThrow(/object.*bad.json/i)
+    }
+  })
 })

@@ -212,12 +212,7 @@ export function loadFileSync(filePath: string, options: LoadFileOptions = {}): T
   switch (ext) {
     case '.json': {
       const content = readFileSync(resolvedPath, 'utf8')
-      try {
-        return JSON.parse(content) as TranslationMessages
-      }
-      catch {
-        throw new Error(`Invalid JSON in translation file: ${resolvedPath}`)
-      }
+      return parseJson(content, resolvedPath)
     }
     case '.yaml':
     case '.yml': {
@@ -247,12 +242,7 @@ export async function loadFile(filePath: string, options: LoadFileOptions = {}):
   switch (ext) {
     case '.json': {
       const content = await readFile(resolvedPath, 'utf8')
-      try {
-        return JSON.parse(content) as TranslationMessages
-      }
-      catch {
-        throw new Error(`Invalid JSON in translation file: ${resolvedPath}`)
-      }
+      return parseJson(content, resolvedPath)
     }
 
     case '.yaml':
@@ -286,6 +276,19 @@ export async function loadLocale(
   const messages = await loadFile(path, options)
   addTranslations(locale, messages)
   return messages
+}
+
+function parseJson(content: string, path: string): TranslationMessages {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(content)
+  }
+  catch {
+    throw new Error(`Invalid JSON in translation file: ${path}`)
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw new Error(`Expected a JSON object in translation file: ${path}`)
+  return parsed as TranslationMessages
 }
 
 /**
