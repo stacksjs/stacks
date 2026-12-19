@@ -3,7 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { TEAM_OWNER_ROLE } from '@stacksjs/auth/team-roles'
 import { confirmUserPassword } from '@stacksjs/auth/team-seats'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
-import { clearActiveTeamCookie } from '@stacksjs/auth'
+import { clearActiveTeamCookie, getActiveTeamPreference } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { db, lockRow, readCommittedTransactionOptions } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
@@ -107,6 +107,9 @@ export default new Action({
     await logActivity({ type: 'team.deleted', description: `Deleted the team ${team.name}`, subject: { type: 'Team', id: teamId }, teamId, properties: { name: team.name } })
     // The same event, with the same row, that deleting through the model would send.
     dispatch('team:deleted', team as StacksEvents['team:deleted'])
+    const pinned = getActiveTeamPreference(request as never)
+    if (pinned !== null && pinned !== teamId)
+      return response.json({ deleted: true, teamId })
     const secure = request.headers.get('x-forwarded-proto') === 'https' || request.url.startsWith('https:')
     return response.json({ deleted: true, teamId }, { headers: { 'Set-Cookie': clearActiveTeamCookie({ secure }) } })
   },

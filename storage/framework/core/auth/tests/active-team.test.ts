@@ -63,6 +63,11 @@ describe('selectActiveTeam', () => {
     expect(selectActiveTeam({ memberships, activeTeamId: Number.NaN })).toEqual({ teamId: 3, role: 'owner' })
   })
 
+  test('sparse custom priorities rank known roles ahead of unranked ones', () => {
+    const result = selectActiveTeam({ memberships: [{ team_id: 1 }, { team_id: 2, role: 'lead' }], rolePriority: { lead: 100 } })
+    expect(result).toEqual({ teamId: 2, role: 'lead' })
+  })
+
   test('a custom rolePriority overrides the default owner>admin ordering', () => {
     const priority = { member: 0 }
     expect(selectActiveTeam({ memberships, rolePriority: priority })).toEqual({ teamId: 7, role: 'member' })

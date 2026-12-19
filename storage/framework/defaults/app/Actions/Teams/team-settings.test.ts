@@ -196,6 +196,13 @@ describe('deleting a team', () => {
     }
   })
 
+  test('deleting a different team preserves the pinned workspace', async () => {
+    await db.unsafe("INSERT INTO team_members (team_id, user_id, role, status) VALUES (2, 1, 'viewer', 'active')").execute()
+    const result = await DeleteTeamAction.handle(request(OWNER, 1, confirm, 2)) as Response
+    expect(result.status).toBe(200)
+    expect(result.headers.get('set-cookie')).toBeNull()
+  })
+
   test('only the owner, with their password and the name typed back', async () => {
     expect((await run(DeleteTeamAction, request(ADMIN, 1, confirm))).status).toBe(403)
     expect((await run(DeleteTeamAction, request(OWNER, 2, confirm))).status).toBe(404)

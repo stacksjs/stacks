@@ -73,10 +73,10 @@ export function selectActiveTeam(opts: {
 }): { teamId: number | null, role: string | null } {
   // The configured roles' order (`config.auth.teams.roles`), owner first.
   const priority = opts.rolePriority ?? teamRolePriority()
-  const unranked = Object.keys(priority).length
-  const sorted = [...(opts.memberships ?? [])].sort(
-    (a, b) => (priority[a.role ?? ''] ?? unranked) - (priority[b.role ?? ''] ?? unranked),
-  )
+  function rank(role?: string | null): number {
+    return role && Object.hasOwn(priority, role) ? priority[role]! : Number.POSITIVE_INFINITY
+  }
+  const sorted = [...(opts.memberships ?? [])].sort((a, b) => rank(a.role) - rank(b.role))
 
   const active = opts.activeTeamId == null ? null : Number(opts.activeTeamId)
   if (active != null && Number.isFinite(active)) {
