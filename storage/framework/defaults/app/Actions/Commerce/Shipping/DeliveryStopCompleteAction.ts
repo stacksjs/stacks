@@ -2,6 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { shippings } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
+import { InputValidationError, parseTextInput } from '@stacksjs/validation/input'
 import { commerceIdentifier } from '../commerce-action'
 import { assertStopBelongsToCourier, courierFromSession } from './courier-session'
 import { stopTransitionError } from './delivery-transition'
@@ -35,8 +36,17 @@ export default new Action({
     if (conflict)
       return conflict
 
-    const notes = request.get<string>('notes')
-    const stop = await shippings.tracking.completeStop(id, typeof notes === 'string' && notes ? notes : undefined)
+    let notes
+    try {
+      notes = parseTextInput(request.get('notes'), 'notes', false, 1000)
+    }
+    catch (error) {
+      if (error instanceof InputValidationError)
+        return response.json({ message: error.message }, 422)
+      throw error
+    }
+
+    const stop = await shippings.tracking.completeStop(id, notes ?? undefined)
     if (!stop)
       return response.json({ message: 'This delivery stop can no longer be updated.' }, 409)
 

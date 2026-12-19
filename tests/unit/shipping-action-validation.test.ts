@@ -122,4 +122,16 @@ else {
     expect((await post('CourierPingStore', { ...fix, recorded_at: when })).status).toBe(200)
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ recordedAt: when }))
   })
+
+  test('completion notes and failure reasons respect the stop notes column', async () => {
+    await db.unsafe("UPDATE delivery_routes SET status = 'active'").execute()
+    await db.unsafe("UPDATE delivery_stops SET status = 'arrived'").execute()
+    write.mockClear()
+    expect((await post('DeliveryStopComplete', { notes: {} })).status).toBe(422)
+    expect((await post('DeliveryStopComplete', { notes: 'x'.repeat(1001) })).status).toBe(422)
+    expect((await post('DeliveryStopFail', { reason: 'x'.repeat(1001) })).status).toBe(422)
+    expect(write).not.toHaveBeenCalled()
+    expect((await post('DeliveryStopFail', { reason: '  Unavailable  ' })).status).toBe(200)
+    expect(write).toHaveBeenCalledWith(1, 'Unavailable')
+  })
 }
