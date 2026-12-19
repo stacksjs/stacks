@@ -19,11 +19,13 @@ export default new Action({
 
     await request.validate()
 
-    const existing = await coupons.fetchById(id)
-    if (!existing)
+    const coupon = await coupons.fetchById(id)
+    if (!coupon)
       return commerceNotFound('Coupon', id)
 
-    const boundsError = commerceCouponBoundsError(request, existing as unknown as Record<string, unknown>)
+    // fetchById returns camelCase, while bounds checks read database column names.
+    const existing = toSnakeCaseKeys(coupon)
+    const boundsError = commerceCouponBoundsError(request, existing)
     if (boundsError)
       return boundsError
     const data = toSnakeCaseKeys(request.only([

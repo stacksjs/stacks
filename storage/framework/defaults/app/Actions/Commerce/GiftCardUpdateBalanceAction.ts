@@ -10,17 +10,14 @@ export default new Action({
 
   async handle(request) {
     const idResult = commerceIdentifier(request, 'Gift card')
-    const id = 'error' in idResult ? Number(request.get('id')) : Number(idResult.id)
-    const rawAmount = request.get('amount')
-    const amount = Number(rawAmount)
+    if (idResult.error)
+      return idResult.error
 
-    if (!Number.isInteger(id) || id <= 0) {
-      return response.json({
-        error: 'A valid gift card id is required',
-      }, 422)
-    }
+    const { id } = idResult
+    const rawAmount = request.get<unknown>('amount')
+    const amount = typeof rawAmount === 'string' && /^[+-]?\d+$/.test(rawAmount.trim()) ? Number(rawAmount) : rawAmount
 
-    if (rawAmount === undefined || rawAmount === null || rawAmount === '' || !Number.isSafeInteger(amount) || amount === 0) {
+    if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount === 0) {
       return response.json({
         error: 'A non-zero whole number of minor units is required',
       }, 422)
