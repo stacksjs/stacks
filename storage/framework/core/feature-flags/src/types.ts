@@ -196,6 +196,7 @@ export interface DatabaseFeatureFlagDriverOptions {
 export interface FeatureDatabaseClient {
   selectFrom: (table: string) => any
   insertInto: (table: string) => any
+  upsert?: (table: string, rows: Record<string, string>[], conflictColumns: string[], mergeColumns: string[]) => unknown
   updateTable: (table: string) => any
   deleteFrom: (table: string) => any
   unsafe?: (sql: string) => any

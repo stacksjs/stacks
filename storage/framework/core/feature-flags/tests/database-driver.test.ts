@@ -151,3 +151,19 @@ it('compares a row and deletes it in one SQLite statement', async () => {
   await driver.deleteIfUnchanged('renewal', 'global', 'new')
   expect(await driver.get('renewal', 'global')).toBeUndefined()
 })
+
+it('persists a renewal when expiry cleanup races the write', async () => {
+  const { createFeatureFlags } = await import('../src/manager')
+  const writer = createFeatureFlags({ driver, now: () => 100 })
+  await writer.activate('race-renewal', false, null, { expiresAt: 101 })
+  const expired = await driver.get('race-renewal', 'global')
+  expect(expired).toBeDefined()
+  // Both operations start together. A read-before-update would yield to
+  // cleanup just after finding the expired row.
+  await Promise.all([
+    driver.set('race-renewal', 'global', true),
+    driver.deleteIfUnchanged('race-renewal', 'global', expired!),
+  ])
+  const reader = createFeatureFlags({ driver: new DatabaseFeatureFlagDriver(database, { table: driver.table }), now: () => 102 })
+  expect(await reader.active('race-renewal')).toBe(true)
+})

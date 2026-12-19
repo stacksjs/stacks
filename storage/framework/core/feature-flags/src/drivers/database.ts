@@ -98,6 +98,15 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
     await this.ready
     const serialized = serialize(value)
     const now = new Date().toISOString()
+    const row = { name, scope: scopeKey, value: serialized, created_at: now, updated_at: now }
+    // The native builder chooses the conflict syntax for its dialect. Expiry
+    // cleanup can run immediately before or after this write without losing it.
+    if (this.database.upsert) {
+      await this.database.upsert(this.table, [row], ['name', 'scope'], ['value', 'updated_at'])
+      return
+    }
+
+    // Older clients may expose only the basic query methods.
     const existing = await this.database
       .selectFrom(this.table)
       .where('name', '=', name)
@@ -105,22 +114,18 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
       .select(['name'])
       .executeTakeFirst()
 
-    if (existing) {
-      await this.update(name, scopeKey, serialized, now)
+    if (existing && await this.update(name, scopeKey, serialized, now))
       return
-    }
 
     try {
       await this.database
         .insertInto(this.table)
-        .values({ name, scope: scopeKey, value: serialized, created_at: now, updated_at: now })
+        .values(row)
         .execute()
     }
     catch (error) {
-      // Another process may have inserted the same flag between SELECT and
-      // INSERT. The unique (name, scope) index makes retry-as-update atomic.
-      if (!isUniqueViolation(error)) throw error
-      await this.update(name, scopeKey, serialized, now)
+      // A concurrent insert won. Never acknowledge an update that missed.
+      if (!isUniqueViolation(error) || !await this.update(name, scopeKey, serialized, now)) throw error
     }
   }
 
@@ -144,13 +149,14 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
     }
   }
 
-  private async update(name: string, scopeKey: string, value: string, updatedAt: string): Promise<void> {
-    await this.database
+  private async update(name: string, scopeKey: string, value: string, updatedAt: string): Promise<boolean> {
+    const affected = await this.database
       .updateTable(this.table)
       .set({ value, updated_at: updatedAt })
       .where('name', '=', name)
       .where('scope', '=', scopeKey)
       .execute()
+    return affected !== 0 && affected !== 0n
   }
 
   async deleteIfUnchanged(name: string, scopeKey: string, expected: FeatureValue): Promise<void> {
