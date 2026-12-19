@@ -436,4 +436,30 @@ describe('@stacksjs/settings', () => {
     await Settings.set(limits, { high: 90 })
     expect(await Settings.all(limits)).toEqual({ low: 80, high: 90 })
   })
+
+  it('snapshots nested input and the audit actor when the write starts', async () => {
+    const site = defineSettings('site', { schema: { tags: { type: 'array', default: [] as string[] } } })
+    const values = { tags: ['before'] }
+    const options = { actor: 'alice' }
+    const events: SettingsUpdateEvent[] = []
+    Settings.onUpdated(event => { events.push(event) })
+    const saving = Settings.set(site, values, options)
+    values.tags[0] = 'after'
+    options.actor = 'bob'
+    await saving
+    expect(await Settings.get(site, 'tags')).toEqual(['before'])
+    expect(events[0]?.actor).toBe('alice')
+  })
+
+  it('rejects lossy or unserializable JSON before persisting any field', async () => {
+    defineSettings('profile', {
+      schema: { title: { type: 'string', default: '' }, details: { type: 'json', default: {} } },
+    })
+    const cyclic: Record<string, unknown> = {}
+    cyclic.nested = cyclic
+    for (const details of [{ amount: Number.NaN }, [undefined], { id: 1n }, cyclic]) {
+      await expect(Settings.set('profile', { title: 'invalid', details })).rejects.toThrow(SettingsValidationError)
+    }
+    expect(await Settings.get('profile', 'title')).toBe('')
+  })
 })

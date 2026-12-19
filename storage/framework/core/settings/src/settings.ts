@@ -15,6 +15,7 @@ import type {
   SettingsUpdateListener,
   SettingsWriteOptions,
 } from './types'
+import { isDeepStrictEqual } from 'node:util'
 import { decryptSettingPayload, encryptSettingPayload, isEncryptedPayload, REDACTED_VALUE } from './crypto'
 import { MemorySettingsStore } from './stores'
 import { SettingsError, SettingsValidationError } from './types'
@@ -73,6 +74,21 @@ function isCustomSchema<T extends Record<string, unknown>>(
 function cloneValue<T>(value: T): T {
   if (value === null || typeof value !== 'object') return value
   return structuredClone(value)
+}
+
+function serializeValue(group: string, key: string, value: unknown): string {
+  // JSON silently drops undefined properties and replaces non-finite numbers
+  // with null. Never report a successful write that reads back differently.
+  try {
+    const serialized = JSON.stringify(value)
+    if (serialized !== undefined && isDeepStrictEqual(value, JSON.parse(serialized))) {
+      return serialized
+    }
+  }
+  catch {
+    // Cycles and BigInt are validation errors too.
+  }
+  throw new SettingsValidationError(group, [`"${key}" must be JSON-serializable without data loss`])
 }
 
 function getDefaults<T extends Record<string, unknown>>(def: SettingsDefinition<string, T>): T {
@@ -484,7 +500,15 @@ export class SettingsManager {
       return this.all(def, { tenantId, encryptionKey: options.encryptionKey })
     }
 
+    let snapshot: Partial<T>
+    try {
+      snapshot = cloneValue(values)
+    }
+    catch {
+      throw new SettingsValidationError(def.group, ['Values must be JSON-serializable'])
+    }
     const encKey = this.resolveKey(options.encryptionKey)
+    const actor = options.actor
     const scope = JSON.stringify([tenantId, def.group])
     const { validated, now } = await this.withWriteLock(scope, async () => {
       const current = await this.readStore(store, def, tenantId, encKey)
@@ -493,7 +517,7 @@ export class SettingsManager {
         if (UNSAFE_KEYS.has(key)) {
           throw new SettingsValidationError(def.group, [`unsafe setting key "${key}"`])
         }
-        candidate[key] = (values as Record<string, unknown>)[key]
+        candidate[key] = snapshot[key]
       }
 
       const validated = validateGroupValues(def, candidate, keys)
@@ -502,7 +526,7 @@ export class SettingsManager {
 
       for (const key of keys) {
         const value = (validated as Record<string, unknown>)[key]
-        const serialized = JSON.stringify(value)
+        const serialized = serializeValue(def.group, key, value)
         const isSecret = def.encryptedSet.has(key)
         const payload = isSecret
           ? await encryptSettingPayload(serialized, encKey, this.aadContext(tenantId, def.group, key))
@@ -529,7 +553,7 @@ export class SettingsManager {
       action: 'set',
       keys,
       values: this.redactValues(def, validated, keys),
-      ...(options.actor ? { actor: options.actor } : {}),
+      ...(actor ? { actor } : {}),
       timestamp: now,
     })
 
@@ -557,6 +581,7 @@ export class SettingsManager {
     const store = this.store
     const now = new Date().toISOString()
 
+    const actor = options.actor
     const scope = JSON.stringify([tenantId, def.group])
     const forgottenKeys = await this.withWriteLock(scope, async () => {
       let keys: string[]
@@ -586,7 +611,7 @@ export class SettingsManager {
       action: 'forget',
       keys: forgottenKeys,
       values: redactedValues,
-      ...(options.actor ? { actor: options.actor } : {}),
+      ...(actor ? { actor } : {}),
       timestamp: now,
     })
   }
