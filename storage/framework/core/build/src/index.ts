@@ -48,7 +48,7 @@ export async function validateDeclarations(dir: string): Promise<void> {
  */
 function collectExportedJsEntries(value: unknown, out: Set<string>): void {
   if (typeof value === 'string') {
-    if (value.endsWith('.js') && !value.includes('*'))
+    if (/\.[cm]?js$/.test(value) && !value.includes('*'))
       out.add(value)
     return
   }
@@ -62,32 +62,47 @@ export async function validateRuntimeExports(dir: string): Promise<void> {
   const candidates = new Set<string>()
   const pkgPath = p.resolve(dir, 'package.json')
   if (await Bun.file(pkgPath).exists()) {
-    try {
-      const pkg = JSON.parse(await Bun.file(pkgPath).text()) as { exports?: unknown }
-      if (pkg.exports)
-        collectExportedJsEntries(pkg.exports, candidates)
+    const pkg = await Bun.file(pkgPath).json()
+    collectExportedJsEntries(pkg.exports, candidates)
+    for (const entry of [pkg.main, pkg.module]) {
+      if (typeof entry === 'string')
+        collectExportedJsEntries(entry, candidates)
     }
-    catch {}
   }
 
   const entries = new Set<string>()
   for (const rel of candidates) {
     const resolved = p.resolve(dir, rel)
-    if (await Bun.file(resolved).exists())
-      entries.add(resolved)
+    if (!await Bun.file(resolved).exists())
+      throw new Error(`Missing runtime entry: ${resolved}`)
+    entries.add(resolved)
   }
 
   const defaultEntry = p.resolve(dir, 'dist', 'index.js')
   if (await Bun.file(defaultEntry).exists())
     entries.add(defaultEntry)
 
-  const invalidModule = /SyntaxError|needs to refer to a top-level declared variable|is not declared in this file|does not provide an export named|Export named .* not found/i
+  const invalidModule = /SyntaxError|needs to refer to a top-level declared variable|is not declared in this file|does not provide an export named|Export named .* not found|Cannot find module ['"]\.\.?\//i
 
   for (const entry of entries) {
     const proc = Bun.spawnSync({
       // Handle the import rejection explicitly. An application's unhandled
       // rejection listener can otherwise log a broken module and still exit 0.
-      cmd: [process.execPath, '-e', `try { await import(${JSON.stringify(entry)}) } catch (error) { console.error(error); process.exit(1) }`],
+      cmd: [process.execPath, '-e', `
+        try {
+          await import(${JSON.stringify(entry)})
+        }
+        catch (error) {
+          // Bun reports parser diagnostics as BuildMessage or an AggregateError.
+          const errors = error instanceof AggregateError ? error.errors : [error]
+          for (const diagnostic of errors) {
+            if (diagnostic?.name === 'BuildMessage')
+              console.error('SyntaxError:', diagnostic.message)
+          }
+          console.error(error)
+          process.exit(1)
+        }
+      `],
       stdout: 'ignore',
       stderr: 'pipe',
       timeout: 30_000,
