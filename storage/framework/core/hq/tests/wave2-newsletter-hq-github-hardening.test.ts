@@ -245,7 +245,11 @@ describe('W2-23: HQ & GitHub hardening', () => {
     })
 
     expect(peakJobCalls).toBeLessThanOrEqual(6)
-    expect(seenJobPages.some(u => u.includes('/runs/1/jobs?per_page=100&page=2'))).toBe(true)
+    expect(seenJobPages.some((url) => {
+      const { pathname, searchParams } = new URL(url)
+      return pathname.endsWith('/runs/1/jobs') && searchParams.get('filter') === 'latest'
+        && searchParams.get('per_page') === '100' && searchParams.get('page') === '2'
+    })).toBe(true)
     expect(res.running).toBe(100 + 11)
     expect(res.queued).toBe(5)
 
