@@ -916,4 +916,32 @@ export function db(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
     })
+
+  buddy
+    .command('db:verify-backup', 'Verify the newest SQLite backup SHA-256 sidecar, integrity_check, and foreign_key_check')
+    .option('--dir <path>', 'Backup directory to inspect (defaults to storage/backups)')
+    .option('--json', 'Output JSON receipt', { default: false })
+    .action(async (options: { dir?: string, json?: boolean }) => {
+      try {
+        const { resolve } = await import('node:path')
+        const { projectPath } = await import('@stacksjs/path')
+        const { verifyLatestSqliteBackup } = await import('@stacksjs/database')
+        const dir = options.dir ? resolve(projectPath(), String(options.dir)) : resolve(projectPath(), 'storage/backups')
+        const receipt = verifyLatestSqliteBackup(dir)
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`)
+        }
+        else if (receipt.ok) {
+          log.success(`[db:verify-backup] Verified ${receipt.backupFile} (sha256=ok, integrity=ok, fk=0)`)
+        }
+        else {
+          await log.error(`[db:verify-backup] Verification failed: ${receipt.error ?? receipt.sqliteIntegrity}`)
+        }
+        process.exit(receipt.ok ? ExitCode.Success : ExitCode.FatalError)
+      }
+      catch (error) {
+        await log.error('Backup verification failed:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
 }

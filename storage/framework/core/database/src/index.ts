@@ -84,6 +84,7 @@ export * from './rollback'
 export * from './schema-dump'
 export * from './row-lock'
 export * from './named-connections'
+export * from './sqlite-backup-verify'
 export * from './sqlite-pragmas'
 
 
@@ -95,6 +96,8 @@ export * from './migrations'
 export * from './blueprint'
 export * from './schema'
 export * from './ts-migrations'
+export * from './ts-model-emitter'
+export * from './model-verify'
 export { Column } from './column'
 export { Table } from './table'
 
@@ -284,7 +287,6 @@ export type {
 
 export * from './row-lease'
 export * from './errors'
-export * from './sqlite-pragmas'
 export * from './tenant-scope'
 export { readCommittedTransactionOptions, sqliteWriteOptions } from './transaction-options'
 

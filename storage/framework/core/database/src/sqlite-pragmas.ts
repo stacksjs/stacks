@@ -21,12 +21,14 @@ export interface SqliteExecutable {
   unsafe?: (sql: string) => Promise<unknown> | unknown
 }
 
-const appliedHandles = new WeakSet<object>()
-const inFlightHandles = new WeakMap<object, Promise<void>>()
+const VALID_SYNCHRONOUS = new Set(['OFF', 'NORMAL', 'FULL', 'EXTRA'])
+const appliedHandles = new WeakMap<object, Set<string>>()
+const inFlightHandles = new WeakMap<object, Map<string, Promise<void>>>()
 
 export function buildSqliteSafetyPragmas(options: SqliteSafetyPragmaOptions = {}): string[] {
   const busyMs = Number.isFinite(options.busyTimeoutMs) ? Math.max(0, Math.floor(options.busyTimeoutMs!)) : 5000
-  const sync = options.synchronous ?? 'NORMAL'
+  const rawSync = String(options.synchronous ?? 'NORMAL').trim().toUpperCase()
+  const sync = VALID_SYNCHRONOUS.has(rawSync) ? rawSync : 'NORMAL'
   const statements: string[] = []
   if (options.foreignKeys !== false) statements.push('PRAGMA foreign_keys = ON;')
   statements.push(`PRAGMA busy_timeout = ${busyMs};`)
@@ -41,34 +43,50 @@ export async function applySqliteSafetyPragmas(
   options: SqliteSafetyPragmaOptions = {},
 ): Promise<void> {
   if (!handle || typeof handle !== 'object') return
-  if (appliedHandles.has(handle)) return
-  const existing = inFlightHandles.get(handle)
+  const canExecute = typeof handle.run === 'function' || typeof handle.exec === 'function' || typeof handle.unsafe === 'function'
+  if (!canExecute) return
+
+  const statements = buildSqliteSafetyPragmas(options)
+  const signature = statements.join('|')
+  const applied = appliedHandles.get(handle)
+  if (applied?.has(signature)) return
+
+  let inflightMap = inFlightHandles.get(handle)
+  const existing = inflightMap?.get(signature)
   if (existing) {
     await existing
     return
   }
 
   const runPromise = (async () => {
-    const statements = buildSqliteSafetyPragmas(options)
     for (const sql of statements) {
       if (typeof handle.run === 'function') {
-        handle.run(sql)
+        await handle.run(sql)
       }
       else if (typeof handle.exec === 'function') {
-        handle.exec(sql)
+        await handle.exec(sql)
       }
       else if (typeof handle.unsafe === 'function') {
         await handle.unsafe(sql)
       }
     }
-    appliedHandles.add(handle)
+    let set = appliedHandles.get(handle)
+    if (!set) {
+      set = new Set<string>()
+      appliedHandles.set(handle, set)
+    }
+    set.add(signature)
   })()
 
-  inFlightHandles.set(handle, runPromise)
+  if (!inflightMap) {
+    inflightMap = new Map()
+    inFlightHandles.set(handle, inflightMap)
+  }
+  inflightMap.set(signature, runPromise)
   try {
     await runPromise
   }
   finally {
-    inFlightHandles.delete(handle)
+    inflightMap.delete(signature)
   }
 }

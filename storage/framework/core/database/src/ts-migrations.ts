@@ -286,6 +286,12 @@ export async function compileTypeScriptMigrationSql(
     const resolved = resolveMigrationExport(mod)
     if (resolved.handler) {
       await resolved.handler({ schema: Schema, db, dialect })
+      if (ctx.statements.length === 0) {
+        throw new Error(
+          `TypeScript migration "${basename(abs)}" exported a handler that produced 0 Schema DDL statements. `
+          + 'Use Stacks `Schema.create` / `Schema.table` (or auto-generate from `app/Models/` via `buddy generate:migrations`) instead of Kysely `db.schema`.',
+        )
+      }
       return
     }
     if (ctx.statements.length === 0 && !sourceUsesTopLevelMigrationApi(abs))
