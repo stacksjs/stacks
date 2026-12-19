@@ -380,3 +380,15 @@ test('unprintable rejection reasons cannot prevent collecting sibling outcomes',
     if (!outcomes[0]!.ok) expect(outcomes[0]!.error.cause).toBe(reason)
   }
 })
+
+for (const mode of ['emit', 'emitAsync', 'emitAndCollect', 'emitAndCollectInPlace'] as const) {
+  test(`${mode} passes name and payload once when emitting a wildcard or glob key`, async () => {
+    const bus = createEmitter<Record<string, number>>()
+    const seen: unknown[] = []
+    bus.on('order:*', (name, value) => { seen.push(['glob', name, value]) })
+    bus.on('*', (name, value) => { seen.push(['all', name, value]) })
+    await bus[mode]('*', 1)
+    await bus[mode]('order:*', 2)
+    expect(seen).toEqual([['all', '*', 1], ['glob', 'order:*', 2], ['all', 'order:*', 2]])
+  })
+}

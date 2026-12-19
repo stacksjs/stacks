@@ -526,6 +526,13 @@ export function createEmitter<Events extends EventMap>(
     return map.get(type)?.length ?? 0
   }
 
+  function exactBucket(type: keyof Events | '*'): Handler<any>[] | undefined {
+    // Glob and wildcard registrations always receive (name, payload), even
+    // when the event name itself happens to be the subscription key.
+    if (type === '*' || isPatternKey(type)) return undefined
+    return map.get(type) as Handler<any>[] | undefined
+  }
+
   function emit(type: any, evt?: any) {
     if (tryDeferDispatch(self, type, evt, 'emit'))
       return
@@ -534,14 +541,13 @@ export function createEmitter<Events extends EventMap>(
     // map (e.g. via `once` removal) doesn't trip iteration. Sort by
     // priority (stacksjs/stacks#1878 E-2) — higher runs first; same
     // priority preserves insertion order via stable sort.
-    const exactRaw = map.get(type) as Handler<any>[] | undefined
+    const exactRaw = exactBucket(type)
     const wildcardRaw = map.get('*') as WildcardHandler<any>[] | undefined
     const exactHandlers = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
     const wildcardHandlers = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
     const patternBuckets: Array<{ keyStr: string, handlers: WildcardHandler<any>[] }> = []
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
-        if (key === type) continue
         const patternHandlers = map.get(key as keyof Events)
         if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type)) {
@@ -569,8 +575,7 @@ export function createEmitter<Events extends EventMap>(
       }
     }
 
-    // Pattern match: 'user:*', '*.created', etc. Skip exact + literal '*'
-    // (handled separately below) so we don't double-fire. Pattern
+    // Pattern match: 'user:*', '*.created', etc. Pattern
     // handlers are also priority-sorted (#1878 E-2).
     for (const { keyStr, handlers: patternHandlers } of patternBuckets) {
       for (const handler of patternHandlers) {
@@ -605,14 +610,13 @@ export function createEmitter<Events extends EventMap>(
 
     const results: unknown[] = []
 
-    const exactRaw = map.get(type) as Handler<any>[] | undefined
+    const exactRaw = exactBucket(type)
     const wildcardRaw = map.get('*') as WildcardHandler<any>[] | undefined
     const exactSnapshot = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
     const wildcardSnapshot = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
     const patternSnapshots: WildcardHandler<any>[][] = []
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
-        if (key === type) continue
         const patternHandlers = map.get(key as keyof Events)
         if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type))
@@ -664,14 +668,13 @@ export function createEmitter<Events extends EventMap>(
 
     const results: Array<{ ok: true, value: unknown } | { ok: false, error: Error }> = []
 
-    const exactRaw = map.get(type) as Handler<any>[] | undefined
+    const exactRaw = exactBucket(type)
     const wildcardRaw = map.get('*') as WildcardHandler<any>[] | undefined
     const exactSnapshot = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
     const wildcardSnapshot = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
     const patternSnapshots: WildcardHandler<any>[][] = []
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
-        if (key === type) continue
         const patternHandlers = map.get(key as keyof Events)
         if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type))
@@ -713,10 +716,9 @@ export function createEmitter<Events extends EventMap>(
       for (const handler of sortByPriority(priorities, handlers))
         calls.push(isWildcard ? () => (handler as WildcardHandler<any>)(type, evt) : () => (handler as Handler<any>)(evt))
     }
-    queue(map.get(type) as Handler<any>[] | undefined, false)
+    queue(exactBucket(type), false)
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
-        if (key === type) continue
         const patternHandlers = map.get(key as keyof Events)
         if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type)) queue(patternHandlers as WildcardHandler<any>[], true)
