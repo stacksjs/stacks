@@ -58,7 +58,8 @@ export class DatabaseCheck extends BaseHealthCheck {
   async run(): Promise<HealthCheckOutcome> {
     try {
       if (this.customCheck) {
-        await this.customCheck()
+        if (await this.customCheck() === false)
+          return HealthResult.failed('Database probe failed', { query: this.query })
       }
       else {
         const { db } = await import('@stacksjs/database/runtime')

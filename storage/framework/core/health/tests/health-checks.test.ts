@@ -26,6 +26,37 @@ afterEach(() => {
 })
 
 describe('Health registry & runner', () => {
+  test('a replaced check cannot supply or overwrite the new health report', async () => {
+    const registry = createHealthRegistry({ cacheTtlMs: 60_000 })
+    const transitions: string[] = []
+    registry.onStatusChange((event) => { transitions.push(event.currentStatus) })
+    registry.register(CustomCheck.new('db', () => true))
+    const old = registry.run()
+    registry.register(CustomCheck.new('db', () => false))
+    expect((await registry.run()).status).toBe('failed')
+    expect((await old).status).toBe('ok')
+    expect((await registry.run()).status).toBe('failed')
+    expect(transitions).toEqual(['failed'])
+  })
+
+  test('fresh runs supersede cached reports even with caching disabled for that call', async () => {
+    let healthy = true
+    const registry = createHealthRegistry({ cacheTtlMs: 60_000 })
+    registry.register(CustomCheck.new('db', () => healthy))
+    expect((await registry.run()).ok).toBe(true)
+    healthy = false
+    expect((await registry.run({ fresh: true, cacheTtlMs: 0 })).ok).toBe(false)
+    expect((await registry.run()).ok).toBe(false)
+  })
+
+  test('a malformed check status cannot produce a healthy response', async () => {
+    const registry = createHealthRegistry()
+    registry.register({ name: 'broken', run: () => JSON.parse('{"status":"down"}') })
+    const report = await registry.run()
+    expect(createHealthResponse(report).status).toBe(503)
+    expect(report.checks[0]?.status).toBe('failed')
+  })
+
   test('registers checks, runs them concurrently, and computes ok/warning/failed overall status', async () => {
     const registry = createHealthRegistry()
     registry.checks([
@@ -118,6 +149,9 @@ describe('Built-in health checks', () => {
   test('DatabaseCheck probes connectivity and reports errors cleanly', async () => {
     const ok = await DatabaseCheck.new({ check: async () => [{ 1: 1 }] }).run()
     expect(ok.status).toBe('ok')
+
+    const disconnected = await DatabaseCheck.new({ check: () => false }).run()
+    expect(disconnected.status).toBe('failed')
 
     const failed = await DatabaseCheck.new({
       check: async () => { throw new Error('ECONNREFUSED') },

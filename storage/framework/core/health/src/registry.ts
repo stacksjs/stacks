@@ -47,6 +47,9 @@ async function runCheckWithTimeout(
         ])
       : await execution
 
+    if (!outcome || !['ok', 'warning', 'failed'].includes(outcome.status) || typeof outcome.shortSummary !== 'string')
+      throw new Error(`Health check "${check.name}" returned an invalid outcome`)
+
     const durationMs = Math.round((performance.now() - startedAt) * 100) / 100
     return {
       name: check.name,
@@ -98,6 +101,7 @@ export class HealthRegistry {
     this.defaultCacheTtlMs = Math.max(0, ms)
     if (this.defaultCacheTtlMs === 0)
       this.reportCache.clear()
+    this.inFlight.clear()
     return this
   }
 
@@ -107,6 +111,7 @@ export class HealthRegistry {
   checks(list: readonly HealthCheck[]): this {
     this.registered = [...list]
     this.reportCache.clear()
+    this.inFlight.clear()
     return this
   }
 
@@ -123,6 +128,7 @@ export class HealthRegistry {
       this.registered.push(check)
     }
     this.reportCache.clear()
+    this.inFlight.clear()
     return this
   }
 
@@ -157,7 +163,7 @@ export class HealthRegistry {
     }
   }
 
-  private async executeRun(options: HealthRunOptions): Promise<HealthReport> {
+  private async executeRun(options: HealthRunOptions, isCurrent: () => boolean): Promise<HealthReport> {
     const startedAt = performance.now()
     const defaultTimeout = options.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS
     const onlySet = options.only ? new Set(options.only) : null
@@ -179,6 +185,10 @@ export class HealthRegistry {
       durationMs,
       checks: results,
     }
+
+    // Superseded runs still answer their original callers but cannot emit stale transitions.
+    if (!isCurrent())
+      return report
 
     const changedChecks: HealthStatusChangeEvent['changedChecks'] = []
     for (const result of results) {
@@ -248,8 +258,11 @@ export class HealthRegistry {
       }
     }
 
-    const runPromise = this.executeRun(options).then((report) => {
-      if (cacheTtlMs > 0) {
+    // A newer probe invalidates the old result even when this call opts out of caching.
+    this.reportCache.delete(cacheKey)
+    const isCurrent = (): boolean => this.inFlight.get(cacheKey) === runPromise
+    const runPromise = this.executeRun(options, isCurrent).then((report) => {
+      if (isCurrent() && cacheTtlMs > 0) {
         const now = Date.now()
         if (!this.reportCache.has(cacheKey) && this.reportCache.size >= 128) {
           for (const [k, entry] of this.reportCache) {
@@ -266,14 +279,12 @@ export class HealthRegistry {
       }
       return report
     }).finally(() => {
-      if (this.inFlight.get(cacheKey) === runPromise) {
+      if (isCurrent()) {
         this.inFlight.delete(cacheKey)
       }
     })
 
-    if (!options.fresh) {
-      this.inFlight.set(cacheKey, runPromise)
-    }
+    this.inFlight.set(cacheKey, runPromise)
 
     return runPromise
   }
