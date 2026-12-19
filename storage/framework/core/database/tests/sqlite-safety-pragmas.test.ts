@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { describe, expect, it } from 'bun:test'
 import { applySqliteSafetyPragmas, buildSqliteSafetyPragmas } from '../src/sqlite-pragmas'
 
@@ -22,5 +23,43 @@ describe('buildSqliteSafetyPragmas()', () => {
     expect(executed).toContain('PRAGMA synchronous = FULL;')
     expect(executed).toContain('PRAGMA busy_timeout = 7500;')
     expect(executed).toContain('PRAGMA secure_delete = ON;')
+  })
+})
+
+describe('per-connection SQLite configuration', () => {
+  const original = { synchronous: 'FULL', busyTimeoutMs: 1000 } as const
+  const changed = { synchronous: 'OFF', busyTimeoutMs: 4000 } as const
+
+  it('restores the original settings on a reused handle', async () => {
+    using db = new Database(':memory:')
+    for (const options of [original, changed, original])
+      await applySqliteSafetyPragmas(db, options)
+    expect(db.query('PRAGMA synchronous').get()).toEqual({ synchronous: 2 })
+    expect(db.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 1000 })
+  })
+
+  it('serializes overlapping requests and retries after a partially applied change', async () => {
+    using db = new Database(':memory:')
+    let fail = false
+    const handle = {
+      async run(sql: string) {
+        await Promise.resolve()
+        if (fail && sql.includes('synchronous')) {
+          fail = false
+          throw new Error('interrupted')
+        }
+        db.run(sql)
+      },
+    }
+    await Promise.all([original, changed, original].map(options => applySqliteSafetyPragmas(handle, options)))
+    expect(db.query('PRAGMA synchronous').get()).toEqual({ synchronous: 2 })
+    expect(db.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 1000 })
+
+    fail = true
+    const interrupted = applySqliteSafetyPragmas(handle, changed)
+    const recovery = applySqliteSafetyPragmas(handle, original)
+    await expect(interrupted).rejects.toThrow('interrupted')
+    await recovery
+    expect(db.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 1000 })
   })
 })

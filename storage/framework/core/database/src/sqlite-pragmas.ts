@@ -2,8 +2,7 @@
  * Per-connection SQLite safety PRAGMAs helper.
  *
  * Applies `foreign_keys = ON`, `busy_timeout`, `journal_mode = WAL`, and
- * `synchronous = NORMAL` per handle (tracked via WeakSet rather than a
- * process-wide boolean) so new or reopened connections always receive safety
+ * `synchronous = NORMAL` per handle so new or reopened connections always receive safety
  * PRAGMAs without race conditions.
  */
 
@@ -22,8 +21,9 @@ export interface SqliteExecutable {
 }
 
 const VALID_SYNCHRONOUS = new Set(['OFF', 'NORMAL', 'FULL', 'EXTRA'])
-const appliedHandles = new WeakMap<object, Set<string>>()
-const inFlightHandles = new WeakMap<object, Map<string, Promise<void>>>()
+// Only adjacent equal requests share work. A later change can supersede any
+// previous configuration, including one still in flight.
+const latest = new WeakMap<object, { signature: string, done: Promise<void> }>()
 
 export function buildSqliteSafetyPragmas(options: SqliteSafetyPragmaOptions = {}): string[] {
   const busyMs = Number.isFinite(options.busyTimeoutMs) ? Math.max(0, Math.floor(options.busyTimeoutMs!)) : 5000
@@ -48,17 +48,11 @@ export async function applySqliteSafetyPragmas(
 
   const statements = buildSqliteSafetyPragmas(options)
   const signature = statements.join('|')
-  const applied = appliedHandles.get(handle)
-  if (applied?.has(signature)) return
+  const previous = latest.get(handle)
+  if (previous?.signature === signature)
+    return previous.done
 
-  let inflightMap = inFlightHandles.get(handle)
-  const existing = inflightMap?.get(signature)
-  if (existing) {
-    await existing
-    return
-  }
-
-  const runPromise = (async () => {
+  const apply = async (): Promise<void> => {
     for (const sql of statements) {
       if (typeof handle.run === 'function') {
         await handle.run(sql)
@@ -70,23 +64,18 @@ export async function applySqliteSafetyPragmas(
         await handle.unsafe(sql)
       }
     }
-    let set = appliedHandles.get(handle)
-    if (!set) {
-      set = new Set<string>()
-      appliedHandles.set(handle, set)
-    }
-    set.add(signature)
-  })()
+  }
 
-  if (!inflightMap) {
-    inflightMap = new Map()
-    inFlightHandles.set(handle, inflightMap)
-  }
-  inflightMap.set(signature, runPromise)
+  // A failed request rejects for its caller. The next must still run every
+  // statement, since the previous request may have changed only some settings.
+  const done = previous ? previous.done.then(apply, apply) : apply()
+  latest.set(handle, { signature, done })
   try {
-    await runPromise
+    await done
   }
-  finally {
-    inflightMap.delete(signature)
+  catch (error) {
+    if (latest.get(handle)?.done === done)
+      latest.delete(handle)
+    throw error
   }
 }
