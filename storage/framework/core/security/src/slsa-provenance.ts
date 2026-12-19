@@ -17,6 +17,17 @@ export interface SlsaAttestationEnvelope {
   subjectSha256: string
 }
 
+const EXPECTED_PAYLOAD_TYPE = 'application/vnd.in-toto+json'
+const MAX_STATEMENT_BYTES = 512 * 1024
+
+function buildDssePae(payloadType: string, payloadBytes: Buffer): Buffer {
+  const prefix = Buffer.from(
+    `DSSEv1 ${Buffer.byteLength(payloadType, 'utf8')} ${payloadType} ${payloadBytes.length} `,
+    'utf8',
+  )
+  return Buffer.concat([prefix, payloadBytes])
+}
+
 export function createSlsaAttestation(input: SlsaProvenanceInput, privateKeyPem: string): SlsaAttestationEnvelope {
   const subjectSha256 = createHash('sha256').update(input.artifactContent).digest('hex')
   const statement = {
@@ -38,11 +49,12 @@ export function createSlsaAttestation(input: SlsaProvenanceInput, privateKeyPem:
     },
   }
 
-  const payloadBase64 = Buffer.from(JSON.stringify(statement), 'utf8').toString('base64')
-  const pae = `DSSEv1 28 application/vnd.in-toto+json ${Buffer.byteLength(payloadBase64)} ${payloadBase64}`
-  const sig = sign(null, Buffer.from(pae, 'utf8'), privateKeyPem)
+  const payloadBytes = Buffer.from(JSON.stringify(statement), 'utf8')
+  const payloadBase64 = payloadBytes.toString('base64')
+  const pae = buildDssePae(EXPECTED_PAYLOAD_TYPE, payloadBytes)
+  const sig = sign(null, pae, privateKeyPem)
   return {
-    payloadType: 'application/vnd.in-toto+json',
+    payloadType: EXPECTED_PAYLOAD_TYPE,
     payloadBase64,
     signatureBase64: sig.toString('base64'),
     subjectSha256,
@@ -54,10 +66,29 @@ export function verifySlsaAttestation(
   publicKeyPem: string,
   expectedArtifactContent?: string | Uint8Array,
 ): { valid: boolean, subjectSha256?: string, builderId?: string, gitCommitSha?: string, reason?: string } {
-  const pae = `DSSEv1 28 ${envelope.payloadType} ${Buffer.byteLength(envelope.payloadBase64)} ${envelope.payloadBase64}`
+  if (
+    !envelope
+    || typeof envelope !== 'object'
+    || envelope.payloadType !== EXPECTED_PAYLOAD_TYPE
+    || typeof envelope.payloadBase64 !== 'string'
+    || typeof envelope.signatureBase64 !== 'string'
+  ) {
+    return { valid: false, reason: 'invalid_envelope_structure' }
+  }
+
+  const payloadBytes = Buffer.from(envelope.payloadBase64, 'base64')
+  if (payloadBytes.length === 0 || payloadBytes.length > MAX_STATEMENT_BYTES) {
+    return { valid: false, reason: 'payload_size_out_of_bounds' }
+  }
+  const sigBytes = Buffer.from(envelope.signatureBase64, 'base64')
+  if (sigBytes.length !== 64) {
+    return { valid: false, reason: 'invalid_signature_length' }
+  }
+
+  const pae = buildDssePae(envelope.payloadType, payloadBytes)
   let sigOk = false
   try {
-    sigOk = verify(null, Buffer.from(pae, 'utf8'), publicKeyPem, Buffer.from(envelope.signatureBase64, 'base64'))
+    sigOk = verify(null, pae, publicKeyPem, sigBytes)
   }
   catch {
     sigOk = false
@@ -72,7 +103,7 @@ export function verifySlsaAttestation(
     }
   }
   try {
-    parsed = JSON.parse(Buffer.from(envelope.payloadBase64, 'base64').toString('utf8'))
+    parsed = JSON.parse(payloadBytes.toString('utf8'))
   }
   catch {
     return { valid: false, reason: 'malformed_statement' }

@@ -98,8 +98,12 @@ export function isBlockedSsrfIp(rawIp: string): { blocked: boolean, reason?: str
       return { blocked: true, reason: 'ipv4_rfc1918_172' }
     if (a === 192 && b === 168)
       return { blocked: true, reason: 'ipv4_rfc1918_192' }
+    if (a === 192 && b === 0 && c === 0)
+      return { blocked: true, reason: 'ipv4_ietf_protocol_assignments' }
     if (a === 192 && b === 0 && c === 2)
       return { blocked: true, reason: 'ipv4_documentation' }
+    if (a === 198 && (b === 18 || b === 19))
+      return { blocked: true, reason: 'ipv4_benchmarking' }
     if (a === 198 && b === 51 && c === 100)
       return { blocked: true, reason: 'ipv4_documentation' }
     if (a === 203 && b === 0 && c === 113)
@@ -160,10 +164,14 @@ export function isBlockedSsrfIp(rawIp: string): { blocked: boolean, reason?: str
     return { blocked: false }
   }
 
-  return { blocked: false }
+  return { blocked: true, reason: 'unparseable_ip' }
 }
 
-export function validateOutboundSsrfUrl(rawUrl: string, resolvedIps: string[] = []): {
+export function validateOutboundSsrfUrl(
+  rawUrl: string,
+  resolvedIps: string[] = [],
+  options: { requireHttps?: boolean, requireStandardPort?: boolean } = {},
+): {
   allowed: boolean
   reason?: string
 } {
@@ -174,12 +182,19 @@ export function validateOutboundSsrfUrl(rawUrl: string, resolvedIps: string[] = 
   catch {
     return { allowed: false, reason: 'invalid_url' }
   }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:')
+  if (options.requireHttps) {
+    if (u.protocol !== 'https:')
+      return { allowed: false, reason: `disallowed_scheme:${u.protocol}` }
+  }
+  else if (u.protocol !== 'https:' && u.protocol !== 'http:') {
     return { allowed: false, reason: `disallowed_scheme:${u.protocol}` }
+  }
+  if (options.requireStandardPort && u.port && u.port !== (u.protocol === 'https:' ? '443' : '80'))
+    return { allowed: false, reason: 'non_standard_port_blocked' }
   if (u.username || u.password)
     return { allowed: false, reason: 'embedded_credentials_blocked' }
 
-  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '')
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.local'))
     return { allowed: false, reason: 'local_hostname_blocked' }
 

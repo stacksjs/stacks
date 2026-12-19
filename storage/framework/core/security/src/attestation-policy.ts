@@ -29,15 +29,47 @@ export interface AttestationPolicyVerdict {
   failures: string[]
 }
 
-function parseSemver(v: string): [number, number, number] | null {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(v.trim())
-  if (!m) return null
-  return [Number(m[1]), Number(m[2]), Number(m[3])]
+interface ParsedSemver {
+  major: number
+  minor: number
+  patch: number
+  prerelease: string[]
 }
 
-function compareSemver(a: [number, number, number], b: [number, number, number]): number {
-  for (let i = 0; i < 3; i++) {
-    if (a[i]! !== b[i]!) return a[i]! - b[i]!
+const STRICT_SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+
+function parseSemver(v: string): ParsedSemver | null {
+  if (typeof v !== 'string') return null
+  const m = STRICT_SEMVER_RE.exec(v.trim())
+  if (!m) return null
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3]),
+    prerelease: m[4] ? m[4].split('.') : [],
+  }
+}
+
+function compareSemver(a: ParsedSemver, b: ParsedSemver): number {
+  if (a.major !== b.major) return a.major - b.major
+  if (a.minor !== b.minor) return a.minor - b.minor
+  if (a.patch !== b.patch) return a.patch - b.patch
+  if (a.prerelease.length === 0 && b.prerelease.length === 0) return 0
+  if (a.prerelease.length === 0) return 1
+  if (b.prerelease.length === 0) return -1
+  const len = Math.max(a.prerelease.length, b.prerelease.length)
+  for (let i = 0; i < len; i++) {
+    const ai = a.prerelease[i]
+    const bi = b.prerelease[i]
+    if (ai === undefined) return -1
+    if (bi === undefined) return 1
+    if (ai === bi) continue
+    const aNum = /^\d+$/.test(ai)
+    const bNum = /^\d+$/.test(bi)
+    if (aNum && bNum) return Number(ai) - Number(bi)
+    if (aNum) return -1
+    if (bNum) return 1
+    return ai < bi ? -1 : 1
   }
   return 0
 }
@@ -74,9 +106,20 @@ export function evaluateAttestationPolicy(
     failures.push('JTAG/SWD hardware debug port is unlocked')
   }
 
-  const ageMs = nowMs - claim.attestedAtMs
-  if (ageMs > maxAgeMs || ageMs < -30_000) {
-    failures.push(`Attestation timestamp stale or skewed (age ${Math.round(ageMs / 1000)} s, max ${Math.round(maxAgeMs / 1000)} s)`)
+  if (
+    !Number.isFinite(claim.attestedAtMs)
+    || claim.attestedAtMs <= 0
+    || !Number.isFinite(nowMs)
+    || !Number.isFinite(maxAgeMs)
+    || maxAgeMs <= 0
+  ) {
+    failures.push('Attestation timestamp or freshness policy window is invalid or non-finite')
+  }
+  else {
+    const ageMs = nowMs - claim.attestedAtMs
+    if (ageMs > maxAgeMs || ageMs < -30_000) {
+      failures.push(`Attestation timestamp stale or skewed (age ${Math.round(ageMs / 1000)} s, max ${Math.round(maxAgeMs / 1000)} s)`)
+    }
   }
 
   return {

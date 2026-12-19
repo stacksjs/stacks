@@ -280,10 +280,8 @@ export function extractWebhookDeliveryId(
     return `${provider}:sha256:${digest}`
   }
 
+  // Linear signs only rawBody (Linear-Delivery header is unsigned), so bind dedupe strictly to rawBody digest.
   if (provider === 'linear') {
-    const deliveryId = getHeader(headers, ['linear-delivery', 'x-linear-delivery'])
-    if (deliveryId)
-      return `${provider}:${deliveryId}`
     const digest = createHash('sha256').update(`${provider}:${rawBody}`).digest('hex')
     return `${provider}:sha256:${digest}`
   }
@@ -538,7 +536,16 @@ export function createInboundWebhookMiddleware<TRequest extends WebhookRequest =
         provider: options.provider,
       })
 
-      return await next()
+      const res = await next()
+      if (res.status >= 500 && store?.delete) {
+        try {
+          await store.delete(deliveryId)
+        }
+        catch {
+          // Best-effort cleanup so provider retries after 5xx are not suppressed.
+        }
+      }
+      return res
     }
     catch (err) {
       // Allow provider retries if downstream processing threw an unexpected error.

@@ -164,9 +164,20 @@ export function buildSignedWebhookEnvelope(
     }
   }
 
+  if (!endpoint.secret || endpoint.secret.startsWith('enc:v1:')) {
+    return {
+      safe: false,
+      reason: 'invalid_or_encrypted_webhook_secret',
+      url: endpoint.url,
+      timestamp,
+      body,
+      headers: {},
+    }
+  }
+
   const sigPrimary = createHmac('sha256', endpoint.secret).update(`${timestamp}.${body}`, 'utf8').digest('hex')
   const signatures = [`v1=${sigPrimary}`]
-  if (endpoint.previousSecret) {
+  if (endpoint.previousSecret && !endpoint.previousSecret.startsWith('enc:v1:')) {
     const sigPrev = createHmac('sha256', endpoint.previousSecret).update(`${timestamp}.${body}`, 'utf8').digest('hex')
     signatures.push(`v1_prev=${sigPrev}`)
   }
@@ -201,8 +212,10 @@ export function buildSignedWebhookEnvelope(
 }
 
 export function computeWebhookRetryDelaySeconds(attempt: number, baseSeconds = 15, maxSeconds = 3600): number {
-  const safeAttempt = Math.max(1, Math.floor(attempt))
-  return Math.min(maxSeconds, baseSeconds * (2 ** (safeAttempt - 1)))
+  const safeAttempt = Number.isFinite(attempt) ? Math.max(1, Math.min(30, Math.floor(attempt))) : 1
+  const safeBase = Number.isFinite(baseSeconds) && baseSeconds > 0 ? baseSeconds : 15
+  const safeMax = Number.isFinite(maxSeconds) && maxSeconds > 0 ? maxSeconds : 3600
+  return Math.min(safeMax, safeBase * (2 ** (safeAttempt - 1)))
 }
 
 export function recordWebhookOutcome(
@@ -210,8 +223,12 @@ export function recordWebhookOutcome(
   outcome: { event: string, attempt?: number, ok: boolean, status: number, error?: string, maxConsecutiveFailures?: number, now?: Date },
 ): { endpoint: OutboundWebhookEndpoint, receipt: WebhookDeliveryAttempt } {
   const now = outcome.now ?? new Date()
-  const attempt = Math.max(1, outcome.attempt ?? 1)
-  const maxFailures = Math.max(1, outcome.maxConsecutiveFailures ?? 5)
+  const rawAttempt = typeof outcome.attempt === 'number' && Number.isFinite(outcome.attempt) ? outcome.attempt : 1
+  const rawMaxFail = typeof outcome.maxConsecutiveFailures === 'number' && Number.isFinite(outcome.maxConsecutiveFailures)
+    ? outcome.maxConsecutiveFailures
+    : 5
+  const attempt = Math.max(1, Math.floor(rawAttempt))
+  const maxFailures = Math.max(1, Math.floor(rawMaxFail))
 
   if (outcome.ok) {
     const nextEndpoint: OutboundWebhookEndpoint = {

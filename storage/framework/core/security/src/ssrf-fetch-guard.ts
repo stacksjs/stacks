@@ -27,7 +27,7 @@ async function checkUrlWithDns(
     return { safe: false, reason: staticCheck.reason ?? 'ssrf_blocked' }
   }
 
-  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '')
   let ips: string[] = []
   try {
     ips = options.resolveHost
@@ -36,6 +36,9 @@ async function checkUrlWithDns(
   }
   catch {
     return { safe: false, reason: 'dns_resolution_failed' }
+  }
+  if (!Array.isArray(ips) || ips.length === 0) {
+    return { safe: false, reason: 'dns_no_records' }
   }
   const dnsCheck = validateOutboundSsrfUrl(rawUrl, ips)
   if (!dnsCheck.allowed) {
@@ -86,17 +89,38 @@ export async function safeGuardedFetch(
     throw new Error(`SSRF blocked initial URL: ${firstCheck.reason ?? 'blocked'}`)
   }
 
+  let currentInit: RequestInit = { ...init, redirect: 'manual' }
+
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const res = await fetcher(currentUrl, { ...init, redirect: 'manual' })
+    const res = await fetcher(currentUrl, { ...currentInit, redirect: 'manual' })
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get('location')
       if (!location) return res
+      await res.body?.cancel().catch(() => {})
       if (hop === maxRedirects) {
         throw new Error(`SSRF fetch exceeded maxRedirects (${maxRedirects})`)
       }
       const hopCheck = await validateRedirectHop(currentUrl, location, options)
       if (!hopCheck.safe || !hopCheck.resolvedUrl) {
         throw new Error(`SSRF blocked redirect hop: ${hopCheck.reason ?? 'blocked'}`)
+      }
+      const prevOrigin = new URL(currentUrl).origin
+      const nextOrigin = new URL(hopCheck.resolvedUrl).origin
+      const nextHeaders = new Headers(currentInit.headers)
+      if (prevOrigin !== nextOrigin) {
+        nextHeaders.delete('authorization')
+        nextHeaders.delete('cookie')
+        nextHeaders.delete('proxy-authorization')
+      }
+      const method = (currentInit.method ?? 'GET').toUpperCase()
+      const rewriteToGet = res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')
+      if (rewriteToGet) {
+        nextHeaders.delete('content-length')
+        nextHeaders.delete('content-type')
+        currentInit = { ...currentInit, method: 'GET', body: undefined, headers: nextHeaders, redirect: 'manual' }
+      }
+      else {
+        currentInit = { ...currentInit, headers: nextHeaders, redirect: 'manual' }
       }
       currentUrl = hopCheck.resolvedUrl
       continue

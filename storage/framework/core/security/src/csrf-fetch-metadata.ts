@@ -10,11 +10,39 @@
 export interface SameOriginCheckOptions {
   allowedOrigins?: string[]
   allowNonCookieApiClients?: boolean
+  allowBearerWithCookie?: boolean
+  allowWwwSibling?: boolean
 }
 
 export interface SameOriginCheckResult {
   allowed: boolean
   reason?: string
+}
+
+function normalizeOrigin(raw: string): string | null {
+  try {
+    return new URL(raw.trim()).origin.toLowerCase()
+  }
+  catch {
+    return null
+  }
+}
+
+function addWithOptionalWwwSibling(set: Set<string>, rawOrigin: string, allowWwwSibling: boolean): void {
+  const norm = normalizeOrigin(rawOrigin)
+  if (!norm) return
+  set.add(norm)
+  if (!allowWwwSibling) return
+  try {
+    const u = new URL(norm)
+    const host = u.hostname.toLowerCase()
+    const siblingHost = host.startsWith('www.') ? host.slice(4) : `www.${host}`
+    if (siblingHost && siblingHost !== host && siblingHost.includes('.')) {
+      u.hostname = siblingHost
+      set.add(u.origin.toLowerCase())
+    }
+  }
+  catch {}
 }
 
 function readHeader(headers: Headers | Record<string, string | undefined> | null | undefined, name: string): string {
@@ -39,44 +67,41 @@ export function verifySameOriginRequest(
   const referer = readHeader(request.headers, 'referer')
   const cookie = readHeader(request.headers, 'cookie')
   const auth = readHeader(request.headers, 'authorization')
+  const allowWww = Boolean(options.allowWwwSibling)
 
-  const allowedSet = new Set<string>(
-    (options.allowedOrigins ?? [])
-      .map(o => o.trim().replace(/\/+$/, '').toLowerCase())
-      .filter(Boolean),
-  )
+  const allowedSet = new Set<string>()
+  for (const o of (options.allowedOrigins ?? [])) {
+    addWithOptionalWwwSibling(allowedSet, o, allowWww)
+  }
   if (request.url) {
-    try {
-      allowedSet.add(new URL(request.url).origin.toLowerCase())
-    }
-    catch {}
+    addWithOptionalWwwSibling(allowedSet, request.url, allowWww)
   }
 
-  const isCookieBacked = Boolean(cookie) && !(options.allowNonCookieApiClients !== false && /^bearer\s+/i.test(auth))
+  // Cookie-bearing requests are always CSRF-relevant unless caller explicitly opts into allowBearerWithCookie.
+  const isCookieBacked = Boolean(cookie) && !(options.allowBearerWithCookie === true && /^bearer\s+\S+/i.test(auth))
 
   if (origin) {
     if (origin.toLowerCase() === 'null')
       return { allowed: false, reason: 'null_origin' }
+    const norm = normalizeOrigin(origin)
+    if (!norm)
+      return { allowed: false, reason: 'invalid_origin' }
     if (allowedSet.size === 0 && isCookieBacked)
       return { allowed: false, reason: 'missing_allowed_origins' }
-    const norm = origin.replace(/\/+$/, '').toLowerCase()
     if (allowedSet.size > 0 && !allowedSet.has(norm))
       return { allowed: false, reason: 'origin_mismatch' }
     return { allowed: true }
   }
 
   if (referer) {
-    try {
-      const refOrigin = new URL(referer).origin.toLowerCase()
-      if (allowedSet.size === 0 && isCookieBacked)
-        return { allowed: false, reason: 'missing_allowed_origins' }
-      if (allowedSet.size > 0 && !allowedSet.has(refOrigin))
-        return { allowed: false, reason: 'referer_mismatch' }
-      return { allowed: true }
-    }
-    catch {
+    const refOrigin = normalizeOrigin(referer)
+    if (!refOrigin)
       return { allowed: false, reason: 'invalid_referer' }
-    }
+    if (allowedSet.size === 0 && isCookieBacked)
+      return { allowed: false, reason: 'missing_allowed_origins' }
+    if (allowedSet.size > 0 && !allowedSet.has(refOrigin))
+      return { allowed: false, reason: 'referer_mismatch' }
+    return { allowed: true }
   }
 
   if (isCookieBacked)

@@ -1,6 +1,6 @@
 import type { PersistentNonceStore } from './replay-nonce-store'
 import { Buffer } from 'node:buffer'
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 /**
  * Inbound Dual-Secret HMAC-SHA256 Webhook Verifier with Timestamp Skew & Replay Guard.
@@ -36,8 +36,11 @@ function safeHexEqual(a: string, b: string): boolean {
 }
 
 export function verifyInboundWebhookSignature(input: InboundWebhookVerifyInput): InboundWebhookVerifyResult {
-  const nowMs = input.nowMs ?? Date.now()
-  const maxSkewSeconds = Math.max(15, Math.min(900, Math.floor(input.maxSkewSeconds ?? 300)))
+  const nowMs = typeof input.nowMs === 'number' && Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
+  const rawSkew = typeof input.maxSkewSeconds === 'number' && Number.isFinite(input.maxSkewSeconds)
+    ? input.maxSkewSeconds
+    : 300
+  const maxSkewSeconds = Math.max(15, Math.min(900, Math.floor(rawSkew)))
   const tsNum = Number(input.timestampHeader.trim())
 
   if (!Number.isFinite(tsNum) || tsNum <= 0)
@@ -50,13 +53,14 @@ export function verifyInboundWebhookSignature(input: InboundWebhookVerifyInput):
   const candidates = input.signatureHeader
     .split(',')
     .map(part => part.trim())
-    .map(part => part.startsWith('v1=') ? part.slice(3).trim() : part)
+    .map(part => part.replace(/^v1(?:_prev)?=/i, '').trim())
     .filter(hex => /^[a-f0-9]{64}$/i.test(hex))
 
   if (candidates.length === 0)
     return { valid: false, reason: 'missing_v1_signature' }
 
-  const signedPayload = `${Math.floor(tsMs / 1000)}.${input.rawBody}`
+  const tsSec = Math.floor(tsMs / 1000)
+  const signedPayload = `${tsSec}.${input.rawBody}`
 
   for (let i = 0; i < input.secrets.length; i++) {
     const secret = input.secrets[i]
@@ -66,8 +70,10 @@ export function verifyInboundWebhookSignature(input: InboundWebhookVerifyInput):
     const matched = candidates.find(sig => safeHexEqual(sig.toLowerCase(), expected.toLowerCase()))
     if (matched) {
       if (input.nonceStore) {
-        const nonceKey = `wh:${Math.floor(tsMs / 1000)}:${matched.toLowerCase().slice(0, 32)}`
-        const fresh = input.nonceStore.consume(nonceKey, nowMs + maxSkewSeconds * 1000, nowMs)
+        const bodyDigest = createHash('sha256').update(input.rawBody, 'utf8').digest('hex').slice(0, 32)
+        const nonceKey = `wh:${tsSec}:${bodyDigest}`
+        const expiresAtMs = Math.max(nowMs, tsMs) + maxSkewSeconds * 1000
+        const fresh = input.nonceStore.consume(nonceKey, expiresAtMs, nowMs)
         if (!fresh)
           return { valid: false, reason: 'replayed_webhook' }
       }
