@@ -112,3 +112,23 @@ describe('parseRRule refuses what it would misread', () => {
     expect(parseRRule('FREQ=DAILY;INTERVAL=2;')).toEqual({ freq: 'DAILY', interval: 2 })
   })
 })
+
+it('preserves fractional seconds on the first and following occurrences', () => {
+  const start = new Date('2026-01-01T09:00:00.123Z')
+  for (const timezone of [undefined, 'Asia/Tokyo']) {
+    expect(expandRecurrence(parseRRule('FREQ=DAILY;COUNT=2')!, start, start, new Date('2026-01-04'), { timezone }))
+      .toEqual([start, new Date('2026-01-02T09:00:00.123Z')])
+  }
+})
+
+it('keeps an explicit start during the second copy of a repeated hour', () => {
+  const start = new Date('2026-11-01T06:30:00Z')
+  expect(expandRecurrence(parseRRule('FREQ=DAILY;COUNT=2')!, start, start, new Date('2026-11-05'), { timezone: 'America/New_York' }))
+    .toEqual([start, new Date('2026-11-02T06:30:00Z')])
+})
+
+it('selects the first copy of a repeated local time in a later period', () => {
+  const start = new Date('2026-10-24T00:30:00Z') // 02:30 Berlin
+  expect(expandRecurrence(parseRRule('FREQ=DAILY;COUNT=3')!, start, start, new Date('2026-10-28'), { timezone: 'Europe/Berlin' }))
+    .toEqual([start, new Date('2026-10-25T00:30:00Z'), new Date('2026-10-26T01:30:00Z')])
+})

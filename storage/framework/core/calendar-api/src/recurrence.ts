@@ -286,7 +286,9 @@ function wallTimeToUtc(
   formatter: Intl.DateTimeFormat,
 ): Date {
   const desiredUtcMs = Date.UTC(year, month - 1, day, hour, minute, second)
-  let guess = desiredUtcMs
+  // Start with the offset before a possible transition. If both offsets
+  // work for this local time, RFC 5545 specifies the first occurrence.
+  let guess = desiredUtcMs - 36 * 3_600_000
   for (let i = 0; i < 3; i++) {
     const actual = extractWallParts(new Date(guess), formatter)
     const actualAsUtcMs = Date.UTC(actual.year, actual.month - 1, actual.day, actual.hour, actual.minute, actual.second)
@@ -577,10 +579,15 @@ export function expandRecurrence(
       const occMonth = day.getUTCMonth() + 1
       const occDay = day.getUTCDate()
 
-      const occurrence = formatter
-        ? wallTimeToUtc(occYear, occMonth, occDay, anchor.hour, anchor.minute, anchor.second, formatter)
-        : new Date(Date.UTC(occYear, occMonth - 1, occDay, anchor.hour, anchor.minute, anchor.second))
+      // During a repeated hour the caller's explicit start disambiguates the first date.
+      const sameDay = occYear === anchor.year && occMonth === anchor.month && occDay === anchor.day
+      const occurrence = sameDay
+        ? new Date(dtstart)
+        : formatter
+          ? wallTimeToUtc(occYear, occMonth, occDay, anchor.hour, anchor.minute, anchor.second, formatter)
+          : new Date(Date.UTC(occYear, occMonth - 1, occDay, anchor.hour, anchor.minute, anchor.second))
 
+      occurrence.setUTCMilliseconds(dtstart.getUTCMilliseconds())
       if (occurrence.getTime() < dtstart.getTime())
         continue
       if (occurrence.getTime() > windowEnd.getTime() || (rule.until && occurrence.getTime() > rule.until.getTime()))
