@@ -96,7 +96,7 @@ export async function attach(
     const tablePrimary = tableName === 'categorizable_models' ? 'category_id' : 'tag_id'
 
     // Prepare the data for insertion
-    const pivotData = ids.map((id: number) => ({
+    const pivotData = [...new Set(ids)].map((id: number) => ({
       [tablePrimary]: id,
       [postForeignKey]: postId,
       [postTypeField]: 'posts',
@@ -197,13 +197,14 @@ export async function sync(
         .where(postTypeField, '=', 'posts')
         .execute()
 
-      const existingIds = existingRelations.map((rel: Record<string, unknown>) => rel[relatedForeignKey] as number)
+      const existingIds = new Set<number>(existingRelations.map((rel: Record<string, unknown>) => Number(rel[relatedForeignKey])))
+      const requestedIds = new Set(ids)
 
       // Find IDs to remove (in existing but not in new set)
-      const idsToRemove = existingIds.filter((id: number) => !ids.includes(id))
+      const idsToRemove = [...existingIds].filter(id => !requestedIds.has(id))
 
       // Find IDs to add (in new set but not in existing)
-      const idsToAdd = ids.filter(id => !existingIds.includes(id))
+      const idsToAdd = [...requestedIds].filter(id => !existingIds.has(id))
 
       // Remove relationships that are no longer needed
       if (idsToRemove.length > 0) {

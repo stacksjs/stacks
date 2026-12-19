@@ -64,3 +64,9 @@ describe('Category Module', () => {
     })
   })
 })
+
+it('can delete an inactive category by id', async () => {
+  const category = await store({ name: 'Retired', categorizable_type: 'posts', is_active: false })
+  expect(await destroy(Number(category.id))).toBe(true)
+  await expect(destroy(Number(category.id))).rejects.toThrow(/not found/)
+})

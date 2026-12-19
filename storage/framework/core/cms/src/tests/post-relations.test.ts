@@ -60,3 +60,11 @@ test('a failed tag sync preserves the previous links', async () => {
     await db.unsafe('DROP TRIGGER reject_tag').execute()
   }
 })
+
+test('repeated ids attach a single link per tag or category', async () => {
+  const db = await getDb()
+  await attach(42, 'taggable_models', [3, 3])
+  await sync(42, 'categorizable_models', [2, 2])
+  expect(await db.selectFrom('taggable_models').select(['tag_id']).execute()).toEqual([{ tag_id: 3 }])
+  expect(await db.selectFrom('categorizable_models').select(['category_id']).execute()).toEqual([{ category_id: 2 }])
+})

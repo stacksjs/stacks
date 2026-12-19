@@ -1,5 +1,5 @@
 import { getDb } from '../database'
-import { fetchById } from './fetch'
+import { affectedRows } from '../results'
 
 /**
  * Delete a category by ID
@@ -10,20 +10,15 @@ import { fetchById } from './fetch'
 export async function destroy(id: number): Promise<boolean> {
   const db = await getDb()
   try {
-    // First check if the category exists
-    const category = await fetchById(id)
-
-    if (!category) {
-      throw new Error(`Category with ID ${id} not found`)
-    }
-
-    // Delete the category
     const result = await db
       .deleteFrom('categorizables')
       .where('id', '=', id)
       .executeTakeFirst()
 
-    return result.numDeletedRows > 0
+    if (!affectedRows(result, 'numDeletedRows'))
+      throw new Error(`Category with ID ${id} not found`)
+
+    return true
   }
   catch (error) {
     if (error instanceof Error) {
