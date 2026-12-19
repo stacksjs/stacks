@@ -151,6 +151,20 @@ describe('SMS compliance enforcement in send() & sendBulk()', () => {
     }
   })
 
+  test('invalid bulk concurrency cannot silently drop pending sends', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async () => Response.json({ sid: 'SMfixture', status: 'queued' })) as typeof fetch
+    try {
+      configure({ bulk: { concurrency: Number.NaN } })
+      const results = await sendBulk([{ to: '+13105550199', body: 'Hello' }])
+      expect(results[0]).toMatchObject({ success: true, to: '+13105550199' })
+    }
+    finally {
+      configure({ bulk: undefined })
+      globalThis.fetch = originalFetch
+    }
+  })
+
   test('blocks opted-out recipients before contacting the provider, unless bypassCompliance is true', async () => {
     const originalFetch = globalThis.fetch
     let fetchCalls = 0

@@ -146,7 +146,7 @@ export async function send(message: ExpoPushMessage): Promise<PushResult> {
       title: message.title,
       body: message.body,
       data: message.data,
-      sound: message.sound ?? 'default',
+      sound: message.sound === undefined ? 'default' : message.sound,
       badge: message.badge,
       channelId: message.channelId,
       priority: message.priority ?? 'high',

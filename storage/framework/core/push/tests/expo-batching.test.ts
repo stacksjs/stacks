@@ -76,6 +76,18 @@ describe('sending to many Expo devices', () => {
     expect(tickets[200]?.id).toBe(`ticket-${token(200)}`)
   })
 
+  it('preserves an explicitly silent notification and defaults only omitted sound', async () => {
+    const sounds: unknown[] = []
+    globalThis.fetch = (async (_input, init) => {
+      sounds.push(JSON.parse(String(init?.body))[0].sound)
+      return Response.json({ data: [{ status: 'ok', id: 'ticket' }] })
+    }) as typeof fetch
+
+    await send({ to: token(1), body: 'Silent', sound: null })
+    await send({ to: token(1), body: 'Default' })
+    expect(sounds).toEqual([null, 'default'])
+  })
+
   it('sends 250 tokens in requests of at most 100 and reaches all of them', async () => {
     const to = Array.from({ length: 250 }, (_, i) => token(i))
     const result = await send({ to, body: 'Hello' })

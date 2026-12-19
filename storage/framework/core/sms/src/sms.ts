@@ -297,7 +297,8 @@ export async function sendBulk(
     return results
 
   const driver = getDefaultDriver()
-  const concurrency = Math.max(1, Math.floor(smsConfig.bulk?.concurrency ?? 10))
+  const rawConcurrency = smsConfig.bulk?.concurrency ?? 10
+  const concurrency = Number.isFinite(rawConcurrency) ? Math.max(1, Math.floor(rawConcurrency)) : 10
   const delayMs = Math.max(0, Math.floor(smsConfig.bulk?.delayMs ?? 0))
 
   for (let offset = 0; offset < pending.length; offset += concurrency) {
