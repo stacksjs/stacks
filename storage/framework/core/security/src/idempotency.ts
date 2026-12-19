@@ -15,18 +15,21 @@ export interface StoredIdempotencyRecord {
   headers: Record<string, string>
   body: string
   expiresAtMs: number
+  inProgress?: boolean
 }
 
 export interface IdempotencyStore {
   get: (key: string, nowMs?: number) => StoredIdempotencyRecord | null | Promise<StoredIdempotencyRecord | null>
   set: (record: StoredIdempotencyRecord, nowMs?: number) => void | Promise<void>
+  claim?: (record: StoredIdempotencyRecord, nowMs?: number) => boolean | Promise<boolean>
+  delete?: (key: string) => boolean | void | Promise<boolean | void>
 }
 
 export class MemoryIdempotencyStore implements IdempotencyStore {
   private readonly records = new Map<string, StoredIdempotencyRecord>()
   private lastSweepMs = 0
 
-  constructor(private readonly maxEntries = 5_000) {}
+  constructor(private readonly maxEntries: number = 5_000) {}
 
   get(key: string, nowMs: number = Date.now()): StoredIdempotencyRecord | null {
     const existing = this.records.get(key)
@@ -53,6 +56,18 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
         this.records.delete(oldest)
     }
     this.records.set(record.key, record)
+  }
+
+  claim(record: StoredIdempotencyRecord, nowMs: number = Date.now()): boolean {
+    const existing = this.get(record.key, nowMs)
+    if (existing)
+      return false
+    this.set(record, nowMs)
+    return true
+  }
+
+  delete(key: string): boolean {
+    return this.records.delete(key)
   }
 }
 
@@ -102,12 +117,17 @@ export async function withIdempotencyKey(options: {
   const compositeKey = JSON.stringify([options.scope, options.idempotencyKey])
   const payloadHash = sha256Hex(canonicalSecurityJson(options.payload))
 
-  const existing = await options.store.get(compositeKey, nowMs)
-  if (existing) {
+  function buildExistingResponse(existing: StoredIdempotencyRecord): Response {
     if (existing.payloadHash !== payloadHash) {
       return Response.json(
         { error: 'idempotency_conflict', message: 'Idempotency-Key already used with a different request payload.' },
         { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
+      )
+    }
+    if (existing.inProgress || existing.status === 0) {
+      return Response.json(
+        { error: 'idempotency_in_progress', message: 'A request with this Idempotency-Key is currently being processed.' },
+        { status: 409, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '2' } },
       )
     }
     return new Response(existing.body, {
@@ -117,6 +137,11 @@ export async function withIdempotencyKey(options: {
         'X-Idempotent-Replayed': 'true',
       },
     })
+  }
+
+  const existing = await options.store.get(compositeKey, nowMs)
+  if (existing) {
+    return buildExistingResponse(existing)
   }
 
   const inFlight = getInFlightMap(options.store)
@@ -135,6 +160,30 @@ export async function withIdempotencyKey(options: {
         ? { ...completed.headers, 'X-Idempotent-Replayed': 'true' }
         : { ...completed.headers },
     })
+  }
+
+  let claimedInStore = false
+  if (typeof options.store.claim === 'function') {
+    const claimLeaseMs = Math.min(60_000, ttlMs)
+    claimedInStore = await options.store.claim({
+      key: compositeKey,
+      payloadHash,
+      status: 0,
+      headers: {},
+      body: '',
+      expiresAtMs: nowMs + claimLeaseMs,
+      inProgress: true,
+    }, nowMs)
+    if (!claimedInStore) {
+      const winner = await options.store.get(compositeKey, nowMs)
+      if (winner) {
+        return buildExistingResponse(winner)
+      }
+      return Response.json(
+        { error: 'idempotency_in_progress', message: 'A request with this Idempotency-Key is currently being processed.' },
+        { status: 409, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '2' } },
+      )
+    }
   }
 
   let resolveReservation!: (value: { status: number, headers: Record<string, string>, body: string, cacheable: boolean }) => void
@@ -166,10 +215,19 @@ export async function withIdempotencyKey(options: {
         expiresAtMs: nowMs + ttlMs,
       }, nowMs)
     }
+    else if (claimedInStore) {
+      await options.store.delete?.(compositeKey)
+    }
     resolveReservation({ status: response.status, headers, body, cacheable })
     return response
   }
   catch (err) {
+    if (claimedInStore) {
+      try {
+        await options.store.delete?.(compositeKey)
+      }
+      catch {}
+    }
     rejectReservation(err)
     throw err
   }

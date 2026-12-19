@@ -33,7 +33,10 @@ function toBase64Url(buf: Buffer): string {
 function fromBase64Url(input: string): Buffer | null {
   if (!BASE64URL_RE.test(input) || input.length % 4 === 1) return null
   const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (input.length % 4)) % 4)
-  return Buffer.from(padded, 'base64')
+  const buf = Buffer.from(padded, 'base64')
+  // Reject non-canonical trailing bits (malleability) by requiring exact round-trip equality.
+  if (toBase64Url(buf) !== input) return null
+  return buf
 }
 
 export function signDetachedJws(

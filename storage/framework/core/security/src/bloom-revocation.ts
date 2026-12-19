@@ -36,7 +36,22 @@ export function createBloomRevocationFilter(options: {
 
   if (options.initialBase64) {
     const raw = Buffer.from(options.initialBase64, 'base64')
-    bits.set(raw.subarray(0, byteLen))
+    if (raw.length !== byteLen) {
+      throw new RangeError(`Bloom filter base64 payload byte length (${raw.length}) does not match expected ${byteLen} bytes for bitCount=${bitCount}`)
+    }
+    bits.set(raw)
+  }
+
+  function popcountBits(): number {
+    let count = 0
+    for (let i = 0; i < bits.length; i++) {
+      let b = bits[i]!
+      while (b !== 0) {
+        b &= b - 1
+        count += 1
+      }
+    }
+    return count
   }
 
   function add(item: string): void {
@@ -53,12 +68,23 @@ export function createBloomRevocationFilter(options: {
     return true
   }
 
+  function estimatedItemCount(): number {
+    if (!options.initialBase64)
+      return added
+    const setBits = popcountBits()
+    if (setBits === 0)
+      return 0
+    if (setBits >= bitCount)
+      return Math.ceil(bitCount / hashCount)
+    return Math.max(added, Math.round(-(bitCount / hashCount) * Math.log(1 - setBits / bitCount)))
+  }
+
   return {
     bitCount,
     hashCount,
     add,
     mightContain,
     serializeBase64: () => Buffer.from(bits).toString('base64'),
-    estimatedItemCount: () => added,
+    estimatedItemCount,
   }
 }

@@ -29,8 +29,14 @@ export function addLaplaceNoise(
   epsilon: number,
   deterministicU?: number,
 ): number {
-  if (epsilon <= 0 || sensitivity < 0) {
-    throw new RangeError('Differential privacy requires epsilon > 0 and sensitivity >= 0')
+  if (!Number.isFinite(trueValue)) {
+    throw new RangeError('Differential privacy requires a finite trueValue')
+  }
+  if (!Number.isFinite(epsilon) || !Number.isFinite(sensitivity) || epsilon <= 0 || sensitivity < 0) {
+    throw new RangeError('Differential privacy requires finite epsilon > 0 and sensitivity >= 0')
+  }
+  if (deterministicU !== undefined && !Number.isFinite(deterministicU)) {
+    throw new RangeError('Differential privacy deterministicU must be finite')
   }
   const scale = sensitivity / epsilon
   const u = deterministicU !== undefined ? Math.max(-0.499999, Math.min(0.499999, deterministicU)) : uniformOpenInterval()
@@ -46,9 +52,19 @@ export function enforceKAnonymityBuckets(
   buckets: readonly KAnonymityBucketInput[],
   options: { minK?: number, epsilon?: number, sensitivity?: number } = {},
 ): KAnonymityBucketOutput[] {
-  const minK = Math.max(2, options.minK ?? 5)
+  const rawMinK = options.minK ?? 5
+  if (!Number.isFinite(rawMinK)) {
+    throw new RangeError('k-anonymity minK must be a finite number')
+  }
+  const minK = Math.max(2, Math.floor(rawMinK))
   return buckets.map((b) => {
-    if (b.distinctContributorCount < minK) {
+    if (
+      typeof b.distinctContributorCount !== 'number'
+      || !Number.isFinite(b.distinctContributorCount)
+      || b.distinctContributorCount < minK
+      || typeof b.aggregateValue !== 'number'
+      || !Number.isFinite(b.aggregateValue)
+    ) {
       return {
         bucketKey: b.bucketKey,
         suppressed: true,
@@ -56,7 +72,7 @@ export function enforceKAnonymityBuckets(
         value: null,
       }
     }
-    const noisyVal = options.epsilon && options.sensitivity !== undefined
+    const noisyVal = options.epsilon !== undefined && options.sensitivity !== undefined
       ? addLaplaceNoise(b.aggregateValue, options.sensitivity, options.epsilon)
       : b.aggregateValue
     return {

@@ -16,20 +16,24 @@ export interface SecurityTxtValidation {
   warnings: string[]
 }
 
+function sanitizeFieldValue(raw: string): string {
+  return raw.replace(/[\r\n\0]+/g, ' ').trim()
+}
+
 export function buildSecurityTxt(config: SecurityTxtConfig): string {
   const lines: string[] = []
   for (const contact of config.contacts) {
-    lines.push(`Contact: ${contact.trim()}`)
+    lines.push(`Contact: ${sanitizeFieldValue(contact)}`)
   }
-  lines.push(`Expires: ${config.expiresIso.trim()}`)
-  if (config.encryption) lines.push(`Encryption: ${config.encryption.trim()}`)
-  if (config.acknowledgments) lines.push(`Acknowledgments: ${config.acknowledgments.trim()}`)
+  lines.push(`Expires: ${sanitizeFieldValue(config.expiresIso)}`)
+  if (config.encryption) lines.push(`Encryption: ${sanitizeFieldValue(config.encryption)}`)
+  if (config.acknowledgments) lines.push(`Acknowledgments: ${sanitizeFieldValue(config.acknowledgments)}`)
   if (config.preferredLanguages && config.preferredLanguages.length > 0) {
-    lines.push(`Preferred-Languages: ${config.preferredLanguages.map(l => l.trim()).join(', ')}`)
+    lines.push(`Preferred-Languages: ${config.preferredLanguages.map(l => sanitizeFieldValue(l)).join(', ')}`)
   }
-  if (config.canonical) lines.push(`Canonical: ${config.canonical.trim()}`)
-  if (config.policy) lines.push(`Policy: ${config.policy.trim()}`)
-  if (config.hiring) lines.push(`Hiring: ${config.hiring.trim()}`)
+  if (config.canonical) lines.push(`Canonical: ${sanitizeFieldValue(config.canonical)}`)
+  if (config.policy) lines.push(`Policy: ${sanitizeFieldValue(config.policy)}`)
+  if (config.hiring) lines.push(`Hiring: ${sanitizeFieldValue(config.hiring)}`)
   return `${lines.join('\n')}\n`
 }
 
@@ -40,7 +44,8 @@ export function validateSecurityTxt(content: string, nowMs: number = Date.now())
 
   const contacts: string[] = []
   let expiresRaw: string | null = null
-  let canonicalRaw: string | null = null
+  let expiresCount = 0
+  const canonicals: string[] = []
 
   for (const line of lines) {
     const idx = line.indexOf(':')
@@ -51,8 +56,15 @@ export function validateSecurityTxt(content: string, nowMs: number = Date.now())
     const field = line.slice(0, idx).trim().toLowerCase()
     const value = line.slice(idx + 1).trim()
     if (field === 'contact') contacts.push(value)
-    else if (field === 'expires') expiresRaw = value
-    else if (field === 'canonical') canonicalRaw = value
+    else if (field === 'expires') {
+      expiresCount += 1
+      expiresRaw = value
+    }
+    else if (field === 'canonical') canonicals.push(value)
+  }
+
+  if (expiresCount > 1) {
+    errors.push('Duplicate RFC 9116 Expires field is not allowed.')
   }
 
   if (contacts.length === 0) {
@@ -89,8 +101,10 @@ export function validateSecurityTxt(content: string, nowMs: number = Date.now())
     }
   }
 
-  if (canonicalRaw && !canonicalRaw.startsWith('https://')) {
-    errors.push(`Canonical URL must use HTTPS (${canonicalRaw}).`)
+  for (const canonicalRaw of canonicals) {
+    if (!/^https:\/\//i.test(canonicalRaw)) {
+      errors.push(`Canonical URL must use HTTPS (${canonicalRaw}).`)
+    }
   }
 
   return {

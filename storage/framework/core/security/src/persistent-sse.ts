@@ -40,9 +40,9 @@ export function createPersistentSseRingBuffer(
   options: { namespace?: string, maxEventsPerTenant?: number, ttlSeconds?: number } = {},
 ): PersistentSseRingBuffer {
   const namespace = options.namespace ?? 'sse_ring_buffer'
+  const seqNamespace = `${namespace}__seq`
   const maxEvents = Math.max(5, Math.min(500, Math.floor(options.maxEventsPerTenant ?? 50)))
   const ttlSeconds = Math.max(60, Math.floor(options.ttlSeconds ?? 86_400))
-  let seq = 0
 
   function tenantKey(tenantId: string | number): string {
     return String(tenantId)
@@ -53,24 +53,30 @@ export function createPersistentSseRingBuffer(
       tenantId: string | number,
       event: string,
       data: TData,
-      nowMs = Date.now(),
+      nowMs: number = Date.now(),
     ): PersistentSseEvent<TData> {
-      seq += 1
       const key = tenantKey(tenantId)
       const safeEvent = event.replace(/[\r\n]/g, '')
-      const entry: PersistentSseEvent<TData> = {
-        id: `${nowMs}-${seq}`,
-        tenantId: key,
-        event: safeEvent,
-        data,
-        timestamp: new Date(nowMs).toISOString(),
+      const runAppend = (): PersistentSseEvent<TData> => {
+        const prevSeqRaw = kv.get<number>(seqNamespace, key, nowMs)
+        const nextSeq = (typeof prevSeqRaw === 'number' && Number.isSafeInteger(prevSeqRaw) && prevSeqRaw >= 0 ? prevSeqRaw : 0) + 1
+        kv.set(seqNamespace, key, nextSeq, null, nowMs)
+
+        const entry: PersistentSseEvent<TData> = {
+          id: `${nowMs}-${nextSeq}`,
+          tenantId: key,
+          event: safeEvent,
+          data,
+          timestamp: new Date(nowMs).toISOString(),
+        }
+        const existing = kv.get<PersistentSseEvent<TData>[]>(namespace, key, nowMs) ?? []
+        const next = [...existing, entry]
+        if (next.length > maxEvents)
+          next.splice(0, next.length - maxEvents)
+        kv.set(namespace, key, next, ttlSeconds, nowMs)
+        return entry
       }
-      const existing = kv.get<PersistentSseEvent<TData>[]>(namespace, key, nowMs) ?? []
-      const next = [...existing, entry]
-      if (next.length > maxEvents)
-        next.splice(0, next.length - maxEvents)
-      kv.set(namespace, key, next, ttlSeconds, nowMs)
-      return entry
+      return typeof kv.transaction === 'function' ? kv.transaction(runAppend) : runAppend()
     },
 
     replayAfter<TData = Record<string, unknown>>(

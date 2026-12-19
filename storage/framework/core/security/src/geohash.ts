@@ -8,7 +8,16 @@
 
 const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz'
 
-export function encodeGeohash(latitude: number, longitude: number, precision = 5): string {
+export function encodeGeohash(latitude: number, longitude: number, precision: number = 5): string {
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+    throw new RangeError(`Geohash latitude must be finite and within [-90, 90] (got ${latitude})`)
+  }
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    throw new RangeError(`Geohash longitude must be finite and within [-180, 180] (got ${longitude})`)
+  }
+  if (!Number.isFinite(precision)) {
+    throw new RangeError(`Geohash precision must be finite (got ${precision})`)
+  }
   const safePrec = Math.max(1, Math.min(12, Math.floor(precision)))
   let minLat = -90
   let maxLat = 90
@@ -59,16 +68,25 @@ export function decodeGeohash(hash: string): {
   latError: number
   lonError: number
 } {
+  if (typeof hash !== 'string') {
+    throw new RangeError('Geohash must be a non-empty string')
+  }
+  const clean = hash.trim().toLowerCase()
+  if (clean.length === 0) {
+    throw new RangeError('Geohash must be a non-empty string')
+  }
+
   let minLat = -90
   let maxLat = 90
   let minLon = -180
   let maxLon = 180
   let isLon = true
 
-  for (const char of hash.toLowerCase()) {
+  for (const char of clean) {
     const idx = BASE32.indexOf(char)
-    if (idx === -1)
-      continue
+    if (idx === -1) {
+      throw new RangeError(`Invalid geohash character "${char}"`)
+    }
     for (let mask = 16; mask > 0; mask >>= 1) {
       if (isLon) {
         const mid = (minLon + maxLon) / 2

@@ -20,7 +20,18 @@ export interface KeyHistoryVerification {
 }
 
 function hashEntry(base: Omit<KeyTransparencyEntry, 'entryHash'>): string {
-  return createHash('sha256').update(JSON.stringify(base)).digest('hex')
+  // Fixed-tuple canonical serialization avoids JSON object key-order fragility across deserializers.
+  const canonical = JSON.stringify([
+    'KT-V1',
+    base.epoch,
+    base.entityId,
+    base.publicKeySha256,
+    base.action,
+    base.actor,
+    base.recordedAt,
+    base.previousEntryHash,
+  ])
+  return createHash('sha256').update(canonical, 'utf8').digest('hex')
 }
 
 export interface KeyTransparencyLog {
@@ -69,6 +80,17 @@ export function createKeyTransparencyLog(initialEntries: KeyTransparencyEntry[] 
     let expectedPrev = 'GENESIS'
     let equivocationDetected = false
 
+    if (trustedAnchor && (!Number.isInteger(trustedAnchor.epoch) || trustedAnchor.epoch < 1 || typeof trustedAnchor.entryHash !== 'string' || trustedAnchor.entryHash.length === 0)) {
+      return {
+        valid: false,
+        epochCount: entries.length,
+        latestEpoch: entries[entries.length - 1]?.epoch ?? 0,
+        equivocationDetected: true,
+        brokenAtEpoch: Number.isInteger(trustedAnchor.epoch) ? trustedAnchor.epoch : 0,
+      }
+    }
+
+    let anchorMatched = !trustedAnchor
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i]!
       if (e.epoch !== i + 1 || e.previousEntryHash !== expectedPrev) {
@@ -78,13 +100,18 @@ export function createKeyTransparencyLog(initialEntries: KeyTransparencyEntry[] 
       if (hashEntry(base) !== entryHash) {
         return { valid: false, epochCount: entries.length, latestEpoch: entries[entries.length - 1]?.epoch ?? 0, equivocationDetected: true, brokenAtEpoch: e.epoch }
       }
-      if (trustedAnchor && e.epoch === trustedAnchor.epoch && e.entryHash !== trustedAnchor.entryHash) {
-        equivocationDetected = true
+      if (trustedAnchor && e.epoch === trustedAnchor.epoch) {
+        if (e.entryHash !== trustedAnchor.entryHash) {
+          equivocationDetected = true
+        }
+        else {
+          anchorMatched = true
+        }
       }
       expectedPrev = entryHash
     }
 
-    if (trustedAnchor && trustedAnchor.epoch > entries.length) {
+    if (trustedAnchor && (!anchorMatched || trustedAnchor.epoch > entries.length)) {
       equivocationDetected = true
     }
 
@@ -97,8 +124,12 @@ export function createKeyTransparencyLog(initialEntries: KeyTransparencyEntry[] 
   }
 
   function currentKeyFor(entityId: string): KeyTransparencyEntry | null {
+    const target = entityId.trim()
     for (let i = entries.length - 1; i >= 0; i--) {
-      if (entries[i]!.entityId === entityId) return entries[i]!
+      const entry = entries[i]!
+      if (entry.entityId === target) {
+        return entry.action === 'revoke' ? null : entry
+      }
     }
     return null
   }

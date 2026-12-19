@@ -18,22 +18,26 @@ function safeMetricName(raw: string): string {
 function escapeLabelValue(raw: string | number): string {
   return String(raw)
     .replace(/\\/g, '\\\\')
+    .replace(/\r/g, '\\r')
     .replace(/\n/g, '\\n')
     .replace(/"/g, '\\"')
 }
 
 export function buildOpenMetricsText(samples: readonly OpenMetricSample[]): string {
-  const seenHeaders = new Set<string>()
-  const lines: string[] = []
+  const families = new Map<string, { help: string, type: 'gauge' | 'counter', lines: string[] }>()
 
   for (const sample of samples) {
     if (!Number.isFinite(sample.value))
       continue
     const name = safeMetricName(sample.name)
-    if (!seenHeaders.has(name)) {
-      seenHeaders.add(name)
-      lines.push(`# HELP ${name} ${sample.help.replace(/[\r\n]+/g, ' ')}`)
-      lines.push(`# TYPE ${name} ${sample.type}`)
+    let family = families.get(name)
+    if (!family) {
+      family = {
+        help: sample.help.replace(/[\r\n]+/g, ' '),
+        type: sample.type,
+        lines: [],
+      }
+      families.set(name, family)
     }
     const labelPairs = sample.labels
       ? Object.entries(sample.labels)
@@ -41,7 +45,14 @@ export function buildOpenMetricsText(samples: readonly OpenMetricSample[]): stri
           .map(([k, v]) => `${k}="${escapeLabelValue(v)}"`)
       : []
     const labelStr = labelPairs.length > 0 ? `{${labelPairs.join(',')}}` : ''
-    lines.push(`${name}${labelStr} ${sample.value}`)
+    family.lines.push(`${name}${labelStr} ${sample.value}`)
+  }
+
+  const lines: string[] = []
+  for (const [name, family] of families.entries()) {
+    lines.push(`# HELP ${name} ${family.help}`)
+    lines.push(`# TYPE ${name} ${family.type}`)
+    lines.push(...family.lines)
   }
 
   lines.push('')

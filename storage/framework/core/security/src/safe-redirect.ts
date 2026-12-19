@@ -11,7 +11,7 @@ export interface SafeRedirectResult {
  */
 export function validateSafeRedirectUrl(
   rawUrl: string | null | undefined,
-  options: { allowedHosts?: string[], fallbackPath?: string } = {},
+  options: { allowedHosts?: string[], allowedOrigins?: string[], requireHttps?: boolean, fallbackPath?: string } = {},
 ): SafeRedirectResult {
   const fallback = options.fallbackPath ?? '/'
   if (!rawUrl || typeof rawUrl !== 'string') {
@@ -38,11 +38,32 @@ export function validateSafeRedirectUrl(
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return { safe: false, sanitizedUrl: fallback, reason: 'disallowed_scheme' }
     }
+    if (options.requireHttps && parsed.protocol !== 'https:') {
+      return { safe: false, sanitizedUrl: fallback, reason: 'https_required' }
+    }
     if (parsed.username || parsed.password) {
       return { safe: false, sanitizedUrl: fallback, reason: 'credentials_in_url_rejected' }
     }
-    const allowed = (options.allowedHosts ?? []).map(h => h.toLowerCase())
-    if (!allowed.includes(parsed.hostname.toLowerCase())) {
+
+    const allowedOrigins = (options.allowedOrigins ?? []).map(o => o.trim().toLowerCase()).filter(Boolean)
+    if (allowedOrigins.length > 0 && allowedOrigins.includes(parsed.origin.toLowerCase())) {
+      return { safe: true, sanitizedUrl: parsed.toString() }
+    }
+
+    const allowedHosts = (options.allowedHosts ?? []).map(h => h.trim().toLowerCase()).filter(Boolean)
+    const hostMatched = allowedHosts.some((entry) => {
+      if (entry.includes('://')) {
+        try {
+          return new URL(entry).origin.toLowerCase() === parsed.origin.toLowerCase()
+        }
+        catch {
+          return false
+        }
+      }
+      // Match host (hostname + explicit non-default port) to prevent cross-port redirects.
+      return entry === parsed.host.toLowerCase()
+    })
+    if (!hostMatched) {
       return { safe: false, sanitizedUrl: fallback, reason: 'untrusted_redirect_host' }
     }
     return { safe: true, sanitizedUrl: parsed.toString() }
@@ -64,6 +85,7 @@ export function buildSafeContentDisposition(rawFilename: string, disposition: 'a
     .trim()
     .slice(0, 128) || 'download.bin'
   const asciiFallback = base.replace(/[^\x20-\x7e]/g, '_')
-  const encodedUtf8 = encodeURIComponent(base)
+  // RFC 5987 attr-char encoding also percent-encodes `!`, `'`, `(`, `)`, and `*`.
+  const encodedUtf8 = encodeURIComponent(base).replace(/[!'()*]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)
   return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodedUtf8}`
 }

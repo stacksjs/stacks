@@ -63,7 +63,7 @@ export function verifySignedTreeHead(sth: SignedTreeHead, publicKeyPem: string):
   const { signatureBase64, ...base } = sth
   try {
     const sigBuf = Buffer.from(signatureBase64, 'base64')
-    if (sigBuf.length !== 64) return false
+    if (sigBuf.length !== 64 || sigBuf.toString('base64') !== signatureBase64) return false
     return verify(null, Buffer.from(sthSigningPayload(base), 'utf8'), publicKeyPem, sigBuf)
   }
   catch {

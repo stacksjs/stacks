@@ -26,6 +26,7 @@ export interface StuffingGuardOptions {
   sprayDistinctAccountsThreshold?: number
   stuffingDistinctIpsThreshold?: number
   maxPlausibleSpeedKmh?: number
+  maxTrackedKeys?: number
 }
 
 export function haversineDistanceKm(a: GeoPoint, b: GeoPoint): number {
@@ -46,28 +47,65 @@ export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}
   const sprayThreshold = options.sprayDistinctAccountsThreshold ?? 5
   const stuffingThreshold = options.stuffingDistinctIpsThreshold ?? 5
   const maxSpeedKmh = options.maxPlausibleSpeedKmh ?? 950
+  const maxTrackedKeys = Math.max(64, Math.floor(options.maxTrackedKeys ?? 10_000))
 
   const failuresByIp = new Map<string, Array<{ accountId: string, ts: number }>>()
   const failuresByAccount = new Map<string, Array<{ ip: string, ts: number }>>()
   const lastSuccessGeo = new Map<string, { geo: GeoPoint, ts: number }>()
+
+  function touchAndBound<V>(map: Map<string, V>, key: string, value: V): void {
+    if (map.has(key))
+      map.delete(key)
+    map.set(key, value)
+    while (map.size > maxTrackedKeys) {
+      const oldest = map.keys().next().value
+      if (oldest === undefined)
+        break
+      map.delete(oldest)
+    }
+  }
+
+  function sweepExpired(cutoff: number): void {
+    if (failuresByIp.size >= maxTrackedKeys) {
+      for (const [ip, list] of failuresByIp.entries()) {
+        const active = list.filter(e => e.ts >= cutoff)
+        if (active.length === 0)
+          failuresByIp.delete(ip)
+        else if (active.length !== list.length)
+          failuresByIp.set(ip, active)
+      }
+    }
+    if (failuresByAccount.size >= maxTrackedKeys) {
+      for (const [acct, list] of failuresByAccount.entries()) {
+        const active = list.filter(e => e.ts >= cutoff)
+        if (active.length === 0)
+          failuresByAccount.delete(acct)
+        else if (active.length !== list.length)
+          failuresByAccount.set(acct, active)
+      }
+    }
+  }
 
   function recordAttempt(event: AuthAttemptEvent): AuthThreatAssessment {
     const now = event.nowMs ?? Date.now()
     const cutoff = now - windowMs
     const reasons: string[] = []
     let riskScore = 0
+    sweepExpired(cutoff)
 
     if (!event.success) {
       const ipList = (failuresByIp.get(event.ip) ?? []).filter(e => e.ts >= cutoff)
       ipList.push({ accountId: event.accountId, ts: now })
-      failuresByIp.set(event.ip, ipList)
+      touchAndBound(failuresByIp, event.ip, ipList)
 
       const acctList = (failuresByAccount.get(event.accountId) ?? []).filter(e => e.ts >= cutoff)
       acctList.push({ ip: event.ip, ts: now })
-      failuresByAccount.set(event.accountId, acctList)
+      touchAndBound(failuresByAccount, event.accountId, acctList)
     }
 
     const ipFailures = (failuresByIp.get(event.ip) ?? []).filter(e => e.ts >= cutoff)
+    if (ipFailures.length === 0)
+      failuresByIp.delete(event.ip)
     const distinctAccounts = new Set(ipFailures.map(e => e.accountId)).size
     const passwordSprayDetected = distinctAccounts >= sprayThreshold
     if (passwordSprayDetected) {
@@ -76,6 +114,8 @@ export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}
     }
 
     const acctFailures = (failuresByAccount.get(event.accountId) ?? []).filter(e => e.ts >= cutoff)
+    if (acctFailures.length === 0)
+      failuresByAccount.delete(event.accountId)
     const distinctIps = new Set(acctFailures.map(e => e.ip)).size
     const credentialStuffingDetected = distinctIps >= stuffingThreshold
     if (credentialStuffingDetected) {
@@ -87,7 +127,7 @@ export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}
     let travelSpeedKmh: number | null = null
     if (event.geo) {
       const prev = lastSuccessGeo.get(event.accountId)
-      if (prev && now > prev.ts) {
+      if (prev && now >= prev.ts) {
         const distKm = haversineDistanceKm(prev.geo, event.geo)
         const hours = Math.max(0.01, (now - prev.ts) / 3_600_000)
         travelSpeedKmh = Number((distKm / hours).toFixed(1))
@@ -98,7 +138,7 @@ export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}
         }
       }
       if (event.success && !impossibleTravelDetected) {
-        lastSuccessGeo.set(event.accountId, { geo: event.geo, ts: now })
+        touchAndBound(lastSuccessGeo, event.accountId, { geo: event.geo, ts: now })
       }
     }
 

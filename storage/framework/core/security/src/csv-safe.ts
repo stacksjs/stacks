@@ -3,13 +3,13 @@
  * neutralization for safe exports across Excel, LibreOffice, and Google Sheets.
  */
 
-const FORMULA_TRIGGER = /^[=+\-@\t\r]/
+const FORMULA_TRIGGER = /^[=+\-@\t\r\n]/
 
 export function sanitizeCsvCell(value: unknown): string {
   if (value === null || value === undefined)
     return ''
   let str = String(value)
-  if (FORMULA_TRIGGER.test(str))
+  if (FORMULA_TRIGGER.test(str) || FORMULA_TRIGGER.test(str.trimStart()))
     str = `'${str}`
   if (/[",\r\n]/.test(str))
     return `"${str.replace(/"/g, '""')}"`
