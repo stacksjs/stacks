@@ -15,11 +15,8 @@ import { dashboardHqClient, DashboardProviderUnavailableError, hqUnavailableReas
  * in a single file, so replacing the store later is a change here rather than
  * a change in nine actions.
  *
- * Read paths only. Resolving, ignoring, unresolving and deleting an error stay
- * exactly where they were and always act on the local store. A section reading
- * from a remote provider while writing to a local one would silently disagree
- * with itself, so the write actions are deliberately left untouched until a
- * provider exists that can actually accept a write.
+ * Read paths only. Group writes check the same driver and refuse hosted
+ * changes until BugHQ has a write API.
  */
 
 /**

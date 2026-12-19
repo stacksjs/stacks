@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError } from '../Dashboard/dashboard-response'
+import { errorGroupKey } from './error-group'
 import { readErrorsByGroup } from './error-provider'
 
 export default new Action({
@@ -8,12 +9,10 @@ export default new Action({
   description: 'Fetch paginated errors in a specific group (by type and message)',
   method: 'GET',
   async handle(request: RequestInstance) {
-    const type = request.string('type')
-    const message = request.string('message')
-
-    if (!type || !message) {
-      return response.json({ error: 'Both type and message are required' }, 400)
-    }
+    const group = errorGroupKey(request)
+    if (group instanceof Response)
+      return group
+    const { type, message } = group
 
     const rawPage = Number(request.get('page') ?? 1)
     const rawPerPage = Number(request.get('per_page') ?? 100)
