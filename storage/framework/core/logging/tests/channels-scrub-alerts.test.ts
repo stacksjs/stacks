@@ -39,6 +39,24 @@ afterEach(() => {
   setScrubbing(true)
 })
 
+it('drains later transports even when a flush throws synchronously', async () => {
+  const drained: string[] = []
+  const broken: LogTransport = {
+    name: 'broken',
+    log: () => {},
+    flush: () => { throw new Error('offline') },
+  }
+  function healthy(name: string): LogTransport {
+    return { name, log: () => {}, flush: async () => { drained.push(name) } }
+  }
+  detachers.push(registerTransport(broken), registerTransport(healthy('main')))
+  log.registerChannel('orders', { transports: [broken, healthy('channel')] })
+
+  await log.flush()
+  await log.channel('orders').flush()
+  expect(drained).toEqual(['main', 'channel', 'channel'])
+})
+
 describe('sensitive-key scrubbing', () => {
   it('deeply scrubs all default sensitive keys including nested objects, arrays, and camelCase', () => {
     const input = {

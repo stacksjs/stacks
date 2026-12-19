@@ -342,13 +342,7 @@ function createChannelLoggerInstance(
     withoutContext(keys?: string | readonly string[]): ChannelLogger {
       return createChannelLoggerInstance(name, config, deriveWithoutContext(scope, keys))
     },
-    flush: async (): Promise<void> => {
-      const pending = channelTransports
-        .filter(t => typeof t.flush === 'function')
-        .map(t => t.flush!().catch(() => {}))
-      if (pending.length > 0)
-        await Promise.allSettled(pending)
-    },
+    flush: () => flushTransports(channelTransports),
   }
 
   return loggerObj
@@ -477,16 +471,13 @@ export function createScopedDefaultLogger(
   return buildChild(scope)
 }
 
+/** Isolate synchronous throws as well as rejections so every sink gets to drain. */
+export async function flushTransports(targets: readonly LogTransport[]): Promise<void> {
+  await Promise.allSettled(targets.map(async transport => transport.flush?.()))
+}
+
 export async function flushChannels(): Promise<void> {
-  const pending: Promise<void>[] = []
-  for (const config of registeredChannels.values()) {
-    for (const transport of collectChannelTransports(config)) {
-      if (typeof transport.flush === 'function')
-        pending.push(transport.flush().catch(() => {}))
-    }
-  }
-  if (pending.length > 0)
-    await Promise.allSettled(pending)
+  await flushTransports([...registeredChannels.values()].flatMap(collectChannelTransports))
 }
 
 export { deriveWithContext, deriveWithoutContext, emptyScope }

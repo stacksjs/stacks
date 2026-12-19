@@ -14,6 +14,7 @@ import {
   deriveWithoutContext,
   emptyScope,
   flushChannels,
+  flushTransports,
   getChannel,
   getSharedContext,
   hasChannel,
@@ -410,15 +411,6 @@ function dispatch(
 
   if (_transports.length > 0)
     deliverToTransports({ level, message, args, context, timestamp }, _transports)
-}
-
-/** Drain every transport that buffers. Never rejects; see {@link LogTransport.flush}. */
-async function flushTransports(): Promise<void> {
-  const pending = _transports
-    .filter(t => typeof t.flush === 'function')
-    .map(t => t.flush!().catch(() => {}))
-  if (pending.length > 0)
-    await Promise.allSettled(pending)
 }
 
 // Request context propagation for structured logging, and the transport
@@ -1519,7 +1511,7 @@ export const log: Log = {
     // one of those writes is in the transport's buffer before we ask it to
     // deliver. `beforeExit` already calls this, so a buffering transport gets
     // its chance on a natural shutdown without registering its own hook.
-    await flushTransports()
+    await flushTransports(_transports)
     await flushChannels()
     await flushErrorReporters()
     await flushTraces()

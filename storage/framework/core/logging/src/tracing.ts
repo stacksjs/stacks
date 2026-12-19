@@ -279,6 +279,11 @@ function parseOtlpHeaders(raw: string | undefined): Record<string, string> {
   return out
 }
 
+// A NaN splice count removes nothing, so flushTraces would never finish.
+function queueLimit(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) ? Math.max(1, Math.floor(value)) : fallback
+}
+
 function resolveExporterConfig(): {
   endpoint: string
   serviceName: string
@@ -315,8 +320,8 @@ function resolveExporterConfig(): {
     endpoint,
     serviceName,
     headers,
-    maxBatchSize: Math.max(1, programmaticConfig?.maxBatchSize ?? 64),
-    maxQueueSize: Math.max(1, programmaticConfig?.maxQueueSize ?? 2048),
+    maxBatchSize: queueLimit(programmaticConfig?.maxBatchSize, 64),
+    maxQueueSize: queueLimit(programmaticConfig?.maxQueueSize, 2048),
     flushIntervalMs: Math.max(10, programmaticConfig?.flushIntervalMs ?? 5000),
     timeoutMs: Math.max(100, programmaticConfig?.timeoutMs ?? 5000),
     fetchFn: programmaticConfig?.fetchFn ?? globalThis.fetch,

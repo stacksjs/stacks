@@ -122,6 +122,22 @@ describe('W3C Trace Context parsing, formatting, and propagation', () => {
 })
 
 describe('Zero-dep batched OTLP/HTTP JSON exporter', () => {
+  it('uses the default batch size when the configured value is NaN', async () => {
+    let batches = 0
+    configureTracing({
+      endpoint: 'http://collector.test',
+      maxBatchSize: Number.NaN,
+      fetchFn: (async () => {
+        batches++
+        return new Response(null)
+      }) as typeof fetch,
+    })
+    for (let i = 0; i < 64; i++)
+      withSpan('sample', () => {})
+    await Promise.resolve()
+    expect(batches).toBe(1)
+  })
+
   it('is disabled by default with zero export calls', async () => {
     expect(isTracingExporterEnabled()).toBe(false)
     const value = withSpan('noop.span', { foo: 'bar' }, () => 42)
