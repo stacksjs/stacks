@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { buildSalesAnalytics } from './sales-analytics'
+import { buildSalesAnalytics, salesProductRow } from './sales-analytics'
 
 const now = new Date('2026-07-29T12:00:00.000Z')
 
@@ -82,4 +82,24 @@ describe('sales analytics', () => {
     // an amount no column can hold.
     expect(result.currencyTotals[0]).toMatchObject({ gross: 2999, net: 2999, average: 1500 })
   })
+})
+
+test('reports product revenue with numeric category foreign keys and uncategorized items', () => {
+  const products = [4, null].map((category, index) => {
+    const values: Record<string, unknown> = { id: index + 1, name: 'Kit', category_id: category }
+    return salesProductRow({ get: key => values[key] })
+  })
+  const result = buildSalesAnalytics(
+    [{ id: '1', status: 'DELIVERED', totalAmount: 75, currency: 'USD', createdAt: now.toISOString() }],
+    [],
+    [
+      { orderId: '1', productId: '1', quantity: 2, price: 25 },
+      { orderId: '1', productId: '2', quantity: 1, price: 25 },
+    ],
+    products,
+    [{ id: '4', name: 'Tools' }],
+    'day',
+    now,
+  )
+  expect(result.categories.map(row => [row.name, row.revenue])).toEqual([['Tools', 50], ['Uncategorized', 25]])
 })

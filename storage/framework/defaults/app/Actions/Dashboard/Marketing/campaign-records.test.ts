@@ -72,3 +72,10 @@ describe('campaign records', () => {
     )).toBe('Email campaigns require an email list.')
   })
 })
+
+test('rejects list identifiers that would silently select a different audience through coercion', () => {
+  for (const emailListId of [true, [4], '0x10', '5e1', '9007199254740993']) {
+    const data = campaignWriteData({ name: 'Newsletter', type: 'email', subject: 'Updates', template: 'news', emailListId })
+    expect(validateCampaignWriteData(data)).toBe('Email campaigns require an email list.')
+  }
+})

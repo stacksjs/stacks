@@ -225,7 +225,8 @@ export function campaignWriteData(input: Record<string, unknown>, defaultCurrenc
   start_date: string | null
   end_date: string | null
 } {
-  const emailListId = Number(input.emailListId ?? input.email_list_id)
+  const list = input.emailListId ?? input.email_list_id
+  const emailListId = typeof list === 'string' && /^\d+$/.test(list.trim()) ? Number(list) : list
   // Integer minor units of the campaign's currency: the dialog converts what
   // was typed through @stacksjs/commerce/money before sending it, and
   // validateCampaignWriteData refuses anything that is not a whole amount.
@@ -241,7 +242,7 @@ export function campaignWriteData(input: Record<string, unknown>, defaultCurrenc
     text: text(input.text).trim() || null,
     from_name: text(input.fromName ?? input.from_name).trim() || null,
     from_address: text(input.fromAddress ?? input.from_address).trim() || null,
-    email_list_id: Number.isInteger(emailListId) && emailListId > 0 ? emailListId : null,
+    email_list_id: typeof emailListId === 'number' && Number.isSafeInteger(emailListId) && emailListId > 0 ? emailListId : null,
     scheduled_at: text(input.scheduledAt ?? input.scheduled_at).trim() || null,
     budget: budget ? Number(budget) : null,
     spent: spent ? Number(spent) : 0,

@@ -1,4 +1,5 @@
-import type { AnalyticsRange } from './request-analytics'
+import type { AnalyticsModelRecord, AnalyticsRange } from './request-analytics'
+import { analyticsIdentifier, analyticsString } from './analytics-record'
 
 export interface SalesOrderRow {
   id: string
@@ -33,6 +34,17 @@ export interface SalesProductRow {
 export interface SalesCategoryRow {
   id: string
   name: string
+}
+
+export function salesProductRow(product: AnalyticsModelRecord): SalesProductRow {
+  const id = analyticsIdentifier(product.get('id'), 'Product')
+  const categoryId = product.get('category_id')
+  const source = `Product ${id}`
+  return {
+    id,
+    name: analyticsString(product.get('name'), source, 'name'),
+    categoryId: categoryId == null || categoryId === '' ? '' : analyticsIdentifier(categoryId, source, 'category_id'),
+  }
 }
 
 const RANGE_DAYS: Record<AnalyticsRange, number> = {

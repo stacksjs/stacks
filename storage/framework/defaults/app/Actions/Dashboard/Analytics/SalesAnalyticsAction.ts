@@ -9,12 +9,11 @@ import {
   analyticsIdentifier,
   analyticsNumber,
   analyticsOptionalNumber,
-  analyticsOptionalString,
   analyticsString,
   analyticsTimestamp,
 } from './analytics-record'
 import { normalizeAnalyticsRange } from './request-analytics'
-import { buildSalesAnalytics } from './sales-analytics'
+import { buildSalesAnalytics, salesProductRow } from './sales-analytics'
 
 const RANGE_DAYS = {
   day: 1,
@@ -135,15 +134,7 @@ export default new Action({
             price: analyticsNumber(item.get('price'), source, 'price', { min: 0 }),
           }
         }),
-        products.map((product) => {
-          const id = analyticsIdentifier(product.get('id'), 'Product')
-          const source = `Product ${id}`
-          return {
-            id,
-            name: analyticsString(product.get('name'), source, 'name'),
-            categoryId: analyticsOptionalString(product.get('category_id'), source, 'category_id'),
-          }
-        }),
+        products.map(salesProductRow),
         categories.map((category) => {
           const id = analyticsIdentifier(category.get('id'), 'Category')
           return {
