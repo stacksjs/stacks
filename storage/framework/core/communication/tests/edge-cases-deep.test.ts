@@ -241,3 +241,46 @@ test('replaying a deferred notification uses the delivery clock instead of the o
     setSystemTime()
   }
 })
+
+test('quiet hours end at the first valid minute when the clock skips the end time', () => {
+  const hours = { start: '22:00', end: '02:30', timezone: 'America/New_York' }
+  const delivery = calculateQuietHoursEnd(hours, new Date('2026-03-08T06:55:15Z'))
+  expect(delivery.toISOString()).toBe('2026-03-08T07:00:00.000Z')
+  expect(isWithinQuietHours(hours, delivery)).toBe(false)
+})
+
+test('quiet hours without a timezone use UTC regardless of server location', () => {
+  const original = process.env.TZ
+  try {
+    process.env.TZ = 'America/Los_Angeles'
+    const hours = { start: '22:00', end: '07:00' }
+    expect(isWithinQuietHours(hours, night)).toBe(true)
+    expect(calculateQuietHoursEnd(hours, night).toISOString()).toBe('2026-01-02T07:00:00.000Z')
+  }
+  finally {
+    if (original === undefined)
+      delete process.env.TZ
+    else
+      process.env.TZ = original
+  }
+})
+
+test('notify defers only reachable channels permitted by recipient preferences', async () => {
+  const comm = new Communication()
+  const user = { phone: '+14155550100', preferences: { ...preferences, channels: ['push' as const] } }
+  const result = await comm.notify(user, { channels: ['sms', 'push'], message: 'News', now: night, onQuietHours: 'defer' })
+  expect(result.success).toBe(false)
+  expect(comm.getDeferredNotifications()).toHaveLength(0)
+})
+
+test('merging channel lists cannot send the same SMS twice', async () => {
+  const sent: string[] = []
+  const sms = new SmsSDK({
+    sender: async (msg) => {
+      sent.push(msg.body)
+      return { success: true, provider: 'twilio', to: String(msg.to) }
+    },
+  })
+  await new Communication({ sms }).notify({ phone: '+14155550100' }, { channels: ['sms', 'sms'], message: 'News' })
+  expect(sent).toEqual(['News'])
+})

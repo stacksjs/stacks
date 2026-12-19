@@ -105,13 +105,17 @@ function parseTimeMinutes(hhmm: string): number {
   return hours * 60 + minutes
 }
 
-function getLocalClockMinutes(at: Date, timezone?: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
+function localClock(timezone?: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat('en-US', {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-    ...(timezone ? { timeZone: timezone } : {}),
-  }).formatToParts(at)
+    timeZone: timezone ?? 'UTC',
+  })
+}
+
+function getLocalClockMinutes(at: Date, clock: Intl.DateTimeFormat): number {
+  const parts = clock.formatToParts(at)
   const hour = Number.parseInt(parts.find(p => p.type === 'hour')?.value ?? '0', 10) % 24
   const minute = Number.parseInt(parts.find(p => p.type === 'minute')?.value ?? '0', 10)
   return hour * 60 + minute
@@ -119,13 +123,16 @@ function getLocalClockMinutes(at: Date, timezone?: string): number {
 
 /**
  * Determine whether `at` falls inside the configured quiet hours window
- * `[start, end)` evaluated in the user's IANA timezone (or local runtime
- * timezone if omitted). Uses a half-open interval so the exact `end` minute
+ * `[start, end)` evaluated in the user's IANA timezone (or UTC
+ * if omitted). Uses a half-open interval so the exact `end` minute
  * returned by `calculateQuietHoursEnd()` is outside quiet hours and never
  * causes an infinite deferral loop.
  */
 export function isWithinQuietHours(quietHours: QuietHoursConfig, at: Date = new Date()): boolean {
-  const currentMinutes = getLocalClockMinutes(at, quietHours.timezone)
+  return inWindow(getLocalClockMinutes(at, localClock(quietHours.timezone)), quietHours)
+}
+
+function inWindow(currentMinutes: number, quietHours: QuietHoursConfig): boolean {
   const startMinutes = parseTimeMinutes(quietHours.start)
   const endMinutes = parseTimeMinutes(quietHours.end)
 
@@ -142,34 +149,28 @@ export function isWithinQuietHours(quietHours: QuietHoursConfig, at: Date = new 
  */
 export function calculateQuietHoursEnd(quietHours: QuietHoursConfig, at: Date = new Date()): Date {
   const endMinutes = parseTimeMinutes(quietHours.end)
-  const currentMinutes = getLocalClockMinutes(at, quietHours.timezone)
+  const clock = localClock(quietHours.timezone)
+  const currentMinutes = getLocalClockMinutes(at, clock)
 
   let deltaMinutes = endMinutes - currentMinutes
   if (deltaMinutes <= 0)
     deltaMinutes += 24 * 60
 
-  // Start from an approximate timestamp (whole minute boundary) and refine against Intl
-  // in case a DST transition shifts the UTC offset between `at` and the end time.
   const baseMs = Math.floor(at.getTime() / 60_000) * 60_000
-  let candidate = new Date(baseMs + deltaMinutes * 60_000)
+  const candidate = new Date(baseMs + deltaMinutes * 60_000)
+  if (getLocalClockMinutes(candidate, clock) === endMinutes)
+    return candidate
 
-  for (let i = 0; i < 3; i++) {
-    const actualMinutes = getLocalClockMinutes(candidate, quietHours.timezone)
-    let diff = endMinutes - actualMinutes
-    if (diff > 12 * 60)
-      diff -= 24 * 60
-    else if (diff < -12 * 60)
-      diff += 24 * 60
-    if (diff === 0)
-      break
-    candidate = new Date(candidate.getTime() + diff * 60_000)
+  // An offset change can skip the end minute entirely or repeat part of the
+  // window. Only on transition days, walk real minutes to the first opening.
+  const active = inWindow(currentMinutes, quietHours)
+  for (let minute = 1; minute <= 48 * 60; minute++) {
+    const instant = new Date(baseMs + minute * 60_000)
+    const local = getLocalClockMinutes(instant, clock)
+    if (local === endMinutes || (active && !inWindow(local, quietHours)))
+      return instant
   }
-
-  // Ensure the deferred delivery time is strictly after `at` and outside quiet hours
-  if (candidate.getTime() <= at.getTime())
-    candidate = new Date(candidate.getTime() + 60_000)
-
-  return candidate
+  throw new RangeError('Unable to find the end of quiet hours')
 }
 
 async function mapWithConcurrency<T, R>(
@@ -386,10 +387,19 @@ export class Communication {
   async notify(user: User, options: NotificationOptions): Promise<NotifyResult> {
     const results: ChannelNotifyResult[] = []
 
-    // Determine which channels to use
-    let channels = options.channels
-    if (user.preferences?.channels)
-      channels = channels.filter(c => user.preferences?.channels?.includes(c) ?? true)
+    const tokens = user.pushTokens?.length ? user.pushTokens : user.pushToken
+    const allowed = user.preferences?.channels
+    const channels = [...new Set(options.channels)].filter((channel) => {
+      if (allowed && !allowed.includes(channel))
+        return false
+      if (channel === 'email')
+        return Boolean(user.email)
+      if (channel === 'push')
+        return Boolean(tokens?.length)
+      return Boolean(user.phone)
+    })
+    if (!channels.length)
+      return { success: false, results }
 
     // Check quiet hours (IANA timezone aware + drop/defer policy)
     if (user.preferences?.quietHours && options.priority !== 'high') {
@@ -397,7 +407,7 @@ export class Communication {
       if (isWithinQuietHours(user.preferences.quietHours, now)) {
         if (options.onQuietHours === 'defer') {
           const deliverAt = calculateQuietHoursEnd(user.preferences.quietHours, now)
-          const deferred = snapshotDeferred({ user, options, deliverAt })
+          const deferred = snapshotDeferred({ user, options: { ...options, channels }, deliverAt })
           // A retry must evaluate quiet hours at delivery time.
           delete deferred.options.now
           if (options.onDefer) {
@@ -462,32 +472,26 @@ export class Communication {
             error: smsResult.error,
           })
         }
-        else if (channel === 'push') {
-          const tokens = user.pushTokens?.length
-            ? user.pushTokens
-            : user.pushToken
-          if (tokens && (Array.isArray(tokens) ? tokens.length > 0 : tokens.length > 0)) {
-            const pushResult = await this.push.send(
-              tokens,
-              {
-                title: options.subject,
-                body: options.message,
-                data: options.data,
-                priority: options.priority === 'high' ? 'high' : 'normal',
-              },
-              {
-                driver: user.pushDriver,
-                ...options.push,
-              },
-            )
-
-            results.push({
-              channel: 'push',
-              success: pushResult.success,
-              messageId: pushResult.messageId,
-              error: pushResult.success ? undefined : pushResult.message,
-            })
-          }
+        else if (channel === 'push' && tokens) {
+          const pushResult = await this.push.send(
+            tokens,
+            {
+              title: options.subject,
+              body: options.message,
+              data: options.data,
+              priority: options.priority === 'high' ? 'high' : 'normal',
+            },
+            {
+              driver: user.pushDriver,
+              ...options.push,
+            },
+          )
+          results.push({
+            channel: 'push',
+            success: pushResult.success,
+            messageId: pushResult.messageId,
+            error: pushResult.success ? undefined : pushResult.message,
+          })
         }
         else if (channel === 'phone' && user.phone) {
           // Phone calls fall back to urgent transactional SMS
