@@ -44,6 +44,38 @@ afterEach(() => {
 })
 
 describe('sending to many Expo devices', () => {
+  it('keeps tickets aligned across short and malformed responses', async () => {
+    let calls = 0
+    globalThis.fetch = (async () => Response.json({ data: ++calls === 1
+      ? [{ status: 'ok', id: 'first' }, { status: 'unknown' }, { status: 'ok' }]
+      : [{ status: 'ok', id: 'last' }] })) as typeof fetch
+
+    const result = await send({ to: Array.from({ length: 101 }, (_, i) => token(i)), body: 'Hello' })
+    expect(result.message).toBe('Sent 2/101 notifications')
+    const tickets = result.data?.tickets as Array<{ status: string, id?: string }>
+    expect(tickets[0]?.id).toBe('first')
+    expect(tickets.slice(1, 100).every(t => t.status === 'error')).toBe(true)
+    expect(tickets[100]?.id).toBe('last')
+  })
+
+  it('keeps successful tickets and continues after a transport failure', async () => {
+    const stub = globalThis.fetch
+    let calls = 0
+    globalThis.fetch = (async (input, init) => {
+      if (++calls === 2)
+        throw new Error('connection reset')
+      return stub(input, init)
+    }) as typeof fetch
+
+    const result = await send({ to: Array.from({ length: 201 }, (_, i) => token(i)), body: 'Hello' })
+    expect(result.success).toBe(false)
+    expect(result.message).toBe('Sent 101/201 notifications')
+    const tickets = result.data?.tickets as Array<{ status: string, id?: string }>
+    expect(tickets[0]?.id).toBe(`ticket-${token(0)}`)
+    expect(tickets[100]?.status).toBe('error')
+    expect(tickets[200]?.id).toBe(`ticket-${token(200)}`)
+  })
+
   it('sends 250 tokens in requests of at most 100 and reaches all of them', async () => {
     const to = Array.from({ length: 250 }, (_, i) => token(i))
     const result = await send({ to, body: 'Hello' })

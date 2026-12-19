@@ -235,13 +235,16 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
       if (!data.sid)
         return { success: false, to, provider: 'twilio', outcome: 'unknown', error: 'Twilio acknowledgement has no message SID', httpStatus: response.status }
 
+      const status = mapTwilioStatus(data.status)
+      const failed = status === 'failed' || status === 'undelivered'
       return {
-        success: true,
-        outcome: 'accepted',
+        success: !failed,
+        outcome: failed ? 'rejected' : 'accepted',
+        ...(failed ? { error: data.error_message || `Twilio message ${data.status}`, providerCode: data.error_code } : {}),
         httpStatus: response.status,
         priceMicros: twilioPriceMicros(data.price),
         messageId: data.sid,
-        status: mapTwilioStatus(data.status),
+        status,
         to,
         provider: 'twilio',
         segments: data.num_segments ? Number.parseInt(data.num_segments, 10) : undefined,

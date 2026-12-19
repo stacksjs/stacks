@@ -174,33 +174,38 @@ export async function send(message: ExpoPushMessage): Promise<PushResult> {
     let firstFailure: string | undefined
     for (let start = 0; start < payload.length; start += MAX_MESSAGES_PER_REQUEST) {
       const chunk = payload.slice(start, start + MAX_MESSAGES_PER_REQUEST)
-      const response = await fetch(EXPO_PUSH_URL, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(chunk),
-        redirect: 'error',
-        signal: AbortSignal.timeout(15_000),
-      })
+      try {
+        const response = await fetch(EXPO_PUSH_URL, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(chunk),
+          redirect: 'error',
+          signal: AbortSignal.timeout(15_000),
+        })
 
-      if (!response.ok) {
-        // This request's messages failed; the others still go. One refused
-        // chunk used to be the whole send.
-        const failure = `HTTP ${response.status}: ${await response.text()}`
+        if (!response.ok)
+          throw new Error(`HTTP ${response.status}: ${await response.text()}`)
+
+        const result = await response.json().catch(() => null) as { data?: ExpoPushTicket[], errors?: Array<{ message?: string }> } | null
+        if (!result || !Array.isArray(result.data))
+          throw new Error(result?.errors?.[0]?.message || 'Expo returned malformed push ticket payload')
+
+        // A short or oversized response must never shift tickets onto the
+        // next request's tokens. Only a usable ticket ID confirms acceptance.
+        for (let i = 0; i < chunk.length; i++) {
+          const ticket = result.data[i]
+          if (ticket?.status === 'error' || (ticket?.status === 'ok' && typeof ticket.id === 'string' && ticket.id.trim()))
+            sent.push(ticket)
+          else
+            sent.push({ status: 'error', message: 'Expo returned no valid ticket for this token' })
+        }
+      }
+      catch (error) {
+        const failure = error instanceof Error ? error.message : String(error)
         log.error(`Expo push failed: ${failure}`)
         firstFailure ??= failure
         sent.push(...chunk.map((): ExpoPushTicket => ({ status: 'error', message: failure })))
-        continue
       }
-
-      const result = await response.json().catch(() => null) as { data?: ExpoPushTicket[], errors?: Array<{ message?: string }> } | null
-      if (!result || !Array.isArray(result.data)) {
-        const failure = result?.errors?.[0]?.message || 'Expo returned malformed push ticket payload'
-        log.error(`Expo push malformed response: ${failure}`)
-        firstFailure ??= failure
-        sent.push(...chunk.map((): ExpoPushTicket => ({ status: 'error', message: failure })))
-        continue
-      }
-      sent.push(...result.data)
     }
 
     // One ticket per token in `to`, in order.

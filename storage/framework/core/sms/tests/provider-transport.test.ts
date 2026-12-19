@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { TwilioDriver, twilioPriceMicros } from '../src/drivers/twilio'
+import { VonageDriver } from '../src/drivers/vonage'
 import { WhatsAppCloudClient } from '../src/whatsapp-cloud'
 
 const SID = `SM${'a'.repeat(32)}`
@@ -9,6 +10,16 @@ function transport(handler: (url: string, init: RequestInit) => Response | Promi
 const account = { accountSid: `AC${'b'.repeat(32)}`, authToken: 'tenant-token', from: '+12065550100' }
 
 describe('Twilio exact receipts and safe retry', () => {
+  it('reports terminal failures even when the provider assigned a message SID', async () => {
+    for (const status of ['failed', 'canceled', 'undelivered']) {
+      const driver = new TwilioDriver(account, undefined, { fetch: transport(() => Response.json({
+        sid: SID, status, error_message: 'Delivery failed', error_code: 30003,
+      }, { status: 201 })) })
+      const result = await driver.send({ to: '+12065550101', body: 'hello' })
+      expect(result).toMatchObject({ success: false, messageId: SID, error: 'Delivery failed', providerCode: 30003 })
+    }
+  })
+
   it('serializes account-local credentials and retains fractional provider price without cent rounding', async () => {
     let calls = 0
     const driver = new TwilioDriver(account, undefined, { fetch: transport((url, init) => {
@@ -74,6 +85,38 @@ describe('Twilio exact receipts and safe retry', () => {
       : Response.json({ code: 21610, message: 'Opted out' }, { status: 400 })) })
     expect(await driver.send({ to: '+12065550101', body: 'hello' })).toMatchObject({ success: false, outcome: 'rejected', providerCode: 21610 })
     expect(calls).toBe(2)
+  })
+})
+
+describe('Vonage acknowledgements', () => {
+  const config = { apiKey: 'fixture', apiSecret: 'fixture', from: 'Test' }
+  const message = { to: '+12065550101', body: 'hello' }
+
+  it('requires a message ID for every acknowledged segment in both APIs', async () => {
+    const original = globalThis.fetch
+    try {
+      globalThis.fetch = transport(() => Response.json({ messages: [{ 'status': '0', 'message-id': 'first' }, { status: '0' }] }))
+      expect((await new VonageDriver(config).send(message)).success).toBe(false)
+      globalThis.fetch = transport(() => new Response(null, { status: 202 }))
+      expect((await new VonageDriver(config, true).send(message)).success).toBe(false)
+    }
+    finally {
+      globalThis.fetch = original
+    }
+  })
+
+  it('reports a rejected segment after an accepted segment', async () => {
+    const original = globalThis.fetch
+    try {
+      globalThis.fetch = transport(() => Response.json({ 'message-count': '2', 'messages': [
+        { 'status': '0', 'message-id': 'first' },
+        { 'status': '4', 'error-text': 'Rejected' },
+      ] }))
+      expect(await new VonageDriver(config).send(message)).toMatchObject({ success: false, error: 'Rejected' })
+    }
+    finally {
+      globalThis.fetch = original
+    }
   })
 })
 

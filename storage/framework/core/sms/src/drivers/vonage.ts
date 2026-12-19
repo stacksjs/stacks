@@ -145,7 +145,8 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
 
     const data = await response.json() as VonageSmsResponse
 
-    const [msg] = data.messages ?? []
+    // A multipart SMS can have one response per segment.
+    const msg = data.messages?.find(segment => segment.status !== '0') ?? data.messages?.[0]
     if (msg) {
 
       if (msg.status !== '0') {
@@ -156,6 +157,9 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
           provider: 'vonage',
         }
       }
+
+      if (data.messages.some(segment => typeof segment['message-id'] !== 'string' || !segment['message-id'].trim()))
+        return { success: false, to, provider: 'vonage', error: 'Vonage acknowledgement has no message ID' }
 
       return {
         success: true,
@@ -248,6 +252,9 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
         provider: 'vonage',
       }
     }
+
+    if (typeof data.message_uuid !== 'string' || !data.message_uuid.trim())
+      return { success: false, to, provider: 'vonage', error: 'Vonage acknowledgement has no message UUID' }
 
     return {
       success: true,
