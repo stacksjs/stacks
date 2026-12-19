@@ -36,12 +36,12 @@ export function queryText(read: QueryReader, key: string): string {
 export function parseListQuery<Sort extends string>(read: QueryReader, sorts: readonly Sort[]): ListQuery<Sort> | { error: string } {
   const pageText = queryText(read, 'page')
   const page = pageText === '' ? 1 : Number(pageText)
-  if (!Number.isInteger(page) || page < 1)
+  if (!/^\d*$/.test(pageText) || !Number.isSafeInteger(page) || page < 1)
     return { error: 'page must be a whole number of 1 or more.' }
 
   const sizeText = queryText(read, 'per_page')
   const perPage = sizeText === '' ? 25 : Number(sizeText)
-  if (!(LIST_PAGE_SIZES as readonly number[]).includes(perPage))
+  if (!/^\d*$/.test(sizeText) || !(LIST_PAGE_SIZES as readonly number[]).includes(perPage))
     return { error: `per_page must be one of ${LIST_PAGE_SIZES.join(', ')}.` }
 
   const sort = queryText(read, 'sort') || 'created_at'
