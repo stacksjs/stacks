@@ -2,7 +2,6 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { copyFile, lstat, mkdir, open, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { version } from '../package.json'
 
 export type StoryPlatform = 'browser' | 'ios' | 'android'
@@ -235,6 +234,7 @@ function render(result: StoryResult, prefix: string): string {
  */
 export function storyReportFailed(report: Pick<StoryReport, 'results'>, options: Pick<RecordStoryOptions, 'only' | 'check'> = {}): boolean {
   const selected = options.only?.length && !options.check ? new Set(options.only) : undefined
+  if (selected && [...selected].some(id => !report.results.some(result => result.id === id))) return true
   return report.results.some(result => (!selected || selected.has(result.id)) && result.status !== 'passed')
 }
 
@@ -244,7 +244,7 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
   const root = await realpath(resolve(options.root ?? process.cwd()))
   const configPath = resolve(root, options.config ?? 'config/stories.ts')
   const configBytes = await readFile(configPath)
-  const config: StoryConfig = (await import(`${pathToFileURL(configPath).href}?story=${hash(configBytes)}`)).default
+  const config: StoryConfig = (await import(`${configPath}?story=${hash(configBytes)}`)).default
   await validate(config)
   const fingerprints = [version, hash(configBytes), hash(JSON.stringify(config, (_, value) => typeof value === 'function' ? value.toString() : value))]
   for (const input of [...(config.inputs ?? [])].sort()) fingerprints.push(`${input}:${hash(await readFile(resolve(root, input)))}`)

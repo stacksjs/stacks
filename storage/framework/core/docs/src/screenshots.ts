@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readFile, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { captureMaskCss } from './capture-masks'
 import { captureBrowser, captureWorkerTempTemplate } from './capture-browser'
 import { discoverScreenshotModels, screenshotFixturePath, type ScreenshotFixtures, type ScreenshotModelOptions, type ScreenshotModelPlan } from './screenshot-models'
@@ -276,8 +275,12 @@ export async function validateScreenshotConfig(config: ScreenshotConfig, root = 
   if (missing.length) throw new Error(`Undocumented screens:\n${missing.sort().join('\n')}`)
 }
 
+function screenshotInventory(config: ScreenshotConfig): ScreenshotReport['inventory'] {
+  return config.pages.map(page => ({ id: page.id, title: page.title, path: new URL(typeof page.path === 'string' ? page.path : page.route!, config.baseUrl).pathname, sources: page.sources ?? [], ...(page.skip ? { skip: page.skip } : {}) }))
+}
+
 async function load(configFile: string): Promise<ScreenshotConfig> {
-  const config = (await import(pathToFileURL(configFile).href)).default as ScreenshotConfig
+  const config = (await import(`${configFile}?screenshots=${hash(await readFile(configFile))}`)).default as ScreenshotConfig
   if (!config || typeof config !== 'object') throw new Error('Screenshot configuration must have a default export')
   return config
 }
@@ -449,26 +452,27 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
   for (const name of options.viewports ?? []) if (!(config.viewports ?? defaults).some(viewport => viewport.name === name)) throw new Error(`Unknown viewport: ${name}`)
   const output = resolve(root, options.outDir ?? config.outDir)
   const inputs = [...new Set([...(config.inputs ?? []), ...config.pages.flatMap(page => page.sources ?? [])])].sort()
-  const report: ScreenshotReport = { format: 1, generator: '@stacksjs/docs/screenshots', generatorVersion, models: await discoverScreenshotModels(root, config.models), configHash: hash(Buffer.concat([Buffer.from(generatorVersion), await readFile(configFile), ...await Promise.all(inputs.map(file => readFile(resolve(root, file))))])), inventory: config.pages.map(page => ({ id: page.id, title: page.title, path: new URL(typeof page.path === 'string' ? page.path : page.route!, config.baseUrl).pathname, sources: page.sources ?? [], ...(page.skip ? { skip: page.skip } : {}) })), backend: config.backend ?? (process.platform === 'darwin' ? 'webkit' : 'chrome'), bun: Bun.version, results: [] }
+  const report: ScreenshotReport = { format: 1, generator: '@stacksjs/docs/screenshots', generatorVersion, models: await discoverScreenshotModels(root, config.models), configHash: hash(Buffer.concat([Buffer.from(generatorVersion), await readFile(configFile), ...await Promise.all(inputs.map(file => readFile(resolve(root, file))))])), inventory: screenshotInventory(config), backend: config.backend ?? (process.platform === 'darwin' ? 'webkit' : 'chrome'), bun: Bun.version, results: [] }
   if (options.list) return report
   if (options.check) {
     const existing = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8')) as ScreenshotReport
     if (existing.generator !== '@stacksjs/docs/screenshots') throw new Error('This is not a Stacks screenshot manifest')
     if (existing.generatorVersion !== generatorVersion || existing.configHash !== report.configHash || existing.models?.sourceHash !== report.models.sourceHash || existing.results.some(result => result.status === 'failed')) throw new Error('Screenshot SDK or inventory changed, or the previous capture failed; capture again')
-    for (const page of config.pages) {
-      for (const profile of page.profiles ?? Object.keys(config.profiles ?? { default: {} })) {
-        for (const viewport of config.viewports ?? defaults) {
-          if (page.viewports && !page.viewports.includes(viewport.name)) continue
-          const result = existing.results.find(item => item.id === page.id && item.profile === profile && item.viewport.name === viewport.name)
-          if (!result || (!page.skip && result.status !== 'captured')) throw new Error(`Missing screenshot: ${page.id}/${profile}-${viewport.name}`)
-          if (result.file && (relative(output, resolve(output, result.file)).split(/[\\/]/)[0] === '..' || isAbsolute(relative(output, resolve(output, result.file))) || hash(await readFile(join(output, result.file))) !== result.sha256)) throw new Error(`Screenshot bytes changed: ${page.id}`)
-        }
-      }
-    }
+    if (!coversInventory(existing, config)) throw new Error('Missing screenshot or unexpected result in screenshot inventory')
+    await verifyScreenshots(existing, output)
     for (const film of existing.films ?? []) {
       if (isAbsolute(film.file) || relative(output, resolve(output, film.file)).split(/[\\/]/)[0] === '..' || hash(await readFile(join(output, film.file))) !== film.sha256) throw new Error(`Screen film changed: ${film.file}`)
     }
-    if (config.film && !existing.films?.length) throw new Error('The screen film is missing; capture again')
+    if (config.film) {
+      const selected = config.film === true ? undefined : config.film.viewports
+      const counts = new Map<string, number>()
+      for (const row of existing.results) {
+        const name = row.viewport.name
+        if (row.status === 'captured' && (!selected?.length || selected.includes(name))) counts.set(name, (counts.get(name) ?? 0) + 1)
+      }
+      if ((existing.films?.length ?? 0) !== counts.size || [...counts].some(([name, count]) => !existing.films?.some(film => film.viewport === name && film.screens === count && film.file === `film-${name}.mp4`)))
+        throw new Error('A screen film is missing or incomplete; capture again')
+    }
     if (config.docs && (!existing.docsPage || existing.docsPage.path !== config.docs.page || hash(await readFile(resolve(root, config.docs.page))) !== existing.docsPage.sha256)) throw new Error('The screens documentation page is missing or changed; capture again')
     return existing
   }
@@ -624,6 +628,7 @@ async function verifyScreenshots(report: ScreenshotReport, output: string): Prom
  * fresh folder (`--only` with `--out`) must not replace them with a handful.
  */
 function coversInventory(report: ScreenshotReport, config: ScreenshotConfig): boolean {
+  if (JSON.stringify(report.inventory) !== JSON.stringify(screenshotInventory(config))) return false
   const rows = new Map(report.results.map(row => [`${row.id}/${row.profile}/${row.viewport.name}`, row]))
   let expected = 0
   for (const page of config.pages) {

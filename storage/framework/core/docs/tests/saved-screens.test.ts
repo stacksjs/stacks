@@ -64,3 +64,32 @@ test('publishing verifies image bytes before overwriting the generated page', as
   expect(await Bun.file(manifest).text()).toBe(original)
   expect(await Bun.file(join(root, 'screens.md')).exists()).toBe(false)
 })
+
+test('check rejects a captured row with no file', async () => {
+  const { root, report, save } = await saved()
+  delete report.results[0]!.file
+  await save()
+  await expect(captureScreenshots({ root, check: true })).rejects.toThrow('Screenshot bytes changed')
+})
+
+test('check requires a film for each configured viewport with captures', async () => {
+  const { root, report, save } = await saved({ film: true })
+  const file = 'film-phone.mp4'
+  await Bun.write(join(root, 'screens', file), 'video')
+  report.films = [{ viewport: 'phone', file, sha256: digest('video'), screens: 1, seconds: 2 }]
+  await save()
+  await expect(captureScreenshots({ root, check: true })).rejects.toThrow('film is missing')
+})
+
+test('list reflects edits to the same config file in a long-lived process', async () => {
+  const { root } = await saved()
+  await Bun.write(join(root, 'config/screenshots.ts'), `export default ${JSON.stringify({ ...config, pages: [{ ...page, title: 'Dashboard' }] })}`)
+  expect((await captureScreenshots({ root, list: true })).inventory[0]!.title).toBe('Dashboard')
+})
+
+test('publishing cannot reuse an old route after changing the inventory', async () => {
+  const { root } = await saved()
+  const changed = { ...config, viewports, pages: [{ ...page, path: '/new' }] }
+  await Bun.write(join(root, 'config/screenshots.ts'), `export default ${JSON.stringify(changed)}`)
+  await expect(publishScreenshots({ root })).rejects.toThrow('inventory')
+})
