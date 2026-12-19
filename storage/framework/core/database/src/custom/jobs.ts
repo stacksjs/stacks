@@ -10,6 +10,7 @@ import Database from 'bun:sqlite'
 import { env as envVars } from '@stacksjs/env'
 import { resolvedDatabaseDriver } from '../dialect'
 import { sqliteFilePath } from '../drivers/sqlite-path'
+import { shouldEmitTypeScriptMigrations } from '../migration-format'
 import { resolveMigrationDirectory } from '../migration-path'
 
 function getMigrationsPath(): string {
@@ -63,23 +64,6 @@ function getDatabasePath(): string {
   const appRoot = process.env.APP_ROOT || envVars.APP_ROOT || process.cwd()
   const configured = process.env.DB_DATABASE_PATH || envVars.DB_DATABASE_PATH || process.env.DB_DATABASE || envVars.DB_DATABASE
   return sqliteFilePath(configured, appRoot)
-}
-
-async function shouldEmitTsJobsMigration(): Promise<boolean> {
-  const envFmt = process.env.DB_MIGRATIONS_FORMAT?.trim().toLowerCase()
-  if (envFmt === 'ts' || envFmt === 'typescript' || envFmt === 'schema')
-    return true
-  if (envFmt === 'sql')
-    return false
-
-  try {
-    const { config, overridesReady } = await import('@stacksjs/config')
-    await overridesReady.catch(() => {})
-    return (config?.database as { migrationsFormat?: string } | undefined)?.migrationsFormat?.toLowerCase() === 'ts'
-  }
-  catch {
-    return false
-  }
 }
 
 export function buildJobsMigrationTs(): string {
@@ -637,7 +621,7 @@ CREATE TABLE IF NOT EXISTS job_idempotency (
         }
 
         const timestamp = new Date().getTime().toString()
-        const useTs = await shouldEmitTsJobsMigration()
+        const useTs = await shouldEmitTypeScriptMigrations()
         const migrationFileName = `${timestamp}-create-jobs-table.${useTs ? 'ts' : 'sql'}`
         const migrationsPath = getMigrationsPath()
 

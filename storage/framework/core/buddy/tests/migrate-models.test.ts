@@ -1,5 +1,6 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -47,4 +48,71 @@ test('migrate:verify-models checks only active model tables and reports missing 
   const missing = await buddy('migrate:verify-models')
   expect(missing.code, missing.output).toBe(1)
   expect(missing.output).toContain('published_reports')
+}, 60_000)
+
+test('generate:migrations emits a runnable TS create and keeps unsupported changes in SQL', async () => {
+  const dir = join(root, 'database/migrations')
+  await writeFile(join(root, 'config/database.ts'), `export default {
+    default: 'sqlite', connections: { sqlite: { database: 'database/app.sqlite', prefix: '' } },
+    migrationsFormat: 'ts',
+  }`)
+  await mkdir(join(root, 'storage/framework'), { recursive: true })
+  await symlink(join(framework, 'storage/framework/core'), join(root, 'storage/framework/core'), 'junction')
+  await writeFile(join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: {
+    paths: { '@stacksjs/database': [join(framework, 'storage/framework/core/database/src/index.ts')] },
+  } }))
+  const validation = join(framework, 'storage/framework/core/validation/src/schema.ts')
+  const orm = join(framework, 'storage/framework/core/orm/src/index.ts')
+  const model = (extra = '') => writeFile(join(root, 'app/Models/Report.ts'), `
+    import { defineModel } from ${JSON.stringify(orm)}
+    import { schema } from ${JSON.stringify(validation)}
+    export default defineModel({
+      name: 'Report', table: 'reports',
+      traits: { useTimestamps: true },
+      attributes: {
+        title: { validation: { rule: schema.string().required().max(100) } },
+        ${extra}
+      },
+    })
+  `)
+  await model()
+  await rm(join(root, 'app/Models/Excluded.ts'))
+  await writeFile(join(dir, '0000000007-start.sql'), '-- qb:generated\nCREATE TABLE start(id INTEGER);')
+  const run = async (...args: string[]) => {
+    const result = await buddy(...args)
+    expect(result.code, result.output).toBe(0)
+  }
+  await run('generate:migrations')
+  const create = '0000000008-create-reports-table.ts'
+  const files = (await readdir(dir)).sort()
+  expect(await readFile(join(dir, create), 'utf8')).toContain('Schema.createIfNotExists("reports"')
+  expect(files).toEqual(['0000000007-start.sql', create])
+  await run('generate:migrations')
+  expect((await readdir(dir)).sort()).toEqual(files)
+  await run('migrate:verify-models')
+  await run('migrate', '--no-generate')
+  await model("subtitle: { validation: { rule: schema.string() } },")
+  await writeFile(join(root, 'app/Models/Status.ts'), `
+    import { defineModel } from ${JSON.stringify(orm)}
+    import { schema } from ${JSON.stringify(validation)}
+    export default defineModel({
+      name: 'Status', table: 'statuses',
+      attributes: { code: { unique: true, validation: { rule: schema.enum(['open', 'closed']) } } },
+    })
+  `)
+  await run('generate:migrations')
+  const additional = (await readdir(dir)).sort().slice(files.length)
+  expect(additional.map(file => file.slice(0, 10))).toEqual(['0000000009', '0000000010'])
+  expect(additional.map(file => file.slice(11)).sort()).toEqual(['alter-reports-columns.sql', 'create-statuses-table.sql'])
+  await run('generate:migrations')
+  expect((await readdir(dir)).sort()).toEqual([...files, ...additional])
+  await run('migrate', '--no-generate')
+  using db = new Database(join(root, 'database/app.sqlite'))
+  db.exec("INSERT INTO reports(title, subtitle) VALUES ('annual', 'results')")
+  expect(db.query('SELECT id, title, subtitle, datetime(created_at) IS NOT NULL AS valid FROM reports').get())
+    .toEqual({ id: 1, title: 'annual', subtitle: 'results', valid: 1 })
+  db.exec("INSERT INTO statuses(code) VALUES ('open')")
+  expect(() => db.exec("INSERT INTO statuses(code) VALUES ('invalid')")).toThrow(/CHECK/)
+  expect(() => db.exec("INSERT INTO statuses(code) VALUES ('open')")).toThrow(/UNIQUE/)
+  expect(db.query('SELECT migration FROM migrations ORDER BY migration').values().flat()).toEqual([...files, ...additional])
 }, 60_000)

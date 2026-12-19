@@ -2,16 +2,34 @@
  * Deterministic Model-to-TypeScript-Schema migration emitter for Stacks
  * (`migrationsFormat: 'ts'`) plus reversible down-operation planner.
  */
+import type { SchemaDialect } from './blueprint'
 import type { ColumnPlan, TablePlan } from '@stacksjs/query-builder'
 
 export const GENERATED_TS_MARKER = '// qb:generated'
 
-function tsColumnCall(col: ColumnPlan & { autoIncrement?: boolean }): string {
+function tsColumnCall(col: ColumnPlan & { autoIncrement?: boolean }, dialect?: SchemaDialect): string {
   const name = JSON.stringify(col.name)
   let expr = ''
 
   if (col.isPrimaryKey && (col.type === 'bigint' || col.type === 'integer') && col.autoIncrement !== false && col.name === 'id') {
-    expr = 'table.id()'
+    expr = dialect === 'postgres' && col.type === 'integer' ? 'table.increments()' : 'table.id()'
+  }
+  // Match the planner's physical types when emitting for a specific corpus.
+  // DATETIME in SQLite has numeric affinity, while the planner stores TEXT.
+  else if (dialect === 'sqlite' && ['string', 'date', 'datetime', 'timestamptz'].includes(col.type)) {
+    expr = `table.text(${name})`
+  }
+  else if (dialect === 'sqlite' && col.type === 'boolean') {
+    expr = `table.integer(${name})`
+  }
+  else if (dialect === 'sqlite' && col.type === 'decimal') {
+    expr = `table.double(${name})`
+  }
+  else if (dialect === 'postgres' && col.type === 'string' && !col.maxLength) {
+    expr = `table.text(${name})`
+  }
+  else if (dialect === 'postgres' && col.type === 'json') {
+    expr = `table.jsonb(${name})`
   }
   else if (col.type === 'string') {
     expr = col.maxLength ? `table.string(${name}, ${col.maxLength})` : `table.string(${name})`
@@ -50,7 +68,7 @@ function tsColumnCall(col: ColumnPlan & { autoIncrement?: boolean }): string {
     expr = `table.text(${name})`
   }
 
-  if (col.isPrimaryKey && expr !== 'table.id()')
+  if (col.isPrimaryKey && expr !== 'table.id()' && expr !== 'table.increments()')
     expr += '.primary()'
   if (col.isNullable && !col.isPrimaryKey)
     expr += '.nullable()'
@@ -70,20 +88,20 @@ function tsColumnCall(col: ColumnPlan & { autoIncrement?: boolean }): string {
 }
 
 /**
- * Emits a dialect-agnostic Stacks TypeScript Schema migration for a TablePlan
- * with both forward (`default`) and reversible (`down`) exports.
+ * Emit a reversible Schema migration. Supplying a target dialect selects
+ * the planner's physical types and idempotent CREATE for that corpus.
  */
-export function emitTypeScriptCreateTableMigration(table: TablePlan & { compositePrimaryKey?: string[] }): string {
+export function emitTypeScriptCreateTableMigration(table: TablePlan & { compositePrimaryKey?: string[] }, dialect?: SchemaDialect): string {
   const lines: string[] = [
     GENERATED_TS_MARKER,
     `import { Schema } from '@stacksjs/database'`,
     '',
     'export default async () => {',
-    `  await Schema.create(${JSON.stringify(table.table)}, (table) => {`,
+    `  await Schema.${dialect ? 'createIfNotExists' : 'create'}(${JSON.stringify(table.table)}, (table) => {`,
   ]
 
   for (const col of table.columns) {
-    lines.push(`    ${tsColumnCall(col)}`)
+    lines.push(`    ${tsColumnCall(col, dialect)}`)
     const ref = col.references
     if (ref) {
       let foreign = `table.foreign(${JSON.stringify(col.name)}).references(${JSON.stringify(ref.column)}).on(${JSON.stringify(ref.table)})`

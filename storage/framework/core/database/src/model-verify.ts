@@ -67,7 +67,7 @@ function applySchemaTables(source: string, tables: Set<string>): void {
         return
       const name = first.value.toLowerCase()
       const method = callee.property.name
-      if (method === 'create')
+      if (method === 'create' || method === 'createIfNotExists')
         tables.add(name)
       else if (method === 'drop' || method === 'dropIfExists')
         tables.delete(name)

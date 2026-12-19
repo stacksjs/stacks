@@ -9,7 +9,7 @@ import type { GenerationFileGuard } from '@stacksjs/path'
 import type { UnsafeRowsResult } from './utils'
 import type { Result } from '@stacksjs/error-handling'
 import type { IndexShape } from './index-shape'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { isPackageMigration, stagePackageMigrations } from './package-migrations'
 import { nextFreeMigrationOrdinal, nextMigrationOrdinal, reservedMigrationOrdinals, retiredMigrationNames } from './migration-names'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -106,6 +106,8 @@ import { trackIgnoredGeneratedMigrations } from './ignored-migrations'
 import { modelDatabaseExtensionStatements } from './model-extensions'
 import { assertDestructiveCommandAllowed, assertSafeMigrationSql, DestructiveCommandProhibitedError, isDestructiveCommandsProhibited } from './destructive-commands'
 import { normalizeSchemaDialect } from './schema'
+import { shouldEmitTypeScriptMigrations } from './migration-format'
+import { emitTypeScriptCreateTableMigration } from './ts-model-emitter'
 import { compileTypeScriptMigrationSql, executeTypeScriptMigration, isMigrationFile, isTypeScriptMigrationFile } from './ts-migrations'
 
 export { enumTypesCreatedBy, sqlStatementsOf } from './sql-statements'
@@ -3133,7 +3135,10 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
         }
       }
       catch { /* directory missing or compilation unavailable — fall back to static scan */ }
-      const written = persistGeneratedMigrations(sqlStatements, storedPlan, await claimedMigrationNames(dir), options.guard, !fromDb, tsCommittedSql)
+      const candidates = await shouldEmitTypeScriptMigrations()
+        ? await compileCreateCandidates(result.plan, sqlStatements)
+        : undefined
+      const written = persistGeneratedMigrations(sqlStatements, storedPlan, await claimedMigrationNames(dir), options.guard, !fromDb, tsCommittedSql, candidates)
       // Only announce when we actually wrote files. `hasChanges` can be
       // true while `written === 0` if the qb diff restated statements
       // already covered by committed migrations — that's a no-op from
@@ -4538,7 +4543,11 @@ function sqliteCreateSignature(statement: string): string | null {
   const body = SQLITE_TABLE_BODY.exec(statement)?.[2]
   if (!body)
     return null
-  const tokens = body.match(/'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|[\w$]+|[^\s;]/g) ?? []
+  return statementSignature(body)
+}
+
+function statementSignature(sql: string): string {
+  const tokens = sql.match(/'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|[\w$]+|[^\s;]/g) ?? []
   return JSON.stringify(tokens.map(token => /^[\w$]/.test(token) ? token.toLowerCase() : token))
 }
 
@@ -4710,15 +4719,55 @@ async function ledgerNamesForNumbering(timeoutMs = 5000): Promise<string[] | nul
   }
 }
 
+interface CreateCandidate {
+  source: string
+  signatures: string[]
+}
+
+// Compile only new creates, using exactly the source the runner would see.
+// A grouped diff may include extra constraints, fewer indexes after dedup,
+// or dialect-only clauses. Keep its SQL unless the whole group matches.
+async function compileCreateCandidates(plan: MigrationPlan, statements: string[]): Promise<Map<string, CreateCandidate>> {
+  const candidates = new Map<string, CreateCandidate>()
+  const dialect = plan.dialect
+  if (dialect !== 'sqlite' && dialect !== 'postgres' && dialect !== 'mysql')
+    return candidates
+  const creates = new Set(statements.map(createdTableName).filter(Boolean))
+  if (!creates.size)
+    return candidates
+  const dir = mkdtempSync(join(path.frameworkRuntimePath(), 'preview-migrations-'))
+  try {
+    for (const [index, table] of plan.tables.entries()) {
+      const name = table.table.toLowerCase()
+      if (!creates.has(name))
+        continue
+      const source = emitTypeScriptCreateTableMigration(table, dialect)
+      const file = join(dir, `${index}.ts`)
+      writeFileSync(file, source)
+      try {
+        const compiled = await compileTypeScriptMigrationSql(file, dialect)
+        candidates.set(name, { source, signatures: compiled.map(statementSignature) })
+      }
+      catch (error) {
+        log.debug(`[migration] Keeping SQL for ${name}: ${String(error)}`)
+      }
+    }
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  return candidates
+}
+
 /**
- * Write generated SQL to the corpus, one file per group.
+ * Write generated migrations to the corpus, one file per group.
  *
  * `claimed` is every name some database may already have recorded (see
  * {@link claimedMigrationNames}). No file is written under one of those names,
  * or under one of their ordinals: the ledger keys on the filename alone, so a
  * reused name is a migration `migrate` silently skips.
  */
-export function persistGeneratedMigrations(sqlStatements: string[], previousPlan?: MigrationPlan, claimed: readonly string[] = [], guard?: GenerationFileGuard, fromSnapshot = false, extraCommittedSql?: readonly string[]): number {
+export function persistGeneratedMigrations(sqlStatements: string[], previousPlan?: MigrationPlan, claimed: readonly string[] = [], guard?: GenerationFileGuard, fromSnapshot = false, extraCommittedSql?: readonly string[], candidates?: ReadonlyMap<string, CreateCandidate>): number {
   if (!sqlStatements?.length)
     return 0
 
@@ -4784,11 +4833,17 @@ export function persistGeneratedMigrations(sqlStatements: string[], previousPlan
       continue
 
     const label = persistedGroupLabel(group.label, fresh)
+    const candidate = candidates?.get(createdTableName(fresh[0]!) ?? '')
+    const ts = candidate && candidate.signatures.length === fresh.length
+      && fresh.every((statement, i) => statementSignature(statement) === candidate.signatures[i])
+      ? candidate.source
+      : undefined
+    const extension = ts ? 'ts' : 'sql'
     // Belt and braces: the ordinal already avoids every claimed one, so this
     // only matters for a name the ordinal scan could not read.
-    while (taken.has(`${String(cursor).padStart(10, '0')}-${label}.sql`))
+    while (taken.has(`${String(cursor).padStart(10, '0')}-${label}.${extension}`))
       cursor = nextFreeMigrationOrdinal(cursor + 1, reserved)
-    const filename = `${String(cursor).padStart(10, '0')}-${label}.sql`
+    const filename = `${String(cursor).padStart(10, '0')}-${label}.${extension}`
     const filePath = join(migrationsDir, filename)
     const body = `${fresh.map(s => s.trim().replace(/;\s*$/, '')).join(';\n')};\n`
     // Stamped for the same reason regeneration stamps: this file came from the
@@ -4798,7 +4853,7 @@ export function persistGeneratedMigrations(sqlStatements: string[], previousPlan
     // compares normalized SQL statements, so a leading comment cannot match one.
     const content = `${GENERATED_MIGRATION_MARKER}\n${body}`
     guard?.beforeWrite(filePath)
-    writeFileSync(filePath, getDialect() === 'postgres' ? normalizePostgresMigrationSql(content) : content, { flag: 'wx' })
+    writeFileSync(filePath, ts ?? (getDialect() === 'postgres' ? normalizePostgresMigrationSql(content) : content), { flag: 'wx' })
     guard?.afterWrite(filePath)
     log.debug(`[migration] Wrote ${filename} (${fresh.length} stmt${fresh.length === 1 ? '' : 's'})`)
     taken.add(filename)

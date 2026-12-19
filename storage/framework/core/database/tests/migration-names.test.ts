@@ -67,7 +67,9 @@ describe('duplicateMigrationOrdinals', () => {
       writeFileSync(join(dir, pad(5, 'create-b-table')), 'CREATE TABLE b (id INTEGER);\n')
       writeFileSync(join(dir, pad(6, 'create-c-table')), '-- qb:generated\nCREATE TABLE c (id INTEGER);\n')
       writeFileSync(join(dir, pad(6, 'alter-c-columns')), '-- qb:generated\nALTER TABLE c ADD COLUMN x INTEGER;\n')
-      expect(duplicateMigrationOrdinalsIn(dir).map(group => [group.ordinal, group.generated])).toEqual([['0000000005', false], ['0000000006', true]])
+      writeFileSync(join(dir, '0000000007-create-d-table.ts'), '// qb:generated\nexport default async () => {}')
+      writeFileSync(join(dir, pad(7, 'alter-e-columns')), 'ALTER TABLE e ADD COLUMN y INTEGER;')
+      expect(duplicateMigrationOrdinalsIn(dir).map(group => [group.ordinal, group.generated])).toEqual([['0000000005', false], ['0000000006', true], ['0000000007', true]])
       expect(duplicateMigrationOrdinalsIn(join(dir, 'missing'))).toEqual([])
     }
     finally { rmSync(dir, { recursive: true, force: true }) }

@@ -48,7 +48,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { carriesGeneratedMarker } from './hand-written-migrations'
 import { isPackageMigration } from './package-migrations'
-import { isMigrationFile } from './ts-migrations'
+import { isGeneratedTypeScriptMigration } from './ts-model-emitter'
+import { isMigrationFile, isTypeScriptMigrationFile } from './ts-migrations'
 
 /** The leading ordinal of a migration filename, or undefined when it has none. */
 export function migrationNameOrdinal(file: string): number | undefined {
@@ -234,7 +235,8 @@ export function duplicateMigrationOrdinalsIn(dir: string): Array<DuplicateMigrat
     ...group,
     generated: group.files.some((file) => {
       try {
-        return carriesGeneratedMarker(readFileSync(join(dir, file), 'utf8'))
+        const content = readFileSync(join(dir, file), 'utf8')
+        return isTypeScriptMigrationFile(file) ? isGeneratedTypeScriptMigration(content) : carriesGeneratedMarker(content)
       }
       catch {
         return false
