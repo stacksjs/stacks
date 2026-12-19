@@ -45,7 +45,7 @@ export default new Action({
 
 export async function retryDelivery(
   id: number,
-  delivery: { get: (key: string) => unknown },
+  delivery: { get: (key: 'status' | 'channel' | 'recipient' | 'body' | 'metadata' | 'user_id' | 'subject') => unknown },
   force: boolean,
   send: (...args: Parameters<typeof notify>) => ReturnType<typeof notify>,
 ): Promise<Response> {
