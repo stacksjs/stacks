@@ -619,7 +619,8 @@ export class StacksCache implements CacheDriver {
  * the named tag(s) so `flush()` can invalidate cascade-style without the
  * caller having to track keys themselves.
  *
- * Each tagged key gets an index entry of its own, under the tag's scope
+ * LRU entries carry their own tags. Other drivers store a reverse list of
+ * scopes per key and one index entry per key under each tag's scope
  * (`__stacks_tag__:<digest>:<key>`), and `flush()` lists the scope. The index
  * used to be one `string[]` per tag, updated by read, add, write: two
  * processes writing to one tag both read it, and the second write dropped the
@@ -673,8 +674,10 @@ export class TaggedCache {
    * in place. Taking the slot synchronously, before the first `await`, also
    * keeps a write ordered against a flush called after it.
    */
-  private serialize<T>(work: () => Promise<T>): Promise<T> {
+  private serialize<T>(key: string, work: () => Promise<T>): Promise<T> {
     const tagKs = this.tags.map(tag => this.tagScope(tag))
+    // Disjoint tags can still update the same reverse membership.
+    tagKs.push(this.membershipKey(key))
     const before = tagKs.map(tagK => TaggedCache.flushLocks.get(tagK)).filter(lock => lock !== undefined)
     const ours = Promise.all(before.map(lock => lock.catch(() => 0))).then(work)
     for (const tagK of tagKs) TaggedCache.flushLocks.set(tagK, ours)
@@ -690,9 +693,34 @@ export class TaggedCache {
    * process. Written with the key's own TTL, so the entry goes when the key
    * does; `undefined` takes the driver's default, as the key did.
    */
-  private async indexKey(key: string, ttl?: number): Promise<void> {
-    for (const tag of this.tags)
-      await this.cache.set(`${this.tagScope(tag)}${key}`, key, ttl)
+  private async indexKey(key: string, ttl?: number, retain = false): Promise<void> {
+    const store = this.cache.cacheManager
+    if (store instanceof LruCacheStore)
+      return store.addTags(key, this.tags)
+    const reverse = this.membershipKey(key)
+    const previous = this.readScopes(await this.cache.get(reverse))
+    const scopes = new Set(this.tags.map(tag => this.tagScope(tag)))
+    if (retain) {
+      for (const scope of previous)
+        scopes.add(scope)
+    }
+    else {
+      const removed = previous.filter(scope => !scopes.has(scope)).map(scope => scope + key)
+      if (removed.length)
+        await this.cache.del(removed)
+    }
+    for (const scope of scopes)
+      await this.cache.set(scope + key, key, ttl)
+    await this.cache.set(reverse, [...scopes], ttl)
+  }
+
+  private readScopes(value: unknown): string[] {
+    if (!Array.isArray(value)) return []
+    return value.filter(scope => typeof scope === 'string' && /^__stacks_tag__:[0-9a-f]{32}:$/.test(scope))
+  }
+
+  private membershipKey(key: string): string {
+    return `__stacks_tags__:${key}`
   }
 
   /** A cache hit keeps its original expiry, regardless of this call's TTL. */
@@ -703,11 +731,11 @@ export class TaggedCache {
     // almost a second. Keep the index slightly longer rather than losing
     // invalidation while the value is still live.
     const ttl = expiresAt === 0 ? 0 : Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000) + 1)
-    await this.indexKey(key, ttl)
+    await this.indexKey(key, ttl, true)
   }
 
   async put<T>(key: string, value: T, ttl?: number): Promise<boolean> {
-    return this.serialize(async () => {
+    return this.serialize(key, async () => {
       const ok = await this.cache.set(key, value, ttl)
       if (ok) await this.indexKey(key, ttl)
       return ok
@@ -719,7 +747,7 @@ export class TaggedCache {
   }
 
   async setForever<T>(key: string, value: T): Promise<boolean> {
-    return this.serialize(async () => {
+    return this.serialize(key, async () => {
       const ok = await this.cache.setForever(key, value)
       if (ok) await this.indexKey(key, 0)
       return ok
@@ -730,13 +758,13 @@ export class TaggedCache {
   // flushes of its tags; only the index update waits its turn.
   async remember<T>(key: string, ttl: number, callback: () => T | Promise<T>): Promise<T> {
     const value = await this.cache.remember(key, ttl, callback)
-    await this.serialize(() => this.indexCachedKey(key))
+    await this.serialize(key, () => this.indexCachedKey(key))
     return value
   }
 
   async rememberForever<T>(key: string, callback: () => T | Promise<T>): Promise<T> {
     const value = await this.cache.rememberForever(key, callback)
-    await this.serialize(() => this.indexCachedKey(key))
+    await this.serialize(key, () => this.indexCachedKey(key))
     return value
   }
 
@@ -813,11 +841,9 @@ export class TaggedCache {
     }) | undefined
     const client = driver?.client ?? driver?.redis
     if (driver && client && typeof client.send === 'function') {
-      const rawPrefix = (driver.prefix ?? driver.options?.prefix ?? '').trim().replace(/:+$/, '')
-      const prefixWithColon = rawPrefix ? `${rawPrefix}:` : ''
-      const matchPattern = typeof driver.getFullKey === 'function'
-        ? driver.getFullKey(`${scope}*`)
-        : `${prefixWithColon}${scope}*`
+      const rawPrefix = driver.prefix ?? driver.options?.prefix ?? ''
+      const prefixWithColon = driver.getFullKey?.('') ?? (rawPrefix ? `${rawPrefix}:` : '')
+      const matchPattern = `${prefixWithColon}${scope}*`
       try {
         const found = new Set<string>()
         let cursor = '0'
@@ -844,13 +870,28 @@ export class TaggedCache {
   }
 
   private async doFlushOne(tag: string): Promise<number> {
+    const store = this.cache.cacheManager
+    if (store instanceof LruCacheStore)
+      return this.cache.del(store.taggedKeys(tag))
     const scope = this.tagScope(tag)
     const entries = await this.scanTagEntries(scope)
     const legacy = (await this.cache.get<string[]>(this.legacyTagKey(tag))) ?? []
     const keys = [...new Set([...entries.map(entry => entry.slice(scope.length)), ...legacy])]
+    const indexes = new Set([...entries, this.legacyTagKey(tag)])
     let n = 0
-    if (keys.length > 0) n = await this.cache.del(keys)
-    await this.cache.del([...entries, this.legacyTagKey(tag)])
+    if (keys.length > 0) {
+      // Remove every sibling index before this key can be reused. Keep
+      // reverse membership on the backend so a different worker can flush.
+      const memberships = await this.cache.mget<string[]>(keys.map(key => this.membershipKey(key)))
+      for (const key of keys) {
+        const reverse = this.membershipKey(key)
+        indexes.add(reverse)
+        for (const sibling of this.readScopes(memberships[reverse]))
+          indexes.add(sibling + key)
+      }
+      n = await this.cache.del(keys)
+    }
+    await this.cache.del([...indexes])
     return n
   }
 }

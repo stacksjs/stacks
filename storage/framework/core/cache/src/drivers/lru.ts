@@ -51,6 +51,7 @@ export interface LruCacheStats {
 }
 
 interface Entry {
+  tags?: Set<string>
   value: unknown
   /** Epoch ms; 0 = never expires. */
   expiresAt: number
@@ -243,6 +244,26 @@ export class LruCacheStore extends EventEmitter {
     this.evictUntilWithinLimits()
     this.emit('set', key, value)
     return true
+  }
+
+  // Keep membership on the entry so eviction, expiry and replacement
+  // discard the tags at the same time, without consuming an LRU slot.
+  addTags(key: string, tags: readonly string[]): void {
+    const entry = this.live(this.k(key))
+    if (!entry) return
+    entry.tags ??= new Set()
+    for (const tag of tags)
+      entry.tags.add(tag)
+  }
+
+  taggedKeys(tag: string): string[] {
+    const keys: string[] = []
+    const offset = this.prefix ? this.prefix.length + 1 : 0
+    for (const [fullKey, entry] of this.entries) {
+      if (entry.tags?.has(tag) && this.live(fullKey))
+        keys.push(fullKey.slice(offset))
+    }
+    return keys
   }
 
   async get<T>(key: string): Promise<T | undefined> {

@@ -33,3 +33,18 @@ describe('Redis cache contract', () => {
     expect(await cache.mget<number>(['many-a', 'many-b'])).toEqual({ 'many-a': 1, 'many-b': 2 })
   })
 })
+
+test('a second Redis cache can flush a tag without leaving stale memberships', async () => {
+  const peer = createRedisCache({ url: redisUrl, prefix })
+  try {
+    await cache.tags(['red', 'blue']).set('tagged', 1, 60)
+    expect(await peer.tags(['red']).flush()).toBe(1)
+    await cache.set('tagged', 2, 60)
+    expect(await peer.tags(['blue']).flush()).toBe(0)
+    expect(await cache.get('tagged')).toBe(2)
+  }
+  finally {
+    await peer.del('tagged')
+    await peer.close()
+  }
+})
