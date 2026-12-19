@@ -242,8 +242,16 @@ export async function validateScreenshotConfig(config: ScreenshotConfig, root = 
     viewportNames.add(viewport.name)
   }
   if (!viewportNames.size) throw new Error('At least one viewport is required')
+  const files = new Set<string>()
   for (const page of config.pages) {
     if (page.viewports !== undefined && (!page.viewports.length || page.viewports.some(name => !viewportNames.has(name)))) throw new Error(`Unknown or empty viewports for ${page.id}`)
+    for (const profile of page.profiles ?? profiles) {
+      for (const viewport of page.viewports ?? viewportNames) {
+        const file = `${page.id}/${profile}-${viewport}.png`
+        if (files.has(file.toLowerCase())) throw new Error(`Conflicting screenshot filename: ${file}`)
+        files.add(file.toLowerCase())
+      }
+    }
   }
   for (const input of config.inputs ?? []) await readFile(resolve(root, input))
   validateScreenshotPublishing(config.film === true ? {} : config.film, config.docs, root, config.viewports ?? defaults)
@@ -470,7 +478,7 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
     if ((await lstat(file)).isSymbolicLink()) throw new Error('Screenshot manifest must not be a symlink')
     previous = JSON.parse(await readFile(file, 'utf8')) as ScreenshotReport
     if (previous.generator !== '@stacksjs/docs/screenshots') throw new Error('Refusing to overwrite an unowned manifest')
-    if ((options.only?.length || options.viewports?.length) && previous.configHash !== report.configHash) throw new Error('Capture inputs or SDK changed; use a fresh output directory or run a complete capture before updating individual screens')
+    if ((options.only?.length || options.viewports?.length) && (previous.configHash !== report.configHash || previous.models?.sourceHash !== report.models.sourceHash)) throw new Error('Capture inputs or SDK changed; use a fresh output directory or run a complete capture before updating individual screens')
   }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
   const owned = new Set(previous?.results.map(result => result.file).filter(Boolean))
@@ -553,15 +561,9 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
         await rm(workerTemp, { recursive: true, force: true })
       }
     }
-    if (options.only?.length || options.viewports?.length) {
-      try {
-        const previous = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8')) as ScreenshotReport
-        if (previous.configHash === report.configHash && previous.models?.sourceHash === report.models.sourceHash) {
-          const refreshed = new Set(report.results.map(result => `${result.id}/${result.profile}/${result.viewport.name}`))
-          report.results.unshift(...previous.results.filter(result => !refreshed.has(`${result.id}/${result.profile}/${result.viewport.name}`)))
-        }
-      }
-      catch { /* A first partial capture is incomplete until the rest is captured. */ }
+    if (previous && (options.only?.length || options.viewports?.length)) {
+      const refreshed = new Set(report.results.map(result => `${result.id}/${result.profile}/${result.viewport.name}`))
+      report.results.unshift(...previous.results.filter(result => !refreshed.has(`${result.id}/${result.profile}/${result.viewport.name}`)))
     }
     // A failed refresh still owns the previous PNG, so a later retry can replace
     // it. Its failed status keeps that stale image out of the published gallery.
@@ -586,7 +588,8 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
     // and documents the whole inventory. A film failure keeps the manifest.
     let publishing: unknown
     try {
-      if (options.publish !== false && coversInventory(report)) {
+      if (options.publish !== false && coversInventory(report, config)) {
+        if (previous && (config.film || config.docs) && (options.only?.length || options.viewports?.length)) await verifyScreenshots(report, output)
         if (config.film) report.films = await filmScreenshots(output, report.results, config.viewports ?? defaults, config.film === true ? {} : config.film, config.backend)
         if (config.docs) report.docsPage = await writeScreensPage(root, report, { ...config.docs, outDir: options.outDir ?? config.outDir })
       }
@@ -606,14 +609,34 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
   finally { await rm(temporary, { recursive: true, force: true }) }
 }
 
+async function verifyScreenshots(report: ScreenshotReport, output: string): Promise<void> {
+  for (const result of report.results) {
+    if (result.status !== 'captured') continue
+    const file = `${result.id}/${result.profile}-${result.viewport.name}.png`
+    if (result.file !== file || !result.sha256 || hash(await readFile(join(output, file))) !== result.sha256)
+      throw new Error(`Screenshot bytes changed: ${result.id}`)
+  }
+}
+
 /**
  * Whether every screen in the inventory has a result, captured or skipped.
  * Films and the docs page describe the whole app, so a partial run into a
  * fresh folder (`--only` with `--out`) must not replace them with a handful.
  */
-function coversInventory(report: ScreenshotReport): boolean {
-  const pictured = new Set(report.results.map(result => result.id))
-  return report.inventory.every(screen => pictured.has(screen.id))
+function coversInventory(report: ScreenshotReport, config: ScreenshotConfig): boolean {
+  const rows = new Map(report.results.map(row => [`${row.id}/${row.profile}/${row.viewport.name}`, row]))
+  let expected = 0
+  for (const page of config.pages) {
+    for (const profile of page.profiles ?? Object.keys(config.profiles ?? { default: {} })) {
+      for (const viewport of config.viewports ?? defaults) {
+        if (page.viewports && !page.viewports.includes(viewport.name)) continue
+        const row = rows.get(`${page.id}/${profile}/${viewport.name}`)
+        if (!row || row.status !== (page.skip ? 'skipped' : 'captured')) return false
+        expected++
+      }
+    }
+  }
+  return report.results.length === expected
 }
 
 /**
@@ -630,7 +653,8 @@ export async function publishScreenshots(options: Pick<ScreenshotOptions, 'confi
   if ((await lstat(file)).isSymbolicLink()) throw new Error('Screenshot manifest must not be a symlink')
   const report = JSON.parse(await readFile(file, 'utf8')) as ScreenshotReport
   if (report.generator !== '@stacksjs/docs/screenshots') throw new Error('This is not a Stacks screenshot manifest')
-  if (!coversInventory(report)) throw new Error('This manifest pictures only part of the inventory; capture every screen before publishing its films and page')
+  if (!coversInventory(report, config)) throw new Error('This manifest pictures only part of the inventory; capture every screen before publishing its films and page')
+  await verifyScreenshots(report, output)
   delete report.films
   delete report.docsPage
   if (config.film) report.films = await filmScreenshots(output, report.results, config.viewports ?? defaults, config.film === true ? {} : config.film, config.backend)
