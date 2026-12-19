@@ -74,5 +74,59 @@ for (const make of [commerce, shipping]) {
       expect(resource.items.value).toEqual([saved])
       expect(useToasts().toasts().at(-1)?.type).toBe('error')
     })
+
+    it('retains the last list on malformed responses but honors an empty result', async () => {
+      const resource = make()
+      resource.items.value = [saved]
+      responses.push(Response.json({ data: null }), Response.json([null]), Response.json([]))
+      expect(await resource.fetchAll()).toEqual([saved])
+      expect(await resource.fetchAll()).toEqual([saved])
+      expect(resource.items.value).toEqual([saved])
+      expect(await resource.fetchAll()).toEqual([])
+      expect(resource.items.value).toEqual([])
+    })
+
+    it('a slow refresh cannot undo a completed deletion', async () => {
+      const resource = make()
+      resource.items.value = [saved]
+      const slow = Promise.withResolvers<Response>()
+      responses.push(slow.promise, new Response(null, { status: 204 }))
+      const refresh = resource.fetchAll()
+      expect(await resource.remove(1)).toBeTrue()
+      slow.resolve(Response.json([saved]))
+      expect(await refresh).toEqual([])
+      expect(resource.items.value).toEqual([])
+    })
+
+    it('an older response cannot overwrite a newer refresh', async () => {
+      const resource = make()
+      const slow = Promise.withResolvers<Response>()
+      responses.push(slow.promise, Response.json([saved]))
+      const first = resource.fetchAll()
+      expect(await resource.fetchAll()).toEqual([saved])
+      slow.resolve(Response.json([]))
+      expect(await first).toEqual([saved])
+      expect(resource.items.value).toEqual([saved])
+    })
+
+    it('reconciles string and numeric IDs on edits and deletes', async () => {
+      const resource = make()
+      const edited = { id: '1', name: 'Edited' }
+      responses.push(Response.json([{ ...saved, id: '1' }]), Response.json(edited), new Response(null, { status: 204 }))
+      await resource.fetchAll()
+      expect(await resource.update(saved)).toEqual(edited)
+      expect(resource.items.value).toEqual([edited])
+      expect(await resource.remove(1)).toBeTrue()
+      expect(resource.items.value).toEqual([])
+    })
+
+    it('retains fields from the list omitted from the patch response', async () => {
+      const resource = make()
+      responses.push(Response.json([{ ...saved, zones: ['East'] }]), Response.json({ id: 1, name: 'Edited' }))
+      await resource.fetchAll()
+      const edited = { id: 1, name: 'Edited', zones: ['East'] }
+      expect(await resource.update(saved)).toEqual(edited)
+      expect(resource.items.value).toEqual([edited])
+    })
   })
 }

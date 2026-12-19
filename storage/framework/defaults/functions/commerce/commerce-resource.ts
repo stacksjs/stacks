@@ -45,11 +45,11 @@ function unwrapItem<T>(payload: unknown): T {
 }
 
 function unwrapList<T>(payload: unknown): T[] {
-  if (Array.isArray(payload))
-    return payload as T[]
-  if (payload && typeof payload === 'object' && Array.isArray((payload as { data?: unknown }).data))
-    return (payload as { data: T[] }).data
-  return []
+  checkSuccess(payload)
+  const list = payload && typeof payload === 'object' && 'data' in payload ? payload.data : payload
+  if (!Array.isArray(list) || !list.every(isRow))
+    throw new TypeError('The server did not return a list of records')
+  return list as T[]
 }
 
 export function createCommerceResource<TRecord extends CommerceRecord, TCreate = TRecord>(
@@ -58,26 +58,31 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
   const items = useStorage<TRecord[]>(options.storageKey, [])
   const dashboard = 'path' in options
   const path = dashboard ? options.path : `${resolveApiBaseUrl()}${options.endpoint}`
+  // A successful mutation invalidates any snapshot requested before it.
+  let revision = 0
+
   function notify(action: string): void {
     if (!dashboard)
       pushToast('success', `${options.singular.charAt(0).toUpperCase()}${options.singular.slice(1)} ${action}`)
   }
 
   async function fetchAll(): Promise<TRecord[]> {
+    const started = ++revision
     try {
       const raw = dashboard && options.paged
         ? await readEveryPage<TRecord>((page, perPage) =>
           dashboardApi(`${path}?page=${page}&per_page=${perPage}`))
         : await dashboardApi<unknown>(path)
-      if (dashboard && !Array.isArray(raw))
-        throw new TypeError('Server returned a non-array response')
+      if (revision !== started)
+        return items.value
       const list = unwrapList<TRecord>(raw)
       items.value = list
       return list
     }
     catch (error) {
-      pushToast('error', `Couldn't load ${options.plural}`, { detail: String(error) })
-      return dashboard ? [] : items.value
+      if (started === revision)
+        pushToast('error', `Couldn't load ${options.plural}`, { detail: String(error) })
+      return items.value
     }
   }
 
@@ -89,6 +94,7 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
       })
       const created = unwrapItem<TRecord>(raw)
       items.value = [...items.value, created]
+      revision++
       notify('created')
       return created
     }
@@ -109,9 +115,13 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
       const updated = unwrapItem<TRecord>(raw)
       if (String(updated.id) !== String(id))
         throw new TypeError('The server returned a different record')
-      items.value = items.value.map(item => item.id === id ? updated : item)
+      const index = items.value.findIndex(item => String(item.id) === String(id))
+      const merged = { ...items.value[index], ...updated }
+      revision++
+      if (index >= 0)
+        items.value = items.value.with(index, merged)
       notify('updated')
-      return updated
+      return merged
     }
     catch (error) {
       pushToast('error', `Failed to update ${options.singular}`, { detail: String(error) })
@@ -131,7 +141,8 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
         method: 'DELETE',
       })
       checkSuccess(raw)
-      items.value = items.value.filter(item => item.id !== id)
+      items.value = items.value.filter(item => String(item.id) !== String(id))
+      revision++
       notify('deleted')
       return true
     }
