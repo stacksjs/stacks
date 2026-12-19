@@ -1,7 +1,8 @@
 import type { LocalTunnel, TunnelOptions } from './tunnel'
 import { localTunnel, resolveTunnelPort, validateTunnelOptions } from './tunnel'
 
-const activeTunnels = new Map<string, LocalTunnel>()
+const activeTunnels = new Map<string, Set<LocalTunnel>>()
+const pendingTunnels = new Map<Promise<LocalTunnel>, { cancelled: boolean }>()
 
 /**
  * Create a local tunnel and return a closeable handle so callers can cleanly
@@ -11,23 +12,39 @@ export async function createLocalTunnelHandle(portOrOptions: number | TunnelOpti
   const options: TunnelOptions = typeof portOrOptions === 'number'
     ? { port: portOrOptions }
     : portOrOptions
-  const tunnel = await localTunnel(options)
+  const startup = localTunnel(options)
+  const state = { cancelled: false }
+  pendingTunnels.set(startup, state)
+  let tunnel: LocalTunnel
+  try {
+    tunnel = await startup
+  }
+  finally {
+    pendingTunnels.delete(startup)
+  }
 
+  // Keep displaced clients reachable for retries if their disconnect fails.
+  const group = activeTunnels.get(tunnel.url) ?? new Set<LocalTunnel>()
+  const previous = [...group]
   const originalClose = tunnel.close
   const handle: LocalTunnel = {
     ...tunnel,
     close: async (): Promise<void> => {
-      if (activeTunnels.get(tunnel.url) === handle)
-        activeTunnels.delete(tunnel.url)
       await originalClose()
+      group.delete(handle)
+      if (!group.size && activeTunnels.get(tunnel.url) === group)
+        activeTunnels.delete(tunnel.url)
     },
   }
   handle[Symbol.asyncDispose] = handle.close
-  const previous = activeTunnels.get(tunnel.url)
-  activeTunnels.set(tunnel.url, handle)
-  if (previous && previous !== handle) {
-    await previous.close().catch(() => {})
+  group.add(handle)
+  activeTunnels.set(tunnel.url, group)
+  if (state.cancelled) {
+    await handle.close()
+    throw new Error('Tunnel startup cancelled by closeLocalTunnel()')
   }
+  if (previous.length)
+    await Promise.allSettled(previous.map(client => client.close()))
   return handle
 }
 
@@ -46,18 +63,19 @@ export async function createLocalTunnel(portOrOptions: number | TunnelOptions): 
  * `createLocalTunnel` / `createLocalTunnelHandle` when no URL is specified.
  */
 export async function closeLocalTunnel(url?: string): Promise<void> {
-  if (url !== undefined) {
-    const tunnel = activeTunnels.get(url)
-    if (tunnel) {
-      activeTunnels.delete(url)
-      await tunnel.close()
+  const tunnels = url === undefined
+    ? Array.from(activeTunnels.values()).flatMap(group => [...group])
+    : Array.from(activeTunnels.get(url) ?? [])
+  // A cancelled start registers its handle for retries and immediately closes
+  // it. Await the same disconnect before reporting shutdown as complete.
+  const pending: Promise<void>[] = []
+  if (url === undefined) {
+    for (const [startup, state] of pendingTunnels) {
+      state.cancelled = true
+      pending.push(startup.then(tunnel => tunnel.close(), () => {}))
     }
-    return
   }
-
-  const tunnels = Array.from(activeTunnels.values())
-  activeTunnels.clear()
-  const settled = await Promise.allSettled(tunnels.map(tunnel => tunnel.close()))
+  const settled = await Promise.allSettled([...pending, ...tunnels.map(tunnel => tunnel.close())])
   const rejected = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')
   if (rejected)
     throw rejected.reason
