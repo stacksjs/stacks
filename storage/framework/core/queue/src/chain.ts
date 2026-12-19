@@ -296,6 +296,8 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
   if (driver === 'sync') {
     const { runJob } = await import('./job')
     try {
+      const delay = nextStep.options?.delay
+      if (delay && delay > 0) await new Promise(resolve => setTimeout(resolve, delay * 1000))
       await runJob(nextEnvelope.jobName, {
         payload: nextEnvelope.payload,
         traceId: nextEnvelope.traceId,
@@ -447,15 +449,18 @@ export class ChainBuilder {
     const driver = resolveQueueDriver(this.connectionName)
     const contextSnapshot: ContextSnapshot | undefined = captureContextSnapshot()
 
-    // Synchronous execution path
-    if (driver === 'sync') {
-      if (this.delaySeconds && this.delaySeconds > 0) {
-        await new Promise(resolve => setTimeout(resolve, this.delaySeconds! * 1000))
-      }
-
-      for (let i = 0; i < normalized.length; i++) {
+    // Only execute the initial run of sync steps here. The first queued step
+    // carries the remaining steps, including any later sync overrides.
+    const drivers = normalized.map(step => resolveQueueDriver(step.options?.connection ?? driver))
+    const firstQueued = drivers.findIndex(connection => connection !== 'sync')
+    const initialDelay = this.delaySeconds ?? normalized[0]!.options?.delay
+    if (firstQueued !== 0) {
+      const syncCount = firstQueued === -1 ? normalized.length : firstQueued
+      for (let i = 0; i < syncCount; i++) {
         const step = normalized[i]!
         try {
+          const delay = i === 0 ? initialDelay : step.options?.delay
+          if (delay && delay > 0) await new Promise(resolve => setTimeout(resolve, delay * 1000))
           if (step.jobInstance) {
             await runWithContextSnapshot(contextSnapshot, async () => {
               await step.jobInstance!.dispatchNow(step.payload)
@@ -492,14 +497,14 @@ export class ChainBuilder {
         }
       }
 
-      return { chainId, status: 'completed' }
+      if (firstQueued === -1) return { chainId, status: 'completed' }
     }
 
-    // Async queue drivers: register any inline handlers + catch callbacks, then
-    // serialize all remaining steps into Step 0's envelope.
+    // Preserve original indexes for the worker and chain handler cleanup.
     registerChainCatchCallbacks(chainId, this.catchHandlers)
 
-    const serializableSteps: SerializableChainStep[] = normalized.map((step, index) => {
+    const serializableSteps: SerializableChainStep[] = normalized.slice(firstQueued).map((step, offset) => {
+      const index = firstQueued + offset
       let inlineJobKey: string | undefined
       if (step.jobInstance && (typeof step.jobInstance.handle === 'function' || step.jobInstance.action)) {
         inlineJobKey = `chain:${chainId}:${index}`
@@ -535,12 +540,12 @@ export class ChainBuilder {
 
     const [firstStep, ...remaining] = serializableSteps
     const firstQueue = firstStep!.options?.queue || this.queueName || 'default'
-    const firstDelay = this.delaySeconds ?? firstStep!.options?.delay
+    const firstDelay = firstQueued === 0 ? initialDelay : firstStep!.options?.delay
 
     const chainState: ChainEnvelopeState = {
       chainId,
-      stepIndex: 0,
-      totalSteps: serializableSteps.length,
+      stepIndex: firstQueued,
+      totalSteps: normalized.length,
       queue: this.queueName,
       connection: this.connectionName ?? driver,
       remaining,
@@ -575,12 +580,12 @@ export class ChainBuilder {
       },
     )
 
-    const firstDriver = resolveQueueDriver(firstStep!.options?.connection ?? this.connectionName)
+    const firstDriver = drivers[firstQueued]!
     try {
       await dispatchChainEnvelope(firstEnvelope, firstDriver, firstQueue, firstDelay)
     }
     catch (err) {
-      cleanupChainResources(chainId, serializableSteps.length)
+      cleanupChainResources(chainId, normalized.length)
       throw err
     }
 

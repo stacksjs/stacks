@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test'
 import { Context } from '@stacksjs/utils'
 import {
   Bus,
@@ -157,6 +157,52 @@ describe('Queue Laravel-parity features', () => {
       expect(await processNextMemoryJob('chain-q')).toBe(true)
       expect(order).toEqual(['1:first', '2:second', '3:third'])
       expect(mq.size('chain-q')).toBe(0)
+    })
+
+    test('a delayed memory step on a sync chain queues the sync tail until the worker advances it', async () => {
+      const order: string[] = []
+      registerInlineJob('QueuedStep', { name: 'QueuedStep', handle() { order.push('queued') } })
+      const tail = new Job({ name: 'SyncTail', handle() { order.push('tail') } })
+      const start = Date.now()
+      setSystemTime(start)
+      try {
+        const result = await Bus.chain([
+          job('QueuedStep' as never).onConnection('memory').delay(5),
+          tail,
+        ]).onConnection('sync').dispatch()
+        expect(result.status).toBe('queued')
+        expect(getMemoryQueue().size()).toBe(1)
+        expect(await processNextMemoryJob()).toBe(false)
+        expect(order).toEqual([])
+        setSystemTime(start + 5000)
+        expect(await processNextMemoryJob()).toBe(true)
+        expect(order).toEqual(['queued', 'tail'])
+        expect(getMemoryQueue().size()).toBe(0)
+      }
+      finally {
+        setSystemTime()
+      }
+    })
+
+    test('sync overrides on a memory chain run through the first queued step and preserve the default', async () => {
+      const order: string[] = []
+      const step = (name: string) => new Job({ name, handle() { order.push(name) } })
+      const result = await Bus.chain([
+        { job: step('first'), options: { connection: 'sync' } },
+        step('second'),
+        { job: step('third'), options: { connection: 'sync' } },
+        step('fourth'),
+      ]).onConnection('memory').dispatch()
+      expect(result.status).toBe('queued')
+      expect(order).toEqual(['first'])
+      const chain = JSON.parse(getMemoryQueue().peek()!.payload).chain
+      expect(chain.stepIndex).toBe(1)
+      expect(chain.totalSteps).toBe(4)
+      expect(await processNextMemoryJob()).toBe(true)
+      expect(order).toEqual(['first', 'second', 'third'])
+      expect(await processNextMemoryJob()).toBe(true)
+      expect(order).toEqual(['first', 'second', 'third', 'fourth'])
+      expect(getMemoryQueue().size()).toBe(0)
     })
 
     test('stops chain and fires .catch() on permanent failure in memory worker', async () => {
