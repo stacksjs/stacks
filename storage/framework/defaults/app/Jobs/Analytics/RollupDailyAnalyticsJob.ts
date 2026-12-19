@@ -2,16 +2,7 @@ import type { RollupDailyAnalyticsOptions } from '@stacksjs/analytics'
 import { rollupDailyAnalytics } from '@stacksjs/analytics'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-
-function isMissingTableError(err: unknown): boolean {
-  const e = err as { message?: string, code?: string } | null
-  const msg = String(e?.message ?? err ?? '').toLowerCase()
-  return e?.code === '42P01'
-    || e?.code === 'ER_NO_SUCH_TABLE'
-    || msg.includes('no such table')
-    || msg.includes("doesn't exist")
-    || /relation "[^"]*" does not exist/i.test(msg)
-}
+import { missingJobTable } from '../Support'
 
 function previousUtcDate(): string {
   const d = new Date()
@@ -48,7 +39,7 @@ export default new Job({
       return rollup
     }
     catch (err) {
-      if (isMissingTableError(err)) {
+      if (missingJobTable(err, 'analytics_events')) {
         log.debug('[analytics] RollupDailyAnalyticsJob skipped: analytics_events table not migrated yet')
         return {
           date: typeof targetDate === 'string' ? targetDate : targetDate.toISOString().slice(0, 10),

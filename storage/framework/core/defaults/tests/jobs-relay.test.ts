@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { listen, off } from '@stacksjs/events'
 import relay from '../../../defaults/app/Jobs/Database/RelayOutboxJob'
 
@@ -39,5 +39,17 @@ test('a successful listener still publishes the message', async () => {
   }
   finally {
     off(topic, accept)
+  }
+})
+
+test('custom outbox leases and retry jitter reach the relay', async () => {
+  const { Outbox } = await import('@stacksjs/database/runtime')
+  const run = spyOn(Outbox, 'relay').mockResolvedValue({ claimed: 0, failed: 0, retried: 0, published: 0, errors: [] })
+  try {
+    await relay.handle!({ db: outbox(), jitter: 0, leaseTimeoutMs: 15000 })
+    expect(run.mock.calls[0]?.[0]).toMatchObject({ jitter: 0, leaseTimeoutMs: 15000 })
+  }
+  finally {
+    run.mockRestore()
   }
 })

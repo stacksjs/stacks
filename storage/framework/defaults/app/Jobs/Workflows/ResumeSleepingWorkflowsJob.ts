@@ -1,16 +1,7 @@
 import type { WorkflowDefinition, WorkflowRegistry, WorkflowStore } from '@stacksjs/queue'
 import { log } from '@stacksjs/logging'
 import { Job, Workflow } from '@stacksjs/queue'
-
-function isMissingTableError(err: unknown): boolean {
-  const e = err as { message?: string, code?: string } | null
-  const msg = String(e?.message ?? err ?? '').toLowerCase()
-  return e?.code === '42P01'
-    || e?.code === 'ER_NO_SUCH_TABLE'
-    || msg.includes('no such table')
-    || msg.includes("doesn't exist")
-    || /relation "[^"]*" does not exist/i.test(msg)
-}
+import { missingJobTable } from '../Support'
 
 const defaultWorkflowRegistry = new Map<string, WorkflowDefinition<any, any>>()
 
@@ -61,7 +52,7 @@ export default new Job({
       }
     }
     catch (err) {
-      if (isMissingTableError(err)) {
+      if (missingJobTable(err, 'workflow_executions', 'workflow_steps')) {
         log.debug('[workflows] ResumeSleepingWorkflowsJob skipped: workflow tables not migrated yet')
         return { resumed: 0, executions: [], skipped: true }
       }

@@ -3,16 +3,7 @@ import process from 'node:process'
 import { dispatchAbandonedCartRecovery } from '@stacksjs/commerce'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-
-function isMissingTableError(err: unknown): boolean {
-  const e = err as { message?: string, code?: string } | null
-  const msg = String(e?.message ?? err ?? '').toLowerCase()
-  return e?.code === '42P01'
-    || e?.code === 'ER_NO_SUCH_TABLE'
-    || msg.includes('no such table')
-    || msg.includes("doesn't exist")
-    || /relation "[^"]*" does not exist/i.test(msg)
-}
+import { deliverJobEvent, jobDate, missingJobTable } from '../Support'
 
 export interface DispatchAbandonedCartRecoveryJobPayload {
   olderThanMinutes?: number
@@ -26,13 +17,7 @@ export interface DispatchAbandonedCartRecoveryJobPayload {
 }
 
 async function defaultOnRecoverable(recoverable: RecoverableCartDispatchPayload): Promise<void> {
-  try {
-    const { dispatch } = await import('@stacksjs/events')
-    await dispatch('commerce:cart.abandoned' as never, recoverable as never)
-  }
-  catch {
-    log.debug(`[commerce] recoverable abandoned cart #${recoverable.cart.id} ready (no event listener registered)`)
-  }
+  await deliverJobEvent('commerce:cart.abandoned', recoverable)
 }
 
 /**
@@ -63,7 +48,7 @@ export default new Job({
         requireItems: payload?.requireItems,
         ttlHours: payload?.ttlHours,
         secret,
-        now: payload?.now,
+        now: jobDate(payload?.now),
         onRecoverable: payload?.onRecoverable ?? defaultOnRecoverable,
       })
 
@@ -72,7 +57,7 @@ export default new Job({
       return result
     }
     catch (err) {
-      if (isMissingTableError(err)) {
+      if (missingJobTable(err, 'carts')) {
         log.debug('[commerce] DispatchAbandonedCartRecoveryJob skipped: carts table not migrated yet')
         return { scanned: 0, dispatched: 0, failed: 0, results: [], skipped: true }
       }

@@ -2,16 +2,7 @@ import type { OutboxMessage, OutboxRelayOptions } from '@stacksjs/database/runti
 import { Outbox } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-
-function isMissingTableError(err: unknown): boolean {
-  const e = err as { message?: string, code?: string } | null
-  const msg = String(e?.message ?? err ?? '').toLowerCase()
-  return e?.code === '42P01'
-    || e?.code === 'ER_NO_SUCH_TABLE'
-    || msg.includes('no such table')
-    || msg.includes("doesn't exist")
-    || /relation "[^"]*" does not exist/i.test(msg)
-}
+import { deliverJobEvent, missingJobTable } from '../Support'
 
 export type OutboxRelayHandler = (message: OutboxMessage) => void | Promise<void>
 
@@ -31,15 +22,7 @@ async function defaultOutboxHandler(message: OutboxMessage): Promise<void> {
     return
   }
 
-  // Fire-and-forget dispatch would acknowledge the row before listeners settle.
-  const { dispatchAndCollect } = await import('@stacksjs/events')
-  const results = await dispatchAndCollect(message.topic as never, message.payload as never)
-  if (results.length === 0)
-    throw new Error(`[outbox] No listener registered for topic '${message.topic}'`)
-  for (const result of results) {
-    if (!result.ok)
-      throw result.error
-  }
+  await deliverJobEvent(message.topic, message.payload)
 }
 
 export type RelayOutboxJobPayload = Partial<OutboxRelayOptions>
@@ -66,6 +49,8 @@ export default new Job({
         now: payload?.now,
         baseBackoffMs: payload?.baseBackoffMs,
         maxBackoffMs: payload?.maxBackoffMs,
+        jitter: payload?.jitter,
+        leaseTimeoutMs: payload?.leaseTimeoutMs,
         db: payload?.db,
       })
 
@@ -77,7 +62,7 @@ export default new Job({
       return result
     }
     catch (err) {
-      if (isMissingTableError(err)) {
+      if (missingJobTable(err, 'outbox_messages')) {
         log.debug('[outbox] RelayOutboxJob skipped: outbox_messages table not migrated yet')
         return { claimed: 0, published: 0, retried: 0, failed: 0, errors: [], skipped: true }
       }

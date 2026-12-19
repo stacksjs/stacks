@@ -1,5 +1,6 @@
 import { log } from '@stacksjs/logging'
 import { pruneQuarantine } from '@stacksjs/malware'
+import { jobDate } from './Support'
 
 /**
  * Daily retention pruner for quarantined malware files.
@@ -20,7 +21,7 @@ export default class PruneQuarantinedFilesJob {
   public static async handle(options: { retentionDays?: number, now?: Date } = {}) {
     try {
       log.info('Running quarantined files pruning job')
-      const result = await pruneQuarantine(options)
+      const result = await pruneQuarantine({ ...options, now: jobDate(options.now) })
       log.info(`Pruned ${result.pruned} quarantined file(s) older than ${result.retentionDays} days`)
       return result
     }

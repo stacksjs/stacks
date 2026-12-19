@@ -1,16 +1,7 @@
-import { publishDueContent } from '@stacksjs/cms'
+import { cmsTable, publishDueContent } from '@stacksjs/cms'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-
-function isMissingTableError(err: unknown): boolean {
-  const e = err as { message?: string, code?: string } | null
-  const msg = String(e?.message ?? err ?? '').toLowerCase()
-  return e?.code === '42P01'
-    || e?.code === 'ER_NO_SUCH_TABLE'
-    || msg.includes('no such table')
-    || msg.includes("doesn't exist")
-    || /relation "[^"]*" does not exist/i.test(msg)
-}
+import { missingJobTable } from './Support'
 
 /**
  * Flip due `scheduled` CMS pages and posts to `published`.
@@ -38,7 +29,7 @@ export default new Job({
       return result
     }
     catch (err) {
-      if (isMissingTableError(err)) {
+      if (missingJobTable(err, cmsTable('pages'), cmsTable('posts'))) {
         log.debug('[cms] PublishScheduledPages skipped: CMS tables not migrated yet')
         return { pages: 0, posts: 0, total: 0, skipped: true }
       }

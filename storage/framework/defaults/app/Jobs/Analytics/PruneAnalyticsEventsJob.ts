@@ -3,16 +3,7 @@ import { pruneAnalyticsEvents } from '@stacksjs/analytics'
 import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-
-function isMissingTableError(err: unknown): boolean {
-  const e = err as { message?: string, code?: string } | null
-  const msg = String(e?.message ?? err ?? '').toLowerCase()
-  return e?.code === '42P01'
-    || e?.code === 'ER_NO_SUCH_TABLE'
-    || msg.includes('no such table')
-    || msg.includes("doesn't exist")
-    || /relation "[^"]*" does not exist/i.test(msg)
-}
+import { jobDate, missingJobTable } from '../Support'
 
 export type PruneAnalyticsEventsJobPayload = PruneAnalyticsEventsOptions
 
@@ -36,7 +27,7 @@ export default new Job({
     try {
       const result = await pruneAnalyticsEvents({
         olderThanDays,
-        now: payload?.now,
+        now: jobDate(payload?.now),
         db: payload?.db,
       })
       if (result.deleted > 0)
@@ -44,7 +35,7 @@ export default new Job({
       return result
     }
     catch (err) {
-      if (isMissingTableError(err)) {
+      if (missingJobTable(err, 'analytics_events')) {
         log.debug('[analytics] PruneAnalyticsEventsJob skipped: analytics_events table not migrated yet')
         return { deleted: 0, cutoff: '', skipped: true }
       }
