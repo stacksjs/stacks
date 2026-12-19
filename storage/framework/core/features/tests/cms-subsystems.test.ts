@@ -143,3 +143,9 @@ describe('CMS subsystems & table prefix helpers (#3710)', () => {
     }
   })
 })
+
+it('prefixes the same conditional and conflict-resolution targets as the migration gate', () => {
+  const sql = 'ALTER TABLE IF EXISTS public.posts ADD title text; UPDATE OR IGNORE posts SET title = NULL; REPLACE INTO posts (id) VALUES (1);'
+  expect(rewriteCmsMigrationForPrefix('001-auto-misc.sql', sql, 'blog_').sql)
+    .toBe('ALTER TABLE IF EXISTS public.blog_posts ADD title text; UPDATE OR IGNORE blog_posts SET title = NULL; REPLACE INTO blog_posts (id) VALUES (1);')
+})

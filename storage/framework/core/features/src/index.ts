@@ -322,7 +322,7 @@ const SQL_NON_CODE = /--[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'/g
  * Every DDL/DML target table named by `sql`, with comments and `_qb_tmp_`
  * rebuild prefixes stripped.
  *
- * A name may carry a schema qualifier. `main.` is read through to the table.
+ * A name may carry a schema qualifier. `main.` and `public.` are local.
  * `temp.` names connection-local scaffolding, never a table of the schema: a
  * SQLite rebuild ends with a foreign-key guard written as
  * `INSERT INTO temp."_qb_tmp_<table>_guard"`. Read without the qualifier, that
@@ -333,10 +333,17 @@ const SQL_NON_CODE = /--[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'/g
 export function migrationSqlTables(sql: string): string[] {
   const stripped = sql.replace(SQL_NON_CODE, ' ')
   const tables = new Set<string>()
-  const pattern = /(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|UPDATE|DELETE\s+FROM|INSERT\s+(?:OR\s+\w+\s+)?INTO|CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+["`\w]+\s+ON|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:["`]?(temp|main)["`]?\s*\.\s*)?["`]?([a-zA-Z0-9_]+)["`]?/gi
+  // ON UPDATE (foreign keys) and DO UPDATE (upsert) are clauses on the
+  // previous target, not separate writes to a table named CASCADE or SET.
+  const pattern = /\b(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|(?<!\b(?:ON|DO)\s+)UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM|(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO|CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+["`\w]+\s+ON|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:["`]?(\w+)["`]?\s*\.\s*)?["`]?([a-zA-Z0-9_]+)["`]?/gi
   for (const match of stripped.matchAll(pattern)) {
-    if (match[1]?.toLowerCase() === 'temp') continue
+    const schema = match[1]?.toLowerCase()
+    if (schema === 'temp') continue
     const raw = match[2]!.toLowerCase()
+    if (schema && schema !== 'main' && schema !== 'public') {
+      tables.add(`${schema}.${raw}`)
+      continue
+    }
     if (raw === 'sqlite_sequence' || raw === 'add') continue
     tables.add(raw.replace(/^_qb_tmp_/, ''))
   }
@@ -358,7 +365,7 @@ export function migrationFeatureFromSql(sql: string): FeatureName | null {
   // real table (not a `_qb_tmp_*` SQLite rebuild table or `temp.` table) is
   // app-owned, so it must stay ungated even if a disabled feature uses that
   // table name (#3679).
-  for (const match of stripped.matchAll(/CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:["`]?(temp|main)["`]?\s*\.\s*)?["`]?([a-zA-Z0-9_]+)["`]?/gi)) {
+  for (const match of stripped.matchAll(/CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:["`]?(temp|main|public)["`]?\s*\.\s*)?["`]?([a-zA-Z0-9_]+)["`]?/gi)) {
     if (match[1]?.toLowerCase() === 'temp') continue
     if (!match[2]!.toLowerCase().startsWith('_qb_tmp_'))
       return null
@@ -588,7 +595,7 @@ export function rewriteCmsMigrationForPrefix(
     )
     // Prefix CMS table names (and `_qb_tmp_<table>` SQLite rebuild names) in SQL clauses.
     out = out.replace(
-      /\b(CREATE\s+(?:(?:TEMP|TEMPORARY)\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|REFERENCES|RENAME\s+TO|FROM|JOIN|UPDATE|INSERT\s+(?:OR\s+\w+\s+)?INTO|DELETE\s+FROM|ON)(\s+(?:["`]?(?:main|public)["`]?\s*\.\s*)?)(["`]?)((?:_qb_tmp_)?)([a-zA-Z_][a-zA-Z0-9_]*)\3(?=\s|\(|;|$|,)/gi,
+      /\b(CREATE\s+(?:(?:TEMP|TEMPORARY)\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|REFERENCES|RENAME\s+TO|FROM|JOIN|UPDATE(?:\s+OR\s+\w+)?|(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO|DELETE\s+FROM|ON)(\s+(?:["`]?(?:main|public)["`]?\s*\.\s*)?)(["`]?)((?:_qb_tmp_)?)([a-zA-Z_][a-zA-Z0-9_]*)\3(?=\s|\(|;|$|,)/gi,
       (_m, kw: string, mid: string, quote: string, tmp: string, tbl: string) => {
         const lower = tbl.toLowerCase()
         if (!CMS_PREFIXABLE_SET.has(lower))

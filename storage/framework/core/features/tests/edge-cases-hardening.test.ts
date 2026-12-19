@@ -122,3 +122,27 @@ describe('migration body ownership', () => {
     expect(migrationFeatureFromSql(sql)).toBe('cms')
   })
 })
+
+describe('dialect-specific migration targets', () => {
+  it('gates PostgreSQL public-schema targets while preserving custom schemas', () => {
+    const sql = 'ALTER TABLE IF EXISTS "public"."posts" ADD COLUMN body text; UPDATE public.pages SET title = NULL;'
+    expect(migrationSqlTables(sql)).toEqual(['posts', 'pages'])
+    expect(migrationFeatureFromSql(sql)).toBe('cms')
+    expect(migrationFeatureFromSql('UPDATE tenant.posts SET title = NULL')).toBeNull()
+  })
+
+  it('does not treat upsert assignments or foreign key actions as extra tables', () => {
+    const sql = [
+      'INSERT INTO posts (id) VALUES (1) ON CONFLICT(id) DO UPDATE SET id = 2;',
+      'ALTER TABLE posts ADD FOREIGN KEY (author_id) REFERENCES authors(id) ON UPDATE CASCADE;',
+    ].join('\n')
+    expect(migrationSqlTables(sql)).toEqual(['posts'])
+    expect(migrationFeatureFromSql(sql)).toBe('cms')
+  })
+
+  it('includes replacement writes and conflict-resolution updates in shared migrations', () => {
+    const sql = 'UPDATE OR IGNORE orders SET status = 1; REPLACE INTO users (id) VALUES (1);'
+    expect(migrationSqlTables(sql)).toEqual(['orders', 'users'])
+    expect(migrationFeatureFromSql(sql)).toBeNull()
+  })
+})
