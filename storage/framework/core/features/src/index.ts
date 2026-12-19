@@ -338,9 +338,9 @@ const SQL_NON_CODE = /--[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'/g
 export function migrationSqlTables(sql: string): string[] {
   const stripped = sql.replace(SQL_NON_CODE, ' ')
   const tables = new Set<string>()
-  // ON UPDATE (foreign keys) and DO UPDATE (upsert) are clauses on the
+  // ON UPDATE, DO UPDATE and ON DUPLICATE KEY UPDATE are clauses on the
   // previous target, not separate writes to a table named CASCADE or SET.
-  const pattern = /\b(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|(?<!\b(?:ON|DO)\s+)UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM|(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO|CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+["`\w]+\s+ON|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:["`]?(\w+)["`]?\s*\.\s*)?["`]?([a-zA-Z0-9_]+)["`]?/gi
+  const pattern = /\b(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|(?<!\b(?:ON(?:\s+DUPLICATE\s+KEY)?|DO)\s+)UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM|(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO|CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+["`\w]+\s+ON|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:["`]?(\w+)["`]?\s*\.\s*)?["`]?([a-zA-Z0-9_]+)["`]?/gi
   for (const match of stripped.matchAll(pattern)) {
     const schema = match[1]?.toLowerCase()
     if (schema === 'temp') continue
@@ -592,41 +592,35 @@ export function rewriteCmsMigrationForPrefix(
     },
   )
 
-  const rewriteCodeSegment = (segment: string): string => {
-    let out = segment
-    // Prefix schema-global index names in CREATE [UNIQUE] INDEX statements.
-    out = out.replace(
-      /\b(CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+)(["`]?)([a-zA-Z_][a-zA-Z0-9_]*)\2(\s+ON\s+)/gi,
-      (_m, lead: string, quote: string, idx: string, onKw: string) => {
-        const nextIdx = idx.toLowerCase().startsWith(normalized.toLowerCase()) ? idx : `${normalized}${idx}`
-        return `${lead}${quote}${nextIdx}${quote}${onKw}`
-      },
-    )
-    // Prefix CMS table names (and `_qb_tmp_<table>` SQLite rebuild names) in SQL clauses.
-    out = out.replace(
-      /\b(CREATE\s+(?:(?:TEMP|TEMPORARY)\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|REFERENCES|RENAME\s+TO|FROM|JOIN|UPDATE(?:\s+OR\s+\w+)?|(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO|DELETE\s+FROM|ON)(\s+(?:["`]?(?:main|public)["`]?\s*\.\s*)?)(["`]?)((?:_qb_tmp_)?)([a-zA-Z_][a-zA-Z0-9_]*)\3(?=\s|\(|;|$|,)/gi,
-      (_m, kw: string, mid: string, quote: string, tmp: string, tbl: string) => {
-        const lower = tbl.toLowerCase()
-        if (!CMS_PREFIXABLE_SET.has(lower))
-          return `${kw}${mid}${quote}${tmp}${tbl}${quote}`
-        return `${kw}${mid}${quote}${tmp}${normalized}${lower}${quote}`
-      },
-    )
-    return out
+  // Mask non-code with spaces of the same length. Clauses can span comments,
+  // and each identifier still points to its original position in the source.
+  const code = sql.replace(SQL_NON_CODE, part => ' '.repeat(part.length))
+  const edits: { start: number, name: string, replacement: string }[] = []
+  const indexPattern = /\b(CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+)(["`]?)([a-zA-Z_][a-zA-Z0-9_]*)\2(\s+ON\s+)/dgi
+  for (const match of code.matchAll(indexPattern)) {
+    const name = match[3]!
+    if (!name.toLowerCase().startsWith(normalized.toLowerCase()))
+      edits.push({ start: match.indices![3]![0], name, replacement: normalized + name })
   }
 
-  // Split SQL into comments / single-quoted literals (kept verbatim) vs SQL code.
-  let result = ''
-  let lastIndex = 0
-  for (const match of sql.matchAll(SQL_NON_CODE)) {
-    const start = match.index ?? 0
-    if (start > lastIndex)
-      result += rewriteCodeSegment(sql.slice(lastIndex, start))
-    result += match[0]
-    lastIndex = start + match[0].length
+  // Keep schema qualifiers, identifier quotes and rebuild prefixes intact.
+  const tablePattern = /\b(CREATE\s+(?:(?:TEMP|TEMPORARY)\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|REFERENCES|RENAME\s+TO|FROM|JOIN|(?<!\b(?:ON(?:\s+DUPLICATE\s+KEY)?|DO)\s+)UPDATE(?:\s+OR\s+\w+)?|(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO|DELETE\s+FROM|ON)(\s+(?:["`]?(?:main|public)["`]?\s*\.\s*)?)(["`]?)((?:_qb_tmp_)?)([a-zA-Z_][a-zA-Z0-9_]*)\3(?=\s|\(|;|$|,)/dgi
+  for (const match of code.matchAll(tablePattern)) {
+    const name = match[5]!
+    const replacement = prefixedTable(name)
+    if (name !== replacement) {
+      const start = match.indices![5]![0]
+      edits.push({ start, name, replacement })
+    }
   }
-  if (lastIndex < sql.length)
-    result += rewriteCodeSegment(sql.slice(lastIndex))
+
+  let result = ''
+  let cursor = 0
+  for (const { start, name, replacement } of edits.sort((a, b) => a.start - b.start)) {
+    result += sql.slice(cursor, start) + replacement
+    cursor = start + name.length
+  }
+  result += sql.slice(cursor)
 
   return { filename: directory + nextFilename, sql: result }
 }

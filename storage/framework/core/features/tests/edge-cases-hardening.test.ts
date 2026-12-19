@@ -12,6 +12,7 @@ import {
   migrationFeatureFromSql,
   migrationSqlTables,
   migrationTable,
+  rewriteCmsMigrationForPrefix,
 } from '../src/index'
 
 const tempDirs: string[] = []
@@ -120,6 +121,21 @@ describe('migration body ownership', () => {
     const sql = "UPDATE/* batch */posts SET body = 'Don''t DROP TABLE users or CREATE TABLE orders';"
     expect(migrationSqlTables(sql)).toEqual(['posts'])
     expect(migrationFeatureFromSql(sql)).toBe('cms')
+    expect(rewriteCmsMigrationForPrefix('001-misc.sql', sql, 'cms_').sql)
+      .toBe("UPDATE/* batch */cms_posts SET body = 'Don''t DROP TABLE users or CREATE TABLE orders';")
+  })
+
+  it('preserves comments in index clauses while prefixing both identifiers', () => {
+    const sql = 'CREATE/*a*/INDEX posts_idx ON -- b\n posts (title);'
+    expect(rewriteCmsMigrationForPrefix('001-misc.sql', sql, 'cms_').sql)
+      .toBe('CREATE/*a*/INDEX cms_posts_idx ON -- b\n cms_posts (title);')
+  })
+
+  it('treats MySQL duplicate-key assignments as columns', () => {
+    const sql = 'INSERT INTO posts(id) VALUES (1) ON DUPLICATE KEY UPDATE pages = 2'
+    expect(migrationSqlTables(sql)).toEqual(['posts'])
+    expect(rewriteCmsMigrationForPrefix('001-misc.sql', sql, 'cms_').sql)
+      .toBe('INSERT INTO cms_posts(id) VALUES (1) ON DUPLICATE KEY UPDATE pages = 2')
   })
 })
 
