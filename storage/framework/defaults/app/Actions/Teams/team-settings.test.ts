@@ -141,6 +141,18 @@ describe('renaming a team', () => {
     }
   })
 
+  test('a rewritten rename restores the original name and emits no activity', async () => {
+    await db.unsafe("CREATE TRIGGER rewrite_name AFTER UPDATE OF name ON teams WHEN NEW.name = 'Maps HQ' BEGIN UPDATE teams SET name = 'Maps X' WHERE id = NEW.id; END").execute()
+    try {
+      expect((await run(UpdateTeamAction, request(ADMIN, 1, { name: 'Maps HQ' }))).status).toBe(409)
+      expect(await count("SELECT COUNT(*) AS n FROM teams WHERE id = 1 AND name = 'Maps'")).toBe(1)
+      expect(await count('SELECT COUNT(*) AS n FROM activities')).toBe(0)
+    }
+    finally {
+      await db.unsafe('DROP TRIGGER rewrite_name').execute()
+    }
+  })
+
   test('a manager renames it and the change is filed', async () => {
     const renamed = await run(UpdateTeamAction, request(ADMIN, 1, { name: '  Maps   HQ ' }))
     expect(renamed).toEqual({ status: 200, body: { id: 1, name: 'Maps HQ' } })
@@ -173,6 +185,22 @@ describe('deleting a team', () => {
       auth.teams.beforeDelete = hook
     }
   })
+
+  for (const table of ['team_invitations', 'team_members']) {
+    test(`a skipped ${table} cleanup keeps the team intact`, async () => {
+      await db.unsafe(`CREATE TRIGGER skip_cleanup BEFORE DELETE ON ${table} BEGIN SELECT RAISE(IGNORE); END`).execute()
+      try {
+        expect((await run(DeleteTeamAction, request(OWNER, 1, confirm))).status).toBe(409)
+        expect(await count('SELECT COUNT(*) AS n FROM teams WHERE id = 1')).toBe(1)
+        expect(await count('SELECT COUNT(*) AS n FROM team_members WHERE team_id = 1')).toBe(3)
+        expect(await count('SELECT COUNT(*) AS n FROM team_invitations WHERE team_id = 1')).toBe(1)
+        expect(await count('SELECT COUNT(*) AS n FROM activities')).toBe(0)
+      }
+      finally {
+        await db.unsafe('DROP TRIGGER skip_cleanup').execute()
+      }
+    })
+  }
 
   test('a skipped deletion rolls back the membership and invitation cleanup', async () => {
     await db.unsafe('CREATE TRIGGER skip_delete BEFORE DELETE ON teams BEGIN SELECT RAISE(IGNORE); END').execute()
@@ -272,6 +300,18 @@ describe('joining and leaving teams', () => {
       user.mockRestore()
     }
   }
+
+  test('an invitation that stays pending cannot create a membership', async () => {
+    await db.unsafe("CREATE TRIGGER undo_accept AFTER UPDATE OF status ON team_invitations WHEN NEW.status = 'accepted' BEGIN UPDATE team_invitations SET status = 'pending' WHERE id = NEW.id; END").execute()
+    try {
+      expect((await accept()).status).toBe(409)
+      expect(await count('SELECT COUNT(*) AS n FROM team_members WHERE team_id = 2')).toBe(1)
+      expect(await count('SELECT COUNT(*) AS n FROM team_invitations WHERE accepted_at IS NULL')).toBe(1)
+    }
+    finally {
+      await db.unsafe('DROP TRIGGER undo_accept').execute()
+    }
+  })
 
   test('a skipped membership insert leaves the invitation available for retry', async () => {
     await db.unsafe('CREATE TRIGGER skip_join BEFORE INSERT ON team_members BEGIN SELECT RAISE(IGNORE); END').execute()

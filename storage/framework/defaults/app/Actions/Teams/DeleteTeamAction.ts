@@ -86,8 +86,12 @@ export default new Action({
         // defines TeamMember or TeamInvitation itself owns those tables, so
         // the reference check below would otherwise count them as blockers.
         // A refusal rolls these back with the rest of the transaction.
-        await db.deleteFrom('team_invitations').where('team_id', '=', teamId).execute()
-        await db.deleteFrom('team_members').where('team_id', '=', teamId).execute()
+        for (const table of ['team_invitations', 'team_members'] as const) {
+          await db.deleteFrom(table).where('team_id', '=', teamId).execute()
+          const leftover = await db.selectFrom(table).where('team_id', '=', teamId).select(['id']).executeTakeFirst()
+          if (leftover)
+            throw new TeamStateConflictError('Team memberships and invitations could not be cleared. No changes were committed.')
+        }
         const remaining = await deleteTeamReferences(teamId)
         if (remaining.length)
           throw new TeamReferencesRemain(remaining)

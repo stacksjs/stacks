@@ -1,11 +1,11 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
+import { db, lockRow } from '@stacksjs/database/runtime'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { changedRows, parsePositiveId, sqlTimestamp } from '../Dashboard/Teams/team-records'
+import { parsePositiveId, sqlTimestamp } from '../Dashboard/Teams/team-records'
 import { refuseUnlessTeamManager } from './team-access'
-import { teamOperationalError } from './team-response'
+import { TeamStateConflictError, teamOperationalError } from './team-response'
 
 export const TEAM_NAME_MAX_LENGTH = 100
 
@@ -35,17 +35,23 @@ export default new Action({
     if (!name)
       return response.json({ message: `A team name is 1 to ${TEAM_NAME_MAX_LENGTH} characters on one line.`, errors: { name: [`A team name is 1 to ${TEAM_NAME_MAX_LENGTH} characters on one line.`] } }, 422)
     try {
-      const before = await db.primary.selectFrom('teams').where('id', '=', teamId).select(['name']).executeTakeFirst() as { name: string } | undefined
+      const before = await db.transaction(async (trx) => {
+        const current = await lockRow(trx, 'teams', { id: teamId })
+        if (!current || current.name === name)
+          return current
+
+        await trx.updateTable('teams')
+          .set({ name, updated_at: sqlTimestamp() } as never)
+          .where('id', '=', teamId)
+          .execute()
+        const saved = await lockRow(trx, 'teams', { id: teamId })
+        if (saved?.name !== name)
+          throw new TeamStateConflictError('The team could not be renamed. Refresh it and try again.')
+        return current
+      })
       if (!before)
         return response.json({ message: 'Team not found.' }, 404)
       if (before.name !== name) {
-        const renamed = await db.updateTable('teams')
-          .set({ name, updated_at: sqlTimestamp() } as never)
-          .where('id', '=', teamId)
-          .where('name', '=', before.name)
-          .executeTakeFirst()
-        if (changedRows(renamed) !== 1)
-          return response.json({ message: 'The team could not be renamed. Refresh it and try again.' }, 409)
         await logActivity({
           type: 'team.renamed',
           description: 'Renamed the team',
@@ -57,6 +63,8 @@ export default new Action({
       return { id: teamId, name }
     }
     catch (error) {
+      if (error instanceof TeamStateConflictError)
+        return response.json({ message: error.message }, 409)
       return teamOperationalError(error, 'The team could not be renamed.', 'UpdateTeamAction')
     }
   },

@@ -127,6 +127,9 @@ export default new Action({
         }
 
         await syncTeamMemberCount(teamId, trx)
+        const saved = await lockRow(trx, 'team_invitations', { id: Number(invitation.id), team_id: teamId })
+        if (saved?.status !== 'accepted' || Number(saved.accepted_by_user_id) !== userId || saved.pending_key != null)
+          throw new TeamStateConflictError('The invitation could not be marked accepted. Try again.')
         return { alreadyMember: Boolean(existing) }
       })
     }
