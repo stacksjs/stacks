@@ -3,7 +3,7 @@ import { Glob } from 'bun'
 import { cp, mkdir, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { cleanOutput } from './output'
+import { cleanOutput, containsPath } from './output'
 import { bundleScript, loadModuleValue } from './bundle'
 import { contentScriptOut, generateManifest } from './manifest'
 import { sanitizeExtensionHtml } from './sanitize'
@@ -58,8 +58,7 @@ function pageEntries(pages?: ExtensionPages): Array<{ name: string, page: Extens
   return out
 }
 
-async function buildScript(entry: string, out: string, outdir: string, cwd: string, minify: boolean): Promise<void> {
-  const dest = join(outdir, out)
+async function buildScript(entry: string, dest: string, cwd: string, minify: boolean): Promise<void> {
   await mkdir(dirname(dest), { recursive: true })
   await Bun.write(dest, await bundleScript(entry, cwd, minify))
 }
@@ -89,6 +88,24 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
     return { outdir, target }
   }
 
+  const pages = pageEntries(config.pages)
+  const scripts = new Map<string, string>()
+  function addScript(entry: string, out: string): void {
+    const dest = join(outdir, out)
+    const other = scripts.get(dest)
+    if (other && resolve(cwd, other) !== resolve(cwd, entry))
+      throw new Error(`[browser-extension] ${entry} and ${other} both write ${out}. Choose distinct output filenames.`)
+    scripts.set(dest, entry)
+  }
+  if (config.background)
+    addScript(config.background, 'background.js')
+  for (const cs of config.content ?? [])
+    addScript(cs.entry, contentScriptOut(cs.entry, cs.out))
+  for (const { name, page } of pages) {
+    if (page.script)
+      addScript(page.script, `${name}.js`)
+  }
+
   await cleanOutput(outdir, cwd)
   await mkdir(join(outdir, 'rules'), { recursive: true })
   await mkdir(join(outdir, 'icons'), { recursive: true })
@@ -105,14 +122,7 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
       await Bun.write(join(outdir, dest), Bun.file(s))
   }
 
-  // 2. Page scripts (popup.ts → popup.js, …) — built before the HTML is
-  //    sanitized so we know each page's own script name to keep.
-  const pages = pageEntries(config.pages)
-  await Promise.all(pages
-    .filter(p => p.page.script)
-    .map(p => buildScript(p.page.script as string, `${p.name}.js`, outdir, cwd, minify)))
-
-  // 3. stx pages → HTML, then sanitize each for the extension CSP.
+  // 2. stx pages → HTML, then sanitize each for the extension CSP.
   if (pages.length) {
     const { default: stxPlugin } = await import('bun-plugin-stx')
     const resourcesPartials = resolve(cwd, 'resources/partials')
@@ -148,15 +158,10 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
       await rm(join(outdir, chunk), { force: true })
   }
 
-  // 4. Content + background scripts → IIFE bundles.
-  const scripts: Array<{ entry: string, out: string }> = []
-  if (config.background)
-    scripts.push({ entry: config.background, out: 'background.js' })
-  for (const cs of config.content ?? [])
-    scripts.push({ entry: cs.entry, out: contentScriptOut(cs.entry, cs.out) })
-  await Promise.all(scripts.map(s => buildScript(s.entry, s.out, outdir, cwd, minify)))
+  // 3. Bundle scripts after removing stx chunks so explicitly named scripts survive.
+  await Promise.all(Array.from(scripts, ([dest, entry]) => buildScript(entry, dest, cwd, minify)))
 
-  // 4b. Safari: promise-style chrome.* does not exist there (Safari's chrome.*
+  // 4. Safari: promise-style chrome.* does not exist there (Safari's chrome.*
   //     is callback-flavoured; browser.* is promise-native), so every shipped
   //     bundle (including nested scripts) is rewritten to the browser.* namespace.
   if (target === 'safari') {
@@ -173,6 +178,8 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
     if (!rule.source)
       continue
     const data = await loadModuleValue(cwd, rule.source)
+    if (!Array.isArray(data))
+      throw new Error(`[browser-extension] "${rule.id}" did not produce an array of rules`)
     await Bun.write(join(outdir, rule.path ?? `rules/${rule.id}.json`), `${JSON.stringify(data, null, 2)}\n`)
   }
 
@@ -190,6 +197,16 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
 
 /** Build every configured target. */
 export async function buildAllTargets(config: ExtensionConfig, options: Omit<BuildOptions, 'target'>): Promise<void> {
-  for (const target of config.targets ?? ['chrome', 'firefox'])
+  const targets = new Set<BuildTarget>(config.targets ?? ['chrome', 'firefox'])
+  const destinations = new Map<BuildTarget, string>()
+  for (const target of targets) {
+    const dir = resolve(options.cwd ?? process.cwd(), resolveOutdir(config, target, options.outdir))
+    for (const [other, path] of destinations) {
+      if (containsPath(dir, path) || containsPath(path, dir))
+        throw new Error(`[browser-extension] output directories for ${other} and ${target} overlap: ${path}, ${dir}`)
+    }
+    destinations.set(target, dir)
+  }
+  for (const target of targets)
     await buildExtension(config, { ...options, target })
 }

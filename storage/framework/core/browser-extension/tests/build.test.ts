@@ -4,13 +4,72 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'bun:test'
-import { buildExtension } from '../src/build'
+import { buildAllTargets, buildExtension } from '../src/build'
+import { packageExtension } from '../src/package'
 
-describe('browser extension page resources', () => {
+describe('browser extension builds', () => {
   const dirs: string[] = []
 
   afterEach(async () => {
     await Promise.all(dirs.splice(0).map(dir => rm(dir, { recursive: true, force: true })))
+  })
+
+  it('rejects archive paths inside the build before clearing previous output', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'extension-nested-archive-'))
+    dirs.push(cwd)
+    const outfile = join(cwd, 'dist', 'old.zip')
+    await Bun.write(outfile, 'saved')
+    await expect(packageExtension({ name: 'Archive', description: 'Fixture' }, {
+      cwd, version: '1', outfile,
+    })).rejects.toThrow('outside')
+    expect(await Bun.file(outfile).text()).toBe('saved')
+  })
+
+  it('does not overwrite an earlier package when archiving fails', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'extension-archive-'))
+    dirs.push(cwd)
+    const outfile = join(cwd, 'saved.zip')
+    await Bun.write(outfile, 'saved')
+    await mkdir(join(cwd, 'dist'))
+    await expect(packageExtension({ name: 'Archive', description: 'Fixture' }, {
+      cwd, version: '1', build: false, outfile,
+    })).rejects.toThrow()
+    expect(await Bun.file(outfile).text()).toBe('saved')
+  })
+
+  it('fails when a rules module exports a value other than an array', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'extension-rules-'))
+    dirs.push(cwd)
+    await Bun.write(join(cwd, 'rules.ts'), 'export default { rules: [] }')
+    await expect(buildExtension({
+      name: 'Rules', description: 'Fixture', rules: [{ id: 'block', source: 'rules.ts' }],
+    }, { cwd, version: '1' })).rejects.toThrow('array of rules')
+  })
+
+  it('reports content scripts that would overwrite one another', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'extension-scripts-'))
+    dirs.push(cwd)
+    const entries = ['first/index.ts', 'second/index.ts']
+    for (const entry of entries)
+      await Bun.write(join(cwd, entry), 'console.log("fixture")')
+    await expect(buildExtension({
+      name: 'Duplicate',
+      description: 'Fixture',
+      content: entries.map(entry => ({ entry, matches: ['<all_urls>'] })),
+    }, { cwd, version: '1' })).rejects.toThrow('index.js')
+  })
+
+  it('detects overlapping build destinations before cleaning either target', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'extension-targets-'))
+    dirs.push(cwd)
+    const previous = join(cwd, 'dist', 'previous')
+    await Bun.write(previous, 'keep')
+    await expect(buildAllTargets({
+      name: 'Overlap',
+      description: 'Fixture',
+      outdir: { chrome: 'dist/subpath', firefox: 'dist' },
+    }, { cwd, version: '1' })).rejects.toThrow('overlap')
+    expect(await Bun.file(previous).text()).toBe('keep')
   })
 
   it('refuses to clean the project root even when the output path is normalized', async () => {
