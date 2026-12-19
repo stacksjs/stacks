@@ -8,9 +8,9 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { frameworkRuntimePath, projectPath } from '@stacksjs/path'
-import { serializeEnvironmentValue } from '../../../../resources/functions/dashboard/environment-value'
+import { parseEnvironmentEntries as scanEntries, serializeEnvironmentValue } from '../../../../resources/functions/dashboard/environment-value'
 
 const MAX_ENV_BYTES = 1024 * 1024
 const ENV_KEY_PATTERN = /^[A-Z_][A-Z0-9_]*$/
@@ -103,7 +103,10 @@ function parseEnvironmentValue(source: string): string {
   return inner.replace(/\\([\\n"])/g, (_, char: string) => (char === 'n' ? '\n' : char))
 }
 
-function hasClosingDoubleQuote(source: string, startIndex: number): boolean {
+function hasClosingQuote(source: string, startIndex: number, quote: string): boolean {
+  if (quote === "'")
+    return source.includes(quote, startIndex)
+
   let escaped = false
   for (let i = startIndex; i < source.length; i++) {
     const ch = source[i]
@@ -115,7 +118,7 @@ function hasClosingDoubleQuote(source: string, startIndex: number): boolean {
       escaped = true
       continue
     }
-    if (ch === '"')
+    if (ch === quote)
       return true
   }
   return false
@@ -123,7 +126,9 @@ function hasClosingDoubleQuote(source: string, startIndex: number): boolean {
 
 const envWriteQueues = new Map<string, Promise<void>>()
 
-async function withEnvFileLock<T>(envPath: string, task: () => Promise<T>): Promise<T> {
+/** All dashboard saves in a project share one queue because a settings save can span multiple files. */
+export async function withEnvironmentLock<T>(cwd: string, task: () => Promise<T>): Promise<T> {
+  const envPath = resolve(cwd)
   const previous = envWriteQueues.get(envPath) ?? Promise.resolve()
   let release!: () => void
   const current = new Promise<void>((resolve) => {
@@ -177,14 +182,14 @@ export function validateEnvironmentFile(content: string): EnvironmentFileIssue[]
 
   const seen = new Map<string, number>()
   const lines = content.replace(/\r\n?/g, '\n').split('\n')
-  let inMultilineQuote = false
+  let multilineQuote = ''
   let multilineStartLine = 0
 
   for (const [index, sourceLine] of lines.entries()) {
     const lineNumber = index + 1
-    if (inMultilineQuote) {
-      if (hasClosingDoubleQuote(sourceLine, 0))
-        inMultilineQuote = false
+    if (multilineQuote) {
+      if (hasClosingQuote(sourceLine, 0, multilineQuote))
+        multilineQuote = ''
       continue
     }
 
@@ -218,13 +223,14 @@ export function validateEnvironmentFile(content: string): EnvironmentFileIssue[]
 
     seen.set(key, lineNumber)
     const rawValue = line.slice(separator + 1).trimStart()
-    if (rawValue.startsWith('"') && !hasClosingDoubleQuote(rawValue, 1)) {
-      inMultilineQuote = true
+    const quote = rawValue[0]
+    if ((quote === '"' || quote === "'") && !hasClosingQuote(rawValue, 1, quote)) {
+      multilineQuote = quote
       multilineStartLine = lineNumber
     }
   }
 
-  if (inMultilineQuote) {
+  if (multilineQuote) {
     issues.push({ line: multilineStartLine, message: 'Unterminated quoted value.' })
   }
 
@@ -250,13 +256,14 @@ export function parseEnvironmentEntries(content: string): Record<string, string>
       continue
 
     let rawValue = sourceLine.slice(sourceLine.indexOf('=') + 1).trimStart()
-    if (rawValue.startsWith('"') && !hasClosingDoubleQuote(rawValue, 1)) {
+    const quote = rawValue[0]
+    if ((quote === '"' || quote === "'") && !hasClosingQuote(rawValue, 1, quote)) {
       const parts = [rawValue]
       while (i + 1 < lines.length) {
         i++
         const nextLine = lines[i] ?? ''
         parts.push(nextLine)
-        if (hasClosingDoubleQuote(nextLine, 0))
+        if (hasClosingQuote(nextLine, 0, quote))
           break
       }
       rawValue = parts.join('\n')
@@ -272,21 +279,19 @@ export function applyEnvironmentEntries(content: string, updates: EnvironmentEnt
   const pending = new Map(Object.entries(updates))
   const lines = content.split('\n')
 
-  for (let index = 0; index < lines.length; index++) {
-    const sourceLine = lines[index]
-    if (sourceLine === undefined)
-      continue
-
-    const separator = sourceLine.indexOf('=')
-    if (separator < 1)
-      continue
-
-    const key = sourceLine.slice(0, separator).trim()
+  // Replace whole assignments from the end so earlier line numbers stay valid.
+  for (const { key, rawKey, rawValue, startLine, endLine } of scanEntries(content).reverse()) {
     const value = pending.get(key)
     if (value === undefined)
       continue
 
-    lines[index] = `${key}=${serializeEnvironmentValue(value)}`
+    // An unterminated quote can extend to EOF. Leave the source intact so
+    // validation can report the issue without deleting following assignments.
+    const quote = rawValue[0]
+    if ((quote === '"' || quote === "'") && !hasClosingQuote(rawValue, 1, quote))
+      return content
+
+    lines.splice(startLine, endLine - startLine + 1, `${rawKey}=${serializeEnvironmentValue(value)}`)
     pending.delete(key)
   }
 
@@ -329,10 +334,13 @@ export async function updateEnvironmentFile(
     return { issues }
 
   const paths = resolvedPaths(options)
-  return await withEnvFileLock(paths.envPath, async () => {
+  return await withEnvironmentLock(dirname(paths.envPath), async () => {
     const current = await optionalFile(paths.envPath)
     if (revisionFor(current.content) !== expectedRevision)
       return { conflict: true }
+
+    if (current.exists && current.content === content)
+      return { state: await readEnvironmentFile(options) }
 
     if (current.exists)
       await atomicWrite(paths.backupPath, current.content)
@@ -356,7 +364,7 @@ export async function updateEnvironmentEntries(
   }
 
   const paths = resolvedPaths(options)
-  return await withEnvFileLock(paths.envPath, async () => {
+  return await withEnvironmentLock(dirname(paths.envPath), async () => {
     const current = await optionalFile(paths.envPath)
     if (revisionFor(current.content) !== expectedRevision)
       return { conflict: true }
@@ -365,6 +373,9 @@ export async function updateEnvironmentEntries(
     const issues = validateEnvironmentFile(nextContent)
     if (issues.length)
       return { issues }
+
+    if (current.exists && current.content === nextContent)
+      return { state: await readEnvironmentFile(options) }
 
     if (current.exists)
       await atomicWrite(paths.backupPath, current.content)

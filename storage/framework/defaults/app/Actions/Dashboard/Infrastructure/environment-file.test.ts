@@ -98,3 +98,32 @@ describe('dashboard environment file', () => {
     expect(await readFile(paths.envPath, 'utf8')).toBe('APP_NAME=Current\n')
   })
 })
+
+test('entry updates skip assignments inside a multiline value and replace entire quoted blocks', () => {
+  const original = 'MESSAGE="first\nPORT=sample\nlast"\nPORT=80\nLABEL="next\nline"\n'
+  expect(applyEnvironmentEntries(original, { PORT: '81', LABEL: 'simple' }))
+    .toBe('MESSAGE="first\nPORT=sample\nlast"\nPORT=81\nLABEL=simple\n')
+})
+
+test('saving identical content keeps the last recoverable backup', async () => {
+  const paths = await fixture()
+  await writeFile(paths.envPath, 'PORT=80\n')
+  const initial = await readEnvironmentFile(paths)
+  const updated = await updateEnvironmentFile('PORT=81\n', initial.revision, paths)
+  const repeated = await updateEnvironmentEntries({ PORT: '81' }, updated.state!.revision, paths)
+  expect(repeated.state?.backup.content).toBe('PORT=80\n')
+  const saved = await updateEnvironmentFile('PORT=81\n', updated.state!.revision, paths)
+  expect(saved.state?.backup.content).toBe('PORT=80\n')
+})
+
+test('editing an unterminated assignment cannot swallow the rest of the file', async () => {
+  const paths = await fixture()
+  for (const quote of ['"', "'"]) {
+    const source = `LABEL=${quote}unfinished\nPORT=80\n`
+    await writeFile(paths.envPath, source)
+    const current = await readEnvironmentFile(paths)
+    const result = await updateEnvironmentEntries({ LABEL: 'next' }, current.revision, paths)
+    expect(result.issues?.[0]?.line).toBe(1)
+    expect(await readFile(paths.envPath, 'utf8')).toBe(source)
+  }
+})
