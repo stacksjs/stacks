@@ -314,3 +314,13 @@ export function commerceReviewError(data: { rating?: unknown, title?: unknown, c
   if (!written && (data.rating == null || data.rating === ''))
     return commerceFieldError('rating', 'Enter a rating or write a review.')
 }
+
+export function commerceReceiptError(request: RequestInstance): Response | undefined {
+  const pages = request.get<unknown>('pages')
+  if (pages !== undefined && pages !== 0 && pages !== '0') {
+    const count = positiveIdOrNull(pages)
+    if (count === null || count > 50)
+      return commerceFieldError('pages', 'Pages must be a whole number from 0 to 50.')
+  }
+  return commerceAliasError(request, [], ['print_device_id'])
+}

@@ -10,6 +10,9 @@ import orderUpdate from '../../storage/framework/defaults/app/Actions/Commerce/O
 import customerUpdate from '../../storage/framework/defaults/app/Actions/Commerce/CustomerUpdateAction'
 import reviewStore from '../../storage/framework/defaults/app/Actions/Commerce/ReviewStoreAction'
 import reviewUpdate from '../../storage/framework/defaults/app/Actions/Commerce/ReviewUpdateAction'
+import paymentFetchStats from '../../storage/framework/defaults/app/Actions/Commerce/PaymentFetchStatsAction'
+import printDeviceUpdate from '../../storage/framework/defaults/app/Actions/Commerce/PrintDeviceUpdateAction'
+import receiptStore from '../../storage/framework/defaults/app/Actions/Commerce/ReceiptStoreAction'
 import paymentStore from '../../storage/framework/defaults/app/Actions/Commerce/PaymentStoreAction'
 import paymentUpdate from '../../storage/framework/defaults/app/Actions/Commerce/PaymentUpdateAction'
 
@@ -31,6 +34,7 @@ beforeAll(async () => {
   await db.unsafe("INSERT INTO customers VALUES (1, 500, '2025-01-01', NULL)").execute()
   await db.unsafe(`CREATE TABLE reviews (id INTEGER PRIMARY KEY, rating INTEGER, title TEXT, content TEXT, product_id INTEGER, is_approved INTEGER, updated_at TEXT)`).execute()
   await db.unsafe("INSERT INTO reviews VALUES (1, NULL, NULL, 'Good', 1, 0, NULL)").execute()
+
   await db.unsafe(`CREATE TABLE payments (
     id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER, amount INTEGER,
     method TEXT, status TEXT, currency TEXT, reference_number TEXT, card_last_four TEXT,
@@ -109,4 +113,20 @@ test('moderators cannot erase the last review content, but can replace it with a
   expect(await products.reviews.fetchById(1)).toMatchObject({ content: 'Good', isApproved: 0 })
   expect((await reviewUpdate.handle(request({ rating: 4, content: null }))).status).toBe(200)
   expect((await reviewStore.handle(request({ productId: 1, title: ' ', rating: null }))).status).toBe(422)
+})
+
+test('payment statistics use the requested window and reject invalid day counts', async () => {
+  await db.unsafe("INSERT INTO payments (amount, status, created_at) VALUES (1500, 'completed', datetime('now', '-10 days'))").execute()
+  const seven = await paymentFetchStats.handle(request({ days: '7' }))
+  expect(await seven.json()).toMatchObject({ revenue: { total: 0 } })
+  const standard = await paymentFetchStats.handle(request({}))
+  expect(await standard.json()).toMatchObject({ revenue: { total: 1500 } })
+  for (const days of [0, -1, 3.5, '0x20', Number.MAX_SAFE_INTEGER])
+    expect((await paymentFetchStats.handle(request({ days }))).status).toBe(422)
+})
+
+test('print logs and device edits reject ambiguous device details before writing', async () => {
+  expect((await receiptStore.handle(request({ print_device_id: 2, printDeviceId: 3 }))).status).toBe(422)
+  expect((await receiptStore.handle(request({ pages: 1.5 }))).status).toBe(422)
+  expect((await printDeviceUpdate.handle(request({ macAddress: 'a', mac_address: 'b' }))).status).toBe(422)
 })
