@@ -320,4 +320,54 @@ describe('@stacksjs/settings', () => {
     expect(dispatchedEvents[1]!.payload.action).toBe('forget')
     expect(dispatchedEvents[1]!.payload.values.stripeSecret).toBe(REDACTED_VALUE)
   })
+
+  it('leaves all previous values intact when a later SQL row fails', async () => {
+    const database = new Database(':memory:')
+    try {
+      Settings.useStore(new DatabaseSettingsStore({ database }))
+      const site = defineSettings('site', {
+        schema: { title: { type: 'string', default: '' }, live: { type: 'boolean', default: false } },
+      })
+      await Settings.set(site, { title: 'before' })
+      database.exec(`CREATE TRIGGER reject_live BEFORE INSERT ON app_settings
+        WHEN NEW.name = 'live' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`)
+      await expect(Settings.set(site, { title: 'after', live: true })).rejects.toThrow('unavailable')
+      expect(await Settings.all(site, { bypassCache: true })).toEqual({ title: 'before', live: false })
+    }
+    finally {
+      database.close()
+    }
+  })
+
+  it('keeps tenant and group boundaries distinct in the cache and store', async () => {
+    const schema = { label: { type: 'string' as const, default: '' } }
+    for (const separator of ['::', '\u0000']) {
+      const left = defineSettings(`west${separator}brand`, { schema, tenantScoped: true })
+      const right = defineSettings('brand', { schema, tenantScoped: true })
+      const first = { tenantId: 'north' }
+      const second = { tenantId: `north${separator}west` }
+      await Settings.set(left, { label: 'one' }, first)
+      await Settings.set(right, { label: 'two' }, second)
+      expect(await Settings.get(left, 'label', first)).toBe('one')
+      expect(await Settings.get(right, 'label', second)).toBe('two')
+    }
+  })
+
+  it('keeps an in-flight write and whole-group forget on their original store', async () => {
+    const site = defineSettings('site', { schema: { title: { type: 'string', default: '' } } })
+    const original = Settings.getStore()
+    const replacement = new MemorySettingsStore()
+    const saving = Settings.set(site, { title: 'original' })
+    Settings.useStore(replacement)
+    await saving
+    expect(await replacement.getGroup('site', '')).toEqual([])
+    await Settings.set(site, { title: 'replacement' })
+    Settings.useStore(original)
+    expect(await Settings.get(site, 'title')).toBe('original')
+    const forgetting = Settings.forget(site)
+    Settings.useStore(replacement)
+    await forgetting
+    expect(await Settings.get(site, 'title')).toBe('replacement')
+    expect(await original.getGroup('site', '')).toEqual([])
+  })
 })

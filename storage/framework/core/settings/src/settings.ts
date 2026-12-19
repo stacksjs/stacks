@@ -317,7 +317,7 @@ export class SettingsManager {
   }
 
   private cacheKey(group: string, tenantId: string): string {
-    return `${tenantId}::${group}`
+    return JSON.stringify([tenantId, group])
   }
 
   private aadContext(tenantId: string, group: string, key: string): string {
@@ -339,6 +339,7 @@ export class SettingsManager {
   ): Promise<T> {
     const def = this.resolveDefinition(groupOrDef)
     const tenantId = this.resolveTenantId(def, options.tenantId)
+    const store = this.store
     const cKey = this.cacheKey(def.group, tenantId)
 
     if (!options.bypassCache && def.cacheTtl > 0) {
@@ -349,7 +350,7 @@ export class SettingsManager {
     }
 
     const merged = getDefaults(def) as Record<string, unknown>
-    const records = await this.store.getGroup(def.group, tenantId)
+    const records = await store.getGroup(def.group, tenantId)
     const encKey = this.resolveKey(options.encryptionKey)
 
     for (const record of records) {
@@ -367,7 +368,7 @@ export class SettingsManager {
     }
 
     const result = merged as T
-    if (def.cacheTtl > 0) {
+    if (store === this.store && def.cacheTtl > 0) {
       await this.cache.set(cKey, cloneValue(result), def.cacheTtl)
     }
     return cloneValue(result)
@@ -428,6 +429,7 @@ export class SettingsManager {
   ): Promise<T> {
     const def = this.resolveDefinition(groupOrDef)
     const tenantId = this.resolveTenantId(def, options.tenantId)
+    const store = this.store
     const keys = Object.keys(values)
     if (keys.length === 0) {
       return this.all(def, { tenantId, encryptionKey: options.encryptionKey })
@@ -469,7 +471,7 @@ export class SettingsManager {
       })
     }
 
-    await this.store.setMany(records)
+    await store.setMany(records)
     await this.cache.delete(this.cacheKey(def.group, tenantId))
 
     await this.emitAuditEvent({
@@ -503,17 +505,18 @@ export class SettingsManager {
   ): Promise<void> {
     const def = this.resolveDefinition(groupOrDef)
     const tenantId = this.resolveTenantId(def, options.tenantId)
+    const store = this.store
     const now = new Date().toISOString()
 
     let forgottenKeys: string[]
     if (key !== undefined) {
-      await this.store.delete(def.group, key, tenantId)
+      await store.delete(def.group, key, tenantId)
       forgottenKeys = [key]
     }
     else {
-      const existing = await this.store.getGroup(def.group, tenantId)
+      const existing = await store.getGroup(def.group, tenantId)
       forgottenKeys = existing.map(r => r.name)
-      await this.store.deleteGroup(def.group, tenantId)
+      await store.deleteGroup(def.group, tenantId)
     }
 
     await this.cache.delete(this.cacheKey(def.group, tenantId))

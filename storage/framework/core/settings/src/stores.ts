@@ -3,15 +3,15 @@ import { SettingsError } from './types'
 
 const SAFE_TABLE_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 
+function recordKey(group: string, name: string, tenantId: string): string {
+  return JSON.stringify([tenantId, group, name])
+}
+
 /**
  * In-memory settings store for fast unit tests and ephemeral processes.
  */
 export class MemorySettingsStore implements SettingsStore {
   private readonly records: Map<string, SettingsRecord> = new Map()
-
-  private keyOf(group: string, name: string, tenantId: string): string {
-    return `${tenantId}\u0000${group}\u0000${name}`
-  }
 
   async ensureSchema(): Promise<void> {
     // No schema required in memory.
@@ -28,18 +28,18 @@ export class MemorySettingsStore implements SettingsStore {
   }
 
   async get(group: string, name: string, tenantId: string): Promise<SettingsRecord | null> {
-    const found = this.records.get(this.keyOf(group, name, tenantId))
+    const found = this.records.get(recordKey(group, name, tenantId))
     return found ? { ...found } : null
   }
 
   async setMany(records: SettingsRecord[]): Promise<void> {
     for (const record of records) {
-      this.records.set(this.keyOf(record.group, record.name, record.tenantId), { ...record })
+      this.records.set(recordKey(record.group, record.name, record.tenantId), { ...record })
     }
   }
 
   async delete(group: string, name: string, tenantId: string): Promise<void> {
-    this.records.delete(this.keyOf(group, name, tenantId))
+    this.records.delete(recordKey(group, name, tenantId))
   }
 
   async deleteGroup(group: string, tenantId: string): Promise<void> {
@@ -219,24 +219,23 @@ export class DatabaseSettingsStore implements SettingsStore {
     if (records.length === 0) return
     await this.ensureSchema()
 
-    const upsertSql = this.dialect === 'mysql'
-      ? `INSERT INTO ${this.tableName} (setting_group, name, tenant_id, payload, encrypted, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE payload = VALUES(payload), encrypted = VALUES(encrypted), updated_at = VALUES(updated_at)`
-      : bindPlaceholders(
-          `INSERT INTO ${this.tableName} (setting_group, name, tenant_id, payload, encrypted, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (setting_group, name, tenant_id) DO UPDATE SET payload = excluded.payload, encrypted = excluded.encrypted, updated_at = excluded.updated_at`,
-          this.dialect,
-        )
-
+    // A single statement keeps the batch atomic even on pooled executors.
+    // Postgres rejects duplicate targets, so keep the last write for each key.
+    const unique = new Map<string, SettingsRecord>()
     for (const record of records) {
-      const encryptedParam = this.dialect === 'postgres' ? record.encrypted : (record.encrypted ? 1 : 0)
-      await this.executor.execute(upsertSql, [
-        record.group,
-        record.name,
-        record.tenantId,
-        record.payload,
-        encryptedParam,
-        record.updatedAt,
-      ])
+      unique.set(recordKey(record.group, record.name, record.tenantId), record)
     }
+    const params: unknown[] = []
+    for (const record of unique.values()) {
+      const encrypted = this.dialect === 'postgres' ? record.encrypted : Number(record.encrypted)
+      params.push(record.group, record.name, record.tenantId, record.payload, encrypted, record.updatedAt)
+    }
+    const rows = Array.from(unique.values(), () => '(?, ?, ?, ?, ?, ?)').join(', ')
+    const conflict = this.dialect === 'mysql'
+      ? 'ON DUPLICATE KEY UPDATE payload = VALUES(payload), encrypted = VALUES(encrypted), updated_at = VALUES(updated_at)'
+      : 'ON CONFLICT (setting_group, name, tenant_id) DO UPDATE SET payload = excluded.payload, encrypted = excluded.encrypted, updated_at = excluded.updated_at'
+    const sql = `INSERT INTO ${this.tableName} (setting_group, name, tenant_id, payload, encrypted, updated_at) VALUES ${rows} ${conflict}`
+    await this.executor.execute(bindPlaceholders(sql, this.dialect), params)
   }
 
   async delete(group: string, name: string, tenantId: string): Promise<void> {
