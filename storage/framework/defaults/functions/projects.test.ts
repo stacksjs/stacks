@@ -95,3 +95,15 @@ it('reports each outage only once and rearms after a successful ping', () => wit
   }
   expect(events).toEqual(['offline 1', 'online', 'offline 1'])
 }))
+
+it('shows only the parent directory for root-level and Windows checkouts', () => {
+  expect(projectLocation('/shop')).toBe('/')
+  expect(projectLocation('/work/shop/')).toBe('/work')
+  expect(projectLocation('C:\\shop')).toBe('C:\\')
+  expect(projectLocation('C:\\work\\shop')).toBe('C:\\work')
+})
+
+it('finds Windows projects with a slash-separated folder query', () => {
+  const shop = project('shop', 'C:\\work\\clients\\shop')
+  expect(filterProjects([shop], 'WORK/clients shop')).toEqual([shop])
+})

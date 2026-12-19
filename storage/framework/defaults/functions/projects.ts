@@ -142,18 +142,22 @@ export function keepAlive(everyMs: number | null, options: KeepAliveOptions = {}
  * off, which is the only part that tells two projects apart.
  */
 export function projectLocation(path: string): string {
-  const cut = path.lastIndexOf('/')
-  return cut > 0 ? path.slice(0, cut) : path
+  const trimmed = path.replace(/[\\/]+$/, '')
+  const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
+  if (cut === 0 || (cut === 2 && /^[A-Za-z]:/.test(trimmed)))
+    return trimmed.slice(0, cut + 1)
+  return cut > 0 ? trimmed.slice(0, cut) : path
 }
 
 /** The projects whose name or path contains every word typed. */
 export function filterProjects(projects: SwitcherProject[], query: string): SwitcherProject[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const normalize = (text: string) => text.toLowerCase().replaceAll('\\', '/')
+  const words = normalize(query).split(/\s+/).filter(Boolean)
   if (words.length === 0)
     return projects
 
   return projects.filter((project) => {
-    const haystack = `${project.name} ${project.path}`.toLowerCase()
+    const haystack = normalize(`${project.name} ${project.path}`)
     return words.every(word => haystack.includes(word))
   })
 }

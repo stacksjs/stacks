@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import process from 'node:process'
+import { parseEnvironmentEntries } from './environment-value'
 
 interface CachedFileValue {
   mtimeMs: number
@@ -30,18 +31,19 @@ function readCachedFileValue(filePath: string, parse: (source: string) => string
 }
 
 export function parseEnvAppName(source: string): string | null {
-  const match = source.match(/^[ \t]*(?:export[ \t]+)?APP_NAME[ \t]*=[ \t]*(.+)$/m)
-  if (!match?.[1])
+  const rawValue = parseEnvironmentEntries(source).find(entry => entry.key === 'APP_NAME')?.rawValue
+  if (!rawValue || rawValue.startsWith('#') || rawValue.includes('\n'))
     return null
-  const rawValue = match[1].trim()
-  let parsed = ''
-  if ((rawValue.startsWith('"') && rawValue.includes('"', 1)) || (rawValue.startsWith('\'') && rawValue.includes('\'', 1))) {
-    const quote = rawValue[0]!
-    const endIdx = rawValue.indexOf(quote, 1)
-    parsed = rawValue.slice(1, endIdx).trim()
+
+  let parsed: string
+  if (rawValue.startsWith('"')) {
+    const quoted = rawValue.match(/^"((?:[^"\\]|\\.)*)"/)
+    parsed = quoted?.[1]?.replace(/\\(["\\])/g, '$1').trim() ?? ''
+  }
+  else if (rawValue.startsWith('\'')) {
+    parsed = rawValue.match(/^'([^']*)'/)?.[1]?.trim() ?? ''
   }
   else {
-    // Strip unquoted inline `#` comments preceded by whitespace.
     parsed = rawValue.replace(/\s+#.*$/, '').trim()
   }
   // Ignore encrypted or template placeholder values.
