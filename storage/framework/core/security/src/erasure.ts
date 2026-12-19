@@ -53,7 +53,16 @@ export function evaluateGdprErasurePlan(
 
     if (item.statutoryRetainUntil) {
       const retainMs = new Date(item.statutoryRetainUntil).getTime()
-      if (Number.isFinite(retainMs) && retainMs > nowMs) {
+      if (!Number.isFinite(retainMs)) {
+        return {
+          category: item.category,
+          recordCount: item.recordCount,
+          action: 'preserve_legal_hold',
+          reason: 'Unparseable statutory retention date requires manual compliance review.',
+          retainUntil: null,
+        }
+      }
+      if (retainMs > nowMs) {
         return {
           category: item.category,
           recordCount: item.recordCount,

@@ -190,7 +190,30 @@ export function createCacheRateLimitStore(
     }
   }
 
+  const activeWindows = new Map<string, { windowKey: string, expiresAt: number }>()
+
+  const deleteCacheKey = async (fullKey: string): Promise<void> => {
+    if (cache.delete)
+      await cache.delete(fullKey)
+    else if (cache.forget)
+      await cache.forget(fullKey)
+  }
+
   const readBucket = async (key: string): Promise<RateLimitBucket | undefined> => {
+    const now = clock()
+    const tracked = activeWindows.get(key)
+    if (tracked && typeof cache.increment === 'function') {
+      if (tracked.expiresAt <= now) {
+        activeWindows.delete(key)
+        await deleteCacheKey(tracked.windowKey)
+        return undefined
+      }
+      const rawHits = await cache.get<number | string>(tracked.windowKey)
+      const hits = typeof rawHits === 'number' ? rawHits : (typeof rawHits === 'string' ? Number(rawHits) : Number.NaN)
+      if (Number.isFinite(hits) && hits > 0)
+        return { hits, expiresAt: tracked.expiresAt }
+      return undefined
+    }
     const raw = await cache.get<RateLimitBucket | string>(`${prefix}${key}`)
     if (!raw)
       return undefined
@@ -208,8 +231,8 @@ export function createCacheRateLimitStore(
     }
     if (!parsed || typeof parsed.hits !== 'number' || typeof parsed.expiresAt !== 'number')
       return undefined
-    if (parsed.expiresAt <= clock()) {
-      await (cache.delete ? cache.delete(`${prefix}${key}`) : cache.forget?.(`${prefix}${key}`))
+    if (parsed.expiresAt <= now) {
+      await deleteCacheKey(`${prefix}${key}`)
       return undefined
     }
     return parsed
@@ -218,21 +241,31 @@ export function createCacheRateLimitStore(
   return {
     get: readBucket,
     async set(key: string, bucket: RateLimitBucket, ttlSeconds: number): Promise<void> {
+      const tracked = activeWindows.get(key)
+      if (tracked) {
+        activeWindows.delete(key)
+        await deleteCacheKey(tracked.windowKey)
+      }
       await cache.set(`${prefix}${key}`, bucket, Math.max(1, Math.ceil(ttlSeconds)))
     },
     async delete(key: string): Promise<void> {
-      if (cache.delete)
-        await cache.delete(`${prefix}${key}`)
-      else if (cache.forget)
-        await cache.forget(`${prefix}${key}`)
+      const tracked = activeWindows.get(key)
+      if (tracked) {
+        activeWindows.delete(key)
+        await deleteCacheKey(tracked.windowKey)
+      }
+      await deleteCacheKey(`${prefix}${key}`)
     },
     async increment(key: string, amount: number, decaySeconds: number): Promise<RateLimitBucket> {
       const safeDecay = Math.max(1, Math.ceil(decaySeconds))
       if (typeof cache.increment === 'function') {
         const windowMs = safeDecay * 1000
         const windowBucket = Math.floor(clock() / windowMs)
-        const hits = await cache.increment(`${prefix}${key}:w:${windowBucket}`, amount, safeDecay)
-        return { hits, expiresAt: (windowBucket + 1) * windowMs }
+        const windowKey = `${prefix}${key}:w:${safeDecay}:${windowBucket}`
+        const expiresAt = (windowBucket + 1) * windowMs
+        activeWindows.set(key, { windowKey, expiresAt })
+        const hits = await cache.increment(windowKey, amount, safeDecay)
+        return { hits, expiresAt }
       }
       return await runSerialized(key, async () => {
         const now = clock()
@@ -250,8 +283,11 @@ export function createCacheRateLimitStore(
       if (typeof cache.increment === 'function') {
         const windowMs = safeDecay * 1000
         const windowBucket = Math.floor(clock() / windowMs)
-        const hits = await cache.increment(`${prefix}${key}:w:${windowBucket}`, 1, safeDecay)
-        const bucket: RateLimitBucket = { hits, expiresAt: (windowBucket + 1) * windowMs }
+        const windowKey = `${prefix}${key}:w:${safeDecay}:${windowBucket}`
+        const expiresAt = (windowBucket + 1) * windowMs
+        activeWindows.set(key, { windowKey, expiresAt })
+        const hits = await cache.increment(windowKey, 1, safeDecay)
+        const bucket: RateLimitBucket = { hits, expiresAt }
         return { allowed: hits <= maxAttempts, bucket }
       }
       return await runSerialized(key, async () => {

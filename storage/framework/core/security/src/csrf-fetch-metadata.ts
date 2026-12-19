@@ -36,7 +36,15 @@ function addWithOptionalWwwSibling(set: Set<string>, rawOrigin: string, allowWww
   try {
     const u = new URL(norm)
     const host = u.hostname.toLowerCase()
-    const siblingHost = host.startsWith('www.') ? host.slice(4) : `www.${host}`
+    const labels = host.split('.')
+    // Restrict www. sibling equivalence strictly to apex domains (2 labels) or www.<apex> (3 labels).
+    let siblingHost = ''
+    if (host.startsWith('www.') && labels.length === 3) {
+      siblingHost = host.slice(4)
+    }
+    else if (!host.startsWith('www.') && labels.length === 2) {
+      siblingHost = `www.${host}`
+    }
     if (siblingHost && siblingHost !== host && siblingHost.includes('.')) {
       u.hostname = siblingHost
       set.add(u.origin.toLowerCase())
@@ -86,9 +94,9 @@ export function verifySameOriginRequest(
     const norm = normalizeOrigin(origin)
     if (!norm)
       return { allowed: false, reason: 'invalid_origin' }
-    if (allowedSet.size === 0 && isCookieBacked)
+    if (allowedSet.size === 0)
       return { allowed: false, reason: 'missing_allowed_origins' }
-    if (allowedSet.size > 0 && !allowedSet.has(norm))
+    if (!allowedSet.has(norm))
       return { allowed: false, reason: 'origin_mismatch' }
     return { allowed: true }
   }
@@ -97,15 +105,18 @@ export function verifySameOriginRequest(
     const refOrigin = normalizeOrigin(referer)
     if (!refOrigin)
       return { allowed: false, reason: 'invalid_referer' }
-    if (allowedSet.size === 0 && isCookieBacked)
+    if (allowedSet.size === 0)
       return { allowed: false, reason: 'missing_allowed_origins' }
-    if (allowedSet.size > 0 && !allowedSet.has(refOrigin))
+    if (!allowedSet.has(refOrigin))
       return { allowed: false, reason: 'referer_mismatch' }
     return { allowed: true }
   }
 
   if (isCookieBacked)
     return { allowed: false, reason: 'missing_origin_with_cookie' }
+
+  if (options.allowNonCookieApiClients === false)
+    return { allowed: false, reason: 'missing_origin_non_cookie_disallowed' }
 
   return { allowed: true }
 }

@@ -32,7 +32,11 @@ export function requireAppKeyMaterial(
   if (!cleanPurpose) {
     throw new RangeError('requireAppKeyMaterial requires a non-empty purpose string')
   }
-  const keyLength = Math.max(16, Math.min(64, Math.floor(options.keyLength ?? 32)))
+  const requestedLen = options.keyLength === undefined ? 32 : options.keyLength
+  if (!Number.isFinite(requestedLen)) {
+    throw new RangeError('requireAppKeyMaterial requires a finite keyLength')
+  }
+  const keyLength = Math.max(16, Math.min(64, Math.floor(requestedLen)))
   const env = options.env ?? process.env
   const raw = String(options.appKey ?? env.APP_KEY ?? '').trim()
   let root: Buffer
@@ -87,10 +91,13 @@ export function sealPrivateKeyPem(
 export function openPrivateKeyPem(
   stored: string,
   aadContext: string,
-  options: { purpose?: string, appKey?: string, env?: Record<string, string | undefined> } = {},
+  options: { purpose?: string, appKey?: string, env?: Record<string, string | undefined>, allowPlaintextFallback?: boolean } = {},
 ): string {
   if (!stored.startsWith(PEM_WRAP_PREFIX)) {
-    return stored
+    if (options.allowPlaintextFallback === true && /^-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(stored.trim())) {
+      return stored
+    }
+    throw new Error('Encrypted private key envelope required (unwrapped plaintext key rejected)')
   }
   if (!aadContext) {
     throw new RangeError('openPrivateKeyPem requires a non-empty aadContext')

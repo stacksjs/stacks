@@ -8,25 +8,52 @@ import { canonicalSecurityJson, sha256Hex } from './hash-chain'
 
 const DEFAULT_REDACTED_PATTERN = /(password|passwd|secret|token|recovery_code|private_key|totp|otp|two_factor|api_key|salt|hash)/i
 
+const INLINE_SECRET_PATTERNS: readonly RegExp[] = [
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{12,}/gi,
+  /\b(https?:\/\/)([^:@\s/]+):([^@\s/]+)@/gi,
+]
+
+function scrubInlineSecrets(input: string): string {
+  let out = input
+  out = out.replace(INLINE_SECRET_PATTERNS[0]!, '[REDACTED_PRIVATE_KEY]')
+  out = out.replace(INLINE_SECRET_PATTERNS[1]!, 'Bearer [REDACTED]')
+  out = out.replace(INLINE_SECRET_PATTERNS[2]!, '$1[REDACTED]:[REDACTED]@')
+  return out
+}
+
 export function redactSensitiveFields(
   value: unknown,
   options: { extraSensitiveKeys?: readonly string[], maxDepth?: number } = {},
-  depth = 0,
+  depth: number = 0,
+  seen?: WeakSet<object>,
 ): unknown {
   const maxDepth = options.maxDepth ?? 12
-  if (depth > maxDepth || value === null || value === undefined)
+  if (value === null || value === undefined)
     return value
-  if (Array.isArray(value))
-    return value.map(item => redactSensitiveFields(item, options, depth + 1))
+  if (typeof value === 'string')
+    return scrubInlineSecrets(value)
+  if (value instanceof Date)
+    return Number.isNaN(value.getTime()) ? null : value.toISOString()
   if (typeof value !== 'object')
     return value
+  if (depth > maxDepth)
+    return '[REDACTED_MAX_DEPTH]'
+
+  const visited = seen ?? new WeakSet<object>()
+  if (visited.has(value))
+    return '[REDACTED_CIRCULAR]'
+  visited.add(value)
+
+  if (Array.isArray(value))
+    return value.map(item => redactSensitiveFields(item, options, depth + 1, visited))
 
   const extra = new Set((options.extraSensitiveKeys ?? []).map(k => k.toLowerCase()))
   const out: Record<string, unknown> = {}
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
     if (DEFAULT_REDACTED_PATTERN.test(key) || extra.has(key.toLowerCase()))
       continue
-    out[key] = redactSensitiveFields(val, options, depth + 1)
+    out[key] = redactSensitiveFields(val, options, depth + 1, visited)
   }
   return out
 }

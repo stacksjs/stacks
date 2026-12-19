@@ -86,22 +86,46 @@ const PDF_ACTIVE_PATTERNS = [
   /\/AA\b/,
 ]
 
+const CHUNK_SIZE = 1024 * 1024
+const CHUNK_OVERLAP = 64
+
+function scanChunks(bytes: Uint8Array, patterns: readonly RegExp[]): boolean {
+  if (bytes.length <= CHUNK_SIZE) {
+    const text = Buffer.from(bytes).toString('latin1')
+    return patterns.some(re => re.test(text))
+  }
+  for (let offset = 0; offset < bytes.length; offset += CHUNK_SIZE - CHUNK_OVERLAP) {
+    const end = Math.min(bytes.length, offset + CHUNK_SIZE)
+    const text = Buffer.from(bytes.subarray(offset, end)).toString('latin1')
+    if (patterns.some(re => re.test(text)))
+      return true
+    if (end >= bytes.length)
+      break
+  }
+  return false
+}
+
 export function containsPolyglotScript(bytes: Uint8Array): boolean {
-  const sampleLen = Math.min(bytes.length, 1024 * 1024)
-  const text = Buffer.from(bytes.subarray(0, sampleLen)).toString('latin1')
-  return POLYGLOT_PATTERNS.some(re => re.test(text))
+  return scanChunks(bytes, POLYGLOT_PATTERNS)
 }
 
 export function containsPdfActiveContent(bytes: Uint8Array): boolean {
-  const sampleLen = Math.min(bytes.length, 1024 * 1024)
-  const text = Buffer.from(bytes.subarray(0, sampleLen)).toString('latin1')
-  return PDF_ACTIVE_PATTERNS.some(re => re.test(text))
+  return scanChunks(bytes, PDF_ACTIVE_PATTERNS)
+}
+
+function findJpegEoiEnd(bytes: Uint8Array, startOffset: number): number {
+  for (let i = startOffset; i + 1 < bytes.length; i++) {
+    if (bytes[i] === 0xFF && bytes[i + 1] === 0xD9) {
+      return i + 2
+    }
+  }
+  return bytes.length
 }
 
 /**
- * Losslessly removes JPEG APP1 (0xFFE1, EXIF/XMP) and COM (0xFFFE) segments
- * containing GPS coordinates, serial numbers, or camera timestamps while
- * keeping quantization tables and image scan data untouched.
+ * Losslessly removes JPEG APP1 (0xFFE1, EXIF/XMP), APP12 (0xFFEC), APP13
+ * (0xFFED, IPTC/Photoshop), and COM (0xFFFE) metadata segments as well as
+ * trailing bytes appended after the EOI marker (0xFFD9).
  */
 export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, strippedSegments: number } {
   if (detectBinaryMagic(bytes) !== 'jpeg')
@@ -128,9 +152,12 @@ export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, s
     }
 
     const marker = view.getUint8(markerPos)
-    // Start of Scan (0xDA) or End of Image (0xD9): copy remainder verbatim.
+    // Start of Scan (0xDA) or End of Image (0xD9): copy up to EOI and truncate post-EOI trailers.
     if (marker === 0xDA || marker === 0xD9) {
-      out.push(bytes.subarray(offset))
+      const eoiEnd = marker === 0xD9 ? markerPos + 1 : findJpegEoiEnd(bytes, markerPos + 1)
+      if (eoiEnd < bytes.length)
+        strippedSegments += 1
+      out.push(bytes.subarray(offset, eoiEnd))
       break
     }
 
@@ -153,8 +180,8 @@ export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, s
       break
     }
 
-    // Drop APP1 (0xE1 EXIF/XMP) and COM (0xFE comment) segments.
-    if (marker === 0xE1 || marker === 0xFE) {
+    // Drop APP1 (0xE1 EXIF/XMP), APP12 (0xEC), APP13 (0xED IPTC/Photoshop), and COM (0xFE).
+    if (marker === 0xE1 || marker === 0xEC || marker === 0xED || marker === 0xFE) {
       strippedSegments += 1
     }
     else {

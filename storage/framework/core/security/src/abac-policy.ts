@@ -39,6 +39,16 @@ export function evaluateAbacPolicy(context: AbacContext, rules: readonly AbacRul
       matched = Boolean(rule.condition(context))
     }
     catch {
+      // Explicit deny rules must fail closed when their condition throws.
+      if (rule.effect === 'deny') {
+        return {
+          allowed: false,
+          effect: 'deny',
+          matchedRuleId: rule.id,
+          evaluatedRuleCount: evaluated,
+          reason: rule.description ?? `Deny rule ${rule.id} evaluation failed closed.`,
+        }
+      }
       matched = false
     }
     if (!matched) continue

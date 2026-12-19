@@ -1,4 +1,5 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
+import { fetchPublicUrl } from './outbound'
 import { validateOutboundSsrfUrl } from './ssrf-dns-guard'
 
 export interface RedirectValidationResult {
@@ -81,7 +82,16 @@ export async function safeGuardedFetch(
   } = {},
 ): Promise<Response> {
   const maxRedirects = Math.max(0, Math.min(10, options.maxRedirects ?? 5))
-  const fetcher = options.fetchImpl ?? fetch
+  // Delegate production transport to the DNS-pinned TLS SNI client in outbound.ts
+  // so 0-TTL DNS rebinding cannot substitute a private IP between check and connect.
+  if (!options.fetchImpl) {
+    return await fetchPublicUrl(initialUrl, init, {
+      allowHttp: options.allowHttp,
+      maxRedirects,
+      resolve: options.resolveHost,
+    })
+  }
+  const fetcher = options.fetchImpl
   let currentUrl = initialUrl
 
   const firstCheck = await checkUrlWithDns(currentUrl, options)
@@ -113,7 +123,7 @@ export async function safeGuardedFetch(
         nextHeaders.delete('proxy-authorization')
       }
       const method = (currentInit.method ?? 'GET').toUpperCase()
-      const rewriteToGet = res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')
+      const rewriteToGet = (res.status === 303 && method !== 'GET' && method !== 'HEAD') || ((res.status === 301 || res.status === 302) && method === 'POST')
       if (rewriteToGet) {
         nextHeaders.delete('content-length')
         nextHeaders.delete('content-type')
