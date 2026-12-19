@@ -13,8 +13,6 @@ const result = await Bun.build({
   plugins: [dts({ root: './src', outdir: './dist', bundle: true })],
 })
 
-await outro({ dir: import.meta.dir, startTime, result })
-
 // Bundle just Craft's deep link adapter so web consumers never have to load
 // or tree-shake the full native SDK.
 const browser = await Bun.build({
@@ -36,3 +34,6 @@ const testing = await Bun.build({
   plugins: [dts({ root: './src', outdir: './dist', bundle: true })],
 })
 if (!testing.success) throw new Error(`Mobile testing build failed: ${testing.logs.join('\n')}`)
+
+// The package validator follows every exported runtime entry, including browser and testing.
+await outro({ dir: import.meta.dir, startTime, result })
