@@ -91,3 +91,14 @@ describe('what is posted', () => {
     expect(posted[0]!.body).toEqual({ type: 'message', summary: 'Greeting', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: card }] })
   })
 })
+
+test('a lost Teams acknowledgement leaves one uncertain post for reconciliation', async () => {
+  let calls = 0
+  globalThis.fetch = (async () => {
+    calls++
+    throw new Error('connection dropped after upload')
+  }) as typeof fetch
+  const result = await new TeamsDriver({ webhookUrl: WORKFLOW, maxRetries: 3, retryTimeout: 0 }).send({ content: 'Deploy' })
+  expect(calls).toBe(1)
+  expect(result).toMatchObject({ success: false, data: { outcome: 'unknown' } })
+})

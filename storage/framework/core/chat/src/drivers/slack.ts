@@ -178,6 +178,7 @@ export class SlackDriver extends BaseChatDriver {
     log.info('Sending message via Slack...', logContext)
 
     try {
+      message = this.snapshotMessage(message)
       this.validateMessage(message)
       const settings = this.explicitSettings ?? await resolveConfig()
       const retryPolicy = {
@@ -261,11 +262,12 @@ export class SlackDriver extends BaseChatDriver {
   }
 
   private async sendViaBotToken(message: ChatMessage, settings: SlackConfig): Promise<{ ts?: string }> {
-    if (!message.to)
+    const channel = this.singleRecipient(message.to)
+    if (!channel)
       throw new Error('Slack bot-token sends need message.to: the channel to post in')
 
     const payload: any = {
-      channel: message.to,
+      channel,
       ...(typeof message.data?.threadTs === 'string' ? { thread_ts: message.data.threadTs } : {}),
       text: escapeSlackText(message.content || message.subject || ''),
       mrkdwn: true,

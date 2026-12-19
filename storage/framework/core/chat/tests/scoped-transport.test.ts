@@ -154,3 +154,33 @@ describe('native Meta text protocol', () => {
     }
   })
 })
+
+it('keeps the original destination and body when a rate-limited message object is reused', async () => {
+  for (const Driver of [SlackDriver, DiscordDriver]) {
+    const posts: string[] = []
+    const driver = new Driver({ botToken: 'scoped', maxRetries: 2, retryTimeout: 0 }, { fetch: transport((url, init) => {
+      posts.push(url + String(init.body))
+      return posts.length === 1 ? new Response(null, { status: 429 }) : Response.json({ ok: true, ts: 'a', id: 'b' })
+    }) })
+    const message = { to: '123', content: 'original' }
+    const sending = driver.send(message)
+    message.to = '456'
+    message.content = 'replacement'
+    expect((await sending).success).toBe(true)
+    expect(posts).toHaveLength(2)
+    expect(posts[1]).toBe(posts[0])
+  }
+})
+
+it('prevents partial bot sends when multiple channels are supplied and unwraps a single channel', async () => {
+  for (const Driver of [SlackDriver, DiscordDriver]) {
+    const channels: unknown[] = []
+    const driver = new Driver({ botToken: 'scoped' }, { fetch: transport((url, init) => {
+      channels.push(JSON.parse(String(init.body)).channel ?? url.split('/').at(-2))
+      return Response.json({ ok: true, ts: 'a', id: 'b' })
+    }) })
+    expect((await driver.send({ to: ['123', '456'], content: 'hello' })).success).toBe(false)
+    expect((await driver.send({ to: ['123'], content: 'hello' })).success).toBe(true)
+    expect(channels).toEqual(['123'])
+  }
+})

@@ -20,9 +20,28 @@ export abstract class BaseChatDriver implements ChatDriver {
 
   public abstract send(message: ChatMessage, options?: RenderOptions): Promise<ChatResult>
 
-  /**
-   * Validates chat message fields
-   */
+  protected singleRecipient(to: ChatMessage['to']): string | undefined {
+    if (!Array.isArray(to))
+      return to?.trim()
+    if (to.length !== 1)
+      throw new Error('Send each chat recipient separately to track its delivery')
+    return to[0]?.trim()
+  }
+
+  /** Capture the delivery fields before awaiting config or retrying a post. */
+  protected snapshotMessage(message: ChatMessage): ChatMessage {
+    return {
+      ...message,
+      to: Array.isArray(message.to) ? [...message.to] : message.to,
+      from: message.from && { ...message.from },
+      data: message.data && { ...message.data, allowedMentions: structuredClone(message.data.allowedMentions) },
+      attachments: message.attachments?.map(file => ({
+        ...file,
+        content: typeof file.content === 'string' ? file.content : new Uint8Array(file.content),
+      })),
+    }
+  }
+
   /**
    * A recipient is not required here: a webhook's URL already names where the
    * message goes, and requiring one anyway meant `notify({}, ..., ['chat'])`

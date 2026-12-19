@@ -30,6 +30,13 @@ function resourceSid(value: unknown, prefix: string): string {
   if (!new RegExp(`^${prefix}[a-f0-9]{32}$`, 'i').test(result)) badResponse()
   return result
 }
+function matchingResource<T extends { sid: string }>(expectedSid: string, parse: (value: unknown) => T): (value: unknown) => T {
+  return (value) => {
+    const resource = parse(value)
+    if (resource.sid.toLowerCase() !== expectedSid.toLowerCase()) badResponse()
+    return resource
+  }
+}
 function optionalSid(value: unknown, prefix: string): string | null { return value == null || value === '' ? null : resourceSid(value, prefix) }
 function callbackMethod(value: unknown): 'GET' | 'POST' | null {
   if (value == null) return null
@@ -223,15 +230,19 @@ export class TwilioTelephony implements Telephony {
     if (input.statusCallback) { params.set('StatusCallback', secureUrl(input.statusCallback)); params.set('StatusCallbackMethod', 'POST') }
     if (input.bundleSid) params.set('BundleSid', sid(input.bundleSid, 'BU'))
     if (input.addressSid) params.set('AddressSid', sid(input.addressSid, 'AD'))
-    return this.write('IncomingPhoneNumbers.json', 'POST', params, options, numberResult)
+    return this.write('IncomingPhoneNumbers.json', 'POST', params, options, (value) => {
+      const number = numberResult(value)
+      if (number.phoneNumber !== params.get('PhoneNumber')) badResponse()
+      return number
+    })
   }
 
   async configureNumber(numberSid: string, voiceUrl: string, options: WriteOptions): Promise<PhoneNumber> {
-    return this.write(`IncomingPhoneNumbers/${sid(numberSid, 'PN')}.json`, 'POST', new URLSearchParams({ VoiceUrl: secureUrl(voiceUrl), VoiceMethod: 'POST' }), options, numberResult)
+    return this.write(`IncomingPhoneNumbers/${sid(numberSid, 'PN')}.json`, 'POST', new URLSearchParams({ VoiceUrl: secureUrl(voiceUrl), VoiceMethod: 'POST' }), options, matchingResource(numberSid, numberResult))
   }
 
   async configureSmsNumber(numberSid: string, smsUrl: string, options: WriteOptions): Promise<PhoneNumber> {
-    return this.write(`IncomingPhoneNumbers/${sid(numberSid, 'PN')}.json`, 'POST', new URLSearchParams({ SmsUrl: secureUrl(smsUrl), SmsMethod: 'POST' }), options, numberResult)
+    return this.write(`IncomingPhoneNumbers/${sid(numberSid, 'PN')}.json`, 'POST', new URLSearchParams({ SmsUrl: secureUrl(smsUrl), SmsMethod: 'POST' }), options, matchingResource(numberSid, numberResult))
   }
 
   async releaseNumber(numberSid: string, options: WriteOptions): Promise<void> {
@@ -250,15 +261,19 @@ export class TwilioTelephony implements Telephony {
       params.set('StatusCallbackMethod', 'POST')
       for (const event of ['initiated', 'ringing', 'answered', 'completed']) params.append('StatusCallbackEvent', event)
     }
-    return this.write('Calls.json', 'POST', params, options, callResult)
+    return this.write('Calls.json', 'POST', params, options, (value) => {
+      const call = callResult(value)
+      if (call.from !== params.get('From') || call.to !== params.get('To')) badResponse()
+      return call
+    })
   }
 
   async setCallTimeLimit(callSid: string, seconds: number, options: WriteOptions): Promise<Call> {
-    return this.write(`Calls/${sid(callSid, 'CA')}.json`, 'POST', new URLSearchParams({ TimeLimit: callLimit(seconds) }), options, callResult)
+    return this.write(`Calls/${sid(callSid, 'CA')}.json`, 'POST', new URLSearchParams({ TimeLimit: callLimit(seconds) }), options, matchingResource(callSid, callResult))
   }
 
   async getCall(callSid: string): Promise<Call> {
-    return callResult(await this.request(`Calls/${sid(callSid, 'CA')}.json`, 'GET'))
+    return matchingResource(callSid, callResult)(await this.request(`Calls/${sid(callSid, 'CA')}.json`, 'GET'))
   }
 
   /** First page, max 50. Results can lag a write and do not prove an absent call was never created. */
@@ -271,11 +286,11 @@ export class TwilioTelephony implements Telephony {
   }
 
   async redirectCall(callSid: string, input: CallInstructions, options: WriteOptions): Promise<Call> {
-    return this.write(`Calls/${sid(callSid, 'CA')}.json`, 'POST', instructions(input), options, callResult)
+    return this.write(`Calls/${sid(callSid, 'CA')}.json`, 'POST', instructions(input), options, matchingResource(callSid, callResult))
   }
 
   async endCall(callSid: string, status: 'completed' | 'canceled', options: WriteOptions): Promise<Call> {
     if (status !== 'completed' && status !== 'canceled') invalid('End-call status must be completed or canceled.')
-    return this.write(`Calls/${sid(callSid, 'CA')}.json`, 'POST', new URLSearchParams({ Status: status }), options, callResult)
+    return this.write(`Calls/${sid(callSid, 'CA')}.json`, 'POST', new URLSearchParams({ Status: status }), options, matchingResource(callSid, callResult))
   }
 }

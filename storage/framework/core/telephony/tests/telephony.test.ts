@@ -192,3 +192,26 @@ test('reports provider application/trunk overrides so readiness cannot rely on i
   const provider = new TwilioTelephony({ accountSid, authToken: 'test-only', journal: new MemoryOperationJournal(), fetch: async () => Response.json({ incoming_phone_numbers: [{ ...number, voice_method: 'POST', sms_method: 'POST', voice_application_sid: application, sms_application_sid: application, trunk_sid: trunk }] }) })
   expect((await provider.listNumbers())[0]).toMatchObject({ voiceMethod: 'POST', smsMethod: 'POST', voiceApplicationSid: application, smsApplicationSid: application, trunkSid: trunk })
 })
+
+test('an acknowledgement for different call participants or a different purchase stays uncertain', async () => {
+  let requests = 0
+  const provider = new TwilioTelephony({ accountSid, authToken: 'test-only', journal: new MemoryOperationJournal(), fetch: async (url) => {
+    requests++
+    return Response.json(url.includes('Calls') ? call : number)
+  } })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await expect(provider.createCall({ from: call.from, to: '+16135550101', url: number.voice_url }, { operationKey: 'dial' })).rejects.toMatchObject({ code: 'write_uncertain' })
+    await expect(provider.provisionNumber({ phoneNumber: '+14155550101', voiceUrl: number.voice_url }, { operationKey: 'buy' })).rejects.toMatchObject({ code: 'write_uncertain' })
+  }
+  expect(requests).toBe(2)
+})
+
+test('resource reads and control operations verify the requested SID before returning a result', async () => {
+  const provider = new TwilioTelephony({ accountSid, authToken: 'test-only', journal: new MemoryOperationJournal(), fetch: async url =>
+    Response.json(url.includes('Calls') ? call : number) })
+  const otherCall = `CA${'d'.repeat(32)}`
+  const otherNumber = `PN${'e'.repeat(32)}`
+  await expect(provider.getCall(otherCall)).rejects.toMatchObject({ code: 'invalid_response' })
+  await expect(provider.endCall(otherCall, 'completed', { operationKey: 'end' })).rejects.toMatchObject({ code: 'write_uncertain' })
+  await expect(provider.configureSmsNumber(otherNumber, number.voice_url, { operationKey: 'route' })).rejects.toMatchObject({ code: 'write_uncertain' })
+})

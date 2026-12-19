@@ -198,6 +198,7 @@ export class DiscordDriver extends BaseChatDriver {
     log.info('Sending message via Discord...', logContext)
 
     try {
+      message = this.snapshotMessage(message)
       if (!message.attachments?.length)
         this.validateMessage(message)
       const settings = this.explicitSettings ?? await resolveConfig()
@@ -292,7 +293,7 @@ export class DiscordDriver extends BaseChatDriver {
   }
 
   private async sendViaBotToken(message: ChatMessage, settings: DiscordConfig): Promise<{ id?: string }> {
-    const channelId = Array.isArray(message.to) ? message.to[0] : message.to
+    const channelId = this.singleRecipient(message.to)
     if (!channelId)
       throw new Error('Discord bot-token sends need message.to: the channel ID to post in')
     if (!/^\d+$/.test(channelId))

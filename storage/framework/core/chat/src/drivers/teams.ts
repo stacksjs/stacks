@@ -188,6 +188,7 @@ export class TeamsDriver extends BaseChatDriver {
     log.info('Sending message via Microsoft Teams...', logContext)
 
     try {
+      message = this.snapshotMessage(message)
       this.validateMessage(message)
       const shared = await resolveConfig()
       const settings: TeamsConfig = {
@@ -198,7 +199,10 @@ export class TeamsDriver extends BaseChatDriver {
       return await this.sendWithRetry(message, settings, options)
     }
     catch (error) {
-      return this.handleError(error, message)
+      const result = await this.handleError(error, message)
+      const httpStatus = error instanceof TeamsHttpError ? error.status : undefined
+      const unknown = error instanceof TeamsHttpError && (httpStatus === undefined || httpStatus === 408 || httpStatus >= 500)
+      return { ...result, data: { ...result.data, outcome: unknown ? 'unknown' : 'rejected', httpStatus } }
     }
   }
 
@@ -221,13 +225,7 @@ export class TeamsDriver extends BaseChatDriver {
   }
 
   private async sendMessage(message: ChatMessage, settings: TeamsConfig, _options?: RenderOptions): Promise<void> {
-    // `message.to` may be a list, and a Teams webhook targets exactly one URL.
-    // Left as `string | string[]`, the guard below ran `.includes(...)` on an
-    // array - which asks whether an ELEMENT equals 'webhook.office.com', never
-    // true - so a message addressed with a list failed as "not configured"
-    // rather than being sent. The cast on `fetch` is what let that through.
-    const configured = settings.webhookUrl
-    const webhookUrl = configured || (Array.isArray(message.to) ? message.to[0] : message.to)
+    const webhookUrl = settings.webhookUrl || this.singleRecipient(message.to)
 
     if (!webhookUrl)
       throw new Error('Teams webhook URL not configured')
@@ -245,9 +243,9 @@ export class TeamsDriver extends BaseChatDriver {
         signal: AbortSignal.timeout(15_000),
       })
     }
-    catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      throw new TeamsHttpError(msg, undefined, true)
+    catch {
+      // The workflow may have run before the connection dropped.
+      throw new TeamsHttpError('Teams acknowledgement unavailable', undefined, false)
     }
 
     if (!response.ok) {
