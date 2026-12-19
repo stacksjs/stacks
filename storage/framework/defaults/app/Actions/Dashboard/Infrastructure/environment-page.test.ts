@@ -69,3 +69,24 @@ describe('the Environment page', () => {
     expect(existsSync(join(options.cwd, 'runtime/.env.backup'))).toBe(false)
   })
 })
+
+test('a new empty file conflicts with an editor that opened a missing file', async () => {
+  const options = project({})
+  const page = await readEnvironmentPage('.env', options)
+  writeFileSync(join(options.cwd, '.env'), '')
+  expect(await saveEnvironmentPage('.env', 'PORT=80\n', page!.environment.revision, options)).toEqual({ conflict: true })
+  expect(readFileSync(join(options.cwd, '.env'), 'utf8')).toBe('')
+})
+
+test('an edit during page load never pairs new content with old override warnings', async () => {
+  const options = project({ '.env': 'HOST=base\n', '.env.local': 'HOST=local\n' })
+  const page = await readEnvironmentPage('.env', {
+    ...options,
+    backupPathFor(file) {
+      writeFileSync(join(options.cwd, '.env'), 'PORT=80\n')
+      return options.backupPathFor(file)
+    },
+  })
+  expect(page?.environment.content).toBe('PORT=80\n')
+  expect(page?.readElsewhere).toEqual([])
+})

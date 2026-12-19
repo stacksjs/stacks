@@ -37,17 +37,21 @@ function fileOptions(file: string, options: EnvironmentLayersOptions) {
 
 /** The page for one env file, or null when the request names a file the app does not load. */
 export async function readEnvironmentPage(requested: unknown, options: EnvironmentLayersOptions = {}): Promise<EnvironmentPage | null> {
-  const layers = await readEnvironmentLayers(options)
-  const files = editableEnvironmentFiles(layers)
-  const file = editableFile(requested, files)
-  if (!file)
-    return null
+  // Retry once if an external edit landed between the layer scan and the
+  // file read. Never show warnings for content the editor did not open.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const layers = await readEnvironmentLayers(options)
+    const files = editableEnvironmentFiles(layers)
+    const file = editableFile(requested, files)
+    if (!file)
+      return null
 
-  return {
-    environment: await readEnvironmentFile(fileOptions(file, options)),
-    files,
-    readElsewhere: keysReadElsewhere(layers, file),
+    const environment = await readEnvironmentFile(fileOptions(file, options))
+    const layer = layers.layers.find(candidate => candidate.file === file)
+    if (layer?.content === (environment.exists ? environment.content : undefined))
+      return { environment, files, readElsewhere: keysReadElsewhere(layers, file) }
   }
+  throw new Error('The environment file changed while loading. Reload to try again.')
 }
 
 /** Replace one env file's content, as `updateEnvironmentFile` does, and return its page. */

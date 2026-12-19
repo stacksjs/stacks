@@ -101,7 +101,7 @@ export async function readEnvironmentLayers(options: EnvironmentLayersOptions = 
   for (const layer of layers) {
     const { parsed, skippedEncrypted } = parse(layer.content, {
       privateKey,
-      processEnv: process.env as Record<string, string>,
+      processEnv: { ...process.env, ...entries } as Record<string, string>,
     })
     for (const [key, value] of Object.entries(parsed)) {
       entries[key] = value

@@ -150,3 +150,24 @@ test('a failed second backup leaves all settings files untouched', async () => {
   expect(text(location.cwd, '.env')).toBe('PORT=80\n')
   expect(text(location.cwd, '.env.staging')).toBe('NAME=initial\n')
 })
+
+test('later files expand values from earlier files and see edits immediately', async () => {
+  const options = {
+    ...project({ '.env': 'DASHBOARD_TEST_DOMAIN=base.test\n', '.env.local': 'URL=https://${DASHBOARD_TEST_DOMAIN}/\n' }),
+    env: 'staging',
+    privateKey: null,
+  }
+  const initial = await readEnvironmentLayers(options)
+  expect(initial.entries.URL).toBe('https://base.test/')
+  const result = await updateEnvironmentLayers({ DASHBOARD_TEST_DOMAIN: 'next.test' }, initial.revision, options)
+  expect(result.layers?.entries.URL).toBe('https://next.test/')
+})
+
+test('editing an exported setting retains its declaration', async () => {
+  const options = { ...project({ '.env': 'export PORT=80\n' }), privateKey: null, env: 'staging' }
+  const initial = await readEnvironmentLayers(options)
+  expect(initial.layers[0]?.raw.PORT).toBe('80')
+  const result = await updateEnvironmentLayers({ PORT: '81' }, initial.revision, options)
+  expect(result.layers?.entries.PORT).toBe('81')
+  expect(text(options.cwd, '.env')).toBe('export PORT=81\n')
+})

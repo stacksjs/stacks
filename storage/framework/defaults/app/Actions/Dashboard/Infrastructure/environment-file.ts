@@ -83,8 +83,8 @@ async function optionalFile(path: string): Promise<{ content: string, exists: bo
   }
 }
 
-function revisionFor(content: string): string {
-  return createHash('sha256').update(content).digest('hex')
+function revisionFor({ content, exists }: { content: string, exists: boolean }): string {
+  return createHash('sha256').update(exists ? content : '\0missing').digest('hex')
 }
 
 function parseEnvironmentValue(source: string): string {
@@ -203,7 +203,7 @@ export function validateEnvironmentFile(content: string): EnvironmentFileIssue[]
       continue
     }
 
-    const key = line.slice(0, separator).trim()
+    const key = line.slice(0, separator).trim().replace(/^export\s+/, '')
     if (!ENV_KEY_PATTERN.test(key)) {
       issues.push({
         line: lineNumber,
@@ -251,7 +251,7 @@ export function parseEnvironmentEntries(content: string): Record<string, string>
     if (separator < 1)
       continue
 
-    const key = line.slice(0, separator).trim()
+    const key = line.slice(0, separator).trim().replace(/^export\s+/, '')
     if (!ENV_KEY_PATTERN.test(key))
       continue
 
@@ -317,7 +317,7 @@ export async function readEnvironmentFile(options: EnvironmentFileOptions = {}):
   return {
     path: paths.name,
     content: environment.content,
-    revision: revisionFor(environment.content),
+    revision: revisionFor(environment),
     exists: environment.exists,
     updatedAt: environment.updatedAt,
     backup,
@@ -336,7 +336,7 @@ export async function updateEnvironmentFile(
   const paths = resolvedPaths(options)
   return await withEnvironmentLock(dirname(paths.envPath), async () => {
     const current = await optionalFile(paths.envPath)
-    if (revisionFor(current.content) !== expectedRevision)
+    if (revisionFor(current) !== expectedRevision)
       return { conflict: true }
 
     if (current.exists && current.content === content)
@@ -366,7 +366,7 @@ export async function updateEnvironmentEntries(
   const paths = resolvedPaths(options)
   return await withEnvironmentLock(dirname(paths.envPath), async () => {
     const current = await optionalFile(paths.envPath)
-    if (revisionFor(current.content) !== expectedRevision)
+    if (revisionFor(current) !== expectedRevision)
       return { conflict: true }
 
     const nextContent = applyEnvironmentEntries(current.content, updates)
