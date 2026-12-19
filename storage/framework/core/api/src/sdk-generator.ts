@@ -7,7 +7,7 @@
  * typed RFC 9457 `ApiClientError` handling.
  */
 
-export interface OpenApiSpecLike {
+export interface SdkOpenApiSpec {
   info?: { title?: string, version?: string }
   paths?: Record<string, Record<string, unknown>>
 }
@@ -20,7 +20,7 @@ export interface TypeScriptSdkOptions {
 }
 
 export function generateTypeScriptSdk(
-  spec: OpenApiSpecLike,
+  spec: SdkOpenApiSpec,
   options: TypeScriptSdkOptions = {},
 ): string {
   const clientName = (options.clientName ?? 'StacksApiClient').replace(/[^A-Za-z0-9_$]/g, '') || 'StacksApiClient'
@@ -87,12 +87,14 @@ export class ${clientName} {
   }
 
   private resolveUrl(path: ${pathTypeName} | (string & {}), options: ApiRequestOptions): string {
-    let resolved = String(path)
-    if (options.params) {
-      for (const [k, v] of Object.entries(options.params)) {
-        resolved = resolved.replace(new RegExp(\`\\\\{\${k}\\\\}\`, 'g'), encodeURIComponent(String(v)))
-      }
-    }
+    const params = options.params
+    let resolved = String(path).replace(/\\{[^{}]+\\}/g, (placeholder) => {
+      const key = placeholder.slice(1, -1)
+      const value = params && Object.hasOwn(params, key) ? params[key] : undefined
+      if (value === undefined || value === null)
+        throw new TypeError(\`Missing path parameter: \${key}\`)
+      return encodeURIComponent(String(value))
+    })
     if (options.query) {
       const sp = new URLSearchParams()
       for (const [k, v] of Object.entries(options.query)) {
