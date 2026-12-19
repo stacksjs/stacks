@@ -35,5 +35,5 @@ const testing = await Bun.build({
 })
 if (!testing.success) throw new Error(`Mobile testing build failed: ${testing.logs.join('\n')}`)
 
-// Validate every declared entry only after all three bundles exist.
+// The package validator follows every exported runtime entry, including browser and testing.
 await outro({ dir: import.meta.dir, startTime, result })
