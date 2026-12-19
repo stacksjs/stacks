@@ -4,7 +4,7 @@ export const DEFAULT_MAX_RETRY_AFTER_MS = 60_000
 /** Parse HTTP Retry-After into a non-negative delay; malformed values have no deadline. */
 export function retryAfterMilliseconds(
   value: string | null | undefined,
-  now = Date.now(),
+  now: number = Date.now(),
   maxMs?: number,
 ): number | null {
   const text = value?.trim()

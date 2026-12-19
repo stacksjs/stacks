@@ -414,3 +414,52 @@ describe('fetchWithBudget', () => {
       await expect(fetchWithBudget('http://127.0.0.1:9', { retry })).rejects.toBeInstanceOf(RangeError)
   })
 })
+
+it('retries the original buffered payload, URL and headers even when callers reuse them', async () => {
+  const requests: string[][] = []
+  const bytes = Buffer.from('a123z').subarray(1, 4)
+  const headers = new Headers({ 'x-operation': 'first' })
+  await withServer(async request => {
+    requests.push([new URL(request.url).pathname, request.headers.get('x-operation')!, await request.text()])
+    return new Response('result', { status: requests.length === 1 ? 503 : 200, headers: { 'Retry-After': '0' } })
+  }, async url => {
+    const target = new URL('/write', url)
+    const response = await fetchWithBudget(target, {
+      method: 'PUT',
+      body: bytes,
+      headers,
+      retry: 1,
+      observer: {
+        onResponse() {
+          bytes.fill(0)
+          headers.set('x-operation', 'second')
+          target.pathname = '/other'
+        },
+      },
+    })
+    expect(response.status).toBe(200)
+    expect(requests).toEqual([['/write', 'first', '123'], ['/write', 'first', '123']])
+  })
+})
+
+it('honors cancellation while a discarded response is still closing', async () => {
+  const original = globalThis.fetch
+  const controller = new AbortController()
+  const closed = Promise.withResolvers<void>()
+  const result = new Response(new ReadableStream({
+    cancel() {
+      queueMicrotask(() => controller.abort(new Error('stop closing')))
+      return closed.promise
+    },
+  }), { status: 503 })
+  globalThis.fetch = (async () => result) as typeof fetch
+  const watchdog = setTimeout(() => closed.reject(new Error('blocked on close')), 300)
+  try {
+    await expect(fetchWithBudget('https://api.test', { retry: 1, signal: controller.signal })).rejects.toThrow('stop closing')
+  }
+  finally {
+    clearTimeout(watchdog)
+    closed.resolve()
+    globalThis.fetch = original
+  }
+})

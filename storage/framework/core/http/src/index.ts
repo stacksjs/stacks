@@ -218,6 +218,29 @@ export async function fetchWithBudget(
   const signal = caller ? AbortSignal.any([caller, ac.signal]) : ac.signal
   const replayable = !(rest.body instanceof ReadableStream)
     && !(input instanceof Request && input.body !== null)
+  if (retry > 0 && replayable) {
+    // Snapshot mutable inputs before the first attempt. Callers can reuse
+    // their buffers and headers while the server asks us to back off.
+    signal.throwIfAborted()
+    if (input instanceof URL)
+      input = input.href
+    else if (input instanceof Request)
+      input = input.clone()
+    if (rest.headers)
+      rest.headers = new Headers(rest.headers)
+    const body = rest.body
+    if (ArrayBuffer.isView(body))
+      rest.body = new Uint8Array(body.buffer, body.byteOffset, body.byteLength).slice()
+    else if (body instanceof ArrayBuffer)
+      rest.body = body.slice(0)
+    else if (body instanceof URLSearchParams)
+      rest.body = new URLSearchParams(body)
+    else if (body instanceof FormData) {
+      const copy = new FormData()
+      body.forEach((value, key) => copy.append(key, value))
+      rest.body = copy
+    }
+  }
   const timeoutHandle = setTimeout(() => ac.abort(new Error(`Request timed out after ${timeoutMs}ms`)), timeoutMs)
   try {
     for (let attempt = 0; ; attempt++) {
@@ -239,7 +262,20 @@ export async function fetchWithBudget(
 
       // Release the response before retrying. The same buffered request bytes
       // can be replayed; an unread response must not hold a connection open.
-      await response.body?.cancel()
+      if (response.body) {
+        const closed = Promise.withResolvers<void>()
+        const abort = () => closed.reject(signal.reason)
+        signal.addEventListener('abort', abort, { once: true })
+        try {
+          void response.body.cancel().then(closed.resolve, closed.reject)
+          if (signal.aborted)
+            abort()
+          await closed.promise
+        }
+        finally {
+          signal.removeEventListener('abort', abort)
+        }
+      }
       await waitForRetry(delay, signal)
     }
   }
