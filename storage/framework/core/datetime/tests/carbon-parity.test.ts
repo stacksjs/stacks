@@ -224,6 +224,31 @@ describe('CarbonInterval / DateInterval', () => {
     expect(inverted.forHumans()).toBe('-1 hour 30 minutes')
   })
 
+  test('formats mixed signs using the net clock duration', () => {
+    expect(CarbonInterval.week().sub(CarbonInterval.days(2)).forHumans()).toBe('5 days')
+    expect(CarbonInterval.days(0.5).sub(CarbonInterval.hours(12)).forHumans()).toBe('0 seconds')
+    const hour = CarbonInterval.hour()
+    expect(hour.sub(CarbonInterval.minutes(30)).forHumans()).toBe('30 minutes')
+    expect(hour.sub(CarbonInterval.minutes(60)).forHumans()).toBe('0 seconds')
+    expect(hour.sub(CarbonInterval.minutes(150)).forHumans()).toBe('-1 hour 30 minutes')
+    expect(CarbonInterval.second().sub(CarbonInterval.milliseconds(250)).forHumans({ short: true })).toBe('750ms')
+    expect(CarbonInterval.month().sub(CarbonInterval.days(30)).forHumans()).toBe('1 month -30 days')
+  })
+
+  test('applies whole days by calendar and fractional days as elapsed time across DST', () => {
+    const start = new DateTime('2026-01-01T00:00:00Z').utc()
+    const halfDay = CarbonInterval.fromString('0.5 days')
+    expect(halfDay.applyTo(start).diffInHours(start)).toBe(12)
+    expect(halfDay.invert().applyTo(start).diffInHours(start)).toBe(-12)
+    expect(CarbonInterval.weeks(0.5).applyTo(start).diffInHours(start)).toBe(84)
+
+    const spring = new DateTime('2026-03-08T05:00:00Z').tz('America/New_York')
+    expect(halfDay.applyTo(spring).hour).toBe(13)
+    expect(CarbonInterval.days(1.5).applyTo(spring).diffInHours(spring)).toBe(35)
+    expect(() => CarbonInterval.fromString('0.5 months')).toThrow(RangeError)
+    expect(() => CarbonInterval.years(0.5)).toThrow(RangeError)
+  })
+
   test('fromString() parses human strings and ISO-8601 durations', () => {
     expect(CarbonInterval.fromString('1h 30m').totalSeconds()).toBe(5400)
     expect(CarbonInterval.fromString('2 days, 4 hours and 15 minutes').totalMinutes()).toBe(2 * 1440 + 4 * 60 + 15)
@@ -236,6 +261,42 @@ describe('CarbonInterval / DateInterval', () => {
 })
 
 describe('CarbonPeriod / DatePeriod', () => {
+  test('uses the effective direction when inverting an already negative interval', () => {
+    const step = CarbonInterval.days(-1).invert()
+    expect(step.isInverted()).toBe(false)
+    expect(step.forHumans()).toBe('1 day')
+    expect(CarbonPeriod.create('2026-01-01', step, '2026-01-03').map(date => date.day)).toEqual([1, 2, 3])
+    expect(CarbonPeriod.create('2026-01-03', step.invert(), '2026-01-01').map(date => date.day)).toEqual([3, 2, 1])
+  })
+
+  test('takes calendar steps according to actual progress, stopping on a stall or reversal', () => {
+    const step = CarbonInterval.month().sub(CarbonInterval.days(30))
+    expect(step.totalDays()).toBe(0)
+    expect(step.isEmpty()).toBe(false)
+    expect(CarbonInterval.month().equals(CarbonInterval.days(30))).toBe(false)
+    expect(CarbonInterval.days(0.5).equals(CarbonInterval.hours(12))).toBe(true)
+    expect(CarbonInterval.day().sub(CarbonInterval.hours(24)).isEmpty()).toBe(false)
+    expect(CarbonInterval.hour().sub(CarbonInterval.minutes(60)).isEmpty()).toBe(true)
+    const days = (from: string, to: string) => CarbonPeriod.create(from, step, to)
+      .recurrences(6)
+      .map(date => date.toDateString())
+    expect(days('2026-01-01', '2026-01-03')).toEqual(['2026-01-01', '2026-01-02', '2026-01-03'])
+    expect(days('2026-04-01', '2026-04-05')).toEqual(['2026-04-01'])
+    expect(days('2026-02-01', '2026-01-01')).toEqual(['2026-02-01', '2026-01-30', '2026-01-29'])
+  })
+
+  test('indexes candidates independently from accepted recurrences', () => {
+    const even = (date: DateTime, index: number) => {
+      if (date.day > 5) throw new Error('Expected three matches by January 5')
+      return index % 2 === 0
+    }
+    const period = CarbonPeriod.create('2026-01-01').filter(even)
+    expect(period.until('2026-01-05').map(date => date.day)).toEqual([1, 3, 5])
+    expect(period.recurrences(3).map(date => date.day)).toEqual([1, 3, 5])
+    expect(period.excludeStartDate().recurrences(2).map(date => date.day)).toEqual([3, 5])
+    expect(period.filter((date, index) => date.day === index + 1).recurrences(2).count()).toBe(2)
+  })
+
   test('iterates inclusive ranges with custom steps, filters, exclusions, and recurrences', () => {
     expect(DatePeriod).toBe(CarbonPeriod)
 

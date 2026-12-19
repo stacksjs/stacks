@@ -83,6 +83,9 @@ export class CarbonInterval {
   constructor(parts: IntervalParts = {}) {
     this.yearsCount = parts.years ?? 0
     this.monthsCount = parts.months ?? 0
+    if (!Number.isInteger(this.yearsCount) || !Number.isInteger(this.monthsCount)) {
+      throw new RangeError('CarbonInterval years and months must be whole numbers')
+    }
     this.weeksCount = parts.weeks ?? 0
     this.daysCount = parts.days ?? 0
     this.hoursCount = parts.hours ?? 0
@@ -256,19 +259,41 @@ export class CarbonInterval {
   }
 
   isEmpty(): boolean {
-    return this.totalMilliseconds() === 0
+    return this.yearsCount === 0 && this.monthsCount === 0
+      && this.calendarDays() === 0 && this.elapsedMilliseconds() === 0
   }
 
   isInverted(): boolean {
-    return this.inverted || this.totalMilliseconds() < 0
+    return this.totalMilliseconds() < 0
   }
 
   equals(other: CarbonInterval): boolean {
-    return this.totalMilliseconds() === other.totalMilliseconds()
+    const sign = this.inverted === other.inverted ? 1 : -1
+    return this.yearsCount === sign * other.yearsCount
+      && this.monthsCount === sign * other.monthsCount
+      && this.calendarDays() === sign * other.calendarDays()
+      && this.elapsedMilliseconds() === sign * other.elapsedMilliseconds()
   }
 
   // ── Totals ───────────────────────────────────────────
 
+  private clockMilliseconds(): number {
+    return this.hoursCount * 3_600_000
+      + this.minutesCount * 60_000
+      + this.secondsCount * 1000
+      + this.millisecondsCount
+  }
+
+  private calendarDays(): number {
+    return Math.trunc(this.weeksCount * 7 + this.daysCount)
+  }
+
+  private elapsedMilliseconds(): number {
+    const days = this.weeksCount * 7 + this.daysCount
+    return (days * 86_400_000) % 86_400_000 + this.clockMilliseconds()
+  }
+
+  /** An estimate using 365-day years, 30-day months and 24-hour days. */
   totalMilliseconds(): number {
     const sign = this.inverted ? -1 : 1
     const total = (
@@ -276,10 +301,7 @@ export class CarbonInterval {
       + this.monthsCount * 30 * 86_400_000
       + this.weeksCount * 7 * 86_400_000
       + this.daysCount * 86_400_000
-      + this.hoursCount * 3_600_000
-      + this.minutesCount * 60_000
-      + this.secondsCount * 1000
-      + this.millisecondsCount
+      + this.clockMilliseconds()
     ) * sign
     return total === 0 ? 0 : total
   }
@@ -302,17 +324,20 @@ export class CarbonInterval {
 
   // ── Application to DateTime ──────────────────────────
 
+  /**
+   * Whole days (including those from weeks) follow the local calendar across
+   * DST changes. The remaining fraction uses a fixed 24-hour day. Months and
+   * years must be integers because their lengths depend on the starting date.
+   */
   applyTo(date: DateTime, direction: 1 | -1 = 1): DateTime {
     const sign = (this.inverted ? -1 : 1) * direction
     let result = date
     if (this.yearsCount) result = result.addYears(sign * this.yearsCount)
     if (this.monthsCount) result = result.addMonthsNoOverflow(sign * this.monthsCount)
-    if (this.weeksCount) result = result.addWeeks(sign * this.weeksCount)
-    if (this.daysCount) result = result.addDays(sign * this.daysCount)
-    if (this.hoursCount) result = result.addHours(sign * this.hoursCount)
-    if (this.minutesCount) result = result.addMinutes(sign * this.minutesCount)
-    if (this.secondsCount) result = result.addSeconds(sign * this.secondsCount)
-    if (this.millisecondsCount) result = result.addMilliseconds(sign * this.millisecondsCount)
+    const wholeDays = this.calendarDays()
+    if (wholeDays) result = result.addDays(sign * wholeDays)
+    const elapsed = this.elapsedMilliseconds()
+    if (elapsed) result = result.addMilliseconds(sign * elapsed)
     return result
   }
 
@@ -323,27 +348,38 @@ export class CarbonInterval {
     const join = options.join ?? ' '
     const maxParts = options.parts
 
+    // Preserve the chosen units unless opposite signs require borrowing.
+    // Calendar fields cannot be converted into elapsed hours without a date.
+    let { weeksCount, daysCount, hoursCount, minutesCount, secondsCount, millisecondsCount } = this
+    const units = [weeksCount, daysCount, hoursCount, minutesCount, secondsCount, millisecondsCount]
+    if (units.some(value => value < 0) && units.some(value => value > 0)) {
+      weeksCount = 0
+      daysCount = this.calendarDays()
+      const ms = this.elapsedMilliseconds()
+      hoursCount = Math.trunc(ms / 3_600_000)
+      minutesCount = Math.trunc(ms / 60_000) % 60
+      secondsCount = Math.trunc(ms / 1000) % 60
+      millisecondsCount = ms % 1000
+    }
+
     const entries: Array<[number, string, string, string]> = [
       [this.yearsCount, 'year', 'years', 'y'],
       [this.monthsCount, 'month', 'months', 'mo'],
-      [this.weeksCount, 'week', 'weeks', 'w'],
-      [this.daysCount, 'day', 'days', 'd'],
-      [this.hoursCount, 'hour', 'hours', 'h'],
-      [this.minutesCount, 'minute', 'minutes', 'm'],
-      [this.secondsCount, 'second', 'seconds', 's'],
-      [this.millisecondsCount, 'millisecond', 'milliseconds', 'ms'],
+      [weeksCount, 'week', 'weeks', 'w'],
+      [daysCount, 'day', 'days', 'd'],
+      [hoursCount, 'hour', 'hours', 'h'],
+      [minutesCount, 'minute', 'minutes', 'm'],
+      [secondsCount, 'second', 'seconds', 's'],
+      [millisecondsCount, 'millisecond', 'milliseconds', 'ms'],
     ]
 
+    const mixed = entries.some(([value]) => value < 0) && entries.some(([value]) => value > 0)
     const formatted: string[] = []
     for (const [rawVal, singular, plural, abbr] of entries) {
       if (rawVal === 0) continue
       const absVal = Math.abs(rawVal)
-      if (short) {
-        formatted.push(`${absVal}${abbr}`)
-      }
-      else {
-        formatted.push(`${absVal} ${absVal === 1 ? singular : plural}`)
-      }
+      const value = mixed ? (this.inverted ? -rawVal : rawVal) : absVal
+      formatted.push(short ? `${value}${abbr}` : `${value} ${absVal === 1 ? singular : plural}`)
       if (maxParts !== undefined && formatted.length >= maxParts) break
     }
 
@@ -352,7 +388,7 @@ export class CarbonInterval {
     }
 
     const joined = formatted.join(join)
-    return this.isInverted() ? `-${joined}` : joined
+    return !mixed && this.isInverted() ? `-${joined}` : joined
   }
 
   toString(): string {

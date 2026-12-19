@@ -3,6 +3,7 @@ import { DateTime } from './now'
 
 export type PeriodDateInput = DateTime | Date | string
 export type PeriodIntervalInput = CarbonInterval | string
+/** The zero-based step from the start date, including excluded and rejected dates. */
 export type PeriodFilter = (date: DateTime, index: number) => boolean
 
 function toDateTime(input: PeriodDateInput): DateTime {
@@ -172,8 +173,10 @@ export class CarbonPeriod implements Iterable<DateTime> {
       return
     }
 
-    const forward = !interval.isInverted()
+    // The same calendar step can advance, stall or reverse in different months.
     let current = startDate
+    let next = interval.applyTo(current)
+    const forward = next.timestamp >= current.timestamp
     let stepIndex = 0
     let yielded = 0
 
@@ -193,7 +196,7 @@ export class CarbonPeriod implements Iterable<DateTime> {
 
       const skipStart = stepIndex === 0 && excludeStart
       if (!skipStart) {
-        const passesFilters = filters.every(fn => fn(current, yielded))
+        const passesFilters = filters.every(fn => fn(current, stepIndex))
         if (passesFilters) {
           yield current
           yielded++
@@ -203,11 +206,10 @@ export class CarbonPeriod implements Iterable<DateTime> {
         }
       }
 
-      const next = interval.applyTo(current, 1)
-      if (next.timestamp === current.timestamp) {
-        return
-      }
+      const progress = forward ? next.timestamp > current.timestamp : next.timestamp < current.timestamp
+      if (!progress || current.timestamp === endDate?.timestamp) return
       current = next
+      next = interval.applyTo(current)
       stepIndex++
     }
   }
