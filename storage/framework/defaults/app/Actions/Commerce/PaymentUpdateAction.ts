@@ -1,7 +1,8 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { payments } from '@stacksjs/commerce'
+import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { commerceIdentifier, commerceMinorAmountError, commerceNotFound } from './commerce-action'
+import { commerceAliasError, commerceIdentifier, commerceMinorAmountError, commerceNotFound, commercePaymentError } from './commerce-action'
 
 export default new Action({
   name: 'Payment Update',
@@ -16,31 +17,35 @@ export default new Action({
 
     await request.validate()
 
-    const amountError = commerceMinorAmountError(request, 'amount', 'Amount', { min: 1 })
-    if (amountError)
-      return amountError
+    const error = commercePaymentError(request)
+      ?? commerceMinorAmountError(request, 'amount', 'Amount', { required: request.get('amount') !== undefined, min: 1 })
+      ?? commerceAliasError(request, ['reference_number', 'card_last_four', 'card_brand', 'billing_email', 'transaction_id', 'payment_provider'], ['order_id', 'customer_id'])
+    if (error)
+      return error
 
-    // Only the fields the request sent: an absent one copied through
-    // request.get() reached the query as undefined, which binds NULL and
-    // erased the stored value or the column default (stacksjs/stacks#3010).
-    // `refund_amount` is intentionally excluded — refunds must go through
-    // `PaymentRefundAction` (`payments.recordRefund`) so remaining-balance
-    // invariants are enforced atomically.
-    const data = request.only([
+    const data = toSnakeCaseKeys(request.only([
       'order_id',
+      'orderId',
       'customer_id',
+      'customerId',
       'amount',
       'method',
       'status',
       'currency',
       'reference_number',
+      'referenceNumber',
       'card_last_four',
+      'cardLastFour',
       'card_brand',
+      'cardBrand',
       'billing_email',
+      'billingEmail',
       'transaction_id',
+      'transactionId',
       'payment_provider',
+      'paymentProvider',
       'notes',
-    ])
+    ]))
 
     const model = await payments.update(id, data as Parameters<typeof payments.update>[1])
     if (!model)

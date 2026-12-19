@@ -49,21 +49,21 @@ export function commerceMinorAmountError(
   if (raw === undefined || raw === null || raw === '') {
     if (!options.required)
       return undefined
-    return minorAmountResponse(field, `${label} is required.`)
+    return commerceFieldError(field, `${label} is required.`)
   }
 
   const amount = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw
   if (typeof amount !== 'number' || !Number.isSafeInteger(amount))
-    return minorAmountResponse(field, `${label} must be a whole number of minor units, for example 1999 for 19.99.`)
+    return commerceFieldError(field, `${label} must be a whole number of minor units, for example 1999 for 19.99.`)
 
   const min = options.min ?? 0
   if (amount < min)
-    return minorAmountResponse(field, `${label} must be at least ${min}.`)
+    return commerceFieldError(field, `${label} must be at least ${min}.`)
 
   return undefined
 }
 
-function minorAmountResponse(field: string, message: string): Response {
+function commerceFieldError(field: string, message: string): Response {
   return response.json({ message, errors: { [field]: [message] } }, 422)
 }
 
@@ -89,11 +89,11 @@ export function commerceMinorAmountAliasError(
       return err
     const numeric = Number(raw)
     if (seenValue !== undefined && seenValue !== numeric)
-      return minorAmountResponse(fields[0], `Conflicting values provided for ${label}.`)
+      return commerceFieldError(fields[0], `Conflicting values provided for ${label}.`)
     seenValue = numeric
   }
   if (seenValue === undefined && options.required)
-    return minorAmountResponse(fields[0], `${label} is required.`)
+    return commerceFieldError(fields[0], `${label} is required.`)
   return undefined
 }
 
@@ -136,7 +136,7 @@ function resolveAliasedValue(
     if (raw === undefined || raw === null || raw === '')
       continue
     if (seen && String(resolved) !== String(raw))
-      return { value: undefined, error: minorAmountResponse(fields[0], `Conflicting values provided for ${label}.`) }
+      return { value: undefined, error: commerceFieldError(fields[0], `Conflicting values provided for ${label}.`) }
     seen = true
     resolved = raw
   }
@@ -161,11 +161,11 @@ export function commerceCouponBoundsError(
   if (rawValue !== undefined && rawValue !== null && rawValue !== '') {
     const num = Number(rawValue)
     if (!Number.isFinite(num) || num < 0)
-      return minorAmountResponse('discount_value', 'Discount value must be a non-negative number.')
+      return commerceFieldError('discount_value', 'Discount value must be a non-negative number.')
     if (discountType === 'percentage' && num > 100)
-      return minorAmountResponse('discount_value', 'Percentage discount value cannot exceed 100.')
+      return commerceFieldError('discount_value', 'Percentage discount value cannot exceed 100.')
     if (discountType === 'fixed_amount' && !Number.isSafeInteger(num))
-      return minorAmountResponse('discount_value', 'Fixed discount value must be a whole number of minor units.')
+      return commerceFieldError('discount_value', 'Fixed discount value must be a whole number of minor units.')
   }
 
   const minErr = commerceMinorAmountAliasError(request, ['min_order_amount', 'minOrderAmount'], 'Minimum order amount')
@@ -189,7 +189,7 @@ export function commerceCouponBoundsError(
     const startMs = new Date(String(rawStart)).getTime()
     const endMs = new Date(String(rawEnd)).getTime()
     if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs < startMs)
-      return minorAmountResponse('end_date', 'End date must be on or after the start date.')
+      return commerceFieldError('end_date', 'End date must be on or after the start date.')
   }
 
   return undefined
@@ -246,4 +246,29 @@ export function sliceCommercePage<T>(
     return rows
   const { perPage, offset } = resolveIndexPagination(request, defaultPerPage)
   return rows.slice(offset, offset + perPage)
+}
+
+/** Only recordRefund can update the refund amount and corresponding status together. */
+export function commercePaymentError(request: RequestInstance): Response | undefined {
+  const status = request.get('status')
+  if (status === 'refunded' || status === 'partiallyRefunded' || request.get('refund_amount') !== undefined || request.get('refundAmount') !== undefined)
+    return commerceFieldError('refund_amount', 'Record refunds through the payment refund endpoint.')
+}
+
+/** Check both spellings before toSnakeCaseKeys collapses them into a single column. */
+export function commerceAliasError(request: RequestInstance, fields: string[], ids: string[] = []): Response | undefined {
+  for (const column of [...fields, ...ids]) {
+    const alias = column.replace(/_([a-z])/g, match => match.slice(1).toUpperCase())
+    const left = request.get<unknown>(column)
+    const right = request.get<unknown>(alias)
+    const isId = ids.includes(column)
+    if (isId && [left, right].some(value => value != null && positiveIdOrNull(value) === null))
+      return commerceFieldError(column, `${column} must be a positive integer.`)
+
+    if (left === undefined || right === undefined || left === right)
+      continue
+    if (isId && left !== null && right !== null && positiveIdOrNull(left) === positiveIdOrNull(right))
+      continue
+    return commerceFieldError(column, `Conflicting values provided for ${column}.`)
+  }
 }
