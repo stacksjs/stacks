@@ -38,7 +38,7 @@ import { dashboardApi } from './dashboard-api'
 const api = '/api/dashboard/blog'
 
 export interface BlogListResponse {
-  posts: BlogPost[]
+  posts: Omit<BlogPost, 'body'>[]
   publishedCount: number
   draftCount: number
   featuredCount: number

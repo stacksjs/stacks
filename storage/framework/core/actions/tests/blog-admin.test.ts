@@ -71,6 +71,16 @@ describe('editing file-backed posts', () => {
     writeFileSync(join(dir, 'notes.md'), '---\ntitle: Notes\ndate: 2025-04-01\ndraft: True # still editing\n---\nBody')
     expect(loadPosts({ dir })).toEqual([])
     expect(getBlogPost('notes')?.draft).toBe(true)
+    saveBlogPost({ originalSlug: 'notes', title: 'Edited' })
+    expect(readFileSync(join(dir, 'notes.md'), 'utf8')).toContain('draft: True # still editing')
+    expect(loadPost('notes', { dir })).toBeNull()
+  })
+
+  it('does not publish undated notes during a title edit', () => {
+    writeFileSync(join(dir, 'notes.md'), '---\ntitle: Notes\n---\nBody')
+    saveBlogPost({ originalSlug: 'notes', title: 'Edited' })
+    expect(getBlogPost('notes')?.date).toBe('')
+    expect(loadPost('notes', { dir })).toBeNull()
   })
 
   it('keeps leading code-block indentation on repeated saves', () => {

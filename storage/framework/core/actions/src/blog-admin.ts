@@ -149,18 +149,20 @@ function serialiseValue(key: string, value: string): string {
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 }
 
-function toFileContents(post: BlogPost, original: string): string {
+function toFileContents(post: BlogPost, original: string, previous: BlogPost | null): string {
+  const { lines } = splitFrontmatter(original)
   const fm: string[] = []
 
   for (const key of FIELD_ORDER) {
     const raw = post[key]
 
     if (typeof raw === 'boolean') {
-      // Only write the boolean keys when true, since absent already means false
-      // to every reader. Saving a post that carried an explicit `featured: false`
-      // therefore drops that line: a one-time, semantically neutral diff.
-      if (raw)
-        fm.push(`${key}: true`)
+      const line = lines.findLast(line => line.slice(0, line.indexOf(':')).trim() === key)
+      const comment = line?.match(/\s+#.*$/)?.[0]
+      if (line && comment && previous?.[key] === raw)
+        fm.push(line)
+      else if (raw || comment)
+        fm.push(`${key}: ${raw}${comment ?? ''}`)
       continue
     }
 
@@ -172,7 +174,7 @@ function toFileContents(post: BlogPost, original: string): string {
   }
 
   // Keep unmanaged lines verbatim, including comments and YAML block lists.
-  for (const line of splitFrontmatter(original).lines) {
+  for (const line of lines) {
     const colon = line.indexOf(':')
     if (colon < 0 || !FIELD_ORDER.some(key => key === line.slice(0, colon).trim()))
       fm.push(line)
@@ -278,13 +280,16 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
 
   const original = originalSlug ? readFileSync(fileFor(originalSlug), 'utf8') : ''
   const previous = originalSlug ? hydrate(originalSlug, original, '') : null
-  const date = String(input.date ?? previous?.date ?? '').trim() || new Date().toISOString().slice(0, 10)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
-    throw new BlogAdminError('Date must be in YYYY-MM-DD format.')
+  // A file without a date is not a public post. Only new posts default to today.
+  const date = String(input.date ?? previous?.date ?? '').trim() || (previous ? '' : new Date().toISOString().slice(0, 10))
+  if (date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+      throw new BlogAdminError('Date must be in YYYY-MM-DD format.')
 
-  const day = new Date(`${date}T00:00:00Z`)
-  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date)
-    throw new BlogAdminError('Date must be a valid calendar date.')
+    const day = new Date(`${date}T00:00:00Z`)
+    if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date)
+      throw new BlogAdminError('Date must be a valid calendar date.')
+  }
 
   const body = normalizeBody(String(input.body ?? previous?.body ?? ''))
   if (Buffer.byteLength(body, 'utf-8') > 512 * 1024)
@@ -316,7 +321,7 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
   const target = fileFor(slug)
   const tempPath = `${target}.${process.pid}.${randomUUID()}.tmp`
   try {
-    writeFileSync(tempPath, toFileContents(post, original), 'utf-8')
+    writeFileSync(tempPath, toFileContents(post, original, previous), 'utf-8')
     renameSync(tempPath, target)
   }
   finally {

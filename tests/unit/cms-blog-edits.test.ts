@@ -1,9 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { getBlogPost, saveBlogPost } from '@stacksjs/actions'
+import { loadPost } from '@stacksjs/cms/blog'
 import { acquireDbConfigLock, ensureDatabaseConfigLoaded, initializeDbConfig, resolvedDatabaseConfig } from '@stacksjs/database'
 import { applyTestSchema } from '@stacksjs/testing/schema'
 import BlogIndex from '../../storage/framework/defaults/app/Actions/Blog/BlogIndexAction'
@@ -60,6 +61,15 @@ describe('Markdown blog edits', () => {
     expect((await BlogUpdate.handle(request('example', { body: '    second()' }))).status).toBe(200)
     expect((await BlogUpdate.handle(request('example', { title: 'Edited' }))).status).toBe(200)
     expect(getBlogPost('example')?.body).toBe('    second()')
+  })
+
+  it('keeps undated notes outside public posts until a date is set', async () => {
+    writeFileSync(join(dir, 'notes.md'), '---\ntitle: Notes\n---\nBody')
+    expect((await BlogUpdate.handle(request('notes', { title: 'Edited' }))).status).toBe(200)
+    expect(getBlogPost('notes')?.date).toBe('')
+    expect(loadPost('notes', { dir })).toBeNull()
+    expect((await BlogUpdate.handle(request('notes', { date: '2024-02-29' }))).status).toBe(200)
+    expect(loadPost('notes', { dir })?.title).toBe('Edited')
   })
 
   it('accepts explicit clears, renames and form toggles without resending a title', async () => {
