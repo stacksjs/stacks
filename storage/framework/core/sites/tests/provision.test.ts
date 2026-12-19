@@ -231,4 +231,14 @@ describe('provisionSite', () => {
     await expect(provisionSite({ name: 'Missing', subdomain: SUBDOMAIN, siteId: 12345 })).rejects.toThrow('Site 12345 not found')
     expect(await db.selectFrom('sites').select(['id']).execute()).toEqual([])
   })
+
+  it('always resolves settings as a record even when a stored blob is valid non-object JSON', async () => {
+    const { siteId } = await provisionSite({ name: 'Legacy', subdomain: SUBDOMAIN })
+    const options = { ...sitesOptions(), enabled: true, baseDomain: 'example.test', cacheTtlSeconds: 0 }
+    for (const settings of ['null', '42', '["theme"]']) {
+      await db.updateTable('sites').set({ settings }).where('id', '=', siteId).execute()
+      const resolved = await resolveSiteByHost(`${SUBDOMAIN}.example.test`, undefined, options)
+      expect(resolved?.settings).toEqual({})
+    }
+  })
 })

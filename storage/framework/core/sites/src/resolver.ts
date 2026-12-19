@@ -1,6 +1,7 @@
 import type { HostKind, ResolvedSitesOptions, SiteContext, SiteStore } from './types'
 import { config } from '@stacksjs/config'
 import { db, isInTransaction } from '@stacksjs/database/runtime'
+import { parseSettings } from './settings'
 
 /**
  * Lowercase, strip the port and any trailing dot. `Host: StMarks.CampusHQ.com:443.`
@@ -166,20 +167,6 @@ export function requestHost(
 }
 
 function rowToContext(row: Record<string, unknown>, host: string): SiteContext {
-  let settings: Record<string, unknown> = {}
-  const rawSettings = row.settings
-  if (typeof rawSettings === 'string' && rawSettings) {
-    try {
-      settings = JSON.parse(rawSettings) as Record<string, unknown>
-    }
-    catch {
-      // A malformed settings blob should not take the site down.
-    }
-  }
-  else if (rawSettings && typeof rawSettings === 'object') {
-    settings = rawSettings as Record<string, unknown>
-  }
-
   return {
     id: Number(row.id),
     uuid: String(row.uuid ?? ''),
@@ -188,7 +175,7 @@ function rowToContext(row: Record<string, unknown>, host: string): SiteContext {
     host,
     teamId: row.team_id == null ? null : Number(row.team_id),
     status: String(row.status ?? 'active'),
-    settings,
+    settings: parseSettings(row.settings),
   }
 }
 
