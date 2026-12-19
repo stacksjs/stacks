@@ -66,7 +66,7 @@ const credentialRequirements: Record<ExtensionTarget, string[][]> = {
 /** Whether the project declares this store at all. */
 export function isTargetConfigured(config: ExtensionConfig, target: ExtensionTarget): boolean {
   if (target === 'chrome')
-    return Boolean(config.chromeWebStore?.itemId)
+    return Boolean(config.chromeWebStore?.itemId?.trim() && config.chromeWebStore.publisherId?.trim())
 
   // A Firefox submission is addressed by the gecko id; without it AMO has no
   // add-on to update, whatever the listing config says.
@@ -110,7 +110,7 @@ export function planExtensionPublish(
 /** The config field a project sets to declare a store. */
 function configKeyFor(target: ExtensionTarget): string {
   if (target === 'chrome')
-    return 'chromeWebStore.itemId'
+    return 'chromeWebStore.itemId + chromeWebStore.publisherId'
   if (target === 'firefox')
     return 'firefoxAddons + geckoId'
   return 'safariBundleId + safariTeamId'

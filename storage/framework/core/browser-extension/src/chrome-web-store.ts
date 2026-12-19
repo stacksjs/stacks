@@ -259,7 +259,8 @@ export class ChromeWebStoreClient {
         return status
       if (status.lastAsyncUploadState !== 'IN_PROGRESS')
         throw new Error(`[browser-extension] Chrome Web Store package processing failed with state ${status.lastAsyncUploadState ?? 'unknown'}`)
-      await (this.options.wait ?? (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))))(2000)
+      if (attempt + 1 < maxAttempts)
+        await (this.options.wait ?? (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))))(2000)
     }
     throw new Error('[browser-extension] Chrome Web Store package processing timed out')
   }
@@ -304,10 +305,12 @@ function publishedVersion(status: ChromeWebStoreStatus, version: string): Chrome
 
 /** Build, package, upload, and optionally submit an existing Chrome Web Store item. */
 export async function publishChromeExtension(config: ExtensionConfig, options: ChromeWebStorePublishOptions): Promise<ChromeWebStorePublishResult> {
-  if (!config.chromeWebStore)
+  if (!config.chromeWebStore?.itemId?.trim() || !config.chromeWebStore.publisherId?.trim())
     throw new Error('[browser-extension] Chrome publishing needs chromeWebStore.publisherId and chromeWebStore.itemId in config/extension.ts')
   const cwd = options.cwd ?? process.cwd()
-  const packagePath = options.packagePath ?? await packageExtension(config, { target: 'chrome', version: options.version, cwd })
+  const packagePath = options.packagePath !== undefined
+    ? resolve(cwd, options.packagePath)
+    : await packageExtension(config, { target: 'chrome', version: options.version, cwd })
   const client = new ChromeWebStoreClient(options)
   const status = await client.fetchStatus(config.chromeWebStore)
   const alreadyPublished = publishedVersion(status, options.version)

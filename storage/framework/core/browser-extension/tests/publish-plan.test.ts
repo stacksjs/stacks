@@ -26,6 +26,13 @@ const allCredentials: PublishEnv = {
 }
 
 describe('isTargetConfigured', () => {
+  it('requires a publisher id before scheduling a Chrome upload', () => {
+    const config = { ...fullyConfigured(), chromeWebStore: { publisherId: ' ', itemId: 'item' } }
+    const [chrome] = planExtensionPublish(config, allCredentials, ['chrome'])
+    expect(chrome?.publish).toBe(false)
+    expect(chrome?.detail).toContain('publisherId')
+  })
+
   it('reads each store from the field that actually addresses it', () => {
     const config = fullyConfigured()
     expect(isTargetConfigured(config, 'chrome')).toBe(true)

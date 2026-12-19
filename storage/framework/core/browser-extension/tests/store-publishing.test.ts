@@ -24,6 +24,32 @@ describe('Chrome Web Store API v2', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('resolves a supplied archive relative to the extension project', async () => {
+    await Bun.write(join(dir, 'release.zip'), 'project-package')
+    const result = await publishChromeExtension({
+      name: 'Fixture', description: 'Upload', chromeWebStore: chromeConfig,
+    }, {
+      cwd: dir,
+      version: '1.0.0',
+      packagePath: 'release.zip',
+      uploadOnly: true,
+      accessToken: 'test',
+      fetch: (async () => Response.json({ uploadState: 'SUCCEEDED' })) as typeof fetch,
+    })
+    expect(result.packagePath).toBe(join(dir, 'release.zip'))
+  })
+
+  it('waits only between Chrome upload polls', async () => {
+    const delays: number[] = []
+    const client = new ChromeWebStoreClient({
+      accessToken: 'test',
+      fetch: (async () => Response.json({ lastAsyncUploadState: 'IN_PROGRESS' })) as typeof fetch,
+      wait: async (delay) => { delays.push(delay) },
+    })
+    await expect(client.waitForUpload(chromeConfig, 2)).rejects.toThrow('timed out')
+    expect(delays).toEqual([2000])
+  })
+
   it('stops before submitting a stale package version', async () => {
     const packagePath = join(dir, 'stale.zip')
     await Bun.write(packagePath, 'older-release')
