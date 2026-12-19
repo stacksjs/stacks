@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { resolveCheckoutUrl } from '../src/billable/checkout'
 import { isVerifiedSocialEmail } from '../../socials/src/types'
-import { evaluateSameOriginRequest } from '../../defaults/app/Middleware/SameOrigin'
+import { evaluateSameOriginRequest } from '../../../defaults/app/Middleware/SameOrigin'
 
 describe('upstream payments, socials, and same-origin fixes', () => {
   it('resolves scheme-less config.app.url and relative checkout paths', () => {
