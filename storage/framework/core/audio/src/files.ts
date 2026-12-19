@@ -128,7 +128,10 @@ export async function audioFileResponse(
     }
   }
 
-  const range = parseAudioByteRange(rangeHeader, size)
+  // Without a matching strong validator a client must restart the download.
+  // This helper has no Last-Modified value to validate a date against.
+  const ifRange = request?.headers.get('if-range')
+  const range = ifRange == null || ifRange === etag ? parseAudioByteRange(rangeHeader, size) : null
   if (range === 'unsatisfiable') {
     return new Response(null, {
       status: 416,

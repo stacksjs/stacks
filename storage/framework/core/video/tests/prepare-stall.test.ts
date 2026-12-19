@@ -151,3 +151,15 @@ describe('a conversion that stops moving', () => {
     expect((prepared.cause as Error).message).toBe('VideoEncoder closed')
   })
 })
+
+test('honors a cancelled upload even without browser codecs', async () => {
+  const decoder = scope.VideoDecoder
+  delete scope.VideoDecoder
+  try {
+    const reason = new Error('cancel before upload')
+    await expect(prepareVideoUpload(file, { signal: AbortSignal.abort(reason) })).rejects.toBe(reason)
+  }
+  finally {
+    scope.VideoDecoder = decoder
+  }
+})

@@ -142,6 +142,8 @@ export async function createProtectedAudioPlaylist(segments: AudioSegment[], pro
   }
   for (const [index, segment] of segments.entries()) {
     if (!Number.isFinite(segment.duration) || segment.duration <= 0 || /[\r\n"]/.test(segment.uri)) throw new TypeError(`Invalid audio segment ${index}`)
+    if (Object.hasOwn(files, segment.uri))
+      throw new TypeError(`Duplicate audio segment URI at ${index}`)
     let data = segment.data
     if (protection && cryptoKey) {
       const iv = new Uint8Array(16)

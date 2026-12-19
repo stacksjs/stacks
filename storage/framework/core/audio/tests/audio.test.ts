@@ -14,3 +14,10 @@ describe('@stacksjs/audio', () => {
   // reordering that looks equivalent turns a denied request into a 500.
   test('rejects a wrong-length signature without throwing', () => { const expires = 2000; expect(() => verifyAudioAsset('/episode.flac', expires, 'short', 'secret', 1000)).not.toThrow(); expect(verifyAudioAsset('/episode.flac', expires, 'short', 'secret', 1000)).toBe(false) })
 })
+
+test('rejects duplicate HLS segment names before a later file replaces the first', async () => {
+  await expect(createProtectedAudioPlaylist([
+    { uri: 'clip.m4s', duration: 2, data: Uint8Array.of(1) },
+    { uri: 'clip.m4s', duration: 3, data: Uint8Array.of(2) },
+  ])).rejects.toThrow(/duplicate/i)
+})

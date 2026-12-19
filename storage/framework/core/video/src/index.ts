@@ -163,6 +163,8 @@ export async function createProtectedVideoPlaylist(segments: VideoSegment[], pro
   }
   for (const [index, segment] of segments.entries()) {
     if (!Number.isFinite(segment.duration) || segment.duration <= 0 || /[\r\n"]/.test(segment.uri)) throw new TypeError(`Invalid video segment ${index}`)
+    if (Object.hasOwn(files, segment.uri))
+      throw new TypeError(`Duplicate video segment URI at ${index}`)
     let data = segment.data
     if (protection && cryptoKey) { const iv = protection.iv?.(index) ?? sequenceIv(index); data = await encryptAesWithKey(data, cryptoKey, iv); lines.push(`#EXT-X-KEY:METHOD=AES-128,URI="${protection.keyUri}",IV=0x${hex(iv)}`) }
     lines.push(`#EXTINF:${segment.duration.toFixed(6)},`, segment.uri); files[segment.uri] = data

@@ -166,3 +166,18 @@ describe('audioFileResponse', () => {
     expect(missing.status).toBe(404)
   })
 })
+
+test('resumes audio only when If-Range matches this file version', async () => {
+  const resume = (validator: string, etag?: string) => audioFileResponse(new Blob(['new audio']), new Request('https://app.test/track.mp3', {
+    headers: { Range: 'bytes=4-', 'If-Range': validator },
+  }), { etag })
+
+  const stale = await resume('"old"', 'new')
+  expect(stale.status).toBe(200)
+  expect(await stale.text()).toBe('new audio')
+  expect((await resume('W/"new"', 'new')).status).toBe(200)
+  expect((await resume('"new"')).status).toBe(200)
+  const partial = await resume('"new"', 'new')
+  expect(partial.status).toBe(206)
+  expect(await partial.text()).toBe('audio')
+})

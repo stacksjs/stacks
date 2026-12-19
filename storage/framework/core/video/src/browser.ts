@@ -105,10 +105,10 @@ export class VideoPrepareStalledError extends Error {
 export async function prepareVideoUpload(file: Blob, options: PrepareVideoUploadOptions = {}): Promise<PreparedVideoUpload> {
   const original = (reason: PreparedVideoUpload['reason'], cause?: unknown): PreparedVideoUpload =>
     ({ video: file, converter: null, reason, sourceBytes: file.size, ...(cause === undefined ? {} : { cause }) })
-  if (!canPrepareVideoUpload())
-    return original('unsupported')
   if (options.signal?.aborted)
     throw options.signal.reason ?? new DOMException('The upload was cancelled', 'AbortError')
+  if (!canPrepareVideoUpload())
+    return original('unsupported')
   // The encoder's own signal: the caller's cancel, or this watchdog giving up.
   const work = new AbortController()
   const stallMs = options.stallMs ?? STALL_MS
