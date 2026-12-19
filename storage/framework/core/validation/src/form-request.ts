@@ -118,7 +118,7 @@ function mergeCustomMessages(
     if (typeof value === 'string') {
       // Support Laravel `'field.rule': 'message'` dot syntax
       const lastDot = key.lastIndexOf('.')
-      if (lastDot > 0) {
+      if (lastDot > 0 && !Object.hasOwn(rules, key)) {
         const field = key.slice(0, lastDot)
         const ruleName = key.slice(lastDot + 1)
         grouped[field] = { ...(grouped[field] ?? {}), [ruleName]: value }

@@ -290,3 +290,15 @@ it('keeps empty arrays and optional rows in wildcard output', async () => {
   expect(await validate({ groups: [] }, rules)).toEqual({ groups: [] })
   expect(await validate({}, rules)).toEqual({})
 })
+
+it('applies database rule messages in wildcard rule lists', async () => {
+  const rules = {
+    'rows.*.code': {
+      rule: [schema.string(), Rule.unique('codes').using(async () => true)],
+      message: { unique: 'Choose a different code' },
+    },
+  }
+  await expect(validate({ rows: [{ code: 'abc' }] }, rules)).rejects.toMatchObject({
+    details: { errors: { 'rows.0.code': ['Choose a different code'] } },
+  })
+})

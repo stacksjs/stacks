@@ -167,7 +167,10 @@ export function fieldErrorMessages(
     return errors.map(error => format(error.message))
 
   const fallback = errors.some(error => !failureNames.has(error)) ? namesFromErrors((rule ?? {}) as RuleLike, value, errors) : []
-  const names = errors.map((error, index) => failureNames.has(error) ? failureNames.get(error) : fallback[index])
+  const names = errors.map((error, index) => {
+    if ('rule' in error && typeof error.rule === 'string') return error.rule
+    return failureNames.has(error) ? failureNames.get(error) : fallback[index]
+  })
   const custom = (key: string | undefined): string | undefined => {
     if (key === undefined || !Object.hasOwn(messages, key))
       return undefined
@@ -175,5 +178,5 @@ export function fieldErrorMessages(
     return typeof message === 'string' && message !== '' ? message : undefined
   }
   const fieldWide = messageKeys(rule).has(field) ? undefined : custom(field)
-  return [...new Set(errors.map((error, index) => custom(names[index]) ?? fieldWide ?? format(error.message)))]
+  return [...new Set(errors.map((error, index) => custom(names[index]) ?? fieldWide ?? custom('*') ?? format(error.message)))]
 }

@@ -290,3 +290,15 @@ it('returns field errors for data that cannot be converted to a string', async (
     expect(getErrors()[0]?.field).toBe('rows.0.code')
   })
 })
+
+it('uses field-wide form messages as a fallback to more specific messages', async () => {
+  class Profile extends FormRequest {
+    rules() { return { 'users.*.name': schema.string().required().min(3) } }
+    messages() {
+      return { 'users.*.name': 'Check this name', 'users.*.name.required': 'Enter a name' }
+    }
+  }
+  await expect(Profile.validate({ users: [{ name: 'Jo' }, {}] })).rejects.toMatchObject({
+    details: { errors: { 'users.0.name': ['Check this name'], 'users.1.name': ['Enter a name'] } },
+  })
+})
