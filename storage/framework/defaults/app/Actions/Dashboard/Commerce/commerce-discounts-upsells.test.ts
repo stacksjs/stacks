@@ -226,3 +226,39 @@ for (const dialect of ['postgres', 'mysql'] as const) {
     }
   }, 60_000)
 }
+
+test('malformed restrictions cannot turn into unrestricted promotions', () => {
+  const discount = { title: 'Bundle', type: 'buy_x_get_y', buyQuantity: 2, getQuantity: 1, getPercent: 100 }
+  for (const key of ['target', 'buyTarget', 'getTarget']) {
+    for (const target of [{ productIds: [1, false] }, { categoryIds: '7' }, { variantIds: [-1] }, { products: [1] }, []])
+      expect(discountWriteData({ ...discount, [key]: target })).toMatchObject({ ok: false, errors: { [key]: expect.any(String) } })
+  }
+  const offer = { name: 'Add socks', productIds: [1] }
+  for (const key of ['productIds', 'triggerProductIds']) {
+    for (const list of [[true], [1, [2]], ['0x10'], 'broken'])
+      expect(upsellWriteData({ ...offer, [key]: list })).toMatchObject({ ok: false, errors: { [key]: expect.any(String) } })
+  }
+})
+
+test('promotion activation and eligibility must match the submitted values', () => {
+  const discount = { title: 'Winter', type: 'fixed_amount', value: 250 }
+  const offer = { name: 'Winter', productIds: [1] }
+  expect(discountWriteData({ ...discount, method: 'coupon', code: 'ONLY' })).toMatchObject({ ok: false, errors: { method: expect.any(String) } })
+  expect(discountWriteData({ ...discount, scope: 'products' })).toMatchObject({ ok: false, errors: { scope: expect.any(String) } })
+  for (const isActive of ['false', '0', 0, false]) {
+    expect(discountWriteData({ ...discount, isActive })).toMatchObject({ ok: true, data: { is_active: false } })
+    expect(upsellWriteData({ ...offer, isActive })).toMatchObject({ ok: true, data: { is_active: false } })
+  }
+  expect(discountWriteData({ ...discount, perItem: 'true', combinesWith: { shipping: '1' } })).toMatchObject({ ok: true, data: { per_item: true, combines_with_shipping: true } })
+  expect(upsellWriteData({ ...offer, isActive: 'maybe' })).toMatchObject({ ok: false, errors: { isActive: expect.any(String) } })
+})
+
+test('promotion values and limits cannot be coerced into different amounts', () => {
+  for (const value of [true, [100], '0x50', '1e2', '1.00000000000000001']) {
+    expect(discountWriteData({ title: 'Sale', type: 'percentage', value })).toMatchObject({ ok: false, errors: { value: expect.any(String) } })
+    expect(discountWriteData({ title: 'Sale', type: 'volume', tiers: [{ percent: value, minQuantity: 3 }] })).toMatchObject({ ok: false, errors: { tiers: expect.any(String) } })
+    expect(upsellWriteData({ name: 'Sale', productIds: [2], discountPercent: value, minQuantity: value, priority: value })).toMatchObject({
+      ok: false, errors: { discountPercent: expect.any(String), minQuantity: expect.any(String), priority: expect.any(String) },
+    })
+  }
+})

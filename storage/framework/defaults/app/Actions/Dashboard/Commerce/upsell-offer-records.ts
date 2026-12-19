@@ -1,4 +1,5 @@
 import { commerceIdentifier, commerceTimestamp, commerceValue } from './commerce-record'
+import { optionalWhole, promotionFlag, promotionIds, promotionInteger } from './promotion-input'
 
 /**
  * Post-purchase offers as the dashboard shows and writes them (the
@@ -214,17 +215,6 @@ export type UpsellWriteResult =
 /** One week: longer than any post-purchase page stays open. */
 const MAX_WINDOW_MINUTES = 7 * 24 * 60
 
-function optionalWhole(value: unknown, field: string, errors: Record<string, string>, min: number, max = Number.MAX_SAFE_INTEGER): number | null {
-  if (value === undefined || value === null || value === '')
-    return null
-  const n = Number(value)
-  if (!Number.isSafeInteger(n) || n < min || n > max) {
-    errors[field] = max === Number.MAX_SAFE_INTEGER ? `must be a whole number of at least ${min}` : `must be a whole number from ${min} to ${max}`
-    return null
-  }
-  return n
-}
-
 function dateColumn(value: unknown, field: string, endOfDay: boolean, errors: Record<string, string>): string | null {
   const text = value == null ? '' : String(value).trim()
   if (!text)
@@ -265,8 +255,8 @@ export function upsellWriteData(payload: UpsellWritePayload): UpsellWriteResult 
   if (message.length > 2000)
     errors.message = 'must be 2000 characters or fewer'
 
-  const productIds = parseIdList(payload.productIds)
-  if (productIds.length === 0)
+  const productIds = promotionIds(payload.productIds, 'productIds', errors)
+  if (!errors.productIds && productIds.length === 0)
     errors.productIds = 'choose at least one product to offer'
   else if (productIds.length > 12)
     errors.productIds = 'offer at most 12 products'
@@ -283,7 +273,7 @@ export function upsellWriteData(payload: UpsellWritePayload): UpsellWriteResult 
     errors.defaultQuantity = 'must be at most the maximum quantity'
 
   const windowMinutes = optionalWhole(payload.windowMinutes, 'windowMinutes', errors, 1, MAX_WINDOW_MINUTES) ?? 30
-  const priority = payload.priority === undefined || payload.priority === null || payload.priority === '' ? 0 : Number(payload.priority)
+  const priority = payload.priority === undefined || payload.priority === null || payload.priority === '' ? 0 : promotionInteger(payload.priority)
   if (!Number.isSafeInteger(priority))
     errors.priority = 'must be a whole number'
 
@@ -292,7 +282,7 @@ export function upsellWriteData(payload: UpsellWritePayload): UpsellWriteResult 
   if (startsAt && endsAt && endsAt < startsAt)
     errors.endsAt = 'must be on or after the start date'
 
-  const triggers = parseIdList(payload.triggerProductIds)
+  const triggers = promotionIds(payload.triggerProductIds, 'triggerProductIds', errors)
   const data = {
     name,
     headline: headline || null,
@@ -306,7 +296,7 @@ export function upsellWriteData(payload: UpsellWritePayload): UpsellWriteResult 
     min_order_total: optionalWhole(payload.minOrderTotal, 'minOrderTotal', errors, 0),
     window_minutes: windowMinutes,
     priority: Number.isSafeInteger(priority) ? priority : 0,
-    is_active: payload.isActive !== false,
+    is_active: promotionFlag(payload.isActive, 'isActive', errors, true),
     starts_at: startsAt,
     ends_at: endsAt,
   }
