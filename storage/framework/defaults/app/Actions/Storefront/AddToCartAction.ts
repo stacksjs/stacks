@@ -4,7 +4,7 @@ import { db, lockRow, sqlDateTime } from '@stacksjs/database/runtime'
 import { refuse } from '@stacksjs/router'
 import { randomUUIDv7 } from 'bun'
 import { readCartCookie, writeCartCookie } from '../../Storefront/CartCookie'
-import { refreshCartTotals } from '../../Storefront/CartItems'
+import { cartInteger, refreshCartTotals } from '../../Storefront/CartItems'
 import { storefrontCurrency } from '../../Storefront/StorefrontMoney'
 
 const CART_COOKIE = 'stacks_cart'
@@ -39,8 +39,10 @@ export default new Action({
 
   async handle(request: any) {
     const slug = String(request.get('slug') ?? '').trim()
-    const rawQty = Number(request.get('quantity') ?? 1)
-    const quantity = Number.isFinite(rawQty) ? Math.max(1, Math.min(99, Math.floor(rawQty))) : 1
+    const rawQty = request.get('quantity')
+    const quantity = rawQty === undefined ? 1 : cartInteger(rawQty)
+    if (!quantity || quantity > 99)
+      return refuse('Enter a whole quantity from 1 to 99.', { field: 'quantity' })
 
     if (!slug)
       return refuse('Choose a product to add.', { field: 'slug' })
@@ -103,7 +105,9 @@ export default new Action({
         .executeTakeFirst()
 
       if (existingItem) {
-        const newQty = Math.min(99, Number(existingItem.quantity) + quantity)
+        const newQty = Number(existingItem.quantity) + quantity
+        if (newQty > 99)
+          return null
         const unitPrice = Number(product.price)
         await tx
           .updateTable('cart_items')
@@ -134,6 +138,8 @@ export default new Action({
       return { cartId: cart.id, newToken }
     })
 
+    if (!result)
+      return refuse('Your cart can hold up to 99 of this item.', { field: 'quantity' })
     if (result.newToken)
       writeCartCookie(request, CART_COOKIE, result.newToken, COOKIE_OPTS)
 

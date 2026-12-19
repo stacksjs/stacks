@@ -9,6 +9,7 @@ import { db, getDatabaseDialect, lockRow, sqlHelpers } from '@stacksjs/database/
 import { refuse } from '@stacksjs/router'
 import { sendOrderConfirmation } from '../../Mail/OrderConfirmation'
 import { readCartCookie } from '../../Storefront/CartCookie'
+import { refreshCartTotals } from '../../Storefront/CartItems'
 import { DISCOUNT_CODE_MESSAGES } from '../../Storefront/DiscountCodeMessages'
 import { storefrontCurrency } from '../../Storefront/StorefrontMoney'
 import { priceStorefront } from '../../Storefront/StorefrontPricing'
@@ -77,7 +78,8 @@ export default new Action({
     if (items.length === 0)
       return refuse('Your cart is empty.', { status: 400 })
 
-    if (!cart.email || !cart.shipping_name || !cart.shipping_address)
+    const required = [cart.email, cart.shipping_name, cart.shipping_address, cart.shipping_city, cart.shipping_state, cart.shipping_zip]
+    if (required.some(value => typeof value !== 'string' || !value.trim()))
       return refuse('Checkout details are incomplete. Go back and fill in your email and shipping address.')
 
     // Every cart line has to still be a product we sell — batch-fetched in one query.
@@ -98,19 +100,6 @@ export default new Action({
       if (!product || product.is_available === 0 || product.is_available === false)
         return refuse(`${item.product_name || 'An item in your cart'} is no longer available. Remove it to continue.`)
     }
-
-    // One customer per email — repeat shoppers reuse the same row so
-    // the dashboard's customer total isn't inflated by checkouts.
-    let customer = await (db as any)
-      .selectFrom('customers')
-      .where('email', '=', cart.email)
-      .selectAll()
-      .executeTakeFirst()
-
-    // Through commerce's store, which fills what the table requires and the
-    // checkout does not ask for, such as the avatar (#3017).
-    if (!customer)
-      customer = await customers.store({ name: cart.shipping_name, email: cart.email, uuid: randomUUIDv7() } as never)
 
     // Integer minor units of the cart's currency, priced from the authoritative
     // catalog `products.price` rather than a potentially stale `cart_items.unit_price`.
@@ -133,6 +122,23 @@ export default new Action({
       })
     }
 
+    // Let the shopper review a new catalog price and any change in shipping.
+    const changed = lines.filter((line, index) => line.unitPrice !== Number(items[index].unit_price))
+    if (changed.length) {
+      await db.transaction(async (tx: any) => {
+        for (const line of changed) {
+          await tx.updateTable('cart_items')
+            .set({ unit_price: line.unitPrice, total_price: line.unitPrice * line.quantity })
+            .where('id', '=', line.id)
+            .where('cart_id', '=', cart.id)
+            .where('quantity', '=', line.quantity)
+            .execute()
+        }
+        await refreshCartTotals(tx, cart.id)
+      })
+      return refuse('A price changed. Review your updated cart before placing the order.', { status: 409 })
+    }
+
     const codes: string[] = cart.discount_code ? [String(cart.discount_code)] : []
     let rules: DiscountRule[] = []
     try {
@@ -153,6 +159,19 @@ export default new Action({
       return refuse(`${DISCOUNT_CODE_MESSAGES[rejected.reason]} We took it off your cart; check the new total and place your order again.`, { status: 409 })
     }
     const discountTitle = priced.result.applied.filter(a => a.class !== 'shipping').map(a => a.title).join(', ')
+
+    // One customer per email — repeat shoppers reuse the same row so
+    // the dashboard's customer total isn't inflated by checkouts.
+    let customer = await (db as any)
+      .selectFrom('customers')
+      .where('email', '=', cart.email)
+      .selectAll()
+      .executeTakeFirst()
+
+    // Through commerce's store, which fills what the table requires and the
+    // checkout does not ask for, such as the avatar (#3017).
+    if (!customer)
+      customer = await customers.store({ name: cart.shipping_name, email: cart.email, uuid: randomUUIDv7() } as never)
 
     const fullAddress = [
       cart.shipping_address,

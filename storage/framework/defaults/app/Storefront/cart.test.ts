@@ -104,3 +104,31 @@ test('a discount exhausted during placement rolls the order back and keeps the c
     await database.unsafe('DROP TRIGGER exhaust_discount').execute()
   }
 })
+
+test('a catalog price change refreshes the cart for review before ordering', async () => {
+  await database.updateTable('products').set({ price: 2500 }).where('id', '=', 1).execute()
+  expect(await place.handle(request() as never)).toMatchObject({ status: 409 })
+  expect(await drawer()).toMatchObject({ subtotal: 5000, items: [{ price: 2500, lineTotal: 5000 }] })
+  expect(await place.handle(request() as never)).toMatchObject({ ok: true, total: 5000, shipping: 0 })
+})
+
+test('a rejected discount code does not register a customer', async () => {
+  await database.updateTable('carts').set({ discount_code: 'EXPIRED' }).where('id', '=', 1).execute()
+  expect(await place.handle(request() as never)).toMatchObject({ status: 409 })
+  expect(await database.selectFrom('customers').selectAll().execute()).toHaveLength(0)
+})
+
+test('checkout refuses orders with missing shipping fields even after contact was saved', async () => {
+  await database.updateTable('carts').set({ shipping_city: ' ' }).where('id', '=', 1).execute()
+  expect(await place.handle(request() as never)).toMatchObject({ status: 422 })
+  expect(await drawer()).toMatchObject({ total_items: 2 })
+})
+
+test('malformed adds and additions beyond the line limit leave the requested quantity unchanged', async () => {
+  for (const quantity of [0, ' ', 1.5, -1, 98]) {
+    expect(await add.handle(request({ slug: 'socks', quantity }) as never)).toMatchObject({ status: 422 })
+  }
+  expect(await drawer()).toMatchObject({ total_items: 2 })
+  expect(await add.handle(request({ slug: 'socks' }) as never)).toMatchObject({ ok: true })
+  expect(await drawer()).toMatchObject({ total_items: 3, subtotal: 2550 })
+})
