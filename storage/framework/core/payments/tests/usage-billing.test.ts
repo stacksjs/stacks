@@ -300,3 +300,35 @@ describe('other drivers', () => {
     }
   })
 })
+
+it('refuses a mixed pending invoice before it collects unrelated items', async () => {
+  account.items.set('other', { id: 'ii_other', customer: 'cus_1', invoice: null, metadata: {} })
+  expect(await usage.invoicePendingOverage('cus_1')).toBeNull()
+  account.items.set('overage', { id: 'ii_usage', customer: 'cus_1', invoice: null, metadata: { stacks_overage: 'slice' } })
+  await expect(usage.invoicePendingOverage('cus_1')).rejects.toThrow('unrelated')
+  expect(account.invoices.size).toBe(0)
+})
+
+it('racing invoice and meter jobs share one overage slice', async () => {
+  const ledger = usage.memoryUsageReportLedger()
+  const slice = { customer: 'cus_1', meter: 'sessions', limit: 10, usedBefore: 0, usedThrough: 15, slice: 'a', sliceEnd: new Date() }
+  const price = { id: 'price_sessions', product: 'prod_1', currency: 'usd', billing_scheme: 'per_unit', unit_amount: 10 } as any
+  const results = await Promise.all([
+    usage.invoiceOverageSlice(slice, { price }, ledger),
+    usage.reportOverageSlice(slice, ledger),
+  ])
+  expect(account.items.size + account.events.size).toBe(1)
+  expect(results.filter(result => result.skipped)).toHaveLength(1)
+})
+
+it('lets a queued reporter retry a failed delivery', async () => {
+  const ledger = usage.memoryUsageReportLedger()
+  const slice = { customer: 'cus_1', meter: 'sessions', limit: 10, usedBefore: 0, usedThrough: 15, slice: 'b', sliceEnd: new Date() }
+  const results = await Promise.allSettled([
+    usage.reportOverageSlice(slice, ledger, { report: async () => { throw new Error('offline') } }),
+    usage.reportOverageSlice(slice, ledger),
+  ])
+  expect(results[0].status).toBe('rejected')
+  expect(results[1]).toMatchObject({ status: 'fulfilled', value: { reported: 5, skipped: false } })
+  expect(account.events.size).toBe(1)
+})

@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database/runtime'
 import { assertStripeDriver } from '../driver'
 import { stripe } from '@stacksjs/payments'
 import { stacksIdempotencyKey } from '../idempotency'
+import { serializeById } from './serialize'
 
 /**
  * Usage-based billing on Stripe (stacksjs/stacks#3560): billing meters, meter
@@ -191,15 +192,21 @@ function overageSliceId(slice: OverageSlice): string {
     : stacksIdempotencyKey('overage', customerId(slice.customer), slice.meter, slice.slice)
 }
 
+// Meter events and invoice items have different provider idempotency keys.
+// Serialize both paths through the same ledger check for a given slice.
+const serializeSlice = serializeById()
+
 export async function reportOverageSlice(slice: OverageSlice, ledger: UsageReportLedger = databaseUsageReportLedger(), options: ReportOverageSliceOptions = {}): Promise<{ reported: number, skipped: boolean }> {
   const id = overageSliceId(slice)
-  if (await ledger.has(id))
-    return { reported: 0, skipped: true }
-  const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)
-  if (quantity > 0)
-    await (options.report ?? reportUsage)(slice.customer, slice.meter, quantity, { timestamp: slice.sliceEnd, idempotencyKey: id })
-  await ledger.add(id, quantity)
-  return { reported: quantity, skipped: false }
+  return serializeSlice(id, async () => {
+    if (await ledger.has(id))
+      return { reported: 0, skipped: true }
+    const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)
+    if (quantity > 0)
+      await (options.report ?? reportUsage)(slice.customer, slice.meter, quantity, { timestamp: slice.sliceEnd, idempotencyKey: id })
+    await ledger.add(id, quantity)
+    return { reported: quantity, skipped: false }
+  })
 }
 
 /* -------------------------------------------------------------------------- */
@@ -297,8 +304,12 @@ const OVERAGE_ITEM_KEY = 'stacks_overage'
  */
 export async function invoiceOverageSlice(slice: OverageSlice, options: InvoiceOverageSliceOptions, ledger: UsageReportLedger = databaseUsageReportLedger()): Promise<{ reported: number, skipped: boolean, items: string[] }> {
   assertStripeDriver('usage-based billing')
-  const customer = customerId(slice.customer)
   const id = overageSliceId(slice)
+  return serializeSlice(id, () => createOverageItems(id, slice, options, ledger))
+}
+
+async function createOverageItems(id: string, slice: OverageSlice, options: InvoiceOverageSliceOptions, ledger: UsageReportLedger): Promise<{ reported: number, skipped: boolean, items: string[] }> {
+  const customer = customerId(slice.customer)
   if (await ledger.has(id))
     return { reported: 0, skipped: true, items: [] }
   const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)
@@ -351,12 +362,19 @@ export async function invoicePendingOverage(customer: UsageCustomer, options: In
   assertStripeDriver('usage-based billing')
   const id = customerId(customer)
   const pending: string[] = []
+  let unrelated = false
   for await (const item of stripe.invoiceItems.list({ customer: id, pending: true, limit: 100 })) {
     if (item.metadata?.[OVERAGE_ITEM_KEY])
       pending.push(item.id)
+    else
+      unrelated = true
   }
   if (pending.length === 0)
     return null
+  // "include" collects every pending item for the customer, even those
+  // omitted from the key. Do not auto-collect another workflow's items.
+  if (unrelated)
+    throw new Error('[payments] Cannot invoice overage while unrelated invoice items are pending.')
   return await stripe.invoices.create({
     customer: id,
     collection_method: 'charge_automatically',

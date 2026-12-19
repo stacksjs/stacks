@@ -5,6 +5,7 @@ import { formatDate, isUniqueViolation } from '@stacksjs/orm'
 import { subscriptionPeriodEnd } from '../driver/stripe'
 import { stripe } from '../drivers/stripe'
 import { invalidateEntitlements } from '../entitlements'
+import { serializeById } from './serialize'
 
 /**
  * Keeping the `subscriptions` table in step with Stripe.
@@ -119,7 +120,7 @@ async function userIdFor(subscription: Stripe.Subscription): Promise<number | nu
 
 // Serialize retrieval and persistence for one provider id in this process.
 // Run app callbacks outside the queue: a callback may itself initiate a sync.
-const pendingSyncs = new Map<string, Promise<void>>()
+const serializeSync = serializeById()
 
 /**
  * Write what Stripe holds for a subscription to its row, creating the row when
@@ -129,25 +130,15 @@ const pendingSyncs = new Map<string, Promise<void>>()
  */
 export async function syncStripeSubscription(input: string | Stripe.Subscription, options: { refetch?: boolean } = {}): Promise<SyncedSubscription | null> {
   const id = typeof input === 'string' ? input : input.id
-  const previous = pendingSyncs.get(id) ?? Promise.resolve()
-  const operation = previous.then(() => persistSubscription(id, input, options.refetch))
-  const settled = operation.then(() => {}, () => {})
-  pendingSyncs.set(id, settled)
-  try {
-    const result = await operation
-    if (!result)
-      return null
-    const { synced, subscription } = result
-    if (synced.changed) {
-      for (const handler of [...syncedHandlers])
-        await handler(synced, subscription)
-    }
-    return synced
+  const result = await serializeSync(id, () => persistSubscription(id, input, options.refetch))
+  if (!result)
+    return null
+  const { synced, subscription } = result
+  if (synced.changed) {
+    for (const handler of [...syncedHandlers])
+      await handler(synced, subscription)
   }
-  finally {
-    if (pendingSyncs.get(id) === settled)
-      pendingSyncs.delete(id)
-  }
+  return synced
 }
 
 async function persistSubscription(id: string, input: string | Stripe.Subscription, refetch?: boolean): Promise<{ synced: SyncedSubscription, subscription: Stripe.Subscription } | null> {
