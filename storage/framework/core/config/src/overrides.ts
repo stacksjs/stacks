@@ -261,20 +261,12 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
       }
     }
     catch (err: unknown) {
-      // Distinguish "file simply doesn't exist" from "file exists but is
-      // malformed". The first is the common case (projects don't ship
-      // every config category) and is fine to silence. The second is a
-      // bug that used to silently fall through to defaults — surface it
-      // on stderr so users can spot the typo / syntax error in their
-      // config file. A compiled-in file exists by definition.
-      const code = (err as { code?: string })?.code
+      // The directory listing (or bundle) already confirmed this file.
+      // A missing module can be one of its imports and must be reported.
       const msg = (err as { message?: string })?.message ?? String(err)
-      const isMissing = !bundled && (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND' || /Cannot find module/i.test(msg))
-      if (!isMissing) {
-        source.failed.push({ name, error: msg })
-        // eslint-disable-next-line no-console
-        console.warn(`[config] Failed to load ${String(key)} config from ${modulePath}: ${msg}`)
-      }
+      source.failed.push({ name, error: msg })
+      // eslint-disable-next-line no-console
+      console.warn(`[config] Failed to load ${String(key)} config from ${modulePath}: ${msg}`)
     }
   }
 

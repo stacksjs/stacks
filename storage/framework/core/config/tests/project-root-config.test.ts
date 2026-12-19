@@ -81,3 +81,17 @@ test('rejects invalid cached settings at boot unless validation is explicitly sk
     rmSync(cacheDir, { recursive: true, force: true })
   }
 })
+
+test('reports a missing dependency of an existing config file', async () => {
+  const file = join(root, 'config/fleet.ts')
+  writeFileSync(file, 'import value from "./missing-fleet-data"; export default { value }')
+  try {
+    const result = await appNameFrom(root)
+    expect(result.stderr).toContain('Failed to load fleet config')
+    expect(result.stderr).toContain('missing-fleet-data')
+    expect(result.name).toBe('Fixture From Project Config')
+  }
+  finally {
+    rmSync(file)
+  }
+})
