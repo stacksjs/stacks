@@ -42,9 +42,9 @@ function acceptQuality(acceptHeader: string, mediaType: string): number {
     if (segments[0] !== target) continue
     let q = 1
     for (let i = 1; i < segments.length; i++) {
-      const m = /^q=([01](?:\.\d{1,3})?)$/.exec(segments[i]!)
+      const m = /^q=(?:0(?:\.\d{1,3})?|1(?:\.0{1,3})?)$/.exec(segments[i]!)
       if (m) {
-        q = Number(m[1])
+        q = Number(segments[i]!.slice(2))
       }
     }
     if (q > best) best = q
@@ -105,7 +105,7 @@ export function localePrefixFromRequest(request: unknown, options?: FormLocaleOp
     try {
       const parsed = new URL(referer)
       const allowed = allowedOriginSet(request, options)
-      if (allowed.size === 0 || allowed.has(parsed.origin.toLowerCase())) {
+      if (allowed.size > 0 && allowed.has(parsed.origin.toLowerCase())) {
         const pathname = parsed.pathname
         for (const locale of nonDefault) {
           if (pathname === `/${locale}` || pathname.startsWith(`/${locale}/`))
@@ -137,7 +137,8 @@ export function isSafeRelativeRedirectPath(location: string): boolean {
     return false
   if (location.startsWith('//') || location.startsWith('/\\'))
     return false
-  if (/[\\\r\n\0]/.test(location))
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1F\x7F\\]/.test(location))
     return false
   return true
 }

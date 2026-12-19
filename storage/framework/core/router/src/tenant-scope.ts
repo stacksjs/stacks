@@ -114,21 +114,25 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
       }
 
       const allowedSet = new Set(allowed.map(id => String(id)))
+      const seenNormalized = new Set<string>()
+
+      function trackAndAssert(raw: unknown): void {
+        assertAllowed(raw, allowedSet)
+        const id = normalize(raw)
+        if (id !== null) {
+          seenNormalized.add(String(id))
+          if (seenNormalized.size > 1) {
+            failForbidden('Conflicting tenant selectors across request.')
+          }
+        }
+      }
 
       const url = typeof request.url === 'string' ? parseUrlSafely(request.url) : null
       if (url) {
-        const selectors: string[] = []
         for (const key of queryKeys) {
           for (const v of url.searchParams.getAll(key)) {
-            if (v.trim() !== '') selectors.push(v)
+            trackAndAssert(v)
           }
-        }
-        const uniqueSelectors = new Set(selectors.map(v => String(normalize(v) ?? v)))
-        if (uniqueSelectors.size > 1) {
-          failForbidden('Conflicting tenant selectors in query parameters.')
-        }
-        for (const value of selectors) {
-          assertAllowed(value, allowedSet)
         }
       }
 
@@ -136,7 +140,7 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
         const contentType = request.headers?.get?.('content-type')?.toLowerCase() ?? ''
         let body: Record<string, unknown> | null = null
 
-        if (contentType.includes('application/json') || contentType.includes('+json')) {
+        if (contentType.includes('application/json') || contentType.includes('+json') || request.jsonBody !== undefined) {
           const preParsed = request.jsonBody
           const parsed: unknown = preParsed !== undefined
             ? preParsed
@@ -147,7 +151,7 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
                 const rec = item as Record<string, unknown>
                 for (const key of bodyKeys) {
                   if (key in rec && rec[key] !== undefined && rec[key] !== '') {
-                    assertAllowed(rec[key], allowedSet)
+                    trackAndAssert(rec[key])
                   }
                 }
               }
@@ -157,17 +161,63 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
             body = parsed as Record<string, unknown>
           }
         }
+        else if (contentType.includes('application/x-www-form-urlencoded')) {
+          const pre = typeof request.all === 'function' ? request.all() : request.formBody
+          if (pre && typeof pre === 'object' && !Array.isArray(pre)) {
+            body = pre as Record<string, unknown>
+          }
+          else if (typeof request.clone === 'function') {
+            const rawText = await request.clone().text().catch(() => '')
+            if (rawText) {
+              const params = new URLSearchParams(rawText)
+              for (const key of bodyKeys) {
+                for (const v of params.getAll(key)) {
+                  if (v.trim() !== '') trackAndAssert(v)
+                }
+              }
+            }
+          }
+        }
+        else if (contentType.includes('multipart/form-data')) {
+          const pre = typeof request.all === 'function' ? request.all() : request.formBody
+          if (pre && typeof pre === 'object' && !Array.isArray(pre)) {
+            body = pre as Record<string, unknown>
+          }
+          else if (typeof request.clone === 'function') {
+            const fd = await request.clone().formData().catch(() => null)
+            if (fd) {
+              for (const key of bodyKeys) {
+                for (const v of fd.getAll(key)) {
+                  if (typeof v === 'string' && v.trim() !== '') trackAndAssert(v)
+                }
+              }
+            }
+          }
+        }
         else {
           const all = typeof request.all === 'function' ? request.all() : request.formBody
           if (all && typeof all === 'object' && !Array.isArray(all)) {
             body = all as Record<string, unknown>
+          }
+          else if (typeof request.clone === 'function') {
+            const rawText = await request.clone().text().catch(() => '')
+            const trimmed = rawText.trim()
+            if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+              try {
+                const parsed = JSON.parse(trimmed) as unknown
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                  body = parsed as Record<string, unknown>
+                }
+              }
+              catch {}
+            }
           }
         }
 
         if (body) {
           for (const key of bodyKeys) {
             if (key in body && body[key] !== undefined && body[key] !== '') {
-              assertAllowed(body[key], allowedSet)
+              trackAndAssert(body[key])
             }
           }
         }
