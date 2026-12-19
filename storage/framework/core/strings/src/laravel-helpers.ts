@@ -560,14 +560,17 @@ export function replaceArray(search: string, replace: readonly string[], subject
 }
 
 /**
- * Count the number of non-overlapping occurrences of `needle` in `haystack`.
+ * Count non-overlapping occurrences within a code point range, as in Stringable.substr.
  */
 export function substrCount(haystack: string, needle: string, offset = 0, length?: number): number {
   if (needle === '') return 0
-  const start = offset < 0 ? Math.max(0, haystack.length + offset) : offset
-  const slice = length !== undefined
-    ? haystack.slice(start, start + Math.max(0, length))
-    : haystack.slice(start)
+  let slice = haystack
+  if (offset !== 0 || length !== undefined) {
+    const chars = Array.from(haystack)
+    const start = offset < 0 ? Math.max(0, chars.length + offset) : offset
+    const end = length === undefined ? chars.length : length < 0 ? Math.max(0, chars.length + length) : start + length
+    slice = chars.slice(start, end).join('')
+  }
 
   let count = 0
   let pos = 0

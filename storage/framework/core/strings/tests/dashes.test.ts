@@ -29,3 +29,10 @@ describe('every dash separates the words of a slug', () => {
     expect(slugify(`Rock${EM_DASH}Paper`, { replacement: '_' })).toBe('Rock_Paper')
   })
 })
+
+it('slug retains strict lowercase defaults when customizing the separator or locale', () => {
+  expect(slug('Hey There!', { replacement: '_' })).toBe('hey_there')
+  expect(slug('Äpfel!', { locale: 'de' })).toBe('aepfel')
+  expect(slug('Hey There!', { lower: false })).toBe('Hey-There')
+  expect(slug('Hey There!', { strict: false })).toBe('hey-there!')
+})

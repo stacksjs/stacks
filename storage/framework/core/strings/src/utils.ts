@@ -185,12 +185,10 @@ export function random(size = 16, dict: string = urlAlphabet): string {
  * ```
  */
 export function slug(str: string, options?: SlugOptions): string {
-  if (options)
-    return slugify(str, options)
-
   return slugify(str, {
-    lower: true,
-    strict: true,
+    ...options,
+    lower: options?.lower ?? true,
+    strict: options?.strict ?? true,
   })
 }
 

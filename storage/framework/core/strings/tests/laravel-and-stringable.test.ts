@@ -323,3 +323,23 @@ describe('Stringable & Str.of()', () => {
     expect(Str.of('**bold**').inlineMarkdown().value()).toBe('<strong>bold</strong>')
   })
 })
+
+test('substrCount uses the same code point ranges as Stringable.substr', () => {
+  expect(substrCount('😀ab😀', 'a', 1, 1)).toBe(1)
+  expect(stringable('😀ab😀').substrCount('b', -2, 1)).toBe(1)
+  expect(substrCount('😀ab😀', '😀', 0, -1)).toBe(1)
+})
+
+test('Stringable predicates and matches are repeatable with shared stateful patterns', () => {
+  const ids = /id=(\d+)/g
+  const line = stringable('id=12 id=34')
+  ids.lastIndex = 5
+  expect(line.match(ids).toString()).toBe('12')
+  expect(line.match(ids).toString()).toBe('12')
+  expect(line.replace(ids, '$1').toString()).toBe('12 34')
+  expect(ids.lastIndex).toBe(5)
+  const prefix = /id/y
+  expect(line.test(prefix)).toBe(true)
+  expect(line.test(prefix)).toBe(true)
+  expect(prefix.lastIndex).toBe(0)
+})

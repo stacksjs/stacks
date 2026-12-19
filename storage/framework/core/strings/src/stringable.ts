@@ -7,6 +7,11 @@ import p from './pluralize'
 import * as u from './utils'
 import { isAscii } from './validators'
 
+// Stateful expressions otherwise resume a previous call and update the caller's lastIndex.
+function freshPattern(pattern: RegExp): RegExp {
+  return pattern.global || pattern.sticky ? new RegExp(pattern) : pattern
+}
+
 function wrapIfString(result: Stringable | string): Stringable {
   return result instanceof Stringable ? result : new Stringable(result)
 }
@@ -201,7 +206,7 @@ export class Stringable {
 
   replace(search: string | RegExp, replacement: string): Stringable {
     if (search instanceof RegExp) {
-      return new Stringable(this.raw.replace(search, replacement))
+      return new Stringable(this.raw.replace(freshPattern(search), replacement))
     }
     if (search === '') return new Stringable(this.raw)
     return new Stringable(this.raw.split(search).join(replacement))
@@ -320,11 +325,11 @@ export class Stringable {
   }
 
   test(pattern: RegExp): boolean {
-    return pattern.test(this.raw)
+    return freshPattern(pattern).test(this.raw)
   }
 
   match(pattern: RegExp): Stringable {
-    const m = pattern.exec(this.raw)
+    const m = freshPattern(pattern).exec(this.raw)
     if (!m) return new Stringable('')
     return new Stringable(m[1] ?? m[0] ?? '')
   }
