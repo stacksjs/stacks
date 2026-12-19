@@ -22,8 +22,8 @@ export function lowercase(str: string): string {
 const SPLIT_LOWER_UPPER_RE = /([\p{Ll}\d])(\p{Lu})/gu
 const SPLIT_UPPER_UPPER_RE = /(\p{Lu})(\p{Lu}\p{Ll})/gu
 
-// Used to iterate over the initial split result and separate numbers.
-const SPLIT_SEPARATE_NUMBER_RE = /(\d)\p{Ll}|(\p{L})\d/u
+// Keep combining marks with their base, including when it is a digit.
+const NUMBER_OR_WORD_RE = /(?:\p{N}\p{M}*)+|[\p{L}\p{M}]+/gu
 
 // Regexp involved with stripping non-word characters from the result. Marks
 // (`\p{M}`) belong to the letter before them: stripping them cut Hindi and Thai
@@ -89,17 +89,7 @@ export function split(value: string): string[] {
  * Split the input string into an array of words, separating numbers.
  */
 export function splitSeparateNumbers(value: string): string[] {
-  const words = split(value)
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i]
-    if (word === undefined) continue
-    const match = SPLIT_SEPARATE_NUMBER_RE.exec(word)
-    if (match) {
-      const offset = match.index + (match[1] ?? match[2] ?? '').length
-      words.splice(i, 1, word.slice(0, offset), word.slice(offset))
-    }
-  }
-  return words
+  return split(value).flatMap(word => word.match(NUMBER_OR_WORD_RE) ?? [])
 }
 
 /**
@@ -292,28 +282,21 @@ function splitPrefixSuffix(
     = options.prefixCharacters ?? DEFAULT_PREFIX_SUFFIX_CHARACTERS
   const suffixCharacters
     = options.suffixCharacters ?? DEFAULT_PREFIX_SUFFIX_CHARACTERS
-  let prefixIndex = 0
-  let suffixIndex = input.length
+  if (!prefixCharacters && !suffixCharacters)
+    return ['', splitFn(input), '']
 
-  while (prefixIndex < input.length) {
-    const char = input.charAt(prefixIndex)
-    if (!prefixCharacters.includes(char))
-      break
-    prefixIndex++
-  }
-
-  while (suffixIndex > prefixIndex) {
-    const index = suffixIndex - 1
-    const char = input.charAt(index)
-    if (!suffixCharacters.includes(char))
-      break
-    suffixIndex = index
-  }
+  const chars = Array.from(input)
+  let start = 0
+  let end = chars.length
+  while (start < end && prefixCharacters.includes(chars[start]!))
+    start++
+  while (end > start && suffixCharacters.includes(chars[end - 1]!))
+    end--
 
   return [
-    input.slice(0, prefixIndex),
-    splitFn(input.slice(prefixIndex, suffixIndex)),
-    input.slice(suffixIndex),
+    chars.slice(0, start).join(''),
+    splitFn(chars.slice(start, end).join('')),
+    chars.slice(end).join(''),
   ]
 }
 

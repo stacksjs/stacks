@@ -319,3 +319,14 @@ describe('edge cases', () => {
     expect(camelCase('a b c')).toBe('aBC')
   })
 })
+
+it('separates Unicode number runs even next to uncased letters or accents', () => {
+  expect(splitSeparateNumbers('第１２章')).toEqual(['第', '１２', '章'])
+  expect(splitSeparateNumbers('cafe\u0301١٢ab')).toEqual(['cafe\u0301', '١٢', 'ab'])
+})
+
+it('preserves only whole matching prefix and suffix code points', () => {
+  const options = { prefixCharacters: '😀', suffixCharacters: '😀' }
+  expect(kebabCase('😁Hello World😁', options)).toBe('hello-world')
+  expect(kebabCase('😀Hello World😀', options)).toBe('😀hello-world😀')
+})
