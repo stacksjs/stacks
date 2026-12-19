@@ -2,8 +2,8 @@ import { localDirectoryPage } from '../directory-page'
 import type { DirectoryPage, DirectoryPageOptions } from '../types'
 import { Buffer } from 'node:buffer'
 import { file, write as bunWrite } from 'bun'
-import { chmod, copyFile, lstat, mkdir, rename, rm, unlink } from 'node:fs/promises'
-import { dirname, join, relative } from 'node:path'
+import { chmod, lstat, mkdir, unlink } from 'node:fs/promises'
+import { join, relative } from 'node:path'
 import type {
   ChecksumOptions,
   DirectoryEntry,
@@ -24,7 +24,7 @@ import type {
 } from '../types'
 import { createDirectoryListing } from '../types'
 import { createSignedStorageToken } from '../signed-url'
-import { publicUrlFor, resolveStoragePath, signedUrlBase, writeAtomically, writeStreamToFile } from '../filesystem-common'
+import { copyAtomically, moveRegularFile, publicUrlFor, removeDirectory, resolveStoragePath, signedUrlBase, writeAtomically, writeStreamToFile } from '../filesystem-common'
 
 export class BunStorageAdapter implements StorageAdapter {
   private root: string
@@ -229,7 +229,7 @@ export class BunStorageAdapter implements StorageAdapter {
     const fullPath = this.resolvePath(path)
     if (fullPath === this.resolvePath(''))
       throw new Error('[storage/bun] Refusing to delete the storage root directory')
-    await rm(fullPath, { recursive: true, force: true })
+    await removeDirectory(fullPath)
   }
 
   async createDirectory(path: string): Promise<void> {
@@ -238,17 +238,11 @@ export class BunStorageAdapter implements StorageAdapter {
   }
 
   async moveFile(from: string, to: string): Promise<void> {
-    const fromPath = this.resolvePath(from)
-    const toPath = this.resolvePath(to)
-    await mkdir(dirname(toPath), { recursive: true })
-    await rename(fromPath, toPath)
+    await moveRegularFile(this.resolvePath(from), this.resolvePath(to))
   }
 
   async copyFile(from: string, to: string): Promise<void> {
-    const fromPath = this.resolvePath(from)
-    const toPath = this.resolvePath(to)
-    await mkdir(dirname(toPath), { recursive: true })
-    await copyFile(fromPath, toPath)
+    await copyAtomically(this.resolvePath(from), this.resolvePath(to))
   }
 
   async stat(path: string): Promise<StatEntry> {

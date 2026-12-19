@@ -13,7 +13,7 @@
  * under that Bun.
  */
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -98,6 +98,19 @@ describe.each(ADAPTERS)('the %s adapter', (_name, Adapter) => {
 
     expect(readFileSync(join(root, 'report.csv'), 'utf8')).toBe('the original')
     expect(leftovers()).toEqual([])
+  })
+
+  test('copy replaces only the named destination, retaining its private mode', async () => {
+    const target = join(root, 'report.txt')
+    writeFileSync(target, 'private', { mode: 0o600 })
+    linkSync(target, join(root, 'backup.txt'))
+    writeFileSync(join(root, 'source.txt'), 'replacement', { mode: 0o644 })
+
+    await disk.copyFile('source.txt', 'report.txt')
+
+    expect(await disk.readToString('report.txt')).toBe('replacement')
+    expect(await disk.readToString('backup.txt')).toBe('private')
+    expect(statSync(target).mode & 0o777).toBe(0o600)
   })
 
   test('a completed write replaces the file, and keeps its mode', async () => {

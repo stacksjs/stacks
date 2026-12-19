@@ -42,3 +42,11 @@ test('memory stream writes release their locks on success and failure', async ()
   await expect(disk.putStream('aborted.txt', new ReadableStream(), { signal: abort.signal })).rejects.toThrow()
   expect(await disk.fileExists('aborted.txt')).toBe(false)
 })
+
+test('a memory disk refuses deletion of the root or a regular file as a directory', async () => {
+  const disk = new InMemoryStorageAdapter()
+  await disk.write('keep', 'original')
+  await expect(disk.deleteDirectory('keep')).rejects.toThrow()
+  await expect(disk.deleteDirectory('./')).rejects.toThrow()
+  expect(await disk.readToString('keep')).toBe('original')
+})

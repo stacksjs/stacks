@@ -5,8 +5,8 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { lstatSync } from 'node:fs'
-import { chmod, link, lstat, mkdir, open, rename, rm } from 'node:fs/promises'
+import { type BigIntStats, lstatSync } from 'node:fs'
+import { chmod, constants, copyFile, link, lstat, mkdir, open, rename, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 
@@ -38,6 +38,44 @@ export function resolveStoragePath(root: string, path: string): string {
     }
   }
   return rel ? target : base
+}
+
+async function existingEntry(path: string): Promise<BigIntStats | undefined> {
+  try {
+    return await lstat(path, { bigint: true })
+  }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+      throw error
+    return undefined
+  }
+}
+
+export async function removeDirectory(path: string): Promise<void> {
+  const entry = await existingEntry(path)
+  if (!entry)
+    return
+  if (!entry.isDirectory())
+    throw new Error(`Not a directory: ${path}`)
+  await rm(path, { recursive: true, force: true })
+}
+
+export async function moveRegularFile(from: string, to: string): Promise<void> {
+  if (!(await lstat(from)).isFile())
+    throw new Error(`Not a regular file: ${from}`)
+  await mkdir(dirname(to), { recursive: true })
+  await rename(from, to)
+}
+
+/** Replace a directory entry, never the contents of a possibly shared inode. */
+export async function copyAtomically(from: string, to: string): Promise<void> {
+  const source = await lstat(from, { bigint: true })
+  if (!source.isFile())
+    throw new Error(`Not a regular file: ${from}`)
+  const destination = await existingEntry(to)
+  if (destination && source.dev === destination.dev && source.ino === destination.ino)
+    return
+  await writeAtomically(to, temporary => copyFile(from, temporary, constants.COPYFILE_EXCL))
 }
 
 /**
@@ -74,11 +112,11 @@ export async function writeAtomically(fullPath: string, write: (temporary: strin
     }
     // Use lstat (not stat) so a symlink at fullPath is rejected instead of copying
     // the symlink target's mode, and strip suid/sgid/sticky bits (& 0o777).
-    const previous = await lstat(fullPath).catch(() => null)
+    const previous = await existingEntry(fullPath)
     if (previous?.isSymbolicLink())
       throw new Error(`Refusing to overwrite symlink at storage path '${fullPath}'`)
     if (previous)
-      await chmod(temporary, previous.mode & 0o777)
+      await chmod(temporary, Number(previous.mode) & 0o777)
     await rename(temporary, fullPath)
   }
   catch (error) {

@@ -23,6 +23,20 @@ for (const [name, Adapter] of [['local', LocalStorageAdapter], ['bun', BunStorag
       expect(await disk.readToString('keep')).toBe('original')
     })
 
+    test('moveFile rejects directory trees before it can relocate them', async () => {
+      const disk = new Adapter({ root: join(directory, 'root') })
+      await disk.write('folder/keep', 'original')
+      await expect(disk.moveFile('folder', 'elsewhere')).rejects.toThrow()
+      expect(await disk.readToString('folder/keep')).toBe('original')
+    })
+
+    test('deleteDirectory rejects a regular file without removing it', async () => {
+      const disk = new Adapter({ root: join(directory, 'root') })
+      await disk.write('keep', 'original')
+      await expect(disk.deleteDirectory('keep')).rejects.toThrow()
+      expect(await disk.readToString('keep')).toBe('original')
+    })
+
     test('rejects directory and file symlinks inside the storage root', async () => {
       const disk = new Adapter({ root: join(directory, 'root') })
       await symlink(join(directory, 'outside'), join(directory, 'root', 'link'))

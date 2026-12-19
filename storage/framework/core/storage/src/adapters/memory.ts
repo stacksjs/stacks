@@ -369,7 +369,11 @@ export class InMemoryStorageAdapter implements StorageAdapter {
 
   async deleteDirectory(path: string): Promise<void> {
     const normalized = this.normalizePath(path)
-    const prefix = normalized ? `${normalized}/` : ''
+    if (!normalized)
+      throw new Error('[storage/memory] Refusing to delete the storage root directory')
+    if (this.files.has(normalized))
+      throw new Error(`Not a directory: ${path}`)
+    const prefix = `${normalized}/`
 
     // Delete all files in directory
     for (const filePath of this.files.keys()) {

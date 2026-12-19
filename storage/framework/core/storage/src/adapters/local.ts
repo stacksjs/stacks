@@ -2,8 +2,8 @@ import { localDirectoryPage } from '../directory-page'
 import type { DirectoryPage, DirectoryPageOptions } from '../types'
 import { Buffer } from 'node:buffer'
 import { createReadStream, lstatSync } from 'node:fs'
-import { access, chmod, constants, copyFile, lstat, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, join, relative } from 'node:path'
+import { access, chmod, constants, lstat, mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { basename, join, relative } from 'node:path'
 import { Readable } from 'node:stream'
 import type {
   ChecksumOptions,
@@ -25,7 +25,7 @@ import type {
 } from '../types'
 import { createDirectoryListing } from '../types'
 import { createSignedStorageToken } from '../signed-url'
-import { publicUrlFor, resolveStoragePath, signedUrlBase, writeAtomically, writeStreamToFile } from '../filesystem-common'
+import { copyAtomically, moveRegularFile, publicUrlFor, removeDirectory, resolveStoragePath, signedUrlBase, writeAtomically, writeStreamToFile } from '../filesystem-common'
 
 /**
  * Local filesystem storage adapter using Node.js fs APIs
@@ -164,7 +164,7 @@ export class LocalStorageAdapter implements StorageAdapter {
     const fullPath = this.resolvePath(path)
     if (fullPath === this.resolvePath(''))
       throw new Error('[storage/local] Refusing to delete the storage root directory')
-    await rm(fullPath, { recursive: true, force: true })
+    await removeDirectory(fullPath)
   }
 
   async createDirectory(path: string): Promise<void> {
@@ -173,25 +173,11 @@ export class LocalStorageAdapter implements StorageAdapter {
   }
 
   async moveFile(from: string, to: string): Promise<void> {
-    const fromPath = this.resolvePath(from)
-    const toPath = this.resolvePath(to)
-    const toDir = dirname(toPath)
-
-    // Ensure destination directory exists
-    await mkdir(toDir, { recursive: true })
-
-    await rename(fromPath, toPath)
+    await moveRegularFile(this.resolvePath(from), this.resolvePath(to))
   }
 
   async copyFile(from: string, to: string): Promise<void> {
-    const fromPath = this.resolvePath(from)
-    const toPath = this.resolvePath(to)
-    const toDir = dirname(toPath)
-
-    // Ensure destination directory exists
-    await mkdir(toDir, { recursive: true })
-
-    await copyFile(fromPath, toPath)
+    await copyAtomically(this.resolvePath(from), this.resolvePath(to))
   }
 
   async stat(path: string): Promise<StatEntry> {
