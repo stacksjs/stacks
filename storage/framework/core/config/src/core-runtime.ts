@@ -62,31 +62,47 @@ function overlay(base: Record<string, unknown>, over: Record<string, unknown>): 
   return out
 }
 
-function clonePlainValue(value: unknown): unknown {
-  if (Array.isArray(value))
-    return value.map(clonePlainValue)
-  if (isPlainObject(value)) {
-    const out: Record<string, unknown> = {}
-    for (const key of Object.keys(value))
-      out[key] = clonePlainValue(value[key])
-    return out
+function clonePlainValue(value: unknown, copies = new WeakMap<object, object>()): unknown {
+  if (!Array.isArray(value) && !isPlainObject(value))
+    return value
+  const existing = copies.get(value)
+  if (existing)
+    return existing
+
+  if (Array.isArray(value)) {
+    const items = new Array<unknown>(value.length)
+    copies.set(value, items)
+    value.forEach((item, index) => { items[index] = clonePlainValue(item, copies) })
+    return items
   }
-  return value
+
+  const out: Record<string, unknown> = {}
+  copies.set(value, out)
+  for (const key of Object.keys(value))
+    out[key] = clonePlainValue(value[key], copies)
+  return out
 }
 
 function applyDirectMutationDiff(
   target: Record<string, unknown>,
   baseline: Record<string, unknown>,
   current: Record<string, unknown>,
+  copies = new WeakMap<object, Record<string, unknown>>(),
 ): void {
+  copies.set(current, target)
   for (const key of Object.keys(current)) {
     const cur = current[key]
     const base = baseline[key]
     if (Object.is(cur, base))
       continue
     if (isPlainObject(cur) && isPlainObject(base)) {
+      const existing = copies.get(cur)
+      if (existing) {
+        target[key] = existing
+        continue
+      }
       const childTarget = isPlainObject(target[key]) ? { ...(target[key] as Record<string, unknown>) } : {}
-      applyDirectMutationDiff(childTarget, base, cur)
+      applyDirectMutationDiff(childTarget, base, cur, copies)
       if (Object.keys(childTarget).length > 0)
         target[key] = childTarget
     }

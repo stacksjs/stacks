@@ -505,3 +505,22 @@ it('isolates nested edits to merged config from shipped defaults and the source 
     configSet('library' as string, original)
   }
 })
+
+it('handles circular config values through a merge, snapshot and sibling update', async () => {
+  await runtimeMod.overridesReady
+  const original = overrides.library
+  const custom: Record<string, unknown> = { count: 1 }
+  custom.self = custom
+  try {
+    configSet('library' as string, { custom })
+    const merged = configGet<Record<string, unknown>>('library.custom')
+    expect(merged.self).toBe(merged)
+    merged.count = 2
+    configSet('library.name', 'Renamed')
+    expect(configGet('library.custom.self.count')).toBe(2)
+    expect((serializeConfigSnapshot().library as Record<string, unknown>).custom).toEqual({ count: 2 })
+  }
+  finally {
+    configSet('library' as string, original)
+  }
+})
