@@ -212,10 +212,10 @@ function discoverPackages(rootDir: string, ignoreDirs: Set<string>): CodebasePac
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
           continue
         found.push({
-          name: typeof parsed.name === 'string' && parsed.name.length > 0 ? parsed.name : child,
-          ...(typeof parsed.version === 'string' ? { version: parsed.version } : {}),
+          name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : child,
+          ...(typeof parsed.version === 'string' && parsed.version.trim() ? { version: parsed.version.trim() } : {}),
           path: relative(rootDir, pkgDir),
-          hasBuildScript: Boolean(parsed.scripts && typeof parsed.scripts.build === 'string'),
+          hasBuildScript: typeof parsed.scripts?.build === 'string' && parsed.scripts.build.trim().length > 0,
         })
       }
       catch {

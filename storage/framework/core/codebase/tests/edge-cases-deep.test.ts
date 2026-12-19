@@ -161,3 +161,14 @@ test('module tests in ESM and CommonJS are included in both inventory and totals
   expect(summary.tests).toHaveLength(3)
   expect(summary.totals.files).toBe(3)
 })
+
+test('whitespace metadata falls back to the package directory and no build command', () => {
+  const root = makeTempDir()
+  mkdirSync(join(root, 'packages/widgets'), { recursive: true })
+  writeFileSync(join(root, 'packages/widgets/package.json'), JSON.stringify({
+    name: '  ', version: ' ', scripts: { build: '\t' },
+  }))
+  expect(inspectCodebase(root).packages).toEqual([
+    { name: 'widgets', path: 'packages/widgets', hasBuildScript: false },
+  ])
+})
