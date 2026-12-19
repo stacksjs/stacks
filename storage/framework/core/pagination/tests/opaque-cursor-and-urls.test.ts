@@ -160,3 +160,14 @@ describe('@stacksjs/pagination opaque cursors & URL builders', () => {
     })
   })
 })
+
+test('stale page counts cannot hide remaining records or advertise nonexistent pages', () => {
+  for (const lastPage of [0, 1, 7]) {
+    const first = toPaginator({ data: [1, 2], meta: { page: 1, perPage: 2, total: 3, lastPage } })
+    const linked = withPaginationUrls(first, '/items')
+    expect(linked.has_more_pages).toBe(true)
+    expect(linked.last_page).toBe(2)
+    expect(linked.next_page_url).toBe('/items?page=2')
+    expect(linked.last_page_url).toBe('/items?page=2')
+  }
+})

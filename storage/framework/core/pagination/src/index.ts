@@ -180,7 +180,11 @@ export function toPaginator<T>(
   const perPage = clampPositiveSafeInt(result.meta.perPage, 1)
   const total = clampNonNegativeSafeInt(result.meta.total, 0)
   const derivedLastPage = Math.max(1, Math.ceil(total / perPage))
-  const lastPage = clampPositiveSafeInt(result.meta.lastPage, derivedLastPage)
+  // A stale lastPage must not cut off navigation. Only fall back to the
+  // upstream estimate if normalizing the count or page size lost information.
+  const lastPage = total === result.meta.total && perPage === result.meta.perPage
+    ? derivedLastPage
+    : clampPositiveSafeInt(result.meta.lastPage, derivedLastPage)
   const empty = data.length === 0
   const rawFrom = (page - 1) * perPage + 1
   const from = empty ? null : (rawFrom > Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : rawFrom)
