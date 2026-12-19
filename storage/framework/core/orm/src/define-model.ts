@@ -3817,7 +3817,9 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         let sql: string
         if (isMysqlWire) {
           if (resolvedUpdateCols.length === 0) {
-            sql = `INSERT IGNORE INTO ${qTable} (${qCols}) VALUES ${valuesSql}`
+            // INSERT IGNORE also suppresses constraint failures, leaving earlier chunks committed.
+            const key = quoteSqlIdent(uniqueCols[0]!, dialect)
+            sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON DUPLICATE KEY UPDATE ${key} = ${key}`
           }
           else {
             const setClause = resolvedUpdateCols.map((c) => {

@@ -14,7 +14,7 @@ const { lockRows } = await import('@stacksjs/database/runtime')
 const { withLockedRow } = await import('../../src/locked-row')
 const { rowToken, RowTokenNotFoundError } = await import('../../src/row-token')
 const { transaction } = await import('../../src/transaction')
-await db.unsafe('CREATE TABLE locked_records (id INTEGER PRIMARY KEY, tenant_id INTEGER, quantity INTEGER NOT NULL, token TEXT, updated_at TEXT)').execute()
+await db.unsafe('CREATE TABLE locked_records (id INTEGER PRIMARY KEY CHECK (id > 0), tenant_id INTEGER, quantity INTEGER NOT NULL DEFAULT 1, token TEXT, updated_at TEXT)').execute()
 await db.insertInto('locked_records').values([{ id: 1, tenant_id: 7, quantity: 10, token: null }, { id: 2, tenant_id: 8, quantity: 20, token: null }]).execute()
 const scope = { id: 1, tenant_id: 7 }
 assert.equal(await withLockedRow('locked_records', { id: 1, tenant_id: 8 }, async () => 'wrong tenant'), null)
@@ -67,5 +67,17 @@ await transaction(async (tx) => {
   const scoped = await lockRows(tx, 'locked_records', [1, 2], { scope: { tenant_id: 7 } })
   assert.equal(scoped.get('2'), undefined)
 })
+// An upsert with no columns to update must preserve the locked quantity on
+// duplicate keys, but a failed constraint must roll back earlier chunks.
+const { defineModel } = await import('../../src/define-model')
+const LockedRecord = defineModel({
+  name: 'LockedRecord',
+  table: 'locked_records',
+  attributes: { id: { fillable: true }, quantity: { fillable: true } },
+})
+await LockedRecord.upsert([{ id: 2, quantity: 99 }], 'id', [])
+assert.equal(Number((await LockedRecord.find(2))!.quantity), 22)
+await assert.rejects(LockedRecord.upsert([{ id: 2, quantity: 99 }, { id: -1 }], 'id'), /check|constraint/i)
+assert.equal(Number((await LockedRecord.find(2))!.quantity), 22)
 resetDatabaseConnection()
 console.log('locked rows OK')
