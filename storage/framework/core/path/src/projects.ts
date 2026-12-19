@@ -430,8 +430,11 @@ function expandHome(query: string): string {
 }
 
 function projectAt(directory: string): ProjectMatch {
-  const root = findProjectRoot(directory)
-  return { project: root ? { name: basename(root), path: realPath(root) } : null, candidates: [] }
+  if (!existsSync(directory))
+    return { project: null, candidates: [] }
+
+  const root = findProjectRoot(realPath(directory))
+  return { project: root ? { name: basename(root), path: root } : null, candidates: [] }
 }
 
 /**

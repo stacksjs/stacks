@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -270,6 +270,18 @@ describe('transient checkouts', () => {
 })
 
 describe('findProject', () => {
+  it('uses the project containing a symlinked subdirectory', () => {
+    const shop = makeProject('shop')
+    const blog = makeProject('blog')
+    symlinkSync(join(shop, 'config'), join(blog, 'linked'), 'dir')
+    expect(findProject('./linked', blog).project).toEqual({ name: 'shop', path: shop })
+  })
+
+  it('does not run in the parent project for a missing explicit path', () => {
+    const shop = makeProject('shop')
+    expect(findProject('./missing', shop).project).toBeNull()
+  })
+
   it('matches a name exactly before it matches part of one', () => {
     const shop = makeProject('shop')
     const admin = makeProject('shop-admin')

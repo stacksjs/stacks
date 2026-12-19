@@ -22,12 +22,23 @@ let cachedProjectRoot = ''
  */
 function projectRootFor(cwd: string): string {
   const candidates = storageAncestors(cwd)
-  const enclosing = candidates.find(candidate => existsSync(join(candidate, 'storage', 'framework')))
+  const frameworks = candidates.filter(candidate => existsSync(join(candidate, 'storage', 'framework')))
+  // A package can leave a second storage tree under the real framework.
+  const enclosing = frameworks.find(candidate => isProjectRoot(candidate) || holdsFramework(candidate)) ?? frameworks.at(-1)
   // Inside another project's storage tree, a `storage/framework` that holds
   // only cache and runtime state is what a tool left there (see
   // isProjectRoot), not a project of its own.
   if (isProjectRoot(cwd) || (existsSync(join(cwd, 'storage', 'framework')) && (enclosing === undefined || holdsFramework(cwd))))
     return cwd
+
+  // A staged application can sit anywhere inside the host's storage.
+  // Its own directories still belong to it, including before its first boot.
+  if (enclosing) {
+    for (let dir = dirname(cwd); dir.length > enclosing.length; dir = dirname(dir)) {
+      if (isProjectRoot(dir))
+        return dir
+    }
+  }
 
   return enclosing
     ?? candidates.find(candidate => existsSync(join(candidate, 'package.json')))

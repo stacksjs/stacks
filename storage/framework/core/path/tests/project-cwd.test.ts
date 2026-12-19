@@ -107,7 +107,7 @@ it('keeps package-based applications inside another project storage directory as
       import { realpathSync } from 'node:fs'
       const [parent, native, web, frameworkPackage] = process.argv.slice(1).map(realpathSync)
       const { projectPath } = await import(${JSON.stringify(new URL('../src/project.ts', import.meta.url).href)})
-      for (const [cwd, root] of [[native, native], [web, web], [frameworkPackage, parent], [native, native]]) {
+      for (const [cwd, root] of [[native, native], [web, web], [web + '/config', web], [frameworkPackage, parent], [native, native]]) {
         process.chdir(cwd)
         assert.equal(projectPath(), root, cwd)
         assert.equal(projectPath('assets/fonts/title.ttf'), root + '/assets/fonts/title.ttf')
@@ -152,6 +152,8 @@ it('keeps a framework package with leftover runtime state inside its project', (
       assert.equal(isProjectRoot(frameworkPackage), false)
       assert.equal(findProjectRoot(frameworkPackage), parent)
       assert.equal(isProjectRoot(parent), true)
+      process.chdir('storage/framework/cache/models')
+      assert.equal(projectPath(), parent)
       console.log('stray runtime state passed')
     `, parent, frameworkPackage], { stdout: 'pipe', stderr: 'pipe' })
     expect(result.exitCode, result.stderr.toString()).toBe(0)
