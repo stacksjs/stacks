@@ -53,6 +53,15 @@ afterEach(() => {
 })
 
 describe('package project manifest migration', () => {
+  it('repairs object-form workspaces while retaining other workspace settings', () => {
+    const pkg = { workspaces: { packages: ['storage/framework', './storage/framework/core/*', 'apps/*'], nohoist: ['**/native'] } }
+    expect(dropMissingFrameworkWorkspaces(root, pkg)).toHaveLength(1)
+    expect(pkg.workspaces.packages).toEqual(['./storage/framework/core/*', 'apps/*'])
+    migratePackageProjectManifest(pkg)
+    expect(pkg.workspaces).toEqual({ packages: ['apps/*'], nohoist: ['**/native'] })
+    expect(migratePackageProjectManifest(pkg)).toEqual([])
+  })
+
   it('drops a storage/framework workspace whose manifest is gone, and nothing else', () => {
     const root = mkdtempSync(join(tmpdir(), 'stacks-stale-workspace-'))
     try {
@@ -394,6 +403,13 @@ describe('framework type declarations', () => {
     const types = MANAGED_PATHS.find(managed => managed.localPath === 'storage/framework/types')
     expect(types?.subPath).toBe('storage/framework/types')
     expect(types?.skip).toEqual(expect.arrayContaining(['server-auto-imports.d.ts', 'browser-auto-imports.d.ts']))
+  })
+
+  it('still delivers local framework types when the packaged config is only mentioned in a comment', () => {
+    write('tsconfig.json', '{\n  // @stacksjs/defaults/project/storage/framework/tsconfig.app.json\n  "extends": "./storage/framework/tsconfig.app.json",\n}')
+    writeDefault('project/storage/framework/types/demo.d.ts', 'export {}')
+    syncPackageProjectFiles(root, defaultsRoot)
+    expect(existsSync(join(root, 'storage/framework/types/demo.d.ts'))).toBe(true)
   })
 
   it('skips copying framework tsconfig and types when tsconfig.json extends @stacksjs/defaults directly', () => {

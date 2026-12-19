@@ -33,6 +33,7 @@ export interface LockfileVerificationResult {
   readonly exitCode: number
 }
 
+const DOCKER_BUN_ARG = /^([ \t]*[Aa][Rr][Gg][ \t]+BUN_VERSION=)(['"]?)(\d+\.\d+\.\d+)\2(?=\s|$)/gm
 const STRICT_SEMVER_RE = /^v?(\d+\.\d+\.\d+)$/
 const BUN_TAG_RE = /^bun-v(\d+\.\d+\.\d+)$/
 const DEFAULT_BUN_RELEASE_ENDPOINT = 'https://api.github.com/repos/oven-sh/bun/releases/latest'
@@ -158,10 +159,9 @@ export function planBunPinChanges(projectRoot: string, targetVersion: string): r
     try {
       const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as { engines?: Record<string, unknown> }
       const current = typeof pkg.engines?.bun === 'string' ? pkg.engines.bun.trim() : undefined
-      if (current !== undefined) {
-        const prefixMatch = /^([>=^~]*)/.exec(current)
-        const prefix = prefixMatch?.[1] ?? ''
-        const nextSpec = `${prefix}${exact}`
+      const pin = current?.match(/^((?:>=|=|\^|~)?\s*v?)\d+\.\d+\.\d+$/)
+      if (pin && current !== undefined) {
+        const nextSpec = `${pin[1]}${exact}`
         if (current !== nextSpec) {
           changes.push({
             kind: 'package-json-engine',
@@ -181,14 +181,10 @@ export function planBunPinChanges(projectRoot: string, targetVersion: string): r
   const dockerfilePath = join(projectRoot, 'cloud/Dockerfile')
   if (existsSync(dockerfilePath)) {
     const content = readFileSync(dockerfilePath, 'utf-8')
-    const match = /^(\s*ARG\s+BUN_VERSION=)(\S+)/m.exec(content)
-    if (match && match[2] !== exact) {
-      changes.push({
-        kind: 'dockerfile-arg',
-        file: 'cloud/Dockerfile',
-        from: match[2]!,
-        to: exact,
-      })
+    for (const match of content.matchAll(DOCKER_BUN_ARG)) {
+      const from = match[3]!
+      if (from !== exact)
+        changes.push({ kind: 'dockerfile-arg', file: 'cloud/Dockerfile', from, to: exact })
     }
   }
 
@@ -211,6 +207,9 @@ export function applyBunPinChanges(
   try {
     for (const change of changes) {
       const path = join(projectRoot, change.file)
+      // A multi-stage Dockerfile can have several pins in one file.
+      if (written.has(path))
+        continue
       const original = readFileSync(path, 'utf8')
       let updated = `${change.to}\n`
       if (change.kind === 'package-json-engine') {
@@ -219,7 +218,7 @@ export function applyBunPinChanges(
         updated = JSON.stringify(pkg, null, 2) + (original.endsWith('\n') ? '\n' : '')
       }
       else if (change.kind === 'dockerfile-arg') {
-        updated = original.replace(/^(\s*ARG\s+BUN_VERSION=)\S+/m, `$1${change.to}`)
+        updated = original.replace(DOCKER_BUN_ARG, (match, prefix, quote) => `${prefix}${quote}${change.to}${quote}`)
       }
       writeFileSync(path, updated)
       written.set(path, { original, updated })

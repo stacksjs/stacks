@@ -33,7 +33,7 @@ interface PackageProjectOptions {
 
 interface ProjectPackageJson {
   scripts?: Record<string, string>
-  workspaces?: string[]
+  workspaces?: string[] | { packages?: string[], [key: string]: unknown }
   [key: string]: unknown
 }
 
@@ -73,7 +73,9 @@ export function usesPackagedFrameworkTsconfig(projectRoot: string): boolean {
     return false
   try {
     const raw = readFileSync(tsconfigPath, 'utf8')
-    return raw.includes(PACKAGED_FRAMEWORK_TSCONFIG)
+    const config = Bun.JSONC.parse(raw) as { extends?: string | string[] }
+    const bases = Array.isArray(config.extends) ? config.extends : [config.extends]
+    return bases.some(base => base === PACKAGED_FRAMEWORK_TSCONFIG || base?.endsWith(`/${PACKAGED_FRAMEWORK_TSCONFIG}`))
   }
   catch {
     return false
@@ -537,18 +539,27 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
 
   pkg.scripts = scripts
 
-  if (Array.isArray(pkg.workspaces)) {
-    const next = pkg.workspaces.filter(workspace =>
-      workspace !== 'storage/framework/core'
-      && !workspace.startsWith('storage/framework/core/'),
-    )
-    if (next.length !== pkg.workspaces.length) {
-      pkg.workspaces = next
-      changes.push({ path: 'package.json#workspaces', action: 'update' })
-    }
-  }
+  changes.push(...filterWorkspaces(pkg, path =>
+    path !== 'storage/framework/core' && !path.startsWith('storage/framework/core/')))
 
   return changes
+}
+
+function filterWorkspaces(pkg: ProjectPackageJson, keep: (path: string) => boolean): ProjectStructureChange[] {
+  const workspaces = pkg.workspaces
+  if (!workspaces)
+    return []
+  const paths = Array.isArray(workspaces) ? workspaces : workspaces.packages
+  if (!Array.isArray(paths))
+    return []
+  const next = paths.filter(path => keep(path.replace(/^\.\//, '').replace(/\/$/, '')))
+  if (next.length === paths.length)
+    return []
+  if (Array.isArray(workspaces))
+    pkg.workspaces = next
+  else
+    workspaces.packages = next
+  return [{ path: 'package.json#workspaces', action: 'update' }]
 }
 
 /**
@@ -568,20 +579,13 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
  * owns; an app's own missing workspace is the app's to notice.
  */
 export function dropMissingFrameworkWorkspaces(projectRoot: string, pkg: ProjectPackageJson): ProjectStructureChange[] {
-  if (!Array.isArray(pkg.workspaces))
-    return []
-  const next = pkg.workspaces.filter((workspace) => {
-    const path = workspace.replace(/^\.\//, '').replace(/\/$/, '')
+  return filterWorkspaces(pkg, (path) => {
     if (path !== 'storage/framework' && !path.startsWith('storage/framework/'))
       return true
     if (/[*?[\]{}!]/.test(path))
       return true
     return existsSync(join(projectRoot, path, 'package.json'))
   })
-  if (next.length === pkg.workspaces.length)
-    return []
-  pkg.workspaces = next
-  return [{ path: 'package.json#workspaces', action: 'update' }]
 }
 
 /**

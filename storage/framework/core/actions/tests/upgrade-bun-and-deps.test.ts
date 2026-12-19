@@ -90,6 +90,29 @@ describe('upgrade:bun and upgrade:dependencies edge cases', () => {
     expect(readFileSync(join(dir, '.bun-version'), 'utf8')).toBe('1.3.2\r\n')
   })
 
+  test('preserves compound or upper-bounded engines and spacing on simple minimums', () => {
+    dir = mkdtempSync(join(tmpdir(), 'stacks-bun-range-'))
+    for (const bun of ['>=1.3.2 <2', '<1.5.0', '1.x', '1.3.2 || 1.4.0', '>= 1.3.2']) {
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ engines: { bun } }))
+      applyBunPinChanges(dir, '1.4.5')
+      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+      expect(pkg.engines.bun).toBe(bun === '>= 1.3.2' ? '>= 1.4.5' : bun)
+    }
+  })
+
+  test('aligns all literal Bun arguments across Docker stages and leaves computed values intact', () => {
+    dir = mkdtempSync(join(tmpdir(), 'stacks-bun-docker-'))
+    mkdirSync(join(dir, 'cloud'))
+    const path = join(dir, 'cloud/Dockerfile')
+    const content = 'ARG BUN_VERSION=1.4.5\nFROM base\narg BUN_VERSION="1.3.1"\nARG BUN_VERSION=1.3.2\nARG BUN_VERSION=${BASE_VERSION}\n'
+    writeFileSync(path, content)
+    const preview = planBunPinChanges(dir, '1.4.5')
+    expect(preview.map(change => change.from)).toEqual(['1.3.1', '1.3.2'])
+    expect(applyBunPinChanges(dir, '1.4.5')).toEqual(preview)
+    expect(readFileSync(path, 'utf8')).toBe(content.replace('1.3.1', '1.4.5').replace('1.3.2', '1.4.5'))
+    expect(planBunPinChanges(dir, '1.4.5')).toEqual([])
+  })
+
   test('handles malformed package.json and missing optional files gracefully', () => {
     dir = mkdtempSync(join(tmpdir(), 'stacks-bun-pins-edge-'))
     writeFileSync(join(dir, 'package.json'), '{not-valid-json', 'utf-8')
