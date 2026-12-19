@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
-import { db, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, lockRow, sqlDateTime } from '@stacksjs/database/runtime'
 import { refuse } from '@stacksjs/router'
 import { randomUUIDv7 } from 'bun'
 import { readCartCookie, writeCartCookie } from '../../Storefront/CartCookie'
@@ -58,8 +58,9 @@ export default new Action({
 
     const token = readCartCookie(request, CART_COOKIE)
     const result = await db.transaction(async (tx: any) => {
+      // Lock the cart before reading its lines, including when the product has no line yet.
       const existingCart = token
-        ? await tx.selectFrom('carts').where('session_token', '=', token).where('status', '=', 'active').selectAll().executeTakeFirst()
+        ? await lockRow(tx, 'carts', { session_token: token, status: 'active' })
         : null
       let cart = existingCart
       const newToken = existingCart ? null : randomUUIDv7()
@@ -89,6 +90,9 @@ export default new Action({
           .selectAll()
           .executeTakeFirst()
       }
+
+      if (!cart)
+        throw new Error('Could not load the new cart.')
 
       // Look for an existing line for the same product to bump quantity.
       const existingItem = await tx

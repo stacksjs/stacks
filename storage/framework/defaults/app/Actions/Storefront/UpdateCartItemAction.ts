@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
+import { db, lockRow } from '@stacksjs/database/runtime'
 import { refuse, response } from '@stacksjs/router'
 import { readCartCookie } from '../../Storefront/CartCookie'
 import { cartInteger, refreshCartTotals } from '../../Storefront/CartItems'
@@ -38,12 +38,8 @@ export default new Action({
       return refuse('Your cart is empty.', { status: 400 })
 
     return db.transaction(async (tx: any) => {
-      const cart = await tx
-        .selectFrom('carts')
-        .where('session_token', '=', token)
-        .where('status', '=', 'active')
-        .selectAll()
-        .executeTakeFirst()
+      // Take the same lock as AddToCartAction through the totals update.
+      const cart = await lockRow(tx, 'carts', { session_token: token, status: 'active' })
 
       if (!cart)
         return refuse('Your cart is empty.', { status: 404 })
