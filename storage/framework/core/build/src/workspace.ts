@@ -32,19 +32,24 @@ export async function buildWorkspacePackages(
   dirs: readonly string[],
   options: BuildWorkspaceOptions = {},
 ): Promise<WorkspaceBuildResult[]> {
+  if (options.concurrency !== undefined && !Number.isFinite(options.concurrency))
+    throw new RangeError('Workspace build concurrency must be finite')
+
   const packages = dirs.map((dir) => {
     const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
       name?: string
       scripts?: Record<string, string>
       dependencies?: Record<string, string>
+      optionalDependencies?: Record<string, string>
       devDependencies?: Record<string, string>
       peerDependencies?: Record<string, string>
     }
     if (!manifest.name || !manifest.scripts?.build) throw new Error(`Not a buildable workspace package: ${dir}`)
-    // `dependencies` decides the order and must be acyclic. The other two are
+    // `dependencies` decides the order and must be acyclic. The others are
     // only preferences: the framework's packages peer on each other exactly
     // where a hard dependency would be a cycle, so they cannot all be honored.
     const orderingHints = Array.from(new Set([
+      ...Object.keys(manifest.optionalDependencies ?? {}),
       ...Object.keys(manifest.devDependencies ?? {}),
       ...Object.keys(manifest.peerDependencies ?? {}),
     ]))
@@ -56,7 +61,7 @@ export async function buildWorkspacePackages(
   const layerByName = new Map(layers.flatMap((layer, layerIndex) => layer.map(pkg => [pkg.name, layerIndex] as const)))
 
   // Build exact prerequisite edges: every hard workspace dependency plus any
-  // dev/peer ordering hint that sits in an earlier topological layer (which is
+  // optional/dev/peer ordering hint that sits in an earlier topological layer (which is
   // guaranteed acyclic by `dependencyLayers`).
   const prereqsByIndex = ordered.map((pkg) => {
     const pkgLayer = layerByName.get(pkg.name)!
@@ -126,7 +131,6 @@ export async function buildWorkspacePackages(
   }
 
   let completed = 0
-  let inFlight = 0
   const waiters: Array<() => void> = []
   const wakeAll = () => {
     while (waiters.length) waiters.pop()!()
@@ -136,7 +140,9 @@ export async function buildWorkspacePackages(
     while (true) {
       if (aborted) return null
       if (ready.length > 0) return ready.shift()!
-      if (completed === ordered.length || inFlight === 0) return null
+      // Another worker can claim the last ready package before it spawns.
+      // Stay available for any successors it unlocks.
+      if (completed === ordered.length) return null
       await new Promise<void>(resolve => waiters.push(resolve))
     }
   }
@@ -164,7 +170,6 @@ export async function buildWorkspacePackages(
           markFinished(idx, { name, dir, exitCode: null, blockedBy })
           continue
         }
-        inFlight++
         console.log(`Building ${dir}`)
         const child = Bun.spawn([process.execPath, 'run', 'build'], { cwd: dir, stdout: 'inherit', stderr: 'inherit' })
         activeChildren.add(child)
@@ -174,7 +179,6 @@ export async function buildWorkspacePackages(
         }
         finally {
           activeChildren.delete(child)
-          inFlight--
         }
         markFinished(idx, { name, dir, exitCode, blockedBy: [] })
       }
@@ -184,6 +188,8 @@ export async function buildWorkspacePackages(
     await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
   }
   finally {
+    aborted = true
+    wakeAll()
     process.off('SIGINT', terminateActiveChildren)
     process.off('SIGTERM', terminateActiveChildren)
     for (const child of activeChildren) {

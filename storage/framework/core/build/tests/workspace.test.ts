@@ -174,3 +174,52 @@ test('ready dependents start immediately without waiting for unrelated slow sibl
   }
   finally { await rm(root, { recursive: true, force: true }) }
 })
+
+test('workers stay available when one provider unlocks several consumers', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'stacks-fanout-'))
+  try {
+    for (const name of ['base', 'left', 'right']) {
+      const dir = join(root, name)
+      await mkdir(dir)
+      await writeFile(join(dir, 'package.json'), JSON.stringify({
+        name,
+        dependencies: name === 'base' ? {} : { base: '*' },
+        scripts: { build: 'bun build.ts' },
+      }))
+      // A serial scheduler cannot cross this barrier.
+      const peer = name === 'left' ? 'right' : 'left'
+      await writeFile(join(dir, 'build.ts'), name === 'base' ? 'export {}' : `
+        await Bun.write('started', 'yes')
+        const deadline = Date.now() + 1200
+        while (!await Bun.file('../${peer}/started').exists()) {
+          if (Date.now() > deadline) process.exit(1)
+          await Bun.sleep(10)
+        }
+      `)
+    }
+    const results = await buildWorkspacePackages(['base', 'left', 'right'].map(name => join(root, name)), { concurrency: 2 })
+    expect(results.map(result => result.exitCode)).toEqual([0, 0, 0])
+  }
+  finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test.each([Number.NaN, Number.POSITIVE_INFINITY])('rejects non-finite concurrency %s before starting a workspace build', async (concurrency) => {
+  await expect(buildWorkspacePackages([], { concurrency })).rejects.toThrow('concurrency')
+})
+
+test('an optional workspace provider runs before the consumer and its failure remains optional', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'stacks-optional-'))
+  try {
+    const consumer = join(root, 'consumer'), provider = join(root, 'provider')
+    await mkdir(consumer)
+    await mkdir(provider)
+    const scripts = { build: 'bun build.ts' }
+    await writeFile(join(provider, 'package.json'), JSON.stringify({ name: 'provider', scripts }))
+    await writeFile(join(provider, 'build.ts'), 'await Bun.write("attempted", "yes"); process.exit(1)')
+    await writeFile(join(consumer, 'package.json'), JSON.stringify({ name: 'consumer', scripts, optionalDependencies: { provider: '*' } }))
+    await writeFile(join(consumer, 'build.ts'), 'if (!await Bun.file("../provider/attempted").exists()) process.exit(1)')
+    const results = await buildWorkspacePackages([consumer, provider], { concurrency: 1 })
+    expect(results.map(result => [result.name, result.exitCode])).toEqual([['provider', 1], ['consumer', 0]])
+  }
+  finally { await rm(root, { recursive: true, force: true }) }
+})
