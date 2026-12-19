@@ -247,3 +247,13 @@ describe('partition', () => {
     expect(rest).toEqual([1, 2, 3])
   })
 })
+
+it('flattens deep shared arrays without overflowing and reports cycles explicitly', () => {
+  let nested: unknown[] = [42]
+  for (let i = 0; i < 100_000; i++) nested = [nested]
+  expect(flatten<unknown>([nested, nested])).toEqual([42, 42])
+
+  const circular: unknown[] = []
+  circular.push([circular])
+  expect(() => flatten<unknown>(circular)).toThrow(/circular/i)
+})

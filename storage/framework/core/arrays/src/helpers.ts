@@ -30,20 +30,31 @@ export function toArray<T>(array?: Nullable<Arrayable<T>>): Array<T> {
  * flatten([1, [2, [3, [4, [5]]]]]) // [1, 2, 3, 4, 5]
  * ```
  */
-function pushFlattened<T>(items: readonly unknown[], out: T[]): void {
-  for (let i = 0; i < items.length; i++) {
-    if (!(i in items)) continue
-    const val = items[i]
-    if (Array.isArray(val))
-      pushFlattened(val, out)
-    else
-      out.push(val as T)
-  }
-}
-
 export function flatten<T>(array?: Nullable<Arrayable<T | T[]>>): T[] {
   const out: T[] = []
-  pushFlattened(toArray(array), out)
+  const root: readonly unknown[] = toArray(array)
+  const stack = [{ items: root, index: 0 }]
+  // Only ancestors are circular. Shared subarrays contribute once per occurrence.
+  const active = new Set([root])
+  while (stack.length) {
+    const frame = stack[stack.length - 1]!
+    if (frame.index >= frame.items.length) {
+      active.delete(frame.items)
+      stack.pop()
+      continue
+    }
+    const index = frame.index++
+    if (!(index in frame.items)) continue
+    const item = frame.items[index]
+    if (Array.isArray(item)) {
+      if (active.has(item)) throw new RangeError('Cannot flatten a circular array')
+      active.add(item)
+      stack.push({ items: item, index: 0 })
+    }
+    else {
+      out.push(item as T)
+    }
+  }
   return out
 }
 

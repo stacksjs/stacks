@@ -223,3 +223,8 @@ describe('covariance', () => {
     expect(() => covariance([1, 2], [1, 2, 3])).toThrow('Arrays must have the same length')
   })
 })
+
+it('rejects finite products that overflow directly to infinity', () => {
+  expect(() => product([2, Number.MAX_VALUE])).toThrow(RangeError)
+  expect(product([2, Infinity])).toBe(Infinity)
+})

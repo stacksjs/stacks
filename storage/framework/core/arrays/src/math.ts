@@ -121,8 +121,9 @@ export function sum(array: readonly number[]): number {
 export function product(array: readonly number[]): number {
   let acc = 1
   for (const cur of array) {
+    const finiteOperands = Number.isFinite(acc) && Number.isFinite(cur)
     acc *= cur
-    if (Number.isFinite(acc) && Math.abs(acc) > Number.MAX_SAFE_INTEGER) {
+    if (finiteOperands && Math.abs(acc) > Number.MAX_SAFE_INTEGER) {
       throw new RangeError(`[arrays.product] Result exceeds Number.MAX_SAFE_INTEGER (${Number.MAX_SAFE_INTEGER}); use BigInt for large products.`)
     }
   }
