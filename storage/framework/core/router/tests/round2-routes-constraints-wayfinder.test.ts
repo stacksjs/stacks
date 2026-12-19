@@ -370,3 +370,17 @@ ordersShow.url({ order: { code: 'draft' } })
     rmSync(directory, { recursive: true, force: true })
   }
 }, 30_000)
+
+it('retains per-method names, domains and bindings when discovering all registered routes', async () => {
+  const router = createStacksRouter({ csrf: false })
+  router.domain('{tenant}.example.test', () => {
+    router.get('/wayfinder-products/{product:sku}', () => 'show').name('inventory.view')
+    router.post('/wayfinder-products/{product:sku}', () => 'create')
+  })
+  const { code, routes } = generateWayfinderRoutes()
+  const products = routes.filter(entry => entry.path.startsWith('/wayfinder-products/'))
+  expect(products.map(entry => [entry.method, entry.name])).toEqual([['GET', 'inventory.view'], ['POST', undefined]])
+  const mod = await import(`data:text/typescript;base64,${Buffer.from(code).toString('base64')}`)
+  expect(mod.routes.inventory.view.url({ tenant: 'west', product: { id: 1, sku: 'a/b' } }))
+    .toBe('//west.example.test/wayfinder-products/a%2Fb')
+})

@@ -9,7 +9,7 @@
  */
 
 import type { StacksRouterInstance } from './stacks-router'
-import { getRouterCacheIntrospection, listRegisteredRoutes } from './stacks-router'
+import { getRegisteredRouteStates, getRouterCacheIntrospection } from './stacks-router'
 
 export interface WayfinderRouteDescriptor {
   /** Valid TypeScript identifier derived from the route name or method+path. */
@@ -132,37 +132,27 @@ function collectRoutesFromRouter(router?: StacksRouterInstance): Array<{
   paramColumns?: Record<string, string>
   handler?: string
 }> {
-  if (router) {
-    const introspection = getRouterCacheIntrospection(router)
-    if (introspection) {
-      const list: Array<{ method: string, path: string, name?: string, domain?: string, paramColumns?: Record<string, string>, handler?: string }> = []
-      for (const [key, state] of introspection.routeStates) {
-        if (key.startsWith('FALLBACK:'))
-          continue
-        const idx = key.indexOf(':')
-        if (idx === -1) continue
-        const rawMethod = key.slice(0, idx)
-        const method = (rawMethod.includes('@') ? rawMethod.slice(0, rawMethod.indexOf('@')) : rawMethod).toUpperCase()
-        const path = key.slice(idx + 1)
-        list.push({
-          method,
-          path,
-          name: state.name,
-          domain: state.domain,
-          paramColumns: state.paramColumns,
-          handler: state.handlerKey,
-        })
-      }
-      return list
-    }
+  const instanceStates = router && getRouterCacheIntrospection(router)?.routeStates
+  const states = instanceStates ?? getRegisteredRouteStates()
+  const list: Array<{ method: string, path: string, name?: string, domain?: string, paramColumns?: Record<string, string>, handler?: string }> = []
+  for (const [key, state] of states) {
+    if (key.startsWith('FALLBACK:'))
+      continue
+    const idx = key.indexOf(':')
+    if (idx === -1) continue
+    const rawMethod = key.slice(0, idx)
+    const method = (rawMethod.includes('@') ? rawMethod.slice(0, rawMethod.indexOf('@')) : rawMethod).toUpperCase()
+    const path = key.slice(idx + 1)
+    list.push({
+      method,
+      path,
+      name: state.name,
+      domain: state.domain,
+      paramColumns: state.paramColumns,
+      handler: state.handlerKey,
+    })
   }
-
-  return listRegisteredRoutes().map(r => ({
-    method: r.method.toUpperCase(),
-    path: r.path,
-    name: r.name,
-    handler: r.handler,
-  }))
+  return instanceStates ? list : list.sort((a, b) => a.path.localeCompare(b.path))
 }
 
 function buildParamsTypeExpr(required: string[], optional: string[]): string | null {

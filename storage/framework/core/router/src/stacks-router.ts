@@ -1713,6 +1713,18 @@ export function listRedirectRoutes(): RedirectRoute[] {
   return redirectRouteRegistry ? [...redirectRouteRegistry.values()] : []
 }
 
+/** Tooling snapshot, preserving the first registration of each method, domain and path. */
+export function getRegisteredRouteStates(): RouterCacheIntrospection['routeStates'] {
+  const states = new Map<string, RouteRuntimeState>()
+  for (const registry of routeStateRegistries) {
+    for (const [key, state] of registry) {
+      if (!states.has(key))
+        states.set(key, state)
+    }
+  }
+  return states
+}
+
 /**
  * Snapshot of the registered routes — `{ method, path, name?, handler? }` per
  * route. Used by `buddy route:list`, the dev-server startup banner, and the
