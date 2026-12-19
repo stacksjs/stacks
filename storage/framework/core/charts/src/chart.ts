@@ -249,14 +249,18 @@ export class Chart {
     return this.data.datasets.some(d => d.yAxisID === 'y1')
   }
 
+  private categoryCount(): number {
+    return this.data.datasets.reduce((count, ds) => Math.max(count, ds.data.length), this.data.labels?.length ?? 0)
+  }
+
   private computeAxis(datasets: ChartDataset[], axisId: string): AxisLayout {
     const cfg = this.options.scales?.[axisId] ?? {}
     let min = Number.POSITIVE_INFINITY
     let max = Number.NEGATIVE_INFINITY
 
     if (cfg.stacked) {
-      const labels = this.data.labels ?? []
-      for (let i = 0; i < labels.length; i++) {
+      const count = this.categoryCount()
+      for (let i = 0; i < count; i++) {
         let pos = 0
         let neg = 0
         for (const ds of datasets) {
@@ -289,8 +293,10 @@ export class Chart {
       min = 0
     if (!Number.isFinite(max))
       max = 1
-    if (cfg.beginAtZero !== false && min > 0)
-      min = 0
+    if (cfg.beginAtZero !== false) {
+      min = Math.min(min, 0)
+      max = Math.max(max, 0)
+    }
     if (cfg.min !== undefined && Number.isFinite(cfg.min))
       min = cfg.min
     if (cfg.max !== undefined && Number.isFinite(cfg.max))
@@ -359,11 +365,12 @@ export class Chart {
     this.ctx.textAlign = 'center'
     this.ctx.fillStyle = tickColor
 
+    const count = this.categoryCount()
     const maxLabels = Math.min(labels.length, Math.max(2, Math.floor(plot.w / 60)))
     const step = Math.max(1, Math.floor(labels.length / maxLabels))
 
     for (let i = 0; i < labels.length; i += step) {
-      const x = this.scaleX(plot, labels.length, i)
+      const x = this.scaleX(plot, count, i)
       this.ctx.fillText(labels[i] ?? '', x, plot.y + plot.h + 8)
     }
     this.ctx.restore()
@@ -392,6 +399,7 @@ export class Chart {
   }
 
   private drawLines(plot: Box, labels: string[], datasets: ChartDataset[], yAxis: AxisLayout, yAxis1: AxisLayout | null): void {
+    const count = this.categoryCount()
     datasets.forEach((ds, idx) => {
       const axis = ds.yAxisID === 'y1' && yAxis1 ? yAxis1 : yAxis
       if (ds.type === 'bar') {
@@ -405,7 +413,7 @@ export class Chart {
         : ds.fill ? withAlpha(color, 0.15) : null
 
       const points: Array<{ x: number, y: number, value: number }> = ds.data.map((v, i) => ({
-        x: this.scaleX(plot, labels.length || ds.data.length, i),
+        x: this.scaleX(plot, count, i),
         y: this.scaleY(plot, axis, v),
         value: v,
       }))
@@ -491,12 +499,24 @@ export class Chart {
     yAxis1: AxisLayout | null,
     datasetIndices?: number[],
   ): void {
-    const count = labels.length || (datasets[0]?.data.length ?? 0)
+    const count = this.categoryCount()
     if (count === 0)
       return
 
-    const cfg = this.options.scales?.y
-    const stacked = !!cfg?.stacked
+    // An unstacked series owns one slot. Stacked series share a slot
+    // only with datasets that use the same numeric axis.
+    const stacks = new Map<string, number>()
+    let slotCount = 0
+    const slots = datasets.map((ds) => {
+      const axisId = ds.yAxisID === 'y1' ? 'y1' : 'y'
+      if (!this.options.scales?.[axisId]?.stacked)
+        return slotCount++
+      const existing = stacks.get(axisId)
+      if (existing !== undefined)
+        return existing
+      stacks.set(axisId, slotCount)
+      return slotCount++
+    })
 
     // Use `@ts-charts/scale`'s `scaleBand` to compute the per-category
     // band so the bar group width and gutter respect the same 0.3
@@ -505,12 +525,12 @@ export class Chart {
     const indices = Array.from({ length: count }, (_, i) => i)
     const xBand = createBandScale().domain(indices).range([plot.x, plot.x + plot.w]).paddingInner(0.3)
     const groupWidth = xBand.bandwidth() as number
-    const barWidth = stacked ? groupWidth : groupWidth / Math.max(1, datasets.length)
+    const barWidth = groupWidth / Math.max(1, slotCount)
 
     for (let i = 0; i < count; i++) {
       const cx = xBand(i) as number
-      let posStack = 0
-      let negStack = 0
+      const positive: number[] = []
+      const negative: number[] = []
 
       datasets.forEach((ds, dsIdx) => {
         const realDatasetIndex = datasetIndices?.[dsIdx] ?? dsIdx
@@ -519,12 +539,14 @@ export class Chart {
         if (rawValue === undefined || !Number.isFinite(rawValue))
           return
         const value = rawValue
-        const baseValue = stacked ? (value >= 0 ? posStack : negStack) : 0
+        const slot = slots[dsIdx]!
+        const totals = value >= 0 ? positive : negative
+        const baseValue = totals[slot] ?? 0
         const topValue = baseValue + value
 
         const yBase = this.scaleY(plot, axis, baseValue)
         const yTop = this.scaleY(plot, axis, topValue)
-        const x = stacked ? cx : cx + dsIdx * barWidth
+        const x = cx + slot * barWidth
         const y = Math.min(yBase, yTop)
         const h = Math.abs(yTop - yBase)
 
@@ -540,11 +562,7 @@ export class Chart {
           this.ctx.strokeRect(x, y, Math.max(1, barWidth - 2), h)
         }
 
-        if (stacked) {
-          if (value >= 0)
-            posStack = topValue
-          else negStack = topValue
-        }
+        totals[slot] = topValue
 
         this.hitItems.push({
           datasetIndex: realDatasetIndex,
@@ -778,7 +796,7 @@ export class Chart {
     const mode = this.options.interaction?.mode ?? this.options.plugins?.tooltip?.mode ?? 'nearest'
 
     if (mode === 'index') {
-      const slots = this.data.labels?.length ?? 0
+      const slots = this.categoryCount()
       const closest = plot && slots && this.type === 'line' && this.options.plugins?.tooltip?.crosshair
         ? this.hitItems.filter(point => point.dataIndex === Math.round((mx - plot.x) / plot.w * (slots - 1)))
         : this.findClosestByIndex(mx)

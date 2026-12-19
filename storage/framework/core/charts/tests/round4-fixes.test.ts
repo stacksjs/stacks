@@ -219,3 +219,50 @@ describe('@stacksjs/charts round 4 fixes', () => {
     expect(withAlpha('#xyz', 0.5)).toBe('#xyz')
   })
 })
+
+it('anchors all-negative bars at zero inside the plot', () => {
+  const mock = createMockCanvas()
+  const chart = new Chart(mock.ctx as never, {
+    type: 'bar',
+    data: { datasets: [{ data: [-10, -5] }] },
+    options: { layout: { padding: 0 }, plugins: { legend: { display: false } } },
+  })
+  expect(mock.ops.filter(op => op.op === 'fillRect').map(op => op.args[1])).toEqual([0, 0])
+  chart.destroy()
+})
+
+it('sizes unlabeled bar stacks from the longest series and combined values', () => {
+  const mock = createMockCanvas()
+  const chart = new Chart(mock.ctx as never, {
+    type: 'bar',
+    data: { datasets: [{ data: [2] }, { data: [8, 5] }] },
+    options: { scales: { y: { stacked: true } }, layout: { padding: 0 }, plugins: { legend: { display: false } } },
+  })
+  expect(mock.ops.filter(op => op.op === 'fillRect').map(op => op.args[3])).toEqual([48, 192, 120])
+  chart.destroy()
+})
+
+it('keeps stacks on separate axes side by side with independent baselines', () => {
+  const mock = createMockCanvas()
+  const chart = new Chart(mock.ctx as never, {
+    type: 'bar',
+    data: { labels: ['A'], datasets: [{ data: [100] }, { data: [2], yAxisID: 'y1' }, { data: [8], yAxisID: 'y1' }] },
+    options: { scales: { y: { stacked: true }, y1: { stacked: true } }, layout: { padding: 0 }, plugins: { legend: { display: false } } },
+  })
+  const bars = mock.ops.filter(op => op.op === 'fillRect')
+  expect(bars.map(op => op.args[1])).toEqual([0, 192, 0])
+  expect(bars[0]!.args[0]).not.toBe(bars[1]!.args[0])
+  expect(bars[1]!.args[0]).toBe(bars[2]!.args[0])
+  chart.destroy()
+})
+
+it('aligns unlabeled line series of different lengths by category index', () => {
+  const mock = createMockCanvas()
+  const chart = new Chart(mock.ctx as never, {
+    type: 'line',
+    data: { datasets: [{ data: [1, 2], pointRadius: 2 }, { data: [3, 4, 5], pointRadius: 2 }] },
+    options: { layout: { padding: 0 }, plugins: { legend: { display: false } } },
+  })
+  expect(mock.ops.filter(op => op.op === 'arc').map(op => op.args[0])).toEqual([0, 200, 0, 200, 400])
+  chart.destroy()
+})
