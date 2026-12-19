@@ -146,6 +146,54 @@ describe('generated SDK source', () => {
     await client.request(route)
   })
 
+  it('accepts and sends typed scalar parameters, repeated query values and binary bodies', async () => {
+    const name = join(directory, 'upload.ts')
+    writeFileSync(name, generateTypeScriptSdk({
+      paths: {
+        '/upload/{public}': {
+          post: {
+            parameters: [
+              { in: 'path', name: 'public', schema: { type: 'boolean' } },
+              { in: 'query', name: 'id', required: true, schema: { type: 'array', items: { type: 'integer' } } },
+              { in: 'header', name: 'X-Version', required: true, schema: { type: 'integer' } },
+            ],
+            requestBody: { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } },
+          },
+        },
+      },
+    }) + `
+      export function upload(client: StacksApiClient, body: Blob) {
+        return client.request('/upload/{public}', {
+          params: { public: false }, query: { id: [4, 5] }, headers: { 'X-Version': 0 }, body,
+        })
+      }
+    `)
+    typecheck(name)
+    const sdk = await import(name)
+    const requests: Request[] = []
+    const client = new sdk.StacksApiClient({
+      fetch: async (url: string, init: RequestInit) => {
+        requests.push(new Request(url, init))
+        return new Response(null, { status: 204 })
+      },
+    })
+    const bytes = new Uint8Array([0, 255, 42])
+    for (const type of ['', 'image/png']) {
+      await sdk.upload(client, new Blob([bytes], { type }))
+      const request = requests.pop()!
+      expect(request.url).toBe('https://localhost/upload/false?id=4&id=5')
+      expect(request.headers.get('X-Version')).toBe('0')
+      expect(request.headers.get('Content-Type')).toBe(type || 'application/octet-stream')
+      expect(new Uint8Array(await request.arrayBuffer())).toEqual(bytes)
+    }
+  })
+
+  it('rejects cookie parameters instead of silently omitting required input', () => {
+    expect(() => generateTypeScriptSdk({
+      paths: { '/private': { parameters: [{ in: 'cookie', name: 'session', required: true }], get: {} } },
+    })).toThrow('Unsupported parameter serialization: cookie')
+  })
+
   it('checks the path, method and required inputs together for JSON and binary calls', () => {
     const name = join(directory, 'typed.ts')
     writeFileSync(name, generateTypeScriptSdk({

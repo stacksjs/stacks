@@ -48,6 +48,10 @@ function requestArguments(document: OpenApiDocument, path: string): string[] {
       return []
 
     const parameters = operationParameters(item, operation, document)
+    for (const parameter of parameters) {
+      if (!['path', 'query', 'header'].includes(parameter.in))
+        throw new TypeError(`Unsupported parameter serialization: ${parameter.in} ${parameter.name}`)
+    }
     // Some documents include template placeholders without parameter schemas.
     for (const match of path.matchAll(/\{([^{}]+)\}/g)) {
       if (!parameters.some(p => p.in === 'path' && p.name === match[1]))
@@ -122,12 +126,12 @@ export interface ${clientName}Options {
 
 export interface ApiRequestOptions {
   method?: ${methods.map(method => JSON.stringify(method.toUpperCase())).join(' | ')}
-  params?: Record<string, string | number>
-  query?: Record<string, string | number | boolean | null | undefined>
+  params?: Record<string, string | number | boolean>
+  query?: Record<string, string | number | boolean | readonly (string | number | boolean)[] | null | undefined>
   body?: unknown
   idempotencyKey?: string
   /** Overrides request defaults case-insensitively. Configured credentials are applied last. */
-  headers?: Record<string, string>
+  headers?: Record<string, string | number | boolean>
   signal?: AbortSignal
 }
 
@@ -172,8 +176,10 @@ export class ${clientName} {
     if (options.query) {
       const sp = new URLSearchParams()
       for (const [k, v] of Object.entries(options.query)) {
-        if (v !== undefined && v !== null)
-          sp.set(k, String(v))
+        for (const value of Array.isArray(v) ? v : [v]) {
+          if (value !== undefined && value !== null)
+            sp.append(k, String(value))
+        }
       }
       const qs = sp.toString()
       if (qs)
@@ -185,13 +191,13 @@ export class ${clientName} {
   private buildHeaders(options: ApiRequestOptions, accept = 'application/json'): Headers {
     const headers = new Headers({ Accept: accept })
     if (options.body !== undefined)
-      headers.set('Content-Type', 'application/json')
+      headers.set('Content-Type', options.body instanceof Blob ? options.body.type || 'application/octet-stream' : 'application/json')
     if (options.idempotencyKey)
       headers.set('Idempotency-Key', options.idempotencyKey)
     if (this.csrfToken)
       headers.set('X-CSRF-Token', this.csrfToken)
     for (const [name, value] of Object.entries(options.headers ?? {}))
-      headers.set(name, value)
+      headers.set(name, String(value))
     if (this.token) {
       if (this.authMode === 'api-key')
         headers.set(${JSON.stringify(apiKeyHeader)}, this.token)
@@ -224,7 +230,7 @@ export class ${clientName} {
     const res = await this.fetcher(url, {
       method,
       headers: this.buildHeaders(options, accept),
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: options.body instanceof Blob ? options.body : JSON.stringify(options.body),
       signal: options.signal,
     })
     if (!res.ok)
