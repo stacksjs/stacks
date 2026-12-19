@@ -137,13 +137,17 @@ describe('sensitive-key scrubbing', () => {
 
     const records = attachSink('scrub-sink')
     await log.withContext({ tax_id: '99-999', x_internal_hash: 'abc', public_id: 'pub_1' }).info('audit')
-    expect(records[0]!.context?.tax_id).toBe('[REDACTED]')
-    expect(records[0]!.context?.x_internal_hash).toBe('[REDACTED]')
-    expect(records[0]!.context?.public_id).toBe('pub_1')
+    const audit = records.find(record => record.message === 'audit')
+    expect(audit).toBeDefined()
+    expect(audit?.context?.tax_id).toBe('[REDACTED]')
+    expect(audit?.context?.x_internal_hash).toBe('[REDACTED]')
+    expect(audit?.context?.public_id).toBe('pub_1')
 
     log.setScrubbing(false)
     await log.withContext({ password: 'raw-password' }).info('unscrubbed')
-    expect(records[1]!.context?.password).toBe('raw-password')
+    const unscrubbed = records.find(record => record.message === 'unscrubbed')
+    expect(unscrubbed).toBeDefined()
+    expect(unscrubbed?.context?.password).toBe('raw-password')
   })
 })
 
