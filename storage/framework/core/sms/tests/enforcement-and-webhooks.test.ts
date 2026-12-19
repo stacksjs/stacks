@@ -107,6 +107,50 @@ describe('international E.164 normalizePhone', () => {
 })
 
 describe('SMS compliance enforcement in send() & sendBulk()', () => {
+  test('takes a snapshot before a builder is reused for another recipient', async () => {
+    const originalFetch = globalThis.fetch
+    const sent: string[][] = []
+    globalThis.fetch = (async (_input, init) => {
+      const form = new URLSearchParams(String(init?.body))
+      sent.push([form.get('To')!, form.get('Body')!])
+      return Response.json({ sid: 'SMfixture', status: 'queued' })
+    }) as typeof fetch
+
+    try {
+      const builder = sms().to('+13105550110').body('First')
+      const first = builder.send()
+      const second = builder.to('+13105550111').body('Second').send()
+      await Promise.all([first, second])
+      expect(sent.sort()).toEqual([['+13105550110', 'First'], ['+13105550111', 'Second']])
+    }
+    finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  test('mutable input cannot redirect a checked SMS to a stopped number', async () => {
+    const originalFetch = globalThis.fetch
+    const sent: string[] = []
+    globalThis.fetch = (async (_input, init) => {
+      sent.push(new URLSearchParams(String(init?.body)).get('To')!)
+      return Response.json({ sid: 'SMfixture', status: 'queued' })
+    }) as typeof fetch
+
+    try {
+      for (const dispatch of [send, (item: Parameters<typeof send>[0], options: Parameters<typeof send>[1]) => sendBulk([item], options)]) {
+        const item = { to: ['+13105550110'], body: 'Hello' }
+        await dispatch(item, { isOptedOut: (phone) => {
+          item.to[0] = '+13105550111'
+          return phone === '+13105550111'
+        } })
+      }
+      expect(sent).toEqual(['+13105550110', '+13105550110'])
+    }
+    finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
   test('blocks opted-out recipients before contacting the provider, unless bypassCompliance is true', async () => {
     const originalFetch = globalThis.fetch
     let fetchCalls = 0

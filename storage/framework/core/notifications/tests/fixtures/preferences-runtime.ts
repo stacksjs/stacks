@@ -28,6 +28,13 @@ await Promise.all([setNotificationPreference(1, 'sms', false), setNotificationPr
 assert.equal((await db.selectFrom('notification_preferences').selectAll().where('channel', '=', 'sms').execute()).length, 1, 'nullable global categories must not permit duplicate rows')
 await assert.rejects(async () => bulkSetPreferences(1, [{ channel: 'email', enabled: true }, { channel: 'sms', enabled: null as any }]))
 assert.equal((await getNotificationPreferences(1)).get('email'), false, 'a failed bulk write must not partially save earlier preferences')
+// Older stores can have duplicate global rows because UNIQUE allows multiple NULL categories.
+await db.insertInto('notification_preferences').values({ user_id: 1, channel: 'email', enabled: true, category: null }).execute()
+assert.deepEqual(await filterChannelsByPreferences(1, ['email'], 'marketing'), [], 'a conflicting global row cannot undo an opt-out')
+await setNotificationPreference(1, 'email', true)
+assert.deepEqual(await filterChannelsByPreferences(1, ['email']), ['email'])
+await setNotificationPreference(1, 'email', false)
+assert.deepEqual(await filterChannelsByPreferences(1, ['email']), [])
 process.env.APP_KEY = 'test-key-0123456789abcdef'
 await db.insertInto('users').values({ id: 2 }).execute()
 assert.deepEqual(await unsubscribeWithToken(notificationUnsubscribeToken(2, 'email', 'news')), { userId: 2, channel: 'email', category: 'news' })

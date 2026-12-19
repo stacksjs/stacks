@@ -180,6 +180,12 @@ async function checkPhoneOptedOut(
   }
 }
 
+// Capture the destination before awaiting configuration or opt-out checks.
+// The provider must receive the very same numbers we checked.
+function snapshotMessage(message: SmsSendInput): SmsSendInput {
+  return { ...message, to: Array.isArray(message.to) ? [...message.to] : message.to }
+}
+
 async function evaluateCompliance(
   message: SmsSendInput,
   options: SmsSendComplianceOptions,
@@ -248,14 +254,15 @@ async function evaluateCompliance(
  */
 export async function send(
   message: SmsSendInput,
-  options: SmsSendComplianceOptions = {},
+  options: SmsSendComplianceOptions & { provider?: SmsProvider } = {},
 ): Promise<SmsComplianceSendResult> {
+  const snapshot = snapshotMessage(message)
   await ensureConfig()
-  const provider = smsConfig.provider || 'twilio'
-  const check = await evaluateCompliance(message, options, provider)
+  const provider = options.provider || smsConfig.provider || 'twilio'
+  const check = await evaluateCompliance(snapshot, options, provider)
   if (!check.allowed)
     return check.result
-  const driver = getDefaultDriver()
+  const driver = options.provider ? getDriver(provider) : getDefaultDriver()
   return driver.send(check.message)
 }
 
@@ -271,13 +278,14 @@ export async function sendBulk(
   messages: SmsSendInput[],
   options: SmsSendComplianceOptions = {},
 ): Promise<SmsComplianceSendResult[]> {
+  const snapshots = messages.map(snapshotMessage)
   await ensureConfig()
   const provider = smsConfig.provider || 'twilio'
-  const results: SmsComplianceSendResult[] = Array.from({ length: messages.length })
+  const results: SmsComplianceSendResult[] = Array.from({ length: snapshots.length })
   const pending: Array<{ index: number, message: SmsMessage }> = []
 
-  for (let i = 0; i < messages.length; i++) {
-    const item = messages[i]!
+  for (let i = 0; i < snapshots.length; i++) {
+    const item = snapshots[i]!
     const check = await evaluateCompliance(item, options, provider)
     if (!check.allowed)
       results[i] = check.result
@@ -450,10 +458,14 @@ export class SmsBuilder {
    * Send the message
    */
   async send(options: SmsSendComplianceOptions = {}): Promise<SmsComplianceSendResult> {
-    await ensureConfig()
-    const provider = this.provider || smsConfig.provider || 'twilio'
+    const message = { ...this.message }
+    const optionsForSend = { ...this.complianceOptions, ...options, provider: this.provider }
+    if (message.to && message.body)
+      return send({ ...message, to: message.to, body: message.body }, optionsForSend)
 
-    if (!this.message.to) {
+    await ensureConfig()
+    const provider = optionsForSend.provider || smsConfig.provider || 'twilio'
+    if (!message.to) {
       return {
         success: false,
         to: '',
@@ -462,22 +474,12 @@ export class SmsBuilder {
       }
     }
 
-    if (!this.message.body) {
-      return {
-        success: false,
-        to: Array.isArray(this.message.to) ? this.message.to[0] ?? '' : this.message.to,
-        error: 'Message body is required',
-        provider,
-      }
+    return {
+      success: false,
+      to: Array.isArray(message.to) ? message.to[0] ?? '' : message.to,
+      error: 'Message body is required',
+      provider,
     }
-
-    const mergedOptions: SmsSendComplianceOptions = { ...this.complianceOptions, ...options }
-    const check = await evaluateCompliance(this.message as SmsSendInput, mergedOptions, provider)
-    if (!check.allowed)
-      return check.result
-
-    const driver = this.provider ? getDriver(this.provider) : getDefaultDriver()
-    return driver.send(check.message)
   }
 }
 

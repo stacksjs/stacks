@@ -104,8 +104,10 @@ async function readNotificationPreferences(
   const q = wherePreferenceCategory(db.selectFrom(TABLE).select(['channel', 'enabled', 'category']).where('user_id', '=', userId), category ?? null)
   const rows = await q.execute() as Array<Pick<NotificationPreferenceRow, 'channel' | 'enabled' | 'category'>>
   for (const row of rows) {
-    // Every row belongs to the requested category (or the global scope).
-    map.set(row.channel, row.enabled === true || row.enabled === 1)
+    // Older global rows can conflict because UNIQUE allows repeated NULLs.
+    // Honor any opt-out until the user explicitly changes this preference.
+    if (map.get(row.channel) !== false)
+      map.set(row.channel, row.enabled === true || row.enabled === 1)
   }
   return map
 }
@@ -153,12 +155,13 @@ async function writeNotificationPreference(userId: number, channel: PreferenceCh
   const existing = await wherePreferenceCategory(baseQuery, cat)
     .executeTakeFirst() as { id?: number } | undefined
 
-  if (existing?.id) {
-    await db
+  if (existing) {
+    const update = db
       .updateTable(TABLE)
       .set({ enabled, updated_at: now })
-      .where('id', '=', existing.id)
-      .execute()
+      .where('user_id', '=', userId)
+      .where('channel', '=', channel)
+    await wherePreferenceCategory(update, cat).execute()
     return
   }
 

@@ -4,7 +4,7 @@ import { config } from '@stacksjs/config'
 import { db, sqlHelpers } from '@stacksjs/database/runtime'
 import { notificationPreferencesTableSql } from '../../../database/src/notification-tables'
 import { optOutPhone } from '@stacksjs/sms'
-import { notify } from '../../src/index'
+import { notify, useSMS } from '../../src/index'
 import { setNotificationPreference } from '../../src/preferences'
 
 // `ignorePreferences` skips the app's preference rows; a carrier STOP is a
@@ -29,6 +29,10 @@ const stopped = '+15555550100'
 const subscribed = '+15555550199'
 await optOutPhone(stopped)
 const payload = { subject: 'Notice', body: 'Your class moved to 7pm' }
+
+const explicit = await useSMS('twilio').send({ to: stopped, body: payload.body })
+assert.equal(explicit.status, 'blocked', 'an explicit driver must still honor STOP')
+assert.equal(texts.length, 0)
 
 const plain = await notify({ phone: stopped }, payload, ['sms'])
 assert.equal(plain[0]!.success, false)

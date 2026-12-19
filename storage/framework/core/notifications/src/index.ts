@@ -298,10 +298,7 @@ export function useSMS(driver?: string): SmsTransport {
   if (!driver) return sms
   if (driver !== 'twilio' && driver !== 'vonage') throw new Error(`Unsupported SMS driver: ${driver}`)
   const provider = driver
-  return { send: async (message) => {
-    await sms.init()
-    return sms.getDriver(provider).send(message)
-  } }
+  return { send: message => sms.send(message, { provider }) }
 }
 
 /**
