@@ -152,18 +152,24 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
   let activeAbort: AbortController | null = null
   let uploadSeq = 0
 
-  function abort(): void {
-    activeAbort?.abort()
+  function cancel(report: boolean): void {
+    if (!activeAbort) return
+    // Invalidate queued callbacks before notifying either transport.
+    uploadSeq += 1
+    const controller = activeAbort
+    const xhr = activeXhr
     activeAbort = null
-    if (activeXhr) {
-      activeXhr.abort()
-      activeXhr = null
+    activeXhr = null
+    if (report) {
+      error.set('Upload cancelled.')
+      isUploading.set(false)
     }
+    controller.abort()
+    xhr?.abort()
   }
 
   function reset(): void {
-    abort()
-    uploadSeq += 1
+    cancel(false)
     progress.set(0)
     isUploading.set(false)
     error.set(null)
@@ -269,16 +275,20 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
   }
 
   async function upload(file: File): Promise<DirectUploadResult | null> {
-    abort()
+    cancel(false)
     const seq = ++uploadSeq
     const controller = new AbortController()
     activeAbort = controller
+    // A transport may not dispatch an abort event once its response has arrived.
+    const cancelled = new Promise<never>((_, reject) => {
+      controller.signal.onabort = () => reject(controller.signal.reason)
+    })
     progress.set(0)
     error.set(null)
     isUploading.set(true)
 
     try {
-      const presigned = await presign(file, controller.signal)
+      const presigned = await Promise.race([presign(file, controller.signal), cancelled])
       if (seq !== uploadSeq) return null
 
       // Advisory client-side size check. The server can't actually
@@ -290,11 +300,11 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
         throw new Error(`File too large: ${file.size} bytes exceeds the ${presigned.maxBytes}-byte cap.`)
       }
 
-      await uploadDirect(file, presigned, seq)
+      await Promise.race([uploadDirect(file, presigned, seq), cancelled])
       if (seq !== uploadSeq) return null
 
       if (options.confirmEndpoint && presigned.pending !== false) {
-        const confirmed = await confirm(presigned.path, controller.signal)
+        const confirmed = await Promise.race([confirm(presigned.path, controller.signal), cancelled])
         if (seq !== uploadSeq) return null
         if (confirmed.status === 'rejected') throw new Error('The file was rejected by the malware scanner.')
         if (confirmed.status !== 'clean' || !confirmed.path) throw new Error('The file could not be checked yet. Try again shortly.')
@@ -315,7 +325,11 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
       return null
     }
     finally {
-      if (activeAbort === controller) activeAbort = null
+      controller.signal.onabort = null
+      if (activeAbort === controller) {
+        activeAbort = null
+        activeXhr = null
+      }
       if (seq === uploadSeq) isUploading.set(false)
     }
   }
@@ -326,6 +340,6 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
     isUploading: () => isUploading(),
     error: () => error(),
     reset,
-    abort,
+    abort: () => cancel(true),
   }
 }
