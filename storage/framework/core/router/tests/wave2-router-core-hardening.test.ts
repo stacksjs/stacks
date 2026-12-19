@@ -152,6 +152,37 @@ describe('wave 2 router core hardening (#1-#9)', () => {
     expect(res.headers.get('set-cookie')).toBeNull()
   })
 
+  test('cache.headers does not derive a full entity tag from a byte range', async () => {
+    const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+    router.get('/partial', () => new Response('abc', { status: 206 })).middleware('cache.headers:etag')
+    router.get('/range', () => new Response('abc', { headers: { 'Content-Range': 'bytes 0-2/6' } })).middleware('cache.headers:etag')
+    for (const path of ['/partial', '/range']) {
+      const result = await router.handleRequest(new Request(`http://localhost${path}`))
+      expect(result.headers.get('etag')).toBeNull()
+      expect(await result.text()).toBe('abc')
+    }
+  })
+
+  test('cache.headers handles quoted commas, standalone wildcards and bodyless responses', async () => {
+    const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+    router.get('/conditional', () => new Response('abc', {
+      headers: { 'ETag': '"a,b"', 'Content-Range': 'bytes 0-2/6', 'Content-Encoding': 'br', 'Content-Length': '3' },
+    })).middleware('cache.headers:etag')
+    const read = (headers: Record<string, string>) => router.handleRequest(new Request('http://localhost/conditional', { headers }))
+    expect((await read({ 'If-None-Match': '"other", *' })).status).toBe(200)
+    expect((await read({ 'If-None-Match': '*' })).status).toBe(304)
+    expect((await read({ 'If-Match': '"other", "a,b"' })).status).toBe(200)
+    const unchanged = await read({ 'If-None-Match': '"other", W/"a,b"' })
+    const failed = await read({ 'If-Match': 'W/"a,b"' })
+    expect(unchanged.status).toBe(304)
+    expect(failed.status).toBe(412)
+    for (const result of [unchanged, failed]) {
+      expect(result.headers.get('etag')).toBe('"a,b"')
+      for (const name of ['content-type', 'content-length', 'content-range', 'content-encoding'])
+        expect(result.headers.has(name)).toBe(false)
+    }
+  })
+
   test('#5: CacheRateLimitStorage.getCount() and reset() address windowed keys when atomic increment() is used', async () => {
     const map = new Map<string, number>()
     const atomicStore = {

@@ -51,13 +51,13 @@ function matchesEntityTagList(headerValue: string | null, currentEtag: string, w
   if (trimmed === '*')
     return true
 
-  const candidates = trimmed.split(',').map(part => part.trim()).filter(Boolean)
+  // Commas are legal within quoted opaque tags. A wildcard must stand alone.
+  const candidates = trimmed.matchAll(/(?:^|,)\s*((?:W\/)?"[^"]*")\s*(?=,|$)/gi)
   const currentIsWeak = currentEtag.startsWith('W/') || currentEtag.startsWith('w/')
   const currentOpaque = stripWeakTag(currentEtag)
 
-  for (const candidate of candidates) {
-    if (candidate === '*')
-      return true
+  for (const match of candidates) {
+    const candidate = match[1]!
     if (weak) {
       if (stripWeakTag(candidate) === currentOpaque)
         return true
@@ -172,7 +172,8 @@ export async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, res
   const declaredLen = Number(headers.get('content-length') ?? Number.NaN)
   const tooLargeForEtag = Number.isFinite(declaredLen) && declaredLen > MAX_AUTO_CACHE_ETAG_BYTES
 
-  if (options.etag && !etag && response.status >= 200 && response.status < 300 && passthroughBody && !isStreamOrBinary && !tooLargeForEtag) {
+  const partial = response.status === 206 || headers.has('content-range')
+  if (options.etag && !etag && !partial && passthroughBody && !isStreamOrBinary && !tooLargeForEtag) {
     const bounded = await readStreamBounded(passthroughBody, MAX_AUTO_CACHE_ETAG_BYTES)
     if (!bounded.exceeded) {
       bodyBytes = bounded.bytes
@@ -186,31 +187,25 @@ export async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, res
     }
   }
 
-  const cancelUnread = () => {
+  const conditionalResponse = (status: 304 | 412) => {
     if (passthroughBody)
       passthroughBody.cancel().catch(() => {})
+    headers.delete('content-length')
+    headers.delete('content-type')
+    headers.delete('content-encoding')
+    headers.delete('content-range')
+    if (status === 304)
+      headers.delete('set-cookie')
+    return new Response(null, { status, statusText: status === 304 ? 'Not Modified' : 'Precondition Failed', headers })
   }
 
   const ifMatch = req.headers.get('if-match')
-  if (ifMatch !== null && etag && !matchesEntityTagList(ifMatch, etag, false)) {
-    cancelUnread()
-    headers.delete('content-length')
-    return new Response(null, { status: 412, statusText: 'Precondition Failed', headers })
-  }
+  if (ifMatch !== null && etag && !matchesEntityTagList(ifMatch, etag, false))
+    return conditionalResponse(412)
 
   const ifNoneMatch = req.headers.get('if-none-match')
-  if (ifNoneMatch !== null && etag && matchesEntityTagList(ifNoneMatch, etag, true)) {
-    cancelUnread()
-    if (method === 'GET' || method === 'HEAD') {
-      headers.delete('content-length')
-      headers.delete('content-type')
-      headers.delete('content-encoding')
-      headers.delete('set-cookie')
-      return new Response(null, { status: 304, statusText: 'Not Modified', headers })
-    }
-    headers.delete('content-length')
-    return new Response(null, { status: 412, statusText: 'Precondition Failed', headers })
-  }
+  if (ifNoneMatch !== null && etag && matchesEntityTagList(ifNoneMatch, etag, true))
+    return conditionalResponse(method === 'GET' || method === 'HEAD' ? 304 : 412)
 
   const lastModified = headers.get('last-modified')
   if (
@@ -223,14 +218,8 @@ export async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, res
     if (ims) {
       const imsMs = Date.parse(ims)
       const lmMs = Date.parse(lastModified)
-      if (Number.isFinite(imsMs) && Number.isFinite(lmMs) && lmMs <= imsMs) {
-        cancelUnread()
-        headers.delete('content-length')
-        headers.delete('content-type')
-        headers.delete('content-encoding')
-        headers.delete('set-cookie')
-        return new Response(null, { status: 304, statusText: 'Not Modified', headers })
-      }
+      if (Number.isFinite(imsMs) && Number.isFinite(lmMs) && lmMs <= imsMs)
+        return conditionalResponse(304)
     }
   }
 
