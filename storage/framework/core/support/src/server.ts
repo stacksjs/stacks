@@ -344,7 +344,8 @@ async function readBoundedJson(response: Response, maxBytes: number, signal: Abo
 }
 
 /** No automatic write retries: a timed-out request may already have committed. */
-export function createSupportClient(options: SupportClientOptions): SupportClient {
+export function createSupportClient(settings: SupportClientOptions): SupportClient {
+  const options = { ...settings }
   if (!nonEmpty(options.key, 4096) || !nonEmpty(options.project) || (options.readKey !== undefined && !nonEmpty(options.readKey, 4096)))
     throw new SupportError('configuration')
   const base = `${serviceUrl(options.url ?? 'https://hq.support', options.allowPrivateHosts)}/api/v1/projects/${encodeURIComponent(options.project)}`
@@ -366,6 +367,7 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
     const parsedTarget = new URL(fullUrl)
     const usingNativeFetch = !options.fetch && fetcher === NATIVE_FETCH
     try {
+      const body = input === undefined ? undefined : JSON.stringify(input)
       let pinnedAddresses: string[] = []
       if (!options.allowPrivateHosts && (options.resolve || usingNativeFetch)) {
         const host = parsedTarget.hostname.replace(/^\[|\]$/g, '')
@@ -387,7 +389,7 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
         method: input === undefined ? 'GET' : 'POST',
         headers,
         signal: controller.signal,
-        body: input === undefined ? undefined : JSON.stringify(input),
+        body,
         redirect: 'error',
       }
 
@@ -403,7 +405,7 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
           }
           catch (err) {
             lastErr = err
-            if (controller.signal.aborted || i === pinnedAddresses.length - 1)
+            if (!read || controller.signal.aborted || i === pinnedAddresses.length - 1)
               throw err
           }
         }
@@ -433,7 +435,7 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
     validate(input.body, 20000)
     validate(input.idempotencyKey, 200)
     if (!['public', 'internal'].includes(input.visibility)) throw new SupportError('validation')
-    return request(`/conversations/${encodeURIComponent(id)}/messages`, (value): value is { message: SupportMessage } => record(value) && message(value.message), input, input.idempotencyKey)
+    return request(`/conversations/${encodeURIComponent(id)}/messages`, (value): value is { message: SupportMessage } => record(value) && message(value.message) && value.message.conversation_id === id, input, input.idempotencyKey)
   }
 
   return {
@@ -457,7 +459,7 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
       },
       get(id) {
         validate(id)
-        return request(`/conversations/${encodeURIComponent(id)}`, (value): value is { conversation: ConversationSummary } => record(value) && summary(value.conversation), undefined, undefined, true)
+        return request(`/conversations/${encodeURIComponent(id)}`, (value): value is { conversation: ConversationSummary } => record(value) && summary(value.conversation) && value.conversation.id === id, undefined, undefined, true)
       },
       reply: sendMessage,
       sendMessage,
@@ -469,14 +471,14 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
           if (!Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > 100) throw new SupportError('validation')
           params.set('limit', String(query.limit))
         }
-        return request(`/conversations/${encodeURIComponent(id)}/messages${params.size ? `?${params}` : ''}`, messagePage, undefined, undefined, true)
+        return request(`/conversations/${encodeURIComponent(id)}/messages${params.size ? `?${params}` : ''}`, (value): value is MessagePage => messagePage(value) && value.messages.every(item => item.conversation_id === id), undefined, undefined, true)
       },
       close(id: string, input: CloseConversationInput) {
         validate(id)
         validate(input.idempotencyKey, 200)
         if (input.reason !== undefined) validate(input.reason, 500)
         const body = input.reason !== undefined ? { reason: input.reason } : {}
-        return request(`/conversations/${encodeURIComponent(id)}/close`, (value): value is { conversation: ConversationSummary } => record(value) && summary(value.conversation), body, input.idempotencyKey)
+        return request(`/conversations/${encodeURIComponent(id)}/close`, (value): value is { conversation: ConversationSummary } => record(value) && summary(value.conversation) && value.conversation.id === id, body, input.idempotencyKey)
       },
       list(query = {}) {
         const params = new URLSearchParams()
