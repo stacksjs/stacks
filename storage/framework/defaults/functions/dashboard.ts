@@ -112,39 +112,49 @@ export function useDashboard() {
   const isLoading = ref(false)
   const error = ref<string | null>(null)
   let fetchGeneration = 0
+  // A full load owns the spinner. Each panel and the shared issue list
+  // belong to the most recent request that actually refreshes them.
+  let sequence = 0
+  const latest = { stats: 0, activity: 0, health: 0, issues: 0 }
 
-  async function fetchDashboardStats(timeRange = '7d') {
+  function applyPanels(id: number, data: DashboardHomeResponse) {
+    if (id === latest.stats) {
+      sections.value = data.sections && typeof data.sections === 'object' ? data.sections : {}
+      stats.value = normalizeStats(data.stats)
+    }
+    if (id === latest.activity)
+      recentActivity.value = normalizeActivities(data.activities)
+    if (id === latest.health)
+      systemHealth.value = Array.isArray(data.services) ? data.services : []
+    if (id === latest.issues)
+      issues.value = Array.isArray(data.issues) ? data.issues : []
+  }
+
+  async function refreshPanel(panel: 'stats' | 'activity' | 'health') {
+    const id = ++sequence
+    latest[panel] = id
+    latest.issues = id
+    applyPanels(id, await fetchDashboardHome())
+  }
+
+  function fetchDashboardStats(timeRange = '7d') {
     void timeRange
-    const req = ++fetchGeneration
-    const data = await fetchDashboardHome()
-    if (req !== fetchGeneration)
-      return
-    sections.value = data.sections && typeof data.sections === 'object' ? data.sections : {}
-    stats.value = normalizeStats(data.stats)
-    issues.value = Array.isArray(data.issues) ? data.issues : []
+    return refreshPanel('stats')
   }
 
-  async function fetchRecentActivity() {
-    const req = ++fetchGeneration
-    const data = await fetchDashboardHome()
-    if (req !== fetchGeneration)
-      return
-    recentActivity.value = normalizeActivities(data.activities)
-    issues.value = Array.isArray(data.issues) ? data.issues : []
+  function fetchRecentActivity() {
+    return refreshPanel('activity')
   }
 
-  async function fetchSystemHealth() {
-    const req = ++fetchGeneration
-    const data = await fetchDashboardHome()
-    if (req !== fetchGeneration)
-      return
-    systemHealth.value = Array.isArray(data.services) ? data.services : []
-    issues.value = Array.isArray(data.issues) ? data.issues : []
+  function fetchSystemHealth() {
+    return refreshPanel('health')
   }
 
   async function fetchAll(timeRange = '7d') {
     void timeRange
-    const req = ++fetchGeneration
+    const req = ++sequence
+    fetchGeneration = req
+    Object.assign(latest, { stats: req, activity: req, health: req, issues: req })
     isLoading.value = true
     error.value = null
 
@@ -152,22 +162,15 @@ export function useDashboard() {
       const data = await fetchDashboardHome()
       if (req !== fetchGeneration)
         return
-      sections.value = data.sections && typeof data.sections === 'object' ? data.sections : {}
-      stats.value = normalizeStats(data.stats)
+      applyPanels(req, data)
       httpMetrics.value = Array.isArray(data.httpMetrics) ? data.httpMetrics : []
-      recentActivity.value = normalizeActivities(data.activities)
-      systemHealth.value = Array.isArray(data.services) ? data.services : []
-      issues.value = Array.isArray(data.issues) ? data.issues : []
     }
     catch (cause) {
       if (req !== fetchGeneration)
         return
       error.value = cause instanceof Error ? cause.message : 'Dashboard data could not be loaded.'
-      stats.value = []
+      applyPanels(req, {})
       httpMetrics.value = []
-      recentActivity.value = []
-      systemHealth.value = []
-      issues.value = []
       throw cause
     }
     finally {
