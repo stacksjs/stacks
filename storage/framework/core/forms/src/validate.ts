@@ -99,6 +99,8 @@ export function checkFieldValue(field: FormFieldDefinition, value: unknown, form
       const choices = new Set((options.choices ?? []).map(choice => choice.value))
       if (!value.every(item => choices.has(item)))
         return `${field.label} must only contain listed choices`
+      if (new Set(value).size !== value.length)
+        return `${field.label} must contain distinct choices`
       if (options.min !== undefined && value.length < options.min)
         return `${field.label} must select at least ${options.min} options`
       if (options.max !== undefined && value.length > options.max)

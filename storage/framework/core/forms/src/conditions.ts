@@ -30,7 +30,10 @@ export function evaluateConditions(conditions: FieldConditions | null | undefine
     switch (rule.op) {
       case 'eq': return String(actual ?? '') === String(rule.value ?? '')
       case 'neq': return String(actual ?? '') !== String(rule.value ?? '')
-      case 'contains': return String(actual ?? '').includes(String(rule.value ?? ''))
+      case 'contains':
+        return Array.isArray(actual)
+          ? actual.includes(String(rule.value ?? ''))
+          : String(actual ?? '').includes(String(rule.value ?? ''))
       case 'gt': {
         const left = toNumericOperand(actual)
         const right = toNumericOperand(rule.value)

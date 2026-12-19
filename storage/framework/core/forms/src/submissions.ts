@@ -103,15 +103,12 @@ export async function submitForm(form: FormDefinition, payload: Record<string, u
     effectiveRenderedAtMs = verified.elapsedMs
   }
 
-  const nameCandidates = collectNameCandidates(form, payload)
-
   // Honeypot: a hidden field humans never see. Filled = bot. Answer success
   // so the bot learns nothing, store nothing. Faster than a human could read
   // the form, links in name fields, or missing security fields = spam too.
   const spamSignal = checkSubmissionSpam({
     honeypot: options.honeypot,
     renderedAtMs: effectiveRenderedAtMs,
-    names: nameCandidates.map(candidate => candidate.value),
   }, spamPolicy)
 
   if (spamSignal === 'honeypot')
@@ -120,10 +117,16 @@ export async function submitForm(form: FormDefinition, payload: Record<string, u
     return { ok: false, status: 429, message: 'That was submitted too quickly. Please try again.' }
   if (spamSignal === 'missing_fields')
     return { ok: false, status: 422, errors: { _form: 'Missing required form security fields. Please reload and try again.' } }
-  if (spamSignal === 'link_in_name') {
-    const offending = nameCandidates.find(candidate => nameContainsLink(candidate.value))
-    const key = offending?.field ?? '_form'
-    return { ok: false, status: 422, errors: { [key]: 'Links are not allowed in name fields.' } }
+
+  const validated = validateSubmission(form, payload)
+  if (!validated.ok)
+    return { ok: false, status: 422, errors: validated.errors }
+
+  // Only visible names can be corrected by the submitter.
+  if (spamPolicy.rejectLinksInNames ?? true) {
+    const offending = collectNameCandidates(form, validated.values).find(candidate => nameContainsLink(candidate.value))
+    if (offending)
+      return { ok: false, status: 422, errors: { [offending.field]: 'Links are not allowed in name fields.' } }
   }
 
   if (options.captchaVerifier) {
@@ -131,10 +134,6 @@ export async function submitForm(form: FormDefinition, payload: Record<string, u
     if (!captchaResult.ok)
       return { ok: false, status: 422, errors: { _captcha: 'CAPTCHA verification failed. Please try again.' } }
   }
-
-  const validated = validateSubmission(form, payload)
-  if (!validated.ok)
-    return { ok: false, status: 422, errors: validated.errors }
 
   const wantsPayment = form.settings.payment && (validated.amountCents ?? 0) > 0
   const status = wantsPayment ? 'pending_payment' : 'complete'

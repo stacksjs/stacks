@@ -351,3 +351,47 @@ test('invalid draft expiration leaves the last successful autosave intact', asyn
   const resumed = await resumeFormDraft(store, saved.token, { secret: SIGNING_SECRET })
   expect(resumed.ok && resumed.draft.values).toEqual(initial.values)
 })
+
+test('a stale answer from a skipped step cannot open another step or require a field', () => {
+  const condition: FormStep['condition'] = { action: 'show', logic: 'all', rules: [{ field: 'company', op: 'not_empty' }] }
+  const form = makeWizardForm([
+    { id: 'start', title: 'Start', fields: ['plan'] },
+    { id: 'business', title: 'Business', fields: ['company'], condition: {
+      action: 'show', logic: 'all', rules: [{ field: 'plan', op: 'eq', value: 'business' }],
+    } },
+    { id: 'tax', title: 'Tax', fields: ['tax'], condition },
+    { id: 'end', title: 'End', fields: ['seats'] },
+  ], [
+    makeField({ name: 'plan' }), makeField({ name: 'company' }), makeField({ name: 'tax' }),
+    makeField({ name: 'seats', conditions: condition, required: true }),
+  ])
+  const values = { plan: 'personal', company: 'Old Company' }
+  expect(validateFormStep(form, 0, values)).toMatchObject({ ok: true, nextStepIndex: 3 })
+  expect(activeFormSteps(form, values).map(step => step.id)).toEqual(['start', 'end'])
+  expect(validateFormStep(form, 3, values)).toMatchObject({ ok: true, prevStepIndex: 0 })
+})
+
+test('in-memory draft answers stay unchanged until explicitly saved', async () => {
+  const store = new InMemoryFormDraftStore()
+  const choices = ['red']
+  const saved = await saveFormDraft(store, {
+    formUuid: 'signup', stepIndex: 0, values: { choices },
+  }, SIGNING_SECRET)
+  choices.push('blue')
+  const first = await resumeFormDraft(store, saved.token, { secret: SIGNING_SECRET })
+  expect(first.ok && first.draft.values.choices).toEqual(['red'])
+  if (first.ok && Array.isArray(first.draft.values.choices)) first.draft.values.choices.push('green')
+  const second = await resumeFormDraft(store, saved.token, { secret: SIGNING_SECRET })
+  expect(second.ok && second.draft.values.choices).toEqual(['red'])
+})
+
+test('updating an evicted draft reports the missing answers without evicting another draft', async () => {
+  const store = new InMemoryFormDraftStore({ maxEntries: 1 })
+  const input = { formUuid: 'signup', stepIndex: 0, values: { plan: 'personal' } }
+  const first = await saveFormDraft(store, input, SIGNING_SECRET)
+  const second = await saveFormDraft(store, input, SIGNING_SECRET)
+  await expect(saveFormDraft(store, {
+    ...input, resumeToken: first.token, values: { name: 'Grace' },
+  }, SIGNING_SECRET)).rejects.toThrow(/not found/)
+  expect((await resumeFormDraft(store, second.token, { secret: SIGNING_SECRET })).ok).toBe(true)
+})

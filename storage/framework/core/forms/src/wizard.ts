@@ -1,7 +1,7 @@
 import type { FormDefinition, FormFieldDefinition, FormStep, SubmissionErrors } from './types'
 import { Buffer } from 'node:buffer'
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
-import { evaluateConditions, visibleFields } from './conditions'
+import { evaluateConditions, resolveVisibility } from './conditions'
 import { isReservedFieldName } from './field-name'
 import { resolveFormSigningSecret } from './spam'
 import { checkFieldValue, coerceFieldValue } from './validate'
@@ -36,24 +36,18 @@ export function isStepVisible(step: FormStep, values: Record<string, unknown>): 
 }
 
 /** All wizard steps that are active (not conditionally skipped) for the given values. */
-export function activeFormSteps(form: Pick<FormDefinition, 'steps' | 'settings'>, values: Record<string, unknown>): FormStep[] {
-  return resolveFormSteps(form).filter(step => isStepVisible(step, values))
+export function activeFormSteps(form: Pick<FormDefinition, 'steps' | 'settings'> & Partial<Pick<FormDefinition, 'fields'>>, values: Record<string, unknown>): FormStep[] {
+  const steps = resolveFormSteps(form)
+  return form.fields
+    ? resolveVisibility(form.fields, steps, values).steps
+    : steps.filter(step => isStepVisible(step, values))
 }
 
-function findNextVisibleStepIndex(steps: FormStep[], afterIndex: number, values: Record<string, unknown>): number | null {
-  for (let i = afterIndex + 1; i < steps.length; i++) {
-    if (isStepVisible(steps[i]!, values))
-      return i
-  }
-  return null
-}
-
-function findPrevVisibleStepIndex(steps: FormStep[], beforeIndex: number, values: Record<string, unknown>): number | null {
-  for (let i = beforeIndex - 1; i >= 0; i--) {
-    if (isStepVisible(steps[i]!, values))
-      return i
-  }
-  return null
+function navigation(steps: FormStep[], active: FormStep[], index: number): { nextStepIndex: number | null, prevStepIndex: number | null } {
+  const visible = new Set(active)
+  const next = steps.findIndex((step, i) => i > index && visible.has(step))
+  const prev = steps.findLastIndex((step, i) => i < index && visible.has(step))
+  return { nextStepIndex: next < 0 ? null : next, prevStepIndex: prev < 0 ? null : prev }
 }
 
 export type ValidateFormStepResult
@@ -101,18 +95,6 @@ export function validateFormStep(
   }
 
   const step = steps[stepIndex]!
-  if (!isStepVisible(step, values)) {
-    return {
-      ok: true,
-      stepIndex,
-      stepId: step.id,
-      skipped: true,
-      values: {},
-      nextStepIndex: findNextVisibleStepIndex(steps, stepIndex, values),
-      prevStepIndex: findPrevVisibleStepIndex(steps, stepIndex, values),
-    }
-  }
-
   if (form.fields.some(field => isReservedFieldName(field.name))) {
     return {
       ok: false,
@@ -124,8 +106,11 @@ export function validateFormStep(
   }
 
   let allVisible: FormFieldDefinition[]
+  let active: FormStep[]
   try {
-    allVisible = visibleFields(form.fields, values)
+    const resolved = resolveVisibility(form.fields, steps, values)
+    allVisible = resolved.fields
+    active = resolved.steps
   }
   catch (error) {
     if (!(error instanceof RangeError)) throw error
@@ -135,6 +120,17 @@ export function validateFormStep(
       stepId: step.id,
       skipped: false,
       errors: { _form: 'This form has invalid field conditions.' },
+    }
+  }
+
+  if (!active.includes(step)) {
+    return {
+      ok: true,
+      stepIndex,
+      stepId: step.id,
+      skipped: true,
+      values: {},
+      ...navigation(steps, active, stepIndex),
     }
   }
 
@@ -176,8 +172,7 @@ export function validateFormStep(
     stepId: step.id,
     skipped: false,
     values: coerced,
-    nextStepIndex: findNextVisibleStepIndex(steps, stepIndex, mergedValues),
-    prevStepIndex: findPrevVisibleStepIndex(steps, stepIndex, mergedValues),
+    ...navigation(steps, activeFormSteps(form, mergedValues), stepIndex),
   }
 }
 
@@ -323,15 +318,13 @@ export class InMemoryFormDraftStore implements FormDraftStore {
   }
 
   save(draft: StoredFormDraft): void {
+    const snapshot = structuredClone(draft)
     const nowMs = Number.isFinite(draft.updatedAt) ? draft.updatedAt : Date.now()
     if (this.drafts.size >= this.maxEntries)
       this.pruneExpired(nowMs)
 
     this.drafts.delete(draft.draftId)
-    this.drafts.set(draft.draftId, {
-      ...draft,
-      values: { ...draft.values },
-    })
+    this.drafts.set(draft.draftId, snapshot)
 
     while (this.drafts.size > this.maxEntries) {
       const oldestKey = this.drafts.keys().next().value
@@ -349,10 +342,7 @@ export class InMemoryFormDraftStore implements FormDraftStore {
       this.drafts.delete(draftId)
       return null
     }
-    return {
-      ...existing,
-      values: { ...existing.values },
-    }
+    return structuredClone(existing)
   }
 
   delete(draftId: string): void {
@@ -433,6 +423,8 @@ export async function saveFormDraft(
   try {
     if (previous) await previous
     const existing = input.resumeToken ? await store.get(draftId, nowMs) : null
+    if (input.resumeToken && (!existing || nowMs > existing.expiresAt))
+      throw new Error('[forms] Draft not found or expired')
     if (existing && existing.formUuid !== input.formUuid)
       throw new Error('[forms] Draft belongs to a different form')
 

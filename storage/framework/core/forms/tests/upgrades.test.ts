@@ -683,3 +683,19 @@ describe('outbound signed webhooks & streaming CSV export', () => {
     expect(csv).not.toContain('Divider')
   })
 })
+
+test('a discarded hidden name cannot block a valid submission', async () => {
+  const form = makeForm({
+    fields: [
+      makeField({ name: 'kind', type: 'text' }),
+      makeField({
+        name: 'company_name', type: 'text',
+        conditions: { action: 'show', logic: 'all', rules: [{ field: 'kind', op: 'eq', value: 'business' }] },
+      }),
+    ],
+  })
+  const company = { company_name: 'www.example.com' }
+  expect((await submitForm(form, { ...company, kind: 'personal' })).ok).toBe(true)
+  expect((await submitForm(form, { ...company, kind: 'business' })).ok).toBe(false)
+  expect((await fetchSubmissions(form.id)).map(row => row.values)).toEqual([{ kind: 'personal' }])
+})

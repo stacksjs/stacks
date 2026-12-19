@@ -79,3 +79,19 @@ test('skipped wizard steps neither bill old answers nor require missing ones', (
   expect(validateSubmission(definition, basic).ok).toBe(true)
   expect(validateSubmission(definition, { ...basic, kind: 'premium' }).ok).toBe(false)
 })
+
+test('multiselect conditions match whole choices while text still uses substring matching', () => {
+  const detail = field('distance', 'number', { conditions: { action: 'show', logic: 'all', rules: [{ field: 'events', op: 'contains', value: 'run' }] } })
+  const choices = ['run', 'brunch'].map(value => ({ label: value, value }))
+  const definition = form([field('events', 'multiselect', { options: { choices } }), detail])
+  expect(validateSubmission(definition, { events: ['brunch'] }).ok).toBe(true)
+  expect(validateSubmission(definition, { events: ['brunch', 'run'] }).ok).toBe(false)
+  expect(validateSubmission(form([field('events'), detail]), { events: 'fun run' }).ok).toBe(false)
+})
+
+test('repeating a multiselect choice cannot meet a minimum selection count', () => {
+  const choices = ['red', 'green'].map(value => ({ label: value, value }))
+  const definition = form([field('colors', 'multiselect', { options: { min: 2, choices } })])
+  expect(validateSubmission(definition, { colors: ['red', 'red'] }).ok).toBe(false)
+  expect(validateSubmission(definition, { colors: ['red', 'green'] }).ok).toBe(true)
+})
