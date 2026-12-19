@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
+import { publicModuleEntries } from '../../build/src/public-entrypoints'
 import { withoutComments } from './declared-dependencies.test'
 
 /**
@@ -98,9 +99,12 @@ function collectSubpaths(dir: string, found = new Map<string, Set<string>>()): M
  * entrypoints it is given and emits nothing for the rest, so a subpath it does
  * not name has no `dist` file at all.
  */
-export function buildableSubpaths(buildSource: string): string[] | null {
+export function buildableSubpaths(buildSource: string, root: string): string[] | null {
   if (/\btranspilePackage\s*\(/.test(buildSource))
     return null
+
+  if (/entrypoints:\s*publicModuleEntries\(root\)\s*,/.test(buildSource))
+    return publicModuleEntries(root).map(file => basename(file, '.ts'))
 
   const blocks = [...buildSource.matchAll(/entrypoints:\s*\[([^\]]*)\]/g)].map(match => match[1] ?? '')
   return blocks.flatMap(block => [...block.matchAll(/['"]([^'"]+)['"]/g)])
@@ -108,7 +112,9 @@ export function buildableSubpaths(buildSource: string): string[] | null {
 }
 
 describe('core package subpaths', () => {
-  const used = collectSubpaths(coreDir, collectSubpaths(join(frameworkDir, 'defaults'), collectSubpaths(join(repoRoot, 'docs'))))
+  const used = new Map<string, Set<string>>()
+  for (const root of scanRoots)
+    collectSubpaths(root, used)
 
   it('scans something', () => {
     // A regex that silently stopped matching would make every case below pass.
@@ -117,7 +123,7 @@ describe('core package subpaths', () => {
 
   for (const [pkg, subpaths] of [...used].sort((a, b) => a[0].localeCompare(b[0]))) {
     const buildPath = join(coreDir, pkg, 'build.ts')
-    const entrypoints = buildableSubpaths(readFileSync(buildPath, 'utf8'))
+    const entrypoints = buildableSubpaths(readFileSync(buildPath, 'utf8'), join(coreDir, pkg, 'src'))
     if (entrypoints === null)
       continue
 

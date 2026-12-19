@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { dts } from '@dtsx/bun'
 import { frameworkExternal, intro, outro } from '../build/src'
+import { publicModuleEntries } from '../build/src/public-entrypoints'
 
 const { startTime } = await intro({
   dir: import.meta.dir,
@@ -14,9 +15,7 @@ await rm(outdir, { recursive: true, force: true })
 const result = await Bun.build({
   root,
   // The wildcard exports promise matching JavaScript for each public module.
-  entrypoints: Array.from(new Bun.Glob('*.ts').scanSync({ cwd: root, absolute: true }))
-    .filter(file => !/\.(?:d|test|spec)\.ts$/.test(file))
-    .sort(),
+  entrypoints: publicModuleEntries(root),
   // The root and narrow imports must share enums, presets and helpers.
   splitting: true,
   outdir,
