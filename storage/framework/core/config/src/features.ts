@@ -124,7 +124,12 @@ export function feature(name: FeatureFlag): boolean {
       if (!(cfg.env as string[]).includes(currentEnv)) return false
     }
 
-    // `enabled: true` (or any truthy non-false) → on.
+    // Bundles require explicit opt-in. In particular, a raw environment
+    // string such as "false" must not activate a bundle.
+    if ((INSTALLABLE_FEATURES as readonly string[]).includes(name))
+      return enabledField === true
+
+    // Other gates retain their presence and truthiness semantics.
     // No `enabled` field but config object exists → presence implies on.
     if (enabledField !== undefined) return !!enabledField
     return true

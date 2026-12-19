@@ -126,3 +126,24 @@ describe('an app without bundle config files', () => {
     }
   }, 30_000)
 })
+
+it('requires boolean opt-in for an installable bundle even when an env string is truthy', async () => {
+  const { overrides, overridesReady } = await import('../src/runtime')
+  await overridesReady
+  const original = overrides.cms
+  const canonical = process.env.STACKS_CANONICAL_FEATURES
+  try {
+    delete process.env.STACKS_CANONICAL_FEATURES
+    config.set('cms' as string, { enabled: 'false' })
+    expect(feature('cms')).toBe(false)
+    config.set('cms' as string, { enabled: true })
+    expect(feature('cms')).toBe(true)
+  }
+  finally {
+    config.set('cms' as string, original)
+    if (canonical === undefined)
+      delete process.env.STACKS_CANONICAL_FEATURES
+    else
+      process.env.STACKS_CANONICAL_FEATURES = canonical
+  }
+})
