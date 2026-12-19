@@ -3,13 +3,13 @@ import { Action } from '@stacksjs/actions/runtime'
 import { retryDeadLetterJob } from '@stacksjs/queue'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
+import { parseRowId } from '../Models/model-write'
 
 function readNumericId(request: RequestInstance): number | null {
   const raw = typeof request.getParam === 'function'
     ? request.getParam('id')
     : (request as unknown as { params?: Record<string, string> }).params?.id
-  const parsed = Number(raw)
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
+  return parseRowId(raw)
 }
 
 export default new Action({

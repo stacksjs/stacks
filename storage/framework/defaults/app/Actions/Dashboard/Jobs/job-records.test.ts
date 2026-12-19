@@ -157,3 +157,9 @@ describe('dashboard job records', () => {
     expect(() => normalizeActiveJob(job)).toThrow('options.tries must be a positive integer')
   })
 })
+
+it('does not resolve malformed job references to other jobs during retry or inspection', () => {
+  for (const invalid of ['failed-1e3', '0x10', 'job-3.5', 'failed-9007199254740993', '0', 'failed-']) {
+    expect(parseJobReference(invalid).id).toBe('')
+  }
+})

@@ -1,5 +1,7 @@
 import type { ReadableRecord } from '@stacksjs/orm'
 import { queuedJobState } from '@stacksjs/queue'
+import { parseRowId } from '../Models/model-write'
+
 export type JobRecordSource = 'job' | 'failed'
 export type DashboardJobStatus = 'queued' | 'processing' | 'failed'
 
@@ -54,12 +56,11 @@ export function jobReference(source: JobRecordSource, id: string): string {
 }
 
 export function parseJobReference(reference: string): { source: JobRecordSource | null, id: string } {
-  const match = reference.match(/^(job|failed)-(.+)$/)
-  if (!match)
-    return { source: null, id: reference }
+  const match = /^(job|failed)-(.+)$/.exec(reference)
+  const id = parseRowId(match?.[2] ?? reference)
   return {
-    source: match[1] as JobRecordSource,
-    id: match[2]!,
+    source: match ? match[1] as JobRecordSource : null,
+    id: id === null ? '' : String(id),
   }
 }
 
