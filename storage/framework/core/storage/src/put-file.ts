@@ -265,16 +265,17 @@ export async function putUploadedFile(
     contents = await opts.transform(contents)
   }
 
-  // Re-check overwrite guard immediately before writing to narrow the TOCTOU window
-  // across async scan/transform work.
-  if (opts.overwrite === false && await disk.fileExists(fullPath))
+  // Adapters without conditional publication can only recheck after the scan and transform.
+  if (opts.overwrite === false && !disk.writeIfAbsent && await disk.fileExists(fullPath))
     throw new Error(`File already exists: ${fullPath}`)
 
   // `disk.write()` now returns size/lastModified/contentType
   // (stacksjs/stacks#1888 S-8) — surface that alongside the
   // public URL so a single upload call carries everything a
   // caller needs to persist against their domain model.
-  const written = await disk.write(fullPath, contents)
+  const written = opts.overwrite === false && disk.writeIfAbsent
+    ? await disk.writeIfAbsent(fullPath, contents)
+    : await disk.write(fullPath, contents)
   const url = await disk.publicUrl(fullPath)
   return { ...written, path: fullPath, url, ...(scan ? { scan } : {}) }
 }

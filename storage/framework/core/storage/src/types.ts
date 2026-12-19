@@ -434,6 +434,9 @@ export interface StorageAdapter {
    */
   write(path: string, contents: FileContents): Promise<PutResult>
 
+  /** Publish only when the key is absent at commit time, including across concurrent writes. */
+  writeIfAbsent?(path: string, contents: FileContents): Promise<PutResult>
+
   /** Read file contents */
   read(path: string): Promise<FileContents>
 

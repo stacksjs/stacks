@@ -247,6 +247,14 @@ export class InMemoryStorageAdapter implements StorageAdapter {
   }
 
   async write(path: string, contents: FileContents): Promise<PutResult> {
+    return this.store(path, contents, false)
+  }
+
+  async writeIfAbsent(path: string, contents: FileContents): Promise<PutResult> {
+    return this.store(path, contents, true)
+  }
+
+  private async store(path: string, contents: FileContents, exclusive: boolean): Promise<PutResult> {
     const normalized = this.normalizePath(path)
     const dirPath = this.getDirectoryPath(normalized)
 
@@ -259,6 +267,8 @@ export class InMemoryStorageAdapter implements StorageAdapter {
     const lastModified = Date.now()
     const mimeType = this.detectMimeType(normalized)
 
+    if (exclusive && (this.files.has(normalized) || this.directories.has(normalized)))
+      throw new Error(`File already exists: ${path}`)
     this.files.set(normalized, {
       contents: data,
       visibility: 'private' as Visibility,

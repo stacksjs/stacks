@@ -106,6 +106,20 @@ describe('Storage.put(uploadedFile, opts)', () => {
     expect(path.endsWith('.jpg')).toBe(true)
   })
 
+  test.each(['local', 'fake'])('overwrite: false publishes exactly one competing %s upload', async (kind) => {
+    if (kind === 'fake') storage.fake('public')
+    const versions = ['first', 'second', 'third']
+    const outcomes = await Promise.allSettled(versions.map(version =>
+      storage.put(makeFile({ buffer: new TextEncoder().encode(version) }), { filename: 'original', overwrite: false, scan: false }),
+    ))
+    expect(outcomes.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    for (const result of outcomes) {
+      if (result.status === 'rejected')
+        expect(result.reason.message).toContain('File already exists: photo.jpg')
+    }
+    expect(await storage.get('photo.jpg')).toBe(versions[outcomes.findIndex(result => result.status === 'fulfilled')])
+  })
+
   test('overwrite: false preserves an existing upload', async () => {
     const first = makeFile({ buffer: new TextEncoder().encode('first') })
     const second = makeFile({ buffer: new TextEncoder().encode('second') })

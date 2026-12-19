@@ -6,7 +6,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { lstatSync } from 'node:fs'
-import { chmod, lstat, mkdir, open, rename, rm } from 'node:fs/promises'
+import { chmod, link, lstat, mkdir, open, rename, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 
@@ -53,11 +53,25 @@ export function resolveStoragePath(root: string, path: string): string {
  * failure removes only the temporary file. The replaced file's mode carries
  * over, so a private file stays private.
  */
-export async function writeAtomically(fullPath: string, write: (temporary: string) => Promise<void>): Promise<void> {
+export async function writeAtomically(fullPath: string, write: (temporary: string) => Promise<void>, options: { exclusivePath?: string } = {}): Promise<void> {
   await mkdir(dirname(fullPath), { recursive: true })
   const temporary = join(dirname(fullPath), `.${basename(fullPath)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
   try {
     await write(temporary)
+    if (options.exclusivePath !== undefined) {
+      // Linking a complete sibling file publishes it without replacing any
+      // entry another writer installed during the upload.
+      try {
+        await link(temporary, fullPath)
+      }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+          throw new Error(`File already exists: ${options.exclusivePath}`, { cause: error })
+        throw error
+      }
+      await rm(temporary)
+      return
+    }
     // Use lstat (not stat) so a symlink at fullPath is rejected instead of copying
     // the symlink target's mode, and strip suid/sgid/sticky bits (& 0o777).
     const previous = await lstat(fullPath).catch(() => null)

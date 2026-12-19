@@ -51,6 +51,14 @@ export class LocalStorageAdapter implements StorageAdapter {
   }
 
   async write(path: string, contents: FileContents): Promise<PutResult> {
+    return this.store(path, contents, false)
+  }
+
+  async writeIfAbsent(path: string, contents: FileContents): Promise<PutResult> {
+    return this.store(path, contents, true)
+  }
+
+  private async store(path: string, contents: FileContents, exclusive: boolean): Promise<PutResult> {
     const fullPath = this.resolvePath(path)
 
     await writeAtomically(fullPath, async (temporary) => {
@@ -65,7 +73,7 @@ export class LocalStorageAdapter implements StorageAdapter {
         // ReadableStream
         await writeStreamToFile(temporary, contents as ReadableStream<Uint8Array>)
       }
-    })
+    }, { exclusivePath: exclusive ? path : undefined })
 
     // Read back size + mtime in one syscall — cheaper than the
     // caller doing a separate `Storage.stat()` round-trip and lets

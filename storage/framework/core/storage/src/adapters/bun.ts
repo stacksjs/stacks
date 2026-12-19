@@ -42,6 +42,14 @@ export class BunStorageAdapter implements StorageAdapter {
   }
 
   async write(path: string, contents: FileContents): Promise<PutResult> {
+    return this.store(path, contents, false)
+  }
+
+  async writeIfAbsent(path: string, contents: FileContents): Promise<PutResult> {
+    return this.store(path, contents, true)
+  }
+
+  private async store(path: string, contents: FileContents, exclusive: boolean): Promise<PutResult> {
     const fullPath = this.resolvePath(path)
 
     if (!(typeof contents === 'string' || contents instanceof Uint8Array)) {
@@ -65,7 +73,7 @@ export class BunStorageAdapter implements StorageAdapter {
         await bunWrite(temporary, contents)
       else
         await writeStreamToFile(temporary, contents as ReadableStream<Uint8Array>)
-    })
+    }, { exclusivePath: exclusive ? path : undefined })
 
     // Read back size + mtime via Bun.file — same shape as the local
     // adapter (stacksjs/stacks#1888 S-8).
