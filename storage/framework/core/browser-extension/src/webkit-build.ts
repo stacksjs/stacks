@@ -2,8 +2,9 @@ import type { ExtensionConfig, RuleResource } from './types'
 import type { DnrRule, WebKitConversionReport, WebKitCosmeticRule, WebKitRuleGroup } from './webkit'
 import type { WebKitUserScript } from './webkit-scripts'
 import { existsSync } from 'node:fs'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { cleanOutput } from './output'
 import { bundleScript, loadModuleValue } from './bundle'
 import { contentScriptOut } from './manifest'
 import { buildWebKitLists } from './webkit'
@@ -86,7 +87,7 @@ export async function buildWebKit(config: ExtensionConfig, options: { outdir: st
   const maxRulesPerList = webkit.maxRulesPerList ?? 50_000
   const messageHandler = webkit.messageHandler ?? webkitSlug(config.name)
 
-  await rm(outdir, { recursive: true, force: true })
+  await cleanOutput(outdir, cwd)
   await mkdir(join(outdir, 'lists'), { recursive: true })
   await mkdir(join(outdir, 'scripts'), { recursive: true })
 

@@ -24,6 +24,47 @@ describe('Chrome Web Store API v2', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('stops before submitting a stale package version', async () => {
+    const packagePath = join(dir, 'stale.zip')
+    await Bun.write(packagePath, 'older-release')
+    const requests: string[] = []
+    await expect(publishChromeExtension({
+      name: 'Fixture', description: 'Upload', chromeWebStore: chromeConfig,
+    }, {
+      version: '2.0.0',
+      packagePath,
+      accessToken: 'test',
+      fetch: (async (input: Request | URL | string) => {
+        requests.push(String(input).split(':').pop()!)
+        return Response.json({ uploadState: 'SUCCEEDED', crxVersion: '1.0.0' })
+      }) as typeof fetch,
+    })).rejects.toThrow('1.0.0')
+    expect(requests).toEqual(['fetchStatus', 'upload'])
+  })
+
+  it('never publishes a draft if the asynchronous upload has no confirmed success state', async () => {
+    const packagePath = join(dir, 'release.zip')
+    await Bun.write(packagePath, 'release')
+    for (const state of ['NOT_FOUND', 'UPLOAD_STATE_UNSPECIFIED', undefined]) {
+      let published = false
+      await expect(publishChromeExtension({
+        name: 'Fixture', description: 'Upload', chromeWebStore: chromeConfig,
+      }, {
+        version: '1.2.3',
+        packagePath,
+        accessToken: 'test',
+        fetch: (async (input: Request | URL | string) => {
+          if (String(input).endsWith(':upload'))
+            return Response.json({ uploadState: 'IN_PROGRESS' })
+          if (String(input).endsWith(':publish'))
+            published = true
+          return Response.json({ lastAsyncUploadState: state })
+        }) as typeof fetch,
+      })).rejects.toThrow('processing failed')
+      expect(published).toBe(false)
+    }
+  })
+
   it('generates a signed service-account assertion with the Web Store scope', () => {
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
     const assertion = chromeWebStoreServiceAccountAssertion({

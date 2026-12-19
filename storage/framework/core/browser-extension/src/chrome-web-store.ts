@@ -255,11 +255,10 @@ export class ChromeWebStoreClient {
   async waitForUpload(config: ChromeWebStoreConfig, maxAttempts = 30): Promise<ChromeWebStoreStatus> {
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       const status = await this.fetchStatus(config)
-      if (status.lastAsyncUploadState !== 'IN_PROGRESS') {
-        if (status.lastAsyncUploadState === 'FAILED')
-          throw new Error('[browser-extension] Chrome Web Store package processing failed')
+      if (status.lastAsyncUploadState === 'SUCCEEDED')
         return status
-      }
+      if (status.lastAsyncUploadState !== 'IN_PROGRESS')
+        throw new Error(`[browser-extension] Chrome Web Store package processing failed with state ${status.lastAsyncUploadState ?? 'unknown'}`)
       await (this.options.wait ?? (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))))(2000)
     }
     throw new Error('[browser-extension] Chrome Web Store package processing timed out')
@@ -323,6 +322,9 @@ export async function publishChromeExtension(config: ExtensionConfig, options: C
     await client.waitForUpload(config.chromeWebStore)
   else if (upload.uploadState !== 'SUCCEEDED')
     throw new Error(`[browser-extension] Chrome Web Store upload failed with state ${upload.uploadState}`)
+
+  if (upload.crxVersion && upload.crxVersion !== options.version)
+    throw new Error(`[browser-extension] Chrome Web Store received version ${upload.crxVersion}, expected ${options.version}`)
 
   return {
     packagePath,

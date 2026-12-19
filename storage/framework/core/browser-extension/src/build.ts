@@ -3,6 +3,7 @@ import { Glob } from 'bun'
 import { cp, mkdir, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { cleanOutput } from './output'
 import { bundleScript, loadModuleValue } from './bundle'
 import { contentScriptOut, generateManifest } from './manifest'
 import { sanitizeExtensionHtml } from './sanitize'
@@ -88,7 +89,7 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
     return { outdir, target }
   }
 
-  await rm(outdir, { recursive: true, force: true })
+  await cleanOutput(outdir, cwd)
   await mkdir(join(outdir, 'rules'), { recursive: true })
   await mkdir(join(outdir, 'icons'), { recursive: true })
 

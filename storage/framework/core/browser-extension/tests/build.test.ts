@@ -13,6 +13,17 @@ describe('browser extension page resources', () => {
     await Promise.all(dirs.splice(0).map(dir => rm(dir, { recursive: true, force: true })))
   })
 
+  it('refuses to clean the project root even when the output path is normalized', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'extension-root-'))
+    dirs.push(cwd)
+    const source = join(cwd, 'entry.ts')
+    await Bun.write(source, 'keep')
+    await expect(buildExtension({ name: 'Root', description: 'Fixture' }, {
+      cwd, outdir: 'build/..', version: '1',
+    })).rejects.toThrow('project root')
+    expect(await Bun.file(source).text()).toBe('keep')
+  })
+
   it('resolves includes from resources/partials by default', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'browser-extension-partials-'))
     dirs.push(cwd)
