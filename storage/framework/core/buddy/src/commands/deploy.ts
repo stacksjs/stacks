@@ -6489,7 +6489,7 @@ async function deployToFlyProvider(tsCloudConfig: any, environment: string, verb
           stdout: verbose ? 'inherit' : 'pipe',
           stderr: verbose ? 'inherit' : 'pipe',
         })
-        return { exitCode: child.exitCode, output: `${child.stdout ?? ''}${child.stderr ?? ''}` }
+        return { exitCode: child.exitCode, signalCode: child.signalCode, output: `${child.stdout ?? ''}${child.stderr ?? ''}` }
       },
       exists: existsSync,
       log: line => log.info(line),

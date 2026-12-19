@@ -7,7 +7,7 @@ import { FLY_DOCKERFILE, FlyDeployError, runFlyDeploy, splitFlyEnv } from '../sr
  * that a failing step stops the deploy before it reaches Fly.
  */
 
-function harness(options: { appExists?: boolean, failAt?: string, dockerfile?: boolean } = {}) {
+function harness(options: { appExists?: boolean, failAt?: string, interrupted?: boolean, dockerfile?: boolean } = {}) {
   const calls: string[] = []
   const commands: Array<{ command: string[], stdin?: string }> = []
   let converged: any
@@ -29,6 +29,8 @@ function harness(options: { appExists?: boolean, failAt?: string, dockerfile?: b
     run: (command: string[], runOptions: { cwd: string, stdin?: string }) => {
       commands.push({ command, stdin: runOptions.stdin })
       calls.push(command.slice(0, 2).join(' '))
+      if (options.interrupted)
+        return { exitCode: null, signalCode: 'SIGTERM' as const, output: 'build interrupted' }
       return command[1] === options.failAt ? { exitCode: 1, output: 'denied: not authorized' } : { exitCode: 0, output: '' }
     },
     exists: (path: string) => options.dockerfile !== false && path.endsWith(FLY_DOCKERFILE),
@@ -81,6 +83,15 @@ describe('runFlyDeploy', () => {
     expect(error.message).toBe('docker push failed (exit 1).')
     expect(error.hint).toBe('denied: not authorized')
     expect(h.calls).not.toContain('deployToFly')
+  })
+
+  it('reports the interrupting signal and stops before registry login or push', async () => {
+    const h = harness({ appExists: true, interrupted: true })
+    const error = await runFlyDeploy(input, h.deps).catch(e => e)
+    expect(error).toBeInstanceOf(FlyDeployError)
+    expect(error.message).toBe('docker build failed (signal SIGTERM).')
+    expect(error.hint).toBe('build interrupted')
+    expect(h.calls).toEqual(['client:fly-token', 'getApp', 'docker build'])
   })
 
   it('says what is missing before doing anything', async () => {
