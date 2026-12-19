@@ -439,6 +439,7 @@ export class HttpRequest {
   private readonly _headers: Record<string, string>
   private readonly _body?: string | Uint8Array | FormData
   private readonly _data: Record<string, any>
+  private _parsedData?: Record<string, any>
   private readonly _attachments: HttpAttachment[]
 
   constructor(options: {
@@ -454,7 +455,7 @@ export class HttpRequest {
     this._headers = normalizeHeaders(options.headers)
     this._body = options.body
     this._attachments = options.attachments ? [...options.attachments] : []
-    this._data = options.data ?? this.extractData()
+    this._data = options.data ?? {}
   }
 
   private extractData(): Record<string, any> {
@@ -528,7 +529,10 @@ export class HttpRequest {
   }
 
   data(): Record<string, any> {
-    return { ...this._data }
+    // Parse only when a hook or assertion needs the fields. Explicit builder
+    // values retain their original types over the encoded wire representation.
+    this._parsedData ??= { ...this.extractData(), ...this._data }
+    return { ...this._parsedData }
   }
 
   isJson(): boolean {
@@ -549,19 +553,23 @@ export class HttpRequest {
   }
 
   hasFile(name: string, contents?: string, filename?: string): boolean {
-    const attachment = this._attachments.find(a => a.name === name)
-    if (!attachment)
-      return false
-    if (filename !== undefined && attachment.filename !== filename)
-      return false
-    if (contents !== undefined) {
+    if (contents === undefined && this._body instanceof FormData) {
+      return this._body.getAll(name).some(value =>
+        value instanceof File && (filename === undefined || value.name === filename),
+      )
+    }
+
+    return this._attachments.some((attachment) => {
+      if (attachment.name !== name || (filename !== undefined && attachment.filename !== filename))
+        return false
+      if (contents === undefined)
+        return true
       if (typeof attachment.contents === 'string')
         return attachment.contents === contents
       if (attachment.contents instanceof Uint8Array)
         return new TextDecoder().decode(attachment.contents) === contents
       return false
-    }
-    return true
+    })
   }
 }
 

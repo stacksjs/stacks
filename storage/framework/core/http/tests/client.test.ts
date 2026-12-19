@@ -483,3 +483,24 @@ it('sends URLSearchParams without losing repeated fields or form encoding', asyn
     expect(result.json('text')).toBe('tag=a%2Bb&tag=c+d')
   }
 })
+
+it('records query strings and pre-encoded fields together with typed request data', async () => {
+  Http.fake(req => Http.response(req.data()))
+  const json = await Http.asJson().post('https://api.test/page?lang=en', '{"author":"Ada"}')
+  expect(json.json()).toEqual({ lang: 'en', author: 'Ada' })
+  const encoded = await Http.asForm().post('https://api.test/page?lang=en', 'q=a%2Bb')
+  expect(encoded.json()).toEqual({ lang: 'en', q: 'a+b' })
+  const object = await Http.withQueryParameters({ limit: 3 }).post('https://api.test/page?lang=en', { active: true })
+  expect(object.json()).toEqual({ lang: 'en', limit: 3, active: true })
+})
+
+it('checks all repeated file fields and original file names in upload assertions', async () => {
+  Http.fake()
+  await Http.attach('photos', 'one', 'one.jpg')
+    .attach('photos', 'two', 'two.jpg')
+    .attach('cover', new File(['cover'], 'cover.jpg'))
+    .post('https://api.test/photos')
+  Http.assertSent(req => req.hasFile('photos', 'two', 'two.jpg'))
+  Http.assertSent(req => req.hasFile('cover', undefined, 'cover.jpg'))
+  Http.assertNotSent(req => req.hasFile('photos', 'one', 'two.jpg'))
+})
