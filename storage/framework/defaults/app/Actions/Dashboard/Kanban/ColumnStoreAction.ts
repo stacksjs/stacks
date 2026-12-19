@@ -2,6 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { Board, BoardColumn } from '@stacksjs/orm'
+import { decimalInput, kanbanId } from './kanban-input'
 import { kanbanActionError, kanbanError } from './kanban-response'
 
 interface ColumnInput {
@@ -26,8 +27,8 @@ export default new Action({
   async handle(request: RequestInstance<ColumnInput>) {
     const body = request.all()
 
-    const boardId = Number(body.boardId)
-    if (!Number.isFinite(boardId) || boardId <= 0) {
+    const boardId = kanbanId(body.boardId)
+    if (!boardId) {
       return kanbanError('`boardId` is required and must be a positive integer.', 400)
     }
     const name = typeof body.name === 'string' ? body.name.trim() : ''
@@ -35,11 +36,9 @@ export default new Action({
       return kanbanError('`name` is required and must be 1-80 characters.', 400)
     }
     const color = typeof body.color === 'string' && body.color ? body.color : 'slate'
-    const cardLimit = body.cardLimit == null
-      ? null
-      : (Number.isFinite(Number(body.cardLimit)) && Number(body.cardLimit) >= 0
-          ? Number(body.cardLimit)
-          : null)
+    const cardLimit = body.cardLimit == null ? null : decimalInput(body.cardLimit)
+    if (cardLimit !== null && (!Number.isSafeInteger(cardLimit) || cardLimit < 0))
+      return kanbanError('`cardLimit` must be a non-negative integer or null.', 400)
 
     try {
       const board = await Board.find(boardId)

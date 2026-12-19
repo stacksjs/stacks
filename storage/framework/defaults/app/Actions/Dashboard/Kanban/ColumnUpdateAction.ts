@@ -2,6 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { BoardColumn } from '@stacksjs/orm'
 import { modelNullableString, modelNumber, modelString, modelValue, refreshModel } from './kanban-model'
+import { decimalInput, kanbanId } from './kanban-input'
 import { kanbanActionError, kanbanError } from './kanban-response'
 
 interface ColumnInput {
@@ -25,8 +26,8 @@ export default new Action({
   method: 'PATCH',
   apiResponse: true,
   async handle(request: RequestInstance<ColumnInput>) {
-    const id = Number(request.getParam('id'))
-    if (!Number.isFinite(id) || id <= 0) {
+    const id = kanbanId(request.getParam('id'))
+    if (!id) {
       return kanbanError('Invalid column id', 400)
     }
 
@@ -47,9 +48,9 @@ export default new Action({
         set.cardLimit = null
       }
       else {
-        const n = Number(body.cardLimit)
-        if (!Number.isFinite(n) || n < 0) {
-          return kanbanError('`cardLimit` must be a non-negative number or null.', 400)
+        const n = decimalInput(body.cardLimit)
+        if (!Number.isSafeInteger(n) || n < 0) {
+          return kanbanError('`cardLimit` must be a non-negative integer or null.', 400)
         }
         set.cardLimit = n
       }

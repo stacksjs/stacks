@@ -38,3 +38,11 @@ test('the message reads naturally for one table and for several', () => {
   expect(kanbanNotMigratedMessage(['boards'])).toBe('Kanban is not set up yet: the boards table does not exist. Run ./buddy migrate to create them.')
   expect(kanbanNotMigratedMessage(['a', 'b', 'c'])).toBe('Kanban is not set up yet: the a, b and c tables do not exist. Run ./buddy migrate to create them.')
 })
+
+test('a failed schema check still answers the original action failure with a generic 500', async () => {
+  const reply = await kanbanActionError(new Error('write failed'), 'CardStoreAction', async () => {
+    throw new Error('catalog unavailable')
+  })
+  expect(reply.status).toBe(500)
+  expect(await reply.json()).toEqual({ error: 'The Kanban request could not be completed.' })
+})

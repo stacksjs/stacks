@@ -54,9 +54,14 @@ export async function kanbanActionError(
   action: string,
   missing: () => Promise<string[]> = missingKanbanTables,
 ): Promise<Response> {
-  const tables = await missing()
-  if (tables.length > 0)
-    return response.json({ error: kanbanNotMigratedMessage(tables), missingTables: tables }, 503)
+  try {
+    const tables = await missing()
+    if (tables.length > 0)
+      return response.json({ error: kanbanNotMigratedMessage(tables), missingTables: tables }, 503)
+  }
+  catch (catalogError) {
+    console.error('[dashboard/kanban] Could not check the schema', catalogError)
+  }
 
   console.error(`[dashboard/kanban] ${action} failed:`, error)
   return kanbanError('The Kanban request could not be completed.', 500)
