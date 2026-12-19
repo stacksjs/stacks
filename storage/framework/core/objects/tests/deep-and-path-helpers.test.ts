@@ -191,3 +191,10 @@ describe('flattenObject', () => {
     expect(flatCyclic.self).toBe(cyclic)
   })
 })
+
+it('flattens only present array indices and keeps explicit undefined values', () => {
+  const items = new Array(100)
+  items[99] = undefined
+  const flat = flattenObject({ items }, { flattenArrays: true })
+  expect(Object.keys(flat)).toEqual(['items.99'])
+})

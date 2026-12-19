@@ -40,3 +40,18 @@ test('graph traversal retains null-derived class instances and merges foreign pl
   const foreign = runInNewContext('({ added: 2 })')
   expect(deepMerge({ nested: { kept: 1 } }, { nested: foreign })).toEqual({ nested: { kept: 1, added: 2 } })
 })
+
+test('deepMerge visits shared source and target pairs once per overlay', () => {
+  let reads = 0
+  const leaf = { get value() { return ++reads } }
+  let source: object = leaf
+  let target: object = { keep: true }
+  for (let i = 0; i < 12; i++) {
+    source = { a: source, b: source }
+    target = { a: target, b: target }
+  }
+  deepMerge(target, source)
+  expect(reads).toBe(1)
+  deepMerge(target, source)
+  expect(reads).toBe(2)
+})

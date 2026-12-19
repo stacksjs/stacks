@@ -116,7 +116,15 @@ function mergeGraph(
   from: Record<string, unknown>,
   ancestors: WeakMap<object, object>,
   clones: WeakMap<object, object>,
+  visited = new WeakMap<object, WeakSet<object>>(),
 ): void {
+  // Shared branches can reconverge at every level. Distinct targets still
+  // need separate overlays to retain their own pre-existing fields.
+  const destinations = visited.get(from)
+  if (destinations?.has(into)) return
+  if (destinations) destinations.add(into)
+  else visited.set(from, new WeakSet([into]))
+
   ancestors.set(from, into)
   try {
     for (const key of Object.keys(from)) {
@@ -132,7 +140,7 @@ function mergeGraph(
         else {
           const existing = Object.hasOwn(into, key) ? into[key] : undefined
           if (isPlainObject(existing)) {
-            mergeGraph(existing, value, ancestors, clones)
+            mergeGraph(existing, value, ancestors, clones, visited)
             merged = existing
           }
           else {
@@ -143,7 +151,7 @@ function mergeGraph(
             else {
               const child: Record<string, unknown> = {}
               clones.set(value, child)
-              mergeGraph(child, value, ancestors, clones)
+              mergeGraph(child, value, ancestors, clones, visited)
               merged = child
             }
           }

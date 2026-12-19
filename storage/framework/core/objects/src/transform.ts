@@ -524,8 +524,12 @@ export function flattenObject(
         return
       }
       active.add(current)
-      for (let i = 0; i < current.length; i++) {
-        const nextKey = prefix ? `${prefix}${delimiter}${i}` : String(i)
+      // Enumerate present slots so a single high index cannot expand into
+      // millions of synthetic entries for holes.
+      for (const key of Object.getOwnPropertyNames(current)) {
+        const i = isArrayIndex(key, current.length)
+        if (i === null) continue
+        const nextKey = prefix ? `${prefix}${delimiter}${i}` : key
         visit(current[i], nextKey, depth + 1)
       }
       active.delete(current)
