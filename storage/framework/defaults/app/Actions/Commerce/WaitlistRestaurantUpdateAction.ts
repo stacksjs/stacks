@@ -3,6 +3,7 @@ import { waitlists } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { commerceIdentifier, commerceNotFound } from './commerce-action'
+import { prepareWaitlistInput } from './WaitlistInput'
 
 export default new Action({
   name: 'WaitlistRestaurant Update',
@@ -42,6 +43,10 @@ export default new Action({
       'cancelled_at',
       'cancelledAt',
     ]))
+    const inputError = prepareWaitlistInput(request, data, 'restaurant')
+    if (inputError)
+      return inputError
+
     const model = await waitlists.restaurant.update(id, data)
     if (!model)
       return commerceNotFound('Restaurant waitlist entry', id)

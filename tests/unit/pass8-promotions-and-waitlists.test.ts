@@ -1,6 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig } from '@stacksjs/database'
-import { coupons, giftCards, tax } from '@stacksjs/commerce'
+import { coupons, giftCards, tax, waitlists } from '@stacksjs/commerce'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,6 +12,9 @@ import giftCardStore from '../../storage/framework/defaults/app/Actions/Commerce
 import giftCardUpdate from '../../storage/framework/defaults/app/Actions/Commerce/GiftCardUpdateAction'
 import taxRateStore from '../../storage/framework/defaults/app/Actions/Commerce/TaxRateStoreAction'
 import taxRateUpdate from '../../storage/framework/defaults/app/Actions/Commerce/TaxRateUpdateAction'
+import waitlistProductStore from '../../storage/framework/defaults/app/Actions/Commerce/WaitlistProductStoreAction'
+import waitlistProductUpdate from '../../storage/framework/defaults/app/Actions/Commerce/WaitlistProductUpdateAction'
+import waitlistRestaurantUpdate from '../../storage/framework/defaults/app/Actions/Commerce/WaitlistRestaurantUpdateAction'
 
 const dir = mkdtempSync(join(tmpdir(), 'stacks-promotions-'))
 let release: () => void
@@ -38,6 +41,14 @@ beforeAll(async () => {
   await db.unsafe("INSERT INTO gift_cards (id, initial_balance, current_balance, status, is_active) VALUES (1, 500, 200, 'ACTIVE', 1)").execute()
   await db.unsafe(`CREATE TABLE tax_rates (id INTEGER PRIMARY KEY, is_default INTEGER, name TEXT, rate REAL, updated_at TEXT, uuid TEXT)`).execute()
   await db.unsafe("INSERT INTO tax_rates (id, is_default, rate) VALUES (1, 1, 5), (2, 0, 6)").execute()
+  await db.unsafe(`CREATE TABLE waitlist_products (
+    id INTEGER PRIMARY KEY, status TEXT, quantity INTEGER, notified_at TEXT, purchased_at TEXT, cancelled_at TEXT,
+    created_at TEXT, updated_at TEXT, uuid TEXT, source TEXT, product_id INTEGER
+  )`).execute()
+  await db.unsafe(`CREATE TABLE waitlist_restaurants (
+    id INTEGER PRIMARY KEY, status TEXT, party_size INTEGER, queue_position INTEGER, updated_at TEXT, seated_at TEXT
+  )`).execute()
+  await db.unsafe("INSERT INTO waitlist_restaurants (id, party_size, status) VALUES (1, 2, 'waiting')").execute()
 })
 
 afterAll(() => {
@@ -116,4 +127,21 @@ test('conflicting default flags cannot replace the default tax rate', async () =
   expect((await taxRateUpdate.handle(request(change, 2))).status).toBe(422)
   expect(Number((await tax.fetchById(1))?.isDefault)).toBe(1)
   expect((await tax.fetchById(2))?.rate).toBe(6)
+})
+
+test('waitlist transitions store Unix seconds in UTC and keep the original notification time', async () => {
+  const response = await waitlistProductStore.handle(request({ status: 'notified', notifiedAt: 1704067200, quantity: 1 }))
+  const { id } = await response.json() as { id: number }
+  expect((await waitlistProductUpdate.handle(request({ status: 'purchased', purchased_at: 1704153600 }, id))).status).toBe(200)
+  expect(await waitlists.products.fetchById(id)).toMatchObject({
+    notifiedAt: '2024-01-01 00:00:00',
+    purchasedAt: '2024-01-02 00:00:00',
+  })
+})
+
+test('invalid quantities, party sizes and queue positions cannot partially apply a waitlist transition', async () => {
+  expect((await waitlistProductStore.handle(request({ quantity: 1.5 }))).status).toBe(422)
+  for (const change of [{ partySize: 1.25 }, { queue_position: -1 }, { party_size: 2, partySize: 4 }])
+    expect((await waitlistRestaurantUpdate.handle(request({ status: 'seated', ...change }))).status).toBe(422)
+  expect(await waitlists.restaurant.fetchById(1)).toMatchObject({ status: 'waiting', seatedAt: null })
 })

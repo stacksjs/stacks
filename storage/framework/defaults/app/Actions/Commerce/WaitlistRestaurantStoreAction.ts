@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { waitlists } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { prepareWaitlistInput } from './WaitlistInput'
 
 export default new Action({
   name: 'WaitlistRestaurant Store',
@@ -37,6 +38,10 @@ export default new Action({
       'cancelled_at',
       'cancelledAt',
     ]))
+    const inputError = prepareWaitlistInput(request, data, 'restaurant')
+    if (inputError)
+      return inputError
+
     const model = await waitlists.restaurant.store(data)
 
     return response.json(model)
