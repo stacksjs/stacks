@@ -206,6 +206,11 @@ export function detectRunnerPressure(
       ? options.pollIntervalMs
       : medianConsecutiveInterval(evaluated)
 
+    // Apply the boundary continuity rule inside the window too.
+    const maxGap = Math.max(cadenceMs * 2, 2000)
+    if (evaluated.some((item, i) => i > 0 && item.t - evaluated[i - 1]!.t > maxGap))
+      continue
+
     // A full window is proven if either:
     //  1. The evaluated samples directly span at least `windowMs` (with a 1s
     //     boundary rounding tolerance), OR

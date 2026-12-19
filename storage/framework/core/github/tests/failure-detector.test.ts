@@ -229,3 +229,8 @@ describe('detectNewlyFailedRuns - payload completeness', () => {
     expect(result[0].runId).toBe(500)
   })
 })
+
+test('a failed GitHub API request without a workflow is not a failed build', () => {
+  const repo = buildRepo({ name: 'app', status: 'error', conclusion: null, runUrl: null, workflowName: null })
+  expect(detectNewlyFailedRuns({ repos: [repo] }, new Map())).toEqual([])
+})

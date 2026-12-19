@@ -78,7 +78,10 @@ const FAILED_CONCLUSIONS = new Set<string>([
   'startup_failure',
 ])
 
-function isFailed(repo: { status: string, conclusion: string | null }): boolean {
+function isFailed(repo: RepoStatus): boolean {
+  // fetchRepoStatus reports a transport/API failure as error with no run.
+  if (repo.status === 'error' && !repo.runUrl && !repo.conclusion)
+    return false
   // `RepoStatus.status` covers our internal bucket (success / failure /
   // pending / error / no_runs). `failure` and `error` both count;
   // `conclusion` adds GH's finer-grained terminology (timed_out,

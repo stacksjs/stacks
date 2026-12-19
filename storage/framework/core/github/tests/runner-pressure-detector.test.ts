@@ -355,3 +355,17 @@ describe('detectRunnerPressure - polling intervals > 1s (5s / 15s / 30s)', () =>
     expect(result.length).toBe(0)
   })
 })
+
+test('a telemetry outage inside the window cannot fire or clear pressure alerts', () => {
+  const states = new Map([['busy', { org: 'busy', alerting: true, lastAlertedAt: null, lastClearedAt: null }]])
+  const samples = [
+    ...seriesFor('busy', 11, 60_000, () => 0),
+    ...seriesFor('quiet', 11, 60_000, () => 10),
+  ].filter((sample) => {
+    const age = NOW - Date.parse(sample.sampledAt)
+    return age <= 120_000 || age >= 480_000
+  })
+  const options = { now: NOW, queuedThreshold: 8, windowMinutes: 10 }
+  expect(detectRunnerPressure(samples, states, options)).toEqual([])
+  expect(detectRunnerPressure(samples, states, { ...options, pollIntervalMs: 60_000 })).toEqual([])
+})
