@@ -73,6 +73,23 @@ describe('upgrade:bun and upgrade:dependencies edge cases', () => {
     expect(planBunPinChanges(dir, '1.4.5')).toEqual([])
   })
 
+  test('restores original pins when the frozen lockfile check fails', () => {
+    dir = mkdtempSync(join(tmpdir(), 'stacks-bun-rollback-'))
+    const original = '{"engines":{"bun":"^1.3.2"}}'
+    writeFileSync(join(dir, 'package.json'), original)
+    writeFileSync(join(dir, '.bun-version'), '1.3.2\r\n')
+    writeFileSync(join(dir, 'bun.lock'), '{}')
+    writeFileSync(join(dir, 'bun'), '#!/bin/sh\necho "stale lock" >&2\nexit 1\n', { mode: 0o755 })
+    const action = new URL('../src/upgrade/bun.ts', import.meta.url).pathname
+    const result = Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', action, '--cwd', dir, '--version', '1.4.5'], {
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+    })
+    expect(result.exitCode).not.toBe(0)
+    expect(result.stderr.toString()).toContain('stale lock')
+    expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(original)
+    expect(readFileSync(join(dir, '.bun-version'), 'utf8')).toBe('1.3.2\r\n')
+  })
+
   test('handles malformed package.json and missing optional files gracefully', () => {
     dir = mkdtempSync(join(tmpdir(), 'stacks-bun-pins-edge-'))
     writeFileSync(join(dir, 'package.json'), '{not-valid-json', 'utf-8')

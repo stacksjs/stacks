@@ -7,7 +7,6 @@ import {
   parseExactBunVersion,
   planBunPinChanges,
   resolveLatestStableBunVersion,
-  verifyBunLockfile,
 } from './bun-pins'
 
 interface BunUpgradeCliOptions {
@@ -53,20 +52,20 @@ if (options.dryRun) {
   process.exit(ExitCode.Success)
 }
 
-const applied = applyBunPinChanges(root, targetVersion)
+let applied
+try {
+  applied = applyBunPinChanges(root, targetVersion, { verifyLockfile: true })
+}
+catch (error) {
+  console.error(error instanceof Error ? error.message : String(error))
+  process.exit(ExitCode.FatalError)
+}
+
 if (applied.length > 0) {
   print(`Updated ${applied.length} Bun pin(s) to ${targetVersion}:`)
   for (const change of applied)
     print(`  ${change.file}: ${change.from} -> ${change.to}`)
 
-  const verification = verifyBunLockfile(root)
-  if (verification.checked) {
-    if (!verification.ok) {
-      console.error(`Lockfile verification failed after updating Bun pins: ${verification.reason}`)
-      process.exit(ExitCode.FatalError)
-    }
-    print(`Verified lockfile: ${verification.reason}`)
-  }
   process.exit(ExitCode.Success)
 }
 

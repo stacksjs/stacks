@@ -82,6 +82,26 @@ describe('package project manifest migration', () => {
     }
   })
 
+  it('retains app-owned launchers and reset scripts referencing framework assets', () => {
+    const scripts = {
+      buddy: 'bun tools/launcher.ts',
+      'build:reset': 'bun tools/reset.ts storage/framework/assets',
+    }
+    const original = { ...scripts }
+    migratePackageProjectManifest({ scripts })
+    expect(scripts).toMatchObject(original)
+  })
+
+  it('keeps custom type generation and the checks that invoke it', () => {
+    const scripts = {
+      'build:framework-types': 'bun scripts/generate-types.ts',
+      typecheck: 'bun run build:framework-types && bun tsc --noEmit',
+    }
+    const original = { ...scripts }
+    migratePackageProjectManifest({ scripts })
+    expect(scripts).toMatchObject(original)
+  })
+
   it('preserves application type-check pipelines and aliases', () => {
     const scripts = {
       buddy: './buddy',

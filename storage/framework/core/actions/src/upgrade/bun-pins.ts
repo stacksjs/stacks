@@ -201,31 +201,44 @@ export function planBunPinChanges(projectRoot: string, targetVersion: string): r
 export function applyBunPinChanges(
   projectRoot: string,
   targetVersion: string,
-  options: { readonly dryRun?: boolean } = {},
+  options: { readonly dryRun?: boolean, readonly verifyLockfile?: boolean } = {},
 ): readonly BunPinChange[] {
   const changes = planBunPinChanges(projectRoot, targetVersion)
   if (options.dryRun || changes.length === 0)
     return changes
 
-  for (const change of changes) {
-    const fullPath = join(projectRoot, change.file)
-    if (change.kind === 'bun-version') {
-      writeFileSync(fullPath, `${change.to}\n`, 'utf-8')
+  const written = new Map<string, { original: string, updated: string }>()
+  try {
+    for (const change of changes) {
+      const path = join(projectRoot, change.file)
+      const original = readFileSync(path, 'utf8')
+      let updated = `${change.to}\n`
+      if (change.kind === 'package-json-engine') {
+        const pkg = JSON.parse(original) as { engines: Record<string, string> }
+        pkg.engines.bun = change.to
+        updated = JSON.stringify(pkg, null, 2) + (original.endsWith('\n') ? '\n' : '')
+      }
+      else if (change.kind === 'dockerfile-arg') {
+        updated = original.replace(/^(\s*ARG\s+BUN_VERSION=)\S+/m, `$1${change.to}`)
+      }
+      writeFileSync(path, updated)
+      written.set(path, { original, updated })
     }
-    else if (change.kind === 'package-json-engine') {
-      const raw = readFileSync(fullPath, 'utf-8')
-      const pkg = JSON.parse(raw) as { engines?: Record<string, string> }
-      pkg.engines = { ...pkg.engines, bun: change.to }
-      const suffix = raw.endsWith('\n') ? '\n' : ''
-      writeFileSync(fullPath, `${JSON.stringify(pkg, null, 2)}${suffix}`, 'utf-8')
-    }
-    else if (change.kind === 'dockerfile-arg') {
-      const raw = readFileSync(fullPath, 'utf-8')
-      const updated = raw.replace(/^(\s*ARG\s+BUN_VERSION=)\S+/m, `$1${change.to}`)
-      writeFileSync(fullPath, updated, 'utf-8')
+
+    if (options.verifyLockfile) {
+      const verification = verifyBunLockfile(projectRoot)
+      if (!verification.ok)
+        throw new Error(`Lockfile verification failed after updating Bun pins: ${verification.reason}`)
     }
   }
-
+  catch (error) {
+    // Leave edits made by a concurrent writer during verification intact.
+    for (const [path, { original, updated }] of written) {
+      if (existsSync(path) && readFileSync(path, 'utf8') === updated)
+        writeFileSync(path, original)
+    }
+    throw error
+  }
   return changes
 }
 

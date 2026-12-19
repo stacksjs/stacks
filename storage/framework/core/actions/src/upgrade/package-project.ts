@@ -482,7 +482,10 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
     changes.push({ path: `package.json#scripts.${name}`, action: 'update' })
   }
 
-  setScript('buddy', './buddy')
+  if (!scripts.buddy || /^bun (?:run )?(?:\.\/)?storage\/framework\/core\/buddy\/src\/cli\.ts$/.test(scripts.buddy))
+    setScript('buddy', './buddy')
+  const typeBuild = scripts['build:framework-types']
+  const obsoleteTypeBuild = !typeBuild || typeBuild === 'bun --filter core run build'
   const appCheck = 'bun x --bun tsc --noEmit -p tsconfig.json --pretty false'
   for (const [name, replacement] of Object.entries({
     'typecheck': appCheck,
@@ -502,7 +505,7 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
     let changed = false
     const migrated = steps.flatMap((step) => {
       const command = step.trim()
-      if (/^(?:bun|npm|pnpm) run build:framework-types$/.test(command)) {
+      if (obsoleteTypeBuild && /^(?:bun|npm|pnpm) run build:framework-types$/.test(command)) {
         changed = true
         return []
       }
@@ -517,7 +520,8 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
       setScript(name, migrated.length ? migrated.join(' && ') : replacement)
   }
 
-  if (scripts['build:reset']?.includes('storage/framework')
+  const legacyReset = /^rm -rf node_modules(?: pantry\.lock)? && (?:pantry|bun) install(?: && \.\/buddy generate:types && \.\/buddy lint:fix)? && cd storage\/framework && bun run build && cd \.\.\/\.\.\/?$/
+  if (legacyReset.test(scripts['build:reset'] ?? '')
     || scripts['build:reset'] === 'rm -rf node_modules pantry.lock && bun install && ./buddy generate:types && ./buddy lint:fix') {
     setScript(
       'build:reset',
@@ -525,7 +529,7 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
     )
   }
 
-  if (scripts['build:framework-types'] && !Object.entries(scripts).some(([name, command]) =>
+  if (typeBuild && obsoleteTypeBuild && !Object.entries(scripts).some(([name, command]) =>
     name !== 'build:framework-types' && command.includes('build:framework-types'))) {
     delete scripts['build:framework-types']
     changes.push({ path: 'package.json#scripts.build:framework-types', action: 'remove' })
