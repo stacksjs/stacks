@@ -113,7 +113,7 @@ describe('cdn-purge edge cases', () => {
     })
     const results = await purger.purge({
       urls: ['https://cdn.example.com/api/items?page=1&sort=asc', 'no-leading-slash?k=v', 'https://cdn.example.com/z'],
-      prefixes: ['/v1/suggest***', 'v2/docs/*', ''],
+      prefixes: ['/v1/suggest***', 'v2/docs/*', '', '/'],
       tags: ['unsupported-tag'],
     })
     expect(receivedPaths).toEqual([
@@ -122,6 +122,7 @@ describe('cdn-purge edge cases', () => {
       ['/v1/suggest*', '/v2/docs/*'],
       ['/*'],
     ])
+    expect(results.find(r => r.kind === 'prefix' && !r.ok)).toMatchObject({ items: [''], error: expect.stringContaining('blank') })
     const tagResult = results.find(r => r.kind === 'tag')
     expect(tagResult?.ok).toBe(false)
     expect(tagResult?.error).toContain('cache tag')

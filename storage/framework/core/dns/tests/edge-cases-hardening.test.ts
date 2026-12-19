@@ -165,3 +165,27 @@ it('never deletes from a partial Route53 listing with a missing or repeated curs
     expect(reads).toBeLessThan(3)
   }
 })
+
+it('requires an unambiguous final Route53 page before deleting records', async () => {
+  for (const pagination of [
+    {},
+    { NextRecordName: 'more.example.com.' },
+    { IsTruncated: 0, NextRecordType: 'A' },
+    { IsTruncated: false, NextRecordName: 'more.example.com.' },
+    { IsTruncated: false, NextRecordType: 'A' },
+    { IsTruncated: false, NextRecordIdentifier: 'more' },
+  ]) {
+    let writes = 0
+    const route53 = {
+      listHostedZonesByName: async () => ({ HostedZones: [{ Id: 'zone', Name: 'example.com.' }] }),
+      listResourceRecordSets: async () => ({
+        ResourceRecordSets: [{ Name: 'app.example.com.', Type: 'A' }],
+        ...pagination,
+      }),
+      changeResourceRecordSets: async () => { writes++; return {} },
+    }
+    const result = await deleteRecordsForZone(route53 as never, 'example.com')
+    expect(result.isErr).toBe(true)
+    expect(writes).toBe(0)
+  }
+})

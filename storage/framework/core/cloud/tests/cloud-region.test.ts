@@ -279,3 +279,37 @@ it('returns an error result for a failed parameter listing without deleting from
   expect(result.isErr).toBe(true)
   expect(deleted).toEqual([])
 })
+
+it('matches the exact deployed stack name and reserves normalized names for unowned networks', async () => {
+  for (const [config, owner, other] of [
+    [{ project: { name: 'AcMe' } }, 'AcMe-cloud', 'acme-cloud'],
+    [{ project: {} }, 'stacks-cloud', 'Stacks-cloud'],
+  ] as const) {
+    const actions: string[] = []
+    const networks = (owner === 'AcMe-cloud' ? [owner, other, undefined] : [owner, other]).map((value, index) => ({
+      VpcId: String(index),
+      SubnetId: String(index),
+      Tags: [
+        { Key: 'Name', Value: 'acme-network' },
+        ...(value ? [{ Key: 'aws:cloudformation:stack-name', Value: value }] : []),
+      ],
+    }))
+    const options = {
+      config,
+      client: () => ({
+        describeVpcs: async () => ({ Vpcs: networks }),
+        describeSubnets: async () => ({ Subnets: networks }),
+      } as never),
+      request: async (_region: string, action: string, params: Record<string, string> = {}) => {
+        if (action.startsWith('Delete'))
+          actions.push(`${action} ${params.VpcId ?? params.SubnetId}`)
+        return {}
+      },
+    }
+    expect((await deleteVpcs(options)).isOk).toBe(true)
+    expect((await deleteSubnets(options)).isOk).toBe(true)
+    expect(actions).toEqual(owner === 'AcMe-cloud'
+      ? ['DeleteVpc 0', 'DeleteVpc 2', 'DeleteSubnet 0', 'DeleteSubnet 2']
+      : ['DeleteVpc 0', 'DeleteSubnet 0'])
+  }
+})

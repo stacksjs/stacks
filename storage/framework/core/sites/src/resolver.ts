@@ -332,7 +332,7 @@ export async function resolveSiteByHost(
     return null
 
   // Database reads in a transaction can see changes that may still roll back.
-  const transactional = store === databaseSiteStore && isInTransaction()
+  const transactional = isInTransaction()
   const cacheEnabled = !transactional && (!Number.isFinite(options.cacheTtlSeconds) || options.cacheTtlSeconds > 0)
   const cacheKey = buildCacheKey(host, store, options)
   const now = Date.now()

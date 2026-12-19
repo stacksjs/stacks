@@ -10,7 +10,7 @@
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { db } from '@stacksjs/database'
 import { provisionSite } from '../src/provision'
-import { resolveSiteByHost, sitesOptions } from '../src/resolver'
+import { databaseSiteStore, resolveSiteByHost, sitesOptions } from '../src/resolver'
 import { refreshDatabase } from './setup'
 
 const SUBDOMAIN = 'provision-test'
@@ -187,9 +187,10 @@ describe('provisionSite', () => {
     expect(await db.selectFrom('pages').select(['id']).execute()).toEqual([])
   })
 
-  it('does not cache a site resolved during a transaction that rolls back', async () => {
+  it.each(['default', 'wrapped'])('does not cache a site across rollback with the %s store', async (kind) => {
+    const store = kind === 'wrapped' ? { ...databaseSiteStore } : undefined
     const options = { ...sitesOptions(), enabled: true, baseDomain: 'example.test', cacheTtlSeconds: 60 }
-    const lookup = () => resolveSiteByHost('rollback.example.test', undefined, options)
+    const lookup = () => resolveSiteByHost('rollback.example.test', store, options)
     await expect(db.transaction(async () => {
       await provisionSite({ name: 'Rollback', subdomain: 'rollback' })
       expect((await lookup())?.name).toBe('Rollback')

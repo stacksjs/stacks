@@ -1062,8 +1062,10 @@ function matchesNetworkScope(resource: unknown, projectName: string, stackName: 
 }
 
 export async function deleteVpcs(options: Ec2CleanupOptions = {}): Promise<Result<string, Error>> {
-  const region = await stacksCloudRegion(options.config)
-  const { projectName, stackName } = await resolveStackScope(options.config)
+  const resolved = options.config ?? await loadCloudStackConfig()
+  const region = await stacksCloudRegion(resolved)
+  const { projectName } = await resolveStackScope(resolved)
+  const stackName = await stacksCloudName(resolved)
   const ec2 = (options.client ?? (r => new EC2Client(r)))(region)
   const request = options.request ?? ec2Request
 
@@ -1106,8 +1108,10 @@ export async function deleteCdkRemnants(): Promise<Result<string, Error>> {
 }
 
 export async function deleteSubnets(options: Ec2CleanupOptions = {}): Promise<Result<string, Error>> {
-  const region = await stacksCloudRegion(options.config)
-  const { projectName, stackName } = await resolveStackScope(options.config)
+  const resolved = options.config ?? await loadCloudStackConfig()
+  const region = await stacksCloudRegion(resolved)
+  const { projectName } = await resolveStackScope(resolved)
+  const stackName = await stacksCloudName(resolved)
   const ec2 = (options.client ?? (r => new EC2Client(r)))(region)
   const request = options.request ?? ec2Request
 

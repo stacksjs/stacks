@@ -81,8 +81,13 @@ export async function deleteRecordsForZone(
     if (!Array.isArray(page?.ResourceRecordSets))
       return err(new Error(`Incomplete Route53 listing for ${normalizedDomain}`))
     allRecordSets.push(...page.ResourceRecordSets)
-    if (!page.IsTruncated)
+    if (typeof page.IsTruncated !== 'boolean')
+      return err(new Error(`Missing or invalid Route53 pagination status for ${normalizedDomain}`))
+    if (!page.IsTruncated) {
+      if (page.NextRecordName !== undefined || page.NextRecordType !== undefined || page.NextRecordIdentifier !== undefined)
+        return err(new Error(`Unexpected Route53 cursor on the final page for ${normalizedDomain}`))
       break
+    }
     const cursor = JSON.stringify([page.NextRecordName, page.NextRecordType, page.NextRecordIdentifier])
     if (!page.NextRecordName || !page.NextRecordType || cursors.has(cursor))
       return err(new Error(`Incomplete Route53 pagination for ${normalizedDomain}`))
