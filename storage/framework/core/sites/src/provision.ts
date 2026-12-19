@@ -1,5 +1,6 @@
 import { randomUUIDv7 } from 'bun'
-import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { db, enqueueAfterCommit, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { slugify } from 'ts-slug'
 import { clearSiteCache } from './resolver'
 
 /**
@@ -95,11 +96,82 @@ function mergeSettings(
   return merged
 }
 
-function normalizeRoutePath(slug: string): { path: string, normalizedSlug: string } {
+async function normalizeRoutePath(
+  siteId: number,
+  { slug, parentId }: SiteProvisionPage,
+  { PageDocumentError }: typeof import('@stacksjs/cms'),
+): Promise<{ path: string, normalizedSlug: string }> {
   const collapsed = slug.trim().replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '')
   if (!collapsed)
     return { path: '/', normalizedSlug: '/' }
-  return { path: `/${collapsed}`, normalizedSlug: collapsed }
+  let base = ''
+  if (parentId != null) {
+    const parent = await db.selectFrom('pages')
+      .select('path')
+      .where('site_id', '=', siteId)
+      .where('id', '=', parentId)
+      .executeTakeFirst() as { path?: string } | undefined
+    if (!parent?.path)
+      throw new PageDocumentError(`Parent page ${parentId} not found on this site`)
+    base = parent.path === '/' ? '' : parent.path
+  }
+
+  const cleaned = slugify(collapsed)
+  if (!cleaned)
+    throw new PageDocumentError('Slug resolves to an empty string')
+  return { path: `${base}/${cleaned}`, normalizedSlug: collapsed }
+}
+
+async function saveSite(input: SiteProvisionInput, normalizedSubdomain: string): Promise<{ siteId: number, created: boolean }> {
+  const existing = input.siteId
+    ? await db.selectFrom('sites').selectAll().where('id', '=', input.siteId).executeTakeFirst()
+    : await db.selectFrom('sites').selectAll().where('subdomain', '=', normalizedSubdomain).executeTakeFirst()
+
+  if (existing) {
+    const id = Number((existing as { id: number }).id)
+    const mergedSettings = mergeSettings(parseSettings((existing as { settings?: unknown }).settings), input.settings)
+    const updates: Record<string, unknown> = {
+      settings: JSON.stringify(mergedSettings),
+    }
+    if (input.timezone)
+      updates.timezone = input.timezone
+    if (input.teamId !== undefined)
+      updates.team_id = input.teamId
+
+    await db
+      .updateTable('sites')
+      .set(updates)
+      .where('id', '=', id)
+      .execute()
+    return { siteId: id, created: false }
+  }
+
+  const uuid = randomUUIDv7()
+  const inserted = await db
+    .insertInto('sites')
+    .values({
+      uuid,
+      name: input.name,
+      subdomain: normalizedSubdomain,
+      status: 'active',
+      settings: JSON.stringify(input.settings ?? {}),
+      ...(input.teamId !== undefined ? { team_id: input.teamId } : {}),
+      ...(input.timezone ? { timezone: input.timezone } : {}),
+    })
+    .executeTakeFirst()
+
+  let id = Number((inserted as { insertId?: number | bigint, id?: number } | undefined)?.insertId
+    ?? (inserted as { id?: number } | undefined)?.id)
+  if (!Number.isFinite(id) || id <= 0) {
+    const row = await db
+      .selectFrom('sites')
+      .select('id')
+      .where('subdomain', '=', normalizedSubdomain)
+      .executeTakeFirst() as { id?: number } | undefined
+    id = Number(row?.id)
+  }
+
+  return { siteId: id, created: true }
 }
 
 /**
@@ -114,92 +186,45 @@ export async function provisionSite(input: SiteProvisionInput): Promise<SiteProv
   if (!normalizedSubdomain)
     throw new Error('Site subdomain must not be empty')
 
-  const { siteId, created } = await db.transaction(async (trx: any) => {
-    const existing = input.siteId
-      ? await trx.selectFrom('sites').selectAll().where('id', '=', input.siteId).executeTakeFirst()
-      : await trx.selectFrom('sites').selectAll().where('subdomain', '=', normalizedSubdomain).executeTakeFirst()
+  const cms = input.pages?.length ? await import('@stacksjs/cms') : undefined
+  cms?.registerDefaultBlocks()
 
-    if (existing) {
-      const id = Number((existing as { id: number }).id)
-      const mergedSettings = mergeSettings(parseSettings((existing as { settings?: unknown }).settings), input.settings)
-      const updates: Record<string, unknown> = {
-        settings: JSON.stringify(mergedSettings),
+  // The database facade also binds CMS document writes to this transaction.
+  const result = await db.transaction(async () => {
+    const { siteId, created } = await saveSite(input, normalizedSubdomain)
+    const pagesCreated: string[] = []
+    const pagesKept: string[] = []
+
+    if (cms && input.pages) {
+      for (const page of input.pages) {
+        const { path, normalizedSlug } = await normalizeRoutePath(siteId, page, cms)
+        const already = await db
+          .selectFrom('pages')
+          .select('id')
+          .where('site_id', '=', siteId)
+          .where('path', '=', path)
+          .executeTakeFirst()
+
+        if (already) {
+          pagesKept.push(path)
+          continue
+        }
+
+        const saved = await cms.createPageDocument(siteId, {
+          title: page.title,
+          slug: normalizedSlug,
+          status: page.status ?? 'published',
+          blocks: page.blocks ?? [],
+          parentId: page.parentId,
+        })
+        pagesCreated.push(saved.path)
       }
-      if (input.timezone)
-        updates.timezone = input.timezone
-      if (input.teamId !== undefined)
-        updates.team_id = input.teamId
-
-      await trx
-        .updateTable('sites')
-        .set(updates)
-        .where('id', '=', id)
-        .execute()
-      return { siteId: id, created: false }
     }
 
-    const uuid = randomUUIDv7()
-    const inserted = await trx
-      .insertInto('sites')
-      .values({
-        uuid,
-        name: input.name,
-        subdomain: normalizedSubdomain,
-        status: 'active',
-        settings: JSON.stringify(input.settings ?? {}),
-        ...(input.teamId !== undefined ? { team_id: input.teamId } : {}),
-        ...(input.timezone ? { timezone: input.timezone } : {}),
-      })
-      .executeTakeFirst()
-
-    let id = Number((inserted as { insertId?: number | bigint, id?: number } | undefined)?.insertId
-      ?? (inserted as { id?: number } | undefined)?.id)
-    if (!Number.isFinite(id) || id <= 0) {
-      const row = await trx
-        .selectFrom('sites')
-        .select('id')
-        .where('subdomain', '=', normalizedSubdomain)
-        .executeTakeFirst() as { id?: number } | undefined
-      id = Number(row?.id)
-    }
-
-    return { siteId: id, created: true }
+    return { siteId, subdomain: normalizedSubdomain, created, pagesCreated, pagesKept }
   }, sqliteWriteOptions())
 
-  // Invalidate any cached negative or stale site lookup immediately.
-  clearSiteCache()
-
-  const pagesCreated: string[] = []
-  const pagesKept: string[] = []
-
-  if (input.pages?.length) {
-    const { createPageDocument, registerDefaultBlocks } = await import('@stacksjs/cms')
-    registerDefaultBlocks()
-
-    for (const page of input.pages) {
-      const { path, normalizedSlug } = normalizeRoutePath(page.slug)
-      const already = await db
-        .selectFrom('pages')
-        .select('id')
-        .where('site_id', '=', siteId)
-        .where('path', '=', path)
-        .executeTakeFirst()
-
-      if (already) {
-        pagesKept.push(path)
-        continue
-      }
-
-      await createPageDocument(siteId, {
-        title: page.title,
-        slug: normalizedSlug,
-        status: page.status ?? 'published',
-        blocks: page.blocks ?? [],
-        parentId: page.parentId,
-      })
-      pagesCreated.push(path)
-    }
-  }
-
-  return { siteId, subdomain: normalizedSubdomain, created, pagesCreated, pagesKept }
+  if (!enqueueAfterCommit(clearSiteCache))
+    clearSiteCache()
+  return result
 }

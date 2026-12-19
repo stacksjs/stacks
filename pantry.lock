@@ -1434,7 +1434,8 @@
         "@stacksjs/auth": "workspace:*",
         "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
-        "@stacksjs/router": "workspace:*"
+        "@stacksjs/router": "workspace:*",
+        "ts-slug": "^0.2.2"
       },
       "devDependencies": {
         "@stacksjs/error-handling": "workspace:*",

@@ -128,6 +128,20 @@ describe('resolveSiteByHost', () => {
     }
   }
 
+  it('keeps a cleared lookup from replacing a newer site when it finishes late', async () => {
+    const pending = Promise.withResolvers<SiteContext | null>()
+    const store = storeReturning(site({ id: 42 }), null)
+    const fresh = store.bySubdomain
+    store.bySubdomain = () => pending.promise
+    const earlier = resolveSiteByHost('stmarks.campushq.com', store, options)
+    clearSiteCache()
+    store.bySubdomain = fresh
+    expect((await resolveSiteByHost('stmarks.campushq.com', store, options))?.id).toBe(42)
+    pending.resolve(null)
+    await earlier
+    expect((await resolveSiteByHost('stmarks.campushq.com', store, options))?.id).toBe(42)
+  })
+
   it('resolves a subdomain through the store', async () => {
     clearSiteCache()
     const resolved = await resolveSiteByHost('stmarks.campushq.com', storeReturning(site(), null), options)

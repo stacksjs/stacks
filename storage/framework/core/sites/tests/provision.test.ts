@@ -10,6 +10,7 @@
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { db } from '@stacksjs/database'
 import { provisionSite } from '../src/provision'
+import { resolveSiteByHost, sitesOptions } from '../src/resolver'
 import { refreshDatabase } from './setup'
 
 const SUBDOMAIN = 'provision-test'
@@ -129,7 +130,7 @@ describe('provisionSite', () => {
       ],
     })
 
-    expect(first.pagesCreated).toEqual(['/', '/about', '/team/leaders'])
+    expect(first.pagesCreated).toEqual(['/', '/about', '/teamleaders'])
 
     const createdRow = await db.selectFrom('sites').selectAll().where('id', '=', first.siteId).executeTakeFirst() as any
     expect(Number(createdRow.team_id)).toBe(42)
@@ -174,5 +175,55 @@ describe('provisionSite', () => {
     expect(second.created).toBe(false)
     expect(second.siteId).toBe(first.siteId)
     expect(second.subdomain).toBe(SUBDOMAIN)
+  })
+
+  it('rolls back the site and earlier starter pages when a later page fails', async () => {
+    await expect(provisionSite({
+      name: 'Incomplete',
+      subdomain: SUBDOMAIN,
+      pages: [...pages, { title: 'Invalid', slug: 'invalid', blocks: [{ type: 'missing-block' }] }],
+    })).rejects.toThrow('Invalid page blocks')
+    expect(await db.selectFrom('sites').select(['id']).execute()).toEqual([])
+    expect(await db.selectFrom('pages').select(['id']).execute()).toEqual([])
+  })
+
+  it('does not cache a site resolved during a transaction that rolls back', async () => {
+    const options = { ...sitesOptions(), enabled: true, baseDomain: 'example.test', cacheTtlSeconds: 60 }
+    const lookup = () => resolveSiteByHost('rollback.example.test', undefined, options)
+    await expect(db.transaction(async () => {
+      await provisionSite({ name: 'Rollback', subdomain: 'rollback' })
+      expect((await lookup())?.name).toBe('Rollback')
+      throw new Error('cancel')
+    })).rejects.toThrow('cancel')
+    expect(await lookup()).toBeNull()
+  })
+
+  it('recognizes equivalent CMS slugs on a retry and reports the saved paths', async () => {
+    const seed = {
+      name: 'Equivalent',
+      subdomain: SUBDOMAIN,
+      pages: [{ title: 'Visit', slug: 'Visit Us!' }, { title: 'Team', slug: 'team/leaders' }],
+    }
+    const first = await provisionSite(seed)
+    const retry = await provisionSite(seed)
+    expect(retry.pagesCreated).toEqual([])
+    expect(retry.pagesKept).toEqual(['/visit-us', '/teamleaders'])
+    expect(first.pagesCreated).toEqual(retry.pagesKept)
+    expect(await db.selectFrom('pages').select(['id']).execute()).toHaveLength(2)
+  })
+
+  it('seeds a child even when a top-level page shares its slug and keeps it on retry', async () => {
+    const seed = { name: 'Tree', subdomain: SUBDOMAIN }
+    const { siteId } = await provisionSite({ ...seed, pages: [...pages, { title: 'Team', slug: 'team' }] })
+    const parent = await db.selectFrom('pages').select('id').where('site_id', '=', siteId).where('path', '=', '/about').executeTakeFirst()
+    const child = { title: 'Our team', slug: 'team', parentId: Number(parent?.id) }
+    expect((await provisionSite({ ...seed, pages: [child] })).pagesCreated).toEqual(['/about/team'])
+    expect((await provisionSite({ ...seed, pages: [child] })).pagesKept).toEqual(['/about/team'])
+  })
+
+  it('rejects a slug that collapses to nothing even if the homepage exists', async () => {
+    const seed = { name: 'Home', subdomain: SUBDOMAIN }
+    await provisionSite({ ...seed, pages })
+    await expect(provisionSite({ ...seed, pages: [{ title: 'Invalid', slug: '!!!' }] })).rejects.toThrow('Slug resolves to an empty string')
   })
 })

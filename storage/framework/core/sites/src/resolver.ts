@@ -1,6 +1,6 @@
 import type { HostKind, ResolvedSitesOptions, SiteContext, SiteStore } from './types'
 import { config } from '@stacksjs/config'
-import { db } from '@stacksjs/database/runtime'
+import { db, isInTransaction } from '@stacksjs/database/runtime'
 
 /**
  * Lowercase, strip the port and any trailing dot. `Host: StMarks.CampusHQ.com:443.`
@@ -253,14 +253,23 @@ const positiveCache = ((globalThis as Record<symbol, unknown>)[POSITIVE_CACHE_KE
 const negativeCache = ((globalThis as Record<symbol, unknown>)[NEGATIVE_CACHE_KEY]
   ??= new Map<string, NegativeCacheEntry>()) as Map<string, NegativeCacheEntry>
 
-const storeIds = new WeakMap<SiteStore, number>()
-let nextStoreId = 1
+// The invalidation generation and store identities must be shared by every
+// copy of this package that writes to the process-wide caches.
+interface CacheState {
+  generation: number
+  storeIds: WeakMap<SiteStore, number>
+  nextStoreId: number
+}
+
+const CACHE_STATE_KEY = Symbol.for('stacks.sites.hostCacheState')
+const cacheState = ((globalThis as Record<symbol, unknown>)[CACHE_STATE_KEY]
+  ??= { generation: 0, storeIds: new WeakMap(), nextStoreId: 1 }) as CacheState
 
 function storeIdentity(store: SiteStore): number {
-  let id = storeIds.get(store)
+  let id = cacheState.storeIds.get(store)
   if (id === undefined) {
-    id = nextStoreId++
-    storeIds.set(store, id)
+    id = cacheState.nextStoreId++
+    cacheState.storeIds.set(store, id)
   }
   return id
 }
@@ -271,6 +280,7 @@ function buildCacheKey(host: string, store: SiteStore, options: Pick<ResolvedSit
 }
 
 export function clearSiteCache(): void {
+  cacheState.generation++
   positiveCache.clear()
   negativeCache.clear()
 }
@@ -334,7 +344,9 @@ export async function resolveSiteByHost(
   if (!host)
     return null
 
-  const cacheEnabled = !Number.isFinite(options.cacheTtlSeconds) || options.cacheTtlSeconds > 0
+  // Database reads in a transaction can see changes that may still roll back.
+  const transactional = store === databaseSiteStore && isInTransaction()
+  const cacheEnabled = !transactional && (!Number.isFinite(options.cacheTtlSeconds) || options.cacheTtlSeconds > 0)
   const cacheKey = buildCacheKey(host, store, options)
   const now = Date.now()
 
@@ -360,11 +372,12 @@ export async function resolveSiteByHost(
       negativeCache.delete(cacheKey)
     }
   }
-  else {
+  else if (!transactional) {
     positiveCache.delete(cacheKey)
     negativeCache.delete(cacheKey)
   }
 
+  const generation = cacheState.generation
   const kind = classifyHost(host, options)
   let site: SiteContext | null = null
   if (kind.kind === 'custom')
@@ -372,7 +385,7 @@ export async function resolveSiteByHost(
   else if (kind.kind === 'subdomain')
     site = await store.bySubdomain(kind.subdomain)
 
-  if (cacheEnabled) {
+  if (cacheEnabled && generation === cacheState.generation) {
     if (site)
       setPositiveCache(cacheKey, site, options.cacheTtlSeconds)
     else
