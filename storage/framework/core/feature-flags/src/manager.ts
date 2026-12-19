@@ -215,7 +215,7 @@ export class FeatureFlagManager {
   private readonly definitions = new Map<string, FeatureDefinition>()
   private readonly details = new Map<string, FeatureDefinitionOptions>()
   private readonly overrides = new Map<string, FeatureValue>()
-  private readonly pending = new Map<string, Promise<FeatureValue>>()
+  private readonly pending = new Map<string, Promise<Settled>>()
   private readonly listeners = new Set<EvaluationListener>()
   private cacheEpoch = 0
   private readonly cacheStorage = new AsyncLocalStorage<CacheScope>()
@@ -426,19 +426,23 @@ export class FeatureFlagManager {
     }
 
     const inFlight = this.pending.get(key)
-    if (inFlight) return inFlight as Promise<FeatureValueFor<N>>
+    if (inFlight) return normalizeFeatureValue((await inFlight).value) as FeatureValueFor<N>
 
     const evaluation = this.evaluate(normalizedName, scope, scopeKey, key)
     this.pending.set(key, evaluation)
+    let result: Settled
     try {
-      return await evaluation as FeatureValueFor<N>
+      result = await evaluation
     }
     finally {
       if (this.pending.get(key) === evaluation) this.pending.delete(key)
     }
+    // A listener may write this very flag. Release the pending read first.
+    await this.notify({ name: normalizedName, scope, scopeKey, ...result })
+    return result.value as FeatureValueFor<N>
   }
 
-  private async evaluate(name: string, scope: FeatureScope, scopeKey: string, key: string): Promise<FeatureValue> {
+  private async evaluate(name: string, scope: FeatureScope, scopeKey: string, key: string): Promise<Settled> {
     const cache = this.activeCache()
     const driver = await this.driver()
     let stored: FeatureValue | undefined
@@ -453,11 +457,7 @@ export class FeatureFlagManager {
       if (stored !== undefined) cache.set(key, normalizeFeatureValue(stored))
     }
     const settled = await this.settle(name, scopeKey, stored, cache, driver)
-    if (settled) {
-      await this.notify({ name, scope, scopeKey, value: settled.value, source: settled.source })
-      return settled.value
-    }
-    return await this.resolveDefinition(driver, cache, name, scope, scopeKey, key, true)
+    return settled ?? this.resolveDefinition(driver, cache, name, scope, scopeKey, key)
   }
 
   /**
@@ -528,14 +528,11 @@ export class FeatureFlagManager {
     scope: FeatureScope,
     scopeKey: string,
     key: string,
-    announce: boolean,
-  ): Promise<FeatureValue> {
+  ): Promise<Settled> {
     const definition = this.definitions.get(name)
     if (definition === undefined) {
       if (this.missingBehavior === 'throw') throw new FeatureNotDefinedError(name)
-      const value = false
-      if (announce) await this.notify({ name, scope, scopeKey, value, source: 'missing' })
-      return value
+      return { value: false, source: 'missing' }
     }
 
     const resolved = typeof definition === 'function'
@@ -552,10 +549,9 @@ export class FeatureFlagManager {
     }
     else {
       await driver.set(name, scopeKey, value)
-      cache.set(key, value)
+      cache.set(key, normalizeFeatureValue(value))
     }
-    if (announce) await this.notify({ name, scope, scopeKey, value, source: 'resolver' })
-    return value
+    return { value, source: 'resolver' }
   }
 
   private normalizeLoadEntries(
@@ -614,10 +610,10 @@ export class FeatureFlagManager {
   }
 
   /** Pairs for the rollouts of `names` not yet in the cache, to fetch alongside their values. */
-  private rolloutPairs(names: Iterable<string>): FeatureLookupPair[] {
+  private rolloutPairs(names: Iterable<string>, refresh = false): FeatureLookupPair[] {
     const cache = this.activeCache()
     return [...new Set(names)]
-      .filter(name => !cache.has(evaluationKey(name, ROLLOUT_SCOPE)))
+      .filter(name => refresh || !cache.has(evaluationKey(name, ROLLOUT_SCOPE)))
       .map(name => ({ name, scope: ROLLOUT_SCOPE }))
   }
 
@@ -628,11 +624,14 @@ export class FeatureFlagManager {
         cache.set(evaluationKey(item.name, item.scope), normalizeFeatureValue(item.value))
       else if (item.scope === ROLLOUT_SCOPE)
         cache.set(evaluationKey(item.name, item.scope), null)
+      else
+        cache.delete(evaluationKey(item.name, item.scope))
     }
   }
 
   private async preloadEntries(
     entries: Array<{ name: string, scope: FeatureScope, scopeKey: string, key: string }>,
+    refresh = false,
   ): Promise<void> {
     if (entries.length === 0) return
 
@@ -642,13 +641,13 @@ export class FeatureFlagManager {
     const cache = this.activeCache()
     const driver = await this.driver()
     const pairs = entriesToFetch.map(entry => ({ name: entry.name, scope: entry.scopeKey }))
-    const fetched = await this.batchFetch(driver, [...pairs, ...this.rolloutPairs(entriesToFetch.map(entry => entry.name))])
+    const fetched = await this.batchFetch(driver, [...pairs, ...this.rolloutPairs(entriesToFetch.map(entry => entry.name), refresh)])
     this.cacheFetched(fetched, cache)
 
     for (let i = 0; i < entriesToFetch.length; i++) {
       const entry = entriesToFetch[i]!
       if (await this.settle(entry.name, entry.scopeKey, fetched[i]?.value, cache, driver)) continue
-      await this.resolveDefinition(driver, cache, entry.name, entry.scope, entry.scopeKey, entry.key, false)
+      await this.resolveDefinition(driver, cache, entry.name, entry.scope, entry.scopeKey, entry.key)
     }
   }
 
@@ -660,7 +659,7 @@ export class FeatureFlagManager {
   async load(features: FeatureLoadInput, scope: FeatureScope = null): Promise<void> {
     await this.ready()
     const entries = this.normalizeLoadEntries(features, scope)
-    await this.preloadEntries(entries)
+    await this.preloadEntries(entries, true)
   }
 
   /**
@@ -866,7 +865,7 @@ export class FeatureFlagManager {
     if (typeof percentage !== 'number' || !Number.isFinite(percentage) || percentage < 0 || percentage > 100)
       throw new RangeError(`Percentage must be between 0 and 100. Received ${percentage}.`)
     const stored = encodeAssignment(
-      assertPlainFeatureValue(normalizedName, normalizeFeatureValue(options.value ?? true)),
+      assertPlainFeatureValue(normalizedName, normalizeFeatureValue(options.value === undefined ? true : options.value)),
       expiryTime(options.expiresAt, this.now()),
       percentage,
     )
@@ -950,7 +949,9 @@ export class FeatureFlagManager {
   }
 
   private async notify(evaluation: FeatureEvaluation): Promise<void> {
-    await Promise.allSettled([...this.listeners].map(listener => Promise.resolve().then(() => listener(evaluation))))
+    await Promise.allSettled([...this.listeners].map(async listener => {
+      await listener({ ...evaluation, value: normalizeFeatureValue(evaluation.value) })
+    }))
   }
 
   private async awaitPending(name: string, scopeKey: string): Promise<void> {

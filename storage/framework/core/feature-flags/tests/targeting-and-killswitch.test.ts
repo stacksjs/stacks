@@ -152,3 +152,13 @@ describe('non-destructive global kill-switches (forceOff / forceOn / clearOverri
     expect(Feature.getOverride('kill-test-flag')).toBeUndefined()
   })
 })
+
+test('keeps explicit null values for rollouts, targeting rules, matches and fallbacks', async () => {
+  const flags = createFeatureFlags()
+  flags.define('rule', target({ when: { plan: 'pro' }, value: null }))
+  flags.define('match', target({ plan: 'pro' }, { matchValue: null }))
+  flags.define('fallback', target({ plan: 'free' }, { fallbackValue: null }))
+  await flags.rollout('rollout', 100, { value: null })
+  const values = await flags.values(['rule', 'match', 'fallback', 'rollout'], { id: 1, plan: 'pro' })
+  expect(values).toEqual({ rule: null, match: null, fallback: null, rollout: null })
+})

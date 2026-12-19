@@ -112,3 +112,46 @@ it('never redirects a queued purge into the replacement driver', async () => {
   await purge
   expect(await flags.value('layout')).toBe('new')
 })
+
+it('lets an evaluation listener update the same flag without waiting on itself', async () => {
+  const flags = createFeatureFlags().define('layout', 'initial')
+  const unsubscribe = flags.onEvaluated(async () => {
+    unsubscribe()
+    await flags.activate('layout', 'changed')
+  })
+  expect(await flags.value('layout')).toBe('initial')
+  expect(await flags.value('layout')).toBe('changed')
+}, 500)
+
+it('does not share mutable results between callers of the same pending resolver', async () => {
+  const flags = createFeatureFlags().define('layout', () => ({ density: 1 }))
+  const [first, second] = await Promise.all([flags.value('layout'), flags.value('layout')])
+  Object.assign(first as object, { density: 2 })
+  expect(second).toEqual({ density: 1 })
+})
+
+it('refreshes deleted assignments and changed rollouts on explicit load', async () => {
+  const store = new MemoryFeatureFlagDriver()
+  const flags = createFeatureFlags({ driver: store }).define('layout', 'default')
+  const other = createFeatureFlags({ driver: store })
+  await flags.activate('manual', true)
+  await flags.value('layout')
+  await other.forget('manual')
+  await other.rollout('layout', 100, { value: 'compact' })
+  await flags.load(['manual', 'layout'])
+  expect(await flags.value('manual')).toBe(false)
+  expect(await flags.value('layout')).toBe('compact')
+})
+
+it('isolates observation of structured values from the caller and other observers', async () => {
+  const flags = createFeatureFlags().define('layout', { density: 1 })
+  const seen: unknown[] = []
+  flags.onEvaluated(({ value }) => {
+    Object.assign(value as object, { density: 2 })
+  })
+  flags.onEvaluated(({ value }) => {
+    seen.push(value)
+  })
+  expect(await flags.value('layout')).toEqual({ density: 1 })
+  expect(seen).toEqual([{ density: 1 }])
+})

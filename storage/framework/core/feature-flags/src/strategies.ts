@@ -252,6 +252,7 @@ export function target(
     ? ruleOrRules
     : [ruleOrRules as FeatureTargetingInput]
 
+  const { fallbackValue = false, matchValue = true } = normalizedOptions
   const compiled = list.map((entry): {
     when: FeatureRuleCondition
     value: FeatureValue
@@ -262,18 +263,15 @@ export function target(
       if (pct !== undefined) assertPercentage(pct)
       return {
         when: entry.when,
-        value: entry.value ?? normalizedOptions.matchValue ?? true,
+        value: entry.value === undefined ? matchValue : entry.value,
         rollout: pct,
       }
     }
     return {
       when: entry,
-      value: normalizedOptions.matchValue ?? true,
+      value: matchValue,
     }
   })
-
-  const fallbackValue: FeatureValue = normalizedOptions.fallbackValue ?? false
-  const matchValue: FeatureValue = normalizedOptions.matchValue ?? true
 
   return (scope, context) => {
     for (const rule of compiled) {
