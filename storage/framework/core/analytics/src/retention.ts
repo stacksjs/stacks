@@ -148,12 +148,17 @@ function mapToNullSafeRecord(map: Map<string, number>): Record<string, number> {
   return out
 }
 
-function cursorAdvances(prev: number | string | null, next: number | string): boolean {
+type EventCursor = number | bigint | string
+
+function cursorAdvances(prev: EventCursor | null, next: EventCursor): boolean {
   if (prev === null)
     return true
-  if (typeof prev === 'number' && typeof next === 'number')
-    return next > prev
-  return String(next) > String(prev)
+  // A BIGINT may arrive as decimal text. The database orders it numerically,
+  // while text primary keys (including digit-only ones) may sort lexically.
+  if (typeof prev === 'string' && typeof next === 'string') {
+    return next > prev || (/^\d+$/.test(prev) && /^\d+$/.test(next) && BigInt(next) > BigInt(prev))
+  }
+  return next > prev
 }
 
 const DEFAULT_ROLLUP_BATCH_SIZE = 5_000
@@ -206,7 +211,7 @@ export async function rollupDailyAnalytics(
   const utmSourcesMap = new Map<string, number>()
   const utmCampaignsMap = new Map<string, number>()
 
-  let lastId: number | string | null = null
+  let lastId: EventCursor | null = null
   while (true) {
     interface PaginatedQuery {
       where?: (col: string, op: string, val: unknown) => PaginatedQuery
@@ -223,7 +228,7 @@ export async function rollupDailyAnalytics(
 
     let paginated = false
     let batch: Array<{
-      id?: number | string | null
+      id?: EventCursor | null
       name: string
       category?: string | null
       path?: string | null
@@ -287,20 +292,12 @@ export async function rollupDailyAnalytics(
     if (!paginated || batch.length < batchSize)
       break
 
-    const rawTailId = batch[batch.length - 1]!.id
-    let nextCursor: number | string | null = null
-    if (typeof rawTailId === 'number' && Number.isFinite(rawTailId)) {
-      nextCursor = rawTailId
+    const nextCursor = batch[batch.length - 1]!.id
+    if (nextCursor === null || nextCursor === undefined || nextCursor === ''
+      || (typeof nextCursor === 'number' && !Number.isSafeInteger(nextCursor))
+      || !cursorAdvances(lastId, nextCursor)) {
+      throw new Error('[analytics] Rollup cursor is invalid or did not advance')
     }
-    else if (typeof rawTailId === 'string' && rawTailId.length > 0) {
-      // Preserve string/UUID cursors as strings; only coerce pure numeric strings if previous cursor was numeric
-      nextCursor = typeof lastId === 'number' && /^\d+$/.test(rawTailId) && Number.isSafeInteger(Number(rawTailId))
-        ? Number(rawTailId)
-        : rawTailId
-    }
-
-    if (nextCursor === null || !cursorAdvances(lastId, nextCursor))
-      break
     lastId = nextCursor
   }
 

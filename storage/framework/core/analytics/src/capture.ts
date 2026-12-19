@@ -384,15 +384,11 @@ export async function trackEvent(input: TrackEventInput, options: TrackEventOpti
       }
     }
 
-    let referrer: string | null | undefined
-    if (input.referrer) {
-      referrer = host
-        ? referrerHost(input.referrer, host)
-        : (() => {
-            try { return new URL(input.referrer).host.toLowerCase().slice(0, 255) }
-            catch { return input.referrer.slice(0, 255) }
-          })()
-    }
+    const source = input.referrer?.trim()
+    const referrerUrl = source && /^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::\d+)?$/i.test(source)
+      ? `https://${source}`
+      : source
+    const referrer = referrerHost(referrerUrl ?? null, host ?? '')?.slice(0, 255)
 
     const properties: Record<string, unknown> = {
       ...(input.properties ?? {}),

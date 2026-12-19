@@ -210,6 +210,14 @@ describe('UTM extraction, daily rotating visitor hash, recordPageview & trackEve
     expect(props.visitorHash).toBe(dailyVisitorHash('198.51.100.7', req.headers.get('user-agent')!, 'daily-salt-1', '2026-06-01T14:00:00Z'))
   })
 
+  test('trackEvent attributes bare referrer hosts and omits self-referrals', async () => {
+    for (const referrer of ['NEWS.example.com', 'shop.example.com']) {
+      await trackEvent({ name: 'signup', url: 'https://shop.example.com', referrer, timestamp: '2026-06-01' })
+    }
+    const rollup = await rollupDailyAnalytics({ date: '2026-06-01' })
+    expect(rollup.topReferrers).toEqual([{ referrer: 'news.example.com', count: 1 }])
+  })
+
   test('trackEvent records custom server-side events with UTM params, visitorHash, and properties', async () => {
     const ok = await trackEvent({
       name: 'signup_completed',

@@ -19,6 +19,40 @@ afterEach(() => {
 })
 
 describe('analytics hardening — retention rollups, prototype keys, invalid dates & SQL table guard', () => {
+  // Exercise database driver representations of integer primary keys.
+  function pagedEvents(ids: Array<string | bigint>) {
+    return {
+      selectFrom() {
+        let cursor: unknown
+        return {
+          select() { return this },
+          where(column: string, op: string, value: unknown) {
+            if (column === 'id' && op === '>')
+              cursor = value
+            return this
+          },
+          orderBy() { return this },
+          limit(size: number) {
+            const start = cursor === undefined ? 0 : ids.findIndex(id => id === cursor) + 1
+            return { execute: () => ids.slice(start, start + size).map(id => ({ id, name: 'signup' })) }
+          },
+        }
+      },
+    } as never
+  }
+
+  it('continues across digit boundaries with numeric string and bigint IDs', async () => {
+    for (const ids of [['9', '10', '11'], [9007199254740993n, 9007199254740994n, 9007199254740995n]]) {
+      const rollup = await rollupDailyAnalytics({ batchSize: 1, db: pagedEvents(ids) })
+      expect(rollup.totalEvents).toBe(3)
+    }
+  })
+
+  it('rejects a stalled page instead of returning a partial rollup with duplicates', async () => {
+    await expect(rollupDailyAnalytics({ batchSize: 1, db: pagedEvents(['9', '9']) }))
+      .rejects.toThrow(/cursor/i)
+  })
+
   it('counts prototype-named event names, UTM keys, and devices safely without prototype coercion', async () => {
     const mockRows = [
       {
