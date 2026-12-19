@@ -1265,6 +1265,19 @@ function applyTransactionRoutingContext(instance: RawQueryBuilder): void {
     withTransactionContext(() => original(...args))) as RawQueryBuilder['transaction']
 }
 
+const connectionScopes = new WeakMap<object, object>()
+
+/** Opaque identity for connection-local setup. A reset or transaction gets its own scope. */
+export function databaseConnectionScope(): object {
+  const instance = getDb()
+  let scope = connectionScopes.get(instance)
+  if (!scope) {
+    scope = Object.freeze({})
+    connectionScopes.set(instance, scope)
+  }
+  return scope
+}
+
 function getDb(): ReturnType<typeof createQueryBuilder> {
   if (_databaseClosePromise)
     throw new Error('Database connections are shutting down')

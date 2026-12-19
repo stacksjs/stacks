@@ -65,25 +65,39 @@ export function uniqueLockClaim(jobName: string, payload: unknown, options: bool
   return { key: `${jobName}:${identity}`, until: settings.until ?? 'processed', ttl: Math.ceil(ttl), owner: randomUUID() }
 }
 
-let ready: Promise<void> | undefined
+const lockTables = new WeakMap<object, Promise<void>>()
 
 async function database(): Promise<any> {
-  const { db } = await import('@stacksjs/database/runtime')
-  ready ??= (async () => {
-    await db.unsafe(`CREATE TABLE IF NOT EXISTS ${TABLE} (lock_key VARCHAR(255) PRIMARY KEY, expires_at BIGINT NOT NULL, owner VARCHAR(64))`).execute()
-    // Backfill owner column on existing databases created before fencing tokens existed.
-    try {
-      await db.unsafe(`ALTER TABLE ${TABLE} ADD COLUMN owner VARCHAR(64)`).execute()
-    }
-    catch {
-      // Column already exists.
-    }
-  })().catch((error) => {
-    ready = undefined
-    throw error
-  })
+  const runtime = await import('@stacksjs/database/runtime')
+  const { db, databaseConnectionScope } = runtime
+  const scope = databaseConnectionScope()
+  let ready = lockTables.get(scope)
+  if (!ready) {
+    ready = prepareLockTable(runtime).catch((error) => {
+      lockTables.delete(scope)
+      throw error
+    })
+    lockTables.set(scope, ready)
+  }
   await ready
   return db
+}
+
+async function prepareLockTable({ db, tableHasColumn }: typeof import('@stacksjs/database/runtime')): Promise<void> {
+  // A duplicate-column error aborts a PostgreSQL transaction even when caught.
+  if (await tableHasColumn(TABLE, 'owner'))
+    return
+  await db.unsafe(`CREATE TABLE IF NOT EXISTS ${TABLE} (lock_key VARCHAR(255) PRIMARY KEY, expires_at BIGINT NOT NULL, owner VARCHAR(64))`).execute()
+  if (await tableHasColumn(TABLE, 'owner'))
+    return
+  // Backfill tables created before owner fencing. Another worker may race us.
+  try {
+    await db.unsafe(`ALTER TABLE ${TABLE} ADD COLUMN owner VARCHAR(64)`).execute()
+  }
+  catch (error) {
+    if (!await tableHasColumn(TABLE, 'owner'))
+      throw error
+  }
 }
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000)
