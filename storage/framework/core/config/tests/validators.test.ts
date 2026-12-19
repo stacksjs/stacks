@@ -33,7 +33,7 @@ describe('validateConfig (stacksjs/stacks#1874 F-6)', () => {
     for (const api of [0, '0'])
       expect(validateConfig({ ports: { api } } as any)).toEqual([])
 
-    for (const name of ['frontend', 'admin', 'docs', 'systemTray', 'desktop']) {
+    for (const name of ['frontend', 'admin', 'docs', 'systemTray', 'desktop', 'backend', 'library', 'email', 'inspect', 'database']) {
       const issues = validateConfig({ ports: { [name]: 0 } } as any)
       expect(issues.map(issue => issue.path)).toEqual([`ports.${name}`])
     }
