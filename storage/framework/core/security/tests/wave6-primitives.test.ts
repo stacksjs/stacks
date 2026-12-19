@@ -22,12 +22,15 @@ describe('Wave 6 Stacks Core Security Primitives', () => {
       const store1 = createSqliteKvStore(dbPath)
       store1.set('webhooks', 'wh-1', { url: 'https://example.com/hook' }, null, 1_000)
       store1.set('idem', 'k-1', { status: 201 }, 10, 1_000)
-      expect(store1.count()).toBe(2)
+      expect(store1.count(undefined, 1_000)).toBe(2)
       store1.close()
 
       const store2 = createSqliteKvStore(dbPath)
       expect(store2.get<{ url: string }>('webhooks', 'wh-1', 5_000)?.url).toBe('https://example.com/hook')
       expect(store2.get('idem', 'k-1', 5_000)).toEqual({ status: 201 })
+      expect(store2.count('idem', 10_999)).toBe(1)
+      expect(store2.count('idem', 11_000)).toBe(0)
+      expect(store2.count(undefined, 11_000)).toBe(1)
       expect(store2.get('idem', 'k-1', 20_000)).toBeNull()
       store2.close()
     }
