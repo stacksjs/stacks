@@ -465,3 +465,12 @@ describe('config caching (config-cache.ts)', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 })
+
+it('updates one array element by path without losing its siblings or mutating the input', () => {
+  testSections.push('regions')
+  const nodes = [{ name: 'a', active: true }, { name: 'b' }]
+  configSet('regions.nodes', nodes)
+  configSet('regions.nodes.0.name', 'renamed')
+  expect(configArray('regions.nodes')).toEqual([{ name: 'renamed', active: true }, { name: 'b' }])
+  expect(nodes[0]?.name).toBe('a')
+})

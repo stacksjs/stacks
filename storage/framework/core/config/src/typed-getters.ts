@@ -157,19 +157,33 @@ function readPath(path: string): unknown {
 
 function cloneAndSet(
   current: unknown,
+  effective: unknown,
   segments: readonly string[],
   index: number,
   value: unknown,
-): Record<string, unknown> {
-  const base: Record<string, unknown> = isPlainObject(current) ? { ...current } : {}
+): Record<string, unknown> | unknown[] {
   const key = segments[index]!
+  // Arrays replace defaults wholesale, so even a list inherited entirely
+  // from defaults needs a copy of every item when writing one index.
+  if (Array.isArray(effective)) {
+    const items = effective.slice()
+    const position = Number(key)
+    if (!Number.isInteger(position) || position < 0 || position >= 0xFFFFFFFF || String(position) !== key)
+      throw new Error(`[config] Invalid array index "${key}".`)
+    items[position] = index === segments.length - 1
+      ? value
+      : cloneAndSet(items[position], items[position], segments, index + 1, value)
+    return items
+  }
+
+  const base: Record<string, unknown> = isPlainObject(current) ? { ...current } : {}
 
   if (index === segments.length - 1) {
     base[key] = value
     return base
   }
 
-  base[key] = cloneAndSet(base[key], segments, index + 1, value)
+  base[key] = cloneAndSet(base[key], isPlainObject(effective) ? effective[key] : undefined, segments, index + 1, value)
   return base
 }
 
@@ -219,7 +233,7 @@ export function configSet<P extends KnownConfigPath>(
   }
 
   const existingOverride = readOverrideForWrite(section)
-  root[section] = cloneAndSet(existingOverride, segments, 1, value)
+  root[section] = cloneAndSet(existingOverride, root[section], segments, 1, value)
 }
 
 /**
