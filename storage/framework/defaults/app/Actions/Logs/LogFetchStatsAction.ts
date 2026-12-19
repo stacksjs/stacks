@@ -28,6 +28,7 @@ export default new Action({
           (db as any).raw('COUNT(*) AS count'),
         ])
         .where('timestamp', '>=', twentyFourHoursAgo)
+        .where('timestamp', '<=', now)
         .groupBy('hour_bucket')
         .orderBy('hour_bucket', 'asc')
         .execute()
@@ -52,6 +53,7 @@ export default new Action({
       // Fallback: select only the timestamp column with a hard cap.
       const logs = await Log.select('timestamp')
         .where('timestamp', '>=', twentyFourHoursAgo)
+        .where('timestamp', '<=', now)
         .orderBy('timestamp', 'asc')
         .limit(MAX_FALLBACK_ROWS)
         .get()
