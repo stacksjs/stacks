@@ -42,9 +42,11 @@ export function deploymentCommandArgs(input: DeploymentCommandInput): string[] {
   const environment = deploymentEnvironment(input)
 
   const args = ['deploy', '--env', environment, '--no-interaction', '--yes']
-  const domain = String(input.domain || '').trim().toLowerCase()
+  if (input.domain !== undefined && typeof input.domain !== 'string')
+    throw new Error('Domain must be a valid DNS name.')
+  const domain = input.domain?.trim().toLowerCase()
   if (domain) {
-    if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))
+    if (domain.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))
       throw new Error('Domain must be a valid DNS name.')
     args.push('--domain', domain)
   }

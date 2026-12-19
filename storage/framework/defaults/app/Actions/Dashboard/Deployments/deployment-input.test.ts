@@ -77,4 +77,11 @@ describe('dashboard deployment inputs', () => {
         expect(() => args({ environment })).toThrow('Environment')
     }
   })
+
+  it('accepts a DNS name up to 253 characters without coercing domain options', () => {
+    const domain = `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(61)}`
+    expect(deploymentCommandArgs({ domain })).toContain(domain)
+    for (const invalid of [`${domain}d`, ['test.example.com'], false])
+      expect(() => deploymentPreviewCommandArgs({ domain: invalid })).toThrow('Domain')
+  })
 })
