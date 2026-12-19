@@ -85,32 +85,43 @@ export function useQueue() {
   const isLoading = ref(false)
   const error = ref<string | null>(null)
 
+  let refreshVersion = 0
+  let statsVersion = 0
+  let workersVersion = 0
+
   async function fetchStats() {
+    const version = ++statsVersion
     const data = await fetchQueueStats()
+    if (version !== statsVersion)
+      return
     queues.value = data.queues || []
     stats.value = data.stats || stats.value
     queueConnected.value = Boolean(data.queueConnected)
   }
 
   async function fetchWorkers() {
+    const version = ++workersVersion
     const data = await fetchQueueWorkers()
+    if (version !== workersVersion)
+      return
     workers.value = data.data || []
   }
 
   async function fetchAll() {
+    const version = ++refreshVersion
     isLoading.value = true
     error.value = null
 
-    try {
-      await Promise.all([fetchStats(), fetchWorkers()])
-    }
-    catch (e) {
+    const requests = [fetchStats(), fetchWorkers()] as const
+    const statsRequest = statsVersion
+    const workersRequest = workersVersion
+    const [statsResult, workersResult] = await Promise.allSettled(requests)
+    if (version !== refreshVersion)
+      return
+    if ((statsRequest === statsVersion && statsResult.status === 'rejected')
+      || (workersRequest === workersVersion && workersResult.status === 'rejected'))
       error.value = 'Failed to load queue data.'
-      console.error('Failed to fetch queue data:', e)
-    }
-    finally {
-      isLoading.value = false
-    }
+    isLoading.value = false
   }
 
   async function retryFailedJobs() {

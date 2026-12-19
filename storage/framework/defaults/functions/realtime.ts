@@ -63,11 +63,16 @@ export function useRealtimeStats() {
   const isLoading = ref(false)
   const error = ref<string | null>(null)
 
+  let latest = 0
+
   async function fetchStats() {
+    const version = ++latest
     isLoading.value = true
     error.value = null
     try {
       const data = await fetchRealtimeDashboard()
+      if (version !== latest)
+        return
       stats.value = {
         connectionsTriggered: data.overview.recordedEvents,
         connectionsChange: 0,
@@ -79,10 +84,12 @@ export function useRealtimeStats() {
       activeConnections.value = []
     }
     catch {
-      error.value = 'Failed to load realtime stats.'
+      if (version === latest)
+        error.value = 'Failed to load realtime stats.'
     }
     finally {
-      isLoading.value = false
+      if (version === latest)
+        isLoading.value = false
     }
   }
 

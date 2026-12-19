@@ -54,7 +54,7 @@ export interface JobShowResponse {
   job: DashboardJob | null
 }
 
-export async function fetchJobs(filters: JobListFilters = {}): Promise<JobListResponse> {
+export async function fetchJobs(filters: JobListFilters = {}, signal?: AbortSignal): Promise<JobListResponse> {
   const query = new URLSearchParams()
   if (filters.page)
     query.set('page', String(filters.page))
@@ -67,7 +67,7 @@ export async function fetchJobs(filters: JobListFilters = {}): Promise<JobListRe
   if (filters.search)
     query.set('search', filters.search)
   const suffix = query.size > 0 ? `?${query.toString()}` : ''
-  return await dashboardApi<JobListResponse>(`/api/dashboard/jobs${suffix}`)
+  return await dashboardApi<JobListResponse>(`/api/dashboard/jobs${suffix}`, { signal })
 }
 
 export async function fetchJobStats(): Promise<JobStatsResponse> {
@@ -99,19 +99,32 @@ export function useJobs() {
   const isLoading = ref(false)
   const error = ref<string | null>(null)
 
+  let activeFilters: JobListFilters = {}
+  let pending: AbortController | undefined
+
   async function loadJobs(filters: JobListFilters = {}) {
+    activeFilters = { ...filters }
+    pending?.abort()
+    const request = new AbortController()
+    pending = request
     isLoading.value = true
     error.value = null
     try {
-      const result = await fetchJobs(filters)
+      const result = await fetchJobs(filters, request.signal)
+      if (request.signal.aborted)
+        return
       jobs.value = result.data
       totalJobs.value = result.total
     }
     catch {
-      error.value = 'Failed to load job history.'
+      if (!request.signal.aborted)
+        error.value = 'Failed to load job history.'
     }
     finally {
-      isLoading.value = false
+      if (pending === request) {
+        pending = undefined
+        isLoading.value = false
+      }
     }
   }
 
@@ -120,7 +133,7 @@ export function useJobs() {
       const result = await retryJob(id)
       if (result?.success !== true)
         throw new Error(result?.message)
-      await loadJobs()
+      await loadJobs(activeFilters)
     }
     catch {
       error.value = `Failed to retry job ${id}.`
@@ -132,7 +145,7 @@ export function useJobs() {
       const result = await retryFailedJobs()
       if (result?.success !== true)
         throw new Error(result?.message)
-      await loadJobs()
+      await loadJobs(activeFilters)
     }
     catch {
       error.value = 'Failed to retry failed jobs.'
