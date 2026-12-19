@@ -20,6 +20,7 @@ import { Buffer } from 'node:buffer'
 import { fetcher } from '@stacksjs/api'
 import { config } from '@stacksjs/config'
 import { AbstractProvider } from '../abstract'
+import { checkSchedule } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 import { ConfigException } from '../exceptions'
 import { fetchPostImage, rejectPostVideo, resolvePostImage } from '../media'
@@ -349,6 +350,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
    * going out without it.
    */
   async publish(identity: SocialIdentityCredentials, post: PublishPostInput): Promise<PublishedPost> {
+    checkSchedule(post.scheduledAt)
     rejectPostVideo(post, 'X')
     if (!identity.accessToken) throw new Error('Twitter access token is missing for this identity.')
     if (exceedsLimit('twitter', post.text, this.characterLimit)) {

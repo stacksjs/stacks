@@ -43,6 +43,7 @@ function answer(path: string, query: string): unknown {
   if (path.endsWith('/oauth/access_token')) return { access_token: 'minted', user_id: '42', expires_in: 5184000 }
   if (path.endsWith('/me/accounts')) return { data: [{ access_token: 'page-token', instagram_business_account: { id: '17841400000000000', username: 'probe' } }] }
   if (path.endsWith('/me')) return { id: '98765', username: 'probe' }
+  if (query.includes('fields=status')) return { status: 'FINISHED', status_code: 'FINISHED' }
   if (query.includes('fields=permalink')) return { permalink: 'https://example.test/p/1' }
   return { id: 'container-1' }
 }

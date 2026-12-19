@@ -169,6 +169,7 @@ export interface PostVideo {
 
 export interface PublishPostInput {
   text: string
+  /** Due instant (ISO timestamp or UTC SQL timestamp). Future dates require a scheduler. */
   scheduledAt?: string
   langs?: string[]
   external?: {

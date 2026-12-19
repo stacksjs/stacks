@@ -13,6 +13,7 @@ import type {
   TimelineResult,
 } from '../types'
 import { outboundUrlProblem } from '@stacksjs/security'
+import { checkSchedule } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 import { fetchPostImage, rejectPostVideo, resolvePostImage } from '../media'
 import { createS256Proof } from '../pkce'
@@ -355,6 +356,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
    * of these, so images win over a link card, as on Bluesky.
    */
   async publish(identity: SocialIdentityCredentials, post: PublishPostInput): Promise<PublishedPost> {
+    checkSchedule(post.scheduledAt)
     rejectPostVideo(post, 'LinkedIn')
     if (!identity.accessToken) throw new Error('LinkedIn access token is missing for this identity.')
 

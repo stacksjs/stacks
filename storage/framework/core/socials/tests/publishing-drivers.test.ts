@@ -1365,3 +1365,57 @@ describe('production driver improvements', () => {
     expect(String(tokenCall.body)).not.toContain('client_secret=')
   })
 })
+
+describe('scheduled publication', () => {
+  const identity = { handle: 'example', did: 'https://social.example', accessToken: 'AT' }
+
+  it('refuses future or unreadable schedules before uploading or publishing', async () => {
+    const sent = mockMastodonFetch(() => ({}))
+    for (const driver of [
+      new BlueskyPublishingDriver(), new MastodonPublishingDriver(), new TwitterPublishingDriver(),
+      new LinkedInPublishingDriver(), new InstagramPublishingDriver(), new ThreadsPublishingDriver(),
+    ]) {
+      for (const scheduledAt of ['2999-01-02T03:04:05Z', 'invalid']) {
+        await expect(driver.publish(identity, { text: 'later', scheduledAt })).rejects.toThrow('scheduled')
+      }
+    }
+    expect(sent).toHaveLength(0)
+  })
+
+  it('keeps the original due instant in a Bluesky record', async () => {
+    const sent = mockFetch(() => ({ uri: 'at://did:plc:me/app.bsky.feed.post/1', cid: 'cid1' }))
+    await new BlueskyPublishingDriver().publish({ ...identity, did: 'did:plc:me' }, { text: 'due', scheduledAt: '2020-05-01 10:00:00' })
+    expect(json(sent[0]!).record.createdAt).toBe('2020-05-01T10:00:00.000Z')
+  })
+})
+
+describe('Meta media publication', () => {
+  const identity = { handle: 'example', did: '42', accessToken: 'AT' }
+  const post = { text: 'caption', media: [{ url: 'https://cdn.example/1.jpg' }] }
+
+  for (const driver of [new InstagramPublishingDriver(), new ThreadsPublishingDriver()]) {
+    it(`never republishes the ${driver.provider} container marked PUBLISHED or missing its status`, async () => {
+      for (const state of ['PUBLISHED', undefined]) {
+        const sent = mockFetch(url => url.includes('fields=status') ? { status: state, status_code: state } : { id: '42' })
+        await expect(driver.publish(identity, post)).rejects.toThrow(state ? 'already published' : 'status')
+        expect(sent.filter(request => request.method === 'POST')).toHaveLength(1)
+      }
+    })
+  }
+})
+
+it('distinguishes a Bluesky retry from a different post with the same text', async () => {
+  const identity = { did: 'did:plc:example', handle: 'example', accessToken: 'AT' }
+  const uri = 'at://did:plc:example/app.bsky.feed.post/3retry'
+  const driver = new BlueskyPublishingDriver()
+  const post = { text: 'Look', external: { title: 'Link', uri: 'https://example.com/new' } }
+  let stored = { uri, cid: 'cid1', value: { text: 'Look', embed: {} } }
+  const sent = mockFetch(url => url.includes('getRecord') ? stored : new Response('Record already exists', { status: 400 }))
+  const publish = () => driver.publish(identity, post, { rkey: '3retry' })
+  await expect(publish()).rejects.toThrow()
+  stored.value = { ...json(sent[0]!).record, createdAt: '2020-01-01T00:00:00Z' }
+  stored.uri = uri + 'wrong'
+  await expect(publish()).rejects.toThrow()
+  stored.uri = uri
+  expect((await publish()).uri).toBe(uri)
+})

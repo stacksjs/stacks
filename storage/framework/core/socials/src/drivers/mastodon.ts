@@ -16,6 +16,7 @@ import type {
 import { fetchPublicUrl } from '@stacksjs/security'
 import { fetchPostImage, resolvePostImage, validatePostVideo } from '../media'
 import { exceedsLimit, graphemes } from '../text'
+import { checkSchedule } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 
 /** The counts on a Mastodon status entity. */
@@ -379,6 +380,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     post: PublishPostInput,
     options: MastodonPublishOptions = {},
   ): Promise<PublishedPost> {
+    checkSchedule(post.scheduledAt)
     const instance = this.instanceOf(identity)
     const accessToken = this.tokenOf(identity)
     const limits = await this.instanceLimits(identity)

@@ -13,6 +13,7 @@ import type {
 } from '../types'
 import { rejectPostVideo } from '../media'
 import { exceedsLimit } from '../text'
+import { checkSchedule } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 import { isMissingGraphObject } from '../meta-graph'
 
@@ -225,6 +226,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
    * is refused rather than dropped from the post.
    */
   async publish(identity: SocialIdentityCredentials, post: PublishPostInput): Promise<PublishedPost> {
+    checkSchedule(post.scheduledAt)
     rejectPostVideo(post, 'Threads')
     if (!identity.accessToken) throw new Error('Threads access token is missing for this identity.')
 
@@ -330,9 +332,13 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
         accessToken,
       )
       const code = container.status
-      // FINISHED is ready to publish; PUBLISHED means it already went out.
-      if (code === 'FINISHED' || code === 'PUBLISHED' || code === undefined)
-        return
+      if (code === 'FINISHED') return
+      if (code === 'PUBLISHED') {
+        const message = 'Threads already published this container.'
+        throw new ThreadsApiError(message, 409, JSON.stringify({ message }))
+      }
+      if (typeof code !== 'string' || !code.trim())
+        throw new ThreadsApiError('Threads did not return the container status.', 502, JSON.stringify(container))
       if (code === 'ERROR' || code === 'EXPIRED') {
         throw new ThreadsApiError(
           `Threads could not prepare this post (${code}${container.error_message ? `: ${container.error_message}` : ''}).`,

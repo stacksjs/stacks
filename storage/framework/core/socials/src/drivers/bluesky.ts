@@ -18,6 +18,7 @@ import type {
 import { fetchPublicUrl, outboundUrlProblem } from '@stacksjs/security'
 import { fetchPostImage, readImageDimensions, resolvePostImage, validatePostVideo } from '../media'
 import { exceedsLimit } from '../text'
+import { checkSchedule } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 
 /** The ATProto collection every Bluesky post record lives in. */
@@ -480,6 +481,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
   }
 
   async publish(identity: SocialIdentityCredentials, post: PublishPostInput, options: BlueskyPublishOptions = {}): Promise<PublishedPost> {
+    const scheduledAt = checkSchedule(post.scheduledAt)
     const repo = identity.did || identity.handle
     if (!identity.accessToken) throw new Error('Bluesky access token is missing for this identity.')
     if (!repo) throw new Error('Bluesky identity DID or handle is required.')
@@ -506,7 +508,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     const record: Record<string, unknown> = {
       $type: 'app.bsky.feed.post',
       text: post.text,
-      createdAt: post.scheduledAt || new Date().toISOString(),
+      createdAt: scheduledAt ?? new Date().toISOString(),
     }
 
     if (post.langs?.length) record.langs = post.langs.slice(0, BLUESKY_MAX_LANGS)
@@ -921,9 +923,16 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
       url.searchParams.set('repo', repo)
       url.searchParams.set('collection', POST_COLLECTION)
       url.searchParams.set('rkey', rkey)
-      const existing = await this.request<{ uri?: string, cid?: string, value?: { text?: unknown } }>(url, { headers: { authorization } }).catch(() => undefined)
-      if (existing?.uri && existing.cid && existing.value?.text === record.text)
-        return { uri: existing.uri, cid: existing.cid }
+      const existing = await this.request<{ uri?: string, cid?: string, value?: Record<string, unknown> }>(url, { headers: { authorization } }).catch(() => undefined)
+      if (existing?.uri && existing.cid && existing.value) {
+        // The server resolves a handle to its DID. A retry can have a new
+        // timestamp, but its reply target, attachments and labels must agree.
+        const expected = identity.did ? `at://${identity.did}/${POST_COLLECTION}/${rkey}` : undefined
+        const sameKey = expected ? existing.uri === expected : existing.uri.endsWith(`/${POST_COLLECTION}/${rkey}`)
+        const prior = { $type: POST_COLLECTION, ...existing.value, createdAt: record.createdAt }
+        if (sameKey && Bun.deepEquals(prior, record))
+          return { uri: existing.uri, cid: existing.cid }
+      }
       throw error
     }
   }

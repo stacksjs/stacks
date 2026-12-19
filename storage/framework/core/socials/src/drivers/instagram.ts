@@ -12,6 +12,7 @@ import type {
 import { rejectPostVideo } from '../media'
 import { isMissingGraphObject, META_GRAPH_VERSION } from '../meta-graph'
 import { exceedsLimit } from '../text'
+import { checkSchedule } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 
 /** Items Instagram takes in one carousel. */
@@ -245,6 +246,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
    * with only bytes is refused rather than left out.
    */
   async publish(identity: SocialIdentityCredentials, post: PublishPostInput): Promise<PublishedPost> {
+    checkSchedule(post.scheduledAt)
     rejectPostVideo(post, 'Instagram')
     if (!identity.accessToken) throw new Error('Instagram access token is missing for this identity.')
 
@@ -370,9 +372,13 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
         accessToken,
       )
       const code = container.status_code
-      // FINISHED is the one to publish; PUBLISHED means it already went out.
-      if (code === 'FINISHED' || code === 'PUBLISHED' || code === undefined)
-        return
+      if (code === 'FINISHED') return
+      if (code === 'PUBLISHED') {
+        const message = 'Instagram already published this container.'
+        throw new InstagramApiError(message, 409, JSON.stringify({ message }))
+      }
+      if (typeof code !== 'string' || !code.trim())
+        throw new InstagramApiError('Instagram did not return the container status.', 502, JSON.stringify(container))
       if (code === 'ERROR' || code === 'EXPIRED') {
         throw new InstagramApiError(
           `Instagram could not prepare this post (${code}${container.status ? `: ${container.status}` : ''}).`,
