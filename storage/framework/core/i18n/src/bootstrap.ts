@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { config } from '@stacksjs/config'
 import { projectPath } from '@stacksjs/path'
+import { matchLocale, stripLocalePrefix } from './locale-switch'
 import { loadFromDirectory } from './loader'
 import { configure, getAvailableLocales, setLocale } from './translator'
 
@@ -45,22 +46,11 @@ export async function ensureLocalesLoaded(): Promise<void> {
 export function resolveRequestLocale(request?: Request): string {
   const app = (config as { app?: { locale?: string, fallbackLocale?: string } }).app
   const defaultLocale = app?.locale ?? 'en'
-  const available = new Set(getAvailableLocales())
-  if (!available.size)
-    available.add(defaultLocale)
+  const available = getAvailableLocales()
+  if (!available.length)
+    available.push(defaultLocale)
 
-  const matchAvailable = (code: string): string | null => {
-    const normalized = code.trim().toLowerCase()
-    if (!normalized)
-      return null
-    if (available.has(normalized))
-      return normalized
-    const short = normalized.split('-')[0]
-    if (short && available.has(short))
-      return short
-    return null
-  }
-
+  const matchAvailable = (code: string): string | null => matchLocale(code, available)
   const pick = (code: string): string => matchAvailable(code) ?? defaultLocale
 
   if (!request)
@@ -74,21 +64,16 @@ export function resolveRequestLocale(request?: Request): string {
     return pick(fromStx)
 
   // Non-default locales are served under `/<code>/…` by stx-serve i18n routing.
-  for (const code of available) {
-    if (code === defaultLocale)
-      continue
-    if (pathname === `/${code}` || pathname === `/${code}/`)
-      return pick(code)
-    if (pathname.startsWith(`/${code}/`))
-      return pick(code)
-  }
+  const prefix = stripLocalePrefix(pathname, available).locale
+  if (prefix && prefix !== defaultLocale)
+    return prefix
 
   const fromQuery = url.searchParams.get('locale')
   if (fromQuery)
     return pick(fromQuery)
 
   const cookie = request.headers.get('cookie') ?? ''
-  const match = cookie.match(/(?:^|;\s*)locale=([a-z]{2}(?:-[a-z]{2})?)(?:;|$)/i)
+  const match = cookie.match(/(?:^|;\s*)locale=([a-z]{2,8}(?:[-_][a-z0-9]{1,8})*)(?:;|$)/i)
   if (match?.[1])
     return pick(match[1])
 

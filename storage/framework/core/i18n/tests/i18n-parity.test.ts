@@ -52,6 +52,48 @@ describe('Global t() and tc() parity with I18n class', () => {
     expect(tc('bcp_plural_fallback', 2)).toBe('2 elementos')
   })
 
+  test('plural fallback uses the grammar of the fallback language', () => {
+    const options = {
+      locale: 'ja',
+      fallbackLocale: 'en',
+      messages: { en: { fallback_book: '{count} book | {count} books' } },
+    }
+    configure(options)
+    expect(tc('fallback_book', 1)).toBe('1 book')
+    expect(createI18n(options).tc('fallback_book', 1)).toBe('1 book')
+  })
+
+  test('blank YAML branches do not mask fallback messages or crash nested lookups', () => {
+    const options = {
+      locale: 'it',
+      fallbackLocale: 'en',
+      messages: {
+        it: JSON.parse('{"blank_group":null,"blank_label":null}'),
+        en: { blank_group: { title: 'Title' }, blank_label: 'Label' },
+      },
+    }
+    configure(options)
+    const instance = createI18n(options)
+    expect(t('blank_group.title')).toBe('Title')
+    expect(t('blank_label')).toBe('Label')
+    expect(instance.t('blank_group.title')).toBe('Title')
+    expect(instance.t('blank_label')).toBe('Label')
+  })
+
+  test('regional fallback walks its parent and honors regional plural rules for underscore tags', () => {
+    const options = {
+      locale: 'ja',
+      fallbackLocale: 'pt_PT',
+      messages: { pt: { fallback_files: '{count} ficheiro | {count} ficheiros' } },
+    }
+    configure(options)
+    const instance = createI18n(options)
+    expect(tc('fallback_files', 0)).toBe('0 ficheiros')
+    expect(instance.tc('fallback_files', 0)).toBe('0 ficheiros')
+    expect(instance.tc('fallback_files', 1, {}, 'pt_PT')).toBe('1 ficheiro')
+    expect(instance.tc('fallback_files', 0, {}, 'pt_BR')).toBe('0 ficheiro')
+  })
+
   test('an optional message respects locale and handler fallback without suppressing unrelated warnings', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     try {

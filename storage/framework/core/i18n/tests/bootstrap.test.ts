@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { configure, getLocale, setLocale, t } from '../src/translator'
 
@@ -31,5 +31,17 @@ describe('ensureLocalesLoaded', () => {
     const req = new Request('http://local/search?locale=en')
     expect(resolveRequestLocale(req)).toBe('en')
     expect(getLocale()).toBe('de')
+  })
+
+  it('round-trips script and region catalogs through redirects, cookies and request negotiation', async () => {
+    const { resolveRequestLocale, createLocaleSwitchResponse, addTranslations } = await import('../src')
+    addTranslations('zh-Hant', { title: '標題' })
+    const config = { locales: ['en', 'zh-Hant'], defaultLocale: 'en' }
+    const response = createLocaleSwitchResponse(new Request('https://app.test/locale/zh-hant'), 'zh-hant', config)
+    expect(response.headers.get('location')).toBe('https://app.test/zh-Hant/')
+    const cookie = response.headers.get('set-cookie')!.split(';')[0]!
+    expect(resolveRequestLocale(new Request('https://app.test/', { headers: { cookie } }))).toBe('zh-Hant')
+    expect(resolveRequestLocale(new Request('https://app.test/zh-hant/page'))).toBe('zh-Hant')
+    expect(resolveRequestLocale(new Request('https://app.test/', { headers: { 'accept-language': 'zh-Hant-TW' } }))).toBe('zh-Hant')
   })
 })

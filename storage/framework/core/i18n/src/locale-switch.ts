@@ -9,22 +9,30 @@ export interface LocaleSwitchConfig {
   defaultLocale: string
 }
 
-function normalizeLocale(code: string, config: LocaleSwitchConfig): string | null {
-  const normalized = code.trim().toLowerCase()
-  if (config.locales.includes(normalized))
-    return normalized
-  const short = normalized.split('-')[0]
-  if (short && config.locales.includes(short))
-    return short
-  return null
+function normalizedTag(tag: string): string {
+  return tag.toLowerCase().replace(/_/g, '-')
+}
+
+/** Match case-insensitively, but return the actual catalog key. */
+export function matchLocale(code: string, locales: string[]): string | null {
+  const tag = normalizedTag(code.trim())
+  if (!tag) return null
+  let best: string | null = null
+  for (const locale of locales) {
+    const candidate = normalizedTag(locale)
+    if (candidate === tag) return locale
+    if (tag.startsWith(`${candidate}-`) && candidate.length > (best?.length ?? 0))
+      best = locale
+  }
+  return best
 }
 
 export function stripLocalePrefix(path: string, locales: string[]): { locale: string | null, path: string } {
-  for (const loc of locales) {
-    if (path === `/${loc}` || path === `/${loc}/`)
-      return { locale: loc, path: '/' }
-    if (path.startsWith(`/${loc}/`))
-      return { locale: loc, path: path.slice(loc.length + 1) }
+  if (path.startsWith('/')) {
+    const segment = path.slice(1).split('/', 1)[0] ?? ''
+    const locale = locales.find(loc => normalizedTag(loc) === normalizedTag(segment))
+    if (locale)
+      return { locale, path: path.slice(segment.length + 1) || '/' }
   }
   return { locale: null, path }
 }
@@ -49,7 +57,7 @@ export function createLocaleSwitchResponse(
   config: LocaleSwitchConfig,
 ): Response {
   const requestUrl = new URL(request.url)
-  const locale = normalizeLocale(localeCode, config)
+  const locale = matchLocale(localeCode, config.locales)
   if (!locale) {
     return Response.redirect(new URL('/', requestUrl).href, 302)
   }

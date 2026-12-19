@@ -198,7 +198,7 @@ export class I18n implements I18nInstance {
    */
   private translate(key: string, values?: InterpolationValues, locale?: string): string {
     const targetLocale = locale || this.locale
-    const message = this.resolveMessage(key, targetLocale)
+    const message = this.resolveMessage(key, targetLocale)?.message
 
     // Handle missing translation
     if (message === undefined) {
@@ -231,7 +231,8 @@ export class I18n implements I18nInstance {
     locale?: string,
   ): string {
     const targetLocale = locale || this.locale
-    const message = this.resolveMessage(key, targetLocale)
+    const resolved = this.resolveMessage(key, targetLocale)
+    const message = resolved?.message
 
     if (message === undefined || typeof message !== 'string') {
       if (this._config.warnMissing) {
@@ -244,7 +245,7 @@ export class I18n implements I18nInstance {
       return key
     }
 
-    const selectedForm = selectPluralMessage(message, count, targetLocale, this._config.pluralSeparator)
+    const selectedForm = selectPluralMessage(message, count, resolved?.locale ?? targetLocale, this._config.pluralSeparator)
 
     // Interpolate with count and other values
     const allValues = { count, n: count, ...values }
@@ -255,12 +256,9 @@ export class I18n implements I18nInstance {
    * Resolve a message across the BCP-47 fallback chain:
    * exact locale -> parent subtags (e.g. en-GB -> en) -> fallbackLocale.
    */
-  private resolveMessage(key: string, targetLocale: string): TranslationMessages | string | undefined {
-    for (const candidate of buildLocaleFallbackChain(targetLocale, this._fallbackLocale)) {
-      const found = this.getMessage(key, candidate)
-      if (found !== undefined) return found
-    }
-    return undefined
+  private resolveMessage(key: string, targetLocale: string): ResolvedMessage | undefined {
+    this.track()
+    return resolveMessage(this._messages, key, targetLocale, this._fallbackLocale, this._config.keySeparator || '.')
   }
 
   /**
@@ -355,10 +353,29 @@ function getMessage(key: string, locale: string): TranslationMessages | string |
 /**
  * Resolve a message from global translations using BCP-47 fallback chain.
  */
-function resolveGlobalMessage(key: string, targetLocale: string): TranslationMessages | string | undefined {
-  for (const candidate of buildLocaleFallbackChain(targetLocale, fallbackLocale)) {
-    const found = getMessage(key, candidate)
-    if (found !== undefined) return found
+function resolveGlobalMessage(key: string, targetLocale: string): ResolvedMessage | undefined {
+  return resolveMessage(translations, key, targetLocale, fallbackLocale, config.keySeparator || '.')
+}
+
+interface ResolvedMessage {
+  message: TranslationMessages | string
+  locale: string
+}
+
+function resolveMessage(
+  catalog: Translations,
+  key: string,
+  targetLocale: string,
+  fallback: string,
+  separator: string,
+): ResolvedMessage | undefined {
+  // Parent catalogs retain the regional grammar of the requested or fallback locale.
+  const locales = fallback && fallback !== targetLocale ? [targetLocale, fallback] : [targetLocale]
+  for (const locale of locales) {
+    for (const candidate of buildLocaleFallbackChain(locale)) {
+      const message = lookupMessage(catalog, candidate, key, separator)
+      if (message !== undefined) return { message, locale: locale.replace(/_/g, '-') }
+    }
   }
   return undefined
 }
@@ -381,7 +398,7 @@ export function t<K extends TranslationKey>(
   defaultMessage?: string,
 ): string {
   const targetLocale = locale || currentLocale
-  const message = resolveGlobalMessage(key, targetLocale)
+  const message = resolveGlobalMessage(key, targetLocale)?.message
 
   // Handle missing translation
   if (message === undefined) {
@@ -417,7 +434,8 @@ export function tc<K extends TranslationKey>(
   locale?: string,
 ): string {
   const targetLocale = locale || currentLocale
-  const message = resolveGlobalMessage(key, targetLocale)
+  const resolved = resolveGlobalMessage(key, targetLocale)
+  const message = resolved?.message
 
   if (message === undefined || typeof message !== 'string') {
     if (config.warnMissing) {
@@ -430,7 +448,7 @@ export function tc<K extends TranslationKey>(
     return key
   }
 
-  const selectedForm = selectPluralMessage(message, count, targetLocale, config.pluralSeparator)
+  const selectedForm = selectPluralMessage(message, count, resolved?.locale ?? targetLocale, config.pluralSeparator)
   const allValues = { count, n: count, ...values }
 
   return interpolate(selectedForm, allValues)
@@ -473,11 +491,9 @@ export function configure(options: Partial<I18nConfig>): void {
 // =============================================================================
 
 /**
- * Build the BCP-47 locale fallback sequence without duplicates:
- * e.g. `('zh-Hans-HK', 'en')` -> `['zh-Hans-HK', 'zh-Hans', 'zh', 'en']`
- * e.g. `('en-GB', 'es')` -> `['en-GB', 'en', 'es']`
+ * Walk one BCP-47 locale from the exact catalog name to its base language.
  */
-function buildLocaleFallbackChain(targetLocale: string, fallback: string): string[] {
+function buildLocaleFallbackChain(targetLocale: string): string[] {
   const chain: string[] = [targetLocale]
 
   const normalized = targetLocale.replace(/_/g, '-')
@@ -493,10 +509,6 @@ function buildLocaleFallbackChain(targetLocale: string, fallback: string): strin
       chain.push(cursor)
     }
     dash = cursor.lastIndexOf('-')
-  }
-
-  if (fallback && !chain.includes(fallback)) {
-    chain.push(fallback)
   }
 
   return chain
@@ -520,7 +532,7 @@ function lookupMessage(
 
   // 1. Direct flat key match (supports sentence keys containing periods).
   if (Object.hasOwn(messages, key)) {
-    return messages[key]
+    return messages[key] ?? undefined
   }
 
   // 2. Nested lookup split on keySeparator.
@@ -528,13 +540,13 @@ function lookupMessage(
   let current: TranslationMessages | string | undefined = messages
 
   for (const part of parts) {
-    if (current === undefined || typeof current === 'string' || !Object.hasOwn(current, part)) {
+    if (!current || typeof current !== 'object' || !Object.hasOwn(current, part)) {
       return undefined
     }
     current = current[part]
   }
 
-  return current
+  return current ?? undefined
 }
 
 /**
