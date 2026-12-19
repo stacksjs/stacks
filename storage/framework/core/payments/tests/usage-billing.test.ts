@@ -342,3 +342,58 @@ it('keeps slices with invalid counters out of the ledger so a corrected job can 
   expect(account.events.size).toBe(0)
   expect(await usage.reportOverageSlice(slice, ledger)).toEqual({ reported: 5, skipped: false })
 })
+
+it('keeps a queued invoice from rebilling a meter event after its ledger write fails', async () => {
+  const ledger = usage.memoryUsageReportLedger()
+  const slice = { customer: 'cus_1', meter: 'sessions', limit: 10, usedBefore: 0, usedThrough: 15, slice: 'uncertain', sliceEnd: new Date() }
+  const price = { id: 'price_sessions', product: 'prod_1', currency: 'usd', billing_scheme: 'per_unit', unit_amount: 10 } as any
+  const add = ledger.add
+  ledger.add = async () => { throw new Error('ledger offline') }
+  const results = await Promise.allSettled([
+    usage.reportOverageSlice(slice, ledger),
+    usage.invoiceOverageSlice(slice, { price }, ledger),
+  ])
+  expect(results[0]).toMatchObject({ status: 'rejected', reason: new Error('ledger offline') })
+  expect(account.events.size).toBe(1)
+  expect(account.items.size).toBe(0)
+  expect(results[1].status).toBe('rejected')
+  ledger.add = add
+  await expect(usage.invoiceOverageSlice(slice, { price }, ledger)).rejects.toThrow('meter')
+  expect(await usage.reportOverageSlice(slice, ledger)).toEqual({ reported: 5, skipped: false })
+  expect(account.events.size).toBe(1)
+  expect((await usage.invoiceOverageSlice(slice, { price }, ledger)).skipped).toBe(true)
+})
+
+it('persists the invoice path across ledger instances after a partially billed tiered slice', async () => {
+  const { acquireDbConfigLock, ensureDatabaseConfigLoaded, initializeDbConfig } = await import('@stacksjs/database')
+  const release = await acquireDbConfigLock()
+  const create = stripe.invoiceItems.create
+  try {
+    await ensureDatabaseConfigLoaded()
+    initializeDbConfig({ app: { env: 'test' }, database: { default: 'sqlite', connections: { sqlite: { database: ':memory:', prefix: '' } } } })
+    const slice = { customer: 'cus_1', meter: 'sessions', limit: 10, usedBefore: 0, usedThrough: 15, slice: crypto.randomUUID(), sliceEnd: new Date() }
+    const price = {
+      id: 'price_sessions', product: 'prod_1', currency: 'usd', billing_scheme: 'tiered', tiers_mode: 'graduated',
+      tiers: [{ up_to: 2, unit_amount: 10 }, { up_to: null, unit_amount: 5 }],
+    } as any
+    stripe.invoiceItems.create = async (params, options) => {
+      if (account.items.size)
+        throw new Error('offline')
+      return create(params, options)
+    }
+    await expect(usage.invoiceOverageSlice(slice, { price })).rejects.toThrow('offline')
+    expect(account.items.size).toBe(1)
+    await expect(usage.reportOverageSlice(slice)).rejects.toThrow('invoice')
+    expect(account.events.size).toBe(0)
+
+    stripe.invoiceItems.create = create
+    expect((await usage.invoiceOverageSlice(slice, { price })).reported).toBe(5)
+    expect(account.items.size).toBe(2)
+    expect((await usage.reportOverageSlice(slice)).skipped).toBe(true)
+  }
+  finally {
+    stripe.invoiceItems.create = create
+    initializeDbConfig(actualConfig.config)
+    release()
+  }
+})

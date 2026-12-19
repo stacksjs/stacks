@@ -101,6 +101,9 @@ export async function reportUsage(customer: UsageCustomer, meter: string, quanti
 /** Which period slices have been reported. Stripe forgets identifiers after a day; this does not. */
 export interface UsageReportLedger {
   has: (id: string) => Promise<boolean>
+  /** Atomically reserve a path, return false if complete, throw on a conflicting reservation.
+   * Without this method, coordination is local to this ledger instance in one process. */
+  claimPath?: (id: string, path: BillingPath) => Promise<boolean>
   add: (id: string, quantity: number) => Promise<void>
 }
 
@@ -115,6 +118,10 @@ export function memoryUsageReportLedger(): UsageReportLedger & { entries: () => 
 }
 
 const LEDGER_TABLE = 'payment_usage_reports'
+// Reported quantities are nonnegative. Reserve the existing primary key with
+// a pending marker until add() records the actual quantity and report time.
+const PENDING_METER = -1
+const PENDING_INVOICE = -2
 
 /** A ledger in the app's database (`payment_usage_reports`, created on first use). */
 export function databaseUsageReportLedger(): UsageReportLedger {
@@ -125,22 +132,47 @@ export function databaseUsageReportLedger(): UsageReportLedger {
     ready = undefined
     throw error
   })
+  async function readQuantity(id: string): Promise<number | undefined> {
+    const row = await (db.primary as any).selectFrom(LEDGER_TABLE).where('id', '=', id).select(['quantity']).executeTakeFirst()
+    return row ? Number(row.quantity) : undefined
+  }
+  async function insert(id: string, quantity: number): Promise<number> {
+    try {
+      await (db as any).insertInto(LEDGER_TABLE).values({ id, quantity, reported_at: new Date().toISOString() }).execute()
+      return quantity
+    }
+    catch (error) {
+      const existing = await readQuantity(id)
+      if (existing === undefined)
+        throw error
+      return existing
+    }
+  }
   return {
     async has(id) {
       await ensure()
-      return Boolean(await (db as any).selectFrom(LEDGER_TABLE).where('id', '=', id).select(['id']).executeTakeFirst())
+      const quantity = await readQuantity(id)
+      return quantity !== undefined && quantity >= 0
+    },
+    async claimPath(id, path) {
+      await ensure()
+      const marker = path === 'meter' ? PENDING_METER : PENDING_INVOICE
+      const existing = await insert(id, marker)
+      if (existing >= 0)
+        return false
+      if (existing !== marker)
+        throw pathConflict(existing === PENDING_METER ? 'meter' : 'invoice')
+      return true
     },
     async add(id, quantity) {
       await ensure()
-      // Two runs that reported the same slice concurrently both record it; the
-      // meter event's identifier already made the second report a no-op.
-      try {
-        await (db as any).insertInto(LEDGER_TABLE).values({ id, quantity, reported_at: new Date().toISOString() }).execute()
-      }
-      catch (error) {
-        if (!(await (db as any).selectFrom(LEDGER_TABLE).where('id', '=', id).select(['id']).executeTakeFirst()))
-          throw error
-      }
+      if (!Number.isSafeInteger(quantity) || quantity < 0)
+        throw new RangeError('[payments] Reported usage must be a non-negative safe integer.')
+      const changed = await (db as any).updateTable(LEDGER_TABLE).set({ quantity, reported_at: new Date().toISOString() })
+        .where('id', '=', id).where('quantity', '<', 0).execute()
+      // Preserve direct ledger.add() calls made without a prior reservation.
+      if (!changed && await insert(id, quantity) < 0)
+        throw new Error('[payments] The usage slice has a pending reservation.')
     },
   }
 }
@@ -200,15 +232,52 @@ function overageSliceId(slice: OverageSlice): string {
 // Serialize both paths through the same ledger check for a given slice.
 const serializeSlice = serializeById()
 
+type BillingPath = 'meter' | 'invoice'
+
+// A provider may have accepted a request even if it threw. Keep the choice
+// until the ledger confirms success. A custom ledger without a durable claim
+// coordinates only callers sharing that ledger instance in this process.
+const pendingPaths = new WeakMap<UsageReportLedger, Map<string, BillingPath>>()
+
+function pathConflict(pending: BillingPath): Error {
+  return new Error(`[payments] Retry the pending ${pending} operation before switching billing paths.`)
+}
+
+async function claimPath(ledger: UsageReportLedger, id: string, path: BillingPath): Promise<boolean> {
+  if (ledger.claimPath)
+    return ledger.claimPath(id, path)
+  const paths = pendingPaths.get(ledger) ?? new Map<string, BillingPath>()
+  const pending = paths.get(id)
+  if (pending && pending !== path)
+    throw pathConflict(pending)
+  paths.set(id, path)
+  pendingPaths.set(ledger, paths)
+  return true
+}
+
+async function isReported(ledger: UsageReportLedger, id: string): Promise<boolean> {
+  if (!await ledger.has(id))
+    return false
+  pendingPaths.get(ledger)?.delete(id)
+  return true
+}
+
+async function completeSlice(ledger: UsageReportLedger, id: string, quantity: number): Promise<void> {
+  await ledger.add(id, quantity)
+  pendingPaths.get(ledger)?.delete(id)
+}
+
 export async function reportOverageSlice(slice: OverageSlice, ledger: UsageReportLedger = databaseUsageReportLedger(), options: ReportOverageSliceOptions = {}): Promise<{ reported: number, skipped: boolean }> {
   const id = overageSliceId(slice)
   return serializeSlice(id, async () => {
-    if (await ledger.has(id))
+    if (await isReported(ledger, id))
       return { reported: 0, skipped: true }
     const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)
+    if (!await claimPath(ledger, id, 'meter'))
+      return { reported: 0, skipped: true }
     if (quantity > 0)
       await (options.report ?? reportUsage)(slice.customer, slice.meter, quantity, { timestamp: slice.sliceEnd, idempotencyKey: id })
-    await ledger.add(id, quantity)
+    await completeSlice(ledger, id, quantity)
     return { reported: quantity, skipped: false }
   })
 }
@@ -314,7 +383,7 @@ export async function invoiceOverageSlice(slice: OverageSlice, options: InvoiceO
 
 async function createOverageItems(id: string, slice: OverageSlice, options: InvoiceOverageSliceOptions, ledger: UsageReportLedger): Promise<{ reported: number, skipped: boolean, items: string[] }> {
   const customer = customerId(slice.customer)
-  if (await ledger.has(id))
+  if (await isReported(ledger, id))
     return { reported: 0, skipped: true, items: [] }
   const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)
   const items: string[] = []
@@ -326,6 +395,8 @@ async function createOverageItems(id: string, slice: OverageSlice, options: Invo
     const start = Math.min(end, Math.floor((options.sliceStart ?? slice.sliceEnd).getTime() / 1000))
     const description = options.description ?? `${quantity} units of ${slice.meter} over the allowance (${slice.slice})`
     const lines = meteredLines(price, before, quantity)
+    if (!await claimPath(ledger, id, 'invoice'))
+      return { reported: 0, skipped: true, items: [] }
     for (const [index, line] of lines.entries()) {
       const item = await stripe.invoiceItems.create({
         customer,
@@ -344,7 +415,10 @@ async function createOverageItems(id: string, slice: OverageSlice, options: Invo
       items.push(item.id)
     }
   }
-  await ledger.add(id, quantity)
+  else if (!await claimPath(ledger, id, 'invoice')) {
+    return { reported: 0, skipped: true, items: [] }
+  }
+  await completeSlice(ledger, id, quantity)
   return { reported: quantity, skipped: false, items }
 }
 
