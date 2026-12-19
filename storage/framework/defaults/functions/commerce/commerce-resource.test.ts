@@ -128,5 +128,26 @@ for (const make of [commerce, shipping]) {
       expect(await resource.update(saved)).toEqual(edited)
       expect(resource.items.value).toEqual([edited])
     })
+
+    it('does not duplicate a new row already visible in a refresh', async () => {
+      const resource = make()
+      const slow = Promise.withResolvers<Response>()
+      responses.push(slow.promise, Response.json([saved]))
+      const creation = resource.create({ name: saved.name })
+      await resource.fetchAll()
+      slow.resolve(Response.json({ data: saved }))
+      expect(await creation).toEqual(saved)
+      expect(resource.items.value).toEqual([saved])
+    })
   })
 }
+
+it('does not publish a partial delivery list when a page comes back short', async () => {
+  const resource = createDashboardResource<Row, Row>({ ...labels, path: '/api/dashboard/commerce/routes', paged: true })
+  resource.items.value = [saved]
+  const rows = [{ id: 2, name: 'New route' }]
+  responses.push(Response.json({ records: rows, total: 2 }), Response.json({ records: rows, total: 1 }))
+  expect(await resource.fetchAll()).toEqual([saved])
+  expect(resource.items.value).toEqual([saved])
+  expect(await resource.fetchAll()).toEqual(rows)
+})

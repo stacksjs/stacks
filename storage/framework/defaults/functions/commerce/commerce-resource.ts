@@ -66,12 +66,24 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
       pushToast('success', `${options.singular.charAt(0).toUpperCase()}${options.singular.slice(1)} ${action}`)
   }
 
+  async function fetchPages(): Promise<TRecord[]> {
+    let total: number | undefined
+    const rows = await readEveryPage<TRecord>(async (page, perPage) => {
+      const result = await dashboardApi<{ records: TRecord[], total?: number }>(`${path}?page=${page}&per_page=${perPage}`)
+      checkSuccess(result)
+      total = result.total ?? total
+      return result
+    })
+    if (total !== undefined && rows.length < total)
+      throw new Error('The server returned an incomplete list')
+    return rows
+  }
+
   async function fetchAll(): Promise<TRecord[]> {
     const started = ++revision
     try {
       const raw = dashboard && options.paged
-        ? await readEveryPage<TRecord>((page, perPage) =>
-          dashboardApi(`${path}?page=${page}&per_page=${perPage}`))
+        ? await fetchPages()
         : await dashboardApi<unknown>(path)
       if (revision !== started)
         return items.value
@@ -86,17 +98,28 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
     }
   }
 
+  function saveRow(row: TRecord, action: 'created' | 'updated'): TRecord {
+    const index = items.value.findIndex(item => String(item.id) === String(row.id))
+    revision++
+    if (index >= 0) {
+      // The list can include relationships omitted by a write response.
+      row = { ...items.value[index], ...row }
+      items.value = items.value.with(index, row)
+    }
+    else if (action === 'created') {
+      items.value = [...items.value, row]
+    }
+    notify(action)
+    return row
+  }
+
   async function create(payload: TCreate): Promise<TRecord | null> {
     try {
       const raw = await dashboardApi<unknown>(path, {
         method: 'POST',
         body: payload,
       })
-      const created = unwrapItem<TRecord>(raw)
-      items.value = [...items.value, created]
-      revision++
-      notify('created')
-      return created
+      return saveRow(unwrapItem<TRecord>(raw), 'created')
     }
     catch (error) {
       pushToast('error', `Failed to create ${options.singular}`, { detail: String(error) })
@@ -115,13 +138,7 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
       const updated = unwrapItem<TRecord>(raw)
       if (String(updated.id) !== String(id))
         throw new TypeError('The server returned a different record')
-      const index = items.value.findIndex(item => String(item.id) === String(id))
-      const merged = { ...items.value[index], ...updated }
-      revision++
-      if (index >= 0)
-        items.value = items.value.with(index, merged)
-      notify('updated')
-      return merged
+      return saveRow(updated, 'updated')
     }
     catch (error) {
       pushToast('error', `Failed to update ${options.singular}`, { detail: String(error) })
@@ -141,8 +158,8 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
         method: 'DELETE',
       })
       checkSuccess(raw)
-      items.value = items.value.filter(item => String(item.id) !== String(id))
       revision++
+      items.value = items.value.filter(item => String(item.id) !== String(id))
       notify('deleted')
       return true
     }
