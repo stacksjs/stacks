@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -182,22 +182,49 @@ it('recognizes HTML containing only multi-letter tags', async () => {
   expect((await showCapturedMail('disk:page.html', directory))?.hasHtml).toBe(true)
 })
 
-it('retains both body alternatives when the log also wrote a disk preview', async () => {
+it('keeps disk ids and both body alternatives as the memory buffer rotates', async () => {
   const directory = await temporaryDirectory()
   const previous = process.env.LOG_MAIL_DIR
   try {
     process.env.LOG_MAIL_DIR = directory
+    const driver = new LogEmailDriver()
+    const address = { from: { address: 'sender@example.test' }, to: 'reader@example.test' }
+    await driver.send({ ...address, subject: 'Earlier', text: 'Earlier' })
+    await driver.send({ ...address, subject: 'Update', html: '<main>Update</main>', text: 'Plain version' })
+    const { messages } = await listCapturedMail(directory)
+    expect(messages).toHaveLength(2)
+    const listed = messages.find(message => message.subject === 'Update')!
+    expect(listed).toMatchObject({ source: 'disk', hasText: true })
+    const shifted = LogEmailDriver.captured().slice(1)
+    const buffer = spyOn(LogEmailDriver, 'captured').mockReturnValue(shifted)
+    try {
+      expect(await showCapturedMail(listed.id, directory)).toMatchObject({ id: listed.id, text: 'Plain version' })
+      buffer.mockReturnValue([])
+      expect(await showCapturedMail(listed.id, directory)).toMatchObject({ id: listed.id, html: '<main>Update</main>' })
+    }
+    finally {
+      buffer.mockRestore()
+    }
+  }
+  finally {
+    if (previous === undefined) delete process.env.LOG_MAIL_DIR
+    else process.env.LOG_MAIL_DIR = previous
+  }
+})
+
+it('preserves literal angle brackets and entities in plain-text previews', async () => {
+  const directory = await temporaryDirectory()
+  const previous = process.env.LOG_MAIL_DIR
+  try {
+    process.env.LOG_MAIL_DIR = directory
+    const text = '5 < 8 and 10 > 3\n&amp;'
     await new LogEmailDriver().send({
-      from: { address: 'sender@example.test' },
-      to: 'reader@example.test',
-      subject: 'Update',
-      html: '<main>Update</main>',
-      text: 'Plain version',
+      from: { address: 'sender@example.test' }, to: 'reader@example.test', subject: 'Comparison', text,
     })
     const { messages } = await listCapturedMail(directory)
     expect(messages).toHaveLength(1)
-    expect(messages[0]?.hasText).toBe(true)
-    expect((await showCapturedMail(messages[0]!.id, directory))?.text).toBe('Plain version')
+    expect(messages[0]?.preview).toBe('5 < 8 and 10 > 3 &amp;')
+    expect((await showCapturedMail(messages[0]!.id, directory))?.text).toBe(text)
   }
   finally {
     if (previous === undefined) delete process.env.LOG_MAIL_DIR

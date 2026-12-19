@@ -71,10 +71,11 @@ function previewFor(input: string): string {
     .replace(/<style[\s\S]*?<\/style>/gi, '')
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<[^>]+>/g, ' ')
-  return decodeHtmlEntities(stripped)
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 140)
+  return textPreview(decodeHtmlEntities(stripped))
+}
+
+function textPreview(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().slice(0, 140)
 }
 
 function validTimestamp(value: string, source: string): string {
@@ -180,7 +181,7 @@ function memoryMessage(email: CapturedLogEmail, index: number): CapturedMailMess
     cc: formatAddress(email.cc),
     bcc: formatAddress(email.bcc),
     subject: email.subject,
-    preview: previewFor(html || text),
+    preview: html ? previewFor(html) : textPreview(text),
     sentAt,
     hasHtml: Boolean(html),
     hasText: Boolean(text),
@@ -192,6 +193,23 @@ function memoryMessage(email: CapturedLogEmail, index: number): CapturedMailMess
 
 function dedupeKey(message: CapturedMailSummary): string {
   return JSON.stringify([message.sentAt, message.from, message.to, message.cc, message.bcc, message.subject.trim(), message.preview])
+}
+
+function memoryMessages(problems?: CapturedMailProblem[]): CapturedMailMessage[] {
+  const memory: CapturedMailMessage[] = []
+  LogEmailDriver.captured().forEach((email, index) => {
+    try {
+      memory.push(memoryMessage(email, index))
+    }
+    catch (error) {
+      problems?.push({ capture: `mem:${index}`, reason: reasonFor(error) })
+    }
+  })
+  return memory
+}
+
+function withText(disk: CapturedMailMessage, memory: CapturedMailMessage): CapturedMailMessage {
+  return { ...disk, text: memory.text, hasText: true }
 }
 
 /**
@@ -246,16 +264,6 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
     disk.push(...batch)
   }
 
-  const memory: CapturedMailMessage[] = []
-  LogEmailDriver.captured().forEach((email, index) => {
-    try {
-      memory.push(memoryMessage(email, index))
-    }
-    catch (error) {
-      problems.push({ capture: `mem:${index}`, reason: reasonFor(error) })
-    }
-  })
-
   // Each send can have a disk and a memory copy. Match these one-to-one,
   // never collapse distinct sends within either source.
   const diskCopies = new Map<string, number[]>()
@@ -266,12 +274,12 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
     copies.push(index)
     diskCopies.set(key, copies)
   })
-  for (const message of memory) {
+  for (const message of memoryMessages(problems)) {
     const index = diskCopies.get(dedupeKey(message))?.pop()
     if (index === undefined)
       merged.push(message)
     else if (message.hasText)
-      merged[index] = message
+      merged[index] = withText(merged[index]!, message)
   }
 
   const messages: CapturedMailSummary[] = []
@@ -303,8 +311,15 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
 }
 
 export async function showCapturedMail(id: string, directory = capturedMailDirectory()): Promise<CapturedMailMessage | null> {
-  if (id.startsWith('disk:'))
-    return diskMessage(id.slice(5), directory)
+  if (id.startsWith('disk:')) {
+    const disk = await diskMessage(id.slice(5), directory)
+    if (!disk)
+      return null
+    // The bounded log buffer can rotate between listing and opening a message.
+    const key = dedupeKey(disk)
+    const memory = memoryMessages().find(message => message.hasText && dedupeKey(message) === key)
+    return memory ? withText(disk, memory) : disk
+  }
 
   const memoryMatch = id.match(/^mem:(\d+):(\d+)$/)
   if (memoryMatch) {
