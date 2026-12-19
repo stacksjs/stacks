@@ -64,6 +64,6 @@
     "@stacksjs/logging": "workspace:*"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

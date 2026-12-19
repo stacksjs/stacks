@@ -64,6 +64,6 @@
   },
   "devDependencies": {
     "@stacksjs/query-builder": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }
