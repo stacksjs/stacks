@@ -29,10 +29,10 @@ const datatype: DatatypeCompatibility = {
     return baseFaker.random.boolean(probability)
   },
   number(options?: { min?: number; max?: number }): number {
-    return baseFaker.number.int({ min: options?.min ?? 0, max: options?.max ?? 100 })
+    return number.int(options)
   },
   float(options?: { min?: number; max?: number; precision?: number }): number {
-    return baseFaker.number.float({ min: options?.min ?? 0, max: options?.max ?? 1, precision: options?.precision ?? 2 })
+    return number.float(options)
   },
   uuid(): string {
     return baseFaker.string.uuid()
@@ -63,15 +63,30 @@ type EnhancedNumber = Omit<typeof baseFaker.number, keyof NumberCompatibility> &
 
 const number = Object.create(baseFaker.number) as EnhancedNumber
 number.int = (options?: number | { min?: number, max?: number, precision?: number }): number => {
-  return baseFaker.number.int(typeof options === 'number' ? { max: options } : options)
+  const bounds = typeof options === 'number' ? { max: options } : options
+  const min = Math.ceil(bounds?.min ?? Math.min(0, bounds?.max ?? 0))
+  const max = Math.floor(bounds?.max ?? Math.max(100, min))
+  if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min > max)
+    throw new RangeError('Expected a range containing a safe integer')
+  return baseFaker.number.int({ min, max })
 }
 number.float = (options?: { min?: number, max?: number, precision?: number, fractionDigits?: number }): number => {
-  if (!options) return baseFaker.number.float()
-  const { fractionDigits, ...rest } = options
-  return baseFaker.number.float({
-    ...rest,
-    precision: rest.precision ?? fractionDigits,
-  })
+  const min = options?.min ?? Math.min(0, options?.max ?? 0)
+  const max = options?.max ?? Math.max(1, min)
+  const precision = options?.precision ?? options?.fractionDigits ?? 2
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min > max)
+    throw new RangeError('Expected finite, ordered bounds')
+
+  // Rounding to fixed precision can cross either endpoint. Move one
+  // decimal step inward, keeping the same draw from the seeded generator.
+  let value = baseFaker.number.float({ min, max, precision })
+  if (value < min || value > max) {
+    const step = 10 ** -precision
+    value = Number((value < min ? value + step : value - step).toFixed(precision))
+  }
+  if (!Number.isFinite(value) || value < min || value > max)
+    throw new RangeError('No value in range at the requested precision')
+  return value
 }
 
 type StringOptions = number | { length?: number, casing?: 'upper' | 'lower' | 'mixed' }
@@ -148,10 +163,10 @@ const location = {
     return baseFaker.address.zipCode()
   },
   latitude(options?: { min?: number; max?: number; precision?: number }): number {
-    return baseFaker.address.latitude(options)
+    return number.float({ min: options?.min ?? -90, max: options?.max ?? 90, precision: options?.precision ?? 4 })
   },
   longitude(options?: { min?: number; max?: number; precision?: number }): number {
-    return baseFaker.address.longitude(options)
+    return number.float({ min: options?.min ?? -180, max: options?.max ?? 180, precision: options?.precision ?? 4 })
   },
   direction(): string {
     return baseFaker.address.direction()

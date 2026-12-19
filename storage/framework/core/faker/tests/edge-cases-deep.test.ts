@@ -132,3 +132,22 @@ test('string generators reject unbounded lengths without entering the generator 
   expect(result.exitCode).toBe(0)
   expect(JSON.parse(result.stdout.toString())).toEqual(['', '', ''])
 })
+
+test('integer generators choose only whole values within fractional bounds', () => {
+  const bounds = { min: -2.7, max: -1.9 }
+  expect(faker.number.int(bounds)).toBe(-2)
+  expect(faker.datatype.number(bounds)).toBe(-2)
+  expect(() => faker.number.int({ min: 1.1, max: 1.9 })).toThrow(RangeError)
+})
+
+test('floating point factory values respect one-sided and precision-sensitive bounds', () => {
+  expect(faker.datatype.float({ min: 42 })).toBeGreaterThanOrEqual(42)
+  expect(faker.number.float({ max: -4 })).toBeLessThanOrEqual(-4)
+  const narrow = { min: 0.002, max: 0.016, precision: 2 }
+  for (let i = 0; i < 20; i++) {
+    expect(faker.number.float(narrow)).toBe(0.01)
+    expect(faker.location.latitude(narrow)).toBe(0.01)
+    expect(faker.location.longitude(narrow)).toBe(0.01)
+  }
+  expect(() => faker.number.float({ min: 0.001, max: 0.002, fractionDigits: 2 })).toThrow(RangeError)
+})
