@@ -80,6 +80,7 @@ test('a queued release credits only the units on its original receipt', async ()
   const store = memoryStore({ meter: 'emails', used: 8, limit: 10 })
   const receipt = await reserveUsage(store, 'emails', 2)
   await expect(releaseUsage(store, { ...receipt, quantity: 5 })).rejects.toMatchObject({ code: 'invalid' })
+  await expect(releaseUsage(store, { ...receipt, limit: 0 })).rejects.toMatchObject({ code: 'invalid' })
   const release = releaseUsage(store, receipt)
   receipt.quantity = 10
   await release

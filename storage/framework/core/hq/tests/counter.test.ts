@@ -400,6 +400,33 @@ test('a read during a committed flush counts each unit only once', async () => {
   expect(await reading).toBe(5)
 })
 
+test('priming during a committed flush counts acknowledged and pending units once', async () => {
+  const durable = createMemoryCounterStore()
+  await durable.add({ owner: 'org', meter: 'emails', period: periodOf(), delta: 7 })
+  const written = Promise.withResolvers<void>()
+  const acknowledged = Promise.withResolvers<void>()
+  const counter = createCounter({
+    flushMs: 0,
+    store: {
+      ...durable,
+      async add(delta) {
+        await durable.add(delta)
+        written.resolve()
+        await acknowledged.promise
+        return null
+      },
+    },
+  })
+  counter.record('org', 'emails', 3)
+  const flushing = counter.flush()
+  await written.promise
+  counter.record('org', 'emails', 2)
+  const priming = counter.prime('org', 'emails')
+  acknowledged.resolve()
+  await Promise.all([flushing, priming])
+  expect(counter.usageOf('org', 'emails')).toBe(12)
+})
+
 test('reset discards stale priming reads and lets the new period view load immediately', async () => {
   const stale = Promise.withResolvers<number>()
   let calls = 0

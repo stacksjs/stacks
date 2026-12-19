@@ -344,12 +344,12 @@ export function createCounter(options: CounterOptions): UsageCounter {
       return Promise.resolve()
     let running = priming.get(keyId)
     if (!running) {
-      running = store.read(key)
-        .then((total) => {
-          // A flush that answered while this read was out is newer; keep it.
-          if (priming.get(keyId) === running && !known.has(keyId))
-            setKnown(keyId, Number.isFinite(total) ? total : 0)
-        })
+      running = readTotal(key, (total) => {
+        // Cache only durable units. local() adds buffered units separately.
+        if (priming.get(keyId) === running)
+          setKnown(keyId, Number.isFinite(total) ? total : 0)
+      })
+        .then(() => undefined)
         .catch(error => onError(error, key))
         .finally(() => {
           if (priming.get(keyId) === running)
@@ -766,7 +766,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
 
   // The store may have committed an in-flight write before acknowledging
   // it. Wait for that write and retry if another flush crossed the read.
-  async function readTotal(key: CounterKey): Promise<number> {
+  async function readTotal(key: CounterKey, onDurable?: (total: number) => void): Promise<number> {
     const id = keyOf(key)
     while (true) {
       while (inFlight.has(id) && activeFlush)
@@ -777,8 +777,10 @@ export function createCounter(options: CounterOptions): UsageCounter {
       try {
         const buffered = pending.get(id) ?? 0
         const total = await store.read(key)
-        if (reads.get(id) === readers)
+        if (reads.get(id) === readers) {
+          onDurable?.(total)
           return total + buffered
+        }
       }
       finally {
         readers.active--
