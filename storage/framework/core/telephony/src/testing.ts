@@ -60,7 +60,7 @@ function respond(state: FakeState, url: URL, method: string, params: URLSearchPa
   const path = url.pathname.split('/').slice(4).join('/')
   if (method === 'GET' && path.startsWith('AvailablePhoneNumbers/')) {
     const country = path.split('/')[1]
-    const available = state.available.filter(number => number.country === country && ![...state.numbers.values()].some(owned => owned.phoneNumber === number.phoneNumber) && (!url.searchParams.has('AreaCode') || number.phoneNumber.slice(2, 5) === url.searchParams.get('AreaCode'))).slice(0, Number(url.searchParams.get('PageSize') ?? 20))
+    const available = state.available.filter(number => number.voice && number.country === country && ![...state.numbers.values()].some(owned => owned.phoneNumber === number.phoneNumber) && (!url.searchParams.has('AreaCode') || number.phoneNumber.slice(2, 5) === url.searchParams.get('AreaCode'))).slice(0, Number(url.searchParams.get('PageSize') ?? 20))
     return Response.json({ available_phone_numbers: available.map(number => ({ phone_number: number.phoneNumber, iso_country: number.country, locality: number.locality, region: number.region, capabilities: { voice: number.voice, SMS: number.sms } })) })
   }
   if (path === 'IncomingPhoneNumbers.json') {
@@ -137,12 +137,15 @@ export class FakeTelephony extends TwilioTelephony {
       journal: options.journal ?? new MemoryOperationJournal(),
       fetch: async (url, init) => {
         const failure = state.failure
-        state.failure = undefined
+        if (failure !== 'after-write') state.failure = undefined
         if (failure === 'before-request') throw new Error('Simulated transport loss')
         if (failure === 'rejected') return Response.json({}, { status: 400 })
         const method = init?.method ?? 'GET'
         const response = respond(state, new URL(url), method, new URLSearchParams(String(init?.body ?? '')))
-        if (failure === 'after-write' && method !== 'GET' && response.ok) throw new Error('Simulated lost response after commit')
+        if (failure === 'after-write' && method !== 'GET' && response.ok) {
+          state.failure = undefined
+          throw new Error('Simulated lost response after commit')
+        }
         return response
       },
     })

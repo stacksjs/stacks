@@ -36,3 +36,21 @@ test('fake can lose a response after committing without silently placing a dupli
   const same = new FakeTelephony()
   expect((await same.searchNumbers({ country: 'US' }))[0]?.phoneNumber).toBe('+14155550100')
 })
+
+test('a read between failNext and a write preserves the simulated lost write response', async () => {
+  const fake = new FakeTelephony()
+  fake.failNext('after-write')
+  const [candidate] = await fake.searchNumbers({ country: 'US' })
+  const input = { phoneNumber: candidate!.phoneNumber, voiceUrl: 'https://app.example/voice' }
+  await expect(fake.provisionNumber(input, { operationKey: 'buy' })).rejects.toMatchObject({ code: 'write_uncertain' })
+  expect(await fake.listNumbers(input.phoneNumber)).toHaveLength(1)
+})
+
+test('number search applies the voice requirement before the result limit', async () => {
+  const fake = new FakeTelephony({ availableNumbers: [
+    { phoneNumber: '+14155550100', country: 'US', voice: false, sms: true },
+    { phoneNumber: '+14155550101', country: 'US', voice: true, sms: false },
+  ] })
+  const results = await fake.searchNumbers({ country: 'US', limit: 1 })
+  expect(results.map(number => number.phoneNumber)).toEqual(['+14155550101'])
+})
