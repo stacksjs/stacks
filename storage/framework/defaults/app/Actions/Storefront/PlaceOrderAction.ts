@@ -13,6 +13,8 @@ import { DISCOUNT_CODE_MESSAGES } from '../../Storefront/DiscountCodeMessages'
 import { storefrontCurrency } from '../../Storefront/StorefrontMoney'
 import { priceStorefront } from '../../Storefront/StorefrontPricing'
 
+class DiscountUnavailable extends Error {}
+
 const CART_COOKIE = 'stacks_cart'
 
 /**
@@ -186,20 +188,22 @@ export default new Action({
       }),
       inventory: mergeInventory(inventory),
       idempotencyKey: `storefront-cart-${cart.id}`,
-      afterOrderInsert: priced.result.applied.length > 0
-        ? async (_trx, createdOrder) => {
-            try {
-              for (const outcome of await discounts.redeemApplied(priced.result.applied)) {
-                if (!outcome.ok && outcome.reason !== 'not-stored')
-                  console.warn(`[PlaceOrderAction] order #${createdOrder.id} used discount ${String(outcome.ruleId)} past its limit (${outcome.reason}).`)
-              }
-            }
-            catch (error) {
-              console.warn(`[PlaceOrderAction] could not count discount uses for order #${createdOrder.id}: ${error instanceof Error ? error.message : String(error)}`)
-            }
-          }
-        : undefined,
+      afterOrderInsert: async (trx) => {
+        await trx.updateTable('carts').set({ status: 'converted', checkout_step: 'placed' }).where('id', '=', cart.id).execute()
+        if (priced.result.applied.length) {
+          const outcomes = await discounts.redeemApplied(priced.result.applied)
+          if (outcomes.some(outcome => !outcome.ok))
+            throw new DiscountUnavailable()
+        }
+      },
+    }).catch((error: unknown) => {
+      if (error instanceof DiscountUnavailable)
+        return null
+      throw error
     })
+
+    if (!placed)
+      return refuse('A discount is no longer available. Review your cart and try again.', { status: 409 })
 
     if (!placed.ok) {
       if (placed.reason === 'out-of-stock')
@@ -209,12 +213,6 @@ export default new Action({
 
     const order = placed.order as Record<string, any>
     const key = String(order.tracking_token || trackingToken)
-
-    await (db as any)
-      .updateTable('carts')
-      .set({ status: 'converted', checkout_step: 'placed' })
-      .where('id', '=', cart.id)
-      .execute()
 
     request.cookies?.delete?.(CART_COOKIE, { path: '/' })
 

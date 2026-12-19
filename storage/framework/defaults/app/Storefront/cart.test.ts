@@ -1,0 +1,106 @@
+import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test'
+import { refreshDatabase } from '../../../core/commerce/src/tests/setup'
+import { db } from '@stacksjs/database/runtime'
+import * as receipts from '../Mail/OrderConfirmation'
+import add from '../Actions/Storefront/AddToCartAction'
+import place from '../Actions/Storefront/PlaceOrderAction'
+import update from '../Actions/Storefront/UpdateCartItemAction'
+import getCart from '../Actions/Storefront/GetCartAction'
+import { cartCookie } from './CartCookie'
+
+const receipt = spyOn(receipts, 'sendOrderConfirmation').mockResolvedValue(undefined)
+const previousKey = process.env.APP_KEY
+process.env.APP_KEY = 'storefront-fixture'
+afterAll(() => {
+  receipt.mockRestore()
+  if (previousKey === undefined)
+    delete process.env.APP_KEY
+  else
+    process.env.APP_KEY = previousKey
+})
+
+const database = db as any
+function request(fields: Record<string, unknown> = {}) {
+  return {
+    get: (key: string) => fields[key],
+    cookies: new Map([['stacks_cart', cartCookie.sign('cart-test')]]),
+  }
+}
+
+beforeEach(async () => {
+  await refreshDatabase()
+  await database.insertInto('products').values({ id: 1, name: 'Socks', slug: 'socks', price: 850, is_available: true, preparation_time: 1 }).execute()
+  await database.insertInto('carts').values({
+    id: 1, session_token: 'cart-test', status: 'active', currency: 'USD', expires_at: '2099-01-01 00:00:00',
+    total: 1700, subtotal: 1700, total_items: 2, email: 'test@example.test', shipping_name: 'Tester',
+    shipping_address: '123 Street', shipping_city: 'Sample', shipping_state: 'CA', shipping_zip: '12345',
+  }).execute()
+  await database.insertInto('cart_items').values({
+    id: 1, cart_id: 1, quantity: 2, unit_price: 850, total_price: 1700, product_name: 'Socks', product_sku: 'socks',
+  }).execute()
+})
+
+async function drawer() {
+  const response = await getCart.handle(request() as never) as Response
+  return response.json()
+}
+
+test('only an explicit zero removes an item', async () => {
+  for (const quantity of ['', ' ', -1, 0.5, undefined, null, false, [], '100']) {
+    const result = await update.handle(request({ item_id: 1, quantity }) as never) as Response
+    expect(result.status).toBe(422)
+    expect(await drawer()).toMatchObject({ total_items: 2, subtotal: 1700 })
+  }
+  await update.handle(request({ item_id: 1, quantity: '0' }) as never)
+  expect(await drawer()).toMatchObject({ items: [], total_items: 0, subtotal: 0 })
+})
+
+test('a totals failure leaves the shopper’s line intact', async () => {
+  await database.unsafe("CREATE TRIGGER reject_totals BEFORE UPDATE OF subtotal ON carts BEGIN SELECT RAISE(ABORT, 'totals unavailable'); END").execute()
+  try {
+    await expect(update.handle(request({ item_id: 1, quantity: 0 }) as never)).rejects.toThrow()
+    expect(await drawer()).toMatchObject({ items: [{ qty: 2 }] })
+  }
+  finally {
+    await database.unsafe('DROP TRIGGER reject_totals').execute()
+  }
+})
+
+test('a failed first add leaves no empty cart or cookie', async () => {
+  const first = request({ slug: 'socks' })
+  first.cookies.clear()
+  await database.unsafe("CREATE TRIGGER reject_line BEFORE INSERT ON cart_items BEGIN SELECT RAISE(ABORT, 'item unavailable'); END").execute()
+  try {
+    await expect(add.handle(first as never)).rejects.toThrow()
+    expect(first.cookies.size).toBe(0)
+    expect(await database.selectFrom('carts').selectAll().execute()).toHaveLength(1)
+  }
+  finally {
+    await database.unsafe('DROP TRIGGER reject_line').execute()
+  }
+})
+
+test('failure to close the cart rolls back the order', async () => {
+  await database.unsafe("CREATE TRIGGER reject_conversion BEFORE UPDATE OF status ON carts BEGIN SELECT RAISE(ABORT, 'conversion failed'); END").execute()
+  try {
+    await expect(place.handle(request() as never)).rejects.toThrow()
+    expect(await database.selectFrom('orders').selectAll().execute()).toHaveLength(0)
+  }
+  finally {
+    await database.unsafe('DROP TRIGGER reject_conversion').execute()
+  }
+})
+
+test('a discount exhausted during placement rolls the order back and keeps the cart', async () => {
+  await database.insertInto('discounts').values({ title: 'Final sale', type: 'percentage', value: 10, is_active: true, usage_limit: 1, usage_count: 0 }).execute()
+  await database.unsafe('CREATE TRIGGER exhaust_discount AFTER INSERT ON orders BEGIN UPDATE discounts SET usage_count = 1; END').execute()
+  try {
+    const result = await place.handle(request() as never)
+    expect(result).toMatchObject({ status: 409 })
+    expect(await database.selectFrom('orders').selectAll().execute()).toHaveLength(0)
+    expect(await drawer()).toMatchObject({ total_items: 2 })
+  }
+  finally {
+    await database.unsafe('DROP TRIGGER exhaust_discount').execute()
+  }
+})
