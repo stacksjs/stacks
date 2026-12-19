@@ -320,6 +320,26 @@ export class PushSDK {
   }
 }
 
+function snapshotDeferred({ user, options, deliverAt }: DeferredNotification): DeferredNotification {
+  // Callbacks stay callable. Clone the data that can change before delivery.
+  const { push, onDefer, ...payload } = options
+  const { onDeadToken, ...driverOptions } = push ?? {}
+  return {
+    user: {
+      ...user,
+      preferences: structuredClone(user.preferences),
+      pushToken: structuredClone(user.pushToken),
+      pushTokens: user.pushTokens?.slice(),
+    },
+    options: {
+      ...structuredClone(payload),
+      ...(push && { push: { ...structuredClone(driverOptions), onDeadToken } }),
+      ...(onDefer && { onDefer }),
+    },
+    deliverAt: new Date(deliverAt),
+  }
+}
+
 const DEFAULT_MAX_DEFERRED_QUEUE_SIZE = 1_000
 
 /**
@@ -377,7 +397,9 @@ export class Communication {
       if (isWithinQuietHours(user.preferences.quietHours, now)) {
         if (options.onQuietHours === 'defer') {
           const deliverAt = calculateQuietHoursEnd(user.preferences.quietHours, now)
-          const deferred: DeferredNotification = { user, options, deliverAt }
+          const deferred = snapshotDeferred({ user, options, deliverAt })
+          // A retry must evaluate quiet hours at delivery time.
+          delete deferred.options.now
           if (options.onDefer) {
             await options.onDefer(deferred)
           }
@@ -429,7 +451,7 @@ export class Communication {
           const smsResult = await this.sms.send({
             to: user.phone,
             body: options.message,
-            bypassCompliance: options.bypassSmsCompliance ?? options.priority === 'high',
+            bypassCompliance: options.bypassSmsCompliance,
           })
 
           results.push({
@@ -473,7 +495,7 @@ export class Communication {
             to: user.phone,
             body: `[URGENT] ${options.message}`,
             messageType: 'TRANSACTIONAL',
-            bypassCompliance: options.bypassSmsCompliance ?? options.priority === 'high',
+            bypassCompliance: options.bypassSmsCompliance,
           })
 
           results.push({
@@ -507,7 +529,17 @@ export class Communication {
     items: Array<{ user: User, options: NotificationOptions }>,
     options?: { concurrency?: number },
   ): Promise<NotifyResult[]> {
-    return mapWithConcurrency(items, options?.concurrency ?? 10, item => this.notify(item.user, item.options))
+    return mapWithConcurrency(items, options?.concurrency ?? 10, async (item) => {
+      try {
+        return await this.notify(item.user, item.options)
+      }
+      catch (error) {
+        return {
+          success: false,
+          results: [{ channel: 'all', success: false, error: error instanceof Error ? error.message : String(error) }],
+        }
+      }
+    })
   }
 
   /**

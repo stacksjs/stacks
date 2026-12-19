@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setSystemTime, test } from 'bun:test'
 import {
   calculateQuietHoursEnd,
   Communication,
@@ -175,4 +175,69 @@ describe('@stacksjs/communication deep edge cases', () => {
     expect(res.results[0]?.channel).toBe('sms')
     expect(res.results[0]?.messageId).toBe('sms-fallback')
   })
+})
+
+test('high priority still requires an explicit SMS compliance bypass for both SMS and phone', async () => {
+  const bypasses: boolean[] = []
+  const sms = new SmsSDK({
+    sender: async (msg) => {
+      bypasses.push(Boolean(msg.bypassCompliance))
+      return { success: true, provider: 'twilio', to: String(msg.to) }
+    },
+  })
+  const comm = new Communication({ sms })
+  for (const channel of ['sms', 'phone'] as const) {
+    for (const bypassSmsCompliance of [undefined, false, true])
+      await comm.notify({ phone: '+14155550100' }, { message: 'Alert', priority: 'high', channels: [channel], bypassSmsCompliance })
+  }
+  expect(bypasses).toEqual([false, false, true, false, false, true])
+})
+
+const night = new Date('2026-01-01T23:00:00Z')
+const preferences = { quietHours: { start: '22:00', end: '07:00', timezone: 'UTC' } }
+
+test('queued notifications keep their original recipient, payload and delivery time', async () => {
+  const comm = new Communication()
+  const user = { pushTokens: ['original'], preferences }
+  const data = { order: { id: 1 } }
+  const result = await comm.notify(user, { message: 'Ready', channels: ['push'], data, now: night, onQuietHours: 'defer' })
+  user.pushTokens[0] = 'different'
+  data.order.id = 2
+  result.deliverAt?.setTime(0)
+
+  const [saved] = comm.getDeferredNotifications()
+  expect(saved?.user.pushTokens).toEqual(['original'])
+  expect(saved?.options.data).toEqual({ order: { id: 1 } })
+  expect(saved?.deliverAt.toISOString()).toBe('2026-01-02T07:00:00.000Z')
+})
+
+test('notifyBulk returns a failure in place and continues after a scheduler rejects an item', async () => {
+  const comm = new Communication()
+  const user = { phone: '+14155550100', preferences }
+  const options = { message: 'Digest', channels: ['sms' as const], now: night, onQuietHours: 'defer' as const }
+  const results = await comm.notifyBulk([
+    { user, options: { ...options, onDefer: async () => { throw new Error('Queue unavailable') } } },
+    { user, options },
+  ], { concurrency: 1 })
+
+  expect(results.map(result => result.success)).toEqual([false, true])
+  expect(results[0]?.results[0]?.error).toBe('Queue unavailable')
+  expect(comm.getDeferredNotifications()).toHaveLength(1)
+})
+
+test('replaying a deferred notification uses the delivery clock instead of the original quiet hour', async () => {
+  const sms = new SmsSDK({
+    sender: async msg => ({ success: true, provider: 'twilio', to: String(msg.to), messageId: 'delivered' }),
+  })
+  const comm = new Communication({ sms })
+  await comm.notify({ phone: '+14155550100', preferences }, { message: 'Ready', channels: ['sms'], now: night, onQuietHours: 'defer' })
+  const [item] = comm.getDeferredNotifications()
+  try {
+    setSystemTime(item!.deliverAt)
+    const result = await comm.notify(item!.user, item!.options)
+    expect(result.results[0]?.messageId).toBe('delivered')
+  }
+  finally {
+    setSystemTime()
+  }
 })
