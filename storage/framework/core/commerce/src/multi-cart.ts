@@ -37,17 +37,19 @@ export interface MerchantCartSummary {
   lineSummary: string
 }
 
+function lineQuantity(line: MerchantCartLine): number {
+  const quantity = Number(line?.quantity ?? 0)
+  return Number.isFinite(quantity) ? Math.max(0, Math.round(quantity)) : 0
+}
+
 /** Build a concise single-line preview of the dishes inside a merchant cart. */
 export function summarizeCartLines(lines: readonly MerchantCartLine[], maxItems = 2): string {
-  const clean = lines.filter((line) => {
-    const qty = Number(line?.quantity ?? 0)
-    return Number.isFinite(qty) && qty > 0 && String(line?.name ?? '').trim().length > 0
-  })
+  const clean = lines.filter(line => lineQuantity(line) > 0 && String(line.name ?? '').trim().length > 0)
   if (clean.length === 0)
     return ''
   const limit = Number.isFinite(maxItems) ? Math.max(1, Math.round(maxItems)) : 2
   const shown = clean.slice(0, limit).map((line) => {
-    const qty = Math.max(1, Math.round(Number(line.quantity)))
+    const qty = lineQuantity(line)
     const name = String(line.name ?? '').trim()
     return qty > 1 ? `${qty} × ${name}` : name
   })
@@ -85,10 +87,7 @@ export function summarizeMerchantCarts(
     let itemCount = 0
     let subtotalCents = 0
     for (const line of lines) {
-      const rawQty = Number(line?.quantity ?? 0)
-      if (!Number.isFinite(rawQty))
-        continue
-      const qty = Math.max(0, Math.round(rawQty))
+      const qty = lineQuantity(line)
       if (qty <= 0)
         continue
       const rawUnit = Number(line?.unitCents ?? 0)

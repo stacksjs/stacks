@@ -182,4 +182,14 @@ describe('commerce reservations, multi-cart, and enhanced dish modifiers', () =>
     expect(summarizeMerchantCarts(snapshots, options).map(summary => summary.savedAt)).toEqual([1500])
     expect(summarizeMerchantCarts([{ ...cart, savedAt: 0 }], { ...options, maxAgeMs: 0 })).toHaveLength(1)
   })
+
+  test('cart preview and item count use the same whole quantities', () => {
+    const lines = [
+      { productId: 1, quantity: 0.1, name: 'Soup', unitCents: 600 },
+      { productId: 2, quantity: 1.8, name: 'Salad', unitCents: 500 },
+    ]
+    const summaries = summarizeMerchantCarts([{ slug: 'bistro', savedAt: 1, lines }], { nowMs: 1 })
+    expect(summaries[0]).toMatchObject({ itemCount: 2, subtotalCents: 1000, lineSummary: '2 × Salad' })
+    expect(summarizeCartLines(lines, 1)).toBe('2 × Salad')
+  })
 })
