@@ -111,7 +111,10 @@ export async function loadFromDirectory(options: LoaderOptions): Promise<Transla
     return translations
   }
 
-  await loadDirectory(directory, translations, extensions, recursive, namespaceSeparator, '', options.allowCodeExecution)
+  for (const file of translationFiles(directory, extensions, recursive, namespaceSeparator)) {
+    const messages = await loadFile(file.path, { allowCodeExecution: options.allowCodeExecution })
+    registerFile(translations, file, messages)
+  }
 
   // Also register with global i18n
   if (options.register !== false)
@@ -142,7 +145,8 @@ export function loadFromDirectorySync(options: LoaderOptions): Translations {
     return translations
   }
 
-  loadDirectorySync(directory, translations, extensions, recursive, namespaceSeparator, '')
+  for (const file of translationFiles(directory, extensions, recursive, namespaceSeparator))
+    registerFile(translations, file, loadFileSync(file.path))
 
   if (options.register !== false)
     loadTranslations(translations)
@@ -150,78 +154,47 @@ export function loadFromDirectorySync(options: LoaderOptions): Translations {
   return translations
 }
 
-function loadDirectorySync(
-  dir: string,
-  translations: Translations,
-  extensions: string[],
-  recursive: boolean,
-  namespaceSeparator: string,
-  namespace: string,
-): void {
-  const entries = readdirSync(dir, { withFileTypes: true })
-
-  for (const entry of entries) {
-    const fullPath = join(dir, entry.name)
-
-    if (entry.isDirectory()) {
-      const locale = entry.name
-      if (isLocaleCode(locale)) {
-        loadLocaleDirectorySync(fullPath, locale, translations, extensions)
-      }
-      else if (recursive) {
-        const newNamespace = namespace
-          ? `${namespace}${namespaceSeparator}${entry.name}`
-          : entry.name
-        loadDirectorySync(fullPath, translations, extensions, recursive, namespaceSeparator, newNamespace)
-      }
-    }
-    else if (entry.isFile()) {
-      const ext = extname(entry.name)
-      if (extensions.includes(ext)) {
-        const locale = basename(entry.name, ext)
-        if (!locale || FORBIDDEN_NESTED_KEYS.has(locale))
-          continue
-        if (!Object.hasOwn(translations, locale))
-          translations[locale] = {}
-
-        const messages = loadFileSync(fullPath)
-        if (namespace)
-          setNested(translations[locale]!, namespace, messages, namespaceSeparator)
-        else
-          translations[locale] = deepMerge(translations[locale]!, messages)
-      }
-    }
-  }
+interface TranslationFile {
+  path: string
+  locale: string
+  namespace: string[]
 }
 
-function loadLocaleDirectorySync(
+/** Both loaders must assemble the same catalog from the same files. */
+function* translationFiles(
   dir: string,
-  locale: string,
-  translations: Translations,
   extensions: string[],
-): void {
-  if (!locale || FORBIDDEN_NESTED_KEYS.has(locale))
-    return
-  if (!Object.hasOwn(translations, locale))
-    translations[locale] = {}
-
-  const entries = readdirSync(dir, { withFileTypes: true })
-  for (const entry of entries) {
+  recursive: boolean,
+  separator: string,
+  namespace: string[] = [],
+  parentLocale?: string,
+): Generator<TranslationFile> {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory() && !parentLocale) {
+      if (isLocaleCode(entry.name))
+        yield* translationFiles(path, extensions, recursive, separator, namespace, entry.name)
+      else if (recursive)
+        yield* translationFiles(path, extensions, recursive, separator, [...namespace, ...entry.name.split(separator)])
+    }
     if (!entry.isFile()) continue
     const ext = extname(entry.name)
     if (!extensions.includes(ext)) continue
+    const name = basename(entry.name, ext)
+    if (!name || FORBIDDEN_NESTED_KEYS.has(name)) continue
 
-    const fullPath = join(dir, entry.name)
-    const namespace = basename(entry.name, ext)
-    if (!namespace || FORBIDDEN_NESTED_KEYS.has(namespace))
-      continue
-
-    const messages = loadFileSync(fullPath)
-    if (namespace === locale)
-      translations[locale] = deepMerge(translations[locale]!, messages)
-    else
-      translations[locale]![namespace] = messages
+    // admin/en.json and admin/en/en.json both contribute to en.admin.
+    const parts = parentLocale && name !== parentLocale ? [...namespace, name] : namespace
+    if (parts.some(part => !part || FORBIDDEN_NESTED_KEYS.has(part))) continue
+    yield { path, locale: parentLocale ?? name, namespace: parts }
   }
+}
+
+function registerFile(translations: Translations, file: TranslationFile, messages: TranslationMessages): void {
+  const { locale, namespace } = file
+  const branch = namespace.reduceRight<TranslationMessages>((nested, key) => ({ [key]: nested }), messages)
+  const existing = Object.hasOwn(translations, locale) ? translations[locale] : undefined
+  translations[locale] = deepMerge(existing ?? {}, branch)
 }
 
 /**
@@ -253,119 +226,6 @@ export function loadFileSync(filePath: string, options: LoadFileOptions = {}): T
     }
     default:
       throw new Error(`Unsupported file type for synchronous loading: ${ext}`)
-  }
-}
-
-/**
- * Recursively load a directory
- */
-async function loadDirectory(
-  dir: string,
-  translations: Translations,
-  extensions: string[],
-  recursive: boolean,
-  namespaceSeparator: string,
-  namespace: string,
-  allowCodeExecution: boolean | undefined,
-): Promise<void> {
-  const entries = readdirSync(dir, { withFileTypes: true })
-
-  for (const entry of entries) {
-    const fullPath = join(dir, entry.name)
-
-    if (entry.isDirectory()) {
-      // Check if this is a locale directory (e.g., "en", "fr", "de")
-      const locale = entry.name
-
-      // If it looks like a locale code, load all files in it as that locale
-      if (isLocaleCode(locale)) {
-        await loadLocaleDirectory(fullPath, locale, translations, extensions, allowCodeExecution)
-      }
-      else if (recursive) {
-        // Otherwise, treat as namespace
-        const newNamespace = namespace
-          ? `${namespace}${namespaceSeparator}${entry.name}`
-          : entry.name
-
-        await loadDirectory(
-          fullPath,
-          translations,
-          extensions,
-          recursive,
-          namespaceSeparator,
-          newNamespace,
-          allowCodeExecution,
-        )
-      }
-    }
-    else if (entry.isFile()) {
-      const ext = extname(entry.name)
-
-      if (extensions.includes(ext)) {
-        // File name (without extension) is the locale
-        const locale = basename(entry.name, ext)
-        if (!locale || FORBIDDEN_NESTED_KEYS.has(locale))
-          continue
-
-        if (!Object.hasOwn(translations, locale)) {
-          translations[locale] = {}
-        }
-
-        const messages = await loadFile(fullPath, { allowCodeExecution })
-
-        if (namespace) {
-          // Nest under namespace
-          setNested(translations[locale]!, namespace, messages, namespaceSeparator)
-        }
-        else {
-          // Merge at root
-          translations[locale] = deepMerge(translations[locale]!, messages)
-        }
-      }
-    }
-  }
-}
-
-/**
- * Load all translation files in a locale directory
- */
-async function loadLocaleDirectory(
-  dir: string,
-  locale: string,
-  translations: Translations,
-  extensions: string[],
-  allowCodeExecution: boolean | undefined,
-): Promise<void> {
-  if (!locale || FORBIDDEN_NESTED_KEYS.has(locale))
-    return
-
-  if (!Object.hasOwn(translations, locale)) {
-    translations[locale] = {}
-  }
-
-  const entries = readdirSync(dir, { withFileTypes: true })
-
-  for (const entry of entries) {
-    if (!entry.isFile()) continue
-
-    const ext = extname(entry.name)
-    if (!extensions.includes(ext)) continue
-
-    const fullPath = join(dir, entry.name)
-    const namespace = basename(entry.name, ext)
-    if (!namespace || FORBIDDEN_NESTED_KEYS.has(namespace))
-      continue
-
-    const messages = await loadFile(fullPath, { allowCodeExecution })
-
-    // If the file is named after the locale (e.g., "en.json" in "en" folder), merge at root
-    if (namespace === locale) {
-      translations[locale] = deepMerge(translations[locale]!, messages)
-    }
-    else {
-      // Otherwise, use filename as namespace
-      translations[locale]![namespace] = messages
-    }
   }
 }
 
@@ -455,32 +315,7 @@ function isLocaleCode(str: string): boolean {
   return /^[a-z]{2}(?:-[A-Z]{2})?(?:-[A-Za-z]+)?$/i.test(str)
 }
 
-/**
- * Set a nested value in an object
- */
 const FORBIDDEN_NESTED_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
-
-function setNested(
-  obj: TranslationMessages,
-  path: string,
-  value: TranslationMessages,
-  separator: string,
-): void {
-  const parts = path.split(separator)
-  let current = obj
-
-  for (let i = 0; i < parts.length - 1; i++) {
-    const part = parts[i]
-    if (!part || FORBIDDEN_NESTED_KEYS.has(part)) return
-    if (!Object.hasOwn(current, part) || typeof current[part] === 'string') {
-      current[part] = {}
-    }
-    current = current[part] as TranslationMessages
-  }
-
-  const lastPart = parts[parts.length - 1]
-  if (lastPart && !FORBIDDEN_NESTED_KEYS.has(lastPart)) current[lastPart] = value
-}
 
 /**
  * Deep merge two objects
@@ -533,7 +368,10 @@ export function createLoader(directory: string, options: Partial<Omit<LoaderOpti
       const ext = extname(fullPath).toLowerCase()
       if (allowedExtensions && !allowedExtensions.includes(ext))
         throw new Error(`[i18n] Disallowed translation file extension "${ext}" for "${filename}"`)
-      return await loadLocale(locale, fullPath, { rootDir: root, allowCodeExecution })
+      const fileOptions = { rootDir: root, allowCodeExecution }
+      return options.register === false
+        ? loadFile(fullPath, fileOptions)
+        : loadLocale(locale, fullPath, fileOptions)
     },
   }
 }

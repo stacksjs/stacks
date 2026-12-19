@@ -70,4 +70,35 @@ describe('i18n loader', () => {
     // all the way to es:
     expect(i18n.t('greeting')).toBe('Hello')
   })
+
+  it('preserves parent namespaces when a locale directory appears below them', async () => {
+    const { loadFromDirectory, loadFromDirectorySync } = await import('../src/loader')
+    mkdirSync(join(tmpDir, 'admin', 'en'), { recursive: true })
+    writeFileSync(join(tmpDir, 'admin', 'en', 'en.json'), '{"title":"Admin"}')
+    writeFileSync(join(tmpDir, 'admin', 'en', 'users.yml'), 'title: Users')
+    const options = { directory: tmpDir, recursive: true, register: false }
+    const expected = { en: { admin: { title: 'Admin', users: { title: 'Users' } } } }
+    expect(loadFromDirectorySync(options)).toEqual(expected)
+    expect(await loadFromDirectory(options)).toEqual(expected)
+  })
+
+  it('combines messages split between files sharing a namespace', async () => {
+    const { loadFromDirectory, loadFromDirectorySync } = await import('../src/loader')
+    mkdirSync(join(tmpDir, 'fr'))
+    writeFileSync(join(tmpDir, 'fr', 'shop.json'), '{"cart":{"label":"Panier"}}')
+    writeFileSync(join(tmpDir, 'fr', 'shop.yml'), 'cart:\n  clear: Vider')
+    const options = { directory: tmpDir, register: false }
+    const expected = { fr: { shop: { cart: { label: 'Panier', clear: 'Vider' } } } }
+    expect(loadFromDirectorySync(options)).toEqual(expected)
+    expect(await loadFromDirectory(options)).toEqual(expected)
+  })
+
+  it('keeps loadLocale out of global translations when register is false', async () => {
+    const { createLoader } = await import('../src/loader')
+    const { te } = await import('../src/translator')
+    writeFileSync(join(tmpDir, 'local.json'), '{"privateKey":"Only here"}')
+    const loader = createLoader(tmpDir, { register: false })
+    expect(await loader.loadLocale('de', 'local.json')).toEqual({ privateKey: 'Only here' })
+    expect(te('privateKey', 'de')).toBe(false)
+  })
 })
