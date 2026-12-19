@@ -123,14 +123,23 @@ export default new Action({
     }
 
     // Let the shopper review a new catalog price and any change in shipping.
-    const changed = lines.filter((line, index) => line.unitPrice !== Number(items[index].unit_price))
+    const changed = lines.flatMap((line, index) => {
+      const original = items[index]
+      return line.unitPrice === Number(original.unit_price) ? [] : [{ line, original }]
+    })
     if (changed.length) {
       await db.transaction(async (tx: any) => {
-        for (const line of changed) {
+        // Match cart edits' lock order and leave converted carts untouched.
+        const current = await lockRow(tx, 'carts', { id: cart.id, session_token: token, status: 'active' })
+        if (!current)
+          return
+        for (const { line, original } of changed) {
           await tx.updateTable('cart_items')
             .set({ unit_price: line.unitPrice, total_price: line.unitPrice * line.quantity })
             .where('id', '=', line.id)
             .where('cart_id', '=', cart.id)
+            .where('product_sku', '=', original.product_sku)
+            .where('unit_price', '=', original.unit_price)
             .where('quantity', '=', line.quantity)
             .execute()
         }

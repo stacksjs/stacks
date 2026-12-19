@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test'
 import { refreshDatabase } from '../../../commerce/src/tests/setup'
 import { db } from '@stacksjs/database/runtime'
+import { registerPersistentQueryHooks } from '@stacksjs/query-builder'
 import * as receipts from '../../../../defaults/app/Mail/OrderConfirmation'
 import add from '../../../../defaults/app/Actions/Storefront/AddToCartAction'
 import place from '../../../../defaults/app/Actions/Storefront/PlaceOrderAction'
@@ -113,6 +114,31 @@ test('a catalog price change refreshes the cart for review before ordering', asy
   expect(await drawer()).toMatchObject({ subtotal: 5000, items: [{ price: 2500, lineTotal: 5000 }] })
   expect(await place.handle(request() as never)).toMatchObject({ ok: true, total: 5000, shipping: 0 })
 })
+
+for (const [scenario, edit, expectedPrice] of [
+  ['converted cart', "UPDATE carts SET status = 'converted'", 850],
+  ['newer line price', 'UPDATE cart_items SET unit_price = 900, total_price = 1800', 900],
+] as const) {
+  test(`price refresh leaves a ${scenario} intact`, async () => {
+    await database.updateTable('products').set({ price: 2500 }).where('id', '=', 1).execute()
+    // Interleave the other writer after checkout reads the catalog, before it can reprice.
+    const stop = registerPersistentQueryHooks({
+      onQueryEnd(event) {
+        if (event.kind === 'select' && event.sql.includes('products'))
+          database.unsafe(edit).execute()
+      },
+    })
+    try {
+      expect(await place.handle(request() as never)).toMatchObject({ status: 409 })
+    }
+    finally {
+      stop()
+    }
+    expect(await database.selectFrom('cart_items').selectAll().executeTakeFirst()).toMatchObject({
+      unit_price: expectedPrice, total_price: expectedPrice * 2,
+    })
+  })
+}
 
 test('a rejected discount code does not register a customer', async () => {
   await database.updateTable('carts').set({ discount_code: 'EXPIRED' }).where('id', '=', 1).execute()
