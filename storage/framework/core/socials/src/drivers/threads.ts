@@ -13,7 +13,7 @@ import type {
 } from '../types'
 import { rejectPostVideo } from '../media'
 import { exceedsLimit } from '../text'
-import { checkSchedule } from '../publication'
+import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 import { isMissingGraphObject } from '../meta-graph'
 
@@ -253,7 +253,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
         },
         accessToken,
       )
-      if (!container.id)
+      if (!validReference(container?.id))
         throw new ThreadsApiError('Threads did not return a media container id.', 400, JSON.stringify(container))
       return container.id
     }
@@ -271,6 +271,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     if (images.length > 1) {
       const children: string[] = []
       for (const image of images) children.push(await create({ ...imageFields(image), is_carousel_item: 'true' }))
+      for (const child of children) await this.waitForContainer(child, accessToken)
       creationId = await create({ media_type: 'CAROUSEL', children: children.join(','), ...postFields })
     }
     else if (images.length === 1) {
@@ -297,7 +298,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       accessToken,
     )
 
-    if (!published.id) {
+    if (!validReference(published?.id)) {
       throw new ThreadsApiError('Threads did not return a published post id.', 400, JSON.stringify(published))
     }
 

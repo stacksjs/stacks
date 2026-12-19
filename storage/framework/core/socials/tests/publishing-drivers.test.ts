@@ -1419,3 +1419,55 @@ it('distinguishes a Bluesky retry from a different post with the same text', asy
   stored.uri = uri
   expect((await publish()).uri).toBe(uri)
 })
+
+it('requires a usable remote post reference before reporting publication', async () => {
+  const identity = { handle: 'example', accessToken: 'AT', did: 'https://social.example' }
+  mockMastodonFetch(url => url.endsWith('/media') ? { id: 'c1' } : url.includes('fields=status')
+    ? { status_code: 'FINISHED' }
+    : url.endsWith('/threads') ? { id: 'c2' } : { id: ' ', data: { id: ' ' } })
+  for (const driver of [
+    new MastodonPublishingDriver(), new TwitterPublishingDriver(), new LinkedInPublishingDriver(),
+    new ThreadsPublishingDriver(), new InstagramPublishingDriver(), new BlueskyPublishingDriver(),
+  ]) {
+    const media = driver.provider === 'instagram' ? [{ url: 'https://cdn.example/photo.jpg' }] : []
+    await expect(driver.publish(identity, { text: 'ready', media })).rejects.toThrow('post id')
+  }
+})
+
+it('waits for Mastodon to finish an asynchronous image upload before publishing', async () => {
+  const identity = { handle: 'example', did: 'https://social.example', accessToken: 'AT' }
+  const sent = mockMastodonFetch((url) => {
+    if (url.endsWith('/media')) return Response.json({ id: '5', url: null }, { status: 202 })
+    if (url.endsWith('/media/5')) return { id: '5', type: 'image', url: 'https://cdn.example/5.png' }
+    return { id: 'post' }
+  })
+  await new MastodonPublishingDriver().publish(identity, { text: 'caption', media: [{ bytes: PNG }] })
+  expect(sent.slice(1).map(request => new URL(request.url).pathname)).toEqual(['/api/v2/media', '/api/v1/media/5', '/api/v1/statuses'])
+})
+
+it('stops on an unconfirmed attachment instead of publishing partial media', async () => {
+  const identity = { handle: 'example', did: 'https://social.example', accessToken: 'AT' }
+  for (const driver of [
+    new MastodonPublishingDriver(), new TwitterPublishingDriver(), new BlueskyPublishingDriver(),
+    new ThreadsPublishingDriver(), new InstagramPublishingDriver(), new LinkedInPublishingDriver(),
+  ]) {
+    const sent = mockMastodonFetch(() => ({ id: ' ', blob: {}, value: { image: ' ', uploadUrl: 'https://api.linkedin.com/image' } }))
+    const media = [{ bytes: JPEG, url: 'https://cdn.example/1.jpg' }]
+    await expect(driver.publish(identity, { text: 'photo', media })).rejects.toThrow()
+    expect(sent.filter(request => request.method !== 'GET')).toHaveLength(1)
+    expect(sent.some(request => request.url.includes('fields=status'))).toBe(false)
+  }
+})
+
+it('checks each carousel item before creating the parent container', async () => {
+  const identity = { handle: 'example', did: '42', accessToken: 'AT' }
+  for (const driver of [new ThreadsPublishingDriver(), new InstagramPublishingDriver()]) {
+    let created = 0
+    const sent = mockFetch(url => url.includes('fields=status')
+      ? { status: 'ERROR', status_code: 'ERROR' }
+      : { id: String(++created) })
+    const media = [{ url: 'https://cdn.example/1.jpg' }, { url: 'https://cdn.example/2.jpg' }]
+    await expect(driver.publish(identity, { text: 'photos', media })).rejects.toThrow('ERROR')
+    expect(sent.some(request => form(request).media_type === 'CAROUSEL')).toBe(false)
+  }
+})

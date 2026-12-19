@@ -12,7 +12,7 @@ import type {
 import { rejectPostVideo } from '../media'
 import { isMissingGraphObject, META_GRAPH_VERSION } from '../meta-graph'
 import { exceedsLimit } from '../text'
-import { checkSchedule } from '../publication'
+import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 
 /** Items Instagram takes in one carousel. */
@@ -279,7 +279,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
         },
         accessToken,
       )
-      if (!container.id)
+      if (!validReference(container?.id))
         throw new InstagramApiError('Instagram did not return a media container id.', 400, JSON.stringify(container))
       return container.id
     }
@@ -296,6 +296,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     if (images.length > 1) {
       const children: string[] = []
       for (const image of images) children.push(await create({ ...imageFields(image), is_carousel_item: 'true' }))
+      for (const child of children) await this.waitForContainer(child, accessToken)
       creationId = await create({ media_type: 'CAROUSEL', children: children.join(','), caption: post.text })
     }
     else {
@@ -317,7 +318,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
       accessToken,
     )
 
-    if (!published.id) {
+    if (!validReference(published?.id)) {
       throw new InstagramApiError('Instagram did not return a published post id.', 400, JSON.stringify(published))
     }
 

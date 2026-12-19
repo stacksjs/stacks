@@ -10,3 +10,8 @@ export function checkSchedule(scheduledAt?: string): string | undefined {
   if (due > Date.now()) throw new Error('This scheduled post is not due yet.')
   return new Date(due).toISOString()
 }
+
+/** References are passed on to later writes, so preserve them as opaque strings. */
+export function validReference(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && !/\s/.test(value)
+}

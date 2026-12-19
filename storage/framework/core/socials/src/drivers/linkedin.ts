@@ -13,7 +13,7 @@ import type {
   TimelineResult,
 } from '../types'
 import { outboundUrlProblem } from '@stacksjs/security'
-import { checkSchedule } from '../publication'
+import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 import { fetchPostImage, rejectPostVideo, resolvePostImage } from '../media'
 import { createS256Proof } from '../pkce'
@@ -323,7 +323,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
 
     const uploadUrl = initialized.value?.uploadUrl
     const image = initialized.value?.image
-    if (!uploadUrl || !image) {
+    if (!uploadUrl || !validReference(image)) {
       throw new LinkedInApiError('LinkedIn did not return an image upload URL.', 400, JSON.stringify(initialized))
     }
 
@@ -438,6 +438,9 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     const uri = response.headers.get('x-restli-id')
       || response.headers.get('x-linkedin-id')
       || ''
+
+    if (!validReference(uri))
+      throw new LinkedInApiError('LinkedIn did not return a post id. Check the account before retrying.', 400, '')
 
     return {
       provider: this.provider,

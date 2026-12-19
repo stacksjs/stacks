@@ -16,7 +16,7 @@ import type {
 import { fetchPublicUrl } from '@stacksjs/security'
 import { fetchPostImage, resolvePostImage, validatePostVideo } from '../media'
 import { exceedsLimit, graphemes } from '../text'
-import { checkSchedule } from '../publication'
+import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 
 /** The counts on a Mastodon status entity. */
@@ -107,7 +107,7 @@ const LIMITS_TTL_MS = 60 * 60 * 1000
 /** How soon an instance that could not be asked is asked again. */
 const LIMITS_RETRY_MS = 60 * 1000
 const MAX_LIMITS_CACHE_ENTRIES = 256
-const VIDEO_PROCESSING_TIMEOUT_MS = 60_000
+const MEDIA_PROCESSING_TIMEOUT_MS = 60_000
 
 interface MastodonMediaAttachment {
   id: string
@@ -320,8 +320,8 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     mimeType: string,
     altText?: string,
   ): Promise<string> {
-    const media = await this.createMediaAttachment(identity, bytes, mimeType, altText)
-    return media.id
+    const media = await this.createMediaAttachment(identity, bytes, mimeType, altText, AbortSignal.timeout(60_000))
+    return this.readyAttachment(identity, media, 'image')
   }
 
   private async createMediaAttachment(
@@ -345,12 +345,18 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
 
   private async uploadVideo(identity: SocialIdentityCredentials, video: PostVideo): Promise<string> {
     const uploaded = await this.createMediaAttachment(identity, video.bytes, video.mimeType, video.altText, AbortSignal.timeout(60_000))
-    if (typeof uploaded.id !== 'string' || !/^[a-z0-9_-]{1,128}$/i.test(uploaded.id))
-      throw new Error('Mastodon did not return a valid video attachment ID.')
+    return this.readyAttachment(identity, uploaded, 'video')
+  }
+
+  private async readyAttachment(identity: SocialIdentityCredentials, uploaded: MastodonMediaAttachment, kind: 'video' | 'image'): Promise<string> {
+    if (typeof uploaded?.id !== 'string' || !/^[a-z0-9_-]{1,128}$/i.test(uploaded.id))
+      throw new Error(`Mastodon did not return a valid ${kind} attachment ID.`)
+    // Some synchronous image endpoints return just an ID. A null URL means pending.
+    if (kind === 'image' && uploaded.url === undefined) return uploaded.id
 
     const statusUrl = `${this.instanceOf(identity)}/api/v1/media/${uploaded.id}`
     const headers = { authorization: `Bearer ${this.tokenOf(identity)}` }
-    const signal = AbortSignal.timeout(VIDEO_PROCESSING_TIMEOUT_MS)
+    const signal = AbortSignal.timeout(MEDIA_PROCESSING_TIMEOUT_MS)
     let attachment = uploaded
     while (!attachment.url) {
       if (signal.aborted)
@@ -365,8 +371,8 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
       }
       if (!attachment.url) await Bun.sleep(1000)
     }
-    if (attachment.id !== uploaded.id || typeof attachment.url !== 'string' || (attachment.type !== 'video' && attachment.type !== 'gifv'))
-      throw new Error('Mastodon did not return a processed video attachment.')
+    if (attachment.id !== uploaded.id || !validReference(attachment.url) || (attachment.type !== kind && attachment.type !== 'gifv'))
+      throw new Error(`Mastodon did not return a processed ${kind} attachment.`)
     return uploaded.id
   }
 
@@ -431,6 +437,9 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
       `${instance}/api/v1/statuses`,
       { method: 'POST', headers, body: JSON.stringify(body) },
     )
+
+    if (!validReference(status?.id))
+      throw new MastodonApiError('Mastodon did not return a post id. Check the account before retrying.', 400, '')
 
     return {
       provider: this.provider,

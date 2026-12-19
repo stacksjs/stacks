@@ -18,7 +18,7 @@ import type {
 import { fetchPublicUrl, outboundUrlProblem } from '@stacksjs/security'
 import { fetchPostImage, readImageDimensions, resolvePostImage, validatePostVideo } from '../media'
 import { exceedsLimit } from '../text'
-import { checkSchedule } from '../publication'
+import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 
 /** The ATProto collection every Bluesky post record lives in. */
@@ -581,6 +581,9 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
 
     const payload = await this.createPostRecord(identity, repo, record, options.rkey)
 
+    if (!validReference(payload?.uri))
+      throw new BlueskyApiError('Bluesky did not return a post id. Check the account before retrying.', 400, '')
+
     return {
       provider: this.provider,
       uri: payload.uri,
@@ -840,7 +843,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     if (bytes.length > BLUESKY_MAX_BLOB_BYTES)
       throw new Error('Bluesky images must be 1MB or smaller.')
 
-    const payload = await this.request<{ blob: unknown }>(
+    const payload = await this.request<{ blob?: { ref?: string | { $link?: string } } }>(
       new URL(`${this.service}/xrpc/com.atproto.repo.uploadBlob`),
       {
         method: 'POST',
@@ -856,6 +859,9 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
       },
     )
 
+    const ref = payload?.blob?.ref
+    if (!validReference(typeof ref === 'string' ? ref : ref?.$link))
+      throw new BlueskyApiError('Bluesky did not return an image blob reference.', 502, '')
     return payload.blob
   }
 

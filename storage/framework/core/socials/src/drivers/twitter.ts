@@ -20,7 +20,7 @@ import { Buffer } from 'node:buffer'
 import { fetcher } from '@stacksjs/api'
 import { config } from '@stacksjs/config'
 import { AbstractProvider } from '../abstract'
-import { checkSchedule } from '../publication'
+import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 import { ConfigException } from '../exceptions'
 import { fetchPostImage, rejectPostVideo, resolvePostImage } from '../media'
@@ -316,7 +316,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
     )
 
     const mediaId = payload.data?.id || payload.media_id_string || payload.id
-    if (!mediaId) {
+    if (!validReference(mediaId)) {
       throw new TwitterApiError('Twitter did not return a media id.', 400, JSON.stringify(payload))
     }
     return mediaId
@@ -383,7 +383,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
     )
 
     const id = payload.data?.id
-    if (!id) throw new TwitterApiError('Twitter did not return a tweet id.', 400, JSON.stringify(payload))
+    if (!validReference(id)) throw new TwitterApiError('Twitter did not return a post id.', 400, JSON.stringify(payload))
 
     return {
       provider: this.provider,
