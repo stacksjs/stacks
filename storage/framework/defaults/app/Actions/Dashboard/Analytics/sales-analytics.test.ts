@@ -103,3 +103,16 @@ test('reports product revenue with numeric category foreign keys and uncategoriz
   )
   expect(result.categories.map(row => [row.name, row.revenue])).toEqual([['Tools', 50], ['Uncategorized', 25]])
 })
+
+test('keeps every day and currency in the selected sales period', () => {
+  const orders = Array.from({ length: 16 }, (_, day) => ['USD', 'EUR'].map(currency => ({
+    id: String(day) + currency,
+    status: 'DELIVERED',
+    totalAmount: 100,
+    currency,
+    createdAt: new Date(now.getTime() - day * 86_400_000).toISOString(),
+  }))).flat()
+  const report = buildSalesAnalytics(orders, [], [], [], [], 'month', now)
+  expect(report.dailyOrders).toHaveLength(32)
+  expect(report.dailyOrders.at(-1)?.date).toBe('2026-07-14')
+})

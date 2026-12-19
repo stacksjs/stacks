@@ -113,7 +113,7 @@ function groupedCounts(rows: any[], idKey: string): Map<string, Record<string, n
     if (!id || !status)
       continue
     const current = grouped.get(id) || {}
-    current[status] = number(value(row, 'count'))
+    current[status] = (current[status] || 0) + number(value(row, 'count'))
     grouped.set(id, current)
   }
   return grouped
@@ -124,6 +124,10 @@ function countMap(rows: any[], idKey: string): Map<string, number> {
     text(value(row, idKey)),
     number(value(row, 'count')),
   ]))
+}
+
+function rate(count: number, sent: number): number {
+  return sent > 0 ? count / sent * 100 : 0
 }
 
 export function normalizeCampaigns(
@@ -154,7 +158,10 @@ export function normalizeCampaigns(
     const id = text(value(campaign, 'id'))
     const emailListId = text(value(campaign, 'email_list_id', 'emailListId'))
     const delivery = sends.get(id) || {}
-    const sentCount = delivery.sent || number(value(campaign, 'sent_count', 'sentCount'))
+    // A send changes status after provider feedback. Keep it in the rate denominator.
+    const sentCount = sends.has(id)
+      ? (delivery.sent || 0) + (delivery.delivered || 0) + (delivery.bounced || 0) + (delivery.complained || 0)
+      : number(value(campaign, 'sent_count', 'sentCount'))
     const openedCount = opens.get(id) || 0
     const clickedCount = clicks.get(id) || 0
     const list = listsById.get(emailListId)
@@ -173,16 +180,16 @@ export function normalizeCampaigns(
       emailListName: list?.name || (emailListId ? `Email list ${emailListId}` : 'Not assigned'),
       scheduledAt: text(value(campaign, 'scheduled_at', 'scheduledAt')),
       sentAt: text(value(campaign, 'sent_at', 'sentAt')),
-      audienceSize: list?.activeMembers || number(value(campaign, 'audience_size', 'audienceSize')),
+      audienceSize: list?.activeMembers ?? number(value(campaign, 'audience_size', 'audienceSize')),
       sentCount,
       queuedCount: delivery.queued || 0,
-      failedCount: delivery.failed || 0,
+      failedCount: (delivery.failed || 0) + (delivery.undelivered || 0),
       bouncedCount: delivery.bounced || 0,
       complainedCount: delivery.complained || 0,
       openedCount,
       clickedCount,
-      openRate: sentCount > 0 ? openedCount / sentCount * 100 : number(value(campaign, 'open_rate', 'openRate')),
-      clickRate: sentCount > 0 ? clickedCount / sentCount * 100 : number(value(campaign, 'click_rate', 'clickRate')),
+      openRate: sends.has(id) ? rate(openedCount, sentCount) : number(value(campaign, 'open_rate', 'openRate')),
+      clickRate: sends.has(id) ? rate(clickedCount, sentCount) : number(value(campaign, 'click_rate', 'clickRate')),
       conversionRate: number(value(campaign, 'conversion_rate', 'conversionRate')),
       budget: number(value(campaign, 'budget')),
       spent: number(value(campaign, 'spent')),
@@ -277,6 +284,8 @@ export function validateCampaignWriteData(
     if (scheduledAt <= now.getTime())
       return 'Campaign schedule time must be in the future.'
   }
+  if (!/^[A-Z]{3}$/.test(data.currency))
+    return 'Enter a three-letter currency code.'
   if (data.budget !== null && !isMinorAmount(data.budget))
     return 'Campaign budgets must be a whole number of minor units, for example 1999 for 19.99.'
   if (!isMinorAmount(data.spent))

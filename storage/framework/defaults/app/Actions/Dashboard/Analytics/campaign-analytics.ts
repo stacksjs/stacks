@@ -1,4 +1,5 @@
 import type { AnalyticsRange } from './request-analytics'
+import { analyticsTime } from './analytics-record'
 
 export interface CampaignAnalyticsRow {
   id: string
@@ -21,15 +22,6 @@ const RANGE_DAYS: Record<AnalyticsRange, number> = {
   week: 7,
   month: 30,
   year: 365,
-}
-
-function timestamp(value: string): number {
-  if (!value)
-    return Number.NaN
-  const normalized = /^\d{4}-\d{2}-\d{2} \d/.test(value)
-    ? `${value.replace(' ', 'T')}Z`
-    : value
-  return new Date(normalized).getTime()
 }
 
 function normalizeCurrency(value: string): string {
@@ -87,7 +79,7 @@ export function buildCampaignAnalytics(
 ) {
   const start = new Date(now.getTime() - RANGE_DAYS[range] * 24 * 60 * 60 * 1000)
   const campaigns = allCampaigns
-    .filter(campaign => timestamp(campaign.createdAt) >= start.getTime() && timestamp(campaign.createdAt) <= now.getTime())
+    .filter(campaign => analyticsTime(campaign.createdAt) >= start.getTime() && analyticsTime(campaign.createdAt) <= now.getTime())
     .map(campaign => ({
       ...campaign,
       currency: normalizeCurrency(campaign.currency),

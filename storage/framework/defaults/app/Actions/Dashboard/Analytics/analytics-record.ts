@@ -78,16 +78,27 @@ export function analyticsCurrency(value: unknown, source: string, field = 'curre
   return currency
 }
 
-export function analyticsTimestamp(value: unknown, source: string, field = 'created_at'): string {
-  const raw = value instanceof Date
-    ? value
-    : typeof value === 'string' && value.trim()
-      ? new Date(/^\d{4}-\d{2}-\d{2} \d/.test(value)
-          ? `${value.trim().replace(' ', 'T')}Z`
-          : value.trim())
-      : null
+// Database timestamps without a zone represent UTC. Retain explicit offsets
+// and expand the hour-only offset sometimes returned by Postgres.
+export function analyticsTime(value: string): number {
+  const raw = value.trim()
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}(?::?\d{2})?)?)?$/i.exec(raw)
+  if (!match)
+    return Number.NaN
+  const [, day, time, offset] = match
+  if (!day)
+    return Number.NaN
+  if (Number(day.slice(-2)) > 28 && new Date(day).toJSON()?.slice(0, 10) !== day)
+    return Number.NaN
+  if (!time)
+    return Date.parse(day)
+  const zone = offset?.length === 3 ? `${offset}:00` : offset || 'Z'
+  return Date.parse(`${day}T${time}${zone}`)
+}
 
-  if (!raw || !Number.isFinite(raw.getTime()))
+export function analyticsTimestamp(value: unknown, source: string, field = 'created_at'): string {
+  const time = value instanceof Date ? value.getTime() : typeof value === 'string' ? analyticsTime(value) : Number.NaN
+  if (!Number.isFinite(time))
     throw fieldError(source, field, 'a valid timestamp')
-  return raw.toISOString()
+  return new Date(time).toISOString()
 }

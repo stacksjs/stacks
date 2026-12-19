@@ -54,3 +54,12 @@ describe('event analytics', () => {
     expect(result.events).toEqual([])
   })
 })
+
+test('keeps events in separate hourly buckets on consecutive dates', () => {
+  const event = { name: 'view', category: 'custom', path: '/', value: 0, currency: 'USD' }
+  const result = buildEventAnalytics([
+    { ...event, id: '1', createdAt: '2026-07-28 12:30:00' },
+    { ...event, id: '2', createdAt: '2026-07-29 12:00:00' },
+  ], 'day', now)
+  expect(result.timeline).toEqual([{ date: '2026-07-28T12:00Z', count: 1 }, { date: '2026-07-29T12:00Z', count: 1 }])
+})

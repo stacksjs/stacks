@@ -1,4 +1,6 @@
 import type { AnalyticsRange } from './request-analytics'
+import { analyticsTime } from './analytics-record'
+import { analyticsDateKey } from './request-analytics'
 
 export interface AnalyticsEventRow {
   id: string
@@ -17,15 +19,6 @@ const RANGE_DAYS: Record<AnalyticsRange, number> = {
   year: 365,
 }
 
-function timestamp(value: string): number {
-  if (!value)
-    return Number.NaN
-  const normalized = /^\d{4}-\d{2}-\d{2} \d/.test(value)
-    ? `${value.replace(' ', 'T')}Z`
-    : value
-  return new Date(normalized).getTime()
-}
-
 function normalizeCurrency(value: string): string {
   return value.trim().toUpperCase() || 'USD'
 }
@@ -41,15 +34,6 @@ function percentage(value: number, total: number): number {
   return total > 0 ? Math.round((value / total) * 1000) / 10 : 0
 }
 
-function dateKey(time: number, range: AnalyticsRange): string {
-  const date = new Date(time)
-  if (range === 'day')
-    return `${String(date.getUTCHours()).padStart(2, '0')}:00`
-  if (range === 'year')
-    return date.toISOString().slice(0, 7)
-  return date.toISOString().slice(0, 10)
-}
-
 export function buildEventAnalytics(
   allEvents: AnalyticsEventRow[],
   range: AnalyticsRange,
@@ -57,13 +41,13 @@ export function buildEventAnalytics(
 ) {
   const start = new Date(now.getTime() - RANGE_DAYS[range] * 24 * 60 * 60 * 1000)
   const events = allEvents
-    .filter(event => timestamp(event.createdAt) >= start.getTime() && timestamp(event.createdAt) <= now.getTime())
+    .filter(event => analyticsTime(event.createdAt) >= start.getTime() && analyticsTime(event.createdAt) <= now.getTime())
     .map(event => ({
       ...event,
       category: event.category || 'custom',
       currency: normalizeCurrency(event.currency),
     }))
-    .sort((left, right) => timestamp(right.createdAt) - timestamp(left.createdAt))
+    .sort((left, right) => analyticsTime(right.createdAt) - analyticsTime(left.createdAt))
 
   const eventMap = new Map<string, { name: string, category: string, currency: string, count: number, value: number, lastSeen: string }>()
   for (const event of events) {
@@ -78,7 +62,7 @@ export function buildEventAnalytics(
     }
     total.count++
     total.value += event.value
-    if (timestamp(event.createdAt) > timestamp(total.lastSeen))
+    if (analyticsTime(event.createdAt) > analyticsTime(total.lastSeen))
       total.lastSeen = event.createdAt
     eventMap.set(key, total)
   }
@@ -99,7 +83,7 @@ export function buildEventAnalytics(
 
   const timelineMap = new Map<string, number>()
   for (const event of events) {
-    const key = dateKey(timestamp(event.createdAt), range)
+    const key = analyticsDateKey(analyticsTime(event.createdAt), range)
     timelineMap.set(key, (timelineMap.get(key) || 0) + 1)
   }
 

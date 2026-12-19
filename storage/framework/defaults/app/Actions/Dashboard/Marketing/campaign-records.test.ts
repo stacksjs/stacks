@@ -79,3 +79,27 @@ test('rejects list identifiers that would silently select a different audience t
     expect(validateCampaignWriteData(data)).toBe('Email campaigns require an email list.')
   }
 })
+
+test('counts recipients after delivery updates and carries failed outcomes into the summary', () => {
+  const statuses = ['sent', 'delivered', 'bounced', 'complained', 'undelivered', 'failed']
+  const result = normalizeCampaigns(
+    [{ id: 4, status: 'sent' }], [], [],
+    statuses.map(status => ({ campaign_id: 4, status, count: 1 })),
+    [{ campaign_id: 4, count: 2 }], [],
+  )
+  expect(result.summary).toMatchObject({ recipients: 4, failedDeliveries: 4 })
+  expect(result.records[0]).toMatchObject({ sentCount: 4, openRate: 50 })
+})
+
+test('preserves recorded engagement without delivery rows and honors an empty live audience', () => {
+  const result = normalizeCampaigns(
+    [{ id: 4, email_list_id: 2, audience_size: 80, sent_count: 60, open_rate: 70, click_rate: 15 }],
+    [{ id: 2, name: 'Weekly' }], [], [], [], [],
+  )
+  expect(result.records[0]).toMatchObject({ audienceSize: 0, sentCount: 60, openRate: 70, clickRate: 15 })
+})
+
+test('rejects invalid currency codes before they can break marketing analytics', () => {
+  const data = campaignWriteData({ name: 'Launch', type: 'social', currency: 'U$' })
+  expect(validateCampaignWriteData(data)).toContain('three-letter currency')
+})

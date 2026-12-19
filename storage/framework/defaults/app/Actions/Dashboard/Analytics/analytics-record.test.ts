@@ -33,3 +33,9 @@ describe('analytics model record validation', () => {
     expect(() => analyticsTimestamp('not-a-date', 'Order')).toThrow('valid timestamp')
   })
 })
+
+test('honors database timezone offsets and rejects rolled-over calendar dates', () => {
+  expect(analyticsTimestamp('2026-07-29 01:15:00+02:00', 'Order')).toBe('2026-07-28T23:15:00.000Z')
+  expect(analyticsTimestamp('2026-07-29 01:15:00+02', 'Order')).toBe('2026-07-28T23:15:00.000Z')
+  expect(() => analyticsTimestamp('2026-02-29 01:15:00', 'Order')).toThrow('valid timestamp')
+})

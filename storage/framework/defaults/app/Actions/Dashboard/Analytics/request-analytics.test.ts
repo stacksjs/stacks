@@ -150,3 +150,10 @@ describe('request analytics', () => {
     expect(buildWebAnalytics([], 'day', end).metrics).toEqual([])
   })
 })
+
+test('keeps traffic in separate UTC hours across midnight and offset boundaries', () => {
+  const rows = ['2026-07-28 14:45:00+02', '2026-07-28 23:00:00', '2026-07-29 12:05:00']
+    .map(createdAt => ({ method: 'GET', path: '/', statusCode: 200, durationMs: 10, ipAddress: '', userAgent: '', createdAt }))
+  const report = buildWebAnalytics(rows, 'day', new Date('2026-07-29T12:30:00Z'))
+  expect(report.traffic.map(row => row.date)).toEqual(['2026-07-28T12:00Z', '2026-07-28T23:00Z', '2026-07-29T12:00Z'])
+})
