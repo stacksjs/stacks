@@ -403,6 +403,7 @@ function deleteAtSteps(source: object, steps: readonly PathStep[]): unknown {
 
   if (rest.length === 0) {
     if (Array.isArray(source)) {
+      if (step === 'length') return source
       const copy = copyArray(source)
       const idx = isArrayIndex(step, copy.length)
       if (idx !== null) {
@@ -416,8 +417,8 @@ function deleteAtSteps(source: object, steps: readonly PathStep[]): unknown {
 
     const result: Record<PropertyKey, unknown> = Object.getPrototypeOf(source) === null ? Object.create(null) : {}
     const stepKey = String(step)
-    for (const key of Object.keys(source)) {
-      if (key === stepKey)
+    for (const key of Reflect.ownKeys(source)) {
+      if (key === stepKey || !Object.prototype.propertyIsEnumerable.call(source, key))
         continue
       defineKey(result, key, (source as Record<PropertyKey, unknown>)[key])
     }
@@ -426,6 +427,7 @@ function deleteAtSteps(source: object, steps: readonly PathStep[]): unknown {
 
   const next = (source as Record<PropertyKey, unknown>)[step]
   const updatedChild = deleteAtSteps(next as object, rest)
+  if (updatedChild === next) return source
 
   if (Array.isArray(source)) {
     const copy = copyArray(source)
@@ -434,7 +436,8 @@ function deleteAtSteps(source: object, steps: readonly PathStep[]): unknown {
   }
 
   const result: Record<PropertyKey, unknown> = Object.getPrototypeOf(source) === null ? Object.create(null) : {}
-  for (const key of Object.keys(source)) {
+  for (const key of Reflect.ownKeys(source)) {
+    if (!Object.prototype.propertyIsEnumerable.call(source, key)) continue
     defineKey(result, key, (source as Record<PropertyKey, unknown>)[key])
   }
   defineKey(result, step, updatedChild)
@@ -557,6 +560,11 @@ export function flattenObject(
   return result
 }
 
+function isStructuralKey(value: object, key: PropertyKey): boolean {
+  return Object.prototype.propertyIsEnumerable.call(value, key)
+    || (Array.isArray(value) && typeof key === 'string' && isArrayIndex(key, value.length) !== null)
+}
+
 /**
  * Deeply clone values including plain objects, arrays, `Date`, `RegExp`,
  * `Map`, `Set`, `URL`, `Error`, `ArrayBuffer`, TypedArrays, and circular
@@ -567,6 +575,11 @@ export function flattenObject(
 export function deepClone<T>(value: T): T {
   const seen = new WeakMap<object, unknown>()
 
+  const remember = (input: object, copy: object): object => {
+    seen.set(input, copy)
+    return copy
+  }
+
   const clone = (input: unknown): unknown => {
     if (input === null || typeof input !== 'object')
       return input
@@ -575,28 +588,28 @@ export function deepClone<T>(value: T): T {
       return seen.get(input)
 
     if (input instanceof Date)
-      return new Date(input.getTime())
+      return remember(input, new Date(input.getTime()))
 
     if (input instanceof RegExp) {
       const copy = new RegExp(input.source, input.flags)
       copy.lastIndex = input.lastIndex
-      return copy
+      return remember(input, copy)
     }
 
     if (input instanceof URL)
-      return new URL(input.href)
+      return remember(input, new URL(input.href))
 
     if (input instanceof ArrayBuffer)
-      return input.slice(0)
+      return remember(input, input.slice(0))
 
     if (ArrayBuffer.isView(input)) {
       if (input instanceof DataView) {
         const bufCopy = input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength)
-        return new DataView(bufCopy)
+        return remember(input, new DataView(bufCopy))
       }
       // eslint-disable-next-line no-unused-vars
       const Ctor = input.constructor as new (buffer: ArrayBufferLike) => ArrayBufferView
-      return new Ctor(input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength))
+      return remember(input, new Ctor(input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength)))
     }
 
     if (input instanceof Map) {
@@ -645,7 +658,7 @@ export function deepClone<T>(value: T): T {
       const copy: unknown[] = new Array(input.length)
       seen.set(input, copy)
       for (const key of Reflect.ownKeys(input)) {
-        if (!Object.prototype.propertyIsEnumerable.call(input, key))
+        if (!isStructuralKey(input, key))
           continue
         defineKey(
           copy as unknown as Record<PropertyKey, unknown>,
@@ -660,7 +673,7 @@ export function deepClone<T>(value: T): T {
     const copy: Record<PropertyKey, unknown> = proto === null ? Object.create(null) : Object.create(proto)
     seen.set(input, copy)
     for (const key of Reflect.ownKeys(input)) {
-      if (!Object.prototype.propertyIsEnumerable.call(input, key))
+      if (!isStructuralKey(input, key))
         continue
       defineKey(copy, key, clone((input as Record<PropertyKey, unknown>)[key]))
     }
@@ -762,13 +775,15 @@ export function deepEqual(a: unknown, b: unknown): boolean {
       const unmatchedLeft: Array<[unknown, unknown]> = []
       const matchedRightKeys = new Set<unknown>()
       for (const [k, v] of left.entries()) {
-        if (right.has(k) && !matchedRightKeys.has(k)) {
-          if (!eq(v, right.get(k)))
-            return finish(false)
+        if (right.has(k) && eq(v, right.get(k))) {
           matchedRightKeys.add(k)
         }
-        else {
+        else if (k !== null && typeof k === 'object') {
+          // A different but structurally equal key can carry the matching value.
           unmatchedLeft.push([k, v])
+        }
+        else {
+          return finish(false)
         }
       }
       if (unmatchedLeft.length === 0)
@@ -825,29 +840,20 @@ export function deepEqual(a: unknown, b: unknown): boolean {
         return finish(false)
       if (left.length !== right.length)
         return finish(false)
-      for (let i = 0; i < left.length; i++) {
-        if (Object.hasOwn(left, i) !== Object.hasOwn(right, i))
-          return finish(false)
-        if (!eq(left[i], right[i]))
-          return finish(false)
-      }
-      return true
+      // Compare present slots and enumerable metadata below, skipping holes.
     }
-
-    const leftPlain = isPlainRecord(left)
-    const rightPlain = isPlainRecord(right)
-    if (!leftPlain || !rightPlain) {
+    else if (!isPlainRecord(left) || !isPlainRecord(right)) {
       if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right))
         return finish(false)
     }
 
-    const leftKeys = Reflect.ownKeys(left).filter(k => Object.prototype.propertyIsEnumerable.call(left, k))
-    const rightKeys = Reflect.ownKeys(right).filter(k => Object.prototype.propertyIsEnumerable.call(right, k))
+    const leftKeys = Reflect.ownKeys(left).filter(k => isStructuralKey(left, k))
+    const rightKeys = Reflect.ownKeys(right).filter(k => isStructuralKey(right, k))
     if (leftKeys.length !== rightKeys.length)
       return finish(false)
 
     for (const key of leftKeys) {
-      if (!Object.hasOwn(right, key) || !Object.prototype.propertyIsEnumerable.call(right, key))
+      if (!Object.hasOwn(right, key) || !isStructuralKey(right, key))
         return finish(false)
       if (!eq((left as Record<PropertyKey, unknown>)[key], (right as Record<PropertyKey, unknown>)[key]))
         return finish(false)

@@ -198,3 +198,46 @@ it('flattens only present array indices and keeps explicit undefined values', ()
   const flat = flattenObject({ items }, { flattenArrays: true })
   expect(Object.keys(flat)).toEqual(['items.99'])
 })
+
+it('keeps symbol siblings at every level when deleting a nested key', () => {
+  const meta = Symbol('meta')
+  const source = { [meta]: {}, child: { [meta]: {}, remove: 1 } }
+  const result = deletePath(source, 'child.remove')
+  expect(result[meta]).toBe(source[meta])
+  expect(result.child[meta]).toBe(source.child[meta])
+})
+
+it('leaves the source unchanged when array length cannot be deleted', () => {
+  const source = { list: [1, 2] }
+  expect(deletePath(source, 'list.length')).toBe(source)
+})
+
+it('preserves shared built-in keys so cloned Map lookups still work', () => {
+  const keys = [new Date(), /x/, new URL('https://example.com'), new ArrayBuffer(3), new Uint16Array(2), new DataView(new ArrayBuffer(4))]
+  const copied = deepClone({ keys, lookup: new Map(keys.map((key, index) => [key, index])) })
+  copied.keys.forEach((key, index) => {
+    expect(key).not.toBe(keys[index])
+    expect(copied.lookup.get(key)).toBe(index)
+  })
+})
+
+it('matches Map entries structurally even if one key is shared across both maps', () => {
+  const shared = { id: 1 }
+  const left = new Map([[shared, 'a'], [{ id: 1 }, 'b']])
+  const right = new Map([[shared, 'b'], [{ id: 1 }, 'a']])
+  expect(deepEqual(left, right)).toBe(true)
+  expect(deepEqual(left, deepClone(right))).toBe(true)
+})
+
+it('compares named and symbol properties on sparse arrays', () => {
+  const meta = Symbol('meta')
+  const source = Object.assign(new Array(5), { label: 'a', [meta]: 1 })
+  expect(deepEqual(source, deepClone(source))).toBe(true)
+  expect(deepEqual(source, Object.assign(deepClone(source), { label: 'b' }))).toBe(false)
+  expect(deepEqual(source, Object.assign(deepClone(source), { [meta]: 2 }))).toBe(false)
+})
+
+it('still distinguishes non-enumerable array elements from holes', () => {
+  const source = Object.defineProperty(new Array(2), 1, { value: 1 })
+  expect(deepEqual(source, new Array(2))).toBe(false)
+})
