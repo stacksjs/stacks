@@ -5,7 +5,7 @@ import { randomUUIDv7 } from 'bun'
 import { Action } from '@stacksjs/actions/runtime'
 import { customers, discounts, orders } from '@stacksjs/commerce'
 import { config } from '@stacksjs/config'
-import { db } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, lockRow, sqlHelpers } from '@stacksjs/database/runtime'
 import { refuse } from '@stacksjs/router'
 import { sendOrderConfirmation } from '../../Mail/OrderConfirmation'
 import { readCartCookie } from '../../Storefront/CartCookie'
@@ -13,6 +13,7 @@ import { DISCOUNT_CODE_MESSAGES } from '../../Storefront/DiscountCodeMessages'
 import { storefrontCurrency } from '../../Storefront/StorefrontMoney'
 import { priceStorefront } from '../../Storefront/StorefrontPricing'
 
+class CartChanged extends Error {}
 class DiscountUnavailable extends Error {}
 
 const CART_COOKIE = 'stacks_cart'
@@ -189,6 +190,30 @@ export default new Action({
       inventory: mergeInventory(inventory),
       idempotencyKey: `storefront-cart-${cart.id}`,
       afterOrderInsert: async (trx) => {
+        // Cart edits take this same parent lock. Compare the inputs used for
+        // pricing and delivery before consuming the cart or redeeming a code.
+        const current = await lockRow(trx, 'carts', { id: cart.id, session_token: token, status: 'active' })
+        const fields = ['email', 'shipping_name', 'shipping_address', 'shipping_city', 'shipping_state', 'shipping_zip', 'currency', 'discount_code'] as const
+        if (!current || fields.some(field => current[field] !== cart[field]))
+          throw new CartChanged()
+
+        // A plain MySQL SELECT can still see the transaction's earlier snapshot.
+        // Read the whole cart under lock so new lines are detected as well.
+        const dialect = sqlHelpers(getDatabaseDialect())
+        const lock = dialect.isMysql || dialect.isPostgres ? ' FOR UPDATE' : ''
+        const rows: Record<string, unknown>[] = await trx.unsafe(
+          `SELECT id, product_sku, quantity, unit_price FROM cart_items WHERE cart_id = ${dialect.param(1)}${lock}`,
+          [cart.id],
+        )
+        const byId = new Map(rows.map(row => [String(row.id), row]))
+        if (rows.length !== items.length || items.some((item: Record<string, unknown>) => {
+          const row = byId.get(String(item.id))
+          return !row || row.product_sku !== item.product_sku
+            || Number(row.quantity) !== Number(item.quantity)
+            || Number(row.unit_price) !== Number(item.unit_price)
+        }))
+          throw new CartChanged()
+
         await trx.updateTable('carts').set({ status: 'converted', checkout_step: 'placed' }).where('id', '=', cart.id).execute()
         if (priced.result.applied.length) {
           const outcomes = await discounts.redeemApplied(priced.result.applied)
@@ -197,10 +222,15 @@ export default new Action({
         }
       },
     }).catch((error: unknown) => {
+      if (error instanceof CartChanged)
+        return error
       if (error instanceof DiscountUnavailable)
         return null
       throw error
     })
+
+    if (placed instanceof CartChanged)
+      return refuse('Your cart changed during checkout. Review your cart and shipping details before placing your order again.', { status: 409 })
 
     if (!placed)
       return refuse('A discount is no longer available. Review your cart and try again.', { status: 409 })
