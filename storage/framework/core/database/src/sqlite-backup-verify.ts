@@ -53,8 +53,14 @@ export function verifyLatestSqliteBackup(backupDir: string): SqliteBackupVerific
     return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'Backup directory does not exist.' }
   }
 
-  const files = readdirSync(backupDir).sort()
-  const managed = files.findLast(name => isBackupFileName(name) && name.endsWith('.sqlite.sqlite'))
+  let files: string[]
+  try {
+    files = readdirSync(backupDir).sort()
+  }
+  catch (error) {
+    return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'unchecked', verifiedAt, error: String(error) }
+  }
+  const managed = files.findLast(name => isBackupFileName(name) && /\.sqlite\.sqlite(?:\.enc)?$/.test(name))
   // Older installations used arbitrary names with a separate checksum.
   const latest = managed ?? files.findLast(name => name.endsWith('.sqlite') && existsSync(join(backupDir, `${name}.sha256`)))
   if (!latest) {
@@ -62,6 +68,17 @@ export function verifyLatestSqliteBackup(backupDir: string): SqliteBackupVerific
   }
 
   const fullPath = join(backupDir, latest)
+  if (latest.endsWith('.enc')) {
+    return {
+      ok: false,
+      backupFile: fullPath,
+      sha256Match: false,
+      sqliteIntegrity: 'unchecked',
+      verifiedAt,
+      error: `Backup ${latest} is encrypted. Use buddy db:restore-test with the backup key to verify it.`,
+    }
+  }
+
   let sha256Match = false
   try {
     const manifest = readBackupManifestSync(fullPath)

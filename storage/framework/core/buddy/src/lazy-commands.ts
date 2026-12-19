@@ -130,6 +130,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   'db:restore': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   'db:backup-key': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   'db:restore-test': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
+  'db:verify-backup': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   'db:show': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   'db:table': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   'db:monitor': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },

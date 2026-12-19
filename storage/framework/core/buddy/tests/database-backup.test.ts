@@ -61,6 +61,8 @@ import {
 import { verifyLatestSqliteBackup } from '@stacksjs/database/sqlite-backup-verify'
 import { buildBackupManifest, fileSha256, writeBackupManifest } from '../src/backup-manifest'
 import { generateBackupKey, parseBackupKey } from '../src/backup-encryption'
+import { findProjectSelector } from '../src/launcher'
+import { getCommandNames, getCommandsToLoad } from '../src/lazy-commands'
 
 let dir: string
 
@@ -123,6 +125,19 @@ describe('verifying SQLite backups', () => {
     writeFileSync(join(dir, '2099-01-01T00-00-00-000.mysql.sql.gz'), '')
     expect(verifyLatestSqliteBackup(dir)).toMatchObject({ ok: true, backupFile: latest.dump })
   })
+  it('names a newer encrypted dump instead of passing an older plain one', async () => {
+    await snapshot(2024)
+    const target = { engine: 'sqlite' as const, database: join(dir, 'live.db') }
+    const createdAt = new Date(Date.UTC(2025, 0, 1))
+    const dump = join(dir, backupFileName(target, createdAt, { encrypted: true }))
+    const key = parseBackupKey(generateBackupKey())
+    const tables = await dumpSqlite(target.database, dump, key)
+    await writeBackupManifest(dump, await buildBackupManifest({ dump, target, createdAt, key, tables }))
+    const result = verifyLatestSqliteBackup(dir)
+    expect(result).toMatchObject({ ok: false, backupFile: dump })
+    expect(result.error).toContain('encrypted')
+  })
+
   it('accepts legacy dumps with a checksum when there are no managed names', async () => {
     const { dump, manifest } = await snapshot(2024)
     const legacy = join(dir, 'app-2024-01-01.sqlite')
@@ -1278,6 +1293,14 @@ describe('buddy db:backup and db:restore with a backup key (stacksjs/stacks#3617
 
   afterAll(() => rmSync(project, { recursive: true, force: true }))
 
+  it('registers db:verify-backup for completion, lazy loading and project selection', () => {
+    const args = ['db:verify-backup', '--project', 'shop']
+    const commands = getCommandNames()
+    expect(commands).toContain('db:verify-backup')
+    expect(getCommandsToLoad(args)).toEqual(['db:verify-backup'])
+    expect(findProjectSelector(args, new Set(commands))?.value).toBe('shop')
+  })
+
   it('verifies in the same directory as db:backup across defaults, config, env and flags', () => {
     const configPath = join(project, 'config/database.ts')
     const original = readFileSync(configPath, 'utf8')
@@ -1301,6 +1324,19 @@ describe('buddy db:backup and db:restore with a backup key (stacksjs/stacks#3617
     }
     finally {
       writeFileSync(configPath, original)
+    }
+  }, 60_000)
+
+  it('returns a JSON failure for a file passed as --dir or an unreadable manifest', () => {
+    const taken = run(['db:backup', '--out', dir])
+    expect(taken.code, taken.out).toBe(0)
+    const dump = join(dir, readdirSync(dir).find(isBackupFileName)!)
+    rmSync(`${dump}.json`)
+    mkdirSync(`${dump}.json`)
+    for (const path of [dump, dir]) {
+      const result = run(['db:verify-backup', '--dir', path, '--json'])
+      expect(result.code).toBe(1)
+      expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, error: expect.any(String) })
     }
   }, 60_000)
 
