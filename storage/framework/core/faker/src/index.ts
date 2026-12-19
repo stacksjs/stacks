@@ -64,16 +64,23 @@ type EnhancedNumber = Omit<typeof baseFaker.number, keyof NumberCompatibility> &
 const number = Object.create(baseFaker.number) as EnhancedNumber
 number.int = (options?: number | { min?: number, max?: number, precision?: number }): number => {
   const bounds = typeof options === 'number' ? { max: options } : options
-  const min = Math.ceil(bounds?.min ?? Math.min(0, bounds?.max ?? 0))
+  const min = bounds?.min === undefined ? Math.min(0, Math.floor(bounds?.max ?? 0)) : Math.ceil(bounds.min)
   const max = Math.floor(bounds?.max ?? Math.max(100, min))
   if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min > max)
     throw new RangeError('Expected a range containing a safe integer')
   return baseFaker.number.int({ min, max })
 }
 number.float = (options?: { min?: number, max?: number, precision?: number, fractionDigits?: number }): number => {
-  const min = options?.min ?? Math.min(0, options?.max ?? 0)
-  const max = options?.max ?? Math.max(1, min)
   const precision = options?.precision ?? options?.fractionDigits ?? 2
+  const step = 10 ** -precision
+  // An implied bound must allow the closest representable value on the
+  // permitted side, even when the explicit endpoint rounds the other way.
+  const roundUp = (value: number): number => {
+    const rounded = Number(value.toFixed(precision))
+    return rounded < value ? Number((rounded + step).toFixed(precision)) : rounded
+  }
+  const min = options?.min ?? -roundUp(Math.max(0, -(options?.max ?? 0)))
+  const max = options?.max ?? roundUp(Math.max(1, min))
   if (!Number.isFinite(min) || !Number.isFinite(max) || min > max)
     throw new RangeError('Expected finite, ordered bounds')
 
@@ -81,7 +88,6 @@ number.float = (options?: { min?: number, max?: number, precision?: number, frac
   // decimal step inward, keeping the same draw from the seeded generator.
   let value = baseFaker.number.float({ min, max, precision })
   if (value < min || value > max) {
-    const step = 10 ** -precision
     value = Number((value < min ? value + step : value - step).toFixed(precision))
   }
   if (!Number.isFinite(value) || value < min || value > max)

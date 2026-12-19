@@ -160,3 +160,9 @@ test('zero-count ranges produce the same empty lorem as explicit zero counts', (
 test('subpixel image dimensions fall back to usable preview defaults', () => {
   expect(faker.image.url({ width: 0.5, height: 0.8 })).toEndWith('/640/480')
 })
+
+test('one-sided fractional bounds leave room for a representable value', () => {
+  expect(faker.number.int({ max: -1.2 })).toBe(-2)
+  expect(faker.number.float({ min: 42.001, precision: 2 })).toBe(42.01)
+  expect(faker.datatype.float({ max: -1.001, precision: 2 })).toBe(-1.01)
+})
