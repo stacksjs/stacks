@@ -56,6 +56,12 @@ interface CacheEntry<T = unknown> {
   subscribers: Set<() => unknown>
 }
 
+// Invoke immediately so abort signals are available synchronously. A throw
+// before the fetcher returns a promise still follows normal rejection cleanup.
+async function invokeFetcher<T>(fetcher: (ctx: { signal: AbortSignal }) => Promise<T>, signal: AbortSignal): Promise<T> {
+  return fetcher({ signal })
+}
+
 export interface PrefetchQueryOptions {
   /** Skip prefetching if cached data is younger than `staleTime` ms. Default `0`. */
   staleTime?: number
@@ -228,7 +234,8 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
       const refetches: Promise<void>[] = []
       for (const e of entries.values()) {
         if (!matches(e.key)) continue
-        e.updatedAt = 0
+        // Remain stale even for staleTime: Infinity after a cancelled refetch.
+        e.updatedAt = Number.NEGATIVE_INFINITY
         e.invalidated = true
         e.invalidationVersion += 1
 
@@ -292,7 +299,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
       e.controller = controller
       e.status = 'fetching'
 
-      const p = fetcher({ signal: controller.signal })
+      const p = invokeFetcher(fetcher, controller.signal)
         .then((result) => {
           if (controller.signal.aborted || e.controller !== controller)
             return result
@@ -331,6 +338,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
         })
 
       e.inflight = p
+      notify(e.hash)
       try { await p }
       catch { /* prefetch intentionally never throws */ }
     },
@@ -349,6 +357,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
           e.controller = null
           e.inflight = null
           e.status = e.data !== undefined ? 'success' : 'idle'
+          e.invalidated = false
           ctrl.abort()
           notify(e.hash)
           if (e.subscribers.size === 0)
@@ -470,15 +479,15 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
   const isFetching = ref<boolean>(false)
 
   function sync(): void {
+    if (unsubscribed) return
     data.value = e.data
     error.value = e.error
     isFetching.value = e.status === 'fetching'
-    if (e.data !== undefined || e.error !== null || e.status !== 'fetching') {
-      isLoading.value = false
-    }
+    isLoading.value = e.data === undefined && isFetching.value
   }
 
   async function doFetch(force: boolean): Promise<void> {
+    if (unsubscribed) return
     if (!force) {
       const fresh = e.data !== undefined && Date.now() - e.updatedAt < staleTime
       if (fresh) {
@@ -488,6 +497,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
     }
 
     if (e.inflight) {
+      sync()
       try { await e.inflight }
       catch { /* error already on entry */ }
       sync()
@@ -498,10 +508,8 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
     const startVersion = e.invalidationVersion
     e.controller = controller
     e.status = 'fetching'
-    isFetching.value = true
-    if (e.data === undefined) isLoading.value = true
 
-    const p = opts.queryFn({ signal: controller.signal })
+    const p = invokeFetcher(opts.queryFn, controller.signal)
       .then((result) => {
         if (controller.signal.aborted || e.controller !== controller)
           return result
@@ -541,6 +549,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
       })
 
     e.inflight = p
+    client._notify(e.hash)
     try { await p }
     catch { /* surfaced via error ref */ }
     sync()
@@ -618,7 +627,10 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
   }
 
   function unsubscribe(): void {
+    if (unsubscribed) return
     unsubscribed = true
+    isFetching.value = false
+    isLoading.value = false
     stopInterval()
     if (!allowBackground && docTarget && intervalMs !== false)
       docTarget.removeEventListener('visibilitychange', onVisibilityChange)
@@ -679,10 +691,12 @@ export function useMutation<TData, TVars = void, TCtx = unknown>(
   const data = ref<TData | undefined>(undefined) as Ref<TData | undefined>
   const error = ref<Error | null>(null) as Ref<Error | null>
   const isPending = ref<boolean>(false)
-  let inFlightCount = 0
+  const pending = new Set<number>()
+  let latest = 0
 
   async function run(vars: TVars): Promise<TData> {
-    inFlightCount += 1
+    const id = ++latest
+    pending.add(id)
     isPending.value = true
     error.value = null
     let ctx: TCtx | undefined
@@ -695,11 +709,11 @@ export function useMutation<TData, TVars = void, TCtx = unknown>(
       }
       catch (err: unknown) {
         failure = err instanceof Error ? err : new Error(String(err))
-        error.value = failure
+        if (id === latest) error.value = failure
         await opts.onError?.(failure, vars, ctx)
         throw failure
       }
-      data.value = result
+      if (id === latest) data.value = result
       await opts.onSuccess?.(result, vars, ctx)
       return result
     }
@@ -708,8 +722,7 @@ export function useMutation<TData, TVars = void, TCtx = unknown>(
         await opts.onSettled?.(result, failure, vars, ctx)
       }
       finally {
-        inFlightCount = Math.max(0, inFlightCount - 1)
-        if (inFlightCount === 0)
+        if (pending.delete(id) && pending.size === 0)
           isPending.value = false
       }
     }
@@ -724,7 +737,8 @@ export function useMutation<TData, TVars = void, TCtx = unknown>(
     },
     mutateAsync: run,
     reset(): void {
-      inFlightCount = 0
+      latest++
+      pending.clear()
       data.value = undefined
       error.value = null
       isPending.value = false

@@ -539,3 +539,29 @@ describe('useOptimistic', () => {
     expect(opt.pendingCount.value).toBe(0)
   })
 })
+
+it('manual triggers and visibility resumes share an active poll', async () => {
+  const doc = createMockDocument()
+  const pending = Promise.withResolvers<void>()
+  const callback = mock(() => pending.promise)
+  const poll = usePoll(callback, 60_000, { document: doc })
+  doc.setVisibility('hidden')
+  doc.setVisibility('visible')
+  const refresh = poll.trigger()
+  pending.resolve()
+  await refresh
+  poll.stop()
+  expect(callback).toHaveBeenCalledTimes(1)
+})
+
+it('a stopped poll ignores a late callback rejection', async () => {
+  const pending = Promise.withResolvers<void>()
+  const onError = mock(() => {})
+  const poll = usePoll(() => pending.promise, 60_000, { immediate: false, onError })
+  const refresh = poll.trigger()
+  poll.stop()
+  pending.reject(new Error('too late'))
+  await refresh
+  expect(onError).not.toHaveBeenCalled()
+  expect(poll.errorCount.value).toBe(0)
+})

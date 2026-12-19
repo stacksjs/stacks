@@ -95,18 +95,30 @@ export function usePoll(
     return Math.min(Math.max(intervalMs, maxIntervalMs), computed)
   }
 
+  let active: Promise<void> | null = null
+
+  async function runCallback(): Promise<void> {
+    try {
+      await callback()
+      if (!stopped) errorCount.value = 0
+    }
+    catch (err) {
+      if (stopped) return
+      errorCount.value += 1
+      onError?.(err, errorCount.value)
+    }
+  }
+
+  function runOnce(): Promise<void> {
+    active ??= runCallback().finally(() => { active = null })
+    return active
+  }
+
   async function executeAndSchedule(gen: number): Promise<void> {
     if (stopped || userPaused || pausedByVisibility || gen !== generation)
       return
 
-    try {
-      await callback()
-      errorCount.value = 0
-    }
-    catch (err) {
-      errorCount.value += 1
-      onError?.(err, errorCount.value)
-    }
+    await runOnce()
 
     if (stopped || userPaused || pausedByVisibility || gen !== generation)
       return
@@ -159,14 +171,7 @@ export function usePoll(
     clearTimer()
     const gen = ++generation
 
-    try {
-      await callback()
-      errorCount.value = 0
-    }
-    catch (err) {
-      errorCount.value += 1
-      onError?.(err, errorCount.value)
-    }
+    await runOnce()
 
     if (shouldReschedule && !stopped && !userPaused && !pausedByVisibility && gen === generation) {
       const delay = nextDelay()

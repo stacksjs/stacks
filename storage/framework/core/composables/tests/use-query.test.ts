@@ -455,3 +455,104 @@ test('a failing settlement hook cannot roll back a successful mutation or run tw
   expect(mutation.data.value).toBe('saved')
   expect(mutation.isPending.value).toBe(false)
 })
+
+test('mutation results follow submission order even when earlier requests finish last', async () => {
+  const older = Promise.withResolvers<string>()
+  const mutation = useMutation({ mutationFn: (name: string) => name === 'old' ? older.promise : Promise.resolve(name) })
+  const pending = mutation.mutateAsync('old')
+  await mutation.mutateAsync('new')
+  expect(mutation.isPending.value).toBe(true)
+  older.resolve('old')
+  expect(await pending).toBe('old')
+  expect(mutation.data.value).toBe('new')
+  expect(mutation.isPending.value).toBe(false)
+})
+
+test('reset retires pending mutations without affecting later calls', async () => {
+  const old = Promise.withResolvers<string>()
+  const fresh = Promise.withResolvers<string>()
+  const mutation = useMutation({ mutationFn: (n: number) => n === 1 ? old.promise : fresh.promise })
+  const first = mutation.mutateAsync(1)
+  mutation.reset()
+  const second = mutation.mutateAsync(2)
+  old.reject(new Error('old'))
+  await expect(first).rejects.toThrow('old')
+  expect(mutation.error.value).toBeNull()
+  expect(mutation.isPending.value).toBe(true)
+  fresh.resolve('fresh')
+  await second
+  expect(mutation.isPending.value).toBe(false)
+})
+
+test('synchronous fetcher failures follow the same cleanup path as rejections', async () => {
+  const client = createQueryClient()
+  const queryKey = ['throw']
+  const queryFn = (): Promise<number> => { throw new Error('offline') }
+  const query = useQuery({ client, queryKey, queryFn, enabled: false })
+  await query.refetch()
+  expect(query.error.value?.message).toBe('offline')
+  expect(query.isFetching.value).toBe(false)
+  await client.prefetchQuery(queryKey, queryFn)
+  expect(query.isFetching.value).toBe(false)
+  query.unsubscribe()
+})
+
+test('explicit invalidation overrides infinite freshness when no subscriber is mounted', async () => {
+  const client = createQueryClient()
+  const queryKey = ['list']
+  client.set(queryKey, 'old')
+  await client.invalidate(queryKey)
+  await client.prefetchQuery(queryKey, async () => 'updated', { staleTime: Infinity })
+  expect(client.get(queryKey)).toBe('updated')
+  await client.invalidate(queryKey)
+  const query = useQuery({ client, queryKey, staleTime: Infinity, queryFn: async () => 'latest' })
+  await tick()
+  expect(query.data.value).toBe('latest')
+  query.unsubscribe()
+})
+
+test('subscribers track fetching throughout shared queries and prefetches', async () => {
+  const client = createQueryClient()
+  const queryKey = ['shared']
+  const queryFn = async () => 1
+  const first = useQuery({ client, queryKey, queryFn })
+  const second = useQuery({ client, queryKey, queryFn })
+  expect(second.isFetching.value).toBe(true)
+  await second.refetch()
+  const refresh = first.refetch()
+  expect(second.isFetching.value).toBe(true)
+  expect(second.isLoading.value).toBe(false)
+  await refresh
+  const warming = client.prefetchQuery(queryKey, queryFn)
+  expect(first.isFetching.value).toBe(true)
+  await warming
+  expect(second.isFetching.value).toBe(false)
+  first.unsubscribe()
+  second.unsubscribe()
+})
+
+test('cancelling an invalidated query does not immediately restart it', async () => {
+  const client = createQueryClient()
+  const queryKey = ['refresh']
+  client.set(queryKey, 'existing')
+  const queryFn = mock(async () => 'new')
+  const query = useQuery({ client, queryKey, queryFn, staleTime: Infinity })
+  const invalidation = client.invalidate(queryKey)
+  await client.cancelQueries(queryKey)
+  await invalidation
+  expect(queryFn).toHaveBeenCalledTimes(1)
+  expect(query.data.value).toBe('existing')
+  expect(query.isFetching.value).toBe(false)
+  query.unsubscribe()
+})
+
+test('unsubscribed consumers ignore late data while the shared cache still warms', async () => {
+  const client = createQueryClient()
+  const queryKey = ['late']
+  const query = useQuery({ client, queryKey, queryFn: async () => 'loaded' })
+  const pending = query.refetch()
+  query.unsubscribe()
+  await pending
+  expect(query.data.value).toBeUndefined()
+  expect(client.get(queryKey)).toBe('loaded')
+})
