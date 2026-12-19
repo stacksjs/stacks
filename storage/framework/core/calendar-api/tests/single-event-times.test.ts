@@ -80,3 +80,15 @@ describe('the ICS file', () => {
       expect(decode(exportCalendarIcs({ ...event, title }))).toContain(`SUMMARY:${title}`)
   })
 })
+
+it('distinguishes all-day and timed invitations with identical source dates', () => {
+  const timed = exportCalendarIcsBody(event).split('\r\n').find(line => line.startsWith('UID:'))
+  const allDay = exportCalendarIcsBody({ ...event, allDay: true }).split('\r\n').find(line => line.startsWith('UID:'))
+  expect(allDay).not.toBe(timed)
+})
+
+it('carries all-day boundaries from year 0099 into 0100', () => {
+  const date = new Date('0099-12-31T10:00:00Z')
+  expect(exportCalendarIcsBody({ ...event, allDay: true, from: date, to: date })).toContain('DTEND;VALUE=DATE:01000101')
+  expect(date.toISOString()).toBe('0099-12-31T10:00:00.000Z')
+})

@@ -206,6 +206,8 @@ export function parseRRule(rule: string): RecurrenceRule | null {
 
   const bySetPos = parts.get('BYSETPOS')
   if (bySetPos !== undefined) {
+    if (!parsed.byMonth && !parsed.byDay && !parsed.byMonthDay)
+      return null
     const positions: number[] = []
     for (const raw of bySetPos.split(',')) {
       const token = raw.trim()
@@ -542,6 +544,8 @@ export function expandRecurrence(
   // An invalid date compares false with everything, so the walk would never end.
   if ([dtstart, windowStart, windowEnd].some(date => Number.isNaN(date.getTime())))
     throw new RangeError('expandRecurrence needs valid dates for dtstart and the window')
+  if (rule.until && Number.isNaN(rule.until.getTime()))
+    throw new RangeError('expandRecurrence requires a valid until date')
   if (!Number.isSafeInteger(rule.interval) || rule.interval < 1)
     throw new RangeError('expandRecurrence requires a positive safe integer interval')
   if (rule.count !== undefined && (!Number.isSafeInteger(rule.count) || rule.count < 1))

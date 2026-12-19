@@ -98,9 +98,9 @@ export function dateStamp(date: Date): string {
  * Oct 12..Oct 12 -> Oct 13).
  */
 export function exclusiveAllDayEnd(from: Date, to: Date): Date {
-  const startUtc = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate())
-  const endUtc = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate())
-  const end = new Date(Math.max(startUtc, endUtc))
+  // Date.UTC would map years 0 through 99 to the twentieth century.
+  const end = new Date(Math.max(from.getTime(), to.getTime()))
+  end.setUTCHours(0, 0, 0, 0)
   end.setUTCDate(end.getUTCDate() + 1)
   return end
 }

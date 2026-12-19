@@ -78,5 +78,8 @@ function buildLink(body: string): string {
  * for an update of the first.
  */
 function generateEventUid(link: CalendarLink): string {
-  return createHash('md5').update(`${link.from.toISOString()}${link.to.toISOString()}${link.title}`).digest('hex')
+  const hash = createHash('md5')
+  if (link.allDay)
+    hash.update('DATE:')
+  return hash.update(`${link.from.toISOString()}${link.to.toISOString()}${link.title}`).digest('hex')
 }

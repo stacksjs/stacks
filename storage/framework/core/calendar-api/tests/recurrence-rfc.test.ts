@@ -158,3 +158,14 @@ it('applies yearly ordinal weekdays across the year when intersecting month days
   expect(expand('FREQ=YEARLY;BYDAY=FR;BYMONTHDAY=13', '2026-02-13', '2026-01-01', '2026-12-31'))
     .toEqual(['2026-02-13', '2026-03-13', '2026-11-13'])
 })
+
+it('requires another BY part when selecting positions', () => {
+  expect(parseRRule('FREQ=MONTHLY;BYSETPOS=1')).toBeNull()
+  expect(parseRRule('FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1')).not.toBeNull()
+})
+
+it('rejects an invalid cutoff instead of expanding an unbounded series', () => {
+  const start = new Date('2026-01-01')
+  expect(() => expandRecurrence({ freq: 'DAILY', interval: 1, until: new Date(Number.NaN) }, start, start, new Date('2026-01-10')))
+    .toThrow(RangeError)
+})
