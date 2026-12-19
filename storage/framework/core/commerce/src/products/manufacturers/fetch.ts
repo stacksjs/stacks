@@ -118,6 +118,7 @@ export async function fetchWithProductCount(options: FetchManufacturersOptions =
       db.fn.count('p.id').as('product_count'),
     ])
     .groupBy('m.id')
+    .orderBy('m.id', 'asc')
 
   // Return all manufacturers
   return query.execute() as unknown as ManufacturerJsonResponse[]

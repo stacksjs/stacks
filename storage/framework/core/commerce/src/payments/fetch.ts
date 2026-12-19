@@ -63,13 +63,10 @@ export async function fetchPaymentStats(daysRange: number = 30): Promise<Payment
   currentPeriodStart.setDate(today.getDate() - daysRange)
 
   // Previous period (N days before the current period)
-  const previousPeriodEnd = new Date(currentPeriodStart)
-  previousPeriodEnd.setDate(previousPeriodEnd.getDate() - 1)
+  const previousPeriodStart = new Date(currentPeriodStart)
+  previousPeriodStart.setDate(currentPeriodStart.getDate() - daysRange)
 
-  const previousPeriodStart = new Date(previousPeriodEnd)
-  previousPeriodStart.setDate(previousPeriodEnd.getDate() - daysRange)
-
-const SETTLED_PAYMENT_STATUSES = ['completed', 'succeeded'] as const
+  const SETTLED_PAYMENT_STATUSES = ['completed', 'succeeded'] as const
 
   // Get current period stats for settled payments (both legacy 'completed' and gateway 'succeeded')
   const currentStats = await db
@@ -91,7 +88,7 @@ const SETTLED_PAYMENT_STATUSES = ['completed', 'succeeded'] as const
       db.fn.sum('amount').as('total_revenue'),
     ])
     .where('created_at', '>=', formatDate(previousPeriodStart))
-    .where('created_at', '<=', formatDate(previousPeriodEnd))
+    .where('created_at', '<', formatDate(currentPeriodStart))
     .where('status', 'in', [...SETTLED_PAYMENT_STATUSES])
     .executeTakeFirst() as { transaction_count: number, total_revenue: number } | undefined
 

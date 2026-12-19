@@ -190,10 +190,9 @@ test('variant status must be one of the catalog states', async () => {
 })
 
 test('manufacturer pages respect the requested offset and retain product counts', async () => {
-  await db.unsafe("INSERT INTO manufacturers (id, manufacturer) VALUES (101, 'A'), (102, 'B'), (103, 'C')").execute()
+  const initialCount = (await products.manufacturers.fetchWithProductCount()).length
+  await db.unsafe("INSERT INTO manufacturers (id, manufacturer) VALUES (103, 'A'), (101, 'B'), (102, 'C')").execute()
   await db.unsafe("INSERT INTO products (manufacturer_id, price) VALUES (102, 500)").execute()
-  const manufacturers = await products.manufacturers.fetchWithProductCount()
-  const position = manufacturers.findIndex(row => row.id === 102) + 1
-  const page = await manufacturerIndex.handle(request({ page: String(position), perPage: '1' }))
+  const page = await manufacturerIndex.handle(request({ page: String(initialCount + 2), perPage: '1' }))
   expect(await page.json()).toEqual([expect.objectContaining({ id: 102, product_count: 1 })])
 })
