@@ -91,7 +91,7 @@ export function webhookErrorResponse(error: unknown, message: string, action: st
 /** A route's endpoint or delivery id: the module's ids are UUIDs. */
 export function webhookId(request: RequestInstance, name = 'id'): string | null {
   const id = String(request.getParam(name) ?? '').trim()
-  return /^[0-9a-f-]{36}$/i.test(id) ? id : null
+  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : null
 }
 
 /** The list of event names a form sent: an array, or one comma-separated string. */

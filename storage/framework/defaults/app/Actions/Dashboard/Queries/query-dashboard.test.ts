@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, it } from 'bun:test'
-import { dashboardQueryColumns, mapDashboardQueryLog, parseQueryLogList, queryType } from './query-dashboard'
-import { queryLogFilter } from './query-list'
+import { dashboardQueryColumns, mapDashboardQueryLog, parseQueryLogList, queryLogId, queryType } from './query-dashboard'
+import { parseQueryListQuery, queryLogFilter } from './query-list'
 
 describe('query dashboard projection', () => {
   it('classifies supported query types', () => {
@@ -74,4 +74,18 @@ it('filters the same unknown connections the dashboard lists and excludes future
   finally {
     db.close()
   }
+})
+
+it('rejects unsafe page numbers and non-decimal query pagination', () => {
+  for (const input of [{ page: '9007199254740993' }, { page: '1e2' }, { per_page: '0x19' }]) {
+    const params: Record<string, unknown> = input
+    expect(parseQueryListQuery(key => params[key])).toHaveProperty('error')
+  }
+})
+
+it('does not select another query by rounding or coercing an invalid route id', () => {
+  expect(queryLogId('42')).toBe(42)
+  expect(queryLogId('0x2a')).toBeNull()
+  expect(queryLogId('9007199254740993')).toBeNull()
+  expect(queryLogId('1e4')).toBeNull()
 })

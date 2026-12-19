@@ -183,3 +183,10 @@ function finiteNumber(value: unknown, label: string): number {
 function nullableFiniteNumber(value: unknown, label: string): number | null {
   return value === null || value === undefined ? null : finiteNumber(value, label)
 }
+
+export function queryLogId(value: unknown): number | null {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value)))
+    return null
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}

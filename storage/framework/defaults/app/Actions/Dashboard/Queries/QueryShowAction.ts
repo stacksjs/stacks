@@ -3,7 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError } from '../dashboard-response'
-import { dashboardQueryColumns, mapDashboardQueryLog, type QueryLogSourceRow } from './query-dashboard'
+import { dashboardQueryColumns, mapDashboardQueryLog, queryLogId, type QueryLogSourceRow } from './query-dashboard'
 
 export default new Action({
   name: 'Query Details',
@@ -12,8 +12,8 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
-    const id = Number(request.getParam('id'))
-    if (!Number.isInteger(id) || id <= 0)
+    const id = queryLogId(request.getParam('id'))
+    if (id === null)
       return response.json({ message: 'Query id must be a positive integer.' }, 422)
 
     try {
