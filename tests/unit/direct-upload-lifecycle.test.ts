@@ -88,3 +88,44 @@ it('discards queued PUT progress and completion after reset', async () => {
   expect(handle.error()).toBeNull()
   expect(handle.isUploading()).toBe(false)
 })
+
+it('rejects incomplete or malformed presign data before sending bytes', async () => {
+  const handle = useDirectUpload(options)
+  for (const fields of [{ path: ' ' }, { url: null }, { contentType: [] }, { key: 42 }, { pending: 'false' }, { maxBytes: '4' }]) {
+    Object.assign(globalThis, { fetch: async () => Response.json({ ...signed, ...fields }) })
+    const result = handle.upload(file)
+    await Bun.sleep(0)
+    expect(puts).toHaveLength(0)
+    expect(await result).toBeNull()
+    expect(handle.error()).toMatch(/presign/i)
+  }
+})
+
+it('honors a zero-byte cap while still allowing an empty file', async () => {
+  const handle = useDirectUpload(options)
+  Object.assign(globalThis, { fetch: async () => Response.json({ ...signed, maxBytes: 0 }) })
+  const tooLarge = handle.upload(file)
+  await Bun.sleep(0)
+  expect(puts).toHaveLength(0)
+  expect(await tooLarge).toBeNull()
+  expect(handle.error()).toContain('File too large')
+  const retry = handle.upload(new File([], 'empty.txt'))
+  await Bun.sleep(0)
+  puts[0]!.onload()
+  expect(await retry).not.toBeNull()
+  expect(handle.error()).toBeNull()
+})
+
+it('never returns malformed confirmation fields as a successful upload', async () => {
+  const handle = useDirectUpload({ ...options, confirmEndpoint: '/confirm' })
+  for (const fields of [{ path: {} }, { path: '  ' }, { path: 'final.txt', url: 42 }]) {
+    Object.assign(globalThis, {
+      fetch: async (url: string) => Response.json(url === '/sign' ? signed : { status: 'clean', ...fields }),
+    })
+    const result = handle.upload(file)
+    await Bun.sleep(0)
+    puts.pop()!.onload()
+    expect(await result).toBeNull()
+    expect(handle.error()).toBeTruthy()
+  }
+})

@@ -125,6 +125,10 @@ export interface UseDirectUploadHandle {
 
 const DIRECT_UPLOAD_TIMEOUT_MS = 5 * 60_000
 
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
 async function extractErrorMessage(res: Response, fallback: string): Promise<string> {
   const contentType = res.headers.get('content-type') || ''
   if (contentType.includes('application/json')) {
@@ -197,7 +201,11 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
       const reason = await extractErrorMessage(res, res.statusText || 'confirm failed')
       throw new Error(`Confirm failed (${res.status}): ${reason}`)
     }
-    return await res.json() as ConfirmResponse
+    const data = await res.json() as ConfirmResponse | null
+    if (!data || (data.status === 'clean' && (!hasText(data.path) || (data.url !== undefined && !hasText(data.url))))) {
+      throw new Error('Invalid confirmation response.')
+    }
+    return data
   }
 
   async function presign(file: File, signal: AbortSignal): Promise<PresignResponse> {
@@ -219,7 +227,14 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
       const reason = await extractErrorMessage(res, res.statusText || 'presign failed')
       throw new Error(`Presign failed (${res.status}): ${reason}`)
     }
-    return await res.json() as PresignResponse
+    const data = await res.json() as PresignResponse | null
+    if (!data || !hasText(data.url) || !hasText(data.path) || !hasText(data.contentType)
+      || (data.key !== undefined && !hasText(data.key))
+      || (data.pending !== undefined && typeof data.pending !== 'boolean')
+      || (data.maxBytes !== undefined && (!Number.isSafeInteger(data.maxBytes) || data.maxBytes < 0))) {
+      throw new Error('Invalid presign response.')
+    }
+    return data
   }
 
   /**
@@ -296,7 +311,7 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
       // side comment in `S3StorageAdapter.presignedUploadUrl`), so
       // this catches honest mistakes here rather than letting them
       // upload a 100MB file just to discover the policy later.
-      if (presigned.maxBytes && file.size > presigned.maxBytes) {
+      if (presigned.maxBytes !== undefined && file.size > presigned.maxBytes) {
         throw new Error(`File too large: ${file.size} bytes exceeds the ${presigned.maxBytes}-byte cap.`)
       }
 
