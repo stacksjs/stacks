@@ -131,6 +131,14 @@ test('the built mobile package has usable declarations and bundles for browsers'
       else Reflect.deleteProperty(globalThis, 'window')
     }
 
+    // Exercise the installed testing runtime without starting a simulator.
+    await writeFile(join(directory, 'testing-runtime.ts'), `
+import assert from 'node:assert/strict'
+import { serializeSimulatorSteps } from '@stacksjs/mobile/testing'
+assert.equal(serializeSimulatorSteps([{ command: 'launch' }]), 'launch\\n')
+`)
+    await run([process.execPath, 'testing-runtime.ts'], directory)
+
     // The Bun-only testing subpath also retains types in an installed package.
     await writeFile(join(directory, 'testing-consumer.ts'), `
 import { prepareIosSimulatorDriver, serializeSimulatorSteps, createNativeMutationValidator, restoreIosShell } from '@stacksjs/mobile/testing'
