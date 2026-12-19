@@ -57,6 +57,10 @@ await import('@stacksjs/types/mobile')
 const narrow = await import('@stacksjs/types/exit-code')
 const root = await import('@stacksjs/types')
 assert.equal(root.ExitCode, narrow.ExitCode)
+assert.equal(root.Every, (await import('@stacksjs/types/cron-jobs')).Every)
+assert.equal(root.QueuePresets, (await import('@stacksjs/types/queue.js')).QueuePresets)
+assert.equal(root.defineModel, (await import('@stacksjs/types/model')).defineModel)
+assert.equal(root.getTypeName, (await import('@stacksjs/types/helpers')).getTypeName)
 assert.deepEqual(narrow.ExitCode, { Success: 0, FatalError: 1, InvalidArgument: 9, 0: 'Success', 1: 'FatalError', 9: 'InvalidArgument' })
 assert.equal(typeof root.defineModel, 'function')
 assert.equal(root.getTypeName({}), 'object')
@@ -78,12 +82,18 @@ console.log('PASS shipped enum values, identity, and existing root exports')
       clearTimeout(consumerWatchdog)
     }
     // Exercise the manifest that publishing ships, without workspace paths or
-    // source aliases answering for a missing mobile runtime/declaration file.
+    // source aliases answering for a missing runtime or declaration file.
     const installedManifest = join(directory, 'node_modules/@stacksjs/types/package.json')
     const manifest = await Bun.file(installedManifest).json()
     await writeFile(installedManifest, JSON.stringify({ ...manifest, ...manifest.publishConfig }))
     await writeFile(join(directory, 'mobile-consumer.ts'), `
+import { ExitCode } from '@stacksjs/types/exit-code'
+import { Every } from '@stacksjs/types/cron-jobs'
+import { QueuePresets } from '@stacksjs/types/queue.js'
 import type { MobileConfig } from '@stacksjs/types/mobile'
+const success: 0 = ExitCode.Success
+if (success !== 0 || Every.Minute !== '* * * * *' || QueuePresets.development.default !== 'sync')
+  throw new Error('Unexpected published constants')
 export const config = { ios: { appName: 'Mobile consumer', bundleId: 'org.stacks.consumer' } } satisfies MobileConfig
 // @ts-expect-error A published declaration must still reject invalid configuration.
 export const invalid: MobileConfig = { ios: { appName: 123 } }

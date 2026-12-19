@@ -109,57 +109,6 @@
     "better-dx": "^0.2.42"
   },
   "sideEffects": false,
-  "publishConfig": {
-    "exports": {
-      ".": {
-        "types": "./dist/index.d.ts",
-        "bun": "./dist/index.js",
-        "import": "./dist/index.js",
-        "default": "./dist/index.js"
-      },
-      "./mobile": {
-        "types": "./dist/mobile.d.ts",
-        "bun": "./dist/mobile.js",
-        "import": "./dist/mobile.js",
-        "default": "./dist/mobile.js"
-      },
-      "./*": {
-        "bun": "./dist/*",
-        "import": "./dist/*",
-        "default": "./dist/*"
-      },
-      "./library": {
-        "types": "./dist/library.d.ts",
-        "bun": "./dist/library.js",
-        "import": "./dist/library.js",
-        "default": "./dist/library.js"
-      },
-      "./hashing": {
-        "types": "./dist/hashing.d.ts",
-        "bun": "./dist/hashing.js",
-        "import": "./dist/hashing.js",
-        "default": "./dist/hashing.js"
-      },
-      "./security": {
-        "types": "./dist/security.d.ts",
-        "bun": "./dist/security.js",
-        "import": "./dist/security.js",
-        "default": "./dist/security.js"
-      },
-      "./stacks": {
-        "types": "./dist/stacks.d.ts",
-        "bun": "./dist/stacks.js",
-        "import": "./dist/stacks.js",
-        "default": "./dist/stacks.js"
-      },
-      "./utils": {
-        "types": "./dist/utils.d.ts",
-        "bun": "./dist/utils.js",
-        "import": "./dist/utils.js",
-        "default": "./dist/utils.js"
-      }
-    }
-  },
   "peerDependencies": {
     "@stacksjs/actions": "workspace:*",
     "@stacksjs/scheduler": "workspace:*"
