@@ -156,3 +156,42 @@ describe('fetchRepoStatus and conclusion classification', () => {
     expect(failed.map(j => `${j.name}:${j.conclusion}`)).toEqual(['unit:failure', 'bench:timed_out'])
   })
 })
+
+test('failed jobs include later matrix pages and keep the latest attempt filter', async () => {
+  const fakeFetch: typeof fetch = async (input) => {
+    const query = new URL(String(input)).searchParams
+    if (query.get('filter') !== 'latest')
+      return jsonResponse({}, 400)
+    const jobs = query.get('page') === '2'
+      ? [{ id: 101, name: 'linux', conclusion: 'failure', html_url: 'job-101' }]
+      : Array.from({ length: 100 }, (_, id) => ({ id, conclusion: 'success' }))
+    return jsonResponse({ total_count: 101, jobs })
+  }
+  const failed = await fetchFailedJobs('org', 'app', 1, { anonymous: true, fetch: fakeFetch })
+  expect(failed).toEqual([{ name: 'linux', conclusion: 'failure', url: 'job-101' }])
+})
+
+test('runner totals include queued runs beyond the first page', async () => {
+  const fakeFetch: typeof fetch = async (input) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith('/jobs'))
+      return jsonResponse({ jobs: [] })
+    if (url.searchParams.get('status') !== 'queued')
+      return jsonResponse({ workflow_runs: [] })
+    const runs = url.searchParams.get('page') === '2' ? [{ id: 101 }] : Array.from({ length: 100 }, (_, id) => ({ id }))
+    return jsonResponse({ total_count: 101, workflow_runs: runs })
+  }
+  expect(await fetchRepoActiveRuns('org', 'app', { anonymous: true, fetch: fakeFetch })).toEqual({ running: 0, queued: 101 })
+})
+
+test('one failed job lookup does not erase runner demand for other runs', async () => {
+  const fakeFetch: typeof fetch = async (input) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith('/1/jobs'))
+      throw new Error('offline')
+    if (url.pathname.endsWith('/2/jobs'))
+      return jsonResponse({ jobs: [{ id: 31, status: 'in_progress' }] })
+    return jsonResponse({ workflow_runs: [{ id: url.searchParams.get('status') === 'queued' ? 1 : 2 }] })
+  }
+  expect(await fetchRepoActiveRuns('org', 'app', { anonymous: true, fetch: fakeFetch })).toEqual({ running: 1, queued: 1 })
+})

@@ -1,3 +1,4 @@
+import { fetchActionsPages } from './actions-pages'
 import { ghFetch, GITHUB_API } from './client'
 
 /**
@@ -154,27 +155,24 @@ export async function fetchRunJobs(
   name: string,
   runId: number,
 ): Promise<WorkflowJob[]> {
-  const res = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs/${encodeURIComponent(String(runId))}/jobs?per_page=100`)
-  if (!res.ok) return []
-
-  const data = await res.json() as {
-    jobs?: Array<{
-      id: number
+  const jobs = await fetchActionsPages<{
+    id: number
+    name: string
+    status: string
+    conclusion: string | null
+    started_at: string | null
+    completed_at: string | null
+    html_url: string
+    steps?: Array<{
       name: string
       status: string
       conclusion: string | null
-      started_at: string | null
-      completed_at: string | null
-      html_url: string
-      steps?: Array<{
-        name: string
-        status: string
-        conclusion: string | null
-        number: number
-      }>
+      number: number
     }>
-  }
-  const jobs = data.jobs ?? []
+  }>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs/${encodeURIComponent(String(runId))}/jobs?filter=latest`,
+    'jobs',
+  )
 
   return jobs.map((j): WorkflowJob => ({
     id: j.id,

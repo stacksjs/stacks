@@ -1,5 +1,6 @@
 import type { GitHubClientOptions } from './client'
 import type { FailedJob, RepoStatus, RepoStatusKind } from './types'
+import { fetchActionsPages } from './actions-pages'
 import { ghFetch, GITHUB_API, githubRequest } from './client'
 
 function request(path: string, options?: GitHubClientOptions): Promise<Response> {
@@ -60,19 +61,14 @@ export async function fetchFailedJobs(
   runId: number,
   options?: GitHubClientOptions,
 ): Promise<FailedJob[]> {
-  try {
-    const res = await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs/${encodeURIComponent(String(runId))}/jobs?filter=latest`, options)
-    if (!res.ok)
-      return []
-
-    const data = await res.json() as { jobs: Array<{ name: string, conclusion: string | null, html_url: string }> }
-    return (data.jobs ?? [])
-      .filter(j => j.conclusion && !NON_FAILING_JOB_CONCLUSIONS.has(j.conclusion))
-      .map(j => ({ name: j.name, conclusion: j.conclusion!, url: j.html_url }))
-  }
-  catch {
-    return []
-  }
+  const jobs = await fetchActionsPages<{ id: number, name: string, conclusion: string | null, html_url: string }>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs/${encodeURIComponent(String(runId))}/jobs?filter=latest`,
+    'jobs',
+    options,
+  )
+  return jobs
+    .filter(j => j.conclusion && !NON_FAILING_JOB_CONCLUSIONS.has(j.conclusion))
+    .map(j => ({ name: j.name, conclusion: j.conclusion!, url: j.html_url }))
 }
 
 export async function fetchRepoStatus(

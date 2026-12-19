@@ -90,3 +90,13 @@ describe('githubRequest security & timeout hardening', () => {
     ).rejects.toThrow(/timeoutMs/i)
   })
 })
+
+test('returns an intact rate-limit response if the required delay exceeds the retry budget', async () => {
+  const fakeFetch: typeof fetch = async () => new Response('wait', {
+    status: 429,
+    headers: { 'retry-after': '120' },
+  })
+  const response = await githubRequest('/user', {}, { anonymous: true, fetch: fakeFetch, signal: AbortSignal.timeout(100) })
+  expect(response.status).toBe(429)
+  expect(await response.text()).toBe('wait')
+})

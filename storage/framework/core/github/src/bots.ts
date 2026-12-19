@@ -7,6 +7,7 @@ import { ghFetch, GITHUB_API } from './client'
  */
 export async function fetchPullRequestCounts(org: string, qualifiers: string): Promise<Map<string, number>> {
   const counts = new Map<string, number>()
+  const seen = new Set<number>()
   let page = 1
 
   while (true) {
@@ -15,11 +16,16 @@ export async function fetchPullRequestCounts(org: string, qualifiers: string): P
     if (!res.ok)
       break
 
-    const data = await res.json() as { items: Array<{ repository_url: string }>, total_count: number }
+    const data = await res.json() as { items: Array<{ id: number, repository_url: string }>, total_count: number }
     if (!data.items || data.items.length === 0)
       break
 
     for (const item of data.items) {
+      if (item.id != null) {
+        if (seen.has(item.id))
+          continue
+        seen.add(item.id)
+      }
       const fullName = item.repository_url.replace(`${GITHUB_API}/repos/`, '')
       counts.set(fullName, (counts.get(fullName) ?? 0) + 1)
     }

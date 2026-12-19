@@ -111,6 +111,9 @@ async function sleepWithAbort(ms: number, signal?: AbortSignal | null): Promise<
   })
 }
 
+// Return the rate-limit response instead of retrying before GitHub permits it.
+const MAX_RETRY_DELAY_MS = 30_000
+
 function retryDelay(res: Response, attempt: number): number | null {
   const isRateLimit = res.status === 429
     || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || !!res.headers.get('retry-after')))
@@ -161,10 +164,10 @@ export async function githubRequest(
   if (response.ok || attempt >= 3 || options.retry === false)
     return response
   const waitMs = retryDelay(response, attempt)
-  if (waitMs === null)
+  if (waitMs === null || waitMs > MAX_RETRY_DELAY_MS)
     return response
   await response.body?.cancel().catch(() => {})
-  await sleepWithAbort(Math.min(waitMs, 30_000), callerSignal)
+  await sleepWithAbort(waitMs, callerSignal)
   return githubRequest(path, init, options, attempt + 1)
 }
 
@@ -207,10 +210,10 @@ export async function ghFetch(url: string, attempt: number = 0, timeoutMs: numbe
     return res
 
   const waitMs = retryDelay(res, attempt)
-  if (waitMs === null)
+  if (waitMs === null || waitMs > MAX_RETRY_DELAY_MS)
     return res
   await res.body?.cancel().catch(() => {})
-  await new Promise(r => setTimeout(r, Math.min(waitMs, 30_000)))
+  await new Promise(r => setTimeout(r, waitMs))
   return ghFetch(url, attempt + 1, resolvedTimeoutMs)
 }
 

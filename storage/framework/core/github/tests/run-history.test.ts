@@ -198,3 +198,15 @@ describe('fetchRunJobs', () => {
     expect(jobs[0].durationMs).toBeNull()
   })
 })
+
+test('run drilldown includes later job pages without duplicating overlapping results', async () => {
+  mockFetch((url) => {
+    const ids = new URL(url).searchParams.get('page') === '2' ? [100, 101] : Array.from({ length: 100 }, (_, i) => i + 1)
+    const jobs = ids.map(id => ({ id, name: 'test', steps: [{ name: 'build', number: 1 }] }))
+    return { status: 200, body: { total_count: 101, jobs } }
+  })
+  const jobs = await fetchRunJobs('x', 'y', 1)
+  expect(jobs).toHaveLength(101)
+  expect(jobs.at(-1)?.steps[0]?.name).toBe('build')
+  expect(jobs.at(-1)?.id).toBe(101)
+})

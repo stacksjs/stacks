@@ -48,3 +48,14 @@ describe('pull request counts', () => {
     expect(decodeURIComponent(requests[0]!)).toContain('author:app/github-actions')
   })
 })
+
+test('overlapping search pages count each PR once', async () => {
+  process.env.GITHUB_TOKEN = 'test-token'
+  const repositoryUrl = 'https://api.github.com/repos/org/app'
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const page = new URL(String(input)).searchParams.get('page')
+    const ids = page === '1' ? Array.from({ length: 100 }, (_, i) => i + 1) : [100, 101]
+    return Response.json({ total_count: 101, items: ids.map(id => ({ id, repository_url: repositoryUrl })) })
+  }) as typeof fetch
+  expect((await fetchPullRequestCounts('org', 'head:buddy')).get('org/app')).toBe(101)
+})
