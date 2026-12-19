@@ -85,6 +85,8 @@ export interface UpdateHoldStatusGuard {
 
 export interface InventoryHoldStore {
   getPhysicalStock: (productId: number) => Promise<number | null>
+  /** Return true only after deduction. False or rejection must leave stock unchanged.
+   * Stores that cannot guarantee this must implement atomic confirmHold instead. */
   decrementPhysicalStock?: (productId: number, quantity: number) => Promise<boolean>
   getHold: (holdId: string) => Promise<InventoryHold | null>
   listActiveHoldsForProduct: (productId: number, nowMs: number) => Promise<InventoryHold[]>
@@ -694,11 +696,15 @@ export async function confirmInventoryHold(
     }
 
     if (options.decrementStock && store.decrementPhysicalStock) {
-      const decremented = await store.decrementPhysicalStock(fresh.productId, fresh.quantity)
-      if (!decremented) {
-        // Compensate: revert hold back to active since stock could not be deducted.
-        await store.updateHoldStatus(holdId, 'active', nowMs, { expectedStatus: 'confirmed' })
-        return { ok: false, reason: 'stock-decrement-failed' }
+      let decremented = false
+      try {
+        decremented = await store.decrementPhysicalStock(fresh.productId, fresh.quantity)
+        if (!decremented)
+          return { ok: false, reason: 'stock-decrement-failed' }
+      }
+      finally {
+        if (!decremented)
+          await store.updateHoldStatus(holdId, 'active', nowMs, { expectedStatus: 'confirmed' })
       }
     }
 

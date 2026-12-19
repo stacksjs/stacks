@@ -518,6 +518,20 @@ describe('@stacksjs/commerce deep edge cases — abandoned carts & inventory hol
     expect((await confirmInventoryHold(result.hold.id, { store })).ok).toBe(true)
   })
 
+  test('a rejected stock deduction keeps the hold active for a retry', async () => {
+    const store = createMemoryInventoryHoldStore({ 1: 1 })
+    const result = await reserveInventory({ cartId: 'a', productId: 1, quantity: 1 }, { store })
+    if (!result.ok)
+      throw new Error(result.reason)
+    const deduct = store.decrementPhysicalStock
+    store.decrementPhysicalStock = async () => { throw new Error('stock unavailable') }
+    await expect(confirmInventoryHold(result.hold.id, { store, decrementStock: true })).rejects.toThrow('stock unavailable')
+    expect(await availableStock(1, { store })).toBe(0)
+    store.decrementPhysicalStock = deduct
+    expect((await confirmInventoryHold(result.hold.id, { store, decrementStock: true })).ok).toBe(true)
+    expect(store.getStock(1)).toBe(0)
+  })
+
   test('invalid hold clocks cannot bypass an existing reservation or expiry', async () => {
     const store = createMemoryInventoryHoldStore({ 1: 1 })
     const input = { cartId: 'a', productId: 1, quantity: 1 }
