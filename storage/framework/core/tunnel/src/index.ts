@@ -15,37 +15,38 @@ export async function createLocalTunnelHandle(portOrOptions: number | TunnelOpti
   const startup = localTunnel(options)
   const state = { cancelled: false }
   pendingTunnels.set(startup, state)
-  let tunnel: LocalTunnel
   try {
-    tunnel = await startup
+    const tunnel = await startup
+
+    // Keep displaced clients reachable for retries if their disconnect fails.
+    const group = activeTunnels.get(tunnel.url) ?? new Set<LocalTunnel>()
+    const previous = [...group]
+    const originalClose = tunnel.close
+    const handle: LocalTunnel = {
+      ...tunnel,
+      close: async (): Promise<void> => {
+        state.cancelled = true
+        await originalClose()
+        group.delete(handle)
+        if (!group.size && activeTunnels.get(tunnel.url) === group)
+          activeTunnels.delete(tunnel.url)
+      },
+    }
+    handle[Symbol.asyncDispose] = handle.close
+    group.add(handle)
+    activeTunnels.set(tunnel.url, group)
+    if (state.cancelled)
+      await handle.close()
+    else if (previous.length)
+      await Promise.allSettled(previous.map(client => client.close()))
+
+    if (state.cancelled)
+      throw new Error('Tunnel startup cancelled by closeLocalTunnel()')
+    return handle
   }
   finally {
     pendingTunnels.delete(startup)
   }
-
-  // Keep displaced clients reachable for retries if their disconnect fails.
-  const group = activeTunnels.get(tunnel.url) ?? new Set<LocalTunnel>()
-  const previous = [...group]
-  const originalClose = tunnel.close
-  const handle: LocalTunnel = {
-    ...tunnel,
-    close: async (): Promise<void> => {
-      await originalClose()
-      group.delete(handle)
-      if (!group.size && activeTunnels.get(tunnel.url) === group)
-        activeTunnels.delete(tunnel.url)
-    },
-  }
-  handle[Symbol.asyncDispose] = handle.close
-  group.add(handle)
-  activeTunnels.set(tunnel.url, group)
-  if (state.cancelled) {
-    await handle.close()
-    throw new Error('Tunnel startup cancelled by closeLocalTunnel()')
-  }
-  if (previous.length)
-    await Promise.allSettled(previous.map(client => client.close()))
-  return handle
 }
 
 /**

@@ -84,3 +84,24 @@ test('failure to read a connected client’s URL disconnects it and preserves th
   await expect(createLocalTunnel(3000)).rejects.toThrow('missing URL')
   expect(client.disconnect).toHaveBeenCalledTimes(1)
 })
+
+test('closing all cancels a replacement still waiting for its predecessor to disconnect', async () => {
+  const first = fakeClient()
+  const second = fakeClient()
+  const closing = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  first.disconnect.mockImplementationOnce(async () => {
+    closing.resolve()
+    await release.promise
+  })
+  mockRelay(first, second)
+  await createLocalTunnel(3000)
+  const replacement = createLocalTunnelHandle(3001)
+  await closing.promise
+  const shutdown = closeLocalTunnel()
+  release.resolve()
+  await expect(replacement).rejects.toThrow(/cancel/i)
+  await shutdown
+  expect(first.disconnect).toHaveBeenCalledTimes(1)
+  expect(second.disconnect).toHaveBeenCalledTimes(1)
+})
