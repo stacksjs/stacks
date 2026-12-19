@@ -77,10 +77,15 @@ function hasValidBearerToken(req: Request): boolean {
   return header !== null && BEARER_TOKEN_RE.test(header.trim())
 }
 
+function hasCookieHeader(req: Request): boolean {
+  const cookie = req.headers.get('cookie')
+  return cookie !== null && cookie.trim().length > 0
+}
+
 /**
  * Check whether an incoming request satisfies the framework's native
- * double-submit CSRF contract (safe method, explicit skip, Bearer token
- * exemption, or matching header/body + cookie token).
+ * double-submit CSRF contract (safe method, explicit skip, non-cookie Bearer
+ * API exemption, or matching header/body + cookie token).
  */
 export function isValidCsrfRequest(request: Request & { _skipCsrf?: boolean, jsonBody?: unknown, formBody?: unknown }): boolean {
   const method = request.method
@@ -91,7 +96,8 @@ export function isValidCsrfRequest(request: Request & { _skipCsrf?: boolean, jso
     return true
 
   const headerToken = request.headers.get(CSRF_HEADER_NAME)
-  if (!headerToken && hasValidBearerToken(request))
+  const bearerOnly = !hasCookieHeader(request) && hasValidBearerToken(request)
+  if (!headerToken && bearerOnly)
     return true
 
   let submitted = typeof headerToken === 'string' && headerToken ? headerToken : ''
@@ -108,8 +114,10 @@ export function isValidCsrfRequest(request: Request & { _skipCsrf?: boolean, jso
       return true
   }
 
-  // Preserve bearer precedence when a client happens to send both headers.
-  if (headerToken && hasValidBearerToken(request))
+  // Preserve bearer precedence ONLY for pure non-cookie Bearer API clients.
+  // Cookie-bearing requests must satisfy double-submit CSRF even if an
+  // unverified Authorization: Bearer header is attached.
+  if (headerToken && bearerOnly)
     return true
 
   return false

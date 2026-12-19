@@ -16,7 +16,7 @@
  */
 
 import { Buffer } from 'node:buffer'
-import { createHash, createPublicKey, createSign, createVerify, generateKeyPairSync } from 'node:crypto'
+import { createHash, createPublicKey, createSign, createVerify, generateKeyPairSync, timingSafeEqual } from 'node:crypto'
 
 export interface DkimSigningOptions {
   /** The signing domain, `d=`. For DMARC it must be the From domain or a parent of it. */
@@ -203,9 +203,16 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
   const value = field.raw.slice(field.raw.indexOf(':') + 1).replace(/\r\n/g, '')
   const tags = new Map<string, string>()
   for (const part of value.split(';')) {
-    const eq = part.indexOf('=')
-    if (eq > 0)
-      tags.set(part.slice(0, eq).trim(), part.slice(eq + 1).trim())
+    const trimmedPart = part.trim()
+    if (!trimmedPart)
+      continue
+    const eq = trimmedPart.indexOf('=')
+    if (eq <= 0)
+      return { ok: false, reason: 'malformed DKIM tag' }
+    const key = trimmedPart.slice(0, eq).trim()
+    if (tags.has(key))
+      return { ok: false, reason: `duplicate DKIM tag: ${key}`, domain: tags.get('d'), selector: tags.get('s') }
+    tags.set(key, trimmedPart.slice(eq + 1).trim())
   }
 
   const domain = tags.get('d')
@@ -232,7 +239,9 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
   const signature = (tags.get('b') ?? '').replace(/\s+/g, '')
   if (!signature)
     return { ok: false, reason: 'missing signature value', domain, selector }
-  if (tags.get('bh') !== bodyHash(message.body))
+  const presentedBh = Buffer.from((tags.get('bh') ?? '').replace(/\s+/g, ''), 'utf8')
+  const computedBh = Buffer.from(bodyHash(message.body), 'utf8')
+  if (presentedBh.length !== computedBh.length || !timingSafeEqual(presentedBh, computedBh))
     return { ok: false, reason: 'the body was changed', domain, selector }
 
   const names = (tags.get('h') ?? '').split(':').map(name => name.trim().toLowerCase()).filter(Boolean)

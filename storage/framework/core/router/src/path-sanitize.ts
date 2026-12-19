@@ -95,10 +95,9 @@ function pathParamRejection(value: string, options: SanitizePathParamOptions): P
   if (value.startsWith('/') || value.startsWith('\\') || /^[A-Z]:/i.test(value)) {
     return 'absolute-path'
   }
-  // `..` as a segment OR `..` adjacent to a separator. Plain `..foo`
-  // is fine (a filename starting with two dots). Same logic for both
-  // POSIX and Windows separators.
-  if (/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value)) {
+  // `.` or `..` as a segment OR adjacent to a separator. Plain `..foo` or
+  // `.env` (unless blocked elsewhere) is distinct from current/parent dir refs.
+  if (/(?:^|[\\/])\.\.?(?:[\\/]|$)/.test(value)) {
     return 'traversal'
   }
   if (!options.allowSlashes && /[\\/]/.test(value)) {

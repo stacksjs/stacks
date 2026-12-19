@@ -43,6 +43,37 @@ function getSigningSecret(): string {
   return secret
 }
 
+function getVerificationSecrets(): string[] {
+  const primary = getSigningSecret()
+  const rawPrev = process.env.APP_PREVIOUS_KEYS
+  if (!rawPrev)
+    return [primary]
+  const prev = rawPrev
+    .split(',')
+    .map(k => k.trim())
+    .filter(k => k.length >= 16 && k !== primary)
+  return [primary, ...prev]
+}
+
+function isInternalProxyHost(hostname: string): boolean {
+  const h = hostname.toLowerCase()
+  if (h === 'localhost' || h === '0.0.0.0' || h === '::1' || h === '[::1]' || h.endsWith('.internal') || h.endsWith('.local'))
+    return true
+  if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h))
+    return true
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h))
+    return true
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h))
+    return true
+  const m172 = /^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h)
+  if (m172) {
+    const oct = Number(m172[1])
+    if (oct >= 16 && oct <= 31)
+      return true
+  }
+  return false
+}
+
 function hmacHex(payload: string, secret: string): string {
   return new Bun.CryptoHasher('sha256', secret).update(payload).digest('hex')
 }
@@ -289,25 +320,36 @@ export function verifySignedUrl(input: string | URL, options: VerifySignedUrlOpt
   // on forged URLs without holding a valid signature.
   let signatureValid = false
   try {
-    const secret = getSigningSecret()
+    const secrets = getVerificationSecrets()
     const relativePayload = buildCanonicalRelativePayload(url)
     const hash = url.hash
+    const appOrigin = configuredAppOrigin()
+    const appHostname = appOrigin ? new URL(appOrigin).hostname.toLowerCase() : null
+    const canUseAppOriginProxyFallback = Boolean(
+      appOrigin
+      && appOrigin !== url.origin
+      && (url.hostname.toLowerCase() === appHostname || isInternalProxyHost(url.hostname)),
+    )
 
-    if (options.absolute === false) {
-      signatureValid = safeEqualHex(presented, hmacHex(relativePayload, secret))
-    }
-    else {
-      if (safeEqualHex(presented, hmacHex(`${url.origin}${relativePayload}${hash}`, secret))) {
-        signatureValid = true
+    for (const secret of secrets) {
+      if (options.absolute === false) {
+        if (safeEqualHex(presented, hmacHex(relativePayload, secret))) {
+          signatureValid = true
+          break
+        }
       }
       else {
-        // The same path and query at the app's own origin (TLS-terminating proxy case).
-        const appOrigin = configuredAppOrigin()
-        if (appOrigin && appOrigin !== url.origin && safeEqualHex(presented, hmacHex(`${appOrigin}${relativePayload}${hash}`, secret))) {
+        if (safeEqualHex(presented, hmacHex(`${url.origin}${relativePayload}${hash}`, secret))) {
           signatureValid = true
+          break
         }
-        else if (options.absolute === undefined && isRelativeInput && safeEqualHex(presented, hmacHex(relativePayload, secret))) {
+        if (canUseAppOriginProxyFallback && safeEqualHex(presented, hmacHex(`${appOrigin}${relativePayload}${hash}`, secret))) {
           signatureValid = true
+          break
+        }
+        if (options.absolute === undefined && isRelativeInput && safeEqualHex(presented, hmacHex(relativePayload, secret))) {
+          signatureValid = true
+          break
         }
       }
     }

@@ -89,6 +89,15 @@ function b64UrlDecode(s: string): Buffer {
   return Buffer.from(s, 'base64url')
 }
 
+const UNSUBSCRIBE_MAC_DOMAIN = 'stacks:email:unsubscribe:v1:'
+const BASE64URL_RE = /^[A-Za-z0-9_-]+$/
+
+function isCanonicalBase64Url(s: string): boolean {
+  if (!BASE64URL_RE.test(s) || s.length % 4 === 1)
+    return false
+  return b64UrlEncode(b64UrlDecode(s)) === s
+}
+
 /**
  * Mint a signed unsubscribe token for `email`. Default expiry is
  * 30 days — long enough that the link in an archived email still
@@ -105,7 +114,7 @@ export function createUnsubscribeToken(email: string, ttlSeconds: number = DEFAU
     ...(scope ? { scope: String(scope) } : {}),
   }
   const payload = b64UrlEncode(Buffer.from(JSON.stringify(claims)))
-  const sig = b64UrlEncode(createHmac('sha256', getAppKey()).update(payload).digest())
+  const sig = b64UrlEncode(createHmac('sha256', getAppKey()).update(`${UNSUBSCRIBE_MAC_DOMAIN}${payload}`).digest())
   return `${payload}.${sig}`
 }
 
@@ -130,6 +139,8 @@ export function verifyUnsubscribeToken(token: string): UnsubscribeVerification {
   const parts = token.split('.')
   if (parts.length !== 2) return { valid: false, reason: 'malformed' }
   const [payload, sig] = parts as [string, string]
+  if (!isCanonicalBase64Url(payload) || !isCanonicalBase64Url(sig))
+    return { valid: false, reason: 'malformed' }
 
   let provided: Buffer
   try { provided = b64UrlDecode(sig) }
@@ -137,7 +148,7 @@ export function verifyUnsubscribeToken(token: string): UnsubscribeVerification {
 
   let verified = false
   for (const key of getVerificationKeys()) {
-    const expectedSig = createHmac('sha256', key).update(payload).digest()
+    const expectedSig = createHmac('sha256', key).update(`${UNSUBSCRIBE_MAC_DOMAIN}${payload}`).digest()
     if (provided.length === expectedSig.length && timingSafeEqual(provided, expectedSig)) {
       verified = true
       break
@@ -152,7 +163,10 @@ export function verifyUnsubscribeToken(token: string): UnsubscribeVerification {
     claims = JSON.parse(b64UrlDecode(payload).toString('utf8')) as UnsubscribeClaims
   }
   catch { return { valid: false, reason: 'malformed' } }
-  if (typeof claims.exp !== 'number' || Math.floor(Date.now() / 1000) >= claims.exp) {
+  if (!claims || typeof claims !== 'object' || claims.iss !== 'stacks') {
+    return { valid: false, reason: 'malformed' }
+  }
+  if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || Math.floor(Date.now() / 1000) >= claims.exp) {
     return { valid: false, reason: 'expired' }
   }
   if (!claims.email || typeof claims.email !== 'string') {

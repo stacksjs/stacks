@@ -194,12 +194,18 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
         const decrypted = await decrypt(candidate.data, this.opts.appKey)
         const parsed = JSON.parse(decrypted) as SessionData & { __stacks_sid?: string }
         if (!parsed || typeof parsed !== 'object') return null
-        if (parsed.__stacks_sid !== undefined) {
-          if (expectedSid !== undefined && parsed.__stacks_sid !== expectedSid)
+        if (expectedSid !== undefined) {
+          if (typeof parsed.__stacks_sid !== 'string' || parsed.__stacks_sid !== expectedSid)
             return null
+        }
+        if (parsed.__stacks_sid !== undefined) {
           delete parsed.__stacks_sid
         }
-        if (candidate.id !== undefined) parsed.id = candidate.id
+        // Derive session id strictly from authenticated ciphertext or expectedSid,
+        // never from unauthenticated outer plaintext envelope fields.
+        if (expectedSid !== undefined) {
+          parsed.id = expectedSid
+        }
         return parsed
       }
       catch {

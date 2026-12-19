@@ -90,6 +90,18 @@ function getAppKey(): string {
   return ephemeralLocalKey
 }
 
+function getVerificationKeys(): string[] {
+  const primary = getAppKey()
+  const rawPrev = process.env.APP_PREVIOUS_KEYS
+  if (!rawPrev)
+    return [primary]
+  const prev = rawPrev
+    .split(',')
+    .map(k => k.trim())
+    .filter(k => k.length >= 16 && k !== primary)
+  return [primary, ...prev]
+}
+
 function base64UrlEncode(buf: Buffer): string {
   return buf.toString('base64url')
 }
@@ -138,7 +150,7 @@ export function createSignedStorageToken(path: string, options: SignedUrlOptions
  */
 export interface SignedTokenVerification {
   valid: boolean
-  reason?: 'malformed' | 'bad_signature' | 'expired' | 'path_mismatch' | 'revoked'
+  reason?: 'malformed' | 'bad_signature' | 'expired' | 'path_mismatch' | 'disk_mismatch' | 'revoked'
   claims?: SignedTokenClaims
 }
 
@@ -179,30 +191,35 @@ function rememberRevoked(sigPart: string, expiresAt: number): void {
   revokedSignatures.set(sigPart, expiresAt)
 }
 
-export function revokeSignedStorageToken(token: string): void {
+export function revokeSignedStorageToken(token: string, options: { allowBareSignature?: boolean } = {}): void {
   if (typeof token !== 'string' || token.length === 0) return
   const parts = token.split('.')
-  // Accept both the full compact-form and a bare signature segment.
-  const sig = parts.length === 3 ? parts[2]! : token
+  // Require a full authenticated 3-part token by default so unauthenticated callers
+  // cannot exhaust the process-local revocation map with arbitrary 32-byte strings.
+  if (parts.length !== 3) {
+    if (!options.allowBareSignature) return
+    const decodedSig = base64UrlDecode(token)
+    if (decodedSig.length !== 32 || base64UrlEncode(decodedSig) !== token) return
+    rememberRevoked(token, Math.floor(Date.now() / 1000) + DEFAULT_BARE_REVOCATION_TTL_SECONDS)
+    return
+  }
+  const sig = parts[2]!
   if (!sig) return
   const decodedSig = base64UrlDecode(sig)
   // HS256 signatures are always 32 bytes; ignore malformed/non-signature inputs so they cannot fill capacity.
-  if (decodedSig.length !== 32) return
+  if (decodedSig.length !== 32 || base64UrlEncode(decodedSig) !== sig) return
 
   let expiresAt = Math.floor(Date.now() / 1000) + DEFAULT_BARE_REVOCATION_TTL_SECONDS
-  if (parts.length === 3) {
-    // Never trust an unsigned expiry and skip already-invalid/already-expired tokens.
-    try {
-      const payload = JSON.parse(base64UrlDecode(parts[1]!).toString('utf8'))
-      if (typeof payload?.path !== 'string') return
-      const verified = verifySignedStorageToken(token, payload.path)
-      if (!verified.valid) return
-      if (Number.isFinite(verified.claims?.exp))
-        expiresAt = verified.claims!.exp
-    }
-    catch {
-      return
-    }
+  try {
+    const payload = JSON.parse(base64UrlDecode(parts[1]!).toString('utf8'))
+    if (typeof payload?.path !== 'string') return
+    const verified = verifySignedStorageToken(token, payload.path, typeof payload?.disk === 'string' ? payload.disk : undefined)
+    if (!verified.valid) return
+    if (Number.isFinite(verified.claims?.exp))
+      expiresAt = verified.claims!.exp
+  }
+  catch {
+    return
   }
   rememberRevoked(base64UrlEncode(decodedSig), expiresAt)
 }
@@ -238,7 +255,11 @@ export function clearRevokedSignedStorageTokens(): void {
  * if (!v.valid) return new Response('Forbidden', { status: 403 })
  * ```
  */
-export function verifySignedStorageToken(token: string, requestedPath: string): SignedTokenVerification {
+export function verifySignedStorageToken(
+  token: string,
+  requestedPath: string,
+  expectedDisk?: string,
+): SignedTokenVerification {
   if (typeof token !== 'string') {
     return { valid: false, reason: 'malformed' }
   }
@@ -250,16 +271,12 @@ export function verifySignedStorageToken(token: string, requestedPath: string): 
   const payloadPart = parts[1]!
   const sigPart = parts[2]!
   const signingInput = `${headerPart}.${payloadPart}`
-  const expectedSig = createHmac('sha256', getAppKey()).update(signingInput).digest()
   let providedSig: Buffer
   try {
     providedSig = base64UrlDecode(sigPart)
   }
   catch {
     return { valid: false, reason: 'malformed' }
-  }
-  if (providedSig.length !== expectedSig.length || !timingSafeEqual(providedSig, expectedSig)) {
-    return { valid: false, reason: 'bad_signature' }
   }
   // One token, one spelling. The last character of a 32-byte signature in
   // base64url carries two unused bits, so up to four strings decode to the same
@@ -269,12 +286,33 @@ export function verifySignedStorageToken(token: string, requestedPath: string): 
   if (base64UrlEncode(providedSig) !== sigPart) {
     return { valid: false, reason: 'bad_signature' }
   }
+  let signatureMatched = false
+  for (const key of getVerificationKeys()) {
+    const expectedSig = createHmac('sha256', key).update(signingInput).digest()
+    if (providedSig.length === expectedSig.length && timingSafeEqual(providedSig, expectedSig)) {
+      signatureMatched = true
+      break
+    }
+  }
+  if (!signatureMatched) {
+    return { valid: false, reason: 'bad_signature' }
+  }
   // Revocation check runs AFTER signature verify so unauthenticated
   // probing of revoked tokens still hits the bad_signature path
   // (no information leak about what's in the revocation set).
   // See stacksjs/stacks#1873 S-14.
   if (revokedSignatures.has(base64UrlEncode(providedSig))) {
     return { valid: false, reason: 'revoked' }
+  }
+  let header: { alg?: unknown, typ?: unknown }
+  try {
+    header = JSON.parse(base64UrlDecode(headerPart).toString('utf8')) as { alg?: unknown, typ?: unknown }
+  }
+  catch {
+    return { valid: false, reason: 'malformed' }
+  }
+  if (!header || typeof header !== 'object' || header.alg !== ALG || header.typ !== 'JWT') {
+    return { valid: false, reason: 'malformed' }
   }
   let claims: SignedTokenClaims
   try {
@@ -284,7 +322,7 @@ export function verifySignedStorageToken(token: string, requestedPath: string): 
     return { valid: false, reason: 'malformed' }
   }
   const now = Math.floor(Date.now() / 1000)
-  if (typeof claims.exp !== 'number' || now >= claims.exp) {
+  if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || now >= claims.exp) {
     return { valid: false, reason: 'expired' }
   }
   // Path-binding: a token issued for `a.txt` must not be reusable to
@@ -294,6 +332,9 @@ export function verifySignedStorageToken(token: string, requestedPath: string): 
   // since intermediaries / clients could URL-encode differently).
   if (claims.path !== requestedPath) {
     return { valid: false, reason: 'path_mismatch' }
+  }
+  if (expectedDisk !== undefined && claims.disk !== undefined && claims.disk !== expectedDisk) {
+    return { valid: false, reason: 'disk_mismatch' }
   }
   return { valid: true, claims }
 }

@@ -51,29 +51,40 @@ export async function zip(
  */
 function assertSafeArchiveMembers(archive: string, cwd?: string): void {
   const safeArchive = safeZipArg(archive)
-  // Inspect entry paths with `unzip -Z1` (raw entry names, one per line)
+  // Inspect entry paths with `unzip -Z1` (raw entry names, one per line); fail closed if inspection fails.
   const namesProc = Bun.spawnSync(['unzip', '-Z1', safeArchive], { cwd, stdout: 'pipe', stderr: 'pipe' })
-  if (namesProc.exitCode === 0) {
-    const entries = namesProc.stdout.toString('utf8').split(/\r?\n/).filter(Boolean)
-    for (const entry of entries) {
-      if (
-        entry.includes('\0')
-        || entry.startsWith('/')
-        || entry.startsWith('\\')
-        || /^[A-Za-z]:/.test(entry)
-        || entry.split(/[/\\]/).includes('..')
-      ) {
-        throw new Error(`Refusing to extract zip archive with unsafe entry path: ${JSON.stringify(entry)}`)
-      }
+  if (namesProc.exitCode !== 0) {
+    throw new Error(`Refusing to extract zip archive: failed to inspect entry names (exit ${namesProc.exitCode})`)
+  }
+  const entries = namesProc.stdout.toString('utf8').split(/\r?\n/).filter(Boolean)
+  for (const entry of entries) {
+    if (
+      entry.includes('\0')
+      || entry.startsWith('/')
+      || entry.startsWith('\\')
+      || /^[A-Za-z]:/.test(entry)
+      || entry.split(/[/\\]/).includes('..')
+    ) {
+      throw new Error(`Refusing to extract zip archive with unsafe entry path: ${JSON.stringify(entry)}`)
     }
   }
-  // Inspect POSIX permission modes with `unzip -Z -s` to reject symlink entries (`l...`)
+  // Inspect POSIX permission modes with `unzip -Z -s` to reject symlink entries (`l...`); fail closed on error.
   const metaProc = Bun.spawnSync(['unzip', '-Z', '-s', safeArchive], { cwd, stdout: 'pipe', stderr: 'pipe' })
-  if (metaProc.exitCode === 0) {
-    const lines = metaProc.stdout.toString('utf8').split(/\r?\n/)
-    for (const line of lines) {
-      if (/^l[rwxstST-]{9}\s/.test(line)) {
-        throw new Error(`Refusing to extract zip archive containing symlink entry: ${line.trim()}`)
+  if (metaProc.exitCode !== 0) {
+    throw new Error(`Refusing to extract zip archive: failed to inspect entry metadata (exit ${metaProc.exitCode})`)
+  }
+  const lines = metaProc.stdout.toString('utf8').split(/\r?\n/)
+  let totalUncompressedBytes = 0
+  const maxUncompressedBytes = 512 * 1024 * 1024 // 512 MiB zip-bomb ceiling
+  for (const line of lines) {
+    if (/^l[rwxstST-]{9}\s/.test(line)) {
+      throw new Error(`Refusing to extract zip archive containing symlink entry: ${line.trim()}`)
+    }
+    const sizeMatch = line.match(/^[d\-][rwxstST-]{9}\s+\S+\s+\S+\s+(\d+)\s/)
+    if (sizeMatch) {
+      totalUncompressedBytes += Number(sizeMatch[1])
+      if (totalUncompressedBytes > maxUncompressedBytes) {
+        throw new Error(`Refusing to extract zip archive: uncompressed size exceeds ${maxUncompressedBytes} bytes`)
       }
     }
   }
