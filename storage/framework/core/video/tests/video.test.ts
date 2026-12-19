@@ -21,3 +21,9 @@ test('rejects duplicate HLS segment names before a later file replaces the first
     { uri: 'clip.m4s', duration: 3, data: Uint8Array.of(2) },
   ])).rejects.toThrow(/duplicate/i)
 })
+
+test('fits odd source dimensions and odd ladder limits without losing the top rendition', () => {
+  const input = { width: 321, height: 181, duration: 5, frameRate: 30, container: 'mp4', videoCodec: 'h264' } as const
+  expect(deriveVideoLadder(input)).toMatchObject([{ name: '180p', width: 320, height: 180 }])
+  expect(deriveVideoLadder({ ...input, width: 1920, height: 1080 }, 719).at(-1)?.height).toBe(718)
+})

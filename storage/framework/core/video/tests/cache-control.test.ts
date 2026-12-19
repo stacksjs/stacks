@@ -32,3 +32,10 @@ describe('Cache-Control for video files', () => {
     expect(full.headers.get('Cache-Control')).toBe('private, max-age=60')
   })
 })
+
+test('keeps manifest caching when the URL has a query or fragment', async () => {
+  const playlist = videoFileResponse(clip, 'stream.m3u8?version=1', { protectedMedia: true })
+  expect(playlist.headers.get('Cache-Control')).toBe('private, no-store')
+  const captions = videoFileResponse(clip, 'captions.vtt#chapter')
+  expect(captions.headers.get('Cache-Control')).toBe('public, max-age=5, s-maxage=30')
+})

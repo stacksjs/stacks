@@ -57,3 +57,36 @@ describe('@stacksjs/image', () => {
     expect(result.variants[0].url).toStartWith('https://media.example/')
   })
 })
+
+test('repairs empty local and stored variants instead of publishing empty images', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'stacks-image-repair-'))
+  dirs.push(root)
+  await writeFile(join(root, 'source.png'), await encode(createImageData(4, 4), 'png'))
+  const builder = image('source.png', { root }).formats(['png'])
+  const [local] = (await builder.generate()).variants
+  await writeFile(local!.path, new Uint8Array())
+  const [repaired] = (await builder.generate()).variants
+  expect(repaired!.bytes).toBe(local!.bytes)
+  expect((await readFile(local!.path)).length).toBeGreaterThan(0)
+
+  const stored = await builder.storage({
+    fileExists: async () => true,
+    stat: async () => ({ size: 0 }),
+    write: async (path, bytes) => ({ size: bytes.byteLength }),
+    publicUrl: async path => `/${path}`,
+  }).generate()
+  expect(stored.variants[0]!.bytes).toBe(local!.bytes)
+})
+
+test('rejects a partial storage write before returning a variant URL', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'stacks-image-partial-'))
+  dirs.push(root)
+  await writeFile(join(root, 'source.png'), await encode(createImageData(4, 4), 'png'))
+  const builder = image('source.png', { root }).formats(['png']).storage({
+    fileExists: async () => false,
+    stat: async () => ({ size: 0 }),
+    write: async () => ({ size: 1 }),
+    publicUrl: async path => `/${path}`,
+  })
+  await expect(builder.generate()).rejects.toThrow(/incomplete/i)
+})

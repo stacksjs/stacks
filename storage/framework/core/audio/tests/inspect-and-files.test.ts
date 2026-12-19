@@ -181,3 +181,10 @@ test('resumes audio only when If-Range matches this file version', async () => {
   expect(partial.status).toBe(206)
   expect(await partial.text()).toBe('audio')
 })
+
+test('keeps manifest caching when the URL has a query or fragment', async () => {
+  const playlist = await audioFileResponse(new Blob([]), null, { name: 'stream.m3u8?version=1', protectedMedia: true })
+  expect(playlist.headers.get('Cache-Control')).toBe('private, no-store')
+  const captions = await audioFileResponse(new Blob([]), null, { name: 'captions.vtt#chapter' })
+  expect(captions.headers.get('Cache-Control')).toBe('public, max-age=5, s-maxage=30')
+})

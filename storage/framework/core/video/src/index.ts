@@ -26,12 +26,17 @@ export function deriveVideoLadder(profile: VideoProfile, maximum?: number): Vide
   if (maximum !== undefined && (!Number.isFinite(maximum) || maximum <= 0))
     throw new TypeError('Video ladder height must be positive')
   const maxBitrate = profile.videoBitrate !== undefined && Number.isFinite(profile.videoBitrate) && profile.videoBitrate > 0 ? profile.videoBitrate : Infinity
-  const short = Math.min(profile.width, profile.height); const limit = Math.min(short, maximum ?? short)
+  const short = Math.min(profile.width, profile.height)
+  // Round the short edge down before scaling so an odd bound cannot remove
+  // the top rendition or produce an encode larger than the requested limit.
+  const limit = Math.floor(Math.min(short, maximum ?? short) / 2) * 2
+  if (limit < 2)
+    throw new TypeError('Video ladder requires a short edge of at least two pixels')
   const targets = edges.filter(edge => edge <= limit); if (!targets.includes(limit)) targets.push(limit)
   return [...new Set(targets)].sort((a, b) => a - b).map((edge) => {
     const scale = edge / short
-    const width = even(profile.width * scale)
-    const height = even(profile.height * scale)
+    const width = Math.min(even(profile.width * scale), Math.floor(profile.width / 2) * 2)
+    const height = Math.min(even(profile.height * scale), Math.floor(profile.height / 2) * 2)
     const rate = Math.round(width * height * Math.min(60, profile.frameRate) * 0.075 * (profile.frameRate > 30 ? Math.min(2, profile.frameRate / 30) : 1) * (profile.hdr ? 1.25 : 1) / 1000) * 1000
     return { name: `${edge}p`, width, height, frameRate: profile.frameRate, videoBitrate: Math.max(250_000, Math.min(maxBitrate, rate)), audioBitrate: profile.hasAudio === false ? 0 : width >= 1280 ? 192_000 : 128_000 }
   }).filter((item, index, all) => item.width <= profile.width && item.height <= profile.height && all.findIndex(value => value.width === item.width && value.height === item.height) === index)
@@ -184,7 +189,7 @@ export function videoAssetHeaders(path: string, bytes?: number, etag?: string, p
     throw new TypeError('Invalid video asset header value')
   if (bytes !== undefined && (!Number.isSafeInteger(bytes) || bytes < 0))
     throw new TypeError('Invalid video asset byte length')
-  const manifest = /\.(?:m3u8|mpd|vtt)$/i.test(path)
+  const manifest = /\.(?:m3u8|mpd|vtt)$/i.test(path.split(/[?#]/, 1)[0]!)
   const computed = manifest
     ? (protectedMedia ? 'private, no-store' : 'public, max-age=5, s-maxage=30')
     : (protectedMedia ? 'private, max-age=31536000, immutable' : 'public, max-age=31536000, immutable')

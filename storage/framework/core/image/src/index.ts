@@ -245,14 +245,17 @@ export class ImageBuilder {
       const key = this.targetStorage.prefix ? `${this.targetStorage.prefix}/${filename}` : filename
       if (await this.targetStorage.adapter.fileExists(key)) {
         const existing = await this.targetStorage.adapter.stat(key)
-        return { width: output.width, height: output.height, bytes: existing.size, format, mimeType: mime[format], path: key, url: await this.targetStorage.adapter.publicUrl(key), cacheKey }
+        if (existing.size > 0)
+          return { width: output.width, height: output.height, bytes: existing.size, format, mimeType: mime[format], path: key, url: await this.targetStorage.adapter.publicUrl(key), cacheKey }
       }
       const encoded = await encode(output, format, { quality: this.targetQuality, progressive: true })
       const written = await this.targetStorage.adapter.write(key, encoded)
+      if (written.size !== encoded.byteLength)
+        throw new Error(`Incomplete image write for ${key}: expected ${encoded.byteLength} bytes, stored ${written.size}`)
       return { width: output.width, height: output.height, bytes: written.size, format, mimeType: mime[format], path: key, url: await this.targetStorage.adapter.publicUrl(key), cacheKey }
     }
     const existing = await stat(path).catch(() => null)
-    if (existing) return { width: output.width, height: output.height, bytes: existing.size, format, mimeType: mime[format], path, url: `${this.options.publicPath}/${filename}`, cacheKey }
+    if (existing?.isFile() && existing.size > 0) return { width: output.width, height: output.height, bytes: existing.size, format, mimeType: mime[format], path, url: `${this.options.publicPath}/${filename}`, cacheKey }
     const encoded = await encode(output, format, { quality: this.targetQuality, progressive: true })
     await mkdir(this.options.outputDir, { recursive: true })
     const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`

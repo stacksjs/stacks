@@ -55,7 +55,7 @@ export function audioAssetHeaders(
 ): Record<string, string> {
   if ((etag && /[\r\n]/.test(etag)) || (cacheControl && /[\r\n]/.test(cacheControl)))
     throw new TypeError('Invalid audio asset header value')
-  const manifest = /\.(?:m3u8|mpd|vtt)$/i.test(path)
+  const manifest = /\.(?:m3u8|mpd|vtt)$/i.test(path.split(/[?#]/, 1)[0]!)
   const computed = manifest
     ? (protectedMedia ? 'private, no-store' : 'public, max-age=5, s-maxage=30')
     : (protectedMedia ? 'private, max-age=31536000, immutable' : 'public, max-age=31536000, immutable')
