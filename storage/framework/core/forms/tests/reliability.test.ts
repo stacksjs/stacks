@@ -4,7 +4,7 @@ import { assertIsolatedOk, runIsolated, disposablePostgresUrl, withDisposableDat
 
 for (const dialect of ['sqlite', 'postgres'] as const) {
   for (const scenario of ['scope', 'atomic', 'concurrent', 'decoded-json', 'cross-process', 'nested', 'routes', 'csv']) {
-    test.skipIf(dialect === 'postgres' && (!disposablePostgresUrl() || scenario === 'csv'))(`${dialect} form ${scenario} preserves its persisted contract`, async () => {
+    test.skipIf(dialect === 'postgres' && !disposablePostgresUrl())(`${dialect} form ${scenario} preserves its persisted contract`, async () => {
       await withDisposableDatabase(dialect, async (database) => {
         assertIsolatedOk(await runIsolated(`${import.meta.dir}/fixtures/reliability.ts`, {
           env: { ...database.env, APP_ENV: 'test', FORMS_RELIABILITY_SCENARIO: scenario }, envFile: false, preload: [], timeoutMs: 30_000,

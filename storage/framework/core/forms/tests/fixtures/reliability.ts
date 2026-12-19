@@ -168,10 +168,13 @@ try {
       const created = await createForm(1, { name: 'Export', handle: 'export', fields: [field('name')] })
       const definition = await loadFormByUuid(created.uuid, 1)
       assert(definition)
-      await db.unsafe('CREATE TABLE form_submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, form_id INTEGER, data TEXT, email TEXT, name TEXT, status TEXT, amount_cents INTEGER, submitted_at TEXT)').execute()
-      await db.unsafe(`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<100001)
-        INSERT INTO form_submissions(uuid, form_id, data, status)
-        SELECT CAST(n AS TEXT), 1, '{"name":"row-' || n || '"}', 'complete' FROM seq`).execute()
+      await db.unsafe(`CREATE TABLE form_submissions (id ${id}, uuid TEXT, form_id INTEGER, data TEXT, email TEXT, name TEXT, status TEXT, amount_cents INTEGER, submitted_at TEXT)`).execute()
+      const sequence = dialect === 'postgres'
+        ? 'WITH seq(n) AS (SELECT generate_series(1, 100001))'
+        : 'WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<100001)'
+      await db.unsafe(`${sequence}
+        INSERT INTO form_submissions(id, uuid, form_id, data, status)
+        SELECT n, CAST(n AS TEXT), ${created.id}, '{"name":"row-' || n || '"}', 'complete' FROM seq`).execute()
       const lines = (await exportSubmissionsCsv(definition)).split('\n')
       assert.equal(lines.length, 100002, 'header plus every submission')
       assert(lines[1]?.startsWith('row-100001,'))
