@@ -1897,8 +1897,11 @@ function runAfterResponse(req: EnhancedRequest, status: number, durationMs: numb
     return
   for (const callback of after) {
     try {
-      if (typeof callback === 'function')
-        callback({ status, durationMs })
+      if (typeof callback === 'function') {
+        const observed: unknown = callback({ status, durationMs })
+        if (observed !== undefined)
+          void Promise.resolve(observed).catch(() => {})
+      }
     }
     catch { /* an observation is worth less than the request it observes */ }
   }
@@ -2641,11 +2644,16 @@ function createMiddlewareHandler(
       }
 
       // Pre-handler idempotency check when `.middleware('idempotent')` stamped `_idempotencyContext`.
-      if (enhancedReq._idempotencyContext) {
-        const replayedOrConflict = await loadResponseHooksModule().checkRouterIdempotencyBeforeHandler(enhancedReq)
-        if (replayedOrConflict) {
-          return await applyCorsIfConfigured(enhancedReq, replayedOrConflict)
-        }
+      const replayedOrConflict = enhancedReq._idempotencyContext
+        ? await loadResponseHooksModule().checkRouterIdempotencyBeforeHandler(enhancedReq)
+        : null
+      if (replayedOrConflict) {
+        // Use this request's metadata and observers without repeating handler work
+        // or replacing the original entry with a conflict response.
+        preparedBaseResult = replayedOrConflict
+        hasPreparedBaseResult = true
+        replayedOrConflict.headers.delete('server-timing')
+        replayedOrConflict.headers.delete('x-request-id')
       }
 
       // Call the actual handler with the enhanced request.
@@ -2666,7 +2674,7 @@ function createMiddlewareHandler(
             : synchronousInlineHandler
               ? invokeInlineHandler(enhancedReq, synchronousInlineHandler, undefined)
               : wrappedBase!(enhancedReq))
-        const contextWrappers = enhancedReq._contextWrappers
+        const contextWrappers = replayedOrConflict ? undefined : enhancedReq._contextWrappers
         const baseResult = contextWrappers && contextWrappers.length > 0
           ? contextWrappers.reduceRight<() => unknown>(
               (nextFn, wrap) => () => wrap(nextFn as () => Promise<Response> | Response),
@@ -2792,10 +2800,6 @@ function createMiddlewareHandler(
       )
 
       if (needsResponseMetadata && typeof response.headers?.set === 'function') {
-        // Execute `_afterResponse` callbacks exactly once per response, outside `setHeaders`
-        // so an immutable-headers clone retry never fires them twice.
-        runAfterResponse(enhancedReq, response.status, durMs ?? 0)
-
         const setHeaders = (h: Headers) => {
           applyRequestedResponseHeaders(enhancedReq, h)
 
@@ -2865,6 +2869,11 @@ function createMiddlewareHandler(
         }
       }
 
+      if (replayedOrConflict) {
+        runAfterResponse(enhancedReq, response.status, elapsedSinceStart(enhancedReq) ?? 0)
+        return response
+      }
+
       // Cache headers (stacksjs/stacks#3566): the route's `.cache()` policy,
       // or one an action attached to its response. Before compression, so the
       // ETag describes the body itself and a 304 skips compressing anything.
@@ -2891,6 +2900,10 @@ function createMiddlewareHandler(
       // Post-response hook for `.middleware('idempotent')` (strips Set-Cookie from cached entry)
       if (response && enhancedReq._idempotencyContext)
         response = await loadResponseHooksModule().storeRouterIdempotencyResponse(enhancedReq, response)
+
+      // Cache validation can change a handler's 200 to a 304 or 412.
+      if (response && Array.isArray(after))
+        runAfterResponse(enhancedReq, response.status, elapsedSinceStart(enhancedReq) ?? 0)
 
       // Compression — runs as a post-action wrapper because the middleware
       // pipeline is pre-action only. The marker stamp (`_compress`) is

@@ -536,3 +536,17 @@ describe('file validators', () => {
     }
   })
 })
+
+it('keeps streamed JSON valid when a value has no JSON representation', async () => {
+  const streamed = response.streamJson({
+    ignored: () => undefined,
+    hidden: Symbol('hidden'),
+    items: function* () {
+      yield undefined
+      yield { toJSON: () => undefined }
+      yield 3
+    },
+    tail: true,
+  })
+  expect(await streamed.json()).toEqual({ items: [null, null, 3], tail: true })
+})

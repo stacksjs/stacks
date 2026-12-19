@@ -3,6 +3,7 @@ import { Context, defer as utilsDefer } from '../../utils/src'
 import {
   createStacksRouter,
   defer,
+  drainDeferredCallbacks,
   flushDeferred,
   getDeferredCallbacks,
   runDeferredCallbacks,
@@ -173,4 +174,21 @@ describe('StacksRouter Context isolation & post-response defer()', () => {
       expect(ran).toBe(true)
     })
   })
+})
+
+it('drains follow-up work registered by deferred tasks in the same request', async () => {
+  const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+  const seen: string[] = []
+  router.get('/follow-up', () => {
+    Context.add('value', 'child')
+    defer(async () => {
+      await Promise.resolve()
+      defer(() => { seen.push(String(Context.get('value'))) })
+    })
+    defer(() => { seen.push('sibling') })
+    return 'ready'
+  })
+  await router.handleRequest(new Request('http://localhost/follow-up'))
+  expect(await drainDeferredCallbacks()).toBe(true)
+  expect(seen).toEqual(['sibling', 'child'])
 })

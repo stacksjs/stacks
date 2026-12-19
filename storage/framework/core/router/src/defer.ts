@@ -257,20 +257,23 @@ export async function runDeferredCallbacksFromScope(
   if (scope.callbacks.length === 0)
     return
 
-  const run = (async () => {
-    const batch = scope.callbacks.splice(0, scope.callbacks.length)
-    for (const entry of batch) {
-      if (hadError && !entry.shouldRunAlways())
-        continue
+  const run = getDeferStorage().run(scope, async () => {
+    // Drain newly queued work after its siblings, under the same error policy.
+    while (scope.callbacks.length > 0) {
+      const batch = scope.callbacks.splice(0, scope.callbacks.length)
+      for (const entry of batch) {
+        if (hadError && !entry.shouldRunAlways())
+          continue
 
-      try {
-        await entry.invoke()
-      }
-      catch (err) {
-        reportDeferredError(entry, err)
+        try {
+          await entry.invoke()
+        }
+        catch (err) {
+          reportDeferredError(entry, err)
+        }
       }
     }
-  })()
+  })
 
   await trackDeferredPromise(run)
 }

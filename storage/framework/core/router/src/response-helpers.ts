@@ -209,7 +209,7 @@ async function* jsonStreamChunks(value: unknown): AsyncGenerator<string> {
     for await (const item of resolved) {
       if (!first) yield ','
       first = false
-      yield JSON.stringify(item)
+      yield JSON.stringify(item) ?? 'null'
     }
     yield ']'
     return
@@ -221,7 +221,7 @@ async function* jsonStreamChunks(value: unknown): AsyncGenerator<string> {
     for (const item of resolved) {
       if (!first) yield ','
       first = false
-      yield JSON.stringify(item)
+      yield JSON.stringify(item) ?? 'null'
     }
     yield ']'
     return
@@ -232,18 +232,18 @@ async function* jsonStreamChunks(value: unknown): AsyncGenerator<string> {
     const entries = Object.entries(resolved as Record<string, unknown>)
     let first = true
     for (const [key, entryVal] of entries) {
-      if (entryVal === undefined)
+      const unwrapped = typeof entryVal === 'function' ? entryVal() : entryVal
+      const streamed = isAsyncIterable(unwrapped) || (isSyncIterable(unwrapped) && !Array.isArray(unwrapped))
+      const encoded = streamed ? null : JSON.stringify(unwrapped)
+      if (encoded === undefined)
         continue
       if (!first) yield ','
       first = false
       yield `${JSON.stringify(key)}:`
-      const unwrapped = typeof entryVal === 'function' ? entryVal() : entryVal
-      if (isAsyncIterable(unwrapped) || (isSyncIterable(unwrapped) && !Array.isArray(unwrapped))) {
+      if (encoded === null)
         yield* jsonStreamChunks(unwrapped)
-      }
-      else {
-        yield JSON.stringify(unwrapped)
-      }
+      else
+        yield encoded
     }
     yield '}'
     return

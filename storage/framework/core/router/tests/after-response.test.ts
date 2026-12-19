@@ -8,6 +8,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { createStacksRouter, resetRouterIdempotencyStore } from '../src/stacks-router'
 
 let server: any = null
 let port = 0
@@ -91,4 +92,58 @@ describe('a callback that throws', () => {
 
     expect(seen).toHaveLength(1)
   })
+})
+
+it('reports the final conditional status to after-response observers', async () => {
+  const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+  const seen: number[] = []
+  router.get('/observed', (req) => {
+    req._afterResponse = [({ status }) => { seen.push(status) }]
+    return new Response('current', { headers: { ETag: '"v1"' } })
+  }).cache({ maxAge: 60 })
+  const res = await router.handleRequest(new Request('http://localhost/observed', { headers: { 'If-None-Match': '"v1"' } }))
+  expect(res.status).toBe(304)
+  expect(seen).toEqual([304])
+})
+
+it('observes replays and conflicts using fresh per-request metadata', async () => {
+  const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+  const seen: number[] = []
+  router.use(async (req, next) => {
+    req._afterResponse = [({ status }) => { seen.push(status) }]
+    req._responseHeaders = { 'X-Attempt': req.headers.get('X-Attempt')! }
+    return next()
+  })
+  router.post('/attempts', () => Response.json({ message: 'invalid' }, { status: 422 })).middleware('idempotent')
+  for (const attempt of ['first', 'second', 'conflict']) {
+    const res = await router.handleRequest(new Request('http://localhost/attempts', {
+      method: 'POST',
+      headers: { 'X-Attempt': attempt, 'Idempotency-Key': 'attempts', 'X-Request-ID': `request-${attempt}` },
+      body: attempt === 'conflict' ? 'other' : 'same',
+    }))
+    expect(res.headers.get('X-Attempt')).toBe(attempt)
+    expect(res.headers.get('X-Request-ID')).toBe(`request-${attempt}`)
+    if (attempt === 'second') {
+      expect(res.headers.get('Idempotency-Replayed')).toBe('true')
+      expect((await res.json() as { request_id: string }).request_id).toBe(res.headers.get('X-Request-ID')!)
+    }
+  }
+  resetRouterIdempotencyStore()
+  expect(seen).toEqual([422, 422, 422])
+})
+
+it('isolates an asynchronous observer failure without delaying later observers', async () => {
+  const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+  const seen: number[] = []
+  router.get('/async-observer', (req) => {
+    req._afterResponse = [
+      async () => { throw new Error('metrics unavailable') },
+      ({ status }) => { seen.push(status) },
+    ]
+    return new Response('ok')
+  })
+  const res = await router.handleRequest(new Request('http://localhost/async-observer'))
+  await Bun.sleep(0)
+  expect(await res.text()).toBe('ok')
+  expect(seen).toEqual([200])
 })
