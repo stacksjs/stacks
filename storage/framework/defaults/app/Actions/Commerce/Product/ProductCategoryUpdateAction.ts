@@ -4,6 +4,7 @@ import { products } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { commerceIdentifier, commerceNotFound } from '../commerce-action'
+import { categoryInputError, normalizeFlag } from './product-input'
 
 export default new Action({
   name: 'Product Category Update',
@@ -17,6 +18,10 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
+    const error = categoryInputError(request)
+    if (error)
+      return error
+
     const data = toSnakeCaseKeys(request.only([
       'name',
       'description',
@@ -30,6 +35,10 @@ export default new Action({
       'display_order',
       'displayOrder',
     ]))
+    const flagError = normalizeFlag(data, 'is_active')
+    if (flagError)
+      return flagError
+
     const model = await products.categories.update(id, data)
     if (!model)
       return commerceNotFound('Product category', id)

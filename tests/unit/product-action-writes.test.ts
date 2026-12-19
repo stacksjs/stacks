@@ -6,6 +6,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import manufacturerStore from '../../storage/framework/defaults/app/Actions/Commerce/Product/ManufacturerStoreAction'
+import manufacturerUpdate from '../../storage/framework/defaults/app/Actions/Commerce/Product/ManufacturerUpdateAction'
+import productCategoryStore from '../../storage/framework/defaults/app/Actions/Commerce/Product/ProductCategoryStoreAction'
+import productCategoryUpdate from '../../storage/framework/defaults/app/Actions/Commerce/Product/ProductCategoryUpdateAction'
 import productStore from '../../storage/framework/defaults/app/Actions/Commerce/Product/ProductStoreAction'
 import productUnitStore from '../../storage/framework/defaults/app/Actions/Commerce/Product/ProductUnitStoreAction'
 import productUnitUpdate from '../../storage/framework/defaults/app/Actions/Commerce/Product/ProductUnitUpdateAction'
@@ -31,6 +35,16 @@ beforeAll(async () => {
     type TEXT, is_default INTEGER DEFAULT 0, updated_at TEXT
   )`).execute()
   await db.unsafe("INSERT INTO product_units (id, type, is_default) VALUES (1, 'weight', 1)").execute()
+  await db.unsafe(`CREATE TABLE manufacturers (
+    id INTEGER PRIMARY KEY, manufacturer TEXT, uuid TEXT, country TEXT, description TEXT,
+    featured INTEGER, created_at TEXT, updated_at TEXT
+  )`).execute()
+  await db.unsafe(`CREATE TABLE categories (
+    id INTEGER PRIMARY KEY, name TEXT, uuid TEXT, slug TEXT, parent_category_id INTEGER, is_active INTEGER,
+    display_order INTEGER, updated_at TEXT
+  )`).execute()
+  await db.unsafe("INSERT INTO categories (id, name, display_order) VALUES (1, 'Books', 1)").execute()
+  await db.unsafe("INSERT INTO categories (id, name, parent_category_id, display_order) VALUES (2, 'Stories', 1, 2)").execute()
   await db.unsafe(`CREATE TABLE products (
     id INTEGER PRIMARY KEY, uuid TEXT, slug TEXT, name TEXT, price INTEGER, inventory_count INTEGER,
     category_id INTEGER, manufacturer_id INTEGER, preparation_time INTEGER, is_available INTEGER, updated_at TEXT
@@ -100,4 +114,68 @@ test('false form values never displace the existing default unit', async () => {
     expect((await productUnitUpdate.handle(request(change, row.id))).status).toBe(422)
   expect((await productUnitUpdate.handle(request({ isDefault: 'on' }, row.id))).status).toBe(200)
   expect(await products.units.fetchById(1)).toMatchObject({ is_default: 0 })
+})
+
+const item = { name: 'Lemon', slug: 'lemon', price: 500, preparationTime: 5 }
+
+test('catalog writes reject malformed or conflicting assignments without reparenting existing records', async () => {
+  for (const change of [{ category_id: 1, categoryId: 2 }, { manufacturerId: '1e2' }, { categoryId: false }]) {
+    expect((await productStore.handle(request({ ...item, ...change }))).status).toBe(422)
+    expect((await productUpdate.handle(request(change))).status).toBe(422)
+  }
+  for (const change of [{ product_id: 1, productId: 2 }, { productId: '0x1' }, { product_id: 0 }]) {
+    expect((await productVariantUpdate.handle(request(change))).status).toBe(422)
+    expect((await productUnitStore.handle(request({ ...unit, ...change }))).status).toBe(422)
+  }
+  expect((await productCategoryUpdate.handle(request({ parentCategoryId: false }, 2))).status).toBe(422)
+  expect(await products.categories.fetchById(2)).toMatchObject({ parent_category_id: 1 })
+  expect((await productCategoryUpdate.handle(request({ parentCategoryId: null }, 2))).status).toBe(200)
+  expect(await products.categories.fetchById(2)).toMatchObject({ parent_category_id: null })
+})
+
+test('product preparation is expressed in positive whole minutes', async () => {
+  for (const change of [{ preparation_time: 0 }, { preparationTime: 1.5 }, { preparationTime: 1, preparation_time: 2 }])
+    expect((await productUpdate.handle(request(change))).status).toBe(422)
+  expect(await (await productUpdate.handle(request({ preparationTime: '10' }))).json()).toMatchObject({ preparation_time: 10 })
+})
+
+test('category order accepts zero but rejects negative and fractional positions', async () => {
+  for (const change of [{ display_order: -1 }, { displayOrder: 1.5 }, { displayOrder: 0, display_order: 2 }]) {
+    expect((await productCategoryStore.handle(request({ ...change, name: 'Cup', slug: 'cup' }))).status).toBe(422)
+    expect((await productCategoryUpdate.handle(request(change))).status).toBe(422)
+  }
+  expect(await (await productCategoryUpdate.handle(request({ displayOrder: 0 }))).json()).toMatchObject({ display_order: 0 })
+})
+
+test('unavailable products and inactive categories retain explicit false values', async () => {
+  const created = await productStore.handle(request({ ...item, isAvailable: 'false' }))
+  expect(await created.json()).toMatchObject({ is_available: 0 })
+  expect((await productUpdate.handle(request({ is_available: 'sometimes' }))).status).toBe(422)
+  expect((await productUpdate.handle(request({ is_available: true, isAvailable: false }))).status).toBe(422)
+  const updated = await productCategoryUpdate.handle(request({ is_active: 'off' }))
+  expect(await updated.json()).toMatchObject({ is_active: 0 })
+  expect((await productCategoryUpdate.handle(request({ is_active: true, isActive: false }))).status).toBe(422)
+})
+
+test('manufacturer form flags persist as booleans, including partial edits', async () => {
+  const created = await manufacturerStore.handle(request({ manufacturer: 'Factory', country: 'UK', featured: 'on' }))
+  const row = await created.json() as { id: number }
+  expect(row).toMatchObject({ featured: 1 })
+  expect((await manufacturerUpdate.handle(request({ featured: 'maybe' }, row.id))).status).toBe(422)
+  const updated = await manufacturerUpdate.handle(request({ featured: 'false' }, row.id))
+  expect(await updated.json()).toMatchObject({ featured: 0, manufacturer: 'Factory', country: 'UK' })
+})
+
+test('conflicting metadata aliases cannot overwrite saved product details', async () => {
+  for (const change of [{ imageUrl: 'a', image_url: 'b' }, { nutritional_info: '{}', nutritionalInfo: null }])
+    expect((await productUpdate.handle(request(change))).status).toBe(422)
+  expect((await productCategoryUpdate.handle(request({ imageUrl: null, image_url: 'old' }))).status).toBe(422)
+})
+
+test('variant status must be one of the catalog states', async () => {
+  for (const status of ['unknown', null, false]) {
+    expect((await productVariantUpdate.handle(request({ status }))).status).toBe(422)
+    expect((await productVariantStore.handle(request({ ...variant, status }))).status).toBe(422)
+  }
+  expect(await (await productVariantUpdate.handle(request({ status: 'draft' }))).json()).toMatchObject({ status: 'draft' })
 })

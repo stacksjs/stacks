@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { products } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { normalizeFlag } from './product-input'
 
 export default new Action({
   name: 'Manufacturer Store',
@@ -17,6 +18,10 @@ export default new Action({
       'country',
       'featured',
     ]))
+    const flagError = normalizeFlag(data, 'featured')
+    if (flagError)
+      return flagError
+
     const model = await products.manufacturers.store(data)
 
     return response.json(model)

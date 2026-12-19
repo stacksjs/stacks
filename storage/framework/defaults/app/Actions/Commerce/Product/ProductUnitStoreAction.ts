@@ -24,7 +24,7 @@ export default new Action({
       'is_default',
       'isDefault',
     ]))
-    const error = commerceAliasError(request, ['is_default'])
+    const error = commerceAliasError(request, ['is_default'], ['product_id'])
       ?? normalizeFlag(data, 'is_default')
     if (error)
       return error
