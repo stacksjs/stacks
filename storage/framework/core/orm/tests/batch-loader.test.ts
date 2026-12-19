@@ -8,6 +8,15 @@ function request(tenant = 'one') {
 }
 
 describe('request-scoped model batches', () => {
+  test('synchronous model reads retain the inferred row type', async () => {
+    const model = {
+      find(id: number) { return { id } },
+      findMany(ids: number[]) { return ids.map(id => ({ id })) },
+    }
+    const result: Promise<{ id: number } | undefined> = batchLoad(model, 1)
+    expect(await result).toEqual({ id: 1 })
+  })
+
   test('findMany indexes out-of-order rows by the declared primary key inside and outside requests', async () => {
     const model = {
       getDefinition: () => ({ primaryKey: 'slug' }),

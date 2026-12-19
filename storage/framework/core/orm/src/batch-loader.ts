@@ -10,8 +10,8 @@ import { getCurrentRequest } from '@stacksjs/router/request-context'
 interface BatchModel<TKey, TValue> {
   name?: string
   getDefinition?: () => { primaryKey?: string }
-  findMany?: (ids: TKey[]) => Promise<TValue[]>
-  find?: (id: TKey) => Promise<TValue | undefined>
+  findMany?: (ids: TKey[]) => TValue[] | Promise<TValue[]>
+  find?: (id: TKey) => TValue | undefined | Promise<TValue | undefined>
 }
 
 interface PendingBatch<TKey, TValue> {
