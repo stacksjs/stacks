@@ -4,6 +4,10 @@ import create from '@stacksjs/defaults/app/Actions/Payment/CreateSubscriptionAct
 import update from '@stacksjs/defaults/app/Actions/Payment/UpdateSubscriptionAction.ts'
 
 import cancel from '@stacksjs/defaults/app/Actions/Payment/CancelSubscriptionAction.ts'
+import setDefault from '@stacksjs/defaults/app/Actions/Payment/SetDefaultPaymentAction.ts'
+import storeCard from '@stacksjs/defaults/app/Actions/Payment/StorePaymentMethodAction.ts'
+import record from '@stacksjs/defaults/app/Actions/Payment/StoreTransactionAction.ts'
+import active from '@stacksjs/defaults/app/Actions/Payment/FetchActiveSubscriptionAction.ts'
 import { BILLABLE_INSTANCE_METHODS } from '@stacksjs/orm'
 
 function billingRequest(input: Record<string, unknown>, methods: Record<string, unknown>) {
@@ -56,4 +60,51 @@ test('subscription creation and changes only accept the requested plan\'s own re
     expect((await submit('lifetime', 'stacks_pro_lifetime') as Response).status).toBe(422)
     expect(change).toHaveBeenCalledTimes(1)
   }
+})
+
+test('card setup only forwards a payment method ID and default selection also accepts safe local IDs', async () => {
+  const addPaymentMethod = mock(async () => ({ id: 'pm_1' }))
+  const setDefaultPaymentMethod = mock(async () => {})
+  const methods = { addPaymentMethod, setDefaultPaymentMethod }
+  for (const id of [' ', -2, '0', '1e2', '9007199254740993', 'seti_1', { id: 'pm_1' }]) {
+    expect((await storeCard.handle(billingRequest({ setupIntent: id }, methods)) as Response).status).toBe(422)
+    expect((await setDefault.handle(billingRequest({ paymentId: id }, methods)) as Response).status).toBe(422)
+  }
+  await storeCard.handle(billingRequest({ setupIntent: 'pm_1' }, methods))
+  await setDefault.handle(billingRequest({ paymentId: '12' }, methods))
+  await setDefault.handle(billingRequest({ paymentId: 'pm_1' }, methods))
+  expect(addPaymentMethod.mock.calls).toEqual([['pm_1']])
+  expect(setDefaultPaymentMethod.mock.calls).toEqual([[12], ['pm_1']])
+})
+
+test('transaction records require a real product ID and textual payment details', async () => {
+  const storeTransaction = mock(async () => ({ id: 9 }))
+  const submit = (patch: Record<string, unknown>) => record.handle(billingRequest({
+    productId: '7', providerId: 'pi_abc', brand: 'visa', ...patch,
+  }, { storeTransaction }))
+  for (const patch of [{ productId: true }, { productId: '0x10' }, { brand: {} }, { providerId: ['pi_1'] }, { providerId: 'ch_' }, { description: [] }])
+    expect((await submit(patch) as Response).status).toBe(422)
+  expect((await submit({}) as Response).status).toBe(200)
+  expect(storeTransaction).toHaveBeenCalledTimes(1)
+})
+
+test('an unconfirmed local transaction is never reported as recorded', async () => {
+  const result = await record.handle(billingRequest({
+    productId: 7, providerId: 'ch_1', brand: 'visa',
+  }, { storeTransaction: async () => undefined }))
+  expect((result as Response).status).toBe(500)
+})
+
+test('a stale active row cannot present a canceled provider subscription as active', async () => {
+  const fetchPlan = async (status: string) => {
+    const result = await active.handle(billingRequest({}, {
+      activeSubscription: async () => ({
+        subscription: { provider_status: 'active', provider_id: 'sub_1' },
+        providerSubscription: { id: 'sub_1', status, cancelAtPeriodEnd: true },
+      }),
+    }))
+    return (result as Response).json()
+  }
+  expect(await fetchPlan('canceled')).toBeNull()
+  expect(await fetchPlan('active')).toMatchObject({ providerSubscription: { cancelAtPeriodEnd: true } })
 })

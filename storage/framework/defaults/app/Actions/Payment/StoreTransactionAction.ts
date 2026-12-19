@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { isBillable } from '@stacksjs/orm'
 import { BILLING_NOT_ENABLED } from '@stacksjs/payments'
 import { response } from '@stacksjs/router'
+import { parseTextInput, positiveIdOrNull } from '@stacksjs/validation/input'
 import { paymentFailure } from './payment-response'
 
 export default new Action({
@@ -9,8 +10,8 @@ export default new Action({
   description: 'Store transactions',
   method: 'POST',
   async handle(request: RequestInstance) {
-    const productId = Number(request.get('productId'))
-    if (!Number.isInteger(productId) || productId <= 0)
+    const productId = positiveIdOrNull(request.get('productId'))
+    if (productId === null)
       return response.error('A valid `productId` is required.', 422)
 
     const user = await request.user()
@@ -23,22 +24,20 @@ export default new Action({
 
     // A transaction records a payment that already happened, so it needs a
     // verifiable Stripe PaymentIntent (`pi_`) or Charge (`ch_`) ID and card brand.
-    const providerId = String(request.get('providerId') ?? '').trim()
-    const brand = String(request.get('brand') ?? '').trim()
-
-    if (!providerId || !brand)
-      return response.error('A transaction needs the `providerId` of the Stripe payment and the card `brand`.', 422)
-
-    if (!providerId.startsWith('pi_') && !providerId.startsWith('ch_'))
-      return response.error('`providerId` must be a valid Stripe PaymentIntent (`pi_`) or Charge (`ch_`) identifier.', 422)
-
     try {
+      const providerId = parseTextInput(request.get('providerId'), 'providerId', true)
+      const brand = parseTextInput(request.get('brand'), 'brand', true)
+      if (!/^(?:pi|ch)_[a-zA-Z0-9_]+$/.test(providerId))
+        return response.error('`providerId` must be a valid Stripe PaymentIntent (`pi_`) or Charge (`ch_`) identifier.', 422)
+
       const transaction = await user.storeTransaction(productId, {
         provider_id: providerId,
         brand,
-        description: request.get('description') ? String(request.get('description')) : undefined,
+        description: parseTextInput(request.get('description'), 'description') ?? undefined,
       })
 
+      if (!transaction)
+        return response.error('Could not confirm the transaction record.', 500)
       return response.json(transaction)
     }
     catch (error) {

@@ -1,6 +1,6 @@
 import { PaymentProviderError, PaymentUnsupportedError, planKeyOf, saasPlans } from '@stacksjs/payments'
 import { response } from '@stacksjs/router'
-import { InputValidationError } from '@stacksjs/validation/input'
+import { InputValidationError, positiveIdOrNull } from '@stacksjs/validation/input'
 
 /**
  * What the billing endpoints answer when a payment call fails in a way the
@@ -43,11 +43,9 @@ export function forBrowser<T>(value: T): T {
  * value with `Number()` turned a provider id into NaN.
  */
 export function paymentMethodReference(value: unknown): number | string | null {
-  if (typeof value === 'number' && Number.isInteger(value))
-    return value
-  if (typeof value !== 'string' || !value)
-    return null
-  return /^\d+$/.test(value) ? Number(value) : value
+  if (typeof value === 'string' && /^pm_[a-zA-Z0-9_]+$/.test(value.trim()))
+    return value.trim()
+  return positiveIdOrNull(value)
 }
 
 /** Apps without a local plan catalog resolve lookup keys at the provider. */
