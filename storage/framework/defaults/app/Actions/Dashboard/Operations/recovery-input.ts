@@ -22,7 +22,7 @@ export function stringList(value: unknown): string[] {
 }
 
 export function positiveNumber(value: unknown, fallback: number, maximum = Number.MAX_SAFE_INTEGER): number {
-  const number = Number(value)
+  const number = wholeNumber(value)
   return Number.isSafeInteger(number) && number > 0 ? Math.min(maximum, number) : fallback
 }
 

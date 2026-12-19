@@ -167,3 +167,10 @@ it('keeps readers on the same refresh when a superseded read fails', async () =>
   expect(await Promise.all([forced, joined])).toEqual(['new', 'new'])
   expect(calls).toBe(2)
 })
+
+it('refreshes a plan if the system clock moved behind its timestamp', async () => {
+  const { cache, advance } = counter()
+  await cache.get()
+  advance(-60_000)
+  expect(await cache.get()).toBe('value-2')
+})

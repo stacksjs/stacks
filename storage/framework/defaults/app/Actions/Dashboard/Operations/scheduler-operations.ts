@@ -49,7 +49,7 @@ export function parseSchedulerRegistry(output: string): SchedulerTask[] {
     throw new SchedulerOperationError('The scheduler registry returned invalid JSON.')
   }
 
-  if (!Array.isArray(payload.jobs))
+  if (!Array.isArray(payload?.jobs))
     throw new SchedulerOperationError('The scheduler registry response did not include a task list.')
 
   return payload.jobs.map((value) => {

@@ -37,3 +37,9 @@ it('does not turn malformed retention counts into a shorter policy', () => {
     expect(recoveryRetention({ expireAfterDays: value })).toBeNull()
   }
 })
+
+it('keeps default recovery objectives for coercible non-decimal inputs', () => {
+  for (const value of [true, [1], '0x10', '1e2', {}])
+    expect(positiveNumber(value, 120)).toBe(120)
+  expect(positiveNumber(' 45 ', 120)).toBe(45)
+})

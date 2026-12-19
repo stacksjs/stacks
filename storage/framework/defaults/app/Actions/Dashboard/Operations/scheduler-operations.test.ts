@@ -28,3 +28,7 @@ it('never treats a malformed pause state as permission to run', () => {
     expect(() => parseSchedulerRegistry(`STACKS_SCHEDULE_JSON=${payload}`)).toThrow(SchedulerOperationError)
   }
 })
+
+it('reports a null registry as an invalid scheduler response', () => {
+  expect(() => parseSchedulerRegistry('STACKS_SCHEDULE_JSON=null')).toThrow(SchedulerOperationError)
+})

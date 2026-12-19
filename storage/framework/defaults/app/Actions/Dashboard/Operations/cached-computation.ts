@@ -68,8 +68,12 @@ export function cachedComputation<T>(options: CachedComputationOptions<T>): Cach
         return await run()
       }
 
-      if (cached && now() - cached.computedAt < options.ttlMs)
-        return cached.value
+      if (cached) {
+        const age = now() - cached.computedAt
+        if (age >= 0 && age < options.ttlMs)
+          return cached.value
+        cached = null
+      }
 
       return await run()
     },
