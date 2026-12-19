@@ -204,6 +204,7 @@ describe('Per-task scopes, health heartbeat & observability wiring (schedule.ts)
         backingReads++
         return `sched-val-${backingReads}`
       },
+      getTtl: async () => 0,
       set: async () => true,
       del: async () => 1,
       has: async () => true,

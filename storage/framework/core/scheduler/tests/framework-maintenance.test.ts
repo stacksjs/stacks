@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AUDIT_PRUNE_TASK, BACKUP_TASK, frameworkMaintenancePlan, isDeployedEnvironment, RESTORE_TEST_TASK, RETENTION_PRUNE_TASK, scheduleFrameworkMaintenance, TOKEN_PRUNE_TASK, WEBHOOK_PRUNE_TASK } from '../src/maintenance'
@@ -138,12 +138,17 @@ test('runScheduler applies it after the app has registered its own tasks', () =>
 
 test('a failed backup or restore test raises an alert naming the task (config/notification.ts alerts)', async () => {
   const calls: Array<{ task: string, source?: string, message: string, output?: string }> = []
-  const { mock } = await import('bun:test')
-  mock.module('@stacksjs/notifications', () => ({
-    alertOnFailure: (task: string, options: { source?: string }) => async (error: Error, output?: string) => { calls.push({ task, source: options.source, message: error.message, output }) },
-  }))
-  const { maintenanceFailureAlert } = await import('../src/maintenance')
-  await maintenanceFailureAlert('Database backup')(new Error('exit 1'), 'pg_dump: connection refused')
+  const notifications = await import('@stacksjs/notifications')
+  const alert = spyOn(notifications, 'alertOnFailure').mockImplementation((task, options) => async (error, output) => {
+    calls.push({ task, source: options?.source, message: error.message, output })
+  })
+  try {
+    const { maintenanceFailureAlert } = await import('../src/maintenance')
+    await maintenanceFailureAlert('Database backup')(new Error('exit 1'), 'pg_dump: connection refused')
+  }
+  finally {
+    alert.mockRestore()
+  }
   expect(calls).toEqual([{ task: 'Database backup', source: 'backup', message: 'exit 1', output: 'pg_dump: connection refused' }])
   const source = readFileSync(join(import.meta.dir, '../src/maintenance.ts'), 'utf8')
   expect(source).toContain(".dailyAt(BACKUP_TIME).onFailure(maintenanceFailureAlert('Database backup'))")
