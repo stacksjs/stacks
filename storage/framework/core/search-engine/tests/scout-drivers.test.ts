@@ -40,6 +40,37 @@ describe('Scout zero-dependency drivers (database, collection, null)', () => {
       clearCollectionStore()
     })
 
+    it('refuses blank filters for bulk deletion', async () => {
+      await collectionDriver.addDocument('posts', { id: 1 })
+      for (const filter of ['', '   ', [], ['']])
+        await expect(collectionDriver.deleteDocuments('posts', filter)).rejects.toThrow(/filter/i)
+
+      expect(await collectionDriver.getDocument('posts', 1)).toEqual({ id: 1 })
+    })
+
+    it('preserves fields when emplacing existing records and inserts new ones', async () => {
+      await collectionDriver.addDocument('books', { id: 1, title: 'Tides', copies: 1 })
+      const result = await collectionDriver.importDocuments('books', [
+        { id: 1, copies: 3 },
+        { id: 2, title: 'Coast' },
+      ], { action: 'emplace' })
+      expect(result.imported).toBe(2)
+      expect(await collectionDriver.getDocument('books', 1)).toEqual({ id: 1, title: 'Tides', copies: 3 })
+      expect(await collectionDriver.getDocument('books', 2)).toEqual({ id: 2, title: 'Coast' })
+    })
+
+    it('cannot overwrite a custom primary key with an unrelated id', async () => {
+      await collectionDriver.createIndex('books', { primaryKey: 'isbn' })
+      const book = { isbn: '123', title: 'Coast' }
+      await collectionDriver.addDocument('books', book)
+      const invalid = { id: '123', title: 'Tides' }
+      const result = await collectionDriver.importDocuments('books', [invalid])
+      expect(result.failed).toBe(1)
+      await expect(collectionDriver.addDocument('books', invalid)).rejects.toThrow(/isbn/)
+      await expect(collectionDriver.updateDocument('books', invalid)).rejects.toThrow(/isbn/)
+      expect(await collectionDriver.getDocument('books', '123')).toEqual(book)
+    })
+
     it('supports indexing, tokenized search, filters, sorting, pagination, aliases, and multiSearch union', async () => {
       await collectionDriver.addDocuments('products', [
         { id: '1', name: 'Mechanical Keyboard', category: 'peripherals', price: 150, in_stock: true },

@@ -97,6 +97,30 @@ function hasOwn(obj: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key)
 }
 
+function documentKey(doc: Record<string, unknown>, primaryKey: string): string | undefined {
+  if (!doc || !hasOwn(doc, primaryKey)) return undefined
+  const key = doc[primaryKey]
+  if (typeof key === 'number' && Number.isFinite(key)) return String(key)
+  if (typeof key === 'string' && key.trim()) return key
+  return undefined
+}
+
+function writeDocuments(state: CollectionIndexState, docs: Record<string, unknown>[], merge: boolean): EnqueuedTask {
+  // Validate the full batch before changing any records.
+  const keys = docs.map((doc) => {
+    const key = documentKey(doc, state.primaryKey)
+    if (key === undefined)
+      throw new TypeError(`[search/collection] Missing or invalid primary key "${state.primaryKey}"`)
+    return key
+  })
+  docs.forEach((doc, i) => {
+    const key = keys[i]!
+    state.documents.set(key, merge ? { ...state.documents.get(key), ...doc } : { ...doc })
+  })
+  state.updatedAt = new Date().toISOString()
+  return nextTask(state.uid)
+}
+
 function getNestedValue(doc: Record<string, unknown>, path: string): unknown {
   if (hasOwn(doc, path)) return doc[path]
   if (!path.includes('.')) return undefined
@@ -720,15 +744,7 @@ const collectionDriver: SearchEngineDriver = {
   },
 
   async addDocuments(indexName: string, docs: Record<string, unknown>[]): Promise<EnqueuedTask> {
-    const state = ensureIndexState(indexName)
-    for (const doc of docs) {
-      if (!doc || typeof doc !== 'object') continue
-      const key = doc[state.primaryKey] ?? doc.id
-      if (key == null) continue
-      state.documents.set(String(key), { ...doc })
-    }
-    state.updatedAt = new Date().toISOString()
-    return nextTask(state.uid)
+    return writeDocuments(ensureIndexState(indexName), docs, false)
   },
 
   async updateDocument(indexName: string, doc: any): Promise<EnqueuedTask> {
@@ -736,16 +752,7 @@ const collectionDriver: SearchEngineDriver = {
   },
 
   async updateDocuments(indexName: string, docs: any[]): Promise<EnqueuedTask> {
-    const state = ensureIndexState(indexName)
-    for (const doc of docs) {
-      if (!doc || typeof doc !== 'object') continue
-      const key = doc[state.primaryKey] ?? doc.id
-      if (key == null) continue
-      const existing = state.documents.get(String(key)) ?? {}
-      state.documents.set(String(key), { ...existing, ...doc })
-    }
-    state.updatedAt = new Date().toISOString()
-    return nextTask(state.uid)
+    return writeDocuments(ensureIndexState(indexName), docs, true)
   },
 
   async importDocuments(indexName: string, source: SearchImportSource, options?: SearchImportOptions): Promise<SearchImportResult> {
@@ -764,21 +771,21 @@ const collectionDriver: SearchEngineDriver = {
         continue
       }
       const doc = entry.doc
-      const key = doc[state.primaryKey] ?? doc.id
+      const key = documentKey(doc, state.primaryKey)
       if (key == null) {
         failed++
         if (failureSample.length < sampleSize)
-          failureSample.push({ line: entry.line, error: `Missing primary key "${state.primaryKey}"` })
+          failureSample.push({ line: entry.line, error: `Missing or invalid primary key "${state.primaryKey}"` })
         continue
       }
-      if (options?.action === 'create' && state.documents.has(String(key))) {
+      if (options?.action === 'create' && state.documents.has(key)) {
         failed++
         if (failureSample.length < sampleSize)
           failureSample.push({ line: entry.line, id: key, error: 'Document already exists' })
         continue
       }
-      const existing = options?.action === 'update' ? (state.documents.get(String(key)) ?? {}) : {}
-      state.documents.set(String(key), { ...existing, ...doc })
+      const existing = options?.action === 'update' || options?.action === 'emplace' ? (state.documents.get(key) ?? {}) : {}
+      state.documents.set(key, { ...existing, ...doc })
       imported++
       if ((imported + failed) % batchSize === 0)
         options?.onProgress?.({ imported, failed })
@@ -804,6 +811,10 @@ const collectionDriver: SearchEngineDriver = {
   },
 
   async deleteDocuments(indexName: string, filters: string | string[]): Promise<EnqueuedTask> {
+    const clauses = Array.isArray(filters) ? filters : [filters]
+    if (!clauses.length || clauses.some(clause => !clause.trim()))
+      throw new TypeError('[search/collection] A deletion filter is required. Use deleteAllDocuments to clear the index.')
+
     const state = indexes.get(resolveIndexName(indexName))
     if (state) {
       for (const [key, doc] of state.documents.entries()) {
