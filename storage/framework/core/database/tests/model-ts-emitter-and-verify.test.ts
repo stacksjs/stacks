@@ -79,6 +79,28 @@ describe('Stacks model-to-TS migration emitter and corpus verifier', () => {
     expect((await compilePlan(plan, 'mysql')).join(' ')).toContain('DEFAULT (UTC_TIMESTAMP)')
   })
 
+  it('preserves double precision, wall times and zoned timestamps in compiled DDL', async () => {
+    const plan: TablePlan = {
+      table: 'samples',
+      columns: [
+        { ...required, name: 'price', type: 'double' },
+        { ...required, name: 'wall', type: 'datetime' },
+        { ...required, name: 'instant', type: 'timestamptz' },
+      ],
+      indexes: [],
+    }
+    for (const [dialect, price, wall, instant] of [
+      ['postgres', 'DOUBLE PRECISION', 'TIMESTAMP', 'TIMESTAMPTZ'],
+      ['mysql', 'DOUBLE', 'DATETIME', 'TIMESTAMP'],
+      ['sqlite', 'REAL', 'DATETIME', 'DATETIME'],
+    ] as const) {
+      const sql = (await compilePlan(plan, dialect)).join(' ').replace(/["`]/g, '')
+      expect(sql).toContain(`price ${price} NOT NULL`)
+      expect(sql).toContain(`wall ${wall} NOT NULL`)
+      expect(sql).toContain(`instant ${instant} NOT NULL`)
+    }
+  })
+
   it('emits dialect-agnostic TypeScript Schema migration with marker and down() rollback', () => {
     const src = emitTypeScriptCreateTableMigration({
       table: 'kv_overrides',

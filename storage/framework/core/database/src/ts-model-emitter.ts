@@ -29,7 +29,7 @@ function tsColumnCall(col: ColumnPlan & { autoIncrement?: boolean }): string {
     expr = `table.boolean(${name})`
   }
   else if (col.type === 'float' || col.type === 'double') {
-    expr = `table.float(${name})`
+    expr = `table.${col.type}(${name})`
   }
   else if (col.type === 'decimal') {
     expr = `table.decimal(${name}, ${col.precision ?? 10}, ${col.scale ?? 2})`
@@ -41,7 +41,7 @@ function tsColumnCall(col: ColumnPlan & { autoIncrement?: boolean }): string {
     expr = `table.date(${name})`
   }
   else if (col.type === 'datetime' || col.type === 'timestamptz') {
-    expr = `table.timestamp(${name})`
+    expr = `table.${col.type === 'datetime' ? 'dateTime' : 'timestampTz'}(${name})`
   }
   else if (col.type === 'enum' && col.enumValues?.length) {
     expr = `table.enum(${name}, ${JSON.stringify(col.enumValues)})`
