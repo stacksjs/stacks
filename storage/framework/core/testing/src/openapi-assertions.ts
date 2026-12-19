@@ -159,9 +159,13 @@ function validateInternal(
     for (const [key, val] of Object.entries(schema)) {
       if (key !== '$ref') siblings[key] = val
     }
+    // OpenAPI 3.1 applies sibling constraints in addition to the referenced schema.
+    // Keep the existing nullable extension on the referenced type.
+    const target = siblings.nullable === true ? { ...resolved, nullable: true } : resolved
+    delete siblings.nullable
     schema = Object.keys(siblings).length > 0
-      ? ({ ...(resolved as OpenApiSchema), ...siblings })
-      : (resolved as OpenApiSchema)
+      ? { allOf: [target, siblings] }
+      : target
   }
 
   const errors: OpenApiValidationError[] = []
@@ -549,7 +553,12 @@ export function assertMatchesOpenApi(spec: OpenApiSpecLike, input: AssertMatches
     )
   }
 
-  if (responseSpec.$ref) {
+  const visitedResponses = new Set<string>()
+  while (responseSpec.$ref) {
+    if (visitedResponses.has(responseSpec.$ref)) {
+      throw new Error(`OpenAPI conformance failed: cyclic response $ref "${responseSpec.$ref}"`)
+    }
+    visitedResponses.add(responseSpec.$ref)
     const resolved = resolveRef(responseSpec.$ref, spec)
     if (!resolved) {
       throw new Error(`OpenAPI conformance failed: unresolved response $ref "${responseSpec.$ref}"`)

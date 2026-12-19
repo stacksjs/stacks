@@ -225,3 +225,32 @@ describe('assertMatchesOpenApi and FeatureTestResponse integration', () => {
     await expect(badRes.assertMatchesOpenApi(SAMPLE_SPEC, 'GET', '/api/posts/7')).rejects.toThrow(/\$\.data\.id/)
   })
 })
+
+it('applies both the referenced schema and sibling constraints', () => {
+  const schema = { $ref: '#/components/schemas/Post', required: ['summary'] }
+  const result = validateAgainstOpenApiSchema({ summary: 'ok' }, schema, SAMPLE_SPEC)
+  expect(result.errors.map(error => error.path)).toContain('$.id')
+  expect(validateAgainstOpenApiSchema({}, schema, SAMPLE_SPEC).errors.map(error => error.path)).toContain('$.summary')
+})
+
+it('checks chained response references and reports cycles', () => {
+  const spec: OpenApiSpecLike = {
+    components: {
+      responses: {
+        Alias: { $ref: '#/components/responses/Body' },
+        Body: { content: { 'application/json': { schema: { type: 'integer' } } } },
+        Loop: { $ref: '#/components/responses/Loop' },
+      },
+    },
+    paths: {
+      '/count': { get: { responses: {
+        200: { $ref: '#/components/responses/Alias' },
+        400: { $ref: '#/components/responses/Loop' },
+      } } },
+    },
+  }
+  const input = { method: 'GET', path: '/count', status: 200 }
+  assertMatchesOpenApi(spec, { ...input, body: 1 })
+  expect(() => assertMatchesOpenApi(spec, { ...input, body: 'one' })).toThrow(/integer/)
+  expect(() => assertMatchesOpenApi(spec, { ...input, status: 400 })).toThrow(/cyclic/)
+})
