@@ -195,3 +195,18 @@ describe('support-elements edge cases', () => {
     })
   })
 })
+
+it('unmounting a composer clears typing presence once and allows immediate re-entry', () => {
+  const states: string[] = []
+  const typing = createCustomerTyping(async (_path, options) => {
+    states.push(JSON.parse(String(options.body)).state)
+  })
+  const unlisten = typing.listen()
+  typing.input('ticket', true)
+  unlisten()
+  unlisten()
+  const cleanup = typing.listen()
+  typing.input('ticket', true)
+  cleanup()
+  expect(states).toEqual(['composing', 'away', 'composing', 'away'])
+})

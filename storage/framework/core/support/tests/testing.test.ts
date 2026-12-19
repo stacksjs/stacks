@@ -34,3 +34,22 @@ test('read credentials cannot write and foreign projects cannot read', async () 
   const other = createSupportClient({ key: fake.key, project: 'foreign-project', fetch: fake.fetch })
   await expect(other.conversations.list()).rejects.toMatchObject({ code: 'not_found' })
 })
+
+test('closing the cursor conversation between pages preserves the original ordering of open tickets', async () => {
+  const support = createSupportClient(createFakeSupportService())
+  for (let index = 1; index <= 6; index++)
+    await support.conversations.create({ externalId: 'customer', subject: String(index), body: 'Hi', idempotencyKey: String(index) })
+  const page = await support.conversations.list({ limit: 2, status: 'open' })
+  await support.conversations.close(page.nextCursor!, { idempotencyKey: 'close' })
+  const next = await support.conversations.list({ cursor: page.nextCursor!, status: 'open' })
+  expect(next.conversations.map(item => item.subject)).toEqual(['4', '3', '2', '1'])
+})
+
+test('using a cursor from another transcript fails instead of replaying page one', async () => {
+  const support = createSupportClient(createFakeSupportService())
+  const create = async (key: string) => (await support.conversations.create({ externalId: 'customer', subject: key, body: 'Hi', idempotencyKey: key })).conversation.id
+  const first = await create('first')
+  const second = await create('second')
+  const cursor = (await support.conversations.listMessages(first)).messages[0]!.id
+  await expect(support.conversations.listMessages(second, { cursor })).rejects.toMatchObject({ code: 'validation' })
+})

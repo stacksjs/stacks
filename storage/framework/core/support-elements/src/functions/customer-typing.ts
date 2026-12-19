@@ -46,17 +46,11 @@ export function createCustomerTyping(send: SendPresence): CustomerTypingControll
   }
 
   function listen() {
-    if (typeof document === 'undefined' || typeof window === 'undefined') {
-      return () => {
-        clearTimeout(idle)
-        idle = undefined
-      }
-    }
+    if (typeof document === 'undefined' || typeof window === 'undefined') return stop
     const visibility = useEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stop() }, { target: document })
     const pagehide = useEventListener('pagehide', stop)
     return () => {
-      clearTimeout(idle)
-      idle = undefined
+      stop()
       visibility.remove()
       pagehide.remove()
     }

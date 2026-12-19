@@ -49,13 +49,11 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
       const status = url.searchParams.get('status')
       const cursor = url.searchParams.get('cursor')
       const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') ?? 100) || 100))
-      const sorted = [...conversations.values()]
-        .filter(item => !status || item.summary.status === status)
+      const before = cursor ? conversations.get(cursor)?.order : Infinity
+      if (before === undefined) return Response.json({ code: 'validation' }, { status: 422 })
+      const sliced = [...conversations.values()]
+        .filter(item => item.order < before && (!status || item.summary.status === status))
         .sort((a, b) => b.order - a.order)
-      const cursorIndex = cursor ? sorted.findIndex(item => item.summary.id === cursor) : -1
-      const sliced = cursor
-        ? (cursorIndex >= 0 ? sorted.slice(cursorIndex + 1) : sorted.filter(item => item.summary.id < cursor))
-        : sorted
       const page = sliced.slice(0, limit)
       return Response.json({
         conversations: page.map(item => item.summary),
@@ -75,7 +73,8 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
         const cursor = url.searchParams.get('cursor')
         const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') ?? 100) || 100))
         const startIdx = cursor ? entry.messages.findIndex(m => m.id === cursor) + 1 : 0
-        const sliced = entry.messages.slice(Math.max(0, startIdx))
+        if (cursor && startIdx === 0) return Response.json({ code: 'validation' }, { status: 422 })
+        const sliced = entry.messages.slice(startIdx)
         const page = sliced.slice(0, limit)
         return Response.json({
           messages: page,
