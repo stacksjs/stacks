@@ -1,5 +1,7 @@
 import type { PruneAnalyticsEventsOptions } from '@stacksjs/analytics'
 import { expect, spyOn, test } from 'bun:test'
+import { join } from 'node:path'
+import { assertIsolatedOk, runIsolated } from '@stacksjs/testing/isolated'
 import { createMemoryInventoryHoldStore } from '@stacksjs/commerce'
 import prune from '../../../defaults/app/Jobs/Analytics/PruneAnalyticsEventsJob'
 import expire from '../../../defaults/app/Jobs/Commerce/ReleaseExpiredHoldsJob'
@@ -65,29 +67,12 @@ test('a missing optional table skips the sweep, but unrelated errors still reach
   }
 })
 
-test('a rejected listener propagates to the per-cart failure handler', async () => {
-  const commerce = await import('@stacksjs/commerce')
-  const { default: recover } = await import('../../../defaults/app/Jobs/Commerce/DispatchAbandonedCartRecoveryJob')
-  const { listen, off } = await import('@stacksjs/events')
-  const topic = 'commerce:cart.abandoned' as never
-  const reject = async () => { throw new Error('delivery unavailable') }
-  const scan = spyOn(commerce, 'dispatchAbandonedCartRecovery').mockImplementation(async ({ onRecoverable }) => {
-    await onRecoverable({
-      cart: { id: 1, customerId: null, email: null, status: 'open', totalItems: 1, subtotal: 1, currency: 'USD', updatedAt: null, raw: {} },
-      token: 'fixture',
-      expiresAt: 1,
-    })
-    return { scanned: 1, dispatched: 1, failed: 0, results: [] }
+test('cart recovery records a failed listener and continues with the next cart', async () => {
+  const result = await runIsolated(join(import.meta.dir, 'fixtures/cart-recovery.ts'), {
+    mode: 'test', envFile: false, inheritEnv: false, preload: [], timeoutMs: 20_000,
   })
-  listen(topic, reject)
-  try {
-    await expect(recover.handle!({ secret: 'fixture' })).rejects.toThrow('delivery unavailable')
-  }
-  finally {
-    off(topic, reject)
-    scan.mockRestore()
-  }
-})
+  assertIsolatedOk(result)
+}, 25_000)
 
 test('daily analytics rollups honor configured batch and memory limits', async () => {
   const { default: rollup } = await import('../../../defaults/app/Jobs/Analytics/RollupDailyAnalyticsJob')

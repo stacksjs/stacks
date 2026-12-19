@@ -44,7 +44,7 @@ duplication.
 | `@stacksjs/database` | `stacks-database` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/database/skills/stacks-database/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/database/src/index.ts) | 190 |
 | `@stacksjs/datetime` | `stacks-datetime` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/datetime/skills/stacks-datetime/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/datetime/src/index.ts) | 26 |
 | `@stacksjs/debugbar` | `stacks-debugbar` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/debugbar/skills/stacks-debugbar/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/debugbar/src/index.ts) | 18 |
-| `@stacksjs/defaults` | `stacks-build` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/skills/stacks-build/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/defaults/package.json) | 5 |
+| `@stacksjs/defaults` | `stacks-build` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/skills/stacks-build/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/defaults/package.json) | 11 |
 | `@stacksjs/deploy` | `stacks-deploy` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-deploy/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/deploy/package.json) | 3 |
 | `@stacksjs/desktop-build` | `stacks-desktop` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/desktop/skills/stacks-desktop/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/desktop/src/index.ts) | 32 |
 | `@stacksjs/development` | `stacks-development` ([skill](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-development/SKILL.md)) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/development/package.json) | 1 |
@@ -412,7 +412,7 @@ Guidance: `stacks-build` ([storage/framework/core/build/skills/stacks-build/SKIL
 
 Read the entrypoint and package export map for re-exported or type-only surfaces.
 
-Evidence directory: [5 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/defaults/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [11 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/defaults/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/deploy
 
