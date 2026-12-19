@@ -167,3 +167,40 @@ it('keeps separate captures sent to the same recipient within one millisecond', 
   const { messages } = await listCapturedMail(directory)
   expect(messages.map(message => message.preview).sort()).toEqual(['First', 'Second'])
 })
+
+it('reports a blank sender instead of taking the To line as the sender', async () => {
+  const directory = await temporaryDirectory()
+  await writeFile(join(directory, 'blank.html'), capture('<p>Hello</p>', ''))
+  const { messages, problems } = await listCapturedMail(directory)
+  expect(messages).toEqual([])
+  expect(problems[0]?.reason).toContain('missing required message headers')
+})
+
+it('recognizes HTML containing only multi-letter tags', async () => {
+  const directory = await temporaryDirectory()
+  await writeFile(join(directory, 'page.html'), capture('<main>Update</main>'))
+  expect((await showCapturedMail('disk:page.html', directory))?.hasHtml).toBe(true)
+})
+
+it('retains both body alternatives when the log also wrote a disk preview', async () => {
+  const directory = await temporaryDirectory()
+  const previous = process.env.LOG_MAIL_DIR
+  try {
+    process.env.LOG_MAIL_DIR = directory
+    await new LogEmailDriver().send({
+      from: { address: 'sender@example.test' },
+      to: 'reader@example.test',
+      subject: 'Update',
+      html: '<main>Update</main>',
+      text: 'Plain version',
+    })
+    const { messages } = await listCapturedMail(directory)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]?.hasText).toBe(true)
+    expect((await showCapturedMail(messages[0]!.id, directory))?.text).toBe('Plain version')
+  }
+  finally {
+    if (previous === undefined) delete process.env.LOG_MAIL_DIR
+    else process.env.LOG_MAIL_DIR = previous
+  }
+})

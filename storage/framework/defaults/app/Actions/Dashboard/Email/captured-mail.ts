@@ -94,7 +94,7 @@ function reasonFor(error: unknown): string {
 }
 
 function headerValue(header: string, label: string): string {
-  const match = header.match(new RegExp(`^\\s*${label}:\\s*(.*)$`, 'im'))
+  const match = header.match(new RegExp(`^[ \\t]*${label}:[ \\t]*(.*)$`, 'im'))
   return match?.[1]?.trim() || ''
 }
 
@@ -145,7 +145,7 @@ async function diskMessage(name: string, directory: string): Promise<CapturedMai
     subject,
     preview: previewFor(visible),
     sentAt: validTimestamp(capturedAt, safeName),
-    hasHtml: /<\w[\s>]/.test(visible),
+    hasHtml: /<[a-z][\w-]*(?=[\s/>])/i.test(visible),
     hasText: false,
     size: metadata.size,
     html: visible,
@@ -258,17 +258,24 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
 
   // Each send can have a disk and a memory copy. Match these one-to-one,
   // never collapse distinct sends within either source.
-  const diskCopies = new Map<string, number>()
-  const messages: CapturedMailSummary[] = []
-  for (const message of [...disk.filter((entry): entry is CapturedMailMessage => entry !== null), ...memory]) {
+  const diskCopies = new Map<string, number[]>()
+  const merged = disk.filter((entry): entry is CapturedMailMessage => entry !== null)
+  merged.forEach((message, index) => {
     const key = dedupeKey(message)
-    const copies = diskCopies.get(key) ?? 0
-    if (message.source === 'disk')
-      diskCopies.set(key, copies + 1)
-    else if (copies > 0) {
-      diskCopies.set(key, copies - 1)
-      continue
-    }
+    const copies = diskCopies.get(key) ?? []
+    copies.push(index)
+    diskCopies.set(key, copies)
+  })
+  for (const message of memory) {
+    const index = diskCopies.get(dedupeKey(message))?.pop()
+    if (index === undefined)
+      merged.push(message)
+    else if (message.hasText)
+      merged[index] = message
+  }
+
+  const messages: CapturedMailSummary[] = []
+  for (const message of merged) {
     messages.push({
       id: message.id,
       source: message.source,

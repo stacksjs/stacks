@@ -305,11 +305,17 @@ export function useInbox() {
   const error = ref<string | null>(null)
   const selected = ref<InboxBody | null>(null)
 
+  let refreshVersion = 0
+  let selectionVersion = 0
+
   async function fetchEmails() {
+    const version = ++refreshVersion
     isLoading.value = true
     error.value = null
     try {
       const data = await fetchCapturedMail()
+      if (version !== refreshVersion)
+        return
       emails.value = (data.messages || []).map(message => ({
         id: message.id,
         source: message.source,
@@ -326,18 +332,25 @@ export function useInbox() {
       driver.value = data.activeDriver || data.captureDriver || 'log'
     }
     catch (e) {
+      if (version !== refreshVersion)
+        return
       error.value = 'Failed to load inbox.'
       console.error('Failed to fetch inbox:', e)
     }
     finally {
-      isLoading.value = false
+      if (version === refreshVersion)
+        isLoading.value = false
     }
   }
 
   async function openEmail(id: string) {
+    const version = ++selectionVersion
+    selected.value = null
     error.value = null
     try {
       const message = await fetchCapturedMailMessage(id)
+      if (version !== selectionVersion)
+        return
       selected.value = {
         id: message.id,
         from: message.from,
@@ -351,6 +364,8 @@ export function useInbox() {
       }
     }
     catch (e) {
+      if (version !== selectionVersion)
+        return
       error.value = 'Failed to open email.'
       selected.value = null
       console.error('Failed to fetch email:', e)
@@ -358,6 +373,7 @@ export function useInbox() {
   }
 
   function closeEmail() {
+    selectionVersion++
     selected.value = null
   }
 
