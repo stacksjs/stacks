@@ -66,6 +66,7 @@ export async function deleteRecordsForZone(
 
   // Fetch all record sets across all Route53 pages and filter out NS/SOA (which are required)
   const allRecordSets: any[] = []
+  const cursors = new Set<string>()
   let startRecordName: string | undefined
   let startRecordType: string | undefined
   let startRecordIdentifier: string | undefined
@@ -77,10 +78,15 @@ export async function deleteRecordsForZone(
       ...(startRecordType ? { StartRecordType: startRecordType } : {}),
       ...(startRecordIdentifier ? { StartRecordIdentifier: startRecordIdentifier } : {}),
     })
-    if (page?.ResourceRecordSets?.length)
-      allRecordSets.push(...page.ResourceRecordSets)
-    if (!page?.IsTruncated || !page.NextRecordName)
+    if (!Array.isArray(page?.ResourceRecordSets))
+      return err(new Error(`Incomplete Route53 listing for ${normalizedDomain}`))
+    allRecordSets.push(...page.ResourceRecordSets)
+    if (!page.IsTruncated)
       break
+    const cursor = JSON.stringify([page.NextRecordName, page.NextRecordType, page.NextRecordIdentifier])
+    if (!page.NextRecordName || !page.NextRecordType || cursors.has(cursor))
+      return err(new Error(`Incomplete Route53 pagination for ${normalizedDomain}`))
+    cursors.add(cursor)
     startRecordName = page.NextRecordName
     startRecordType = page.NextRecordType
     startRecordIdentifier = page.NextRecordIdentifier

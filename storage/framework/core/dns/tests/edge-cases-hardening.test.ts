@@ -145,3 +145,23 @@ describe('@stacksjs/dns Round 2 hardening', () => {
     expect(renderDnsConfig('example.com', [])).toContain('export default dns')
   })
 })
+
+it('never deletes from a partial Route53 listing with a missing or repeated cursor', async () => {
+  for (const next of [{}, { NextRecordName: 'a.example.com.', NextRecordType: 'A' }]) {
+    let reads = 0
+    let writes = 0
+    const route53 = {
+      listHostedZonesByName: async () => ({ HostedZones: [{ Id: 'zone', Name: 'example.com.' }] }),
+      listResourceRecordSets: async () => ({
+        ResourceRecordSets: [{ Name: 'app.example.com.', Type: 'A' }],
+        IsTruncated: ++reads < 3,
+        ...next,
+      }),
+      changeResourceRecordSets: async () => { writes++; return {} },
+    }
+    const result = await deleteRecordsForZone(route53 as never, 'example.com')
+    expect(result.isErr).toBe(true)
+    expect(writes).toBe(0)
+    expect(reads).toBeLessThan(3)
+  }
+})

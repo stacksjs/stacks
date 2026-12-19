@@ -97,3 +97,17 @@ describe('dns:pull', () => {
     expect(source).toContain(`{ name: '@', address: '203.0.113.10', ttl: 600 }`)
   })
 })
+
+test('an incomplete registrar listing cannot authorize writes based on public DNS', async () => {
+  let writes = 0
+  const provider = {
+    name: 'stub',
+    listRecords: async () => ({ success: true }),
+    createRecord: async () => { writes++; return { success: true } },
+  }
+  await expect(syncDnsConfig(zone, { txt: [{ name: 'app', content: 'test' }] }, {
+    provider: provider as never,
+    resolver: live,
+  })).rejects.toThrow('Could not read')
+  expect(writes).toBe(0)
+})

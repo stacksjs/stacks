@@ -526,8 +526,8 @@ export async function syncDnsConfig(
   // dry runs read current state from public DNS, so they need no credentials.
   const provider = options.dryRun ? null : (options.provider ?? (await dnsProviderForDomain(domain)))
   const listed = provider ? await provider.listRecords(domain) : undefined
-  if (listed && !listed.success)
-    throw new Error(listed.message || `Could not read the ${provider?.name} zone for ${domain}`)
+  if (provider && (!listed?.success || !Array.isArray(listed.records)))
+    throw new Error(listed?.message?.trim() || `Could not read the ${provider?.name} zone for ${domain}`)
   const current = listed?.records ?? await resolveLiveRecords(domain, desired.map(record => record.name), options.resolver)
   const plan = planDnsSync(desired, current, { zone: domain })
 
