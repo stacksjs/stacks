@@ -129,17 +129,27 @@ export interface EvidenceFile<T = unknown> {
 }
 
 export function evidenceFile<T>(item: EvidenceItem, context: EvidenceContext, result: { data: T } | { reason: string }): EvidenceFile<T> {
-  return {
-    evidence: {
-      id: item.id,
-      title: item.title,
-      supports: evidenceCriteria(item),
-      collectedAt: context.collectedAt,
-      collectedBy: 'buddy compliance:evidence',
-      app: context.app,
-    },
-    ...('data' in result ? { status: 'collected' as const, data: result.data } : { status: 'unavailable' as const, reason: result.reason, data: null }),
+  const evidence: EvidenceFile['evidence'] = {
+    id: item.id,
+    title: item.title,
+    supports: evidenceCriteria(item),
+    collectedAt: context.collectedAt,
+    collectedBy: 'buddy compliance:evidence',
+    app: { ...context.app },
   }
+  if ('reason' in result)
+    return { evidence, status: 'unavailable', reason: result.reason.trim() || 'No reason given.', data: null }
+
+  // Snapshot the collector's output and catch encoding failures before any files are written.
+  try {
+    const data = structuredClone(result.data)
+    if (JSON.stringify(data) !== undefined)
+      return { evidence, status: 'collected', data }
+  }
+  catch {
+    // A failed snapshot must not prevent the remaining files from being collected.
+  }
+  return { evidence, status: 'unavailable', reason: 'The collected data could not be saved as JSON.', data: null }
 }
 
 /** A table cell: one line, and no `|` to end the cell early. */
@@ -149,12 +159,20 @@ function cell(text: string): string {
 
 /** The bundle's README: what each file shows and the criteria it supports. */
 export function evidenceReadme(context: EvidenceContext, files: ReadonlyArray<EvidenceFile>): string {
-  const items = files.map(file => ({ file, item: EVIDENCE_ITEMS.find(item => item.id === file.evidence.id)! }))
+  // A retry replaces the earlier file at the same path. List that path once.
+  const byId = new Map(files.map(file => [file.evidence.id, file]))
+  const items = EVIDENCE_ITEMS.flatMap((item) => {
+    const file = byId.get(item.id)
+    return file ? [{ file, item }] : []
+  })
+  const omitted = EVIDENCE_ITEMS.filter(item => !byId.has(item.id))
   const missing = items.filter(({ file }) => file.status === 'unavailable')
   const lines = [
     `# Compliance evidence, ${context.collectedAt}`,
     '',
     `Collected by \`buddy compliance:evidence\` from ${context.app.name || 'the app'} (${context.app.url || 'no APP_URL'}, APP_ENV=${context.app.env || 'unset'}), against ${STANDARD_NAMES[context.profile]}.`,
+    '',
+    `${items.length - missing.length} collected, ${missing.length} unavailable, ${omitted.length} omitted.`,
     '',
     '| File | What it shows | SOC 2 | HIPAA | GDPR |',
     '| --- | --- | --- | --- | --- |',
@@ -166,10 +184,15 @@ export function evidenceReadme(context: EvidenceContext, files: ReadonlyArray<Ev
     for (const { file, item } of missing) lines.push(`- \`${item.file}\`: ${cell(file.reason ?? 'no reason given')}`)
     lines.push('')
   }
+  if (omitted.length)
+    lines.push('## Omitted files', '', ...omitted.map(item => `- \`${item.file}\``), '')
+
   lines.push(
     'Each file starts with an `evidence` block naming the criteria it supports. Upload a file to the test or control it supports in your compliance platform, and collect a new bundle each time the platform asks for fresh evidence.',
     '',
-    '`access-review.json` lists every account\'s email address. Keep this folder where you keep other personal data, and out of git.',
+    byId.get('access-review')?.status === 'collected'
+      ? '`access-review.json` lists every account\'s email address. Keep this folder where you keep other personal data, and out of git.'
+      : 'Keep this folder where you keep other personal data, and out of git.',
     '',
   )
   return lines.join('\n')

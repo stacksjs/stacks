@@ -105,3 +105,55 @@ describe('the evidence bundle', () => {
     expect(evidenceReadme(context, files.filter(file => file.status === 'collected'))).not.toContain('Not collected')
   })
 })
+
+it('preserves each run when a collector reuses its context and result objects', () => {
+  const app = { ...context.app }
+  const data = { logs: { days: 400 } }
+  const first = evidenceFile(item('retention'), { ...context, app }, { data })
+  app.env = 'local'
+  data.logs.days = 5
+  const second = evidenceFile(item('retention'), { ...context, app }, { data })
+  expect(first.evidence.app.env).toBe('production')
+  expect(first.data?.logs.days).toBe(400)
+  expect(second.evidence.app.env).toBe('local')
+  expect(second.data?.logs.days).toBe(5)
+})
+
+it('records a failed collection when one result cannot be written as JSON', () => {
+  const circular: Record<string, unknown> = {}
+  circular.self = circular
+  const valid = evidenceFile(item('retention'), context, { data: { days: 0 } })
+  for (const data of [undefined, circular, { count: 1n }, () => 'fixture']) {
+    const file = evidenceFile(item('transport'), context, { data })
+    expect(file).toMatchObject({ status: 'unavailable', data: null })
+    expect(file.reason).toContain('JSON')
+    expect(JSON.parse(JSON.stringify([valid, file]))).toEqual([valid, file])
+    expect(evidenceReadme(context, [valid, file])).toContain('| `transport.json` (not collected)')
+  }
+})
+
+it('distinguishes absent files from unavailable collectors in a partial bundle', () => {
+  const files = [
+    evidenceFile(item('transport'), context, { reason: '  ' }),
+    evidenceFile(item('retention'), context, { data: { days: 0 } }),
+  ]
+  const readme = evidenceReadme(context, files)
+  expect(readme).toContain('1 collected, 1 unavailable, 6 omitted')
+  expect(readme).toContain('- `transport.json`: No reason given.')
+  expect(readme).toContain('## Omitted files\n\n- `compliance-check.json`')
+  expect(readme).not.toContain('lists every account')
+  expect(evidenceReadme(context, [])).toContain('0 collected, 0 unavailable, 8 omitted')
+})
+
+it('lists the last attempt for each path once in the documented file order', () => {
+  const files = [
+    evidenceFile(item('retention'), context, { data: {} }),
+    evidenceFile(item('transport'), context, { reason: 'Previous attempt failed' }),
+    evidenceFile(item('transport'), context, { data: {} }),
+  ]
+  const readme = evidenceReadme(context, files)
+  expect(readme).toContain('2 collected, 0 unavailable, 6 omitted')
+  expect(readme).not.toContain('Previous attempt failed')
+  expect(readme.indexOf('transport.json')).toBeLessThan(readme.indexOf('retention.json'))
+  expect(readme.split('transport.json')).toHaveLength(2)
+})
