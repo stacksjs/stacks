@@ -61,7 +61,7 @@ function validJobReference(job: DashboardJob): boolean {
     && job.id === `${job.source}-${job.recordId}`
 }
 
-export async function fetchJobs(filters: JobListFilters = {}, signal?: AbortSignal): Promise<JobListResponse> {
+function jobListQuery(filters: JobListFilters): URLSearchParams {
   const query = new URLSearchParams()
   const page = Math.trunc(filters.page ?? 0)
   const perPage = Math.trunc(filters.perPage ?? 0)
@@ -75,6 +75,11 @@ export async function fetchJobs(filters: JobListFilters = {}, signal?: AbortSign
     query.set('status', filters.status)
   if (filters.search)
     query.set('search', filters.search)
+  return query
+}
+
+export async function fetchJobs(filters: JobListFilters | URLSearchParams = {}, signal?: AbortSignal): Promise<JobListResponse> {
+  const query = filters instanceof URLSearchParams ? filters : jobListQuery(filters)
   const suffix = query.size > 0 ? `?${query.toString()}` : ''
   const result = await dashboardApi<JobListResponse>(`/api/dashboard/jobs${suffix}`, { signal })
   if (!Array.isArray(result?.data) || !result.data.every(validJobReference)

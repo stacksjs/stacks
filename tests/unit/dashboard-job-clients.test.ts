@@ -149,6 +149,18 @@ test('fractional and nonfinite paging inputs cannot produce invalid job offsets'
   expect(requests[1]?.path).toBe('/api/dashboard/jobs')
 })
 
+test('the job history server list preserves filters and cancellation while validating rows', async () => {
+  const requests = respond(page(1), Response.json({ total: 1, data: [{ id: 'broken' }] }))
+  const query = new URLSearchParams('queue=emails&search=report&page=3&per_page=20')
+  const controller = new AbortController()
+  const pending = fetchJobs(query, controller.signal)
+  controller.abort()
+  expect(requests[0]?.path).toEndWith(`/api/dashboard/jobs?${query}`)
+  expect(requests[0]?.signal?.aborted).toBe(true)
+  await pending
+  await expect(fetchJobs(query)).rejects.toThrow('Invalid job history')
+})
+
 test('query details reject missing rows in a success envelope and nonnumeric durations', async () => {
   respond(Response.json({}), Response.json({ query: { id: 3, query: 'SELECT 1', duration: '1' } }), Response.json({ query: null }))
   await expect(fetchDashboardQuery('3')).rejects.toThrow('Invalid query')
