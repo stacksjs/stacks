@@ -2,7 +2,9 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { shippings } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
+import { isValidIsoTimestamp } from '@stacksjs/validation'
 import { InputValidationError, parseNumberInput } from '@stacksjs/validation/input'
+import { commerceAliasError } from '../commerce-action'
 import { courierFromSession } from './courier-session'
 
 /**
@@ -39,12 +41,16 @@ export default new Action({
     if (latitude === null || longitude === null)
       return invalid('latitude and longitude are required')
 
-    const rawRecordedAt = request.get('recordedAt')
+    const conflict = commerceAliasError(request, ['recorded_at'])
+    if (conflict)
+      return conflict
+
+    const rawRecordedAt = request.get('recordedAt') ?? request.get('recorded_at')
     let recordedAt: string | undefined
     if (rawRecordedAt !== undefined && rawRecordedAt !== null && rawRecordedAt !== '') {
-      if (typeof rawRecordedAt !== 'string' || Number.isNaN(new Date(rawRecordedAt).getTime()))
+      if (typeof rawRecordedAt !== 'string' || rawRecordedAt.trim().length <= 10 || !isValidIsoTimestamp(rawRecordedAt))
         return invalid('recordedAt must be a valid ISO timestamp')
-      recordedAt = rawRecordedAt
+      recordedAt = rawRecordedAt.trim()
     }
 
     const result = await shippings.tracking.recordCourierPing({

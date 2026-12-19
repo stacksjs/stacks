@@ -87,4 +87,39 @@ else {
     expect((await post('DeliveryRouteStart', {})).status).toBe(200)
     expect(write).toHaveBeenCalledWith(1)
   })
+
+  test('rate writes reject contradictory weight bounds and malformed amounts', async () => {
+    for (const fields of [{ weightFrom: 1, weight_from: 2 }, { weightTo: null }, { rate: false }, { weight_from: ' ' }])
+      expect((await post('ShippingRateUpdate', fields)).status).toBe(422)
+    expect((await post('ShippingRateUpdate', { weightFrom: '0.5', rate: 0 })).status).toBe(200)
+  })
+
+  test('shipping method and zone links reject malformed or contradictory IDs including legacy spellings', async () => {
+    for (const action of ['ShippingRateStore', 'ShippingRateUpdate', 'ShippingZoneStore', 'ShippingZoneUpdate']) {
+      for (const fields of [{ shippingMethodId: true }, { shippingmethod_id: '1e2' }, { shipping_method_id: 2, shippingmethod_id: 3 }])
+        expect((await post(action, fields)).status).toBe(422)
+    }
+    expect((await post('ShippingRateUpdate', { shipping_zone_id: null })).status).toBe(422)
+    expect((await post('ShippingRateUpdate', { shippingZoneId: 1, shippingzone_id: '2' })).status).toBe(422)
+    expect((await post('ShippingRateUpdate', { shippingMethodId: 2, shippingmethod_id: '2' })).status).toBe(200)
+  })
+
+  test('delivery route metrics and courier assignment cannot change through coercion', async () => {
+    for (const fields of [{ courierId: true }, { courier_id: 1, courierId: 2 }, { stops: [] }, { total_distance: null }, { deliveryTime: false }])
+      expect((await post('DeliveryRouteUpdate', fields)).status).toBe(422)
+    expect((await post('DeliveryRouteStore', { delivery_time: 1, deliveryTime: 2 })).status).toBe(422)
+    expect((await post('DeliveryRouteUpdate', { stops: 0, totalDistance: '0' })).status).toBe(200)
+  })
+
+  test('buffered readings preserve the device timestamp and reject impossible dates', async () => {
+    const fix = { latitude: '0', longitude: '0' }
+    const when = '2024-02-29T12:30:00Z'
+    write.mockClear()
+    for (const recordedAt of ['12/31/2025', '2025-02-29T12:00:00Z', '2024-01-01'])
+      expect((await post('CourierPingStore', { ...fix, recordedAt })).status).toBe(422)
+    expect((await post('CourierPingStore', { ...fix, recorded_at: when, recordedAt: '2024-03-01T12:30:00Z' })).status).toBe(422)
+    expect(write).not.toHaveBeenCalled()
+    expect((await post('CourierPingStore', { ...fix, recorded_at: when })).status).toBe(200)
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({ recordedAt: when }))
+  })
 }
