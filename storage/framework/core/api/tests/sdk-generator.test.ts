@@ -109,11 +109,15 @@ describe('generated SDK source', () => {
       ['Client', 'ClientOptions'],
       ['Client', 'Client'],
       ['ApiRequestOptions', 'unknown'],
+      ['ApiRequest', 'Route'],
       ['Headers', 'Promise'],
       ['My$Client', '$Route'],
     ].map(([clientName, pathTypeName], index) => {
       const name = join(directory, `names-${index}.ts`)
-      writeFileSync(name, generateTypeScriptSdk({}, { clientName, pathTypeName }))
+      writeFileSync(name, generateTypeScriptSdk({}, { clientName, pathTypeName }) + `
+        // @ts-expect-error client credentials do not belong to request options
+        const options: ApiRequestOptions = { token: 'invalid' }
+      `)
       return name
     })
     typecheck(...files)
@@ -140,5 +144,68 @@ describe('generated SDK source', () => {
       },
     })
     await client.request(route)
+  })
+
+  it('checks the path, method and required inputs together for JSON and binary calls', () => {
+    const name = join(directory, 'typed.ts')
+    writeFileSync(name, generateTypeScriptSdk({
+      paths: {
+        '/health': { get: {} },
+        '/search': { get: { parameters: [{ in: 'query', name: 'search', required: true }] } },
+        [path]: { get: {} },
+        '/export': { post: {} },
+        '/users/{id}': {
+          parameters: [{ $ref: '#/components/parameters/id' }],
+          get: { parameters: [{ in: 'query', name: 'page', required: true, schema: { type: 'integer' } }] },
+          patch: {
+            parameters: [{ in: 'header', name: 'If-Match', required: true }],
+            requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/User' } } } },
+          },
+        },
+      },
+      components: {
+        parameters: { id: { in: 'path', name: 'id', schema: { type: 'integer' } } },
+        schemas: { User: { type: 'object', required: ['name'], properties: { name: { type: 'string' } } } },
+      },
+    }) + `
+      const client = new StacksApiClient()
+      const url: ApiPath = '/health'
+      client.request<{ ok: boolean }>(url)
+      client.requestBytes('/export', { method: 'POST' })
+      client.request('/export', { body: { format: 'csv' } })
+      client.request('${path}', { params: { 'x.y': 1, xay: 2 } })
+      client.request('/users/{id}', { params: { id: 1 }, query: { page: 2 } })
+      const update = { method: 'PATCH', params: { id: 1 }, headers: { 'If-Match': 'etag' } } as const
+      client.request('/users/{id}', { ...update, body: { name: 'Ada' } })
+      client.requestUnchecked('/other')
+      client.requestBytesUnchecked('/other')
+      // @ts-expect-error unknown path
+      client.request('/other')
+      // @ts-expect-error GET only
+      client.request('/health', { method: 'POST' })
+      // @ts-expect-error body implies POST
+      client.requestBytes('/health', { body: {} })
+      // @ts-expect-error no body or method implies GET
+      client.request('/export')
+      // @ts-expect-error undefined body also implies GET
+      client.request('/export', { body: undefined })
+      // @ts-expect-error missing params
+      client.request('${path}')
+      // @ts-expect-error missing x.y
+      client.requestBytes('${path}', { params: { xay: 2 } })
+      // @ts-expect-error missing required query value
+      client.request('/search', { query: { search: undefined } })
+      // @ts-expect-error required query
+      client.request('/users/{id}', { params: { id: 1 } })
+      // @ts-expect-error inherited path type
+      client.request('/users/{id}', { params: { id: 'abc' }, query: { page: 2 } })
+      // @ts-expect-error missing header
+      client.request('/users/{id}', { method: 'PATCH', params: { id: 1 }, body: { name: 'Ada' } })
+      // @ts-expect-error missing body
+      client.requestBytes('/users/{id}', update)
+      // @ts-expect-error malformed body
+      client.request('/users/{id}', { ...update, body: { name: 42 } })
+    `)
+    typecheck(name)
   })
 })

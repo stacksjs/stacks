@@ -1,3 +1,6 @@
+import type { OpenApiDocument, OpenApiParameter, OpenApiRequestBody, SchemaObject } from './generate-types.js'
+import { operationParameters, renderSchemaComponents, resolveOpenApiReference, schemaType } from './generate-types.js'
+
 /**
  * Zero-dependency OpenAPI 3.1 -> Typed TypeScript Fetch Client SDK Generator.
  *
@@ -7,9 +10,8 @@
  * typed RFC 9457 `ApiClientError` handling.
  */
 
-export interface SdkOpenApiSpec {
+export interface SdkOpenApiSpec extends OpenApiDocument {
   info?: { title?: string, version?: string }
-  paths?: Record<string, Record<string, unknown>>
 }
 
 export interface TypeScriptSdkOptions {
@@ -24,7 +26,7 @@ const reservedNames = new Set(`arguments await break case catch class const cont
   enum eval export extends false finally for function if implements import in instanceof interface let new null
   package private protected public return static super switch this throw true try typeof var void while with yield
   any bigint boolean never number object string symbol undefined unknown
-  ApiClientError ApiRequestOptions AbortSignal Array Error Headers JSON Object Promise Record Response String
+  ApiClientError ApiRequestOptions ApiRequestArgs components AbortSignal Array Blob Error Headers JSON NonNullable Object Promise Record Response String
   TypeError URLSearchParams Uint8Array encodeURIComponent fetch globalThis`.split(/\s+/))
 
 function sdkIdentifier(value: string | undefined, fallback: string, used: string[] = []): string {
@@ -34,16 +36,68 @@ function sdkIdentifier(value: string | undefined, fallback: string, used: string
   return name
 }
 
+const methods = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch'] as const
+
+// A union of argument tuples keeps the path and its options correlated even
+// when callers explicitly supply request<T>'s response type.
+function requestArguments(document: OpenApiDocument, path: string): string[] {
+  const item = document.paths![path]!
+  return methods.flatMap((method) => {
+    const operation = item[method]
+    if (!operation)
+      return []
+
+    const parameters = operationParameters(item, operation, document)
+    // Some documents include template placeholders without parameter schemas.
+    for (const match of path.matchAll(/\{([^{}]+)\}/g)) {
+      if (!parameters.some(p => p.in === 'path' && p.name === match[1]))
+        parameters.push({ in: 'path', name: match[1]! })
+    }
+
+    const fields: string[] = []
+    const required = (p: OpenApiParameter) => p.in === 'path' || p.required
+    const requestSchema = (schema?: SchemaObject) => schemaType(schema, { document, direction: 'request' })
+    for (const [location, group] of [['path', 'params'], ['query', 'query'], ['header', 'headers']]) {
+      const entries = parameters.filter(p => p.in === location)
+      if (!entries.length)
+        continue
+      const types = entries.map((p) => {
+        const type = requestSchema(p.schema)
+        // resolveUrl omits nullish query values even if the key is present.
+        const value = required(p) && location === 'query' ? `NonNullable<${type}>` : type
+        return `${JSON.stringify(p.name)}${required(p) ? '' : '?'}: ${value}`
+      })
+      fields.push(`${group}${entries.some(required) ? '' : '?'}: { ${types.join('; ')} }`)
+    }
+
+    const body = operation.requestBody && resolveOpenApiReference<OpenApiRequestBody>(operation.requestBody, document)
+    const bodyType = Object.values(body?.content ?? {}).map(media => requestSchema(media.schema)).join(' | ') || 'unknown'
+    const optional = method === 'get' && !parameters.some(required)
+    const args = (...extra: string[]) => `  | [path: ${JSON.stringify(path)}, options${optional ? '?' : ''}: ApiRequestOptions & { ${[...fields, ...extra].join('; ')} }]`
+
+    if (method === 'get' || method === 'head')
+      return [args(`method${method === 'get' ? '?' : ''}: '${method.toUpperCase()}'`, 'body?: never')]
+
+    // send() infers POST only for a defined body, otherwise it sends GET.
+    const definedBody = `body: (${bodyType}) & ({} | null)`
+    if (method === 'post') {
+      const withBody = args("method?: 'POST'", definedBody)
+      return body?.required ? [withBody] : [withBody, args("method: 'POST'", 'body?: never')]
+    }
+    return [args(`method: '${method.toUpperCase()}'`, body?.required ? definedBody : `body?: ${bodyType}`)]
+  })
+}
+
 export function generateTypeScriptSdk(
   spec: SdkOpenApiSpec,
   options: TypeScriptSdkOptions = {},
 ): string {
-  const clientName = sdkIdentifier(options.clientName, 'StacksApiClient')
+  const clientName = sdkIdentifier(options.clientName, 'StacksApiClient', ['ApiRequest'])
   const pathTypeName = sdkIdentifier(options.pathTypeName, 'ApiPath', [clientName, `${clientName}Options`])
   const defaultBaseUrl = String(options.defaultBaseUrl ?? 'https://localhost').replace(/\/+$/, '')
   const apiKeyHeader = (options.apiKeyHeader ?? 'X-API-Key').replace(/[\r\n]/g, '')
   const paths = Object.keys(spec.paths ?? {}).sort()
-  const pathUnion = paths.length > 0 ? paths.map(p => `  | ${JSON.stringify(p)}`).join('\n') : '  | string'
+  const operations = paths.flatMap(path => requestArguments(spec, path))
   const version = String(spec.info?.version ?? '1.0.0').replaceAll('*/', '*\\/')
 
   return `/**
@@ -51,8 +105,12 @@ export function generateTypeScriptSdk(
  * Zero runtime dependencies - works in Bun, Node 20+, Cloudflare Workers, and browsers.
  */
 
-export type ${pathTypeName} =
-${pathUnion}
+${renderSchemaComponents(spec)}
+
+export type ApiRequestArgs =
+${operations.join('\n') || '  | [path: never, options?: never]'}
+
+export type ${pathTypeName} = ApiRequestArgs[0]
 
 export interface ${clientName}Options {
   baseUrl?: string
@@ -63,7 +121,7 @@ export interface ${clientName}Options {
 }
 
 export interface ApiRequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+  method?: ${methods.map(method => JSON.stringify(method.toUpperCase())).join(' | ')}
   params?: Record<string, string | number>
   query?: Record<string, string | number | boolean | null | undefined>
   body?: unknown
@@ -102,7 +160,7 @@ export class ${clientName} {
     this.fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
   }
 
-  private resolveUrl(path: ${pathTypeName} | (string & {}), options: ApiRequestOptions): string {
+  private resolveUrl(path: string, options: ApiRequestOptions): string {
     const params = options.params
     let resolved = String(path).replace(/\\{[^{}]+\\}/g, (placeholder) => {
       const key = placeholder.slice(1, -1)
@@ -174,7 +232,12 @@ export class ${clientName} {
     return res
   }
 
-  async request<T = unknown>(path: ${pathTypeName} | (string & {}), options: ApiRequestOptions = {}): Promise<T> {
+  request<T = unknown>(...args: ApiRequestArgs): Promise<T> {
+    return this.requestUnchecked<T>(args[0], args[1])
+  }
+
+  /** For dynamic paths and operations outside the OpenAPI document. */
+  async requestUnchecked<T = unknown>(path: string, options: ApiRequestOptions = {}): Promise<T> {
     const res = await this.send(path, options)
     if (res.status === 204 || res.status === 205)
       return undefined as T
@@ -186,7 +249,12 @@ export class ${clientName} {
     return await res.text() as T
   }
 
-  async requestBytes(path: ${pathTypeName} | (string & {}), options: ApiRequestOptions = {}): Promise<Uint8Array> {
+  requestBytes(...args: ApiRequestArgs): Promise<Uint8Array> {
+    return this.requestBytesUnchecked(args[0], args[1])
+  }
+
+  /** For dynamic downloads outside the OpenAPI document. */
+  async requestBytesUnchecked(path: string, options: ApiRequestOptions = {}): Promise<Uint8Array> {
     const res = await this.send(path, options, 'application/octet-stream, */*')
     return new Uint8Array(await res.arrayBuffer())
   }
