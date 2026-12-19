@@ -210,6 +210,8 @@ export interface ConfirmResult {
   ok: boolean
   email?: string
   listId?: number
+  /** Only available on first confirmation when requested for the welcome email. */
+  unsubscribeToken?: string
   /** True when the membership was already confirmed; nothing changed. */
   alreadyConfirmed?: boolean
   /** True when an expiring HMAC double opt-in token was rejected due to expiry. */

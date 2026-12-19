@@ -92,7 +92,8 @@ assert.equal(askedAgain.token, asked.token)
 assert.equal((await confirm(asked.token)).ok, false)
 
 // The link in the email (with explicit legacy UUID opt-in).
-const confirmed = await confirm(asked.token, { allowLegacyUuid: true })
+const confirmed = await confirm(asked.token, { allowLegacyUuid: true, includeUnsubscribeToken: true })
+assert.equal(confirmed.unsubscribeToken, asked.token)
 assert.equal(confirmed.ok, true)
 assert.equal(confirmed.email, 'new@example.com')
 assert.equal((await membership(asked.token)).status, 'subscribed')

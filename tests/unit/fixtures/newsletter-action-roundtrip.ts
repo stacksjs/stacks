@@ -29,7 +29,9 @@ const digest = await lists.create({ name: 'Digest', slug: 'digest', isPublic: tr
 await Signup.handle(request({ email, list: 'digest' }))
 const token = invite.mock.calls[0]![0].token
 assert.equal(await listStatusForEmail(email, digest.id), 'pending')
-await Confirm.handle(request({ token }))
+const page = await (await Confirm.handle(request({ token }))).text()
+assert.match(page, /You are subscribed/)
+assert(!page.includes(greeted.mock.calls[0]![0].token!))
 assert.equal(await listStatusForEmail(email, digest.id), 'subscribed')
 await Confirm.handle(request({ token }))
 assert.equal(greeted.mock.calls.length, 1)
@@ -42,6 +44,14 @@ assert(membership)
 await membership.update({ status: 'complained' })
 await Leave.handle(request({ token: membership.uuid }))
 assert.equal((await EmailListSubscriber.find(membership.id))?.status, 'complained')
+
+// A synchronous failure in the welcome mail adapter cannot undo confirmation.
+const secondEmail = 'another@example.test'
+await Signup.handle(request({ email: secondEmail, list: 'digest' }))
+greeted.mockImplementationOnce(() => { throw new Error('Welcome mail unavailable') })
+const second = await Confirm.handle(request({ token: invite.mock.calls[1]![0].token }))
+assert.match(await second.text(), /You are subscribed/)
+assert.equal(await listStatusForEmail(secondEmail, digest.id), 'subscribed')
 
 // A legacy global link can be retried after an earlier partial unsubscribe.
 const person = await Subscriber.find(original.subscriberId)

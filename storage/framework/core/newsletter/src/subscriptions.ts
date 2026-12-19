@@ -615,12 +615,19 @@ export async function sendConfirmationEmail(
  */
 export async function confirm(
   token: string,
-  options: { secret?: string, nowMs?: number, allowLegacyUuid?: boolean } = {},
+  options: {
+    secret?: string
+    nowMs?: number
+    allowLegacyUuid?: boolean
+    /** Request the confirmed membership's unsubscribe link token for the welcome email. */
+    includeUnsubscribeToken?: boolean
+  } = {},
 ): Promise<ConfirmResult> {
   if (!token)
     return { ok: false }
 
-  let pivot: { id: number, status: string, subscriber_id: number, email_list_id: number } | undefined
+  type Membership = { id: number, uuid: string, status: string, subscriber_id: number, email_list_id: number }
+  let pivot: Membership | undefined
 
   if (token.startsWith(CONFIRMATION_TOKEN_PREFIX)) {
     const verified = verifyConfirmationToken(token, options.secret, { nowMs: options.nowMs })
@@ -639,7 +646,7 @@ export async function confirm(
       .selectAll()
       .where('id', '=', subscriptionId)
       .where('email_list_id', '=', listId)
-      .executeTakeFirst() as { id: number, status: string, subscriber_id: number, email_list_id: number } | undefined
+      .executeTakeFirst() as Membership | undefined
 
     if (byPivotId && subscriberIds.includes(Number(byPivotId.subscriber_id))) {
       pivot = byPivotId
@@ -650,7 +657,7 @@ export async function confirm(
         .selectAll()
         .where('subscriber_id', '=', subscriptionId)
         .where('email_list_id', '=', listId)
-        .executeTakeFirst() as { id: number, status: string, subscriber_id: number, email_list_id: number } | undefined
+        .executeTakeFirst() as Membership | undefined
     }
   }
   else if (options.allowLegacyUuid === true) {
@@ -658,7 +665,7 @@ export async function confirm(
       .selectFrom('email_list_subscribers')
       .selectAll()
       .where('uuid', '=', token)
-      .executeTakeFirst() as { id: number, status: string, subscriber_id: number, email_list_id: number } | undefined
+      .executeTakeFirst() as Membership | undefined
   }
   else {
     return { ok: false }
@@ -667,7 +674,7 @@ export async function confirm(
   if (!pivot || pivot.status === 'unsubscribed' || pivot.status === 'bounced' || pivot.status === 'complained')
     return { ok: false }
 
-  const { id, subscriber_id: subscriberId, email_list_id: listId } = pivot
+  const { id, uuid, subscriber_id: subscriberId, email_list_id: listId } = pivot
   return await db.transaction(async (tx) => {
     const person = await tx
       .selectFrom('subscribers')
@@ -706,7 +713,12 @@ export async function confirm(
         .execute()
     }
 
-    return { ok: true, email: person.email, listId }
+    return {
+      ok: true,
+      email: person.email,
+      listId,
+      ...(options.includeUnsubscribeToken ? { unsubscribeToken: uuid } : {}),
+    }
   }, sqliteWriteOptions())
 }
 
