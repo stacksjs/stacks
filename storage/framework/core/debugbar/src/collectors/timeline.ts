@@ -2,17 +2,37 @@ import type { Collector } from '../collectors'
 import type { MeasureEntry } from '../types'
 import process from 'node:process'
 
+// Quoted descriptions can contain both separators and escaped quotes.
+function splitTiming(value: string, separator: string): string[] {
+  const parts: string[] = []
+  let start = 0
+  let quoted = false
+  for (let i = 0; i < value.length; i++) {
+    if (quoted && value[i] === '\\')
+      i++
+    else if (value[i] === '"')
+      quoted = !quoted
+    else if (!quoted && value[i] === separator) {
+      parts.push(value.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  parts.push(value.slice(start).trim())
+  return parts
+}
+
 /** `total;dur=12.3, mw_auth;dur=1.2` to its entries. */
 export function parseServerTiming(header: string | null): Array<{ name: string, duration: number }> {
   if (!header)
     return []
   const entries: Array<{ name: string, duration: number }> = []
-  for (const part of header.split(',')) {
-    const [name, ...params] = part.trim().split(';')
-    const dur = params.map(param => param.trim()).find(param => param.startsWith('dur='))
-    const duration = dur ? Number(dur.slice(4)) : Number.NaN
+  for (const part of splitTiming(header, ',')) {
+    const [name, ...params] = splitTiming(part, ';')
+    const dur = params.find(param => /^dur\s*=/i.test(param))
+    const raw = dur?.slice(dur.indexOf('=') + 1).trim().replace(/^"(.*)"$/, '$1')
+    const duration = raw && /^(?:\d+\.?\d*|\.\d+)$/.test(raw) ? Number(raw) : Number.NaN
     if (name && Number.isFinite(duration))
-      entries.push({ name: name.trim(), duration })
+      entries.push({ name, duration })
   }
   return entries
 }

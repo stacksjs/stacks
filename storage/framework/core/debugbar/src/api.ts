@@ -59,26 +59,32 @@ export function error(message: unknown, context?: unknown): void {
   addMessage(message, undefined, 'error', context)
 }
 
+type OpenMeasures = Map<string, Array<{ label: string, start: number }>>
+
 /** Start a named span on the timeline. End it with {@link stopMeasure}. */
 export function startMeasure(name: string, label?: string): void {
   const collection = currentCollection()
   if (!collection)
     return
-  let open = collection.get<Map<string, { label: string, start: number }>>('measures:open')
+  let open = collection.get<OpenMeasures>('measures:open')
   if (!open) {
     open = new Map()
     collection.set('measures:open', open)
   }
-  open.set(name, { label: label ?? name, start: collection.elapsed() })
+  const stack = open.get(name) ?? []
+  stack.push({ label: label ?? name, start: collection.elapsed() })
+  open.set(name, stack)
 }
 
 export function stopMeasure(name: string): void {
   const collection = currentCollection()
-  const open = collection?.get<Map<string, { label: string, start: number }>>('measures:open')
-  const started = open?.get(name)
+  const open = collection?.get<OpenMeasures>('measures:open')
+  const stack = open?.get(name)
+  const started = stack?.pop()
   if (!collection || !open || !started)
     return
-  open.delete(name)
+  if (!stack?.length)
+    open.delete(name)
   collection.push<MeasureEntry>('measures', {
     label: started.label,
     start: started.start,

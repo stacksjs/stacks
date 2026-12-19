@@ -399,3 +399,22 @@ it('detaches superseded asynchronous installs of the same collector exactly once
   }
   expect(stopped).toEqual([1, 2])
 })
+
+it('keeps nested measures that share the same name', async () => {
+  const { record } = await collect(bootLocal(), () => {
+    startMeasure('load', 'outer')
+    startMeasure('load', 'inner')
+    stopMeasure('load')
+    stopMeasure('load')
+    return ok()
+  })
+  const { measures } = record.collectors.timeline as { measures: MeasureEntry[] }
+  expect(measures.map(entry => entry.label).sort()).toEqual(['inner', 'outer'])
+})
+
+it('ignores delimiters in quoted timing descriptions and invalid durations', () => {
+  expect(parseServerTiming('cache;desc="hit, mw_fake;dur=100, miss";dur=2, total;DUR = "3.5", mw_empty;dur=, mw_bad;dur=-1')).toEqual([
+    { name: 'cache', duration: 2 },
+    { name: 'total', duration: 3.5 },
+  ])
+})
