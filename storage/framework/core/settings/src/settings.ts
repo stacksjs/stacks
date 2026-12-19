@@ -208,6 +208,9 @@ export class SettingsManager {
   private readonly definitions: Map<string, SettingsDefinition<any, any>> = new Map()
   private store: SettingsStore
   private cache: SettingsCache
+  private cacheRevision = 0
+  private cacheNamespace = ''
+  private readonly writes = new Map<string, Promise<void>>()
   private encryptionKey?: string | Uint8Array
   private readonly listeners: Set<SettingsUpdateListener> = new Set()
   private eventDispatcher: SettingsEventDispatcher | null = emitDefaultStacksEvent
@@ -240,7 +243,18 @@ export class SettingsManager {
   /** Swap the backing persistence store (and clear any stale cache). */
   useStore(store: SettingsStore): void {
     this.store = store
-    void this.cache.clear?.()
+    // useStore is synchronous. Isolate new reads even while an adapter clears.
+    const namespace = crypto.randomUUID()
+    this.cacheNamespace = namespace
+    this.cacheRevision++
+    const cache = this.cache
+    if (cache.clear) {
+      void this.clearCache().then(() => {
+        if (this.cacheNamespace === namespace) this.cacheNamespace = ''
+      }).catch(() => {
+        // Keep the isolated namespace if the old entries could not be cleared.
+      })
+    }
   }
 
   /** Return the active settings store. */
@@ -250,7 +264,9 @@ export class SettingsManager {
 
   /** Swap the cache-aside adapter. */
   useCache(cache: SettingsCache): void {
+    this.cacheRevision++
     this.cache = cache
+    this.cacheNamespace = ''
   }
 
   /** Configure an explicit encryption key (falls back to `process.env.APP_KEY`). */
@@ -273,11 +289,16 @@ export class SettingsManager {
 
   /** Clear cache entries (useful in tests or manual cache flushes). */
   async clearCache(): Promise<void> {
-    await this.cache.clear?.()
+    this.cacheRevision++
+    if (this.cache.clear) await this.cache.clear()
+    else this.cacheNamespace = crypto.randomUUID()
   }
 
   /** Reset store, cache, definitions, key, and listeners (primarily for tests). */
   reset(): void {
+    this.cacheRevision++
+    this.cacheNamespace = ''
+    this.writes.clear()
     this.definitions.clear()
     this.store = new MemorySettingsStore()
     this.cache = new MemorySettingsCache()
@@ -317,7 +338,7 @@ export class SettingsManager {
   }
 
   private cacheKey(group: string, tenantId: string): string {
-    return JSON.stringify([tenantId, group])
+    return JSON.stringify([this.cacheNamespace, tenantId, group])
   }
 
   private aadContext(tenantId: string, group: string, key: string): string {
@@ -341,17 +362,33 @@ export class SettingsManager {
     const tenantId = this.resolveTenantId(def, options.tenantId)
     const store = this.store
     const cKey = this.cacheKey(def.group, tenantId)
+    const cache = this.cache
+    const revision = this.cacheRevision
 
     if (!options.bypassCache && def.cacheTtl > 0) {
-      const cached = await this.cache.get<T>(cKey)
+      const cached = await cache.get<T>(cKey)
       if (cached !== undefined) {
         return cloneValue(cached)
       }
     }
 
+    const result = await this.readStore(store, def, tenantId, this.resolveKey(options.encryptionKey))
+    if (revision === this.cacheRevision && def.cacheTtl > 0) {
+      await cache.set(cKey, cloneValue(result), def.cacheTtl)
+      // An asynchronous cache fill may itself finish after invalidation.
+      if (revision !== this.cacheRevision) await cache.delete(cKey)
+    }
+    return cloneValue(result)
+  }
+
+  private async readStore<T extends Record<string, unknown>>(
+    store: SettingsStore,
+    def: SettingsDefinition<string, T>,
+    tenantId: string,
+    encKey?: string | Uint8Array,
+  ): Promise<T> {
     const merged = getDefaults(def) as Record<string, unknown>
     const records = await store.getGroup(def.group, tenantId)
-    const encKey = this.resolveKey(options.encryptionKey)
 
     for (const record of records) {
       if (UNSAFE_KEYS.has(record.name)) continue
@@ -367,11 +404,23 @@ export class SettingsManager {
       }
     }
 
-    const result = merged as T
-    if (store === this.store && def.cacheTtl > 0) {
-      await this.cache.set(cKey, cloneValue(result), def.cacheTtl)
+    return merged as T
+  }
+
+  // Serialize read/validate/write per tenant and group. Release before invoking
+  // listeners, which may themselves update the same settings.
+  private async withWriteLock<T>(key: string, operation: () => Promise<T>): Promise<T> {
+    const previous = this.writes.get(key)
+    const { promise, resolve } = Promise.withResolvers<void>()
+    this.writes.set(key, promise)
+    try {
+      if (previous) await previous
+      return await operation()
     }
-    return cloneValue(result)
+    finally {
+      if (this.writes.get(key) === promise) this.writes.delete(key)
+      resolve()
+    }
   }
 
   /** Read a single setting key or the entire group. */
@@ -435,44 +484,44 @@ export class SettingsManager {
       return this.all(def, { tenantId, encryptionKey: options.encryptionKey })
     }
 
-    // Load current state (bypassing cache to avoid lost updates against stale reads)
-    const current = await this.all(def, {
-      tenantId,
-      bypassCache: true,
-      encryptionKey: options.encryptionKey,
-    })
-    const candidate: Record<string, unknown> = { ...current }
-    for (const key of keys) {
-      if (UNSAFE_KEYS.has(key)) {
-        throw new SettingsValidationError(def.group, [`unsafe setting key "${key}"`])
-      }
-      candidate[key] = (values as Record<string, unknown>)[key]
-    }
-
-    const validated = validateGroupValues(def, candidate, keys)
     const encKey = this.resolveKey(options.encryptionKey)
-    const now = new Date().toISOString()
-    const records: SettingsRecord[] = []
+    const scope = JSON.stringify([tenantId, def.group])
+    const { validated, now } = await this.withWriteLock(scope, async () => {
+      const current = await this.readStore(store, def, tenantId, encKey)
+      const candidate: Record<string, unknown> = { ...current }
+      for (const key of keys) {
+        if (UNSAFE_KEYS.has(key)) {
+          throw new SettingsValidationError(def.group, [`unsafe setting key "${key}"`])
+        }
+        candidate[key] = (values as Record<string, unknown>)[key]
+      }
 
-    for (const key of keys) {
-      const value = (validated as Record<string, unknown>)[key]
-      const serialized = JSON.stringify(value)
-      const isSecret = def.encryptedSet.has(key)
-      const payload = isSecret
-        ? await encryptSettingPayload(serialized, encKey, this.aadContext(tenantId, def.group, key))
-        : serialized
-      records.push({
-        group: def.group,
-        name: key,
-        tenantId,
-        payload,
-        encrypted: isSecret,
-        updatedAt: now,
-      })
-    }
+      const validated = validateGroupValues(def, candidate, keys)
+      const now = new Date().toISOString()
+      const records: SettingsRecord[] = []
 
-    await store.setMany(records)
-    await this.cache.delete(this.cacheKey(def.group, tenantId))
+      for (const key of keys) {
+        const value = (validated as Record<string, unknown>)[key]
+        const serialized = JSON.stringify(value)
+        const isSecret = def.encryptedSet.has(key)
+        const payload = isSecret
+          ? await encryptSettingPayload(serialized, encKey, this.aadContext(tenantId, def.group, key))
+          : serialized
+        records.push({
+          group: def.group,
+          name: key,
+          tenantId,
+          payload,
+          encrypted: isSecret,
+          updatedAt: now,
+        })
+      }
+
+      await store.setMany(records)
+      this.cacheRevision++
+      await this.cache.delete(this.cacheKey(def.group, tenantId))
+      return { validated, now }
+    })
 
     await this.emitAuditEvent({
       group: def.group,
@@ -508,18 +557,23 @@ export class SettingsManager {
     const store = this.store
     const now = new Date().toISOString()
 
-    let forgottenKeys: string[]
-    if (key !== undefined) {
-      await store.delete(def.group, key, tenantId)
-      forgottenKeys = [key]
-    }
-    else {
-      const existing = await store.getGroup(def.group, tenantId)
-      forgottenKeys = existing.map(r => r.name)
-      await store.deleteGroup(def.group, tenantId)
-    }
+    const scope = JSON.stringify([tenantId, def.group])
+    const forgottenKeys = await this.withWriteLock(scope, async () => {
+      let keys: string[]
+      if (key !== undefined) {
+        await store.delete(def.group, key, tenantId)
+        keys = [key]
+      }
+      else {
+        const existing = await store.getGroup(def.group, tenantId)
+        keys = existing.map(r => r.name)
+        await store.deleteGroup(def.group, tenantId)
+      }
 
-    await this.cache.delete(this.cacheKey(def.group, tenantId))
+      this.cacheRevision++
+      await this.cache.delete(this.cacheKey(def.group, tenantId))
+      return keys
+    })
 
     const redactedValues: Record<string, unknown> = {}
     for (const k of forgottenKeys) {

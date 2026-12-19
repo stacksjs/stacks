@@ -370,4 +370,70 @@ describe('@stacksjs/settings', () => {
     expect(await Settings.get(site, 'title')).toBe('replacement')
     expect(await original.getGroup('site', '')).toEqual([])
   })
+
+  it('never caches an old read that finishes after a write', async () => {
+    const started = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    class SlowStore extends MemorySettingsStore {
+      override async getGroup(group: string, tenantId: string) {
+        const rows = await super.getGroup(group, tenantId)
+        if (!startedRead) {
+          startedRead = true
+          started.resolve()
+          await resume.promise
+        }
+        return rows
+      }
+    }
+    let startedRead = false
+    Settings.useStore(new SlowStore())
+    const site = defineSettings('site', { schema: { title: { type: 'string', default: '' } } })
+    const reading = Settings.all(site)
+    await started.promise
+    await Settings.set(site, { title: 'new' })
+    resume.resolve()
+    await reading
+    expect(await Settings.get(site, 'title')).toBe('new')
+  })
+
+  it('invalidates adapters without a clear method on store replacement and explicit flush', async () => {
+    const entries = new Map<string, unknown>()
+    Settings.useCache({
+      get: <T>(key: string) => entries.get(key) as T | undefined,
+      set(key, value) { entries.set(key, value) },
+      delete(key) { entries.delete(key) },
+    })
+    const site = defineSettings('site', { schema: { title: { type: 'string', default: '' } } })
+    await Settings.set(site, { title: 'old' })
+    expect(await Settings.get(site, 'title')).toBe('old')
+    const store = new MemorySettingsStore()
+    Settings.useStore(store)
+    expect(await Settings.get(site, 'title')).toBe('')
+    const writer = new SettingsManager(store)
+    writer.useEventDispatcher(null)
+    await writer.set(site, { title: 'new' })
+    await Settings.clearCache()
+    expect(await Settings.get(site, 'title')).toBe('new')
+  })
+
+  it('validates concurrent partial updates against the last committed group', async () => {
+    const limits = defineSettings('limits', {
+      schema: {
+        defaults: { low: 0, high: 100 },
+        parse(input: unknown) {
+          const range = input as { low: number, high: number }
+          if (range.low > range.high) throw new Error('invalid range')
+          return range
+        },
+      },
+    })
+    const updates = await Promise.allSettled([
+      Settings.set(limits, { low: 80 }),
+      Settings.set(limits, { high: 50 }),
+    ])
+    expect(updates.map(update => update.status)).toEqual(['fulfilled', 'rejected'])
+    expect(await Settings.all(limits)).toEqual({ low: 80, high: 100 })
+    await Settings.set(limits, { high: 90 })
+    expect(await Settings.all(limits)).toEqual({ low: 80, high: 90 })
+  })
 })
