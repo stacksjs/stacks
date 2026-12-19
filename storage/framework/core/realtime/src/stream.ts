@@ -116,7 +116,8 @@ function subscribeChannels(
 /** Authenticated SSE transport for the same engine used by emit(), channels and model broadcasts. */
 export async function createBroadcastResponse(options: BroadcastStreamOptions): Promise<Response> {
   if (!options.channels.length || typeof options.authorize !== 'function') throw new Error('Broadcast streams require channels and authorization')
-  const channels = new Set(options.channels), invalidations = options.invalidations
+  const channels = new Set(options.channels)
+  const { invalidations, signal } = options
   // Broadcast hooks run in the emitter's scope; authorization belongs to the subscriber.
   const authorize = AsyncResource.bind(options.authorize, undefined, options)
   const enqueueObserver = options.onEnqueue ? AsyncResource.bind(options.onEnqueue, undefined, options) : undefined
@@ -144,7 +145,7 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
   if (invalidations) {
     try {
       releaseInvalidations = await invalidations.subscribe({
-        channels: [...channels], signal: options.signal,
+        channels: [...channels], signal,
         onInvalidate(notice) { if (hintDelivery) hintDelivery(notice); else pendingResync = true },
         onClose() { invalidationsClosed = true; cleanup() },
       })
@@ -164,7 +165,7 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
         if (closed) return
         closed = true; remove(); const release = releaseInvalidations; releaseInvalidations = undefined; release?.(); clearInterval(timer)
         lifetime.removeEventListener('abort', close)
-        options.signal?.removeEventListener('abort', close)
+        signal?.removeEventListener('abort', close)
         try { controller.close() } catch { /* already cancelled */ }
         try {
           const result: unknown = closeObserver?.()
@@ -232,8 +233,8 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
           deliver(HEARTBEAT_FRAME_BYTES, null, shouldReauthorize)
         }, options.heartbeatMs ?? 15000)
         timer.unref?.()
-        options.signal?.addEventListener('abort', close, { once: true })
-        if (options.signal?.aborted) close()
+        signal?.addEventListener('abort', close, { once: true })
+        if (signal?.aborted) close()
       }
     },
     cancel() { cleanup() },

@@ -164,3 +164,23 @@ test('overlapping recipient lists yield one event per private user channel', () 
   expect(replaySince('private-user.1', 0)).toHaveLength(1)
   expect(replaySince('private-user.2', 0)).toHaveLength(1)
 })
+
+test('streams keep the original disconnect signal if options are reused during setup', async () => {
+  createBroadcastHub()
+  const first = new AbortController()
+  const second = new AbortController()
+  let closed = 0
+  const options = {
+    channels: ['orders'], authorize: () => true, signal: first.signal, onClose() { closed++ },
+  }
+  const pending = createBroadcastResponse(options)
+  options.signal = second.signal
+  const stream = await pending
+  try {
+    first.abort()
+    expect(closed).toBe(1)
+  }
+  finally {
+    await stream.body!.cancel()
+  }
+})
