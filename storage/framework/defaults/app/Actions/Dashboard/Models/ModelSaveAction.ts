@@ -80,6 +80,10 @@ function readRelatedChanges(raw: unknown): PanelChanges[] | string {
       return 'Each related panel needs the related model\'s slug.'
     if (panels.some(panel => panel.slug === entry.slug))
       return `The ${entry.slug} panel was sent twice.`
+    for (const operation of ['create', 'update', 'destroy']) {
+      if (entry[operation] !== undefined && !Array.isArray(entry[operation]))
+        return `${entry.slug} ${operation} changes must be a list.`
+    }
     const create: PanelChanges['create'] = []
     for (const row of Array.isArray(entry.create) ? entry.create : []) {
       if (!isRecord(row) || typeof row.key !== 'string' || row.key === '' || !isRecord(row.fields))
@@ -180,6 +184,8 @@ export default new Action({
   apiResponse: true,
   async handle(request: RequestInstance) {
     const input = request.all()
+    if (input.fields !== undefined && !isRecord(input.fields))
+      return response.json({ message: 'Record fields must be an object.' }, 422)
     const fields = formFields(input.fields)
     const related = readRelatedChanges(input.related)
     if (typeof related === 'string')

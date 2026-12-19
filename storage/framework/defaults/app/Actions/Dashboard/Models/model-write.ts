@@ -547,11 +547,14 @@ function storedMoment(date: Date): string {
 }
 
 function normalizeModelValue(type: ModelCreateField['type'], value: unknown, rule?: any): unknown {
-  if (type === 'number' || type === 'relation') {
+  if (type === 'relation')
+    return value === '' || value == null ? null : parseRowId(value) ?? value
+  if (type === 'number') {
     if (value === '' || value === null || value === undefined)
       return null
-    const number = Number(value)
-    return Number.isFinite(number) ? number : value
+    return typeof value === 'string' && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())
+      ? Number(value)
+      : value
   }
   if (type === 'boolean') {
     if (value === '' || value === null || value === undefined)
@@ -642,7 +645,7 @@ export function prepareModelFields(
     // A link to a record keyed by a string it declares keeps that string.
     const keyedByString = field.type === 'relation' && stringKeyed.has(field.name)
     const value = keyedByString
-      ? (rawValue === '' || rawValue === null || rawValue === undefined ? null : String(rawValue))
+      ? (rawValue === '' || rawValue === null || rawValue === undefined ? null : parseStringKey(rawValue) ?? rawValue)
       : normalizeModelValue(field.type, rawValue, attributes[field.name]?.validation?.rule)
     if ((value === '' || value === null || value === undefined) && field.required) {
       errors[field.name] = [`${field.label} is required.`]
@@ -656,6 +659,11 @@ export function prepareModelFields(
       else if (rawValue === null && definition?.default !== undefined && definition?.nullable !== false) {
         data[field.name] = null
       }
+      continue
+    }
+
+    if (field.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
+      errors[field.name] = [`${field.label} must be a number within the supported range.`]
       continue
     }
 
@@ -767,8 +775,12 @@ export function modelRowKey(Model: any): string {
 export function parseRowKey(Model: any, raw: unknown): RowKey | null {
   if (Model?.autoIncrement !== false)
     return parseRowId(raw)
-  const value = String(raw ?? '')
-  return value.length > 0 && value.length <= 512 ? value : null
+  return parseStringKey(raw)
+}
+
+function parseStringKey(raw: unknown): string | null {
+  const value = rowKeyShape(raw)
+  return value === null ? null : String(value)
 }
 
 /**
@@ -792,12 +804,14 @@ export async function stringKeyedRelations(Model: any): Promise<Set<string>> {
  */
 export function rowKeyShape(raw: unknown): RowKey | null {
   if (typeof raw === 'number')
-    return Number.isInteger(raw) && raw > 0 ? raw : null
+    return Number.isSafeInteger(raw) && raw > 0 ? raw : null
   return typeof raw === 'string' && raw.length > 0 && raw.length <= 512 ? raw : null
 }
 
 export function parseRowId(raw: unknown): number | null {
-  const text = String(raw ?? '').trim()
+  if (typeof raw !== 'string' && typeof raw !== 'number')
+    return null
+  const text = String(raw)
   if (!/^[1-9]\d*$/.test(text))
     return null
   const id = Number(text)
