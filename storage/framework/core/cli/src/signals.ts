@@ -104,10 +104,12 @@ function installIfNeeded(): void {
  * ```
  */
 export function onSignal(name: string, cleanup: () => void | Promise<void>): () => void {
-  handlers.set(name, cleanup)
+  // Two registrations can reuse the same callback but have independent lifetimes.
+  const registration = () => cleanup()
+  handlers.set(name, registration)
   installIfNeeded()
   return () => {
-    if (handlers.get(name) === cleanup) {
+    if (handlers.get(name) === registration) {
       handlers.delete(name)
       uninstallIfEmpty()
     }

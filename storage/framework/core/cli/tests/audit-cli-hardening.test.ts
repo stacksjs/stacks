@@ -86,3 +86,16 @@ it('recognizes negative numbers as values or positional arguments instead of sho
     process.argv = original
   }
 })
+
+it('keeps a renewed cleanup registration when an older disposer runs', () => {
+  const cleanup = () => {}
+  const previous = onSignal('renewed', cleanup)
+  const current = onSignal('renewed', cleanup)
+  try {
+    previous()
+    expect(listSignalHandlers()).toContain('renewed')
+  }
+  finally {
+    current()
+  }
+})
