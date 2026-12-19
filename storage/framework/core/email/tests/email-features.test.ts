@@ -39,6 +39,34 @@ describe('Email: Failover & Round-Robin Drivers', () => {
     text: 'Hello world',
   }
 
+  it('does not deliver twice when a callback fails after acceptance', async () => {
+    const backup = createMockDriver('backup', () => ({ success: true, provider: 'backup', message: 'ok' }))
+    const pool = new FailoverEmailDriver([new CaptureEmailDriver(), backup])
+    const result = await pool.send({
+      ...sampleMessage,
+      onSuccess: async () => { throw new Error('audit log unavailable') },
+    })
+
+    expect(backup.calls).toHaveLength(0)
+    expect(result.success).toBe(true)
+    expect(result.messageId).toBe(CaptureEmailDriver.last()?.messageId)
+  })
+
+  for (const Pool of [FailoverEmailDriver, RoundRobinEmailDriver]) {
+    it(`${Pool.name} honors a provider suppression instead of retrying through a backup`, async () => {
+      const suppressed = [{ address: 'user@example.com' }]
+      const primary = createMockDriver('primary', () => ({ success: false, provider: 'primary', message: 'suppressed', suppressed }))
+      const backup = createMockDriver('backup', () => ({ success: true, provider: 'backup', message: 'ok' }))
+      const pool = new Pool([primary, backup])
+
+      const result = await pool.send(sampleMessage)
+
+      expect(backup.calls).toHaveLength(0)
+      expect(result).toMatchObject({ success: false, provider: 'primary', suppressed })
+      expect(pool.getLastErrors()).toEqual([{ driver: 'primary', message: 'suppressed' }])
+    })
+  }
+
   it('FailoverEmailDriver succeeds on the first healthy driver without calling backups', async () => {
     const primary = createMockDriver('primary', () => ({ success: true, provider: 'primary', message: 'ok', messageId: 'p-1' }))
     const backup = createMockDriver('backup', () => ({ success: true, provider: 'backup', message: 'ok', messageId: 'b-1' }))

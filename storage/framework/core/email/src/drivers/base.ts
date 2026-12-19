@@ -217,7 +217,12 @@ export abstract class BaseEmailDriver implements EmailDriver {
       }
     }
     catch (error) {
-      return this.handleError(error, message)
+      // The provider already accepted the message. A callback failure
+      // must never trigger failover or release a delivery key for retry.
+      log.error(`[${this.name}] Email accepted but success callback failed`, {
+        messageId,
+        error: error instanceof Error ? error.message : String(error),
+      })
     }
 
     return result
