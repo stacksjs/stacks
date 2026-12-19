@@ -423,3 +423,17 @@ test('cancellation during a successful Windows preflight prevents launching the 
   expect(commands).toEqual([])
   expect(result).toMatchObject({ status: 'cancelled', rolledBack: false })
 })
+
+test('AppImage rollback preserves the original executable mode', async () => {
+  const dir = makeTempDir('stacks-mode-')
+  const appImage = join(dir, 'Game.AppImage')
+  const staged = join(dir, 'update')
+  writeFileSync(appImage, 'old', { mode: 0o700 })
+  writeFileSync(staged, 'next')
+  await replaceAppImageWithVerification({
+    appImage,
+    staged,
+    verifyInstalled: () => { throw new Error('failed') },
+  })
+  expect(statSync(appImage).mode & 0o777).toBe(0o700)
+})

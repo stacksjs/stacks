@@ -1,6 +1,6 @@
 import type { DesktopFetcher, DesktopUpdateManifest, DesktopUpdateTarget } from './updater'
 import { createHash } from 'node:crypto'
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { errorBody } from '@stacksjs/router/error-body'
@@ -519,7 +519,6 @@ export async function replaceAppImageWithVerification(options: {
         if (existsSync(appImage))
           renameSync(appImage, failedCopy)
         renameSync(aside, appImage)
-        chmodSync(appImage, 0o755)
         const restoredDigest = computePathDigest(appImage)
         if (restoredDigest !== previousDigest)
           throw new Error(`Rollback verification failed: restored digest ${restoredDigest} does not match ${previousDigest}.`)
@@ -881,8 +880,14 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
       state = 'available'
     }),
     install: (install = {}) => enqueueInstall(async () => {
+      if (state === 'installed' || state === 'installing') return
+      if (state === 'error' && warning && manifest) {
+        state = 'available'
+        error = undefined
+      }
       if (state !== 'available' || !manifest) throw new Error('There is no update to install. Check first.')
       if (warning && !install.acknowledge) throw new Error(warning)
+      warning = undefined
       if (!selfUpdating) {
         const outcome = (options.install ?? installDesktopUpdate)({ staged: '', manifest, appName: options.appName, installation })
         message = outcome.status === 'notice' ? outcome.message : undefined
@@ -924,7 +929,13 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
       if (outcome.status === 'installed') {
         relaunch = outcome.relaunch
         // The new version is in place; what was downloaded has done its job.
-        rmSync(directory, { recursive: true, force: true })
+        try {
+          rmSync(staged.path, { force: true })
+          rmdirSync(directory)
+        }
+        catch {
+          // Cleanup is best effort. Leave unrelated files and the installed state intact.
+        }
       }
     }),
     async relaunchIfInstalled() {

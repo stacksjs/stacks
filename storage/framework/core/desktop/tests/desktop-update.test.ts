@@ -443,6 +443,42 @@ describe('the updater an agent holds', () => {
     return { updater: made, installs, relaunched }
   }
 
+  test('duplicate install requests preserve the result until restart', async () => {
+    const { updater: made, installs } = updater()
+    await made.check()
+    const result = await made.install()
+    expect(await made.install()).toEqual(result)
+    expect((await made.check()).state).toBe('installed')
+    expect(installs).toHaveLength(1)
+  })
+
+  test('successful install cleanup keeps other files in the version directory', async () => {
+    const updatesDir = temporary()
+    const directory = join(updatesDir, '0.4.0')
+    mkdirSync(directory)
+    writeFileSync(join(directory, 'backup.sqlite'), 'workspace')
+    const { updater: made } = updater({ updatesDir })
+    await made.check()
+    expect((await made.install()).state).toBe('installed')
+    expect(readdirSync(directory)).toEqual(['backup.sqlite'])
+  })
+
+  test('accepting a warning retries the same offer without another feed request', async () => {
+    const seen: string[] = []
+    const { updater: made, installs } = updater({
+      fetcher: fetcher(release(), seen),
+      beforeUpdate: () => ({ warn: 'Confirm upgrade' }),
+    })
+    await made.check()
+    expect((await made.install()).error).toBe('Confirm upgrade')
+    const result = await made.install({ acknowledge: true })
+    expect(result.state).toBe('installed')
+    expect(result.error).toBeUndefined()
+    expect(result.warning).toBeUndefined()
+    expect(installs).toHaveLength(1)
+    expect(seen).toHaveLength(2)
+  })
+
   test('check, install, relaunch', async () => {
     const seen: string[] = []
     const { updater: made, installs, relaunched } = updater({ fetcher: fetcher(release(), seen) })
