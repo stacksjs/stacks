@@ -108,3 +108,21 @@ it('makes concurrent servers wait for the same pending preparation', async () =>
   await Promise.all([first, second])
   expect(events).toEqual(['ready', 'serving'])
 })
+
+it('allows a boot hook to await boot again while other callers wait for completion', async () => {
+  resetBootHooks()
+  const started = Promise.withResolvers<void>()
+  const events: string[] = []
+  route.booting('reenter', async () => {
+    started.resolve()
+    await Promise.resolve()
+    await runBootHooks()
+    events.push('finished')
+  })
+  const first = runBootHooks()
+  await started.promise
+  const second = runBootHooks()
+  expect(second).toBe(first)
+  await second
+  expect(events).toEqual(['finished'])
+}, 1000)

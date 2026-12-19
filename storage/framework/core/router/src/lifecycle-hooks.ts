@@ -5,6 +5,7 @@
  * live in a small, self-contained module with zero routing dependencies.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { log } from '@stacksjs/logging/runtime'
 
 // --- Split-router-instance detection (stacksjs/stacks#1975 / #1982) ---------
@@ -28,7 +29,24 @@ export interface BootHook {
 const bootHooks: BootHook[] = []
 
 /** Hooks already run, so a second `serve()` in one process does not repeat them. */
-let bootHooksRun: Promise<void> | undefined
+const bootState: HookRun = {}
+
+interface HookRun {
+  running?: Promise<void>
+  context?: AsyncLocalStorage<Promise<void>>
+}
+
+function runOnce(state: HookRun, run: () => Promise<void>): Promise<void> {
+  const context = state.context ??= new AsyncLocalStorage<Promise<void>>()
+  // Only a hook in this run would await itself. Independent callers must
+  // still wait for the entire run, including hooks that have yet to start.
+  if (state.running)
+    return context.getStore() === state.running ? Promise.resolve() : state.running
+
+  const running: Promise<void> = Promise.resolve().then(() => context.run(running, run))
+  state.running = running
+  return running
+}
 
 export function registerBootHook(name: string, run: () => void | Promise<void>): void {
   bootHooks.push({ name, run })
@@ -38,7 +56,7 @@ export function registerBootHook(name: string, run: () => void | Promise<void>):
  * Run every registered boot hook, once per process.
  */
 export function runBootHooks(): Promise<void> {
-  return bootHooksRun ??= Promise.resolve().then(prepareServer)
+  return runOnce(bootState, prepareServer)
 }
 
 async function prepareServer(): Promise<void> {
@@ -56,7 +74,7 @@ async function prepareServer(): Promise<void> {
 /** For tests, and for a process that genuinely re-boots. */
 export function resetBootHooks(): void {
   bootHooks.length = 0
-  bootHooksRun = undefined
+  bootState.running = undefined
 }
 
 /**
@@ -72,9 +90,8 @@ export interface ShutdownHook {
 // second copy of this package still has to reach the list the server runs.
 const SHUTDOWN_HOOKS_KEY = Symbol.for('@stacksjs/router:shutdown-hooks')
 
-interface ShutdownHooks {
+interface ShutdownHooks extends HookRun {
   hooks: ShutdownHook[]
-  running?: Promise<void>
 }
 
 function shutdownHooks(): ShutdownHooks {
@@ -97,9 +114,7 @@ export function registerShutdownHookOnce(name: string, run: () => void | Promise
  */
 export function runShutdownHooks(): Promise<void> {
   const state = shutdownHooks()
-  state.running ??= Promise.all(state.hooks.map(async (hook) => {
-    // Publish the shared promise before a hook can initiate shutdown again.
-    await Promise.resolve()
+  return runOnce(state, () => Promise.all(state.hooks.map(async (hook) => {
     try {
       await hook.run()
     }
@@ -107,8 +122,7 @@ export function runShutdownHooks(): Promise<void> {
       // Awaited: the process exits right after, and an unawaited log is lost.
       await log.error(`[router] shutdown hook "${hook.name}" failed:`, error)
     }
-  })).then(() => {})
-  return state.running
+  })).then(() => {}))
 }
 
 /** For tests. */

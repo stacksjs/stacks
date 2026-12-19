@@ -105,16 +105,20 @@ describe('shutdown hooks', () => {
   })
 })
 
-it('shares the active shutdown when a hook triggers another stop', async () => {
+it('allows a shutdown hook to await shutdown again while other callers wait for completion', async () => {
   resetShutdownHooks()
-  let calls = 0
-  let nested: Promise<void> | undefined
-  route.stopping('close', () => {
-    if (++calls === 1)
-      nested = runShutdownHooks()
+  const started = Promise.withResolvers<void>()
+  const events: string[] = []
+  route.stopping('reenter', async () => {
+    started.resolve()
+    await Promise.resolve()
+    await runShutdownHooks()
+    events.push('finished')
   })
-  const shutdown = runShutdownHooks()
-  await shutdown
-  expect(calls).toBe(1)
-  expect(nested).toBe(shutdown)
-})
+  const first = runShutdownHooks()
+  await started.promise
+  const second = runShutdownHooks()
+  expect(second).toBe(first)
+  await second
+  expect(events).toEqual(['finished'])
+}, 1000)
