@@ -6,6 +6,7 @@
  */
 
 import { plural } from '@stacksjs/strings'
+import { sqlHelpers } from './sql-helpers'
 
 export type SchemaDialect = 'sqlite' | 'postgres' | 'mysql'
 
@@ -74,7 +75,7 @@ export interface ColumnSpec {
   explicitNullability: boolean
   hasDefault: boolean
   defaultValue?: ColumnDefaultValue
-  useCurrent: boolean
+  useCurrent: boolean | 'utc'
   useCurrentOnUpdate: boolean
   unsigned: boolean
   autoIncrement: boolean
@@ -99,8 +100,8 @@ export interface ForeignKeySpec {
 
 export type BlueprintCommand
   = | { kind: 'primary', columns: string[], name?: string }
-    | { kind: 'unique', columns: string[], name?: string }
-    | { kind: 'index', columns: string[], name?: string }
+    | { kind: 'unique', columns: string[], name?: string, where?: string }
+    | { kind: 'index', columns: string[], name?: string, where?: string }
     | { kind: 'fullText', columns: string[], name?: string }
     | { kind: 'foreign', spec: ForeignKeySpec }
     | { kind: 'dropColumn', columns: string[] }
@@ -163,9 +164,9 @@ export class ColumnDefinition {
     return this.default(value)
   }
 
-  /** Set `DEFAULT CURRENT_TIMESTAMP` on timestamp/datetime columns. */
-  public useCurrent(): this {
-    this.spec.useCurrent = true
+  /** Default to the current time, optionally writing UTC on zone-less columns. */
+  public useCurrent(zone?: 'utc'): this {
+    this.spec.useCurrent = zone ?? true
     return this
   }
 
@@ -648,13 +649,15 @@ export class Blueprint {
     return this
   }
 
-  public unique(columns: string | string[], name?: string): this {
-    this.commands.push({ kind: 'unique', columns: toList(columns), name })
+  /** The optional predicate is trusted SQL for a partial index. */
+  public unique(columns: string | string[], name?: string, where?: string): this {
+    this.commands.push({ kind: 'unique', columns: toList(columns), name, where })
     return this
   }
 
-  public index(columns: string | string[], name?: string): this {
-    this.commands.push({ kind: 'index', columns: toList(columns), name })
+  /** The optional predicate is trusted SQL for a partial index. */
+  public index(columns: string | string[], name?: string, where?: string): this {
+    this.commands.push({ kind: 'index', columns: toList(columns), name, where })
     return this
   }
 
@@ -923,6 +926,12 @@ function compileDefault(value: ColumnDefaultValue, dialect: SchemaDialect): stri
   return quoteLiteral(String(value))
 }
 
+function currentTimestamp(spec: ColumnSpec, dialect: SchemaDialect): string {
+  if (spec.useCurrent === 'utc' && !(dialect === 'postgres' && (spec.type === 'timestampTz' || spec.type === 'dateTimeTz')))
+    return sqlHelpers(dialect).utcNow
+  return 'CURRENT_TIMESTAMP'
+}
+
 function compileColumnDefinition(
   spec: ColumnSpec,
   dialect: SchemaDialect,
@@ -955,7 +964,7 @@ function compileColumnDefinition(
     parts.push('UNIQUE')
 
   if (spec.useCurrent)
-    parts.push('DEFAULT CURRENT_TIMESTAMP')
+    parts.push(`DEFAULT ${currentTimestamp(spec, dialect)}`)
   else if (spec.hasDefault)
     parts.push(`DEFAULT ${compileDefault(spec.defaultValue!, dialect)}`)
 
@@ -1016,7 +1025,7 @@ function compileCreateIndex(
   table: string,
   columns: string[],
   dialect: SchemaDialect,
-  options: { unique?: boolean, fullText?: boolean, name?: string } = {},
+  options: { unique?: boolean, fullText?: boolean, name?: string, where?: string } = {},
 ): string {
   const qTable = quoteSchemaIdentifier(table, dialect)
   const qCols = columns.map(c => quoteSchemaIdentifier(c, dialect)).join(', ')
@@ -1028,7 +1037,15 @@ function compileCreateIndex(
     return `CREATE FULLTEXT INDEX ${qIdx} ON ${qTable} (${qCols})`
 
   const kind = options.unique ? 'UNIQUE INDEX' : 'INDEX'
-  return `CREATE ${kind} ${qIdx} ON ${qTable} (${qCols})`
+  const sql = `CREATE ${kind} ${qIdx} ON ${qTable} (${qCols})`
+  if (options.where === undefined)
+    return sql
+  if (dialect === 'mysql')
+    throw new Error(`[database] MySQL does not support partial indexes (${idxName}).`)
+  const predicate = options.where.trim().replace(/^WHERE\b\s*/i, '')
+  if (!predicate)
+    throw new Error(`[database] Partial index "${idxName}" requires a predicate.`)
+  return `${sql} WHERE ${predicate}`
 }
 
 function compileAlterColumn(table: string, spec: ColumnSpec, dialect: SchemaDialect): string[] {
@@ -1046,7 +1063,7 @@ function compileAlterColumn(table: string, spec: ColumnSpec, dialect: SchemaDial
     if (spec.explicitNullability)
       stmts.push(`ALTER TABLE ${qTable} ALTER COLUMN ${qCol} ${spec.nullable ? 'DROP NOT NULL' : 'SET NOT NULL'}`)
     if (spec.useCurrent)
-      stmts.push(`ALTER TABLE ${qTable} ALTER COLUMN ${qCol} SET DEFAULT CURRENT_TIMESTAMP`)
+      stmts.push(`ALTER TABLE ${qTable} ALTER COLUMN ${qCol} SET DEFAULT ${currentTimestamp(spec, dialect)}`)
     else if (spec.hasDefault)
       stmts.push(`ALTER TABLE ${qTable} ALTER COLUMN ${qCol} SET DEFAULT ${compileDefault(spec.defaultValue!, dialect)}`)
     if (spec.comment)
@@ -1098,10 +1115,10 @@ export function compileBlueprint(blueprint: Blueprint, dialect: SchemaDialect = 
           bodyItems.push(compileForeignKeyConstraint(table, cmd.spec, dialect))
           break
         case 'unique':
-          postStatements.push(compileCreateIndex(table, cmd.columns, dialect, { unique: true, name: cmd.name }))
+          postStatements.push(compileCreateIndex(table, cmd.columns, dialect, { unique: true, name: cmd.name, where: cmd.where }))
           break
         case 'index':
-          postStatements.push(compileCreateIndex(table, cmd.columns, dialect, { name: cmd.name }))
+          postStatements.push(compileCreateIndex(table, cmd.columns, dialect, { name: cmd.name, where: cmd.where }))
           break
         case 'fullText':
           postStatements.push(compileCreateIndex(table, cmd.columns, dialect, { fullText: true, name: cmd.name }))
@@ -1172,10 +1189,10 @@ export function compileBlueprint(blueprint: Blueprint, dialect: SchemaDialect = 
         break
       }
       case 'unique':
-        statements.push(compileCreateIndex(table, cmd.columns, dialect, { unique: true, name: cmd.name }))
+        statements.push(compileCreateIndex(table, cmd.columns, dialect, { unique: true, name: cmd.name, where: cmd.where }))
         break
       case 'index':
-        statements.push(compileCreateIndex(table, cmd.columns, dialect, { name: cmd.name }))
+        statements.push(compileCreateIndex(table, cmd.columns, dialect, { name: cmd.name, where: cmd.where }))
         break
       case 'fullText':
         statements.push(compileCreateIndex(table, cmd.columns, dialect, { fullText: true, name: cmd.name }))

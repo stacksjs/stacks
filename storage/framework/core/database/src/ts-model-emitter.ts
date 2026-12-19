@@ -6,7 +6,7 @@ import type { ColumnPlan, TablePlan } from '@stacksjs/query-builder'
 
 export const GENERATED_TS_MARKER = '// qb:generated'
 
-function tsColumnCall(col: ColumnPlan): string {
+function tsColumnCall(col: ColumnPlan & { autoIncrement?: boolean }): string {
   const name = JSON.stringify(col.name)
   let expr = ''
 
@@ -58,7 +58,9 @@ function tsColumnCall(col: ColumnPlan): string {
     expr += '.unique()'
   if (col.hasDefault && col.defaultValue !== undefined) {
     const dv = col.defaultValue
-    if (typeof dv === 'string')
+    if (dv === 'UTC_TIMESTAMP' && (col.type === 'datetime' || col.type === 'timestamptz'))
+      expr += ".useCurrent('utc')"
+    else if (typeof dv === 'string')
       expr += `.default(${JSON.stringify(dv)})`
     else if (typeof dv === 'number' || typeof dv === 'boolean')
       expr += `.default(${String(dv)})`
@@ -71,7 +73,7 @@ function tsColumnCall(col: ColumnPlan): string {
  * Emits a dialect-agnostic Stacks TypeScript Schema migration for a TablePlan
  * with both forward (`default`) and reversible (`down`) exports.
  */
-export function emitTypeScriptCreateTableMigration(table: TablePlan): string {
+export function emitTypeScriptCreateTableMigration(table: TablePlan & { compositePrimaryKey?: string[] }): string {
   const lines: string[] = [
     GENERATED_TS_MARKER,
     `import { Schema } from '@stacksjs/database'`,
@@ -82,17 +84,25 @@ export function emitTypeScriptCreateTableMigration(table: TablePlan): string {
 
   for (const col of table.columns) {
     lines.push(`    ${tsColumnCall(col)}`)
+    const ref = col.references
+    if (ref) {
+      let foreign = `table.foreign(${JSON.stringify(col.name)}).references(${JSON.stringify(ref.column)}).on(${JSON.stringify(ref.table)})`
+      if (ref.onDelete)
+        foreign += `.onDelete(${JSON.stringify(ref.onDelete)})`
+      if (ref.onUpdate)
+        foreign += `.onUpdate(${JSON.stringify(ref.onUpdate)})`
+      lines.push(`    ${foreign}`)
+    }
   }
 
-  if ((table as any).compositePrimaryKey?.length) {
-    lines.push(`    table.primary(${JSON.stringify((table as any).compositePrimaryKey)})`)
+  if (table.compositePrimaryKey?.length) {
+    lines.push(`    table.primary(${JSON.stringify(table.compositePrimaryKey)})`)
   }
 
   for (const idx of table.indexes) {
-    if (idx.type === 'unique')
-      lines.push(`    table.unique(${JSON.stringify(idx.columns)}, ${JSON.stringify(idx.name)})`)
-    else
-      lines.push(`    table.index(${JSON.stringify(idx.columns)}, ${JSON.stringify(idx.name)})`)
+    const method = idx.type === 'unique' ? 'unique' : 'index'
+    const predicate = idx.where === undefined ? '' : `, ${JSON.stringify(idx.where)}`
+    lines.push(`    table.${method}(${JSON.stringify(idx.columns)}, ${JSON.stringify(idx.name)}${predicate})`)
   }
 
   lines.push('  })')

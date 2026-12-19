@@ -1,11 +1,84 @@
+import type { TablePlan } from '@stacksjs/query-builder'
+import { Database } from 'bun:sqlite'
 import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { compileTypeScriptMigrationSql } from '../src/ts-migrations'
 import { emitTypeScriptCreateTableMigration, GENERATED_TS_MARKER, isGeneratedTypeScriptMigration } from '../src/ts-model-emitter'
 import { verifyModelDrivenMigrationCorpus } from '../src/model-verify'
 
+async function compilePlan(plan: TablePlan, dialect: 'sqlite' | 'postgres' | 'mysql' = 'sqlite'): Promise<string[]> {
+  const dir = mkdtempSync(join(tmpdir(), 'stacks-emitter-'))
+  try {
+    const file = join(dir, 'create.ts')
+    const source = emitTypeScriptCreateTableMigration(plan)
+    writeFileSync(file, source.replace("'@stacksjs/database'", JSON.stringify(join(import.meta.dir, '../src/schema.ts'))))
+    return await compileTypeScriptMigrationSql(file, dialect)
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const required = { isPrimaryKey: false, isUnique: false, isNullable: false, hasDefault: false }
+
 describe('Stacks model-to-TS migration emitter and corpus verifier', () => {
+  it('enforces model foreign keys and cascades updates and deletes to the referenced column', async () => {
+    const statements = await compilePlan({
+      table: 'items',
+      columns: [{ ...required, name: 'parent', type: 'integer', references: { table: 'parents', column: 'code', onDelete: 'cascade', onUpdate: 'cascade' } }],
+      indexes: [],
+    })
+    using db = new Database(':memory:')
+    db.exec('PRAGMA foreign_keys=ON; CREATE TABLE parents(code INTEGER PRIMARY KEY); INSERT INTO parents VALUES (45)')
+    for (const sql of statements)
+      db.exec(sql)
+    expect(() => db.exec('INSERT INTO items VALUES (99)')).toThrow(/FOREIGN KEY/)
+    db.exec('INSERT INTO items VALUES (45); UPDATE parents SET code = 46')
+    expect(db.query('SELECT parent FROM items').get()).toEqual({ parent: 46 })
+    db.exec('DELETE FROM parents')
+    expect(db.query('SELECT parent FROM items').all()).toEqual([])
+  })
+
+  it('enforces partial uniqueness only for active rows and refuses unsupported dialects', async () => {
+    const plan: TablePlan = {
+      table: 'items',
+      columns: [
+        { ...required, name: 'parent', type: 'integer' },
+        { ...required, name: 'expires_at', type: 'datetime', isNullable: true },
+      ],
+      indexes: [{ type: 'unique', name: 'one_active', columns: ['parent'], where: 'expires_at IS NULL' }],
+    }
+    using db = new Database(':memory:')
+    for (const sql of await compilePlan(plan))
+      db.exec(sql)
+    db.exec('INSERT INTO items VALUES (45, NULL)')
+    expect(() => db.exec('INSERT INTO items VALUES (45, NULL)')).toThrow(/UNIQUE/)
+    db.exec("INSERT INTO items VALUES (45, '2020-01-01')")
+    expect(db.query('SELECT COUNT(*) AS total FROM items').get()).toEqual({ total: 2 })
+    expect((await compilePlan(plan, 'postgres')).join(' ')).toContain('WHERE expires_at IS NULL')
+    await expect(compilePlan(plan, 'mysql')).rejects.toThrow(/partial index/i)
+  })
+
+  it('uses the UTC clock for temporal defaults and preserves literal text defaults', async () => {
+    const plan: TablePlan = {
+      table: 'items',
+      columns: [
+        { ...required, name: 'created_at', type: 'datetime', hasDefault: true, defaultValue: 'UTC_TIMESTAMP' },
+        { ...required, name: 'label', type: 'string', hasDefault: true, defaultValue: 'UTC_TIMESTAMP' },
+      ],
+      indexes: [],
+    }
+    using db = new Database(':memory:')
+    for (const sql of await compilePlan(plan))
+      db.exec(sql)
+    db.exec('INSERT INTO items DEFAULT VALUES')
+    expect(db.query('SELECT datetime(created_at) IS NOT NULL AS valid, label FROM items').get()).toEqual({ valid: 1, label: 'UTC_TIMESTAMP' })
+    expect((await compilePlan(plan, 'postgres')).join(' ')).toContain("AT TIME ZONE 'utc'")
+    expect((await compilePlan(plan, 'mysql')).join(' ')).toContain('DEFAULT (UTC_TIMESTAMP)')
+  })
+
   it('emits dialect-agnostic TypeScript Schema migration with marker and down() rollback', () => {
     const src = emitTypeScriptCreateTableMigration({
       table: 'kv_overrides',
@@ -16,7 +89,7 @@ describe('Stacks model-to-TS migration emitter and corpus verifier', () => {
       ],
       indexes: [],
       compositePrimaryKey: ['scope', 'key'],
-    } as any)
+    })
 
     expect(isGeneratedTypeScriptMigration(src)).toBe(true)
     expect(src).toContain(GENERATED_TS_MARKER)
