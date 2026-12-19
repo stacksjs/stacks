@@ -65,6 +65,84 @@ describe('LazyCollection (sync & async streaming)', () => {
   })
 
   describe('true lazy streaming & short-circuiting (no intermediate arrays)', () => {
+    test('first, take and break close the upstream generators of streaming transforms', () => {
+      const closed: string[] = []
+      function* values(name: string) {
+        try {
+          yield 1
+          yield 2
+        }
+        finally {
+          closed.push(name)
+        }
+      }
+
+      expect(LazyCollection.make(values('map')).map(n => n + 1).first()).toBe(2)
+      expect(closed).toEqual(['map'])
+      expect(LazyCollection.make(values('filter')).filter(Boolean).take(1).all()).toEqual([1])
+      expect(closed).toEqual(['map', 'filter'])
+      const nested = LazyCollection.make(values('outer')).reject(n => n < 0).flatMap(() => values('inner'))
+      for (const item of nested) {
+        expect(item).toBe(1)
+        break
+      }
+      expect(closed).toEqual(['map', 'filter', 'inner', 'outer'])
+    })
+
+    test('a promise handoff keeps the source open only until the consumer stops', async () => {
+      const events: string[] = []
+      const source = LazyCollection.make(function* () {
+        try {
+          for (const n of [1, 2, 3]) {
+            events.push(`pull ${n}`)
+            yield n
+          }
+        }
+        finally {
+          events.push('close')
+        }
+      })
+
+      const selected = source.filter(n => Promise.resolve(n === 2)).map(n => n * 2)
+      expect(await selected.first()).toBe(4)
+      expect(events).toEqual(['pull 1', 'pull 2', 'close'])
+
+      events.length = 0
+      expect(await source.flatMap(n => Promise.resolve([n, -n])).take(1).all()).toEqual([1])
+      expect(events).toEqual(['pull 1', 'close'])
+
+      events.length = 0
+      expect(() => [...source.map(n => Promise.resolve(n)).take(1)]).toThrow(TypeError)
+      expect(events).toEqual(['pull 1', 'close'])
+    })
+
+    test('callback failures close the source before propagating the error', async () => {
+      let closed = 0
+      const source = LazyCollection.make(function* () {
+        try {
+          yield 1
+          yield 2
+        }
+        finally {
+          closed++
+        }
+      })
+
+      const error = new Error('callback failed')
+      expect(() => source.filter(() => { throw error }).all()).toThrow(error)
+      expect(closed).toBe(1)
+      await expect(source.reject(() => Promise.reject(error)).all()).rejects.toThrow(error)
+      expect(closed).toBe(2)
+      await expect(source.map(n => Promise.resolve(n)).map(() => { throw error }).all()).rejects.toThrow(error)
+      expect(closed).toBe(3)
+
+      const remembered = source.map(n => n * 2).remember()
+      expect(remembered.filter(Boolean).first()).toBe(2)
+      expect(closed).toBe(3)
+      expect(remembered.all()).toEqual([2, 4])
+      expect(closed).toBe(4)
+    })
+
     test('processes an infinite generator lazily with map/filter/take', () => {
       let pulled = 0
       const naturals = LazyCollection.make(function* () {
