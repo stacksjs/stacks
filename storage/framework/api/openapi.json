@@ -1327,6 +1327,7 @@
                 "properties": {
                   "email": {
                     "type": "string",
+                    "maxLength": 255,
                     "format": "email"
                   }
                 },
@@ -1407,22 +1408,27 @@
                 "properties": {
                   "shipping_name": {
                     "type": "string",
+                    "maxLength": 255,
                     "pattern": "\\S"
                   },
                   "shipping_address": {
                     "type": "string",
+                    "maxLength": 255,
                     "pattern": "\\S"
                   },
                   "shipping_city": {
                     "type": "string",
+                    "maxLength": 255,
                     "pattern": "\\S"
                   },
                   "shipping_state": {
                     "type": "string",
+                    "maxLength": 100,
                     "pattern": "\\S"
                   },
                   "shipping_zip": {
                     "type": "string",
+                    "maxLength": 20,
                     "pattern": "\\S"
                   }
                 },

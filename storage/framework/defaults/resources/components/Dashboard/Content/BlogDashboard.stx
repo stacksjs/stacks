@@ -179,7 +179,7 @@ defineClientPayload({ blogUrl })
 <script client>
 // Plain async transport for /api/dashboard/blog, which reads and writes the
 // markdown files in content/blog. It owns no state; the signals below do.
-import type { BlogPost, BlogPostDraft } from '@stacksjs/defaults/functions/blog'
+import type { BlogPostDraft, BlogPostSummary } from '@stacksjs/defaults/functions/blog'
 import { deleteBlogPost, fetchBlogPost, fetchBlogPosts, saveBlogPost } from '@stacksjs/defaults/functions/blog'
 
 const publicBlogBaseUrl = {{ blogUrl }}
@@ -187,7 +187,7 @@ const publicBlogBaseUrl = {{ blogUrl }}
 // Fixed-length list purely to render the loading skeleton rows.
 const skeletonRows = [1, 2, 3, 4]
 
-const posts = state<BlogPost[]>([])
+const posts = state<BlogPostSummary[]>([])
 const isLoading = state(true)
 const isSaving = state(false)
 const loadError = state('')
@@ -195,13 +195,13 @@ const searchQuery = state('')
 const statusFilter = state('all')
 
 const isEditorOpen = state(false)
-const editingPost = state<BlogPost | null>(null)
+const editingPost = state<BlogPostSummary | null>(null)
 const loadedBody = state('')
 const bodyLoading = state(false)
 const bodyLoadFailed = state(false)
 const formError = state('')
 
-const postToDelete = state<BlogPost | null>(null)
+const postToDelete = state<BlogPostSummary | null>(null)
 const isDeleting = state(false)
 const deleteError = state('')
 let editorRequestId = 0
@@ -285,10 +285,8 @@ function clearFilters() {
   statusFilter.set('all')
 }
 
-// `null` opens the editor on a new post: the "New post" buttons pass it, and
-// the body below already handles it. Typed `BlogPost` alone, every one of those
-// calls was a type error that a parse failure elsewhere in this file hid.
-async function openEditor(post: BlogPost | null) {
+// List rows omit the body. Load it only when editing an existing post.
+async function openEditor(post: BlogPostSummary | null) {
   const requestId = ++editorRequestId
   formError.set('')
   editingPost.set(post)
@@ -303,7 +301,7 @@ async function openEditor(post: BlogPost | null) {
   await loadEditorBody(post, requestId)
 }
 
-async function loadEditorBody(post: BlogPost, requestId = ++editorRequestId) {
+async function loadEditorBody(post: BlogPostSummary, requestId = ++editorRequestId) {
   bodyLoading.set(true)
   bodyLoadFailed.set(false)
   formError.set('')
@@ -370,7 +368,7 @@ async function submit(draft: BlogPostDraft) {
   }
 }
 
-function askDelete(post: BlogPost) {
+function askDelete(post: BlogPostSummary) {
   deleteError.set('')
   postToDelete.set(post)
 }

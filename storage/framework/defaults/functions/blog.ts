@@ -31,6 +31,7 @@ export interface BlogPost {
   updatedAt: string
 }
 
+export type BlogPostSummary = Omit<BlogPost, 'body'>
 export type BlogPostDraft = Omit<BlogPost, 'wordCount' | 'readingTime' | 'updatedAt'>
 
 import { dashboardApi } from './dashboard-api'
@@ -38,7 +39,7 @@ import { dashboardApi } from './dashboard-api'
 const api = '/api/dashboard/blog'
 
 export interface BlogListResponse {
-  posts: Omit<BlogPost, 'body'>[]
+  posts: BlogPostSummary[]
   publishedCount: number
   draftCount: number
   featuredCount: number

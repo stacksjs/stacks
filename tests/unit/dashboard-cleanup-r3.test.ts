@@ -64,11 +64,7 @@ describe('Round 3 Phase 6b: Dead-code pruning & retained-component cleanup', () 
     expect(legacyLayout).not.toContain('@apply')
   })
 
-  it('fixes URL encoding in shippings/dashboard-resource.ts and endpoint path in releases.ts', () => {
-    const resource = read('functions/commerce/shippings/dashboard-resource.ts')
-    expect(resource).toContain('encodeURIComponent(String(record.id))')
-    expect(resource).toContain('encodeURIComponent(String(id))')
-
+  it('uses the dashboard releases endpoint', () => {
     const releases = read('functions/releases.ts')
     expect(releases).toContain('`${baseUrl}/dashboard/releases`')
   })

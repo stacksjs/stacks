@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { clearAllToasts, useToasts } from '../toasts'
-import { createCommerceResource } from './commerce-resource'
-import { createDashboardResource } from './shippings/dashboard-resource'
+import { clearAllToasts, useToasts } from '../../storage/framework/defaults/functions/toasts'
+import { createCommerceResource } from '../../storage/framework/defaults/functions/commerce/commerce-resource'
+import { createDashboardResource } from '../../storage/framework/defaults/functions/commerce/shippings/dashboard-resource'
 
 interface Row {
   id?: number
@@ -10,11 +10,12 @@ interface Row {
 
 const originalFetch = globalThis.fetch
 const responses: Array<Response | Promise<Response>> = []
-let requests = 0
+const requests: string[] = []
 beforeEach(() => {
-  requests = 0
-  globalThis.fetch = (async () => {
-    requests++
+  requests.length = 0
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input)
+    requests.push(`${init?.method} ${new URL(url, 'https://example.test').pathname}`)
     const response = responses.shift()
     if (!response)
       throw new Error('Unexpected request')
@@ -40,6 +41,18 @@ function shipping() {
   return { ...resource, remove: resource.destroy }
 }
 
+it('encodes a dashboard record ID as one path segment on update and removal', async () => {
+  const resource = createCommerceResource<{ id: string }>({ ...labels, path: '/api/dashboard/commerce/rows' })
+  const row = { id: 'route/A ?#%' }
+  responses.push(Response.json(row), Response.json({ success: true }))
+  expect(await resource.update(row)).toEqual(row)
+  expect(await resource.remove(row.id)).toBeTrue()
+  expect(requests).toEqual([
+    'PATCH /api/dashboard/commerce/rows/route%2FA%20%3F%23%25',
+    'DELETE /api/dashboard/commerce/rows/route%2FA%20%3F%23%25',
+  ])
+})
+
 for (const make of [commerce, shipping]) {
   describe(make.name, () => {
     it('rejects a failed creation without adding a placeholder row', async () => {
@@ -63,7 +76,7 @@ for (const make of [commerce, shipping]) {
       const resource = make()
       expect(await resource.update({ name: 'Draft' })).toBeNull()
       expect(await resource.remove(Number.NaN)).toBeFalse()
-      expect(requests).toBe(0)
+      expect(requests).toHaveLength(0)
     })
 
     it('keeps the row when a delete is refused in a successful HTTP response', async () => {
