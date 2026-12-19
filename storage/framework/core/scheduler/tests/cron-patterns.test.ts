@@ -119,3 +119,8 @@ describe('@stacksjs/scheduler - cron patterns', () => {
     expect(s.pattern).toBe('0 9 * * *')
   })
 })
+
+test('at() rejects decimal and non-clock number formats', () => {
+  for (const time of ['1.5:00', '09:2.5', '0x10:00', '1e1:20', ' :00'])
+    expect(() => patternOf(s => s.at(time))).toThrow('Invalid time')
+})

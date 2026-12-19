@@ -46,3 +46,8 @@ describe('parseCron reads every part of a field, not a prefix of it', () => {
     expect(next('@daily')).toBe('2026-10-31T00:00:00.000Z')
   })
 })
+
+test('a named month or weekday must occupy the entire value or range endpoint', () => {
+  for (const expr of ['0 0 * JAN0 *', '0 0 * 0FEB-MAR *', '0 0 * * 0MON', '0 0 * * FRI-0SAT'])
+    expect(() => next(expr)).toThrow('Invalid cron value')
+})

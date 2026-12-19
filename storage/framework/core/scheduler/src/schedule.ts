@@ -559,12 +559,11 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   }
 
   at(time: string): TimedSchedule<TContext> {
-    const parts = time.split(':')
-    if (parts.length !== 2 || parts[0] === '' || parts[1] === '') {
+    if (!/^\d{1,2}:\d{1,2}$/.test(time)) {
       throw new Error(`Invalid time format "${time}". Expected "HH:MM" (e.g., "14:30")`)
     }
-    const [hour, minute] = parts.map(Number) as [number | undefined, number | undefined]
-    if (hour === undefined || minute === undefined || Number.isNaN(hour) || Number.isNaN(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    const [hour, minute] = time.split(':').map(Number) as [number, number]
+    if (hour > 23 || minute > 59) {
       throw new Error(`Invalid time "${time}". Hour must be 0-23, minute must be 0-59`)
     }
     // Only the time of day changes. `.weekly().at('09:00')` and

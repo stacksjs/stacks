@@ -50,12 +50,12 @@ function resolveNames(value: string, names: Record<string, number>, isDow = fals
       const dashIdx = rangePart.indexOf('-')
       const rawStart = rangePart.slice(0, dashIdx)
       const rawEnd = rangePart.slice(dashIdx + 1)
-      const resolvedStart = rawStart.replace(/[a-z]+/gi, (match) => {
+      const resolvedStart = rawStart.replace(/^[a-z]+$/i, (match) => {
         const num = names[match.toLowerCase()]
         if (num === undefined) throw new Error(`Invalid cron value: ${match}`)
         return String(num)
       })
-      const resolvedEnd = rawEnd.replace(/[a-z]+/gi, (match) => {
+      const resolvedEnd = rawEnd.replace(/^[a-z]+$/i, (match) => {
         const lower = match.toLowerCase()
         const num = names[lower]
         if (num === undefined) throw new Error(`Invalid cron value: ${match}`)
@@ -66,7 +66,7 @@ function resolveNames(value: string, names: Record<string, number>, isDow = fals
       return `${resolvedStart}-${resolvedEnd}${stepSuffix}`
     }
 
-    const resolvedSingle = rangePart.replace(/[a-z]+/gi, (match) => {
+    const resolvedSingle = rangePart.replace(/^[a-z]+$/i, (match) => {
       const num = names[match.toLowerCase()]
       if (num === undefined) throw new Error(`Invalid cron value: ${match}`)
       return String(num)
