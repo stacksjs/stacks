@@ -105,8 +105,8 @@ export function cloudflarePurger(options: CloudflarePurgerOptions): CdnPurger {
   const maxPerMinute = Number.isFinite(options.maxCallsPerMinute) && options.maxCallsPerMinute! > 0 ? options.maxCallsPerMinute! : 60
   const pace = pacer(60_000 / maxPerMinute, options.sleep ?? (ms => Bun.sleep(ms)))
   const call = async (kind: CdnPurgeKind, items: string[], body: Parameters<CloudflarePurgeClient['purgeCache']>[1]): Promise<CdnPurgeBatchResult> => {
-    await pace()
     try {
+      await pace()
       const ok = await options.client.purgeCache(options.zone, body)
       return ok ? { kind, items, ok } : { kind, items, ok, error: 'Cloudflare refused the purge (check the token has Cache Purge on the zone).' }
     }
@@ -164,13 +164,15 @@ export function cloudfrontPurger(options: CloudFrontPurgerOptions): CdnPurger {
   const maxPerMinute = Number.isFinite(options.maxCallsPerMinute) && options.maxCallsPerMinute! > 0 ? options.maxCallsPerMinute! : 30
   const pace = pacer(60_000 / maxPerMinute, options.sleep ?? (ms => Bun.sleep(ms)))
   const call = async (kind: CdnPurgeKind, items: string[], paths: string[]): Promise<CdnPurgeBatchResult> => {
-    await pace()
     try {
+      await pace()
       const invalidation = await options.client.createInvalidation({
         distributionId: options.distributionId,
         paths,
         callerReference: `stacks-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       })
+      if (!invalidation.Id?.trim())
+        return { kind, items, ok: false, error: 'CloudFront returned no invalidation ID.' }
       return { kind, items, ok: true, id: invalidation.Id }
     }
     catch (error) {

@@ -240,3 +240,29 @@ test('blank CloudFront prefixes never expand to a distribution-wide invalidation
   expect(paths).toEqual(['/assets/*'])
   expect(results).toContainEqual(expect.objectContaining({ kind: 'prefix', items: ['', '  '], ok: false }))
 })
+
+test('a failed rate limit wait preserves earlier results and reports the affected batch', async () => {
+  const sleep = async () => { throw new Error('wait interrupted') }
+  const providers = [
+    cloudflarePurger({ client: cloudflareClient(), zone: 'example.com', batchSize: 1, sleep }),
+    cloudfrontPurger({
+      client: { createInvalidation: async () => ({ Id: 'I1', Status: 'InProgress' }) },
+      distributionId: 'E123',
+      batchSize: 1,
+      sleep,
+    }),
+  ]
+  for (const purger of providers) {
+    const results = await purger.purge({ urls: ['https://example.com/first', 'https://example.com/second'] })
+    expect(results[0]?.ok).toBe(true)
+    expect(results[1]).toEqual({ kind: 'url', items: ['https://example.com/second'], ok: false, error: 'wait interrupted' })
+  }
+})
+
+test('CloudFront responses missing invalidation IDs do not count as successful purges', async () => {
+  const client = { createInvalidation: async () => ({ Id: '', Status: '' }) }
+  useCdnPurger(cloudfrontPurger({ client, distributionId: 'E123' }))
+  const result = await purgeCdn({ everything: true })
+  expect(result.ok).toBe(false)
+  expect(result.results[0]?.error).toContain('invalidation ID')
+})
