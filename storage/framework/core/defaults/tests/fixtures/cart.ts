@@ -94,17 +94,22 @@ test('failure to close the cart rolls back the order', async () => {
   }
 })
 
-test('an ignored cart conversion cannot commit an order', async () => {
-  await database.unsafe('CREATE TRIGGER ignore_conversion BEFORE UPDATE OF status ON carts BEGIN SELECT RAISE(IGNORE); END').execute()
-  try {
-    expect(await place.handle(request() as never)).toMatchObject({ status: 409 })
-    expect(await database.selectFrom('orders').selectAll().execute()).toHaveLength(0)
-    expect(await drawer()).toMatchObject({ total_items: 2 })
-  }
-  finally {
-    await database.unsafe('DROP TRIGGER ignore_conversion').execute()
-  }
-})
+for (const [scenario, trigger] of [
+  ['ignored', 'BEFORE UPDATE OF status ON carts BEGIN SELECT RAISE(IGNORE); END'],
+  ['partial', "AFTER UPDATE OF status ON carts WHEN NEW.status = 'converted' BEGIN UPDATE carts SET status = 'active' WHERE id = NEW.id; END"],
+]) {
+  test(`an order cannot commit after a cart conversion is ${scenario}`, async () => {
+    await database.unsafe(`CREATE TRIGGER reject_conversion ${trigger}`).execute()
+    try {
+      expect(await place.handle(request() as never)).toMatchObject({ status: 409 })
+      expect(await database.selectFrom('orders').selectAll().execute()).toHaveLength(0)
+      expect(await drawer()).toMatchObject({ total_items: 2 })
+    }
+    finally {
+      await database.unsafe('DROP TRIGGER reject_conversion').execute()
+    }
+  })
+}
 
 test('a discount exhausted during placement rolls the order back and keeps the cart', async () => {
   await database.insertInto('discounts').values({ title: 'Final sale', type: 'percentage', value: 10, is_active: true, usage_limit: 1, usage_count: 0 }).execute()

@@ -5,7 +5,7 @@ import { randomUUIDv7 } from 'bun'
 import { Action } from '@stacksjs/actions/runtime'
 import { customers, discounts, orders } from '@stacksjs/commerce'
 import { config } from '@stacksjs/config'
-import { db, getDatabaseDialect, lockRow, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, lockRow, sqlHelpers } from '@stacksjs/database/runtime'
 import { refuse } from '@stacksjs/router'
 import { sendOrderConfirmation } from '../../Mail/OrderConfirmation'
 import { readCartCookie } from '../../Storefront/CartCookie'
@@ -242,8 +242,10 @@ export default new Action({
         }))
           throw new CartChanged()
 
-        const converted = await trx.updateTable('carts').set({ status: 'converted', checkout_step: 'placed' }).where('id', '=', cart.id).execute()
-        if (mutationCount(converted) !== 1)
+        await trx.updateTable('carts').set({ status: 'converted', checkout_step: 'placed' }).where('id', '=', cart.id).execute()
+        // A trigger may change only the checkout step while leaving the cart active.
+        const converted = await lockRow(trx, 'carts', { id: cart.id, session_token: token, status: 'converted', checkout_step: 'placed' })
+        if (!converted)
           throw new CartChanged()
         if (priced.result.applied.length) {
           const outcomes = await discounts.redeemApplied(priced.result.applied)
