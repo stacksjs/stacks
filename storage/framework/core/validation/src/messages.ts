@@ -117,6 +117,17 @@ function resolveInputValue(input: Record<string, unknown>, field: string): unkno
   return cur
 }
 
+// Reporting a malformed field must not turn a validation failure into a 500.
+export function reportedValue(input: Record<string, unknown>, field: string): string {
+  const value = resolveInputValue(input, field)
+  try {
+    return String(value ?? '')
+  }
+  catch {
+    return ''
+  }
+}
+
 /** Apply field messages to exact or flattened descendant errors without losing failure metadata. */
 export function applyFieldMessages(
   errors: Record<string, ReportedError[]>,

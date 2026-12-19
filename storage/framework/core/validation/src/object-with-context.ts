@@ -85,6 +85,7 @@ interface DetailedWildcardExpansion {
   targets: ExpandedWildcardTarget[]
   invalidPaths: WildcardInvalidPath[]
   missingPaths: WildcardMissingPath[]
+  emptyArrays: Array<Array<string | number>>
 }
 
 function expandWildcardTargetsDetailed(
@@ -95,6 +96,7 @@ function expandWildcardTargetsDetailed(
   const targets: ExpandedWildcardTarget[] = []
   const invalidPaths: WildcardInvalidPath[] = []
   const missingPaths: WildcardMissingPath[] = []
+  const emptyArrays: Array<Array<string | number>> = []
 
   const walk = (
     current: unknown,
@@ -126,6 +128,7 @@ function expandWildcardTargetsDetailed(
         }
         return
       }
+      if (!current.length) emptyArrays.push(concreteParts)
       for (let i = 0; i < current.length; i++) {
         const nextParts: Array<string | number> = [...concreteParts, i]
         const item = current[i]
@@ -190,7 +193,7 @@ function expandWildcardTargetsDetailed(
   }
 
   walk(parent, 0, [], parent)
-  return { targets, invalidPaths, missingPaths }
+  return { targets, invalidPaths, missingPaths, emptyArrays }
 }
 
 /**
@@ -218,7 +221,7 @@ function defineOwn(target: Record<string, unknown>, key: string | number, value:
   }
 }
 
-function setDeepValue(target: Record<string, unknown>, segments: Array<string | number>, value: unknown): void {
+function setDeepValue(target: Record<string, unknown>, segments: Array<string | number>, value: unknown, onlyIfMissing = false): void {
   if (segments.length === 0)
     return
   let cursor: any = target
@@ -232,7 +235,8 @@ function setDeepValue(target: Record<string, unknown>, segments: Array<string | 
     cursor = cursor[seg]
   }
   const lastSeg = segments[segments.length - 1]!
-  defineOwn(cursor, lastSeg, value)
+  if (!onlyIfMissing || !Object.hasOwn(cursor, lastSeg))
+    defineOwn(cursor, lastSeg, value)
 }
 
 function normalizeRuleList(entry: FieldRuleEntry): Validator<any>[] {
@@ -463,7 +467,10 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
         declaredRoots.add(rootSegment)
 
         if (isWildcardOrNestedKey(key, parent)) {
-          const { targets, invalidPaths, missingPaths } = expandWildcardTargetsDetailed(key, parent)
+          const { targets, invalidPaths, missingPaths, emptyArrays } = expandWildcardTargetsDetailed(key, parent)
+
+          for (const segments of emptyArrays)
+            setDeepValue(cleaned, segments, [], true)
 
           for (const invalid of invalidPaths) {
             const contextParent = invalid.localParent !== parent
@@ -510,6 +517,8 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
             if (outcome.valid) {
               if (target.present)
                 setDeepValue(cleaned, target.segments, outcome.value)
+              else if (typeof target.segments.at(-2) === 'number' && target.localParent !== parent)
+                setDeepValue(cleaned, target.segments.slice(0, -1), {}, true)
               continue
             }
             hasErrors = true

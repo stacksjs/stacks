@@ -258,3 +258,35 @@ describe('FormRequest base class & named error bags', () => {
     })
   })
 })
+
+it('rejects malformed adapter bodies and array payloads before spreading form data', async () => {
+  class Profile extends FormRequest {
+    rules() { return { name: schema.string() } }
+  }
+  for (const source of [{ jsonBody: [] }, { formBody: 'abc' }, { all: () => [] }, []]) {
+    await expect(Profile.validate(source as never)).rejects.toMatchObject({ status: 422 })
+  }
+})
+
+it('clears the validated payload when the success hook rejects', async () => {
+  class Profile extends FormRequest {
+    rules() { return { name: schema.string() } }
+    async passedValidation() {
+      expect(this.validated('name')).toBe('Jo')
+      throw new Error('Save failed')
+    }
+  }
+  const form = new Profile()
+  await expect(form.validate({ name: 'Jo' })).rejects.toThrow('Save failed')
+  expect(() => form.validated()).toThrow()
+  expect(() => form.safe()).toThrow()
+})
+
+it('returns field errors for data that cannot be converted to a string', async () => {
+  await withValidationContext(async () => {
+    await expect(validate({ rows: [{ code: { toString: null } }] }, {
+      'rows.*.code': schema.number().required(),
+    })).rejects.toMatchObject({ status: 422 })
+    expect(getErrors()[0]?.field).toBe('rows.0.code')
+  })
+})

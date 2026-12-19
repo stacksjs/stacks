@@ -2,7 +2,7 @@ import type { IsRequired, RequiredMarker, Validator } from '@stacksjs/ts-validat
 import type { FieldMessages } from './messages'
 import type { FieldRuleEntry, InferValidatorValue } from './object-with-context'
 import { HttpError } from '@stacksjs/error-handling/http-error'
-import { applyFieldMessages } from './messages'
+import { applyFieldMessages, reportedValue } from './messages'
 import { objectWithContext } from './object-with-context'
 import { beginValidation, reportError } from './reporter'
 
@@ -60,9 +60,12 @@ export async function gatherRequestInput(
   source: RequestLike | Record<string, unknown>,
   options: ValidateOptions = {},
 ): Promise<Record<string, unknown>> {
-  if (!source || typeof source !== 'object') throw new HttpError(422, 'Send an input object')
-  if (options.source !== 'data' && typeof (source as RequestLike).all === 'function')
-    return await (source as Required<Pick<RequestLike, 'all'>>).all()
+  if (!source || typeof source !== 'object' || Array.isArray(source)) throw new HttpError(422, 'Send an input object')
+  if (options.source !== 'data' && typeof (source as RequestLike).all === 'function') {
+    const data = await (source as Required<Pick<RequestLike, 'all'>>).all()
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(422, 'Send an input object')
+    return data
+  }
   const native = options.source !== 'data' && source instanceof Request
   const adapter = options.source === 'request' || (options.source !== 'data' && (Object.hasOwn(source, 'jsonBody') || Object.hasOwn(source, 'formBody')))
   if (!native && !adapter) return source as Record<string, unknown>
@@ -101,7 +104,9 @@ export async function gatherRequestInput(
     catch { throw new HttpError(422, 'Send a valid request body') }
   }
   for (const values of [request.query, request.jsonBody, request.formBody, request.params]) {
-    if (values && typeof values === 'object') Object.assign(input, values)
+    if (values === undefined || values === null) continue
+    if (typeof values !== 'object' || Array.isArray(values)) throw new HttpError(422, 'Send an input object')
+    Object.assign(input, values)
   }
   return input
 }
@@ -187,20 +192,6 @@ function applyAttributeLabels(
   }
 }
 
-function valueAtPath(input: Record<string, unknown>, field: string): string {
-  if (Object.hasOwn(input, field)) {
-    const v = input[field]
-    return v === undefined || v === null ? '' : String(v)
-  }
-  let cur: unknown = input
-  for (const part of field.split('.')) {
-    if (cur === null || cur === undefined || typeof cur !== 'object' || !Object.hasOwn(cur, part))
-      return ''
-    cur = (cur as Record<string, unknown>)[part]
-  }
-  return cur === undefined || cur === null ? '' : String(cur)
-}
-
 /** Validate once and return declared, supplied fields only, including nested object shapes, wildcards, and async rules. */
 export async function validate<const TRules extends ValidationRules>(
   request: RequestLike | Record<string, unknown>,
@@ -220,7 +211,6 @@ export async function validate<T = Record<string, unknown>>(
   const bagName = options.errorBag ?? 'default'
   beginValidation(bagName)
   const input = await gatherRequestInput(request, options)
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new HttpError(422, 'Send an input object')
 
   const ruleObject: Record<string, FieldRuleEntry> = Object.create(null)
   const messages: Record<string, FieldMessages> = Object.create(null)
@@ -243,7 +233,7 @@ export async function validate<T = Record<string, unknown>>(
     applyAttributeLabels(errors, options.attributes)
 
     const reported = Object.entries(errors).flatMap(([field, entries]) =>
-      entries.map(error => ({ field, message: error.message, value: valueAtPath(input, field) })),
+      entries.map(error => ({ field, message: error.message, value: reportedValue(input, field) })),
     )
     reportError(reported, bagName)
 

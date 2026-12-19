@@ -7,7 +7,7 @@ import { path } from '@stacksjs/path'
 import { snakeCase } from '@stacksjs/strings/case'
 import { getErrorMessage } from '@stacksjs/utils/errors'
 import type { FieldMessages } from './messages'
-import { applyFieldMessages } from './messages'
+import { applyFieldMessages, reportedValue } from './messages'
 // Import directly from sibling files instead of the package's own `./` (which
 // would self-circular through `index.ts`'s re-exports and leave `schema` as
 // an empty namespace placeholder for any consumer that arrives mid-eval).
@@ -84,16 +84,11 @@ function toMessageObjects(
   errors: ValidationErrors,
   params: RequestData,
 ): { message: string, value: string, field: string }[] {
-  const valueFor = (field: string): string => {
-    const value = (params as Record<string, unknown>)[field]
-    return value === undefined || value === null ? '' : String(value)
-  }
-
   if (Array.isArray(errors))
     return errors.map(error => ({ message: error.message, value: '', field: '' }))
 
   return Object.entries(errors).flatMap(([field, fieldErrors]: [string, { message: string }[]]) =>
-    fieldErrors.map(error => ({ message: error.message, value: valueFor(field), field })),
+    fieldErrors.map(error => ({ message: error.message, value: reportedValue(params, field), field })),
   )
 }
 
@@ -249,7 +244,7 @@ export async function validateFieldAsync(
     )
 
     if (Object.keys(asyncErrors).length > 0) {
-      reportError(Object.entries(asyncErrors).map(([field, message]) => ({ field, message, value: String(params[field] ?? '') })))
+      reportError(Object.entries(asyncErrors).map(([field, message]) => ({ field, message, value: reportedValue(params, field) })))
       throw new HttpError(422, 'Validation failed', { errors: asyncErrors })
     }
   }

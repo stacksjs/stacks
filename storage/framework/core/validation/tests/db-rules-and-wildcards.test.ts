@@ -280,3 +280,13 @@ it('enforces prohibited and excluded fields selected by when', async () => {
   expect(await validate({ active: true, note: 'remove' }, rules)).toEqual({})
   expect(await validate({ active: false, code: 'X' }, rules)).toEqual({ code: 'X' })
 })
+
+it('keeps empty arrays and optional rows in wildcard output', async () => {
+  const rules = { 'groups.*.users.*.name': schema.string() }
+  const groups = [{ users: [] }, { users: [{ extra: 1 }, { name: 'Jo' }, {}] }]
+  expect(await validate({ groups }, rules)).toEqual({
+    groups: [{ users: [] }, { users: [{}, { name: 'Jo' }, {}] }],
+  })
+  expect(await validate({ groups: [] }, rules)).toEqual({ groups: [] })
+  expect(await validate({}, rules)).toEqual({})
+})

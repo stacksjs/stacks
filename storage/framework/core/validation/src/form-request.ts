@@ -14,6 +14,7 @@
 
 import { HttpError } from '@stacksjs/error-handling/http-error'
 import type { FieldMessages } from './messages'
+import { reportedValue } from './messages'
 import type { InferValidationRules, RequestLike, ValidateOptions, ValidationRules } from './request-validator'
 import { gatherRequestInput, validate } from './request-validator'
 import { beginValidation, getErrors, reportError } from './reporter'
@@ -332,7 +333,7 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
           list.map(message => ({
             field,
             message,
-            value: this.inputData[field] === undefined || this.inputData[field] === null ? '' : String(this.inputData[field]),
+            value: reportedValue(this.inputData, field),
           })),
         )
         reportError([...existing, ...appended], this.errorBag)
@@ -344,8 +345,14 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
     }
 
     this.validatedData = validatedPayload
-    await this.passedValidation()
-    return this.validatedData
+    try {
+      await this.passedValidation()
+      return this.validatedData
+    }
+    catch (error) {
+      this.validatedData = null
+      throw error
+    }
   }
 
   /**
