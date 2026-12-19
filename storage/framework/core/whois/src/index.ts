@@ -452,6 +452,7 @@ export class WhoIsParser {
    * @returns Filled {@link outputData}
    */
   private static iterParse(rawData: string, outputData: any) {
+    const fields = new Map(Object.keys(outputData).map(key => [key.toLowerCase(), key]))
     const assign = (field: string, value: string): void => {
       const current = outputData[field]
       if (Array.isArray(current))
@@ -470,9 +471,9 @@ export class WhoIsParser {
     // drop every colon it met, so `2024-08-14T07:01:34Z` came back as
     // `2024-08-14T070134Z`, which no date parser reads, and a status's
     // `https://icann.org/...` as `https//icann.org/...`.
-    for (const rawLine of rawData.split(/\r?\n/)) {
+    for (const rawLine of rawData.split(/\r\n?|\n/)) {
       const line = rawLine.trim()
-      if (line.startsWith('>>>') || line.startsWith('Record maintained by'))
+      if (line.startsWith('>>>') || /^Record maintained by\b/i.test(line))
         break
       if (!line) {
         if (listIndent)
@@ -481,8 +482,9 @@ export class WhoIsParser {
       }
 
       const colon = line.indexOf(':')
-      const field = colon === -1 ? null : line.slice(0, colon).trim()
-      if (field !== null && Object.hasOwn(outputData, field)) {
+      const label = colon === -1 ? '' : line.slice(0, colon).trim()
+      const field = Object.hasOwn(outputData, label) ? label : fields.get(label.toLowerCase())
+      if (colon !== -1 && field !== undefined) {
         const value = line.slice(colon + 1).trim()
         if (value) {
           assign(field, value)
