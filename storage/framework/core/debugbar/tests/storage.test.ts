@@ -131,3 +131,12 @@ describe('the record store', () => {
     expect(existsSync(join(directory, '.gitignore'))).toBe(true)
   })
 })
+
+it('preserves unrelated temporary files when clearing debugbar history', async () => {
+  const directory = temporaryDirectory()
+  const store = createStore({ directory, maxRequests: 10 })
+  const scratch = join(directory, 'worker.json.9999.tmp')
+  writeFileSync(scratch, 'in progress')
+  await store.clear()
+  expect(existsSync(scratch)).toBe(true)
+})

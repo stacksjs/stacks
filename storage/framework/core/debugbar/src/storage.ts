@@ -85,7 +85,7 @@ export function createStore(options: { directory: string, maxRequests: number })
       const now = Date.now()
       const names = await readdir(directory)
       await Promise.all(names.map(async (name) => {
-        if (!name.endsWith('.tmp'))
+        if (!/^[0-9a-z]{20,32}\.json\.\d+\.tmp$/.test(name))
           return
         const full = join(directory, name)
         if (maxAgeMs <= 0) {
@@ -114,6 +114,25 @@ export function createStore(options: { directory: string, maxRequests: number })
     return excess.length
   }
 
+  // Keep the common case to one serialization. A custom collector can
+  // return a cycle or a bigint, which must not cost the entire request.
+  function encode(record: DebugbarRecord): string {
+    try {
+      return JSON.stringify(record)
+    }
+    catch {
+      const collectors = Object.fromEntries(Object.entries(record.collectors).map(([name, section]) => {
+        try {
+          return [name, JSON.parse(JSON.stringify(section))]
+        }
+        catch {
+          return [name, { error: 'Collector output is not JSON serializable.' }]
+        }
+      }))
+      return JSON.stringify({ ...record, collectors })
+    }
+  }
+
   async function write(record: DebugbarRecord): Promise<void> {
     if (!isRecordId(record.id))
       return
@@ -125,7 +144,7 @@ export function createStore(options: { directory: string, maxRequests: number })
         // Written beside the target and renamed, so a reader in the other
         // process sees the whole record or none of it.
         temporary = `${path}.${process.pid}.tmp`
-        await writeFile(temporary, JSON.stringify(record))
+        await writeFile(temporary, encode(record))
         await rename(temporary, path)
         temporary = undefined
         summaries.set(record.id, { startedAt: record.startedAt, summary: record.summary })

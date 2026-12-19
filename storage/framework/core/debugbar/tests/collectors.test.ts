@@ -361,3 +361,17 @@ describe('stack frames and templates', () => {
     expect(conventionalTemplate('/../secrets')).toBeUndefined()
   })
 })
+
+it('isolates circular custom collector output from the rest of the request', async () => {
+  const section: Record<string, unknown> = {}
+  section.self = section
+  const remove = registerCollector({ name: 'circular', collect: () => section })
+  try {
+    const { record } = await collect(bootLocal(), ok)
+    expect(record.summary.status).toBe(200)
+    expect(record.collectors.circular).toHaveProperty('error')
+  }
+  finally {
+    remove()
+  }
+})

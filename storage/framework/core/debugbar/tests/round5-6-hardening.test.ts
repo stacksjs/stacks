@@ -505,7 +505,7 @@ describe('Debugbar reliability (inject, storage, views)', () => {
       collectors: {},
     })
 
-    const staleTmp = join(dir, 'orphan.json.9999.tmp')
+    const staleTmp = join(dir, `${createRecordId()}.json.9999.tmp`)
     await writeFile(staleTmp, '{"partial":true}')
     const oldTime = new Date(Date.now() - 120_000)
     await utimes(staleTmp, oldTime, oldTime)
@@ -513,7 +513,7 @@ describe('Debugbar reliability (inject, storage, views)', () => {
     await store.prune()
     expect(existsSync(staleTmp)).toBe(false)
 
-    const freshTmp = join(dir, 'orphan2.json.9999.tmp')
+    const freshTmp = join(dir, `${createRecordId()}.json.9999.tmp`)
     await writeFile(freshTmp, '{"partial":true}')
     await store.clear()
     expect(existsSync(freshTmp)).toBe(false)
