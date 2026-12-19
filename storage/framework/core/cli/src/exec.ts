@@ -154,6 +154,19 @@ export function parseCommandArgs(command: string): string[] | null {
   return args.length > 0 ? args : null
 }
 
+function commandInput(options?: CliOptions): SpawnOptions.Writable {
+  const stdin = options?.stdin === undefined ? options?.stdio?.[0] : options.stdin
+  if (stdin !== undefined && stdin !== 'pipe')
+    return stdin === null ? 'ignore' : stdin
+
+  // exec waits for exit before returning the process. A caller cannot write to
+  // an open pipe at that point, so let Bun deliver the input and close it.
+  const input = options?.input
+  if (input === undefined)
+    return stdin === 'pipe' ? 'ignore' : 'inherit'
+  return typeof input === 'string' ? Buffer.from(input) : input
+}
+
 export async function exec(command: string | string[], options?: CliOptions): Promise<Result<Subprocess, Error>> {
   const cmd = Array.isArray(command) ? command : parseCommandArgs(command)
 
@@ -169,7 +182,7 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
   // `runCommand` always sets it - so `runCommand(cmd, { stdout: 'pipe' })`
   // never piped, `runProcess` (which asks through `stdio`) never piped
   // either, and callers that needed a command's output went around both.
-  const [stdioIn, stdioOut, stdioErr] = Array.isArray(options?.stdio) ? options.stdio : []
+  const [, stdioOut, stdioErr] = Array.isArray(options?.stdio) ? options.stdio : []
   const quiet = options?.silent || options?.quiet
 
   let proc: Subprocess<SpawnOptions.Writable, SpawnOptions.Readable, SpawnOptions.Readable> | undefined
@@ -204,7 +217,7 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
 
   try {
     proc = Bun.spawn(cmd, {
-      stdin: options?.stdin ?? stdioIn ?? 'inherit',
+      stdin: commandInput(options),
       stdout: (quiet ? 'ignore' : (options?.stdout ?? stdioOut ?? 'inherit')) as SpawnOptions.Readable,
       stderr: (quiet ? 'ignore' : (options?.stderr ?? stdioErr ?? 'inherit')) as SpawnOptions.Readable,
       ...(ownProcessGroup ? { detached: true } : {}),
@@ -229,19 +242,6 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
     forwardSignal(pendingSignal)
   if (stopSignalForwarding)
     void proc.exited.then(stopSignalForwarding, stopSignalForwarding)
-
-  // Check if we need to write to stdin
-  // this is currently only used for `buddy aws:configure`
-  if (options?.stdin === 'pipe' && options.input !== undefined) {
-    if (proc.stdin) {
-      if (typeof options.input !== 'string' || options.input.length > 0) {
-        // @ts-expect-error - this works even though there is a type error
-        proc.stdin.write(options.input)
-      }
-      // @ts-expect-error - this works even though there is a type error
-      proc.stdin.end()
-    }
-  }
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined
   let timedOut = false
@@ -319,9 +319,10 @@ export async function execSync(command: string | string[], options?: CliOptions)
   const proc = Bun.spawnSync(cmd, {
     ...(options as Parameters<typeof Bun.spawnSync>[1]),
     ...(timeout !== undefined ? { timeout } : {}),
-    stdin: options?.stdin ?? 'inherit',
-    stdout: options?.stdout ?? 'pipe',
-    stderr: options?.stderr ?? 'inherit',
+    stdio: undefined,
+    stdin: commandInput(options),
+    stdout: (options?.stdout ?? options?.stdio?.[1] ?? 'pipe') as SpawnOptions.Readable,
+    stderr: (options?.stderr ?? options?.stdio?.[2] ?? 'inherit') as SpawnOptions.Readable,
     cwd: options?.cwd ?? process.cwd(),
     env: { ...process.env, ...options?.env },
     onExit(

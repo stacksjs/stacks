@@ -31,8 +31,6 @@ import { exec, execSync } from './exec'
 export async function runCommand(command: string | string[], options?: CliOptions): Promise<Result<Subprocess, CommandError>> {
   const opts: CliOptions = {
     ...options,
-    // Don't override stdin if it's explicitly set
-    stdin: options?.stdin ?? 'inherit',
     verbose: options?.verbose ?? false,
   }
 
@@ -42,7 +40,7 @@ export async function runCommand(command: string | string[], options?: CliOption
 export async function runProcess(command: string | string[], options?: CliOptions): Promise<Result<Subprocess, CommandError>> {
   const opts: CliOptions = {
     ...options,
-    stdio: [options?.stdin ?? 'inherit', 'pipe', 'pipe'],
+    stdio: [options?.stdio?.[0], 'pipe', 'pipe'],
     verbose: options?.verbose ?? false,
   }
 
@@ -77,7 +75,7 @@ export async function runProcess(command: string | string[], options?: CliOption
 export async function runCommandSync(command: string | string[], options?: CliOptions): Promise<string> {
   const opts: CliOptions = {
     ...options,
-    stdio: [options?.stdin ?? 'inherit', 'pipe', 'pipe'],
+    stdio: [options?.stdio?.[0], 'pipe', 'pipe'],
     verbose: options?.verbose ?? false,
   }
 
