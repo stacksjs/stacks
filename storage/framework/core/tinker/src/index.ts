@@ -519,8 +519,13 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
 
   if (config.setup) {
     const setupEval = await session.evaluate(config.setup)
-    if (!setupEval.ok)
+    if (!setupEval.ok) {
       report(setupEval, false)
+      if (config.eval !== undefined || config.print !== undefined) {
+        session.dispose()
+        return { exitCode: 1 }
+      }
+    }
   }
 
   if (config.eval !== undefined || config.print !== undefined) {

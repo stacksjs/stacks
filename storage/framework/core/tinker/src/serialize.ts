@@ -230,6 +230,15 @@ export function isModelInstance(value: object): value is ModelLike {
     && typeof (value as { getAttributes?: unknown }).getAttributes === 'function'
 }
 
+function readProperty(source: object, key: PropertyKey): unknown {
+  try {
+    return Reflect.get(source, key)
+  }
+  catch (error) {
+    return error
+  }
+}
+
 export function serialize(root: unknown, options: SerializeOptions = {}): TinkerValue {
   const limits: SerializeLimits = { ...defaultSerializeLimits, ...options.limits }
   const describers = options.describers ?? []
@@ -453,14 +462,7 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
     for (const key of keys) {
       if (entries.length >= limits.maxItems || nodes >= limits.maxNodes)
         break
-      let inner: unknown
-      try {
-        inner = (source as Record<string, unknown>)[key]
-      }
-      catch (error) {
-        inner = error
-      }
-      entries.push([key, next(inner)])
+      entries.push([key, next(readProperty(source, key))])
     }
     const more = keys.length - entries.length
     return { t: 'object', id, ...(ctor ? { ctor } : {}), entries, ...(more > 0 ? { more } : {}) }
@@ -478,8 +480,9 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
       if (frames.length)
         described.frames = frames
     }
-    if (error.cause !== undefined)
-      described.cause = next(error.cause)
+    const cause = readProperty(error, 'cause')
+    if (cause !== undefined)
+      described.cause = next(cause)
 
     const entries: Array<[string, TinkerValue]> = []
     for (const key of Object.keys(error)) {
@@ -487,7 +490,7 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
         continue
       if (entries.length >= limits.maxItems)
         break
-      entries.push([key, next((error as unknown as Record<string, unknown>)[key])])
+      entries.push([key, next(readProperty(error, key))])
     }
     if (entries.length)
       described.entries = entries

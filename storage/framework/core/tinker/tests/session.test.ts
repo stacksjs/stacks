@@ -370,3 +370,12 @@ say(frames.filter(f => f.type === 'result').map(f => [f.id, f.value.t]))`)
     expect(lines(out)[0]).toEqual([['a', 'number'], ['b', 'promise']])
   })
 })
+
+test('throwing error properties still yield error and done frames', async () => {
+  const { out } = await runSession(`
+const s = await createTinkerSession({ boot: false })
+const run = await s.evaluate("throw Object.defineProperty(new Error('original'), 'detail', { enumerable: true, get() { throw new Error('unavailable') } })")
+say(run.frames.map(f => f.type === 'error' ? f.error.message : f.type))
+say((await s.evaluate('2 + 2')).value)`)
+  expect(lines(out)).toEqual([['original', 'done'], 4])
+})

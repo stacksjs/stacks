@@ -363,3 +363,12 @@ process.exit(exitCode)
     expect(out).toContain('42')
   })
 })
+
+test('one-shot evaluation stops if its setup fails', async () => {
+  const { out, err } = await runInSubprocess(`
+const original = console.log
+const result = await startTinker({ stacksPreload: false, setup: "throw new Error('missing fixture')", eval: "globalThis.didRun = true" })
+say([result.exitCode, !!globalThis.didRun, console.log === original])`)
+  expect(err).toContain('missing fixture')
+  expect(parsedLines(out)).toEqual([[1, false, true]])
+})
