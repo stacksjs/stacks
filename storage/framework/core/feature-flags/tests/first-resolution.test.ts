@@ -63,3 +63,52 @@ it('keeps a renewed decision if it changes during expiry cleanup', async () => {
   expect(await read).toBe('renewed')
   expect((await flags.assignment('layout'))?.value).toBe('renewed')
 })
+
+it('discards cached decisions in other contexts after manager writes', async () => {
+  const flags = createFeatureFlags().define('layout', 'default')
+  await flags.activate('layout', 'initial')
+  await flags.runWithFeatureCache(() => flags.activate('layout', 'new'))
+  expect(await flags.value('layout')).toBe('new')
+  await flags.runWithFeatureCache(() => flags.forget('layout'))
+  expect(await flags.value('layout')).toBe('default')
+  await flags.runWithFeatureCache(() => flags.rollout('layout', 100))
+  expect(await flags.value('layout')).toBe(true)
+  await flags.runWithFeatureCache(() => flags.clearRollout('layout'))
+  expect(await flags.value('layout')).toBe('default')
+  await flags.runWithFeatureCache(async () => {
+    await flags.activate('layout', 'manual')
+    await flags.runWithFeatureCache(() => flags.purge('layout'))
+    expect(await flags.value('layout')).toBe('default')
+  })
+})
+
+it('isolates the replacement driver from cached and unfinished reads on the old driver', async () => {
+  const flags = createFeatureFlags()
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  flags.define('layout', async () => {
+    started.resolve()
+    await release.promise
+    return 'old'
+  })
+  await flags.activate('other', true)
+  const pending = flags.value('layout')
+  await started.promise
+  const next = new MemoryFeatureFlagDriver()
+  await next.set('layout', 'global', 'new')
+  flags.runWithFeatureCache(() => flags.use(next))
+  release.resolve()
+  await pending
+  expect(await flags.value('layout')).toBe('new')
+  expect(await flags.value('other')).toBe(false)
+})
+
+it('never redirects a queued purge into the replacement driver', async () => {
+  const flags = createFeatureFlags()
+  const next = new MemoryFeatureFlagDriver()
+  await next.set('layout', 'global', 'new')
+  const purge = flags.purge()
+  flags.use(next)
+  await purge
+  expect(await flags.value('layout')).toBe('new')
+})

@@ -118,6 +118,13 @@ function definitionOptions(options: FeatureDefinitionOptions): FeatureDefinition
   return result
 }
 
+type FeatureCache = Map<string, FeatureValue>
+
+interface CacheScope {
+  epoch: number
+  entries: FeatureCache
+}
+
 interface Settled {
   value: FeatureValue
   source: FeatureEvaluationSource
@@ -210,8 +217,9 @@ export class FeatureFlagManager {
   private readonly overrides = new Map<string, FeatureValue>()
   private readonly pending = new Map<string, Promise<FeatureValue>>()
   private readonly listeners = new Set<EvaluationListener>()
-  private readonly cacheStorage = new AsyncLocalStorage<Map<string, FeatureValue>>()
-  private readonly instanceCache = new Map<string, FeatureValue>()
+  private cacheEpoch = 0
+  private readonly cacheStorage = new AsyncLocalStorage<CacheScope>()
+  private readonly instanceCache: CacheScope = { epoch: 0, entries: new Map() }
   private readonly resolveScope: (scope: FeatureScope) => string
   private driverSource: FeatureDriver | FeatureDriverFactory
   private driverPromise?: Promise<FeatureDriver>
@@ -256,8 +264,15 @@ export class FeatureFlagManager {
     return scopeKey
   }
 
-  private activeCache(): Map<string, FeatureValue> {
-    return this.cacheStorage.getStore() ?? this.instanceCache
+  // Replace maps on invalidation so a delayed read can only populate its own
+  // snapshot. Other live requests notice a manager write on their next read.
+  private activeCache(): FeatureCache {
+    const scope = this.cacheStorage.getStore() ?? this.instanceCache
+    if (scope.epoch !== this.cacheEpoch) {
+      scope.entries = new Map()
+      scope.epoch = this.cacheEpoch
+    }
+    return scope.entries
   }
 
   /**
@@ -266,7 +281,7 @@ export class FeatureFlagManager {
    * isolating concurrent requests from one another.
    */
   runWithFeatureCache<T>(fn: () => T): T {
-    return this.cacheStorage.run(new Map<string, FeatureValue>(), fn)
+    return this.cacheStorage.run({ epoch: this.cacheEpoch, entries: new Map() }, fn)
   }
 
   /**
@@ -274,9 +289,8 @@ export class FeatureFlagManager {
    * driver storage.
    */
   flushCache(): void {
-    const store = this.cacheStorage.getStore()
-    if (store) store.clear()
-    else this.instanceCache.clear()
+    const scope = this.cacheStorage.getStore() ?? this.instanceCache
+    scope.entries = new Map()
   }
 
   /** Replace the storage driver. Existing definitions are retained. */
@@ -284,7 +298,7 @@ export class FeatureFlagManager {
     this.driverSource = driver
     this.driverPromise = undefined
     this.pending.clear()
-    this.flushCache()
+    this.cacheEpoch++
     return this
   }
 
@@ -404,7 +418,7 @@ export class FeatureFlagManager {
 
     const cache = this.activeCache()
     if (cache.has(key)) {
-      const settled = await this.settle(normalizedName, scopeKey, cache.get(key)!)
+      const settled = await this.settle(normalizedName, scopeKey, cache.get(key)!, cache)
       if (settled) {
         await this.notify({ name: normalizedName, scope, scopeKey, value: settled.value, source: settled.source })
         return settled.value as FeatureValueFor<N>
@@ -425,24 +439,25 @@ export class FeatureFlagManager {
   }
 
   private async evaluate(name: string, scope: FeatureScope, scopeKey: string, key: string): Promise<FeatureValue> {
+    const cache = this.activeCache()
     const driver = await this.driver()
     let stored: FeatureValue | undefined
-    if (driver.getMany && !this.activeCache().has(evaluationKey(name, ROLLOUT_SCOPE))) {
+    if (driver.getMany && !cache.has(evaluationKey(name, ROLLOUT_SCOPE))) {
       // The scope's row and the flag's rollout in one read.
       const fetched = await driver.getMany([{ name, scope: scopeKey }, { name, scope: ROLLOUT_SCOPE }])
-      this.cacheFetched(fetched)
+      this.cacheFetched(fetched, cache)
       stored = fetched[0]?.value
     }
     else {
       stored = await driver.get(name, scopeKey)
-      if (stored !== undefined) this.activeCache().set(key, normalizeFeatureValue(stored))
+      if (stored !== undefined) cache.set(key, normalizeFeatureValue(stored))
     }
-    const settled = await this.settle(name, scopeKey, stored)
+    const settled = await this.settle(name, scopeKey, stored, cache, driver)
     if (settled) {
       await this.notify({ name, scope, scopeKey, value: settled.value, source: settled.source })
       return settled.value
     }
-    return await this.resolveDefinition(driver, name, scope, scopeKey, key, true)
+    return await this.resolveDefinition(driver, cache, name, scope, scopeKey, key, true)
   }
 
   /**
@@ -451,34 +466,33 @@ export class FeatureFlagManager {
    * the rollout, then a value the definition resolved earlier. A decision or
    * rollout past its date is dropped on the way.
    */
-  private async settle(name: string, scopeKey: string, raw: FeatureValue | undefined): Promise<Settled | undefined> {
+  private async settle(name: string, scopeKey: string, raw: FeatureValue | undefined, cache: FeatureCache, driver?: FeatureDriver): Promise<Settled | undefined> {
     let record = raw === undefined ? undefined : decodeStored(raw)
     if (record?.assigned) {
       if (!hasLapsed(record, this.now())) return { value: record.value, source: 'stored' }
-      record = await this.dropLapsed(name, scopeKey, raw!)
+      record = await this.dropLapsed(name, scopeKey, raw!, cache, driver)
       if (record?.assigned) return { value: record.value, source: 'stored' }
     }
-    const rollout = await this.activeRollout(name)
+    const rollout = await this.activeRollout(name, cache, driver)
     if (rollout && featureBucket(`${name}\0${scopeKey}`) < rollout.percentage!)
       return { value: rollout.value, source: 'rollout' }
     return record ? { value: record.value, source: 'stored' } : undefined
   }
 
   /** The flag's rollout when one is stored and still running; read once per cache scope. */
-  private async activeRollout(name: string): Promise<StoredFeature | undefined> {
+  private async activeRollout(name: string, cache: FeatureCache, driver?: FeatureDriver): Promise<StoredFeature | undefined> {
     const key = evaluationKey(name, ROLLOUT_SCOPE)
-    const cache = this.activeCache()
     let raw: FeatureValue
     if (cache.has(key)) {
       raw = cache.get(key)!
     }
     else {
-      raw = normalizeFeatureValue((await (await this.driver()).get(name, ROLLOUT_SCOPE)) ?? null)
+      raw = normalizeFeatureValue((await (driver ?? await this.driver()).get(name, ROLLOUT_SCOPE)) ?? null)
       cache.set(key, raw)
     }
     if (raw === null) return undefined
     const record = decodeStored(raw)
-    const current = hasLapsed(record, this.now()) ? await this.dropLapsed(name, ROLLOUT_SCOPE, raw) : record
+    const current = hasLapsed(record, this.now()) ? await this.dropLapsed(name, ROLLOUT_SCOPE, raw, cache, driver) : record
     return current?.assigned && current.percentage !== undefined ? current : undefined
   }
 
@@ -486,11 +500,10 @@ export class FeatureFlagManager {
    * Delete a decision whose date has passed, unless it was replaced since it
    * was read: a fresh decision another process stored in the meantime stays.
    */
-  private async dropLapsed(name: string, scopeKey: string, lapsed: FeatureValue): Promise<StoredFeature | undefined> {
+  private async dropLapsed(name: string, scopeKey: string, lapsed: FeatureValue, cache: FeatureCache, source?: FeatureDriver): Promise<StoredFeature | undefined> {
     const key = evaluationKey(name, scopeKey)
-    const cache = this.activeCache()
     cache.delete(key)
-    const driver = await this.driver()
+    const driver = source ?? await this.driver()
     if (driver.deleteIfUnchanged) {
       await driver.deleteIfUnchanged(name, scopeKey, lapsed)
     }
@@ -510,6 +523,7 @@ export class FeatureFlagManager {
 
   private async resolveDefinition(
     driver: FeatureDriver,
+    cache: FeatureCache,
     name: string,
     scope: FeatureScope,
     scopeKey: string,
@@ -533,12 +547,12 @@ export class FeatureFlagManager {
     let value = assertPlainFeatureValue(name, normalizeFeatureValue(resolved))
     if (driver.add) {
       const kept = normalizeFeatureValue(await driver.add(name, scopeKey, value))
-      this.activeCache().set(key, kept)
+      cache.set(key, kept)
       value = decodeStored(kept).value
     }
     else {
       await driver.set(name, scopeKey, value)
-      this.activeCache().set(key, value)
+      cache.set(key, value)
     }
     if (announce) await this.notify({ name, scope, scopeKey, value, source: 'resolver' })
     return value
@@ -608,8 +622,7 @@ export class FeatureFlagManager {
   }
 
   /** Cache fetched rows; a rollout that is not stored is cached as null so it is not fetched again. */
-  private cacheFetched(fetched: readonly FeatureLookupResult[]): void {
-    const cache = this.activeCache()
+  private cacheFetched(fetched: readonly FeatureLookupResult[], cache: FeatureCache): void {
     for (const item of fetched) {
       if (item.value !== undefined)
         cache.set(evaluationKey(item.name, item.scope), normalizeFeatureValue(item.value))
@@ -626,15 +639,16 @@ export class FeatureFlagManager {
     const entriesToFetch = entries.filter(entry => !this.overrides.has(entry.name))
     if (entriesToFetch.length === 0) return
 
+    const cache = this.activeCache()
     const driver = await this.driver()
     const pairs = entriesToFetch.map(entry => ({ name: entry.name, scope: entry.scopeKey }))
     const fetched = await this.batchFetch(driver, [...pairs, ...this.rolloutPairs(entriesToFetch.map(entry => entry.name))])
-    this.cacheFetched(fetched)
+    this.cacheFetched(fetched, cache)
 
     for (let i = 0; i < entriesToFetch.length; i++) {
       const entry = entriesToFetch[i]!
-      if (await this.settle(entry.name, entry.scopeKey, fetched[i]?.value)) continue
-      await this.resolveDefinition(driver, entry.name, entry.scope, entry.scopeKey, entry.key, false)
+      if (await this.settle(entry.name, entry.scopeKey, fetched[i]?.value, cache, driver)) continue
+      await this.resolveDefinition(driver, cache, entry.name, entry.scope, entry.scopeKey, entry.key, false)
     }
   }
 
@@ -739,7 +753,7 @@ export class FeatureFlagManager {
         ...uncached.map(name => ({ name, scope: scopeKey })),
         ...this.rolloutPairs(unique.filter(name => !this.overrides.has(name))),
       ])
-      this.cacheFetched(fetched)
+      this.cacheFetched(fetched, cache)
     }
 
     const pairs = await Promise.all(unique.map(async name => [name, await this.value(name, scope)] as const))
@@ -749,8 +763,8 @@ export class FeatureFlagManager {
   async all(scope: FeatureScope = null): Promise<Record<string, FeatureValue>> {
     await this.ready()
     const scopeKey = this.scopeKeyOf(scope)
-    const stored = await (await this.driver()).stored(scopeKey)
     const cache = this.activeCache()
+    const stored = await (await this.driver()).stored(scopeKey)
     const now = this.now()
     const names = new Set<string>()
     for (const [name, raw] of Object.entries(stored)) {
@@ -792,8 +806,11 @@ export class FeatureFlagManager {
       assertPlainFeatureValue(normalizedName, normalizeFeatureValue(value)),
       expiryTime(options.expiresAt, this.now()),
     )
+    const driver = this.driver()
     await this.awaitPending(normalizedName, scopeKey)
-    await (await this.driver()).set(normalizedName, scopeKey, stored)
+    await (await driver).set(normalizedName, scopeKey, stored)
+    if (driver !== this.driverPromise) return
+    this.cacheEpoch++
     this.activeCache().set(evaluationKey(normalizedName, scopeKey), stored)
   }
 
@@ -840,7 +857,10 @@ export class FeatureFlagManager {
    */
   async rollout(name: string, percentage: number, options: FeatureRolloutOptions = {}): Promise<void> {
     const normalizedName = featureName(name)
+    const source = this.driverSource
     await this.ready()
+    if (source !== this.driverSource)
+      throw new FeatureFlagStoreError('The feature flag driver changed during rollout discovery.')
     if (this.details.get(normalizedName)?.rollout === false)
       throw new FeatureRolloutRefusedError(normalizedName)
     if (typeof percentage !== 'number' || !Number.isFinite(percentage) || percentage < 0 || percentage > 100)
@@ -850,7 +870,10 @@ export class FeatureFlagManager {
       expiryTime(options.expiresAt, this.now()),
       percentage,
     )
-    await (await this.driver()).set(normalizedName, ROLLOUT_SCOPE, stored)
+    const driver = this.driver()
+    await (await driver).set(normalizedName, ROLLOUT_SCOPE, stored)
+    if (driver !== this.driverPromise) return
+    this.cacheEpoch++
     this.activeCache().set(evaluationKey(normalizedName, ROLLOUT_SCOPE), stored)
   }
 
@@ -867,49 +890,38 @@ export class FeatureFlagManager {
   /** Stop the rollout of `name`; scopes outside a decision go back to the definition. */
   async clearRollout(name: string): Promise<void> {
     const normalizedName = featureName(name)
-    await (await this.driver()).delete(normalizedName, ROLLOUT_SCOPE)
+    const driver = this.driver()
+    await (await driver).delete(normalizedName, ROLLOUT_SCOPE)
+    if (driver !== this.driverPromise) return
+    this.cacheEpoch++
     this.activeCache().set(evaluationKey(normalizedName, ROLLOUT_SCOPE), null)
   }
 
   async forget(name: string, scope: FeatureScope = null): Promise<void> {
     const normalizedName = featureName(name)
     const scopeKey = this.scopeKeyOf(scope)
+    const driver = this.driver()
     await this.awaitPending(normalizedName, scopeKey)
-    await (await this.driver()).delete(normalizedName, scopeKey)
-    this.activeCache().delete(evaluationKey(normalizedName, scopeKey))
+    await (await driver).delete(normalizedName, scopeKey)
+    if (driver !== this.driverPromise) return
+    this.cacheEpoch++
   }
 
   async purge(names?: string | readonly string[]): Promise<void> {
     const normalized = names === undefined
       ? undefined
       : (Array.isArray(names) ? names : [names]).map(featureName)
+    const driver = this.driver()
     await Promise.allSettled(this.pending.values())
-    await (await this.driver()).deleteForAllScopes(normalized)
-
-    const cache = this.activeCache()
-    if (!normalized) {
-      cache.clear()
-      return
-    }
-    const targetNames = new Set(normalized)
-    for (const key of cache.keys()) {
-      try {
-        const [cachedName] = JSON.parse(key) as [string, string]
-        if (targetNames.has(cachedName)) {
-          cache.delete(key)
-        }
-      }
-      catch {
-        // Ignore unexpected keys.
-      }
-    }
+    await (await driver).deleteForAllScopes(normalized)
+    if (driver === this.driverPromise) this.cacheEpoch++
   }
 
   async flush(): Promise<void> {
+    const driver = this.driver()
     await Promise.allSettled(this.pending.values())
-    await (await this.driver()).clear()
-    this.flushCache()
-    this.instanceCache.clear()
+    await (await driver).clear()
+    if (driver === this.driverPromise) this.cacheEpoch++
   }
 
   async when<Active, Inactive = undefined>(
