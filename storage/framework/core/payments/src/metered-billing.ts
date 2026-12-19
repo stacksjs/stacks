@@ -249,6 +249,9 @@ export function calculatePeriodHours(
   const createdMs = Number.isFinite(rawCreatedMs) ? rawCreatedMs : effectiveNowMs
   const billableStartMs = Number.isFinite(periodStartMs) ? Math.max(createdMs, periodStartMs) : createdMs
 
+  if (billableStartMs > effectiveNowMs)
+    return 0
+
   const minHours = options.minimumHours ?? 1
   const recordedHours = options.recordedHours ?? 0
   const elapsedHours = Math.max(minHours, Math.ceil(Math.max(0, effectiveNowMs - billableStartMs) / 3_600_000))

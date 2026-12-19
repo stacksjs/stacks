@@ -332,3 +332,13 @@ it('lets a queued reporter retry a failed delivery', async () => {
   expect(results[1]).toMatchObject({ status: 'fulfilled', value: { reported: 5, skipped: false } })
   expect(account.events.size).toBe(1)
 })
+
+it('keeps slices with invalid counters out of the ledger so a corrected job can retry', async () => {
+  const ledger = usage.memoryUsageReportLedger()
+  const slice = { customer: 'cus_1', meter: 'sessions', limit: 10, usedBefore: 15, usedThrough: 20, slice: 'a', sliceEnd: new Date() }
+  for (const usedThrough of [Number.NaN, 14, 15.9, Number.MAX_SAFE_INTEGER + 1])
+    await expect(usage.reportOverageSlice({ ...slice, usedThrough }, ledger)).rejects.toThrow(RangeError)
+  expect(ledger.entries()).toEqual([])
+  expect(account.events.size).toBe(0)
+  expect(await usage.reportOverageSlice(slice, ledger)).toEqual({ reported: 5, skipped: false })
+})

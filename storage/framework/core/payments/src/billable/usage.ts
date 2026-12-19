@@ -165,8 +165,12 @@ export interface OverageSlice {
 
 /** Units past the limit that accrued within a slice. */
 export function overageWithin(limit: number | null, usedBefore: number, usedThrough: number): number {
+  if (!Number.isSafeInteger(usedBefore) || usedBefore < 0 || !Number.isSafeInteger(usedThrough) || usedThrough < usedBefore)
+    throw new RangeError('[payments] Usage counters must be non-negative, non-decreasing safe integers.')
   if (limit === null)
     return 0
+  if (!Number.isSafeInteger(limit) || limit < 0)
+    throw new RangeError('[payments] Usage limit must be null or a non-negative safe integer.')
   return Math.max(0, usedThrough - limit) - Math.max(0, usedBefore - limit)
 }
 

@@ -3,7 +3,7 @@
  * config/saas.ts, and entitlements for users and for teams.
  */
 
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { existsSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -179,4 +179,17 @@ test('an expired trial with a later cancellation does not hide an older paid sub
   await subscribe({ user_id: 3, plan: 'pro', provider_status: 'active' })
   await subscribe({ user_id: 3, plan: 'pro', provider_status: 'trialing', trial_ends_at: '2000-01-01 00:00:00', ends_at: '2099-01-01 00:00:00' })
   expect(await entitlements({ id: 3 })).toMatchObject({ status: 'active', planKey: 'pro' })
+})
+
+test('free allowances roll over at midnight UTC even with a warm cache', async () => {
+  try {
+    setSystemTime(new Date('2031-12-31T23:59:58Z'))
+    expect((await entitlements({ id: 1 })).periodStart?.toISOString()).toBe('2031-12-01T00:00:00.000Z')
+    setSystemTime(new Date('2032-01-01T00:00:00Z'))
+    expect((await entitlements({ id: 1 })).periodStart?.toISOString()).toBe('2032-01-01T00:00:00.000Z')
+  }
+  finally {
+    setSystemTime()
+    invalidateEntitlements()
+  }
 })

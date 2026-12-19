@@ -247,9 +247,6 @@ export async function entitlements(owner: BillableOwner): Promise<Entitlements> 
       periodEnd,
       subscriptionId: Number(subscription.id),
     })
-    // Never cache paid entitlements past the subscription's actual expiry instant.
-    if (periodEnd !== null)
-      cacheUntil = Math.min(cacheUntil, periodEnd.getTime())
   }
   else {
     const free = freePlan()
@@ -261,6 +258,9 @@ export async function entitlements(owner: BillableOwner): Promise<Entitlements> 
       subscriptionId: null,
     })
   }
+  // Neither a paid entitlement nor a free monthly allowance outlives its period.
+  if (value.periodEnd)
+    cacheUntil = Math.min(cacheUntil, value.periodEnd.getTime())
   if (generation === cacheGeneration)
     setCachedEntitlements(cacheKey, value, cacheUntil)
   return value

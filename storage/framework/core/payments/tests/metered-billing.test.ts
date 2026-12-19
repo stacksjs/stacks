@@ -149,3 +149,12 @@ describe('metered-billing primitives', () => {
     expect(preview.capPercent).toBe(92)
   })
 })
+
+test('hourly minimums never charge future resources or a period that has not begun', () => {
+  const period = currentBillingPeriod(new Date('2026-06-01T00:00:00Z'))
+  const now = new Date('2026-06-15T12:00:00Z')
+  expect(calculatePeriodHours('2026-06-20T00:00:00Z', period, { now })).toBe(0)
+  expect(calculatePeriodHours('2026-07-01T00:00:00Z', period, { now: new Date('2026-07-02T00:00:00Z') })).toBe(0)
+  expect(calculatePeriodHours('2026-05-01T00:00:00Z', period, { now: new Date('2026-05-31T00:00:00Z') })).toBe(0)
+  expect(calculatePeriodHours('2026-06-15T11:59:59Z', period, { now })).toBe(1)
+})
