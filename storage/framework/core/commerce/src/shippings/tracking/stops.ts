@@ -102,6 +102,20 @@ function orderTarget(status: StopTransition, pickup: boolean): OrderStatus | nul
   return status === 'completed' ? 'DELIVERED' : 'OUT_FOR_DELIVERY'
 }
 
+// A trigger can silently skip or rewrite an UPDATE. Read the saved row
+// under the transaction lock before committing any dependent changes.
+async function requireStatus<T extends 'delivery_stops' | 'delivery_routes' | 'orders' | 'couriers'>(
+  tx: typeof db.primary,
+  table: T,
+  id: number,
+  expected: string,
+) {
+  const row = await lockRow(tx, table, { id })
+  if (!row || row.status !== expected)
+    throw new Error(`Failed to persist ${table} status for ${id}`)
+  return row
+}
+
 async function transitionStop(stopId: number, status: StopTransition, notes?: string): Promise<Record<string, unknown> | null> {
   return db.transaction(async (tx) => {
     const stop = await lockRow(tx, 'delivery_stops', { id: stopId })
@@ -131,7 +145,7 @@ async function transitionStop(stopId: number, status: StopTransition, notes?: st
     if (status !== 'en_route')
       await closeRouteIfDone(tx, route.id, route.courier_id)
 
-    const updated = { ...stop, ...changes }
+    const updated = await requireStatus(tx, 'delivery_stops', stopId, status)
     enqueueAfterCommit(() => {
       if (status === 'completed')
         return emitDeliveryCompleted(updated)
@@ -154,6 +168,7 @@ export async function startRoute(routeId: number): Promise<boolean> {
       .set({ status: 'active', started_at: new Date().toISOString() })
       .where('id', '=', routeId)
       .execute()
+    await requireStatus(tx, 'delivery_routes', routeId, 'active')
     return true
   }, sqliteWriteOptions())
 }
@@ -181,6 +196,7 @@ async function closeRouteIfDone(tx: typeof db.primary, routeId: number, courierI
     .set({ status: 'completed', completed_at: new Date().toISOString() })
     .where('id', '=', routeId)
     .execute()
+  await requireStatus(tx, 'delivery_routes', routeId, 'completed')
 
   // Hand the courier back. Leaving them `on_delivery` after their last stop is
   // how a dispatch board ends up showing a van out on a run that finished
@@ -191,6 +207,7 @@ async function closeRouteIfDone(tx: typeof db.primary, routeId: number, courierI
       .set({ status: 'active' })
       .where('id', '=', courierId)
       .execute()
+    await requireStatus(tx, 'couriers', courierId, 'active')
   }
 }
 
@@ -228,6 +245,7 @@ async function setOrderStatus(tx: typeof db.primary, orderId: number, next: Orde
 
   for (const step of path) {
     await tx.updateTable('orders').set({ status: step }).where('id', '=', orderId).execute()
+    await requireStatus(tx, 'orders', orderId, step)
     enqueueAfterCommit(() => emitForStatus(step, { id: orderId, status: step }))
   }
   return true

@@ -242,6 +242,37 @@ describe('Courier tracking', () => {
       expect((await route())?.status).toBe('completed')
     })
 
+    for (const table of ['delivery_stops', 'orders', 'delivery_routes', 'couriers']) {
+      it(`rejects the handover if the database silently skips the ${table} status change`, async () => {
+        const courierId = await makeCourier()
+        const routeId = await makeRoute(courierId)
+        const orderId = await makeOrder()
+        const { id } = await assignStop({ deliveryRouteId: routeId, orderId, address: '1 Test Street' })
+        await startRoute(routeId)
+        await startStop(Number(id))
+        await db.updateTable('couriers').set({ status: 'on_delivery' }).where('id', '=', courierId).execute()
+        await db.unsafe(`CREATE TRIGGER skip_status BEFORE UPDATE OF status ON ${table}
+          BEGIN SELECT RAISE(IGNORE); END`).execute()
+        const emitted: string[] = []
+        const completed = () => { emitted.push('completed') }
+        events.on('delivery:completed', completed)
+        events.on('order:delivered', completed)
+        try {
+          await expect(completeStop(Number(id))).rejects.toThrow(/status/)
+          expect(await stopRow(Number(id))).toMatchObject({ status: 'en_route', completed_at: null })
+          expect(await orderStatus(orderId)).toBe('OUT_FOR_DELIVERY')
+          const route = await db.selectFrom('delivery_routes').where('id', '=', routeId).select(['status']).executeTakeFirst()
+          expect(route?.status).toBe('active')
+          expect(emitted).toEqual([])
+        }
+        finally {
+          events.off('delivery:completed', completed)
+          events.off('order:delivered', completed)
+          await db.unsafe('DROP TRIGGER skip_status').execute()
+        }
+      })
+    }
+
     it('rolls back the handover and suppresses events when closing the route fails', async () => {
       const routeId = await makeRoute(await makeCourier())
       const orderId = await makeOrder('OUT_FOR_DELIVERY')
