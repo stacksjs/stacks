@@ -1030,6 +1030,10 @@ export interface SendOptions {
   headers?: Record<string, string>
 }
 
+// Keep the attempt timeout active through body consumption while separating
+// failures after final headers from transport errors eligible for retry.
+class ResponseProcessingError extends Error {}
+
 interface RetryConfig {
   times: number
   sleepMsOrFn: number | RetrySleepFn
@@ -1413,15 +1417,18 @@ export class PendingRequest {
     httpRequest: HttpRequest,
     serializedBody: string | Uint8Array | FormData | undefined,
   ): Promise<HttpResponse> {
-    for (const hook of this._beforeSending)
-      await hook(httpRequest)
-
     if (fakeState.active) {
       const fakeRes = await resolveFakeResponse(httpRequest)
       if (fakeRes) {
-        if (this._sinkPath)
-          await writeSink(this._sinkPath, fakeRes.bytes())
         fakeState.recorded.push([httpRequest, fakeRes])
+        if (this._sinkPath) {
+          try {
+            await writeSink(this._sinkPath, fakeRes.bytes())
+          }
+          catch (cause) {
+            throw new ResponseProcessingError('Failed to save response', { cause })
+          }
+        }
         return fakeRes
       }
     }
@@ -1441,6 +1448,16 @@ export class PendingRequest {
     httpRequest: HttpRequest,
     serializedBody: string | Uint8Array | FormData | undefined,
   ): Promise<HttpResponse> {
+    const readResponse = async (response: globalThis.Response): Promise<HttpResponse> => {
+      try {
+        return await HttpResponse.fromFetchResponse(response, this._sinkPath)
+      }
+      catch (cause) {
+        if (response.body && !response.body.locked)
+          await response.body.cancel().catch(() => {})
+        throw new ResponseProcessingError('Failed to read response', { cause })
+      }
+    }
     const totalMs = Math.round(this._timeoutSeconds * 1000)
     const connectMs = this._connectTimeoutSeconds ? Math.round(this._connectTimeoutSeconds * 1000) : undefined
 
@@ -1494,7 +1511,7 @@ export class PendingRequest {
           if (connectTimer)
             clearTimeout(connectTimer)
         }
-        return await HttpResponse.fromFetchResponse(fetchRes, this._sinkPath)
+        return await readResponse(fetchRes)
       }
 
       const maxRedirects = this._maxRedirects ?? 20
@@ -1535,10 +1552,10 @@ export class PendingRequest {
         if ([301, 302, 303, 307, 308].includes(fetchRes.status)) {
           const location = fetchRes.headers.get('location')
           if (!location)
-            return await HttpResponse.fromFetchResponse(fetchRes, this._sinkPath)
+            return await readResponse(fetchRes)
 
           if (this._maxRedirects === 0)
-            return await HttpResponse.fromFetchResponse(fetchRes, this._sinkPath)
+            return await readResponse(fetchRes)
 
           if (redirects >= maxRedirects) {
             await fetchRes.body?.cancel()
@@ -1578,7 +1595,7 @@ export class PendingRequest {
           continue
         }
 
-        return await HttpResponse.fromFetchResponse(fetchRes, this._sinkPath)
+        return await readResponse(fetchRes)
       }
     }
     finally {
@@ -1622,11 +1639,16 @@ export class PendingRequest {
       const startedAt = performance.now()
       const retry = this._retry
       for (let attempt = 1; ; attempt++) {
+        for (const hook of this._beforeSending)
+          await hook(httpRequest)
+
         let response: HttpResponse
         try {
           response = await this.performSingleAttempt(httpRequest, serialized)
         }
         catch (error) {
+          if (error instanceof ResponseProcessingError)
+            throw error.cause
           if (error instanceof StrayRequestException || isOutboundUrlError(error))
             throw error
 

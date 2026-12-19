@@ -508,3 +508,38 @@ it('checks all repeated file fields and original file names in upload assertions
 it('rejects retry counts too large to advance by one attempt', () => {
   expect(() => Http.retry(Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError)
 })
+
+it('does not resend a successful POST when saving its response fails', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'stacks-http-sink-'))
+  tempDirs.push(directory)
+  let writes = 0
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch() {
+      writes++
+      return new Response('created', { status: 201 })
+    },
+  })
+  servers.push(server)
+  await expect(Http.retry(3, 0).sink(directory).post(server.url.href)).rejects.toThrow()
+  expect(writes).toBe(1)
+})
+
+it('does not retry local hook or fake sink failures', async () => {
+  let attempts = 0
+  Http.fake()
+  const request = Http.retry(3, 0).beforeSending(() => {
+    attempts++
+    throw new Error('hook failed')
+  })
+  await expect(request.post('https://api.test/orders')).rejects.toThrow('hook failed')
+  expect(attempts).toBe(1)
+
+  attempts = 0
+  const directory = mkdtempSync(join(tmpdir(), 'stacks-http-sink-'))
+  tempDirs.push(directory)
+  const fake = Http.retry(3, 0).beforeSending(() => { attempts++ }).sink(directory)
+  await expect(fake.post('https://api.test/orders')).rejects.toThrow()
+  expect(attempts).toBe(1)
+})
