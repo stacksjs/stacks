@@ -4,6 +4,7 @@ import { shippings } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
 import { commerceIdentifier, commerceNotFound } from '../commerce-action'
 import { assertStopBelongsToCourier, courierFromSession } from './courier-session'
+import { stopTransitionError } from './delivery-transition'
 
 /**
  * The stop could not be completed.
@@ -34,6 +35,10 @@ export default new Action({
     const denied = await assertStopBelongsToCourier(id, session.courierId)
     if (denied)
       return denied
+
+    const conflict = await stopTransitionError(id, 'fail')
+    if (conflict)
+      return conflict
 
     const stop = await shippings.tracking.failStop(id, reason.trim())
     if (!stop)

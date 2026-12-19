@@ -1,8 +1,9 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { shippings } from '@stacksjs/commerce'
+import { db } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
-import { commerceIdentifier } from '../commerce-action'
+import { commerceIdentifier, commerceNotFound } from '../commerce-action'
 import { assertRouteBelongsToCourier, courierFromSession } from './courier-session'
 
 /**
@@ -31,7 +32,13 @@ export default new Action({
     if (denied)
       return denied
 
-    await shippings.tracking.startRoute(id)
+    const route = await db.selectFrom('delivery_routes').where('id', '=', id).select(['status']).executeTakeFirst()
+    if (!route)
+      return commerceNotFound('DeliveryRoute', id)
+    if (route.status === 'planned')
+      await shippings.tracking.startRoute(id)
+    else if (route.status !== 'active')
+      return response.json({ message: 'This delivery route is closed.' }, 409)
 
     return response.json({ id, status: 'active' })
   },

@@ -4,6 +4,7 @@ import { shippings } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
 import { commerceIdentifier, commerceNotFound } from '../commerce-action'
 import { assertStopBelongsToCourier, courierFromSession } from './courier-session'
+import { stopTransitionError } from './delivery-transition'
 
 /**
  * The handover is done.
@@ -29,6 +30,10 @@ export default new Action({
     const denied = await assertStopBelongsToCourier(id, session.courierId)
     if (denied)
       return denied
+
+    const conflict = await stopTransitionError(id, 'complete')
+    if (conflict)
+      return conflict
 
     const notes = request.get<string>('notes')
     const stop = await shippings.tracking.completeStop(id, typeof notes === 'string' && notes ? notes : undefined)

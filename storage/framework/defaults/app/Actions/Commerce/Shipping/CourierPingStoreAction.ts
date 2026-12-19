@@ -2,6 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { shippings } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
+import { InputValidationError, parseNumberInput } from '@stacksjs/validation/input'
 import { courierFromSession } from './courier-session'
 
 /**
@@ -22,26 +23,21 @@ export default new Action({
     if (session.error)
       return session.error
 
-    const latitude = numeric(request.get('latitude'))
-    const longitude = numeric(request.get('longitude'))
-
-    if (latitude == null || latitude < -90 || latitude > 90)
-      return invalid('latitude must be a number between -90 and 90')
-
-    if (longitude == null || longitude < -180 || longitude > 180)
-      return invalid('longitude must be a number between -180 and 180')
-
-    const heading = numeric(request.get('heading'))
-    if (heading !== null && (heading < 0 || heading > 360))
-      return invalid('heading must be a number between 0 and 360')
-
-    const speed = numeric(request.get('speed'))
-    if (speed !== null && speed < 0)
-      return invalid('speed must be a non-negative number')
-
-    const accuracy = numeric(request.get('accuracy'))
-    if (accuracy !== null && accuracy < 0)
-      return invalid('accuracy must be a non-negative number')
+    let latitude, longitude, heading, speed, accuracy
+    try {
+      latitude = parseNumberInput(request.get('latitude'), 'latitude', -90, 90)
+      longitude = parseNumberInput(request.get('longitude'), 'longitude', -180, 180)
+      heading = parseNumberInput(request.get('heading'), 'heading', 0, 360)
+      speed = parseNumberInput(request.get('speed'), 'speed', 0, Infinity)
+      accuracy = parseNumberInput(request.get('accuracy'), 'accuracy', 0, Infinity)
+    }
+    catch (error) {
+      if (error instanceof InputValidationError)
+        return invalid(error.message)
+      throw error
+    }
+    if (latitude === null || longitude === null)
+      return invalid('latitude and longitude are required')
 
     const rawRecordedAt = request.get('recordedAt')
     let recordedAt: string | undefined
@@ -67,14 +63,6 @@ export default new Action({
     return response.json(result)
   },
 })
-
-function numeric(value: unknown): number | null {
-  if (value === null || value === undefined || value === '')
-    return null
-
-  const n = Number(value)
-  return Number.isFinite(n) ? n : null
-}
 
 function invalid(message: string): Response {
   return response.json({ message }, 422)

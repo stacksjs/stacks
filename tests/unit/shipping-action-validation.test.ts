@@ -1,0 +1,90 @@
+import type { RequestInstance } from '@stacksjs/types'
+import { assertIsolatedOk, runIsolated, withDisposableDatabase } from '@stacksjs/testing'
+import { expect, mock, test } from 'bun:test'
+
+function request(fields: Record<string, unknown>) {
+  return {
+    getParam: () => '1',
+    get: (key: string) => fields[key],
+    all: () => fields,
+    user: () => ({ id: 10 }),
+    validate: async () => {},
+  } as unknown as RequestInstance
+}
+
+// Keep simulated writes and delivery events out of other suites.
+if (!process.env.STACKS_SHIPPING_FIXTURE) {
+  test('shipping action validation', async () => {
+    await withDisposableDatabase('sqlite', async (database) => {
+      const result = await runIsolated(import.meta.path, {
+        env: { ...database.env, STACKS_TEST_DATABASE: 'configured', STACKS_SHIPPING_FIXTURE: '1' },
+        envFile: false,
+      })
+      assertIsolatedOk(result)
+    })
+  }, 30000)
+}
+else {
+  const { db } = await import('@stacksjs/database/runtime')
+  const write = mock(async (data: unknown) => ({ data }))
+  const update = mock(async (id: number, data: unknown) => ({ id, data }))
+  const catalog = { store: write, update }
+  mock.module('@stacksjs/commerce', () => ({
+    shippings: { methods: catalog, zones: catalog, rates: catalog, routes: catalog, tracking: { recordCourierPing: write, startStop: write, completeStop: write, failStop: write, startRoute: write } },
+  }))
+
+  const actions = '../../storage/framework/defaults/app/Actions/Commerce/Shipping/'
+  async function post(action: string, fields: Record<string, unknown>): Promise<Response> {
+    const { default: handler } = await import(`${actions}${action}Action.ts`)
+    return handler.handle(request(fields))
+  }
+
+  test('shipping method prices and free shipping thresholds are whole minor units', async () => {
+    expect((await post('ShippingMethodStore', { baseRate: 1.25 })).status).toBe(422)
+    expect((await post('ShippingMethodUpdate', { free_shipping: 5.99 })).status).toBe(422)
+    expect((await post('ShippingMethodUpdate', { base_rate: null })).status).toBe(422)
+    expect((await post('ShippingMethodStore', { base_rate: 0, freeShipping: null })).status).toBe(200)
+  })
+
+  await db.unsafe('CREATE TABLE couriers (id INTEGER PRIMARY KEY, user_id INTEGER)').execute()
+  await db.unsafe('INSERT INTO couriers VALUES (1, 10)').execute()
+  test('malformed coordinates and optional readings never become valid fixes', async () => {
+    const fix = { latitude: '0', longitude: '-0.2' }
+    write.mockClear()
+    for (const patch of [{ latitude: true }, { longitude: ' ' }, { accuracy: 'unknown' }, { speed: [] }, { heading: '0x10' }])
+      expect((await post('CourierPingStore', { ...fix, ...patch })).status).toBe(422)
+    expect(write).not.toHaveBeenCalled()
+    expect((await post('CourierPingStore', { ...fix, accuracy: '0' })).status).toBe(200)
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({ latitude: 0, longitude: -0.2, accuracy: 0 }))
+  })
+
+  await db.unsafe('CREATE TABLE delivery_routes (id INTEGER PRIMARY KEY, courier_id INTEGER, status TEXT)').execute()
+  await db.unsafe('CREATE TABLE delivery_stops (id INTEGER PRIMARY KEY, delivery_route_id INTEGER, status TEXT)').execute()
+  await db.unsafe("INSERT INTO delivery_routes VALUES (1, 1, 'active')").execute()
+  await db.unsafe("INSERT INTO delivery_stops VALUES (1, 1, 'completed')").execute()
+
+  test('terminal stops cannot be started, completed or failed again', async () => {
+    write.mockClear()
+    for (const status of ['completed', 'failed', 'skipped']) {
+      await db.unsafe('UPDATE delivery_stops SET status = ?', [status]).execute()
+      for (const action of ['DeliveryStopComplete', 'DeliveryStopStart', 'DeliveryStopFail'])
+        expect((await post(action, { reason: 'Unavailable' })).status).toBe(409)
+    }
+    expect(write).not.toHaveBeenCalled()
+    await db.unsafe("UPDATE delivery_stops SET status = 'arrived'").execute()
+    expect((await post('DeliveryStopStart', {})).status).toBe(409)
+    expect((await post('DeliveryStopComplete', {})).status).toBe(200)
+  })
+
+  test('starting a route twice preserves its start time and closed routes stay closed', async () => {
+    write.mockClear()
+    for (const status of ['completed', 'cancelled', 'active']) {
+      await db.unsafe('UPDATE delivery_routes SET status = ?', [status]).execute()
+      expect((await post('DeliveryRouteStart', {})).status).toBe(status === 'active' ? 200 : 409)
+    }
+    expect(write).not.toHaveBeenCalled()
+    await db.unsafe("UPDATE delivery_routes SET status = 'planned'").execute()
+    expect((await post('DeliveryRouteStart', {})).status).toBe(200)
+    expect(write).toHaveBeenCalledWith(1)
+  })
+}

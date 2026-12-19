@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { shippings } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
 import { commerceIdentifier, commerceNotFound } from '../commerce-action'
+import { shippingMethodError } from './shipping-input'
 
 export default new Action({
   name: 'ShippingMethod Update',
@@ -13,6 +14,10 @@ export default new Action({
     if (identifier.error)
       return identifier.error
     const { id } = identifier
+
+    const error = shippingMethodError(request, false)
+    if (error)
+      return error
 
     await request.validate()
     const data = await request.all()
