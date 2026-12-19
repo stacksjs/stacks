@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
 import { applyCompression } from '../../storage/framework/defaults/app/Middleware/Compress'
+import { applyConvertEmptyStringsToNull } from '../../storage/framework/defaults/app/Middleware/ConvertEmptyStringsToNull'
 import { applySetCacheHeaders } from '../../storage/framework/defaults/app/Middleware/SetCacheHeaders'
+import { applyTrimStrings } from '../../storage/framework/defaults/app/Middleware/TrimStrings'
 
 const url = 'http://localhost/items'
 
@@ -78,7 +80,7 @@ test('a comma in an opaque ETag stays inside the validator', async () => {
 
 test.each(['if-match', 'if-none-match'])('a short-circuited %s cancels the unused stream', async (header) => {
   let cancelled = false
-  const body = new ReadableStream({ cancel() { cancelled = true } })
+  const body = new ReadableStream<Uint8Array>({ cancel() { cancelled = true } })
   const request = new Request(url, { headers: { [header]: header === 'if-match' ? '"other"' : '"match"' } })
   const result = await applySetCacheHeaders(request, new Response(body, { headers: { etag: '"match"', 'content-encoding': 'gzip' } }))
   expect(result.status).toBe(header === 'if-match' ? 412 : 304)
@@ -90,4 +92,19 @@ test('a public route cache policy does not replace an error response policy', as
   const response = new Response('retry later', { status: 503, headers: { 'cache-control': 'no-store' } })
   const result = await applySetCacheHeaders(new Request(url), response, { public: true, maxAge: 60 })
   expect(result.headers.get('cache-control')).toBe('no-store')
+})
+
+test('parsed form and query dictionaries retain their null prototypes through normalization', () => {
+  const request = {
+    formBody: Object.assign(Object.create(null), { tags: ['  first ', '  '], password: '  keep  ' }),
+    query: Object.assign(Object.create(null), { term: '  ', keep: '' }),
+  }
+  applyTrimStrings(request)
+  applyConvertEmptyStringsToNull(request, { except: ['keep'] })
+  expect(request.formBody.tags).toEqual(['first', null])
+  expect(request.formBody.password).toBe('  keep  ')
+  expect(request.query.term).toBeNull()
+  expect(request.query.keep).toBe('')
+  expect(Object.getPrototypeOf(request.formBody)).toBeNull()
+  expect(Object.getPrototypeOf(request.query)).toBeNull()
 })

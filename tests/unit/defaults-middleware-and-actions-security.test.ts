@@ -17,8 +17,14 @@ describe('defaults middleware and actions security hardening', () => {
   const origConfigEnv = config.app.env
 
   afterEach(() => {
-    process.env.APP_ENV = origAppEnv
-    process.env.APP_URL = origAppUrl
+    if (origAppEnv === undefined)
+      delete process.env.APP_ENV
+    else
+      process.env.APP_ENV = origAppEnv
+    if (origAppUrl === undefined)
+      delete process.env.APP_URL
+    else
+      process.env.APP_URL = origAppUrl
     config.app.url = origConfigUrl
     config.app.env = origConfigEnv
   })

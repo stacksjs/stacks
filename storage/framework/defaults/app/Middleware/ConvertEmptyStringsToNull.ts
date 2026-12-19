@@ -17,8 +17,11 @@ export function convertEmptyStringsToNull<T>(value: T, except: ReadonlySet<strin
   if (Array.isArray(value))
     return value.map(item => convertEmptyStringsToNull(item, except)) as T
 
-  if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
-    const out: Record<string, unknown> = {}
+  if (value !== null && typeof value === 'object') {
+    const prototype = Object.getPrototypeOf(value)
+    if (prototype !== Object.prototype && prototype !== null)
+      return value
+    const out: Record<string, unknown> = Object.create(prototype)
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
       out[key] = except.has(key) ? entry : convertEmptyStringsToNull(entry, except)
     }
