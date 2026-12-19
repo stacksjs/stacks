@@ -2,7 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import assert from 'node:assert/strict'
 import { basename, dirname } from 'node:path'
 
-// Run only in the isolated child. The dashboard can import action modules during discovery.
+// Run only in the isolated child.
 if (import.meta.main) {
   const database = process.env.DB_DATABASE_PATH
   assert(database && basename(dirname(database)).startsWith('kanban-writes-'))
@@ -17,7 +17,7 @@ if (import.meta.main) {
   const { configureOrm } = await import('@stacksjs/query-builder')
   configureOrm({ database })
 
-  const { default: cards } = await import('../CardsReorderAction')
+  const { default: cards } = await import('../../../storage/framework/defaults/app/Actions/Dashboard/Kanban/CardsReorderAction')
 
   function request(body: Record<string, unknown>) {
     return { all: () => body, getParam: () => '1', user: async () => ({ id: 8 }) } as unknown as RequestInstance
@@ -46,18 +46,18 @@ if (import.meta.main) {
     { id: 2, column_id: 2 }, { id: 3, column_id: 2 }, { id: 1, column_id: 2 }, { id: 4, column_id: 1 },
   ])
 
-  const { default: destroy } = await import('../LabelDestroyAction')
+  const { default: destroy } = await import('../../../storage/framework/defaults/app/Actions/Dashboard/Kanban/LabelDestroyAction')
   for (const id of ['1e0', '1.7', '9007199254740993']) {
     const reply = await destroy.handle({ getParam: () => id } as unknown as RequestInstance)
     assert(reply instanceof Response && reply.status === 400, 'malformed ids must never delete labels')
   }
 
-  const { default: columns } = await import('../ColumnsReorderAction')
+  const { default: columns } = await import('../../../storage/framework/defaults/app/Actions/Dashboard/Kanban/ColumnsReorderAction')
   const partial = await columns.handle(request({ boardId: 1, order: [2] }))
   assert(partial instanceof Response && partial.status === 409, 'a new column was omitted')
   assert.deepEqual(await columns.handle(request({ boardId: 1, order: [2, 1] })), { reordered: 2 })
 
-  const { default: boards } = await import('../BoardsReorderAction')
+  const { default: boards } = await import('../../../storage/framework/defaults/app/Actions/Dashboard/Kanban/BoardsReorderAction')
   for (const order of [[2, 77], [2, 3]]) {
     const invalid = await boards.handle(request({ order }))
     assert(invalid instanceof Response && invalid.status === 409, 'missing or archived board')
@@ -65,7 +65,7 @@ if (import.meta.main) {
   assert.deepEqual(await db.unsafe('SELECT position FROM boards WHERE id = 2').execute(), [{ position: 1 }])
   assert.deepEqual(await boards.handle(request({ order: [2, 1] })), { reordered: 2 })
 
-  const { default: assignees } = await import('../CardAssigneesSyncAction')
+  const { default: assignees } = await import('../../../storage/framework/defaults/app/Actions/Dashboard/Kanban/CardAssigneesSyncAction')
   await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)').execute()
   await db.unsafe('INSERT INTO users (id) VALUES (1), (2)').execute()
   await db.unsafe('CREATE TABLE card_assignees (card_id INTEGER, user_id INTEGER, assigned_by_user_id INTEGER)').execute()
@@ -78,7 +78,7 @@ if (import.meta.main) {
 
   const { Storage } = await import('@stacksjs/storage')
   const { configureMalware } = await import('@stacksjs/malware')
-  const { storeAttachment } = await import('../../Feedback/FeedbackStoreAction')
+  const { storeAttachment } = await import('../../../storage/framework/defaults/app/Actions/Dashboard/Feedback/FeedbackStoreAction')
   Storage.reset().init({ default: 'local', disks: { local: { driver: 'local', root: dirname(database) } } })
   configureMalware({ driver: 'eicar' })
   let storedPath = ''
@@ -94,8 +94,8 @@ if (import.meta.main) {
   const fakeBoard = await boards.handle(request({ order: [[1], 2] }))
   assert(fakeBoard instanceof Response && fakeBoard.status === 400, 'nested ids must not reorder boards')
 
-  const { default: addColumn } = await import('../ColumnStoreAction')
-  const { default: editColumn } = await import('../ColumnUpdateAction')
+  const { default: addColumn } = await import('../../../storage/framework/defaults/app/Actions/Dashboard/Kanban/ColumnStoreAction')
+  const { default: editColumn } = await import('../../../storage/framework/defaults/app/Actions/Dashboard/Kanban/ColumnUpdateAction')
   for (const cardLimit of [-1, false, 0.5, '']) {
     const create = await addColumn.handle(request({ boardId: 1, name: 'Review', cardLimit }))
     assert(create instanceof Response && create.status === 400, 'invalid limit silently discarded')

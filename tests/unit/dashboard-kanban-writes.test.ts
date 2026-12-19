@@ -9,7 +9,7 @@ test('Kanban actions preserve board state across stale and valid edits', () => {
   try {
     const config = join(dir, 'bunfig.toml')
     writeFileSync(config, '# no preload\n')
-    const child = Bun.spawnSync([process.execPath, `--config=${config}`, '--no-env-file', join(import.meta.dir, 'fixtures/writes.ts')], {
+    const child = Bun.spawnSync([process.execPath, `--config=${config}`, '--no-env-file', join(import.meta.dir, 'fixtures/dashboard-kanban-writes.ts')], {
       env: { ...process.env, APP_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: join(dir, 'kanban.sqlite') },
       timeout: 15_000,
     })
