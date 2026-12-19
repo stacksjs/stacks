@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { canonicalSecurityJson } from './hash-chain'
 
 /**
  * Signed Database Backup Manifest & Grandfather-Father-Son (GFS) Retention Planner.
@@ -29,23 +30,37 @@ export function buildBackupManifest(
   generatedAt: string = new Date().toISOString(),
 ): SignedBackupManifest {
   const body = { version: 1 as const, databaseName, generatedAt, snapshot }
-  const manifestSha256 = createHash('sha256').update(JSON.stringify(body)).digest('hex')
+  const manifestSha256 = createHash('sha256').update(canonicalSecurityJson(body)).digest('hex')
   return { ...body, manifestSha256 }
 }
 
 export function verifyBackupManifest(manifest: SignedBackupManifest): boolean {
+  if (!manifest || typeof manifest !== 'object' || !manifest.snapshot || typeof manifest.snapshot !== 'object')
+    return false
+  if (manifest.version !== 1 || !manifest.snapshot.integrityOk)
+    return false
+  if (typeof manifest.snapshot.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(manifest.snapshot.sha256))
+    return false
+  if (typeof manifest.manifestSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(manifest.manifestSha256))
+    return false
   const { manifestSha256, ...rest } = manifest
-  const recomputed = createHash('sha256').update(JSON.stringify(rest)).digest('hex')
-  return recomputed === manifestSha256 && manifest.snapshot.integrityOk && /^[a-f0-9]{64}$/i.test(manifest.snapshot.sha256)
+  const recomputed = createHash('sha256').update(canonicalSecurityJson(rest)).digest('hex')
+  const legacy = createHash('sha256').update(JSON.stringify(rest)).digest('hex')
+  const storedBuf = Buffer.from(manifestSha256.toLowerCase(), 'hex')
+  return timingSafeEqual(Buffer.from(recomputed, 'hex'), storedBuf)
+    || timingSafeEqual(Buffer.from(legacy, 'hex'), storedBuf)
 }
 
 export function planGfsBackupRetention(
   snapshots: BackupSnapshotEntry[],
   policy: { keepDaily?: number, keepWeekly?: number, keepMonthly?: number } = {},
 ): { keep: BackupSnapshotEntry[], prune: BackupSnapshotEntry[] } {
-  const keepDaily = Math.max(1, Math.floor(policy.keepDaily ?? 7))
-  const keepWeekly = Math.max(0, Math.floor(policy.keepWeekly ?? 4))
-  const keepMonthly = Math.max(0, Math.floor(policy.keepMonthly ?? 6))
+  const rawDaily = typeof policy.keepDaily === 'number' && Number.isFinite(policy.keepDaily) ? policy.keepDaily : 7
+  const rawWeekly = typeof policy.keepWeekly === 'number' && Number.isFinite(policy.keepWeekly) ? policy.keepWeekly : 4
+  const rawMonthly = typeof policy.keepMonthly === 'number' && Number.isFinite(policy.keepMonthly) ? policy.keepMonthly : 6
+  const keepDaily = Math.max(1, Math.floor(rawDaily))
+  const keepWeekly = Math.max(0, Math.floor(rawWeekly))
+  const keepMonthly = Math.max(0, Math.floor(rawMonthly))
 
   const sorted = [...snapshots].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const kept = new Set<string>()

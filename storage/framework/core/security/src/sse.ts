@@ -19,6 +19,7 @@ export interface SseEventMessage {
 export interface SseHubOptions {
   maxBufferPerTenant?: number
   maxSubscribersPerTenant?: number
+  maxTenants?: number
   heartbeatIntervalMs?: number
   persistence?: PersistentSseRingBuffer
 }
@@ -38,14 +39,17 @@ export interface SseChannelHub {
 }
 
 export function formatSseFrame(message: SseEventMessage): string {
-  const safeEvent = message.event.replace(/[\r\n]/g, '')
-  const payload = JSON.stringify(message.data)
-  return `id: ${message.id}\nevent: ${safeEvent}\ndata: ${payload}\n\n`
+  const safeId = String(message.id ?? '').replace(/[\r\n]/g, '')
+  const safeEvent = String(message.event ?? 'message').replace(/[\r\n]/g, '')
+  const serialized = JSON.stringify(message.data === undefined ? null : message.data)
+  const payload = serialized === undefined ? 'null' : serialized
+  return `id: ${safeId}\nevent: ${safeEvent}\ndata: ${payload}\n\n`
 }
 
 export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub {
   const maxBuffer = Math.max(1, options.maxBufferPerTenant ?? 50)
   const maxSubs = Math.max(1, options.maxSubscribersPerTenant ?? 25)
+  const maxTenants = Math.max(1, options.maxTenants ?? 5_000)
   const heartbeatMs = Math.max(5_000, options.heartbeatIntervalMs ?? 25_000)
 
   const buffers = new Map<string, SseEventMessage[]>()
@@ -91,7 +95,14 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
       buf.push(msg)
       if (buf.length > maxBuffer)
         buf.splice(0, buf.length - maxBuffer)
+      if (buffers.has(tenantId))
+        buffers.delete(tenantId)
       buffers.set(tenantId, buf)
+      while (buffers.size > maxTenants) {
+        const oldestKey = buffers.keys().next().value
+        if (oldestKey === undefined) break
+        buffers.delete(oldestKey)
+      }
     }
 
     const frame = formatSseFrame(msg)
@@ -102,7 +113,7 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
           sub.send(frame)
         }
         catch {
-          subs.delete(sub)
+          sub.close()
         }
       }
     }
@@ -133,26 +144,33 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
     const encoder = new TextEncoder()
     let heartbeatTimer: ReturnType<typeof setInterval> | null = null
     let registered: SseSubscriber | null = null
+    let abortHandler: (() => void) | null = null
+    const safeTenantLabel = String(tenantId).replace(/[\r\n]/g, '')
+
+    const cleanup = (): void => {
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer)
+        heartbeatTimer = null
+      }
+      if (abortHandler && opts.signal) {
+        opts.signal.removeEventListener('abort', abortHandler)
+        abortHandler = null
+      }
+      if (registered) {
+        const set = subscribers.get(tenantId)
+        if (set) {
+          set.delete(registered)
+          if (set.size === 0)
+            subscribers.delete(tenantId)
+        }
+        registered = null
+      }
+    }
 
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         const send = (chunk: string): void => {
           controller.enqueue(encoder.encode(chunk))
-        }
-        const cleanup = (): void => {
-          if (heartbeatTimer) {
-            clearInterval(heartbeatTimer)
-            heartbeatTimer = null
-          }
-          if (registered) {
-            const set = subscribers.get(tenantId)
-            if (set) {
-              set.delete(registered)
-              if (set.size === 0)
-                subscribers.delete(tenantId)
-            }
-            registered = null
-          }
         }
         const close = (): void => {
           cleanup()
@@ -160,6 +178,11 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
             controller.close()
           }
           catch {}
+        }
+
+        if (opts.signal?.aborted) {
+          close()
+          return
         }
 
         registered = {
@@ -175,7 +198,7 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
         }
         set.add(registered)
 
-        send(`retry: 5000\n: connected tenant=${tenantId}\n\n`)
+        send(`retry: 5000\n: connected tenant=${safeTenantLabel}\n\n`)
         if (opts.lastEventId) {
           for (const missed of recentEvents(tenantId, opts.lastEventId))
             send(formatSseFrame(missed))
@@ -186,27 +209,17 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
             send(`: keep-alive ${new Date().toISOString()}\n\n`)
           }
           catch {
-            cleanup()
+            close()
           }
         }, heartbeatMs)
 
-        if (opts.signal)
+        if (opts.signal) {
+          abortHandler = close
           opts.signal.addEventListener('abort', close, { once: true })
+        }
       },
       cancel() {
-        if (heartbeatTimer) {
-          clearInterval(heartbeatTimer)
-          heartbeatTimer = null
-        }
-        if (registered) {
-          const set = subscribers.get(tenantId)
-          if (set) {
-            set.delete(registered)
-            if (set.size === 0)
-              subscribers.delete(tenantId)
-          }
-          registered = null
-        }
+        cleanup()
       },
     })
 

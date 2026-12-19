@@ -40,28 +40,42 @@ export function buildSunsetHeaders(rule: PolicySunsetRule): Record<string, strin
     }
   }
   if (rule.successorUrl) {
-    headers.Link = `<${rule.successorUrl}>; rel="sunset"`
+    // eslint-disable-next-line no-control-regex
+    const safeUrl = rule.successorUrl.replace(/[\x00-\x1F\x7F<>]/g, '').trim()
+    if (/^https?:\/\//i.test(safeUrl) || safeUrl.startsWith('/')) {
+      headers.Link = `<${safeUrl}>; rel="sunset"`
+    }
   }
   return headers
 }
 
 export function evaluatePolicySunset(rule: PolicySunsetRule, nowMs: number = Date.now()): PolicySunsetEvaluation {
+  const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now()
   const sunsetMs = Date.parse(rule.sunsetAt)
+  if (!Number.isFinite(sunsetMs)) {
+    return {
+      policyId: rule.policyId,
+      title: rule.title,
+      phase: 'enforce_block',
+      daysUntilSunset: 0,
+      shouldWarn: true,
+      shouldBlock: true,
+      headers: buildSunsetHeaders(rule),
+    }
+  }
   const enforceMs = rule.enforceAt ? Date.parse(rule.enforceAt) : sunsetMs
   const depMs = rule.deprecationAt ? Date.parse(rule.deprecationAt) : Number.POSITIVE_INFINITY
 
-  const daysUntilSunset = Number.isFinite(sunsetMs)
-    ? Math.ceil((sunsetMs - nowMs) / 86_400_000)
-    : 0
+  const daysUntilSunset = Math.ceil((sunsetMs - safeNowMs) / 86_400_000)
 
   let phase: PolicyLifecyclePhase = 'active'
-  if (Number.isFinite(sunsetMs) && nowMs >= sunsetMs) {
+  if (safeNowMs >= sunsetMs) {
     phase = 'sunset'
   }
-  else if (Number.isFinite(enforceMs) && nowMs >= enforceMs) {
+  else if (Number.isFinite(enforceMs) && safeNowMs >= enforceMs) {
     phase = 'enforce_block'
   }
-  else if (Number.isFinite(depMs) && nowMs >= depMs) {
+  else if (Number.isFinite(depMs) && safeNowMs >= depMs) {
     phase = 'deprecated'
   }
 

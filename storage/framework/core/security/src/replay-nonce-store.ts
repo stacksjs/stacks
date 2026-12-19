@@ -21,16 +21,11 @@ export function createPersistentNonceStore(
   return {
     consume(nonce: string, expiresAtMs: number, nowMs = Date.now()): boolean {
       const clean = nonce.trim()
-      if (!clean || expiresAtMs <= nowMs)
-        return false
-
-      const existing = kv.get<{ exp: number }>(namespace, clean, nowMs)
-      if (existing && existing.exp > nowMs)
+      if (!clean || !Number.isFinite(expiresAtMs) || !Number.isFinite(nowMs) || expiresAtMs <= nowMs)
         return false
 
       const ttlSeconds = Math.max(1, Math.ceil((expiresAtMs - nowMs) / 1000))
-      kv.set(namespace, clean, { exp: expiresAtMs }, ttlSeconds, nowMs)
-      return true
+      return kv.setIfAbsent(namespace, clean, { exp: expiresAtMs }, ttlSeconds, nowMs)
     },
 
     has(nonce: string, nowMs = Date.now()): boolean {

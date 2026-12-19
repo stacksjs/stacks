@@ -30,7 +30,8 @@ export function buildProblemDetails(input: {
 }): ProblemDetails {
   const safeCode = input.code.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_') || 'internal_error'
   const base = (input.typeBaseUrl ?? 'https://stacksjs.org/problems').replace(/\/+$/, '')
-  const status = Math.max(400, Math.min(599, Math.floor(input.status)))
+  const rawStatus = Number.isFinite(input.status) ? Math.floor(input.status) : 500
+  const status = Math.max(400, Math.min(599, rawStatus))
 
   const problem: ProblemDetails = {
     type: `${base}/${safeCode}`,
@@ -42,8 +43,12 @@ export function buildProblemDetails(input: {
 
   if (input.instance)
     problem.instance = scrubSecretsFromString(input.instance.replace(/\?.*$/s, '').slice(0, 200))
-  if (input.requestId)
-    problem.requestId = input.requestId.trim().slice(0, 64)
+  if (input.requestId) {
+    // eslint-disable-next-line no-control-regex
+    const cleanId = input.requestId.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 64)
+    if (cleanId)
+      problem.requestId = cleanId
+  }
   if (input.errors)
     problem.errors = scrubSecretsFromObject(input.errors)
 

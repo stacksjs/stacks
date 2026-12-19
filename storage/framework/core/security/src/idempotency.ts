@@ -24,6 +24,7 @@ export interface IdempotencyStore {
 
 export class MemoryIdempotencyStore implements IdempotencyStore {
   private readonly records = new Map<string, StoredIdempotencyRecord>()
+  private lastSweepMs = 0
 
   constructor(private readonly maxEntries = 5_000) {}
 
@@ -39,9 +40,12 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
   }
 
   set(record: StoredIdempotencyRecord, nowMs: number = Date.now()): void {
-    for (const [k, v] of this.records.entries()) {
-      if (v.expiresAtMs <= nowMs)
-        this.records.delete(k)
+    if (this.records.size >= this.maxEntries || nowMs - this.lastSweepMs >= 10_000) {
+      for (const [k, v] of this.records.entries()) {
+        if (v.expiresAtMs <= nowMs)
+          this.records.delete(k)
+      }
+      this.lastSweepMs = nowMs
     }
     if (this.records.size >= this.maxEntries) {
       const oldest = this.records.keys().next().value
@@ -95,7 +99,7 @@ export async function withIdempotencyKey(options: {
   const nowMs = (options.now ?? new Date()).getTime()
   const rawTtl = options.ttlSeconds ?? 3600
   const ttlMs = (Number.isFinite(rawTtl) ? Math.max(30, Math.min(86_400, rawTtl)) : 3600) * 1000
-  const compositeKey = `${options.scope}:${options.idempotencyKey}`
+  const compositeKey = JSON.stringify([options.scope, options.idempotencyKey])
   const payloadHash = sha256Hex(canonicalSecurityJson(options.payload))
 
   const existing = await options.store.get(compositeKey, nowMs)
@@ -127,10 +131,9 @@ export async function withIdempotencyKey(options: {
     const completed = await pending.promise
     return new Response(completed.body, {
       status: completed.status,
-      headers: {
-        ...completed.headers,
-        'X-Idempotent-Replayed': 'true',
-      },
+      headers: completed.cacheable
+        ? { ...completed.headers, 'X-Idempotent-Replayed': 'true' }
+        : { ...completed.headers },
     })
   }
 

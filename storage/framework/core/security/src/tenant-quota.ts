@@ -31,12 +31,37 @@ export interface TenantQuotaGuard {
   getThrottledTotal: () => number
 }
 
-export function createTenantQuotaGuard(policies: Record<string, QuotaDimensionPolicy>): TenantQuotaGuard {
-  const buckets = new Map<string, QuotaWindowState>()
+export function createTenantQuotaGuard(
+  policies: Record<string, QuotaDimensionPolicy>,
+  options: { maxBuckets?: number } = {},
+): TenantQuotaGuard {
+  for (const [dim, policy] of Object.entries(policies)) {
+    if (!Number.isFinite(policy.windowSeconds) || policy.windowSeconds <= 0) {
+      throw new RangeError(`Quota policy "${dim}" requires a positive finite windowSeconds`)
+    }
+    if (!Number.isFinite(policy.limit) || policy.limit < 0) {
+      throw new RangeError(`Quota policy "${dim}" requires a non-negative finite limit`)
+    }
+  }
+  const maxBuckets = Math.max(100, Math.floor(options.maxBuckets ?? 20_000))
+  const buckets = new Map<string, QuotaWindowState & { windowSeconds: number }>()
   let throttledTotal = 0
 
   function bucketKey(tenantId: string, dimension: string): string {
-    return `${tenantId}::${dimension}`
+    return JSON.stringify([tenantId, dimension])
+  }
+
+  function pruneStale(nowSec: number): void {
+    for (const [k, st] of buckets.entries()) {
+      if (st.windowStartSec + st.windowSeconds <= nowSec) {
+        buckets.delete(k)
+      }
+    }
+    while (buckets.size >= maxBuckets) {
+      const oldest = buckets.keys().next().value
+      if (oldest === undefined) break
+      buckets.delete(oldest)
+    }
   }
 
   function consume(tenantId: string, dimension: string, amount = 1, nowMs = Date.now()): QuotaConsumptionResult {
@@ -47,14 +72,17 @@ export function createTenantQuotaGuard(policies: Record<string, QuotaDimensionPo
     if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
       throw new RangeError(`Invalid quota amount: ${String(amount)}`)
     }
-    const nowSec = Math.floor(nowMs / 1000)
+    const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now()
+    const nowSec = Math.floor(safeNowMs / 1000)
     const windowStartSec = Math.floor(nowSec / policy.windowSeconds) * policy.windowSeconds
     const resetAtEpochSec = windowStartSec + policy.windowSeconds
+    if (buckets.size >= maxBuckets)
+      pruneStale(nowSec)
     const key = bucketKey(tenantId, dimension)
     const existing = buckets.get(key)
-    const state: QuotaWindowState = existing && existing.windowStartSec === windowStartSec
+    const state: QuotaWindowState & { windowSeconds: number } = existing && existing.windowStartSec === windowStartSec
       ? existing
-      : { windowStartSec, used: 0 }
+      : { windowStartSec, used: 0, windowSeconds: policy.windowSeconds }
 
     const effectiveLimit = Math.floor(policy.limit * (policy.burstMultiplier ?? 1))
     const softWarnThreshold = Math.floor(policy.limit * (policy.softWarnRatio ?? 0.8))

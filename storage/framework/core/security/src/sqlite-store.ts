@@ -21,46 +21,97 @@ export interface SqliteKvEntry<T = unknown> {
 export interface SqliteKvStore {
   get: <T = unknown>(namespace: string, key: string, nowMs?: number) => T | null
   set: <T = unknown>(namespace: string, key: string, value: T, ttlSeconds?: number | null, nowMs?: number) => void
+  setIfAbsent: <T = unknown>(namespace: string, key: string, value: T, ttlSeconds?: number | null, nowMs?: number) => boolean
+  take: <T = unknown>(namespace: string, key: string, nowMs?: number) => T | null
   delete: (namespace: string, key: string) => boolean
-  list: <T = unknown>(namespace: string, nowMs?: number) => Array<{ key: string, value: T, updatedAt: string }>
+  list: <T = unknown>(namespace: string, nowMs?: number) => Array<{ key: string, value: T, updatedAt: string, expiresAtMs: number | null }>
   purgeExpired: (nowMs?: number) => number
   count: (namespace?: string, nowMs?: number) => number
+  ping: () => boolean
   close: () => void
 }
 
-export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
-  const db = new Database(dbPath, { create: true })
-  db.run('PRAGMA journal_mode = WAL;')
-  db.run('PRAGMA busy_timeout = 5000;')
-  db.run('PRAGMA secure_delete = ON;')
-  db.run(`
-    CREATE TABLE IF NOT EXISTS stacks_security_kv (
-      namespace TEXT NOT NULL,
-      item_key TEXT NOT NULL,
-      value_json TEXT NOT NULL,
-      expires_at_ms INTEGER,
-      updated_at TEXT NOT NULL,
-      PRIMARY KEY (namespace, item_key)
-    );
-    CREATE INDEX IF NOT EXISTS idx_stacks_security_kv_exp ON stacks_security_kv(expires_at_ms);
-  `)
+const SAFE_TABLE_NAME_RE = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/
 
-  const getStmt = db.query('SELECT value_json, expires_at_ms FROM stacks_security_kv WHERE namespace = ? AND item_key = ?')
+export function createSqliteKvStore(dbPath = ':memory:', options: { tableName?: string } = {}): SqliteKvStore {
+  const table = options.tableName ?? 'stacks_security_kv'
+  if (!SAFE_TABLE_NAME_RE.test(table)) {
+    throw new RangeError(`Invalid SQLite KV tableName "${table}"`)
+  }
+  const db = new Database(dbPath, { create: true })
+  try {
+    db.run('PRAGMA journal_mode = WAL;')
+    db.run('PRAGMA busy_timeout = 5000;')
+    db.run('PRAGMA secure_delete = ON;')
+    db.run(`
+      CREATE TABLE IF NOT EXISTS ${table} (
+        namespace TEXT NOT NULL,
+        item_key TEXT NOT NULL,
+        value_json TEXT NOT NULL,
+        expires_at_ms INTEGER,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (namespace, item_key)
+      );
+      CREATE INDEX IF NOT EXISTS idx_${table}_exp ON ${table}(expires_at_ms);
+    `)
+  }
+  catch (err) {
+    try {
+      db.close()
+    }
+    catch {}
+    throw err
+  }
+
+  const getStmt = db.query(`SELECT value_json, expires_at_ms FROM ${table} WHERE namespace = ? AND item_key = ?`)
   const setStmt = db.query(`
-    INSERT INTO stacks_security_kv (namespace, item_key, value_json, expires_at_ms, updated_at)
+    INSERT INTO ${table} (namespace, item_key, value_json, expires_at_ms, updated_at)
     VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(namespace, item_key) DO UPDATE SET
       value_json = excluded.value_json,
       expires_at_ms = excluded.expires_at_ms,
       updated_at = excluded.updated_at
   `)
-  const delStmt = db.query('DELETE FROM stacks_security_kv WHERE namespace = ? AND item_key = ?')
-  const listStmt = db.query('SELECT item_key, value_json, updated_at FROM stacks_security_kv WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
-  const purgeStmt = db.query('DELETE FROM stacks_security_kv WHERE expires_at_ms IS NOT NULL AND expires_at_ms <= ?')
-  const countAllRawStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv')
-  const countNsRawStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv WHERE namespace = ?')
-  const countAllActiveStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv WHERE expires_at_ms IS NULL OR expires_at_ms > ?')
-  const countNsActiveStmt = db.query('SELECT COUNT(*) as total FROM stacks_security_kv WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?)')
+  const setIfAbsentStmt = db.query(`
+    INSERT INTO ${table} (namespace, item_key, value_json, expires_at_ms, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(namespace, item_key) DO UPDATE SET
+      value_json = excluded.value_json,
+      expires_at_ms = excluded.expires_at_ms,
+      updated_at = excluded.updated_at
+    WHERE ${table}.expires_at_ms IS NOT NULL AND ${table}.expires_at_ms <= ?
+  `)
+  const takeStmt = db.query(`DELETE FROM ${table} WHERE namespace = ? AND item_key = ? RETURNING value_json, expires_at_ms`)
+  const delStmt = db.query(`DELETE FROM ${table} WHERE namespace = ? AND item_key = ?`)
+  const listStmt = db.query(`SELECT item_key, value_json, updated_at, expires_at_ms FROM ${table} WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC`)
+  const purgeStmt = db.query(`DELETE FROM ${table} WHERE expires_at_ms IS NOT NULL AND expires_at_ms <= ?`)
+  const countAllActiveStmt = db.query(`SELECT COUNT(*) as total FROM ${table} WHERE expires_at_ms IS NULL OR expires_at_ms > ?`)
+  const countNsActiveStmt = db.query(`SELECT COUNT(*) as total FROM ${table} WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?)`)
+  const pingStmt = db.query('SELECT 1 as ok')
+
+  function serializeValue(value: unknown): string {
+    if (value === undefined) {
+      throw new RangeError('SqliteKvStore value cannot be undefined')
+    }
+    const serialized = JSON.stringify(value)
+    if (serialized === undefined) {
+      throw new RangeError('SqliteKvStore value is not JSON-serializable')
+    }
+    return serialized
+  }
+
+  function resolveExpiry(ttlSeconds: number | null | undefined, nowMs: number): number | null {
+    if (!Number.isFinite(nowMs)) {
+      throw new RangeError('nowMs must be finite')
+    }
+    if (ttlSeconds !== null && ttlSeconds !== undefined) {
+      if (typeof ttlSeconds !== 'number' || !Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
+        throw new RangeError('ttlSeconds must be a positive finite number when provided')
+      }
+      return nowMs + ttlSeconds * 1000
+    }
+    return null
+  }
 
   return {
     get<T = unknown>(namespace: string, key: string, nowMs = Date.now()): T | null {
@@ -68,7 +119,6 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
       if (!row)
         return null
       if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs) {
-        delStmt.run(namespace, key)
         return null
       }
       try {
@@ -80,13 +130,28 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
     },
 
     set<T = unknown>(namespace: string, key: string, value: T, ttlSeconds?: number | null, nowMs = Date.now()): void {
-      if (ttlSeconds !== null && ttlSeconds !== undefined) {
-        if (typeof ttlSeconds !== 'number' || !Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
-          throw new RangeError('ttlSeconds must be a positive finite number when provided')
-        }
+      const exp = resolveExpiry(ttlSeconds, nowMs)
+      setStmt.run(namespace, key, serializeValue(value), exp, new Date(nowMs).toISOString())
+    },
+
+    setIfAbsent<T = unknown>(namespace: string, key: string, value: T, ttlSeconds?: number | null, nowMs = Date.now()): boolean {
+      const exp = resolveExpiry(ttlSeconds, nowMs)
+      const res = setIfAbsentStmt.run(namespace, key, serializeValue(value), exp, new Date(nowMs).toISOString(), nowMs) as { changes?: number }
+      return Number(res?.changes ?? 0) > 0
+    },
+
+    take<T = unknown>(namespace: string, key: string, nowMs = Date.now()): T | null {
+      const row = takeStmt.get(namespace, key) as { value_json: string, expires_at_ms: number | null } | null
+      if (!row)
+        return null
+      if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs)
+        return null
+      try {
+        return JSON.parse(row.value_json) as T
       }
-      const exp = ttlSeconds !== null && ttlSeconds !== undefined ? nowMs + ttlSeconds * 1000 : null
-      setStmt.run(namespace, key, JSON.stringify(value), exp, new Date(nowMs).toISOString())
+      catch {
+        return null
+      }
     },
 
     delete(namespace: string, key: string): boolean {
@@ -94,12 +159,12 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
       return Number(res?.changes ?? 0) > 0
     },
 
-    list<T = unknown>(namespace: string, nowMs = Date.now()): Array<{ key: string, value: T, updatedAt: string }> {
-      const rows = listStmt.all(namespace, nowMs) as Array<{ item_key: string, value_json: string, updated_at: string }>
-      const out: Array<{ key: string, value: T, updatedAt: string }> = []
+    list<T = unknown>(namespace: string, nowMs = Date.now()): Array<{ key: string, value: T, updatedAt: string, expiresAtMs: number | null }> {
+      const rows = listStmt.all(namespace, nowMs) as Array<{ item_key: string, value_json: string, updated_at: string, expires_at_ms: number | null }>
+      const out: Array<{ key: string, value: T, updatedAt: string, expiresAtMs: number | null }> = []
       for (const row of rows) {
         try {
-          out.push({ key: row.item_key, value: JSON.parse(row.value_json) as T, updatedAt: row.updated_at })
+          out.push({ key: row.item_key, value: JSON.parse(row.value_json) as T, updatedAt: row.updated_at, expiresAtMs: row.expires_at_ms })
         }
         catch {}
       }
@@ -111,13 +176,20 @@ export function createSqliteKvStore(dbPath = ':memory:'): SqliteKvStore {
       return Number(res?.changes ?? 0)
     },
 
-    count(namespace?: string, nowMs?: number): number {
-      const row = (
-        typeof nowMs === 'number' && Number.isFinite(nowMs)
-          ? (namespace ? countNsActiveStmt.get(namespace, nowMs) : countAllActiveStmt.get(nowMs))
-          : (namespace ? countNsRawStmt.get(namespace) : countAllRawStmt.get())
-      ) as { total?: number } | null
+    count(namespace?: string, nowMs = Date.now()): number {
+      const safeNow = Number.isFinite(nowMs) ? nowMs : Date.now()
+      const row = (namespace ? countNsActiveStmt.get(namespace, safeNow) : countAllActiveStmt.get(safeNow)) as { total?: number } | null
       return Number(row?.total ?? 0)
+    },
+
+    ping(): boolean {
+      try {
+        const row = pingStmt.get() as { ok?: number } | null
+        return row?.ok === 1
+      }
+      catch {
+        return false
+      }
     },
 
     close(): void {
