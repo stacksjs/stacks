@@ -378,6 +378,22 @@ describe('useServerList', () => {
     expect(list.loading()).toBe(false)
   })
 
+  it('accepts decimal count strings but preserves the last page when a supplied total is invalid', async () => {
+    let answer: { records: string[], total: unknown } = { records: ['one'], total: '12' }
+    const fetch = async () => answer as { records: string[], total: number }
+    const list = useServerList<string>({ fetch })
+    await list.load()
+    expect(list.total()).toBe(12)
+    for (const total of ['bad', ' ', null, [], false, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      answer = { records: [], total }
+      await list.load()
+      expect(list.loadError()).toContain('invalid total')
+      expect(list.records()).toEqual(['one'])
+      expect(list.total()).toBe(12)
+      await expect(readEveryPage(fetch)).rejects.toThrow('invalid total')
+    }
+  })
+
   it('reports a failed load, and ignores one that a newer load replaced', async () => {
     const errors: unknown[] = []
     let calls = 0

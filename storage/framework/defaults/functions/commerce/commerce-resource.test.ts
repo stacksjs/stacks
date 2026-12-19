@@ -69,10 +69,12 @@ for (const make of [commerce, shipping]) {
     it('keeps the row when a delete is refused in a successful HTTP response', async () => {
       const resource = make()
       resource.items.value = [saved]
-      responses.push(Response.json({ success: false, error: 'Still in use' }))
-      expect(await resource.remove(1)).toBeFalse()
-      expect(resource.items.value).toEqual([saved])
-      expect(useToasts().toasts().at(-1)?.type).toBe('error')
+      for (const refusal of [{ success: false, error: 'Still in use' }, { ok: false, message: 'Still in use' }]) {
+        responses.push(Response.json(refusal))
+        expect(await resource.remove(1)).toBeFalse()
+        expect(resource.items.value).toEqual([saved])
+        expect(useToasts().toasts().at(-1)?.type).toBe('error')
+      }
     })
 
     it('retains the last list on malformed responses but honors an empty result', async () => {

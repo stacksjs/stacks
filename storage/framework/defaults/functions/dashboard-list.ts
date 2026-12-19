@@ -269,6 +269,15 @@ export interface ServerListPage<T> {
   page?: number
 }
 
+function pageTotal(value: unknown): number | undefined {
+  if (value === undefined)
+    return undefined
+  const count = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0)
+    throw new TypeError('Server returned a page with an invalid total')
+  return count
+}
+
 export interface ServerListOptions<T> {
   /**
    * Ask for one page. `params` carries `sort`, `direction`, the search, the filters,
@@ -445,8 +454,9 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
         return
       if (!Array.isArray(result?.records))
         throw new TypeError('Server returned a page without records')
+      const count = pageTotal(result.total)
       records.set(result.records)
-      total.set(Number(result.total) || 0)
+      total.set(count ?? 0)
       const reportedPage = Number(result.page)
       const serverPage = Number.isSafeInteger(reportedPage) && reportedPage > 0 ? reportedPage : requestedPage
       if (serverPage !== page()) {
@@ -604,8 +614,9 @@ export async function readEveryPage<T>(
     options.signal?.throwIfAborted()
     if (!Array.isArray(data?.records))
       throw new TypeError('Server returned a page without records')
+    const count = pageTotal(data.total)
     all.push(...data.records)
-    if (data.records.length < LARGEST_PAGE || all.length >= Number(data.total))
+    if (data.records.length < LARGEST_PAGE || (count !== undefined && all.length >= count))
       return all
   }
   return all

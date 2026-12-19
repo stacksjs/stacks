@@ -29,6 +29,7 @@ function isRow(value: unknown): value is CommerceRecord {
 function checkSuccess(payload: unknown): void {
   if (payload === false || (payload && typeof payload === 'object' && (
     ('success' in payload && payload.success === false)
+    || ('ok' in payload && payload.ok === false)
     || ('error' in payload && payload.error)
   )))
     throw new Error('The server rejected the request')
