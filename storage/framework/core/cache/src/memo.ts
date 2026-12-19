@@ -95,18 +95,22 @@ export class MemoizedCache implements CacheDriver {
     this.entries.set(key, entry)
   }
 
-  private async resolveUnderlyingExpiresAt(key: string): Promise<number | null> {
-    if (typeof this.store.getTtl !== 'function')
-      return null
+  /** Only a zero deadline means forever. A missing deadline can mean the value already expired. */
+  private async mirrorStored(key: string, value: unknown, hasValue = true): Promise<void> {
+    this.entries.delete(key)
+    if (hasValue && value === undefined)
+      return
+    let deadline: number | undefined
     try {
-      const raw = await this.store.getTtl(key)
-      if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0)
-        return raw
+      deadline = await this.store.getTtl(key)
     }
     catch {
-      // Best-effort TTL mirroring
+      // A metadata lookup failure should not fail the operation or pin the value.
+      return
     }
-    return null
+    if (deadline === undefined || !Number.isFinite(deadline) || (deadline !== 0 && deadline <= Date.now()))
+      return
+    this.writeEntry(key, { found: true, hasValue, value, expiresAt: deadline === 0 ? null : deadline })
   }
 
   /**
@@ -139,13 +143,10 @@ export class MemoizedCache implements CacheDriver {
       return cached.found ? (cached.value as T) : undefined
 
     const value = await this.store.get<T>(key)
-    const expiresAt = value !== undefined ? await this.resolveUnderlyingExpiresAt(key) : null
-    this.writeEntry(key, {
-      found: value !== undefined,
-      hasValue: true,
-      value,
-      expiresAt,
-    })
+    if (value !== undefined)
+      await this.mirrorStored(key, value)
+    else
+      this.writeEntry(key, { found: false, hasValue: true, value: undefined, expiresAt: null })
     return value
   }
 
@@ -169,8 +170,7 @@ export class MemoizedCache implements CacheDriver {
       for (const key of missingKeys) {
         if (Object.prototype.hasOwnProperty.call(fetched, key) && fetched[key] !== undefined) {
           Object.defineProperty(result, key, { value: fetched[key], enumerable: true, writable: true, configurable: true })
-          const expiresAt = await this.resolveUnderlyingExpiresAt(key)
-          this.writeEntry(key, { found: true, hasValue: true, value: fetched[key], expiresAt })
+          await this.mirrorStored(key, fetched[key])
         }
         else {
           this.writeEntry(key, { found: false, hasValue: true, value: undefined, expiresAt: null })
@@ -187,11 +187,7 @@ export class MemoizedCache implements CacheDriver {
       this.entries.delete(key)
       return false
     }
-    if (value === undefined || (ttl !== undefined && ttl < 0)) {
-      this.entries.delete(key)
-      return true
-    }
-    this.writeEntry(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
+    await this.mirrorStored(key, value)
     return true
   }
 
@@ -206,14 +202,8 @@ export class MemoizedCache implements CacheDriver {
         this.entries.delete(entry.key)
       return false
     }
-    for (const entry of entries) {
-      if (entry.value === undefined || (entry.ttl !== undefined && entry.ttl < 0)) {
-        this.entries.delete(entry.key)
-      }
-      else {
-        this.writeEntry(entry.key, { found: true, hasValue: true, value: entry.value, expiresAt: computeMemoExpiresAt(entry.ttl) })
-      }
-    }
+    for (const entry of entries)
+      await this.mirrorStored(entry.key, entry.value)
     return true
   }
 
@@ -233,10 +223,7 @@ export class MemoizedCache implements CacheDriver {
       return cached.value as T
 
     const value = await this.store.getOrSet(key, fetcher, ttl)
-    if (value === undefined)
-      this.entries.delete(key)
-    else
-      this.writeEntry(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
+    await this.mirrorStored(key, value)
     return value
   }
 
@@ -246,10 +233,7 @@ export class MemoizedCache implements CacheDriver {
       return cached.value as T
 
     const value = await this.store.remember(key, ttl, callback)
-    if (value === undefined)
-      this.entries.delete(key)
-    else
-      this.writeEntry(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
+    await this.mirrorStored(key, value)
     return value
   }
 
@@ -259,10 +243,7 @@ export class MemoizedCache implements CacheDriver {
       return cached.value as T
 
     const value = await this.store.rememberForever(key, callback)
-    if (value === undefined)
-      this.entries.delete(key)
-    else
-      this.writeEntry(key, { found: true, hasValue: true, value, expiresAt: null })
+    await this.mirrorStored(key, value)
     return value
   }
 
@@ -271,6 +252,13 @@ export class MemoizedCache implements CacheDriver {
   }
 
   async flexible<T>(key: string, ttl: [number, number], callback: () => T | Promise<T>): Promise<T> {
+    // A zero fresh window still needs the store's stale-while-revalidate path.
+    if (ttl[0] === 0) {
+      if (typeof this.store.flexible === 'function')
+        return this.store.flexible(key, ttl, callback)
+      return callback()
+    }
+
     const cached = this.readEntry(key)
     if (cached !== undefined && cached.found && cached.hasValue)
       return cached.value as T
@@ -307,13 +295,10 @@ export class MemoizedCache implements CacheDriver {
       return cached.found
 
     const exists = await this.store.has(key)
-    const expiresAt = exists ? await this.resolveUnderlyingExpiresAt(key) : null
-    this.writeEntry(key, {
-      found: exists,
-      hasValue: !exists,
-      value: undefined,
-      expiresAt,
-    })
+    if (exists)
+      await this.mirrorStored(key, undefined, false)
+    else
+      this.writeEntry(key, { found: false, hasValue: true, value: undefined, expiresAt: null })
     return exists
   }
 
@@ -373,10 +358,7 @@ export class MemoizedCache implements CacheDriver {
   async add<T>(key: string, value: T, ttl?: number): Promise<boolean> {
     const stored = await this.store.add<T>(key, value, ttl)
     if (stored) {
-      if (value === undefined)
-        this.entries.delete(key)
-      else
-        this.entries.set(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
+      await this.mirrorStored(key, value)
     }
     else {
       // Underlying store already had a value; invalidate a stale negative memo entry
@@ -389,15 +371,13 @@ export class MemoizedCache implements CacheDriver {
 
   async increment(key: string, amount = 1): Promise<number> {
     const next = await this.store.increment(key, amount)
-    const existing = this.readEntry(key)
-    this.entries.set(key, { found: true, hasValue: true, value: next, expiresAt: existing?.expiresAt ?? null })
+    await this.mirrorStored(key, next)
     return next
   }
 
   async decrement(key: string, amount = 1): Promise<number> {
     const next = await this.store.decrement(key, amount)
-    const existing = this.readEntry(key)
-    this.entries.set(key, { found: true, hasValue: true, value: next, expiresAt: existing?.expiresAt ?? null })
+    await this.mirrorStored(key, next)
     return next
   }
 

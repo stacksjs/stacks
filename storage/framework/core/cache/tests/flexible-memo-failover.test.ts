@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from 'bun:test'
+import { describe, expect, it, setSystemTime, spyOn } from 'bun:test'
 import {
   cache,
   cacheFromConfig,
@@ -6,6 +6,7 @@ import {
   createFailoverCache,
   createMemoryCache,
   createLruCache,
+  MemoizedCache,
   runWithCacheMemoScope,
   StacksCache,
 } from '../src'
@@ -126,6 +127,100 @@ describe('cache.flexible() (Stale-While-Revalidate)', () => {
 })
 
 describe('cache.memo() (per-request memoization)', () => {
+  it('bounds add and counter mutations and reclaims expired entries first', async () => {
+    const start = Date.now()
+    try {
+      setSystemTime(new Date(start))
+      const store = createLruCache({ stdTTL: 0.1 })
+      const memo = new MemoizedCache(store, undefined, 1)
+      await memo.set('initial', 0)
+      await memo.add('added', 1)
+      expect(memo.memoSize).toBe(1)
+      await memo.increment('up')
+      expect(memo.memoSize).toBe(1)
+      await memo.decrement('down')
+      expect(memo.memoSize).toBe(1)
+
+      const pair = new MemoizedCache(store, undefined, 2)
+      await pair.add('live', 1, 0)
+      await pair.increment('expiring')
+      setSystemTime(new Date(start + 100))
+      expect(await memo.get('down')).toBeUndefined()
+      await pair.decrement('replacement')
+      expect(pair.memoSize).toBe(2)
+      const getSpy = spyOn(store, 'get')
+      expect(await pair.get('live')).toBe(1)
+      expect(getSpy).not.toHaveBeenCalled()
+      expect(await pair.get('expiring')).toBeUndefined()
+    }
+    finally {
+      setSystemTime()
+    }
+  })
+
+  it('bypasses the memo for zero freshness, allowing stale reads to trigger refresh', async () => {
+    const memo = createLruCache().memo()
+    let calls = 0
+    expect(await memo.flexible('uncached', [0, 0], () => ++calls)).toBe(1)
+    expect(await memo.flexible('uncached', [0, 0], () => ++calls)).toBe(2)
+    expect(await memo.flexible('stale', [0, 60], () => ++calls)).toBe(3)
+    expect(await memo.flexible('stale', [0, 60], () => ++calls)).toBe(3)
+    await Bun.sleep(0)
+    expect(calls).toBe(4)
+    expect(memo.memoSize).toBe(0)
+    expect(await memo.flexible('stale', [0, 60], () => ++calls)).toBe(4)
+    await memo.set('existing', 'old')
+    expect(await memo.flexible('existing', [0, 0], () => 'new')).toBe('new')
+  })
+
+  it('uses the stored deadline on cache-aside hits and the store default on misses', async () => {
+    const start = Date.now()
+    try {
+      setSystemTime(new Date(start))
+      const store = createLruCache({ stdTTL: 0.1 })
+      const memo = store.memo()
+      const keys = ['remember', 'forever', 'getOrSet']
+      for (const key of keys)
+        await store.set(key, 'old')
+      setSystemTime(new Date(start + 90))
+      expect(await memo.remember('remember', 60, () => 'new')).toBe('old')
+      expect(await memo.rememberForever('forever', () => 'new')).toBe('old')
+      expect(await memo.getOrSet('getOrSet', () => 'new', 60)).toBe('old')
+      expect(await memo.getOrSet('filled', () => 'new')).toBe('new')
+      setSystemTime(new Date(start + 100))
+      expect(await memo.mget([...keys, 'filled'])).toEqual({ filled: 'new' })
+      setSystemTime(new Date(start + 190))
+      expect(await memo.get('filled')).toBeUndefined()
+    }
+    finally {
+      setSystemTime()
+    }
+  })
+
+  it('mirrors default expiry on set, mset and add while explicit zero stays permanent', async () => {
+    const start = Date.now()
+    try {
+      setSystemTime(new Date(start))
+      const memo = createLruCache({ stdTTL: 0.05 }).memo()
+      await memo.set('single', 1)
+      await memo.set('singleForever', 2, 0)
+      await memo.mset([{ key: 'multi', value: 3 }, { key: 'multiForever', value: 4, ttl: 0 }])
+      await memo.add('added', 5)
+      await memo.add('addedForever', 6, 0)
+      expect(memo.memoSize).toBe(6)
+      setSystemTime(new Date(start + 49))
+      expect(await memo.mget(['single', 'multi', 'added'])).toEqual({ single: 1, multi: 3, added: 5 })
+      setSystemTime(new Date(start + 50))
+      expect(await memo.mget(['single', 'multi', 'added'])).toEqual({})
+      expect(await memo.mget(['singleForever', 'multiForever', 'addedForever'])).toEqual({
+        singleForever: 2, multiForever: 4, addedForever: 6,
+      })
+    }
+    finally {
+      setSystemTime()
+    }
+  })
+
   it('memoizes repeated get, mget, has, and remember calls and updates/invalidates on mutations', async () => {
     const store = createMemoryCache()
     await store.set('user:1', { name: 'Ada' })
