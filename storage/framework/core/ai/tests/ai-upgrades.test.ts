@@ -692,6 +692,20 @@ describe('search.ts driver fixes (Ollama batched /api/embed, fallback, retry, co
     await expect(createEmbedding(['a', 'b'], options)).rejects.toThrow(/indices/)
   })
 
+  test('rejects malformed embedding batches before indexing any documents', async () => {
+    const index = new VectorIndex({ provider: 'openai', apiKey: 'test', config: {} })
+    const documents = [{ id: 'a', content: 'one' }, { id: 'b', content: 'two' }]
+    for (const embedding of [undefined, [], 'value', [null], ['1'], [1, 2]]) {
+      const data = [{ index: 0, embedding: [1] }, { index: 1, embedding }]
+      globalThis.fetch = (async () => Response.json({ data })) as typeof fetch
+      await expect(index.add(documents)).rejects.toThrow(/embedding/i)
+      expect(index.size).toBe(0)
+    }
+    globalThis.fetch = (async () => new Response('{"data":[{"embedding":[1]},{"embedding":[1e999]}]}')) as typeof fetch
+    await expect(index.add(documents)).rejects.toThrow(/embedding/i)
+    expect(index.size).toBe(0)
+  })
+
   test('uses Ollama /api/embed in one batched call, falls back to /api/embeddings on 404, and records usage', async () => {
     const usageRecords: any[] = []
     onUsage(r => { usageRecords.push(r) })

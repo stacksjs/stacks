@@ -423,8 +423,13 @@ export function streamChat(
 
 /** Match vectors to inputs even when an OpenAI-compatible endpoint reorders a batch. */
 export function orderedEmbeddings(rows: Array<{ index?: number, embedding: number[] }>, count: number): number[][] {
-  if (rows.length !== count)
+  if (!Array.isArray(rows) || rows.length !== count)
     throw new Error('OpenAI returned an incomplete embedding batch')
+  const dimensions = rows[0]?.embedding?.length
+  for (const row of rows) {
+    if (!Array.isArray(row?.embedding) || !dimensions || row.embedding.length !== dimensions || !row.embedding.every(Number.isFinite))
+      throw new Error('OpenAI returned an invalid embedding vector or inconsistent dimensions')
+  }
   // Some compatible endpoints omit indices entirely and use response order.
   if (rows.some(row => row.index !== undefined)) {
     rows = [...rows].sort((a, b) => (a.index ?? -1) - (b.index ?? -1))
