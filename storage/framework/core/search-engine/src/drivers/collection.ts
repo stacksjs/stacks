@@ -772,37 +772,37 @@ const collectionDriver: SearchEngineDriver = {
     let failed = 0
     const batchSize = Math.max(1, options?.batchSize ?? 1000)
 
-    for await (const entry of streamImportDocs(source)) {
-      if (entry.error || !entry.doc) {
-        failed++
-        if (failureSample.length < sampleSize)
-          failureSample.push({ line: entry.line, error: entry.error ?? 'Invalid document' })
-        continue
-      }
-      const doc = entry.doc
+    function refuse(failure: SearchImportFailure): void {
+      failed++
+      if (failureSample.length < sampleSize)
+        failureSample.push(failure)
+    }
+
+    function writeEntry(entry: { doc?: Record<string, unknown>, line: number, error?: string }): void {
+      const { doc, line, error } = entry
+      if (error || !doc)
+        return refuse({ line, error: error ?? 'Invalid document' })
       const key = documentKey(doc, state.primaryKey)
-      if (key == null) {
-        failed++
-        if (failureSample.length < sampleSize)
-          failureSample.push({ line: entry.line, error: `Missing or invalid primary key "${state.primaryKey}"` })
-        continue
-      }
+      if (key === undefined)
+        return refuse({ line, error: `Missing or invalid primary key "${state.primaryKey}"` })
       const previous = state.documents.get(key)
-      if ((options?.action === 'create' && previous) || (options?.action === 'update' && !previous)) {
-        failed++
-        if (failureSample.length < sampleSize)
-          failureSample.push({ line: entry.line, id: doc[state.primaryKey], error: previous ? 'Document already exists' : 'Document not found' })
-        continue
-      }
+      if ((options?.action === 'create' && previous) || (options?.action === 'update' && !previous))
+        return refuse({ line, id: doc[state.primaryKey], error: previous ? 'Document already exists' : 'Document not found' })
+
       const merge = options?.action === 'update' || options?.action === 'emplace'
       state.documents.set(key, merge ? { ...previous, ...doc } : { ...doc })
       imported++
+    }
+
+    for await (const entry of streamImportDocs(source)) {
+      writeEntry(entry)
       if ((imported + failed) % batchSize === 0)
         options?.onProgress?.({ imported, failed })
     }
 
     state.updatedAt = new Date().toISOString()
-    options?.onProgress?.({ imported, failed })
+    if ((imported + failed) % batchSize !== 0)
+      options?.onProgress?.({ imported, failed })
     return { imported, failed, failureSample }
   },
 

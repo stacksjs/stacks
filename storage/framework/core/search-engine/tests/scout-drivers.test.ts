@@ -91,6 +91,15 @@ describe('Scout zero-dependency drivers (database, collection, null)', () => {
       expect(result.union?.estimatedTotalHits).toBe(4)
     })
 
+    it('reports progress once per batch including failed rows', async () => {
+      const progress: Array<{ imported: number, failed: number }> = []
+      await collectionDriver.importDocuments('books', [{ id: 1 }, {}, {}, { id: 2 }], {
+        batchSize: 2,
+        onProgress: totals => progress.push(totals),
+      })
+      expect(progress).toEqual([{ imported: 1, failed: 1 }, { imported: 2, failed: 2 }])
+    })
+
     it('supports indexing, tokenized search, filters, sorting, pagination, aliases, and multiSearch union', async () => {
       await collectionDriver.addDocuments('products', [
         { id: '1', name: 'Mechanical Keyboard', category: 'peripherals', price: 150, in_stock: true },
