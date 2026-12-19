@@ -166,3 +166,26 @@ describe('Compliance Governance Library & Catalog', () => {
     expect(localOnly.filter(v => v.active).length).toBe(0)
   })
 })
+
+it('uses the same latest result for coverage and risk after a check is retried', () => {
+  const results = [
+    mockResult('mfa', 'fail', ['CC6.1']),
+    mockResult('mfa', 'pass', ['CC6.1']),
+  ]
+  const coverage = buildCriteriaCoverage(results).find(row => row.code === 'CC6.1')!
+  expect(coverage.status).toBe('covered')
+  expect(coverage.checks).toHaveLength(1)
+  const risk = evaluateRiskRegister(results).find(row => row.id === 'risk-account-takeover')!
+  expect(risk.passingChecks).toContain('mfa')
+  expect(risk.failingChecks).toEqual([])
+})
+
+it('treats blank settings as omitted and keeps policy metadata in its Markdown cells', () => {
+  const policy = COMPLIANCE_POLICIES[0]!
+  const md = renderPolicyTemplate(policy, { appName: '  ', companyName: '  ', effectiveDate: '  ' })
+  expect(md).toContain('Stacks Application (Stacks Application)')
+  expect(md).toMatch(/Effective Date:\*\* \d{4}-\d{2}-\d{2}/)
+  const custom = renderPolicyTemplate(policy, { appName: 'Acme\nHealth', effectiveDate: 'Pending | review' })
+  expect(custom).toContain('Acme Health (Acme Health)')
+  expect(custom).toContain('| 1.0 | Pending \\| review |')
+})

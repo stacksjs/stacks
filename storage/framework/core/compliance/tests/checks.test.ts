@@ -515,3 +515,13 @@ it('rejects unsupported requested and configured profiles before evaluating chec
   expect(() => runComplianceChecks(clean(), { profile: 'other' as never })).toThrow('profile')
   expect(() => runComplianceChecks(clean(), { profile: 'soc2', configured: 'constructor' as never })).toThrow('profile')
 })
+
+it('shows short timeouts and small overruns without rounding them to zero or the limit', () => {
+  const inputs = clean()
+  inputs.auth.idleTimeoutMs = 1500
+  inputs.auth.sessionLifetimeMs = DAY + 1
+  inputs.auth.apiKeyMaxLifetimeMs = 90 * DAY + 1000
+  expect(statusOf(inputs, 'idle-timeout').detail).toContain('1.5 seconds')
+  expect(statusOf(inputs, 'session-lifetime').detail).toContain('24 hours and 0.001 seconds')
+  expect(statusOf(inputs, 'api-key-lifetime').detail).toContain('90 days and 1 second')
+})

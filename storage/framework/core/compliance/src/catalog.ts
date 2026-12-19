@@ -748,9 +748,10 @@ export const COMPLIANCE_PERSONNEL_TASKS: readonly CompliancePersonnelTask[] = Ob
 ])
 
 export function renderPolicyTemplate(policy: CompliancePolicyTemplate, options: PolicyRenderOptions = {}): string {
-  const appName = (options.appName || 'Stacks Application').trim()
-  const companyName = (options.companyName || appName).trim()
-  const effectiveDate = (options.effectiveDate || new Date().toISOString().slice(0, 10)).trim()
+  const field = (value?: string): string => value?.trim().replace(/\s+/g, ' ').replaceAll('|', '\\|') ?? ''
+  const appName = field(options.appName) || 'Stacks Application'
+  const companyName = field(options.companyName) || appName
+  const effectiveDate = field(options.effectiveDate) || new Date().toISOString().slice(0, 10)
 
   const lines: string[] = [
     `# ${policy.title}`,
@@ -802,18 +803,24 @@ export function renderPolicyTemplate(policy: CompliancePolicyTemplate, options: 
   return lines.join('\n')
 }
 
+/** A repeated check supersedes its earlier result in both views. */
+function latestChecks(results: readonly ComplianceCheckResult[]): Map<string, ComplianceCheckResult> {
+  return new Map(results.map(check => [check.id, check]))
+}
+
 /**
  * Cross-references every catalogued SOC 2, HIPAA, and GDPR criterion with
  * live `compliance:check` results, evidence files, and written policy templates.
  */
 export function buildCriteriaCoverage(checkResults: readonly ComplianceCheckResult[]): ComplianceCriterionCoverage[] {
+  const latest = [...latestChecks(checkResults).values()]
   const evidenceByStandard = EVIDENCE_ITEMS.map(item => ({
     file: item.file,
     supports: evidenceCriteria(item),
   }))
 
   return COMPLIANCE_CRITERIA_CATALOG.map((spec) => {
-    const matchedChecks = checkResults
+    const matchedChecks = latest
       .filter(check => check[spec.standard].includes(spec.code))
       .map(check => ({ id: check.id, title: check.title, status: check.status }))
 
@@ -850,7 +857,7 @@ export function buildCriteriaCoverage(checkResults: readonly ComplianceCheckResu
  * so each risk displays real-time technical mitigation status and residual risk.
  */
 export function evaluateRiskRegister(checkResults: readonly ComplianceCheckResult[]): EvaluatedComplianceRisk[] {
-  const byId = new Map(checkResults.map(c => [c.id, c]))
+  const byId = latestChecks(checkResults)
 
   return COMPLIANCE_RISK_CATALOG.map((risk) => {
     if (risk.mitigatingChecks.length === 0) {

@@ -57,25 +57,24 @@ function hasSufficientEntropy(bytes: Uint8Array): boolean {
   return false
 }
 
-function minutes(ms: number): string {
-  const value = Math.round(ms / 60_000)
-  return value === 1 ? '1 minute' : `${value} minutes`
+const HOUR_MS = 60 * 60_000
+const DAY_MS = 24 * HOUR_MS
+
+/** Preserve small overruns in the same units as the reported limit. */
+function duration(ms: number, largest: number): string {
+  const parts: string[] = []
+  for (const [size, unit] of [[DAY_MS, 'day'], [HOUR_MS, 'hour'], [60_000, 'minute'], [1000, 'second']] as const) {
+    if (size > largest) continue
+    const count = unit === 'second' ? ms / size : Math.floor(ms / size)
+    if (count) parts.push(`${count} ${unit}${count === 1 ? '' : 's'}`)
+    ms %= size
+  }
+  return clauses(parts)
 }
 
-/** Whole hours as hours, anything else as minutes. */
-function hours(ms: number): string {
-  const total = Math.round(ms / 60_000)
-  if (total % 60 !== 0) return minutes(ms)
-  return total === 60 ? '1 hour' : `${total / 60} hours`
-}
-
-const DAY_MS = 24 * 60 * 60_000
-
-/** Whole days as days, anything else as hours or minutes. */
-function days(ms: number): string {
-  if (ms % DAY_MS !== 0) return hours(ms)
-  return ms === DAY_MS ? '1 day' : `${ms / DAY_MS} days`
-}
+const minutes = (ms: number): string => duration(ms, 60_000)
+const hours = (ms: number): string => duration(ms, HOUR_MS)
+const days = (ms: number): string => duration(ms, DAY_MS)
 
 /** A duration as config/auth.ts would write it: `90 * 24 * 60 * 60_000`. */
 function durationExpression(ms: number): string {
