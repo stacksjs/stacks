@@ -284,3 +284,36 @@ test('merging channel lists cannot send the same SMS twice', async () => {
   await new Communication({ sms }).notify({ phone: '+14155550100' }, { channels: ['sms', 'sms'], message: 'News' })
   expect(sent).toEqual(['News'])
 })
+
+test('reading and clearing the deferred queue leaves independent snapshots', async () => {
+  const comm = new Communication()
+  await comm.notify({ phone: '+14155550100', preferences }, { channels: ['sms'], message: 'Digest', now: night, onQuietHours: 'defer' })
+  const pending = comm.getDeferredNotifications()
+  pending[0]!.options.channels.length = 0
+  expect(comm.getDeferredNotifications()[0]?.options.channels).toEqual(['sms'])
+  comm.clearDeferredNotifications()
+  expect(pending).toHaveLength(1)
+})
+
+test('unset per-call driver keeps the recipient push provider ahead of the SDK default', async () => {
+  const push = new PushSDK({
+    driver: 'expo',
+    sender: async (to, notification, options) => ({
+      success: true, provider: options?.driver ?? 'expo', message: String(notification.body), messageId: options?.driver + '-' + String(to),
+    }),
+  })
+  const result = await new Communication({ push }).notify(
+    { pushToken: 'token', pushDriver: 'fcm' },
+    { channels: ['push'], message: 'Digest', push: { driver: undefined } },
+  )
+  expect(result.results[0]?.messageId).toBe('fcm-token')
+})
+
+test('phone fallback reports the SMS result without a spurious error on success', async () => {
+  const sms = new SmsSDK({
+    sender: async msg => ({ success: true, provider: 'twilio', to: String(msg.to), status: 'queued' }),
+  })
+  const result = await new Communication({ sms }).notify({ phone: '+14155550100' }, { message: 'Alert', channels: ['phone'] })
+  expect(result.results[0]?.status).toBe('queued')
+  expect(result.results[0]?.error).toBeUndefined()
+})

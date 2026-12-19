@@ -373,7 +373,7 @@ export class Communication {
 
   /** Inspect notifications deferred during quiet hours when `onQuietHours: 'defer'` is used. */
   getDeferredNotifications(): readonly DeferredNotification[] {
-    return this.deferredQueue
+    return this.deferredQueue.map(snapshotDeferred)
   }
 
   /** Clear locally queued deferred notifications (after flushing to a scheduler/queue). */
@@ -482,8 +482,8 @@ export class Communication {
               priority: options.priority === 'high' ? 'high' : 'normal',
             },
             {
-              driver: user.pushDriver,
               ...options.push,
+              driver: options.push?.driver ?? user.pushDriver,
             },
           )
           results.push({
@@ -507,7 +507,7 @@ export class Communication {
             success: smsResult.success,
             messageId: smsResult.messageId,
             status: smsResult.status,
-            error: smsResult.error || 'Phone calls not yet implemented, sent SMS instead',
+            error: smsResult.error,
           })
         }
       }
