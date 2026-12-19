@@ -71,6 +71,26 @@ describe('Scout zero-dependency drivers (database, collection, null)', () => {
       expect(await collectionDriver.getDocument('books', '123')).toEqual(book)
     })
 
+    it('reports missing records on update without inserting them', async () => {
+      const result = await collectionDriver.importDocuments('books', [{ id: 1, copies: 2 }], { action: 'update' })
+      expect(result.failed).toBe(1)
+      expect(result.imported).toBe(0)
+      expect(result.failureSample[0]).toMatchObject({ line: 1, id: 1 })
+      expect((await collectionDriver.search('books')).hits).toHaveLength(0)
+    })
+
+    it('pages a union once across indexes and ignores each search’s paging', async () => {
+      await collectionDriver.addDocuments('books', [{ id: 1 }, { id: 2 }, { id: 3 }])
+      await collectionDriver.addDocument('articles', { id: 4 })
+      const result = await collectionDriver.multiSearch(
+        [{ index: 'books', offset: 99, limit: 0 }, { index: 'articles', page: 2 }],
+        { offset: 2, limit: 2 },
+        { union: true },
+      )
+      expect(result.union?.hits.map(hit => hit.id)).toEqual([3, 4])
+      expect(result.union?.estimatedTotalHits).toBe(4)
+    })
+
     it('supports indexing, tokenized search, filters, sorting, pagination, aliases, and multiSearch union', async () => {
       await collectionDriver.addDocuments('products', [
         { id: '1', name: 'Mechanical Keyboard', category: 'peripherals', price: 150, in_stock: true },

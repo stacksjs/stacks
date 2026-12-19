@@ -540,6 +540,75 @@ export function clearCollectionStore(): void {
   taskCounter = 0
 }
 
+async function searchCollection<T extends Record<string, any> = Record<string, unknown>>(index: string, rawParams?: SearchEngineSearchParams, unionWindow?: number): Promise<SearchEngineSearchResponse<T>> {
+  const started = performance.now()
+  const presetName = typeof rawParams?.preset === 'string' ? rawParams.preset : undefined
+  const presetParams = presetName ? presets.get(presetName)?.params : undefined
+  const params: SearchEngineSearchParams = { ...(presetParams ?? {}), ...(rawParams ?? {}) }
+  // Union ranking precedes pagination. Each index need only contribute the
+  // best offset + limit hits, even for windows beyond the single-page cap.
+  const resolved = resolveSearchParams(unionWindow === undefined ? params : { ...params, offset: 0, limit: 0 })
+  if (unionWindow !== undefined)
+    resolved.limit = unionWindow
+  if (resolved.geo)
+    unsupportedFeature('collection', 'Geo search')
+
+  const state = indexes.get(resolveIndexName(index))
+  if (!state) {
+    return {
+      hits: [],
+      query: resolved.query,
+      processingTimeMs: Math.round(performance.now() - started),
+      limit: resolved.limit,
+      offset: resolved.offset,
+      estimatedTotalHits: 0,
+    }
+  }
+
+  const tokens = resolved.query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const fields = searchableFieldsFor(state, params)
+  const sortRules = sortToList('collection', resolved.sort)
+    .flatMap(rule => rule.split(',').map(s => s.trim()).filter(Boolean))
+    .map((rule) => {
+      const [field, dir] = rule.split(':').map(s => s.trim())
+      return { field: field!, dir: dir?.toLowerCase() === 'desc' ? 'desc' : 'asc' }
+    })
+
+  const scored: Array<{ doc: Record<string, unknown>, score: number }> = []
+  for (const doc of state.documents.values()) {
+    if (!matchesFilter(doc, resolved.filter)) continue
+    const score = scoreDocument(doc, tokens, fields)
+    if (score <= 0) continue
+    scored.push({ doc, score })
+  }
+
+  scored.sort((a, b) => {
+    if (unionWindow !== undefined && a.score !== b.score)
+      return b.score - a.score
+    for (const rule of sortRules) {
+      const cmp = compareValues(getNestedValue(a.doc, rule.field), getNestedValue(b.doc, rule.field))
+      if (cmp !== 0) return rule.dir === 'desc' ? -cmp : cmp
+    }
+    return b.score - a.score
+  })
+
+  const total = scored.length
+  const pageSlice = scored.slice(resolved.offset, resolved.offset + resolved.limit)
+  const hits: SearchHit[] = pageSlice.map(({ doc, score }) => ({
+    ...projectDisplayed(doc, state.settings.displayedAttributes),
+    _meta: { textMatch: score },
+  }))
+
+  return {
+    hits: hits as Array<SearchHit<T>>,
+    query: resolved.query,
+    processingTimeMs: Math.round(performance.now() - started),
+    limit: resolved.limit,
+    offset: resolved.offset,
+    estimatedTotalHits: total,
+  }
+}
+
 const collectionDriver: SearchEngineDriver = {
   capabilities: {
     aliases: true,
@@ -554,79 +623,20 @@ const collectionDriver: SearchEngineDriver = {
   client: () => ({ indexes, aliases, presets, clear: clearCollectionStore }) as unknown as ReturnType<SearchEngineDriver['client']>,
   resetClient: () => { clearCollectionStore() },
 
-  async search<T extends Record<string, any> = Record<string, unknown>>(index: string, rawParams?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse<T>> {
-    const started = performance.now()
-    const presetName = typeof rawParams?.preset === 'string' ? rawParams.preset : undefined
-    const presetParams = presetName ? presets.get(presetName)?.params : undefined
-    const params: SearchEngineSearchParams = { ...(presetParams ?? {}), ...(rawParams ?? {}) }
-    const resolved = resolveSearchParams(params)
-    if (resolved.geo)
-      unsupportedFeature('collection', 'Geo search')
-
-    const state = indexes.get(resolveIndexName(index))
-    if (!state) {
-      return {
-        hits: [],
-        query: resolved.query,
-        processingTimeMs: Math.round(performance.now() - started),
-        limit: resolved.limit,
-        offset: resolved.offset,
-        estimatedTotalHits: 0,
-      }
-    }
-
-    const tokens = resolved.query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-    const fields = searchableFieldsFor(state, params)
-    const sortRules = sortToList('collection', resolved.sort)
-      .flatMap(rule => rule.split(',').map(s => s.trim()).filter(Boolean))
-      .map((rule) => {
-        const [field, dir] = rule.split(':').map(s => s.trim())
-        return { field: field!, dir: dir?.toLowerCase() === 'desc' ? 'desc' : 'asc' }
-      })
-
-    const scored: Array<{ doc: Record<string, unknown>, score: number }> = []
-    for (const doc of state.documents.values()) {
-      if (!matchesFilter(doc, resolved.filter)) continue
-      const score = scoreDocument(doc, tokens, fields)
-      if (score <= 0) continue
-      scored.push({ doc, score })
-    }
-
-    scored.sort((a, b) => {
-      for (const rule of sortRules) {
-        const cmp = compareValues(getNestedValue(a.doc, rule.field), getNestedValue(b.doc, rule.field))
-        if (cmp !== 0) return rule.dir === 'desc' ? -cmp : cmp
-      }
-      return b.score - a.score
-    })
-
-    const total = scored.length
-    const pageSlice = scored.slice(resolved.offset, resolved.offset + resolved.limit)
-    const hits: SearchHit[] = pageSlice.map(({ doc, score }) => ({
-      ...projectDisplayed(doc, state.settings.displayedAttributes),
-      _meta: { textMatch: score },
-    }))
-
-    return {
-      hits: hits as Array<SearchHit<T>>,
-      query: resolved.query,
-      processingTimeMs: Math.round(performance.now() - started),
-      limit: resolved.limit,
-      offset: resolved.offset,
-      estimatedTotalHits: total,
-    }
-  },
+  search: searchCollection,
 
   async multiSearch(
     searches: SearchEngineMultiSearchQuery[],
     common?: SearchEngineSearchParams,
     options?: SearchEngineMultiSearchOptions,
   ): Promise<SearchEngineMultiSearchResponse> {
+    const resolved = options?.union ? resolveSearchParams(common) : undefined
+    const windowSize = resolved ? resolved.offset + resolved.limit : undefined
     const results = await Promise.all(
       searches.map(async (entry) => {
         const { index, ...own } = entry
         try {
-          const res = await collectionDriver.search(index, { ...(common ?? {}), ...own })
+          const res = await searchCollection(index, { ...(common ?? {}), ...own }, windowSize)
           return { ...res, index }
         }
         catch (err) {
@@ -635,7 +645,7 @@ const collectionDriver: SearchEngineDriver = {
       }),
     )
 
-    if (options?.union) {
+    if (resolved) {
       const merged: SearchHit[] = []
       let total = 0
       for (const r of results) {
@@ -645,7 +655,6 @@ const collectionDriver: SearchEngineDriver = {
         }
       }
       merged.sort((a, b) => (b._meta?.textMatch ?? 0) - (a._meta?.textMatch ?? 0))
-      const resolved = resolveSearchParams(common)
       return {
         results: [],
         union: {
@@ -778,14 +787,15 @@ const collectionDriver: SearchEngineDriver = {
           failureSample.push({ line: entry.line, error: `Missing or invalid primary key "${state.primaryKey}"` })
         continue
       }
-      if (options?.action === 'create' && state.documents.has(key)) {
+      const previous = state.documents.get(key)
+      if ((options?.action === 'create' && previous) || (options?.action === 'update' && !previous)) {
         failed++
         if (failureSample.length < sampleSize)
-          failureSample.push({ line: entry.line, id: key, error: 'Document already exists' })
+          failureSample.push({ line: entry.line, id: doc[state.primaryKey], error: previous ? 'Document already exists' : 'Document not found' })
         continue
       }
-      const existing = options?.action === 'update' || options?.action === 'emplace' ? (state.documents.get(key) ?? {}) : {}
-      state.documents.set(key, { ...existing, ...doc })
+      const merge = options?.action === 'update' || options?.action === 'emplace'
+      state.documents.set(key, merge ? { ...previous, ...doc } : { ...doc })
       imported++
       if ((imported + failed) % batchSize === 0)
         options?.onProgress?.({ imported, failed })
