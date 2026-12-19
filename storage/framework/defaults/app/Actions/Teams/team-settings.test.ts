@@ -22,6 +22,7 @@ const { HttpError } = await import('@stacksjs/error-handling')
 const { default: AcceptInvitationAction } = await import('./AcceptInvitationAction')
 const { hashInvitationToken } = await import('../Dashboard/Teams/team-records')
 const { default: LeaveTeamAction } = await import('./LeaveTeamAction')
+const { default: SwitchTeamAction } = await import('./SwitchTeamAction')
 const { default: ListTeamsAction } = await import('./ListTeamsAction')
 const { default: UpdateTeamAction, teamName } = await import('./UpdateTeamAction')
 const { default: DeleteTeamAction } = await import('./DeleteTeamAction')
@@ -115,6 +116,27 @@ afterAll(() => {
 })
 
 describe('the team list', () => {
+  test('a removed team cannot stay current when an old membership remains', async () => {
+    await db.unsafe('DELETE FROM teams WHERE id = 2').execute()
+    const listed = await run(ListTeamsAction, request(VIEWER, 0, {}, 2))
+    expect(listed.body).toEqual({ current: 1, data: [{ id: 1, name: 'Maps', role: 'viewer', current: true }] })
+  })
+
+  test('the switcher accepts only decimal team identifiers', async () => {
+    for (const id of ['0x1', '1e0', '1.0']) {
+      const result = await run(SwitchTeamAction, { ...request(VIEWER, 1), getParam: () => id })
+      expect(result.status).toBe(404)
+    }
+    expect((await run(SwitchTeamAction, request(VIEWER, 1))).status).toBe(200)
+  })
+
+  test('teams with identical names keep a consistent order by ID', async () => {
+    await db.unsafe("INSERT INTO teams (id, name) VALUES (4, 'Atlas'), (3, 'Atlas')").execute()
+    await db.unsafe("INSERT INTO team_members (team_id, user_id, role, status) VALUES (4, 3, 'viewer', 'active'), (3, 3, 'viewer', 'active')").execute()
+    const listed = await run(ListTeamsAction, request(VIEWER, 0))
+    expect(listed.body.data.map((row: { id: number }) => row.id)).toEqual([2, 3, 4, 1])
+  })
+
   test('lists the user\'s teams by name with their role, and marks the current one', async () => {
     const listed = await run(ListTeamsAction, request(VIEWER, 0))
     expect(listed.body.data).toEqual([

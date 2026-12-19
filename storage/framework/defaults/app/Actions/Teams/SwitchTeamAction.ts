@@ -3,6 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { buildActiveTeamCookie, membershipInTeam } from '@stacksjs/auth'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { response } from '@stacksjs/router'
+import { parsePositiveId } from '../Dashboard/Teams/team-records'
 import { teamOperationalError } from './team-response'
 
 /**
@@ -21,8 +22,8 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
-    const teamId = Number(request.getParam('id'))
-    if (!Number.isSafeInteger(teamId) || teamId <= 0)
+    const teamId = parsePositiveId(request.getParam('id'))
+    if (!teamId)
       return response.json({ message: 'Team not found.' }, 404)
 
     // The route's `auth` middleware has authenticated the requester.
