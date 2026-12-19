@@ -51,7 +51,19 @@ export class CommercePosAvailabilityError extends Error {
  * that can land between two units, and it rounds to the nearest one.
  */
 function money(value: number): number {
-  return Math.round(value)
+  if (!Number.isSafeInteger(value) || value < 0)
+    throw new TypeError('POS totals must be safe integer minor units.')
+  return value
+}
+
+// Apply the decimal rate as an exact fraction. For example, 2500 at 3.26%
+// is 81.5 minor units, but floating point multiplication gives 81.499999...
+function roundedTax(subtotal: number, rate: number): number {
+  const [decimal, exponent = '0'] = String(rate).split('e-')
+  const [whole, fraction = ''] = decimal!.split('.')
+  const numerator = BigInt(subtotal) * BigInt(whole + fraction)
+  const denominator = 10n ** BigInt(2 + fraction.length + Number(exponent))
+  return Number((numerator + denominator / 2n) / denominator)
 }
 
 function value(record: any, ...keys: string[]): unknown {
@@ -156,7 +168,7 @@ export function parseCommercePosLines(input: unknown): CommercePosLineInputResul
         : ''
     if (item.specialInstructions !== undefined && item.specialInstructions !== null && typeof item.specialInstructions !== 'string')
       return { lines: [], error: 'Line instructions must be text.' }
-    if (!Number.isInteger(productId) || productId <= 0)
+    if (!Number.isSafeInteger(productId) || productId <= 0)
       return { lines: [], error: 'Every sale line must reference a valid product.' }
     if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 999)
       return { lines: [], error: 'Every sale quantity must be between 1 and 999.' }
@@ -164,6 +176,8 @@ export function parseCommercePosLines(input: unknown): CommercePosLineInputResul
       return { lines: [], error: 'Line instructions must be 500 characters or fewer.' }
 
     const existing = merged.get(productId)
+    if (existing?.specialInstructions && specialInstructions && existing.specialInstructions !== specialInstructions)
+      return { lines: [], error: 'Resolve conflicting instructions for the same product before checkout.' }
     const nextQuantity = (existing?.quantity || 0) + quantity
     if (nextQuantity > 999)
       return { lines: [], error: 'The combined quantity for a product may not exceed 999.' }
@@ -210,7 +224,7 @@ export function calculateCommercePosSale(
   const subtotal = money(lines.reduce((sum, line) => sum + line.lineTotal, 0))
   if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100)
     throw new TypeError('Tax rate must be between 0 and 100.')
-  const taxAmount = money(subtotal * taxRate / 100)
+  const taxAmount = roundedTax(subtotal, taxRate)
   return {
     lines,
     subtotal,

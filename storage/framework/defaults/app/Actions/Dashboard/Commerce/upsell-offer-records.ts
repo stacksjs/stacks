@@ -1,5 +1,5 @@
 import { commerceIdentifier, commerceTimestamp, commerceValue } from './commerce-record'
-import { optionalWhole, promotionFlag, promotionIds, promotionInteger } from './promotion-input'
+import { optionalWhole, promotionFlag, promotionIds, promotionInteger, promotionTimestamp } from './promotion-fields'
 
 /**
  * Post-purchase offers as the dashboard shows and writes them (the
@@ -106,11 +106,6 @@ export function parseIdList(raw: unknown): number[] {
   }
 }
 
-function day(value: unknown): string {
-  const text = value == null ? '' : String(value).trim()
-  return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : ''
-}
-
 function whole(value: unknown, fallback: number): number {
   const n = Number(value)
   return Number.isFinite(n) ? Math.round(n) : fallback
@@ -123,9 +118,9 @@ function truthy(value: unknown): boolean {
 export function upsellState(row: Record<string, unknown>, now: string): UpsellState {
   if (!truthy(row.is_active))
     return 'disabled'
-  if (row.starts_at && String(row.starts_at) > now)
+  if (row.starts_at && promotionTimestamp(row.starts_at, 'starts_at') > now)
     return 'scheduled'
-  if (row.ends_at && String(row.ends_at) < now)
+  if (row.ends_at && promotionTimestamp(row.ends_at, 'ends_at') < now)
     return 'ended'
   return 'running'
 }
@@ -158,8 +153,8 @@ export function normalizeUpsellOfferRecord(
     windowMinutes: Math.max(1, whole(row.window_minutes, 30)),
     priority: whole(row.priority, 0),
     isActive: truthy(row.is_active),
-    startsAt: day(row.starts_at),
-    endsAt: day(row.ends_at),
+    startsAt: promotionTimestamp(row.starts_at, 'starts_at').slice(0, 10),
+    endsAt: promotionTimestamp(row.ends_at, 'ends_at').slice(0, 10),
     state: upsellState(row, now),
     stats,
     createdAt: commerceTimestamp(commerceValue(row, 'created_at', 'createdAt'), `PostPurchaseOffer ${id}`),

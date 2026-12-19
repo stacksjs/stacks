@@ -3,7 +3,7 @@ import { applyDiscounts, discountLabel } from '@stacksjs/commerce/discounts/engi
 import { ruleFromDiscount } from '@stacksjs/commerce/discounts/rules'
 import { formatCurrency } from '@stacksjs/commerce/money'
 import { commerceIdentifier, commerceTimestamp, commerceValue } from './commerce-record'
-import { optionalWhole, promotionFlag, promotionIds, promotionInteger } from './promotion-input'
+import { optionalWhole, promotionFlag, promotionIds, promotionInteger, promotionTimestamp } from './promotion-fields'
 
 /**
  * Discounts as the dashboard shows and writes them (the Discount model,
@@ -97,12 +97,6 @@ export function emptyDiscountSummary(): DiscountSummary {
   }
 }
 
-/** `YYYY-MM-DD HH:MM:SS` (or a date) as the calendar day it names, or ''. */
-function day(value: unknown): string {
-  const text = value == null ? '' : String(value).trim()
-  return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : ''
-}
-
 function ids(list: readonly number[] | null | undefined): string[] {
   return (list ?? []).map(String)
 }
@@ -116,9 +110,9 @@ export function discountState(row: Pick<DiscountRow, 'is_active' | 'starts_at' |
   const active = row.is_active == null || row.is_active === true || row.is_active === 1 || String(row.is_active) === '1' || String(row.is_active) === 'true'
   if (!active)
     return 'disabled'
-  if (row.starts_at && String(row.starts_at) > now)
+  if (row.starts_at && promotionTimestamp(row.starts_at, 'starts_at') > now)
     return 'scheduled'
-  if (row.ends_at && String(row.ends_at) < now)
+  if (row.ends_at && promotionTimestamp(row.ends_at, 'ends_at') < now)
     return 'expired'
   if (row.usage_limit != null && Number(row.usage_count ?? 0) >= Number(row.usage_limit))
     return 'exhausted'
@@ -183,8 +177,8 @@ export function normalizeDiscountRecord(row: Record<string, unknown>, now: strin
     usageLimit: rule.usageLimit ?? null,
     usageCount: Number(rule.usageCount ?? 0),
     isActive: rule.isActive !== false,
-    startsAt: day(row.starts_at),
-    endsAt: day(row.ends_at),
+    startsAt: promotionTimestamp(row.starts_at, 'starts_at').slice(0, 10),
+    endsAt: promotionTimestamp(row.ends_at, 'ends_at').slice(0, 10),
     state: discountState(row as unknown as DiscountRow, now),
     label: discountLabel(rule, minor => formatCurrency(minor, currency)),
     appliesTo,

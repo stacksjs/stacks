@@ -102,3 +102,23 @@ describe('dashboard commerce POS helpers', () => {
       .toThrow('has only 2 available')
   })
 })
+
+it('rounds exact POS half-cent taxes up and refuses totals beyond integer precision', () => {
+  const product = {
+    id: '4', name: 'Widget', description: '', price: 2500, isAvailable: true,
+    inventoryCount: 20, preparationTime: 4, allergens: [], categoryId: '', categoryName: 'Unassigned category',
+  }
+  const line = { productId: 4, quantity: 1, specialInstructions: '' }
+  expect(calculateCommercePosSale([product], [line], 3.26)).toMatchObject({ taxAmount: 82, totalAmount: 2582 })
+  expect(calculateCommercePosSale([product], [line], 3.2599).taxAmount).toBe(81)
+  const costly = { ...product, price: Number.MAX_SAFE_INTEGER }
+  expect(() => calculateCommercePosSale([costly], [line], 5)).toThrow('safe integer')
+  expect(() => calculateCommercePosSale([costly], [{ ...line, quantity: 2 }], 0)).toThrow('safe integer')
+})
+
+it('refuses ambiguous product IDs and conflicting instructions before merging POS lines', () => {
+  const line = { productId: 2, quantity: 1, specialInstructions: 'No ice' }
+  expect(parseCommercePosLines([line, { ...line, specialInstructions: 'Extra ice' }]).error).toContain('instructions')
+  expect(parseCommercePosLines([{ ...line, productId: Number.MAX_SAFE_INTEGER + 1 }]).error).toContain('valid product')
+  expect(parseCommercePosLines([line, { ...line, specialInstructions: ' No ice ' }]).lines).toEqual([{ ...line, quantity: 2 }])
+})

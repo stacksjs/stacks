@@ -6,8 +6,8 @@ import type { DiscountListQuery } from './commerce-discount-list'
 import type { UpsellListQuery } from './commerce-upsell-list'
 import { parseDiscountListQuery, readDiscountPage } from './commerce-discount-list'
 import { parseUpsellListQuery, readUpsellDetail, readUpsellPage } from './commerce-upsell-list'
-import { discountWriteData } from './discount-records'
-import { upsellWriteData } from './upsell-offer-records'
+import { discountWriteData, normalizeDiscountRecord } from './discount-records'
+import { normalizeUpsellOfferRecord, upsellWriteData } from './upsell-offer-records'
 
 /**
  * The Discounts and Upsells dashboard pages' server side, against each
@@ -261,4 +261,15 @@ test('promotion values and limits cannot be coerced into different amounts', () 
       ok: false, errors: { discountPercent: expect.any(String), minQuantity: expect.any(String), priority: expect.any(String) },
     })
   }
+})
+
+test('promotion records preserve UTC dates and status when drivers return timestamps', () => {
+  const now = '2026-11-16 12:00:00'
+  const dates = { id: 7, created_at: NOW, starts_at: new Date('2026-11-15T23:59:00Z'), ends_at: new Date('2026-11-16T12:00:00Z') }
+  const discount = { ...dates, title: 'Sale', type: 'percentage', value: 30 }
+  const offer = { ...dates, name: 'Sale', product_ids: '[2]' }
+  expect(normalizeDiscountRecord(discount, now)).toMatchObject({ startsAt: '2026-11-15', endsAt: '2026-11-16', state: 'active' })
+  expect(normalizeUpsellOfferRecord(offer, now, new Map())).toMatchObject({ startsAt: '2026-11-15', endsAt: '2026-11-16', state: 'running' })
+  expect(normalizeDiscountRecord(discount, '2026-11-16 12:00:01').state).toBe('expired')
+  expect(normalizeUpsellOfferRecord(offer, '2026-11-16 12:00:01', new Map()).state).toBe('ended')
 })

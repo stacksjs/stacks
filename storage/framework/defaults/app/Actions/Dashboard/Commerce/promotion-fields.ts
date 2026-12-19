@@ -1,4 +1,4 @@
-import { commerceBoolean } from './commerce-record'
+import { commerceBoolean, commerceOptionalTimestamp } from './commerce-record'
 
 /** Promotion forms send integer values as numbers or decimal text. */
 export function promotionInteger(value: unknown): number {
@@ -40,4 +40,9 @@ export function optionalWhole(value: unknown, field: string, errors: Record<stri
     return null
   }
   return n
+}
+
+/** Match the database's UTC second precision for both text and native timestamps. */
+export function promotionTimestamp(value: unknown, field: string): string {
+  return commerceOptionalTimestamp(value, 'Promotion', field).slice(0, 19).replace('T', ' ')
 }
