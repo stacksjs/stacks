@@ -21,19 +21,27 @@ export interface SseHubOptions {
   maxSubscribersPerTenant?: number
   maxTenants?: number
   heartbeatIntervalMs?: number
+  maxDurationMs?: number
+  sanitizePayload?: (data: unknown) => unknown
   persistence?: PersistentSseRingBuffer
 }
 
 export interface SseSubscriber {
   id: string
   tenantId: string
+  userId?: string
+  tokenId?: string
   send: (chunk: string) => void
   close: () => void
 }
 
 export interface SseChannelHub {
   publish: (tenantId: string, event: string, data: unknown) => SseEventMessage
-  createResponse: (tenantId: string, options?: { lastEventId?: string | null, signal?: AbortSignal }) => Response
+  createResponse: (
+    tenantId: string,
+    options?: { lastEventId?: string | null, signal?: AbortSignal, userId?: string, tokenId?: string, maxDurationMs?: number },
+  ) => Response
+  closeForUser: (userId: string, options?: { tenantId?: string, tokenId?: string }) => number
   subscriberCount: (tenantId?: string) => number
   recentEvents: (tenantId: string, afterEventId?: string | null) => SseEventMessage[]
 }
@@ -51,6 +59,9 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
   const maxSubs = Math.max(1, options.maxSubscribersPerTenant ?? 25)
   const maxTenants = Math.max(1, options.maxTenants ?? 5_000)
   const heartbeatMs = Math.max(5_000, options.heartbeatIntervalMs ?? 25_000)
+  const defaultMaxDurationMs = options.maxDurationMs !== undefined && Number.isFinite(options.maxDurationMs) && options.maxDurationMs > 0
+    ? Math.floor(options.maxDurationMs)
+    : null
 
   const buffers = new Map<string, SseEventMessage[]>()
   const subscribers = new Map<string, Set<SseSubscriber>>()
@@ -73,9 +84,10 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
   }
 
   function publish(tenantId: string, event: string, data: unknown): SseEventMessage {
+    const safeData = options.sanitizePayload ? options.sanitizePayload(data) : data
     let msg: SseEventMessage
     if (options.persistence) {
-      const persisted = options.persistence.append(tenantId, event, data)
+      const persisted = options.persistence.append(tenantId, event, safeData)
       msg = {
         id: persisted.id,
         event: persisted.event,
@@ -88,7 +100,7 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
       msg = {
         id: `${Date.now()}-${seq}`,
         event,
-        data,
+        data: safeData,
         timestamp: new Date().toISOString(),
       }
       const buf = buffers.get(tenantId) ?? []
@@ -120,6 +132,24 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
     return msg
   }
 
+  function closeForUser(userId: string, closeOpts: { tenantId?: string, tokenId?: string } = {}): number {
+    let closed = 0
+    const targetSets = closeOpts.tenantId !== undefined
+      ? [subscribers.get(closeOpts.tenantId)].filter((s): s is Set<SseSubscriber> => Boolean(s))
+      : [...subscribers.values()]
+    for (const set of targetSets) {
+      for (const sub of [...set]) {
+        if (sub.userId !== userId)
+          continue
+        if (closeOpts.tokenId !== undefined && sub.tokenId !== closeOpts.tokenId)
+          continue
+        sub.close()
+        closed += 1
+      }
+    }
+    return closed
+  }
+
   function subscriberCount(tenantId?: string): number {
     if (tenantId !== undefined)
       return subscribers.get(tenantId)?.size ?? 0
@@ -131,7 +161,7 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
 
   function createResponse(
     tenantId: string,
-    opts: { lastEventId?: string | null, signal?: AbortSignal } = {},
+    opts: { lastEventId?: string | null, signal?: AbortSignal, userId?: string, tokenId?: string, maxDurationMs?: number } = {},
   ): Response {
     const existing = subscribers.get(tenantId)
     if (existing && existing.size >= maxSubs) {
@@ -143,14 +173,22 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
 
     const encoder = new TextEncoder()
     let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+    let maxDurationTimer: ReturnType<typeof setTimeout> | null = null
     let registered: SseSubscriber | null = null
     let abortHandler: (() => void) | null = null
     const safeTenantLabel = String(tenantId).replace(/[\r\n]/g, '')
+    const effectiveMaxDurationMs = opts.maxDurationMs !== undefined && Number.isFinite(opts.maxDurationMs) && opts.maxDurationMs > 0
+      ? Math.floor(opts.maxDurationMs)
+      : defaultMaxDurationMs
 
     const cleanup = (): void => {
       if (heartbeatTimer) {
         clearInterval(heartbeatTimer)
         heartbeatTimer = null
+      }
+      if (maxDurationTimer) {
+        clearTimeout(maxDurationTimer)
+        maxDurationTimer = null
       }
       if (abortHandler && opts.signal) {
         opts.signal.removeEventListener('abort', abortHandler)
@@ -188,6 +226,8 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
         registered = {
           id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           tenantId,
+          ...(opts.userId !== undefined ? { userId: opts.userId } : {}),
+          ...(opts.tokenId !== undefined ? { tokenId: opts.tokenId } : {}),
           send,
           close,
         }
@@ -213,6 +253,16 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
           }
         }, heartbeatMs)
 
+        if (effectiveMaxDurationMs !== null) {
+          maxDurationTimer = setTimeout(() => {
+            try {
+              send(': max-duration reached; please reconnect\n\n')
+            }
+            catch {}
+            close()
+          }, effectiveMaxDurationMs)
+        }
+
         if (opts.signal) {
           abortHandler = close
           opts.signal.addEventListener('abort', close, { once: true })
@@ -237,6 +287,7 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
   return {
     publish,
     createResponse,
+    closeForUser,
     subscriberCount,
     recentEvents,
   }

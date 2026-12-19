@@ -11,5 +11,15 @@ export { createGeocoder, Geocoder, geocodingDriverFromConfig } from './geocoder'
 export type { Geocoder as GeocoderInstance } from './geocoder'
 export { createTtlCache, getJson, serialized } from './http'
 export type { GetJsonOptions, TtlCache, TtlCacheOptions } from './http'
+export {
+  computeGeodesicAreaM2,
+  escapeXmlText,
+  exportGpx,
+  exportKml,
+  hasSelfIntersection,
+  pointInRing,
+  ringRelation,
+} from './geometry'
+export type { ExportKmlPolygon, ExportWaypoint, LonLat } from './geometry'
 export type { MapsConfig, MapsOptions } from '@stacksjs/types'
 export type * from './types'
