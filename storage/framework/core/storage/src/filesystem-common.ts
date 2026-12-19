@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import { type BigIntStats, lstatSync } from 'node:fs'
 import { chmod, constants, copyFile, link, lstat, mkdir, open, rename, rm } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 
 /**
@@ -93,7 +93,8 @@ export async function copyAtomically(from: string, to: string): Promise<void> {
  */
 export async function writeAtomically(fullPath: string, write: (temporary: string) => Promise<void>, options: { exclusivePath?: string } = {}): Promise<void> {
   await mkdir(dirname(fullPath), { recursive: true })
-  const temporary = join(dirname(fullPath), `.${basename(fullPath)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
+  // The destination basename may already occupy the filesystem's full name limit.
+  const temporary = join(dirname(fullPath), `.stacks-${randomBytes(16).toString('hex')}.tmp`)
   try {
     await write(temporary)
     if (options.exclusivePath !== undefined) {
@@ -153,8 +154,9 @@ export async function writeStreamToFile(path: string, stream: ReadableStream<Uin
     reader.cancel(signal?.reason).catch(() => {})
   }
   signal?.addEventListener('abort', onAbort, { once: true })
-  const handle = await open(path, 'w')
+  let handle: Awaited<ReturnType<typeof open>> | undefined
   try {
+    handle = await open(path, 'wx')
     for (;;) {
       const next = await reader.read()
       if (signal?.aborted)
@@ -171,7 +173,8 @@ export async function writeStreamToFile(path: string, stream: ReadableStream<Uin
   }
   finally {
     signal?.removeEventListener('abort', onAbort)
-    await handle.close()
+    reader.releaseLock()
+    await handle?.close()
   }
 }
 

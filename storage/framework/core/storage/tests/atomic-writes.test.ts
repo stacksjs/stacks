@@ -70,10 +70,18 @@ describe.each(ADAPTERS)('the %s adapter', (_name, Adapter) => {
     disk = new Adapter({ root })
   })
 
+  test('a successful upload releases its reader lock', async () => {
+    const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.close() } })
+    await disk.putStream('success', stream)
+    expect(stream.locked).toBe(false)
+  })
+
   test('a putStream that fails keeps the file it was replacing', async () => {
     writeFileSync(join(root, 'avatar.png'), 'the original')
 
-    await expect(disk.putStream('avatar.png', failingStream('half of the new'))).rejects.toThrow('connection reset')
+    const stream = failingStream('half of the new')
+    await expect(disk.putStream('avatar.png', stream)).rejects.toThrow('connection reset')
+    expect(stream.locked).toBe(false)
 
     expect(readFileSync(join(root, 'avatar.png'), 'utf8')).toBe('the original')
     expect(leftovers()).toEqual([])
@@ -83,10 +91,12 @@ describe.each(ADAPTERS)('the %s adapter', (_name, Adapter) => {
     writeFileSync(join(root, 'avatar.png'), 'the original')
     const controller = new AbortController()
 
-    const upload = disk.putStream('avatar.png', stallingStream('part'), { signal: controller.signal })
+    const stream = stallingStream('part')
+    const upload = disk.putStream('avatar.png', stream, { signal: controller.signal })
     setTimeout(() => controller.abort(), 20)
 
     await expect(upload).rejects.toThrow()
+    expect(stream.locked).toBe(false)
     expect(readFileSync(join(root, 'avatar.png'), 'utf8')).toBe('the original')
     expect(leftovers()).toEqual([])
   })
@@ -111,6 +121,15 @@ describe.each(ADAPTERS)('the %s adapter', (_name, Adapter) => {
     expect(await disk.readToString('report.txt')).toBe('replacement')
     expect(await disk.readToString('backup.txt')).toBe('private')
     expect(statSync(target).mode & 0o777).toBe(0o600)
+  })
+
+  test('valid long basenames leave room for a temporary sibling', async () => {
+    const name = 'a'.repeat(248) + '.txt'
+    await disk.write(name, 'original')
+    await disk.write('source', 'replacement')
+    await disk.copyFile('source', name)
+    expect(await disk.readToString(name)).toBe('replacement')
+    expect(leftovers()).toEqual([])
   })
 
   test('a completed write replaces the file, and keeps its mode', async () => {
