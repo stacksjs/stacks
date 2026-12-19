@@ -224,7 +224,11 @@ export async function saveModelRecordWithRelated(
   related: ModelRelatedChanges[],
 ): Promise<{ ok: true } | ModelSaveFailure> {
   try {
-    await dashboardApi(`${modelPath(slug)}/${encodeURIComponent(String(id))}/save`, { method: 'PATCH', body: { fields, related } })
+    const result = await dashboardApi<{ ok: boolean, error?: string, message?: string, errors?: ModelWriteFailure['errors'], at?: ModelSaveLocation }>(
+      `${modelPath(slug)}/${encodeURIComponent(String(id))}/save`, { method: 'PATCH', body: { fields, related } },
+    )
+    if (result?.ok !== true)
+      return { ok: false, error: result?.error || result?.message || 'The save was not confirmed.', errors: result?.errors ?? {}, ...(result?.at && { at: result.at }) }
     return { ok: true }
   }
   catch (reason) {

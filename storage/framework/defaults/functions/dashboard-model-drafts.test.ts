@@ -110,6 +110,15 @@ describe('saving them with the record', () => {
     expect(result).toEqual({ ok: true })
   })
 
+  it('keeps the editor open on a refused or unconfirmed combined save', async () => {
+    const at = { operation: 'update', panel: 'order-line', row: '10' }
+    const errors = { sku: ['Already used.'] }
+    const save = () => saveModelRecordWithRelated('order', 3, { status: 'paid' }, [])
+    expect(await withFetch(Response.json({ ok: false, error: 'Rejected.', errors, at }), save))
+      .toEqual({ ok: false, error: 'Rejected.', errors, at })
+    expect(await withFetch(new Response(null, { status: 204 }), save)).toMatchObject({ ok: false })
+  })
+
   it('says where a refusal was, so the page can point at the row', async () => {
     const refusal = Response.json({ message: 'Validation failed.', errors: { unitPrice: ['Unit Price must be at least 1.'] }, at: { operation: 'create', panel: 'order-line', row: 'new-2' } }, { status: 422 })
     const result = await withFetch(refusal, () => saveModelRecordWithRelated('order', 3, {}, [{ slug: 'order-line', create: [{ key: 'new-2', fields: { unitPrice: 0 } }], update: [], destroy: [] }]))

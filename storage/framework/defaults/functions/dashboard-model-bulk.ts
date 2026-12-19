@@ -52,12 +52,12 @@ export function modelBulkActions(actions: ModelCustomAction[] | undefined): Mode
  * does not list for the action is left alone.
  */
 export function modelBulkTargets(action: ModelCustomAction, rowActions: Record<string, string[]> | undefined, selected: string[]): string[] {
-  return selected.filter(id => (rowActions?.[id] ?? []).includes(action.name))
+  return [...new Set(selected)].filter(id => (rowActions?.[id] ?? []).includes(action.name))
 }
 
 /** The selected rows a delete is for: every one that is not already anonymized. */
 export function modelBulkDeleteTargets(selected: string[], anonymizedIds: string[]): string[] {
-  return selected.filter(id => !anonymizedIds.includes(id))
+  return [...new Set(selected)].filter(id => !anonymizedIds.includes(id))
 }
 
 /**
@@ -74,7 +74,8 @@ function stopsTheRun(status: number): boolean {
  * failure that is not about the record stops it, so a broken backend is not
  * pressed a hundred times.
  */
-export async function modelBulkRun(ids: string[], attempt: (id: string) => Promise<Attempt>, progress: (done: number, total: number) => void = () => {}): Promise<ModelBulkResult> {
+export async function modelBulkRun(selected: string[], attempt: (id: string) => Promise<Attempt>, progress: (done: number, total: number) => void = () => {}): Promise<ModelBulkResult> {
+  const ids = [...new Set(selected)]
   const result: ModelBulkResult = { total: ids.length, done: 0, anonymized: 0, failed: [], stopped: '', stoppedAt: '', invalid: {} }
   for (const [index, id] of ids.entries()) {
     progress(index, ids.length)

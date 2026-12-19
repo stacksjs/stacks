@@ -564,7 +564,7 @@ export function modelFormFieldsFor(fields: ModelCreateField[], stored: ModelForm
 export function modelFormPayload(fields: ModelCreateField[], values: ModelFormValues, initial?: ModelFormValues): Record<string, unknown> {
   const payload: Record<string, unknown> = {}
   for (const field of fields) {
-    if (initial && values[field.name] === initial[field.name])
+    if (initial && (values[field.name] === undefined || values[field.name] === initial[field.name]))
       continue
     payload[field.name] = modelFieldPayloadValue(field, values[field.name])
   }
