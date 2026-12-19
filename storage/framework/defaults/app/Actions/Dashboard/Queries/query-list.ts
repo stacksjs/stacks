@@ -13,6 +13,8 @@ import { dashboardQueryColumns, mapDashboardQueryLog, QUERY_TYPES, queryTypeSql 
  * filters, counts and page are all SQL.
  */
 
+const CONNECTION_NAME = "COALESCE(NULLIF(TRIM(connection), ''), 'unknown')"
+
 export const QUERY_RANGES = { hour: 1, day: 24, week: 168 } as const
 export const QUERY_STATUSES = ['completed', 'slow', 'failed'] as const
 
@@ -101,26 +103,25 @@ export function rangeStart(range: QueryRange, now: number = Date.now()): string 
  * The WHERE clause for a query, every value bound. The range alone is the
  * connection filter's scope, so it is built separately.
  */
-function where(query: QueryListQuery, now: number): { range: { sql: string, values: unknown[] }, all: { sql: string, values: unknown[] } } {
-  const dialect = getDatabaseDialect()
+export function queryLogFilter(query: QueryListQuery, now: number, dialect = getDatabaseDialect()) {
   const helpers = sqlHelpers(dialect)
-  const values: unknown[] = []
-  const bind = (value: unknown): string => {
+  const values: string[] = []
+  const bind = (value: string): string => {
     values.push(value)
     return helpers.param(values.length)
   }
 
-  const clauses = [`executed_at >= ${bind(rangeStart(query.range, now))}`]
+  const clauses = [`executed_at BETWEEN ${bind(rangeStart(query.range, now))} AND ${bind(sqlDateTime(new Date(now)))}`]
   const range = { sql: `WHERE ${clauses[0]}`, values: [...values] }
   if (query.status !== 'all')
     clauses.push(`status = ${bind(query.status)}`)
   if (query.type !== 'all')
     clauses.push(`${queryTypeSql(dialect)} = ${bind(query.type)}`)
   if (query.connection)
-    clauses.push(`connection = ${bind(query.connection)}`)
+    clauses.push(`${CONNECTION_NAME} = ${bind(query.connection)}`)
   if (query.search) {
     const pattern = containsPattern(query.search)
-    clauses.push(`(LOWER(query) LIKE ${bind(pattern)} ESCAPE '!' OR LOWER(COALESCE(connection, '')) LIKE ${bind(pattern)} ESCAPE '!')`)
+    clauses.push(`(LOWER(query) LIKE ${bind(pattern)} ESCAPE '!' OR LOWER(${CONNECTION_NAME}) LIKE ${bind(pattern)} ESCAPE '!')`)
   }
 
   return { range, all: { sql: `WHERE ${clauses.join(' AND ')}`, values } }
@@ -128,7 +129,7 @@ function where(query: QueryListQuery, now: number): { range: { sql: string, valu
 
 export async function readQueryLogPage(query: QueryListQuery, now: number = Date.now()): Promise<QueryLogPage> {
   const type = queryTypeSql(getDatabaseDialect())
-  const filter = where(query, now)
+  const filter = queryLogFilter(query, now)
 
   const [[counted], connectionRows] = await Promise.all([
     db.unsafe(
@@ -141,7 +142,7 @@ export async function readQueryLogPage(query: QueryListQuery, now: number = Date
        FROM query_logs ${filter.all.sql}`,
       filter.all.values,
     ).execute(),
-    db.unsafe(`SELECT DISTINCT connection FROM query_logs ${filter.range.sql} ORDER BY connection`, filter.range.values).execute() as unknown as Array<{ connection: unknown }>,
+    db.unsafe(`SELECT DISTINCT ${CONNECTION_NAME} AS connection FROM query_logs ${filter.range.sql} ORDER BY connection`, filter.range.values).execute() as unknown as Array<{ connection: unknown }>,
   ])
 
   const counts: QueryCounts = {

@@ -147,7 +147,7 @@ export function mapDashboardQueryLog(row: QueryLogSourceRow | Record<string, unk
     normalizedQuery: text(row.normalized_query, 'normalized query') || row.query,
     type: queryType(row.query),
     duration: finiteNumber(row.duration, `${label} duration`),
-    connection: text(row.connection, 'connection') || 'unknown',
+    connection: text(row.connection, 'connection').trim() || 'unknown',
     status,
     error: text(row.error, 'error'),
     executedAt,

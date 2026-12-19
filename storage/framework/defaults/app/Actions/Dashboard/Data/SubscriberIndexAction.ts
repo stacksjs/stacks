@@ -3,7 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { Subscriber } from '@stacksjs/orm'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { dashboardOperationalError } from '../dashboard-response'
-import { dateValue, daysAgoSql, numberValue, statsOnly, textValue } from './data-records'
+import { dateValue, numberValue, recordWindow, statsOnly, textValue } from './data-records'
 
 export default new Action({
   name: 'SubscriberIndexAction',
@@ -24,11 +24,12 @@ export default new Action({
         createdAt: dateValue(safeGet(row, 'created_at', safeGet(row, 'createdAt'))),
       }))
 
+      const [start, end] = recordWindow('month')
       const [total, subscribed, unsubscribed, newThisMonth] = await Promise.all([
         Subscriber.count(),
         Subscriber.where('status', 'subscribed').count(),
         Subscriber.where('status', 'unsubscribed').count(),
-        Subscriber.where('created_at', '>=', daysAgoSql(30)).count(),
+        Subscriber.where('created_at', '>=', start).where('created_at', '<=', end).count(),
       ])
 
       return {

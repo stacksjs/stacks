@@ -39,3 +39,10 @@ test('falls back to creation time for out-of-range clocks and lists undated even
   expect(result.overview.recordedEvents).toBe(3)
   expect(result.events.map(row => row.occurredAt)).toEqual(['2026-01-01T01:02:03.004Z', '2025-07-29T06:20:00.000Z', ''])
 })
+
+test('uses UTC for stored event times when the websocket clock is absent', () => {
+  const result = buildRealtimeStats([
+    { id: '1', type: 'success', socket: 'a', details: 'Connected', time: 0, createdAt: '2025-07-29 06:20:00' },
+  ])
+  expect(result.events[0]?.occurredAt).toBe('2025-07-29T06:20:00.000Z')
+})

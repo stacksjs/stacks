@@ -1,3 +1,5 @@
+import { parseSqlDateTime } from '@stacksjs/database/runtime'
+
 export interface WebsocketEventRow {
   id: string
   type: string
@@ -11,8 +13,7 @@ function timestamp(event: WebsocketEventRow): number {
   const raw = Number(event.time || 0)
   if (raw > 0 && raw <= 8_640_000_000_000_000)
     return raw < 10_000_000_000 ? raw * 1000 : raw
-  const created = Date.parse(event.createdAt)
-  return Number.isFinite(created) ? created : Number.NEGATIVE_INFINITY
+  return parseSqlDateTime(event.createdAt)?.getTime() ?? Number.NEGATIVE_INFINITY
 }
 
 export function buildRealtimeStats(rows: WebsocketEventRow[]) {

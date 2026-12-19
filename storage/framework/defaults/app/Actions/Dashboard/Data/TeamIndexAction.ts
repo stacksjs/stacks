@@ -3,7 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { Team } from '@stacksjs/orm'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { dashboardOperationalError } from '../dashboard-response'
-import { dateValue, daysAgoSql, numberValue, statsOnly, textValue } from './data-records'
+import { dateValue, numberValue, recordWindow, statsOnly, textValue } from './data-records'
 
 export default new Action({
   name: 'TeamIndexAction',
@@ -25,11 +25,12 @@ export default new Action({
         updatedAt: dateValue(safeGet(row, 'updated_at', safeGet(row, 'updatedAt'))),
       }))
 
+      const [start, end] = recordWindow('month')
       const [total, active, members, newThisMonth] = await Promise.all([
         Team.count(),
         Team.where('status', 'active').count(),
         Team.sum('memberCount'),
-        Team.where('created_at', '>=', daysAgoSql(30)).count(),
+        Team.where('created_at', '>=', start).where('created_at', '<=', end).count(),
       ])
 
       return {

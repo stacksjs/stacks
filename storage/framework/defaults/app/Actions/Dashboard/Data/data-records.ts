@@ -1,4 +1,4 @@
-import { sqlDateTime } from '@stacksjs/database/runtime'
+import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 
 export function textValue(value: unknown, fallback = ''): string {
   if (value === null || value === undefined)
@@ -13,16 +13,12 @@ export function numberValue(value: unknown): number {
 }
 
 export function dateValue(value: unknown): string {
-  const text = textValue(value)
-  if (!text)
-    return ''
-  const date = new Date(text)
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString()
+  return parseSqlDateTime(value)?.toISOString() ?? ''
 }
 
 export function createdWithinDays(value: string, days: number, now = Date.now()): boolean {
-  const timestamp = new Date(value).getTime()
-  return Number.isFinite(timestamp) && timestamp >= now - days * 24 * 60 * 60 * 1000
+  const timestamp = parseSqlDateTime(value)?.getTime()
+  return timestamp !== undefined && timestamp <= now && timestamp >= now - days * 24 * 60 * 60 * 1000
 }
 
 export function daysAgoIso(days: number, now = Date.now()): string {
@@ -43,4 +39,15 @@ export function daysAgoSql(days: number, now = Date.now()): string {
  */
 export function statsOnly(request: { get?: (key: string) => unknown } | null | undefined): boolean {
   return request?.get?.('only') === 'stats'
+}
+
+/** Calendar periods for the "New This Week" and "New This Month" cards. */
+export function recordWindow(period: 'week' | 'month', now = Date.now()): [string, string] {
+  const start = new Date(now)
+  start.setUTCHours(0, 0, 0, 0)
+  if (period === 'month')
+    start.setUTCDate(1)
+  else
+    start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7)
+  return [sqlDateTime(start), sqlDateTime(new Date(now))]
 }

@@ -22,10 +22,12 @@ export default new Action({
         createdAt: dateValue(safeGet(row, 'created_at', safeGet(row, 'createdAt'))),
       }))
 
+      const now = Date.now()
+      const end = daysAgoSql(0, now)
       const [total, last24Hours, last7Days] = await Promise.all([
         Activity.count(),
-        Activity.where('created_at', '>=', daysAgoSql(1)).count(),
-        Activity.where('created_at', '>=', daysAgoSql(7)).count(),
+        Activity.where('created_at', '>=', daysAgoSql(1, now)).where('created_at', '<=', end).count(),
+        Activity.where('created_at', '>=', daysAgoSql(7, now)).where('created_at', '<=', end).count(),
       ])
 
       return {
