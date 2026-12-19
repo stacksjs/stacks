@@ -254,3 +254,14 @@ it('checks chained response references and reports cycles', () => {
   expect(() => assertMatchesOpenApi(spec, { ...input, body: 'one' })).toThrow(/integer/)
   expect(() => assertMatchesOpenApi(spec, { ...input, status: 400 })).toThrow(/cyclic/)
 })
+
+it('prefers the specific media range over a catch-all regardless of declaration order', () => {
+  const content = {
+    '*/*': {},
+    'application/*': { schema: { type: 'integer' } },
+  }
+  const spec = { paths: { '/count': { get: { responses: { 200: { content } } } } } }
+  const input = { method: 'GET', path: '/count', status: 200, body: 'one' }
+  assertMatchesOpenApi(spec, { ...input, contentType: 'text/plain' })
+  expect(() => assertMatchesOpenApi(spec, { ...input, contentType: 'application/json' })).toThrow(/integer/)
+})

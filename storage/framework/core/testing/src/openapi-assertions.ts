@@ -502,14 +502,16 @@ function matchContentEntry(
 
   // Type wildcard match (e.g. `application/*` or `*/*`)
   const [targetType] = target.split('/')
+  let fallback = null
   for (const [key, media] of entries) {
     const normalized = normalizeMediaType(key)
-    if (normalized === '*/*' || (targetType && normalized === `${targetType}/*`)) {
+    if (targetType && normalized === `${targetType}/*`) {
       return { mediaType: key, media }
     }
+    if (normalized === '*/*') fallback = { mediaType: key, media }
   }
 
-  return null
+  return fallback
 }
 
 /**
