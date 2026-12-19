@@ -19,6 +19,29 @@ describe('TaggedCache.flush - atomic check-and-set (#1876 C-1)', () => {
     // enough to settle any in-flight flush from prior tests.)
   })
 
+  for (const forever of [false, true]) {
+    test(`superseded ${forever ? 'rememberForever' : 'remember'} cannot tag the replacement`, async () => {
+      const cache = freshCache()
+      const red = cache.tags(['red'])
+      const green = cache.tags(['green'])
+      const entered = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<string>()
+      const load = () => {
+        entered.resolve()
+        return release.promise
+      }
+      const pending = forever ? red.rememberForever('item', load) : red.remember('item', 60, load)
+      await entered.promise
+      await green.set('item', 'new')
+      release.resolve('old')
+      expect(await pending).toBe('old')
+      expect(await red.flush()).toBe(0)
+      expect(await green.get('item')).toBe('new')
+      expect(await green.flush()).toBe(1)
+      await cache.close()
+    })
+  }
+
   test('concurrent flushes of the same tag chain through each other', async () => {
     const cache = freshCache()
     let flushesObserved = 0

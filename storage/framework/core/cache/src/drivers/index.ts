@@ -750,9 +750,10 @@ export class TaggedCache {
   }
 
   /** A cache hit keeps its original expiry, regardless of this call's TTL. */
-  private async indexCachedKey(key: string): Promise<void> {
+  private async indexCachedKey(key: string, isCurrent: () => boolean): Promise<void> {
+    if (!isCurrent()) return
     const expiresAt = await this.cache.getTtl(key)
-    if (expiresAt === undefined) return
+    if (expiresAt === undefined || !isCurrent()) return
     // Redis reports whole seconds, so its expiry can be rounded down by
     // almost a second. Keep the index slightly longer rather than losing
     // invalidation while the value is still live.
@@ -783,15 +784,15 @@ export class TaggedCache {
   // The callback runs outside the lock, so a slow one cannot hold up
   // flushes of its tags; only the index update waits its turn.
   async remember<T>(key: string, ttl: number, callback: () => T | Promise<T>): Promise<T> {
-    const value = await this.cache.remember(key, ttl, callback)
-    await this.serialize(key, () => this.indexCachedKey(key))
-    return value
+    return this.cache.withCurrentLoad(key, async (isCurrent) => {
+      const value = await this.cache.remember(key, ttl, callback)
+      await this.serialize(key, () => this.indexCachedKey(key, isCurrent))
+      return value
+    })
   }
 
   async rememberForever<T>(key: string, callback: () => T | Promise<T>): Promise<T> {
-    const value = await this.cache.rememberForever(key, callback)
-    await this.serialize(key, () => this.indexCachedKey(key))
-    return value
+    return this.remember(key, 0, callback)
   }
 
   /** Pass-throughs that don't need indexing — included so the tagged
