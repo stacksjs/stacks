@@ -281,8 +281,9 @@ export class SettingsManager {
   /** Swap the cache-aside adapter. */
   useCache(cache: SettingsCache): void {
     this.cacheRevision++
+    // A new adapter can wrap the same backing cache. Keep invalidated
+    // namespaces inaccessible across reattachment.
     this.cache = cache
-    this.cacheNamespace = ''
   }
 
   /** Configure an explicit encryption key (falls back to `process.env.APP_KEY`). */

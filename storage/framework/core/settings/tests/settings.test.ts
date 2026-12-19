@@ -1,4 +1,4 @@
-import type { SettingsSqlExecutor, SettingsUpdateEvent } from '../src'
+import type { SettingsCache, SettingsSqlExecutor, SettingsUpdateEvent } from '../src'
 import { Database } from 'bun:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import {
@@ -398,21 +398,25 @@ describe('@stacksjs/settings', () => {
 
   it('invalidates adapters without a clear method on store replacement and explicit flush', async () => {
     const entries = new Map<string, unknown>()
-    Settings.useCache({
+    const cache: SettingsCache = {
       get: <T>(key: string) => entries.get(key) as T | undefined,
       set(key, value) { entries.set(key, value) },
       delete(key) { entries.delete(key) },
-    })
+    }
+    Settings.useCache(cache)
     const site = defineSettings('site', { schema: { title: { type: 'string', default: '' } } })
     await Settings.set(site, { title: 'old' })
     expect(await Settings.get(site, 'title')).toBe('old')
     const store = new MemorySettingsStore()
     Settings.useStore(store)
     expect(await Settings.get(site, 'title')).toBe('')
+    Settings.useCache(cache)
+    expect(await Settings.get(site, 'title')).toBe('')
     const writer = new SettingsManager(store)
     writer.useEventDispatcher(null)
     await writer.set(site, { title: 'new' })
     await Settings.clearCache()
+    Settings.useCache({ ...cache })
     expect(await Settings.get(site, 'title')).toBe('new')
   })
 
