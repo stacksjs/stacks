@@ -59,13 +59,25 @@ export async function storeAttachment(
     const { Storage } = await import('@stacksjs/storage')
     await Storage.writeScanned(path, attachment.bytes, { disk: disk as never, surface: 'forms', context: { cardId } })
 
-    await record({
-      cardId,
-      disk,
-      path,
-      mimeType: attachment.mimeType,
-      sizeBytes: attachment.bytes.byteLength,
-    })
+    try {
+      await record({
+        cardId,
+        disk,
+        path,
+        mimeType: attachment.mimeType,
+        sizeBytes: attachment.bytes.byteLength,
+      })
+    }
+    catch (error) {
+      // Without the row, deleting the card could never find this file.
+      try {
+        await Storage.disk(disk as never).deleteFile(path)
+      }
+      catch (cleanupError) {
+        console.warn(`[FeedbackStoreAction] could not remove unrecorded screenshot for card ${cardId}`, cleanupError)
+      }
+      throw error
+    }
   }
   catch (err) {
     const signature = (err as { signature?: string })?.signature

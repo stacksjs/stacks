@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
+import { decimalInput } from './kanban-input'
 import { kanbanActionError, kanbanError } from './kanban-response'
 
 interface ColumnReorder {
@@ -66,17 +67,17 @@ export default new Action({
     for (const raw of body.columns) {
       if (!raw || typeof raw !== 'object')
         return kanbanError('`columns[]` entry must be an object.', 400)
-      const columnId = Number((raw as any).columnId)
+      const columnId = decimalInput(raw.columnId)
       if (!Number.isSafeInteger(columnId) || columnId <= 0)
         return kanbanError('`columns[].columnId` must be a positive integer.', 400)
       if (seenColumns.has(columnId))
         return kanbanError('Duplicate columnId in reorder request.', 400)
       seenColumns.add(columnId)
-      if (!Array.isArray((raw as any).order))
+      if (!Array.isArray(raw.order))
         return kanbanError('`columns[].order` must be an array.', 400)
       const order: number[] = []
-      for (const v of (raw as any).order) {
-        const n = Number(v)
+      for (const v of raw.order) {
+        const n = decimalInput(v)
         if (!Number.isSafeInteger(n) || n <= 0)
           return kanbanError('`columns[].order` contains an invalid card id.', 400)
         if (allCardIds.has(n))

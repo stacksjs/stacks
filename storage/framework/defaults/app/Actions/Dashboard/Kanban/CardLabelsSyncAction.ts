@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
+import { decimalInput } from './kanban-input'
 import { kanbanActionError, kanbanError } from './kanban-response'
 
 interface SyncInput {
@@ -28,7 +29,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
   async handle(request: RequestInstance<SyncInput>) {
-    const cardId = Number(request.getParam('id'))
+    const cardId = decimalInput(request.getParam('id'))
     if (!Number.isSafeInteger(cardId) || cardId <= 0)
       return kanbanError('Invalid card id', 400)
 
@@ -40,7 +41,7 @@ export default new Action({
 
     const labelIds: number[] = []
     for (const v of body.labelIds) {
-      const n = Number(v)
+      const n = decimalInput(v)
       if (!Number.isSafeInteger(n) || n <= 0)
         return kanbanError('`labelIds` contains an invalid id.', 400)
       labelIds.push(n)

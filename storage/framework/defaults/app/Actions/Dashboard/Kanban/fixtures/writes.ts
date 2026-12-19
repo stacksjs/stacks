@@ -48,4 +48,41 @@ for (const id of ['1e0', '1.7', '9007199254740993']) {
   const reply = await destroy.handle({ getParam: () => id } as unknown as RequestInstance)
   assert(reply instanceof Response && reply.status === 400, 'malformed ids must never delete labels')
 }
+const { default: columns } = await import('../ColumnsReorderAction')
+const partial = await columns.handle(request({ boardId: 1, order: [2] }))
+assert(partial instanceof Response && partial.status === 409, 'a new column was omitted')
+assert.deepEqual(await columns.handle(request({ boardId: 1, order: [2, 1] })), { reordered: 2 })
+const { default: boards } = await import('../BoardsReorderAction')
+for (const order of [[2, 77], [2, 3]]) {
+  const invalid = await boards.handle(request({ order }))
+  assert(invalid instanceof Response && invalid.status === 409, 'missing or archived board')
+}
+assert.deepEqual(await db.unsafe('SELECT position FROM boards WHERE id = 2').execute(), [{ position: 1 }])
+assert.deepEqual(await boards.handle(request({ order: [2, 1] })), { reordered: 2 })
+const { default: assignees } = await import('../CardAssigneesSyncAction')
+await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)').execute()
+await db.unsafe('INSERT INTO users (id) VALUES (1), (2)').execute()
+await db.unsafe('CREATE TABLE card_assignees (card_id INTEGER, user_id INTEGER, assigned_by_user_id INTEGER)').execute()
+await db.unsafe('INSERT INTO card_assignees VALUES (1,1,7), (1,3,7)').execute()
+await assignees.handle(request({ userIds: [1, 2, 2] }))
+assert.deepEqual(await db.unsafe('SELECT * FROM card_assignees ORDER BY user_id').execute(), [
+  { card_id: 1, user_id: 1, assigned_by_user_id: 7 },
+  { card_id: 1, user_id: 2, assigned_by_user_id: 8 },
+])
+const { Storage } = await import('@stacksjs/storage')
+const { configureMalware } = await import('@stacksjs/malware')
+const { storeAttachment } = await import('../../Feedback/FeedbackStoreAction')
+Storage.reset().init({ default: 'local', disks: { local: { driver: 'local', root: dirname(database) } } })
+configureMalware({ driver: 'eicar' })
+let storedPath = ''
+await storeAttachment(1, { bytes: new Uint8Array([137, 80, 78, 71]), extension: 'png', mimeType: 'image/png' }, async (row) => {
+  storedPath = row.path
+  throw new Error('attachment record failed')
+})
+assert(storedPath)
+assert.equal(await Storage.disk('local').fileExists(storedPath), false, 'orphaned feedback screenshot')
+const badUser = await assignees.handle(request({ userIds: [true] }))
+assert(badUser instanceof Response && badUser.status === 400, 'booleans must not replace assignments')
+const fakeBoard = await boards.handle(request({ order: [[1], 2] }))
+assert(fakeBoard instanceof Response && fakeBoard.status === 400, 'nested ids must not reorder boards')
 console.log('Kanban writes OK')

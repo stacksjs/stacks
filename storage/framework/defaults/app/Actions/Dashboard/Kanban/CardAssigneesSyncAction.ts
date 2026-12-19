@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
+import { decimalInput } from './kanban-input'
 import { kanbanActionError, kanbanError } from './kanban-response'
 
 interface SyncInput {
@@ -30,7 +31,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
   async handle(request: RequestInstance<SyncInput>) {
-    const cardId = Number(request.getParam('id'))
+    const cardId = decimalInput(request.getParam('id'))
     if (!Number.isSafeInteger(cardId) || cardId <= 0)
       return kanbanError('Invalid card id', 400)
 
@@ -42,7 +43,7 @@ export default new Action({
 
     const userIds: number[] = []
     for (const v of body.userIds) {
-      const n = Number(v)
+      const n = decimalInput(v)
       if (!Number.isSafeInteger(n) || n <= 0)
         return kanbanError('`userIds` contains an invalid id.', 400)
       userIds.push(n)
@@ -50,53 +51,49 @@ export default new Action({
     const uniqueUserIds = Array.from(new Set(userIds))
 
     try {
-      // Postgres numbers its parameters, so the `?` these carried bound
-      // nothing there, the dynamic IN lists included (stacksjs/stacks#2846).
-      const { param } = sqlHelpers(getDatabaseDialect())
-      const cardRows = await db.unsafe(`SELECT id FROM cards WHERE id = ${param(1)} LIMIT 1`, [cardId]).execute() as Array<{ id: number }>
-      if (!cardRows?.length)
-        return kanbanError('Card not found.', 404)
-
-      // Validate user ids exist.
-      if (uniqueUserIds.length > 0) {
-        const placeholders = uniqueUserIds.map((_, index) => param(index + 1)).join(',')
-        const userRows = await db.unsafe(
-          `SELECT id FROM users WHERE id IN (${placeholders})`,
-          uniqueUserIds,
-        ).execute() as Array<{ id: number }>
-        if (userRows.length !== uniqueUserIds.length)
-          return kanbanError('One or more user ids do not exist.', 400)
-      }
-
       const requester = await request.user()
       const assignedByUserId = requester && Number.isInteger(Number(requester.id))
         ? Number(requester.id)
         : null
-
-      await db.transaction(async (rawTrx) => {
+      const dialect = getDatabaseDialect()
+      const { param } = sqlHelpers(dialect)
+      const lock = dialect === 'sqlite' ? '' : ' FOR UPDATE'
+      return await db.transaction(async (rawTrx) => {
         const qb = rawTrx as unknown as typeof db
-        await qb.deleteFrom('card_assignees').where('card_id', '=', cardId).execute()
-        if (uniqueUserIds.length > 0) {
-          const rows = uniqueUserIds.map(userId => ({
+        const cards = await qb.unsafe(`SELECT id FROM cards WHERE id = ${param(1)}${lock}`, [cardId]).execute() as Array<{ id: number }>
+        if (!cards.length)
+          return kanbanError('Card not found.', 404)
+
+        const placeholders = uniqueUserIds.map((_, index) => param(index + 1)).join(',')
+        const users = uniqueUserIds.length === 0 ? [] : await qb.unsafe(
+          `SELECT id, name, email FROM users WHERE id IN (${placeholders}) ORDER BY name, id${lock}`,
+          uniqueUserIds,
+        ).execute() as Array<{ id: number, name: string | null, email: string | null }>
+        if (users.length !== uniqueUserIds.length)
+          return kanbanError('One or more user ids do not exist.', 400)
+
+        // Unchanged assignments retain their original author and timestamp.
+        const current = await qb.unsafe(
+          `SELECT user_id FROM card_assignees WHERE card_id = ${param(1)}`,
+          [cardId],
+        ).execute() as Array<{ user_id: number }>
+        const existing = new Set(current.map(row => Number(row.user_id)))
+        const removed = [...existing].filter(id => !uniqueUserIds.includes(id))
+        if (removed.length) {
+          const ids = removed.map((_, index) => param(index + 2)).join(',')
+          await qb.unsafe(`DELETE FROM card_assignees WHERE card_id = ${param(1)} AND user_id IN (${ids})`, [cardId, ...removed]).execute()
+        }
+        const added = uniqueUserIds.filter(id => !existing.has(id))
+        if (added.length) {
+          await qb.insertInto('card_assignees').values(added.map(userId => ({
             card_id: cardId,
             user_id: userId,
             assigned_by_user_id: assignedByUserId,
-          }))
-          await qb.insertInto('card_assignees').values(rows).execute()
+          }))).execute()
         }
-      })
 
-      // Return the resolved user rows for the optimistic UI to confirm.
-      let assignees: Array<{ userId: number, name: string | null, email: string | null }> = []
-      if (uniqueUserIds.length > 0) {
-        const placeholders = uniqueUserIds.map((_, index) => param(index + 1)).join(',')
-        const rows = await db.unsafe(
-          `SELECT id, name, email FROM users WHERE id IN (${placeholders}) ORDER BY name ASC`,
-          uniqueUserIds,
-        ).execute() as Array<{ id: number, name: string | null, email: string | null }>
-        assignees = rows.map(r => ({ userId: r.id, name: r.name, email: r.email }))
-      }
-      return { cardId, assignees }
+        return { cardId, assignees: users.map(r => ({ userId: r.id, name: r.name, email: r.email })) }
+      })
     }
     catch (err) {
       return kanbanActionError(err, 'CardAssigneesSyncAction')

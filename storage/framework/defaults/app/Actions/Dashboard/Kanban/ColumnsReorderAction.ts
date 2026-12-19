@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
+import { decimalInput } from './kanban-input'
 import { kanbanActionError, kanbanError } from './kanban-response'
 
 interface ReorderInput {
@@ -31,7 +32,7 @@ export default new Action({
   async handle(request: RequestInstance<ReorderInput>) {
     const body = request.all()
 
-    const boardId = Number(body.boardId)
+    const boardId = decimalInput(body.boardId)
     if (!Number.isSafeInteger(boardId) || boardId <= 0) {
       return kanbanError('`boardId` is required.', 400)
     }
@@ -43,7 +44,7 @@ export default new Action({
     }
     const ids: number[] = []
     for (const v of body.order) {
-      const n = Number(v)
+      const n = decimalInput(v)
       if (!Number.isSafeInteger(n) || n <= 0) {
         return kanbanError('`order` contains an invalid id.', 400)
       }
@@ -57,15 +58,17 @@ export default new Action({
       // Verify every column belongs to the named board AND update positions
       // atomically inside a single transaction (eliminating TOCTOU and N+1).
       const { param } = sqlHelpers(getDatabaseDialect())
-      const placeholders = ids.map((_, index) => param(index + 1)).join(',')
+      const lock = getDatabaseDialect() === 'sqlite' ? '' : ' FOR UPDATE'
       const result = await db.transaction(async (rawTrx) => {
         const qb = rawTrx as unknown as typeof db
-        const matchRows = await qb.unsafe(
-          `SELECT COUNT(*) AS c FROM board_columns WHERE id IN (${placeholders}) AND board_id = ${param(ids.length + 1)}`,
-          [...ids, boardId],
-        ).execute() as Array<{ c: number }>
-        const matched = Number(matchRows?.[0]?.c ?? 0)
-        if (matched !== ids.length)
+        const rows = await qb.unsafe(
+          `SELECT id FROM board_columns WHERE board_id = ${param(1)} ORDER BY id LIMIT 201${lock}`,
+          [boardId],
+        ).execute() as Array<{ id: number }>
+        if (rows.length > ids.length)
+          return { conflict: 'The columns have changed. Reload the board and try again.' }
+        const existing = new Set(rows.map(row => Number(row.id)))
+        if (ids.some(id => !existing.has(id)))
           return { error: 'One or more column ids do not belong to the named board.' }
 
         const params: number[] = []
@@ -91,6 +94,8 @@ export default new Action({
         ).execute()
         return { reordered: ids.length }
       })
+      if ('conflict' in result && result.conflict)
+        return kanbanError(result.conflict, 409)
       if ('error' in result && result.error)
         return kanbanError(result.error, 400)
       return { reordered: ids.length }

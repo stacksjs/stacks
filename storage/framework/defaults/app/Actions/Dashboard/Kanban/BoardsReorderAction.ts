@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
+import { decimalInput } from './kanban-input'
 import { kanbanActionError, kanbanError } from './kanban-response'
 
 interface ReorderInput {
@@ -44,7 +45,7 @@ export default new Action({
     }
     const ids: number[] = []
     for (const v of body.order) {
-      const n = Number(v)
+      const n = decimalInput(v)
       if (!Number.isSafeInteger(n) || n <= 0) {
         return kanbanError('`order` contains an invalid id.', 400)
       }
@@ -59,8 +60,17 @@ export default new Action({
 
     try {
       const { param } = sqlHelpers(getDatabaseDialect())
-      await db.transaction(async (rawTrx) => {
+      const lock = getDatabaseDialect() === 'sqlite' ? '' : ' FOR UPDATE'
+      const reordered = await db.transaction(async (rawTrx) => {
         const qb = rawTrx as unknown as typeof db
+        const placeholders = ids.map((_, index) => param(index + 1)).join(',')
+        const rows = await qb.unsafe(
+          `SELECT id FROM boards WHERE id IN (${placeholders}) AND archived = false ORDER BY id${lock}`,
+          ids,
+        ).execute() as Array<{ id: number }>
+        if (rows.length !== ids.length)
+          return false
+
         const params: number[] = []
         const cases: string[] = []
         for (let i = 0; i < ids.length; i++) {
@@ -79,7 +89,10 @@ export default new Action({
           `UPDATE boards SET position = CASE id ${cases.join(' ')} END WHERE id IN (${inPlaceholders})`,
           params,
         ).execute()
+        return true
       })
+      if (!reordered)
+        return kanbanError('A board was archived or deleted. Reload the board list and try again.', 409)
       return { reordered: ids.length }
     }
     catch (err) {
