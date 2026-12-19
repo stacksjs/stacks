@@ -6,10 +6,13 @@
  * process-global store so every module import shares the same queues.
  */
 
+import type { JobMiddleware } from '../middleware'
+
 export interface MemoryQueueItem {
   id: string
   queue: string
   payload: string
+  middleware?: JobMiddleware[]
   attempts: number
   maxTries?: number
   timeout?: number
@@ -24,12 +27,15 @@ export interface MemoryFailedJob {
   uuid: string
   queue: string
   payload: string
+  middleware?: JobMiddleware[]
   exception: string
   attempts: number
   failedAt: Date
 }
 
 export interface MemoryPushOptions {
+  /** Process-local callbacks, kept outside the serialized envelope. */
+  middleware?: JobMiddleware[]
   queue?: string
   /** Delay in seconds before the job becomes eligible for pop(). */
   delay?: number
@@ -100,6 +106,7 @@ export class MemoryQueue {
       id: String(this.store.nextId++),
       queue,
       payload: serialized,
+      middleware: options.middleware?.slice(),
       attempts: 0,
       maxTries: options.maxTries,
       timeout: options.timeout,
@@ -194,6 +201,7 @@ export class MemoryQueue {
       uuid: crypto.randomUUID(),
       queue: item.queue,
       payload: item.payload,
+      middleware: item.middleware,
       exception: error instanceof Error ? (error.stack || error.message) : String(error),
       attempts: item.attempts,
       failedAt: new Date(),
@@ -218,7 +226,7 @@ export class MemoryQueue {
     const failed = this.store.failed[idx]
     if (!failed) return null
 
-    const item = this.push(failed.payload, { queue: failed.queue })
+    const item = this.push(failed.payload, { queue: failed.queue, middleware: failed.middleware })
     this.store.failed.splice(idx, 1)
     return item
   }

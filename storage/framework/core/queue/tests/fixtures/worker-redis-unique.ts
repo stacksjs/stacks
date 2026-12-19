@@ -11,7 +11,13 @@ await ensureDatabaseConfigLoaded()
 initializeDbConfig({ app: { env: 'test' }, database: { default: 'sqlite', connections: { sqlite: { database: process.env.DB_DATABASE_PATH } }, queryLogging: { enabled: false } } })
 await db.unsafe('CREATE TABLE failed_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, connection TEXT, queue TEXT, payload TEXT, exception TEXT, attempts INTEGER, max_attempts INTEGER, duration_ms BIGINT, failed_at TEXT, created_at TEXT, updated_at TEXT)').execute()
 
-const { job } = await import('../../src/index')
+await db.unsafe(`CREATE TABLE job_batches (
+  id TEXT PRIMARY KEY, name TEXT, total_jobs INTEGER, pending_jobs INTEGER, failed_jobs INTEGER,
+  failed_job_ids TEXT, options TEXT, cancelled_at TEXT, created_at TEXT, finished_at TEXT,
+  then_handler TEXT, catch_handler TEXT, finally_handler TEXT
+)`).execute()
+
+const { Batch, Job, job } = await import('../../src/index')
 const { startProcessor, stopProcessor } = await import('../../src/worker')
 const { closeSharedRedisQueues } = await import('../../src/drivers/redis')
 
@@ -47,6 +53,18 @@ try {
   assert.deepEqual(await job('FlakyJob', { n: 2 }).unique().dispatch(), { status: 'skipped', reason: 'unique' }, 'the lock is held while a retry is pending')
   await until(() => events.includes('flaky:2'), 'the final FlakyJob attempt')
   await until(async () => (await locks()).length === 0, 'the FlakyJob lock to be released after its final attempt')
+
+  const member = new Job({ name: 'RetryMember', tries: 2, backoff: 1 })
+  const batch = await Batch.create([member])
+    .then(() => { events.push('batch:then') })
+    .catch(() => { events.push('batch:catch') })
+    .finally(() => { events.push('batch:finally') })
+    .dispatch()
+  await until(() => events.includes('batch:finally'), 'the retrying batch to finish')
+  assert.deepEqual(events.filter(value => /^(member|batch):/.test(value)), ['member:1', 'member:2', 'batch:then', 'batch:finally'])
+  assert.equal(await batch.pendingJobs(), 0)
+  assert.equal(await batch.failedJobs(), 0)
+  assert.equal(await batch.cancelled(), false)
 
   // processing: released as soon as the job starts, so a second copy queues.
   assert.deepEqual(await job('SlowJob', { n: 3 }).unique({ until: 'processing' }).dispatch(), { status: 'queued' })

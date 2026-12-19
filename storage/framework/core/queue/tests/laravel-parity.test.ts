@@ -21,6 +21,7 @@ import {
   processNextMemoryJob,
   pruneFailedJobs,
   RateLimited,
+  registerInlineJob,
   resetMemoryQueues,
   resetMiddlewareStores,
   restore,
@@ -253,6 +254,30 @@ describe('Queue Laravel-parity features', () => {
       expect(runs).toBe(1)
       await jUnless.dispatchNow({ allow: true })
       expect(runs).toBe(2)
+    })
+
+    test('fluent middleware stays with its dispatch on sync and memory and rejects durable connections', async () => {
+      let calls = 0
+      registerInlineJob('Inspire', { name: 'Inspire', handle() { calls++ } })
+      for (const connection of ['sync', 'memory']) {
+        await job('Inspire').middleware(Skip.when(true)).onConnection(connection).dispatch()
+        await drainMemoryQueue()
+        expect(calls).toBe(0)
+      }
+
+      const attempts: number[] = []
+      await job('Inspire').middleware(async (current, next) => {
+        attempts.push(current.attempt)
+        if (current.attempt === 1) current.release(0)
+        else await next()
+      }).onConnection('memory').dispatch()
+      await drainMemoryQueue()
+      expect(calls).toBe(1)
+      expect(attempts).toEqual([1, 2])
+
+      for (const connection of ['database', 'redis', 'sqs']) {
+        await expect(job('Inspire').middleware(Skip.when(true)).onConnection(connection).dispatch()).rejects.toThrow('middleware')
+      }
     })
 
     test('WithoutOverlapping blocks concurrent runs on same key and releases back to memory queue', async () => {

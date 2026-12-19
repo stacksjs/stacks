@@ -1,14 +1,17 @@
-import { config } from '@stacksjs/config'
+import { config, queue as queueConfig } from '@stacksjs/config'
 import { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig, resetDatabaseConnection } from '@stacksjs/database'
 import { Database } from 'bun:sqlite'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Job } from '../src/action'
+import { Batch, DispatchedBatch } from '../src/batch'
 import { getMemoryQueue } from '../src/drivers/memory'
 import { onQueueEvent } from '../src/events'
+import { clearInlineJobs } from '../src/inline-registry'
 import { restore } from '../src/testing'
+import { drainMemoryQueue } from '../src/worker'
 
 const schema = 'CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT, payload TEXT, attempts INTEGER, reserved_at INTEGER, available_at INTEGER, created_at TEXT)'
 let unlock: (() => void) | undefined
@@ -153,4 +156,90 @@ test('delayed dispatch enqueues and emits once after commit and never on rollbac
     unsubscribe()
     queue.clear('delayed-transaction')
   }
+})
+
+describe('memory worker with SQLite batch storage', () => {
+  const queue = 'batch-members'
+  let settings: { batching?: unknown }
+  let previousBatching: unknown
+
+  beforeEach(async () => {
+    process.env.QUEUE_DRIVER = 'memory'
+    settings = queueConfig as typeof settings
+    previousBatching = settings.batching
+    settings.batching = { driver: 'database' }
+    await db.unsafe(`CREATE TABLE job_batches (
+      id TEXT PRIMARY KEY, name TEXT, total_jobs INTEGER, pending_jobs INTEGER, failed_jobs INTEGER,
+      failed_job_ids TEXT, options TEXT, cancelled_at TEXT, created_at TEXT, finished_at TEXT,
+      then_handler TEXT, catch_handler TEXT, finally_handler TEXT
+    )`).execute()
+  })
+
+  afterEach(() => {
+    settings.batching = previousBatching
+    getMemoryQueue(queue).clear(queue)
+    clearInlineJobs()
+  })
+
+  test('acknowledges cancelled members without executing the handler', async () => {
+    let calls = 0
+    const member = new Job({ name: 'CancelledMember', queue, handle() { calls++ } })
+    const batch = await Batch.create([member]).dispatch()
+    await batch.cancel()
+    expect(await drainMemoryQueue(queue)).toBe(1)
+    expect(calls).toBe(0)
+    expect(getMemoryQueue(queue).size()).toBe(0)
+    expect(getMemoryQueue(queue).failedJobs(queue)).toHaveLength(0)
+  })
+
+  test('counts progress once per success and completes only after a retry succeeds', async () => {
+    const events: (string | number)[] = []
+    let attempts = 0
+    const first = new Job({ name: 'FirstMember', queue, handle() {} })
+    const retry = new Job({
+      name: 'RetryMember',
+      queue,
+      tries: 2,
+      handle() {
+        if (++attempts === 1) throw new Error('transient')
+      },
+    })
+    const batch = await Batch.create([first, retry])
+      .progress(async (current) => {
+        if (current instanceof DispatchedBatch)
+          events.push(await current.progress())
+      })
+      .then(() => { events.push('then') })
+      .catch(() => { events.push('catch') })
+      .finally(() => { events.push('finally') })
+      .dispatch()
+
+    expect(await drainMemoryQueue(queue, 2)).toBe(2)
+    expect(events).toEqual([50])
+    expect(await batch.pendingJobs()).toBe(1)
+    expect(await batch.failedJobs()).toBe(0)
+    expect(await drainMemoryQueue(queue)).toBe(1)
+    expect(await batch.pendingJobs()).toBe(0)
+    expect(await batch.finished()).toBe(true)
+    expect(events).toEqual([50, 100, 'then', 'finally'])
+  })
+
+  test('records one failure after all retries are exhausted', async () => {
+    const events: string[] = []
+    const member = new Job({ name: 'FailedMember', queue, tries: 2, handle() { throw new Error('exhausted') } })
+    const batch = await Batch.create([member])
+      .then(() => { events.push('then') })
+      .catch((current, error) => {
+        if (current instanceof DispatchedBatch)
+          events.push(error.message, current.id)
+      })
+      .finally(() => { events.push('finally') })
+      .dispatch()
+    expect(await drainMemoryQueue(queue)).toBe(2)
+    expect(await batch.pendingJobs()).toBe(0)
+    expect(await batch.failedJobs()).toBe(1)
+    expect(await batch.failedJobIds()).toHaveLength(1)
+    expect(await batch.cancelled()).toBe(true)
+    expect(events).toEqual(['exhausted', batch.id, 'finally'])
+  })
 })

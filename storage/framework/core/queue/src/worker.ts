@@ -18,6 +18,7 @@ import { claimFromEnvelope, releaseUniqueLock, renewUniqueLock } from './unique-
 import { advanceJobChain, failJobChain } from './chain'
 import type { JobEnvelope } from './envelope'
 import { decryptEnvelopePayload, parseEnvelope } from './envelope'
+import type { JobMiddleware } from './middleware'
 import { JobPermanentFailError, JobReleasedError } from './middleware'
 import { updatedRowCount } from './utils'
 import { captureProcessLeaseOwner, processLeaseOwnerStatus } from './process-owner'
@@ -1421,7 +1422,7 @@ function runWithEnvelopeTrace<T>(
 
 async function executeJobPayload(
   payload: unknown,
-  meta: { attempt?: number, maxTries?: number, queue?: string } = {},
+  meta: { attempt?: number, maxTries?: number, queue?: string, middleware?: JobMiddleware[] } = {},
 ): Promise<JobEnvelope> {
   const parsed = parseEnvelope(payload)
   if (!parsed.ok) {
@@ -1446,6 +1447,7 @@ async function executeJobPayload(
     traceId: envelope.traceId,
     contextSnapshot: envelope.contextSnapshot,
     inlineJobKey: envelope.inlineJobKey,
+    middleware: meta.middleware,
     attempt: meta.attempt,
     maxTries: meta.maxTries ?? envelope.options?.tries,
     queue: meta.queue ?? envelope.options?.queue,
@@ -1515,7 +1517,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
 
     // Check if this job belongs to a cancelled batch. `_batchId` is
     // carried on the inner payload by the batch dispatcher.
-    const batchId = batchMembershipId(data.payload)
+    let batchId = batchMembershipId(data.payload)
     if (batchId) {
       try {
         const { isBatchCancelled } = await import('./batch')
@@ -1550,6 +1552,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
 
     try {
       const decrypted = await decryptEnvelopePayload(data)
+      batchId ??= batchMembershipId(decrypted.payload)
       const { runJob } = await import('./job')
       const redisLease = { heartbeat: async (): Promise<void> => { await bunJob.heartbeat?.(); await renewLock() } }
       await runWithEnvelopeTrace(decrypted, queueName, () => runningLease.run(redisLease, () => runInJobScopes(() => runJob(decrypted.jobName, {
@@ -1584,17 +1587,8 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         startedAt: startTime,
       })
 
-      // Track batch completion
-      const resolvedBatchId = batchId ?? batchMembershipId(decrypted.payload)
-      if (resolvedBatchId) {
-        try {
-          const { recordBatchJobCompletion } = await import('./batch')
-          await recordBatchJobCompletion(resolvedBatchId)
-        }
-        catch {
-          // Batch tracking is best-effort
-        }
-      }
+      if (batchId)
+        await recordBatchOutcome(batchId, String(bunJob.id))
 
       // Advance native job chain if present
       if (decrypted.chain) {
@@ -1663,20 +1657,11 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         startedAt: startTime,
       })
 
-      // Track batch failure
-      if (batchId) {
-        try {
-          const { recordBatchJobFailure } = await import('./batch')
-          await recordBatchJobFailure(batchId, String(bunJob.id), errObj)
-        }
-        catch {
-          // Batch tracking is best-effort
-        }
-      }
-
       log.error(`[Queue] Redis job ${bunJob.id} failed: ${e}`)
       const finalAttempt = isNonRetryableError(e) || Number(bunJob.attemptsMade ?? 0) + 1 >= Number(bunJob.opts?.attempts ?? 1)
       if (finalAttempt) {
+        if (batchId)
+          await recordBatchOutcome(batchId, String(bunJob.id), errObj)
         reportFailedJob(errObj, {
           job: data.jobName,
           jobId: String(bunJob.id),
@@ -1874,6 +1859,21 @@ export async function retryFailedJob(id: number): Promise<void> {
   log.info(`Failed job ${id} has been re-queued`)
 }
 
+// Once the adapter has acknowledged a terminal outcome, a bookkeeping
+// error must never retry the handler or record a second outcome.
+async function recordBatchOutcome(batchId: string, jobId: string, error?: Error): Promise<void> {
+  try {
+    const { recordBatchJobCompletion, recordBatchJobFailure } = await import('./batch')
+    if (error)
+      await recordBatchJobFailure(batchId, jobId, error)
+    else
+      await recordBatchJobCompletion(batchId)
+  }
+  catch (cause) {
+    log.warn(`[Queue] Could not record job ${jobId} in batch ${batchId}:`, cause)
+  }
+}
+
 /**
  * Process a single ready job from the in-process memory queue.
  * Returns `true` if a job was popped and handled (completed, released, or failed),
@@ -1909,16 +1909,31 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
       await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue/memory] Could not release unique lock ${uniqueClaim!.key}: ${String(error)}`))
   }
 
-  await emitQueueEvent('job:processing', {
-    jobId: item.id,
-    queueName,
-    jobName: parsedEnvelope?.jobName,
-  })
-
+  let batchId: string | undefined
   try {
+    // Membership is part of the payload, including for encrypted jobs.
+    if (parsedEnvelope?.encrypted)
+      parsedEnvelope = await decryptEnvelopePayload(parsedEnvelope)
+    batchId = batchMembershipId(parsedEnvelope?.payload)
+    if (batchId) {
+      const { isBatchCancelled } = await import('./batch')
+      if (await isBatchCancelled(batchId)) {
+        mem.ack(item.id)
+        await releaseProcessedLock()
+        return true
+      }
+    }
+
+    await emitQueueEvent('job:processing', {
+      jobId: item.id,
+      queueName,
+      jobName: parsedEnvelope?.jobName,
+    })
+
     const maxTries = item.maxTries ?? parsedEnvelope?.options?.tries ?? 1
     const timeoutSec = item.timeout ?? parsedEnvelope?.options?.timeout
-    const run = () => executeJobPayload(item.payload, {
+    const run = () => executeJobPayload(parsedEnvelope ?? item.payload, {
+      middleware: item.middleware,
       attempt: item.attempts,
       maxTries,
       queue: queueName,
@@ -1929,8 +1944,10 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
       : await raceWithTimeout(run(), timeoutSec * 1000, `Job ${item.id} exceeded ${timeoutSec}s timeout`)
 
     const durationMs = Date.now() - startTime
-    mem.ack(item.id)
+    const acknowledged = mem.ack(item.id)
     await releaseProcessedLock()
+    if (batchId && acknowledged)
+      await recordBatchOutcome(batchId, item.id)
     await emitQueueEvent('job:completed', {
       jobId: item.id,
       queueName,
@@ -1998,8 +2015,10 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
           maxAttempts: maxTries,
           traceId: parsedEnvelope?.traceId,
         })
-        mem.fail(item.id, errObj)
+        const failed = mem.fail(item.id, errObj)
         await releaseProcessedLock()
+        if (batchId && failed)
+          await recordBatchOutcome(batchId, item.id, errObj)
         if (parsedEnvelope?.chain) {
           await failJobChain(parsedEnvelope.chain, errObj)
         }

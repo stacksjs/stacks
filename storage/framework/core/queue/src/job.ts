@@ -306,6 +306,11 @@ class JobBuilder {
     return this
   }
 
+  private assertMiddlewareSupported(driver: string): void {
+    if (this.options.middleware?.length && driver !== 'sync' && driver !== 'memory')
+      throw new Error(`[queue] Dispatch middleware cannot be serialized for ${driver}. Declare middleware on the job definition instead.`)
+  }
+
   private snapshotDispatch(): JobBuilder {
     // The data belongs to this dispatch. Keep executable middleware and key
     // functions in process, copying their containers rather than cloning code.
@@ -350,6 +355,9 @@ class JobBuilder {
     // asked for "after commit" without a commit to wait on; silently
     // dropping their intent would surprise them.
     if (buffered && (mode === 'after' || (await resolveAfterCommitDefault()) !== false)) {
+      // Reject unsupported callbacks while the caller can still roll back.
+      if (buffered.options.middleware?.length)
+        buffered.assertMiddlewareSupported(resolveQueueDriver(buffered.options.connection))
       const enqueued = enqueueAfterCommit(async () => {
         await runWithContextSnapshot(snapshot, () => buffered.runDispatchPipeline())
       })
@@ -453,6 +461,7 @@ class JobBuilder {
       const driver = getQueueDriver()
       const activeDriver = this.options.connection ? resolveQueueDriver(this.options.connection) : driver
 
+      this.assertMiddlewareSupported(activeDriver)
       if (activeDriver === 'database') {
         await this.dispatchToDatabase()
       }
@@ -630,6 +639,7 @@ class JobBuilder {
     const queueName = this.options.queue || 'default'
     const declared = await jobDefaults(this.name)
     getMemoryQueue(queueName).push(payloadJson, {
+      middleware: this.options.middleware,
       queue: queueName,
       delay: this.options.delay,
       maxTries: this.options.tries ?? declared.tries,
