@@ -388,3 +388,33 @@ describe('plans', () => {
     expect(account.calls.map(c => c[0])).toEqual(['schedules.create', 'schedules.update', 'schedules.release', 'subscriptions.update'])
   })
 })
+
+test('a paid subscription with trial history keeps its active plan', async () => {
+  const sub = stripeSubscription('sub_converted', { trial_end: 1_600_000_000 })
+  await syncStripeSubscription(sub, { refetch: false })
+  expect(await entitlements({ type: 'team', id: 7 })).toMatchObject({ status: 'active', planKey: 'pro', periodEnd: null })
+})
+
+test('changing owners removes the old team plan immediately', async () => {
+  const sub = stripeSubscription('sub_moved')
+  await syncStripeSubscription(sub, { refetch: false })
+  expect((await entitlements({ type: 'team', id: 7 })).planKey).toBe('pro')
+  sub.metadata.owner_id = '8'
+  await syncStripeSubscription(sub, { refetch: false })
+  expect((await entitlements({ type: 'team', id: 7 })).planKey).toBe('free')
+  expect((await entitlements({ type: 'team', id: 8 })).planKey).toBe('pro')
+})
+
+test('simultaneous deliveries announce a subscription creation just once', async () => {
+  account.subscriptions.set('sub_twice', stripeSubscription('sub_twice'))
+  const seen: string[] = []
+  const off = onSubscriptionSynced(synced => { seen.push(synced.providerId) })
+  try {
+    const results = await Promise.all([syncStripeSubscription('sub_twice'), syncStripeSubscription('sub_twice')])
+    expect(seen).toEqual(['sub_twice'])
+    expect(results.filter(result => result?.changed)).toHaveLength(1)
+  }
+  finally {
+    off()
+  }
+})

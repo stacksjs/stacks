@@ -164,3 +164,19 @@ describe('the feature middleware', () => {
     await expect(Feature.handle({ _middlewareParams: { feature: 'webhooks' } } as any)).rejects.toMatchObject({ status: 401 })
   })
 })
+
+test('an in-flight read cannot repopulate a cache invalidated by cancellation', async () => {
+  const owner = { type: 'team', id: 7 }
+  await subscribe({ user_id: 1, owner_type: 'team', owner_id: '7', plan: 'pro', provider_status: 'active' })
+  const pending = entitlements(owner)
+  await db.updateTable('subscriptions').set({ provider_status: 'canceled' }).where('owner_id', '=', '7').execute()
+  invalidateEntitlements(owner)
+  await pending
+  expect((await entitlements(owner)).planKey).toBe('free')
+})
+
+test('an expired trial with a later cancellation does not hide an older paid subscription', async () => {
+  await subscribe({ user_id: 3, plan: 'pro', provider_status: 'active' })
+  await subscribe({ user_id: 3, plan: 'pro', provider_status: 'trialing', trial_ends_at: '2000-01-01 00:00:00', ends_at: '2099-01-01 00:00:00' })
+  expect(await entitlements({ id: 3 })).toMatchObject({ status: 'active', planKey: 'pro' })
+})

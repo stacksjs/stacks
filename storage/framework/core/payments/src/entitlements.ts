@@ -133,9 +133,13 @@ interface SubscriptionRow {
   trial_ends_at?: unknown
 }
 
-async function entitlingSubscription(owner: { type: string, id: string }): Promise<SubscriptionRow | undefined> {
+async function entitlingSubscription(owner: { type: string, id: string }, nowMs: number): Promise<SubscriptionRow | undefined> {
   const base = () => (db as any).selectFrom('subscriptions').whereIn('provider_status', [...entitlingStatuses()])
-  const newest = async (query: any): Promise<SubscriptionRow | undefined> => await query.orderBy('id', 'desc').selectAll().executeTakeFirst()
+  const newest = async (query: any): Promise<SubscriptionRow | undefined> => {
+    const rows: SubscriptionRow[] = await query.orderBy('id', 'desc')
+      .select(['id', 'plan', 'type', 'provider_status', 'ends_at', 'trial_ends_at']).execute()
+    return rows.find(row => (subscriptionExpiry(row)?.getTime() ?? Infinity) > nowMs)
+  }
   if (owner.type !== 'user')
     return await newest(base().where('owner_type', '=', owner.type).where('owner_id', '=', owner.id))
   // A user's own subscriptions: naming the user as owner, or written before
@@ -157,6 +161,13 @@ function toDate(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+function subscriptionExpiry(row: SubscriptionRow): Date | null {
+  const end = toDate(row.ends_at)
+  // Stripe retains trial_end on subscriptions that converted to paid.
+  const trial = row.provider_status === 'trialing' ? toDate(row.trial_ends_at) : null
+  return trial && (!end || trial < end) ? trial : end
+}
+
 function fromPlan(plan: SaasPlan | undefined, rest: Omit<Entitlements, 'plan' | 'planKey' | 'limits' | 'features'>): Entitlements {
   return {
     plan: plan ?? null,
@@ -167,6 +178,8 @@ function fromPlan(plan: SaasPlan | undefined, rest: Omit<Entitlements, 'plan' | 
   }
 }
 
+// A read that overlapped a write must not undo its invalidation.
+let cacheGeneration = 0
 const cache = new Map<string, { value: Entitlements, until: number }>()
 /** How long an owner's entitlements are reused. Subscription changes made here invalidate at once. */
 export const ENTITLEMENTS_TTL_MS = 60_000
@@ -197,6 +210,7 @@ function setCachedEntitlements(cacheKey: string, value: Entitlements, until: num
  * after changing a subscription any other way.
  */
 export function invalidateEntitlements(owner?: BillableOwner): void {
+  cacheGeneration++
   if (!owner) {
     cache.clear()
     return
@@ -217,13 +231,13 @@ export async function entitlements(owner: BillableOwner): Promise<Entitlements> 
     cache.delete(cacheKey)
 
   saasPlans()
-  const subscription = await entitlingSubscription(normalized)
-  const periodEnd = subscription ? (toDate(subscription.ends_at) ?? toDate(subscription.trial_ends_at)) : null
-  const isExpired = periodEnd !== null && periodEnd.getTime() <= nowMs
+  const generation = cacheGeneration
+  const subscription = await entitlingSubscription(normalized, nowMs)
+  const periodEnd = subscription ? subscriptionExpiry(subscription) : null
 
   let value: Entitlements
   let cacheUntil = nowMs + ENTITLEMENTS_TTL_MS
-  if (subscription && !isExpired) {
+  if (subscription) {
     // `plan` holds the pricing key a subscription was created with; older
     // rows may only carry a `type` that names the plan.
     const plan = findPlan(subscription.plan as string | undefined) ?? findPlan(subscription.type as string | undefined)
@@ -247,7 +261,8 @@ export async function entitlements(owner: BillableOwner): Promise<Entitlements> 
       subscriptionId: null,
     })
   }
-  setCachedEntitlements(cacheKey, value, cacheUntil)
+  if (generation === cacheGeneration)
+    setCachedEntitlements(cacheKey, value, cacheUntil)
   return value
 }
 

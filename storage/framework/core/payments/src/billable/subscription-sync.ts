@@ -117,6 +117,10 @@ async function userIdFor(subscription: Stripe.Subscription): Promise<number | nu
   return Number.isSafeInteger(fromMetadata) && fromMetadata > 0 ? fromMetadata : null
 }
 
+// Serialize retrieval and persistence for one provider id in this process.
+// Run app callbacks outside the queue: a callback may itself initiate a sync.
+const pendingSyncs = new Map<string, Promise<void>>()
+
 /**
  * Write what Stripe holds for a subscription to its row, creating the row when
  * there is none. Pass an id, or a subscription you already fetched with
@@ -125,11 +129,33 @@ async function userIdFor(subscription: Stripe.Subscription): Promise<number | nu
  */
 export async function syncStripeSubscription(input: string | Stripe.Subscription, options: { refetch?: boolean } = {}): Promise<SyncedSubscription | null> {
   const id = typeof input === 'string' ? input : input.id
-  const subscription = typeof input === 'string' || options.refetch !== false
+  const previous = pendingSyncs.get(id) ?? Promise.resolve()
+  const operation = previous.then(() => persistSubscription(id, input, options.refetch))
+  const settled = operation.then(() => {}, () => {})
+  pendingSyncs.set(id, settled)
+  try {
+    const result = await operation
+    if (!result)
+      return null
+    const { synced, subscription } = result
+    if (synced.changed) {
+      for (const handler of [...syncedHandlers])
+        await handler(synced, subscription)
+    }
+    return synced
+  }
+  finally {
+    if (pendingSyncs.get(id) === settled)
+      pendingSyncs.delete(id)
+  }
+}
+
+async function persistSubscription(id: string, input: string | Stripe.Subscription, refetch?: boolean): Promise<{ synced: SyncedSubscription, subscription: Stripe.Subscription } | null> {
+  const subscription = typeof input === 'string' || refetch !== false
     ? await stripe.subscriptions.retrieve(id)
     : input
 
-  const existing = await (db as any).selectFrom('subscriptions').where('provider_id', '=', id).selectAll().executeTakeFirst() as Row | undefined
+  let existing = await (db as any).selectFrom('subscriptions').where('provider_id', '=', id).selectAll().executeTakeFirst() as Row | undefined
   const metadata = subscription.metadata ?? {}
   const item = licensedItem(subscription)
   const plan = item?.price?.lookup_key ?? (existing?.plan ?? null) ?? item?.price?.id ?? null
@@ -178,12 +204,14 @@ export async function syncStripeSubscription(input: string | Stripe.Subscription
       }
     }
     catch (error) {
-      // Another delivery created it first: write over what it wrote, which is the same state.
+      // Another process created the row. Compare against it before notifying handlers.
       if (!isUniqueViolation(error))
         throw error
-      const row = await (db as any).selectFrom('subscriptions').where('provider_id', '=', id).select(['id']).executeTakeFirst() as { id: number }
-      await (db as any).updateTable('subscriptions').set(values).where('id', '=', row.id).execute()
-      rowId = Number(row.id)
+      existing = await (db as any).selectFrom('subscriptions').where('provider_id', '=', id).selectAll().executeTakeFirst() as Row | undefined
+      if (!existing)
+        throw error
+      await (db as any).updateTable('subscriptions').set(values).where('id', '=', existing.id).execute()
+      rowId = Number(existing.id)
     }
   }
 
@@ -195,6 +223,8 @@ export async function syncStripeSubscription(input: string | Stripe.Subscription
     || previous.plan !== plan
     || (previous.endsAt?.getTime() ?? null) !== (endsAt ? Math.floor(endsAt.getTime() / 1000) * 1000 : null)
 
+  if (existing?.owner_type && existing.owner_id && (existing.owner_type !== ownerType || existing.owner_id !== ownerId))
+    invalidateEntitlements({ type: existing.owner_type, id: existing.owner_id })
   if (ownerType && ownerId)
     invalidateEntitlements({ type: ownerType, id: ownerId })
   if (userId !== null)
@@ -212,11 +242,7 @@ export async function syncStripeSubscription(input: string | Stripe.Subscription
     previous,
     changed,
   }
-  if (changed) {
-    for (const handler of [...syncedHandlers])
-      await handler(synced, subscription)
-  }
-  return synced
+  return { synced, subscription }
 }
 
 /** The subscription a webhook event is about, if any. */
