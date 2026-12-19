@@ -273,6 +273,7 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
   let shuttingDown = false
   let shutdownPromise: Promise<void> | null = null
   let exited = false
+  let fatal = false
 
   const finishExit = (code: number): void => {
     if (exited)
@@ -292,17 +293,16 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
     shuttingDown = true
     shutdownPromise = (async () => {
       let timedOut = false
+      // A pending cleanup promise alone cannot keep the process alive.
       const deadline = setTimeout(() => {
         timedOut = true
         finishExit(1)
       }, shutdownTimeoutMs)
-      deadline.unref?.()
 
       try {
-        const srv = resolveServer()
         // Phase 1a: Stop accepting new HTTP connections and await in-flight requests FIRST.
         await Promise.allSettled([
-          Promise.resolve().then(() => srv?.stop?.()),
+          Promise.resolve().then(() => resolveServer()?.stop?.()),
         ])
         // Phase 1b: Run caller onShutdown hook after HTTP traffic has drained.
         await Promise.allSettled([
@@ -310,22 +310,22 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
         ])
         // Phase 2: Drain deferred post-response callbacks while pools/hooks are still open.
         await Promise.allSettled([
-          (options.drainDeferred ?? (() => defaultDrainDeferred(shutdownTimeoutMs)))(),
+          Promise.resolve().then(options.drainDeferred ?? (() => defaultDrainDeferred(shutdownTimeoutMs))),
         ])
         // Phase 3: Run user shutdown hooks & close DB/push connection pools.
         await Promise.allSettled([
-          (options.runHooks ?? defaultRunShutdownHooks)(),
-          (options.closePushPools ?? defaultClosePushPools)(),
+          Promise.resolve().then(options.runHooks ?? defaultRunShutdownHooks),
+          Promise.resolve().then(options.closePushPools ?? defaultClosePushPools),
         ])
         // Phase 4: Flush buffered logs last so shutdown telemetry is never lost.
         await Promise.allSettled([
-          (options.flushLogs ?? defaultFlushLogs)(),
+          Promise.resolve().then(options.flushLogs ?? defaultFlushLogs),
         ])
       }
       finally {
         clearTimeout(deadline)
         if (!timedOut)
-          finishExit(0)
+          finishExit(fatal ? 1 : 0)
       }
     })()
 
@@ -345,10 +345,12 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
   }
 
   const onUncaughtException = (error: unknown): void => {
+    fatal = true
+    shuttingDown = true
     report(error, { label: `[${label}] uncaughtException` })
     const deadline = setTimeout(() => finishExit(1), Math.min(shutdownTimeoutMs, 5_000))
-    deadline.unref?.()
-    void (options.flushLogs ?? defaultFlushLogs)()
+    void Promise.resolve()
+      .then(options.flushLogs ?? defaultFlushLogs)
       .catch(() => {})
       .finally(() => {
         clearTimeout(deadline)

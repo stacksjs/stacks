@@ -144,3 +144,24 @@ describe('createHttpErrorHandler', () => {
     expect(handler).toBeInstanceOf(HttpErrorHandler)
   })
 })
+
+it('honors the exception status across direct rendering and middleware unless overridden', async () => {
+  const error = new HttpError(409, 'Already exists')
+  const request = new Request('https://example.test/orders')
+  const options = { isDevelopment: false }
+  expect((await renderHttpError(error, request, options)).status).toBe(409)
+  expect((await renderHttpError(error, request, { ...options, status: 422 })).status).toBe(422)
+  const gone = Object.assign(new Error('gone'), { statusCode: 410 })
+  expect((await createHttpErrorHandler(options).handle(gone)).status).toBe(410)
+  expect((await errorMiddleware(options)(gone, request)).status).toBe(410)
+})
+
+it('keeps invalid or successful statuses from escaping as error responses', async () => {
+  const { createErrorHandler, errorResponse } = await import('../src/error-page')
+  const error = new HttpError(204, 'failed')
+  const handler = createHttpErrorHandler({ isDevelopment: false })
+  expect((await handler.handle(error)).status).toBe(500)
+  expect((await errorResponse(error, 304)).status).toBe(500)
+  expect((await createErrorHandler().handleError(error, 999)).status).toBe(500)
+  expect((await errorResponse(new HttpError(429, 'Slow down'))).status).toBe(429)
+})

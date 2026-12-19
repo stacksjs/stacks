@@ -76,7 +76,8 @@ export function captureError(value: unknown, context?: ErrorReportContext): Erro
   reported.add(error)
   const event: ErrorReport = { error, ...(context ? { context } : {}) }
 
-  for (const reporter of registered) {
+  // A reporter may register or detach callbacks while handling the event.
+  for (const reporter of [...registered]) {
     const onReporterFailure = (cause: unknown): void => {
       if (broken.has(reporter))
         return

@@ -7,15 +7,9 @@ import type {
   RequestContext,
   RoutingContext,
 } from './error-page'
-import { HttpError } from './http-error'
+import { HttpError, resolveErrorStatus } from './http-error'
 
 export { HttpError } from './http-error'
-
-function normalizeHttpStatus(candidate: unknown, fallback = 500): number {
-  if (typeof candidate === 'number' && Number.isInteger(candidate) && candidate >= 200 && candidate <= 599)
-    return candidate
-  return fallback
-}
 
 /**
  * HTTP error handler with Ignition-style error pages
@@ -75,8 +69,8 @@ export class HttpErrorHandler {
   /**
    * Handle an error and return an HTML response
    */
-  async handle(error: Error, status: number = 500): Promise<Response> {
-    const safeStatus = normalizeHttpStatus(status, 500)
+  async handle(error: Error, status?: number): Promise<Response> {
+    const safeStatus = resolveErrorStatus(error, status)
     if (this.isDevelopment) {
       return this.handler.handleError(error, safeStatus)
     }
@@ -197,18 +191,6 @@ export function errorMiddleware(options?: {
     const handler = createHttpErrorHandler(options)
     handler.setRequest(request)
 
-    // Determine status code
-    let status = 500
-    if (error instanceof HttpError) {
-      status = error.status
-    }
-    else if ('status' in error && typeof error.status === 'number') {
-      status = error.status as number
-    }
-    else if ('statusCode' in error && typeof error.statusCode === 'number') {
-      status = error.statusCode as number
-    }
-
-    return handler.handle(error, status)
+    return handler.handle(error)
   }
 }

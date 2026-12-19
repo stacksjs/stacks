@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { report } from '../../logging/src'
 import { ErrorHandler } from '../src/handler'
-import { flushErrorReporters, registerErrorReporter, reporters } from '../src/reporters'
+import { captureError, flushErrorReporters, registerErrorReporter, reporters } from '../src/reporters'
 
 let detachers: Array<() => void> = []
 
@@ -121,4 +121,14 @@ describe('error reporters', () => {
     ;(attached as ErrorReporter[]).length = 0
     expect(reporters().map(reporter => reporter.name)).toEqual([...before, 'test-reporter'])
   })
+})
+
+test('a reporter detaching itself cannot skip the next reporter', () => {
+  const received: ErrorReport[] = []
+  const detach = registerErrorReporter({ name: 'one-shot', report: () => detach() })
+  detachers.push(detach)
+  attach(received)
+  captureError(new Error('first'))
+  captureError(new Error('second'))
+  expect(received.map(event => event.error.message)).toEqual(['first', 'second'])
 })

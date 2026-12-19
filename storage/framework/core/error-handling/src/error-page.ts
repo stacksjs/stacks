@@ -278,6 +278,7 @@ import {
   renderExceptionTrace,
   wrapErrorPage,
 } from './error-page-template'
+import { resolveErrorStatus } from './http-error'
 import { resolveErrorSolutions } from './solutions'
 import { errorIllustration } from './error-illustrations'
 import { ERROR_PAGE_CSS } from './error-page-styles'
@@ -631,7 +632,8 @@ export class ErrorPageHandler {
   /**
    * Handle error and return Response
    */
-  async handleError(error: Error, status: number = 500): Promise<Response> {
+  async handleError(error: Error, requestedStatus?: number): Promise<Response> {
+    const status = resolveErrorStatus(error, requestedStatus)
     const html = await this.render(error, status)
     return new Response(html, {
       status,
@@ -672,7 +674,8 @@ export async function renderError(error: Error, status: number = 500, config?: E
  * Returns a sanitized production error response in production or when
  * `APP_DEBUG=false`, unless `config.forceDebug` is explicitly set.
  */
-export async function errorResponse(error: Error, status: number = 500, config?: ErrorPageConfig): Promise<Response> {
+export async function errorResponse(error: Error, requestedStatus?: number, config?: ErrorPageConfig): Promise<Response> {
+  const status = resolveErrorStatus(error, requestedStatus)
   if (!isDebugErrorPageAllowed(config)) {
     return new Response(renderProductionErrorPage(status), {
       status,

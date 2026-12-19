@@ -18,6 +18,20 @@ export class HttpError<TDetails = unknown> extends Error {
   }
 }
 
+/** HTTP error pages need a 4xx or 5xx status and a response body. */
+export function resolveErrorStatus(error: Error, status?: number): number {
+  let candidate: unknown = status
+  if (candidate === undefined) {
+    if ('status' in error && typeof error.status === 'number')
+      candidate = error.status
+    else if ('statusCode' in error)
+      candidate = error.statusCode
+  }
+  return typeof candidate === 'number' && Number.isInteger(candidate) && candidate >= 400 && candidate <= 599
+    ? candidate
+    : 500
+}
+
 function httpStatusName(status: number): string {
   switch (status) {
     case 400: return 'Bad Request'

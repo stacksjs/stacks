@@ -438,3 +438,91 @@ describe('Security header normalization, embeddable rules, HSTS, and page CSP ed
     expect(untouched.headers.get('x-content-type-options')).toBeNull()
   })
 })
+
+it('continues graceful shutdown after synchronous cleanup failures', async () => {
+  const steps: string[] = []
+  const failing = () => { throw new Error('cleanup failed') }
+  const lifecycle = installProcessLifecycle({
+    name: 'cleanup',
+    processTarget: new EventEmitter(),
+    server: failing,
+    onShutdown: () => { steps.push('onShutdown') },
+    drainDeferred: failing,
+    runHooks: failing,
+    closePushPools: async () => { steps.push('pools') },
+    flushLogs: () => {
+      steps.push('logs')
+      return failing()
+    },
+    exit: code => steps.push(`exit ${code}`),
+  })
+  await lifecycle.shutdown()
+  lifecycle.dispose()
+  expect(steps).toEqual(['onShutdown', 'pools', 'logs', 'exit 0'])
+})
+
+it('exits unsuccessfully even when the fatal error log flush throws immediately', async () => {
+  const target = new EventEmitter()
+  const exit = Promise.withResolvers<number>()
+  const lifecycle = installProcessLifecycle({
+    name: 'fatal-flush',
+    processTarget: target,
+    flushLogs: () => { throw new Error('cannot flush') },
+    exit: exit.resolve,
+  })
+  try {
+    target.emit('uncaughtException', new Error('fatal error'))
+    expect(await exit.promise).toBe(1)
+  }
+  finally {
+    lifecycle.dispose()
+  }
+})
+
+it('does not report a successful shutdown when a fatal exception races the final flush', async () => {
+  const target = new EventEmitter()
+  const exits: number[] = []
+  const release = Promise.withResolvers<void>()
+  let firstFlush = true
+  const lifecycle = installProcessLifecycle({
+    name: 'fatal-shutdown',
+    processTarget: target,
+    drainDeferred: async () => {},
+    runHooks: async () => {},
+    closePushPools: async () => {},
+    flushLogs: async () => {
+      if (firstFlush) {
+        firstFlush = false
+        target.emit('uncaughtException', new Error('fatal during shutdown'))
+      }
+      else {
+        await release.promise
+      }
+    },
+    exit: code => exits.push(code),
+  })
+  try {
+    await lifecycle.shutdown()
+    expect(exits).toEqual([1])
+  }
+  finally {
+    release.resolve()
+    lifecycle.dispose()
+  }
+})
+
+it('keeps the shutdown deadline alive after the last server handle closes', async () => {
+  const modulePath = new URL('../src/lifecycle.ts', import.meta.url).href
+  const child = Bun.spawn([process.execPath, '-e', `
+    const { installProcessLifecycle } = await import(${JSON.stringify(modulePath)})
+    const lifecycle = installProcessLifecycle({
+      name: 'idle-shutdown',
+      shutdownTimeoutMs: 40,
+      drainDeferred: () => new Promise(() => {}),
+    })
+    console.log('starting shutdown')
+    void lifecycle.shutdown()
+  `], { stdout: 'pipe' })
+  expect(await new Response(child.stdout).text()).toContain('starting shutdown')
+  expect(await child.exited).toBe(1)
+})
