@@ -325,3 +325,58 @@ describe('deferred scope lifetime', () => {
     })
   }
 })
+
+test('a selective nested defer keeps the parent queue in emission order', async () => {
+  const bus = createEmitter<{ a: number, b: number }>()
+  const seen: unknown[] = []
+  bus.on('*', (name, n) => { seen.push([name, n]) })
+  await deferEvents(async () => {
+    bus.emit('a', 1)
+    await bus.defer(async () => {
+      bus.emit('a', 2)
+      await bus.emitAsync('b', 3)
+      bus.emit('a', 4)
+    }, ['a'])
+    expect(seen).toEqual([])
+  })
+  expect(seen).toEqual([['a', 1], ['a', 2], ['b', 3], ['a', 4]])
+})
+
+test('thenable listener results are awaited even when they expose no catch method', async () => {
+  const bus = createEmitter<{ save: undefined }>()
+  const veto = Promise.resolve(false as const)
+  const thenable = { then: veto.then.bind(veto) }
+  bus.on('save', () => thenable as Promise<false>)
+  expect(await bus.emitAsync('save', undefined)).toEqual([false])
+  expect(await bus.emitAndCollect('save', undefined)).toEqual([{ ok: true, value: false }])
+  expect(await bus.emitAndCollectInPlace('save', undefined)).toEqual([{ ok: true, value: false }])
+})
+
+test('fire-and-forget reports rejected thenables from pattern listeners', async () => {
+  const errors = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const bus = createEmitter<{ 'order:new': number }>()
+    const failure = new Error('listener failed')
+    bus.on('order:*', () => ({
+      then(resolve: unknown, reject: (err: Error) => void) { reject(failure) },
+    } as unknown as Promise<void>))
+    bus.emit('order:new', 1)
+    await Bun.sleep(0)
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('order:new'), failure)
+  }
+  finally {
+    errors.mockRestore()
+  }
+})
+
+test('unprintable rejection reasons cannot prevent collecting sibling outcomes', async () => {
+  const bus = createEmitter<{ ready: undefined }>()
+  const reason = Object.create(null)
+  bus.on('ready', () => Promise.reject(reason))
+  bus.on('ready', () => false)
+  for (const mode of ['emitAndCollect', 'emitAndCollectInPlace'] as const) {
+    const outcomes = await bus[mode]('ready', undefined)
+    expect(outcomes).toEqual([{ ok: false, error: expect.any(Error) }, { ok: true, value: false }])
+    if (!outcomes[0]!.ok) expect(outcomes[0]!.error.cause).toBe(reason)
+  }
+})

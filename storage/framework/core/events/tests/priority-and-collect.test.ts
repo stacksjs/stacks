@@ -239,3 +239,28 @@ describe('one-time listeners in overlapping snapshots', () => {
     })
   }
 })
+
+test('once respects priority and still disappears after its first invocation', async () => {
+  const bus = createEmitter<{ save: number }>()
+  const order: string[] = []
+  bus.on('save', () => { order.push('normal') })
+  bus.once('save', () => { order.push('first') }, { priority: 5 })
+  await bus.emitAsync('save', 1)
+  bus.emit('save', 2)
+  expect(order).toEqual(['first', 'normal', 'normal'])
+})
+
+test('repeat registrations in one bucket keep their own priorities, including the default', () => {
+  const bus = createEmitter<{ save: number }>()
+  const order: string[] = []
+  const repeat = () => { order.push('repeat') }
+  bus.on('save', repeat)
+  bus.on('save', () => { order.push('high') }, { priority: 1 })
+  bus.on('save', repeat, { priority: 2 })
+  bus.on('save', () => { order.push('low') }, { priority: -1 })
+  bus.on('save', repeat, { priority: -2 })
+  bus.emit('save', 1)
+  expect(order).toEqual(['repeat', 'high', 'repeat', 'low', 'repeat'])
+  bus.off('save', repeat)
+  expect(bus.listenerCount('save')).toBe(2)
+})

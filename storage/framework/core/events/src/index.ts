@@ -82,8 +82,7 @@ export interface Emitter<Events extends EventMap> {
     (<TPattern extends `${string}*${string}`>(_type: TPattern, _handler: GlobHandler<Events, TPattern>, _options?: { priority?: number }) => void)
 
   /** Register a handler that auto-removes after the first invocation. */
-  once: (<Key extends keyof Events>(_type: Key, _handler: Handler<Events[Key]>) => void) &
-    ((_type: '*', _handler: WildcardHandler<Events>) => void)
+  once: Emitter<Events>['on']
 
   /** Remove a single handler, or every handler for a type when handler is omitted. */
   off: (<Key extends keyof Events>(_type: Key, _handler?: Handler<Events[Key]>) => void) &
@@ -143,6 +142,7 @@ export interface Emitter<Events extends EventMap> {
 }
 
 interface DeferredDispatch {
+  sequence: number
   emitter: Emitter<any>
   type: EventType
   event: unknown
@@ -150,6 +150,7 @@ interface DeferredDispatch {
 }
 
 interface DeferFrame {
+  order: { next: number }
   closed?: boolean
   filter: Set<EventType> | null
   targetEmitter: Emitter<any> | null
@@ -207,7 +208,8 @@ function tryDeferDispatch(
   // under a wildcard `Event.defer(...)` — only defer them if explicitly named in `eventsToDefer`.
   if (mode === 'emitAndCollectInPlace' && frame.filter === null && isSynchronousVetoEvent(type))
     return false
-  frame.queue.push({ emitter: target, type, event, mode })
+  const order = frame.order ??= { next: 0 }
+  frame.queue.push({ sequence: order.next++, emitter: target, type, event, mode })
   return true
 }
 
@@ -219,6 +221,7 @@ async function runDeferredScope<T>(
   const storage = getDeferStorage()
   const parentFrames = storage.getStore() ?? []
   const frame: DeferFrame = {
+    order: parentFrames.at(-1)?.order ?? { next: 0 },
     filter: eventsToDefer && eventsToDefer.length > 0 ? new Set(eventsToDefer) : null,
     targetEmitter,
     queue: [],
@@ -240,6 +243,9 @@ async function runDeferredScope<T>(
   // if an outer defer frame also covers an event, promote it there;
   // otherwise dispatch it now.
   await storage.run(parentFrames, async () => {
+    // Selective or concurrent child scopes can promote an earlier event
+    // after a later one has already been buffered directly in this frame.
+    queue.sort((a, b) => a.sequence - b.sequence)
     for (const item of queue) {
       const parentMatch = findMatchingDeferFrame(parentFrames, item.emitter, item.type)
       if (parentMatch) {
@@ -284,13 +290,13 @@ const ASYNC_HANDLER_TAG = Symbol.for('stacks.events.handler.error')
 
 /**
  * Explicit priorities (stacksjs/stacks#1878 E-2), per event bucket and then
- * per handler. They used to be written onto the handler function, so one
+ * per occurrence of a handler. They used to be written onto the handler function, so one
  * handler registered for two events had one priority for both: the last
  * `on()` set it everywhere, including on a registration that passed none.
  * Keyed on the bucket array, so the handler lists keep holding the
  * handlers themselves and `off()` keeps comparing identities.
  */
-type Priorities = WeakMap<object, Map<unknown, number>>
+type Priorities = WeakMap<object, Map<unknown, number[]>>
 
 /**
  * Sort a bucket's handlers by priority descending (higher runs first), 0
@@ -306,8 +312,15 @@ function sortByPriority<T>(priorities: Priorities, bucket: T[]): T[] {
   if (handlers.length < 2 || !given) return handlers
   // Decorate-sort-undecorate keeps the sort stable (Array.sort is
   // stable in modern engines but the decorate avoids relying on it).
+  const occurrences = new Map<T, number>()
   return handlers
-    .map((h, i) => ({ h, i, p: given.get(h) ?? 0 }))
+    .map((h, i) => {
+      const values = given.get(h)
+      if (!values) return { h, i, p: 0 }
+      const index = occurrences.get(h) ?? 0
+      occurrences.set(h, index + 1)
+      return { h, i, p: values[index] ?? 0 }
+    })
     .sort((a, b) => b.p - a.p || a.i - b.i)
     .map(x => x.h)
 }
@@ -357,8 +370,18 @@ function logAsyncError(label: string, type: EventType, err: unknown) {
   console.error(`[Events] ${label} for '${String(type)}':`, err)
 }
 
-function isPromiseLike(v: unknown): v is Promise<unknown> {
-  return !!v && typeof (v as Promise<unknown>).catch === 'function'
+function failed(err: unknown): HandlerOutcome {
+  try {
+    return { ok: false, error: err instanceof Error ? err : new Error(String(err)) }
+  }
+  catch {
+    // Rejection reasons can be null-prototype objects or throw on coercion.
+    return { ok: false, error: new Error('Event handler failed', { cause: err }) }
+  }
+}
+
+function isPromiseLike(v: unknown): v is PromiseLike<unknown> {
+  return !!v && typeof (v as PromiseLike<unknown>).then === 'function'
 }
 
 /**
@@ -418,14 +441,24 @@ export function createEmitter<Events extends EventMap>(
       // eslint-disable-next-line no-console
       console.warn(`[Events] Possible listener leak detected: ${list.length} listeners registered for '${String(type)}' (limit ${maxListeners}). Use emitter.setMaxListeners(n) to raise or disable this warning.`)
     }
-    if (options?.priority !== undefined && Number.isFinite(options.priority)) {
-      let given = priorities.get(list)
-      if (!given) priorities.set(list, given = new Map())
-      given.set(handler, options.priority)
+    let given = priorities.get(list)
+    const priority = options?.priority
+    if (!given && priority !== undefined && Number.isFinite(priority)) {
+      priorities.set(list, given = new Map())
+      // Backfill default registrations once, when priority sorting starts.
+      for (let i = 0; i < list.length - 1; i++) {
+        const entry = list[i]
+        if (!given.has(entry)) given.set(entry, [])
+        given.get(entry)!.push(0)
+      }
+    }
+    if (given) {
+      if (!given.has(handler)) given.set(handler, [])
+      given.get(handler)!.push(priority !== undefined && Number.isFinite(priority) ? priority : 0)
     }
   }
 
-  function once(type: any, handler: any) {
+  function once(type: any, handler: any, options?: { priority?: number }) {
     // Removing the registration cannot invalidate snapshots already taken
     // by a nested or concurrent dispatch. Only the first invocation counts.
     let consumed = false
@@ -438,7 +471,7 @@ export function createEmitter<Events extends EventMap>(
     // Tag so off-by-original-handler still works when caller stashed the
     // original reference. Maintain a back-pointer for lookup.
     wrapped[ASYNC_HANDLER_TAG] = handler
-    on(type, wrapped)
+    on(type, wrapped, options)
   }
 
   function off(type: any, handler?: any) {
@@ -528,7 +561,7 @@ export function createEmitter<Events extends EventMap>(
           // undefined)` guard inherited from mitt silently dropped those.
           const result = handler(evt)
           if (isPromiseLike(result))
-            result.catch(err => logAsyncError(`Async handler error`, type, err))
+            Promise.resolve(result).catch(err => logAsyncError(`Async handler error`, type, err))
         }
         catch (err) {
           logAsyncError(`Handler error`, type, err)
@@ -544,7 +577,7 @@ export function createEmitter<Events extends EventMap>(
         try {
           const result = handler(type, evt)
           if (isPromiseLike(result))
-            result.catch(err => logAsyncError(`Async pattern handler '${keyStr}' error`, type, err))
+            Promise.resolve(result).catch(err => logAsyncError(`Async pattern handler '${keyStr}' error`, type, err))
         }
         catch (err) {
           logAsyncError(`Pattern handler '${keyStr}' error`, type, err)
@@ -557,7 +590,7 @@ export function createEmitter<Events extends EventMap>(
         try {
           const result = handler(type, evt)
           if (isPromiseLike(result))
-            result.catch(err => logAsyncError(`Async wildcard handler error`, type, err))
+            Promise.resolve(result).catch(err => logAsyncError(`Async wildcard handler error`, type, err))
         }
         catch (err) {
           logAsyncError(`Wildcard handler error`, type, err)
@@ -656,8 +689,7 @@ export function createEmitter<Events extends EventMap>(
           results.push({ ok: true, value })
         }
         catch (err) {
-          const error = err instanceof Error ? err : new Error(String(err))
-          results.push({ ok: false, error })
+          results.push(failed(err))
         }
       }
     }
@@ -693,11 +725,10 @@ export function createEmitter<Events extends EventMap>(
     queue(map.get('*') as WildcardHandler<any>[] | undefined, true)
 
     const outcomes: HandlerOutcome[] = []
-    const failed = (err: unknown): HandlerOutcome => ({ ok: false, error: err instanceof Error ? err : new Error(String(err)) })
 
     // From the first handler that has to be waited for, the rest are waited
     // for too, each after the one before it, as `emitAndCollect` does.
-    const later = async (from: number, pending: Promise<unknown>): Promise<HandlerOutcome[]> => {
+    const later = async (from: number, pending: PromiseLike<unknown>): Promise<HandlerOutcome[]> => {
       try {
         outcomes.push({ ok: true, value: await pending })
       }
@@ -809,10 +840,7 @@ export interface ScopedEmitter<Events extends EventMap, Prefix extends string> {
     handler: Handler<ResolvedScopedEvents<Events, Prefix>[Key]>,
     options?: { priority?: number },
   ) => void
-  once: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
-    type: Key,
-    handler: Handler<ResolvedScopedEvents<Events, Prefix>[Key]>,
-  ) => void
+  once: ScopedEmitter<Events, Prefix>['on']
   off: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
     type: Key,
     handler?: Handler<ResolvedScopedEvents<Events, Prefix>[Key]>,
@@ -841,8 +869,8 @@ export function scope<Events extends EventMap, Prefix extends string>(
     on(type, handler, options) {
       ;(underlying.on as (t: string, h: any, o?: any) => void)(scopedType(type), handler, options)
     },
-    once(type, handler) {
-      ;(underlying.once as (t: string, h: any) => void)(scopedType(type), handler)
+    once(type, handler, options) {
+      ;(underlying.once as (t: string, h: any, o?: any) => void)(scopedType(type), handler, options)
     },
     off(type, handler) {
       ;(underlying.off as (t: string, h?: any) => void)(scopedType(type), handler)
