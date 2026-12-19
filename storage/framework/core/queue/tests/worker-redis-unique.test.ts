@@ -25,7 +25,7 @@ export default { name: 'RetryMember', async handle() {
     await writeFile(join(database.directory, 'app/Jobs/SlowJob.ts'), `export default { name: 'SlowJob', tries: 1, async handle() { globalThis.recordRedisUnique('slow:start'); await globalThis.slowGate } }`)
     assertIsolatedOk(await runIsolated(`${import.meta.dir}/fixtures/worker-redis-unique.ts`, {
       cwd: database.directory,
-      env: { ...database.env, APP_ENV: 'test', QUEUE_DRIVER: 'redis', REDIS_URL: process.env.REDIS_URL! },
+      env: { ...database.env, APP_ENV: 'test', APP_KEY: `base64:${Buffer.alloc(32, 0x11).toString('base64')}`, QUEUE_DRIVER: 'redis', REDIS_URL: process.env.REDIS_URL! },
       envFile: false,
       preload: [],
       timeoutMs: 60_000,

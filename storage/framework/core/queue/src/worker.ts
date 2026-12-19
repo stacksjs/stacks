@@ -1515,31 +1515,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       await releaseLock()
     const heldLock = uniqueClaim?.until === 'processed' ? uniqueClaim : undefined
 
-    // Check if this job belongs to a cancelled batch. `_batchId` is
-    // carried on the inner payload by the batch dispatcher.
-    let batchId = batchMembershipId(data.payload)
-    if (batchId) {
-      try {
-        const { isBatchCancelled } = await import('./batch')
-        if (await isBatchCancelled(batchId)) {
-          log.info(`[Queue] Skipping Redis job ${bunJob.id} - batch ${batchId} has been cancelled`)
-          if (heldLock)
-            await releaseLock()
-          activeJobCount--
-          tracker.markIdle(workerId)
-          return
-        }
-      }
-      catch {
-        // Continue processing if batch check fails
-      }
-    }
-
-    await emitQueueEvent('job:processing', {
-      jobId: String(bunJob.id),
-      queueName,
-    })
-
+    let batchId: string | undefined
     // A long job keeps its unique lock alive, a third of its lifetime at a
     // time, as the database driver's lease heartbeat does.
     const renewLock = async (): Promise<void> => {
@@ -1552,7 +1528,22 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
 
     try {
       const decrypted = await decryptEnvelopePayload(data)
-      batchId ??= batchMembershipId(decrypted.payload)
+      // Batch membership travels inside the payload, including on encrypted jobs.
+      batchId = batchMembershipId(decrypted.payload)
+      if (batchId) {
+        const { isBatchCancelled } = await import('./batch')
+        if (await isBatchCancelled(batchId)) {
+          log.info(`[Queue] Skipping Redis job ${bunJob.id} - batch ${batchId} has been cancelled`)
+          if (heldLock)
+            await releaseLock()
+          return
+        }
+      }
+
+      await emitQueueEvent('job:processing', {
+        jobId: String(bunJob.id),
+        queueName,
+      })
       const { runJob } = await import('./job')
       const redisLease = { heartbeat: async (): Promise<void> => { await bunJob.heartbeat?.(); await renewLock() } }
       await runWithEnvelopeTrace(decrypted, queueName, () => runningLease.run(redisLease, () => runInJobScopes(() => runJob(decrypted.jobName, {

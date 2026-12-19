@@ -36,8 +36,14 @@ async function until(condition: () => boolean | Promise<boolean>, what: string, 
 }
 const locks = async (): Promise<string[]> => ((await db.unsafe('SELECT lock_key FROM queue_unique_locks ORDER BY lock_key').execute()) as Array<{ lock_key: string }>).map(row => row.lock_key)
 
+const cancelled = await Batch.create([{ job: new Job({ name: 'QuickJob', encrypted: true }), payload: { n: 'cancelled' } }]).dispatch()
+await cancelled.cancel()
+assert.deepEqual(await job('QuickJob', { n: 'locked', _batchId: cancelled.id }).encrypted().unique().dispatch(), { status: 'queued' })
+assert.equal((await locks()).length, 1)
 const worker = startProcessor('default')
 try {
+  await until(async () => (await locks()).length === 0, 'the cancelled encrypted member lock to be released')
+
   // processed: one copy at a time, released when it succeeds.
   assert.deepEqual(await job('QuickJob', { n: 1 }).unique().dispatch(), { status: 'queued' })
   assert.deepEqual(await job('QuickJob', { n: 1 }).unique().dispatch(), { status: 'skipped', reason: 'unique' })
@@ -73,6 +79,8 @@ try {
   assert.deepEqual(await job('SlowJob', { n: 3 }).unique({ until: 'processing' }).dispatch(), { status: 'queued' }, 'a started processing-unique job lets another copy queue')
   releaseSlow()
 
+  assert.ok(!events.includes('quick:locked') && !events.includes('quick:cancelled'), 'neither cancelled member should run')
+  assert.equal(await cancelled.pendingJobs(), 1)
   console.log('redis unique OK')
 }
 finally {
