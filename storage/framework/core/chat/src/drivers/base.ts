@@ -32,6 +32,9 @@ export abstract class BaseChatDriver implements ChatDriver {
   protected snapshotMessage(message: ChatMessage): ChatMessage {
     return {
       ...message,
+      handle: message.handle?.bind(message),
+      onSuccess: message.onSuccess?.bind(message),
+      onError: message.onError?.bind(message),
       to: Array.isArray(message.to) ? [...message.to] : message.to,
       from: message.from && { ...message.from },
       data: message.data && { ...message.data, allowedMentions: structuredClone(message.data.allowedMentions) },

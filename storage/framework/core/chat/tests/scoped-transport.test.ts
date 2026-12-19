@@ -55,6 +55,31 @@ describe('scoped chat transport', () => {
     expect(calls).toBe(2)
   })
 
+  it('runs captured delivery callbacks on the original message instance', async () => {
+    class Message {
+      to = '123'
+      content = 'hello'
+      handled = false
+      sent = false
+      failed = false
+      handle() { this.handled = true }
+      onSuccess() { this.sent = true }
+      onError() { this.failed = true }
+    }
+    const message = new Message()
+    const driver = new SlackDriver({ botToken: 'scoped' }, { fetch: transport(() => Response.json({ ok: true, ts: 'accepted' })) })
+    const sending = driver.send(message)
+    message.onSuccess = () => { throw new Error('replaced callback') }
+    expect((await sending).success).toBe(true)
+    expect(message.handled).toBe(true)
+    expect(message.sent).toBe(true)
+
+    const rejected = new Message()
+    const failing = new SlackDriver({ botToken: 'scoped' }, { fetch: transport(() => Response.json({ ok: false, error: 'channel_not_found' })) })
+    expect((await failing.send(rejected)).success).toBe(false)
+    expect(rejected.failed).toBe(true)
+  })
+
   it('retains provider acceptance and receipt when application callbacks fail', async () => {
     const driver = new SlackDriver({ botToken: 'scoped' }, { fetch: transport(() => Response.json({ ok: true, ts: 'accepted-before-callback' })) })
     const result = await driver.send({ to: '123', content: 'hi', onSuccess: () => { throw new Error('application callback failed') }, onError: () => { throw new Error('error callback failed') } })
