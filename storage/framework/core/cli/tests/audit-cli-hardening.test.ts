@@ -69,3 +69,20 @@ describe('CLI hardening: owned-process stop latency, signal disposal, parse, and
     }
   })
 })
+
+it('recognizes negative numbers as values or positional arguments instead of short flags', () => {
+  const tokens = ['-3', '--offset', '-2.5e-3', '-n', '-12', '--verbose']
+  expect(parseArgv(tokens)).toEqual({
+    args: ['-3'],
+    options: { offset: -0.0025, n: -12, verbose: true },
+  })
+  expect(parseArgv(tokens, { coerceValues: false }).options.n).toBe('-12')
+  const original = process.argv
+  try {
+    process.argv = ['bun', 'script.ts', ...tokens]
+    expect(parseOptions().offset).toBe('-2.5e-3')
+  }
+  finally {
+    process.argv = original
+  }
+})

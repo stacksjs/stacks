@@ -16,8 +16,14 @@ function isLongOption(arg?: string): boolean {
   return arg.startsWith('--')
 }
 
+const NUMERIC_TOKEN = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
+
+function isOptionValue(token?: string): boolean {
+  return token !== undefined && (!token.startsWith('-') || NUMERIC_TOKEN.test(token))
+}
+
 function isShortOption(arg: string): boolean {
-  return arg.length > 1 && arg.startsWith('-') && !arg.startsWith('--')
+  return arg.length > 1 && arg.startsWith('-') && !arg.startsWith('--') && !NUMERIC_TOKEN.test(arg)
 }
 
 function parseValue(value: string, coerceValues = true): string | boolean | number {
@@ -29,7 +35,7 @@ function parseValue(value: string, coerceValues = true): string | boolean | numb
     return false
 
   const trimmed = value.trim()
-  if (/^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
+  if (NUMERIC_TOKEN.test(trimmed)) {
     const numberValue = Number(trimmed)
     if (Number.isFinite(numberValue))
       return numberValue
@@ -48,14 +54,14 @@ function parseLongOption(
   const [key, ...parts] = arg.slice(2).split('=')
   const value = parts.length ? parts.join('=') : undefined
   if (!key || FORBIDDEN_OPTION_KEYS.has(key)) {
-    if (value === undefined && index + 1 < argv.length && !argv[index + 1]?.startsWith('-'))
+    if (value === undefined && isOptionValue(argv[index + 1]))
       return index + 1
     return index
   }
   if (value !== undefined) {
     options[key] = parseValue(value, coerceValues)
   }
-  else if (index + 1 < argv.length && !argv[index + 1]?.startsWith('-')) {
+  else if (isOptionValue(argv[index + 1])) {
     options[key] = parseValue(argv[index + 1] as string, coerceValues)
     index++
   }
@@ -84,7 +90,7 @@ function parseShortOption(
   }
   else {
     for (let j = 0; j < key.length; j++) {
-      if (index + 1 < argv.length && j === key.length - 1 && !argv[index + 1]?.startsWith('-')) {
+      if (j === key.length - 1 && isOptionValue(argv[index + 1])) {
         options[key[j] as string] = parseValue(argv[index + 1] as string, coerceValues)
         index++
       }
@@ -156,7 +162,7 @@ export function parseOptions(options?: CliOptions): CliOptions {
         g => (g[1] ? g[1].toUpperCase() : ''), // convert kebab-case to camelCase
       )
       if (!camelCaseKey || FORBIDDEN_OPTION_KEYS.has(camelCaseKey) || FORBIDDEN_OPTION_KEYS.has(key)) {
-        if (inlineValue === undefined && i + 1 < args.length && !args?.[i + 1]?.startsWith('-'))
+        if (inlineValue === undefined && isOptionValue(args[i + 1]))
           i++
         continue
       }
@@ -168,7 +174,7 @@ export function parseOptions(options?: CliOptions): CliOptions {
             ? false
             : inlineValue
       }
-      else if (i + 1 < args.length && !args?.[i + 1]?.startsWith('-')) {
+      else if (isOptionValue(args[i + 1])) {
         // if the next arg exists and is not an option
         if (args?.[i + 1] === 'true' || args?.[i + 1] === 'false') {
           // if the next arg is a boolean
