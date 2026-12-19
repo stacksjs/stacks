@@ -401,17 +401,20 @@ function escapeHtml(text: string): string {
     .replaceAll('\'', '&#039;')
 }
 
-function normalizeRedirectTarget(uri: string): string {
+function matchesRedirectTarget(location: string, expected: string): boolean {
+  if (location === expected) return true
   try {
-    const parsed = new URL(uri)
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`
+    const parsed = new URL(location)
+    if (expected.startsWith('/'))
+      return `${parsed.pathname}${parsed.search}${parsed.hash}` === expected
+    return parsed.href === new URL(expected).href
   }
   catch {
-    return uri
+    return false
   }
 }
 
-const REDIRECT_STATUSES: ReadonlySet<number> = new Set([201, 301, 302, 303, 307, 308])
+const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308])
 
 /**
  * Wrap a standard Web `Response` in a {@link FeatureTestResponse} with full
@@ -469,12 +472,8 @@ function buildResponse(res: Response): FeatureTestResponse {
       if (location === null) {
         throw new Error(`Expected redirect response to include a 'Location' header, but it was missing.`)
       }
-      if (uri !== undefined) {
-        const exactMatch = location === uri
-        const normalizedMatch = normalizeRedirectTarget(location) === normalizeRedirectTarget(uri)
-        if (!exactMatch && !normalizedMatch) {
-          throw new Error(`Expected redirect to '${uri}', got '${location}'.`)
-        }
+      if (uri !== undefined && !matchesRedirectTarget(location, uri)) {
+        throw new Error(`Expected redirect to '${uri}', got '${location}'.`)
       }
       return wrapper
     },
@@ -541,7 +540,7 @@ function buildResponse(res: Response): FeatureTestResponse {
       const body = await readJson<unknown>()
       if (typeof partialOrCallback === 'function') {
         const assertable = new AssertableJson(body)
-        partialOrCallback(assertable)
+        await partialOrCallback(assertable)
         assertable.interacted()
         return wrapper
       }
@@ -550,6 +549,9 @@ function buildResponse(res: Response): FeatureTestResponse {
       }
       const record = body as Record<string, unknown>
       for (const [k, v] of Object.entries(partialOrCallback)) {
+        if (!Object.hasOwn(record, k)) {
+          throw new Error(`assertJson: missing key '${k}'`)
+        }
         if (!isJsonSubset(record[k], v)) {
           throw new Error(`assertJson: expected ${k}=${JSON.stringify(v)}, got ${JSON.stringify(record[k])}`)
         }
@@ -572,7 +574,7 @@ function buildResponse(res: Response): FeatureTestResponse {
         throw new Error(`assertJsonPath: path '${path}' does not exist in JSON response.`)
       }
       if (typeof expected === 'function') {
-        if (!(expected as AssertableJsonPredicate)(resolved.value)) {
+        if (!(await (expected as AssertableJsonPredicate)(resolved.value))) {
           throw new Error(
             `assertJsonPath: value at '${path}' (${JSON.stringify(resolved.value)}) did not satisfy predicate.`,
           )

@@ -266,3 +266,25 @@ describe('FeatureTestResponse assertions', () => {
     await expect(res.assertSeeInOrder(['Third', 'First'])).rejects.toThrow(/assertSeeInOrder/)
   })
 })
+
+it('waits for async JSON checks and propagates failures', async () => {
+  const response = jsonResponse({ id: 12 })
+  await response.assertJson(async (json) => {
+    await Promise.resolve()
+    json.where('id', 12)
+  })
+  await expect(response.assertJsonPath('id', async () => false)).rejects.toThrow(/predicate/)
+})
+
+it('requires top-level partial JSON keys to actually exist', async () => {
+  const response = jsonResponse({})
+  await expect(response.assertJson({ id: undefined })).rejects.toThrow(/id/)
+  await expect(response.assertJson({ ['__proto__']: {} })).rejects.toThrow(/__proto__/)
+})
+
+it('checks explicit redirect origins while allowing path-only expectations', () => {
+  const redirect = jsonResponse({}, 302, { Location: 'https://shop.example/orders' })
+  redirect.assertRedirect('/orders')
+  expect(() => redirect.assertRedirect('https://other.example/orders')).toThrow(/Expected redirect/)
+  expect(() => jsonResponse({}, 201, { Location: '/orders' }).assertRedirect()).toThrow(/redirect status/)
+})
