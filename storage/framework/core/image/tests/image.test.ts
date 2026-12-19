@@ -90,3 +90,20 @@ test('rejects a partial storage write before returning a variant URL', async () 
   })
   await expect(builder.generate()).rejects.toThrow(/incomplete/i)
 })
+
+test('uses specific image preferences before wildcard weights', () => {
+  const variants = [
+    { width: 800, height: 450, bytes: 10, format: 'avif', mimeType: 'image/avif', path: '/a', url: '/a', cacheKey: 'a' },
+    { width: 800, height: 450, bytes: 12, format: 'jpeg', mimeType: 'image/jpeg', path: '/b', url: '/b', cacheKey: 'b' },
+  ] as const
+  expect(negotiateImageVariant(variants, 'image/avif;q=0, image/*')?.format).toBe('jpeg')
+  expect(negotiateImageVariant(variants, 'image/*;q=0, */*')).toBeUndefined()
+})
+
+test('chooses the closest usable image width when formats differ by size', () => {
+  const jpeg = { width: 400, height: 225, bytes: 12, format: 'jpeg', mimeType: 'image/jpeg', path: '/a', url: '/a', cacheKey: 'a' } as const
+  const large = { ...jpeg, width: 1200, height: 675, path: '/b', url: '/b', cacheKey: 'b' }
+  const avif = { ...jpeg, width: 800, height: 450, format: 'avif', mimeType: 'image/avif' } as const
+  expect(negotiateImageVariant([jpeg, avif, large], 'image/jpeg', 700)).toBe(large)
+  expect(negotiateImageVariant([jpeg, avif], 'image/jpeg')).toBe(jpeg)
+})

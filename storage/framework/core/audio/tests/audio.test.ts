@@ -21,3 +21,9 @@ test('rejects duplicate HLS segment names before a later file replaces the first
     { uri: 'clip.m4s', duration: 3, data: Uint8Array.of(2) },
   ])).rejects.toThrow(/duplicate/i)
 })
+
+test('uses specific audio preferences before wildcard weights', () => {
+  const plan = audio('episode.flac').profile({ ...profile, codec: 'flac' }).runtime({ encoder: true, codecs: ['opus', 'mp3'] }).generate()
+  expect(negotiateAudioOutput(plan.outputs, 'audio/ogg;q=0, audio/*')?.format).toBe('mp3')
+  expect(negotiateAudioOutput(plan.outputs, 'audio/*;q=0, */*')).toBeUndefined()
+})

@@ -65,16 +65,18 @@ export function assertAudioPlanExecutable(plan: AudioPlan): void {
 }
 function q(accept: string, mime: string): number {
   const [type = '', subtype = ''] = (mime.split(';', 1)[0] ?? '').split('/')
+  let specificity = -1
   let best = 0
   for (const item of accept.split(',')) {
-    const [range = '*/*', ...params] = item.trim().toLowerCase().split(';').map(value => value.trim())
-    const [a = '*', b = '*'] = range.split('/')
-    if ((a === '*' || a === type) && (b === '*' || b === subtype)) {
-      const raw = params.find(value => value.startsWith('q='))
-      const parsedQ = raw ? Number.parseFloat(raw.slice(2)) : 1
-      const weight = Number.isFinite(parsedQ) ? Math.max(0, Math.min(1, parsedQ)) : 0
-      best = Math.max(best, weight)
-    }
+    const [range = '', ...params] = item.trim().toLowerCase().split(';').map(value => value.trim())
+    const rank = range === `${type}/${subtype}` ? 2 : range === `${type}/*` ? 1 : range === '*/*' ? 0 : -1
+    if (rank < 0 || rank < specificity)
+      continue
+    const raw = params.find(value => value.startsWith('q='))
+    const parsed = raw ? Number(raw.slice(2)) : 1
+    const weight = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 0
+    best = rank === specificity ? Math.max(best, weight) : weight
+    specificity = rank
   }
   return best
 }

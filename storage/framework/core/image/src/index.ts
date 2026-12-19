@@ -275,21 +275,28 @@ export function image(source: string, options: ImageOptions = {}): ImageBuilder 
 
 function accepted(accept: string, mimeType: string): number {
   const [type, subtype] = mimeType.split('/')
+  let specificity = -1
   let best = 0
   for (const item of accept.split(',')) {
-    const [range = '*/*', ...params] = item.trim().toLowerCase().split(';').map(value => value.trim())
-    const [acceptedType, acceptedSubtype] = range.split('/')
-    if (acceptedType !== '*' && acceptedType !== type || acceptedSubtype !== '*' && acceptedSubtype !== subtype) continue
-    const raw = params.find(param => param.startsWith('q='))
-    best = Math.max(best, raw ? Number.parseFloat(raw.slice(2)) || 0 : 1)
+    const [range = '', ...params] = item.trim().toLowerCase().split(';').map(value => value.trim())
+    const rank = range === `${type}/${subtype}` ? 2 : range === `${type}/*` ? 1 : range === '*/*' ? 0 : -1
+    if (rank < 0 || rank < specificity)
+      continue
+    const raw = params.find(value => value.startsWith('q='))
+    const parsed = raw ? Number(raw.slice(2)) : 1
+    const weight = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 0
+    best = rank === specificity ? Math.max(best, weight) : weight
+    specificity = rank
   }
   return best
 }
 
 export function negotiateImageVariant(variants: readonly ImageVariant[], accept = '*/*', width?: number): ImageVariant | undefined {
-  const widths = [...new Set(variants.map(item => item.width))].sort((a, b) => a - b)
-  const target = width === undefined ? widths.at(-1) : widths.find(value => value >= width) ?? widths.at(-1)
-  return variants.filter(item => item.width === target).map((variant, index) => ({ variant, index, q: accepted(accept || '*/*', variant.mimeType) })).filter(item => item.q > 0).sort((a, b) => b.q - a.q || a.index - b.index)[0]?.variant
+  const candidates = variants.map(variant => ({ variant, q: accepted(accept || '*/*', variant.mimeType) }))
+    .filter(item => item.q > 0)
+    .sort((a, b) => a.variant.width - b.variant.width || b.q - a.q)
+  const target = candidates.find(item => item.variant.width >= (width ?? Infinity))?.variant.width ?? candidates.at(-1)?.variant.width
+  return candidates.find(item => item.variant.width === target)?.variant
 }
 
 export function imageResponseHeaders(variant: ImageVariant): Record<string, string> {
