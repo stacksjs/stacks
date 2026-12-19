@@ -40,7 +40,7 @@ function applySqlTables(source: string, tables: Set<string>): void {
 
 // The emitter writes the JS subset of TypeScript. Inspect only direct calls
 // in forward statements. Never import a migration to determine its ownership.
-function applySchemaTables(source: string, tables: Set<string>): void {
+export function applySchemaTables(source: string, tables: Set<string>): void {
   let program: Program
   try {
     program = parse(source, { ecmaVersion: 'latest', sourceType: 'module' })

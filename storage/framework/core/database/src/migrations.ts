@@ -4335,7 +4335,11 @@ export async function regenerateMigrationCorpus(options: {
     const removed = deletable.filter(file => {
       return !outOfScope.has(file) && !migrationTouchesRootedTable(dir, file, rootedTables)
     })
-    const preserved = existing.filter(file => !removed.includes(file))
+    // SQL regeneration never replaces TypeScript files. Their filenames still
+    // reserve ordinals, even when the SQL corpus is being replaced wholesale.
+    const typeScriptFiles = listTypeScriptMigrationFiles(dir)
+    const preservedSql = existing.filter(file => !removed.includes(file))
+    const preserved = [...preservedSql, ...typeScriptFiles].sort()
     const preservedOutOfScope = preserved.filter(file => outOfScope.has(file))
     const preservedData = preserved.filter(file => seedFiles.has(file))
     const removedObsolete = removed.filter(file => obsolete.get(file) === 'types' || obsolete.get(file) === 'drop-index')
@@ -4360,7 +4364,7 @@ export async function regenerateMigrationCorpus(options: {
       if (!create)
         continue
 
-      const produced = columnsProducedByMigrations(dir, preserved, table)
+      const produced = columnsProducedByMigrations(dir, preservedSql, table)
       if (produced.size === 0)
         continue
 
@@ -4393,6 +4397,19 @@ export async function regenerateMigrationCorpus(options: {
     // ledger reconciler matches a renumbered file by, so a database that
     // already ran it does not run it again.
     const writtenTables = new Set(createdTablesOf(writableGroups.flatMap(group => group.statements)))
+    if (typeScriptFiles.length && writtenTables.size) {
+      // Inspect forward declarations without executing application code. A
+      // second CREATE could silently mask drift behind IF NOT EXISTS.
+      const { applySchemaTables } = await import('./model-verify')
+      for (const file of typeScriptFiles) {
+        const tables = new Set<string>()
+        applySchemaTables(readFileSync(join(dir, file), 'utf8'), tables)
+        for (const table of tables) {
+          if (writtenTables.has(table))
+            return err(new Error(`Cannot regenerate ${table} as SQL because ${file} already creates it. Use buddy generate:migrations for incremental changes.`))
+        }
+      }
+    }
     const relocating = preservedData.filter((file) => {
       const content = contentOf(file)
       return content.seedTables.some(table => writtenTables.has(table) && !content.createdTables.includes(table))

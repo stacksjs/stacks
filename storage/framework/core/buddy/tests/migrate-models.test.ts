@@ -50,6 +50,18 @@ test('migrate:verify-models checks only active model tables and reports missing 
   expect(missing.output).toContain('published_reports')
 }, 60_000)
 
+test('SQL regeneration reserves ordinals used by unrelated TypeScript migrations', async () => {
+  const dir = join(root, 'database/migrations')
+  const first = '0000000001-custom.ts'
+  await writeFile(join(dir, first), 'export default async function up() {}')
+  const regeneration = await buddy('migrate:regenerate', 'sqlite', '--force')
+  expect(regeneration.code, regeneration.output).toBe(0)
+  const files = (await readdir(dir)).sort()
+  expect(files).toContain(first)
+  expect(files.length).toBeGreaterThan(1)
+  expect(new Set(files.map(file => file.slice(0, 10))).size).toBe(files.length)
+}, 60_000)
+
 test('generate:migrations emits a runnable TS create and keeps unsupported changes in SQL', async () => {
   const dir = join(root, 'database/migrations')
   await writeFile(join(root, 'config/database.ts'), `export default {
@@ -88,6 +100,10 @@ test('generate:migrations emits a runnable TS create and keeps unsupported chang
   expect(await readFile(join(dir, create), 'utf8')).toContain('Schema.createIfNotExists("reports"')
   expect(files).toEqual(['0000000007-start.sql', create])
   await run('generate:migrations')
+  expect((await readdir(dir)).sort()).toEqual(files)
+  const regeneration = await buddy('migrate:regenerate', 'sqlite', '--force')
+  expect(regeneration.code, regeneration.output).toBe(1)
+  expect(regeneration.output).toContain(create)
   expect((await readdir(dir)).sort()).toEqual(files)
   await run('migrate:verify-models')
   await run('migrate', '--no-generate')
