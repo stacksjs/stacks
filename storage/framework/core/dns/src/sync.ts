@@ -380,7 +380,14 @@ export interface DnsResolver {
  * been live (stacksjs/stacks#3153).
  */
 export async function resolveLiveRecords(domain: string, names: Iterable<string> = [], lookup: DnsResolver = resolver): Promise<DnsRecord[]> {
-  const settle = <T>(p: Promise<T[]>): Promise<T[]> => p.catch(() => [])
+  const settle = <T>(p: Promise<T[]>): Promise<T[]> => p.catch((error: unknown) => {
+    // Only negative DNS answers establish absence. A failed CNAME lookup
+    // could otherwise cause a pull to save the alias target's addresses.
+    const code = (error as { code?: string } | null)?.code
+    if (code === 'ENODATA' || code === 'ENOTFOUND')
+      return []
+    throw error
+  })
   const zone = normalizeName(domain)
   const inZone = [...names].map(normalizeName).filter(name => name === zone || name.endsWith(`.${zone}`))
   const lookups = [...new Set([zone, `www.${zone}`, ...inZone])]
@@ -438,8 +445,10 @@ function hostOf(domain: string, fqdn: string): string {
  * Render a set of records as a `config/dns.ts` source block (used by `pull`).
  */
 export function renderDnsConfig(domain: string, records: DnsRecord[]): string {
-  const byType = (t: DnsRecordType): DnsRecord[] => records.filter(r => r.type === t)
-  const safeDomainComment = domain.replace(/[\r\n]/g, '')
+  const zone = normalizeName(domain.split(/[\r\n\u2028\u2029]/, 1)[0] ?? '')
+  const byType = (t: DnsRecordType): DnsRecord[] => records.filter(r =>
+    r.type === t && (t === 'NS' ? normalizeName(r.name) === zone : dnsRecordInScope(r.name, zone)))
+  const safeDomainComment = domain.replace(/[\r\n\u2028\u2029]/g, '')
   const str = (value: string): string => `'${value
     .replace(/\\/g, '\\\\')
     .replace(/'/g, '\\\'')
@@ -457,31 +466,31 @@ export function renderDnsConfig(domain: string, records: DnsRecord[]): string {
   const aRecords = byType('A')
   if (aRecords.length) {
     lines.push(`  a: [`)
-    for (const r of aRecords) lines.push(`    { name: ${str(hostOf(domain, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
+    for (const r of aRecords) lines.push(`    { name: ${str(hostOf(zone, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
     lines.push(`  ],`)
   }
   const aaaaRecords = byType('AAAA')
   if (aaaaRecords.length) {
     lines.push(`  aaaa: [`)
-    for (const r of aaaaRecords) lines.push(`    { name: ${str(hostOf(domain, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
+    for (const r of aaaaRecords) lines.push(`    { name: ${str(hostOf(zone, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
     lines.push(`  ],`)
   }
   const cname = byType('CNAME')
   if (cname.length) {
     lines.push(`  cname: [`)
-    for (const r of cname) lines.push(`    { name: ${str(hostOf(domain, r.name))}, target: ${str(r.content)}, ttl: 'auto' },`)
+    for (const r of cname) lines.push(`    { name: ${str(hostOf(zone, r.name))}, target: ${str(r.content)}, ttl: 'auto' },`)
     lines.push(`  ],`)
   }
   const txt = byType('TXT')
   if (txt.length) {
     lines.push(`  txt: [`)
-    for (const r of txt) lines.push(`    { name: ${str(hostOf(domain, r.name))}, ttl: 'auto', content: ${JSON.stringify(unquote(r.content))} },`)
+    for (const r of txt) lines.push(`    { name: ${str(hostOf(zone, r.name))}, ttl: 'auto', content: ${JSON.stringify(unquote(r.content))} },`)
     lines.push(`  ],`)
   }
   const mx = byType('MX')
   if (mx.length) {
     lines.push(`  mx: [`)
-    for (const r of mx) lines.push(`    { name: ${str(hostOf(domain, r.name))}, mailServer: ${str(r.content)}, ttl: 'auto', priority: ${Number.isFinite(r.priority) ? r.priority : 10} },`)
+    for (const r of mx) lines.push(`    { name: ${str(hostOf(zone, r.name))}, mailServer: ${str(r.content)}, ttl: 'auto', priority: ${Number.isFinite(r.priority) ? r.priority : 10} },`)
     lines.push(`  ],`)
   }
   const ns = byType('NS')

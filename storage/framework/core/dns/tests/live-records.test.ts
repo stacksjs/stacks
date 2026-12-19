@@ -111,3 +111,31 @@ test('an incomplete registrar listing cannot authorize writes based on public DN
   })).rejects.toThrow('Could not read')
   expect(writes).toBe(0)
 })
+
+test('a failed DNS lookup aborts the preview instead of reporting missing records', async () => {
+  const outage = Object.assign(new Error('resolver unavailable'), { code: 'ESERVFAIL' })
+  const resolver = { ...live, resolveCname: async () => { throw outage } }
+  await expect(syncDnsConfig(zone, { cname: [{ name: 'www', target: 'cdn.example.net' }] }, {
+    dryRun: true,
+    resolver,
+  })).rejects.toThrow('resolver unavailable')
+
+  const missing = Object.assign(new Error('no such name'), { code: 'ENOTFOUND' })
+  const records = await resolveLiveRecords(zone, [], {
+    ...live,
+    resolve6: async () => { throw missing },
+  })
+  expect(records.some(record => record.type === 'CNAME')).toBe(true)
+})
+
+test('pull retains only records in the requested zone and delegation at its apex', () => {
+  const source = renderDnsConfig(zone, [
+    { name: zone, type: 'NS', content: 'ns.example.net', ttl: 600 },
+    { name: `sub.${zone}`, type: 'NS', content: 'delegated.example.net', ttl: 600 },
+    { name: 'unrelated.example.org', type: 'TXT', content: 'foreign', ttl: 600 },
+    { name: `api.${zone}`, type: 'TXT', content: 'ours', ttl: 600 },
+  ])
+  expect(source).toContain("nameservers: ['ns.example.net']")
+  expect(source).toContain('ours')
+  expect(source).not.toContain('foreign')
+})
