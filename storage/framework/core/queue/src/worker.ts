@@ -2160,11 +2160,29 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
           if (typeof visibilityTimer === 'object' && visibilityTimer && 'unref' in visibilityTimer)
             (visibilityTimer as { unref: () => void }).unref()
 
+          let batchId: string | undefined
+          let acknowledging = false
+          const acknowledge = async (): Promise<void> => {
+            acknowledging = true
+            await sqs.deleteMessage(msg.receiptHandle, q)
+            await releaseProcessedLock()
+          }
           try {
+            if (parsedEnvelope?.encrypted)
+              parsedEnvelope = await decryptEnvelopePayload(parsedEnvelope)
+            batchId = batchMembershipId(parsedEnvelope?.payload)
+            if (batchId) {
+              const { isBatchCancelled } = await import('./batch')
+              if (await isBatchCancelled(batchId)) {
+                await acknowledge()
+                return
+              }
+            }
+
             const attempts = Number(msg.attributes?.ApproximateReceiveCount ?? 1)
             const maxTries = parsedEnvelope?.options?.tries ?? declared.tries ?? 1
             const timeoutSec = readJobTimeoutSec(parsedEnvelope) ?? declared.timeout
-            const runSqsJob = () => runningLease.run({ heartbeat: extendVisibility }, () => executeJobPayload(msg.body, {
+            const runSqsJob = () => runningLease.run({ heartbeat: extendVisibility }, () => executeJobPayload(parsedEnvelope ?? msg.body, {
               attempt: attempts,
               maxTries,
               queue: q,
@@ -2176,8 +2194,9 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                   timeoutSec * 1000,
                   `SQS job ${msg.messageId} exceeded ${timeoutSec}s timeout`,
                 )
-            await sqs.deleteMessage(msg.receiptHandle, q)
-            await releaseProcessedLock()
+            await acknowledge()
+            if (batchId)
+              await recordBatchOutcome(batchId, msg.messageId)
             await recordJobObservability({
               name: completed.jobName || parsedEnvelope?.jobName || `sqs:${msg.messageId}`,
               queue: q,
@@ -2193,6 +2212,9 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             }
           }
           catch (e) {
+            // A failed delete can be redelivered. Never turn it (or a failure
+            // after acknowledgment) into a second terminal outcome.
+            if (acknowledging) throw e
             const durationMs = Date.now() - startTime
             if (e instanceof JobReleasedError) {
               await sqs.changeMessageVisibility(msg.receiptHandle, e.delaySeconds, q).catch(() => {})
@@ -2238,8 +2260,9 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                   { attempts, maxAttempts: maxTries, durationMs },
                 ).catch(() => false)
                 if (persisted) {
-                  await sqs.deleteMessage(msg.receiptHandle, q).catch(() => {})
-                  await releaseProcessedLock()
+                  await acknowledge()
+                  if (batchId)
+                    await recordBatchOutcome(batchId, msg.messageId, errObj)
                   if (parsedEnvelope?.chain) {
                     await failJobChain(parsedEnvelope.chain, errObj)
                   }

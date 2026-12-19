@@ -19,3 +19,24 @@ export default { name: 'BatchMember', tries: 1, async handle(payload) { await ap
     })
   }, 40_000)
 }
+
+test('SQS workers skip cancelled members and record only terminal outcomes', async () => {
+  await withDisposableDatabase('sqlite', async (database) => {
+    await writeFile(join(database.directory, 'bunfig.toml'), '[install]\nauto = "disable"\n')
+    assertIsolatedOk(await runIsolated(`${import.meta.dir}/fixtures/batch-sqs-worker.ts`, {
+      cwd: database.directory,
+      inheritEnv: false,
+      env: {
+        ...database.env,
+        PATH: process.env.PATH,
+        HOME: database.directory,
+        APP_ENV: 'test',
+        APP_KEY: `base64:${Buffer.alloc(32, 0x11).toString('base64')}`,
+        QUEUE_DRIVER: 'sqs',
+        AWS_ACCESS_KEY_ID: 'test',
+        AWS_SECRET_ACCESS_KEY: 'test',
+      },
+      envFile: false, bunfig: 'bunfig.toml', timeoutMs: 10_000,
+    }), 'SQS batch worker OK')
+  })
+}, 15_000)
