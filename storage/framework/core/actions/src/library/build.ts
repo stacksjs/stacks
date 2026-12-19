@@ -95,6 +95,9 @@ export async function buildLibraryPackages(options: LibraryPackageBuildOptions =
       componentStyles = await buildComponentPackage(pkg, config, version, compile, input)
 
     const assets = compile ? await copyAssets(pkg) : []
+    // Asset exports are part of the runtime surface, including copied JS files.
+    if (compile)
+      await validateRuntimeExports(pkg.dir)
 
     const hosted = compile && input ? await buildHostedOutput(input, pkg.version ?? version, componentStyles, assets) : undefined
     reports.push({ name: pkg.name, kind: pkg.kind, dir: pkg.dir, sources: pkg.sources.length, ...(hosted ? { hosted } : {}) })
@@ -158,7 +161,6 @@ async function buildFunctionPackage(pkg: ResolvedLibraryPackage, config: Library
   })
 
   await validateDeclarations(pkg.dir)
-  await validateRuntimeExports(pkg.dir)
 }
 
 /**
@@ -203,7 +205,6 @@ async function buildComponentPackage(pkg: ResolvedLibraryPackage, config: Librar
 
   await writeManifest(pkg, config, version)
   await validateDeclarations(pkg.dir)
-  await validateRuntimeExports(pkg.dir)
   return result.components.map(component => component.styles).filter(Boolean)
 }
 

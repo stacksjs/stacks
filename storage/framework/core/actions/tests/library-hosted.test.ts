@@ -305,18 +305,19 @@ test('configured native assets retain their nested paths, browser URLs and archi
   const packageDir = projectPath('storage/framework/libs/packages/hosted-assets')
   const consumer = await mkdtemp(resolve(tmpdir(), 'native-hosted-assets-'))
   const config: LibraryConfig = { packages: [{ name: 'hosted-assets', registry: 'npm', kind: 'web-components', include: ['hosted-assets/*.stx'], version: '1.2.3',
-    assets: { 'payload.json': 'resources/functions/hosted-assets/payload.json', data: 'resources/functions/hosted-assets/data' },
+    assets: { 'public.js': 'resources/functions/hosted-assets/public.js', 'payload.json': 'resources/functions/hosted-assets/payload.json', data: 'resources/functions/hosted-assets/data' },
     hosted: { outputDir: 'public/hosted-assets/revisions', base: '/hosted-assets/revisions', entry: 'public/hosted-assets/elements.js', loader: { source: 'resources/functions/hosted-assets/loader.ts' } },
   }] }
   const source = { repository: 'example/native-assets', commit: '1234567890abcdef1234567890abcdef12345678' }
   try {
     await Bun.write(component, '<template><p>Native assets</p></template>')
     await Bun.write(resolve(inputs, 'loader.ts'), "export async function read() { return Promise.all(['./payload.json', './data/nested/value.json'].map(async path => (await fetch(new URL(path, import.meta.url))).json())) }")
+    await Bun.write(resolve(inputs, 'public.js'), 'export const revision = 1')
     await Bun.write(resolve(inputs, 'payload.json'), '{"revision":1}')
     await Bun.write(resolve(inputs, 'data/nested/value.json'), '{"nested":true}')
     const result = (await buildLibraryPackages({ config }))[0]!
     const first = result.hosted!
-    for (const name of ['payload.json', 'data/nested/value.json']) {
+    for (const name of ['public.js', 'payload.json', 'data/nested/value.json']) {
       const bytes = await Bun.file(resolve(packageDir, 'dist', name)).bytes()
       expect(await Bun.file(resolve(first.immutableDir, name)).bytes()).toEqual(bytes)
       const metadata = first.manifest.files.find(file => file.path.endsWith(`/${name}`))!

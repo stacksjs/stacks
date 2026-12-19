@@ -419,8 +419,8 @@ describe('buildLibraryPackages', () => {
           name: 'test-fx-assets',
           kind: 'functions',
           include: [reader],
-          assets: { 'data': `${source}/data`, 'list.txt': `${source}/list.txt` },
-          prebuild: `mkdir -p ${source}/data && echo '["ads.example"]' > ${source}/data/hosts.json && echo one > ${source}/list.txt`,
+          assets: { 'data': `${source}/data`, 'list.txt': `${source}/list.txt`, 'public.js': `${source}/public.js` },
+          prebuild: `mkdir -p ${source}/data && echo '["ads.example"]' > ${source}/data/hosts.json && echo one > ${source}/list.txt && echo 'export const ready = true' > ${source}/public.js`,
         }] },
       })
 
@@ -432,6 +432,8 @@ describe('buildLibraryPackages', () => {
       const manifest = await Bun.file(resolve(output, 'package.json')).json()
       expect(manifest.exports['./data/*']).toBe('./dist/data/*')
       expect(manifest.exports['./list.txt']).toBe('./dist/list.txt')
+      expect(manifest.exports['./public.js']).toBe('./dist/public.js')
+      expect((await import(resolve(output, manifest.exports['./public.js']))).ready).toBe(true)
     }
     finally {
       await rm(projectPath(`resources/functions/${reader}`), { force: true })
