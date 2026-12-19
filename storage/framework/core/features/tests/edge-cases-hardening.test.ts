@@ -108,3 +108,17 @@ describe('features hardening — case-insensitive migration gating & manifest in
     expect(appModelClaimsTable('', root, templates)).toBe(false)
   })
 })
+
+describe('migration body ownership', () => {
+  it('keeps app-created tables visible after a comment marker in a literal', () => {
+    const sql = "UPDATE posts SET body = '-- draft'; CREATE TABLE orders (id int);"
+    expect(migrationFeatureFromSql(sql)).toBeNull()
+    expect(migrationSqlTables(sql)).toEqual(['posts', 'orders'])
+  })
+
+  it('ignores quoted SQL examples but keeps code separated by inline comments', () => {
+    const sql = "UPDATE/* batch */posts SET body = 'Don''t DROP TABLE users or CREATE TABLE orders';"
+    expect(migrationSqlTables(sql)).toEqual(['posts'])
+    expect(migrationFeatureFromSql(sql)).toBe('cms')
+  })
+})

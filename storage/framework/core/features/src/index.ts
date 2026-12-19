@@ -314,15 +314,10 @@ const TABLE_TO_FEATURE = new Map<string, FeatureName>(
   FEATURE_NAMES.flatMap(feature => FEATURE_TABLES[feature].map(table => [table, feature] as const)),
 )
 
-/**
- * Infer a single owning feature from a migration's SQL body when the filename
- * alone is generic (such as `*-auto-misc.sql` or `*-add-trait-model-owner-ids.sql`).
- *
- * Strips comments and `_qb_tmp_` SQLite rebuild prefixes, then inspects every
- * DDL/DML target table. Returns a feature ONLY when at least one table is
- * touched and every touched table belongs to that exact same feature; any
- * core table or multi-feature mix returns `null` so shared files stay ungated.
- */
+// A comment acts as whitespace. Consume quoted values in the same pass so
+// SQL examples or comment markers inside them never change ownership.
+const SQL_NON_CODE = /--[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'/g
+
 /**
  * Every DDL/DML target table named by `sql`, with comments and `_qb_tmp_`
  * rebuild prefixes stripped.
@@ -336,7 +331,7 @@ const TABLE_TO_FEATURE = new Map<string, FeatureName>(
  * table that was never created.
  */
 export function migrationSqlTables(sql: string): string[] {
-  const stripped = sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
+  const stripped = sql.replace(SQL_NON_CODE, ' ')
   const tables = new Set<string>()
   const pattern = /(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|UPDATE|DELETE\s+FROM|INSERT\s+(?:OR\s+\w+\s+)?INTO|CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+["`\w]+\s+ON|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:["`]?(temp|main)["`]?\s*\.\s*)?["`]?([a-zA-Z0-9_]+)["`]?/gi
   for (const match of stripped.matchAll(pattern)) {
@@ -348,8 +343,17 @@ export function migrationSqlTables(sql: string): string[] {
   return [...tables]
 }
 
+/**
+ * Infer a single owning feature from a migration's SQL body when the filename
+ * alone is generic (such as `*-auto-misc.sql` or `*-add-trait-model-owner-ids.sql`).
+ *
+ * Strips comments and `_qb_tmp_` SQLite rebuild prefixes, then inspects every
+ * DDL/DML target table. Returns a feature ONLY when at least one table is
+ * touched and every touched table belongs to that exact same feature; any
+ * core table or multi-feature mix returns `null` so shared files stay ungated.
+ */
 export function migrationFeatureFromSql(sql: string): FeatureName | null {
-  const stripped = sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
+  const stripped = sql.replace(SQL_NON_CODE, ' ')
   // A custom migration with a non-standard filename that directly creates a
   // real table (not a `_qb_tmp_*` SQLite rebuild table or `temp.` table) is
   // app-owned, so it must stay ungated even if a disabled feature uses that
@@ -418,7 +422,7 @@ export function appModelFiles(root: string = projectPath(), templateRoot: string
         collect(file, rel)
         continue
       }
-      if (!entry.isFile() || entry.name.endsWith('.d.ts') || !/\.[cm]?[jt]s$/.test(entry.name)) continue
+      if (!entry.isFile() || /\.d\.[cm]?ts$/.test(entry.name) || !/\.[cm]?[jt]s$/.test(entry.name)) continue
       const scaffold = featureModelPaths.some(path => path.endsWith('/') ? rel.startsWith(path) : rel === path)
       if (scaffold && isPublishedTemplate(file, join(templateRoot, rel))) continue
       files.push(file)
@@ -431,13 +435,22 @@ export function appModelFiles(root: string = projectPath(), templateRoot: string
 /** Static declaration lookup. Migrations load the exported definitions instead. */
 export function appModelClaimsTable(table: string, root: string = projectPath(), templateRoot: string = frameworkPath('defaults')): boolean {
   if (!table) return false
-  const escaped = table.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const declaration = new RegExp(`\\btable\\s*:\\s*['"]${escaped}['"]`)
+  // Read property tokens without evaluating app code. Quoted examples and
+  // comments can contain entire declarations, so consume each as one token.
+  const token = /\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"|`(?:\\[\s\S]|[^`\\])*`|[\w$]+|\S/g
   return appModelFiles(root, templateRoot).some((file) => {
-    const stripped = readFileSync(file, 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/(^|\s)\/\/.*$/gm, '$1')
-    return declaration.test(stripped)
+    let previous = ''
+    let key = ''
+    for (const [part] of readFileSync(file, 'utf8').matchAll(token)) {
+      if (part.startsWith('//') || part.startsWith('/*')) continue
+      if (previous === ':' && (key === 'table' || key === '"table"' || key === "'table'")) {
+        if (/^['"`]/.test(part) && part.slice(1, -1) === table && !(part.startsWith('`') && part.includes('${')))
+          return true
+      }
+      key = previous
+      previous = part
+    }
+    return false
   })
 }
 
@@ -587,10 +600,9 @@ export function rewriteCmsMigrationForPrefix(
   }
 
   // Split SQL into comments / single-quoted literals (kept verbatim) vs SQL code.
-  const tokenPattern = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'/g
   let result = ''
   let lastIndex = 0
-  for (const match of sql.matchAll(tokenPattern)) {
+  for (const match of sql.matchAll(SQL_NON_CODE)) {
     const start = match.index ?? 0
     if (start > lastIndex)
       result += rewriteCodeSegment(sql.slice(lastIndex, start))
