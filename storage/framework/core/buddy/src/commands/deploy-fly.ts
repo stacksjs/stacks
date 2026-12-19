@@ -46,10 +46,16 @@ export interface FlyDeployInput {
   projectRoot: string
 }
 
+interface FlyCommandResult {
+  exitCode: number | null
+  signalCode?: NodeJS.Signals | number
+  output: string
+}
+
 export interface FlyDeployDeps {
   api: Pick<typeof import('@stacksjs/ts-cloud'), 'FlyClient' | 'deployToFly' | 'flyDeployOptions'>
   /** Run a command, returning its exit code and output. */
-  run: (command: string[], options: { cwd: string, stdin?: string }) => { exitCode: number, output: string }
+  run: (command: string[], options: { cwd: string, stdin?: string }) => FlyCommandResult
   exists: (path: string) => boolean
   log: (line: string) => void
 }
@@ -114,7 +120,9 @@ export function splitFlyEnv(values: Record<string, string>, environment: string)
   }
 }
 
-function must(result: { exitCode: number, output: string }, step: string): void {
-  if (result.exitCode !== 0)
-    throw new FlyDeployError(`${step} failed (exit ${result.exitCode}).`, result.output.trim().split('\n').slice(-5).join('\n') || undefined)
+function must(result: FlyCommandResult, step: string): void {
+  if (result.exitCode === 0)
+    return
+  const reason = result.exitCode !== null ? `exit ${result.exitCode}` : result.signalCode !== undefined ? `signal ${result.signalCode}` : 'no exit code'
+  throw new FlyDeployError(`${step} failed (${reason}).`, result.output.trim().split('\n').slice(-5).join('\n') || undefined)
 }
