@@ -56,7 +56,7 @@ export default defineModel({
       fillable: true,
       default: 'subscribed',
       validation: {
-        rule: schema.enum(['subscribed', 'unsubscribed', 'pending', 'bounced']),
+        rule: schema.enum(['subscribed', 'unsubscribed', 'pending', 'bounced', 'complained']),
       },
       factory: faker => faker.helpers.arrayElement(['subscribed', 'subscribed', 'subscribed', 'unsubscribed']),
     },

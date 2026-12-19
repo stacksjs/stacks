@@ -48,6 +48,8 @@ async function seedSubscribers(): Promise<void> {
     { uuid: crypto.randomUUID(), email: 'b@example.com', status: 'unsubscribed', source: 'blog', created_at: '2026-01-04 00:00:00', unsubscribed_at: '2026-02-01 00:00:00' },
     { uuid: crypto.randomUUID(), email: 'c@example.com', status: 'unsubscribed', source: 'homepage', unsubscribed_at: '2026-03-01 00:00:00' },
     { uuid: crypto.randomUUID(), email: 'd@example.com', status: 'bounced', source: 'homepage' },
+    { uuid: crypto.randomUUID(), email: 'f@example.com', status: 'subscribed', source: 'homepage' },
+    { uuid: crypto.randomUUID(), email: 'F@example.com', status: 'complained', source: 'homepage' },
     { uuid: crypto.randomUUID(), email: 'e@example.com', status: 'paused', source: 'homepage' },
   ]).execute()
 }
@@ -97,7 +99,7 @@ assert.match(await signupRouteVerdict() ?? '', /email_lists/, 'before: the signu
 const first = await migrateNewsletterTables({ doubleOptIn: true })
 assert.equal(first.success, true, first.error)
 assert.deepEqual(first.created, ['email_lists', 'email_list_subscribers'])
-assert.deepEqual(first.joined, { subscribed: 1, unsubscribed: 3, bounced: 1 })
+assert.deepEqual(first.joined, { subscribed: 1, unsubscribed: 3, bounced: 1, complained: 1 })
 
 const list = await db.selectFrom('email_lists').selectAll().where('slug', '=', 'default').executeTakeFirst() as Record<string, unknown>
 assert(list, 'the default list exists')
@@ -111,6 +113,7 @@ assert.deepEqual(rows.map(row => [row.email, row.status]), [
   ['B@Example.com', 'unsubscribed'],
   ['c@example.com', 'unsubscribed'],
   ['d@example.com', 'bounced'],
+  ['f@example.com', 'complained'],
   ['e@example.com', 'unsubscribed'],
 ])
 assert(rows.every(row => Number(row.email_list_id) === Number(list.id)))
@@ -133,7 +136,7 @@ const second = await migrateNewsletterTables({ doubleOptIn: true })
 assert.equal(second.success, true, second.error)
 assert.deepEqual(second.created, [])
 assert.deepEqual(second.joined, {})
-assert.equal((await memberships()).length, 6)
+assert.equal((await memberships()).length, 7)
 
 // 2. An app without the signup's own tables gets no list tables, and is told why the route is withheld.
 await reset()
@@ -155,7 +158,7 @@ assert.equal(await tableExists('email_list_subscribers'), false, 'the membership
 await run('DROP TABLE email_lists')
 const retried = await migrateNewsletterTables()
 assert.equal(retried.success, true, retried.error)
-assert.equal((await memberships()).length, 5, 'the retry puts everyone on the list')
+assert.equal((await memberships()).length, 6, 'the retry puts everyone on the list')
 
 // 4. PostgreSQL: a list table from a corpus generated before 9cd16ee9edd holds integers.
 if (sql.isPostgres) {

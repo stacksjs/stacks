@@ -53,9 +53,9 @@ export default defineModel({
       fillable: true,
       default: 'subscribed',
       validation: {
-        rule: schema.enum(['subscribed', 'unsubscribed', 'pending', 'bounced']),
+        rule: schema.enum(['subscribed', 'unsubscribed', 'pending', 'bounced', 'complained']),
         message: {
-          enum: 'status must be one of: subscribed, unsubscribed, pending, bounced',
+          enum: 'status must be subscribed, unsubscribed, pending, bounced or complained',
         },
       },
       factory: faker => faker.helpers.arrayElement(['subscribed', 'subscribed', 'subscribed', 'unsubscribed', 'pending']),

@@ -106,7 +106,7 @@ export interface SubscriberRow {
   unsubscribed_at?: unknown
 }
 
-export type MembershipStatus = 'subscribed' | 'unsubscribed' | 'pending' | 'bounced'
+export type MembershipStatus = 'subscribed' | 'unsubscribed' | 'pending' | 'bounced' | 'complained'
 
 /** A default-list row the backfill writes, before its list id and token. */
 export interface DefaultListMembership {
@@ -118,11 +118,11 @@ export interface DefaultListMembership {
 }
 
 /**
- * Which state wins when one person has rows in several. An opt-out or a
- * bounce under any spelling of an address stands for the person, as it does
+ * Which state wins when one person has rows in several. A complaint, opt-out
+ * or bounce under any spelling of an address stands for the person, as it does
  * in `@stacksjs/newsletter` (stacksjs/stacks#3155), so they come first.
  */
-const PRECEDENCE: MembershipStatus[] = ['unsubscribed', 'bounced', 'subscribed', 'pending']
+const PRECEDENCE: MembershipStatus[] = ['complained', 'unsubscribed', 'bounced', 'subscribed', 'pending']
 
 /**
  * The default-list memberships for the subscribers that predate lists: one

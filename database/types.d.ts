@@ -711,7 +711,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       email_list_id: number
       subscriber_id: number
-      status: "subscribed" | "unsubscribed" | "pending" | "bounced"
+      status: "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"
       source: string
       subscribed_at: string
       unsubscribed_at: string
@@ -1810,7 +1810,7 @@ declare module '@stacksjs/database' {
       created_at: string
       updated_at: string | null
       email: string
-      status: "subscribed" | "unsubscribed" | "pending" | "bounced"
+      status: "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"
       source: string
       unsubscribed_at: string
       user_id: number

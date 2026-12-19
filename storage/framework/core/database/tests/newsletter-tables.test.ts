@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assertIsolatedOk, runIsolated, withDisposableDatabase } from '@stacksjs/testing'
 import { disposablePostgresUrl } from '@stacksjs/testing/disposable-database'
+import EmailListSubscriber from '../../../defaults/app/Models/EmailListSubscriber'
+import Subscriber from '../../../defaults/app/Models/Subscriber'
 import { defaultListMemberships, emailListsTableSql, emailListSubscribersTableSql, newsletterListIndexes } from '../src/newsletter-tables'
 import { sqlHelpers } from '../src/sql-helpers'
 
@@ -26,6 +28,14 @@ function modelColumns(file: string): string[] {
 }
 
 describe('the list tables follow the models', () => {
+  test('subscriber and membership models accept complaints while rejecting unknown statuses', async () => {
+    for (const model of [Subscriber, EmailListSubscriber]) {
+      const rule = model.attributes.status.validation.rule
+      expect((await rule.validate('complained')).valid).toBe(true)
+      expect((await rule.validate('paused')).valid).toBe(false)
+    }
+  })
+
   for (const driver of ['sqlite', 'mysql', 'postgres'] as const) {
     const sql = sqlHelpers(driver)
 

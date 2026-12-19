@@ -2910,7 +2910,8 @@
               "subscribed",
               "unsubscribed",
               "pending",
-              "bounced"
+              "bounced",
+              "complained"
             ]
           },
           {
@@ -5284,7 +5285,8 @@
               "subscribed",
               "unsubscribed",
               "pending",
-              "bounced"
+              "bounced",
+              "complained"
             ]
           },
           {
@@ -15662,7 +15664,7 @@
       }
     ]
   },
-  "hash": "0666c5a8513442b7e17120323f1650300d02475fc03c8a7fab96e02230ebcfb5",
+  "hash": "45bd047e28e83f5cc9cbe7cf2cca13243a029dd3085fa58f6538ac6d81b6dd34",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-10T05:26:25.338Z"
+  "updatedAt": "2026-12-19T02:19:29.867Z"
 }
