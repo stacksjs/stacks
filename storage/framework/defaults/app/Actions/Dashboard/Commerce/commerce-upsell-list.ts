@@ -251,9 +251,14 @@ export async function saveUpsellOffer(id: number | null, payload: UpsellWritePay
     return { ok: false, status: 422, message: 'The offer could not be saved.', errors: checked.errors }
 
   const names = await productNames(checked.productIds, run, dialect)
-  const missing = checked.productIds.filter(productId => !names.has(productId))
-  if (missing.length > 0)
-    return { ok: false, status: 422, message: 'The offer names products that do not exist.', errors: { productIds: `no product with id ${missing.join(', ')}` } }
+  const errors: Record<string, string> = {}
+  for (const field of ['productIds', 'triggerProductIds'] as const) {
+    const missing = parseIdList(payload[field]).filter(productId => !names.has(productId))
+    if (missing.length)
+      errors[field] = `no product with id ${missing.join(', ')}`
+  }
+  if (Object.keys(errors).length)
+    return { ok: false, status: 422, message: 'The offer names products that do not exist.', errors }
 
   const now = formatDate(new Date())
   let offerId = id

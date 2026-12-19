@@ -5,7 +5,7 @@ import type { CommerceSqlRunner } from './commerce-sql'
 import type { DiscountListQuery } from './commerce-discount-list'
 import type { UpsellListQuery } from './commerce-upsell-list'
 import { parseDiscountListQuery, readDiscountPage } from './commerce-discount-list'
-import { parseUpsellListQuery, readUpsellDetail, readUpsellPage } from './commerce-upsell-list'
+import { parseUpsellListQuery, readUpsellDetail, readUpsellPage, saveUpsellOffer } from './commerce-upsell-list'
 import { discountWriteData, normalizeDiscountRecord } from './discount-records'
 import { normalizeUpsellOfferRecord, upsellWriteData } from './upsell-offer-records'
 
@@ -133,6 +133,9 @@ async function exercise(runner: CommerceSqlRunner, dialect: Dialect) {
     ['100', 'accepted', 'Crew Socks'],
   ])
   expect(await readUpsellDetail(404, 25, runner, dialect, NOW)).toBeNull()
+
+  const missing = await saveUpsellOffer(null, { name: 'Bundle', productIds: [1, 90], triggerProductIds: [91] }, runner, dialect)
+  expect(missing).toMatchObject({ ok: false, status: 422, errors: { productIds: 'no product with id 90', triggerProductIds: 'no product with id 91' } })
 }
 
 describe('list queries', () => {
@@ -272,4 +275,13 @@ test('promotion records preserve UTC dates and status when drivers return timest
   expect(normalizeUpsellOfferRecord(offer, now, new Map())).toMatchObject({ startsAt: '2026-11-15', endsAt: '2026-11-16', state: 'running' })
   expect(normalizeDiscountRecord(discount, '2026-11-16 12:00:01').state).toBe('expired')
   expect(normalizeUpsellOfferRecord(offer, '2026-11-16 12:00:01', new Map()).state).toBe('ended')
+})
+
+test('promotion dialogs report field errors for non-text labels, codes and dates', () => {
+  expect(discountWriteData({ title: {}, method: 'code', code: ['ONLY'], type: ['percentage'], value: 5, startsAt: ['2026-11-16'] })).toMatchObject({
+    ok: false, errors: { title: expect.any(String), code: expect.any(String), type: expect.any(String), startsAt: expect.any(String) },
+  })
+  expect(upsellWriteData({ name: 1, headline: {}, message: false, productIds: [1], endsAt: [] })).toMatchObject({
+    ok: false, errors: { name: expect.any(String), headline: expect.any(String), message: expect.any(String), endsAt: expect.any(String) },
+  })
 })

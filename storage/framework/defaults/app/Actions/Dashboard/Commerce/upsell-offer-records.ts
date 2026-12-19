@@ -1,5 +1,5 @@
 import { commerceIdentifier, commerceTimestamp, commerceValue } from './commerce-record'
-import { optionalWhole, promotionFlag, promotionIds, promotionInteger, promotionTimestamp } from './promotion-fields'
+import { dateColumn, optionalWhole, promotionFlag, promotionIds, promotionInteger, promotionText, promotionTimestamp } from './promotion-fields'
 
 /**
  * Post-purchase offers as the dashboard shows and writes them (the
@@ -210,43 +210,22 @@ export type UpsellWriteResult =
 /** One week: longer than any post-purchase page stays open. */
 const MAX_WINDOW_MINUTES = 7 * 24 * 60
 
-function dateColumn(value: unknown, field: string, endOfDay: boolean, errors: Record<string, string>): string | null {
-  const text = value == null ? '' : String(value).trim()
-  if (!text)
-    return null
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
-  const parsed = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null
-  const validDay = Boolean(
-    match
-    && parsed
-    && !Number.isNaN(parsed.getTime())
-    && parsed.getUTCFullYear() === Number(match[1])
-    && parsed.getUTCMonth() === Number(match[2]) - 1
-    && parsed.getUTCDate() === Number(match[3]),
-  )
-  if (!validDay) {
-    errors[field] = 'must be a date'
-    return null
-  }
-  return `${text} ${endOfDay ? '23:59:59' : '00:00:00'}`
-}
-
 /**
  * A dialog payload as the columns to write, or the field errors. The product
  * ids are returned too, for the caller to check they exist.
  */
 export function upsellWriteData(payload: UpsellWritePayload): UpsellWriteResult {
   const errors: Record<string, string> = {}
-  const name = String(payload.name ?? '').trim()
+  const name = promotionText(payload.name, 'name', errors)
   if (!name)
-    errors.name = 'is required'
+    errors.name ??= 'is required'
   else if (name.length > 255)
     errors.name = 'must be 255 characters or fewer'
 
-  const headline = String(payload.headline ?? '').trim()
+  const headline = promotionText(payload.headline, 'headline', errors)
   if (headline.length > 255)
     errors.headline = 'must be 255 characters or fewer'
-  const message = String(payload.message ?? '').trim()
+  const message = promotionText(payload.message, 'message', errors)
   if (message.length > 2000)
     errors.message = 'must be 2000 characters or fewer'
 

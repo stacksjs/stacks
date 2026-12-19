@@ -3,7 +3,7 @@ import { applyDiscounts, discountLabel } from '@stacksjs/commerce/discounts/engi
 import { ruleFromDiscount } from '@stacksjs/commerce/discounts/rules'
 import { formatCurrency } from '@stacksjs/commerce/money'
 import { commerceIdentifier, commerceTimestamp, commerceValue } from './commerce-record'
-import { optionalWhole, promotionFlag, promotionIds, promotionInteger, promotionTimestamp } from './promotion-fields'
+import { dateColumn, optionalWhole, promotionFlag, promotionIds, promotionInteger, promotionText, promotionTimestamp } from './promotion-fields'
 
 /**
  * Discounts as the dashboard shows and writes them (the Discount model,
@@ -235,29 +235,6 @@ function targetJson(value: unknown, field: string, errors: Record<string, string
   return out.productIds.length || out.variantIds.length || out.categoryIds.length ? JSON.stringify(out) : null
 }
 
-function dateColumn(value: unknown, field: string, endOfDay: boolean, errors: Record<string, string>): string | null {
-  const text = value == null ? '' : String(value).trim()
-  if (!text)
-    return null
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
-  const parsed = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null
-  const validDay = Boolean(
-    match
-    && parsed
-    && !Number.isNaN(parsed.getTime())
-    && parsed.getUTCFullYear() === Number(match[1])
-    && parsed.getUTCMonth() === Number(match[2]) - 1
-    && parsed.getUTCDate() === Number(match[3]),
-  )
-  if (!validDay) {
-    errors[field] = 'must be a date'
-    return null
-  }
-  // Stored like every timestamp here (UTC, `formatDate`): from the first
-  // second of the start day through the last second of the end day.
-  return `${text} ${endOfDay ? '23:59:59' : '00:00:00'}`
-}
-
 /**
  * A dialog payload as the columns to write, or the field errors. The rule is
  * then priced once through the engine, so anything it would refuse at
@@ -265,24 +242,24 @@ function dateColumn(value: unknown, field: string, endOfDay: boolean, errors: Re
  */
 export function discountWriteData(payload: DiscountWritePayload): DiscountWriteResult {
   const errors: Record<string, string> = {}
-  const title = String(payload.title ?? '').trim()
+  const title = promotionText(payload.title, 'title', errors)
   if (!title)
-    errors.title = 'is required'
+    errors.title ??= 'is required'
   else if (title.length > 255)
     errors.title = 'must be 255 characters or fewer'
 
   if (payload.method !== undefined && payload.method !== 'code' && payload.method !== 'automatic')
     errors.method = 'must be automatic or code'
   const method = payload.method === 'code' ? 'code' : 'automatic'
-  const code = method === 'code' ? String(payload.code ?? '').trim().toUpperCase() : ''
+  const code = method === 'code' ? promotionText(payload.code, 'code', errors).toUpperCase() : ''
   if (method === 'code' && !code)
-    errors.code = 'is required for a discount code'
+    errors.code ??= 'is required for a discount code'
   else if (code.length > 64)
     errors.code = 'must be 64 characters or fewer'
   else if (code && !/^[A-Z0-9_-]+$/.test(code))
     errors.code = 'may use letters, digits, - and _ only'
 
-  const type = String(payload.type ?? '') as DiscountType
+  const type = promotionText(payload.type, 'type', errors) as DiscountType
   if (!(DISCOUNT_TYPES as readonly string[]).includes(type))
     errors.type = `must be one of ${DISCOUNT_TYPES.join(', ')}`
 
