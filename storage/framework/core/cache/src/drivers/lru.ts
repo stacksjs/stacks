@@ -157,14 +157,31 @@ export class LruCacheStore extends EventEmitter {
     return this.useClones && value !== null && typeof value === 'object' ? structuredClone(value) : value
   }
 
-  private remove(fullKey: string, entry: Entry): void {
-    this.entries.delete(fullKey)
-    this.bytes -= entry.size
-    if (entry.expiresAt !== 0) {
-      this.timedEntries = Math.max(0, this.timedEntries - 1)
+  // The earliest deadline is a lower bound. Removing or extending it can
+  // cause one early sweep, which calculates the exact minimum again.
+  private trackExpiry(previous: number, next: number): void {
+    if (previous !== 0) {
+      this.timedEntries--
       if (this.timedEntries === 0)
         this.minExpiresAt = Number.POSITIVE_INFINITY
     }
+    if (next !== 0) {
+      this.timedEntries++
+      this.minExpiresAt = Math.min(this.minExpiresAt, next)
+    }
+  }
+
+  private remove(fullKey: string, entry: Entry): void {
+    this.entries.delete(fullKey)
+    this.bytes -= entry.size
+    this.trackExpiry(entry.expiresAt, 0)
+  }
+
+  private resetEntries(): void {
+    this.entries.clear()
+    this.bytes = 0
+    this.timedEntries = 0
+    this.minExpiresAt = Number.POSITIVE_INFINITY
   }
 
   /** The live entry for a key, dropping it if it has expired. */
@@ -184,6 +201,16 @@ export class LruCacheStore extends EventEmitter {
   private touch(fullKey: string, entry: Entry): void {
     this.entries.delete(fullKey)
     this.entries.set(fullKey, entry)
+  }
+
+  private measure(value: unknown): number {
+    return this.maxBytes > 0 ? Math.max(0, this.sizeOf(value) || 0) : 0
+  }
+
+  private evict(fullKey: string, entry: Entry): void {
+    this.remove(fullKey, entry)
+    this.evictions++
+    this.emit('evict', fullKey, entry.value)
   }
 
   private evictUntilWithinLimits(): void {
@@ -210,37 +237,33 @@ export class LruCacheStore extends EventEmitter {
     for (const [key, entry] of this.entries) {
       if (this.entries.size <= this.maxKeys && !overBytes())
         break
-      this.remove(key, entry)
-      this.evictions++
-      this.emit('evict', key, entry.value)
+      this.evict(key, entry)
     }
   }
 
   private write(key: string, value: unknown, ttl?: number): boolean {
     const expiresAt = expiryForSeconds(ttl === undefined ? this.stdTTL : ttl)
     const fullKey = this.k(key)
-    const existing = this.entries.get(fullKey)
     if (value === undefined) {
+      const existing = this.entries.get(fullKey)
       if (existing) {
         this.remove(fullKey, existing)
         this.emit('del', key, existing.value)
       }
       return true
     }
-    const size = this.maxBytes > 0 ? Math.max(0, this.sizeOf(value) || 0) : 0
-    if (existing)
-      this.remove(fullKey, existing)
+    const size = this.measure(value)
     // A value larger than the whole budget cannot be kept without evicting
     // everything else for nothing; it is simply not cached.
     if (this.maxBytes > 0 && size > this.maxBytes)
       return false
-    this.entries.set(fullKey, { value: this.clone(value), expiresAt, size })
+    const candidate = { value: this.clone(value), expiresAt, size }
+    const existing = this.entries.get(fullKey)
+    if (existing)
+      this.remove(fullKey, existing)
+    this.entries.set(fullKey, candidate)
     this.bytes += size
-    if (expiresAt !== 0) {
-      this.timedEntries++
-      if (expiresAt < this.minExpiresAt)
-        this.minExpiresAt = expiresAt
-    }
+    this.trackExpiry(0, expiresAt)
     this.evictUntilWithinLimits()
     this.emit('set', key, value)
     return true
@@ -321,16 +344,7 @@ export class LruCacheStore extends EventEmitter {
   }
 
   async flush(): Promise<void> {
-    if (!this.prefix) {
-      this.entries.clear()
-      this.bytes = 0
-    }
-    else {
-      for (const [key, entry] of this.entries) {
-        if (key.startsWith(`${this.prefix}:`))
-          this.remove(key, entry)
-      }
-    }
+    this.resetEntries()
     this.emit('flush')
   }
 
@@ -357,6 +371,7 @@ export class LruCacheStore extends EventEmitter {
     const entry = this.live(this.k(key))
     if (!entry)
       return false
+    this.trackExpiry(entry.expiresAt, expiresAt)
     entry.expiresAt = expiresAt
     return true
   }
@@ -387,7 +402,17 @@ export class LruCacheStore extends EventEmitter {
     const next = entry.value + amount
     if (!Number.isSafeInteger(next))
       throw new RangeError(`Cannot increment cache key "${key}": the result is not a safe integer`)
+    const size = this.measure(next)
+    // Return an oversized result, but evict only its old value. Keeping it
+    // would make the next increment start from a stale counter.
+    if (this.maxBytes > 0 && size > this.maxBytes) {
+      this.evict(fullKey, entry)
+      return next
+    }
+    this.bytes += size - entry.size
+    entry.size = size
     entry.value = next
+    this.evictUntilWithinLimits()
     return next
   }
 
@@ -417,7 +442,6 @@ export class LruCacheStore extends EventEmitter {
   }
 
   async close(): Promise<void> {
-    this.entries.clear()
-    this.bytes = 0
+    this.resetEntries()
   }
 }

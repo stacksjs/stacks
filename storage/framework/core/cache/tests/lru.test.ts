@@ -6,6 +6,69 @@ import { describe, expect, setSystemTime, test } from 'bun:test'
 import { cacheFromConfig, createCache, createLruCache, createMemoryCache, LruCacheStore } from '../src/drivers'
 
 describe('the lru driver', () => {
+  test('preserves the prior value, expiry, order and stats when a replacement fails', async () => {
+    const store = new LruCacheStore({ maxBytes: 20 })
+    await store.set('key', 'valid', 60)
+    await store.set('other', 1)
+    const expiry = await store.getTtl('key')
+    const stats = await store.getStats()
+
+    await expect(store.set('key', { f: () => 1 })).rejects.toThrow()
+    expect(await store.getStats()).toEqual(stats)
+    expect(await store.set('key', 'too large to cache')).toBe(false)
+    expect(await store.getStats()).toEqual(stats)
+    expect(await store.keys()).toEqual(['key', 'other'])
+    expect(await store.getTtl('key')).toBe(expiry)
+    expect(await store.get('key')).toBe('valid')
+  })
+
+  test('recalculates counter sizes and discards a result that cannot fit the byte budget', async () => {
+    const tiny = createLruCache({ maxBytes: 2 })
+    const memo = tiny.memo()
+    await memo.set('a', 9)
+    expect(await memo.increment('a')).toBe(10)
+    expect(await tiny.has('a')).toBe(false)
+    expect(await memo.get('a')).toBeUndefined()
+    expect(await tiny.stats()).toMatchObject({ keys: 0, size: 0, evictions: 1 })
+
+    const store = new LruCacheStore({ maxBytes: 4 })
+    await store.set('other', 1)
+    await store.set('count', 9, 60)
+    const expiry = await store.getTtl('count')
+    expect(await store.increment('count')).toBe(10)
+    expect(await store.keys()).toEqual(['count'])
+    expect(await store.getTtl('count')).toBe(expiry)
+    expect(await store.getStats()).toMatchObject({ keys: 1, vsize: 4, evictions: 1 })
+    expect(await store.decrement('count')).toBe(9)
+    expect((await store.getStats()).vsize).toBe(2)
+    await store.set('other', 1)
+    expect(await store.decrement('count', 109)).toBe(-100)
+    expect(await store.keys()).toEqual(['other'])
+    expect(await store.getStats()).toMatchObject({ keys: 1, vsize: 2, evictions: 2 })
+  })
+
+  test('reclaims entries whose TTL was assigned or shortened before evicting live keys', async () => {
+    const start = Date.now()
+    try {
+      const cache = createLruCache({ maxKeys: 2 })
+      for (const ttl of [0, 60]) {
+        setSystemTime(new Date(start))
+        await cache.set('live', 1, 5)
+        await cache.ttl('live', 0)
+        await cache.set('old', 2, ttl)
+        expect(await cache.ttl('old', 0.05)).toBe(true)
+        setSystemTime(new Date(start + 50))
+        await cache.set('new', 3)
+        expect(await cache.keys()).toEqual(['live', 'new'])
+        expect((await cache.stats()).evictions).toBe(0)
+        await cache.flush()
+      }
+    }
+    finally {
+      setSystemTime()
+    }
+  })
+
   test('evicts the least recently used entry beyond maxKeys and never throws', async () => {
     const cache = createCache('lru', { maxKeys: 2 })
     await cache.set('a', 1)
