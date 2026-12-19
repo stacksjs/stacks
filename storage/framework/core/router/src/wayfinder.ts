@@ -26,6 +26,7 @@ export interface WayfinderRouteDescriptor {
   optionalParams: string[]
   /** Domain pattern if registered under `route.domain(...)`. */
   domain?: string
+  paramColumns?: Record<string, string>
   /** String handler path if registered via string action. */
   handler?: string
 }
@@ -128,12 +129,13 @@ function collectRoutesFromRouter(router?: StacksRouterInstance): Array<{
   path: string
   name?: string
   domain?: string
+  paramColumns?: Record<string, string>
   handler?: string
 }> {
   if (router) {
     const introspection = getRouterCacheIntrospection(router)
     if (introspection) {
-      const list: Array<{ method: string, path: string, name?: string, domain?: string, handler?: string }> = []
+      const list: Array<{ method: string, path: string, name?: string, domain?: string, paramColumns?: Record<string, string>, handler?: string }> = []
       for (const [key, state] of introspection.routeStates) {
         if (key.startsWith('FALLBACK:'))
           continue
@@ -147,6 +149,7 @@ function collectRoutesFromRouter(router?: StacksRouterInstance): Array<{
           path,
           name: state.name,
           domain: state.domain,
+          paramColumns: state.paramColumns,
           handler: state.handlerKey,
         })
       }
@@ -191,13 +194,20 @@ function buildRouteEntryCode(route: WayfinderRouteDescriptor, baseUrl: string): 
         : `(params?: ${paramsType}, query?: WayfinderQuery): WayfinderFormDefinition`)
     : `(query?: WayfinderQuery): WayfinderFormDefinition`
 
-  const urlCallBody = paramsType
-    ? `interpolatePath(${JSON.stringify(route.path)}, ${JSON.stringify(baseUrl)}, params, query)`
-    : `interpolatePath(${JSON.stringify(route.path)}, ${JSON.stringify(baseUrl)}, undefined, query)`
+  if (route.domain) {
+    // Replace only the host. Keep the configured scheme, port and deployment path.
+    const absolute = /^(https?:)?\/\//i.test(baseUrl)
+    const base = new URL(baseUrl || '/', 'https://localhost')
+    const scheme = /^https?:/i.test(baseUrl) ? base.protocol : ''
+    const port = absolute && base.port ? `:${base.port}` : ''
+    baseUrl = `${scheme}//${route.domain}${port}${base.pathname.replace(/\/+$/, '')}`
+  }
 
-  const formActionExpr = paramsType
-    ? `interpolatePath(${JSON.stringify(route.path)}, ${JSON.stringify(baseUrl)}, params, ${spoofMethod ? `{ ...query, _method: ${JSON.stringify(spoofMethod)} }` : 'query'})`
-    : `interpolatePath(${JSON.stringify(route.path)}, ${JSON.stringify(baseUrl)}, undefined, ${spoofMethod ? `{ ...query, _method: ${JSON.stringify(spoofMethod)} }` : 'query'})`
+  const columns = route.paramColumns ? `, ${JSON.stringify(route.paramColumns)}` : ''
+  const interpolate = (query: string) =>
+    `interpolatePath(${JSON.stringify(route.path)}, ${JSON.stringify(baseUrl)}, ${paramsType ? 'params' : 'undefined'}, ${query}${columns})`
+  const urlCallBody = interpolate('query')
+  const formActionExpr = interpolate(spoofMethod ? `{ ...query, _method: ${JSON.stringify(spoofMethod)} }` : 'query')
 
   const formFieldsProp = spoofMethod
     ? `, fields: { _method: ${JSON.stringify(spoofMethod)} }`
@@ -294,6 +304,7 @@ export function generateWayfinderRoutes(
       path: entry.path,
       requiredParams,
       optionalParams,
+      ...(entry.paramColumns ? { paramColumns: { ...entry.paramColumns } } : {}),
       ...(entry.domain ? { domain: entry.domain } : {}),
       ...(entry.handler ? { handler: entry.handler } : {}),
     }
@@ -309,6 +320,8 @@ export function generateWayfinderRoutes(
 
 export type WayfinderRouteKeyObject = {
   getRouteKey?: () => string | number
+  getRouteKeyName?: () => string
+  [key: string]: unknown
   slug?: string
   uuid?: string
   id?: string | number
@@ -323,10 +336,15 @@ export interface WayfinderFormDefinition {
   fields?: Record<string, string>
 }
 
-function resolveParamValue(value: WayfinderParamValue): string {
+function resolveParamValue(value: WayfinderParamValue, column?: string): string {
   if (typeof value === 'object' && value !== null) {
     if (typeof value.getRouteKey === 'function')
       return String(value.getRouteKey())
+    const key = value.getRouteKeyName?.()
+    if (key && value[key] != null)
+      return String(value[key])
+    if (column && value[column] != null)
+      return String(value[column])
     if (typeof value.slug === 'string' && value.slug.length > 0)
       return value.slug
     if (typeof value.uuid === 'string' && value.uuid.length > 0)
@@ -358,14 +376,27 @@ function interpolatePath(
   baseUrl: string,
   params?: Record<string, WayfinderParamValue | undefined>,
   query?: WayfinderQuery,
+  columns?: Record<string, string>,
 ): string {
   let resolved = template
   const extraQuery: WayfinderQuery = { ...(query ?? {}) }
 
+  const hostKeys = new Set<string>()
+  baseUrl = baseUrl.replace(/\\{([A-Za-z_]\\w*)\\}/g, (_, key: string) => {
+    const value = params?.[key]
+    if (value == null)
+      throw new Error(\`Missing required route parameter: \${key}\`)
+    const label = resolveParamValue(value)
+    if (!/^[a-z0-9_-]+$/i.test(label))
+      throw new Error(\`Invalid domain label for \${key}\`)
+    hostKeys.add(key)
+    return label
+  })
+
   if (params) {
     for (const [key, rawValue] of Object.entries(params)) {
       if (rawValue === undefined || rawValue === null) continue
-      const encoded = encodeURIComponent(resolveParamValue(rawValue))
+      const encoded = encodeURIComponent(resolveParamValue(rawValue, columns?.[key]))
       const escapedKey = key.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&')
       const curlyRe = new RegExp(\`\\\\{\${escapedKey}(?::[^}?]+)?\\\\??\\\\}\`, 'g')
       const colonRe = new RegExp(\`(^|\\\\/):(\${escapedKey})\\\\??(?=\\\\/|$)\`, 'g')
@@ -375,7 +406,7 @@ function interpolatePath(
       else if (colonRe.test(resolved)) {
         resolved = resolved.replace(colonRe, \`$1\${encoded}\`)
       }
-      else if (!(key in extraQuery)) {
+      else if (!hostKeys.has(key) && !(key in extraQuery)) {
         extraQuery[key] = resolveParamValue(rawValue)
       }
     }

@@ -304,3 +304,25 @@ it('Discovery emits one TypeScript property per named route while exporting ever
   expect(mod.postsEdit2.method).toBe('PATCH')
   expect(mod.routes.posts.edit).toBe(mod.routesByName['posts.edit'])
 })
+
+it('Discovery builds URLs and form actions on the registered domain without querying for host parameters', async () => {
+  const router = createStacksRouter({ csrf: false })
+  router.domain('{tenant}.example.test', () => {
+    router.get('/orders/{id}', () => 'ok').name('orders.view')
+  })
+  const { code } = generateWayfinderRoutes(router, { baseUrl: 'https://api.example.test:8080/v1/' })
+  const mod = await import(`data:text/typescript;base64,${Buffer.from(code).toString('base64')}`)
+  expect(mod.ordersView.url({ tenant: 'west', id: 10 }, { page: 1 })).toBe('https://west.example.test:8080/v1/orders/10?page=1')
+  expect(mod.ordersView.form({ tenant: 'east', id: 11 }).action).toBe('https://east.example.test:8080/v1/orders/11')
+  expect(() => mod.ordersView.url({ id: 10 })).toThrow(/tenant/)
+})
+
+it('Discovery uses the bound column or the model key when building a Wayfinder path', async () => {
+  const router = createStacksRouter({ csrf: false })
+  router.get('/orders/{order:code}', () => 'ok').name('orders.show')
+  const { code } = generateWayfinderRoutes(router)
+  const mod = await import(`data:text/typescript;base64,${Buffer.from(code).toString('base64')}`)
+  const order = { id: 10, code: 'a/b', slug: 'other' }
+  expect(mod.ordersShow.url({ order })).toBe('/orders/a%2Fb')
+  expect(mod.ordersShow.form({ order: { ...order, getRouteKeyName: () => 'id' } }).action).toBe('/orders/10')
+})

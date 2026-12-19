@@ -263,3 +263,32 @@ describe('Route manifest cache (route-cache.ts)', () => {
     }
   })
 })
+
+it('Discovery stores a domain constraint separately from the HTTP method', () => {
+  const router = createStacksRouter({ csrf: false })
+  router.domain('{shop}.example.test', () => {
+    router.get('/orders', () => 'ok')
+  })
+  expect(serializeRouteManifest(router).routes[0]).toMatchObject({
+    method: 'GET',
+    domain: '{shop}.example.test',
+    path: '/orders',
+  })
+})
+
+it('Discovery rejects broken route entries and mismatched counts in otherwise readable cache files', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stacks-route-manifest-'))
+  const path = join(dir, 'routes.json')
+  try {
+    const router = createStacksRouter({ csrf: false })
+    router.get('/orders', () => 'ok')
+    const manifest = serializeRouteManifest(router)
+    for (const patch of [{ routes: [null] }, { routeCount: 0 }, { namedRoutes: [] }, { redirects: [{}] }]) {
+      await Bun.write(path, JSON.stringify({ ...manifest, ...patch }))
+      expect(await readRouteCache(path)).toBeNull()
+    }
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

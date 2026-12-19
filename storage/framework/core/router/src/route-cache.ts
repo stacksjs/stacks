@@ -9,6 +9,7 @@ export const ROUTE_CACHE_VERSION = 1
 
 export interface CachedRouteEntry {
   method: string
+  domain?: string
   path: string
   name?: string
   handler?: string
@@ -75,9 +76,9 @@ export function serializeRouteManifest(
       if (routeKey === 'FALLBACK:*')
         continue
 
-      const colonIdx = routeKey.indexOf(':')
-      const method = colonIdx === -1 ? 'GET' : routeKey.slice(0, colonIdx)
-      const path = colonIdx === -1 ? routeKey : routeKey.slice(colonIdx + 1)
+      // Route keys are METHOD:/path or METHOD@domain:/path.
+      const method = routeKey.slice(0, routeKey.indexOf(state.domain ? '@' : ':'))
+      const path = routeKey.slice(method.length + 1 + (state.domain ? state.domain.length + 1 : 0))
 
       if (state.isClosure) {
         closureRoutes.push(`${method} ${path}`)
@@ -86,6 +87,7 @@ export function serializeRouteManifest(
       const paramNames = state.paramOrder ? [...state.paramOrder] : []
       const entry: CachedRouteEntry = {
         method,
+        ...(state.domain ? { domain: state.domain } : {}),
         path,
         ...(state.name ? { name: state.name } : {}),
         ...(state.handlerKey ? { handler: state.handlerKey } : {}),
@@ -153,16 +155,33 @@ export async function writeRouteCache(
   return { path: filePath, manifest }
 }
 
+function isStringMap(value: unknown): boolean {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    && Object.values(value).every(entry => typeof entry === 'string')
+}
+
+function isStringList(value: unknown): boolean {
+  return Array.isArray(value) && value.every(entry => typeof entry === 'string')
+}
+
 function isValidManifest(value: unknown): value is RouteCacheManifest {
   if (!value || typeof value !== 'object')
     return false
   const candidate = value as Partial<RouteCacheManifest>
   return candidate.version === ROUTE_CACHE_VERSION
-    && Array.isArray(candidate.routes)
-    && typeof candidate.namedRoutes === 'object'
-    && candidate.namedRoutes !== null
+    && typeof candidate.generatedAt === 'string' && Number.isFinite(Date.parse(candidate.generatedAt))
+    && typeof candidate.hasFallback === 'boolean'
+    && Array.isArray(candidate.routes) && candidate.routeCount === candidate.routes.length
+    && candidate.routes.every(entry =>
+      typeof entry?.method === 'string' && typeof entry.path === 'string'
+      && typeof entry.static === 'boolean' && isStringList(entry.middleware) && isStringList(entry.paramNames)
+      && (entry.paramColumns === undefined || isStringMap(entry.paramColumns))
+      && [entry.name, entry.domain, entry.handler].every(item => item === undefined || typeof item === 'string')
+      && [entry.closure, entry.scopedBindings, entry.withTrashed].every(item => item === undefined || typeof item === 'boolean'))
+    && isStringMap(candidate.namedRoutes)
     && Array.isArray(candidate.redirects)
-    && typeof candidate.routeCount === 'number'
+    && candidate.redirects.every(entry =>
+      typeof entry?.path === 'string' && typeof entry.to === 'string' && Number.isInteger(entry.status))
 }
 
 /**
