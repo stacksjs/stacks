@@ -171,8 +171,11 @@ function copyFileIfChanged(
   // `shallow` is ignored unless nothing is being written, so a size match can
   // never be the reason a stale file survives a real sync.
   if (sameFile(source, target, options.shallow && options.dryRun)) {
-    if (executable && !options.dryRun)
-      chmodSync(target, 0o755)
+    if (executable && !(statSync(target).mode & 0o100)) {
+      changes.push({ path: relative(projectRoot, target), action: 'update' })
+      if (!options.dryRun)
+        chmodSync(target, 0o755)
+    }
     return
   }
 
@@ -346,19 +349,16 @@ function olderVersion(candidate: string, than: string): boolean {
   return false
 }
 
-const VERSION = '(\\d+\\.\\d+\\.\\d+)'
-
 /**
  * Where an app names an exact Bun: a workflow's `BUN_VERSION` / `bun-version`,
  * a Pantry `bun.sh@X` package, a Dockerfile's `oven/bun:X` or `ARG BUN_VERSION=X`.
  * Ranges and `latest` are the app's choice and are left alone.
  */
 const BUN_PINS: RegExp[] = [
-  new RegExp(`^(\\s*BUN_VERSION:\\s*['"]?)${VERSION}`, 'gm'),
-  new RegExp(`^(\\s*bun-version:\\s*['"]?)${VERSION}`, 'gm'),
-  new RegExp(`((?:^|[\\s'"])bun(?:\\.sh|\\.com)?@)${VERSION}`, 'gm'),
-  new RegExp(`(oven/bun:)${VERSION}`, 'g'),
-  new RegExp(`^(\\s*ARG\\s+BUN_VERSION=)${VERSION}`, 'gm'),
+  /^([ \t]*(?:BUN_VERSION|bun-version):[ \t]*['"]?)(\d+\.\d+\.\d+)(?=['"]?[ \t]*(?:#|$))/gm,
+  /((?:^|[\s'"])bun(?:\.sh|\.com)?@)(\d+\.\d+\.\d+)(?=[\s'",]|$)/gm,
+  /(\boven\/bun:)(\d+\.\d+\.\d+)(?=(?:-(?:alpine|debian|slim|distroless))?(?:[\s'"]|$))/g,
+  /^([ \t]*ARG[ \t]+BUN_VERSION=['"]?)(\d+\.\d+\.\d+)(?=['"]?[ \t]*(?:#|$))/gm,
 ]
 
 /** Raise every exact Bun pin in `text` that is older than `version`. */
@@ -386,7 +386,7 @@ function bunPinFiles(projectRoot: string): string[] {
     if (existsSync(join(projectRoot, path)))
       files.push(join(projectRoot, path))
   }
-  return files
+  return files.filter(file => statSync(file, { throwIfNoEntry: false })?.isFile())
 }
 
 /**

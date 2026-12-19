@@ -275,6 +275,17 @@ describe('package project file sync', () => {
     expect(lstatSync(join(root, 'buddy')).mode & 0o111).not.toBe(0)
   })
 
+  it('previews lost executable permissions and repairs the launcher on sync', () => {
+    write('buddy', '#!/bin/sh\n')
+    const launcher = join(root, 'buddy')
+    const preview = syncPackageProjectFiles(root, defaultsRoot, { dryRun: true })
+    expect(preview).toContainEqual({ path: 'buddy', action: 'update' })
+    expect(lstatSync(launcher).mode & 0o111).toBe(0)
+    expect(syncPackageProjectFiles(root, defaultsRoot)).toEqual(preview)
+    expect(lstatSync(launcher).mode & 0o111).not.toBe(0)
+    expect(syncPackageProjectFiles(root, defaultsRoot)).toEqual([])
+  })
+
   it('reports a dry run without writing any project files', () => {
     const changes = syncPackageProjectFiles(root, defaultsRoot, { dryRun: true })
 
@@ -546,9 +557,30 @@ describe('Bun pins in CI and containers', () => {
     expect(raiseBunPins('bun.com: ^1.3.0\n', '1.4.2')).toBe('bun.com: ^1.3.0\n')
   })
 
+  it('keeps prereleases, digests and version expressions intact when raising CI pins', () => {
+    const pins = [
+      'bun-version: "1.3.2-canary.5"',
+      'BUN_VERSION: 1.3.2 || 1.4.0',
+      'packages: bun.sh@1.3.2-beta.1',
+      'FROM oven/bun:1.3.2@sha256:abc123',
+      'ARG BUN_VERSION=1.3.2-dev',
+    ]
+    for (const pin of pins)
+      expect(raiseBunPins(pin, '1.4.2')).toBe(pin)
+    expect(raiseBunPins('FROM oven/bun:1.3.2-alpine AS build', '1.4.2')).toBe('FROM oven/bun:1.4.2-alpine AS build')
+  })
+
   it('never lowers a newer pin', () => {
     expect(raiseBunPins('FROM oven/bun:1.5.0\n', '1.4.2')).toBe('FROM oven/bun:1.5.0\n')
     expect(raiseBunPins('  BUN_VERSION: 1.10.0\n', '1.4.2')).toBe('  BUN_VERSION: 1.10.0\n')
+  })
+
+  it('skips directory names matching pin files without interrupting sync', () => {
+    mkdirSync(join(root, 'Dockerfile.templates'))
+    mkdirSync(join(root, '.github/workflows/archive.yml'), { recursive: true })
+    write('Dockerfile', 'FROM oven/bun:1.3.2')
+    expect(alignBunPins(root, '1.4.2')).toEqual([{ path: 'Dockerfile', action: 'update' }])
+    expect(readFileSync(join(root, 'Dockerfile'), 'utf8')).toBe('FROM oven/bun:1.4.2')
   })
 
   it('updates workflows and Dockerfiles when the defaults ship a newer Bun', () => {

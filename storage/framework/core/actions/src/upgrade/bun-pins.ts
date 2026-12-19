@@ -218,7 +218,7 @@ export function applyBunPinChanges(
         updated = JSON.stringify(pkg, null, 2) + (original.endsWith('\n') ? '\n' : '')
       }
       else if (change.kind === 'dockerfile-arg') {
-        updated = original.replace(DOCKER_BUN_ARG, (match, prefix, quote) => `${prefix}${quote}${change.to}${quote}`)
+        updated = original.replace(DOCKER_BUN_ARG, match => match.replace(/\d+\.\d+\.\d+/, change.to))
       }
       writeFileSync(path, updated)
       written.set(path, { original, updated })
