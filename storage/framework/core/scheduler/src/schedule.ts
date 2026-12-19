@@ -77,6 +77,10 @@ function notificationTaskName(...parts: unknown[]): string {
 /** What a guarded task resolves to when its lock is held elsewhere and it did not run. */
 const SKIPPED_BY_LOCK = Symbol('skipped-by-lock')
 
+interface RegisteredJob extends ScheduledJob {
+  replay?: (slot: Date) => Promise<boolean>
+}
+
 type MaintenanceChecker = () => boolean | Promise<boolean>
 
 let customMaintenanceChecker: MaintenanceChecker | null = null
@@ -248,7 +252,8 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   // started for it, so scheduling the same job on the same cadence twice (a
   // Job's `rate` auto-scheduled by the runner + an explicit Scheduler.ts entry)
   // creates ONE timer, not two. See start().
-  private static scheduledKeys = new Map<string, ScheduledJob>()
+  private static scheduledKeys = new Map<string, RegisteredJob>()
+  private registeredJob?: RegisteredJob
   private cronPattern = ''
   private intervalMs: number | null = null
   /** Set by setTimeZone(); otherwise the task follows the app's, see zone(). */
@@ -332,7 +337,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     queueMicrotask(() => {
       if (this.generation !== Schedule.generation) return
       try {
-        this.start()
+        this.registeredJob = this.start()
       }
       catch (error) {
         log.error(`Failed to start scheduled task: ${error}`)
@@ -1053,9 +1058,17 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       return 0
     }
     const max = opts.max ?? 100
-    const since = opts.since instanceof Date ? opts.since.getTime() : opts.since
-    const now = Date.now()
-    if (since >= now) return 0
+    const timestamp = opts.since instanceof Date ? opts.since.getTime() : opts.since
+    if (!Number.isSafeInteger(max) || max < 0)
+      throw new RangeError('runMissed(): max must be a non-negative integer')
+    if (!Number.isFinite(timestamp) || Number.isNaN(new Date(timestamp).getTime()))
+      throw new RangeError('runMissed(): since must be a valid timestamp')
+    // Intersect the search with the window before walking any cron slots.
+    // parse() excludes its base, but a slot exactly at startAt is eligible.
+    const { startAt, stopAt } = this.options
+    const since = startAt ? Math.max(timestamp, startAt.getTime() - 1) : timestamp
+    const now = stopAt ? Math.min(Date.now(), stopAt.getTime()) : Date.now()
+    if (max === 0 || since >= now) return 0
 
     // A missed slot is a run like a live tick's, through the same guards. It
     // used to call the task directly: a paused task caught up on every boot,
@@ -1066,8 +1079,6 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       log.info(`[scheduler] runMissed: ${taskName} is paused, so its missed slots are not run`)
       return 0
     }
-    const { startAt, stopAt } = this.options
-    const inWindow = (slot: Date): boolean => (!startAt || slot >= startAt) && (!stopAt || slot <= stopAt)
 
     // The newest `max` slots since `since`. The loop used to stop after max+1
     // and drop one, so it kept the OLDEST slots - after ten minutes down with
@@ -1086,7 +1097,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       while (true) {
         const next = parse(this.cronPattern, cursor, tz)
         if (!next || next.getTime() > now) return found
-        if (inWindow(next)) found.push(next)
+        found.push(next)
         cursor = next.getTime()
       }
     }
@@ -1106,58 +1117,15 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       slots = slots.slice(-max)
     }
 
-    // In this process, awaited, with the overlap and one-server locks.
-    const context = this.options.context
-    const run = this.wrapTask(context === undefined ? this.task : () => this.task(context), true)
+    // Let the constructor's registration microtask finish. Replay through the
+    // registered runner so filters, hooks, limits and active runs are shared.
+    await Promise.resolve()
+    const replay = this.registeredJob?.replay
+    if (!replay) return 0
     let fired = 0
     for (const slot of slots) {
-      const startedAt = Date.now()
-      try {
-        // Two servers booting together replay the same slots: each one runs
-        // where its claim went in (stacksjs/stacks#3152).
-        if (!(await this.claimSlot(taskName, slot.getTime()))) {
-          log.info(`[scheduler] runMissed slot ${slot.toISOString()} skipped: another server claimed it`)
-          continue
-        }
-        const result = await runInScheduledTaskScopes(
-          { taskName, expression: this.cronPattern || undefined },
-          async () => {
-            const raw = run()
-            return (raw && typeof (raw as Promise<unknown>).then === 'function')
-              ? await (raw as Promise<unknown>)
-              : raw
-          },
-        )
-        if (result === SKIPPED_BY_LOCK) {
-          log.info(`[scheduler] runMissed slot ${slot.toISOString()} skipped: ${taskName} is already running`)
-          continue
-        }
-        fired++
-        await emitScheduleHeartbeat()
-        await recordScheduledTaskObservability({
-          name: taskName,
-          expression: this.cronPattern || undefined,
-          command: this.commandText || undefined,
-          status: 'ok',
-          durationMs: Date.now() - startedAt,
-          output: typeof result === 'string' ? result : undefined,
-          startedAt,
-        })
-      }
-      catch (err) {
-        reportFailedTask(err, taskName, this.cronPattern || undefined, slot)
-        await emitScheduleHeartbeat()
-        await recordScheduledTaskObservability({
-          name: taskName,
-          expression: this.cronPattern || undefined,
-          command: this.commandText || undefined,
-          status: 'failed',
-          durationMs: Date.now() - startedAt,
-          error: err instanceof Error ? err : String(err),
-          startedAt,
-        })
-        if (this.options.catch) this.options.catch(err as Error)
-      }
+      if (this.generation !== Schedule.generation) break
+      if (await replay(slot)) fired++
     }
     return fired
   }
@@ -1634,7 +1602,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     return parse(this.cronPattern, base, { tz: zone })
   }
 
-  private start(): ScheduledJob {
+  private start(): RegisteredJob {
     if (!this.cronPattern && this.intervalMs === null) {
       return { stop: () => {}, run: async () => {}, nextRun: () => null }
     }
@@ -1691,28 +1659,29 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     // `slot` is the time a tick woke for. runNow() and the background
     // process's run have none: they always run, as `buddy schedule:run-one`
     // promises, and a background run's slot was claimed before it spawned.
-    const runTask = async (body: () => unknown, slot?: number): Promise<void> => {
+    const runTask = async (body: () => unknown, slot?: number, missed?: Date): Promise<boolean> => {
       if (slot !== undefined && await Schedule.checkInterrupt()) {
-        return
+        return false
       }
       if (!Schedule.isEnabled(taskName)) {
         log.debug(`[scheduler] task ${taskName} is paused`)
-        return
+        return false
       }
       const { startAt, stopAt, interval, protect } = this.options
       const now = Date.now()
-      if (stopAt && now > stopAt.getTime()) {
+      const scheduledAt = missed?.getTime() ?? now
+      if (stopAt && scheduledAt > stopAt.getTime()) {
         log.debug(`[scheduler] task ${taskName} is past its between() window; stopping`)
         stop()
-        return
+        return false
       }
-      if (startAt && now < startAt.getTime()) {
+      if (startAt && scheduledAt < startAt.getTime()) {
         log.debug(`[scheduler] task ${taskName} has not reached its between() window`)
-        return
+        return false
       }
       if (this.options.maxRuns && runCount >= this.options.maxRuns) {
         stop()
-        return
+        return false
       }
       const overlaps = (): boolean => {
         if (activeRuns === 0) return false
@@ -1726,29 +1695,29 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         log.info(`[scheduler] task ${taskName} is still running; skipping this tick (allowOverlapping() to run concurrently)`)
         return true
       }
-      if (overlaps()) return
+      if (overlaps()) return false
       if (interval && lastStartedAt !== null && now - lastStartedAt < interval * 1000) {
         log.debug(`[scheduler] task ${taskName} ran less than ${interval}s ago; skipping this tick (withInterval)`)
-        return
+        return false
       }
       const skipCheck = this.shouldSkipByFiltersSync(taskName)
       if (typeof skipCheck === 'boolean' ? skipCheck : await skipCheck) {
         Schedule.lastRunOutcome.set(taskName, { skipped: true })
-        return
+        return false
       }
       // A different tick may have started while the filters were pending.
-      if (this.generation !== Schedule.generation || (typeof skipCheck !== 'boolean' && (overlaps() || !Schedule.isEnabled(taskName)))) return
+      if (this.generation !== Schedule.generation || (typeof skipCheck !== 'boolean' && (overlaps() || !Schedule.isEnabled(taskName)))) return false
       // Re-check maxRuns and interval synchronously after any async filter await,
       // then reserve runCount / lastStartedAt / activeRuns BEFORE awaiting claimSlot
       // or body() so concurrent ticks (e.g. allowOverlapping()) cannot race past them.
       const reserveNow = Date.now()
       if (this.options.maxRuns && runCount >= this.options.maxRuns) {
         stop()
-        return
+        return false
       }
       if (interval && lastStartedAt !== null && reserveNow - lastStartedAt < interval * 1000) {
         log.debug(`[scheduler] task ${taskName} ran less than ${interval}s ago; skipping this tick (withInterval)`)
-        return
+        return false
       }
       const previousLastStartedAt = lastStartedAt
       runCount++
@@ -1767,14 +1736,14 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         catch (error) {
           rollbackReservation()
           activeRuns--
-          reportFailure(error)
+          reportFailure(error, missed)
           throw error
         }
         if (!claimed || this.generation !== Schedule.generation) {
           rollbackReservation()
           activeRuns--
           if (!claimed) log.info(`[scheduler] task ${taskName} slot ${new Date(slot).toISOString()} skipped: another server claimed it (onOneServer)`)
-          return
+          return false
         }
       }
       let settle: () => void = () => {}
@@ -1868,7 +1837,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
           })
         }
 
-        reportFailure(error)
+        reportFailure(error, missed)
         throw error
       }
       finally {
@@ -1898,17 +1867,20 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         Schedule.inFlight.delete(tracked)
         settle()
       }
+      return !skippedByLock
     }
-    const reportFailure = (error: unknown): void => {
-      reportFailedTask(error, taskName, taskExpression)
+    const reportFailure = (error: unknown, missed?: Date): void => {
+      reportFailedTask(error, taskName, taskExpression, missed)
       if (this.options.catch)
         this.options.catch(error as Error)
     }
-    const executeTask = (slot: number): Promise<void> => runTask(task, slot)
+    const executeTask = (slot: number): Promise<boolean> => runTask(task, slot)
 
-    const job: ScheduledJob = {
+    const job: RegisteredJob = {
       stop,
-      run: () => runTask(task),
+      run: async () => { await runTask(task) },
+      // Failures have been reported by runTask. Keep replaying later slots.
+      replay: slot => runTask(taskHere, slot.getTime(), slot).catch(() => false),
       nextRun,
       pattern: this.intervalMs !== null ? `every ${this.intervalMs / 1000}s` : this.cronPattern,
       timezone: this.zone(),
@@ -1976,7 +1948,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     Schedule.allJobs.add(job)
     if (this.options.name) {
       Schedule.jobs.set(this.options.name, job)
-      Schedule.inProcessRuns.set(this.options.name, () => runTask(taskHere))
+      Schedule.inProcessRuns.set(this.options.name, async () => { await runTask(taskHere) })
     }
     if (dedupeKey) {
       Schedule.scheduledKeys.set(dedupeKey, job)

@@ -69,3 +69,35 @@ describe('runMissed() keeps the live guards', () => {
     expect(calls).toBe(3)
   })
 })
+
+test('replayed slots obey async predicates and the same run budget as live jobs', async () => {
+  Date.now = () => NOW
+  let checks = 0
+  let calls = 0
+  const schedule = everyMinute('filtered-replay', () => { calls++ })
+    .when(async () => ++checks > 1)
+    .withMaxRuns(1)
+  expect(await schedule.runMissed({ since: NOW - 3 * 60_000 })).toBe(1)
+  expect(checks).toBe(2)
+  await Schedule.runNow('filtered-replay')
+  expect(calls).toBe(1)
+})
+
+test('replay refuses invalid caps and honors a zero budget', async () => {
+  Date.now = () => NOW
+  const schedule = everyMinute('capped-replay', () => {})
+  const since = NOW - 3 * 60_000
+  expect(await schedule.runMissed({ since, max: 0 })).toBe(0)
+  for (const max of [-1, 0.5, Number.NaN, Infinity])
+    await expect(schedule.runMissed({ since, max })).rejects.toThrow('max')
+  await expect(schedule.runMissed({ since: new Date(Number.NaN) })).rejects.toThrow('since')
+})
+
+test('replay does not scan years of excluded slots for a future window', async () => {
+  Date.now = () => NOW
+  const schedule = everyMinute('future-campaign', () => {})
+    .between(new Date(NOW + 60_000), new Date(NOW + 120_000))
+  const started = performance.now()
+  expect(await schedule.runMissed({ since: NOW - 365 * 86_400_000 })).toBe(0)
+  expect(performance.now() - started).toBeLessThan(1000)
+})

@@ -120,7 +120,9 @@ describe('Schedule.runMissed (stacksjs/stacks#1877 Cr-4)', () => {
       // Ten minutes down (09:51..10:00), room for three.
       await sched.runMissed({ since: new Date(NOW - 10 * 60_000), max: 3 })
 
-      const ran = errors.mock.calls.map(([message]) => String(message).match(/slot (\S+) failed/)?.[1])
+      // The shared logger can also receive unrelated database reporter diagnostics.
+      const slots = () => errors.mock.calls.map(([message]) => String(message).match(/runMissed slot (\S+) failed/)?.[1]).filter(Boolean)
+      const ran = slots()
       expect(ran).toEqual(['2026-06-15T09:58:00.000Z', '2026-06-15T09:59:00.000Z', '2026-06-15T10:00:00.000Z'])
 
       const warning = warns.mock.calls.map(([message]) => String(message)).find(message => message.includes('runMissed'))
@@ -130,7 +132,7 @@ describe('Schedule.runMissed (stacksjs/stacks#1877 Cr-4)', () => {
       errors.mockClear()
       warns.mockClear()
       await sched.runMissed({ since: new Date(NOW - 5 * 60_000), max: 4 })
-      expect(errors.mock.calls).toHaveLength(4)
+      expect(slots()).toEqual(['2026-06-15T09:57:00.000Z', '2026-06-15T09:58:00.000Z', '2026-06-15T09:59:00.000Z', '2026-06-15T10:00:00.000Z'])
       expect(warns.mock.calls.map(([message]) => String(message)).find(message => message.includes('runMissed'))).toContain(': 5 missed slots')
     }
     finally {
