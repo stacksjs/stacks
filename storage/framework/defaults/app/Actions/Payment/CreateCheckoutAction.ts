@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database/runtime'
 import { isBillable } from '@stacksjs/orm'
 import { BILLING_NOT_ENABLED, saasPlans } from '@stacksjs/payments'
 import { response } from '@stacksjs/router'
+import { positiveIdOrNull } from '@stacksjs/validation/input'
 import { forBrowser, paymentFailure } from './payment-response'
 
 async function resolveAuthoritativeCheckoutItem(
@@ -78,13 +79,13 @@ export default new Action({
     const cancelUrl = request.get('cancelUrl')
     const rawMode = request.get('mode')
     const requestedMode = rawMode === 'subscription' || rawMode === 'payment' ? rawMode : undefined
-    const quantity = Number(request.get('quantity') ?? 1)
+    const quantity = positiveIdOrNull(request.get('quantity') ?? 1)
 
     if (typeof price !== 'string' || !price.trim())
       return response.json({ message: 'A `price` is required.' }, 422)
     if (typeof successUrl !== 'string' || !successUrl)
       return response.json({ message: 'A `successUrl` is required.' }, 422)
-    if (!Number.isInteger(quantity) || quantity < 1)
+    if (quantity === null)
       return response.json({ message: '`quantity` is a whole number of at least 1.' }, 422)
     if (rawMode !== undefined && rawMode !== null && rawMode !== '' && !requestedMode)
       return response.json({ message: '`mode` must be `payment` or `subscription`.' }, 422)

@@ -1,5 +1,6 @@
-import { PaymentProviderError, PaymentUnsupportedError } from '@stacksjs/payments'
+import { PaymentProviderError, PaymentUnsupportedError, planKeyOf, saasPlans } from '@stacksjs/payments'
 import { response } from '@stacksjs/router'
+import { InputValidationError } from '@stacksjs/validation/input'
 
 /**
  * What the billing endpoints answer when a payment call fails in a way the
@@ -16,7 +17,7 @@ export function paymentFailure(error: unknown): Response {
     return response.json({ message: error.message, driver: error.driver, operation: error.operation }, 501)
   if (error instanceof PaymentProviderError)
     return response.json({ message: error.message, driver: error.driver, code: error.code }, 502)
-  if (error instanceof TypeError)
+  if (error instanceof InputValidationError || error instanceof TypeError)
     return response.json({ message: error.message }, 422)
   throw error
 }
@@ -47,4 +48,15 @@ export function paymentMethodReference(value: unknown): number | string | null {
   if (typeof value !== 'string' || !value)
     return null
   return /^\d+$/.test(value) ? Number(value) : value
+}
+
+/** Apps without a local plan catalog resolve lookup keys at the provider. */
+export function allowsSubscriptionPrice(plan: string, type: string): boolean {
+  if (!plan.trim() || !type.trim())
+    return false
+  const plans = saasPlans()
+  if (!plans.length)
+    return true
+  const match = plans.find(entry => planKeyOf(entry) === plan || entry.productName === plan)
+  return match?.pricing?.some(price => price.key === type && Boolean(price.interval)) ?? false
 }

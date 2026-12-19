@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { isBillable } from '@stacksjs/orm'
 import { BILLING_NOT_ENABLED } from '@stacksjs/payments'
 import { response } from '@stacksjs/router'
-import { forBrowser, paymentFailure } from './payment-response'
+import { allowsSubscriptionPrice, forBrowser, paymentFailure } from './payment-response'
 
 export default new Action({
   name: 'CreateSubscriptionAction',
@@ -21,6 +21,9 @@ export default new Action({
 
     if (!isBillable(user))
       return response.error(BILLING_NOT_ENABLED, 503)
+
+    if (!allowsSubscriptionPrice(plan, type))
+      return response.json({ message: 'Unknown or disallowed subscription `plan` / `type`.' }, 422)
 
     // `plan` is the subscription's name ('pro') and `type` the price lookup key
     // ('stacks_pro_monthly'), which is the order `newSubscription` takes them in.
