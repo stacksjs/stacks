@@ -176,7 +176,8 @@ export function postPayload(request: RequestInstance): PostPayload | { message: 
 
   let featured: boolean
   try {
-    featured = parseBooleanInput(request.get('featured') ?? request.get('is_featured'), 'Featured') ?? false
+    const value = request.get('featured')
+    featured = parseBooleanInput(value === undefined ? request.get('is_featured') : value, 'Featured') ?? false
   }
   catch (error) {
     if (error instanceof InputValidationError)

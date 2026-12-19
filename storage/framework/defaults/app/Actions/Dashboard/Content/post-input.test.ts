@@ -25,7 +25,7 @@ test('an omitted relation set is distinct from a request to clear it', () => {
 })
 
 test('a bad status, flag or structured body cannot replace a valid article', () => {
-  for (const values of [{ status: 'publised' }, { status: ['published'] }, { featured: 'maybe' }, { content: {} }, { title: ['Title'] }])
+  for (const values of [{ status: 'publised' }, { status: ['published'] }, { featured: 'maybe' }, { featured: null }, { is_featured: null }, { content: {} }, { title: ['Title'] }])
     expect(parse(values)).toHaveProperty('message')
   expect(parse({ status: ' Published ', featured: 'on' })).toMatchObject({ status: 'published', featured: true })
 })
