@@ -190,3 +190,10 @@ describe('applying the plan', () => {
     expect(result.skipped[0].record.name).toBe(ZONE)
   })
 })
+
+test('a registrar that throws an empty error still gets an actionable failure reason', async () => {
+  const provider = stubProvider({ [ZONE]: new Error('  ') })
+  const result = await syncDnsConfig(ZONE, cfg({ txt: [{ name: '@', content: 'test' }] }), { provider })
+  expect(result.failed).toBe(1)
+  expect(result.failures[0]?.reason).toContain('stub')
+})

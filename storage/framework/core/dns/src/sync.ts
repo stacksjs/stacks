@@ -567,7 +567,8 @@ export async function syncDnsConfig(
         failures.push({ record, reason: result.message?.trim() || `${provider.name} rejected the record without a message` })
     }
     catch (err) {
-      failures.push({ record, reason: err instanceof Error ? err.message : String(err) })
+      const reason = (err instanceof Error ? err.message : String(err ?? '')).trim()
+      failures.push({ record, reason: reason || `${provider.name} failed to create the record without a message` })
     }
   }
 
