@@ -242,7 +242,7 @@ export async function chat(
 
   if (!response.ok) {
     const error = await response.text()
-    throw new Error(`Claude API error: ${error}`)
+    throw Object.assign(new Error(`Claude API error: ${error}`), { status: response.status })
   }
 
   const data = (await response.json())
@@ -395,7 +395,7 @@ export async function* streamChatEvents(
 
   if (!response.ok) {
     const error = await response.text()
-    throw new Error(`Claude API error: ${error}`)
+    throw Object.assign(new Error(`Claude API error: ${error}`), { status: response.status })
   }
   if (!response.body) throw new Error('No response body')
 

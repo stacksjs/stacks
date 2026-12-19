@@ -28,6 +28,32 @@ function mockFetch(responses: Array<{ status: number, headers?: Record<string, s
 }
 
 describe('fetchWithRetry (stacksjs/stacks#1878 A-5)', () => {
+  test('replays a POST Request body for each retry', async () => {
+    const bodies: string[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (!(input instanceof Request))
+        throw new Error('expected Request')
+      bodies.push(await input.text())
+      return new Response('ok', { status: bodies.length === 1 ? 503 : 200 })
+    }) as typeof fetch
+    const request = new Request('https://example.test', { method: 'POST', body: 'prompt' })
+    await fetchWithRetry(request, {}, { baseDelayMs: 0 })
+    expect(bodies).toEqual(['prompt', 'prompt'])
+  })
+
+  test('honors the signal of a Request during retry backoff', async () => {
+    const controller = new AbortController()
+    const request = new Request('https://example.test', { signal: controller.signal })
+    let attempts = 0
+    globalThis.fetch = (async () => {
+      attempts++
+      controller.abort(new Error('cancelled'))
+      return new Response('busy', { status: 503 })
+    }) as typeof fetch
+    await expect(fetchWithRetry(request, {}, { baseDelayMs: 0 })).rejects.toThrow('cancelled')
+    expect(attempts).toBe(1)
+  })
+
   test('returns 2xx response immediately without retrying', async () => {
     const tracker = mockFetch([{ status: 200, body: 'ok' }])
     const r = await fetchWithRetry('https://example.com')

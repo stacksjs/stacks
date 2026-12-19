@@ -359,14 +359,17 @@ export function createFallbackAIClient(
 
   async function tryClients<T>(
     invoke: (client: ConfiguredAIClient) => Promise<T>,
+    signal?: AbortSignal,
   ): Promise<T> {
     let lastError: unknown
     for (let i = 0; i < clients.length; i++) {
+      signal?.throwIfAborted()
       const current = clients[i]!
       try {
         return await invoke(current)
       }
       catch (error) {
+        signal?.throwIfAborted()
         lastError = error
         const next = clients[i + 1]
         if (!next || !shouldFallback(error, { client: current, index: i }))
@@ -383,6 +386,7 @@ export function createFallbackAIClient(
   ): AsyncGenerator<AIStreamEvent, void, undefined> {
     let lastError: unknown
     for (let i = 0; i < clients.length; i++) {
+      callOptions.signal?.throwIfAborted()
       const current = clients[i]!
       let emittedAny = false
       try {
@@ -393,6 +397,7 @@ export function createFallbackAIClient(
         return
       }
       catch (error) {
+        callOptions.signal?.throwIfAborted()
         lastError = error
         const next = clients[i + 1]
         // Only fail over if no stream events have been sent downstream yet.
@@ -408,10 +413,10 @@ export function createFallbackAIClient(
     provider: primary.provider,
     configuration: primary.configuration,
     generate(messages, callOptions) {
-      return tryClients(c => c.generate(messages, callOptions))
+      return tryClients(c => c.generate(messages, callOptions), callOptions?.signal)
     },
     generateObject<T>(messages: AIMessage[], schema: Record<string, unknown>, callOptions?: GenerateObjectOptions) {
-      return tryClients(c => c.generateObject<T>(messages, schema, callOptions))
+      return tryClients(c => c.generateObject<T>(messages, schema, callOptions), callOptions?.signal)
     },
     streamEvents: streamEventsWithFallback,
     stream(promptOrMessages, callOptions = {}) {

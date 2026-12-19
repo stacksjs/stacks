@@ -159,7 +159,7 @@ export function createOpenAIDriver(config: OpenAIDriverConfig): AIDriver {
       const data = (await response.json()) as EmbeddingsResponse
 
       if (Array.isArray(input)) {
-        return data.data.map(d => d.embedding)
+        return orderedEmbeddings(data.data, input.length)
       }
       return data.data[0]!.embedding
     },
@@ -246,7 +246,7 @@ export async function chat(
 
   if (!response.ok) {
     const error = await response.text()
-    throw new Error(`OpenAI API error: ${error}`)
+    throw Object.assign(new Error(`OpenAI API error: ${error}`), { status: response.status })
   }
 
   const data = (await response.json())
@@ -329,7 +329,7 @@ export async function* streamChatEvents(
 
   if (!response.ok) {
     const error = await response.text()
-    throw new Error(`OpenAI API error: ${error}`)
+    throw Object.assign(new Error(`OpenAI API error: ${error}`), { status: response.status })
   }
   if (!response.body) throw new Error('No response body')
 
@@ -421,6 +421,19 @@ export function streamChat(
   return streamText(streamChatEvents(messages, options))
 }
 
+/** Match vectors to inputs even when an OpenAI-compatible endpoint reorders a batch. */
+export function orderedEmbeddings(rows: Array<{ index?: number, embedding: number[] }>, count: number): number[][] {
+  if (rows.length !== count)
+    throw new Error('OpenAI returned an incomplete embedding batch')
+  // Some compatible endpoints omit indices entirely and use response order.
+  if (rows.some(row => row.index !== undefined)) {
+    rows = [...rows].sort((a, b) => (a.index ?? -1) - (b.index ?? -1))
+    if (rows.some((row, index) => row.index !== index))
+      throw new Error('OpenAI returned duplicate or missing embedding indices')
+  }
+  return rows.map(row => row.embedding)
+}
+
 /**
  * Create embeddings
  */
@@ -447,7 +460,7 @@ export async function embed(
   const data = (await response.json()) as EmbeddingsResponse
 
   if (Array.isArray(input)) {
-    return data.data.map(d => d.embedding)
+    return orderedEmbeddings(data.data, input.length)
   }
   return data.data[0]!.embedding
 }

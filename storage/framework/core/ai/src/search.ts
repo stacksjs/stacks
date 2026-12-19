@@ -7,6 +7,7 @@
 
 import type { AIResult, ConfiguredAIOptions } from './types'
 import { anthropicApiVersion } from './drivers/anthropic'
+import { orderedEmbeddings } from './drivers/openai'
 import { DEFAULT_ANTHROPIC_MODEL } from './models'
 import { fetchWithRetry } from './utils/retry'
 import { recordUsage } from './utils/usage'
@@ -137,7 +138,7 @@ async function createEmbeddingOpenAI(
   }
 
   const data = (await response.json()) as {
-    data: Array<{ embedding: number[] }>
+    data: Array<{ index?: number, embedding: number[] }>
     model?: string
     usage?: { prompt_tokens?: number, total_tokens?: number }
   }
@@ -156,7 +157,7 @@ async function createEmbeddingOpenAI(
   })
 
   if (Array.isArray(input)) {
-    return data.data.map(d => d.embedding)
+    return orderedEmbeddings(data.data, input.length)
   }
   const first = data.data[0]
   if (!first) throw new Error('OpenAI Embeddings API returned no embedding')

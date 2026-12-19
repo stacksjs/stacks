@@ -359,6 +359,31 @@ describe('multi-turn runAgent & client.runAgent', () => {
 })
 
 describe('createFallbackAIClient', () => {
+  test('uses actual provider HTTP status even when the response text is misleading', async () => {
+    const primary = createAIClient({ default: 'openai', drivers: { openai: { apiKey: 'test' } } })
+    const client = createFallbackAIClient([primary, makeMockClient('ollama', {})])
+    globalThis.fetch = (async () => new Response('busy', { status: 503 })) as typeof fetch
+    expect((await client.generate([], { maxRetries: 0 })).content).toBe('ok')
+    expect((await client.stream('hi', { maxRetries: 0 }).next()).value).toBe('ok')
+    globalThis.fetch = (async () => new Response('invalid timeout setting', { status: 400 })) as typeof fetch
+    await expect(client.generate([])).rejects.toMatchObject({ status: 400 })
+  })
+
+  test('stops failover when the caller cancels with a timeout reason', async () => {
+    const controller = new AbortController()
+    const reason = new Error('network timeout')
+    const primary = makeMockClient('openai', {
+      async generate() {
+        controller.abort(reason)
+        throw reason
+      },
+    })
+    const client = createFallbackAIClient([primary, makeMockClient('ollama', {})])
+    await expect(client.generate([], { signal: controller.signal })).rejects.toBe(reason)
+    await expect(client.stream('hi', { signal: controller.signal }).next()).rejects.toBe(reason)
+    await expect(client.generateObject([], {}, { signal: controller.signal })).rejects.toBe(reason)
+  })
+
   test('fails over on 429, 5xx, timeout, and network errors, and does not fail over on 400 or AbortError', async () => {
     const fallbackEvents: Array<{ from: string, to: string, index: number }> = []
     const primary = makeMockClient('anthropic', {
@@ -625,6 +650,16 @@ describe('createSemanticCache', () => {
 })
 
 describe('search.ts driver fixes (Ollama batched /api/embed, fallback, retry, config, recordUsage)', () => {
+  test('maps indexed embedding batches back to the original document order', async () => {
+    const options = { provider: 'openai' as const, apiKey: 'test', config: {} }
+    const first = { index: 0, embedding: [1, 0] }
+    const second = { index: 1, embedding: [0, 1] }
+    globalThis.fetch = (async () => Response.json({ data: [second, first] })) as typeof fetch
+    expect(await createEmbedding(['a', 'b'], options)).toEqual([[1, 0], [0, 1]])
+    globalThis.fetch = (async () => Response.json({ data: [first, first] })) as typeof fetch
+    await expect(createEmbedding(['a', 'b'], options)).rejects.toThrow(/indices/)
+  })
+
   test('uses Ollama /api/embed in one batched call, falls back to /api/embeddings on 404, and records usage', async () => {
     const usageRecords: any[] = []
     onUsage(r => { usageRecords.push(r) })

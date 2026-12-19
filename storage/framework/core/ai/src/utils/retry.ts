@@ -63,8 +63,10 @@ export async function fetchWithRetry(
     ? (config as { timeoutMs?: number }).timeoutMs!
     : 60_000
 
+  const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
   for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
-    let signal: AbortSignal | undefined = init?.signal ?? undefined
+    callerSignal?.throwIfAborted()
+    let signal = callerSignal
     if (timeoutMs > 0) {
       const timerSignal = AbortSignal.timeout(timeoutMs)
       signal = signal
@@ -72,7 +74,11 @@ export async function fetchWithRetry(
         : timerSignal
     }
     const requestInit: RequestInit = signal ? { ...init, signal } : (init ?? {})
-    lastResponse = await fetch(input, requestInit)
+    // A fetch consumes a Request body. Keep the original for the final attempt.
+    const request = input instanceof Request && input.body && init?.body == null && attempt < cfg.maxRetries
+      ? input.clone()
+      : input
+    lastResponse = await fetch(request, requestInit)
 
     // 2xx — done.
     if (lastResponse.ok) return lastResponse
@@ -83,7 +89,7 @@ export async function fetchWithRetry(
 
     // Out of retries — return whatever we got so the caller can
     // surface a meaningful error.
-    if (attempt === cfg.maxRetries) return lastResponse
+    if (attempt === cfg.maxRetries || init?.body instanceof ReadableStream) return lastResponse
 
     // Decide how long to wait before the next attempt.
     const retryAfterMs = parseRetryAfter(lastResponse.headers.get('Retry-After'))
@@ -98,7 +104,7 @@ export async function fetchWithRetry(
       // ignore
     }
 
-    await abortableDelay(delay, init?.signal ?? undefined)
+    await abortableDelay(delay, callerSignal)
   }
 
   // Loop always returns inside; this is unreachable.
