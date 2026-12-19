@@ -302,3 +302,31 @@ it('applies database rule messages in wildcard rule lists', async () => {
     details: { errors: { 'rows.0.code': ['Choose a different code'] } },
   })
 })
+
+it('preserves field conditions when a refinement replaces the validator', async () => {
+  let checks = 0
+  const replacement = schema.string().prohibitedIf('blocked', true)
+  const rules = {
+    code: schema.string().excludeIf('skip', (value: unknown) => {
+      checks++
+      return value
+    }).requiredIf('needed', true).prohibitedIf('hidden', true)
+      .when('active', true, () => replacement)
+      .when('active', true, rule => rule),
+  }
+  expect(await validate({ active: true, skip: true, code: 'X' }, rules)).toEqual({})
+  expect(checks).toBe(1)
+  await expect(validate({ active: true, needed: true }, rules)).rejects.toMatchObject({ status: 422 })
+  await expect(validate({ active: true, hidden: true, code: 'X' }, rules)).rejects.toMatchObject({ status: 422 })
+  await expect(validate({ active: true, blocked: true, code: 'X' }, rules)).rejects.toMatchObject({ status: 422 })
+  expect(await validate({ skip: true, code: 'X' }, { code: replacement })).toEqual({ code: 'X' })
+  expect(checks).toBe(4)
+})
+
+it('preserves empty wildcard rows for missing optional nested objects and arrays', async () => {
+  const rows = [{ profile: { name: 'Jo' } }, {}]
+  expect(await validate({ rows }, { 'rows.*.profile.name': schema.string() })).toEqual({ rows })
+  expect(await validate({ rows: [{ contacts: [] }, {}] }, { 'rows.*.contacts.*.name': schema.string() }))
+    .toEqual({ rows: [{ contacts: [] }, {}] })
+  expect(await validate({ rows: [{ skip: true }] }, { 'rows.*.profile.name': schema.string().excludeIf('skip', true) })).toEqual({})
+})

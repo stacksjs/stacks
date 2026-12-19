@@ -77,6 +77,7 @@ interface WildcardInvalidPath {
 }
 
 interface WildcardMissingPath {
+  segments: Array<string | number>
   path: string
   localParent: Record<string, unknown>
 }
@@ -113,6 +114,7 @@ function expandWildcardTargetsDetailed(
       if (!Array.isArray(current)) {
         if (current === undefined || current === null) {
           missingPaths.push({
+            segments: concreteParts,
             path: [...concreteParts, ...parts.slice(index)].join('.'),
             localParent,
           })
@@ -166,6 +168,7 @@ function expandWildcardTargetsDetailed(
       }
       else {
         missingPaths.push({
+          segments: concreteParts,
           path: [...concreteParts, ...parts.slice(index)].join('.'),
           localParent,
         })
@@ -237,6 +240,12 @@ function setDeepValue(target: Record<string, unknown>, segments: Array<string | 
   const lastSeg = segments[segments.length - 1]!
   if (!onlyIfMissing || !Object.hasOwn(cursor, lastSeg))
     defineOwn(cursor, lastSeg, value)
+}
+
+function preserveWildcardRow(target: Record<string, unknown>, segments: Array<string | number>): void {
+  const index = segments.findLastIndex(segment => typeof segment === 'number')
+  if (index >= 0)
+    setDeepValue(target, segments.slice(0, index + 1), {}, true)
 }
 
 function normalizeRuleList(entry: FieldRuleEntry): Validator<any>[] {
@@ -491,8 +500,13 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
               missing.localParent,
               parent,
             )
-            if (outcome.excluded || outcome.valid)
+            if (outcome.excluded)
               continue
+            if (outcome.valid) {
+              if (missing.localParent !== parent)
+                preserveWildcardRow(cleaned, missing.segments)
+              continue
+            }
             hasErrors = true
             if (!Array.isArray(outcome.errors)) {
               for (const [nestedKey, nestedErrors] of Object.entries(outcome.errors))
@@ -517,8 +531,8 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
             if (outcome.valid) {
               if (target.present)
                 setDeepValue(cleaned, target.segments, outcome.value)
-              else if (typeof target.segments.at(-2) === 'number' && target.localParent !== parent)
-                setDeepValue(cleaned, target.segments.slice(0, -1), {}, true)
+              else if (target.localParent !== parent)
+                preserveWildcardRow(cleaned, target.segments)
               continue
             }
             hasErrors = true

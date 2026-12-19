@@ -291,7 +291,17 @@ export function applyConditionals<V extends object>(
   for (const record of records) {
     if (!shouldApplyConditional(record, parent)) continue
     if (working === null) working = cloneValidator(base)
-    working = record.refine(working)
+    const refined: V = record.refine(working)
+    if (refined !== working) {
+      // A replacement can be a reusable schema. Keep prior field constraints
+      // without mutating that schema or evaluating shared predicates twice.
+      const previous = (working as ValidatorWithConditionals<any>).__fieldConditions
+      working = cloneValidator(refined)
+      if (previous?.length) {
+        const next = working as ValidatorWithConditionals<any>
+        next.__fieldConditions = [...new Set([...previous, ...(next.__fieldConditions ?? [])])]
+      }
+    }
   }
   return working ?? base
 }
