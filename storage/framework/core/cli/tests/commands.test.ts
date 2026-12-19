@@ -279,6 +279,18 @@ describe('loadCommands boot', () => {
     expect(log).toEqual(['boot', 'action r1'])
   })
 
+  it('targets the registered namespace when one file declares several commands', async () => {
+    const log = await run(['preview'], {
+      'app/Commands.ts': "export default { 'maps:preview': { file: 'Maps', aliases: ['preview'] } }",
+      'app/Commands/Maps.ts': `export default (cli) => {
+        cli.command('maps:publish').action(() => { globalThis.__bootLog.push('publish') })
+        cli.command('maps:preview').action(() => { globalThis.__bootLog.push('preview') })
+      }`,
+    })
+
+    expect(log).toEqual(['boot', 'preview'])
+  })
+
   it('boots before a plain application command runs', async () => {
     const log = await run(['inspire', '--release', 'r2'], { 'app/Commands/Inspire.ts': probe('inspire') })
 

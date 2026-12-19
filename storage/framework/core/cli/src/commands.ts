@@ -162,9 +162,13 @@ export async function resolveCommands(options: ResolveCommandsOptions): Promise<
  * a mistake worth a log line, not a reason to take the whole CLI down.
  */
 export function applyAliases(cli: CLI, signature: string, aliases: string[]): boolean {
+  return aliasMatchingCommand(cli?.commands ?? [], signature, aliases)
+}
+
+function aliasMatchingCommand(commands: CLI['commands'], signature: string, aliases: string[]): boolean {
   const name = signature.trim().split(/\s+/)[0]
-  const commands = (cli)?.commands as Array<{ name?: string, alias?: (a: string) => unknown }> | undefined
-  const command = commands?.find(c => c.name === name)
+  // clapp strips namespaces from name, but retains them in rawName.
+  const command = commands.find(c => (c.rawName ?? c.name)?.trim().split(/\s+/)[0] === name)
 
   if (!command || typeof command.alias !== 'function')
     return false
@@ -297,11 +301,10 @@ function aliasNewCommands(
   aliases: string[],
   onDebug: (message: string) => void,
 ): void {
-  if (signature && applyAliases(cli, signature, aliases))
+  const added = cli.commands?.slice(before) ?? []
+  if (signature && aliasMatchingCommand(added, signature, aliases))
     return
 
-  const commands = (cli).commands as Array<{ name?: string, alias?: (a: string) => unknown }> | undefined
-  const added = commands?.slice(before) ?? []
   const target = added[0]
 
   if (!target || typeof target.alias !== 'function') {
