@@ -151,3 +151,12 @@ test('floating point factory values respect one-sided and precision-sensitive bo
   }
   expect(() => faker.number.float({ min: 0.001, max: 0.002, fractionDigits: 2 })).toThrow(RangeError)
 })
+
+test('zero-count ranges produce the same empty lorem as explicit zero counts', () => {
+  expect(faker.lorem.sentence({ min: 0, max: 0 })).toBe('')
+  expect(faker.lorem.paragraphs({ min: 0, max: 0 })).toBe('')
+})
+
+test('subpixel image dimensions fall back to usable preview defaults', () => {
+  expect(faker.image.url({ width: 0.5, height: 0.8 })).toEndWith('/640/480')
+})

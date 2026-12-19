@@ -129,8 +129,8 @@ const image = Object.create(baseFaker.image) as typeof baseFaker.image
 image.url = (options?: { width?: number, height?: number }): string => {
   const rawWidth = options?.width
   const rawHeight = options?.height
-  const width = typeof rawWidth === 'number' && Number.isFinite(rawWidth) && rawWidth > 0 ? Math.floor(rawWidth) : 640
-  const height = typeof rawHeight === 'number' && Number.isFinite(rawHeight) && rawHeight > 0 ? Math.floor(rawHeight) : 480
+  const width = typeof rawWidth === 'number' && Number.isFinite(rawWidth) && rawWidth >= 1 ? Math.floor(rawWidth) : 640
+  const height = typeof rawHeight === 'number' && Number.isFinite(rawHeight) && rawHeight >= 1 ? Math.floor(rawHeight) : 480
   const seed = baseFaker.string.alphanumeric({ length: 12 }).toLowerCase()
 
   return `https://picsum.photos/seed/${seed}/${width}/${height}`
@@ -368,7 +368,7 @@ function isNumberRange(value: unknown): value is NumberRange {
   )
 }
 
-function randomCount(range: NumberRange, minimum = 1): number {
+function randomCount(range: NumberRange, minimum = 0): number {
   const lower = Math.max(minimum, Math.floor(Math.min(range.min, range.max)))
   const upper = Math.max(lower, Math.floor(Math.max(range.min, range.max)))
   return randomInt(lower, upper)
@@ -411,7 +411,7 @@ enhancedLorem.sentence = (wordCount?: number | NumberRange): string => {
   if (typeof wordCount === 'object') {
     if (!isNumberRange(wordCount))
       return baseFaker.lorem.sentence()
-    return baseFaker.lorem.sentence(randomCount(wordCount))
+    return enhancedLorem.sentence(randomCount(wordCount))
   }
 
   if (typeof wordCount === 'number') {
