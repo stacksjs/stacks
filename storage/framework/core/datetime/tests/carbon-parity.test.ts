@@ -249,6 +249,26 @@ describe('CarbonInterval / DateInterval', () => {
     expect(() => CarbonInterval.years(0.5)).toThrow(RangeError)
   })
 
+  test('requires a time field after the ISO duration separator', () => {
+    for (const spec of ['P1DT', '-P1DT', 'P2Y3MT', 'PT']) {
+      expect(() => CarbonInterval.fromString(spec)).toThrow(RangeError)
+    }
+    expect(CarbonInterval.fromString('P1D').totalHours()).toBe(24)
+    expect(CarbonInterval.fromString('P1DT1H').totalHours()).toBe(25)
+    expect(CarbonInterval.fromString('P1DT0S').totalHours()).toBe(24)
+  })
+
+  test('carries rounded ISO milliseconds into whole seconds', () => {
+    const before = CarbonInterval.fromString('PT1.9994S')
+    expect([before.secondsCount, before.millisecondsCount]).toEqual([1, 999])
+    for (const spec of ['PT1.9995S', 'PT1.9999S']) {
+      const rounded = CarbonInterval.fromString(spec)
+      expect([rounded.secondsCount, rounded.millisecondsCount]).toEqual([2, 0])
+      expect(rounded.forHumans()).toBe('2 seconds')
+    }
+    expect(CarbonInterval.fromString('-PT0.9999S').totalMilliseconds()).toBe(-1000)
+  })
+
   test('fromString() parses human strings and ISO-8601 durations', () => {
     expect(CarbonInterval.fromString('1h 30m').totalSeconds()).toBe(5400)
     expect(CarbonInterval.fromString('2 days, 4 hours and 15 minutes').totalMinutes()).toBe(2 * 1440 + 4 * 60 + 15)

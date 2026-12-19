@@ -58,7 +58,7 @@ const UNIT_ALIASES: Record<string, keyof Omit<IntervalParts, 'inverted'>> = {
   milliseconds: 'milliseconds',
 }
 
-const ISO_DURATION_RE = /^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/
+const ISO_DURATION_RE = /^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/
 
 /**
  * Immutable duration value object inspired by Carbon's `CarbonInterval`.
@@ -139,11 +139,13 @@ export class CarbonInterval {
 
     // ISO-8601 duration support
     const isoMatch = ISO_DURATION_RE.exec(trimmed)
-    if (isoMatch && trimmed !== 'P' && trimmed !== '-P' && trimmed !== 'PT' && trimmed !== '-PT') {
+    if (isoMatch && trimmed !== 'P' && trimmed !== '-P') {
       const inverted = Boolean(isoMatch[1])
-      const secFloat = isoMatch[8] ? Number.parseFloat(isoMatch[8]) : 0
-      const seconds = Math.trunc(secFloat)
-      const milliseconds = Math.round((secFloat - seconds) * 1000)
+      const [whole, fraction = ''] = (isoMatch[8] ?? '0').split('.')
+      // Round from the fourth decimal digit without a floating-point subtraction.
+      const rounded = Math.round(Number(fraction.slice(0, 4).padEnd(4, '0')) / 10)
+      const seconds = Number(whole) + Math.trunc(rounded / 1000)
+      const milliseconds = rounded % 1000
       return new CarbonInterval({
         years: isoMatch[2] ? Number.parseInt(isoMatch[2], 10) : 0,
         months: isoMatch[3] ? Number.parseInt(isoMatch[3], 10) : 0,
