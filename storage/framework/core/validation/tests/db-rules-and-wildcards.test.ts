@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import type { DbRuleQuerySpec } from '../src'
 import {
+  customValidate,
   objectWithContext,
   Rule,
   schema,
@@ -226,4 +227,56 @@ describe('Dot-Wildcard Array Validation', () => {
     expect(strictSchema.validate({ tags: ['ab', 'cd'] } as any).valid).toBe(true)
     expect(strictSchema.validate({ tags: ['ab'], unknown: 1 } as any).valid).toBe(false)
   })
+})
+
+it('customValidate checks database rules on wildcard fields', async () => {
+  const missing = Rule.exists('users', 'id').using(async () => false)
+  await expect(customValidate({
+    'rows.*.owner': { rule: missing, message: {} },
+  }, { rows: [{ owner: 42 }] })).rejects.toMatchObject({
+    status: 422,
+    details: { errors: { 'rows.0.owner': expect.any(Array) } },
+  })
+})
+
+it('checks the async rules selected by when once for each row', async () => {
+  const seen: unknown[] = []
+  const missing = Rule.exists('users', 'id').using(async ({ value }) => {
+    seen.push(value)
+    return false
+  })
+  let choices = 0
+  const result = await schema.object({
+    'rows.*.detail': schema.object({}).when('active', true, rule => {
+      choices++
+      return rule.shape({ owner: missing })
+    }),
+  }).validateAsync({ rows: [{ active: true, detail: { owner: 42 } }, { active: false, detail: { owner: 3 } }] })
+  expect(result.valid).toBe(false)
+  expect(Object.keys(result.errors)).toEqual(['rows.0.detail.owner'])
+  expect(seen).toEqual([42])
+  expect(choices).toBe(1)
+})
+
+it('validate runs nested checks once and skips excluded subtrees', async () => {
+  const seen: string[] = []
+  const detail = schema.object({
+    code: Rule.exists('codes').using(async ({ column, value }) => {
+      seen.push(`${column}=${value}`)
+      return true
+    }),
+  }).excludeIf('skip', true)
+  await validate({ detail: { code: 1 } }, { detail })
+  await validate({ detail: { code: 2 }, skip: true }, { detail })
+  expect(seen).toEqual(['code=1'])
+})
+
+it('enforces prohibited and excluded fields selected by when', async () => {
+  const rules = {
+    code: schema.string().when('active', true, () => schema.string().prohibited()),
+    note: schema.string().when('active', true, () => schema.string().excludeIf('active', true)),
+  }
+  await expect(validate({ active: true, code: 'X' }, rules)).rejects.toMatchObject({ status: 422 })
+  expect(await validate({ active: true, note: 'remove' }, rules)).toEqual({})
+  expect(await validate({ active: false, code: 'X' }, rules)).toEqual({ code: 'X' })
 })

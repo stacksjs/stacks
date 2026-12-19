@@ -1,4 +1,4 @@
-import type { ValidationErrors, ValidationResult, ValidationType, Validator } from '@stacksjs/ts-validation'
+import type { ValidationErrors, ValidationResult, Validator } from '@stacksjs/ts-validation'
 import { basename, relative } from 'node:path'
 import { existsSync } from 'node:fs'
 import type { Model } from '@stacksjs/types'
@@ -56,8 +56,8 @@ interface RequestData {
 }
 
 interface ValidationField {
-  rule: ValidationType
-  message: Record<string, string>
+  rule: Validator<any>
+  message?: FieldMessages
 }
 
 interface CustomAttributes {
@@ -152,19 +152,12 @@ export async function validateField(modelFile: string, params: RequestData): Pro
 
   try {
     const validator = schema.object(ruleObject)
-    const result = await validator.validate(input)
+    const result = await validator.validateAsync(input)
     applyMessages(result, ruleObject, messages, input)
 
     if (!result.valid) {
       reportError(toMessageObjects(result.errors, input))
       throw new HttpError(422, 'Validation failed', { errors: result.errors })
-    }
-
-    const asyncErrors = await runFieldAsyncValidators(ruleObject, input)
-    if (asyncErrors) {
-      applyFieldMessages(asyncErrors, ruleObject, messages, input)
-      reportError(toMessageObjects(asyncErrors, input))
-      throw new HttpError(422, 'Validation failed', { errors: asyncErrors })
     }
 
     return result
@@ -284,17 +277,11 @@ export async function customValidate(attributes: CustomAttributes, params: Reque
 
   try {
     const validator = schema.object().shape(ruleObject)
-    const result = await validator.validate(params)
+    const result = await validator.validateAsync(params)
     applyMessages(result, ruleObject, messages, params)
 
     if (!result.valid)
       throw new HttpError(422, 'Validation failed', { errors: result.errors })
-
-    const asyncErrors = await runFieldAsyncValidators(ruleObject, params)
-    if (asyncErrors) {
-      applyFieldMessages(asyncErrors, ruleObject, messages, params)
-      throw new HttpError(422, 'Validation failed', { errors: asyncErrors })
-    }
 
     return result
   }
@@ -304,37 +291,6 @@ export async function customValidate(attributes: CustomAttributes, params: Reque
 
     throw new HttpError(500, getErrorMessage(error) || 'An unexpected validation error occurred')
   }
-}
-const ASYNC_ONLY_SYMBOL = Symbol.for('stacks.validation.validateAsyncOnly')
-
-async function runFieldAsyncValidators(
-  rules: Record<string, Validator<any>>,
-  params: RequestData,
-): Promise<Record<string, { message: string }[]> | null> {
-  const errors: Record<string, { message: string }[]> = Object.create(null)
-  for (const [field, rule] of Object.entries(rules)) {
-    const candidate = rule as {
-      validateAsync?: (value: unknown, fieldName?: string) => Promise<{ valid: boolean, errors: Array<{ message: string }> | Record<string, Array<{ message: string }>> }>
-      [ASYNC_ONLY_SYMBOL]?: (value: unknown) => Promise<{ valid: boolean, errors: Array<{ message: string }> | Record<string, Array<{ message: string }>> }>
-    } | undefined
-    const fn = candidate?.[ASYNC_ONLY_SYMBOL] ?? candidate?.validateAsync
-    if (typeof fn !== 'function')
-      continue
-    const value = params[field]
-    if (value === undefined || value === null)
-      continue
-    const asyncResult = await fn.call(rule, value, field)
-    if (!asyncResult.valid) {
-      if (Array.isArray(asyncResult.errors)) {
-        errors[field] = asyncResult.errors
-      }
-      else {
-        for (const [nested, list] of Object.entries(asyncResult.errors))
-          errors[`${field}.${nested}`] = list
-      }
-    }
-  }
-  return Object.keys(errors).length > 0 ? errors : null
 }
 
 /** Put each field's custom messages on its errors, in place. */

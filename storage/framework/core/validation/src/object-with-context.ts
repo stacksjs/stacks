@@ -250,6 +250,7 @@ function runSyncFieldValidators(
   ruleList: Validator<any>[],
   fieldKey: string,
   fieldValue: unknown,
+  checks: AsyncCheck[],
   parent: Record<string, unknown>,
   fallbackParent?: Record<string, unknown>,
 ): SingleFieldOutcome {
@@ -262,7 +263,8 @@ function runSyncFieldValidators(
     ? { ...fallbackParent, ...parent }
     : parent
 
-  for (const baseChild of ruleList) {
+  const selected = ruleList.map(rule => applyConditionals(rule, contextParent))
+  for (const baseChild of selected) {
     const evalResult = evaluateFieldConditions(baseChild, contextParent)
     if (evalResult.excluded) excluded = true
     if (evalResult.prohibited) prohibited = true
@@ -294,8 +296,7 @@ function runSyncFieldValidators(
   }
 
   let currentValue = fieldValue
-  for (const baseChild of ruleList) {
-    let child = applyConditionals(baseChild, contextParent)
+  for (let child of selected) {
     if (forceRequired && !child.isRequired) {
       child = cloneValidator(child)
       if (typeof child.required === 'function')
@@ -313,19 +314,51 @@ function runSyncFieldValidators(
         value: currentValue,
       }
     }
-    if ('value' in result)
-      currentValue = result.value
+    const projected = 'value' in result ? result.value : currentValue
+    collectChecks(checks, child, currentValue, projected, fieldKey)
+    currentValue = projected
   }
 
   return { excluded: false, valid: true, errors: [], value: currentValue }
 }
 
-const ASYNC_ONLY_SYMBOL = Symbol.for('stacks.validation.validateAsyncOnly')
 const ARRAY_ELEMENT_SYMBOL = Symbol.for('stacks.validation.arrayElement')
+const OBJECT_SYMBOL = Symbol.for('stacks.validation.contextObject')
 
 type AsyncCapableValidator = Validator<any> & {
   validateAsync?: (value: unknown, fieldName?: string) => Promise<ValidationResult>
-  [ASYNC_ONLY_SYMBOL]?: (value: unknown) => Promise<ValidationResult>
+  [ARRAY_ELEMENT_SYMBOL]?: AsyncCapableValidator
+  [OBJECT_SYMBOL]?: boolean
+}
+
+interface AsyncCheck {
+  path: string
+  run: () => Promise<ValidationResult>
+}
+
+// A projected object is unique to this validation, even for a reused input or
+// schema. Carry its selected checks through array.each() without re-evaluating
+// conditions or traversing the original input again after an await.
+const checksKey = Symbol.for('stacks.validation.pendingChecks')
+const pendingChecks = ((globalThis as Record<symbol, unknown>)[checksKey] ??= new WeakMap()) as WeakMap<object, AsyncCheck[]>
+
+function collectChecks(checks: AsyncCheck[], rule: AsyncCapableValidator, input: unknown, projected: unknown, path: string): void {
+  if (input === undefined || input === null) return
+  const element = rule[ARRAY_ELEMENT_SYMBOL]
+  if (element && Array.isArray(input) && Array.isArray(projected)) {
+    for (let i = 0; i < input.length; i++)
+      collectChecks(checks, element, input[i], projected[i], `${path}.${i}`)
+  }
+  else if (rule[OBJECT_SYMBOL]) {
+    if (projected && typeof projected === 'object') {
+      for (const check of pendingChecks.get(projected) ?? [])
+        checks.push({ path: `${path}.${check.path}`, run: check.run })
+    }
+  }
+  else if (typeof rule.validateAsync === 'function') {
+    const column = path.split('.').filter(part => !/^\d+$/.test(part)).pop()
+    checks.push({ path, run: () => rule.validateAsync!(input, column) })
+  }
 }
 
 export function objectWithContext<const TShape extends ValidatorShape = Record<string, never>>(
@@ -336,10 +369,11 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
     strictMode: boolean
     rules: ValidationRule<InferObjectShape<TShape>>[]
     fieldName?: string
-    [ASYNC_ONLY_SYMBOL]: (value: unknown) => Promise<ValidationResult>
+    [OBJECT_SYMBOL]: true
   }
   const validator: ObjectState = {
     name: 'object',
+    [OBJECT_SYMBOL]: true,
     isRequired: true,
     schema: initialShape ?? {},
     strictMode: false,
@@ -416,6 +450,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
       const parent = value as Record<string, unknown>
       const errors: Record<string, { message: string }[]> = Object.create(null)
       const cleaned: Record<string, unknown> = {}
+      const checks: AsyncCheck[] = []
       const declaredRoots = new Set<string>()
       let hasErrors = false
 
@@ -434,7 +469,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
             const contextParent = invalid.localParent !== parent
               ? { ...parent, ...invalid.localParent }
               : parent
-            if (ruleList.some(r => evaluateFieldConditions(r, contextParent).excluded))
+            if (ruleList.some(r => evaluateFieldConditions(applyConditionals(r, contextParent), contextParent).excluded))
               continue
             hasErrors = true
             errors[invalid.path] = [validationFailure(invalid.message, invalid.rule)]
@@ -445,6 +480,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
               ruleList,
               missing.path,
               undefined,
+              checks,
               missing.localParent,
               parent,
             )
@@ -465,6 +501,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
               ruleList,
               target.concretePath,
               target.value,
+              checks,
               target.localParent,
               parent,
             )
@@ -488,7 +525,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
         }
 
         const fieldValue = Object.hasOwn(parent, key) ? parent[key] : undefined
-        const outcome = runSyncFieldValidators(ruleList, key, fieldValue, parent)
+        const outcome = runSyncFieldValidators(ruleList, key, fieldValue, checks, parent)
 
         if (outcome.excluded)
           continue
@@ -527,6 +564,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
       }
       if (hasErrors) return { valid: false, errors }
 
+      if (checks.length) pendingChecks.set(cleaned, checks)
       rememberValidatedValue(this, parent, cleaned)
       return { valid: true, errors: {}, value: cleaned } as ValidationResult
     },
@@ -536,91 +574,22 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
       if (!syncResult.valid)
         return syncResult
 
-      const asyncOnly = await (this as unknown as AsyncCapableValidator)[ASYNC_ONLY_SYMBOL]!(value)
-      if (!asyncOnly.valid)
-        return asyncOnly as ValidationResult & { value?: InferObjectShape<TShape> }
-
-      return syncResult
-    },
-
-    [ASYNC_ONLY_SYMBOL]: async function (this: ObjectState, value: unknown): Promise<ValidationResult> {
-      if (value === null || value === undefined || typeof value !== 'object' || Array.isArray(value))
-        return { valid: true, errors: {} }
-
-      const parent = value as Record<string, unknown>
-      const asyncErrors: Record<string, { message: string }[]> = Object.create(null)
-
-      const runOneAsync = async (rule: Validator<any>, val: unknown, fieldPath: string, columnHint?: string): Promise<void> => {
-        const elementRule = (rule as unknown as Record<symbol, Validator<any> | undefined>)[ARRAY_ELEMENT_SYMBOL]
-        if (elementRule && Array.isArray(val)) {
-          for (let i = 0; i < val.length; i++) {
-            const elem = val[i]
-            if (elem === undefined || elem === null) continue
-            await runOneAsync(elementRule, elem, `${fieldPath}.${i}`, columnHint)
-          }
-          return
-        }
-        const asyncRule = rule as AsyncCapableValidator
-        if (typeof asyncRule[ASYNC_ONLY_SYMBOL] === 'function') {
-          const nested = await asyncRule[ASYNC_ONLY_SYMBOL](val)
-          if (!nested.valid) {
-            if (!Array.isArray(nested.errors)) {
-              for (const [k, list] of Object.entries(nested.errors))
-                asyncErrors[`${fieldPath}.${k}`] = [...(asyncErrors[`${fieldPath}.${k}`] ?? []), ...(list as { message: string }[])]
-            }
-            else {
-              asyncErrors[fieldPath] = [...(asyncErrors[fieldPath] ?? []), ...nested.errors]
-            }
-          }
-          return
-        }
-        if (typeof asyncRule.validateAsync !== 'function')
-          return
-        const res = await asyncRule.validateAsync(val, columnHint)
-        if (!res.valid) {
-          const list = Array.isArray(res.errors) ? res.errors : Object.values(res.errors).flat()
-          asyncErrors[fieldPath] = [...(asyncErrors[fieldPath] ?? []), ...list]
+      if (!syncResult.value) return syncResult
+      const checks = pendingChecks.get(syncResult.value)
+      if (!checks) return syncResult
+      pendingChecks.delete(syncResult.value)
+      const errors: Record<string, { message: string }[]> = Object.create(null)
+      for (const check of checks) {
+        const result = await check.run()
+        if (result.valid) continue
+        if (Array.isArray(result.errors))
+          (errors[check.path] ??= []).push(...result.errors)
+        else {
+          for (const [key, list] of Object.entries(result.errors))
+            (errors[`${check.path}.${key}`] ??= []).push(...list)
         }
       }
-
-      for (const key of Object.keys(this.schema)) {
-        const entry = this.schema[key]
-        if (!entry) continue
-        const ruleList = normalizeRuleList(entry)
-
-        if (isWildcardOrNestedKey(key, parent)) {
-          const targets = expandWildcardTargets(key, parent)
-          for (const target of targets) {
-            if (target.value === undefined || target.value === null)
-              continue
-            const contextParent = target.localParent !== parent
-              ? { ...parent, ...target.localParent }
-              : parent
-            if (ruleList.some(r => evaluateFieldConditions(r, contextParent).excluded))
-              continue
-            const leafColumn = key.split('.').pop()
-            for (const rule of ruleList) {
-              await runOneAsync(rule, target.value, target.concretePath, leafColumn)
-            }
-          }
-          continue
-        }
-
-        if (ruleList.some(r => evaluateFieldConditions(r, parent).excluded))
-          continue
-
-        const fieldVal = Object.hasOwn(parent, key) ? parent[key] : undefined
-        if (fieldVal === undefined || fieldVal === null)
-          continue
-
-        for (const rule of ruleList)
-          await runOneAsync(rule, fieldVal, key, key)
-      }
-
-      if (Object.keys(asyncErrors).length > 0)
-        return { valid: false, errors: asyncErrors }
-
-      return { valid: true, errors: {} }
+      return Object.keys(errors).length ? { valid: false, errors } : syncResult
     },
   }
 
