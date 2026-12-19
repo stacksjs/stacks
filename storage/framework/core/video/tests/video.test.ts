@@ -27,3 +27,11 @@ test('fits odd source dimensions and odd ladder limits without losing the top re
   expect(deriveVideoLadder(input)).toMatchObject([{ name: '180p', width: 320, height: 180 }])
   expect(deriveVideoLadder({ ...input, width: 1920, height: 1080 }, 719).at(-1)?.height).toBe(718)
 })
+
+test('keeps HLS segment names that match object prototype properties', async () => {
+  const segment = { uri: '__proto__', duration: 4, data: new Uint8Array([1, 2]) }
+  const { files } = await createProtectedVideoPlaylist([segment])
+  expect(Object.keys(files)).toEqual([segment.uri])
+  expect(files[segment.uri]).toEqual(segment.data)
+  await expect(createProtectedVideoPlaylist([segment, segment])).rejects.toThrow(/duplicate/i)
+})

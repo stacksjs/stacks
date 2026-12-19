@@ -27,3 +27,11 @@ test('uses specific audio preferences before wildcard weights', () => {
   expect(negotiateAudioOutput(plan.outputs, 'audio/ogg;q=0, audio/*')?.format).toBe('mp3')
   expect(negotiateAudioOutput(plan.outputs, 'audio/*;q=0, */*')).toBeUndefined()
 })
+
+test('keeps HLS segment names that match object prototype properties', async () => {
+  const segment = { uri: '__proto__', duration: 4, data: new Uint8Array([1, 2]) }
+  const { files } = await createProtectedAudioPlaylist([segment])
+  expect(Object.keys(files)).toEqual([segment.uri])
+  expect(files[segment.uri]).toEqual(segment.data)
+  await expect(createProtectedAudioPlaylist([segment, segment])).rejects.toThrow(/duplicate/i)
+})
