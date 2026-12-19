@@ -412,7 +412,7 @@ describe('@stacksjs/query-builder deep edge cases', () => {
 
       const sql = qb.selectFrom('articles').withExists(['writer', 'labels', 'notes as has_notes']).toSQL()
       expect(sql).toContain('EXISTS (SELECT 1 FROM "writers" WHERE "writers"."id" = "articles"."writer_id") AS "writer_exists"')
-      expect(sql).toContain('EXISTS (SELECT 1 FROM "article_label" WHERE "article_label"."article_id" = "articles"."id") AS "labels_exists"')
+      expect(sql).toContain('EXISTS (SELECT 1 FROM "article_label" INNER JOIN "labels" ON "labels"."id" = "article_label"."label_id" WHERE "article_label"."article_id" = "articles"."id") AS "labels_exists"')
       expect(sql).toContain('EXISTS (SELECT 1 FROM "notes" WHERE "notes"."article_id" = "articles"."id") AS "has_notes"')
 
       // Adversarial alias / relation / table names must throw

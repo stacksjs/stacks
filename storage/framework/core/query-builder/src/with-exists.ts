@@ -287,14 +287,11 @@ export function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation,
     const qPivotRef = isSelfPivot ? quoteSqlIdentifier(`${rel.pivotTable}_pivot_sub`, dialect) : qPivotTable
     const pivotFrom = isSelfPivot ? `${qPivotTable} AS ${qPivotRef}` : qPivotTable
     const qPivotFkParent = quoteSqlIdentifier(rel.pivotFkParent, dialect)
-    if (relatedSoftDeletes) {
-      const relPk = rel.relatedPrimaryKey || rel.relatedKey || 'id'
-      assertSafeIdentifier(relPk, { context: 'withExists related primaryKey' })
-      const qPivotFkRelated = quoteSqlIdentifier(rel.pivotFkRelated, dialect)
-      const qRelPk = quoteSqlIdentifier(relPk, dialect)
-      return `EXISTS (SELECT 1 FROM ${pivotFrom} INNER JOIN ${fromClause} ON ${qInnerRef}.${qRelPk} = ${qPivotRef}.${qPivotFkRelated} WHERE ${qPivotRef}.${qPivotFkParent} = ${qTable}.${qLocalKey} AND ${qInnerRef}.${qDeletedAt} IS NULL) AS ${qAlias}`
-    }
-    return `EXISTS (SELECT 1 FROM ${pivotFrom} WHERE ${qPivotRef}.${qPivotFkParent} = ${qTable}.${qLocalKey}) AS ${qAlias}`
+    const relPk = rel.relatedPrimaryKey || rel.relatedKey || 'id'
+    assertSafeIdentifier(relPk, { context: 'withExists related primaryKey' })
+    const qPivotFkRelated = quoteSqlIdentifier(rel.pivotFkRelated, dialect)
+    const qRelPk = quoteSqlIdentifier(relPk, dialect)
+    return `EXISTS (SELECT 1 FROM ${pivotFrom} INNER JOIN ${fromClause} ON ${qInnerRef}.${qRelPk} = ${qPivotRef}.${qPivotFkRelated} WHERE ${qPivotRef}.${qPivotFkParent} = ${qTable}.${qLocalKey}${softDeleteAnd}) AS ${qAlias}`
   }
   return `EXISTS (SELECT 1 FROM ${fromClause} WHERE ${qInnerRef}.${qForeignKey} = ${qTable}.${qLocalKey}${softDeleteAnd}) AS ${qAlias}`
 }
@@ -346,6 +343,9 @@ async function applyConstrainedWithExists(
         if (typeof sub.select === 'function')
           sub = sub.select([matchCol])
       }
+
+      if (rel.relatedSoftDeletes)
+        sub = sub.whereNull(`${rel.relatedTable}.deleted_at`)
 
       if (typeof sub.distinct === 'function')
         sub = sub.distinct()
