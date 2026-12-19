@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import type { Dirent } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, extname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 
@@ -90,57 +91,50 @@ function countFileLines(filePath: string): { lines: number, bytes: number } {
   }
 }
 
+// Check each component of fixed discovery roots too. A linked parent such
+// as app/ would otherwise bypass the directory walk's link handling.
+function projectDirectory(root: string, path: string): boolean {
+  let current = root
+  try {
+    for (const name of path.split('/')) {
+      current = join(current, name)
+      if (!lstatSync(current).isDirectory())
+        return false
+    }
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
 function walkFiles(
   dir: string,
   ignoreDirs: Set<string>,
   predicate: (filePath: string, name: string) => boolean,
 ): string[] {
-  if (!existsSync(dir))
-    return []
-
   const results: string[] = []
   const stack: string[] = [dir]
-  const visitedDirs = new Set<string>()
 
   while (stack.length > 0) {
     const current = stack.pop()!
-    let canonicalCurrent: string
+    let entries: Dirent[]
     try {
-      canonicalCurrent = realpathSync(current)
-    }
-    catch {
-      continue
-    }
-    if (visitedDirs.has(canonicalCurrent))
-      continue
-    visitedDirs.add(canonicalCurrent)
-
-    let entries: string[]
-    try {
-      entries = readdirSync(current)
+      entries = readdirSync(current, { withFileTypes: true })
     }
     catch {
       continue
     }
 
-    for (const name of entries) {
+    for (const entry of entries) {
+      const name = entry.name
       if (ignoreDirs.has(name))
         continue
       const full = join(current, name)
-      let st
-      try {
-        st = statSync(full)
-      }
-      catch {
-        continue
-      }
-
-      if (st.isDirectory()) {
+      if (entry.isDirectory())
         stack.push(full)
-      }
-      else if (st.isFile() && predicate(full, name)) {
+      else if (entry.isFile() && predicate(full, name))
         results.push(full)
-      }
     }
   }
 
@@ -158,6 +152,8 @@ function collectCategoryEntries(
   const entries: CodebaseFileEntry[] = []
 
   for (const relDir of dirs) {
+    if (!projectDirectory(rootDir, relDir))
+      continue
     const absDir = join(rootDir, relDir)
     for (const filePath of walkFiles(absDir, ignoreDirs, predicate)) {
       if (seen.has(filePath))
@@ -180,14 +176,15 @@ function collectCategoryEntries(
 
 function discoverPackages(rootDir: string): CodebasePackageInfo[] {
   const packageRoots = [
-    join(rootDir, 'storage', 'framework', 'core'),
-    join(rootDir, 'packages'),
+    'storage/framework/core',
+    'packages',
   ]
   const found: CodebasePackageInfo[] = []
 
-  for (const parent of packageRoots) {
-    if (!existsSync(parent))
+  for (const path of packageRoots) {
+    if (!projectDirectory(rootDir, path))
       continue
+    const parent = join(rootDir, path)
     let children: string[]
     try {
       children = readdirSync(parent)
@@ -199,10 +196,10 @@ function discoverPackages(rootDir: string): CodebasePackageInfo[] {
     for (const child of children) {
       const pkgDir = join(parent, child)
       const pkgJsonPath = join(pkgDir, 'package.json')
-      if (!existsSync(pkgJsonPath))
+      if (!projectDirectory(parent, child))
         continue
       try {
-        if (!statSync(pkgJsonPath).isFile())
+        if (!lstatSync(pkgJsonPath).isFile())
           continue
         const parsed = JSON.parse(readFileSync(pkgJsonPath, 'utf8')) as {
           name?: unknown

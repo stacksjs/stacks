@@ -107,3 +107,22 @@ describe('@stacksjs/codebase deep edge cases', () => {
     expect(summary.totals.byExtension['.toString']?.files).toBe(1)
   })
 })
+
+test('inspection stays within the selected project even for linked app or package paths', () => {
+  const root = makeTempDir()
+  const outside = makeTempDir()
+  mkdirSync(join(outside, 'Models'))
+  writeFileSync(join(outside, 'Models/Remote.ts'), 'export default {}')
+  writeFileSync(join(outside, 'package.json'), '{"name":"remote"}')
+  mkdirSync(join(root, 'packages/local'), { recursive: true })
+  symlinkSync(outside, join(root, 'app'))
+  symlinkSync(outside, join(root, 'packages/remote'))
+  symlinkSync(join(outside, 'package.json'), join(root, 'packages/local/package.json'))
+  symlinkSync(join(outside, 'Models/Remote.ts'), join(root, 'remote.ts'))
+  writeFileSync(join(root, 'local.ts'), 'export {}')
+
+  const summary = inspectCodebase(root)
+  expect(summary.models).toEqual([])
+  expect(summary.packages).toEqual([])
+  expect(summary.totals.files).toBe(1)
+})
