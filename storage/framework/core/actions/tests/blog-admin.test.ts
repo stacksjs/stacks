@@ -96,4 +96,9 @@ describe('editing file-backed posts', () => {
     expect(getBlogPost('assets')).toBeNull()
     expect(loadPost('assets', { dir })).toBeNull()
   })
+
+  it('generates a valid slug when truncation lands on a word separator', () => {
+    const word = 'a'.repeat(79)
+    expect(saveBlogPost({ title: `${word} more` }).slug).toBe(word)
+  })
 })

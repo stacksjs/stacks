@@ -102,8 +102,9 @@ export function slugify(input: string): string {
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-/, '')
     .slice(0, 80)
+    .replace(/-$/, '')
 }
 
 /**
