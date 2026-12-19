@@ -463,6 +463,7 @@ export class WhoIsParser {
     // A key whose value is on the following line (`Registrar:` with the name
     // under it), as some registries print it.
     let pending: string | null = null
+    let listIndent = 0
 
     // A line at a time, the field being everything before its first colon and
     // the value everything after. It used to read a character at a time and
@@ -473,8 +474,11 @@ export class WhoIsParser {
       const line = rawLine.trim()
       if (line.startsWith('>>>') || line.startsWith('Record maintained by'))
         break
-      if (!line)
+      if (!line) {
+        if (listIndent)
+          pending = null
         continue
+      }
 
       const colon = line.indexOf(':')
       const field = colon === -1 ? null : line.slice(0, colon).trim()
@@ -486,13 +490,24 @@ export class WhoIsParser {
         }
         else {
           pending = field
+          listIndent = 0
         }
         continue
       }
 
       if (pending !== null) {
+        // Unrequested labels still delimit fields. A continuation may itself
+        // contain a colon, as in a URL or timestamp.
+        const indent = rawLine.length - rawLine.trimStart().length
+        if (/^[a-z][\w .-]*:(?:\s|$)/i.test(line) || (listIndent && indent !== listIndent)) {
+          pending = null
+          continue
+        }
         assign(pending, line)
-        pending = null
+        if (indent && Array.isArray(outputData[pending]))
+          listIndent = indent
+        else
+          pending = null
       }
     }
 
