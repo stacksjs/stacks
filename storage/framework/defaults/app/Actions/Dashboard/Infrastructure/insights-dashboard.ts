@@ -31,9 +31,9 @@ export function summarizeStatuses(rows: StatusCountRow[]): Record<string, number
   return rows.reduce<Record<string, number>>((summary, row) => {
     const status = String(row.status || '').trim().toLowerCase()
     if (status)
-      summary[status] = countValue(row.count)
+      summary[status] = (summary[status] ?? 0) + countValue(row.count)
     return summary
-  }, {})
+  }, Object.create(null))
 }
 
 export function compactSql(value: unknown, maximumLength = 240): string {

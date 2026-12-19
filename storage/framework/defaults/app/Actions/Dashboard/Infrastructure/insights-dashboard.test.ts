@@ -45,3 +45,10 @@ describe('dashboard insight normalization', () => {
     })
   })
 })
+
+test('adds query status groups after normalizing whitespace and case', () => {
+  expect(summarizeStatuses([
+    { status: ' slow ', count: 3 },
+    { status: 'SLOW', count: '2' },
+  ])).toEqual({ slow: 5 })
+})

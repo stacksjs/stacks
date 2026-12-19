@@ -34,15 +34,12 @@ function textValue(value: unknown): string {
   return typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value)
 }
 
-function dateValue(value: unknown, fallback: unknown): string {
-  const candidate = typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))
+function dateValue(value: unknown): string {
+  const text = textValue(value).trim()
+  const candidate = typeof value === 'number' || /^\d+$/.test(text)
     ? new Date(Number(value))
-    : new Date(textValue(value))
-  if (!Number.isNaN(candidate.getTime()))
-    return candidate.toISOString()
-
-  const fallbackDate = new Date(textValue(fallback))
-  return Number.isNaN(fallbackDate.getTime()) ? '' : fallbackDate.toISOString()
+    : new Date(text)
+  return Number.isNaN(candidate.getTime()) ? '' : candidate.toISOString()
 }
 
 function logType(value: unknown): DashboardLogType {
@@ -60,7 +57,7 @@ export function normalizeDashboardLog(value: unknown): DashboardLogRecord {
 
   return {
     id: numberValue(row.id),
-    timestamp: dateValue(row.timestamp, createdAt),
+    timestamp: dateValue(row.timestamp) || dateValue(createdAt),
     type: logType(row.type),
     source: textValue(row.source),
     message: textValue(row.message),
@@ -87,7 +84,7 @@ export function summarizeDashboardLogTypes(
   for (const row of rows) {
     const type = logType(row.type)
     if (type !== 'unknown')
-      summary[type] = numberValue(row.count)
+      summary[type] += numberValue(row.count)
   }
 
   return summary

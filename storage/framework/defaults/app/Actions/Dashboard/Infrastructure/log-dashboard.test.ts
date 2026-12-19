@@ -56,3 +56,14 @@ describe('dashboard log records', () => {
     })
   })
 })
+
+it('adds severity groups the dashboard displays under the same label', () => {
+  expect(summarizeDashboardLogTypes([
+    { type: 'ERROR', count: '3' },
+    { type: 'error', count: 2 },
+  ], 5).error).toBe(5)
+})
+
+it('accepts a millisecond creation timestamp as the fallback for a missing event time', () => {
+  expect(normalizeDashboardLog({ created_at: 1785098564146 }).timestamp).toBe('2026-07-26T20:42:44.146Z')
+})
