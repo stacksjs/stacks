@@ -158,7 +158,7 @@ async function transitionStop(stopId: number, status: StopTransition, notes?: st
 }
 
 /** Return whether the route is active, preserving the timestamp on retries. */
-export async function startRoute(routeId: number): Promise<boolean> {
+export async function tryStartRoute(routeId: number): Promise<boolean> {
   return db.transaction(async (tx) => {
     const route = await lockRow(tx, 'delivery_routes', { id: routeId })
     if (route?.status !== 'planned')
@@ -171,6 +171,10 @@ export async function startRoute(routeId: number): Promise<boolean> {
     await requireStatus(tx, 'delivery_routes', routeId, 'active')
     return true
   }, sqliteWriteOptions())
+}
+
+export async function startRoute(routeId: number): Promise<void> {
+  await tryStartRoute(routeId)
 }
 
 /**

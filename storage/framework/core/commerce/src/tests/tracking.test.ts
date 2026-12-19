@@ -6,6 +6,17 @@ import { refreshDatabase } from './setup'
 import { ARRIVAL_RADIUS_METERS, NEARBY_RADIUS_METERS, recordCourierPing } from '../shippings/tracking/ping'
 import { assignStop, completeStop, failStop, startRoute, startStop } from '../shippings/tracking/stops'
 
+declare module '@stacksjs/events' {
+  interface AppEvents {
+    'delivery:nearby': Record<string, unknown>
+    'delivery:arrived': Record<string, unknown>
+    'delivery:completed': Record<string, unknown>
+    'delivery:failed': Record<string, unknown>
+    'delivery:started': Record<string, unknown>
+    'order:delivered': Record<string, unknown>
+  }
+}
+
 // A dropoff in central London, and points at known distances from it.
 const DROPOFF = { latitude: 51.5074, longitude: -0.1278 }
 
@@ -125,6 +136,18 @@ describe('Courier tracking', () => {
       expect(second.crossedNearby).toBe(false)
     })
 
+    it('keeps a pending order deliverable if a ping reaches the door before the stop starts', async () => {
+      const courierId = await makeCourier()
+      const routeId = await makeRoute(courierId)
+      const orderId = await makeOrder('PENDING')
+      const stop = await assignStop({ deliveryRouteId: routeId, orderId, address: '1 Test Street', ...DROPOFF })
+      await startRoute(routeId)
+      expect((await recordCourierPing({ courierId, ...DROPOFF })).crossedArrival).toBe(false)
+      expect(await startStop(Number(stop.id))).toMatchObject({ status: 'en_route' })
+      expect(await completeStop(Number(stop.id))).toMatchObject({ status: 'completed' })
+      expect(await orderStatus(orderId)).toBe('DELIVERED')
+    })
+
     it('crosses arrival once and latches arrived_at', async () => {
       const courierId = await makeCourier()
       const routeId = await makeRoute(courierId)
@@ -233,7 +256,8 @@ describe('Courier tracking', () => {
       const routeId = await makeRoute(await makeCourier())
       const a = await assignStop({ deliveryRouteId: routeId, address: '1 Test Street' })
       const b = await assignStop({ deliveryRouteId: routeId, address: '2 Test Street' })
-      await startRoute(routeId)
+      const begin: (id: number) => Promise<void> = startRoute
+      expect(await begin(routeId)).toBeUndefined()
       const results = await Promise.all([completeStop(Number(a.id)), failStop(Number(b.id), 'closed')])
       expect(results.filter(Boolean)).toHaveLength(2)
       const route = () => db.selectFrom('delivery_routes').where('id', '=', routeId).select(['status']).executeTakeFirst()
@@ -447,7 +471,7 @@ describe('Courier tracking', () => {
       })
 
       const warnings: string[] = []
-      const warnSpy = spyOn(log, 'warn').mockImplementation((...args: unknown[]) => {
+      const warnSpy = spyOn(log, 'warn').mockImplementation(async (...args: unknown[]) => {
         warnings.push(args.map(String).join(' '))
       })
       const emitted: string[] = []
@@ -488,7 +512,7 @@ describe('Courier tracking', () => {
       })
 
       const warnings: string[] = []
-      const warnSpy = spyOn(log, 'warn').mockImplementation((...args: unknown[]) => {
+      const warnSpy = spyOn(log, 'warn').mockImplementation(async (...args: unknown[]) => {
         warnings.push(args.map(String).join(' '))
       })
 

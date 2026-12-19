@@ -26,11 +26,12 @@ if (!process.env.STACKS_SHIPPING_FIXTURE) {
 }
 else {
   const { db } = await import('@stacksjs/database/runtime')
+  const { tryStartRoute } = await import('../../storage/framework/core/commerce/src/shippings/tracking')
   const write = mock(async (data: unknown) => ({ data }))
   const update = mock(async (id: number, data: unknown) => ({ id, data }))
   const catalog = { store: write, update }
   mock.module('@stacksjs/commerce', () => ({
-    shippings: { methods: catalog, zones: catalog, rates: catalog, routes: catalog, tracking: { recordCourierPing: write, startStop: write, completeStop: write, failStop: write, startRoute: write } },
+    shippings: { methods: catalog, zones: catalog, rates: catalog, routes: catalog, tracking: { recordCourierPing: write, startStop: write, completeStop: write, failStop: write, tryStartRoute } },
   }))
 
   const actions = '../../storage/framework/defaults/app/Actions/Commerce/Shipping/'
@@ -58,9 +59,9 @@ else {
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ latitude: 0, longitude: -0.2, accuracy: 0 }))
   })
 
-  await db.unsafe('CREATE TABLE delivery_routes (id INTEGER PRIMARY KEY, courier_id INTEGER, status TEXT)').execute()
+  await db.unsafe('CREATE TABLE delivery_routes (id INTEGER PRIMARY KEY, courier_id INTEGER, status TEXT, started_at TEXT)').execute()
   await db.unsafe('CREATE TABLE delivery_stops (id INTEGER PRIMARY KEY, delivery_route_id INTEGER, status TEXT)').execute()
-  await db.unsafe("INSERT INTO delivery_routes VALUES (1, 1, 'active')").execute()
+  await db.unsafe("INSERT INTO delivery_routes VALUES (1, 1, 'active', NULL)").execute()
   await db.unsafe("INSERT INTO delivery_stops VALUES (1, 1, 'completed')").execute()
 
   test('terminal stops cannot be started, completed or failed again', async () => {
@@ -85,7 +86,12 @@ else {
     expect(write).not.toHaveBeenCalled()
     await db.unsafe("UPDATE delivery_routes SET status = 'planned'").execute()
     expect((await post('DeliveryRouteStart', {})).status).toBe(200)
-    expect(write).toHaveBeenCalledWith(1)
+    const current = () => db.selectFrom('delivery_routes').select(['status', 'started_at']).executeTakeFirst()
+    const started = await current()
+    expect(started?.status).toBe('active')
+    expect(started?.started_at).toBeTruthy()
+    expect((await post('DeliveryRouteStart', {})).status).toBe(200)
+    expect(await current()).toEqual(started)
   })
 
   test('rate writes reject contradictory weight bounds and malformed amounts', async () => {

@@ -190,7 +190,7 @@ async function recordCourierPingSerialized(input: CourierPingInput): Promise<Cou
     // Thresholds fire once. `arrived_at` and the `en_route` → `arrived`
     // transition are the latches: without them every subsequent ping inside
     // the radius sends the customer another "your courier is nearby" text.
-    crossedArrival = distanceToStopMeters <= ARRIVAL_RADIUS_METERS && stop.arrived_at == null
+    crossedArrival = stop.status === 'en_route' && distanceToStopMeters <= ARRIVAL_RADIUS_METERS && stop.arrived_at == null
     crossedNearby = !crossedArrival
       && distanceToStopMeters <= NEARBY_RADIUS_METERS
       && stop.status === 'en_route'
@@ -286,7 +286,7 @@ async function recordCourierPingSerialized(input: CourierPingInput): Promise<Cou
       .updateTable('delivery_stops')
       .set({ status: 'arrived', arrived_at: recordedAt })
       .where('id', '=', stop.id)
-      .where('status', 'in', ['pending', 'en_route', 'arrived'])
+      .where('status', '=', 'en_route')
       .where('arrived_at', 'is', null)
       .execute()
 

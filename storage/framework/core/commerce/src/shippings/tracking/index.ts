@@ -43,5 +43,6 @@ export {
   failStop,
   startRoute,
   startStop,
+  tryStartRoute,
 } from './stops'
 export type { AssignStopInput } from './stops'
