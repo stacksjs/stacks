@@ -77,7 +77,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
   deactivate: () => void
 } {
   const timing: Timing = { ...DEFAULT_TIMING, ...timingOverrides }
-  let devRun: DevRun | undefined
+  const devRuns = new Map<string, DevRun>()
   let statusItem: vscode.StatusBarItem | undefined
   const commandLists = new Map<string, Promise<BuddyCommand[]>>()
 
@@ -147,6 +147,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
     if (!root)
       return
 
+    const devRun = devRuns.get(root)
     if (devRun?.running && devRun.url)
       return openInSimpleBrowser(devRun.url)
 
@@ -205,6 +206,8 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
    */
   async function launchDevServer(run: DevRun, commandLine: string): Promise<void> {
     const integration = await waitForShellIntegration(run.terminal)
+    if (!run.running)
+      return
     if (!integration) {
       run.terminal.sendText(commandLine)
       return
@@ -245,13 +248,13 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
     updateStatus('starting')
 
     try {
-      while (devRun === run && run.running && Date.now() - startedAt < timing.devReadyMs) {
+      while (devRuns.get(root) === run && run.running && Date.now() - startedAt < timing.devReadyMs) {
         if (run.url)
           return await openInSimpleBrowser(run.url)
 
         if (!run.capturing || Date.now() - startedAt > timing.bannerGraceMs) {
           const url = await choosePreviewUrl(plan, host.probe)
-          if (url)
+          if (url && devRuns.get(root) === run && run.running)
             return await openInSimpleBrowser(url)
         }
 
@@ -268,6 +271,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
     if (!root)
       return
 
+    const devRun = devRuns.get(root)
     const existing = findTerminal(DEV_TERMINAL, root)
     const knownFinished = existing !== undefined && devRun?.terminal === existing && !devRun.running
 
@@ -289,7 +293,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
 
       devRun?.endListener?.dispose()
       existing.dispose()
-      devRun = undefined
+      devRuns.delete(root)
     }
 
     const shouldOpenPreview = options.openPreview ?? settings().get<boolean>('devServer.openPreview', true)
@@ -307,10 +311,10 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
 
     devRun?.endListener?.dispose()
     const run: DevRun = { terminal, running: true, capturing: false }
-    devRun = run
+    devRuns.set(root, run)
     await launchDevServer(run, buddyCommandLine('dev', settings().get<string[]>('devServer.args', [])))
 
-    if (shouldOpenPreview)
+    if (shouldOpenPreview && run.running)
       void openWhenReady(run, root)
   }
 
@@ -474,9 +478,12 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
       api.commands.registerCommand(COMMANDS.startDevServer, () => startDevServer()),
       api.commands.registerCommand(COMMANDS.runBuddyCommand, runBuddyCommand),
       api.window.onDidCloseTerminal((terminal) => {
-        if (devRun?.terminal === terminal) {
-          devRun.endListener?.dispose()
-          devRun = undefined
+        for (const [root, run] of devRuns) {
+          if (run.terminal === terminal) {
+            run.running = false
+            run.endListener?.dispose()
+            devRuns.delete(root)
+          }
         }
       }),
       api.workspace.onDidChangeConfiguration((event) => {
@@ -487,8 +494,11 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
   }
 
   function deactivate(): void {
-    devRun?.endListener?.dispose()
-    devRun = undefined
+    for (const run of devRuns.values()) {
+      run.running = false
+      run.endListener?.dispose()
+    }
+    devRuns.clear()
     commandLists.clear()
   }
 

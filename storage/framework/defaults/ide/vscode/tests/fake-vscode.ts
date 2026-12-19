@@ -119,6 +119,7 @@ export function fakeVscode(options: { folders: string[], settings?: Record<strin
   const opened = emitter<FakeDocument>()
   const changed = emitter<{ document: FakeDocument }>()
   const saved = emitter<FakeDocument>()
+  const configured = emitter<{ affectsConfiguration: (section: string) => boolean }>()
   const closed = emitter<FakeDocument>()
 
   const message = (text: string) => {
@@ -207,7 +208,7 @@ export function fakeVscode(options: { folders: string[], settings?: Record<strin
       onDidChangeTextDocument: changed.event,
       onDidSaveTextDocument: saved.event,
       onDidCloseTextDocument: closed.event,
-      onDidChangeConfiguration: emitter<any>().event,
+      onDidChangeConfiguration: configured.event,
     },
   }
 
@@ -226,7 +227,7 @@ export function fakeVscode(options: { folders: string[], settings?: Record<strin
     output,
     applied,
     clipboard,
-    events: { opened, changed, saved, closed },
+    events: { opened, changed, saved, closed, configured },
     context: { subscriptions: [] as Array<{ dispose: () => unknown }> },
   }
 }

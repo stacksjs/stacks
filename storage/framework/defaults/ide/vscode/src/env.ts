@@ -112,9 +112,11 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
   }
 
   function checkMissingKeys(document: vscode.TextDocument): void {
+    if (document.uri.scheme !== 'file')
+      return
     const path = document.uri.fsPath
     if (basename(path) === '.env.example') {
-      const env = api.workspace.textDocuments.find(open => open.uri.fsPath === join(dirname(path), '.env'))
+      const env = api.workspace.textDocuments.find(open => open.uri.scheme === 'file' && open.uri.fsPath === join(dirname(path), '.env'))
       if (env)
         checkMissingKeys(env)
       return
@@ -125,7 +127,10 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
       return
     }
 
-    const example = host.read(join(dirname(path), '.env.example'))
+    const examplePath = join(dirname(path), '.env.example')
+    const openExample = api.workspace.textDocuments.find(open =>
+      open.uri.scheme === 'file' && !open.isClosed && open.uri.fsPath === examplePath)
+    const example = openExample?.getText() ?? host.read(examplePath)
     if (example === undefined) {
       diagnostics.delete(document.uri)
       return
@@ -241,10 +246,22 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
       context.subscriptions.push(
         diagnostics,
         api.languages.registerHoverProvider([{ scheme: 'file', pattern: '**/.env*' }, { language: 'dotenv' }], hover),
+        api.workspace.onDidChangeConfiguration((event) => {
+          if (event.affectsConfiguration('stacks.env.missingKeys')) {
+            for (const document of api.workspace.textDocuments) {
+              if (basename(document.uri.fsPath) === '.env')
+                checkMissingKeys(document)
+            }
+          }
+        }),
         api.workspace.onDidOpenTextDocument(checkMissingKeys),
         api.workspace.onDidChangeTextDocument(event => checkMissingKeys(event.document)),
         api.workspace.onDidSaveTextDocument(checkMissingKeys),
-        api.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri)),
+        api.workspace.onDidCloseTextDocument((document) => {
+          diagnostics.delete(document.uri)
+          if (basename(document.uri.fsPath) === '.env.example')
+            checkMissingKeys(document)
+        }),
         api.commands.registerCommand(ENV_COMMANDS.get, getValue),
         api.commands.registerCommand(ENV_COMMANDS.set, setValue),
         api.commands.registerCommand(ENV_COMMANDS.encrypt, () => wholeFile('env:encrypt')),

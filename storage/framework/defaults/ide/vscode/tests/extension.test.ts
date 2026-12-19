@@ -438,3 +438,35 @@ it('leaves Buddy terminals in other projects untouched', async () => {
   expect(other.sent).toEqual([])
   expect(terminals[1]?.options.cwd).toBe('/work/app')
 })
+
+it('keeps banner previews for independent projects when switching editors', async () => {
+  const { api, run, previews, flush } = setup({
+    files: { '/work/second/buddy': '', '/work/second/.env': 'PORT=5010' },
+    shellIntegration: true,
+    open: ['localhost:5010'],
+    settings: { 'devServer.openPreview': false },
+  })
+  await run(COMMANDS.startDevServer)
+  await flush()
+  const second = { uri: { fsPath: '/work/second' }, name: 'second', index: 1 }
+  api.workspace.workspaceFolders.push(second)
+  Object.assign(api.window, { activeTextEditor: { document: { uri: second.uri } } })
+  Object.assign(api.workspace, { getWorkspaceFolder: () => second })
+  await run(COMMANDS.openPreview)
+  expect(previews()).toEqual(['http://localhost:5010'])
+  await run(COMMANDS.startDevServer)
+  api.window.activeTextEditor = undefined
+  await run(COMMANDS.openPreview)
+  expect(previews()[1]).toBe('https://stacks.localhost/dashboard')
+})
+
+it('cancels launch when the terminal closes during shell integration startup', async () => {
+  const { run, terminals, previews, flush } = setup({ open: ['localhost:3000'] })
+  const starting = run(COMMANDS.startDevServer)
+  const terminal = terminals[0]!
+  terminal.dispose()
+  await starting
+  await flush()
+  expect(terminal.sent).toEqual([])
+  expect(previews()).toEqual([])
+})

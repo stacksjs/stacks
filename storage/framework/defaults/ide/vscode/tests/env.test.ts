@@ -185,3 +185,30 @@ it('stops an env write when the file has unsaved edits', async () => {
   expect(fake.host.execs).toEqual([])
   expect(fake.messages[0]).toContain('Save')
 })
+
+it('tracks unsaved example keys and restores the disk version on discard', () => {
+  const fake = setup({ [`${ROOT}/.env.example`]: 'PORT=3000' })
+  const env = document(`${ROOT}/.env`, 'PORT=4000')
+  const example = document(`${ROOT}/.env.example`, 'APP_NAME=Test')
+  fake.api.workspace.textDocuments.push(env, example)
+  fake.events.changed.fire({ document: example })
+  expect(fake.diagnostics.get(env.uri.toString())?.[0]?.message).toContain('APP_NAME')
+  fake.api.workspace.textDocuments.pop()
+  fake.events.closed.fire(example)
+  expect(fake.diagnostics.get(env.uri.toString())).toEqual([])
+})
+
+it('updates current missing key hints immediately as the setting changes', () => {
+  const settings = { 'env.missingKeys': true }
+  const fake = setup({ [`${ROOT}/.env.example`]: 'PORT=3000' }, settings)
+  const env = document(`${ROOT}/.env`, '')
+  fake.api.workspace.textDocuments.push(env)
+  fake.events.opened.fire(env)
+  const change = { affectsConfiguration: (name: string) => name === 'stacks.env.missingKeys' }
+  settings['env.missingKeys'] = false
+  fake.events.configured.fire(change)
+  expect(fake.diagnostics.size).toBe(0)
+  settings['env.missingKeys'] = true
+  fake.events.configured.fire(change)
+  expect(fake.diagnostics.get(env.uri.toString())).toHaveLength(1)
+})
