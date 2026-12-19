@@ -72,6 +72,21 @@ test('updating an evicted draft answers with a recoverable missing-draft respons
   expect(await result.json()).toMatchObject({ reason: 'not_found' })
 })
 
+test('eviction between validation and the write returns the missing-draft response', async () => {
+  class EvictingStore extends forms.InMemoryFormDraftStore {
+    override get(id: string, nowMs?: number) {
+      const draft = super.get(id, nowMs)
+      this.delete(id)
+      return draft
+    }
+  }
+  setFormDraftStore(new EvictingStore())
+  const { token } = await start()
+  const result = await save({ token, values: { name: 'Alex' } })
+  expect(result.status).toBe(404)
+  expect(await result.json()).toMatchObject({ reason: 'not_found' })
+})
+
 test('concurrent patches must fit the combined draft size without losing the accepted patch', async () => {
   const { token } = await start()
   const data = 'x'.repeat(40_000)
@@ -97,6 +112,8 @@ test('a refused durable write cannot issue a successful save receipt', async () 
 
 test('invalid step numbers cannot reset or strand a draft', async () => {
   const { token } = await start()
+  for (const field of ['stepIndex', 'step_index'])
+    expect((await save({ token, [field]: null })).status).toBe(422)
   for (const stepIndex of [-1, 2, 0.5, false, '0x1']) {
     const result = await save({ token, stepIndex, values: { name: 'Invalid' } })
     expect(result.status).toBe(422)

@@ -364,6 +364,12 @@ export class InMemoryFormDraftStore implements FormDraftStore {
   }
 }
 
+export class FormDraftNotFoundError extends Error {
+  constructor() {
+    super('[forms] Draft not found or expired')
+  }
+}
+
 export interface SaveFormDraftInput {
   formUuid: string
   stepIndex: number
@@ -426,7 +432,7 @@ export async function saveFormDraft(
     if (previous) await previous
     const existing = resumeToken ? await store.get(draftId, nowMs) : null
     if (resumeToken && (!existing || nowMs > existing.expiresAt))
-      throw new Error('[forms] Draft not found or expired')
+      throw new FormDraftNotFoundError()
     if (existing && existing.formUuid !== formUuid)
       throw new Error('[forms] Draft belongs to a different form')
 

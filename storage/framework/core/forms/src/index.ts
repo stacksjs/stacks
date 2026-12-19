@@ -76,6 +76,7 @@ export { checkFieldValue, coerceFieldValue, computeAmountCents, validateSubmissi
 export {
   activeFormSteps,
   createFormDraftToken,
+  FormDraftNotFoundError,
   InMemoryFormDraftStore,
   isStepVisible,
   resolveFormSteps,

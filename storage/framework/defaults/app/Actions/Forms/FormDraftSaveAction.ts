@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { Action } from '@stacksjs/actions/runtime'
 import {
+  FormDraftNotFoundError,
   loadFormByUuid,
   resolveFormSteps,
   saveFormDraft,
@@ -144,16 +145,18 @@ export default new Action({
     }
 
     const store = getFormDraftStore()
+    const missingDraft = () => response.json({ message: 'Form draft not found.', reason: 'not_found' }, { status: 404 })
     return withDraftUpdate(draftId, async () => {
       const saveTime = Date.now()
       if (expiresAt !== undefined && saveTime > expiresAt)
         return response.json({ message: 'Invalid or expired draft token.', reason: 'expired' }, { status: 410 })
       const previous = draftId ? await store.get(draftId, saveTime) : null
       if (draftId && (!previous || previous.formUuid !== form.uuid || previous.expiresAt < saveTime))
-        return response.json({ message: 'Form draft not found.', reason: 'not_found' }, { status: 404 })
+        return missingDraft()
 
       const values = { ...previous?.values, ...patch }
-      const rawStepIndex = body.stepIndex ?? body.step_index ?? previous?.stepIndex ?? 0
+      const suppliedStep = body.stepIndex === undefined ? body.step_index : body.stepIndex
+      const rawStepIndex = suppliedStep === undefined ? previous?.stepIndex ?? 0 : suppliedStep
       const stepIndex = typeof rawStepIndex === 'string' && /^\d+$/.test(rawStepIndex.trim()) ? Number(rawStepIndex) : rawStepIndex
       const steps = resolveFormSteps(form)
       if (typeof stepIndex !== 'number' || !Number.isSafeInteger(stepIndex) || stepIndex < 0 || stepIndex >= Math.max(1, steps.length))
@@ -184,15 +187,23 @@ export default new Action({
         ? Math.min(Math.floor(body.ttlMs), MAX_FORM_DRAFT_TTL_MS)
         : undefined
 
-      const saved = await saveFormDraft(store, {
-        formUuid: form.uuid,
-        stepIndex,
-        values: patch,
-        nowMs: saveTime,
-        draftId,
-        resumeToken: existingToken,
-        ttlMs,
-      })
+      let saved
+      try {
+        saved = await saveFormDraft(store, {
+          formUuid: form.uuid,
+          stepIndex,
+          values: patch,
+          nowMs: saveTime,
+          draftId,
+          resumeToken: existingToken,
+          ttlMs,
+        })
+      }
+      catch (error) {
+        if (error instanceof FormDraftNotFoundError)
+          return missingDraft()
+        throw error
+      }
 
       return response.json(
         {
