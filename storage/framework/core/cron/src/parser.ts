@@ -246,18 +246,23 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
   }
 
   // Begin search from the next minute
-  const d = new Date(base)
+  const d = new Date(Math.floor(base))
   d.setUTCSeconds(0, 0)
   d.setUTCMinutes(d.getUTCMinutes() + 1)
 
-  // Search up to ~4 years
-  const maxTime = d.getTime() + 4 * 365.25 * 24 * 60 * 60 * 1000
+  // Four years between local leap days can span more than 1461 UTC days
+  // when a zone moves west. Allow for a full date line change.
+  const maxTime = d.getTime() + (1461 + (tz ? 1 : 0)) * 86_400_000
 
   // A change of UTC offset can expose a matching minute inside a jump.
   // Compare the expected and actual local clock, halving across a change
   // until we can safely advance, always by at least one minute.
-  function advanceLocal(minutes: number, parts: ReturnType<typeof getParts>): void {
+  function advance(minutes: number, parts: ReturnType<typeof getParts>): void {
     const start = d.getTime()
+    if (!tz) {
+      d.setTime(start + minutes * 60_000)
+      return
+    }
     const minuteOfWeek = (parts.dow * 24 + parts.hour) * 60 + parts.minute
     while (minutes > 1) {
       d.setTime(start + minutes * 60_000)
@@ -276,14 +281,8 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
 
     // Month check
     if (!months.has(parts.month)) {
-      if (tz) {
-        const days = daysInCalendarMonth(parts.year, parts.month) - parts.day + 1
-        advanceLocal((days * 24 - parts.hour) * 60 - parts.minute, parts)
-      }
-      else {
-        d.setUTCMonth(d.getUTCMonth() + 1, 1)
-        d.setUTCHours(0, 0, 0, 0)
-      }
+      const days = daysInCalendarMonth(parts.year, parts.month) - parts.day + 1
+      advance((days * 24 - parts.hour) * 60 - parts.minute, parts)
       continue
     }
 
@@ -302,22 +301,13 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
       dayMatch = domMatch || dowMatch // POSIX OR
 
     if (!dayMatch) {
-      if (tz) {
-        advanceLocal((24 - parts.hour) * 60 - parts.minute, parts)
-      }
-      else {
-        d.setUTCDate(d.getUTCDate() + 1)
-        d.setUTCHours(0, 0, 0, 0)
-      }
+      advance((24 - parts.hour) * 60 - parts.minute, parts)
       continue
     }
 
     // Hour check
     if (!hours.has(parts.hour)) {
-      if (tz)
-        advanceLocal(60 - parts.minute, parts)
-      else
-        d.setUTCHours(d.getUTCHours() + 1, 0, 0, 0)
+      advance(60 - parts.minute, parts)
       continue
     }
 

@@ -66,3 +66,20 @@ it('keeps local midnight after Samoa skipped December 30, 2011', () => {
   expect(parseCron('0 0 1 JAN *', Date.parse('2011-12-01T12:00Z'), options)?.toISOString()).toBe('2011-12-31T10:00:00.000Z')
   expect(parseCron('0 0 31 DEC *', Date.parse('2011-12-30T08:00Z'), options)?.toISOString()).toBe('2011-12-30T10:00:00.000Z')
 })
+
+it('finds the next local leap day when a zone moves west between leap years', () => {
+  // Juba moved from UTC+3 to UTC+2 in 2021.
+  const options = { tz: 'Africa/Juba' }
+  expect(parse('0 0 29 FEB *', Date.parse('2020-02-28T21:00Z'), options)?.toISOString()).toBe('2024-02-28T22:00:00.000Z')
+})
+
+it('keeps the last representable midnight when skipping a day in UTC', () => {
+  const last = 8_640_000_000_000_000
+  expect(parse('0 0 13 SEP *', last - 3_600_000)?.getTime()).toBe(last)
+  expect(parse('0 0 13 SEP *', last)).toBeNull()
+})
+
+it('rounds fractional negative timestamps to the very next minute', () => {
+  expect(parseCron('* * * * *', -0.5)?.getTime()).toBe(0)
+  expect(parseCron('* * * * *', -60_000.5)?.getTime()).toBe(-60_000)
+})
