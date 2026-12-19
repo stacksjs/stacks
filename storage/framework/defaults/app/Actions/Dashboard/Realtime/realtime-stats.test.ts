@@ -28,3 +28,14 @@ describe('realtime dashboard statistics', () => {
     expect(result.events[0]?.occurredAt).toBe('2025-07-29T06:20:00.000Z')
   })
 })
+
+test('falls back to creation time for out-of-range clocks and lists undated events last', () => {
+  const event = { type: 'success', socket: 'a', details: 'Connected', time: 0, createdAt: '' }
+  const result = buildRealtimeStats([
+    { ...event, id: '1' },
+    { ...event, id: '2', time: 9e15, createdAt: '2026-01-01T01:02:03.004Z' },
+    { ...event, id: '3', time: 1_753_770_000 },
+  ])
+  expect(result.overview.recordedEvents).toBe(3)
+  expect(result.events.map(row => row.occurredAt)).toEqual(['2026-01-01T01:02:03.004Z', '2025-07-29T06:20:00.000Z', ''])
+})

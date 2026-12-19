@@ -19,22 +19,36 @@ export default new Action({
     const id = webhookId(request)
     if (!id)
       return response.json({ message: 'A valid endpoint id is required.' }, 400)
-    const url = dashboardRequestValue(request, 'url') || undefined
-    const events = eventList(request.get('events'))
-    const status = dashboardRequestValue(request, 'status')
-    if (status && status !== 'active' && status !== 'disabled')
+    const rawUrl = request.get<unknown>('url')
+    const url = typeof rawUrl === 'string' ? rawUrl.trim() : undefined
+    if (rawUrl !== undefined && !url)
+      return response.json({ message: 'url must be non-empty text.' }, 422)
+    const rawEvents = request.get<unknown>('events')
+    const events = eventList(rawEvents)
+    if (rawEvents !== undefined && !events?.length)
+      return response.json({ message: 'Supply event names or * for all events.' }, 422)
+    const rawStatus = request.get<unknown>('status')
+    const status = typeof rawStatus === 'string' ? rawStatus.trim() : undefined
+    if (rawStatus !== undefined && status !== 'active' && status !== 'disabled')
       return response.json({ message: 'status is `active` or `disabled`.' }, 422)
     if (!url && !events && !status)
       return response.json({ message: 'Send url, events or status to change.' }, 422)
 
     try {
-      if (url || events)
-        await updateWebhookEndpoint(id, { url, events })
-      if (status === 'active')
+      // The editor resends the current status on ordinary edits. Only a
+      // transition should reset failure counts or replace the disable reason.
+      let endpoint = url || events
+        ? await updateWebhookEndpoint(id, { url, events })
+        : await findWebhookEndpoint(id)
+      const reason = dashboardRequestValue(request, 'reason')
+      if (endpoint && status === 'active' && endpoint.status !== status) {
         await enableWebhookEndpoint(id)
-      else if (status === 'disabled')
-        await disableWebhookEndpoint(id, dashboardRequestValue(request, 'reason') || 'Disabled from the dashboard.')
-      const endpoint = await findWebhookEndpoint(id)
+        endpoint = await findWebhookEndpoint(id)
+      }
+      else if (endpoint && status === 'disabled' && (endpoint.status !== status || reason)) {
+        await disableWebhookEndpoint(id, reason || 'Disabled from the dashboard.')
+        endpoint = await findWebhookEndpoint(id)
+      }
       if (!endpoint)
         return response.json({ message: 'Webhook endpoint not found.' }, 404)
       return response.json({ endpoint: serializeWebhookEndpoint(endpoint) })

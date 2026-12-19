@@ -9,17 +9,19 @@ export interface WebsocketEventRow {
 
 function timestamp(event: WebsocketEventRow): number {
   const raw = Number(event.time || 0)
-  if (raw > 0)
+  if (raw > 0 && raw <= 8_640_000_000_000_000)
     return raw < 10_000_000_000 ? raw * 1000 : raw
-  return new Date(event.createdAt).getTime()
+  const created = Date.parse(event.createdAt)
+  return Number.isFinite(created) ? created : Number.NEGATIVE_INFINITY
 }
 
 export function buildRealtimeStats(rows: WebsocketEventRow[]) {
-  const events = [...rows]
-    .sort((left, right) => timestamp(right) - timestamp(left))
-    .map(event => ({
+  const events = rows
+    .map(event => ({ event, time: timestamp(event) }))
+    .sort((left, right) => right.time - left.time)
+    .map(({ event, time }) => ({
       ...event,
-      occurredAt: new Date(timestamp(event)).toISOString(),
+      occurredAt: Number.isFinite(time) ? new Date(time).toISOString() : '',
     }))
 
   const successes = events.filter(event => event.type === 'success').length

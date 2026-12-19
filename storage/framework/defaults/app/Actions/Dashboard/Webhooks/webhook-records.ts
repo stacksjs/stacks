@@ -98,8 +98,11 @@ export function webhookId(request: RequestInstance, name = 'id'): string | null 
 export function eventList(value: unknown): string[] | undefined {
   if (value === undefined || value === null || value === '')
     return undefined
-  const list = Array.isArray(value) ? value : String(value).split(',')
-  return list.map(item => String(item).trim()).filter(Boolean)
+  if (typeof value === 'string')
+    return value.split(',').map(item => item.trim()).filter(Boolean)
+  if (!Array.isArray(value) || !value.every(item => typeof item === 'string' && item.trim()))
+    return undefined
+  return value.map(item => item.trim())
 }
 
 /** `owner_type` and `owner_id` from the query or body, when both are given and short enough to be stored. */

@@ -124,3 +124,23 @@ describe('webhook records', () => {
     expect(webhookErrorResponse(new WebhookError('x', 'invalid'), 'm', 'a').status).toBe(422)
   })
 })
+
+it('rejects an incomplete webhook edit before applying any status or event changes', async () => {
+  const id = '00000000-0000-0000-0000-000000000000'
+  for (const edit of [
+    { status: 'disabled', events: '' },
+    { status: 'disabled', url: '  ' },
+    { status: ' ', events: '*' },
+    { status: 'disabled', events: [null] },
+  ]) {
+    expect((await body(await Update.handle(request(edit, { id })))).status).toBe(422)
+  }
+})
+
+it('preserves the original disable reason when an edit repeats the current status', async () => {
+  const { endpoint } = await createWebhookEndpoint({ type: 'Team', id: 7 }, { url: 'http://127.0.0.1:9/hook', events: ['*'] })
+  const params = { id: endpoint.id }
+  await Update.handle(request({ status: 'disabled', reason: 'Maintenance' }, params))
+  const result = await body(await Update.handle(request({ status: 'disabled', events: ['batch.completed'] }, params)))
+  expect(result.json.endpoint).toMatchObject({ disabled_reason: 'Maintenance', events: ['batch.completed'] })
+})
