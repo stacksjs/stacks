@@ -63,3 +63,19 @@ test('date fields accept canonical calendar dates and reject normalized or non-d
     expect(validateSubmission(definition, { date }).ok).toBe(false)
   expect(validateSubmission(definition, { date: '2024-02-29' }).ok).toBe(true)
 })
+
+test('skipped wizard steps neither bill old answers nor require missing ones', () => {
+  const definition = form([field('kind'), field('base', 'currency'), field('extra', 'currency')], {
+    payment: { mode: 'field_sum' },
+    steps: [{
+      id: 'extras', title: 'Extras', fields: ['extra'],
+      condition: { action: 'show', logic: 'all', rules: [{ field: 'kind', op: 'eq', value: 'premium' }] },
+    }],
+  })
+  const basic = { kind: 'basic', base: 100 }
+  const result = validateSubmission(definition, { ...basic, extra: 500 })
+  expect(result.ok && result.amountCents).toBe(100)
+  expect(result.ok && result.values).toEqual(basic)
+  expect(validateSubmission(definition, basic).ok).toBe(true)
+  expect(validateSubmission(definition, { ...basic, kind: 'premium' }).ok).toBe(false)
+})

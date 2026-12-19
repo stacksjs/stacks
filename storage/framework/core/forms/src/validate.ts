@@ -1,7 +1,7 @@
 import type { FieldOptions, FormDefinition, FormFieldDefinition, SubmissionErrors, ValidateSubmissionResult } from './types'
 import { isCalendarDate } from '@stacksjs/datetime'
 import { isReservedFieldName } from './field-name'
-import { visibleFields } from './conditions'
+import { resolveVisibility } from './conditions'
 import { isOwnedUploadPath } from './uploads'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -294,7 +294,7 @@ export function validateSubmission(form: FormDefinition, payload: Record<string,
   if (form.fields.some(field => isReservedFieldName(field.name)))
     return { ok: false, errors: { _form: 'This form has an invalid field name.' } }
   let fields: FormFieldDefinition[]
-  try { fields = visibleFields(form.fields, payload) }
+  try { fields = resolveVisibility(form.fields, form.steps ?? form.settings.steps ?? [], payload).fields }
   catch (error) {
     if (!(error instanceof RangeError)) throw error
     return { ok: false, errors: { _form: 'This form has invalid field conditions.' } }

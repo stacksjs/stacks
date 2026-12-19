@@ -1,4 +1,4 @@
-import type { FieldConditions, FormFieldDefinition } from './types'
+import type { FieldConditions, FormFieldDefinition, FormStep } from './types'
 
 function toNumericOperand(value: unknown): number | null {
   if (typeof value === 'number')
@@ -53,23 +53,50 @@ export function evaluateConditions(conditions: FieldConditions | null | undefine
 
 /** Resolve controller visibility before using its value, independent of field order. */
 export function visibleFields<T extends Pick<FormFieldDefinition, 'name' | 'conditions'> & { position?: number }>(fields: T[], values: Record<string, unknown>): T[] {
+  return resolveVisibility(fields, [], values).fields
+}
+
+/** Step and field rules share a dependency graph. Only visible answers may control either. */
+export function resolveVisibility<T extends Pick<FormFieldDefinition, 'name' | 'conditions'> & { position?: number }>(
+  fields: T[],
+  steps: FormStep[],
+  values: Record<string, unknown>,
+): { fields: T[], steps: FormStep[] } {
+  const owners = new Map<string, FormStep[]>()
+  for (const step of steps) {
+    for (const name of step.fields) {
+      const group = owners.get(name) ?? []
+      group.push(step)
+      owners.set(name, group)
+    }
+  }
   const byName = new Map(fields.map(field => [field.name, field]))
   const visibility = new Map<string, boolean>()
   const resolving = new Set<string>()
-  const visible = (field: T): boolean => {
-    if (visibility.has(field.name)) return visibility.get(field.name)!
-    if (resolving.has(field.name)) throw new RangeError('Form conditions contain a cycle')
-    resolving.add(field.name)
+  function matches(condition?: FieldConditions | null): boolean {
     const controllers: Record<string, unknown> = Object.create(null)
-    for (const rule of field.conditions?.rules ?? []) {
+    for (const rule of condition?.rules ?? []) {
       const controller = byName.get(rule.field)
       if (controller && visible(controller) && Object.hasOwn(values, rule.field))
         controllers[rule.field] = values[rule.field]
     }
-    const result = evaluateConditions(field.conditions, controllers)
+    return evaluateConditions(condition, controllers)
+  }
+  function stepVisible(step: FormStep): boolean {
+    return matches(step.condition)
+  }
+  const visible = (field: T): boolean => {
+    if (visibility.has(field.name)) return visibility.get(field.name)!
+    if (resolving.has(field.name)) throw new RangeError('Form conditions contain a cycle')
+    resolving.add(field.name)
+    const group = owners.get(field.name)
+    const result = (!group || group.some(stepVisible)) && matches(field.conditions)
     resolving.delete(field.name)
     visibility.set(field.name, result)
     return result
   }
-  return fields.filter(visible).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+  return {
+    fields: fields.filter(visible).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)),
+    steps: steps.filter(stepVisible),
+  }
 }

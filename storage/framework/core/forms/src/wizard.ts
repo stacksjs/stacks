@@ -386,6 +386,10 @@ export interface SaveFormDraftInput {
   nowMs?: number
 }
 
+// Serialize the read/merge/write for one draft within this process. Independent
+// workers still need coordination in their shared storage adapter.
+const pendingSaves = new WeakMap<FormDraftStore, Map<string, Promise<void>>>()
+
 /** Save (or update) a wizard draft in `store` and return a signed resume token. */
 export async function saveFormDraft(
   store: FormDraftStore,
@@ -396,7 +400,6 @@ export async function saveFormDraft(
   const expiresAt = nowMs + (input.ttlMs ?? DEFAULT_DRAFT_TTL_MS)
 
   let draftId: string
-  let existing: StoredFormDraft | null = null
 
   if (input.draftId !== undefined || input.resumeToken !== undefined) {
     if (!input.resumeToken)
@@ -417,34 +420,46 @@ export async function saveFormDraft(
       throw new Error('[forms] resumeToken does not match the specified draftId')
 
     draftId = verified.payload.draftId
-    existing = await store.get(draftId, nowMs)
-    if (existing && existing.formUuid !== input.formUuid)
-      throw new Error('[forms] Draft belongs to a different form')
   }
   else {
     draftId = randomUUID()
   }
 
-  const draft: StoredFormDraft = {
-    draftId,
-    formUuid: input.formUuid,
-    stepIndex: input.stepIndex,
-    values: { ...(existing?.values ?? {}), ...input.values },
-    createdAt: existing?.createdAt ?? nowMs,
-    updatedAt: nowMs,
-    expiresAt,
+  const pending = pendingSaves.get(store) ?? new Map<string, Promise<void>>()
+  pendingSaves.set(store, pending)
+  const previous = pending.get(draftId)
+  const { promise, resolve } = Promise.withResolvers<void>()
+  pending.set(draftId, promise)
+  try {
+    if (previous) await previous
+    const existing = input.resumeToken ? await store.get(draftId, nowMs) : null
+    if (existing && existing.formUuid !== input.formUuid)
+      throw new Error('[forms] Draft belongs to a different form')
+
+    const draft: StoredFormDraft = {
+      draftId,
+      formUuid: input.formUuid,
+      stepIndex: input.stepIndex,
+      values: { ...(existing?.values ?? {}), ...input.values },
+      createdAt: existing?.createdAt ?? nowMs,
+      updatedAt: nowMs,
+      expiresAt,
+    }
+    const token = createFormDraftToken({
+      draftId,
+      formUuid: input.formUuid,
+      stepIndex: input.stepIndex,
+      expiresAt,
+      nowMs,
+    }, secret)
+
+    await store.save(draft)
+    return { draftId, token, expiresAt }
   }
-  await store.save(draft)
-
-  const token = createFormDraftToken({
-    draftId,
-    formUuid: input.formUuid,
-    stepIndex: input.stepIndex,
-    expiresAt,
-    nowMs,
-  }, secret)
-
-  return { draftId, token, expiresAt }
+  finally {
+    if (pending.get(draftId) === promise) pending.delete(draftId)
+    resolve()
+  }
 }
 
 export type ResumeFormDraftResult

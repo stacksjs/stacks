@@ -327,3 +327,27 @@ describe('@stacksjs/forms deep edge cases — conditions & spam', () => {
     expect(errRes).toEqual({ ok: false, errorCodes: ['http-503'] })
   })
 })
+
+test('overlapping autosaves merge answers from both steps', async () => {
+  const store = new InMemoryFormDraftStore()
+  const initial = { formUuid: 'signup', stepIndex: 0, values: { plan: 'personal' } }
+  const saved = await saveFormDraft(store, initial, SIGNING_SECRET)
+  const update = { ...initial, resumeToken: saved.token }
+  await Promise.all([
+    saveFormDraft(store, { ...update, values: { name: 'Ada' } }, SIGNING_SECRET),
+    saveFormDraft(store, { ...update, stepIndex: 1, values: { city: 'London' } }, SIGNING_SECRET),
+  ])
+  const resumed = await resumeFormDraft(store, saved.token, { secret: SIGNING_SECRET })
+  expect(resumed.ok && resumed.draft.values).toEqual({ plan: 'personal', name: 'Ada', city: 'London' })
+})
+
+test('invalid draft expiration leaves the last successful autosave intact', async () => {
+  const store = new InMemoryFormDraftStore()
+  const initial = { formUuid: 'signup', stepIndex: 0, values: { plan: 'personal' } }
+  const saved = await saveFormDraft(store, initial, SIGNING_SECRET)
+  await expect(saveFormDraft(store, {
+    ...initial, values: { plan: 'business' }, resumeToken: saved.token, ttlMs: Infinity,
+  }, SIGNING_SECRET)).rejects.toThrow(RangeError)
+  const resumed = await resumeFormDraft(store, saved.token, { secret: SIGNING_SECRET })
+  expect(resumed.ok && resumed.draft.values).toEqual(initial.values)
+})
