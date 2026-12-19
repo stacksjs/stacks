@@ -80,6 +80,24 @@ describe('blog feeds and auto-discovery', () => {
     expect(feed.items[0].content_html).toContain('<strong>first</strong>')
   })
 
+  it('keeps frontmatter out of feed content and serves the same post at its URL', async () => {
+    const path = join(root, 'content/blog/boundary.md')
+    writeFileSync(path, '\uFEFF--- \ntitle: Notes #1\ndate: 2025-04-01\ncustom: internal\n--- \nBody text')
+    try {
+      const feed = await renderBlogFeed(new Request('http://localhost/blog/feed.json'))
+      const data = await feed!.json() as { items: { title: string, content_html: string }[] }
+      const item = data.items.find(post => post.title === 'Notes #1')
+      expect(item?.content_html).toContain('Body text')
+      expect(item?.content_html).not.toContain('internal')
+      const page = await renderBlog(new Request('http://localhost/blog/boundary'))
+      expect(page?.status).toBe(200)
+      expect(await page!.text()).toContain('<h1>Notes #1</h1>')
+    }
+    finally {
+      rmSync(path)
+    }
+  })
+
   it('injects RSS and JSON Feed auto-discovery links into built blog pages and writes feed.json', async () => {
     const outDir = join(root, 'dist/blog')
     await buildBlog({ outDir, baseUrl: 'https://example.app' })

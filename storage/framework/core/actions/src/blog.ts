@@ -36,7 +36,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { articleCss, articleScript, renderPostHtml } from '@stacksjs/cms/article'
-import { loadPosts, tagsOf } from '@stacksjs/cms/blog'
+import { loadPost, loadPosts, tagsOf } from '@stacksjs/cms/blog'
 import { renderSafeMarkdown } from '@stacksjs/cms/markdown'
 import { usableOrigin } from './site-origin'
 
@@ -238,15 +238,11 @@ interface FeedPostRecord {
 }
 
 function readFeedPosts(origin: string, defaultAuthor: string): FeedPostRecord[] {
-  return listPosts().slice(0, 50).map((entry) => {
-    const file = join(CONTENT_DIR, `${entry.slug}.md`)
-    let fm: Record<string, any> = entry.fm
-    let body = ''
-    if (existsSync(file)) {
-      const parsed = splitFrontmatter(readFileSync(file, 'utf-8'))
-      fm = { ...entry.fm, ...parsed.frontmatter }
-      body = parsed.body
-    }
+  return listPosts().slice(0, 50).flatMap((entry) => {
+    const post = loadPost(entry.slug, { dir: CONTENT_DIR })
+    if (!post)
+      return []
+    const { frontmatter: fm, body } = post
     const contentHtml = body ? absolutizeRelativeHtmlUrls(renderSafeMarkdown(body, { allowVideos: true }), origin) : ''
     const contentText = contentHtml ? stripTags(contentHtml) : String(fm.description || '')
     const image = resolvePublicUrl(fm.image || fm.cover || firstMarkdownImage(body), origin)
@@ -584,25 +580,6 @@ async function notFoundHtml(bp: BunPress): Promise<string> {
   return bp.wrapInLayout(await blogChrome() + body + await blogFooter(), await blogConfig(bp, { title: 'Not found' }), '/blog', 'page')
 }
 
-/** A post's YAML frontmatter and the Markdown after it. */
-function splitFrontmatter(raw: string): { frontmatter: Record<string, any>, body: string } {
-  const normalized = raw.replace(/\r\n/g, '\n')
-  const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(normalized)
-  if (!match)
-    return { frontmatter: {}, body: normalized }
-  let frontmatter: unknown
-  try {
-    frontmatter = Bun.YAML.parse(match[1] ?? '')
-  }
-  catch {
-    frontmatter = null
-  }
-  return {
-    frontmatter: frontmatter && typeof frontmatter === 'object' && !Array.isArray(frontmatter) ? frontmatter as Record<string, any> : {},
-    body: normalized.slice(match[0].length),
-  }
-}
-
 function unescapeHtml(s: string): string {
   return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, '\'').replace(/&amp;/g, '&')
 }
@@ -624,23 +601,14 @@ async function highlightCodeBlocks(bp: BunPress, html: string): Promise<string> 
 /** Full HTML for a single post, or null if the markdown file doesn't exist. */
 async function postHtml(bp: BunPress, slug: string, origin: string): Promise<string | null> {
   const cfg = await site()
-  const file = join(CONTENT_DIR, `${slug}.md`)
-  if (!existsSync(file))
+  const post = loadPost(slug, { dir: CONTENT_DIR })
+  if (!post)
     return null
 
-  const raw = readFileSync(file, 'utf-8')
-  const { frontmatter: fm, body } = splitFrontmatter(raw)
+  const { frontmatter: fm, body } = post
   // Figures, image grids sized from the files in public/, lazy loading,
   // click-to-zoom and embeds for bare links (see @stacksjs/cms/article).
   const html = renderPostHtml(await highlightCodeBlocks(bp, renderSafeMarkdown(body, { allowVideos: true })))
-
-  // Only real posts (title + date) are served; prose docs in content/blog/
-  // (e.g. STRATEGY.md) are not addressable as posts. `draft: true` 404s here as
-  // well as hiding from the listing, so an unpublished post has no public URL.
-  // BunPress parses YAML, so `draft` arrives as a boolean, not the string the
-  // single-line parser behind `listPosts` sees.
-  if (!fm.title || !fm.date || fm.draft === true || fm.draft === 'true')
-    return null
 
   const author = fm.author || cfg.author
   const initial = escapeHtml(author.charAt(0).toUpperCase())

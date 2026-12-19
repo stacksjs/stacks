@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
+import { parseFrontmatter, splitFrontmatter } from '@stacksjs/cms/blog'
 
 /**
  * Where the posts live.
@@ -125,29 +126,6 @@ function assertSafeSlug(slug: string): string {
   return slug
 }
 
-/** Minimal single-line `key: value` parser. Mirrors `blog.ts`. */
-function parseFrontmatter(md: string): { data: Record<string, string>, body: string } {
-  const m = md.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/)
-  if (!m)
-    return { data: {}, body: md }
-
-  const data: Record<string, string> = {}
-  for (const line of (m[1] ?? '').split('\n')) {
-    const i = line.indexOf(':')
-    if (i === -1)
-      continue
-    const key = line.slice(0, i).trim()
-    let val = line.slice(i + 1).trim()
-    if (val.startsWith('"') && val.endsWith('"') && val.length >= 2)
-      val = val.slice(1, -1).replace(/\\(["\\])/g, '$1')
-    else if (val.startsWith('\'') && val.endsWith('\'') && val.length >= 2)
-      val = val.slice(1, -1).replace(/''/g, '\'')
-    data[key] = val
-  }
-
-  return { data, body: m[2] ?? '' }
-}
-
 /**
  * Serialise one frontmatter value.
  *
@@ -170,7 +148,7 @@ function serialiseValue(key: string, value: string): string {
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 }
 
-function toFileContents(post: BlogPost): string {
+function toFileContents(post: BlogPost, original: string): string {
   const fm: string[] = []
 
   for (const key of FIELD_ORDER) {
@@ -190,6 +168,13 @@ function toFileContents(post: BlogPost): string {
       continue
 
     fm.push(`${key}: ${serialiseValue(key, value)}`)
+  }
+
+  // Keep unmanaged lines verbatim, including comments and YAML block lists.
+  for (const line of splitFrontmatter(original).lines) {
+    const colon = line.indexOf(':')
+    if (colon < 0 || !FIELD_ORDER.some(key => key === line.slice(0, colon).trim()))
+      fm.push(line)
   }
 
   const body = post.body.replace(/\s+$/, '')
@@ -266,7 +251,8 @@ export function getBlogPost(slug: string): BlogPost | null {
 /**
  * Create or update a post file.
  *
- * Pass `originalSlug` to rename: the new file is written first, then the old one
+ * Pass `originalSlug` to edit. Omitted fields keep their current values.
+ * When renaming, the new file is written first, then the old one
  * is removed, so a failure mid-way leaves the original post intact.
  */
 export function saveBlogPost(input: BlogPostInput): BlogPost {
@@ -274,7 +260,7 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
   if (!title)
     throw new BlogAdminError('A title is required.')
 
-  const slug = assertSafeSlug(String(input.slug ?? '').trim() || slugify(title))
+  const slug = assertSafeSlug(String(input.slug ?? input.originalSlug ?? '').trim() || slugify(title))
   const originalSlug = input.originalSlug ? assertSafeSlug(input.originalSlug) : ''
   const isRename = !!originalSlug && originalSlug !== slug
 
@@ -286,14 +272,16 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
   if (originalSlug && !existsSync(fileFor(originalSlug)))
     throw new BlogAdminError(`No post found with the slug "${originalSlug}".`, 404)
 
-  const date = String(input.date ?? '').trim() || new Date().toISOString().slice(0, 10)
+  const original = originalSlug ? readFileSync(fileFor(originalSlug), 'utf8') : ''
+  const previous = originalSlug ? hydrate(originalSlug, original, '') : null
+  const date = String(input.date ?? previous?.date ?? '').trim() || new Date().toISOString().slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
     throw new BlogAdminError('Date must be in YYYY-MM-DD format.')
 
-  const body = String(input.body ?? '').trim()
+  const body = String(input.body ?? previous?.body ?? '').trim()
   if (Buffer.byteLength(body, 'utf-8') > 512 * 1024)
     throw new BlogAdminError('Post body must be 512 KB or smaller.', 422)
-  const poster = String(input.poster ?? '').trim()
+  const poster = String(input.poster ?? previous?.poster ?? '').trim()
   if (poster && !/^(?:https?:\/\/|\/(?!\/))/i.test(poster))
     throw new BlogAdminError('Poster URL must be an http(s) URL or site-relative path.', 422)
   const { wordCount, readingTime } = readingTimeFor(body)
@@ -301,13 +289,13 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
   const post: BlogPost = {
     slug,
     title,
-    description: String(input.description ?? '').trim(),
+    description: String(input.description ?? previous?.description ?? '').trim(),
     date,
-    author: String(input.author ?? '').trim(),
-    authorBio: String(input.authorBio ?? '').trim(),
+    author: String(input.author ?? previous?.author ?? '').trim(),
+    authorBio: String(input.authorBio ?? previous?.authorBio ?? '').trim(),
     poster,
-    featured: input.featured === true,
-    draft: input.draft === true,
+    featured: (input.featured ?? previous?.featured) === true,
+    draft: (input.draft ?? previous?.draft) === true,
     body,
     wordCount,
     readingTime,
@@ -320,7 +308,7 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
   const target = fileFor(slug)
   const tempPath = `${target}.${process.pid}.${randomUUID()}.tmp`
   try {
-    writeFileSync(tempPath, toFileContents(post), 'utf-8')
+    writeFileSync(tempPath, toFileContents(post, original), 'utf-8')
     renameSync(tempPath, target)
   }
   finally {

@@ -137,6 +137,24 @@ export function isPostSlug(slug: string): boolean {
   return SLUG.test(slug)
 }
 
+/** Keep the source lines for editors that only manage some frontmatter fields. */
+export function splitFrontmatter(markdown: string): { lines: string[], body: string } {
+  const normalized = markdown.replace(/\r\n/g, '\n')
+  const opening = /^\uFEFF?---[ \t]*\n/.exec(normalized)
+  if (!opening)
+    return { lines: [], body: markdown }
+
+  const rest = normalized.slice(opening[0].length)
+  const closing = /^---[ \t]*(?:\n|$)/m.exec(rest)
+  if (!closing)
+    return { lines: [], body: markdown }
+
+  return {
+    lines: closing.index ? rest.slice(0, closing.index - 1).split('\n') : [],
+    body: rest.slice(closing.index + closing[0].length),
+  }
+}
+
 /**
  * `key: value` lines between `---` fences, quotes optional. A value may
  * contain colons; only the first one separates the key. Simple YAML block
@@ -144,9 +162,7 @@ export function isPostSlug(slug: string): boolean {
  * reading `data.tags` or `data.authors` handle both inline and block syntax.
  */
 export function parseFrontmatter(markdown: string): { data: Record<string, string>, body: string } {
-  const match = markdown.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/)
-  if (!match)
-    return { data: {}, body: markdown }
+  const { lines, body } = splitFrontmatter(markdown)
 
   const data: Record<string, string> = {}
   const listBuckets = new Map<string, string[]>()
@@ -154,12 +170,14 @@ export function parseFrontmatter(markdown: string): { data: Record<string, strin
 
   const unquote = (raw: string): string => {
     const trimmed = raw.trim()
-    if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith('\'') && trimmed.endsWith('\'')))
-      return trimmed.slice(1, -1)
+    if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"'))
+      return trimmed.slice(1, -1).replace(/\\(["\\])/g, '$1')
+    if (trimmed.length >= 2 && trimmed.startsWith('\'') && trimmed.endsWith('\''))
+      return trimmed.slice(1, -1).replace(/''/g, '\'')
     return trimmed
   }
 
-  for (const line of (match[1] ?? '').split('\n')) {
+  for (const line of lines) {
     if (activeListKey && /^\s+-\s+/.test(line)) {
       const item = unquote(line.replace(/^\s+-\s+/, ''))
       if (item) {
@@ -177,7 +195,10 @@ export function parseFrontmatter(markdown: string): { data: Record<string, strin
       continue
     }
     const key = line.slice(0, colon).trim()
-    const value = unquote(line.slice(colon + 1))
+    const raw = line.slice(colon + 1)
+    const value = key === 'draft' || key === 'featured'
+      ? unquote(raw.replace(/\s+#.*$/, '')).toLowerCase()
+      : unquote(raw)
     if (key) {
       data[key] = value
       activeListKey = value === '' ? key : null
@@ -192,7 +213,7 @@ export function parseFrontmatter(markdown: string): { data: Record<string, strin
       data[key] = items.join(', ')
   }
 
-  return { data, body: match[2] ?? '' }
+  return { data, body }
 }
 
 /**
