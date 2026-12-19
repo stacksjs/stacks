@@ -3,13 +3,14 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { isBackupFileName, readBackupManifestSync } from './backup-metadata'
 
 /**
  * Zero-copy read-only SQLite backup verifier.
  *
- * Inspects the newest managed `.sqlite` backup (ignoring un-checksummed
- * `pre-deploy-*` snapshots when managed backups exist), streams SHA-256 in
- * 64 KiB chunks against its `.sha256` sidecar, and runs read-only
+ * Checks the newest managed dump by timestamp in its name, even when
+ * files have been copied or touched. Streams SHA-256 in
+ * 64 KiB chunks against its manifest or legacy checksum, and runs read-only
  * `PRAGMA integrity_check` and `PRAGMA foreign_key_check`.
  */
 
@@ -23,11 +24,16 @@ export interface SqliteBackupVerificationReceipt {
   error?: string
 }
 
-function sha256FileChunkedSync(filePath: string): string {
+function sqliteSha256Sync(filePath: string): string {
   const hash = createHash('sha256')
   const buf = Buffer.allocUnsafe(64 * 1024)
   const fd = openSync(filePath, 'r')
   try {
+    const header = 'SQLite format 3\0'
+    const length = readSync(fd, buf, 0, header.length, null)
+    if (length !== header.length || buf.toString('latin1', 0, length) !== header)
+      throw new Error('Backup has no valid SQLite header.')
+    hash.update(buf.subarray(0, length))
     while (true) {
       const bytesRead = readSync(fd, buf, 0, buf.length, null)
       if (bytesRead <= 0)
@@ -47,47 +53,31 @@ export function verifyLatestSqliteBackup(backupDir: string): SqliteBackupVerific
     return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'Backup directory does not exist.' }
   }
 
-  const allSqlite = readdirSync(backupDir).filter(name => name.endsWith('.sqlite'))
-  const managedBackups = allSqlite.filter(name => !name.startsWith('pre-deploy-'))
-  const candidates = managedBackups.length > 0 ? managedBackups : allSqlite
-
-  const entries = candidates
-    .map((name) => {
-      const fullPath = join(backupDir, name)
-      let mtimeMs = 0
-      try {
-        mtimeMs = statSync(fullPath).mtimeMs
-      }
-      catch {}
-      return { name, fullPath, mtimeMs }
-    })
-    .sort((a, b) => {
-      if (b.mtimeMs !== a.mtimeMs)
-        return b.mtimeMs - a.mtimeMs
-      return b.name.localeCompare(a.name)
-    })
-
-  const latest = entries[0]
+  const files = readdirSync(backupDir).sort()
+  const managed = files.findLast(name => isBackupFileName(name) && name.endsWith('.sqlite.sqlite'))
+  // Older installations used arbitrary names with a separate checksum.
+  const latest = managed ?? files.findLast(name => name.endsWith('.sqlite') && existsSync(join(backupDir, `${name}.sha256`)))
   if (!latest) {
-    return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'No .sqlite backups found.' }
+    return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'No managed SQLite backups found.' }
   }
 
-  const fullPath = latest.fullPath
-  const shaPath = `${fullPath}.sha256`
-  if (!existsSync(shaPath)) {
-    return {
-      ok: false,
-      backupFile: fullPath,
-      sha256Match: false,
-      sqliteIntegrity: 'unchecked',
-      verifiedAt,
-      error: `Latest backup ${latest.name} is missing its .sha256 sidecar checksum.`,
-    }
+  const fullPath = join(backupDir, latest)
+  let sha256Match = false
+  try {
+    const manifest = readBackupManifestSync(fullPath)
+    if (manifest && (manifest.file !== latest || manifest.engine !== 'sqlite' || manifest.encrypted !== false))
+      throw new Error(`The manifest does not identify ${latest} as a plain SQLite backup.`)
+    const size = statSync(fullPath).size
+    if (!size)
+      throw new Error('SQLite backup is empty.')
+    if (manifest && manifest.bytes !== size)
+      throw new Error('Backup size does not match its manifest.')
+    const expected = manifest?.sha256 ?? readFileSync(`${fullPath}.sha256`, 'utf8').trim().split(/\s+/)[0]
+    sha256Match = expected?.toLowerCase() === sqliteSha256Sync(fullPath)
   }
-
-  const expected = readFileSync(shaPath, 'utf8').trim().split(/\s+/)[0] || ''
-  const actual = sha256FileChunkedSync(fullPath)
-  const sha256Match = expected.length === 64 && expected.toLowerCase() === actual
+  catch (error) {
+    return { ok: false, backupFile: fullPath, sha256Match, sqliteIntegrity: 'unchecked', verifiedAt, error: String(error) }
+  }
 
   let sqliteIntegrity = 'error'
   let foreignKeyViolations = 0
@@ -122,6 +112,6 @@ export function verifyLatestSqliteBackup(backupDir: string): SqliteBackupVerific
     sqliteIntegrity,
     foreignKeyViolations,
     verifiedAt,
-    ...(ok ? {} : { error: !sha256Match ? 'SHA-256 sidecar mismatch.' : foreignKeyViolations > 0 ? `${foreignKeyViolations} foreign key violation(s) detected.` : `SQLite integrity_check returned: ${sqliteIntegrity}` }),
+    ...(ok ? {} : { error: !sha256Match ? 'SHA-256 checksum mismatch.' : foreignKeyViolations > 0 ? `${foreignKeyViolations} foreign key violation(s) detected.` : `SQLite integrity_check returned: ${sqliteIntegrity}` }),
   }
 }

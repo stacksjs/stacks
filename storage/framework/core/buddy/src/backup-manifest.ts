@@ -14,37 +14,16 @@
  * table names and counts, and is left unencrypted so it can be read without
  * the key.
  */
+import type { BackupManifest, TableCounts } from '@stacksjs/database/backup-metadata'
 import type { Readable } from 'node:stream'
 import type { BackupKey } from './backup-encryption'
 import type { BackupEngine, BackupTarget } from './database-backup'
 import { Buffer } from 'node:buffer'
+import { manifestPath, readBackupManifestSync } from '@stacksjs/database/backup-metadata'
 import { decryptedChunks, isEncryptedBackup } from './backup-encryption'
 
-/** Rows in each table, by the name the dump gives it. */
-export type TableCounts = Record<string, number>
-
-export interface BackupManifest {
-  version: 1
-  /** The dump's file name. */
-  file: string
-  engine: BackupEngine
-  /** The database name, or a SQLite file's base name. */
-  database: string
-  createdAt: string
-  /** The dump's size on disk. */
-  bytes: number
-  /** Of the file as stored: ciphertext for an encrypted dump. */
-  sha256: string
-  encrypted: boolean
-  /** The id of the key it was encrypted with, which names the key without revealing it. */
-  keyId: string | null
-  tables: TableCounts
-}
-
-/** Where a dump's manifest is written: beside it, with `.json` added. */
-export function manifestPath(dump: string): string {
-  return `${dump}.json`
-}
+export type { BackupManifest, TableCounts } from '@stacksjs/database/backup-metadata'
+export { manifestPath } from '@stacksjs/database/backup-metadata'
 
 /** The SHA-256 of a file, read a piece at a time. */
 export async function fileSha256(path: string): Promise<string> {
@@ -305,28 +284,9 @@ export async function writeBackupManifest(dump: string, manifest: BackupManifest
   return path
 }
 
-/** A dump's manifest, or null when it has none. Throws on one that is not a manifest. */
+/** Keep Buddy's async API while sharing the reader with synchronous verification. */
 export async function readBackupManifest(dump: string): Promise<BackupManifest | null> {
-  const { existsSync, readFileSync } = await import('node:fs')
-  const path = manifestPath(dump)
-  if (!existsSync(path))
-    return null
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(readFileSync(path, 'utf8'))
-  }
-  catch {
-    throw new Error(`${path} is not valid JSON.`)
-  }
-  const manifest = parsed as Partial<BackupManifest> | null
-  const counts = manifest?.tables
-  if (manifest?.version !== 1
-    || typeof manifest.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(manifest.sha256)
-    || typeof manifest.bytes !== 'number' || !Number.isSafeInteger(manifest.bytes) || manifest.bytes < 0
-    || !counts || typeof counts !== 'object' || Array.isArray(counts)
-    || !Object.values(counts).every(count => Number.isInteger(count) && (count as number) >= 0))
-    throw new Error(`${path} is not a backup manifest this version of Stacks can read.`)
-  return manifest as BackupManifest
+  return readBackupManifestSync(dump)
 }
 
 /**

@@ -918,15 +918,14 @@ export function db(buddy: CLI): void {
     })
 
   buddy
-    .command('db:verify-backup', 'Verify the newest SQLite backup SHA-256 sidecar, integrity_check, and foreign_key_check')
-    .option('--dir <path>', 'Backup directory to inspect (defaults to storage/backups)')
+    .command('db:verify-backup', 'Verify the newest SQLite backup checksum, integrity_check, and foreign_key_check')
+    .option('--out <path>', `Inspect this directory (default: DB_BACKUP_DIR, then backups.dir, then ${DEFAULT_BACKUP_DIR})`)
+    .option('--dir <path>', 'Alias for --out')
     .option('--json', 'Output JSON receipt', { default: false })
-    .action(async (options: { dir?: string, json?: boolean }) => {
+    .action(async (options: { out?: string, dir?: string, json?: boolean }) => {
       try {
-        const { resolve } = await import('node:path')
-        const { projectPath } = await import('@stacksjs/path')
         const { verifyLatestSqliteBackup } = await import('@stacksjs/database')
-        const dir = options.dir ? resolve(projectPath(), String(options.dir)) : resolve(projectPath(), 'storage/backups')
+        const dir = await backupDir(options.out ?? options.dir)
         const receipt = verifyLatestSqliteBackup(dir)
         if (options.json) {
           process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`)

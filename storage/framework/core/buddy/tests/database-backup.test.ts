@@ -14,7 +14,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -58,6 +58,8 @@ import {
   withoutPassword,
   writeDump,
 } from '../src/database-backup'
+import { verifyLatestSqliteBackup } from '@stacksjs/database/sqlite-backup-verify'
+import { buildBackupManifest, fileSha256, writeBackupManifest } from '../src/backup-manifest'
 import { generateBackupKey, parseBackupKey } from '../src/backup-encryption'
 
 let dir: string
@@ -81,6 +83,64 @@ function modeOf(path: string): number {
 
 // Permission bits are a POSIX idea; Windows answers 0o666 for every file.
 const posix = process.platform !== 'win32'
+
+describe('verifying SQLite backups', () => {
+  async function snapshot(year: number) {
+    const database = join(dir, 'live.db')
+    const db = new Database(database)
+    db.exec('CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY)')
+    db.close()
+    const target = { engine: 'sqlite' as const, database }
+    const createdAt = new Date(Date.UTC(year, 0, 1))
+    const dump = join(dir, backupFileName(target, createdAt))
+    const tables = await dumpSqlite(database, dump)
+    const manifest = await buildBackupManifest({ dump, target, createdAt, tables })
+    await writeBackupManifest(dump, manifest)
+    return { dump, manifest }
+  }
+
+  it('checks a schema-only dump against its own manifest, falling back to a legacy checksum only when absent', async () => {
+    const { dump, manifest } = await snapshot(2024)
+    expect(verifyLatestSqliteBackup(dir)).toMatchObject({ ok: true, backupFile: dump, sha256Match: true, sqliteIntegrity: 'ok' })
+    writeFileSync(`${dump}.sha256`, manifest.sha256)
+    await writeBackupManifest(dump, { ...manifest, bytes: manifest.bytes + 1 })
+    expect(verifyLatestSqliteBackup(dir).ok).toBe(false)
+    await writeBackupManifest(dump, { ...manifest, sha256: '0'.repeat(64) })
+    expect(verifyLatestSqliteBackup(dir)).toMatchObject({ ok: false, sha256Match: false })
+    writeFileSync(`${dump}.json`, '{')
+    expect(verifyLatestSqliteBackup(dir).ok).toBe(false)
+    rmSync(`${dump}.json`)
+    expect(verifyLatestSqliteBackup(dir).ok).toBe(true)
+  })
+
+  it('selects the newest managed SQLite timestamp despite copies, renamed files and newer mtimes', async () => {
+    const older = await snapshot(2023)
+    const latest = await snapshot(2024)
+    utimesSync(older.dump, 2000000000, 2000000000)
+    copyFileSync(older.dump, join(dir, '2099-renamed.sqlite'))
+    writeFileSync(join(dir, 'live.sqlite'), '')
+    writeFileSync(join(dir, 'pre-deploy-2099.sqlite'), '')
+    writeFileSync(join(dir, '2099-01-01T00-00-00-000.mysql.sql.gz'), '')
+    expect(verifyLatestSqliteBackup(dir)).toMatchObject({ ok: true, backupFile: latest.dump })
+  })
+  it('accepts legacy dumps with a checksum when there are no managed names', async () => {
+    const { dump, manifest } = await snapshot(2024)
+    const legacy = join(dir, 'app-2024-01-01.sqlite')
+    copyFileSync(dump, legacy)
+    writeFileSync(`${legacy}.sha256`, manifest.sha256)
+    rmSync(dump)
+    expect(verifyLatestSqliteBackup(dir)).toMatchObject({ ok: true, backupFile: legacy })
+  })
+
+  it('rejects empty or non-SQLite files even when the legacy checksum matches', async () => {
+    const dump = join(dir, '2024-01-01T00-00-00-000.sqlite.sqlite')
+    for (const bytes of ['', 'not a database'.repeat(100)]) {
+      writeFileSync(dump, bytes)
+      writeFileSync(`${dump}.sha256`, await fileSha256(dump))
+      expect(verifyLatestSqliteBackup(dir)).toMatchObject({ ok: false, backupFile: dump })
+    }
+  })
+})
 
 describe('which database a dump is taken of', () => {
   it('reads SQLite out of the connection the app actually opens', () => {
@@ -1217,6 +1277,32 @@ describe('buddy db:backup and db:restore with a backup key (stacksjs/stacks#3617
   seed.close()
 
   afterAll(() => rmSync(project, { recursive: true, force: true }))
+
+  it('verifies in the same directory as db:backup across defaults, config, env and flags', () => {
+    const configPath = join(project, 'config/database.ts')
+    const original = readFileSync(configPath, 'utf8')
+    function verify(directory: string, env: Record<string, string> = {}, flag?: string) {
+      const taken = run(['db:backup', ...(flag ? ['--out', directory] : [])], env)
+      expect(taken.code, taken.out).toBe(0)
+      const verified = run(['db:verify-backup', '--json', ...(flag ? [flag, directory] : [])], env)
+      expect(verified.code, verified.out).toBe(0)
+      const path = realpathSync(join(project, directory))
+      const dump = readdirSync(path).find(isBackupFileName)!
+      expect(JSON.parse(verified.stdout)).toMatchObject({ ok: true, backupFile: join(path, dump) })
+    }
+    try {
+      verify('storage/backups/database')
+      writeFileSync(configPath, original.replace('export default {', "export default { backups: { dir: 'configured' },"))
+      verify('configured')
+      const env = { DB_BACKUP_DIR: 'environment' }
+      verify('environment', env)
+      verify('explicit-out', env, '--out')
+      verify('explicit-dir', env, '--dir')
+    }
+    finally {
+      writeFileSync(configPath, original)
+    }
+  }, 60_000)
 
   it('prints a key alone on standard output, ready for env:set --stdin', () => {
     const printed = run(['db:backup-key'])

@@ -38,6 +38,7 @@
  * database it owns. No superuser, so no copy of that rule to drift.
  */
 
+import type { BackupEngine } from '@stacksjs/database/backup-metadata'
 import type { ComplianceProfile } from '@stacksjs/types'
 import type { BackupKey } from './backup-encryption'
 import type { TableCounts } from './backup-manifest'
@@ -45,11 +46,12 @@ import { Buffer } from 'node:buffer'
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, writeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
+import { isBackupFileName } from '@stacksjs/database/backup-metadata'
 import { BackupEncryptor, decryptedChunks, decryptFile, ENCRYPTED_BACKUP_SUFFIX, encryptFile, isEncryptedBackup } from './backup-encryption'
 import { countSqliteRows } from './backup-manifest'
 
-/** Engines a dump can be taken of. */
-export type BackupEngine = 'sqlite' | 'postgres' | 'mysql'
+export type { BackupEngine } from '@stacksjs/database/backup-metadata'
+export { isBackupFileName } from '@stacksjs/database/backup-metadata'
 
 /**
  * Who may read a dump: the user that took it, and nobody else.
@@ -228,16 +230,6 @@ export function backupFileName(target: BackupTarget, at: Date, options: { encryp
   const extension = target.engine === 'sqlite' ? 'sqlite' : 'sql.gz'
   // An encrypted dump says so in its name, so a restore knows it needs the key.
   return `${stamp}.${target.engine}.${extension}${options.encrypted ? ENCRYPTED_BACKUP_SUFFIX : ''}`
-}
-
-/**
- * Does this name look like something {@link backupFileName} produced?
- *
- * Uncompressed `.sql` is still recognised: dumps taken before #3079 have to
- * keep counting toward retention and stay restorable.
- */
-export function isBackupFileName(name: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}T[\d-]+\.(?:sqlite|postgres|mysql)\.(?:sqlite|sql|sql\.gz)(?:\.enc)?$/.test(name)
 }
 
 /** Is this dump gzipped, under any encryption, so it has to be inflated on its way back in? */
