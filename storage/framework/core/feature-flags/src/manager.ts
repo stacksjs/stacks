@@ -455,8 +455,8 @@ export class FeatureFlagManager {
     let record = raw === undefined ? undefined : decodeStored(raw)
     if (record?.assigned) {
       if (!hasLapsed(record, this.now())) return { value: record.value, source: 'stored' }
-      await this.dropLapsed(name, scopeKey, raw!)
-      record = undefined
+      record = await this.dropLapsed(name, scopeKey, raw!)
+      if (record?.assigned) return { value: record.value, source: 'stored' }
     }
     const rollout = await this.activeRollout(name)
     if (rollout && featureBucket(`${name}\0${scopeKey}`) < rollout.percentage!)
@@ -478,24 +478,34 @@ export class FeatureFlagManager {
     }
     if (raw === null) return undefined
     const record = decodeStored(raw)
-    if (!record.assigned || record.percentage === undefined) return undefined
-    if (hasLapsed(record, this.now())) {
-      await this.dropLapsed(name, ROLLOUT_SCOPE, raw)
-      return undefined
-    }
-    return record
+    const current = hasLapsed(record, this.now()) ? await this.dropLapsed(name, ROLLOUT_SCOPE, raw) : record
+    return current?.assigned && current.percentage !== undefined ? current : undefined
   }
 
   /**
    * Delete a decision whose date has passed, unless it was replaced since it
    * was read: a fresh decision another process stored in the meantime stays.
    */
-  private async dropLapsed(name: string, scopeKey: string, lapsed: FeatureValue): Promise<void> {
-    this.activeCache().delete(evaluationKey(name, scopeKey))
+  private async dropLapsed(name: string, scopeKey: string, lapsed: FeatureValue): Promise<StoredFeature | undefined> {
+    const key = evaluationKey(name, scopeKey)
+    const cache = this.activeCache()
+    cache.delete(key)
     const driver = await this.driver()
-    const current = await driver.get(name, scopeKey)
-    if (current !== undefined && JSON.stringify(current) === JSON.stringify(lapsed))
-      await driver.delete(name, scopeKey)
+    if (driver.deleteIfUnchanged) {
+      await driver.deleteIfUnchanged(name, scopeKey, lapsed)
+    }
+    else {
+      // Older custom drivers only support a best-effort check.
+      const current = await driver.get(name, scopeKey)
+      if (current !== undefined && JSON.stringify(current) === JSON.stringify(lapsed))
+        await driver.delete(name, scopeKey)
+    }
+    const replacement = await driver.get(name, scopeKey)
+    if (replacement === undefined) return undefined
+    const record = decodeStored(replacement)
+    if (hasLapsed(record, this.now())) return undefined
+    cache.set(key, normalizeFeatureValue(replacement))
+    return record
   }
 
   private async resolveDefinition(

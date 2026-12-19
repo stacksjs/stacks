@@ -268,3 +268,13 @@ describe('the stored shape', () => {
     await expect(flags.activate('x', true, 'anything')).rejects.toThrow(TypeError)
   })
 })
+
+it('applies a replacement rollout on the very first read after expiry', async () => {
+  const { flags, driver, clock } = setup()
+  flags.define('layout', 'default')
+  await flags.value('layout')
+  await flags.rollout('layout', 100, { value: 'old', expiresAt: clock.now + DAY })
+  clock.now += DAY
+  await createFeatureFlags({ driver }).rollout('layout', 100, { value: 'new' })
+  expect(await flags.value('layout')).toBe('new')
+})

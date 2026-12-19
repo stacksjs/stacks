@@ -43,10 +43,16 @@ export class MemoryFeatureFlagDriver implements FeatureDriver {
   }
 
   async add(name: string, scopeKey: string, value: FeatureValue): Promise<FeatureValue> {
-    const stored = await this.get(name, scopeKey)
-    if (stored !== undefined) return stored
+    const stored = this.values.get(scopeKey)?.get(name)
+    if (stored !== undefined) return this.clone(stored)
     await this.set(name, scopeKey, value)
     return this.clone(value)
+  }
+
+  async deleteIfUnchanged(name: string, scopeKey: string, expected: FeatureValue): Promise<void> {
+    const current = this.values.get(scopeKey)?.get(name)
+    if (current !== undefined && JSON.stringify(current) === JSON.stringify(expected))
+      await this.delete(name, scopeKey)
   }
 
   async delete(name: string, scopeKey: string): Promise<void> {

@@ -39,3 +39,27 @@ describe('a first resolution racing another process', () => {
     expect(await flags.value('layout', 7)).toBe('visual')
   })
 })
+
+it('keeps one winner when simultaneous first writes reach the memory store', async () => {
+  const store = new MemoryFeatureFlagDriver()
+  const results = await Promise.all([
+    store.add('layout', 'global', false),
+    store.add('layout', 'global', true),
+  ])
+  expect(results).toEqual([false, false])
+  expect(await store.get('layout', 'global')).toBe(false)
+})
+
+it('keeps a renewed decision if it changes during expiry cleanup', async () => {
+  const store = new MemoryFeatureFlagDriver()
+  let now = 100
+  const flags = createFeatureFlags({ driver: store, now: () => now })
+  await flags.activate('layout', 'expired', null, { expiresAt: 101 })
+  now = 101
+  const read = flags.value('layout')
+  // The first reader has begun expiry cleanup. A second writer renews the row.
+  await Promise.resolve()
+  await store.set('layout', 'global', { $feature: { value: 'renewed', expiresAt: null } })
+  expect(await read).toBe('renewed')
+  expect((await flags.assignment('layout'))?.value).toBe('renewed')
+})

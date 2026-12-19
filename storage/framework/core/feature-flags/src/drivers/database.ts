@@ -153,6 +153,16 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
       .execute()
   }
 
+  async deleteIfUnchanged(name: string, scopeKey: string, expected: FeatureValue): Promise<void> {
+    await this.ready
+    await this.database
+      .deleteFrom(this.table)
+      .where('name', '=', name)
+      .where('scope', '=', scopeKey)
+      .where('value', '=', serialize(expected))
+      .execute()
+  }
+
   async delete(name: string, scopeKey: string): Promise<void> {
     await this.ready
     await this.database

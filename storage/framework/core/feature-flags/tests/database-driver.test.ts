@@ -143,3 +143,11 @@ describe('DatabaseFeatureFlagDriver with decisions and rollouts', () => {
     expect(await flags.assignments('db-beta')).toEqual([])
   })
 })
+
+it('compares a row and deletes it in one SQLite statement', async () => {
+  await driver.set('renewal', 'global', 'new')
+  await driver.deleteIfUnchanged('renewal', 'global', 'old')
+  expect(await driver.get('renewal', 'global')).toBe('new')
+  await driver.deleteIfUnchanged('renewal', 'global', 'new')
+  expect(await driver.get('renewal', 'global')).toBeUndefined()
+})

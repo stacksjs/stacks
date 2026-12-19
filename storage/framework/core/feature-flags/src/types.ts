@@ -158,6 +158,8 @@ export interface FeatureDriver {
    * uses `set`, and the later of two racing resolutions wins.
    */
   add?: (name: string, scopeKey: string, value: FeatureValue) => Promise<FeatureValue>
+  /** Atomically remove an expired row only if its stored value still matches. */
+  deleteIfUnchanged?: (name: string, scopeKey: string, expected: FeatureValue) => Promise<void>
   delete: (name: string, scopeKey: string) => Promise<void>
   deleteForAllScopes: (names?: readonly string[]) => Promise<void>
   clear: () => Promise<void>
