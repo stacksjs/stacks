@@ -21,9 +21,14 @@
 const PLATFORM_GLOBALS_SYMBOL = Symbol.for('stacks.platformGlobals')
 const HOST_GLOBALS: ReadonlySet<string> = (() => {
   const existing = (globalThis as Record<PropertyKey, unknown>)[PLATFORM_GLOBALS_SYMBOL]
-  if (existing instanceof Set)
-    return existing as ReadonlySet<string>
-  const snapshot = new Set(Object.getOwnPropertyNames(globalThis))
+  const snapshot = existing instanceof Set ? existing as Set<string> : new Set(Object.getOwnPropertyNames(globalThis))
+  // A job can import the ORM before the preloader. As in server/src/imports,
+  // exclude only models the ORM installed, leaving host-owned names protected.
+  const ormAdded = (globalThis as Record<PropertyKey, unknown>)[Symbol.for('stacks.ormModelGlobals')]
+  if (ormAdded instanceof Set) {
+    for (const name of ormAdded)
+      snapshot.delete(name)
+  }
   ;(globalThis as Record<PropertyKey, unknown>)[PLATFORM_GLOBALS_SYMBOL] = snapshot
   return snapshot
 })()

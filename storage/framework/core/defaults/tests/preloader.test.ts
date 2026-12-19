@@ -218,6 +218,32 @@ describe('auto-imports leave host globals alone', () => {
     expect(isProtectedGlobal('Worker', new Set())).toBeFalse()
   })
 
+  it('recognizes ORM models without replacing pre-existing globals when the ORM loads first', async () => {
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'stacks-orm-first-'))
+    tempDirs.push(tempDir)
+    const orm = resolve(import.meta.dir, '../../orm/src/index.ts')
+    const preloader = resolve(import.meta.dir, '../../../defaults/resources/plugins/preloader.ts')
+    const probe = resolve(tempDir, 'probe.ts')
+    await Bun.write(probe, `
+      globalThis.Product = class HostProduct {}
+      await import(${JSON.stringify(orm)})
+      const { isProtectedGlobal } = await import(${JSON.stringify(preloader)})
+      console.log(JSON.stringify({
+        registered: globalThis[Symbol.for('stacks.ormModelGlobals')].has('Post'),
+        post: isProtectedGlobal('Post'),
+        product: isProtectedGlobal('Product'),
+        worker: isProtectedGlobal('Worker'),
+      }))
+    `)
+    const child = Bun.spawn([process.execPath, '--no-install', '--no-env-file', probe, 'test'], {
+      cwd: tempDir,
+      stdout: 'pipe',
+    })
+    const output = await new Response(child.stdout).text()
+    expect(await child.exited).toBe(0)
+    expect(JSON.parse(output.trim().split('\n').at(-1)!)).toEqual({ registered: true, post: false, product: true, worker: true })
+  })
+
   it('the real preloader keeps the Web Worker and reportError', async () => {
     // From the repository root, so bunfig.toml preloads the real preloader
     // with the full auto-import graph, the way a Stacks process starts.
