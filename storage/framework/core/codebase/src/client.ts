@@ -65,6 +65,8 @@ const DEFAULT_IGNORE_DIRS = new Set([
 const DEFAULT_SOURCE_EXTENSIONS = new Set([
   '.ts',
   '.tsx',
+  '.mts',
+  '.cts',
   '.js',
   '.jsx',
   '.mjs',
@@ -79,12 +81,15 @@ const DEFAULT_SOURCE_EXTENSIONS = new Set([
 
 function countFileLines(filePath: string): { lines: number, bytes: number } {
   try {
-    const content = readFileSync(filePath, 'utf8')
-    const bytes = Buffer.byteLength(content, 'utf8')
-    if (content.length === 0)
-      return { lines: 0, bytes: 0 }
-    const lines = content.split(/\r?\n/).length
-    return { lines, bytes }
+    const content = readFileSync(filePath)
+    let lines = 0
+    for (let i = 0; i < content.length; i++) {
+      if (content[i] === 10 || (content[i] === 13 && content[i + 1] !== 10))
+        lines++
+    }
+    if (content.length && content.at(-1) !== 10 && content.at(-1) !== 13)
+      lines++
+    return { lines, bytes: content.length }
   }
   catch {
     return { lines: 0, bytes: 0 }
@@ -93,12 +98,12 @@ function countFileLines(filePath: string): { lines: number, bytes: number } {
 
 // Check each component of fixed discovery roots too. A linked parent such
 // as app/ would otherwise bypass the directory walk's link handling.
-function projectDirectory(root: string, path: string): boolean {
+function projectDirectory(root: string, path: string, ignoreDirs: Set<string>): boolean {
   let current = root
   try {
     for (const name of path.split('/')) {
       current = join(current, name)
-      if (!lstatSync(current).isDirectory())
+      if (ignoreDirs.has(name) || !lstatSync(current).isDirectory())
         return false
     }
     return true
@@ -128,10 +133,8 @@ function walkFiles(
 
     for (const entry of entries) {
       const name = entry.name
-      if (ignoreDirs.has(name))
-        continue
       const full = join(current, name)
-      if (entry.isDirectory())
+      if (entry.isDirectory() && !ignoreDirs.has(name))
         stack.push(full)
       else if (entry.isFile() && predicate(full, name))
         results.push(full)
@@ -152,7 +155,7 @@ function collectCategoryEntries(
   const entries: CodebaseFileEntry[] = []
 
   for (const relDir of dirs) {
-    if (!projectDirectory(rootDir, relDir))
+    if (!projectDirectory(rootDir, relDir, ignoreDirs))
       continue
     const absDir = join(rootDir, relDir)
     for (const filePath of walkFiles(absDir, ignoreDirs, predicate)) {
@@ -174,7 +177,7 @@ function collectCategoryEntries(
   return entries.sort((a, b) => a.path.localeCompare(b.path))
 }
 
-function discoverPackages(rootDir: string): CodebasePackageInfo[] {
+function discoverPackages(rootDir: string, ignoreDirs: Set<string>): CodebasePackageInfo[] {
   const packageRoots = [
     'storage/framework/core',
     'packages',
@@ -182,7 +185,7 @@ function discoverPackages(rootDir: string): CodebasePackageInfo[] {
   const found: CodebasePackageInfo[] = []
 
   for (const path of packageRoots) {
-    if (!projectDirectory(rootDir, path))
+    if (!projectDirectory(rootDir, path, ignoreDirs))
       continue
     const parent = join(rootDir, path)
     let children: string[]
@@ -196,7 +199,7 @@ function discoverPackages(rootDir: string): CodebasePackageInfo[] {
     for (const child of children) {
       const pkgDir = join(parent, child)
       const pkgJsonPath = join(pkgDir, 'package.json')
-      if (!projectDirectory(parent, child))
+      if (!projectDirectory(parent, child, ignoreDirs))
         continue
       try {
         if (!lstatSync(pkgJsonPath).isFile())
@@ -241,7 +244,7 @@ export function inspectCodebase(
     ? new Set(options.sourceExtensions)
     : DEFAULT_SOURCE_EXTENSIONS
 
-  const packages = discoverPackages(resolvedRoot)
+  const packages = discoverPackages(resolvedRoot, ignoreDirs)
   const models = collectCategoryEntries(resolvedRoot, ['app/Models'], ignoreDirs)
   const routes = collectCategoryEntries(resolvedRoot, ['routes'], ignoreDirs, (_p, name) =>
     (name.endsWith('.ts') || name.endsWith('.js')) && !name.startsWith('.'))
@@ -250,7 +253,7 @@ export function inspectCodebase(
   const events = collectCategoryEntries(resolvedRoot, ['app/Events'], ignoreDirs)
   const listeners = collectCategoryEntries(resolvedRoot, ['app/Listeners'], ignoreDirs)
   const tests = collectCategoryEntries(resolvedRoot, ['tests'], ignoreDirs, (_p, name) =>
-    /\.(test|spec)\.(ts|tsx|js|jsx|mts|mjs)$/.test(name))
+    /\.(test|spec)\.(ts|tsx|js|jsx|mts|mjs|cts|cjs)$/.test(name))
 
   const allSourceFiles = walkFiles(resolvedRoot, ignoreDirs, (_p, name) => sourceExtensions.has(extname(name)))
   const byExtension: Record<string, CodebaseExtensionStats> = {}

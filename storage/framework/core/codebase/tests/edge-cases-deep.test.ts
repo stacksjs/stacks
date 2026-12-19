@@ -126,3 +126,38 @@ test('inspection stays within the selected project even for linked app or packag
   expect(summary.packages).toEqual([])
   expect(summary.totals.files).toBe(1)
 })
+
+test('ignoreDirs skips category roots and package directories but never filters files', () => {
+  const root = makeTempDir()
+  mkdirSync(join(root, 'app/Models'), { recursive: true })
+  mkdirSync(join(root, 'packages/archive'), { recursive: true })
+  writeFileSync(join(root, 'app/Models/User.ts'), 'export {}')
+  writeFileSync(join(root, 'packages/archive/package.json'), '{}')
+  writeFileSync(join(root, 'live.ts'), 'export {}')
+
+  const summary = inspectCodebase(root, { ignoreDirs: ['app', 'archive', 'live.ts'] })
+  expect(summary.models).toEqual([])
+  expect(summary.packages).toEqual([])
+  expect(summary.totals.files).toBe(1)
+})
+
+test('statistics count physical lines and on-disk bytes even for non-UTF8 content', () => {
+  const root = makeTempDir()
+  mkdirSync(join(root, 'routes'))
+  writeFileSync(join(root, 'routes/api.ts'), 'first\r\nsecond\n')
+  writeFileSync(join(root, 'other.js'), Buffer.from([0xff, 13, 65]))
+  const summary = inspectCodebase(root)
+  expect(summary.routes[0]?.lines).toBe(2)
+  expect(summary.totals.byExtension['.js']).toEqual({ files: 1, lines: 2, bytes: 3 })
+  expect(summary.totals.lines).toBe(4)
+})
+
+test('module tests in ESM and CommonJS are included in both inventory and totals', () => {
+  const root = makeTempDir()
+  mkdirSync(join(root, 'tests'))
+  for (const name of ['app.test.mts', 'app.test.cts', 'app.spec.cjs'])
+    writeFileSync(join(root, 'tests', name), 'export {}')
+  const summary = inspectCodebase(root)
+  expect(summary.tests).toHaveLength(3)
+  expect(summary.totals.files).toBe(3)
+})
