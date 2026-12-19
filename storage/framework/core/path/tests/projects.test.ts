@@ -120,6 +120,22 @@ describe('whose buddy is running', () => {
 })
 
 describe('the machine project list', () => {
+  it('reserves distinct ports across services even when their ranges overlap', () => {
+    const shop = makeProject('shop')
+    const blog = makeProject('blog')
+    expect(reserveProjectPort(shop, 'dashboard', 3002)).toBe(3002)
+    expect(reserveProjectPort(blog, 'api', 3002)).toBe(3003)
+    expect(reserveProjectPort(shop, 'web', 3003)).toBe(3004)
+  })
+
+  it('keeps a reclaimed id when removing the previous project', () => {
+    const old = registerProject(makeProject('old/app'))!
+    rmSync(old.path, { recursive: true })
+    const current = registerProject(makeProject('new/app'))!
+    expect(forgetProject(old)).toBe(false)
+    expect(listProjects()).toEqual([current])
+  })
+
   it('keeps one entry per project and reads them back most recently used first', () => {
     const shop = makeProject('shop')
     const blog = makeProject('blog')
@@ -270,6 +286,26 @@ describe('transient checkouts', () => {
 })
 
 describe('findProject', () => {
+  it('does not redirect a stale exact match to another project', () => {
+    const stale = makeProject('shop')
+    registerProject(stale)
+    registerProject(makeProject('shop-admin'))
+    rmSync(join(stale, 'package.json'))
+    expect(findProject('shop', sandbox).project).toBeNull()
+    rmSync(stale, { recursive: true })
+    expect(findProject('shop', sandbox).project).toBeNull()
+  })
+
+  it('ignores a stale directory when matching project names', () => {
+    const stale = makeProject('shop')
+    const live = makeProject('other/shop')
+    registerProject(stale)
+    registerProject(live)
+    rmSync(join(stale, 'package.json'))
+    expect(findProject('shop', sandbox).project?.path).toBe(live)
+    expect(pruneProjects().map(project => project.path)).toEqual([stale])
+  })
+
   it('uses the project containing a symlinked subdirectory', () => {
     const shop = makeProject('shop')
     const blog = makeProject('blog')

@@ -338,7 +338,7 @@ export function reserveProjectPort(root: string, service: string, base: number):
     // keeps its port for when it is.
     const taken = new Set(
       listProjects({ includeMissing: true })
-        .map(other => (other.ports && Object.hasOwn(other.ports, service) ? other.ports[service] : undefined))
+        .flatMap(other => Object.values(other.ports ?? {}))
         .filter((p): p is number => typeof p === 'number' && Number.isInteger(p)),
     )
     let port = base
@@ -392,9 +392,12 @@ export function listProjects(options: ListProjectsOptions = {}): RegisteredProje
 }
 
 /** Take a project off the list. The project itself is not touched. */
-export function forgetProject(project: Pick<RegisteredProject, 'id'>): boolean {
+export function forgetProject(project: Pick<RegisteredProject, 'id'> & { path?: string }): boolean {
   const file = entryPath(project.id)
   if (!file || !existsSync(file))
+    return false
+
+  if (project.path !== undefined && readEntry(project.id)?.path !== project.path)
     return false
 
   rmSync(file, { force: true })
@@ -457,7 +460,7 @@ export function findProject(query: string, cwd: string = process.cwd()): Project
     return projectAt(resolve(cwd, expandHome(wanted)))
 
   const needle = wanted.toLowerCase()
-  const projects = listProjects()
+  const projects = listProjects({ includeMissing: true })
   const tiers = [
     projects.filter(project => project.id === needle || project.name.toLowerCase() === needle),
     projects.filter(project => project.id.startsWith(needle) || project.name.toLowerCase().startsWith(needle)),
@@ -465,10 +468,12 @@ export function findProject(query: string, cwd: string = process.cwd()): Project
   ]
 
   for (const matches of tiers) {
-    if (matches.length === 1)
-      return { project: matches[0]!, candidates: [] }
-    if (matches.length > 1)
-      return { project: null, candidates: matches }
+    const live = matches.filter(project => isProjectRoot(project.path))
+    if (live.length === 1)
+      return { project: live[0]!, candidates: [] }
+    // A stale exact name must not silently select a different app by prefix.
+    if (live.length > 1 || (matches === tiers[0] && matches.length > 0))
+      return { project: null, candidates: live }
   }
 
   const directory = resolve(cwd, wanted)
