@@ -414,6 +414,12 @@ function defaultResolveClientIp(
 let activeIpTrackerCleanup: (() => void) | null = null
 
 let serverInstance: BroadcastServer | null = null
+let serverLifetime = new AbortController()
+
+/** @internal Streams must reconnect when the engine they subscribed to goes away. */
+export function serverLifetimeSignal(): AbortSignal {
+  return serverLifetime.signal
+}
 let removeReplayHook: (() => void) | null = null
 let clusterFanout: RedisClusterFanout | null = null
 let removeClusterListener: (() => void) | null = null
@@ -500,6 +506,8 @@ export function setServer(server: BroadcastServer | null): void {
   removeReplayHook?.()
   removeReplayHook = null
 
+  const previousLifetime = server !== serverInstance ? serverLifetime : undefined
+  if (previousLifetime) serverLifetime = new AbortController()
   serverInstance = server
   // The facade takes no null in its types; clearing it is what a stopped
   // server needs, so a later broadcast fails as "not initialized" rather than
@@ -545,6 +553,7 @@ export function setServer(server: BroadcastServer | null): void {
         server.broadcast = origBroadcast
     }
   }
+  previousLifetime?.abort()
 }
 
 /**
@@ -851,10 +860,11 @@ export async function createServer(config: StacksServerConfig = {}): Promise<Bro
  * Stop the current broadcast server
  */
 export async function stopServer(): Promise<void> {
-  if (serverInstance) {
-    await serverInstance.stop()
-    activeIpTrackerCleanup?.()
-    activeIpTrackerCleanup = null
-    setServer(null)
-  }
+  const server = serverInstance
+  if (!server) return
+  // Detach synchronously so a replacement installed during stop survives.
+  activeIpTrackerCleanup?.()
+  activeIpTrackerCleanup = null
+  setServer(null)
+  await server.stop()
 }

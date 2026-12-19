@@ -1,6 +1,6 @@
 import { AsyncResource } from 'node:async_hooks'
 import type { InvalidationBus, InvalidationNotice } from './invalidation-bus'
-import { getServer } from './server-instance'
+import { getServer, serverLifetimeSignal } from './server-instance'
 
 export interface BroadcastStreamMetadata {
   readonly channel: string
@@ -125,6 +125,7 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
   let lastAuthorizedAt = Date.now()
   const server = getServer()
   if (!server) throw new Error('Broadcast server not initialized')
+  const lifetime = serverLifetimeSignal()
   const maxPending = options.maxPending ?? 64
   const reauthorizeIntervalMs = options.reauthorizeIntervalMs ?? 60_000
   if (
@@ -149,7 +150,7 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
       })
       if (!await authorize()) { releaseInvalidations(); return new Response('Unauthorized', { status: 401 }) }
       lastAuthorizedAt = Date.now()
-      if (invalidationsClosed) { releaseInvalidations(); return new Response('Invalidation transport unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } }) }
+      if (invalidationsClosed || lifetime.aborted) { releaseInvalidations(); return new Response('Invalidation transport unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } }) }
     }
     catch { releaseInvalidations?.(); return new Response('Invalidation transport unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } }) }
   }
@@ -162,6 +163,7 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
       function close() {
         if (closed) return
         closed = true; remove(); const release = releaseInvalidations; releaseInvalidations = undefined; release?.(); clearInterval(timer)
+        lifetime.removeEventListener('abort', close)
         options.signal?.removeEventListener('abort', close)
         try { controller.close() } catch { /* already cancelled */ }
         try {
@@ -173,9 +175,12 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
       function enqueue(chunk: Uint8Array, broadcast: BroadcastStreamMetadata | null = null) {
         if (closed) return
         if ((controller.desiredSize ?? 0) <= 0) { close(); return }
-        controller.enqueue(chunk)
+        // A reader may transfer the queued buffer. Never hand out shared
+        // heartbeat, connected or broadcast frame storage.
+        const queued = chunk.slice()
+        controller.enqueue(queued)
         try {
-          const result: unknown = enqueueObserver?.(chunk, broadcast)
+          const result: unknown = enqueueObserver?.(queued, broadcast)
           if (result !== undefined) void Promise.resolve(result).catch(close)
         }
         catch { close() }
@@ -218,6 +223,7 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
         const frame = sharedStreamEncoder.encode(combined)
         deliver(frame, { channel: matching[0]!, event: 'invalidated', data: null }, true)
       }
+      lifetime.addEventListener('abort', close, { once: true })
       enqueue(CONNECTED_FRAME_BYTES)
       if (pendingResync) hintDelivery({ channels: [...channels], reason: 'resync' })
       if (!closed) {

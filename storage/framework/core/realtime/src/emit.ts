@@ -85,7 +85,7 @@ export function emitToUsers<T = unknown>(
   data?: T,
   options?: Omit<EmitOptions, 'private'>,
 ): void {
-  for (const userId of userIds) {
+  for (const userId of new Set(userIds.map(String))) {
     emitToUser(userId, event, data, options)
   }
 }

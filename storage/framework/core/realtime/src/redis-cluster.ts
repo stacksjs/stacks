@@ -323,6 +323,7 @@ export function createRedisClusterFanout(options: RedisClusterFanoutOptions = {}
   }
 
   const seenIds = new Set<string>()
+  let starting: Promise<void> | undefined
   let started = false
   let closed = false
 
@@ -377,9 +378,14 @@ export function createRedisClusterFanout(options: RedisClusterFanoutOptions = {}
         remoteListeners.add(onDeliver)
       }
       if (started) return
-      await transport.connect?.()
-      await transport.subscribe(topic, raw => handleIncoming(raw))
-      started = true
+      starting ??= (async () => {
+        await transport.connect?.()
+        if (closed) throw new Error('[realtime/cluster] Fan-out instance has been closed')
+        await transport.subscribe(topic, handleIncoming)
+        if (closed) throw new Error('[realtime/cluster] Fan-out instance has been closed')
+        started = true
+      })().finally(() => { starting = undefined })
+      await starting
     },
     async emit(
       channel: string,
@@ -398,7 +404,7 @@ export function createRedisClusterFanout(options: RedisClusterFanoutOptions = {}
         ...(exclude !== undefined ? { exclude } : {}),
         timestamp: Date.now(),
       }
-      rememberId(envelope.id)
+      // Our own echoes are rejected by origin. Reserve the ID window for remote messages.
       await transport.publish(topic, JSON.stringify(envelope))
       return envelope
     },

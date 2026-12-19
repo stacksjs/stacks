@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from 'bun:test'
-import { emitToUser } from '../src/emit'
+import { createMemoryInvalidationBus } from '../src/invalidation-bus'
+import { createBroadcastResponse } from '../src/stream'
+import { emitToUser, emitToUsers } from '../src/emit'
 import { createMemoryClusterBroker, createRedisClusterFanout } from '../src/redis-cluster'
-import { createBroadcastHub, setClusterFanout, setServer } from '../src/server-instance'
+import { createBroadcastHub, setClusterFanout, setServer, stopServer } from '../src/server-instance'
 import { recordBroadcast, replaySince, setReplayBuffer } from '../src/replay-buffer'
 
 afterEach(() => {
@@ -61,4 +63,104 @@ test('user-targeted events always use the private user channel even with shared 
   emitToUser(1, 'updated', {}, { presence: true })
   expect(replaySince('presence-user.1', 0)).toEqual([])
   expect(replaySince('private-user.1', 0)).toHaveLength(1)
+})
+
+test('stopping the hub closes its streams and releases invalidation subscriptions', async () => {
+  createBroadcastHub()
+  const bus = createMemoryInvalidationBus()
+  let closed = 0
+  const response = await createBroadcastResponse({
+    channels: ['orders'], authorize: () => true, invalidations: bus, onClose() { closed++ },
+  })
+  const reader = response.body!.getReader()
+  try {
+    await reader.read()
+    await stopServer()
+    expect(closed).toBe(1)
+    expect((await reader.read()).done).toBe(true)
+    expect((await bus.publish('orders')).subscriberConnections).toBe(0)
+  }
+  finally {
+    await reader.cancel()
+    await bus.close()
+  }
+})
+
+test('an older pending shutdown leaves a replacement hub live', async () => {
+  createBroadcastHub()
+  const stopping = stopServer()
+  setServer(null)
+  const replacement = createBroadcastHub()
+  await stopping
+  expect(createBroadcastHub()).toBe(replacement)
+})
+
+test('concurrent starts share a subscription and cannot resurrect a closed fanout', async () => {
+  const ready = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<void>()
+  let subscriptions = 0
+  const fanout = createRedisClusterFanout({
+    transport: {
+      async subscribe() {
+        subscriptions++
+        entered.resolve()
+        await ready.promise
+      },
+      async publish() {},
+      async close() {},
+    },
+  })
+  const starts = Promise.allSettled([fanout.start(), fanout.start()])
+  await entered.promise
+  await fanout.close()
+  ready.resolve()
+  const results = await starts
+  expect(subscriptions).toBe(1)
+  expect(fanout.isStarted).toBe(false)
+  expect(results.map(result => result.status)).toEqual(['rejected', 'rejected'])
+})
+
+test('local traffic cannot evict remote duplicate protection', async () => {
+  const broker = createMemoryClusterBroker()
+  const source = broker.createNodeTransport()
+  const fanout = createRedisClusterFanout({ maxSeenIds: 1, transport: broker.createNodeTransport() })
+  const received: string[] = []
+  try {
+    await fanout.start(message => received.push(message.event))
+    const frame = JSON.stringify({
+      v: 1, originNodeId: 'remote', id: 'order-1', timestamp: Date.now(), channel: 'orders', event: 'paid',
+    })
+    await source.publish(fanout.topic, frame)
+    await fanout.emit('orders', 'local')
+    await source.publish(fanout.topic, frame)
+    expect(received).toEqual(['paid'])
+  }
+  finally {
+    await Promise.all([source.close(), fanout.close()])
+  }
+})
+
+test('one stream can transfer its data frame without detaching a sibling’s bytes', async () => {
+  const server = createBroadcastHub()
+  const stream = () => createBroadcastResponse({ channels: ['orders'], authorize: () => true })
+  const first = (await stream()).body!.getReader()
+  const second = (await stream()).body!.getReader()
+  try {
+    await Promise.all([first.read(), second.read()])
+    server.broadcast('orders', 'paid')
+    const chunk = (await first.read()).value!
+    structuredClone(chunk, { transfer: [chunk.buffer] })
+    expect(new TextDecoder().decode((await second.read()).value)).toContain('paid')
+  }
+  finally {
+    await Promise.all([first.cancel(), second.cancel()])
+  }
+})
+
+test('overlapping recipient lists yield one event per private user channel', () => {
+  createBroadcastHub()
+  setReplayBuffer({ channels: ['*'] })
+  emitToUsers([1, '1', 2, 2], 'notice')
+  expect(replaySince('private-user.1', 0)).toHaveLength(1)
+  expect(replaySince('private-user.2', 0)).toHaveLength(1)
 })
