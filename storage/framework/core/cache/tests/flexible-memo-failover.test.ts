@@ -173,6 +173,37 @@ describe('cache.memo() (per-request memoization)', () => {
     expect(await memo.flexible('existing', [0, 0], () => 'new')).toBe('new')
   })
 
+  for (const method of ['getOrSet', 'remember', 'rememberForever'] as const) {
+    it(`does not memoize a superseded ${method} result across scoped wrappers`, async () => {
+      const store = createLruCache()
+      await runWithCacheMemoScope(async () => {
+        const memo = store.memo()
+        const other = store.memo()
+        for (const mutation of ['set', 'del', 'flush'] as const) {
+          const key = mutation
+          const entered = Promise.withResolvers<void>()
+          const release = Promise.withResolvers<string>()
+          const load = () => {
+            entered.resolve()
+            return release.promise
+          }
+          const pending = method === 'remember' ? memo.remember(key, 60, load) : memo[method](key, load)
+          await entered.promise
+          if (mutation === 'set')
+            await other.set(key, 'new')
+          else if (mutation === 'del')
+            await other.del(key)
+          else
+            await other.flush()
+          release.resolve('old')
+          expect(await pending).toBe('old')
+          expect(await memo.get(key)).toBe(mutation === 'set' ? 'new' : undefined)
+        }
+      })
+      await store.close()
+    })
+  }
+
   it('uses the stored deadline on cache-aside hits and the store default on misses', async () => {
     const start = Date.now()
     try {

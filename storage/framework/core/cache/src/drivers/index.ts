@@ -187,6 +187,11 @@ export class StacksCache implements CacheDriver {
     }
   }
 
+  /** @internal Keep memo and tag publication tied to the original read, even across awaits. */
+  withCurrentLoad<T>(key: string, read: (isCurrent: () => boolean) => Promise<T>): Promise<T> {
+    return this.withLoad(key, load => read(() => this.loads.get(key) === load))
+  }
+
   // Detach outstanding readers synchronously. They still get their result,
   // but a new read cannot join them. Only wait for writes already handed
   // to the backend, never for a slow or hung user callback.

@@ -56,6 +56,7 @@ function getScopedMemoMap(store: object): Map<string, MemoEntry> {
 }
 
 export type MemoizableStore = CacheDriver & {
+  withCurrentLoad?: <T>(key: string, read: (isCurrent: () => boolean) => Promise<T>) => Promise<T>
   flexible?: <T>(key: string, ttl: [number, number], callback: () => T | Promise<T>) => Promise<T>
   sear?: <T>(key: string, callback: () => T | Promise<T>) => Promise<T>
   lock?: (name: string, seconds?: number, owner?: string) => CacheAtomicLock
@@ -96,7 +97,9 @@ export class MemoizedCache implements CacheDriver {
   }
 
   /** Only a zero deadline means forever. A missing deadline can mean the value already expired. */
-  private async mirrorStored(key: string, value: unknown, hasValue = true): Promise<void> {
+  private async mirrorStored(key: string, value: unknown, hasValue = true, isCurrent?: () => boolean): Promise<void> {
+    if (isCurrent && !isCurrent())
+      return
     this.entries.delete(key)
     if (hasValue && value === undefined)
       return
@@ -108,6 +111,8 @@ export class MemoizedCache implements CacheDriver {
       // A metadata lookup failure should not fail the operation or pin the value.
       return
     }
+    if (isCurrent && !isCurrent())
+      return
     if (deadline === undefined || !Number.isFinite(deadline) || (deadline !== 0 && deadline <= Date.now()))
       return
     this.writeEntry(key, { found: true, hasValue, value, expiresAt: deadline === 0 ? null : deadline })
@@ -217,34 +222,35 @@ export class MemoizedCache implements CacheDriver {
     return ok
   }
 
-  async getOrSet<T>(key: string, fetcher: () => T | Promise<T>, ttl?: number): Promise<T> {
+  private async memoizeLoad<T>(key: string, load: () => Promise<T>): Promise<T> {
     const cached = this.readEntry(key)
     if (cached !== undefined && cached.found && cached.hasValue)
       return cached.value as T
 
-    const value = await this.store.getOrSet(key, fetcher, ttl)
-    await this.mirrorStored(key, value)
+    if (this.store.withCurrentLoad) {
+      return this.store.withCurrentLoad(key, async (isCurrent) => {
+        const value = await load()
+        await this.mirrorStored(key, value, true, isCurrent)
+        return value
+      })
+    }
+    // A custom store can return the computed result even after a competing
+    // write won. Only mirror the value it actually retained.
+    const value = await load()
+    await this.mirrorStored(key, await this.store.get(key))
     return value
+  }
+
+  async getOrSet<T>(key: string, fetcher: () => T | Promise<T>, ttl?: number): Promise<T> {
+    return this.memoizeLoad(key, () => this.store.getOrSet(key, fetcher, ttl))
   }
 
   async remember<T>(key: string, ttl: number, callback: () => T | Promise<T>): Promise<T> {
-    const cached = this.readEntry(key)
-    if (cached !== undefined && cached.found && cached.hasValue)
-      return cached.value as T
-
-    const value = await this.store.remember(key, ttl, callback)
-    await this.mirrorStored(key, value)
-    return value
+    return this.memoizeLoad(key, () => this.store.remember(key, ttl, callback))
   }
 
   async rememberForever<T>(key: string, callback: () => T | Promise<T>): Promise<T> {
-    const cached = this.readEntry(key)
-    if (cached !== undefined && cached.found && cached.hasValue)
-      return cached.value as T
-
-    const value = await this.store.rememberForever(key, callback)
-    await this.mirrorStored(key, value)
-    return value
+    return this.memoizeLoad(key, () => this.store.rememberForever(key, callback))
   }
 
   async sear<T>(key: string, callback: () => T | Promise<T>): Promise<T> {
