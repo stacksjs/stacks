@@ -142,6 +142,25 @@ describe('resolveSiteByHost', () => {
     expect((await resolveSiteByHost('stmarks.campushq.com', store, options))?.id).toBe(42)
   })
 
+  it('keeps request edits out of the store and later cache hits', async () => {
+    const saved = site({ settings: { theme: { color: 'blue' } } })
+    const store = storeReturning(saved, null)
+    for (let i = 0; i < 2; i++) {
+      const resolved = await resolveSiteByHost('stmarks.campushq.com', store, options)
+      expect(resolved?.settings).toEqual({ theme: { color: 'blue' } })
+      Object.assign(resolved!.settings.theme as object, { color: 'red' })
+    }
+    expect(saved.settings).toEqual({ theme: { color: 'blue' } })
+  })
+
+  it('reports the request host when a store returns the canonical host for an alias', async () => {
+    const saved = site()
+    const store = storeReturning(null, saved)
+    expect((await resolveSiteByHost('Alias.Example:443', store, options))?.host).toBe('alias.example')
+    expect((await resolveSiteByHost('alias.example', store, options))?.host).toBe('alias.example')
+    expect(saved.host).toBe('stmarks.campushq.com')
+  })
+
   it('resolves a subdomain through the store', async () => {
     clearSiteCache()
     const resolved = await resolveSiteByHost('stmarks.campushq.com', storeReturning(site(), null), options)
@@ -289,5 +308,12 @@ describe('toSiteSnapshot', () => {
   it('maps null and undefined to null', () => {
     expect(toSiteSnapshot(null)).toBeNull()
     expect(toSiteSnapshot(undefined)).toBeNull()
+  })
+
+  it('captures nested settings at snapshot time', () => {
+    const theme = { colors: ['blue'] }
+    const snapshot = toSiteSnapshot(site({ settings: { theme } }))
+    theme.colors.push('red')
+    expect(snapshot?.settings).toEqual({ theme: { colors: ['blue'] } })
   })
 })

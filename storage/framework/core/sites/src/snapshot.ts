@@ -23,6 +23,6 @@ export function toSiteSnapshot(site: SiteContext | null | undefined): SiteSnapsh
     uuid: site.uuid,
     name: site.name,
     subdomain: site.subdomain,
-    settings: site.settings,
+    settings: structuredClone(site.settings),
   }
 }

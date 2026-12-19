@@ -123,7 +123,7 @@ async function normalizeRoutePath(
 }
 
 async function saveSite(input: SiteProvisionInput, normalizedSubdomain: string): Promise<{ siteId: number, created: boolean }> {
-  const existing = input.siteId
+  const existing = input.siteId != null
     ? await db.selectFrom('sites').selectAll().where('id', '=', input.siteId).executeTakeFirst()
     : await db.selectFrom('sites').selectAll().where('subdomain', '=', normalizedSubdomain).executeTakeFirst()
 
@@ -145,6 +145,9 @@ async function saveSite(input: SiteProvisionInput, normalizedSubdomain: string):
       .execute()
     return { siteId: id, created: false }
   }
+
+  if (input.siteId != null)
+    throw new Error(`Site ${input.siteId} not found`)
 
   const uuid = randomUUIDv7()
   const inserted = await db

@@ -357,7 +357,7 @@ export async function resolveSiteByHost(
         // Refresh LRU recency on hit.
         positiveCache.delete(cacheKey)
         positiveCache.set(cacheKey, pos)
-        return pos.site
+        return structuredClone(pos.site)
       }
       positiveCache.delete(cacheKey)
     }
@@ -385,9 +385,12 @@ export async function resolveSiteByHost(
   else if (kind.kind === 'subdomain')
     site = await store.bySubdomain(kind.subdomain)
 
+  if (site)
+    site = { ...site, host, settings: structuredClone(site.settings) }
+
   if (cacheEnabled && generation === cacheState.generation) {
     if (site)
-      setPositiveCache(cacheKey, site, options.cacheTtlSeconds)
+      setPositiveCache(cacheKey, structuredClone(site), options.cacheTtlSeconds)
     else
       setNegativeCache(cacheKey, options.cacheTtlSeconds)
   }

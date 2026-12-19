@@ -226,4 +226,9 @@ describe('provisionSite', () => {
     await provisionSite({ ...seed, pages })
     await expect(provisionSite({ ...seed, pages: [{ title: 'Invalid', slug: '!!!' }] })).rejects.toThrow('Slug resolves to an empty string')
   })
+
+  it('does not create an unrelated site when a refresh references a missing id', async () => {
+    await expect(provisionSite({ name: 'Missing', subdomain: SUBDOMAIN, siteId: 12345 })).rejects.toThrow('Site 12345 not found')
+    expect(await db.selectFrom('sites').select(['id']).execute()).toEqual([])
+  })
 })
