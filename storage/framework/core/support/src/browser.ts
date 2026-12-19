@@ -29,6 +29,7 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
   let booted = false
   let generation = 0
   let booting = false
+  let cleanupPending = false
 
   function requireBoot(): void {
     if (!booted) throw new Error('HQ.support messenger is not booted.')
@@ -38,17 +39,22 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
     async boot(options) {
       if (!options.project?.trim()) throw new Error('HQ.support project is required.')
       if (booting) throw new Error('HQ.support messenger is already booting.')
-      if (booted) widget.shutdown()
+      cleanupPending ||= booted
       booted = false
       booting = true
       const current = ++generation
       try {
+        if (cleanupPending) {
+          widget.shutdown()
+          cleanupPending = false
+        }
+        if (current !== generation) return
         await widget.boot({ url: options.endpoint ?? 'https://hq.support', project: options.project, token: options.sessionToken, locale: options.locale })
         if (current === generation) booted = true
         else if (!booting && !booted) widget.shutdown()
       }
       catch (error) {
-        if (current === generation) widget.shutdown()
+        if (current === generation && !cleanupPending) widget.shutdown()
         throw error
       }
       finally {
@@ -67,11 +73,13 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
       await widget.track({ event, attributes })
     },
     shutdown() {
-      if (!booted && !booting) return
+      if (!booted && !booting && !cleanupPending) return
       generation++
       booted = false
       booting = false
+      cleanupPending = true
       widget.shutdown()
+      cleanupPending = false
     },
   }
 }
@@ -168,11 +176,13 @@ export function mountNativeSupport(container: HTMLElement, options: NativeSuppor
       const current = epoch
       inFlight = true
       abort = new AbortController()
-      const init: RequestInit = { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]) }
+      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(10000)])
+      const init: RequestInit = { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal }
       try {
         const response = await fetcher('/api/support/config', init)
         if (!response.ok) return
         const config: unknown = await response.json()
+        signal.throwIfAborted()
         if (!config || typeof config !== 'object') throw new Error('Configuration unavailable')
         const value = config as Record<string, unknown>
         if (value.enabled !== true) return
@@ -188,11 +198,13 @@ export function mountNativeSupport(container: HTMLElement, options: NativeSuppor
           if (typeof csrf.token !== 'string' || !csrf.token) throw new Error('Session unavailable')
           csrfToken = csrf.token
         }
+        signal.throwIfAborted()
         const token = options.getToken?.()
         const sessionResponse = await fetcher('/api/support/session', { ...init, method: 'POST', headers: { Accept: 'application/json', 'x-csrf-token': csrfToken, ...(token ? { Authorization: `Bearer ${token}` } : {}) } })
         if (sessionResponse.status === 401 || sessionResponse.status === 403) return
         if (!sessionResponse.ok) throw new Error('Session unavailable')
         const session = await sessionResponse.json() as { token?: unknown }
+        signal.throwIfAborted()
         if (typeof session.token !== 'string' || !session.token) throw new Error('Session unavailable')
         if (disposed || current !== epoch) return
         const module = await load(validatedLoaderUrl)

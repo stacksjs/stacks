@@ -279,7 +279,7 @@ async function readBoundedJson(response: Response, maxBytes: number, signal: Abo
   if (declaredLength !== null && declaredLength !== undefined) {
     const parsedLength = Number(declaredLength)
     if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
-      await response.body?.cancel().catch(() => {})
+      void response.body?.cancel().catch(() => {})
       throw new SupportError('bad_response', response.status, 'upstream')
     }
   }
@@ -287,18 +287,21 @@ async function readBoundedJson(response: Response, maxBytes: number, signal: Abo
   let rawText: string
   if (response.body && typeof response.body.getReader === 'function') {
     const reader = response.body.getReader()
+    const cancel = () => { void reader.cancel().catch(() => {}) }
+    signal.addEventListener('abort', cancel, { once: true })
     const chunks: Uint8Array[] = []
     let totalBytes = 0
     try {
       while (true) {
         const { done, value } = await reader.read()
+        signal.throwIfAborted()
         if (done)
           break
         if (!value || value.byteLength === 0)
           continue
         totalBytes += value.byteLength
         if (totalBytes > maxBytes) {
-          await reader.cancel().catch(() => {})
+          cancel()
           throw new SupportError('bad_response', response.status, 'upstream')
         }
         chunks.push(value)
@@ -312,6 +315,7 @@ async function readBoundedJson(response: Response, maxBytes: number, signal: Abo
       throw new SupportError('bad_response', response.status, 'upstream')
     }
     finally {
+      signal.removeEventListener('abort', cancel)
       reader.releaseLock()
     }
     const merged = new Uint8Array(totalBytes)
@@ -324,7 +328,7 @@ async function readBoundedJson(response: Response, maxBytes: number, signal: Abo
   }
   else {
     try {
-      rawText = await response.text()
+      rawText = await resolveBeforeAbort(() => response.text(), signal)
     }
     catch {
       if (signal.aborted)
@@ -393,6 +397,15 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
         redirect: 'error',
       }
 
+      function fetchBeforeTimeout(url: string, requestInit: RequestInit): Promise<Response> {
+        return resolveBeforeAbort(async () => {
+          const response = await fetcher(url, requestInit)
+          if (controller.signal.aborted)
+            void response.body?.cancel().catch(() => {})
+          return response
+        }, controller.signal)
+      }
+
       let response: Response
       if (usingNativeFetch && pinnedAddresses.length > 0) {
         let lastErr: unknown
@@ -400,7 +413,7 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
         for (let i = 0; i < pinnedAddresses.length; i++) {
           const [targetUrl, finalInit] = pinRequestTarget(parsedTarget, pinnedAddresses[i], init)
           try {
-            fetched = await fetcher(targetUrl, finalInit)
+            fetched = await fetchBeforeTimeout(targetUrl, finalInit)
             break
           }
           catch (err) {
@@ -413,10 +426,10 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
         response = fetched
       }
       else {
-        response = await fetcher(fullUrl, init)
+        response = await fetchBeforeTimeout(fullUrl, init)
       }
       if (!response.ok) {
-        await response.body?.cancel().catch(() => {})
+        void response.body?.cancel().catch(() => {})
         throw new SupportError(statusCode(response.status), response.status, 'upstream')
       }
       const value = await readBoundedJson(response, maxResponseBytes, controller.signal)

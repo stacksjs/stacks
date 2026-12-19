@@ -61,3 +61,21 @@ test('a stale boot settling after shutdown and reboot does not shut down the new
   expect(shutdowns).toBe(1)
   expect(() => browser.open()).not.toThrow()
 })
+
+test('a widget teardown failure leaves the previous customer inaccessible and permits recovery', async () => {
+  let attempts = 0
+  const browser = createSupportBrowser({
+    async boot() {}, open() {}, close() {}, update() {}, async track() {},
+    shutdown() {
+      if (++attempts === 1) throw new Error('teardown failed')
+    },
+  })
+  await browser.boot({ project: 'first' })
+  await expect(browser.boot({ project: 'second' })).rejects.toThrow('teardown failed')
+  expect(() => browser.open()).toThrow('not booted')
+  expect(attempts).toBe(1)
+  await browser.boot({ project: 'second' })
+  expect(attempts).toBe(2)
+  expect(() => browser.open()).not.toThrow()
+  browser.shutdown()
+})

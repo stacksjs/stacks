@@ -129,3 +129,21 @@ test('cached history restores recheck the current account after clearing the old
   await Bun.sleep(0)
   expect(sessionRequests).toBe(3)
 })
+
+test('a disposed native refresh stops before reading credentials or issuing a customer session', async () => {
+  const requests: string[] = []
+  const mount = mountNativeSupport({} as HTMLElement, {
+    events: new EventTarget(),
+    getToken: () => { requests.push('token'); return 'token' },
+    fetch: async (input) => {
+      requests.push(input)
+      if (input.endsWith('/config'))
+        return Response.json({ enabled: true, project: 'p', endpoint: 'https://hq.support', loaderUrl: 'https://hq.support/loader.js', sessionEndpoint: '/api/support/session' })
+      return Response.json({ token: 'fake' })
+    },
+  })
+  const pending = mount.refresh()
+  mount.shutdown()
+  await pending
+  expect(requests).toEqual(['/api/support/config'])
+})

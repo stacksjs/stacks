@@ -129,3 +129,21 @@ test('conversation responses must belong to the requested thread, including ever
   await expect(client.conversations.close('thread', { idempotencyKey: 'close' })).rejects.toMatchObject(failure)
   await expect(client.conversations.reply('thread', { body: 'Hi', visibility: 'public', idempotencyKey: 'reply' })).rejects.toMatchObject(failure)
 })
+
+test('timeouts settle even if a custom transport ignores cancellation and returns late', async () => {
+  const late = Promise.withResolvers<Response>()
+  const cancelled = Promise.withResolvers<void>()
+  const client = createSupportClient({ key: 'k', project: 'p', timeoutMs: 10, fetch: () => late.promise })
+  await expect(client.conversations.list()).rejects.toMatchObject({ code: 'timeout' })
+  late.resolve(new Response(new ReadableStream({ cancel() { cancelled.resolve() } })))
+  await cancelled.promise
+})
+
+test('a stalled response body is cancelled and unlocked on timeout', async () => {
+  let cancelled = false
+  const response = new Response(new ReadableStream({ cancel() { cancelled = true } }))
+  const client = createSupportClient({ key: 'k', project: 'p', timeoutMs: 10, fetch: async () => response })
+  await expect(client.conversations.list()).rejects.toMatchObject({ code: 'timeout' })
+  expect(cancelled).toBe(true)
+  expect(response.body?.locked).toBe(false)
+})
