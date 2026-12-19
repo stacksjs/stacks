@@ -15,5 +15,9 @@ export function csvCell(value: unknown, options: CsvOptions = {}): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 export function toCsv(header: readonly string[], rows: readonly (readonly unknown[])[], options: CsvOptions = {}): string {
-  return (options.bom ? '\uFEFF' : '') + [header, ...rows].map(row => row.map(cell => csvCell(cell, options)).join(',')).join('\r\n')
+  return (options.bom ? '\uFEFF' : '') + [header, ...rows].map((row) => {
+    const record = row.map(cell => csvCell(cell, options)).join(',')
+    // An unquoted empty field on its own is indistinguishable from a blank line.
+    return row.length === 1 && record === '' ? '""' : record
+  }).join('\r\n')
 }

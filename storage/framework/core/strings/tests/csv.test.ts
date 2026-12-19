@@ -10,3 +10,7 @@ test('text formulas are escaped by default and can explicitly be exported raw', 
   expect(csvCell('=1', { spreadsheetSafe: false })).toBe('=1')
   expect(csvCell(-2)).toBe('-2')
 })
+
+test('single-column exports distinguish blank records from a trailing newline', () => {
+  expect(toCsv(['note'], [['paid'], [null], ['']])).toBe('note\r\npaid\r\n""\r\n""')
+})
