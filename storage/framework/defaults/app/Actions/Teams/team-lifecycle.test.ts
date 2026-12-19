@@ -31,6 +31,8 @@ const { default: ResendTeamInvitationAction } = await import('./ResendTeamInvita
 const { default: TeamPeopleAction } = await import('./TeamPeopleAction')
 const { teamManagerRoles } = await import('@stacksjs/auth/team-roles')
 
+const { createPersonalTeam } = await import('../../../../core/auth/src/personal-team')
+
 const TEAM = 1
 const OWNER = 1
 const DEV = 2
@@ -78,7 +80,7 @@ beforeAll(async () => {
   const migrated = await migrateAuthTables()
   if (!migrated.success)
     throw new Error(`auth tables failed to migrate: ${migrated.error}`)
-  await db.unsafe('CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT, member_count INTEGER, updated_at TEXT)').execute()
+  await db.unsafe('CREATE TABLE teams (id INTEGER PRIMARY KEY, uuid TEXT, name TEXT, member_count INTEGER, status TEXT, created_at TEXT, updated_at TEXT)').execute()
   await db.unsafe(`INSERT INTO teams (id, name, member_count) VALUES (${TEAM}, 'Maps', 3)`).execute()
   await db.unsafe('CREATE TABLE team_members (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, user_id INTEGER, role TEXT, status TEXT, created_at TEXT, updated_at TEXT)').execute()
   await db.unsafe('CREATE TABLE team_invitations (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, email TEXT, role TEXT, token_hash TEXT, pending_key TEXT, invited_by_user_id INTEGER, status TEXT, delivery_status TEXT, delivery_error TEXT, delivered_at TEXT, expires_at TEXT, created_at TEXT, updated_at TEXT)').execute()
@@ -109,6 +111,17 @@ afterAll(() => {
     catch {
       // best effort
     }
+  }
+})
+
+test('personal team creation rolls back if the owner membership is skipped', async () => {
+  await db.unsafe('CREATE TRIGGER skip_membership BEFORE INSERT ON team_members BEGIN SELECT RAISE(IGNORE); END').execute()
+  try {
+    await expect(db.transaction(async trx => createPersonalTeam(trx as unknown as typeof db, DEV, 'Dev', 'dev@example.com'))).rejects.toThrow('owner')
+    expect(await db.unsafe('SELECT name FROM teams').execute()).toEqual([{ name: 'Maps' }])
+  }
+  finally {
+    await db.unsafe('DROP TRIGGER skip_membership').execute()
   }
 })
 

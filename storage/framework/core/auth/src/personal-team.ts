@@ -28,7 +28,16 @@ export async function createPersonalTeam(trx: typeof db, userId: number, name: s
   const teamId = rows[0]?.id
   if (teamId == null)
     throw new Error('Failed to retrieve the created personal team')
+  const membershipUuid = randomUUID()
   await trx.insertInto('team_members')
-    .values({ uuid: randomUUID(), team_id: Number(teamId), user_id: userId, role: 'owner', status: 'active', created_at: now, updated_at: now } as Record<string, unknown>)
+    .values({ uuid: membershipUuid, team_id: Number(teamId), user_id: userId, role: 'owner', status: 'active', created_at: now, updated_at: now } as Record<string, unknown>)
     .execute()
+  // A trigger can skip an insert without raising a database error. Do not
+  // commit the new user and team unless their active owner row exists.
+  const owners = await trx.unsafe(
+    `SELECT id FROM team_members WHERE uuid = ${sql.param(1)} AND team_id = ${sql.param(2)} AND user_id = ${sql.param(3)} AND role = 'owner' AND status = 'active'`,
+    [membershipUuid, teamId, userId],
+  )
+  if (!owners.length)
+    throw new Error('Failed to create the personal team owner membership')
 }
