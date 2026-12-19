@@ -5,7 +5,7 @@ import { randomUUIDv7 } from 'bun'
 import { Action } from '@stacksjs/actions/runtime'
 import { customers, discounts, orders } from '@stacksjs/commerce'
 import { config } from '@stacksjs/config'
-import { db, getDatabaseDialect, lockRow, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, lockRow, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
 import { refuse } from '@stacksjs/router'
 import { sendOrderConfirmation } from '../../Mail/OrderConfirmation'
 import { readCartCookie } from '../../Storefront/CartCookie'
@@ -242,7 +242,9 @@ export default new Action({
         }))
           throw new CartChanged()
 
-        await trx.updateTable('carts').set({ status: 'converted', checkout_step: 'placed' }).where('id', '=', cart.id).execute()
+        const converted = await trx.updateTable('carts').set({ status: 'converted', checkout_step: 'placed' }).where('id', '=', cart.id).execute()
+        if (mutationCount(converted) !== 1)
+          throw new CartChanged()
         if (priced.result.applied.length) {
           const outcomes = await discounts.redeemApplied(priced.result.applied)
           if (outcomes.some(outcome => !outcome.ok))
