@@ -556,3 +556,26 @@ test('unsubscribed consumers ignore late data while the shared cache still warms
   expect(query.data.value).toBeUndefined()
   expect(client.get(queryKey)).toBe('loaded')
 })
+
+for (const mode of ['query', 'prefetch']) {
+  test(`a synchronous cache write inside a ${mode} cannot block subsequent refetches`, async () => {
+    const client = createQueryClient()
+    const queryKey = ['seed']
+    const queryFn = async () => {
+      if (client.get(queryKey) === undefined) {
+        client.set(queryKey, 'seed')
+        return 'obsolete'
+      }
+      return 'fresh'
+    }
+    const query = useQuery({ client, queryKey, queryFn, enabled: false })
+    if (mode === 'query')
+      await query.refetch()
+    else
+      await client.prefetchQuery(queryKey, queryFn)
+    expect(query.data.value).toBe('seed')
+    await query.refetch()
+    expect(query.data.value).toBe('fresh')
+    query.unsubscribe()
+  })
+}

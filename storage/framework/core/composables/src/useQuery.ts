@@ -337,8 +337,10 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
             scheduleGc(e.hash)
         })
 
-      e.inflight = p
-      notify(e.hash)
+      if (e.controller === controller) {
+        e.inflight = p
+        notify(e.hash)
+      }
       try { await p }
       catch { /* prefetch intentionally never throws */ }
     },
@@ -548,8 +550,10 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
           client._scheduleGc(e.hash)
       })
 
-    e.inflight = p
-    client._notify(e.hash)
+    if (e.controller === controller) {
+      e.inflight = p
+      client._notify(e.hash)
+    }
     try { await p }
     catch { /* surfaced via error ref */ }
     sync()
