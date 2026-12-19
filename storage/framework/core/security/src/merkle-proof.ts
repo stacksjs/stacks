@@ -92,6 +92,8 @@ export function getMerkleProof(tree: MerkleTreeResult, leafIndex: number): Merkl
 }
 
 export function verifyMerkleProof(item: string | Uint8Array, proof: MerkleInclusionProof): boolean {
+  if (!proof || typeof proof !== 'object' || !Array.isArray(proof.steps) || proof.steps.length > 64)
+    return false
   if (!Number.isInteger(proof.leafIndex) || proof.leafIndex < 0)
     return false
   if (!/^[a-f0-9]{64}$/i.test(proof.leafHash) || !/^[a-f0-9]{64}$/i.test(proof.root))

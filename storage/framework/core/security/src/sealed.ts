@@ -32,6 +32,9 @@ export async function seal(plaintext: string, key?: string): Promise<string> {
  * sealing and comes back as it is.
  */
 export async function openSealed(stored: string, key?: string): Promise<string> {
+  if (stored.startsWith(SEALED_CONTEXT_PREFIX)) {
+    throw new Error('Context-sealed v2 ciphertext must be decrypted with openSealedWithContext()')
+  }
   return stored.startsWith(SEALED_PREFIX) ? await decrypt(stored.slice(SEALED_PREFIX.length), key) : stored
 }
 
@@ -63,11 +66,17 @@ export function sealWithContext(plaintext: string, context: string, key?: string
   const salt = randomBytes(16)
   const iv = randomBytes(12)
   const derived = deriveContextKey(master, salt)
-  const cipher = createCipheriv('aes-256-gcm', derived, iv)
-  cipher.setAAD(Buffer.from(context, 'utf8'))
-  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
-  const tag = cipher.getAuthTag()
-  return SEALED_CONTEXT_PREFIX + Buffer.concat([salt, iv, tag, encrypted]).toString('base64')
+  try {
+    const cipher = createCipheriv('aes-256-gcm', derived, iv, { authTagLength: 16 })
+    cipher.setAAD(Buffer.from(context, 'utf8'))
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
+    const tag = cipher.getAuthTag()
+    return SEALED_CONTEXT_PREFIX + Buffer.concat([salt, iv, tag, encrypted]).toString('base64')
+  }
+  finally {
+    derived.fill(0)
+    master.fill(0)
+  }
 }
 
 function openContextWithKey(payload: Buffer, context: string, key: string): string {
@@ -75,11 +84,18 @@ function openContextWithKey(payload: Buffer, context: string, key: string): stri
   const iv = payload.subarray(16, 28)
   const tag = payload.subarray(28, 44)
   const ciphertext = payload.subarray(44)
-  const derived = deriveContextKey(resolveSealedKeyMaterial(key), salt)
-  const decipher = createDecipheriv('aes-256-gcm', derived, iv)
-  decipher.setAAD(Buffer.from(context, 'utf8'))
-  decipher.setAuthTag(tag)
-  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8')
+  const master = resolveSealedKeyMaterial(key)
+  const derived = deriveContextKey(master, salt)
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', derived, iv, { authTagLength: 16 })
+    decipher.setAAD(Buffer.from(context, 'utf8'))
+    decipher.setAuthTag(tag)
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8')
+  }
+  finally {
+    derived.fill(0)
+    master.fill(0)
+  }
 }
 
 /**

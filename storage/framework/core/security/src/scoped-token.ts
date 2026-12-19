@@ -85,10 +85,16 @@ export function rotateScopedToken(
   }
 }
 
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/i
+
 function digestMatches(aHex: string, bHex: string): boolean {
-  if (aHex.length !== bHex.length)
+  if (!SHA256_HEX_RE.test(aHex) || !SHA256_HEX_RE.test(bHex))
     return false
-  return timingSafeEqual(Buffer.from(aHex, 'hex'), Buffer.from(bHex, 'hex'))
+  const bufA = Buffer.from(aHex, 'hex')
+  const bufB = Buffer.from(bHex, 'hex')
+  if (bufA.length !== 32 || bufB.length !== 32)
+    return false
+  return timingSafeEqual(bufA, bufB)
 }
 
 export function verifyScopedToken(
@@ -102,7 +108,7 @@ export function verifyScopedToken(
 
   if (record.expiresAt) {
     const expMs = new Date(record.expiresAt).getTime()
-    if (Number.isFinite(expMs) && expMs <= now.getTime())
+    if (!Number.isFinite(expMs) || expMs <= now.getTime())
       return { valid: false, reason: 'Token has expired.' }
   }
 

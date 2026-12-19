@@ -53,19 +53,23 @@ export function createPasskeyChallengeManager(
       origin: string
       ceremony: 'registration' | 'authentication'
       rpId?: string
+      expectedUserId?: string | number
       nowMs?: number
     }): { valid: boolean, record?: PasskeyChallengeRecord, reason?: string } {
-      const nowMs = input.nowMs ?? Date.now()
+      const nowMs = typeof input.nowMs === 'number' && Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
       const clean = input.challenge.trim()
-      const rec = kv.get<PasskeyChallengeRecord>(namespace, clean, nowMs)
+      if (!clean)
+        return { valid: false, reason: 'challenge_missing_or_expired' }
+
+      // Atomically take single-use challenge before verifying claims (multi-process safe).
+      const rec = kv.take<PasskeyChallengeRecord>(namespace, clean, nowMs)
       if (!rec)
         return { valid: false, reason: 'challenge_missing_or_expired' }
 
-      // Always consume single-use challenge before checking claims.
-      kv.delete(namespace, clean)
-
       if (rec.ceremony !== input.ceremony)
         return { valid: false, reason: 'ceremony_mismatch' }
+      if (input.expectedUserId !== undefined && rec.userId !== String(input.expectedUserId))
+        return { valid: false, reason: 'user_id_mismatch' }
       const normOrigin = input.origin.trim().replace(/\/+$/, '').toLowerCase()
       if (normOrigin !== rec.expectedOrigin)
         return { valid: false, reason: 'origin_mismatch' }
@@ -81,6 +85,12 @@ export function verifyAuthenticatorSignCount(previousCount: number, newCount: nu
   valid: boolean
   possibleCloneDetected: boolean
 } {
+  if (
+    !Number.isSafeInteger(previousCount) || previousCount < 0
+    || !Number.isSafeInteger(newCount) || newCount < 0
+  ) {
+    return { valid: false, possibleCloneDetected: true }
+  }
   if (previousCount === 0 && newCount === 0)
     return { valid: true, possibleCloneDetected: false }
   if (newCount > previousCount)

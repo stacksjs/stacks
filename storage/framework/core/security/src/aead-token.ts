@@ -13,7 +13,16 @@ export interface OpenAeadTokenResult<T = Record<string, unknown>> {
 }
 
 function deriveKey32(keyMaterial: string | Uint8Array): Buffer {
-  return createHash('sha256').update(keyMaterial).digest()
+  const buf = typeof keyMaterial === 'string' ? Buffer.from(keyMaterial, 'utf8') : Buffer.from(keyMaterial)
+  if (buf.length === 0) {
+    throw new RangeError('AEAD token keyMaterial must not be empty')
+  }
+  try {
+    return createHash('sha256').update(buf).digest()
+  }
+  finally {
+    buf.fill(0)
+  }
 }
 
 /**
@@ -26,15 +35,27 @@ export function sealAeadToken(
   options: AeadTokenOptions = {},
 ): string {
   const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000)
-  const exp = nowSec + Math.max(1, options.ttlSeconds ?? 900)
+  if (!Number.isFinite(nowSec)) {
+    throw new RangeError('AEAD token nowSec must be finite')
+  }
+  const ttl = options.ttlSeconds ?? 900
+  if (!Number.isFinite(ttl) || ttl <= 0) {
+    throw new RangeError('AEAD token ttlSeconds must be a positive finite number')
+  }
+  const exp = nowSec + Math.max(1, Math.floor(ttl))
   const envelope = { ...claims, iat: nowSec, nbf: nowSec, exp }
   const iv = randomBytes(12)
   const key = deriveKey32(keyMaterial)
-  const cipher = createCipheriv('aes-256-gcm', key, iv)
-  if (options.aad) cipher.setAAD(Buffer.from(options.aad, 'utf8'))
-  const ct = Buffer.concat([cipher.update(JSON.stringify(envelope), 'utf8'), cipher.final()])
-  const tag = cipher.getAuthTag()
-  return `v4.local.${Buffer.concat([iv, tag, ct]).toString('base64url')}`
+  try {
+    const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
+    if (options.aad) cipher.setAAD(Buffer.from(options.aad, 'utf8'))
+    const ct = Buffer.concat([cipher.update(JSON.stringify(envelope), 'utf8'), cipher.final()])
+    const tag = cipher.getAuthTag()
+    return `v4.local.${Buffer.concat([iv, tag, ct]).toString('base64url')}`
+  }
+  finally {
+    key.fill(0)
+  }
 }
 
 export function openAeadToken<T = Record<string, unknown>>(
@@ -42,30 +63,49 @@ export function openAeadToken<T = Record<string, unknown>>(
   keyMaterial: string | Uint8Array,
   options: { aad?: string, nowSec?: number } = {},
 ): OpenAeadTokenResult<T> {
-  if (!token.startsWith('v4.local.')) return { valid: false, reason: 'malformed_token' }
+  if (typeof token !== 'string' || !token.startsWith('v4.local.')) return { valid: false, reason: 'malformed_token' }
   const raw = Buffer.from(token.slice('v4.local.'.length), 'base64url')
   if (raw.length < 29) return { valid: false, reason: 'malformed_token' }
   const iv = raw.subarray(0, 12)
   const tag = raw.subarray(12, 28)
   const ct = raw.subarray(28)
 
-  let parsed: Record<string, unknown>
+  let key: Buffer
   try {
-    const decipher = createDecipheriv('aes-256-gcm', deriveKey32(keyMaterial), iv)
-    if (options.aad) decipher.setAAD(Buffer.from(options.aad, 'utf8'))
-    decipher.setAuthTag(tag)
-    const pt = Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8')
-    parsed = JSON.parse(pt) as Record<string, unknown>
+    key = deriveKey32(keyMaterial)
   }
   catch {
     return { valid: false, reason: 'decryption_or_aad_failed' }
   }
 
+  let parsed: Record<string, unknown>
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
+    if (options.aad) decipher.setAAD(Buffer.from(options.aad, 'utf8'))
+    decipher.setAuthTag(tag)
+    const pt = Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8')
+    const decoded = JSON.parse(pt) as unknown
+    if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+      return { valid: false, reason: 'malformed_token' }
+    }
+    parsed = decoded as Record<string, unknown>
+  }
+  catch {
+    return { valid: false, reason: 'decryption_or_aad_failed' }
+  }
+  finally {
+    key.fill(0)
+  }
+
   const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000)
-  if (typeof parsed.nbf === 'number' && nowSec < parsed.nbf) {
+  if (!Number.isFinite(nowSec)) return { valid: false, reason: 'malformed_token' }
+  if (typeof parsed.exp !== 'number' || !Number.isFinite(parsed.exp)) {
+    return { valid: false, reason: 'malformed_token' }
+  }
+  if (typeof parsed.nbf === 'number' && Number.isFinite(parsed.nbf) && nowSec < parsed.nbf) {
     return { valid: false, reason: 'not_yet_valid' }
   }
-  if (typeof parsed.exp === 'number' && nowSec >= parsed.exp) {
+  if (nowSec >= parsed.exp) {
     return { valid: false, reason: 'expired' }
   }
   return { valid: true, claims: parsed as T }
