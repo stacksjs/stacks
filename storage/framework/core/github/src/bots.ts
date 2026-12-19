@@ -8,9 +8,9 @@ import { ghFetch, GITHUB_API } from './client'
 export async function fetchPullRequestCounts(org: string, qualifiers: string): Promise<Map<string, number>> {
   const counts = new Map<string, number>()
   const seen = new Set<number>()
-  let page = 1
 
-  while (true) {
+  // GitHub search exposes only the first 1,000 matches.
+  for (let page = 1; page <= 10; page++) {
     const q = `is:pr is:open org:${org} ${qualifiers}`
     const res = await ghFetch(`${GITHUB_API}/search/issues?q=${encodeURIComponent(q)}&per_page=100&page=${page}`)
     if (!res.ok)
@@ -30,9 +30,8 @@ export async function fetchPullRequestCounts(org: string, qualifiers: string): P
       counts.set(fullName, (counts.get(fullName) ?? 0) + 1)
     }
 
-    if (data.items.length < 100)
+    if (data.items.length < 100 || page * 100 >= data.total_count)
       break
-    page++
   }
 
   return counts

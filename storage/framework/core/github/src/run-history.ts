@@ -136,7 +136,7 @@ export async function fetchWorkflowRuns(
     url: r.html_url,
     startedAt: r.run_started_at ?? r.created_at ?? null,
     updatedAt: r.updated_at,
-    durationMs: diffMs(r.run_started_at ?? r.created_at, r.updated_at),
+    durationMs: r.status === 'completed' ? diffMs(r.run_started_at ?? r.created_at, r.updated_at) : null,
   }))
 }
 

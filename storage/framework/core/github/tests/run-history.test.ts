@@ -210,3 +210,17 @@ test('run drilldown includes later job pages without duplicating overlapping res
   expect(jobs.at(-1)?.steps[0]?.name).toBe('build')
   expect(jobs.at(-1)?.id).toBe(101)
 })
+
+test('queued and running workflows have no final duration', async () => {
+  const runs = ['queued', 'in_progress'].map((status, id) => ({
+    id,
+    status,
+    head_sha: '1234567',
+    created_at: '2026-05-19T10:00:00Z',
+    run_started_at: status === 'queued' ? null : '2026-05-19T10:01:00Z',
+    updated_at: '2026-05-19T10:02:00Z',
+  }))
+  mockFetch(() => ({ status: 200, body: { workflow_runs: runs } }))
+  const history = await fetchWorkflowRuns('org', 'app')
+  expect(history.map(run => run.durationMs)).toEqual([null, null])
+})
