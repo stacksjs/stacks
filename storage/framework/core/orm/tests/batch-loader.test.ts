@@ -8,6 +8,43 @@ function request(tenant = 'one') {
 }
 
 describe('request-scoped model batches', () => {
+  test('findMany indexes out-of-order rows by the declared primary key inside and outside requests', async () => {
+    const model = {
+      getDefinition: () => ({ primaryKey: 'slug' }),
+      async findMany(keys: string[]) { return keys.toReversed().map(slug => ({ slug })) },
+    }
+    expect(await batchLoad(model, 'a')).toEqual({ slug: 'a' })
+    await runWithRequest(request(), async () => {
+      expect(await Promise.all([batchLoad(model, 'a'), batchLoad(model, 'b')])).toEqual([{ slug: 'a' }, { slug: 'b' }])
+    })
+  })
+
+  test('independent find calls do not share a failure or evict successful results', async () => {
+    let calls = 0
+    const model = {
+      async find(id: number) {
+        calls++
+        if (id === 1) throw new Error('unavailable')
+        return { id }
+      },
+    }
+    await runWithRequest(request(), async () => {
+      const results = await Promise.allSettled([batchLoad(model, 1), batchLoad(model, 2)])
+      expect(results[0]?.status).toBe('rejected')
+      expect(results[1]).toEqual({ status: 'fulfilled', value: { id: 2 } })
+      expect(await batchLoad(model, 2)).toEqual({ id: 2 })
+      expect(calls).toBe(2)
+    })
+  })
+
+  test('find-only results keep their requested positions even without an id column', async () => {
+    const model = { async find(key: string) { return key === 'missing' ? undefined : { name: key } } }
+    await runWithRequest(request(), async () => {
+      const rows = await Promise.all(['first', 'missing', 'last'].map(key => batchLoad(model, key)))
+      expect(rows).toEqual([{ name: 'first' }, undefined, { name: 'last' }])
+    })
+  })
+
   test('overlapping requests query and receive rows under their own context', async () => {
     const queries: { tenant: string | null | undefined, ids: number[] }[] = []
     const model = {

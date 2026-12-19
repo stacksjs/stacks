@@ -9,6 +9,7 @@ import { getCurrentRequest } from '@stacksjs/router/request-context'
 
 interface BatchModel<TKey, TValue> {
   name?: string
+  getDefinition?: () => { primaryKey?: string }
   findMany?: (ids: TKey[]) => Promise<TValue[]>
   find?: (id: TKey) => Promise<TValue | undefined>
 }
@@ -27,11 +28,10 @@ interface ModelBatches<TKey, TValue> {
 // looking up the same request and model identities that own the state.
 const requests = new WeakMap<object, WeakMap<object, unknown>>()
 
-function indexRows<TValue>(rows: TValue[]): Map<unknown, TValue> {
+function indexRows<TValue>(rows: TValue[], primaryKey = 'id'): Map<unknown, TValue> {
   const byKey = new Map<unknown, TValue>()
   for (const row of rows) {
-    // Model primary keys use `id`, matching the existing batchLoad contract.
-    const id = (row as Record<string, unknown> | null | undefined)?.id
+    const id = (row as Record<string, unknown> | null | undefined)?.[primaryKey]
     if (id !== undefined) byKey.set(id, row)
   }
   return byKey
@@ -40,7 +40,7 @@ function indexRows<TValue>(rows: TValue[]): Map<unknown, TValue> {
 async function loadSingle<TKey, TValue>(model: BatchModel<TKey, TValue>, key: TKey): Promise<TValue | undefined> {
   if (typeof model.find === 'function') return model.find(key)
   const rows = await model.findMany?.([key])
-  return indexRows(rows ?? []).get(key)
+  return indexRows(rows ?? [], model.getDefinition?.()?.primaryKey).get(key)
 }
 
 async function drainBatch<TKey, TValue>(
@@ -51,10 +51,14 @@ async function drainBatch<TKey, TValue>(
   // A later lookup may start a new batch while this query is in flight.
   state.pending = undefined
   try {
-    const rows = typeof model.findMany === 'function'
-      ? await model.findMany(batch.keys)
-      : await Promise.all(batch.keys.map(key => model.find?.(key)))
-    const byKey = indexRows(rows ?? [])
+    if (typeof model.findMany !== 'function') {
+      // Each lookup has its own result and failure, including rows without an id.
+      for (const { key, resolve, reject } of batch.resolvers)
+        void loadSingle(model, key).then(resolve, reject)
+      return
+    }
+    const rows = await model.findMany(batch.keys)
+    const byKey = indexRows(rows ?? [], model.getDefinition?.()?.primaryKey)
     for (const entry of batch.resolvers) entry.resolve(byKey.get(entry.key))
   }
   catch (error) {
