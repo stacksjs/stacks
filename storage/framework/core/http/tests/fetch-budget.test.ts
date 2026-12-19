@@ -452,7 +452,7 @@ it('honors cancellation while a discarded response is still closing', async () =
       return closed.promise
     },
   }), { status: 503 })
-  globalThis.fetch = (async () => result) as typeof fetch
+  globalThis.fetch = Object.assign(async () => result, { preconnect: original.preconnect })
   const watchdog = setTimeout(() => closed.reject(new Error('blocked on close')), 300)
   try {
     await expect(fetchWithBudget('https://api.test', { retry: 1, signal: controller.signal })).rejects.toThrow('stop closing')

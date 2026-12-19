@@ -1244,8 +1244,8 @@ export class PendingRequest {
     whenFn?: RetryWhenFn,
     throwOnFail = true,
   ): this {
-    if (!Number.isInteger(times) || times < 1)
-      throw new RangeError('retry times must be a positive integer')
+    if (!Number.isSafeInteger(times) || times < 1)
+      throw new RangeError('retry times must be a positive safe integer')
     if (typeof sleepMsOrFn === 'number' && (!Number.isFinite(sleepMsOrFn) || sleepMsOrFn < 0))
       throw new RangeError('retry sleep delay must be a non-negative finite number of milliseconds')
     this._retry = { times, sleepMsOrFn, whenFn, throwOnFail }

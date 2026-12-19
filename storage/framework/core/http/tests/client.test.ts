@@ -237,7 +237,7 @@ describe('Middleware, lifecycle, builder methods, redirects & sink', () => {
       })
       .withResponseMiddleware((response) => {
         events.push('res-mw')
-        return Http.response({ ...response.json(), wrapped: true }, response.status())
+        return Http.response({ ...response.json<Record<string, unknown>>(), wrapped: true }, response.status())
       })
       .get('/items')
 
@@ -503,4 +503,8 @@ it('checks all repeated file fields and original file names in upload assertions
   Http.assertSent(req => req.hasFile('photos', 'two', 'two.jpg'))
   Http.assertSent(req => req.hasFile('cover', undefined, 'cover.jpg'))
   Http.assertNotSent(req => req.hasFile('photos', 'one', 'two.jpg'))
+})
+
+it('rejects retry counts too large to advance by one attempt', () => {
+  expect(() => Http.retry(Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError)
 })
