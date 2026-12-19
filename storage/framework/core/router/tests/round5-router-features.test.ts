@@ -436,3 +436,21 @@ describe('Request-level W3C traceparent propagation in StacksRouter', () => {
     expect(res.headers.get('traceparent')).toBeNull()
   })
 })
+
+it('Discovery varies cacheable responses by version header, including defaults and errors', async () => {
+  const middleware = createApiVersionMiddleware({ strategy: 'header', header: 'X-Release', defaultVersion: 'v1', supported: ['v1'] })
+  const request = new Request('http://localhost/items') as Parameters<typeof middleware>[0]
+  const result = await middleware(request, async () => new Response('items', { headers: { Vary: 'Origin' } }))
+  expect(result?.headers.get('Vary')).toBe('Origin, X-Release')
+  request.headers.set('X-Release', 'v3')
+  const error = await middleware(request, async () => new Response('unexpected'))
+  expect(error?.headers.get('Vary')).toBe('X-Release')
+
+  const accept = createApiVersionMiddleware({ strategy: 'accept' })
+  for (const vary of ['*', 'Origin, accept']) {
+    const unchanged = await accept(request, async () => new Response(null, { headers: { Vary: vary } }))
+    expect(unchanged?.headers.get('Vary')).toBe(vary)
+  }
+  const redirect = await accept(request, async () => Response.redirect('http://localhost/latest'))
+  expect(redirect?.headers.get('Vary')).toBe('Accept')
+})

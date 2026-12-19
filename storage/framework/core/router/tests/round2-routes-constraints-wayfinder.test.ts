@@ -281,3 +281,26 @@ describe('Signed URLs (relative + temporarySignedRoute), URL.defaults, model key
     })
   })
 })
+
+describe('Discovery of Wayfinder route names', () => {
+  it('keeps unnamed methods out of the named lookup on a shared path', async () => {
+    const router = createStacksRouter({ csrf: false })
+    router.get('/reports', () => 'list').name('reports.list')
+    router.post('/reports', () => 'create')
+    const { code } = generateWayfinderRoutes(router)
+    const mod = await import(`data:text/typescript;base64,${Buffer.from(code).toString('base64')}`)
+    expect(mod.routes.reports.list.method).toBe('GET')
+    expect(generateWayfinderRoutes(router, { includeUnnamed: false }).routes).toHaveLength(1)
+  })
+})
+
+it('Discovery emits one TypeScript property per named route while exporting every method', async () => {
+  const router = createStacksRouter({ csrf: false })
+  router.match(['PUT', 'PATCH'], '/posts/{id}', () => 'ok').name('posts.edit')
+  const { code } = generateWayfinderRoutes(router)
+  expect(code.match(/"posts\.edit":/g)).toHaveLength(1)
+  const mod = await import(`data:text/typescript;base64,${Buffer.from(code).toString('base64')}`)
+  expect(mod.postsEdit.method).toBe('PUT')
+  expect(mod.postsEdit2.method).toBe('PATCH')
+  expect(mod.routes.posts.edit).toBe(mod.routesByName['posts.edit'])
+})

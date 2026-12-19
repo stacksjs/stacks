@@ -143,13 +143,29 @@ export function applyDeprecationHeaders(headers: Headers, deprecation: ResolvedR
  * headers are immutable.
  */
 export function withDeprecationHeaders(response: Response, deprecation: ResolvedRouteDeprecation): Response {
+  return withVersionHeaders(response, undefined, deprecation)
+}
+
+function withVersionHeaders(response: Response, vary?: string, deprecation?: ResolvedRouteDeprecation): Response {
+  const existing = vary ? response.headers.get('Vary')?.toLowerCase().split(',').map(name => name.trim()) : undefined
+  const append = vary && !existing?.includes('*') && !existing?.includes(vary.toLowerCase())
+  if (!append && !deprecation)
+    return response
+
+  function apply(headers: Headers): void {
+    if (append && vary)
+      headers.append('Vary', vary)
+    if (deprecation)
+      applyDeprecationHeaders(headers, deprecation)
+  }
+
   try {
-    applyDeprecationHeaders(response.headers, deprecation)
+    apply(response.headers)
     return response
   }
   catch {
     const headers = new Headers(response.headers)
-    applyDeprecationHeaders(headers, deprecation)
+    apply(headers)
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
@@ -249,6 +265,7 @@ export function extractApiVersion(req: Request, options: ApiVersionMiddlewareOpt
  * RFC 8594 `Deprecation`, `Sunset`, and `Link` headers for deprecated versions.
  */
 export function createApiVersionMiddleware(options: ApiVersionMiddlewareOptions): BunMiddlewareHandler {
+  const vary = options.strategy === 'accept' ? 'Accept' : options.strategy === 'header' ? options.header ?? 'X-API-Version' : undefined
   const supportedSet = options.supported ? new Set(options.supported) : null
   const rejectUnsupported = options.rejectUnsupported ?? true
   const deprecatedMap = new Map<string, ResolvedRouteDeprecation>()
@@ -269,7 +286,7 @@ export function createApiVersionMiddleware(options: ApiVersionMiddlewareOptions)
             : 'An API version is required.',
           supported: [...supportedSet],
         },
-        { status: 400 },
+        { status: 400, headers: vary ? { Vary: vary } : undefined },
       )
     }
 
@@ -283,6 +300,6 @@ export function createApiVersionMiddleware(options: ApiVersionMiddlewareOptions)
       return response
 
     const deprecation = version ? deprecatedMap.get(version) : undefined
-    return deprecation ? withDeprecationHeaders(response, deprecation) : response
+    return withVersionHeaders(response, vary, deprecation)
   }
 }

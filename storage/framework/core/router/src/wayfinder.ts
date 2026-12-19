@@ -133,11 +133,6 @@ function collectRoutesFromRouter(router?: StacksRouterInstance): Array<{
   if (router) {
     const introspection = getRouterCacheIntrospection(router)
     if (introspection) {
-      const namesByPath = new Map<string, string>()
-      for (const [name, path] of introspection.namedRoutes) {
-        if (!namesByPath.has(path))
-          namesByPath.set(path, name)
-      }
       const list: Array<{ method: string, path: string, name?: string, domain?: string, handler?: string }> = []
       for (const [key, state] of introspection.routeStates) {
         if (key.startsWith('FALLBACK:'))
@@ -150,7 +145,7 @@ function collectRoutesFromRouter(router?: StacksRouterInstance): Array<{
         list.push({
           method,
           path,
-          name: state.name ?? namesByPath.get(path),
+          name: state.name,
           domain: state.domain,
           handler: state.handlerKey,
         })
@@ -407,7 +402,14 @@ function interpolatePath(
 
   const entriesCode = descriptors.map(d => buildRouteEntryCode(d, baseUrl)).join('\n\n')
 
-  const namedEntries = descriptors.filter(d => d.name)
+  // A single named match() can register several methods. Keep every direct
+  // export, and preserve the last method in each lookup without duplicate keys.
+  const byName = new Map<string, WayfinderRouteDescriptor>()
+  for (const descriptor of descriptors) {
+    if (descriptor.name)
+      byName.set(descriptor.name, descriptor)
+  }
+  const namedEntries = [...byName.values()]
   const routesByNameCode = namedEntries.length > 0
     ? `export const routesByName = {\n${namedEntries.map(d => `  ${JSON.stringify(d.name!)}: ${d.id},`).join('\n')}\n} as const\n`
     : `export const routesByName = {} as const\n`
