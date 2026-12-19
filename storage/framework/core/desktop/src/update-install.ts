@@ -1,7 +1,7 @@
 import type { DesktopFetcher, DesktopUpdateManifest, DesktopUpdateTarget } from './updater'
 import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { errorBody } from '@stacksjs/router/error-body'
 import { updateFeedUrl } from './update-feed'
@@ -116,6 +116,17 @@ const dittoExtract: ExtractBundle = (archive, into) => {
   if (result.exitCode !== 0) throw new Error(`Unpacking the update failed: ${result.stderr.trim()}`)
 }
 
+// A second updater in this process must not replace the candidate while an
+// asynchronous smoke check can still roll the installation back.
+const pendingSwaps = new Set<string>()
+
+function availableTarget(path: string): string {
+  const target = resolve(path)
+  if (pendingSwaps.has(target))
+    throw new Error(`A desktop update is already in progress for ${target}.`)
+  return target
+}
+
 /**
  * Replace a macOS bundle with the one in a staged archive. The old bundle is
  * moved aside first and put back if the new one cannot take its place, so a
@@ -123,9 +134,10 @@ const dittoExtract: ExtractBundle = (archive, into) => {
  */
 export function swapMacosBundle(options: { archive: string, bundle: string, extract?: ExtractBundle, run?: RunUpdateCommand, allowUnsigned?: boolean }): void {
   const { bundle } = options
+  availableTarget(bundle)
   // Beside the bundle, so the final rename stays on one volume and is atomic.
   const scratch = mkdtempSync(join(dirname(bundle), '.update-'))
-  const aside = `${bundle}.previous-${process.pid}`
+  const aside = `${bundle}.previous-${crypto.randomUUID()}`
   try {
     ;(options.extract ?? dittoExtract)(options.archive, scratch)
     const unpacked = readdirSync(scratch).filter(entry => entry.endsWith('.app'))
@@ -149,7 +161,8 @@ export function swapMacosBundle(options: { archive: string, bundle: string, extr
 
 /** Replace an AppImage with a staged one, by a rename beside it so no half-written image is ever at its path. */
 export function replaceAppImage(staged: string, appImage: string): void {
-  const incoming = `${appImage}.update-${process.pid}`
+  availableTarget(appImage)
+  const incoming = `${appImage}.update-${crypto.randomUUID()}`
   try {
     // The staged file may be on another filesystem (the data directory), where a rename would fail.
     copyFileSync(staged, incoming)
@@ -346,6 +359,7 @@ export async function swapMacosBundleWithVerification(options: {
 }): Promise<DesktopSwapVerificationResult> {
   const { bundle, signal } = options
   const steps: DesktopUpdateInstallLifecycleStep[] = []
+  const target = availableTarget(bundle)
   const previousDigest = computePathDigest(bundle)
   steps.push({ name: 'snapshot-previous', status: 'passed', sha256: previousDigest, detail: bundle })
 
@@ -355,10 +369,10 @@ export async function swapMacosBundleWithVerification(options: {
   }
 
   const scratch = mkdtempSync(join(dirname(bundle), '.update-'))
-  const aside = `${bundle}.previous-${process.pid}`
-  const failedCopy = `${bundle}.failed-${process.pid}`
-  let swapped = false
+  const aside = `${bundle}.previous-${crypto.randomUUID()}`
+  const failedCopy = `${bundle}.failed-${crypto.randomUUID()}`
 
+  pendingSwaps.add(target)
   try {
     ;(options.extract ?? dittoExtract)(options.archive, scratch)
     const unpacked = readdirSync(scratch).filter(entry => entry.endsWith('.app'))
@@ -379,7 +393,6 @@ export async function swapMacosBundleWithVerification(options: {
     renameSync(bundle, aside)
     try {
       renameSync(next, bundle)
-      swapped = true
       steps.push({ name: 'swap-bundle', status: 'passed', sha256: incomingDigest })
     }
     catch (swapError) {
@@ -396,6 +409,8 @@ export async function swapMacosBundleWithVerification(options: {
         await options.verifyInstalled(bundle, { kind: 'macos-bundle', previousBackupPath: aside, signal })
         if (signal?.aborted)
           throw new Error('Update installation was cancelled during post-install verification.')
+        if (computePathDigest(bundle) !== incomingDigest)
+          throw new Error('The installed application changed during post-install verification.')
         steps.push({ name: 'verify-installed', status: 'passed', sha256: incomingDigest })
       }
       catch (verifyError) {
@@ -405,7 +420,6 @@ export async function swapMacosBundleWithVerification(options: {
         if (existsSync(bundle))
           renameSync(bundle, failedCopy)
         renameSync(aside, bundle)
-        swapped = false
         const restoredDigest = computePathDigest(bundle)
         if (restoredDigest !== previousDigest)
           throw new Error(`Rollback verification failed: restored digest ${restoredDigest} does not match ${previousDigest}.`)
@@ -431,10 +445,9 @@ export async function swapMacosBundleWithVerification(options: {
     }
   }
   finally {
+    pendingSwaps.delete(target)
     rmSync(scratch, { recursive: true, force: true })
     rmSync(failedCopy, { recursive: true, force: true })
-    if (!swapped && existsSync(aside) && existsSync(bundle))
-      rmSync(aside, { recursive: true, force: true })
   }
 }
 
@@ -451,6 +464,7 @@ export async function replaceAppImageWithVerification(options: {
 }): Promise<DesktopSwapVerificationResult> {
   const { staged, appImage, signal } = options
   const steps: DesktopUpdateInstallLifecycleStep[] = []
+  const target = availableTarget(appImage)
   const previousDigest = computePathDigest(appImage)
   steps.push({ name: 'snapshot-previous', status: 'passed', sha256: previousDigest, detail: appImage })
 
@@ -459,11 +473,11 @@ export async function replaceAppImageWithVerification(options: {
     return { previousDigest, restoredDigest: previousDigest, rolledBack: false, cancelled: true, error: 'Update installation was cancelled.', steps }
   }
 
-  const incoming = `${appImage}.update-${process.pid}`
-  const aside = `${appImage}.previous-${process.pid}`
-  const failedCopy = `${appImage}.failed-${process.pid}`
-  let swapped = false
+  const incoming = `${appImage}.update-${crypto.randomUUID()}`
+  const aside = `${appImage}.previous-${crypto.randomUUID()}`
+  const failedCopy = `${appImage}.failed-${crypto.randomUUID()}`
 
+  pendingSwaps.add(target)
   try {
     copyFileSync(staged, incoming)
     chmodSync(incoming, 0o755)
@@ -478,7 +492,6 @@ export async function replaceAppImageWithVerification(options: {
     renameSync(appImage, aside)
     try {
       renameSync(incoming, appImage)
-      swapped = true
       steps.push({ name: 'swap-appimage', status: 'passed', sha256: incomingDigest })
     }
     catch (swapError) {
@@ -495,6 +508,8 @@ export async function replaceAppImageWithVerification(options: {
         await options.verifyInstalled(appImage, { kind: 'linux-appimage', previousBackupPath: aside, signal })
         if (signal?.aborted)
           throw new Error('Update installation was cancelled during post-install verification.')
+        if (computePathDigest(appImage) !== incomingDigest)
+          throw new Error('The installed application changed during post-install verification.')
         steps.push({ name: 'verify-installed', status: 'passed', sha256: incomingDigest })
       }
       catch (verifyError) {
@@ -505,7 +520,6 @@ export async function replaceAppImageWithVerification(options: {
           renameSync(appImage, failedCopy)
         renameSync(aside, appImage)
         chmodSync(appImage, 0o755)
-        swapped = false
         const restoredDigest = computePathDigest(appImage)
         if (restoredDigest !== previousDigest)
           throw new Error(`Rollback verification failed: restored digest ${restoredDigest} does not match ${previousDigest}.`)
@@ -531,10 +545,9 @@ export async function replaceAppImageWithVerification(options: {
     }
   }
   finally {
+    pendingSwaps.delete(target)
     rmSync(incoming, { force: true })
     rmSync(failedCopy, { force: true })
-    if (!swapped && existsSync(aside) && existsSync(appImage))
-      rmSync(aside, { force: true })
   }
 }
 
@@ -682,6 +695,18 @@ export async function verifyAndInstallDesktopUpdate(
             error: message,
             steps,
           }
+        }
+      }
+      if (options.signal?.aborted) {
+        steps.push({ name: 'launch-msiexec', status: 'skipped', detail: 'Cancelled before launching the installer.' })
+        return {
+          status: 'cancelled',
+          kind: installation.kind,
+          targetPath: installation.executable,
+          version: options.manifest.version,
+          rolledBack: false,
+          error: 'Update installation was cancelled.',
+          steps,
         }
       }
       spawn(['cmd.exe', '/d', '/s', '/c', `msiexec /i "${options.staged}" /passive /norestart && start "" "${installation.executable}" --wait-pid=${pid}`])

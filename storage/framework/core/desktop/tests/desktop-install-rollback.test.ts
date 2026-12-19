@@ -359,3 +359,67 @@ function writeTempPayload(dir: string, payload: Buffer): string {
   writeFileSync(file, payload)
   return file
 }
+
+test('an interrupted AppImage install keeps earlier recovery files even if staging fails', async () => {
+  const dir = makeTempDir('stacks-recovery-')
+  const appImage = join(dir, 'Game.AppImage')
+  writeFileSync(appImage, 'running')
+  for (const label of ['previous', 'failed', 'update'])
+    writeFileSync(`${appImage}.${label}-${process.pid}`, label)
+
+  await expect(replaceAppImageWithVerification({ appImage, staged: join(dir, 'missing') })).rejects.toThrow()
+  for (const label of ['previous', 'failed', 'update'])
+    expect(readFileSync(`${appImage}.${label}-${process.pid}`, 'utf8')).toBe(label)
+})
+
+test('another installer cannot replace an AppImage while its smoke check is pending', async () => {
+  const dir = makeTempDir('stacks-overlap-')
+  const appImage = join(dir, 'Game.AppImage')
+  const staged = join(dir, 'next')
+  writeFileSync(appImage, 'original')
+  writeFileSync(staged, 'candidate')
+  const gate = Promise.withResolvers<void>()
+  const pending = replaceAppImageWithVerification({ appImage, staged, verifyInstalled: () => gate.promise })
+  try {
+    await expect(replaceAppImageWithVerification({ appImage, staged })).rejects.toThrow('in progress')
+  }
+  finally {
+    gate.reject(new Error('smoke check failed'))
+    await pending
+  }
+  expect(readFileSync(appImage, 'utf8')).toBe('original')
+  expect((await replaceAppImageWithVerification({ appImage, staged })).rolledBack).toBe(false)
+})
+
+test('a smoke check that leaves no application behind restores the previous install', async () => {
+  const dir = makeTempDir('stacks-missing-candidate-')
+  const bundle = makeFakeMacosBundle(dir, 'Game.app', '1.0.0')
+  const original = computePathDigest(bundle)
+  const result = await swapMacosBundleWithVerification({
+    bundle,
+    archive: 'fixture.zip',
+    run: makeSignedCodesignRunner({}),
+    extract: (archive, into) => { makeFakeMacosBundle(into, 'Game.app', '1.1.0') },
+    verifyInstalled: path => rmSync(path, { recursive: true }),
+  })
+  expect(result.rolledBack).toBe(true)
+  expect(computePathDigest(bundle)).toBe(original)
+})
+
+test('cancellation during a successful Windows preflight prevents launching the MSI', async () => {
+  const controller = new AbortController()
+  const staged = join(makeTempDir('stacks-msi-cancel-'), 'update.msi')
+  writeFileSync(staged, 'fixture')
+  const commands: string[][] = []
+  const result = await verifyAndInstallDesktopUpdate({
+    staged,
+    manifest: { version: '2.0.0', url: 'https://example.test/update.msi' },
+    installation: { kind: 'windows-msi', executable: 'Game.exe' },
+    signal: controller.signal,
+    run: () => ({ exitCode: 0, stdout: 'Valid\nCN=Example\n', stderr: '' }),
+    spawn: command => commands.push(command),
+    verifyInstalled: () => controller.abort(),
+  })
+  expect(commands).toEqual([])
+  expect(result).toMatchObject({ status: 'cancelled', rolledBack: false })
+})
