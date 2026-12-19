@@ -128,3 +128,57 @@ describe('model statement observation', () => {
     }).not.toThrow()
   })
 })
+
+it('observes SQL preparation failures once with the original error', () => {
+  using db = database()
+  instrumentSqliteDatabase(db)
+  const seen: ModelQuery[] = []
+  const stop = observeModelQueries(query => seen.push(query))
+  const sql = 'select * from missing'
+  let thrown: unknown
+  try {
+    db.query(sql).all()
+  }
+  catch (error) {
+    thrown = error
+  }
+  finally {
+    stop()
+  }
+  expect(thrown).toBeInstanceOf(Error)
+  expect(seen).toHaveLength(1)
+  expect(seen[0]?.sql).toBe(sql)
+  expect(seen[0]?.error).toBe(thrown)
+})
+
+it('counts a row with a changes column as one read and still reports affected writes', () => {
+  using db = database()
+  instrumentSqliteDatabase(db)
+  const seen: ModelQuery[] = []
+  const stop = observeModelQueries(query => seen.push(query))
+  try {
+    db.query('select count(*) as changes from cars').get()
+    db.query('delete from cars').run()
+  }
+  finally {
+    stop()
+  }
+  expect(seen.map(query => query.rowCount)).toEqual([1, 2])
+})
+
+it('reports array bindings consistently for prepared statements and direct writes', () => {
+  using db = database()
+  instrumentSqliteDatabase(db)
+  const seen: ModelQuery[] = []
+  const stop = observeModelQueries(query => seen.push(query))
+  try {
+    const bindings = [1, 2]
+    db.query('select * from cars where id in (?, ?)').all(bindings)
+    db.run('delete from cars where id in (?, ?)', bindings)
+    bindings.length = 0
+  }
+  finally {
+    stop()
+  }
+  expect(seen.map(query => query.params)).toEqual([[1, 2], [1, 2]])
+})

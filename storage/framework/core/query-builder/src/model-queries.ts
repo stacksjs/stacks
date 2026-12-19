@@ -79,18 +79,13 @@ export function ensureModelQueryObservation(): void {
 
 const EXECUTING = new Set(['all', 'get', 'run', 'values'])
 
-function publish(sql: string, params: unknown[], started: number, result: unknown, error?: unknown): void {
-  let rowCount: number | undefined
-  if (Array.isArray(result))
-    rowCount = result.length
-  else if (result && typeof result === 'object' && typeof (result as { changes?: unknown }).changes === 'number')
-    rowCount = (result as { changes: number }).changes
-  else if (error === undefined)
-    rowCount = result === undefined || result === null ? 0 : 1
-  modelQueryChannel.publish({ sql, params, durationMs: performance.now() - started, rowCount, ...(error !== undefined && { error }) } satisfies ModelQuery)
+function publish(sql: string, params: unknown[], started: number, rowCount?: number, error?: unknown): void {
+  // Both prepared statements and direct writes accept a single array of bindings.
+  const bound = params.length === 1 && Array.isArray(params[0]) ? params[0].slice() : params
+  modelQueryChannel.publish({ sql, params: bound, durationMs: performance.now() - started, rowCount, ...(error !== undefined && { error }) } satisfies ModelQuery)
 }
 
-function timed<T>(sql: string, params: unknown[], run: () => T): T {
+function timed<T>(sql: string, params: unknown[], method: string, run: () => T): T {
   const started = performance.now()
   let result: T
   try {
@@ -100,7 +95,10 @@ function timed<T>(sql: string, params: unknown[], run: () => T): T {
     publish(sql, params, started, undefined, error)
     throw error
   }
-  publish(sql, params, started, result)
+  const rowCount = method === 'run'
+    ? (result as { changes?: number } | undefined)?.changes
+    : Array.isArray(result) ? result.length : result == null ? 0 : 1
+  publish(sql, params, started, rowCount)
   return result
 }
 
@@ -112,7 +110,7 @@ function observedStatement(statement: SqliteStatement, sql: string): SqliteState
         return value
       if (typeof property === 'string' && EXECUTING.has(property)) {
         return (...params: unknown[]) => modelQueryChannel.hasSubscribers
-          ? timed(sql, params, () => value.apply(target, params))
+          ? timed(sql, params, property, () => value.apply(target, params))
           : value.apply(target, params)
       }
       return value.bind(target)
@@ -135,15 +133,21 @@ export function instrumentSqliteDatabase(database: unknown): void {
   const query = raw.query
   const run = raw.run
   raw.query = function observedQuery(sql: string): SqliteStatement {
-    const statement = query.call(raw, sql)
-    return modelQueryChannel.hasSubscribers ? observedStatement(statement, sql) : statement
+    if (!modelQueryChannel.hasSubscribers)
+      return query.call(raw, sql)
+    const started = performance.now()
+    try {
+      return observedStatement(query.call(raw, sql), sql)
+    }
+    catch (error) {
+      publish(sql, [], started, undefined, error)
+      throw error
+    }
   }
   raw.run = function observedRun(sql: string, ...params: unknown[]): { changes?: number } {
     if (!modelQueryChannel.hasSubscribers)
       return run.call(raw, sql, ...params)
-    // `run(sql, [a, b])` and `run(sql, a, b)` are both accepted by bun:sqlite.
-    const bound = params.length === 1 && Array.isArray(params[0]) ? params[0] as unknown[] : params
-    return timed(sql, bound, () => run.call(raw, sql, ...params))
+    return timed(sql, params, 'run', () => run.call(raw, sql, ...params))
   }
 }
 
