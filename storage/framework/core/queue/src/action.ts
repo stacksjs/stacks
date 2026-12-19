@@ -3,7 +3,7 @@ import type { JobOptions } from '@stacksjs/types'
 import type { JobEnvelope } from './envelope'
 import type { JobMiddleware } from './middleware'
 import { runNamedAction } from './action-runner'
-import { resolveQueueDriver } from './driver'
+import { resolveQueueDriver, waitForSyncDelay } from './driver'
 import {
   assertEnvelopeSerializable,
   captureContextSnapshot,
@@ -123,9 +123,7 @@ export class Job<T = unknown> {
     const driver = getQueueDriver()
 
     if (driver === 'sync') {
-      if (opts?.delay && opts.delay > 0) {
-        await new Promise(resolve => setTimeout(resolve, opts.delay! * 1000))
-      }
+      await waitForSyncDelay(opts?.delay)
       await this.dispatchNow(...([payload] as JobPayloadArgs<T>))
     }
     else if (driver === 'memory') {

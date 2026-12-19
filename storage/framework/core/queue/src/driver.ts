@@ -32,3 +32,9 @@ export function resolveQueueDriver(driver?: string, environment: string | undefi
     throw new Error(`[queue] Production requires a durable database, redis, or sqs queue; "${selected}" is not durable across process restarts.`)
   return selected as QueueDriver
 }
+
+/** A delayed sync dispatch waits inline. Explicit dispatchNow calls bypass it. */
+export async function waitForSyncDelay(seconds?: number): Promise<void> {
+  if (seconds && seconds > 0)
+    await new Promise(resolve => setTimeout(resolve, seconds * 1000))
+}

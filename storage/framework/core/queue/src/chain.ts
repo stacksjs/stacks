@@ -13,7 +13,7 @@ import type { Job } from './action'
 import type { QueueDriver } from './driver'
 import type { ChainEnvelopeState, JobEnvelope, SerializableChainStep } from './envelope'
 import type { JobName, JobPayload } from './job'
-import { resolveQueueDriver } from './driver'
+import { resolveQueueDriver, waitForSyncDelay } from './driver'
 import {
   assertEnvelopeSerializable,
   captureContextSnapshot,
@@ -296,8 +296,7 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
   if (driver === 'sync') {
     const { runJob } = await import('./job')
     try {
-      const delay = nextStep.options?.delay
-      if (delay && delay > 0) await new Promise(resolve => setTimeout(resolve, delay * 1000))
+      await waitForSyncDelay(nextStep.options?.delay)
       await runJob(nextEnvelope.jobName, {
         payload: nextEnvelope.payload,
         traceId: nextEnvelope.traceId,
@@ -459,8 +458,7 @@ export class ChainBuilder {
       for (let i = 0; i < syncCount; i++) {
         const step = normalized[i]!
         try {
-          const delay = i === 0 ? initialDelay : step.options?.delay
-          if (delay && delay > 0) await new Promise(resolve => setTimeout(resolve, delay * 1000))
+          await waitForSyncDelay(i === 0 ? initialDelay : step.options?.delay)
           if (step.jobInstance) {
             await runWithContextSnapshot(contextSnapshot, async () => {
               await step.jobInstance!.dispatchNow(step.payload)

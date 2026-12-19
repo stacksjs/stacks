@@ -64,6 +64,38 @@ describe('Queue Laravel-parity features', () => {
     Context.flush()
   })
 
+  test('both sync dispatch APIs wait for the requested delay before running the handler', async () => {
+    process.env.QUEUE_DRIVER = 'sync'
+    let calls = 0
+    const definition = { name: 'WaitForDispatch', handle() { calls++ } }
+    registerInlineJob(definition.name, definition)
+    for (const dispatch of [
+      () => new Job(definition).dispatchAfter(1.25),
+      () => job(definition.name as never).onConnection('sync').delay(1.25).dispatch(),
+    ]) {
+      calls = 0
+      const scheduled = Promise.withResolvers<() => void>()
+      const original = globalThis.setTimeout
+      const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void, delay?: number, ...args: unknown[]) => {
+        if (delay !== 1250) return original(callback, delay, ...args)
+        scheduled.resolve(callback)
+        return 0 as unknown as ReturnType<typeof setTimeout>
+      }) as typeof setTimeout)
+      try {
+        const pending = dispatch()
+        const advance = await Promise.race([scheduled.promise, pending.then(() => undefined)])
+        expect(calls).toBe(0)
+        expect(advance).toBeFunction()
+        advance!()
+        await pending
+        expect(calls).toBe(1)
+      }
+      finally {
+        timer.mockRestore()
+      }
+    }
+  })
+
   // ===========================================================================
   // 1. Native Job Chaining (Bus.chain / jobChain / ChainBuilder)
   // ===========================================================================

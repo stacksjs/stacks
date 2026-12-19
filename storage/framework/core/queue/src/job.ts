@@ -1,5 +1,5 @@
 import type { ContextSnapshot } from '@stacksjs/utils'
-import { resolveQueueDriver } from './driver'
+import { resolveQueueDriver, waitForSyncDelay } from './driver'
 /**
  * Stacks Job Helper
  *
@@ -475,6 +475,7 @@ class JobBuilder {
         await this.dispatchToSqs()
       }
       else if (activeDriver === 'sync') {
+        await waitForSyncDelay(this.options.delay)
         /*
          * The ambient trace, carried explicitly.
          *
