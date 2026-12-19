@@ -1061,12 +1061,21 @@ export async function deleteParameterStore(options: RegionalOptions<Pick<SSMClie
   return ok('Parameter store deleted')
 }
 
+function matchesNetworkScope(resource: unknown, projectName: string, stackName: string): boolean {
+  const tags = (resource as { Tags?: Array<{ Key?: string, Value?: unknown }> }).Tags
+  const owner = tags?.find(tag => tag.Key === 'aws:cloudformation:stack-name')
+  if (owner)
+    return owner.Value === stackName
+
+  return tags?.some(tag => tag.Key === 'Name' && typeof tag.Value === 'string'
+    && tag.Value.toLowerCase().startsWith(`${projectName}-`)) ?? false
+}
+
 export async function deleteVpcs(options: Ec2CleanupOptions = {}): Promise<Result<string, Error>> {
   const region = await stacksCloudRegion(options.config)
   const { projectName, stackName } = await resolveStackScope(options.config)
   const ec2 = (options.client ?? (r => new EC2Client(r)))(region)
   const request = options.request ?? ec2Request
-  const namePrefixes = [...new Set([`${projectName.toLowerCase()}-`, `${stackName.toLowerCase()}-`])]
 
   try {
     const { Vpcs } = await ec2.describeVpcs()
@@ -1075,15 +1084,7 @@ export async function deleteVpcs(options: Ec2CleanupOptions = {}): Promise<Resul
       return ok('No VPCs found')
     }
 
-    // Scope strictly to VPCs tagged for this stack or matching the resolved project/stack prefix
-    const vpcsToDel = Vpcs.filter((vpc: unknown) => {
-      const v = vpc as Record<string, unknown>
-      const tags = v.Tags as Array<Record<string, unknown>> | undefined
-      return tags?.some((tag: Record<string, unknown>) =>
-        (tag.Key === 'aws:cloudformation:stack-name' && tag.Value === stackName)
-        || (tag.Key === 'Name' && typeof tag.Value === 'string' && namePrefixes.some(prefix => (tag.Value as string).toLowerCase().startsWith(prefix))),
-      )
-    })
+    const vpcsToDel = Vpcs.filter(resource => matchesNetworkScope(resource, projectName, stackName))
 
     if (vpcsToDel.length === 0) {
       return ok(`No VPCs found matching stack scope: ${stackName}`)
@@ -1119,7 +1120,6 @@ export async function deleteSubnets(options: Ec2CleanupOptions = {}): Promise<Re
   const { projectName, stackName } = await resolveStackScope(options.config)
   const ec2 = (options.client ?? (r => new EC2Client(r)))(region)
   const request = options.request ?? ec2Request
-  const namePrefixes = [...new Set([`${projectName.toLowerCase()}-`, `${stackName.toLowerCase()}-`])]
 
   try {
     const { Subnets } = await ec2.describeSubnets()
@@ -1128,15 +1128,7 @@ export async function deleteSubnets(options: Ec2CleanupOptions = {}): Promise<Re
       return ok('No subnets found')
     }
 
-    // Scope strictly to subnets tagged for this stack or matching the resolved project/stack prefix
-    const subnetsToDel = Subnets.filter((subnet: unknown) => {
-      const s = subnet as Record<string, unknown>
-      const tags = s.Tags as Array<Record<string, unknown>> | undefined
-      return tags?.some((tag: Record<string, unknown>) =>
-        (tag.Key === 'aws:cloudformation:stack-name' && tag.Value === stackName)
-        || (tag.Key === 'Name' && typeof tag.Value === 'string' && namePrefixes.some(prefix => (tag.Value as string).toLowerCase().startsWith(prefix))),
-      )
-    })
+    const subnetsToDel = Subnets.filter(resource => matchesNetworkScope(resource, projectName, stackName))
 
     if (subnetsToDel.length === 0) {
       return ok(`No subnets found matching stack scope: ${stackName}`)

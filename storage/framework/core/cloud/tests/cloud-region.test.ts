@@ -222,3 +222,26 @@ describe('every path names the stack buddy deploy creates', () => {
     expect(source).not.toMatch(/project\?\.slug \|\| 'stacks'\}-\$\{environment\}/)
   })
 })
+
+it('honours explicit stack ownership before matching VPC and subnet names', async () => {
+  const tags = (owner: string) => [
+    { Key: 'Name', Value: 'acme-network' },
+    { Key: 'aws:cloudformation:stack-name', Value: owner },
+  ]
+  const actions: string[] = []
+  const options = {
+    config: cloud,
+    client: () => ({
+      describeVpcs: async () => ({ Vpcs: [{ VpcId: 'foreign', Tags: tags('other-cloud') }, { VpcId: 'ours', Tags: tags('acme-cloud') }] }),
+      describeSubnets: async () => ({ Subnets: [{ SubnetId: 'foreign', Tags: tags('other-cloud') }] }),
+      terminateInstances: async () => ({}),
+    } as never),
+    request: async (_region: string, action: string, params: Record<string, string> = {}) => {
+      actions.push(`${action} ${params.VpcId}`)
+      return {}
+    },
+  }
+  expect((await deleteVpcs(options)).isOk).toBe(true)
+  expect((await deleteSubnets(options)).isOk).toBe(true)
+  expect(actions).toEqual(['DeleteVpc ours'])
+})
