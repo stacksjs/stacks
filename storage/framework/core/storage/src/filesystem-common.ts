@@ -37,7 +37,7 @@ export function resolveStoragePath(root: string, path: string): string {
       throw error
     }
   }
-  return target
+  return rel ? target : base
 }
 
 /**

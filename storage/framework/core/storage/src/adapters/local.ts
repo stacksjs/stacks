@@ -1,7 +1,7 @@
 import { localDirectoryPage } from '../directory-page'
 import type { DirectoryPage, DirectoryPageOptions } from '../types'
 import { Buffer } from 'node:buffer'
-import { createReadStream } from 'node:fs'
+import { createReadStream, lstatSync } from 'node:fs'
 import { access, chmod, constants, copyFile, lstat, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
 import { Readable } from 'node:stream'
@@ -43,6 +43,11 @@ export class LocalStorageAdapter implements StorageAdapter {
 
   private resolvePath(path: string): string {
     return resolveStoragePath(this.root, path)
+  }
+
+  /** @internal Compare local entries even when two disk roots overlap. */
+  fileIdentity(path: string): { dev: bigint, ino: bigint, ctimeNs: bigint } | undefined {
+    return lstatSync(this.resolvePath(path), { bigint: true, throwIfNoEntry: false })
   }
 
   async write(path: string, contents: FileContents): Promise<PutResult> {

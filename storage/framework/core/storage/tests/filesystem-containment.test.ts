@@ -16,6 +16,13 @@ afterEach(async () => { await rm(directory, { recursive: true, force: true }) })
 
 for (const [name, Adapter] of [['local', LocalStorageAdapter], ['bun', BunStorageAdapter]] as const) {
   describe(`${name} disk containment`, () => {
+    test('a trailing separator cannot turn root deletion into a recursive wipe', async () => {
+      const disk = new Adapter({ root: join(directory, 'root') })
+      await disk.write('keep', 'original')
+      await expect(disk.deleteDirectory('./')).rejects.toThrow(/storage root/)
+      expect(await disk.readToString('keep')).toBe('original')
+    })
+
     test('rejects directory and file symlinks inside the storage root', async () => {
       const disk = new Adapter({ root: join(directory, 'root') })
       await symlink(join(directory, 'outside'), join(directory, 'root', 'link'))

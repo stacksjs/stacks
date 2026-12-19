@@ -14,7 +14,7 @@
  *     an exception whose thrown value was a Result.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -127,6 +127,42 @@ describe('Storage.moveAcross() and copyAcross()', () => {
     await storage.copyAcross('local:photo.jpg', 'local:photo.jpg')
 
     expect(readFileSync(join(root, 'local', 'photo.jpg'), 'utf8')).toBe('pixels')
+  })
+
+  test('two local disks naming the same file cannot delete it during a move', async () => {
+    const album = join(root, 'local', 'album')
+    mkdirSync(album)
+    symlinkSync(album, join(root, 'alias'), 'dir')
+    storage.configure('alias', { driver: 'local', root: join(root, 'alias'), visibility: 'private' })
+    writeFileSync(join(album, 'photo.jpg'), 'pixels')
+    const result = await storage.moveAcross('local:album/photo.jpg', 'alias:photo.jpg')
+    expect(result.size).toBe(6)
+    expect(await storage.disk('alias').readToString('photo.jpg')).toBe('pixels')
+  })
+
+  test('a move retains a source replaced while the destination was writing', async () => {
+    const source = storage.disk('local')
+    const archive = storage.disk('archive')
+    await source.write('photo.jpg', 'original')
+    const put = archive.putStream!.bind(archive)
+    archive.putStream = async (path, stream) => {
+      const result = await put(path, stream)
+      await source.write('photo.jpg', 'new data')
+      return result
+    }
+
+    await expect(storage.moveAcross('local:photo.jpg', 'archive:photo.jpg')).rejects.toThrow(/source changed/i)
+    expect(await source.readToString('photo.jpg')).toBe('new data')
+    expect(await archive.readToString('photo.jpg')).toBe('original')
+  })
+
+  test('copying between two names for the same file keeps the original inode', async () => {
+    storage.configure('alias', { driver: 'local', root: join(root, 'local'), visibility: 'private' })
+    const file = join(root, 'local', 'photo.jpg')
+    writeFileSync(file, 'pixels')
+    const original = statSync(file).ino
+    await storage.copyAcross('local:photo.jpg', 'alias:photo.jpg')
+    expect(statSync(file).ino).toBe(original)
   })
 
   test('within a disk, moves', async () => {

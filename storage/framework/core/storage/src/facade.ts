@@ -23,7 +23,7 @@ import { filesystems, app as appConfig } from '@stacksjs/config'
 import type { GetStreamOptions, PresignedUploadPolicyOptions, PresignedUploadUrlOptions, PutResult, SignedUrlOptions, StatEntry, StorageAdapter } from './types'
 import { AzureBlobStorageAdapter } from './adapters/azure'
 import { GcsStorageAdapter } from './adapters/gcs'
-import { createLocalStorage } from './adapters/local'
+import { createLocalStorage, LocalStorageAdapter } from './adapters/local'
 import { S3StorageAdapter } from './adapters/s3'
 import { SftpStorageAdapter } from './adapters/sftp'
 import { FakeStorageDisk } from './fake'
@@ -499,36 +499,21 @@ class StorageManager {
    * in #1886.
    */
   async copyAcross(source: string, dest: string): Promise<PutResult> {
-    const src = parseDiskPath(source)
-    const dst = parseDiskPath(dest)
+    return this.transfer(source, dest, 'copy')
+  }
 
-    // Same-disk shortcut — use the adapter's native copy so the disk
-    // can pick the fastest path (S3 CopyObject, local fs.copyFile,
-    // etc.) without a read/write round-trip. A copy onto itself is
-    // already done.
-    if (src.disk === dst.disk) {
-      const adapter = this.disk(src.disk)
-      if (!sameStoragePath(src.path, dst.path))
-        await adapter.copyFile(src.path, dst.path)
-      return adapter.stat(dst.path).then(entry => ({
-        path: dst.path,
-        size: entry.size,
-        contentType: entry.mimeType,
-        lastModified: entry.lastModified,
-      }))
-    }
+  private async transferResult(disk: StorageAdapter, path: string): Promise<PutResult> {
+    const entry = await disk.stat(path)
+    return { path, size: entry.size, contentType: entry.mimeType, lastModified: entry.lastModified }
+  }
 
-    // Cross-disk: prefer streaming via getStream + putStream so large files do
-    // not buffer wholly in memory; fall back to read + write when an adapter
-    // does not implement streaming.
-    const srcDisk = this.disk(src.disk)
-    const dstDisk = this.disk(dst.disk)
+  private async copyBetween(srcDisk: StorageAdapter, from: string, dstDisk: StorageAdapter, to: string): Promise<PutResult> {
     if (typeof srcDisk.getStream === 'function' && typeof dstDisk.putStream === 'function') {
-      const stream = await srcDisk.getStream(src.path)
-      return dstDisk.putStream(dst.path, stream)
+      const stream = await srcDisk.getStream(from)
+      return dstDisk.putStream(to, stream)
     }
-    const contents = await srcDisk.read(src.path)
-    return dstDisk.write(dst.path, contents)
+    const contents = await srcDisk.read(from)
+    return dstDisk.write(to, contents)
   }
 
   /**
@@ -544,23 +529,44 @@ class StorageManager {
    * ```
    */
   async moveAcross(source: string, dest: string): Promise<PutResult> {
+    return this.transfer(source, dest, 'move')
+  }
+
+  private async transfer(source: string, dest: string, operation: 'move' | 'copy'): Promise<PutResult> {
     const src = parseDiskPath(source)
     const dst = parseDiskPath(dest)
+    const srcDisk = this.disk(src.disk)
+    const dstDisk = this.disk(dst.disk)
 
-    // On one disk, a move is the adapter's own move: a rename where the disk
-    // has one, rather than a copy and a delete. And a move onto itself is
-    // nothing at all. It used to copy the file onto itself and then delete
-    // the source - which was the destination - so the file was gone.
-    if (src.disk === dst.disk) {
-      const adapter = this.disk(src.disk)
-      if (!sameStoragePath(src.path, dst.path))
-        await adapter.moveFile(src.path, dst.path)
-      const entry = await adapter.stat(dst.path)
-      return { path: dst.path, size: entry.size, contentType: entry.mimeType, lastModified: entry.lastModified }
+    if (srcDisk === dstDisk) {
+      if (!sameStoragePath(src.path, dst.path)) {
+        if (operation === 'move')
+          await srcDisk.moveFile(src.path, dst.path)
+        else
+          await srcDisk.copyFile(src.path, dst.path)
+      }
+      return this.transferResult(dstDisk, dst.path)
     }
 
-    const result = await this.copyAcross(source, dest)
-    await this.disk(src.disk).deleteFile(src.path)
+    // Different disk names can point at the very same directory entry.
+    const from = srcDisk instanceof LocalStorageAdapter ? srcDisk.fileIdentity(src.path) : undefined
+    if (from && dstDisk instanceof LocalStorageAdapter) {
+      const to = dstDisk.fileIdentity(dst.path)
+      if (to && from.dev === to.dev && from.ino === to.ino)
+        return this.transferResult(dstDisk, dst.path)
+    }
+
+    const result = await this.copyBetween(srcDisk, src.path, dstDisk, dst.path)
+    if (operation === 'move') {
+      // The transfer can take minutes. Don't unlink a new upload that
+      // appeared at the same path while we were waiting for the other disk.
+      if (srcDisk instanceof LocalStorageAdapter) {
+        const current = srcDisk.fileIdentity(src.path)
+        if (!from || !current || current.dev !== from.dev || current.ino !== from.ino || current.ctimeNs !== from.ctimeNs)
+          throw new Error(`Move source changed during transfer: ${source}`)
+      }
+      await srcDisk.deleteFile(src.path)
+    }
     return result
   }
 
