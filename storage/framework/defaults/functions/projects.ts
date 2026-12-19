@@ -80,36 +80,43 @@ export function keepAlive(everyMs: number | null, options: KeepAliveOptions = {}
   let offline = false
   let stopped = false
 
-  const ping = (): void => {
+  let active: AbortController | undefined
+  const ping = async (): Promise<void> => {
     if (stopped || (typeof document !== 'undefined' && document.hidden))
       return
-    void fetch('/__buddy/alive', { credentials: 'same-origin' })
-      .then((res) => {
-        if (stopped)
-          return
-        if (res.ok) {
-          const wasOffline = offline
-          consecutiveFailures = 0
-          offline = false
-          if (wasOffline)
-            options.onOnline?.()
-          return
-        }
-        consecutiveFailures++
-        if (consecutiveFailures >= threshold) {
-          offline = true
-          options.onOffline?.(consecutiveFailures)
-        }
-      })
-      .catch(() => {
-        if (stopped)
-          return
-        consecutiveFailures++
-        if (consecutiveFailures >= threshold) {
-          offline = true
-          options.onOffline?.(consecutiveFailures)
-        }
-      })
+    active?.abort()
+    const controller = new AbortController()
+    active = controller
+    // Leave time to report a stalled connection before the next check.
+    const timeout = setTimeout(() => controller.abort(), everyMs * 0.8)
+    controller.signal.addEventListener('abort', () => clearTimeout(timeout), { once: true })
+    let ok = false
+    try {
+      const response = await fetch('/__buddy/alive', { credentials: 'same-origin', signal: controller.signal })
+      ok = response.ok
+    }
+    catch {
+      // Network failures and timeouts count like non-success responses.
+    }
+    finally {
+      clearTimeout(timeout)
+    }
+    if (stopped || active !== controller)
+      return
+    active = undefined
+    if (ok) {
+      const wasOffline = offline
+      consecutiveFailures = 0
+      offline = false
+      if (wasOffline)
+        options.onOnline?.()
+      return
+    }
+    consecutiveFailures++
+    if (!offline && consecutiveFailures >= threshold) {
+      offline = true
+      options.onOffline?.(consecutiveFailures)
+    }
   }
 
   const timer = setInterval(ping, everyMs)
@@ -122,6 +129,7 @@ export function keepAlive(everyMs: number | null, options: KeepAliveOptions = {}
 
   return () => {
     stopped = true
+    active?.abort()
     clearInterval(timer)
     if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function')
       document.removeEventListener('visibilitychange', onVisibilityChange)

@@ -1,6 +1,6 @@
 import type { SwitcherProject } from './projects'
 import { describe, expect, it } from 'bun:test'
-import { filterProjects, projectLocation } from './projects'
+import { filterProjects, keepAlive, projectLocation } from './projects'
 
 function project(name: string, path: string): SwitcherProject {
   return { id: name, name, path, current: false, running: false, url: null }
@@ -36,3 +36,62 @@ describe('where a project lives', () => {
     expect(projectLocation('shop')).toBe('shop')
   })
 })
+
+async function withHeartbeat(run: (ping: () => void, events: string[], stop: () => void) => Promise<void>) {
+  const original = globalThis.fetch
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  const page = Object.assign(new EventTarget(), { hidden: false })
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: page })
+  const events: string[] = []
+  const stop = keepAlive(60_000, {
+    failureThreshold: 1,
+    onOffline: count => events.push('offline ' + count),
+    onOnline: () => events.push('online'),
+  })
+  try {
+    await run(() => page.dispatchEvent(new Event('visibilitychange')), events, stop)
+  }
+  finally {
+    stop()
+    globalThis.fetch = original
+    if (descriptor)
+      Object.defineProperty(globalThis, 'document', descriptor)
+    else
+      Reflect.deleteProperty(globalThis, 'document')
+  }
+}
+
+it('ignores stale failures after a newer successful heartbeat and cancels outstanding work on stop', () => withHeartbeat(async (ping, events, stop) => {
+  const pending = Promise.withResolvers<Response>()
+  let signal: AbortSignal | null | undefined
+  globalThis.fetch = ((input: RequestInfo | URL, options?: RequestInit) => {
+    expect(input).toBe('/__buddy/alive')
+    signal = options?.signal
+    return pending.promise
+  }) as unknown as typeof fetch
+  ping()
+  globalThis.fetch = (async () => new Response(null, { status: 204 })) as unknown as typeof fetch
+  ping()
+  await Bun.sleep(0)
+  pending.reject(new Error('late failure'))
+  await Bun.sleep(0)
+  expect(events).toEqual([])
+  expect(signal?.aborted).toBe(true)
+  globalThis.fetch = ((input: RequestInfo | URL, options?: RequestInit) => {
+    expect(input).toBe('/__buddy/alive')
+    signal = options?.signal
+    return new Promise<Response>(() => {})
+  }) as unknown as typeof fetch
+  ping()
+  stop()
+  expect(signal?.aborted).toBe(true)
+}))
+
+it('reports each outage only once and rearms after a successful ping', () => withHeartbeat(async (ping, events) => {
+  for (const status of [503, 503, 204, 204, 503]) {
+    globalThis.fetch = (async () => new Response(null, { status })) as unknown as typeof fetch
+    ping()
+    await Bun.sleep(0)
+  }
+  expect(events).toEqual(['offline 1', 'online', 'offline 1'])
+}))
