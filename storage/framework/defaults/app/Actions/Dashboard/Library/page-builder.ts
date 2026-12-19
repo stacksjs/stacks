@@ -852,22 +852,41 @@ export function compilePageBuilderToStx(rawDoc: PageBuilderDocument): string {
   ].filter(line => line !== '').join('\n').replace(/\n$/, '\n')
 }
 
+// Loading a saved page must never silently replace unsupported sections with defaults.
+function isEditableDocument(value: unknown): value is PageBuilderDocument {
+  const doc = value as Partial<PageBuilderDocument> | null
+  return doc?.version === 1
+    && typeof doc.title === 'string'
+    && typeof doc.description === 'string'
+    && typeof doc.viewPath === 'string'
+    && isPageBuilderPalette(doc.palette)
+    && isPageBuilderFontPair(doc.fontPair)
+    && Array.isArray(doc.blocks)
+    && doc.blocks.length > 0
+    && doc.blocks.length <= MAX_BLOCKS_PER_PAGE
+    && doc.blocks.every(block => isPageBuilderBlockType(block?.type)
+      && typeof block.id === 'string'
+      && block.props && typeof block.props === 'object' && !Array.isArray(block.props))
+}
+
 export function parsePageBuilderFromStx(
   source: string,
   fallbackViewPath = 'landing.stx',
 ): { managed: true, document: PageBuilderDocument } | { managed: false } {
-  const start = source.indexOf(PAGE_BUILDER_MARKER_PREFIX)
-  if (start === -1)
+  source = source.trimStart()
+  if (!source.startsWith(PAGE_BUILDER_MARKER_PREFIX))
     return { managed: false }
 
-  const jsonStart = start + PAGE_BUILDER_MARKER_PREFIX.length
+  const jsonStart = PAGE_BUILDER_MARKER_PREFIX.length
   const end = source.indexOf(PAGE_BUILDER_MARKER_SUFFIX, jsonStart)
   if (end === -1)
     return { managed: false }
 
   try {
     const rawJson = source.slice(jsonStart, end).trim()
-    const parsed = JSON.parse(rawJson)
+    const parsed: unknown = JSON.parse(rawJson)
+    if (!isEditableDocument(parsed))
+      return { managed: false }
     return {
       managed: true,
       document: normalizeBuilderDocument(parsed, fallbackViewPath),
@@ -936,8 +955,7 @@ export function scanProjectResources(projectRoot: string): ProjectResourcesInven
     const stats = lstatSync(full)
     let managed = false
     try {
-      const headSlice = readFileSync(full, 'utf8').slice(0, 512)
-      managed = headSlice.includes(PAGE_BUILDER_MARKER_PREFIX)
+      managed = parsePageBuilderFromStx(readFileSync(full, 'utf8'), relToViews).managed
     }
     catch {
       managed = false
@@ -1024,15 +1042,18 @@ export function readProjectViewFile(
     routePath: validated.routePath,
     rawSource,
     managed: parsed.managed,
-    document: parsed.managed ? parsed.document : null,
+    document: parsed.managed ? { ...parsed.document, viewPath: validated.viewPath } : null,
   }
 }
 
 export function saveProjectViewDocument(
   projectRoot: string,
-  rawDoc: PageBuilderDocument,
-  options: { overwrite?: boolean } = {},
+  rawDoc: unknown,
+  options: { overwrite?: unknown } = {},
 ): { savedPath: string, viewPath: string, routePath: string, bytes: number, stxSource: string } | { error: string, status: 409 | 422, requiresOverwriteConfirmation?: boolean } {
+  if (!isEditableDocument(rawDoc))
+    return { error: `A valid version 1 page with 1 to ${MAX_BLOCKS_PER_PAGE} supported sections is required.`, status: 422 }
+
   const validated = validateRelativeViewPath(rawDoc.viewPath)
   if ('error' in validated)
     return { error: validated.error, status: 422 }
@@ -1053,7 +1074,7 @@ export function saveProjectViewDocument(
   if (existsSync(fullPath)) {
     const existing = readFileSync(fullPath, 'utf8')
     const parsed = parsePageBuilderFromStx(existing, validated.viewPath)
-    if (!parsed.managed && !options.overwrite) {
+    if (!parsed.managed && options.overwrite !== true) {
       return {
         error: `resources/views/${validated.viewPath} is an existing hand-authored STX template. Confirm overwrite or choose a new view path.`,
         status: 409,

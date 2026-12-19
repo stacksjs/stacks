@@ -4,7 +4,7 @@ import { isLocalDeployment } from '@stacksjs/env'
 import { projectPath } from '@stacksjs/path'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
-import { normalizeBuilderDocument, saveProjectViewDocument, scanProjectResources } from './page-builder'
+import { saveProjectViewDocument, scanProjectResources } from './page-builder'
 
 /**
  * `POST /api/dashboard/page-builder/save`
@@ -36,13 +36,9 @@ export default new Action({
         return response.json({ message: 'A valid page document is required.' }, 422)
       }
 
-      const overwrite = Boolean(request.get?.('overwrite'))
-      const viewPathInput = String((rawDoc as { viewPath?: unknown }).viewPath ?? '').trim()
-      const doc = normalizeBuilderDocument(rawDoc, viewPathInput)
-      doc.viewPath = viewPathInput
-
+      const overwrite = request.get?.('overwrite')
       const root = projectPath()
-      const result = saveProjectViewDocument(root, doc, { overwrite })
+      const result = saveProjectViewDocument(root, rawDoc, { overwrite })
       if ('error' in result) {
         return response.json({
           message: result.error,
