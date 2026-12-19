@@ -38,3 +38,56 @@ describe('generated SDK path parameters', () => {
     expect(calls).toBe(0)
   })
 })
+
+describe('generated SDK requests', () => {
+  it('infers POST for body-bearing downloads and respects explicit methods', async () => {
+    const requests: Request[] = []
+    const client = new StacksApiClient({
+      fetch: async (url: string, init: RequestInit) => {
+        requests.push(new Request(url, init))
+        return new Response('csv')
+      },
+    })
+    await client.requestBytes('/export', { body: { format: 'csv' } })
+    await client.requestBytes('/export', { method: 'GET' })
+    await client.request('/export', { method: 'PUT', body: {} })
+    expect(requests.map(request => request.method)).toEqual(['POST', 'GET', 'PUT'])
+    expect(await requests[0]!.json()).toEqual({ format: 'csv' })
+  })
+
+  it('matches JSON media types case-insensitively without matching parameters or longer subtypes', async () => {
+    for (const [type, json] of [
+      ['Application/JSON; charset=UTF-8', true],
+      ['application/vnd.stacks+JSON ; charset=utf-8', true],
+      ['text/plain; note="application/json"', false],
+      ['application/jsonlines', false],
+    ] as const) {
+      const client = new StacksApiClient({
+        fetch: async () => new Response('{"id":42}', { headers: { 'Content-Type': type } }),
+      })
+      expect(await client.request('/export')).toEqual(json ? { id: 42 } : '{"id":42}')
+    }
+  })
+
+  it('applies caller headers once regardless of casing, with configured credentials taking precedence', async () => {
+    const requests: Request[] = []
+    const client = new StacksApiClient({
+      token: 'client-token',
+      fetch: async (url: string, init: RequestInit) => {
+        requests.push(new Request(url, init))
+        return new Response()
+      },
+    })
+    const options = {
+      body: {},
+      headers: { 'content-type': 'application/vnd.stacks+json', ACCEPT: 'text/plain', authorization: 'other' },
+    }
+    await client.request('/export', options)
+    await client.requestBytes('/export', options)
+    for (const { headers } of requests) {
+      expect(headers.get('Content-Type')).toBe('application/vnd.stacks+json')
+      expect(headers.get('Accept')).toBe('text/plain')
+      expect(headers.get('Authorization')).toBe('Bearer client-token')
+    }
+  })
+})

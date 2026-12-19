@@ -53,6 +53,7 @@ export interface ApiRequestOptions {
   query?: Record<string, string | number | boolean | null | undefined>
   body?: unknown
   idempotencyKey?: string
+  /** Overrides request defaults case-insensitively. Configured credentials are applied last. */
   headers?: Record<string, string>
   signal?: AbortSignal
 }
@@ -108,19 +109,21 @@ export class ${clientName} {
     return \`\${this.baseUrl}\${resolved}\`
   }
 
-  private buildHeaders(options: ApiRequestOptions, accept = 'application/json'): Record<string, string> {
-    const headers: Record<string, string> = {
-      Accept: accept,
-      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
-      ...(this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {}),
-      ...(options.headers ?? {}),
-    }
+  private buildHeaders(options: ApiRequestOptions, accept = 'application/json'): Headers {
+    const headers = new Headers({ Accept: accept })
+    if (options.body !== undefined)
+      headers.set('Content-Type', 'application/json')
+    if (options.idempotencyKey)
+      headers.set('Idempotency-Key', options.idempotencyKey)
+    if (this.csrfToken)
+      headers.set('X-CSRF-Token', this.csrfToken)
+    for (const [name, value] of Object.entries(options.headers ?? {}))
+      headers.set(name, value)
     if (this.token) {
       if (this.authMode === 'api-key')
-        headers['${apiKeyHeader}'] = this.token
+        headers.set('${apiKeyHeader}', this.token)
       else
-        headers.Authorization = \`Bearer \${this.token}\`
+        headers.set('Authorization', \`Bearer \${this.token}\`)
     }
     return headers
   }
@@ -142,21 +145,26 @@ export class ${clientName} {
     throw new ApiClientError(res.status, \`${clientName} \${method} \${path} failed (\${res.status}): \${detail}\`, text, problem)
   }
 
-  async request<T = unknown>(path: ${pathTypeName} | (string & {}), options: ApiRequestOptions = {}): Promise<T> {
+  private async send(path: string, options: ApiRequestOptions, accept?: string): Promise<Response> {
     const method = options.method ?? (options.body !== undefined ? 'POST' : 'GET')
     const url = this.resolveUrl(path, options)
     const res = await this.fetcher(url, {
       method,
-      headers: this.buildHeaders(options),
+      headers: this.buildHeaders(options, accept),
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: options.signal,
     })
     if (!res.ok)
       await this.throwForError(res, method, String(path))
+    return res
+  }
+
+  async request<T = unknown>(path: ${pathTypeName} | (string & {}), options: ApiRequestOptions = {}): Promise<T> {
+    const res = await this.send(path, options)
     if (res.status === 204 || res.status === 205)
       return undefined as T
-    const contentType = res.headers.get('content-type') ?? ''
-    if (contentType.includes('application/json') || contentType.includes('+json')) {
+    const contentType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
+    if (contentType === 'application/json' || contentType?.endsWith('+json')) {
       const raw = await res.text()
       return (raw.trim() ? JSON.parse(raw) : undefined) as T
     }
@@ -164,16 +172,7 @@ export class ${clientName} {
   }
 
   async requestBytes(path: ${pathTypeName} | (string & {}), options: ApiRequestOptions = {}): Promise<Uint8Array> {
-    const method = options.method ?? 'GET'
-    const url = this.resolveUrl(path, options)
-    const res = await this.fetcher(url, {
-      method,
-      headers: this.buildHeaders(options, 'application/octet-stream, */*'),
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      signal: options.signal,
-    })
-    if (!res.ok)
-      await this.throwForError(res, method, String(path))
+    const res = await this.send(path, options, 'application/octet-stream, */*')
     return new Uint8Array(await res.arrayBuffer())
   }
 }
