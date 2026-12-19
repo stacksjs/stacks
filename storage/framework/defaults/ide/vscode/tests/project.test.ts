@@ -266,3 +266,11 @@ describe('isLoopbackUrl', () => {
     expect(isLoopbackUrl('not a url')).toBe(false)
   })
 })
+
+it('ignores a comment after an empty env value without stripping URL fragments', () => {
+  expect(parseEnvFile('APP_PATH= # default\nPAGE=/home#top\nCOLOR=#abc')).toEqual({
+    APP_PATH: '',
+    PAGE: '/home#top',
+    COLOR: '#abc',
+  })
+})

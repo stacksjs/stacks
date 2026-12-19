@@ -258,8 +258,9 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
 
   function toDiagnostic(document: vscode.TextDocument, issue: PickierIssue): vscode.Diagnostic {
     const line = Math.min(Math.max(issue.line - 1, 0), Math.max(document.lineCount - 1, 0))
-    const start = new api.Position(line, Math.max(issue.column - 1, 0))
-    const range = document.getWordRangeAtPosition(start) ?? new api.Range(start, start.translate(0, 1))
+    const length = document.lineAt(line).text.length
+    const start = new api.Position(line, Math.min(Math.max(issue.column - 1, 0), length))
+    const range = document.getWordRangeAtPosition(start) ?? new api.Range(start, start.character < length ? start.translate(0, 1) : start)
     const diagnostic = new api.Diagnostic(
       range,
       issue.help ? `${issue.message}\n${issue.help}` : issue.message,

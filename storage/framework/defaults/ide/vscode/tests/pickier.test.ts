@@ -252,3 +252,17 @@ it('discards whole-file edits after further typing or closing the editor', async
   expect(fake.applied).toEqual([])
   expect(await fake.formatters[0].provideDocumentFormattingEdits(file)).toEqual([])
 })
+
+it('keeps diagnostics on the last valid position for end-of-file errors', async () => {
+  const file = document(`${ROOT}/x.ts`, 'let')
+  const fake = setup({
+    documents: [file],
+    worker: {
+      answer: () => ({ op: 'lint', issues: [{ line: 2, column: 20, ruleId: 'syntax', message: 'Expected identifier', severity: 'error' }] }),
+    },
+  })
+  await flush()
+  const range = fake.diagnostics.get(file.uri.toString())?.[0]?.range
+  expect(range.start).toMatchObject({ line: 0, character: 3 })
+  expect(range.end).toMatchObject({ line: 0, character: 3 })
+})

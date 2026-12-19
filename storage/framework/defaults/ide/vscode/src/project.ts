@@ -39,12 +39,13 @@ export function parseEnvFile(source: string): Record<string, string> {
     if (!line || line.startsWith('#'))
       continue
 
-    const match = line.match(/^(?:export\s+)?([A-Z_a-z][\w.-]*)\s*=\s*(.*)$/)
+    const match = line.match(/^(?:export\s+)?([A-Z_a-z][\w.-]*)\s*=(.*)$/)
     if (!match)
       continue
 
     const key = match[1] as string
-    let value = (match[2] as string).trim()
+    const rawValue = match[2] as string
+    let value = rawValue.trim()
     const quote = value[0]
 
     if (quote === '"' || quote === '\'' || quote === '`') {
@@ -52,9 +53,9 @@ export function parseEnvFile(source: string): Record<string, string> {
       value = end === -1 ? value.slice(1) : value.slice(1, end)
     }
     else {
-      const comment = value.search(/\s#/)
+      const comment = rawValue.search(/\s#/)
       if (comment !== -1)
-        value = value.slice(0, comment).trim()
+        value = rawValue.slice(0, comment).trim()
     }
 
     result[key] = value
