@@ -296,7 +296,10 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
   }
 
   async function fixedText(document: vscode.TextDocument): Promise<string | undefined> {
+    const version = document.version
     const result = await run(document, 'fix')
+    if (document.isClosed || document.version !== version)
+      return undefined
     if (!result || result.op === 'lint' || result.text === null || result.text === document.getText())
       return undefined
     return result.text
@@ -360,7 +363,10 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
       if (!ours.length)
         return actions
 
+      const version = document.version
       const edit = await fixAllEdit(document)
+      if (document.isClosed || document.version !== version)
+        return actions
       if (edit) {
         const action = new api.CodeAction('Fix all pickier problems', api.CodeActionKind.QuickFix)
         action.edit = edit
@@ -389,7 +395,10 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
 
   const formatter: vscode.DocumentFormattingEditProvider = {
     async provideDocumentFormattingEdits(document) {
+      const version = document.version
       const result = await run(document, 'format')
+      if (document.isClosed || document.version !== version)
+        return []
       if (!result || result.op === 'lint' || result.text === null || result.text === document.getText())
         return []
       return [api.TextEdit.replace(wholeDocument(document), result.text)]
@@ -411,7 +420,10 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
           const document = api.window.activeTextEditor?.document
           if (!document)
             return
+          const version = document.version
           const edit = await fixAllEdit(document)
+          if (document.isClosed || document.version !== version)
+            return
           if (edit)
             await api.workspace.applyEdit(edit)
           else

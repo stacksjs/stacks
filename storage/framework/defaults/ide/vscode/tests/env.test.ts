@@ -167,3 +167,21 @@ describe('buddy env commands', () => {
     expect(fake.host.execs[0]!.slice(1, 4)).toEqual(['env:encrypt', '--file', '.env.production'])
   })
 })
+
+it('does not redirect an external env edit to the workspace .env', async () => {
+  const fake = setup({ [`${ROOT}/buddy`]: '' })
+  fake.api.window.activeTextEditor = { document: document('/outside/.env.local', '', 'dotenv') }
+  fake.answers.push('PORT', '4000')
+  await fake.handlers.get('stacks.env.set')!()
+  expect(fake.host.execs).toEqual([])
+  expect(fake.messages[0]).toContain('project')
+})
+
+it('stops an env write when the file has unsaved edits', async () => {
+  const fake = setup({ [`${ROOT}/buddy`]: '' })
+  fake.api.workspace.textDocuments.push(Object.assign(document(`${ROOT}/.env`, 'PORT=3001'), { isDirty: true }))
+  fake.answers.push('PORT', '4000')
+  await fake.handlers.get('stacks.env.set')!()
+  expect(fake.host.execs).toEqual([])
+  expect(fake.messages[0]).toContain('Save')
+})

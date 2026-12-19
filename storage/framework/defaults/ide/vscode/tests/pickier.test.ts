@@ -233,3 +233,22 @@ describe('fixing and formatting', () => {
     expect(fake.applied[0]!.edits[0]!.text).toBe(FIXED)
   })
 })
+
+it('discards whole-file edits after further typing or closing the editor', async () => {
+  const file = document(`${ROOT}/x.ts`, 'let x = 1')
+  const fake = setup({
+    worker: {
+      answer: (request) => {
+        if (request.op === 'fix')
+          file.version++
+        else
+          file.isClosed = true
+        return { op: request.op === 'format' ? 'format' : 'fix', text: 'const x = 1' }
+      },
+    },
+  })
+  fake.api.window.activeTextEditor = { document: file }
+  await fake.handlers.get('stacks.pickier.fixAll')!()
+  expect(fake.applied).toEqual([])
+  expect(await fake.formatters[0].provideDocumentFormattingEdits(file)).toEqual([])
+})

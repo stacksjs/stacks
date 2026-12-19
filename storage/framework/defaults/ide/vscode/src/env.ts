@@ -73,6 +73,10 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
   function projectRoot(): string | undefined {
     const active = api.window.activeTextEditor?.document.uri
     const fromActive = active ? rootFor(active) : undefined
+    if (active && isEnvFile(active.fsPath) && (!fromActive || active.scheme !== 'file')) {
+      void api.window.showErrorMessage('Stacks: open an env file inside a Stacks project to use this command.')
+      return undefined
+    }
     if (fromActive)
       return fromActive
     return (api.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath).find(folder => isProject(host, folder))
@@ -139,7 +143,7 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
   /** The env file a command acts on: the open one, or `.env`. */
   function targetFile(root: string): string {
     const active = api.window.activeTextEditor?.document.uri.fsPath
-    return active && isEnvFile(active) && !relative(root, active).startsWith('..') ? relative(root, active) : '.env'
+    return active && isEnvFile(active) ? relative(root, active) : '.env'
   }
 
   async function buddy(root: string, args: string[], stdin?: string): Promise<string | undefined> {
@@ -194,6 +198,15 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
       await api.env.clipboard.writeText(value.replace(/\r?\n$/, ''))
   }
 
+  function canWrite(root: string, file: string): boolean {
+    const path = join(root, file)
+    if (api.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && doc.uri.fsPath === path && doc.isDirty)) {
+      void api.window.showErrorMessage(`Stacks: Save ${file} before running this command.`)
+      return false
+    }
+    return true
+  }
+
   async function setValue(): Promise<void> {
     const root = projectRoot()
     if (!root)
@@ -203,7 +216,7 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
     if (!key)
       return
     const value = await api.window.showInputBox({ title: `Set ${key} (${file})`, prompt: 'Value. It is encrypted when the file is.', password: true })
-    if (value === undefined)
+    if (value === undefined || !canWrite(root, file))
       return
     if (await buddy(root, ['env:set', key, '--stdin', '--file', file], `${value}\n`) !== undefined)
       void api.window.showInformationMessage(`Stacks: set ${key} in ${file}.`)
@@ -219,7 +232,7 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
       if (confirmed !== 'Continue')
         return
     }
-    if (await buddy(root, [command, '--file', file]) !== undefined)
+    if (canWrite(root, file) && await buddy(root, [command, '--file', file]) !== undefined)
       void api.window.showInformationMessage(`Stacks: ./buddy ${command} finished for ${file}.`)
   }
 

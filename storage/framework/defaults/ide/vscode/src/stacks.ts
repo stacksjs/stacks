@@ -167,8 +167,14 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
       await openInSimpleBrowser(plan.candidates[0]!.url)
   }
 
-  function findTerminal(name: string): vscode.Terminal | undefined {
-    return api.window.terminals.find(terminal => terminal.name === name && terminal.exitStatus === undefined)
+  function findTerminal(name: string, root: string): vscode.Terminal | undefined {
+    return api.window.terminals.find((terminal) => {
+      if (terminal.name !== name || terminal.exitStatus !== undefined)
+        return false
+      const options = terminal.creationOptions
+      const cwd = terminal.shellIntegration?.cwd ?? ('cwd' in options ? options.cwd : undefined)
+      return (typeof cwd === 'string' ? cwd : cwd?.fsPath) === root
+    })
   }
 
   function waitForShellIntegration(terminal: vscode.Terminal): Promise<vscode.TerminalShellIntegration | undefined> {
@@ -262,7 +268,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
     if (!root)
       return
 
-    const existing = findTerminal(DEV_TERMINAL)
+    const existing = findTerminal(DEV_TERMINAL, root)
     const knownFinished = existing !== undefined && devRun?.terminal === existing && !devRun.running
 
     // A dev terminal this extension did not see finish may still be serving:
@@ -333,7 +339,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
   }
 
   function runInBuddyTerminal(root: string, commandLine: string): void {
-    const terminal = findTerminal(BUDDY_TERMINAL) ?? api.window.createTerminal({ name: BUDDY_TERMINAL, cwd: root })
+    const terminal = findTerminal(BUDDY_TERMINAL, root) ?? api.window.createTerminal({ name: BUDDY_TERMINAL, cwd: root })
     terminal.show()
     terminal.sendText(commandLine)
   }

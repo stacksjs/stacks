@@ -26,6 +26,7 @@ interface FakeTerminal {
   name: string
   exitStatus: { code: number | undefined } | undefined
   shellIntegration: any
+  creationOptions: any
   options: any
   sent: string[]
   executions: unknown[]
@@ -112,6 +113,7 @@ function setup(options: Options = {}) {
           exitStatus: undefined,
           shellIntegration: undefined,
           options: terminalOptions,
+          creationOptions: terminalOptions,
           sent: [],
           executions: [],
           shown: 0,
@@ -425,4 +427,14 @@ describe('Stacks: Run Buddy Command...', () => {
     expect(terminals).toHaveLength(1)
     expect(terminals[0]!.sent).toEqual(['./buddy migrate', './buddy migrate'])
   })
+})
+
+it('leaves Buddy terminals in other projects untouched', async () => {
+  const { api, run, terminals, pickers } = setup()
+  const other = api.window.createTerminal({ name: BUDDY_TERMINAL, cwd: '/work/other' })
+  await run(COMMANDS.runBuddyCommand)
+  pickers[0].type('list')
+  pickers[0].accept()
+  expect(other.sent).toEqual([])
+  expect(terminals[1]?.options.cwd).toBe('/work/app')
 })
