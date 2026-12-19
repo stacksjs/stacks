@@ -629,8 +629,8 @@ export class SettingsManager {
   }
 
   private async emitAuditEvent(event: SettingsUpdateEvent): Promise<void> {
-    for (const listener of this.listeners) {
-      await listener(event)
+    for (const listener of [...this.listeners]) {
+      await listener(cloneValue(event))
     }
     if (this.eventDispatcher) {
       await this.eventDispatcher('settings.updated', event)

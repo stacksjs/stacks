@@ -462,4 +462,24 @@ describe('@stacksjs/settings', () => {
     }
     expect(await Settings.get('profile', 'title')).toBe('')
   })
+
+  it('isolates audit subscribers and dispatches the original event', async () => {
+    const prefs = defineSettings('prefs', { schema: { tags: { type: 'array', default: [] as string[] } } })
+    const received: SettingsUpdateEvent[] = []
+    Settings.onUpdated((event) => {
+      event.keys.length = 0
+      const tags = event.values.tags as string[]
+      tags.push('mutated')
+    })
+    Settings.onUpdated((event) => { received.push(event) })
+    Settings.useEventDispatcher((name, event) => {
+      if (name === 'settings.updated') received.push(event)
+    })
+    await Settings.set(prefs, { tags: ['original'] })
+    expect(received).toHaveLength(2)
+    for (const event of received) {
+      expect(event.keys).toEqual(['tags'])
+      expect(event.values.tags).toEqual(['original'])
+    }
+  })
 })
