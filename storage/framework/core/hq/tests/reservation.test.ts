@@ -68,3 +68,20 @@ describe('usage quota reservations', () => {
     await expect(reserveUsage(store, 'contacts', 1, 2)).rejects.toMatchObject({ code: 'contention' })
   })
 })
+
+test('exact reservations cannot overflow or silently round away a unit', async () => {
+  const store = memoryStore({ meter: 'emails', used: Number.MAX_SAFE_INTEGER, limit: null })
+  await expect(reserveUsage(store, 'emails')).rejects.toMatchObject({ code: 'invalid' })
+  expect(store.current()?.used).toBe(Number.MAX_SAFE_INTEGER)
+  await expect(reserveUsage(store, 'emails', 0.1)).rejects.toMatchObject({ code: 'invalid' })
+})
+
+test('a queued release credits only the units on its original receipt', async () => {
+  const store = memoryStore({ meter: 'emails', used: 8, limit: 10 })
+  const receipt = await reserveUsage(store, 'emails', 2)
+  await expect(releaseUsage(store, { ...receipt, quantity: 5 })).rejects.toMatchObject({ code: 'invalid' })
+  const release = releaseUsage(store, receipt)
+  receipt.quantity = 10
+  await release
+  expect(store.current()?.used).toBe(8)
+})

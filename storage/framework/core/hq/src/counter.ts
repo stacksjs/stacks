@@ -443,7 +443,11 @@ export function createCounter(options: CounterOptions): UsageCounter {
     }
   }
 
-  const sharedKey = (key: CounterKey): string => `hq:admit:${key.period}:${key.owner}:${key.meter}`
+  // Keep existing keys for ordinary periods and meters (including owners
+  // with colons). A colon in either outer field makes that format ambiguous.
+  const sharedKey = (key: CounterKey): string => key.period.includes(':') || key.meter.includes(':')
+    ? `hq:admit-v2:${JSON.stringify([key.period, key.owner, key.meter])}`
+    : `hq:admit:${key.period}:${key.owner}:${key.meter}`
   const sharedTtl = (at: Date = now()): number => {
     const end = nextPeriodStart(specs[0], at)
     // A day past the period's end, so a late flush still finds its key.
@@ -461,12 +465,19 @@ export function createCounter(options: CounterOptions): UsageCounter {
     markSharedPrimed(keyId)
   }
 
+  async function takeUnits(key: string, units: number, ttl: number): Promise<number> {
+    const total = await shared!.incrBy(key, units, ttl)
+    if (!Number.isSafeInteger(total) || total < units)
+      throw new RangeError('[hq:meter] Invalid shared usage total.')
+    return total
+  }
+
   async function takeLease(key: CounterKey, ceiling: number | null): Promise<void> {
     const keyId = keyOf(key)
     const skey = sharedKey(key)
     const ttl = sharedTtl()
     await primeShared(key, ttl)
-    const total = await shared!.incrBy(skey, leaseSize, ttl)
+    const total = await takeUnits(skey, leaseSize, ttl)
     const start = total - leaseSize
     // Cut at the ceiling: units past it are handed straight back.
     const usable = ceiling === null ? leaseSize : Math.max(0, Math.min(leaseSize, ceiling - start))
@@ -506,7 +517,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
           throw releaseErr
         }
       }
-      total = await shared!.incrBy(sharedKey(key), units, ttl)
+      total = await takeUnits(sharedKey(key), units, ttl)
       if (ceiling !== null && total > ceiling)
         await shared!.incrBy(sharedKey(key), -units, ttl)
     }

@@ -145,3 +145,23 @@ describe('release with a quantity', () => {
     expect(counter.usageOf('acct', 'requests') ?? 0).toBe(0)
   })
 })
+
+test('shared admissions keep namespaced meters separate from namespaced owners', async () => {
+  const counter = createCounter({ store: createMemoryCounterStore(), sharedStore: createMemoryAdmissionStore(), flushMs: 0 })
+  expect((await counter.admitShared('org', 'app:requests', 2, 'hard-request', 2)).accept).toBe(true)
+  expect((await counter.admitShared('org:app', 'requests', 2, 'hard-request', 2)).accept).toBe(true)
+})
+
+test('an invalid shared increment result cannot grant a lease or a batch', async () => {
+  for (const total of [Number.NaN, 0, 1.5]) {
+    const counter = createCounter({
+      store: createMemoryCounterStore(),
+      sharedStore: { ...createMemoryAdmissionStore(), incrBy: async () => total },
+      flushMs: 0,
+      onError: () => {},
+    })
+    for (const units of [1, 3])
+      expect((await counter.admitShared('org', 'requests', 10, 'hard-request', units)).accept).toBe(false)
+    expect(counter.buffered()).toEqual([])
+  }
+})

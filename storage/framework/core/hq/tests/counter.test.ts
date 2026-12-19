@@ -354,3 +354,22 @@ describe('exit hooks', () => {
   })
 })
 
+
+test('a failed MySQL total lookup does not replay the successful increment', async () => {
+  let used = 0
+  const store = sqlCounterStore({
+    async unsafe(sql, params = []) {
+      if (sql.startsWith('INSERT')) {
+        used += Number(params[3])
+        return []
+      }
+      throw new Error('read unavailable')
+    },
+  }, { dialect: 'mysql' })
+  const counter = createCounter({ store, maxFlushRetries: 1, flushMs: 0, onError: () => {} })
+  counter.record(1, 'emails', 3)
+  await counter.flush()
+  await counter.flush()
+  expect(used).toBe(3)
+  expect(counter.usageOf(1, 'emails')).toBe(3)
+})

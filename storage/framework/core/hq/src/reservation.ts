@@ -33,14 +33,14 @@ export class UsageQuotaError extends Error {
 }
 
 function validQuantity(value: number): boolean {
-  return Number.isFinite(value) && value > 0
+  return Number.isSafeInteger(value) && value > 0
 }
 
 function validSnapshot(snapshot: UsageQuotaSnapshot, meter: string): boolean {
   return snapshot.meter === meter
-    && Number.isFinite(snapshot.used)
+    && Number.isSafeInteger(snapshot.used)
     && snapshot.used >= 0
-    && (snapshot.limit === null || (Number.isFinite(snapshot.limit) && snapshot.limit >= 0))
+    && (snapshot.limit === null || (Number.isSafeInteger(snapshot.limit) && snapshot.limit >= 0))
 }
 
 function attempts(value: number): number {
@@ -63,17 +63,21 @@ export async function reserveUsage(
     if (!validSnapshot(snapshot, meter))
       throw new UsageQuotaError('invalid', meter)
 
-    const nextUsed = snapshot.used + quantity
+    const { used: previousUsed, limit } = snapshot
+    const nextUsed = previousUsed + quantity
     if (snapshot.limit !== null && nextUsed > snapshot.limit)
       throw new UsageQuotaError('exceeded', meter)
+
+    if (!Number.isSafeInteger(nextUsed))
+      throw new UsageQuotaError('invalid', meter)
 
     if (await store.compareAndSet(snapshot, nextUsed)) {
       return {
         meter,
         quantity,
-        previousUsed: snapshot.used,
+        previousUsed,
         used: nextUsed,
-        limit: snapshot.limit,
+        limit,
       }
     }
   }
@@ -86,19 +90,21 @@ export async function releaseUsage(
   reservation: UsageReservation,
   maxAttempts = 5,
 ): Promise<void> {
-  if (!reservation.meter || !validQuantity(reservation.quantity))
-    throw new UsageQuotaError('invalid', reservation.meter || 'unknown')
+  const { meter, quantity, previousUsed, used } = reservation
+  if (!meter || !validQuantity(quantity) || !validSnapshot(reservation, meter)
+    || !Number.isSafeInteger(previousUsed) || previousUsed < 0 || previousUsed + quantity !== used)
+    throw new UsageQuotaError('invalid', meter || 'unknown')
 
   for (let attempt = 0; attempt < attempts(maxAttempts); attempt++) {
-    const snapshot = await store.read(reservation.meter)
+    const snapshot = await store.read(meter)
     if (!snapshot)
-      throw new UsageQuotaError('unavailable', reservation.meter)
-    if (!validSnapshot(snapshot, reservation.meter) || snapshot.used < reservation.quantity)
-      throw new UsageQuotaError('invalid', reservation.meter)
+      throw new UsageQuotaError('unavailable', meter)
+    if (!validSnapshot(snapshot, meter) || snapshot.used < quantity)
+      throw new UsageQuotaError('invalid', meter)
 
-    if (await store.compareAndSet(snapshot, snapshot.used - reservation.quantity))
+    if (await store.compareAndSet(snapshot, snapshot.used - quantity))
       return
   }
 
-  throw new UsageQuotaError('contention', reservation.meter)
+  throw new UsageQuotaError('contention', meter)
 }

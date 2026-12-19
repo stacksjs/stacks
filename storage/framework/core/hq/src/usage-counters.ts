@@ -103,7 +103,9 @@ export function sqlCounterStore(client: SqlClient, options: UsageCountersStoreOp
           + 'ON DUPLICATE KEY UPDATE used = used + VALUES(used), updated_at = CURRENT_TIMESTAMP',
           values,
         )
-        return read({ owner, meter, period })
+        // The write succeeded. A failed follow-up read means an unknown
+        // total, not a failed delta that the counter should apply again.
+        return read({ owner, meter, period }).catch(() => null)
       }
       const p = placeholderFor(spoken)
       const row = (await runSql(
