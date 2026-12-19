@@ -46,3 +46,17 @@ describe('post polymorphic relations', () => {
     ])
   })
 })
+
+test('a failed tag sync preserves the previous links', async () => {
+  const db = await getDb()
+  await attach(42, 'taggable_models', [3])
+  await db.unsafe(`CREATE TRIGGER reject_tag BEFORE INSERT ON taggable_models
+    WHEN NEW.tag_id = 9 BEGIN SELECT RAISE(ABORT, 'unknown tag'); END`).execute()
+  try {
+    await expect(sync(42, 'taggable_models', [5, 9])).rejects.toThrow(/unknown tag/)
+    expect(await db.selectFrom('taggable_models').select(['tag_id']).execute()).toEqual([{ tag_id: 3 }])
+  }
+  finally {
+    await db.unsafe('DROP TRIGGER reject_tag').execute()
+  }
+})

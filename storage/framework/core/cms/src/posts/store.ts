@@ -188,49 +188,51 @@ export async function sync(
     const postTypeField = tableName === 'categorizable_models' ? 'categorizable_type' : 'taggable_type'
     const relatedForeignKey = tableName === 'categorizable_models' ? 'category_id' : 'tag_id'
 
-    // Get existing relationships
-    const existingRelations = await db
-      .selectFrom(cmsTableRef(tableName))
-      .select([relatedForeignKey])
-      .where(postForeignKey, '=', postId)
-      .where(postTypeField, '=', 'posts')
-      .execute()
+    await db.transaction(async (tx) => {
+      // Get existing relationships
+      const existingRelations = await tx
+        .selectFrom(cmsTableRef(tableName))
+        .select([relatedForeignKey])
+        .where(postForeignKey, '=', postId)
+        .where(postTypeField, '=', 'posts')
+        .execute()
 
-    const existingIds = existingRelations.map((rel: Record<string, unknown>) => rel[relatedForeignKey] as number)
+      const existingIds = existingRelations.map((rel: Record<string, unknown>) => rel[relatedForeignKey] as number)
 
-    // Find IDs to remove (in existing but not in new set)
-    const idsToRemove = existingIds.filter((id: number) => !ids.includes(id))
+      // Find IDs to remove (in existing but not in new set)
+      const idsToRemove = existingIds.filter((id: number) => !ids.includes(id))
 
-    // Find IDs to add (in new set but not in existing)
-    const idsToAdd = ids.filter(id => !existingIds.includes(id))
+      // Find IDs to add (in new set but not in existing)
+      const idsToAdd = ids.filter(id => !existingIds.includes(id))
 
-    // Remove relationships that are no longer needed
-    if (idsToRemove.length > 0) {
-      for (const relatedId of idsToRemove) {
-        await db
-          .deleteFrom(cmsTableRef(tableName))
-          .where(postForeignKey, '=', postId)
-          .where(postTypeField, '=', 'posts')
-          .where(relatedForeignKey, '=', relatedId)
+      // Remove relationships that are no longer needed
+      if (idsToRemove.length > 0) {
+        for (const relatedId of idsToRemove) {
+          await tx
+            .deleteFrom(cmsTableRef(tableName))
+            .where(postForeignKey, '=', postId)
+            .where(postTypeField, '=', 'posts')
+            .where(relatedForeignKey, '=', relatedId)
+            .execute()
+        }
+      }
+
+      // Add new relationships
+      if (idsToAdd.length > 0) {
+        const pivotData = idsToAdd.map(id => ({
+          [relatedForeignKey]: id,
+          [postForeignKey]: postId,
+          [postTypeField]: 'posts',
+          created_at: formatDate(new Date()),
+          updated_at: formatDate(new Date()),
+        }))
+
+        await tx
+          .insertInto(cmsTableRef(tableName))
+          .values(pivotData)
           .execute()
       }
-    }
-
-    // Add new relationships
-    if (idsToAdd.length > 0) {
-      const pivotData = idsToAdd.map(id => ({
-        [relatedForeignKey]: id,
-        [postForeignKey]: postId,
-        [postTypeField]: 'posts',
-        created_at: formatDate(new Date()),
-        updated_at: formatDate(new Date()),
-      }))
-
-      await db
-        .insertInto(cmsTableRef(tableName))
-        .values(pivotData)
-        .execute()
-    }
+    })
   }
   catch (error) {
     if (error instanceof Error)
