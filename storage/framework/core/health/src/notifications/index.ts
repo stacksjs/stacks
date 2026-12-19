@@ -71,7 +71,7 @@ export class HealthNotifier {
   private readonly notifyOnRecovery: boolean
   private readonly notifyFn: HealthNotifyCallback
   private readonly nowFn: () => number
-  private readonly lastAlertAt = new Map<string, number>()
+  private readonly lastAlertAt = new Map<string, { time: number }>()
 
   constructor(options: HealthNotifierOptions = {}) {
     this.channels = options.channels && options.channels.length > 0
@@ -93,7 +93,7 @@ export class HealthNotifier {
     const last = this.lastAlertAt.get(checkName)
     if (last === undefined)
       return false
-    return (this.nowFn() - last) < this.throttleMs
+    return (this.nowFn() - last.time) < this.throttleMs
   }
 
   /**
@@ -116,8 +116,6 @@ export class HealthNotifier {
    */
   async handleStatusChange(event: HealthStatusChangeEvent): Promise<HealthNotificationPayload[]> {
     const dispatched: HealthNotificationPayload[] = []
-    const now = this.nowFn()
-
     for (const change of event.changedChecks) {
       let severity: HealthNotificationSeverity | null = null
 
@@ -125,7 +123,6 @@ export class HealthNotifier {
         if (this.isThrottled(change.name))
           continue
         severity = change.currentStatus
-        this.lastAlertAt.set(change.name, now)
       }
       else if (
         change.currentStatus === 'ok'
@@ -152,12 +149,17 @@ export class HealthNotifier {
         timestamp: event.report.timestamp,
       }
 
-      dispatched.push(payload)
+      // Reserve the cooldown during delivery, but never erase a newer attempt.
+      const reservation = severity === 'recovered' ? undefined : { time: this.nowFn() }
+      if (reservation)
+        this.lastAlertAt.set(change.name, reservation)
       try {
         await this.notifyFn(payload)
+        dispatched.push(payload)
       }
       catch {
-        // Notification dispatch failures must never interrupt health checks.
+        if (reservation && this.lastAlertAt.get(change.name) === reservation)
+          this.lastAlertAt.delete(change.name)
       }
     }
 

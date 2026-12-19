@@ -11,6 +11,27 @@ import {
 } from '../src'
 
 describe('HealthNotifier', () => {
+  it('does not throttle the next transition when delivery fails', async () => {
+    const registry = createHealthRegistry()
+    let failed = false
+    registry.register({ name: 'jobs', run: () => failed ? HealthResult.failed('Down') : HealthResult.warning('Slow') })
+    const delivered: string[] = []
+    const notifier = createHealthNotifier({
+      notify: async (payload) => {
+        if (payload.severity === 'warning')
+          throw new Error('offline')
+        delivered.push(payload.severity)
+      },
+    })
+    notifier.attach(registry)
+    await registry.run()
+    expect(notifier.isThrottled('jobs')).toBe(false)
+    failed = true
+    await registry.run()
+    expect(delivered).toEqual(['failed'])
+    expect(notifier.isThrottled('jobs')).toBe(true)
+  })
+
   it('dispatches alerts on warning/failed transitions, notifies on recovery, and enforces per-check throttle cooldown', async () => {
     let clock = 1_700_000_000_000
     const received: HealthNotificationPayload[] = []
