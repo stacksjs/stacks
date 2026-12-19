@@ -314,3 +314,34 @@ test('state observers cannot replace a failed call or trigger fallback for a suc
 test('worker exit without a result rejects the task', async () => {
   await expect(Concurrency.driver('worker').run([() => process.exit(0)])).rejects.toThrow(/exited/)
 })
+
+test('the sync driver maps items sequentially even with spare concurrency', async () => {
+  const events: number[] = []
+  const result = await Concurrency.driver('sync').map([1, 2], async (item) => {
+    events.push(item)
+    await Promise.resolve()
+    events.push(-item)
+    return item * 2
+  }, { concurrency: 2 })
+  expect(events).toEqual([1, -1, 2, -2])
+  expect(result).toEqual([2, 4])
+})
+
+test('withoutDefer waits for nested inline work even when the scope rejects', async () => {
+  const events: string[] = []
+  const run = async (fail: boolean) => withoutDefer(async () => {
+    Concurrency.defer(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      Concurrency.defer(async () => {
+        await Bun.sleep(5)
+        events.push('done')
+      })
+    })
+    if (fail) throw new Error('scope rejected')
+  })
+  await run(false)
+  expect(events).toEqual(['done'])
+  await expect(run(true)).rejects.toThrow('scope rejected')
+  expect(events).toEqual(['done', 'done'])
+})

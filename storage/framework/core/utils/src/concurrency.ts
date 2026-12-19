@@ -302,7 +302,12 @@ export function driver(name: ConcurrencyDriver): ConcurrencyDriverHandle {
 
   return {
     run: boundRun,
-    map,
+    map: name === 'sync'
+      ? async (items, fn, options) => {
+          normalizeConcurrency(options?.concurrency)
+          return map(items, fn, { concurrency: 1 })
+        }
+      : map,
     defer: deferTasks,
   }
 }

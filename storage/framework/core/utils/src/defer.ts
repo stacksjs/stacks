@@ -198,11 +198,11 @@ export function withoutDefer<T>(fn: () => T): T {
 
   const result = getDeferStorage().run(scope, fn)
   if (isPromiseLike(result)) {
-    return Promise.resolve(result).then(async (value) => {
-      if (scope.pendingInline.length > 0) {
-        await Promise.allSettled(scope.pendingInline)
+    return Promise.resolve(result).finally(async () => {
+      // A callback can register more work after its own first await.
+      while (scope.pendingInline.length > 0) {
+        await Promise.allSettled(scope.pendingInline.splice(0))
       }
-      return value
     }) as unknown as T
   }
   return result
