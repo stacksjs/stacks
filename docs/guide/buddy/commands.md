@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **470 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **472 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -32,7 +32,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `core` | 1 |
 | `daemon` | 5 |
 | `dashboard` | 2 |
-| `db` | 9 |
+| `db` | 10 |
 | `deploy` | 2 |
 | `desktop` | 4 |
 | `dev` | 11 |
@@ -62,7 +62,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `mail` | 13 |
 | `make` | 34 |
 | `marketing` | 2 |
-| `migrate` | 9 |
+| `migrate` | 10 |
 | `model` | 2 |
 | `monitoring` | 2 |
 | `ops` | 4 |
@@ -1865,6 +1865,21 @@ Examples:
 buddy db:table users
 buddy db:table orders --json
 ```
+
+### `db:verify-backup`
+
+Verify the newest SQLite backup checksum, integrity_check, and foreign_key_check
+
+- Usage: `$ buddy db:verify-backup`
+- Namespace: `db`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--out` | Inspect this directory (default: DB_BACKUP_DIR, then backups.dir, then storage/backups/database) | value, required | - |
+| `--dir` | Alias for --out | value, required | - |
+| `--json` | Output JSON receipt | boolean, optional | `false` |
 
 ### `db:wipe`
 
@@ -5460,6 +5475,15 @@ Pre-flight check + plan for switching DB_CONNECTION between sqlite / mysql / vit
 - Namespace: `migrate`
 - Aliases: none
 - Arguments: `<driver>`
+
+### `migrate:verify-models`
+
+Check generated migrations for coverage of the active model tables
+
+- Usage: `$ buddy migrate:verify-models`
+- Namespace: `migrate`
+- Aliases: none
+- Arguments: none
 
 ### `model:prune`
 
