@@ -698,12 +698,8 @@ export function getGuardedAttributes(model: Model): string[] {
 }
 
 export function getFillableAttributes(model: Model, otherModelRelations: RelationConfig[]): string[] {
-  const attributes = model.attributes
-
+  const attributes: AttributesElements = model.attributes ?? {}
   const additionalCols: string[] = []
-
-  if (attributes === undefined)
-    return []
 
   const useBillable = model.traits?.billable === true
   const authTrait = model.traits?.useAuth ?? model.traits?.authenticatable
@@ -723,12 +719,7 @@ export function getFillableAttributes(model: Model, otherModelRelations: Relatio
 
   const combined = [
     ...Object.keys(attributes)
-      .filter((key) => {
-        if (attributes === undefined)
-          return false
-
-        return attributes[key]?.fillable === true
-      })
+      .filter(key => attributes[key]?.fillable === true)
       .map((attribute: any) => snakeCase(attribute)),
     ...additionalCols,
     ...foreignKeys,
@@ -909,7 +900,9 @@ export async function extractFields(model: Model, modelFile: string): Promise<Mo
       uniqueValue = fieldExist.unique || false
       hiddenValue = fieldExist.hidden || false
       fillableValue = fieldExist.fillable || false
-      requiredValue = (fieldExist.validation?.rule as Validator<any> | undefined)?.isRequired ?? false
+      requiredValue = fieldExist.nullable !== undefined
+        ? !fieldExist.nullable
+        : fieldExist.required ?? (fieldExist.validation?.rule as Validator<any> | undefined)?.isRequired ?? false
     }
 
     const rule = hasAttributesBlock ? (ruleMap.get(field) ?? '') : (rules[index] ?? '')

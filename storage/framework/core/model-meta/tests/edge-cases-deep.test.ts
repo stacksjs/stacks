@@ -216,3 +216,22 @@ describe('model-meta deep edge cases', () => {
     }
   })
 })
+
+it('extractFields gives explicit required flags precedence over validator defaults', async () => {
+  const fields = await extractFields({
+    attributes: {
+      title: { required: true },
+      subtitle: { required: false, validation: { rule: { isRequired: true } } },
+      optional: { nullable: true, required: true },
+      mandatory: { nullable: false },
+    },
+  } as unknown as Model, join(import.meta.dir, 'absent.ts'))
+  expect(fields.map(field => field.required)).toEqual([true, false, false, true])
+})
+
+it('keeps trait and relationship columns on models without an attributes block', () => {
+  expect(getFillableAttributes(
+    { name: 'Assignment', traits: { useUuid: true } } as Model,
+    [{ foreignKey: 'team_id' } as RelationConfig],
+  )).toEqual(['uuid', 'team_id'])
+})
