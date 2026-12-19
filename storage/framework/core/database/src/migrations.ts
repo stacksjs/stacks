@@ -406,6 +406,10 @@ async function generateFromMigrationModels(modelsDir: string, options: Parameter
 // guardPostgresEnumTypes) live in `./migration-sql-transforms`.
 
 export interface PreprocessSqliteOptions {
+  /** Ordered TypeScript migrations selected for this run after feature gating. */
+  typeScriptFiles?: readonly string[]
+  /** Recheck an SQL chunk against the live schema after a TypeScript migration. */
+  columnFiles?: readonly string[]
   /**
    * The schema to consult instead of opening the SQLite file.
    *
@@ -440,7 +444,8 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
    * runs under the migration lock, so no other process is mid-rename.
    */
   try {
-    for (const stale of readdirSync(migrationsDir).filter(f => f.endsWith('.sql.unsupported'))) {
+    const staleFiles = options.columnFiles ? [] : readdirSync(migrationsDir).filter(f => f.endsWith('.sql.unsupported'))
+    for (const stale of staleFiles) {
       const original = join(migrationsDir, stale.slice(0, -'.unsupported'.length))
       try {
         if (!existsSync(original))
@@ -455,7 +460,8 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
 
   let files: string[]
   try {
-    files = readdirSync(migrationsDir).filter(f => f.endsWith('.sql'))
+    const selected = options.columnFiles && new Set(options.columnFiles)
+    files = readdirSync(migrationsDir).filter(f => f.endsWith('.sql') && (!selected || selected.has(f)))
   }
   catch {
     return quarantined // directory doesn't exist yet
@@ -636,6 +642,11 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
     }
   }
 
+  // A pending TypeScript migration may change the schema conditionally.
+  // Decide later ADD/DROP operations from its actual result, without running
+  // application migration code a second time just to predict that result.
+  const firstPendingTs = options.typeScriptFiles?.find(file => !migrationWasRecorded(file))
+
   for (const file of files) {
     log.debug(`[migration] Running: ${file}`)
     const filePath = join(migrationsDir, file)
@@ -735,6 +746,9 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
       if (disposition !== 'runnable')
         continue
     }
+
+    if (firstPendingTs && firstPendingTs.localeCompare(file) < 0)
+      continue
 
     /*
      * An ALTER migration whose columns are already on the table.
@@ -1514,11 +1528,12 @@ async function recordLibsqlMigrations(record: string[], replay: string[]): Promi
 }
 
 /** `preprocessSqliteMigrations` for a libSQL server: same rules, schema from the mirror. */
-async function preprocessLibsqlMigrations(): Promise<Array<{ original: string, hidden: string, feature: string }>> {
+async function preprocessLibsqlMigrations(options: Pick<PreprocessSqliteOptions, 'columnFiles' | 'typeScriptFiles'>): Promise<Array<{ original: string, hidden: string, feature: string }>> {
   const mirror = await loadLibsqlSchemaMirror()
   let ledger: { record: string[], replay: string[] } = { record: [], replay: [] }
   try {
     const quarantined = preprocessSqliteMigrations({
+      ...options,
       schema: mirror,
       recordMigrations: (record, replay) => { ledger = { record, replay } },
     })
@@ -1730,13 +1745,17 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
       log.info(`Loaded the schema dump ${relative(process.cwd(), schemaDump)}`)
     }
 
+    const gatedSet = new Set(gated.map(entry => entry.file))
+    const committedTsFiles = listTypeScriptMigrationFiles(run.committed).filter(file => !gatedSet.has(file))
+
     // Preprocess migrations for SQLite compatibility — runs *after*
     // the lock is held so concurrent processes can't corrupt each
     // other's disk state (stacksjs/stacks#1876 D-2).
     if (dialect === 'sqlite') {
       // Anything quarantined joins the feature gate's own hidden list, so the
       // `finally` below restores it through one path.
-      quarantinedMigrations = usesLibsql() ? await preprocessLibsqlMigrations() : preprocessSqliteMigrations()
+      const options = { typeScriptFiles: committedTsFiles }
+      quarantinedMigrations = usesLibsql() ? await preprocessLibsqlMigrations(options) : preprocessSqliteMigrations(options)
       hidden.push(...quarantinedMigrations)
     }
     else if (dialect === 'postgres') {
@@ -1836,8 +1855,6 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     const strict = process.env.STACKS_MIGRATE_STRICT === '1'
     const snapshot = strict && gatedTables.length ? readStoredMigrationPlan(dialect) : undefined
     const plan = snapshot && migrationAuditPlan(snapshot, gatedTables)
-    const gatedSet = new Set(gated.map(entry => entry.file))
-    const committedTsFiles = listTypeScriptMigrationFiles(run.committed).filter(file => !gatedSet.has(file))
     const pendingTsFiles = committedTsFiles.filter(file => !appliedNamesBefore.has(file))
 
     if (pendingTsFiles.length === 0) {
@@ -1871,6 +1888,12 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
       for (let i = 0; i < chunks.length; i++) {
         const chunk = chunks[i]!
         if (chunk.kind === 'sql') {
+          if (dialect === 'sqlite' && i > 0) {
+            if (usesLibsql())
+              await preprocessLibsqlMigrations({ columnFiles: chunk.files })
+            else
+              preprocessSqliteMigrations({ columnFiles: chunk.files })
+          }
           if (sqlChunkCount === 1) {
             await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
           }

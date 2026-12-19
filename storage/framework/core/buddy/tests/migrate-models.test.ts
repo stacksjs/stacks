@@ -62,6 +62,29 @@ test('SQL regeneration reserves ordinals used by unrelated TypeScript migrations
   expect(new Set(files.map(file => file.slice(0, 10))).size).toBe(files.length)
 }, 60_000)
 
+test('fresh SQLite replay checks SQL column changes after earlier TypeScript migrations run', async () => {
+  const dir = join(root, 'database/migrations')
+  await writeFile(join(dir, '0000000001-create-reports-table.ts'), `
+    export default async function up({ schema }) {
+      await schema.create('reports', table => {
+        table.id()
+        table.text('legacy')
+        table.text('title')
+      })
+    }
+  `)
+  const drop = join(dir, '0000000002-drop-legacy.sql')
+  const sql = 'ALTER TABLE reports DROP COLUMN legacy;'
+  await writeFile(drop, sql)
+  await writeFile(join(dir, '0000000003-add-title.sql'), 'ALTER TABLE reports ADD COLUMN title TEXT;')
+  await writeFile(join(dir, '0000000004-drop-absent.sql'), 'ALTER TABLE reports DROP COLUMN absent;')
+  const migrated = await buddy('migrate', '--no-generate')
+  expect(migrated.code, migrated.output).toBe(0)
+  using db = new Database(join(root, 'database/app.sqlite'))
+  expect(db.query('SELECT name FROM pragma_table_info("reports") ORDER BY cid').values().flat()).toEqual(['id', 'title'])
+  expect(await readFile(drop, 'utf8')).toBe(sql)
+}, 60_000)
+
 test('generate:migrations emits a runnable TS create and keeps unsupported changes in SQL', async () => {
   const dir = join(root, 'database/migrations')
   await writeFile(join(root, 'config/database.ts'), `export default {
