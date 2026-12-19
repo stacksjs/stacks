@@ -1,5 +1,5 @@
 import type { ExtensionConfig } from '../src/types'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, rm, symlink } from 'node:fs/promises'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,6 +12,35 @@ describe('browser extension builds', () => {
 
   afterEach(async () => {
     await Promise.all(dirs.splice(0).map(dir => rm(dir, { recursive: true, force: true })))
+  })
+
+  it('preserves a project opened through a symlink when output is the physical project root', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'extension-root-link-'))
+    dirs.push(dir)
+    const cwd = join(dir, 'link')
+    const outdir = join(dir, 'project')
+    const source = join(outdir, 'source')
+    await Bun.write(source, 'keep')
+    await symlink(outdir, cwd, 'dir')
+    await expect(buildExtension({ name: 'Root', description: 'Fixture' }, {
+      cwd, outdir, version: '1',
+    })).rejects.toThrow('project root')
+    expect(await Bun.file(source).text()).toBe('keep')
+  })
+
+  it('recognizes overlapping outputs and archives below an aliased parent before they exist', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'extension-output-link-'))
+    dirs.push(cwd)
+    await symlink(cwd, join(cwd, 'alias'), 'dir')
+    const config = {
+      name: 'Overlap',
+      description: 'Fixture',
+      outdir: { chrome: 'dist', firefox: 'alias/dist/firefox' },
+    }
+    await expect(buildAllTargets(config, { cwd, version: '1' })).rejects.toThrow('overlap')
+    await expect(packageExtension(config, {
+      cwd, version: '1', outfile: 'alias/dist/packages/archive.zip', build: false,
+    })).rejects.toThrow('outside')
   })
 
   it('rejects archive paths inside the build before clearing previous output', async () => {
