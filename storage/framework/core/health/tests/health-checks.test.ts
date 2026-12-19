@@ -69,6 +69,47 @@ describe('Health registry & runner', () => {
     expect((await registry.run({ timeoutMs: 10 })).ok).toBe(false)
   })
 
+  test('an older timeout budget cannot announce recovery after a newer failed probe', async () => {
+    const registry = createHealthRegistry({ cacheTtlMs: 60_000 })
+    const slow = Promise.withResolvers<void>()
+    registry.register({
+      name: 'db',
+      async run(context) {
+        if (context?.timeoutMs === 100) return HealthResult.failed('Offline')
+        await slow.promise
+        return HealthResult.ok()
+      },
+    })
+    const transitions: HealthStatusChangeEvent[] = []
+    registry.onStatusChange((event) => { transitions.push(event) })
+    const older = registry.run({ timeoutMs: 5000 })
+    expect((await registry.run({ timeoutMs: 100 })).status).toBe('failed')
+    slow.resolve()
+    expect((await older).status).toBe('ok')
+    expect((await registry.run({ timeoutMs: 5000 })).status).toBe('ok')
+    expect(transitions.map(event => event.currentStatus)).toEqual(['failed'])
+    await registry.run({ fresh: true })
+    expect(transitions[1]).toMatchObject({ previousStatus: 'failed', currentStatus: 'ok' })
+  })
+
+  test('overlapping subsets publish only checks without a newer result', async () => {
+    const registry = createHealthRegistry()
+    const slow = Promise.withResolvers<void>()
+    registry.register(CustomCheck.new('cache', async () => {
+      await slow.promise
+      return true
+    }))
+    let attempts = 0
+    registry.register(CustomCheck.new('db', () => ++attempts === 1))
+    const transitions: string[][] = []
+    registry.onStatusChange((event) => { transitions.push(event.changedChecks.map(change => change.name)) })
+    const older = registry.run({ only: ['cache', 'db'] })
+    await registry.run({ only: ['db'] })
+    slow.resolve()
+    expect((await older).status).toBe('ok')
+    expect(transitions).toEqual([['db'], ['cache']])
+  })
+
   test('a check named * cannot populate the full registry cache', async () => {
     const registry = createHealthRegistry({ cacheTtlMs: 60_000 })
     registry.checks([CustomCheck.new('*', () => true), CustomCheck.new('db', () => false)])

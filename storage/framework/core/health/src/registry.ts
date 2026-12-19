@@ -84,8 +84,9 @@ async function runCheckWithTimeout(
 export class HealthRegistry {
   private registered: HealthCheck[] = []
   private readonly listeners = new Set<HealthStatusChangeListener>()
-  private lastOverallStatus: HealthStatus | null = null
-  private readonly lastCheckStatuses = new Map<string, HealthStatus>()
+  private runSequence = 0
+  private lastOverallStatus: { sequence: number, status: HealthStatus } | null = null
+  private readonly lastCheckStatuses = new Map<string, { sequence: number, status: HealthStatus }>()
   private defaultCacheTtlMs: number
   private readonly reportCache = new Map<string, { report: HealthReport, expiresAt: number }>()
   private readonly inFlight = new Map<string, Promise<HealthReport>>()
@@ -165,6 +166,7 @@ export class HealthRegistry {
 
   private async executeRun(options: HealthRunOptions, isCurrent: () => boolean): Promise<HealthReport> {
     const startedAt = performance.now()
+    const sequence = ++this.runSequence
     const defaultTimeout = options.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS
     const onlySet = options.only ? new Set(options.only) : null
     const isSubsetRun = onlySet !== null
@@ -192,7 +194,10 @@ export class HealthRegistry {
 
     const changedChecks: HealthStatusChangeEvent['changedChecks'] = []
     for (const result of results) {
-      const prev = this.lastCheckStatuses.get(result.name) ?? null
+      // Timeouts and subsets have independent caches, but publish to the same history.
+      const previous = this.lastCheckStatuses.get(result.name)
+      if (previous && previous.sequence > sequence) continue
+      const prev = previous?.status ?? null
       if (prev !== result.status) {
         changedChecks.push({
           name: result.name,
@@ -201,21 +206,21 @@ export class HealthRegistry {
           result,
         })
       }
-      this.lastCheckStatuses.set(result.name, result.status)
+      this.lastCheckStatuses.set(result.name, { sequence, status: result.status })
     }
 
-    const previousOverall = this.lastOverallStatus
+    const previousOverall = this.lastOverallStatus?.status ?? null
     // Only update `lastOverallStatus` on full runs so `{ only: [...] }` subset runs
     // never overwrite overall health state or emit false recovery/degradation events.
-    if (!isSubsetRun) {
-      this.lastOverallStatus = status
-    }
+    const publishOverall = !isSubsetRun && sequence > (this.lastOverallStatus?.sequence ?? 0)
+    if (publishOverall)
+      this.lastOverallStatus = { sequence, status }
 
-    const overallChanged = !isSubsetRun && previousOverall !== status
+    const overallChanged = publishOverall && previousOverall !== status
     if (overallChanged || changedChecks.length > 0) {
       const event: HealthStatusChangeEvent = {
         previousStatus: previousOverall,
-        currentStatus: isSubsetRun ? (this.lastOverallStatus ?? status) : status,
+        currentStatus: this.lastOverallStatus?.status ?? status,
         changedChecks,
         report,
       }
