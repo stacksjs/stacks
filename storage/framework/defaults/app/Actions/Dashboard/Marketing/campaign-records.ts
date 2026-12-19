@@ -232,8 +232,13 @@ export function campaignWriteData(input: Record<string, unknown>, defaultCurrenc
   start_date: string | null
   end_date: string | null
 } {
-  const list = input.emailListId ?? input.email_list_id
-  const emailListId = typeof list === 'string' && /^\d+$/.test(list.trim()) ? Number(list) : list
+  const list = input.emailListId === undefined ? input.email_list_id : input.emailListId
+  // Only an empty selection clears the audience. As with budget, keep
+  // malformed numbers distinguishable from null until validation.
+  const listId = typeof list === 'string' ? list.trim() : list
+  const emailListId = listId == null || listId === ''
+    ? null
+    : typeof listId === 'number' || (typeof listId === 'string' && /^\d+$/.test(listId)) ? Number(listId) : Number.NaN
   // Integer minor units of the campaign's currency: the dialog converts what
   // was typed through @stacksjs/commerce/money before sending it, and
   // validateCampaignWriteData refuses anything that is not a whole amount.
@@ -249,7 +254,7 @@ export function campaignWriteData(input: Record<string, unknown>, defaultCurrenc
     text: text(input.text).trim() || null,
     from_name: text(input.fromName ?? input.from_name).trim() || null,
     from_address: text(input.fromAddress ?? input.from_address).trim() || null,
-    email_list_id: typeof emailListId === 'number' && Number.isSafeInteger(emailListId) && emailListId > 0 ? emailListId : null,
+    email_list_id: emailListId,
     scheduled_at: text(input.scheduledAt ?? input.scheduled_at).trim() || null,
     budget: budget ? Number(budget) : null,
     spent: spent ? Number(spent) : 0,
@@ -269,8 +274,11 @@ export function validateCampaignWriteData(
     && data.segment_definition.trim().length > 0
     && data.segment_definition.trim() !== '{}'
     && data.segment_definition.trim() !== 'null'
-  if (data.type === 'email' && !data.email_list_id && !hasRecoverySegment)
+  const validList = data.email_list_id !== null && Number.isSafeInteger(data.email_list_id) && data.email_list_id > 0
+  if (data.type === 'email' && !validList && !hasRecoverySegment)
     return 'Email campaigns require an email list.'
+  if (data.email_list_id !== null && !validList)
+    return 'Choose a valid email list.'
   if (data.type === 'email' && !data.subject)
     return 'Email campaigns require a subject.'
   if (data.type === 'email' && !data.template)

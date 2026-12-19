@@ -103,3 +103,17 @@ test('rejects invalid currency codes before they can break marketing analytics',
   const data = campaignWriteData({ name: 'Launch', type: 'social', currency: 'U$' })
   expect(validateCampaignWriteData(data)).toContain('three-letter currency')
 })
+
+test('an optional audience can be cleared deliberately but malformed updates are rejected', () => {
+  const assigned = { name: 'Launch', type: 'multi-channel', email_list_id: 7 }
+  expect(campaignWriteData(assigned).email_list_id).toBe(7)
+  for (const emailListId of [[7], false, 0, '7.5', '9e1']) {
+    const data = campaignWriteData({ ...assigned, emailListId })
+    expect(validateCampaignWriteData(data)).toContain('valid email list')
+  }
+  for (const emailListId of [null, '', '  ']) {
+    const data = campaignWriteData({ ...assigned, emailListId })
+    expect(data.email_list_id).toBeNull()
+    expect(validateCampaignWriteData(data)).toBe('')
+  }
+})
