@@ -124,7 +124,8 @@ function parseEncoding(header: string | null, zstdSupported: boolean): Encoding 
   let wildcard = 0
   for (const part of header.split(',')) {
     const separator = part.indexOf(';')
-    const name = (separator < 0 ? part : part.slice(0, separator)).trim().toLowerCase()
+    const token = (separator < 0 ? part : part.slice(0, separator)).trim().toLowerCase()
+    const name = token === 'x-gzip' ? 'gzip' : token
     if (name !== 'zstd' && name !== 'br' && name !== 'gzip' && name !== 'identity' && name !== '*')
       continue
 
@@ -157,6 +158,12 @@ function parseEncoding(header: string | null, zstdSupported: boolean): Encoding 
   if (gzipWeight > 0)
     return 'gzip'
   return null
+}
+
+function varyByEncoding(headers: Headers): void {
+  const fields = headers.get('vary')?.toLowerCase().split(',').map(field => field.trim())
+  if (!fields?.includes('*') && !fields?.includes('accept-encoding'))
+    headers.append('Vary', 'Accept-Encoding')
 }
 
 /** Heuristic: is this content type worth compressing? */
@@ -206,6 +213,8 @@ export async function applyCompression(
   // Byte offsets refer to the original representation.
   if (response.status === 206 || response.headers.has('content-range')) return response
 
+  if (/(?:^|,)\s*no-transform\s*(?:,|$)/i.test(response.headers.get('cache-control') ?? '')) return response
+
   if (bodySizeUpperBound !== undefined && Number.isSafeInteger(bodySizeUpperBound) && bodySizeUpperBound >= 0 && bodySizeUpperBound < MIN_COMPRESS_BYTES)
     return response
 
@@ -216,7 +225,20 @@ export async function applyCompression(
   if (!shouldCompressContentType(contentType)) return response
 
   const encoding = pickEncoding(request.headers.get('accept-encoding'))
-  if (!encoding) return response
+  if (!encoding) {
+    // An identity response also varies by the client's encoding offer.
+    try {
+      varyByEncoding(response.headers)
+      return response
+    }
+    catch (error) {
+      // Fetch responses can have immutable headers.
+      if (!(error instanceof TypeError)) throw error
+      const headers = new Headers(response.headers)
+      varyByEncoding(headers)
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    }
+  }
 
   // Skip buffering/compressing oversized responses to avoid OOM on large downloads/streams.
   const maxCompressBytes = options?.maxCompressBytes !== undefined
@@ -330,18 +352,7 @@ export async function applyCompression(
   const etag = newHeaders.get('ETag')
   if (etag && !etag.startsWith('W/'))
     newHeaders.set('ETag', `W/${etag}`)
-  // Caches MUST key on Accept-Encoding once we vary the body by it,
-  // otherwise a gzip-only proxy serves a brotli body to a gzip-only
-  // client and the response is undecodable.
-  const existingVary = newHeaders.get('Vary')
-  if (existingVary) {
-    if (!/\baccept-encoding\b/i.test(existingVary)) {
-      newHeaders.set('Vary', `${existingVary}, Accept-Encoding`)
-    }
-  }
-  else {
-    newHeaders.set('Vary', 'Accept-Encoding')
-  }
+  varyByEncoding(newHeaders)
 
   // Both codecs return owned, non-shared bytes accepted directly by Response.
   return new Response(compressed, {

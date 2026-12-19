@@ -140,13 +140,13 @@ export function etagListMatches(headerValue: string | null, currentEtag: string,
   if (trimmed === '*')
     return true
 
-  const candidates = trimmed.split(',').map(part => part.trim()).filter(Boolean)
+  // Commas are legal within quoted opaque tags. A wildcard must stand alone.
+  const candidates = trimmed.matchAll(/(?:^|,)\s*((?:W\/)?"[^"]*")\s*(?=,|$)/gi)
   const currentIsWeak = currentEtag.startsWith('W/') || currentEtag.startsWith('w/')
   const currentOpaque = stripWeakPrefix(currentEtag)
 
-  for (const candidate of candidates) {
-    if (candidate === '*')
-      return true
+  for (const match of candidates) {
+    const candidate = match[1]!
     if (weak) {
       if (stripWeakPrefix(candidate) === currentOpaque)
         return true
@@ -174,7 +174,7 @@ export async function applySetCacheHeaders(
   const headers = new Headers(response.headers)
 
   const cacheControl = buildCacheControlHeader(options)
-  if (cacheControl)
+  if (cacheControl && (response.status < 400 || options.noStore || options.private))
     headers.set('Cache-Control', cacheControl)
 
   // Conditional headers must not turn redirects or failures into 304/412.
@@ -195,19 +195,17 @@ export async function applySetCacheHeaders(
   }
 
   const ifMatch = request.headers.get('if-match')
-  if (ifMatch !== null && etag && !etagListMatches(ifMatch, etag, false)) {
-    headers.delete('content-length')
-    return new Response(null, { status: 412, statusText: 'Precondition Failed', headers })
-  }
-
   const ifNoneMatch = request.headers.get('if-none-match')
-  if (ifNoneMatch !== null && etag && etagListMatches(ifNoneMatch, etag, true)) {
-    if (method === 'GET' || method === 'HEAD') {
-      headers.delete('content-length')
-      headers.delete('content-type')
-      return new Response(null, { status: 304, statusText: 'Not Modified', headers })
-    }
+  const failedMatch = ifMatch !== null && etag && !etagListMatches(ifMatch, etag, false)
+  if (failedMatch || (etag && etagListMatches(ifNoneMatch, etag, true))) {
+    if (!response.bodyUsed)
+      void response.body?.cancel().catch(() => {})
     headers.delete('content-length')
+    headers.delete('content-encoding')
+    headers.delete('content-range')
+    headers.delete('content-type')
+    if (!failedMatch && (method === 'GET' || method === 'HEAD'))
+      return new Response(null, { status: 304, statusText: 'Not Modified', headers })
     return new Response(null, { status: 412, statusText: 'Precondition Failed', headers })
   }
 

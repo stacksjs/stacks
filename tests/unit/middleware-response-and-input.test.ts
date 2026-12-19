@@ -47,3 +47,47 @@ test('automatic ETags leave server-sent events streaming', async () => {
   expect(result.headers.has('etag')).toBeFalse()
   expect(await result.text()).toBe('data: hello\n\n')
 })
+
+test('compression honors no-transform without reading the response', async () => {
+  const response = new Response(payload, { headers: { 'cache-control': 'private, NO-TRANSFORM, max-age=30' } })
+  expect(await applyCompression(gzip, response)).toBe(response)
+  expect(response.bodyUsed).toBeFalse()
+})
+
+test('compression recognizes the x-gzip alias with its quality weight', async () => {
+  const request = new Request(url, { headers: { 'accept-encoding': 'br;q=0.3, x-gzip;q=0.7' } })
+  const result = await applyCompression(request, new Response(payload))
+  expect(result.headers.get('content-encoding')).toBe('gzip')
+  expect(new TextDecoder().decode(Bun.gunzipSync(await result.bytes()))).toBe(payload)
+})
+
+test('Vary uses complete field names for both encoded and identity responses and preserves *', async () => {
+  for (const request of [gzip, new Request(url)]) {
+    for (const vary of ['*', 'Origin, accept-encoding', 'X-Accept-Encoding']) {
+      const result = await applyCompression(request, new Response(payload, { headers: { vary } }))
+      expect(result.headers.get('vary')).toBe(vary === 'X-Accept-Encoding' ? 'X-Accept-Encoding, Accept-Encoding' : vary)
+    }
+  }
+})
+
+test('a comma in an opaque ETag stays inside the validator', async () => {
+  const request = new Request(url, { headers: { 'if-none-match': '"old", W/"a,b"' } })
+  const result = await applySetCacheHeaders(request, new Response(payload, { headers: { etag: '"a,b"' } }))
+  expect(result.status).toBe(304)
+})
+
+test.each(['if-match', 'if-none-match'])('a short-circuited %s cancels the unused stream', async (header) => {
+  let cancelled = false
+  const body = new ReadableStream({ cancel() { cancelled = true } })
+  const request = new Request(url, { headers: { [header]: header === 'if-match' ? '"other"' : '"match"' } })
+  const result = await applySetCacheHeaders(request, new Response(body, { headers: { etag: '"match"', 'content-encoding': 'gzip' } }))
+  expect(result.status).toBe(header === 'if-match' ? 412 : 304)
+  expect(cancelled).toBeTrue()
+  expect(result.headers.has('content-encoding')).toBeFalse()
+})
+
+test('a public route cache policy does not replace an error response policy', async () => {
+  const response = new Response('retry later', { status: 503, headers: { 'cache-control': 'no-store' } })
+  const result = await applySetCacheHeaders(new Request(url), response, { public: true, maxAge: 60 })
+  expect(result.headers.get('cache-control')).toBe('no-store')
+})
