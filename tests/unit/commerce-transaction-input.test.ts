@@ -1,5 +1,5 @@
 import type { RequestInstance } from '@stacksjs/types'
-import { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig } from '@stacksjs/database'
+import { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig, resolvedDatabaseConfig } from '@stacksjs/database'
 import { customers, orders, payments, products } from '@stacksjs/commerce'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -20,8 +20,16 @@ const dir = mkdtempSync(join(tmpdir(), 'stacks-transactions-'))
 let release: () => void
 
 beforeAll(async () => {
-  release = await acquireDbConfigLock()
+  const unlock = await acquireDbConfigLock()
+  release = unlock
   await ensureDatabaseConfigLoaded()
+  const previous = resolvedDatabaseConfig()
+  release = () => {
+    try {
+      initializeDbConfig({ database: { default: previous.driver, connections: previous.connections } })
+    }
+    finally { unlock() }
+  }
   initializeDbConfig({
     app: { env: 'testing' },
     database: {
@@ -97,7 +105,7 @@ test('malformed order edits leave the entire order intact, including nullable re
     expect((await orderUpdate.handle(request({ ...change, total_amount: 200 }, id))).status).toBe(422)
   expect(await orders.fetchById(id)).toMatchObject({ customerId: 7, status: 'PENDING', totalAmount: 100, taxAmount: 8 })
   expect((await orderUpdate.handle(request({ customerId: null }, id))).status).toBe(200)
-  expect((await orders.fetchById(id))?.customerId).toBeNull()
+  expect(await orders.fetchById(id)).toMatchObject({ customerId: null })
   expect((await paymentUpdate.handle(request({ currency: '12!' }))).status).toBe(422)
 })
 

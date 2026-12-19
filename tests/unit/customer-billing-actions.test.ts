@@ -42,9 +42,11 @@ test('checkout rejects quantities that coerce to a different count', async () =>
   }, { checkout: send }))
   expect((await submit('2') as Response).status).toBe(200)
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ lines: [{ price: 'stacks_pro_monthly', quantity: 2 }] }))
-  for (const quantity of [true, [2], '0x10', '1e3', '9007199254740993'])
+  for (const quantity of [null, true, [2], '0x10', '1e3', '9007199254740993'])
     expect((await submit(quantity) as Response).status).toBe(422)
   expect(send).toHaveBeenCalledTimes(1)
+  expect((await submit(undefined) as Response).status).toBe(200)
+  expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ lines: [{ price: 'stacks_pro_monthly', quantity: 1 }] }))
 })
 
 test('subscription creation and changes only accept the requested plan\'s own recurring price', async () => {
@@ -61,8 +63,8 @@ test('subscription creation and changes only accept the requested plan\'s own re
 })
 
 test('card setup only forwards a payment method ID and default selection also accepts safe local IDs', async () => {
-  const addPaymentMethod = mock(async () => ({ id: 'pm_1' }))
-  const setDefaultPaymentMethod = mock(async () => {})
+  const addPaymentMethod = mock(async (id: string) => ({ id }))
+  const setDefaultPaymentMethod = mock(async (id: string | number) => id)
   const methods = { addPaymentMethod, setDefaultPaymentMethod }
   for (const id of [' ', -2, '0', '1e2', '9007199254740993', 'seti_1', { id: 'pm_1' }]) {
     expect((await storeCard.handle(billingRequest({ setupIntent: id }, methods)) as Response).status).toBe(422)

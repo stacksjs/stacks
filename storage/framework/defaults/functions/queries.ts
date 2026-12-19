@@ -65,12 +65,20 @@ export async function fetchDashboardQueries(query: URLSearchParams): Promise<Das
   return dashboardApi<DashboardQueryResponse>(`/api/dashboard/queries?${query}`)
 }
 
+function queryLogId(value: unknown): number | null {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value)))
+    return null
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
 export async function fetchDashboardQuery(id: string): Promise<DashboardQueryLog | null> {
   try {
     const response = await dashboardApi<DashboardQueryShowResponse>(`/api/dashboard/queries/${encodeURIComponent(id)}`)
     const query = response?.query
+    const requestedId = queryLogId(id)
     if (query !== null && (!query || typeof query.query !== 'string' || !Number.isFinite(query.duration)
-      || !Number.isSafeInteger(Number(query.id)) || Number(query.id) !== Number(id)))
+      || requestedId === null || queryLogId(query.id) !== requestedId))
       throw new Error('Invalid query detail response.')
     return query
   }

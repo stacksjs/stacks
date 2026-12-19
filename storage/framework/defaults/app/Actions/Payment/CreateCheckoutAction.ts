@@ -79,7 +79,8 @@ export default new Action({
     const cancelUrl = request.get('cancelUrl')
     const rawMode = request.get('mode')
     const requestedMode = rawMode === 'subscription' || rawMode === 'payment' ? rawMode : undefined
-    const quantity = positiveIdOrNull(request.get('quantity') ?? 1)
+    const rawQuantity = request.get('quantity')
+    const quantity = rawQuantity === undefined ? 1 : positiveIdOrNull(rawQuantity)
 
     if (typeof price !== 'string' || !price.trim())
       return response.json({ message: 'A `price` is required.' }, 422)

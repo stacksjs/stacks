@@ -155,3 +155,12 @@ test('query details reject missing rows in a success envelope and nonnumeric dur
   await expect(fetchDashboardQuery('3')).rejects.toThrow('Invalid query')
   expect(await fetchDashboardQuery('3')).toBeNull()
 })
+
+test('query details require a matching positive decimal identifier', async () => {
+  for (const id of [true, [3], '0x3', '3e0', -3, 0]) {
+    respond(Response.json({ query: { id, query: 'SELECT 1', duration: 1 } }))
+    await expect(fetchDashboardQuery(String(Number(id)))).rejects.toThrow('Invalid query')
+  }
+  respond(Response.json({ query: { id: '3', query: 'SELECT 1', duration: 1 } }))
+  expect(await fetchDashboardQuery('3')).toMatchObject({ id: '3' })
+})

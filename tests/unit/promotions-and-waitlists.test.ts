@@ -1,5 +1,5 @@
 import type { RequestInstance } from '@stacksjs/types'
-import { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig } from '@stacksjs/database'
+import { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig, resolvedDatabaseConfig } from '@stacksjs/database'
 import { coupons, giftCards, tax, waitlists } from '@stacksjs/commerce'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -22,8 +22,16 @@ const dir = mkdtempSync(join(tmpdir(), 'stacks-promotions-'))
 let release: () => void
 
 beforeAll(async () => {
-  release = await acquireDbConfigLock()
+  const unlock = await acquireDbConfigLock()
+  release = unlock
   await ensureDatabaseConfigLoaded()
+  const previous = resolvedDatabaseConfig()
+  release = () => {
+    try {
+      initializeDbConfig({ database: { default: previous.driver, connections: previous.connections } })
+    }
+    finally { unlock() }
+  }
   initializeDbConfig({
     app: { env: 'testing' },
     database: {
