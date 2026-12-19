@@ -103,6 +103,8 @@ export class Chart {
   }
 
   destroy(): void {
+    if (Chart.instances.get(this.canvas) !== this)
+      return
     if (this.resizeObserver) {
       this.resizeObserver.disconnect()
       this.resizeObserver = null
@@ -169,6 +171,8 @@ export class Chart {
   }
 
   private render(): void {
+    if (Chart.instances.get(this.canvas) !== this)
+      return
     const { width, height } = this.syncCanvasSize()
     this.ctx.clearRect(0, 0, width, height)
     this.hitItems = []
@@ -366,11 +370,12 @@ export class Chart {
     this.ctx.fillStyle = tickColor
 
     const count = this.categoryCount()
+    const band = this.type === 'bar' ? this.barBand(plot, count) : null
     const maxLabels = Math.min(labels.length, Math.max(2, Math.floor(plot.w / 60)))
     const step = Math.max(1, Math.floor(labels.length / maxLabels))
 
     for (let i = 0; i < labels.length; i += step) {
-      const x = this.scaleX(plot, count, i)
+      const x = band ? band(i) + band.bandwidth() / 2 : this.scaleX(plot, count, i)
       this.ctx.fillText(labels[i] ?? '', x, plot.y + plot.h + 8)
     }
     this.ctx.restore()
@@ -487,6 +492,11 @@ export class Chart {
     })
   }
 
+  private barBand(plot: Box, count: number) {
+    const indices = Array.from({ length: count }, (_, i) => i)
+    return createBandScale().domain(indices).range([plot.x, plot.x + plot.w]).paddingInner(0.3)
+  }
+
   private drawBars(plot: Box, labels: string[], datasets: ChartDataset[], yAxis: AxisLayout, yAxis1: AxisLayout | null): void {
     this.drawBarSeries(plot, labels, datasets, yAxis, yAxis1)
   }
@@ -522,8 +532,7 @@ export class Chart {
     // band so the bar group width and gutter respect the same 0.3
     // padding ratio d3-scale uses by default. Each band is then split
     // among datasets in unstacked mode.
-    const indices = Array.from({ length: count }, (_, i) => i)
-    const xBand = createBandScale().domain(indices).range([plot.x, plot.x + plot.w]).paddingInner(0.3)
+    const xBand = this.barBand(plot, count)
     const groupWidth = xBand.bandwidth() as number
     const barWidth = groupWidth / Math.max(1, slotCount)
 
@@ -554,12 +563,14 @@ export class Chart {
           ? ds.backgroundColor[i] ?? paletteColor(realDatasetIndex)
           : (typeof ds.backgroundColor === 'string' ? ds.backgroundColor : paletteColor(realDatasetIndex))
         this.ctx.fillStyle = color
-        this.ctx.fillRect(x, y, Math.max(1, barWidth - 2), h)
+        const width = Math.max(1, barWidth - 2)
+        const left = x + (barWidth - width) / 2
+        this.ctx.fillRect(left, y, width, h)
 
         if (ds.borderWidth && ds.borderColor && typeof ds.borderColor === 'string') {
           this.ctx.lineWidth = ds.borderWidth
           this.ctx.strokeStyle = ds.borderColor
-          this.ctx.strokeRect(x, y, Math.max(1, barWidth - 2), h)
+          this.ctx.strokeRect(left, y, width, h)
         }
 
         totals[slot] = topValue

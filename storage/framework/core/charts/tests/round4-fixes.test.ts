@@ -266,3 +266,30 @@ it('aligns unlabeled line series of different lengths by category index', () => 
   expect(mock.ops.filter(op => op.op === 'arc').map(op => op.args[0])).toEqual([0, 200, 0, 200, 400])
   chart.destroy()
 })
+
+it('centers category labels over their corresponding bar groups', () => {
+  const mock = createMockCanvas()
+  const chart = new Chart(mock.ctx as never, {
+    type: 'bar',
+    data: { labels: ['Jan', 'Feb'], datasets: [{ data: [4, 5] }] },
+    options: { plugins: { legend: { display: false } } },
+  })
+  const bars = mock.ops.filter(op => op.op === 'fillRect')
+  const january = mock.ops.find(op => op.op === 'fillText' && op.args[0] === 'Jan')!
+  const [left, , width] = bars[0]!.args as number[]
+  expect(january.args[1]).toBeCloseTo(left! + width! / 2)
+  chart.destroy()
+})
+
+it('ignores stale lifecycle calls after a replacement chart takes over a canvas', () => {
+  const mock = createMockCanvas()
+  const first = new Chart(mock.ctx as never, { type: 'bar', data: { datasets: [{ data: [10] }] } })
+  const second = new Chart(mock.ctx as never, { type: 'line', data: { datasets: [{ data: [5] }] } })
+  mock.ops.length = 0
+  first.resize()
+  first.update()
+  first.destroy()
+  expect(mock.ops).toHaveLength(0)
+  expect(Chart.instances.get(mock.canvas as never)).toBe(second)
+  second.destroy()
+})
