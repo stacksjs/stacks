@@ -140,3 +140,22 @@ it('preserves unrelated temporary files when clearing debugbar history', async (
   await store.clear()
   expect(existsSync(scratch)).toBe(true)
 })
+
+it('applies the retention cap across restarts and separate writers', async () => {
+  const directory = temporaryDirectory()
+  const oldest = createRecordId(100)
+  const latest = createRecordId(200)
+  await createStore({ directory, maxRequests: 1 }).write(record(oldest))
+  const writer = createStore({ directory, maxRequests: 1 })
+  await writer.write(record(latest))
+  expect(await writer.read(oldest)).toBeNull()
+  expect((await writer.read(latest))?.id).toBe(latest)
+})
+
+it('waits for pending writes before clearing history', async () => {
+  const store = createStore({ directory: temporaryDirectory(), maxRequests: 10 })
+  const writing = store.write(record(createRecordId()))
+  await store.clear()
+  await writing
+  expect(await store.list()).toEqual([])
+})

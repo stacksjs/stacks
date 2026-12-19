@@ -50,11 +50,18 @@ export interface Collector {
   collect?: (collection: Collection, response: ResponseSnapshot) => unknown | Promise<unknown>
 }
 
-const registry = new Map<string, Collector>()
+// The same collector object can be registered again while an earlier
+// asynchronous install is pending. Each registration owns its own teardown.
+interface Registration {
+  collector: Collector
+}
+
+const registry = new Map<string, Registration>()
 const detachers = new Map<string, () => void>()
 let installedContext: CollectorContext | undefined
 
-function attach(collector: Collector, context: CollectorContext): void {
+function attach(registration: Registration, context: CollectorContext): void {
+  const { collector } = registration
   if (!collector.install)
     return
   try {
@@ -63,13 +70,13 @@ function attach(collector: Collector, context: CollectorContext): void {
       if (typeof detach !== 'function')
         return
       // Detached while its install was still pending, or replaced since.
-      if (installedContext !== context || registry.get(collector.name) !== collector)
+      if (installedContext !== context || registry.get(collector.name) !== registration)
         detach()
       else
         detachers.set(collector.name, detach)
     }
     if (result instanceof Promise)
-      result.then(keep, () => {})
+      void result.then(keep).catch(() => {})
     else
       keep(result)
   }
@@ -109,12 +116,13 @@ export function registerCollector(collector: Collector): () => void {
     throw new TypeError('A debugbar collector needs a name of letters, digits, dashes or underscores.')
 
   detach(collector.name)
-  registry.set(collector.name, collector)
+  const registration = { collector }
+  registry.set(collector.name, registration)
   if (installedContext)
-    attach(collector, installedContext)
+    attach(registration, installedContext)
 
   return () => {
-    if (registry.get(collector.name) !== collector)
+    if (registry.get(collector.name) !== registration)
       return
     detach(collector.name)
     registry.delete(collector.name)
@@ -122,7 +130,7 @@ export function registerCollector(collector: Collector): () => void {
 }
 
 export function collectors(): Collector[] {
-  return [...registry.values()]
+  return [...registry.values()].map(entry => entry.collector)
 }
 
 /** Attach every registered collector. Idempotent. */
@@ -130,8 +138,8 @@ export function installCollectors(config: ResolvedDebugbarConfig, process: Debug
   if (installedContext)
     return
   installedContext = { config, process, current: currentCollection }
-  for (const collector of registry.values())
-    attach(collector, installedContext)
+  for (const registration of registry.values())
+    attach(registration, installedContext)
 }
 
 /** Detach every collector's hooks. The registry itself is kept. */
@@ -149,7 +157,7 @@ export function collectorsInstalled(): boolean {
 export function beginCollectors(collection: Collection): void {
   if (!installedContext)
     return
-  for (const collector of registry.values()) {
+  for (const { collector } of registry.values()) {
     if (!collector.begin)
       continue
     try {
@@ -163,7 +171,7 @@ export function beginCollectors(collection: Collection): void {
 export async function runCollectors(collection: Collection, response: ResponseSnapshot): Promise<{ sections: Record<string, unknown>, labels: Record<string, string> }> {
   const sections: Record<string, unknown> = {}
   const labels: Record<string, string> = {}
-  for (const collector of registry.values()) {
+  for (const { collector } of registry.values()) {
     if (!collector.collect)
       continue
     try {

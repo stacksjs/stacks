@@ -52,10 +52,10 @@ const STALE_TMP_MS = 60_000
 
 export function createStore(options: { directory: string, maxRequests: number }): DebugbarStore {
   const { directory } = options
-  const max = Math.max(1, options.maxRequests)
+  const max = Number.isFinite(options.maxRequests) ? Math.max(1, Math.floor(options.maxRequests)) : 200
   const summaries = new Map<string, { startedAt: string, summary: DebugbarSummary }>()
   let ready: Promise<void> | undefined
-  let writesSincePrune = 0
+  let writesSinceSweep = 0
   const inFlight = new Set<Promise<unknown>>()
 
   function prepare(): Promise<void> {
@@ -103,14 +103,22 @@ export function createStore(options: { directory: string, maxRequests: number })
     catch { /* directory absent */ }
   }
 
-  async function prune(): Promise<number> {
+  async function prune(sweep = true): Promise<number> {
     const ids = await recordIds()
     const excess = ids.slice(0, Math.max(0, ids.length - max))
+    if (summaries.size > max) {
+      const retained = new Set(ids.slice(-max))
+      for (const id of summaries.keys()) {
+        if (!retained.has(id))
+          summaries.delete(id)
+      }
+    }
     // The other process prunes too. A file it already removed is not an error.
     await Promise.all(excess.map(id => unlink(join(directory, `${id}.json`)).catch(() => {})))
     for (const id of excess)
       summaries.delete(id)
-    await sweepTempFiles(STALE_TMP_MS)
+    if (sweep)
+      await sweepTempFiles(STALE_TMP_MS)
     return excess.length
   }
 
@@ -148,10 +156,10 @@ export function createStore(options: { directory: string, maxRequests: number })
         await rename(temporary, path)
         temporary = undefined
         summaries.set(record.id, { startedAt: record.startedAt, summary: record.summary })
-        if (++writesSincePrune >= 20 || summaries.size > max) {
-          writesSincePrune = 0
-          await prune()
-        }
+        // The views server and API share the directory, not the cache.
+        // Only the directory can tell whether this write crossed the cap.
+        writesSinceSweep = (writesSinceSweep + 1) % 20
+        await prune(writesSinceSweep === 0)
       }
       catch {
         // Clean up any partial `.tmp` file left behind by a failed write/rename.
@@ -203,6 +211,7 @@ export function createStore(options: { directory: string, maxRequests: number })
   }
 
   async function clear(): Promise<void> {
+    await Promise.allSettled([...inFlight])
     summaries.clear()
     const ids = await recordIds()
     await Promise.all(ids.map(id => rm(join(directory, `${id}.json`), { force: true }).catch(() => {})))

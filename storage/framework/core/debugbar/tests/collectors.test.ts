@@ -375,3 +375,27 @@ it('isolates circular custom collector output from the rest of the request', asy
     remove()
   }
 })
+
+it('detaches superseded asynchronous installs of the same collector exactly once', async () => {
+  bootLocal()
+  const stopped: number[] = []
+  let installs = 0
+  const collector = {
+    name: 'reload',
+    async install() {
+      const id = ++installs
+      return () => { stopped.push(id) }
+    },
+  }
+  const old = registerCollector(collector)
+  const remove = registerCollector(collector)
+  await Promise.resolve()
+  old()
+  try {
+    expect(stopped).toEqual([1])
+  }
+  finally {
+    remove()
+  }
+  expect(stopped).toEqual([1, 2])
+})
