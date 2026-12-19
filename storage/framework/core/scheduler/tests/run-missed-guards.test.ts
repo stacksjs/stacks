@@ -101,3 +101,23 @@ test('replay does not scan years of excluded slots for a future window', async (
   expect(await schedule.runMissed({ since: NOW - 365 * 86_400_000 })).toBe(0)
   expect(performance.now() - started).toBeLessThan(1000)
 })
+
+test('a locked-out attempt runs no before hooks and leaves no phantom running record', async () => {
+  const name = 'busy-campaign'
+  everyMinute('history-barrier', () => {})
+  let starts = 0
+  everyMinute(name, () => {}).before(() => { starts++ }).withoutOverlapping()
+  await Promise.resolve()
+  const previous = Schedule.lastRuns()[name]
+  internals.activeLocks.set(name, { release: async () => {} })
+  try {
+    await Schedule.runNow(name)
+    // A completed run flushes earlier writes to the shared history.
+    await Schedule.runNow('history-barrier')
+    expect(starts).toBe(0)
+    expect(Schedule.lastRuns()[name]).toEqual(previous)
+  }
+  finally {
+    internals.activeLocks.delete(name)
+  }
+})

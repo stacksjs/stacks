@@ -74,9 +74,6 @@ function notificationTaskName(...parts: unknown[]): string {
   return `notification-${createHash('sha256').update(canonical).digest('hex').slice(0, 12)}`
 }
 
-/** What a guarded task resolves to when its lock is held elsewhere and it did not run. */
-const SKIPPED_BY_LOCK = Symbol('skipped-by-lock')
-
 interface RegisteredJob extends ScheduledJob {
   replay?: (slot: Date) => Promise<boolean>
 }
@@ -1419,61 +1416,11 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
 
   // --- Task wrapping ---
 
-  private wrapTask(originalTask: () => unknown, inProcess = false): () => unknown {
+  private wrapTask(originalTask: () => unknown): () => unknown {
     const taskName = this.options.name || 'unnamed-task'
     let wrappedTask: () => unknown = originalTask
 
-    if (this.shouldPreventOverlap || this.shouldRunOnOneServer) {
-      const self = this
-      const innerTask = wrappedTask
-      // Lock acquisition is async (a DB advisory lock can require a round-trip)
-      // while cron ticks are sync, so the guarded body has to be a Promise.
-      //
-      // It is RETURNED rather than discarded, which is the whole of
-      // stacksjs/stacks#2403. This used to be `void (async () => {…})()`, so
-      // every caller expecting to await the task got `undefined`: the runner's
-      // `if (result?.then) await result` never fired, `withErrorHandler` never
-      // saw a guarded task fail, and `Schedule.runNow()` resolved in ~0ms while
-      // the task was still running and about to throw. Three behaviours, one
-      // missing `return`, and only for tasks that chain `.withoutOverlapping()`
-      // or `.onOneServer()` - which is the combination the framework's own docs
-      // put in their worked example.
-      wrappedTask = () => (async () => {
-        // Deliberately NOT in a try: a lock layer that cannot answer is a
-        // failure to run, and the runner is what decides what that means.
-        // Previously it sat in a detached promise, so an unwritable lock
-        // directory (`ENOTDIR`, a full disk, a read-only mount) surfaced as an
-        // unhandled rejection, which terminates the process under Bun's
-        // default policy.
-        const acquired = await self.acquireLock(taskName)
-        if (!acquired) {
-          log.info(`Skipping overlapping task: ${taskName}`)
-          return SKIPPED_BY_LOCK
-        }
-        try {
-          const result: unknown = innerTask()
-          if (result && typeof result === 'object' && typeof (result as { then?: unknown }).then === 'function') {
-            return await (result as Promise<unknown>)
-          }
-          return result
-        }
-        finally {
-          // Swallowed on purpose, and only here. A throw from `finally`
-          // REPLACES the task's own error, so an unguarded release would hide
-          // the failure the operator actually needs to see behind a lock-file
-          // complaint - and it is already too late to do anything about the
-          // release.
-          try {
-            await self.releaseLock(taskName)
-          }
-          catch (error) {
-            log.error(`[scheduler] releasing the lock for ${taskName} failed: ${error instanceof Error ? error.message : String(error)}`)
-          }
-        }
-      })()
-    }
-
-    if (this.shouldRunInBackground && !inProcess) {
+    if (this.shouldRunInBackground) {
       // A background run is this task, by name, in a process of its own:
       // `buddy schedule:run-one <name> --in-process` registers the app's
       // schedule the way `schedule:run` does and runs the one task there,
@@ -1632,7 +1579,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     const base = context === undefined ? this.task : () => this.task(context)
     const task = this.wrapTask(base)
     // What the background process runs: the same task, in that process.
-    const taskHere = this.shouldRunInBackground ? this.wrapTask(base, true) : task
+    const taskHere = base
     let stopped = false
     let activeRuns = 0
     let lastStartedAt: number | null = null
@@ -1749,11 +1696,24 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       let settle: () => void = () => {}
       const tracked = new Promise<void>((resolve) => { settle = resolve })
       Schedule.inFlight.set(tracked, taskName)
-      void Schedule.recordRun(taskName, { startedAt: new Date(now).toISOString(), status: 'running' })
+      let acquired = false
       let failure: unknown
       let capturedOutput: string | undefined
       let skippedByLock = false
       try {
+        // The child owns a background run's lock. For in-process work
+        // guard hooks and history as well as the task itself.
+        if (body === taskHere && (this.shouldPreventOverlap || this.shouldRunOnOneServer)) {
+          acquired = await this.acquireLock(taskName)
+          if (!acquired) {
+            skippedByLock = true
+            rollbackReservation()
+            Schedule.lastRunOutcome.set(taskName, { skipped: true })
+            log.info(`Skipping overlapping task: ${taskName}`)
+            return false
+          }
+        }
+        void Schedule.recordRun(taskName, { startedAt: new Date(now).toISOString(), status: 'running' })
         await runInScheduledTaskScopes(
           { taskName, expression: taskExpression },
           async () => {
@@ -1768,32 +1728,25 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
               ? await (rawResult as Promise<unknown>)
               : rawResult
 
-            if (resolvedResult === SKIPPED_BY_LOCK) {
-              skippedByLock = true
-              rollbackReservation()
-              Schedule.lastRunOutcome.set(taskName, { skipped: true })
+            if (typeof resolvedResult === 'string') {
+              capturedOutput = resolvedResult
             }
-            else {
-              if (typeof resolvedResult === 'string') {
-                capturedOutput = resolvedResult
-              }
-              Schedule.lastRunOutcome.set(taskName, { skipped: false, output: capturedOutput })
+            Schedule.lastRunOutcome.set(taskName, { skipped: false, output: capturedOutput })
 
-              for (const hook of this.successHooks) {
-                await hook(capturedOutput)
-              }
-              for (const hook of this.afterHooks) {
-                await hook(capturedOutput)
-              }
-              if (this.emailOutputAddresses.length > 0) {
-                await deliverScheduledOutputEmail({
-                  to: [...this.emailOutputAddresses],
-                  subject: `Scheduled Task Output: ${taskName}`,
-                  text: capturedOutput ?? '',
-                  taskName,
-                  failed: false,
-                })
-              }
+            for (const hook of this.successHooks) {
+              await hook(capturedOutput)
+            }
+            for (const hook of this.afterHooks) {
+              await hook(capturedOutput)
+            }
+            if (this.emailOutputAddresses.length > 0) {
+              await deliverScheduledOutputEmail({
+                to: [...this.emailOutputAddresses],
+                subject: `Scheduled Task Output: ${taskName}`,
+                text: capturedOutput ?? '',
+                taskName,
+                failed: false,
+              })
             }
           },
         )
@@ -1841,6 +1794,15 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         throw error
       }
       finally {
+        if (acquired) {
+          try {
+            await this.releaseLock(taskName)
+          }
+          catch (error) {
+            // Preserve the original task failure if cleanup also fails.
+            log.error(`[scheduler] releasing the lock for ${taskName} failed: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
         activeRuns--
         const finished = Date.now()
         if (!skippedByLock) {
@@ -1867,7 +1829,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         Schedule.inFlight.delete(tracked)
         settle()
       }
-      return !skippedByLock
+      return true
     }
     const reportFailure = (error: unknown, missed?: Date): void => {
       reportFailedTask(error, taskName, taskExpression, missed)
