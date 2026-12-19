@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { componentsPath, functionsPath, resolveUserLibBase, userComponentsPath } from '../src/index'
@@ -44,6 +44,15 @@ describe('componentsPath / functionsPath integration', () => {
     expect(componentsPath('Button.stx')).toContain('resources/components/Button.stx')
     expect(userComponentsPath('Button.stx')).toContain('resources/components/Button.stx')
     expect(functionsPath('useThing.ts')).toContain('resources/functions/useThing.ts')
+  })
+
+  it('keeps resources visible when a root file shares the library name', () => {
+    scratch = mkdtempSync(join(tmpdir(), 'stacks-userlib-'))
+    const root = join(scratch, 'functions')
+    writeFileSync(root, 'script')
+    const resources = join(scratch, 'resources/functions')
+    mkdirSync(resources, { recursive: true })
+    expect(resolveUserLibBase(root, resources)).toBe(resources)
   })
 
   it('selector picks a real root-level dir over a missing resources dir', () => {

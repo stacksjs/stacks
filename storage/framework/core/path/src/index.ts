@@ -9,6 +9,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   unlinkSync,
 } from 'node:fs'
 import os from 'node:os'
@@ -28,7 +29,7 @@ import {
   toNamespacedPath,
 } from 'node:path'
 import process from 'node:process'
-import { appPath, defaultsPath, frameworkDefaultsRoot, frameworkPath, projectPath, storagePath, usesVendoredDefaults } from './project'
+import { appPath, defaultsPath, frameworkDefaultsRoot, frameworkPath, packagedDefaultsRoot, projectPath, storagePath, usesVendoredDefaults } from './project'
 import { findProject } from './projects'
 
 export type { GenerationFileGuard } from './generation'
@@ -101,7 +102,7 @@ export function userFunctionsPath(path?: string): string {
 export function resolveUserLibBase(
   rootDir: string,
   resourcesDir: string,
-  exists: (p: string) => boolean = existsSync,
+  exists: (p: string) => boolean = path => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false,
 ): string {
   return exists(rootDir) ? rootDir : resourcesDir
 }
@@ -1135,7 +1136,7 @@ function notApplicable(): DefaultsSkew {
 
 /** Where `buddy upgrade` reads the managed scaffold from. */
 export function defaultsPackagePath(projectRoot: string = projectPath()): string {
-  return join(projectRoot, 'node_modules/@stacksjs/defaults')
+  return packagedDefaultsRoot(projectRoot) ?? join(projectRoot, 'node_modules/@stacksjs/defaults')
 }
 
 /** Version field of a package manifest, or null when it cannot be read. */
@@ -1189,10 +1190,11 @@ export function inspectDefaultsProvenance(projectRoot: string = projectPath()): 
     return notApplicable()
 
   // Same reasoning for a linked checkout: an installed package resolves inside
-  // node_modules, while a workspace or `bun link` reference resolves back out
+  // node_modules or pantry, while a workspace or `bun link` reference resolves back out
   // to source the developer is editing.
   try {
-    if (!isInside(packageRoot, join(realpathSync(projectRoot), 'node_modules')))
+    const root = realpathSync(projectRoot)
+    if (!isInside(packageRoot, join(root, 'node_modules')) && !isInside(packageRoot, join(root, 'pantry')))
       return notApplicable()
   }
   catch {

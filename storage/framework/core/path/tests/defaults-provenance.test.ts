@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEFAULTS_SYNC_MARKER, defaultsPackagePath, inspectDefaultsProvenance, installedDefaultsVersion } from '../src/index'
+import { DEFAULTS_SYNC_MARKER, defaultsPackagePath, frameworkDefaultsRoot, inspectDefaultsProvenance, installedDefaultsVersion } from '../src/index'
 
 let root: string
 
@@ -48,6 +48,23 @@ afterEach(() => {
 })
 
 describe('framework defaults provenance', () => {
+  it('stops using a removed defaults package after a reinstall', () => {
+    const pkg = join(root, 'pantry/@stacksjs/defaults')
+    write('pantry/@stacksjs/defaults/package.json', '{"name":"@stacksjs/defaults"}')
+    expect(frameworkDefaultsRoot(root)).toBe(pkg)
+    rmSync(pkg, { recursive: true })
+    expect(frameworkDefaultsRoot(root)).toBe(join(root, 'storage/framework/defaults'))
+  })
+
+  it('detects drift against pantry installs', () => {
+    write('pantry/@stacksjs/defaults/package.json', '{"name":"@stacksjs/defaults","version":"1.1.0"}')
+    write(`storage/framework/defaults/${DEFAULTS_SYNC_MARKER}`, '{"version":"1.0.0"}')
+
+    expect(defaultsPackagePath(root)).toBe(join(root, 'pantry/@stacksjs/defaults'))
+    expect(installedDefaultsVersion(root)).toBe('1.1.0')
+    expect(inspectDefaultsProvenance(root)).toMatchObject({ status: 'stale', installed: '1.1.0', vendored: '1.0.0' })
+  })
+
   it('reports a tree stamped from the installed version as current', () => {
     scaffold({ installed: '0.70.362', stamped: '0.70.362' })
 

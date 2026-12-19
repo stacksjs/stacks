@@ -265,13 +265,12 @@ export function isInstalledDefaultsRoot(path: string): boolean {
 /**
  * Where the installed `@stacksjs/defaults` lives for a project, or null when
  * it is not installed. Resolved through `package.json` because the package
- * publishes no `.` export, and memoised per project root once found: it
- * cannot move without a reinstall, and this sits under every `storagePath()`
- * call that names the defaults tree.
+ * publishes no `.` export. Recheck the cached manifest because a reinstall
+ * can move the package while a process is running.
  */
 export function packagedDefaultsRoot(projectRoot: string = projectPath()): string | null {
   const cached = packagedDefaultsRoots.get(projectRoot)
-  if (cached)
+  if (cached && existsSync(join(cached, 'package.json')))
     return cached
 
   // The two places an install puts it, read from the filesystem first. Bun's
@@ -295,7 +294,7 @@ export function packagedDefaultsRoot(projectRoot: string = projectPath()): strin
   let root: string | null = null
   try {
     const resolved = dirname(Bun.resolveSync('@stacksjs/defaults/package.json', projectRoot))
-    if (isInstalledDefaultsRoot(resolved))
+    if (isInstalledDefaultsRoot(resolved) && existsSync(join(resolved, 'package.json')))
       root = resolved
   }
   catch {
