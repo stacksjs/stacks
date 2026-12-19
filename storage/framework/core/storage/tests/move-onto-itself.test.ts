@@ -140,8 +140,8 @@ describe('Storage.moveAcross() and copyAcross()', () => {
     expect(await storage.disk('alias').readToString('photo.jpg')).toBe('pixels')
   })
 
-  test('a move retains a source replaced while the destination was writing', async () => {
-    const source = storage.disk('local')
+  test.each(['local', 'fake'])('a move retains a %s source replaced while the destination was writing', async (kind) => {
+    const source = kind === 'fake' ? storage.fake('local') : storage.disk('local')
     const archive = storage.disk('archive')
     await source.write('photo.jpg', 'original')
     const put = archive.putStream!.bind(archive)

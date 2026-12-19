@@ -24,6 +24,7 @@ import type { GetStreamOptions, PresignedUploadPolicyOptions, PresignedUploadUrl
 import { AzureBlobStorageAdapter } from './adapters/azure'
 import { GcsStorageAdapter } from './adapters/gcs'
 import { createLocalStorage, LocalStorageAdapter } from './adapters/local'
+import { InMemoryStorageAdapter } from './adapters/memory'
 import { S3StorageAdapter } from './adapters/s3'
 import { SftpStorageAdapter } from './adapters/sftp'
 import { FakeStorageDisk } from './fake'
@@ -556,10 +557,15 @@ class StorageManager {
         return this.transferResult(dstDisk, dst.path)
     }
 
+    const unchanged = operation === 'move' && srcDisk instanceof InMemoryStorageAdapter
+      ? srcDisk.fileUnchanged(src.path)
+      : undefined
     const result = await this.copyBetween(srcDisk, src.path, dstDisk, dst.path)
     if (operation === 'move') {
       // The transfer can take minutes. Don't unlink a new upload that
       // appeared at the same path while we were waiting for the other disk.
+      if (unchanged && !unchanged())
+        throw new Error(`Move source changed during transfer: ${source}`)
       if (srcDisk instanceof LocalStorageAdapter) {
         const current = srcDisk.fileIdentity(src.path)
         if (!from || !current || current.dev !== from.dev || current.ino !== from.ino || current.ctimeNs !== from.ctimeNs)

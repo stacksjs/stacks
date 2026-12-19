@@ -360,6 +360,13 @@ export class InMemoryStorageAdapter implements StorageAdapter {
     return data as Uint8Array
   }
 
+  /** Detect replacements even when both writes have identical size and time. */
+  fileUnchanged(path: string): () => boolean {
+    const key = this.normalizePath(path)
+    const original = this.files.get(key)
+    return () => original !== undefined && this.files.get(key) === original
+  }
+
   async deleteFile(path: string): Promise<void> {
     // A file already gone is deleted, as on S3, which this disk stands in
     // for in tests: it threw here, so a test passed against an error the
