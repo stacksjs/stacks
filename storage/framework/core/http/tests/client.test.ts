@@ -374,3 +374,30 @@ it('propagates response middleware and retry callback failures without resending
     Http.assertSentCount(1)
   }
 })
+
+it('uploads only the selected Buffer view as a multipart attachment', async () => {
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const form = await request.formData()
+      return new Response(form.get('file') as File)
+    },
+  })
+  servers.push(server)
+  const view = Buffer.from('prefixpayloadsuffix').subarray(6, 13)
+  const response = await Http.attach('file', view, 'data.bin').post(server.url.href)
+  expect(response.body()).toBe('payload')
+})
+
+it('converts a Buffer view to Fetch without returning surrounding bytes', async () => {
+  const view = Buffer.from('before|selected|after').subarray(7, 15)
+  expect(await Http.response(view).toFetchResponse().text()).toBe('selected')
+})
+
+it('preserves a streamed response when converting directly from sink to Fetch', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stacks-http-sink-'))
+  tempDirs.push(dir)
+  const response = await HttpResponse.fromFetchResponse(new Response('payload'), join(dir, 'download'))
+  expect(await response.toFetchResponse().text()).toBe('payload')
+})

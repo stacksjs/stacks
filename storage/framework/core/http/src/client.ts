@@ -844,7 +844,7 @@ export class HttpResponse {
     // Status codes 204, 205, 304 cannot have a response body in Fetch API
     if (this._status === 204 || this._status === 205 || this._status === 304)
       return new globalThis.Response(null, init)
-    return new globalThis.Response(this._bytes.slice().buffer, init)
+    return new globalThis.Response(new Uint8Array(this.ensureSinkBytes()), init)
   }
 }
 
@@ -1342,7 +1342,7 @@ export class PendingRequest {
             : att.contents
         }
         else if (att.contents instanceof Uint8Array) {
-          blob = new Blob([att.contents.slice().buffer], { type: attContentType ?? 'application/octet-stream' })
+          blob = new Blob([new Uint8Array(att.contents)], { type: attContentType ?? 'application/octet-stream' })
         }
         else {
           blob = new Blob([att.contents], { type: attContentType ?? 'text/plain' })
