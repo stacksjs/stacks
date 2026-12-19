@@ -33,14 +33,14 @@ export default new Action({
           .select(['published_at'])
           .where('id', '=', id)
           .executeTakeFirst()
-        const published = parsePublished(request.get('published'))
+        const published = request.get('published')
 
         await trx
           .updateTable('pages')
           .set({
             title: input.data.title,
-            template: input.data.template,
-            published_at: published ? current?.published_at || timestamp() : null,
+            ...(request.get('template') === undefined ? {} : { template: input.data.template }),
+            ...(published === undefined ? {} : { published_at: parsePublished(published) ? current?.published_at || timestamp() : null }),
             updated_at: timestamp(),
           } as any)
           .where('id', '=', id)

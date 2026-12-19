@@ -9,9 +9,8 @@ import { findPost, invalidPostContent, invalidPostReference, postPayload, publis
 /**
  * `PATCH /api/dashboard/posts/{id}` — updates a CMS post from the dashboard.
  *
- * The dashboard dialog always submits the full post, so every writable column
- * is replaced. `published_at` is derived from the incoming status rather than
- * accepted from the body — see `publishedAtFor`.
+ * A title and body are required. Omitted metadata and relation sets survive
+ * an edit. Only an explicit status change can replace the publication date.
  */
 export default new Action({
   name: 'PostUpdateAction',
@@ -24,6 +23,8 @@ export default new Action({
       return response.json({ message: 'A valid post id is required.' }, 422)
 
     const payload = postPayload(request)
+    if ('message' in payload)
+      return response.json({ message: payload.message }, 422)
 
     const invalidContent = invalidPostContent(payload)
     if (invalidContent)
@@ -49,13 +50,17 @@ export default new Action({
           .updateTable('posts')
           .set({
             title: payload.title,
-            excerpt: payload.excerpt,
             content: payload.content,
-            poster: payload.poster,
-            status: payload.status,
-            author_id: payload.authorId,
-            is_featured: Boolean(payload.featured),
-            published_at: publishedAtFor(payload.status, existing.published_at, timestamp()),
+            ...(request.get('excerpt') === undefined ? {} : { excerpt: payload.excerpt }),
+            ...(request.get('poster') === undefined ? {} : { poster: payload.poster }),
+            ...(request.get('status') === undefined ? {} : {
+              status: payload.status,
+              published_at: publishedAtFor(payload.status, existing.published_at, timestamp()),
+            }),
+            ...(request.get('authorId') === undefined && request.get('author_id') === undefined ? {} : { author_id: payload.authorId }),
+            ...(request.get('featured') === undefined && request.get('is_featured') === undefined ? {} : {
+              is_featured: Boolean(payload.featured),
+            }),
             updated_at: timestamp(),
           } as any)
           .where('id', '=', id)

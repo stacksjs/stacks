@@ -1,5 +1,5 @@
 import type { RequestInstance } from '@stacksjs/types'
-import { positiveIdOrNull, storedBoolean } from '@stacksjs/validation/input'
+import { InputValidationError, parseBooleanInput, positiveIdOrNull } from '@stacksjs/validation/input'
 import { db } from '@stacksjs/database/runtime'
 import { insertedId, str, timestamp } from './content-input'
 
@@ -13,8 +13,8 @@ export interface PostPayload {
   status: string
   authorId: number | null
   featured: boolean
-  categoryIds: number[]
-  tagIds: number[]
+  categoryIds?: number[]
+  tagIds?: number[]
 }
 
 /**
@@ -23,7 +23,7 @@ export interface PostPayload {
  * casing and fall back to 'draft' rather than letting a bad value reach SQL.
  */
 export function normalizeStatus(value: unknown): string {
-  const status = str(value).toLowerCase()
+  const status = str(value).trim().toLowerCase()
 
   return status === 'published' || status === 'archived' ? status : 'draft'
 }
@@ -47,20 +47,22 @@ export async function findPost(id: number, database: typeof db = db): Promise<un
   return await database.selectFrom('posts').selectAll().where('id', '=', id).executeTakeFirst()
 }
 
-function ids(value: unknown): number[] {
-  const values = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]
-  return [...new Set(values
-    .map(positiveIdOrNull)
-    .filter((item): item is number => item !== null))]
-    .slice(0, 50)
-}
+function ids(value: unknown, field: string): number[] | undefined | { message: string } {
+  if (value === undefined)
+    return undefined
 
-function optionalId(value: unknown): number | null {
-  return positiveIdOrNull(value)
-}
+  const values = Array.isArray(value) ? value : [value]
+  const unique = new Set<number>()
+  for (const entry of values) {
+    const id = positiveIdOrNull(entry)
+    if (!id)
+      return { message: `Invalid ${field} id.` }
+    unique.add(id)
+    if (unique.size > 50)
+      return { message: `Select at most 50 distinct ${field} IDs.` }
+  }
 
-function booleanValue(value: unknown): boolean {
-  return storedBoolean(value, false)
+  return [...unique].slice(0, 50)
 }
 
 export function invalidPostContent(payload: PostPayload): string | null {
@@ -89,19 +91,19 @@ export async function invalidPostReference(payload: PostPayload, database: typeo
     payload.authorId
       ? database.selectFrom('authors').select(['id']).where('id', '=', payload.authorId).executeTakeFirst()
       : Promise.resolve(undefined),
-    payload.categoryIds.length
+    payload.categoryIds?.length
       ? database.selectFrom('categorizables').where('categorizable_type', '=', 'posts').whereIn('id', payload.categoryIds).select(['id']).execute()
       : Promise.resolve([]),
-    payload.tagIds.length
+    payload.tagIds?.length
       ? database.selectFrom('tags').whereIn('id', payload.tagIds).select(['id']).execute()
       : Promise.resolve([]),
   ])
 
   if (payload.authorId && !author)
     return 'The selected author does not exist.'
-  if (categoryRows.length !== payload.categoryIds.length)
+  if (payload.categoryIds && categoryRows.length !== payload.categoryIds.length)
     return 'One or more selected categories do not exist.'
-  if (tagRows.length !== payload.tagIds.length)
+  if (payload.tagIds && tagRows.length !== payload.tagIds.length)
     return 'One or more selected tags do not exist.'
 
   return null
@@ -138,11 +140,13 @@ async function replacePostPivot(
     .execute()
 }
 
-/** Replaces both post pivot sets on the caller's database or transaction. */
+/** Replaces only supplied post pivot sets on the caller's database or transaction. */
 export async function syncPostRelations(database: typeof db, postId: number, payload: Pick<PostPayload, 'categoryIds' | 'tagIds'>): Promise<void> {
   const now = timestamp()
-  await replacePostPivot(database, 'categorizable_models', 'category_id', 'categorizable_id', 'categorizable_type', postId, payload.categoryIds, now)
-  await replacePostPivot(database, 'taggable_models', 'tag_id', 'taggable_id', 'taggable_type', postId, payload.tagIds, now)
+  if (payload.categoryIds)
+    await replacePostPivot(database, 'categorizable_models', 'category_id', 'categorizable_id', 'categorizable_type', postId, payload.categoryIds, now)
+  if (payload.tagIds)
+    await replacePostPivot(database, 'taggable_models', 'tag_id', 'taggable_id', 'taggable_type', postId, payload.tagIds, now)
 }
 
 /** Removes both post pivot sets on the caller's database or transaction. */
@@ -160,16 +164,47 @@ export async function detachPostRelations(database: typeof db, postId: number): 
 }
 
 /** Maps a dashboard request body onto the writable post columns. */
-export function postPayload(request: RequestInstance): PostPayload {
+export function postPayload(request: RequestInstance): PostPayload | { message: string } {
+  for (const field of ['title', 'content', 'body', 'excerpt', 'poster']) {
+    const value = request.get(field)
+    if (value != null && typeof value !== 'string')
+      return { message: `${field} must be text.` }
+  }
+  const status = request.get('status')
+  if (status !== undefined && (typeof status !== 'string' || !['draft', 'published', 'archived'].includes(status.trim().toLowerCase())))
+    return { message: 'Status must be draft, published or archived.' }
+
+  let featured: boolean
+  try {
+    featured = parseBooleanInput(request.get('featured') ?? request.get('is_featured'), 'Featured') ?? false
+  }
+  catch (error) {
+    if (error instanceof InputValidationError)
+      return { message: error.message }
+    throw error
+  }
+
+  const author = request.get('authorId') ?? request.get('author_id')
+  const authorId = positiveIdOrNull(author)
+  if (author != null && author !== '' && !authorId)
+    return { message: 'Invalid author id.' }
+
+  const categoryIds = ids(request.get('categoryIds') ?? request.get('category_ids'), 'category')
+  if (categoryIds && 'message' in categoryIds)
+    return categoryIds
+  const tagIds = ids(request.get('tagIds') ?? request.get('tag_ids'), 'tag')
+  if (tagIds && 'message' in tagIds)
+    return tagIds
+
   return {
     title: str(request.get('title')).trim(),
     excerpt: str(request.get('excerpt')),
     content: str(request.get('content') || request.get('body')),
     poster: str(request.get('poster')),
-    status: normalizeStatus(request.get('status')),
-    authorId: optionalId(request.get('authorId') ?? request.get('author_id')),
-    featured: booleanValue(request.get('featured') ?? request.get('is_featured')),
-    categoryIds: ids(request.get('categoryIds') ?? request.get('category_ids')),
-    tagIds: ids(request.get('tagIds') ?? request.get('tag_ids')),
+    status: normalizeStatus(status),
+    authorId,
+    featured,
+    categoryIds,
+    tagIds,
   }
 }

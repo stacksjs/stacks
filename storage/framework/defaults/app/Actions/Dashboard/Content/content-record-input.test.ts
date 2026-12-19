@@ -69,3 +69,8 @@ describe('the id of an inserted content row', () => {
     expect(insertedId({ id: 'not-an-id' })).toBe(0)
   })
 })
+
+test('invalid page publication input cannot silently unpublish a page', () => {
+  expect(parsePageInput(request({ title: 'About', published: 'maybe' }))).toHaveProperty('message')
+  expect(parsePublished('on')).toBe(true)
+})

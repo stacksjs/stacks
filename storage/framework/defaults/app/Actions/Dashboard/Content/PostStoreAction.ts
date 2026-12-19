@@ -20,6 +20,8 @@ export default new Action({
   method: 'POST',
   async handle(request: RequestInstance) {
     const payload = postPayload(request)
+    if ('message' in payload)
+      return response.json({ message: payload.message }, 422)
 
     const invalidContent = invalidPostContent(payload)
     if (invalidContent)
