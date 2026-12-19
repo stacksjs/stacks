@@ -51,3 +51,31 @@ test('a named month or weekday must occupy the entire value or range endpoint', 
   for (const expr of ['0 0 * JAN0 *', '0 0 * 0FEB-MAR *', '0 0 * * 0MON', '0 0 * * FRI-0SAT'])
     expect(() => next(expr)).toThrow('Invalid cron value')
 })
+
+test('rejects finite timestamps outside the Date range, even for an impossible schedule', () => {
+  for (const base of [8_640_000_000_000_001, -8_640_000_000_000_001]) {
+    expect(() => parseCron('@daily', base)).toThrow('Invalid date')
+    expect(() => parseCron('0 0 30 FEB *', base)).toThrow('Invalid date')
+  }
+})
+
+test('only an omitted start date defaults to the current time', () => {
+  for (const value of [null, '2026-01-01', {}, false])
+    expect(() => parseCron('@daily', value as unknown as Date)).toThrow('Invalid date')
+})
+
+test('rejects unrepresentable step sizes instead of silently matching only the first value', () => {
+  const overflow = '9'.repeat(310)
+  for (const range of ['*', '2-6', '1'])
+    expect(() => next(`${range}/${overflow} * * * *`)).toThrow('Invalid step')
+})
+
+test('rejects malformed timezone options instead of scheduling in UTC', () => {
+  for (const value of ['America/New_York', [], true, null])
+    expect(() => parseCron('@daily', from, value as unknown as { tz?: string })).toThrow('Invalid cron options')
+})
+
+test('reports invalid expressions consistently for inherited names and non-string values', () => {
+  for (const value of ['constructor', '__proto__', null, 123])
+    expect(() => next(value as string)).toThrow('Invalid cron expression')
+})

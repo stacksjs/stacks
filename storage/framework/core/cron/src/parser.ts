@@ -92,7 +92,7 @@ function parseField(field: string, min: number, max: number, names?: Record<stri
       throw new Error(`Invalid cron value: ${part}`)
     const [, range = '', stepText] = match
     const step = stepText === undefined ? 1 : Number(stepText)
-    if (step <= 0) throw new Error(`Invalid step: ${step}`)
+    if (!Number.isSafeInteger(step) || step <= 0) throw new Error(`Invalid step: ${step}`)
 
     if (range === '*') {
       for (let i = min; i <= stepMax; i += step) values.add(i)
@@ -171,8 +171,10 @@ export interface ParseCronOptions {
  * @returns The next Date matching the expression, or null if no match within ~4 years
  */
 export function parseCron(expression: string, relativeDate?: Date | number, options: ParseCronOptions = {}): Date | null {
+  if (typeof expression !== 'string')
+    throw new TypeError('Invalid cron expression: expected a string')
   const trimmed = expression.trim()
-  const normalized = NICKNAMES[trimmed.toLowerCase()] ?? trimmed
+  const normalized = trimmed.startsWith('@') ? NICKNAMES[trimmed.toLowerCase()] ?? trimmed : trimmed
 
   let fields = normalized.split(/\s+/).filter(Boolean)
 
@@ -210,15 +212,15 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
   const dowWild = dowField === '*'
 
   // Start point
-  const base = relativeDate instanceof Date
-    ? relativeDate.getTime()
-    : typeof relativeDate === 'number'
-      ? relativeDate
-      : Date.now()
+  const reference = relativeDate === undefined ? Date.now() : relativeDate
+  const base = reference instanceof Date ? reference.getTime() : reference
 
-  if (Number.isNaN(base) || !Number.isFinite(base)) {
+  if (!Number.isFinite(base) || Math.abs(base) > 8_640_000_000_000_000) {
     throw new Error('Invalid date')
   }
+
+  if (!options || typeof options !== 'object' || Array.isArray(options))
+    throw new TypeError('Invalid cron options: expected an object with an optional tz property')
 
   // Reject explicit empty/blank timezone string rather than silently falling back to UTC.
   if (options.tz !== undefined && (typeof options.tz !== 'string' || !options.tz.trim())) {
