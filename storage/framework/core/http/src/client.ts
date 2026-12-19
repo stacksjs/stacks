@@ -1321,12 +1321,22 @@ export class PendingRequest {
     const canHaveBody = upper !== 'GET' && upper !== 'HEAD'
     const data: Record<string, any> = {}
 
-    if (this._bodyFormat === 'multipart' && (this._attachments.length > 0 || (canHaveBody && body !== undefined))) {
+    if (!canHaveBody)
+      return { serialized: undefined, data }
+
+    if (body instanceof FormData || (this._bodyFormat === 'multipart' && (this._attachments.length > 0 || body !== undefined))) {
       const formData = new FormData()
-      if (body && typeof body === 'object' && !Array.isArray(body) && !(body instanceof Uint8Array)) {
+      if (body instanceof FormData) {
+        body.forEach((value, key) => {
+          formData.append(key, value)
+          if (typeof value === 'string')
+            data[key] = value
+        })
+      }
+      else if (body && typeof body === 'object' && !Array.isArray(body) && !(body instanceof Uint8Array)) {
         for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
           if (v !== undefined && v !== null) {
-            formData.append(k, String(v))
+            formData.append(k, v instanceof Blob ? v : String(v))
             data[k] = v
           }
         }
@@ -1347,16 +1357,17 @@ export class PendingRequest {
         else {
           blob = new Blob([att.contents], { type: attContentType ?? 'text/plain' })
         }
-        formData.append(att.name, blob, att.filename)
+        const filename = att.filename ?? (att.contents instanceof File ? att.contents.name : undefined)
+        formData.append(att.name, blob, filename)
       }
       delete headers['content-type']
       return { serialized: formData, data }
     }
 
-    if (!canHaveBody || body === undefined)
+    if (body === undefined)
       return { serialized: undefined, data }
 
-    if (body instanceof FormData || body instanceof Uint8Array || typeof body === 'string') {
+    if (body instanceof Uint8Array || typeof body === 'string') {
       return { serialized: body, data }
     }
 
@@ -1587,7 +1598,7 @@ export class PendingRequest {
       headers: ctx.headers,
       body: serialized,
       data: combinedData,
-      attachments: this._attachments,
+      attachments: serialized instanceof FormData ? this._attachments : undefined,
     })
 
     const runAttempts = async (): Promise<HttpResponse> => {

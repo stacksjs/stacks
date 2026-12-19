@@ -401,3 +401,52 @@ it('preserves a streamed response when converting directly from sink to Fetch', 
   const response = await HttpResponse.fromFetchResponse(new Response('payload'), join(dir, 'download'))
   expect(await response.toFetchResponse().text()).toBe('payload')
 })
+
+it('retains repeated FormData fields and files alongside attachments without mutating the input', async () => {
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const data = await request.formData()
+      return Response.json({
+        tags: data.getAll('tag'),
+        file: (data.get('avatar') as File | null)?.name,
+        note: await (data.get('note') as File).text(),
+      })
+    },
+  })
+  servers.push(server)
+  const form = new FormData()
+  form.append('tag', 'first')
+  form.append('tag', 'second')
+  form.append('avatar', new File(['bytes'], 'avatar.png'))
+  const response = await Http.attach('note', 'content', 'note.txt').post(server.url.href, form)
+  expect(response.json()).toEqual({ tags: ['first', 'second'], file: 'avatar.png', note: 'content' })
+  expect(form.has('note')).toBe(false)
+})
+
+it('omits attachments and bodies on GET and HEAD even when reusing an upload builder', async () => {
+  Http.fake()
+  const request = Http.attach('note', 'content', 'note.txt')
+  await request.get('https://api.test/files')
+  await request.head('https://api.test/files')
+  await request.post('https://api.test/files')
+  Http.assertSentInOrder([
+    req => req.body() === undefined && !req.isMultipart(),
+    req => req.body() === undefined && !req.hasFile('note'),
+    req => req.isMultipart() && req.hasFile('note'),
+  ])
+})
+
+it('keeps multipart file values and original names when overriding the media type', async () => {
+  const file = new File(['avatar'], 'me.png', { type: 'image/png' })
+  Http.fake()
+  await Http.attach('copy', file, undefined, { 'Content-Type': 'application/octet-stream' })
+    .post('https://api.test/profile', { avatar: file })
+  const form = Http.recorded()[0]![0].body() as FormData
+  expect((form.get('avatar') as File).name).toBe('me.png')
+  const copy = form.get('copy') as File
+  expect(copy.type).toBe('application/octet-stream')
+  expect(copy.name).toBe('me.png')
+  expect(await copy.text()).toBe('avatar')
+})
