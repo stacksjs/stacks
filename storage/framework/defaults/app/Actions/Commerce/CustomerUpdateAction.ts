@@ -4,7 +4,7 @@ import { customers } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 
 import { response } from '@stacksjs/router'
-import { commerceIdentifier, commerceMinorAmountAliasError, commerceNotFound } from './commerce-action'
+import { commerceAliasError, commerceIdentifier, commerceMinorAmountAliasError, commerceNotFound } from './commerce-action'
 
 export default new Action({
   name: 'Customer Update',
@@ -19,17 +19,18 @@ export default new Action({
 
     await request.validate()
 
-    const spentError = commerceMinorAmountAliasError(request, ['total_spent', 'totalSpent'], 'Total spent')
+    const spentError = commerceMinorAmountAliasError(request, ['total_spent', 'totalSpent'], 'Total spent', { rejectEmpty: true })
+      ?? commerceAliasError(request, ['last_order'])
     if (spentError)
       return spentError
 
     // Only the fields the request sent: an absent one copied through
     // request.get() reached the query as undefined, which binds NULL and
     // erased the stored value or the column default (stacksjs/stacks#3010).
-    const lastOrder = request.get('last_order') ?? request.get('lastOrder')
+    const lastOrder = request.get('last_order', request.get('lastOrder'))
     const data = toSnakeCaseKeys({
+      ...(lastOrder !== undefined ? { last_order: lastOrder } : {}),
       ...request.only(['name', 'email', 'phone', 'total_spent', 'totalSpent', 'status', 'avatar']),
-      ...(lastOrder ? { last_order: lastOrder } : {}),
     })
 
     const result = await customers.update(id, data)

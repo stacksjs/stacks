@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { payments } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { commerceAliasError, commerceIdentifier, commerceMinorAmountError, commerceNotFound, commercePaymentError } from './commerce-action'
+import { commerceAliasError, commerceIdentifier, commerceMinorAmountError, commerceNotFound, commercePaymentError, normalizeCommerceCurrency } from './commerce-action'
 
 export default new Action({
   name: 'Payment Update',
@@ -46,6 +46,9 @@ export default new Action({
       'paymentProvider',
       'notes',
     ]))
+    const fieldError = normalizeCommerceCurrency(data)
+    if (fieldError)
+      return fieldError
 
     const model = await payments.update(id, data as Parameters<typeof payments.update>[1])
     if (!model)

@@ -26,6 +26,7 @@ export function commerceNotFound(resource: string, id: number): Response {
 export interface CommerceMinorAmountOptions {
   /** Whether a missing value is an error (create) or leaves the column alone (update). */
   required?: boolean
+  rejectEmpty?: boolean
   /** Smallest accepted amount in minor units. Defaults to 0. */
   min?: number
 }
@@ -82,8 +83,13 @@ export function commerceMinorAmountAliasError(
   let seenValue: number | undefined
   for (const field of fields) {
     const raw = request.get(field) as unknown
-    if (raw === undefined || raw === null || raw === '')
+    if (raw === undefined)
       continue
+    if (raw === null || raw === '') {
+      if (options.rejectEmpty)
+        return commerceFieldError(field, `${label} cannot be empty.`)
+      continue
+    }
     const err = commerceMinorAmountError(request, field, label, options)
     if (err)
       return err
@@ -115,7 +121,7 @@ const VALID_ORDER_STATUSES = new Set([
 
 export function commerceOrderStatusError(request: RequestInstance): Response | undefined {
   const raw = request.get('status') as unknown
-  if (raw === undefined || raw === null || raw === '')
+  if (raw === undefined)
     return undefined
   if (typeof raw !== 'string' || !VALID_ORDER_STATUSES.has(raw.trim().toUpperCase())) {
     const message = 'Order status is not a recognized status value.'
@@ -271,4 +277,40 @@ export function commerceAliasError(request: RequestInstance, fields: string[], i
       continue
     return commerceFieldError(column, `Conflicting values provided for ${column}.`)
   }
+}
+
+export function normalizeCommerceCurrency(data: Record<string, unknown>): Response | undefined {
+  if (data.currency === undefined)
+    return
+  if (typeof data.currency !== 'string' || !/^[a-z]{3}$/i.test(data.currency.trim()))
+    return commerceFieldError('currency', 'Currency must be a three-letter code.')
+  data.currency = data.currency.trim().toUpperCase()
+}
+
+export function normalizeOrderFields(data: Record<string, unknown>): Response | undefined {
+  if (typeof data.status === 'string') {
+    const status = data.status.trim().toUpperCase()
+    data.status = status === 'CANCELED' ? 'CANCELLED' : status
+  }
+  return normalizeCommerceCurrency(data)
+}
+
+export function commerceOrderError(request: RequestInstance, creating: boolean): Response | undefined {
+  return commerceOrderStatusError(request)
+    ?? commerceMinorAmountAliasError(request, ['total_amount', 'totalAmount'], 'Total amount', { rejectEmpty: true, required: creating })
+    ?? commerceMinorAmountAliasError(request, ['tax_amount', 'taxAmount'], 'Tax amount', { rejectEmpty: true })
+    ?? commerceMinorAmountAliasError(request, ['discount_amount', 'discountAmount'], 'Discount amount', { rejectEmpty: true })
+    ?? commerceMinorAmountAliasError(request, ['delivery_fee', 'deliveryFee'], 'Delivery fee', { rejectEmpty: true })
+    ?? commerceMinorAmountAliasError(request, ['tip_amount', 'tipAmount'], 'Tip amount', { rejectEmpty: true })
+    ?? commerceAliasError(request, [
+      'order_type', 'delivery_address', 'special_instructions', 'estimated_delivery_time',
+      'delivery_latitude', 'delivery_longitude', 'applied_coupon_id',
+    ], ['customer_id', 'coupon_id'])
+}
+
+/** A comment, a title or a rating alone is a complete review. */
+export function commerceReviewError(data: { rating?: unknown, title?: unknown, content?: unknown }): Response | undefined {
+  const written = [data.title, data.content].some(value => typeof value === 'string' && value.trim())
+  if (!written && (data.rating == null || data.rating === ''))
+    return commerceFieldError('rating', 'Enter a rating or write a review.')
 }

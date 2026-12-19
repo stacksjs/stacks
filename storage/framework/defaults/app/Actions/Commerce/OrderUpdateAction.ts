@@ -4,7 +4,7 @@ import { InvalidOrderTransitionError, orders } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 
 import { response } from '@stacksjs/router'
-import { commerceIdentifier, commerceMinorAmountAliasError, commerceNotFound, commerceOrderStatusError } from './commerce-action'
+import { commerceIdentifier, commerceNotFound, commerceOrderError, normalizeOrderFields } from './commerce-action'
 
 export default new Action({
   name: 'Order Update',
@@ -19,12 +19,7 @@ export default new Action({
 
     await request.validate()
 
-    const validationError = commerceOrderStatusError(request)
-      ?? commerceMinorAmountAliasError(request, ['total_amount', 'totalAmount'], 'Total amount')
-      ?? commerceMinorAmountAliasError(request, ['tax_amount', 'taxAmount'], 'Tax amount')
-      ?? commerceMinorAmountAliasError(request, ['discount_amount', 'discountAmount'], 'Discount amount')
-      ?? commerceMinorAmountAliasError(request, ['delivery_fee', 'deliveryFee'], 'Delivery fee')
-      ?? commerceMinorAmountAliasError(request, ['tip_amount', 'tipAmount'], 'Tip amount')
+    const validationError = commerceOrderError(request, false)
     if (validationError)
       return validationError
     const data = toSnakeCaseKeys(request.only([
@@ -59,6 +54,9 @@ export default new Action({
       'applied_coupon_id',
       'appliedCouponId',
     ]))
+    const fieldError = normalizeOrderFields(data)
+    if (fieldError)
+      return fieldError
 
     let model: unknown
     try {

@@ -4,7 +4,7 @@ import { orders } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 
 import { response } from '@stacksjs/router'
-import { commerceMinorAmountAliasError, commerceOrderStatusError } from './commerce-action'
+import { commerceOrderError, normalizeOrderFields } from './commerce-action'
 
 export default new Action({
   name: 'Order Store',
@@ -14,12 +14,7 @@ export default new Action({
   async handle(request: RequestInstance) {
     await request.validate()
 
-    const validationError = commerceOrderStatusError(request)
-      ?? commerceMinorAmountAliasError(request, ['total_amount', 'totalAmount'], 'Total amount')
-      ?? commerceMinorAmountAliasError(request, ['tax_amount', 'taxAmount'], 'Tax amount')
-      ?? commerceMinorAmountAliasError(request, ['discount_amount', 'discountAmount'], 'Discount amount')
-      ?? commerceMinorAmountAliasError(request, ['delivery_fee', 'deliveryFee'], 'Delivery fee')
-      ?? commerceMinorAmountAliasError(request, ['tip_amount', 'tipAmount'], 'Tip amount')
+    const validationError = commerceOrderError(request, true)
     if (validationError)
       return validationError
 
@@ -55,6 +50,9 @@ export default new Action({
       'applied_coupon_id',
       'appliedCouponId',
     ]))
+    const fieldError = normalizeOrderFields(data)
+    if (fieldError)
+      return fieldError
 
     const model = await orders.store(data)
 
