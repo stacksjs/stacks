@@ -296,6 +296,9 @@ function encodeCursorValue(value: unknown, seen: WeakSet<object>): unknown {
         }
         return out
       }
+      const prototype = Object.getPrototypeOf(value)
+      if (prototype !== null && prototype !== Object.prototype)
+        throw new TypeError('Cursor objects must be plain objects, arrays or dates')
       const keys = Object.keys(value)
       const needsEscape = keys.includes('$t') || keys.includes('__proto__')
       if (needsEscape) {
@@ -327,20 +330,21 @@ function decodeCursorValue(value: unknown): unknown {
     return value.map(item => decodeCursorValue(item))
 
   const rec = value as Record<string, unknown>
-  const keys = Object.keys(rec)
-  if (keys.length === 2 && Object.hasOwn(rec, '$t') && Object.hasOwn(rec, 'v')) {
+  if (Object.hasOwn(rec, '$t')) {
+    if (Object.keys(rec).length !== 2 || !Object.hasOwn(rec, 'v'))
+      throw new TypeError('Invalid cursor tag')
     if (rec.$t === 'bi' && typeof rec.v === 'string' && /^-?\d+$/.test(rec.v))
       return BigInt(rec.v)
     if (rec.$t === 'dt' && typeof rec.v === 'string') {
       const parsed = new Date(rec.v)
-      if (!Number.isNaN(parsed.getTime()))
+      if (!Number.isNaN(parsed.getTime()) && parsed.toISOString() === rec.v)
         return parsed
     }
     if (rec.$t === 'obj' && Array.isArray(rec.v)) {
       const out: Record<string, unknown> = {}
       for (const entry of rec.v) {
-        if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string')
-          continue
+        if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || Object.hasOwn(out, entry[0]))
+          throw new TypeError('Invalid cursor object entry')
         Object.defineProperty(out, entry[0], {
           value: decodeCursorValue(entry[1]),
           writable: true,
@@ -350,10 +354,11 @@ function decodeCursorValue(value: unknown): unknown {
       }
       return out
     }
+    throw new TypeError('Invalid cursor tag')
   }
 
   const out: Record<string, unknown> = {}
-  for (const key of keys) {
+  for (const key of Object.keys(rec)) {
     Object.defineProperty(out, key, {
       value: decodeCursorValue(rec[key]),
       writable: true,
@@ -428,13 +433,14 @@ export interface PaginationLinks {
   next_page_url: string | null
 }
 
-function parseBaseUrl(rawBase: string): { origin: string | null, pathname: string, searchParams: URLSearchParams } {
+function parseBaseUrl(rawBase: string): { origin: string | null, pathname: string, hash: string, searchParams: URLSearchParams } {
   const hasOrigin = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawBase)
   if (hasOrigin) {
     const parsed = new URL(rawBase)
     return {
       origin: parsed.origin,
       pathname: parsed.pathname,
+      hash: parsed.hash,
       searchParams: new URLSearchParams(parsed.search),
     }
   }
@@ -443,13 +449,14 @@ function parseBaseUrl(rawBase: string): { origin: string | null, pathname: strin
   return {
     origin: null,
     pathname: parsed.pathname.replace(/^\/{2,}/, '/'),
+    hash: parsed.hash,
     searchParams: new URLSearchParams(parsed.search),
   }
 }
 
 function formatLink(
-  origin: string | null,
-  pathname: string,
+  path: string,
+  hash: string,
   baseParams: URLSearchParams,
   extraQuery: Record<string, string | number | boolean | null | undefined> | undefined,
   paramName: string,
@@ -465,9 +472,7 @@ function formatLink(
     }
   }
   params.set(paramName, String(paramValue))
-  const qs = params.toString()
-  const basePath = origin ? `${origin}${pathname}` : pathname
-  return qs ? `${basePath}?${qs}` : basePath
+  return `${path}?${params.toString()}${hash}`
 }
 
 /**
@@ -482,35 +487,37 @@ export function buildPaginationLinks<T>(
   const resolved: PaginationUrlOptions = typeof options === 'string' ? { baseUrl: options } : options
   const pageParam = resolved.pageParam || 'page'
   const cursorParam = resolved.cursorParam || 'cursor'
-  const { origin, pathname, searchParams } = parseBaseUrl(resolved.baseUrl)
+  const { origin, pathname, hash, searchParams } = parseBaseUrl(resolved.baseUrl)
   const path = origin ? `${origin}${pathname}` : pathname
+
+  const link = (name: string, value: string | number) => formatLink(path, hash, searchParams, resolved.query, name, value)
 
   if ('next_cursor' in paginator) {
     return {
       path,
       prev_page_url: paginator.prev_cursor !== null
-        ? formatLink(origin, pathname, searchParams, resolved.query, cursorParam, paginator.prev_cursor)
+        ? link(cursorParam, paginator.prev_cursor)
         : null,
       next_page_url: paginator.next_cursor !== null
-        ? formatLink(origin, pathname, searchParams, resolved.query, cursorParam, paginator.next_cursor)
+        ? link(cursorParam, paginator.next_cursor)
         : null,
     }
   }
 
   const currentPage = paginator.current_page
   const prevUrl = currentPage > 1
-    ? formatLink(origin, pathname, searchParams, resolved.query, pageParam, currentPage - 1)
+    ? link(pageParam, currentPage - 1)
     : null
 
   if ('total' in paginator) {
     const lastPage = paginator.last_page
     return {
       path,
-      first_page_url: formatLink(origin, pathname, searchParams, resolved.query, pageParam, 1),
-      last_page_url: formatLink(origin, pathname, searchParams, resolved.query, pageParam, lastPage),
+      first_page_url: link(pageParam, 1),
+      last_page_url: link(pageParam, lastPage),
       prev_page_url: prevUrl,
       next_page_url: currentPage < lastPage
-        ? formatLink(origin, pathname, searchParams, resolved.query, pageParam, currentPage + 1)
+        ? link(pageParam, currentPage + 1)
         : null,
     }
   }
@@ -519,7 +526,7 @@ export function buildPaginationLinks<T>(
     path,
     prev_page_url: prevUrl,
     next_page_url: paginator.has_more_pages
-      ? formatLink(origin, pathname, searchParams, resolved.query, pageParam, currentPage + 1)
+      ? link(pageParam, currentPage + 1)
       : null,
   }
 }

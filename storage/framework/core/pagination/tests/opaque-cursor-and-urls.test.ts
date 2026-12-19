@@ -171,3 +171,34 @@ test('stale page counts cannot hide remaining records or advertise nonexistent p
     expect(linked.last_page_url).toBe('/items?page=2')
   }
 })
+
+test('unsupported cursor collections cannot silently collapse into the same empty object', () => {
+  expect(() => serializeCursor(new Map([['id', 1]]))).toThrow(TypeError)
+  expect(() => serializeCursor([new Set([2]), 3])).toThrow(TypeError)
+  const row = Object.assign(Object.create(null), { id: 4n })
+  expect(deserializeCursor(serializeCursor(row))).toEqual({ id: 4n })
+})
+
+test('invalid tagged envelopes fall back to the original cursor instead of losing fields', () => {
+  for (const c of [
+    { $t: 'obj', v: [['id', 1], ['name']] },
+    { $t: 'obj', v: [['id', 1], ['id', 2]] },
+    [{ $t: 'dt', v: '2025-02-30T00:00:00.000Z' }],
+    { $t: 'bi', v: '1.5' },
+  ]) {
+    const token = Buffer.from(JSON.stringify({ v: 1, c })).toString('base64url')
+    expect(deserializeCursor(token)).toBe(token)
+  }
+})
+
+test('offset and cursor links retain the target fragment after updating the query', () => {
+  const page = toSimplePaginator({ data: [2], meta: { perPage: 1, page: 2, hasMore: true } })
+  const links = buildPaginationLinks(page, '/posts?tag=ts&page=2#results')
+  expect(links.path).toBe('/posts')
+  expect(links.prev_page_url).toBe('/posts?tag=ts&page=1#results')
+  expect(links.next_page_url).toBe('/posts?tag=ts&page=3#results')
+
+  const feed = toCursorPaginator({ data: [1], meta: { perPage: 1, nextCursor: 1, prevCursor: null } })
+  expect(buildPaginationLinks(feed, 'https://example.org/feed#posts').next_page_url)
+    .toBe(`https://example.org/feed?cursor=${feed.next_cursor}#posts`)
+})
