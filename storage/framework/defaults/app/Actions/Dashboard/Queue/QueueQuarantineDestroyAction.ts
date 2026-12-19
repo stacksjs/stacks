@@ -2,8 +2,8 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { unquarantineJob } from '@stacksjs/queue'
 import { response } from '@stacksjs/router'
-import { dashboardRequestValue } from '../dashboard-request'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
+import { quarantineJobName } from './quarantine-name'
 
 export default new Action({
   name: 'QueueQuarantineDestroyAction',
@@ -16,12 +16,7 @@ export default new Action({
     if (denied)
       return denied
 
-    const jobName = String(
-      (typeof request.getParam === 'function' ? request.getParam('jobName') : undefined)
-      ?? dashboardRequestValue(request, 'jobName')
-      ?? dashboardRequestValue(request, 'job_name')
-      ?? '',
-    ).trim()
+    const jobName = quarantineJobName(request)
     if (!jobName)
       return response.json({ success: false, message: 'jobName is required.' }, { status: 422 })
 

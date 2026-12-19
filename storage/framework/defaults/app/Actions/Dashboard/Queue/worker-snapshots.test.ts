@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { WorkerSnapshot } from '@stacksjs/queue'
+import type { RequestInstance } from '@stacksjs/types'
 import { batchStore } from './batch-store'
+import { quarantineJobName } from './quarantine-name'
+import { queuePauseSeconds } from './QueuePauseAction'
+import { dashboardWorker } from './QueueWorkersAction'
 import { readDashboardWorkerSnapshots } from './worker-snapshots'
 
 /**
@@ -36,4 +40,34 @@ test('honors the configured batch store even when the queue driver is different'
   expect(batchStore('redis', 'database')).toBe('redis')
   expect(batchStore('', 'redis')).toBe('redis')
   expect(batchStore('', 'sqs')).toBe('database')
+})
+
+test('keeps stopped worker uptime fixed at the final heartbeat', () => {
+  const start = '2026-07-10T12:00:00Z'
+  const snapshot: WorkerSnapshot = {
+    worker: {
+      id: 'reports', queue: 'reports', status: 'stopped', processedCount: 12, failedCount: 0,
+      startedAt: start, lastActivityAt: start,
+    },
+    activeJobs: 0,
+    heartbeatAt: Date.parse('2026-07-10T14:30:00Z'),
+    metrics: { completed: 12, failed: 0, throughputPerMinute: 0, averageDuration: 0 },
+  }
+  const now = Date.parse('2026-07-12T15:00:00Z')
+  expect(dashboardWorker(snapshot, now).uptime).toBe('2h')
+  expect(dashboardWorker({ ...snapshot, worker: { ...snapshot.worker, status: 'active' } }, now).uptime).toBe('2d 3h')
+})
+
+test('uses snake case quarantine names when the route parameter is empty', () => {
+  const request = {
+    getParam: () => '',
+    get: (key: string) => key === 'job_name' ? '  GenerateReport  ' : '',
+  } as unknown as RequestInstance
+  expect(quarantineJobName(request)).toBe('GenerateReport')
+})
+
+test('never reports a successful zero-second pause when given a fractional duration', () => {
+  expect(queuePauseSeconds('0.5')).toBe(1)
+  expect(queuePauseSeconds('')).toBe(300)
+  expect(queuePauseSeconds('300000')).toBe(86400)
 })

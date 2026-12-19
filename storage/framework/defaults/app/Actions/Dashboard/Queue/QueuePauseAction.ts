@@ -7,6 +7,13 @@ import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-r
 
 const MAX_PAUSE_SECONDS = 86_400
 
+export function queuePauseSeconds(raw: string): number {
+  const seconds = Number(raw)
+  return Number.isFinite(seconds) && seconds > 0
+    ? Math.min(MAX_PAUSE_SECONDS, Math.ceil(seconds))
+    : 300
+}
+
 export default new Action({
   name: 'QueuePauseAction',
   description: 'Pauses job processing for a named queue via the circuit breaker.',
@@ -20,10 +27,7 @@ export default new Action({
 
     const queue = dashboardRequestValue(request, 'queue').trim() || 'default'
     const rawPause = dashboardRequestValue(request, 'pauseSeconds') || dashboardRequestValue(request, 'pause_seconds')
-    const parsedPause = rawPause ? Number(rawPause) : 300
-    const pauseSeconds = Number.isFinite(parsedPause) && parsedPause > 0
-      ? Math.min(MAX_PAUSE_SECONDS, Math.floor(parsedPause))
-      : 300
+    const pauseSeconds = queuePauseSeconds(rawPause)
 
     try {
       await pauseQueue(queue, pauseSeconds)
