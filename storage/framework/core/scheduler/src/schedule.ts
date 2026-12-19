@@ -241,6 +241,8 @@ export type SchedulableActionName = keyof SchedulableActions extends never
 
 export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   private static jobs = new Map<string, ScheduledJob>()
+  private static generation = 0
+  private readonly generation = Schedule.generation
   private static allJobs = new Set<ScheduledJob>()
   // Dedupe registry: normalized job name + cron pattern → the timer already
   // started for it, so scheduling the same job on the same cadence twice (a
@@ -328,6 +330,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     // tighter than setTimeout(0), which gets queued behind every
     // pending timer in the loop.
     queueMicrotask(() => {
+      if (this.generation !== Schedule.generation) return
       try {
         this.start()
       }
@@ -1711,17 +1714,19 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         stop()
         return
       }
-      if (protect && activeRuns > 0) {
-        log.debug(`[scheduler] task ${taskName} is still running; skipping this tick (withProtection)`)
-        if (typeof protect === 'function') protect(job)
-        return
-      }
-      // A tick never starts on top of a running one unless the task allows it
-      // (#3364). runNow() and a background run carry no slot and always run.
-      if (slot !== undefined && activeRuns > 0 && !this.allowOverlap) {
+      const overlaps = (): boolean => {
+        if (activeRuns === 0) return false
+        if (protect) {
+          log.debug(`[scheduler] task ${taskName} is still running; skipping this tick (withProtection)`)
+          if (typeof protect === 'function') protect(job)
+          return true
+        }
+        // Manual runs have no slot and are allowed by default.
+        if (slot === undefined || this.allowOverlap) return false
         log.info(`[scheduler] task ${taskName} is still running; skipping this tick (allowOverlapping() to run concurrently)`)
-        return
+        return true
       }
+      if (overlaps()) return
       if (interval && lastStartedAt !== null && now - lastStartedAt < interval * 1000) {
         log.debug(`[scheduler] task ${taskName} ran less than ${interval}s ago; skipping this tick (withInterval)`)
         return
@@ -1731,6 +1736,8 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         Schedule.lastRunOutcome.set(taskName, { skipped: true })
         return
       }
+      // A different tick may have started while the filters were pending.
+      if (this.generation !== Schedule.generation || (typeof skipCheck !== 'boolean' && (overlaps() || !Schedule.isEnabled(taskName)))) return
       // Re-check maxRuns and interval synchronously after any async filter await,
       // then reserve runCount / lastStartedAt / activeRuns BEFORE awaiting claimSlot
       // or body() so concurrent ticks (e.g. allowOverlapping()) cannot race past them.
@@ -1763,10 +1770,10 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
           reportFailure(error)
           throw error
         }
-        if (!claimed) {
+        if (!claimed || this.generation !== Schedule.generation) {
           rollbackReservation()
           activeRuns--
-          log.info(`[scheduler] task ${taskName} slot ${new Date(slot).toISOString()} skipped: another server claimed it (onOneServer)`)
+          if (!claimed) log.info(`[scheduler] task ${taskName} slot ${new Date(slot).toISOString()} skipped: another server claimed it (onOneServer)`)
           return
         }
       }
@@ -2183,6 +2190,8 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    * after it killed a job halfway through (stacksjs/stacks#3364).
    */
   static async gracefulShutdown(options: { timeoutMs?: number } = {}): Promise<{ unfinished: string[] }> {
+    // Invalidate pending registrations and ticks still evaluating async guards.
+    Schedule.generation++
     log.info('Gracefully shutting down scheduled jobs...')
     Schedule.stopInterruptWatcher()
 

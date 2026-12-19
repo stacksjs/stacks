@@ -99,3 +99,41 @@ describe('a task slower than its interval', () => {
     }
   })
 })
+
+test('ticks that pass a slow predicate together still respect overlap protection', async () => {
+  const gate = Promise.withResolvers<boolean>()
+  const active = Promise.withResolvers<void>()
+  const task = mock(() => active.promise)
+  const tick = await captureInterval(() => {
+    new Schedule(task).everySecond().when(() => gate.promise).withName('slow-filter')
+  })
+  try {
+    await tick()
+    await tick()
+    gate.resolve(true)
+    await new Promise<void>(resolve => setImmediate(resolve))
+    expect(task).toHaveBeenCalledTimes(1)
+  }
+  finally {
+    active.resolve()
+  }
+})
+
+test('shutdown cancels a pending tick while its predicate resolves', async () => {
+  const gate = Promise.withResolvers<boolean>()
+  const task = mock(() => {})
+  const tick = await captureInterval(() => {
+    new Schedule(task).everySecond().when(() => gate.promise).withName('shutdown-filter')
+  })
+  await tick()
+  await Schedule.gracefulShutdown({ timeoutMs: 5 })
+  gate.resolve(true)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  expect(task).not.toHaveBeenCalled()
+})
+
+test('shutdown cancels schedules still waiting for their registration microtask', async () => {
+  new Schedule(() => {}).everySecond().withName('shutdown-registration')
+  await Schedule.gracefulShutdown()
+  expect(Schedule.isScheduled('shutdown-registration')).toBe(false)
+})
