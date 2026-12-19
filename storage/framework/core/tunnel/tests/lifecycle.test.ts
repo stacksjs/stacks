@@ -1,7 +1,7 @@
 import type { TunnelClient } from 'localtunnels'
 import { afterEach, expect, mock, spyOn, test } from 'bun:test'
 import * as relay from 'localtunnels'
-import { closeLocalTunnel, createLocalTunnel, createLocalTunnelHandle } from '../src/index'
+import { closeLocalTunnel, createLocalTunnel, createLocalTunnelHandle, localTunnel } from '../src/index'
 
 function fakeClient(url = 'https://example.test') {
   return {
@@ -62,5 +62,25 @@ test('closing all while starting cancels registration and releases the late clie
   const cleanup = closeLocalTunnel()
   await expect(pending).rejects.toThrow(/cancel/i)
   await cleanup
+  expect(client.disconnect).toHaveBeenCalledTimes(1)
+})
+
+test('a synchronous disconnect event can close the handle without recursively disconnecting', async () => {
+  const client = fakeClient()
+  mockRelay(client)
+  const handle = await localTunnel({ port: 3000 })
+  client.disconnect.mockImplementationOnce(async () => {
+    void handle.close()
+  })
+  await handle.close()
+  expect(client.disconnect).toHaveBeenCalledTimes(1)
+})
+
+test('failure to read a connected client’s URL disconnects it and preserves the startup error', async () => {
+  const client = fakeClient()
+  client.getTunnelUrl = () => { throw new Error('missing URL') }
+  client.disconnect.mockRejectedValueOnce(new Error('cleanup failed'))
+  mockRelay(client)
+  await expect(createLocalTunnel(3000)).rejects.toThrow('missing URL')
   expect(client.disconnect).toHaveBeenCalledTimes(1)
 })

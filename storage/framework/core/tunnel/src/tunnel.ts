@@ -120,20 +120,27 @@ export async function localTunnel(options?: TunnelOptions | { port: number }): P
       return
     if (closing)
       return closing
-    closing = (async () => {
+    // Publish the promise before disconnect can synchronously fire callbacks.
+    closing = Promise.resolve().then(async () => {
       await client.disconnect()
       closed = true
-    })().finally(() => {
+    }).finally(() => {
       closing = null
     })
     return closing
   }
 
-  return {
-    url: client.getTunnelUrl(),
-    subdomain: client.getSubdomain(),
-    client,
-    close,
-    [Symbol.asyncDispose]: close,
+  try {
+    return {
+      url: client.getTunnelUrl(),
+      subdomain: client.getSubdomain(),
+      client,
+      close,
+      [Symbol.asyncDispose]: close,
+    }
+  }
+  catch (error) {
+    await close().catch(() => {})
+    throw error
   }
 }
