@@ -130,27 +130,62 @@ test('recording uploads use the actual native FormData file contract', () => {
   }
 })
 
-test('stopping during native microphone startup prevents a late recording', async () => {
+async function withAudioBridge(audioRecording: object, run: (recorder: ReturnType<typeof createVoiceRecorder>) => Promise<void>) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
-  const start = Promise.withResolvers<boolean>()
-  let cancelled = 0
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { craft: { audioRecording: {
-    start: () => start.promise,
-    stop: () => ({ path: '/tmp/voice', size: 1, durationSeconds: 1 }),
-    cancel: () => { cancelled++ },
-  } } } })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { craft: { audioRecording } } })
   const recorder = createVoiceRecorder()
   try {
-    const pending = recorder.start()
-    await recorder.stop()
-    start.resolve(true)
-    await pending
-    expect(recorder.snapshot().status).toBe('idle')
-    expect(cancelled).toBe(1)
+    await run(recorder)
   }
   finally {
     recorder.dispose()
     if (previous) Object.defineProperty(globalThis, 'window', previous)
     else Reflect.deleteProperty(globalThis, 'window')
   }
+}
+
+test('stopping during native microphone startup prevents a late recording', async () => {
+  const start = Promise.withResolvers<boolean>()
+  let cancelled = 0
+  await withAudioBridge({
+    start: () => start.promise,
+    stop: () => ({ path: '/tmp/voice', size: 1, durationSeconds: 1 }),
+    cancel: () => { cancelled++ },
+  }, async recorder => {
+    const pending = recorder.start()
+    await recorder.stop()
+    start.resolve(true)
+    await pending
+    expect(recorder.snapshot().status).toBe('idle')
+    expect(cancelled).toBe(1)
+  })
+})
+
+test('a refused microphone start reports failure even when native cleanup throws', async () => {
+  await withAudioBridge({
+    start: () => false,
+    cancel: () => { throw new Error('No recording to clean up') },
+  }, async recorder => {
+    await recorder.start()
+    expect(recorder.snapshot().status).toBe('error')
+    expect(recorder.snapshot().error).toContain('start')
+  })
+})
+
+test('concurrent stop callers both await the recording file', async () => {
+  const file = Promise.withResolvers<object>()
+  let stops = 0
+  await withAudioBridge({
+    start: () => true,
+    stop: () => { stops++; return file.promise },
+  }, async recorder => {
+    await recorder.start()
+    const first = recorder.stop()
+    const second = recorder.stop().then(() => recorder.snapshot().status)
+    await Promise.resolve()
+    file.resolve({ path: '/tmp/audio', size: 1, durationSeconds: 1 })
+    await first
+    expect(await second).toBe('ready')
+    expect(stops).toBe(1)
+  })
 })

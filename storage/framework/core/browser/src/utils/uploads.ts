@@ -150,10 +150,10 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
   aborted(signal)
 
   /** One request, tried again while the failure is the line's or the server's. */
-  async function attempt(send: () => Promise<Response>): Promise<Response> {
+  async function attempt(send: () => Promise<Response>, requestSignal = signal): Promise<Response> {
     let last: unknown
     for (let tried = 0; tried <= retries; tried++) {
-      aborted(signal)
+      aborted(requestSignal)
       let wait = Math.min(15_000, delay * 2 ** tried)
       try {
         const response = await send()
@@ -163,12 +163,13 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
         wait = Math.max(wait, retryAfter(response))
       }
       catch (error) {
-        if (isAbort(error) || signal?.aborted)
+        if (isAbort(error) || requestSignal?.aborted)
           throw error
         last = error
       }
+      aborted(requestSignal)
       if (tried < retries)
-        await pause(wait + Math.random() * wait * 0.25, signal)
+        await pause(wait + Math.random() * wait * 0.25, requestSignal)
     }
     throw last
   }
@@ -177,8 +178,10 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
   let session: UploadSession | null = null
   const remembered = store?.getItem(options.resumeKey!) || null
   if (remembered && /^[a-f0-9]{32}$/.test(remembered)) {
-    const response = await attempt(() => transport(`${endpoint}/${remembered}`, { method: 'GET', signal })).catch(() => null)
-    const found = response?.ok ? await response.json().catch(() => null) as { upload?: UploadSession } | null : null
+    const response = await attempt(() => transport(`${endpoint}/${remembered}`, { method: 'GET', signal }))
+    if (!response.ok && response.status !== 404 && response.status !== 410)
+      throw await refusal(response, 'The upload could not be resumed.')
+    const found = response.ok ? await response.json() as { upload?: UploadSession } | null : null
     if (found?.upload?.id === remembered && found.upload.size === file.size)
       session = found.upload
     else
@@ -231,6 +234,11 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
       queue.push(index)
   }
 
+  const partsController = new AbortController()
+  const cancelParts = () => partsController.abort(signal?.reason)
+  if (signal?.aborted) cancelParts()
+  else signal?.addEventListener('abort', cancelParts, { once: true })
+
   async function sendPart(index: number): Promise<void> {
     const body = file.slice(index * partBytes, index * partBytes + sizeOf(index))
     const response = await attempt(() => {
@@ -239,15 +247,16 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
         method: 'PUT',
         headers: { 'Content-Type': 'application/octet-stream' },
         body,
-        signal,
+        signal: partsController.signal,
         ...(options.transportReportsProgress
           ? { onUploadProgress: (progress: UploadProgress) => { flying.set(index, Math.min(progress.loaded, sizeOf(index))); report() } }
           : {}),
       })
-    }).catch((error) => {
+    }, partsController.signal).catch((error) => {
       flying.delete(index)
       throw error
     })
+    aborted(partsController.signal)
     // Counted as arrived in the same step it stops being counted as on its way.
     flying.delete(index)
     if (!response.ok) {
@@ -266,10 +275,12 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
   })
   try {
     await Promise.all(workers)
+    aborted(signal)
   }
   catch (error) {
     // Stop the other parts before answering; they would only fail one by one.
     queue.length = 0
+    partsController.abort()
     await Promise.allSettled(workers)
     if (isAbort(error) || signal?.aborted) {
       // Cancelled on purpose: the server need not keep the parts, and the next pick starts clean.
@@ -278,6 +289,9 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
       void transport(`${endpoint}/${id}`, { method: 'DELETE', keepalive: true }).catch(() => {})
     }
     throw error
+  }
+  finally {
+    signal?.removeEventListener('abort', cancelParts)
   }
 
   return { ...session, received: Array.from({ length: parts }, (_, index) => index), complete: false }
@@ -356,6 +370,7 @@ function appendField(body: FormData, name: string, value: string | Blob, fallbac
  * On the server, `receiveUpload` in `@stacksjs/storage` reads either.
  */
 export async function sendUpload(path: string, file: unknown, options: SendUploadOptions = {}): Promise<Response> {
+  aborted(options.signal)
   const transport = options.transport ?? defaultTransport
   const field = options.field ?? 'file'
   const fields = Object.entries(options.fields ?? {}).filter((entry): entry is [string, string | Blob] => entry[1] !== undefined && entry[1] !== null)

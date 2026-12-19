@@ -24,7 +24,7 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
   const listeners = new Set<(value: VoiceRecorderSnapshot) => void>()
   let owner: object = {}
   let nativeOwner: string | null = null
-  let nativeStopped = false
+  let pendingStop: Promise<void> | undefined
   let recorder: MediaRecorder | null = null
   let stopWaiter: (() => void) | null = null
   let stream: MediaStream | null = null
@@ -34,11 +34,16 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
   const stopTracks = () => { clearTimeout(timer); stream?.getTracks().forEach(track => track.stop()); stream = null }
   function cancel() {
     owner = {}
-    nativeStopped = false
+    pendingStop = undefined
     if (nativeOwner) {
       const key = nativeOwner
       nativeOwner = null
-      void Promise.resolve(nativeFunctionNow('audioRecording.cancel')?.(key)).catch(() => {})
+      try {
+        void Promise.resolve(nativeFunctionNow('audioRecording.cancel')?.(key)).catch(() => {})
+      }
+      catch {
+        // A bridge that already discarded the file must not block local cleanup.
+      }
     }
     const previous = recorder
     recorder = null
@@ -57,7 +62,8 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
       if (startNative) {
         const key = globalThis.crypto.randomUUID()
         nativeOwner = key
-        await startNative(key, { maxSeconds })
+        if (await startNative(key, { maxSeconds }) === false)
+          throw new Error('Microphone recording could not start.')
         if (owner !== mine) return
         timer = setTimeout(() => { if (owner === mine) void stop() }, maxSeconds * 1000 - 250)
         publish({ status: 'recording', audio: null, error: null })
@@ -102,7 +108,14 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
       publish({ status: 'error', audio: null, error: error instanceof Error ? error.message : 'Microphone permission was refused.' })
     }
   }
-  async function stop() {
+  function stop(): Promise<void> {
+    if (pendingStop) return pendingStop
+    const mine = owner
+    const work = finish()
+    if (owner === mine) pendingStop = work
+    return work
+  }
+  async function finish() {
     if (snapshot.status === 'requesting') {
       cancel()
       return
@@ -118,8 +131,6 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
       return
     }
     const mine = owner
-    if (nativeStopped) return
-    nativeStopped = true
     const key = nativeOwner
     clearTimeout(timer)
     try {

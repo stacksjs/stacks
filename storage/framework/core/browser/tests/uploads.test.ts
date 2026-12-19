@@ -267,3 +267,54 @@ test('an upload plan that omits the final bytes cannot succeed or post the actio
   expect(result.ok).toBe(false)
   expect(calls).toEqual(['/uploads'])
 })
+
+test('a failed resume lookup retains the previous session until the server is reachable', async () => {
+  const storage = memoryStorage()
+  const id = 'a'.repeat(32)
+  const key = uploadResumeKey(fileOf(PART + 1), '/attach')
+  storage.setItem(key, id)
+  const calls: string[] = []
+  const result = await sendUpload('/attach', fileOf(PART + 1), {
+    storage,
+    threshold: PART,
+    retries: 0,
+    transport: async (path) => {
+      calls.push(path)
+      return Response.json({ error: 'Busy' }, { status: 503 })
+    },
+  })
+  expect(result.status).toBe(503)
+  expect(calls).toEqual([`/uploads/${id}`])
+  expect(storage.getItem(key)).toBe(id)
+})
+
+test('cancelling at final progress deletes the session without calling the action', async () => {
+  const server = fakeServer()
+  const controller = new AbortController()
+  const sent = sendUpload('/attach', fileOf(PART), {
+    threshold: 1,
+    signal: controller.signal,
+    storage: null,
+    transport: server.transport,
+    onProgress: ({ loaded, total }) => { if (loaded === total) controller.abort() },
+  })
+  await expect(sent).rejects.toThrow()
+  expect(server.calls.at(-1)).toStartWith('DELETE ')
+  expect(server.sessions.size).toBe(0)
+})
+
+test('a permanent refusal stops sibling retries while preserving the session for recovery', async () => {
+  const server = fakeServer({ failPart: index => index === 0 ? 422 : 503 })
+  const storage = memoryStorage()
+  const pending = uploadInParts(fileOf(PART * 2), {
+    endpoint: '/uploads',
+    transport: server.transport,
+    retries: 2,
+    retryDelay: 1,
+    resumeKey: 'draft',
+    storage,
+  })
+  await expect(pending).rejects.toMatchObject({ status: 422 })
+  expect(server.attempts.get(1)).toBe(1)
+  expect(server.sessions.has(storage.getItem('draft')!)).toBe(true)
+})
