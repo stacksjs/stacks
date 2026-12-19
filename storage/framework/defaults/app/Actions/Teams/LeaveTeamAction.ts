@@ -3,10 +3,10 @@ import { Action } from '@stacksjs/actions/runtime'
 import { clearActiveTeamCookie, getActiveTeamPreference } from '@stacksjs/auth'
 import { TEAM_OWNER_ROLE } from '@stacksjs/auth/team-roles'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
-import { db } from '@stacksjs/database/runtime'
+import { db, lockRow } from '@stacksjs/database/runtime'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { syncTeamMemberCount } from '../Dashboard/Teams/team-member-count'
+import { syncTeamMemberCount } from './team-member-count'
 import { changedRows, parsePositiveId } from '../Dashboard/Teams/team-records'
 import { TeamStateConflictError, teamOperationalError } from './team-response'
 
@@ -37,6 +37,8 @@ export default new Action({
     try {
       result = await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
+        if (!await lockRow(trx, 'teams', { id: teamId }))
+          return response.json({ message: 'Team not found.' }, 404)
         const member = await (trx as any)
           .selectFrom('team_members')
           .where('team_id', '=', teamId)

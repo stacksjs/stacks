@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions/runtime'
 import { resolveAuthenticatedUser } from '@stacksjs/auth'
 import { assertTeamSeatAvailable, TeamSeatLimitError } from '@stacksjs/auth/team-seats'
-import { db } from '@stacksjs/database/runtime'
+import { db, lockRow } from '@stacksjs/database/runtime'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import {
@@ -14,8 +14,8 @@ import {
   normalizeInvitationEmail,
   sqlTimestamp,
 } from '../Dashboard/Teams/team-records'
-import { syncTeamMemberCount } from '../Dashboard/Teams/team-member-count'
-import { teamOperationalError } from './team-response'
+import { syncTeamMemberCount } from './team-member-count'
+import { TeamStateConflictError, teamOperationalError } from './team-response'
 
 export default new Action({
   name: 'Accept Team Invitation',
@@ -80,6 +80,9 @@ export default new Action({
     try {
       accepted = await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
+        if (!await lockRow(trx, 'teams', { id: teamId }))
+          return null
+
         const claim = await (trx as any)
           .updateTable('team_invitations')
           .set({
@@ -98,12 +101,9 @@ export default new Action({
         if (changedRows(claim) !== 1)
           return null
 
-        const existing = await (trx as any)
-          .selectFrom('team_members')
-          .where('team_id', '=', teamId)
-          .where('user_id', '=', userId)
-          .select(['id'])
-          .executeTakeFirst()
+        const existing = await lockRow(trx, 'team_members', { team_id: teamId, user_id: userId })
+        if (existing && existing.status !== 'active')
+          throw new TeamStateConflictError('Your membership is inactive. Contact the team manager.')
 
         if (!existing) {
           // The invitation held a seat; the new member takes it over. The
@@ -121,6 +121,9 @@ export default new Action({
               uuid: randomUUID(),
             })
             .execute()
+          const joined = await lockRow(trx, 'team_members', { team_id: teamId, user_id: userId })
+          if (joined?.status !== 'active')
+            throw new TeamStateConflictError('Your membership could not be saved. Try again.')
         }
 
         await syncTeamMemberCount(teamId, trx)
@@ -128,6 +131,8 @@ export default new Action({
       })
     }
     catch (error) {
+      if (error instanceof TeamStateConflictError)
+        return response.json({ message: error.message }, 409)
       if (error instanceof TeamSeatLimitError)
         return response.json({ message: error.message, seats: error.usage }, 402)
       return teamOperationalError(error, 'The invitation could not be accepted.', 'AcceptInvitationAction.accept', 500)
