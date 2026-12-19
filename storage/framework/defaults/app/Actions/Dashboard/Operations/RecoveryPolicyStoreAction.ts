@@ -4,7 +4,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { appendOperatorEvent } from './control-plane'
-import { positiveNumber, RECOVERY_KINDS, stringList, stringValue } from './recovery-input'
+import { positiveNumber, RECOVERY_KINDS, recoveryRetention, stringList, stringValue } from './recovery-input'
 import { recoveryEnvironment, recoveryRuntime } from './recovery-runtime'
 
 export default new Action({
@@ -27,6 +27,10 @@ export default new Action({
       return response.json({ message: 'A policy name is required.' }, 422)
     if (!RECOVERY_KINDS.includes(resourceKind))
       return response.json({ message: 'Choose a supported recovery source.' }, 422)
+
+    const retention = recoveryRetention(input)
+    if (!retention)
+      return response.json({ message: 'Use whole numbers for retention. Keep 1 to 10000 backups and expire them after 1 to 36500 days.' }, 422)
 
     const runtime = recoveryRuntime()
     const { controlPlane, environment } = recoveryEnvironment()
@@ -78,10 +82,7 @@ export default new Action({
         resourceKind,
         schedule: stringValue(input.schedule) || 'daily',
         timezone: stringValue(input.timezone) || 'UTC',
-        retention: {
-          keepLast: positiveNumber(input.keepLast, 7, 10_000),
-          expireAfterDays: positiveNumber(input.expireAfterDays, 30, 36_500),
-        },
+        retention,
         compression: ['none', 'gzip', 'zstd'].includes(stringValue(input.compression))
           ? stringValue(input.compression) as 'none' | 'gzip' | 'zstd'
           : 'gzip',

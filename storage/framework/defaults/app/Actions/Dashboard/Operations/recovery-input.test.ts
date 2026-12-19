@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { jsonObject, positiveNumber, stringList, stringValue } from './recovery-input'
+import { jsonObject, positiveNumber, recoveryLockDays, recoveryRetention, stringList, stringValue } from './recovery-input'
 
 describe('recovery input normalization', () => {
   it('normalizes scalar and list input without accepting nested values', () => {
@@ -19,4 +19,21 @@ describe('recovery input normalization', () => {
     expect(jsonObject({ engine: 'postgres' })).toEqual({ engine: 'postgres' })
     expect(jsonObject(['postgres'])).toEqual({})
   })
+})
+
+it('rejects invalid immutable lock periods instead of quietly changing protection', () => {
+  for (const value of [true, [30], null, '0.5', '1e3', -1, 36_501, ''])
+    expect(recoveryLockDays(value)).toBeNull()
+  expect(recoveryLockDays(undefined)).toBe(0)
+  expect(recoveryLockDays('0')).toBe(0)
+  expect(recoveryLockDays(' 30 ')).toBe(30)
+})
+
+it('does not turn malformed retention counts into a shorter policy', () => {
+  expect(recoveryRetention({})).toEqual({ keepLast: 7, expireAfterDays: 30 })
+  expect(recoveryRetention({ keepLast: '25', expireAfterDays: 180 })).toEqual({ keepLast: 25, expireAfterDays: 180 })
+  for (const value of [null, true, [1], '0x10', 0, -1, 3.5, 36_501]) {
+    expect(recoveryRetention({ keepLast: value })).toBeNull()
+    expect(recoveryRetention({ expireAfterDays: value })).toBeNull()
+  }
 })

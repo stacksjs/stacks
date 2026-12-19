@@ -5,7 +5,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { appendOperatorEvent } from './control-plane'
-import { positiveNumber, stringValue } from './recovery-input'
+import { recoveryLockDays, stringValue } from './recovery-input'
 import { recoveryEnvironment, recoveryRuntime, safeRecoveryDestination } from './recovery-runtime'
 
 export default new Action({
@@ -31,6 +31,10 @@ export default new Action({
       return response.json({ message: 'An object storage bucket is required.' }, 422)
     if (!['provider', 'client_side', 'both'].includes(encryption))
       return response.json({ message: 'Choose a supported encryption mode.' }, 422)
+
+    const lockDays = recoveryLockDays(input.lockDays)
+    if (lockDays === null)
+      return response.json({ message: 'Immutable retention must be a whole number from 0 to 36500 days.' }, 422)
 
     const runtime = recoveryRuntime()
     const { controlPlane } = recoveryEnvironment()
@@ -77,8 +81,8 @@ export default new Action({
         encryption: encryption as 'provider' | 'client_side' | 'both',
         encryptionKeyRef,
         immutability: {
-          objectLock: Number(input.lockDays) > 0,
-          defaultRetentionDays: Number(input.lockDays) > 0 ? positiveNumber(input.lockDays, 1, 36_500) : undefined,
+          objectLock: lockDays > 0,
+          defaultRetentionDays: lockDays || undefined,
         },
         status: 'untested',
       })

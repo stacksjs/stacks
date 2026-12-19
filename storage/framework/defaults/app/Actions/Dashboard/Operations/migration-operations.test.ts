@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { migrationRevision } from './migration-revision'
 
 /**
  * The migration plan is cached, so which callers opt out of that cache is a
@@ -57,4 +58,13 @@ describe('migration plan cache wiring', () => {
     expect(invalidations.length).toBeGreaterThanOrEqual(3)
     expect(text).toContain('reconcileMigrationLedger({ dryRun: false })')
   })
+})
+
+it('expires a reviewed migration revision when the repair target changes', () => {
+  const ledger = { entries: [], orphans: [], dialect: 'sqlite' as const, gated: [] }
+  const reviewed = migrationRevision([], ledger)
+  expect(migrationRevision([], { ...ledger, orphans: [{ migration: '005_users.sql', renamedTo: '006_users.sql' }] })).not.toBe(reviewed)
+  expect(migrationRevision([], { ...ledger, gated: ['003_posts.sql'] })).not.toBe(reviewed)
+  expect(migrationRevision([], { ...ledger, dialect: 'postgres' })).not.toBe(reviewed)
+  expect(migrationRevision([], { ...ledger })).toBe(reviewed)
 })

@@ -2,6 +2,7 @@ import { auditMigrationLedger, previewPendingMigrations, reconcileMigrationLedge
 import { log } from '@stacksjs/logging'
 import { runBoundedBuddy } from '../dashboard-subprocess'
 import { cachedComputation } from './cached-computation'
+import { migrationRevision } from './migration-revision'
 
 let migrationApplyInFlight = false
 
@@ -82,9 +83,7 @@ async function computeMigrationPlan() {
     ...('sql' in operation && operation.sql ? { sql: String(operation.sql) } : {}),
     destructive: destructiveKinds.has(String(operation.kind)),
   }))
-  const revision = new Bun.CryptoHasher('sha256')
-    .update(JSON.stringify({ operations, ledger: ledger.entries.map(entry => [entry.file, entry.status]) }))
-    .digest('hex')
+  const revision = migrationRevision(rawOperations, ledger)
 
   return {
     environment: String(process.env.APP_ENV || process.env.NODE_ENV || 'development'),
