@@ -32,6 +32,9 @@ export default new Job({
         date: targetDate,
         persist: payload?.persist ?? true,
         tableName: payload?.tableName,
+        batchSize: payload?.batchSize,
+        maxCardinality: payload?.maxCardinality,
+        maxUniqueVisitors: payload?.maxUniqueVisitors,
         db: payload?.db,
       })
       if (rollup.totalEvents > 0)

@@ -88,3 +88,23 @@ test('a rejected listener propagates to the per-cart failure handler', async () 
     scan.mockRestore()
   }
 })
+
+test('daily analytics rollups honor configured batch and memory limits', async () => {
+  const { default: rollup } = await import('../../../defaults/app/Jobs/Analytics/RollupDailyAnalyticsJob')
+  const query = {
+    select: () => query,
+    where: () => query,
+    execute: () => [
+      { name: 'one', properties: { visitorHash: 'a' } },
+      { name: 'two', properties: { visitorHash: 'b' } },
+    ],
+  }
+  const db = { selectFrom: () => query } as unknown as PruneAnalyticsEventsOptions['db']
+  const options = { db, persist: false, date: '2025-03-01' }
+  await expect(rollup.handle!({ ...options, batchSize: 0 })).rejects.toThrow('batchSize')
+  expect(await rollup.handle!({ ...options, maxCardinality: 1, maxUniqueVisitors: 1 })).toMatchObject({
+    totalEvents: 2,
+    uniqueVisitors: 1,
+    eventsByName: { 'one': 1, '(other)': 1 },
+  })
+})
