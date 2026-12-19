@@ -77,9 +77,11 @@ function stopsTheRun(status: number): boolean {
 export async function modelBulkRun(selected: string[], attempt: (id: string) => Promise<Attempt>, progress: (done: number, total: number) => void = () => {}): Promise<ModelBulkResult> {
   const ids = [...new Set(selected)]
   const result: ModelBulkResult = { total: ids.length, done: 0, anonymized: 0, failed: [], stopped: '', stoppedAt: '', invalid: {} }
+  let attempted = 0
   for (const [index, id] of ids.entries()) {
     progress(index, ids.length)
     const outcome = await attempt(id)
+    attempted++
     if (outcome.ok) {
       result.done += 1
       if (outcome.anonymized)
@@ -99,7 +101,7 @@ export async function modelBulkRun(selected: string[], attempt: (id: string) => 
     }
     result.failed.push({ id, error: outcome.error })
   }
-  progress(ids.length, ids.length)
+  progress(attempted, ids.length)
   return result
 }
 

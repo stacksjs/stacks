@@ -31,6 +31,14 @@ const record: ModelRecord = {
 const field = (name: string, type: ModelCreateField['type'], extra: Partial<ModelCreateField> = {}): ModelCreateField => ({ name, label: name, type, required: false, defaultValue: type === 'boolean' ? false : '', options: [], ...extra })
 
 describe('running actions on selected records', () => {
+  it('reports only attempted records when the server stops a bulk run', async () => {
+    const counts: number[] = []
+    await modelBulkRun(['7', '8', '9'], async id => id === '7'
+      ? { ok: true }
+      : { ok: false, status: 503, error: 'Unavailable' }, done => counts.push(done))
+    expect(counts.at(-1)).toBe(2)
+  })
+
   it('acts once per selected record, even if selection changes during the run', async () => {
     const selected = ['7', '7', '9']
     const attempted: string[] = []

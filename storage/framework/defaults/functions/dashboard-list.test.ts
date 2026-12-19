@@ -117,6 +117,16 @@ describe('useRecordsDashboard', () => {
     expect(d.page()).toBe(2)
   })
 
+  it('moves back when an edited row no longer matches the last page of search results', () => {
+    const list = seeded(19)
+    list.handleSearch('row 1')
+    list.goToPage(2)
+    const last = list.paginatedRecords()[0]!
+    list.upsert({ ...last, name: 'changed' }, last)
+    expect(list.page()).toBe(1)
+    expect(list.paginatedRecords()).toHaveLength(10)
+  })
+
   it('a create appends and lands on the page the new row is on', () => {
     const d = seeded(20)
     expect(d.pageCount()).toBe(2)
@@ -417,6 +427,15 @@ describe('readEveryPage', () => {
     const empty = endpoint(0)
     expect(await readEveryPage(empty.get)).toEqual([])
     expect(empty.asked).toEqual([1])
+  })
+
+  it('honours cancellation while waiting for the final page', async () => {
+    const controller = new AbortController()
+    const reading = readEveryPage(async () => {
+      controller.abort(new Error('Cancelled'))
+      return { records: ['last'] }
+    }, { signal: controller.signal })
+    await expect(reading).rejects.toThrow('Cancelled')
   })
 
   it('refuses an answer that is not a page', async () => {

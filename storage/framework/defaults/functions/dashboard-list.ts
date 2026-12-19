@@ -243,6 +243,7 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
     upsert(record: T, replacing: T | null): void {
       if (replacing) {
         records.set(records().map(existing => sameRecord(existing, replacing) ? record : existing))
+        clampPage()
         return
       }
       const next = [...records(), record]
@@ -600,6 +601,7 @@ export async function readEveryPage<T>(
   for (let page = 1; page <= maxPages; page++) {
     options.signal?.throwIfAborted()
     const data = await get(page, LARGEST_PAGE)
+    options.signal?.throwIfAborted()
     if (!Array.isArray(data?.records))
       throw new TypeError('Server returned a page without records')
     all.push(...data.records)
