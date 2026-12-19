@@ -53,6 +53,15 @@ describe('Markdown blog edits', () => {
     expect(getBlogPost('stable')).toMatchObject({ ...draft, title: 'New title' })
   })
 
+  it('preserves code block indentation on create, replacement and metadata-only edits', async () => {
+    const input = { title: 'Example', slug: 'example', date: '2024-02-29', body: '\n    first()\n' }
+    expect((await BlogStore.handle(request('', input))).status).toBe(201)
+    expect(getBlogPost('example')?.body).toBe('    first()')
+    expect((await BlogUpdate.handle(request('example', { body: '    second()' }))).status).toBe(200)
+    expect((await BlogUpdate.handle(request('example', { title: 'Edited' }))).status).toBe(200)
+    expect(getBlogPost('example')?.body).toBe('    second()')
+  })
+
   it('accepts explicit clears, renames and form toggles without resending a title', async () => {
     const result = await BlogUpdate.handle(request('stable', { slug: 'renamed', description: '', featured: 'off' }))
     expect(result.status).toBe(200)
