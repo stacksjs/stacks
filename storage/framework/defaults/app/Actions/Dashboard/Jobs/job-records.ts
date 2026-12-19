@@ -1,4 +1,5 @@
 import type { ReadableRecord } from '@stacksjs/orm'
+import { parseSqlDateTime } from '@stacksjs/database/runtime'
 import { queuedJobState } from '@stacksjs/queue'
 import { parseRowId } from '../Models/model-write'
 
@@ -108,11 +109,8 @@ function timestampValue(
     time = value * 1000
   else if (typeof value === 'string' && /^\d+$/.test(value.trim()))
     time = Number(value) * 1000
-  else if (typeof value === 'string' && value.trim()) {
-    const stamp = value.trim().replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T')
-    const unzoned = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(stamp)
-    time = Date.parse(unzoned ? `${stamp}Z` : stamp)
-  }
+  else if (typeof value === 'string')
+    time = parseSqlDateTime(value)?.getTime() ?? Number.NaN
 
   if (!Number.isFinite(time) || time > 8.64e15)
     throw new TypeError(`${model}.${key} must be a valid timestamp.`)

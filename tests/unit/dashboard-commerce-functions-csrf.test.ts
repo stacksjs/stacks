@@ -70,7 +70,9 @@ describe('commerce browser composables', () => {
       for (const [name, fn] of Object.entries(api)) {
         if (typeof fn !== 'function')
           continue
-        if (/^(create|update|add|store)/.test(name))
+        if (name === 'updateCoupon')
+          await fn(1, { code: 'SAVE' })
+        else if (/^(create|update|add|store)/.test(name))
           await (fn as (value: unknown) => Promise<unknown>)({ id: 1 })
         else if (/^(delete|remove|destroy)/.test(name))
           await (fn as (value: unknown) => Promise<unknown>)(1)

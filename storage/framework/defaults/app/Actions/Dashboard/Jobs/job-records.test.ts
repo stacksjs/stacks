@@ -194,7 +194,9 @@ it('reads queue epoch seconds returned as strings and treats a zero reservation 
 it('retains explicit database time zone offsets on failure history', () => {
   const failed = normalizeFailedJob(record({
     id: 8, queue: 'default', payload: '{}', connection: 'database', exception: 'Timeout',
-    failed_at: '2026-07-25 20:21:00+03:00', created_at: '2026-07-25 17:20:00Z',
+    failed_at: '2026-07-25 20:21:00+03:00', created_at: '2026-07-25 17:20:00+00', updated_at: '2026-07-25 10:21:00-07',
   }))
+  expect(failed.created_at).toBe('2026-07-25T17:20:00.000Z')
+  expect(failed.updated_at).toBe('2026-07-25T17:21:00.000Z')
   expect(failed.finished_at).toBe('2026-07-25T17:21:00.000Z')
 })
