@@ -469,14 +469,17 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
   }
 
   function describeError(error: Error, next: (inner: unknown) => TinkerValue): TinkerErrorValue {
+    const name = readProperty(error, 'name')
+    const message = readProperty(error, 'message')
+    const stack = readProperty(error, 'stack')
     const described: TinkerErrorValue = {
       t: 'error',
-      name: error.name || 'Error',
-      message: String(error.message ?? ''),
+      name: typeof name === 'string' && name ? name : 'Error',
+      message: typeof message === 'string' ? message : '',
     }
-    if (typeof error.stack === 'string') {
-      described.stack = error.stack
-      const frames = parseStack(error.stack)
+    if (typeof stack === 'string') {
+      described.stack = stack
+      const frames = parseStack(stack)
       if (frames.length)
         described.frames = frames
     }

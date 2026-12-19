@@ -397,3 +397,25 @@ s.dispose()
 say([globalThis.dump === 'prior', 'tempBinding' in globalThis, '__tinkerProbe' in globalThis, process.cwd() === cwd])`)
   expect(lines(out)).toEqual([[true, false, false, true]])
 })
+
+test('disposing a session without a cwd undoes a directory change from a snippet', async () => {
+  const { out } = await runSession(`
+const original = process.cwd()
+const session = await createTinkerSession({ boot: false })
+await session.evaluate("process.chdir('..')")
+const moved = process.cwd() !== original
+session.dispose()
+say({ moved, restored: process.cwd() === original })`)
+  expect(lines(out)[0]).toEqual({ moved: true, restored: true })
+})
+
+test('throwing error accessors do not prevent a terminal frame', async () => {
+  const { out } = await runSession(`
+const session = await createTinkerSession({ boot: false })
+for (const key of ['name', 'message', 'stack']) {
+  const result = await session.evaluate("throw Object.defineProperty(new Error('oops'), '" + key + "', { get() { throw new Error('getter failed') } })")
+  say(result.frames.map(frame => frame.type).slice(-2))
+}
+session.dispose()`)
+  expect(lines(out)).toEqual([['error', 'done'], ['error', 'done'], ['error', 'done']])
+})

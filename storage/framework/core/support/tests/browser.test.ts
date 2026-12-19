@@ -79,3 +79,30 @@ test('a widget teardown failure leaves the previous customer inaccessible and pe
   expect(() => browser.open()).not.toThrow()
   browser.shutdown()
 })
+
+test.each(['partial', 'stale'])('retries failed cleanup after a %s boot before switching customers', async (kind) => {
+  const gate = Promise.withResolvers<void>()
+  const calls: string[] = []
+  let fail = false
+  const browser = createSupportBrowser({
+    async boot({ project }) {
+      calls.push(project)
+      if (project === 'first') await gate.promise
+    },
+    open() {}, close() {}, update() {}, async track() {},
+    shutdown() {
+      calls.push('shutdown')
+      if (fail) throw new Error('cleanup failed')
+    },
+  })
+  const pending = browser.boot({ project: 'first' })
+  if (kind === 'stale') browser.shutdown()
+  fail = true
+  if (kind === 'stale') gate.resolve()
+  else gate.reject(new Error('boot failed'))
+  await expect(pending).rejects.toThrow('cleanup failed')
+  fail = false
+  await browser.boot({ project: 'second' })
+  expect(calls.slice(-3)).toEqual(['shutdown', 'shutdown', 'second'])
+  expect(calls).toHaveLength(kind === 'stale' ? 5 : 4)
+})

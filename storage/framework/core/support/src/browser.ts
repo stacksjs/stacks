@@ -31,6 +31,12 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
   let booting = false
   let cleanupPending = false
 
+  function teardown(): void {
+    cleanupPending = true
+    widget.shutdown()
+    cleanupPending = false
+  }
+
   function requireBoot(): void {
     if (!booted) throw new Error('HQ.support messenger is not booted.')
   }
@@ -44,17 +50,14 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
       booting = true
       const current = ++generation
       try {
-        if (cleanupPending) {
-          widget.shutdown()
-          cleanupPending = false
-        }
+        if (cleanupPending) teardown()
         if (current !== generation) return
         await widget.boot({ url: options.endpoint ?? 'https://hq.support', project: options.project, token: options.sessionToken, locale: options.locale })
         if (current === generation) booted = true
-        else if (!booting && !booted) widget.shutdown()
+        else if (!booting && !booted) teardown()
       }
       catch (error) {
-        if (current === generation && !cleanupPending) widget.shutdown()
+        if (current === generation && !cleanupPending) teardown()
         throw error
       }
       finally {
@@ -77,9 +80,7 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
       generation++
       booted = false
       booting = false
-      cleanupPending = true
-      widget.shutdown()
-      cleanupPending = false
+      teardown()
     },
   }
 }

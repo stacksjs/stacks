@@ -409,12 +409,17 @@ export function compileSnippet(code: string, cwd: string, sourceName = 'tinker',
 
 /** An engine quotes the code it was running in its message. Show the code as it was written. */
 function restoreMessage(thrown: unknown): void {
-  if (!(thrown instanceof Error) || !thrown.message.includes('__tinkerPending('))
+  if (!(thrown instanceof Error))
     return
   try {
-    thrown.message = unsettleText(thrown.message)
-    if (typeof thrown.stack === 'string')
-      thrown.stack = unsettleText(thrown.stack)
+    // Leave custom accessors to the serializer. Engine errors use data properties.
+    const message = Object.getOwnPropertyDescriptor(thrown, 'message')?.value
+    if (typeof message !== 'string' || !message.includes('__tinkerPending('))
+      return
+    thrown.message = unsettleText(message)
+    const stack = Object.getOwnPropertyDescriptor(thrown, 'stack')?.value
+    if (typeof stack === 'string')
+      thrown.stack = unsettleText(stack)
   }
   catch {
     // A frozen error keeps its message.
@@ -1302,8 +1307,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
   const maxOutputBytes = Math.max(1024, options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES)
   const warnings: string[] = []
   const detach: Array<() => void> = []
-  if (cwd !== previousCwd)
-    detach.push(() => process.chdir(previousCwd))
+  detach.push(() => process.chdir(previousCwd))
 
   interface RunContext {
     id: string
