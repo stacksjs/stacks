@@ -894,7 +894,7 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
               (u.Key as string) || '',
               (u.UploadId as string) || '',
             )
-          }).catch((error: unknown) => handleError(error as Error))
+          })
 
           log.info(`Finished aborting multipart uploads from bucket ${bucketName}`)
         }
@@ -1020,45 +1020,35 @@ export async function deleteLogGroups(options: LogGroupCleanupOptions = {}): Pro
 }
 
 export async function deleteParameterStore(options: RegionalOptions<Pick<SSMClient, 'describeParameters' | 'deleteParameter'>> = {}): Promise<Result<string, string>> {
-  const { projectName, stackName } = await resolveStackScope(options.config)
-  const ssm = (options.client ?? (r => new SSMClient(r)))(await stacksCloudRegion(options.config))
-
-  const allParameters: unknown[] = []
-  let nextToken: string | undefined
-  do {
-    const data = await ssm.describeParameters(nextToken ? { NextToken: nextToken } as never : undefined) as {
-      Parameters?: unknown[]
-      NextToken?: string
-    }
-    if (data.Parameters?.length)
-      allParameters.push(...data.Parameters)
-    nextToken = data.NextToken
-  } while (nextToken)
-
-  if (allParameters.length === 0)
-    return ok('No parameters found')
-
-  const stacksParameters = allParameters.filter((param: unknown) => {
-    const p = param as Record<string, unknown>
-    return matchesParameterName(p.Name as string | undefined, projectName, stackName)
-  })
-
-  if (stacksParameters.length === 0)
-    return ok('No stacks parameters found')
-
-  const promises = stacksParameters.map((param: unknown) => {
-    const p = param as Record<string, unknown>
-    return ssm.deleteParameter({ Name: (p.Name as string) || '' })
-  })
-
   try {
-    await Promise.all(promises)
+    const { projectName, stackName } = await resolveStackScope(options.config)
+    const ssm = (options.client ?? (r => new SSMClient(r)))(await stacksCloudRegion(options.config))
+
+    const targets: string[] = []
+    let found = false
+    let nextToken: string | undefined
+    do {
+      const data = await ssm.describeParameters(nextToken ? { NextToken: nextToken } as never : undefined) as {
+        Parameters?: Array<{ Name?: string }>
+        NextToken?: string
+      }
+      for (const param of data.Parameters ?? []) {
+        found = true
+        if (param.Name && matchesParameterName(param.Name, projectName, stackName))
+          targets.push(param.Name)
+      }
+      nextToken = data.NextToken
+    } while (nextToken)
+
+    if (!targets.length)
+      return ok(found ? 'No stacks parameters found' : 'No parameters found')
+
+    await Promise.all(targets.map(Name => ssm.deleteParameter({ Name })))
+    return ok('Parameter store deleted')
   }
   catch (error) {
     return err(handleError('Error deleting parameter store', error as Error).message)
   }
-
-  return ok('Parameter store deleted')
 }
 
 function matchesNetworkScope(resource: unknown, projectName: string, stackName: string): boolean {

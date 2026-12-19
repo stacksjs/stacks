@@ -245,3 +245,37 @@ it('honours explicit stack ownership before matching VPC and subnet names', asyn
   expect((await deleteSubnets(options)).isOk).toBe(true)
   expect(actions).toEqual(['DeleteVpc ours'])
 })
+
+it('stops bucket deletion after a failed multipart abort', async () => {
+  const deleted: string[] = []
+  const result = await deleteStacksBuckets({
+    config: cloud,
+    client: () => ({
+      listBuckets: async () => ({ Buckets: [{ Name: 'acme-assets' }] }),
+      listObjects: async () => ({ objects: [] }),
+      listMultipartUploads: async () => [{ Key: 'archive', UploadId: 'upload-1' }],
+      abortMultipartUpload: async () => { throw new Error('abort refused') },
+      deleteBucket: async (name: string) => { deleted.push(name) },
+    } as never),
+  })
+  expect(result.isErr).toBe(true)
+  expect(deleted).toEqual([])
+})
+
+it('returns an error result for a failed parameter listing without deleting from earlier pages', async () => {
+  const deleted: string[] = []
+  let reads = 0
+  const result = await deleteParameterStore({
+    config: cloud,
+    client: () => ({
+      describeParameters: async () => {
+        if (++reads > 1)
+          throw new Error('page unavailable')
+        return { Parameters: [{ Name: '/acme/item' }], NextToken: 'more' }
+      },
+      deleteParameter: async ({ Name }: { Name: string }) => { deleted.push(Name) },
+    } as never),
+  })
+  expect(result.isErr).toBe(true)
+  expect(deleted).toEqual([])
+})
