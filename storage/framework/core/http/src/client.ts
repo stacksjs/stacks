@@ -1592,75 +1592,48 @@ export class PendingRequest {
 
     const runAttempts = async (): Promise<HttpResponse> => {
       const startedAt = performance.now()
-      const maxAttempts = this._retry ? this._retry.times : 1
-      let lastError: unknown
-      let lastResponse: HttpResponse | undefined
-
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        lastError = undefined
-        lastResponse = undefined
-
+      const retry = this._retry
+      for (let attempt = 1; ; attempt++) {
+        let response: HttpResponse
         try {
-          let response = await this.performSingleAttempt(httpRequest, serialized)
-
-          for (const mw of this._responseMiddleware) {
-            const updated = await mw(response, httpRequest)
-            if (updated)
-              response = updated
-          }
-
-          lastResponse = response
-
-          if (!this._retry || attempt >= maxAttempts) {
-            recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
-            if (this._retry && this._retry.throwOnFail && response.failed())
-              response.throw()
-            return response
-          }
-
-          const shouldRetry = this._retry.whenFn
-            ? await this._retry.whenFn(undefined, response, attempt)
-            : (response.serverError() || response.tooManyRequests())
-
-          if (!shouldRetry) {
-            recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
-            if (this._retry.throwOnFail && response.failed())
-              response.throw()
-            return response
-          }
-
-          const delayMs = this.computeRetryDelay(attempt, undefined, response)
-          await sleep(delayMs)
+          response = await this.performSingleAttempt(httpRequest, serialized)
         }
         catch (error) {
-          // Never retry StrayRequestException or SSRF OutboundUrlError
           if (error instanceof StrayRequestException || isOutboundUrlError(error))
             throw error
 
-          lastError = error
-
-          if (!this._retry || attempt >= maxAttempts) {
+          if (!retry || attempt >= retry.times || (retry.whenFn && !await retry.whenFn(error, undefined, attempt))) {
             recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), 0, performance.now() - startedAt)
             throw error
           }
 
-          const shouldRetry = this._retry.whenFn
-            ? await this._retry.whenFn(error, undefined, attempt)
-            : true
-
-          if (!shouldRetry) {
-            recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), 0, performance.now() - startedAt)
-            throw error
-          }
-
-          const delayMs = this.computeRetryDelay(attempt, error, undefined)
-          await sleep(delayMs)
+          await sleep(this.computeRetryDelay(attempt, error))
+          continue
         }
-      }
 
-      if (lastError !== undefined)
-        throw lastError
-      return lastResponse!
+        // Keep middleware, retry policy and terminal HTTP errors outside the
+        // transport catch. A local failure must never replay a completed write.
+        for (const mw of this._responseMiddleware) {
+          const updated = await mw(response, httpRequest)
+          if (updated)
+            response = updated
+        }
+
+        if (retry && attempt < retry.times) {
+          const shouldRetry = retry.whenFn
+            ? await retry.whenFn(undefined, response, attempt)
+            : response.serverError() || response.tooManyRequests()
+          if (shouldRetry) {
+            await sleep(this.computeRetryDelay(attempt, undefined, response))
+            continue
+          }
+        }
+
+        recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
+        if (retry?.throwOnFail)
+          response.throw()
+        return response
+      }
     }
 
     if (!this._circuitBreaker)

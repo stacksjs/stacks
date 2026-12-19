@@ -348,3 +348,29 @@ describe('Middleware, lifecycle, builder methods, redirects & sink', () => {
     expect(readFileSync(outFile, 'utf8')).toBe('downloaded-payload')
   })
 })
+
+it('does not replay rejected writes even when the retry predicate accepts network errors', async () => {
+  Http.fakeSequence().push('invalid', 422).pushStatus(201)
+  await expect(Http.retry(3).post('https://api.test/orders')).rejects.toThrow('422')
+  Http.assertSentCount(1)
+
+  Http.restore()
+  Http.fakeSequence().pushStatus(409).pushStatus(201)
+  const retry = Http.retry(2, 0, (error, response) => response === undefined && !!error)
+  await expect(retry.post('https://api.test/orders')).rejects.toThrow('409')
+  Http.assertSentCount(1)
+})
+
+it('propagates response middleware and retry callback failures without resending writes', async () => {
+  const fail = (): never => { throw new Error('local failure') }
+  for (const request of [
+    Http.retry(3).withResponseMiddleware(fail),
+    Http.retry(3, 0, (error) => error ? true : fail()),
+    Http.retry(3, (attempt, error) => error ? attempt : fail()),
+  ]) {
+    Http.restore()
+    Http.fakeSequence().pushStatus(503).pushStatus(201)
+    await expect(request.post('https://api.test/orders')).rejects.toThrow('local failure')
+    Http.assertSentCount(1)
+  }
+})
