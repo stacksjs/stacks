@@ -57,6 +57,18 @@ describe('Health registry & runner', () => {
     expect(report.checks[0]?.status).toBe('failed')
   })
 
+  test('coalesces and caches only probes using the same timeout budget', async () => {
+    const registry = createHealthRegistry({ cacheTtlMs: 60_000 })
+    registry.register({
+      name: 'db',
+      run: context => context?.timeoutMs === 10 ? HealthResult.failed('Budget too short') : HealthResult.ok(),
+    })
+    const [fast, slow] = await Promise.all([registry.run({ timeoutMs: 10 }), registry.run()])
+    expect(fast.ok).toBe(false)
+    expect(slow.ok).toBe(true)
+    expect((await registry.run({ timeoutMs: 10 })).ok).toBe(false)
+  })
+
   test('registers checks, runs them concurrently, and computes ok/warning/failed overall status', async () => {
     const registry = createHealthRegistry()
     registry.checks([

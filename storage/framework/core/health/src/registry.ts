@@ -240,6 +240,7 @@ export class HealthRegistry {
       const validOnly = [...new Set(options.only)].filter(name => registered.has(name)).sort()
       cacheKey = validOnly.length > 0 ? validOnly.join('\0') : '__none__'
     }
+    cacheKey = JSON.stringify([options.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS, cacheKey])
     const cacheTtlMs = options.cacheTtlMs ?? this.defaultCacheTtlMs
 
     if (!options.fresh && cacheTtlMs > 0) {
