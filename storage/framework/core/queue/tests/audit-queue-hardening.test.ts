@@ -1,3 +1,5 @@
+import { config } from '@stacksjs/config'
+import { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig, resetDatabaseConnection } from '@stacksjs/database'
 import { describe, expect, it } from 'bun:test'
 import { resolveListenerFile, runJob } from '../src/job'
 import {
@@ -24,6 +26,31 @@ describe('queue security & reliability hardening', () => {
         payload: {},
       },
     })).rejects.toThrow('Refusing to execute unverified or missing listener path')
+  })
+
+  it('initializes unique locks for each fresh database connection', async () => {
+    const unlock = await acquireDbConfigLock()
+    try {
+      await ensureDatabaseConfigLoaded()
+      for (let index = 0; index < 2; index++) {
+        resetDatabaseConnection()
+        initializeDbConfig({ app: { env: 'test' }, database: { default: 'sqlite', connections: { sqlite: { database: ':memory:' } }, queryLogging: { enabled: false } } })
+        if (index === 0)
+          await db.unsafe('CREATE TABLE queue_unique_locks (lock_key TEXT PRIMARY KEY, expires_at INTEGER)').execute()
+        const claim = uniqueLockClaim('FreshDatabase', { id: 1 }, { for: 60 })
+        expect(await acquireUniqueLock(claim)).toBe(true)
+        expect(await acquireUniqueLock(claim)).toBe(false)
+      }
+    }
+    finally {
+      try {
+        resetDatabaseConnection()
+        initializeDbConfig(config)
+      }
+      finally {
+        unlock()
+      }
+    }
   })
 
   it('fences unique job lock release and renewal with owner tokens', async () => {
