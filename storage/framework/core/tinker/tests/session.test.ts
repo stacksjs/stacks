@@ -379,3 +379,21 @@ say(run.frames.map(f => f.type === 'error' ? f.error.message : f.type))
 say((await s.evaluate('2 + 2')).value)`)
   expect(lines(out)).toEqual([['original', 'done'], 4])
 })
+
+test('TypeScript assertions keep explicit promise handlers intact', async () => {
+  const { out } = await runSession(`
+const s = await createTinkerSession({ boot: false })
+say((await s.evaluate('(Promise.resolve(6) as Promise<number>).then(n => n * 7)')).value)
+say((await s.evaluate("Promise.resolve(6)['then'](n => n * 7)")).value)`)
+  expect(lines(out)).toEqual([42, 42])
+})
+
+test('disposing restores host helpers, session globals and working directory', async () => {
+  const { out } = await runSession(`
+const cwd = process.cwd()
+globalThis.dump = 'prior'
+const s = await createTinkerSession({ boot: false, cwd: '..', globals: { tempBinding: 7 } })
+s.dispose()
+say([globalThis.dump === 'prior', 'tempBinding' in globalThis, '__tinkerProbe' in globalThis, process.cwd() === cwd])`)
+  expect(lines(out)).toEqual([[true, false, false, true]])
+})

@@ -128,9 +128,11 @@ function isNode(value: unknown): value is Node {
 }
 
 function memberName(node: Node): string | undefined {
-  if ((node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') || node.computed)
+  if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression')
     return undefined
   const property = node.property as Node
+  if (node.computed)
+    return property.type === 'StringLiteral' ? property.value as string : undefined
   return property.type === 'Identifier' ? property.name as string : undefined
 }
 
@@ -260,7 +262,7 @@ export function settleTopLevel(code: string, options: SettleOptions = {}): Settl
       return
     if (node.type.startsWith('TS')) {
       if (TS_EXPRESSIONS.has(node.type))
-        visit(node.expression as Node, node, 'expression')
+        visit(node.expression as Node, parent, key)
       return
     }
 

@@ -372,3 +372,29 @@ say([result.exitCode, !!globalThis.didRun, console.log === original])`)
   expect(err).toContain('missing fixture')
   expect(parsedLines(out)).toEqual([[1, false, true]])
 })
+
+test('print uses the captured result without evaluating getters twice', async () => {
+  const { out } = await runInSubprocess(`
+await startTinker({ stacksPreload: false, print: "let reads = 0; ({ get count() { return ++reads } })" })
+say(globalThis.reads)`)
+  expect(out.trim().split('\n').at(-1)).toBe('1')
+})
+
+test('driver reload retires removed bindings and restores shadowed values', async () => {
+  const { out } = await runInSubprocess(`
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
+mkdirSync('.tinkerbelle')
+const driver = '.tinkerbelle/driver.ts'
+writeFileSync(driver, "export default { globals: () => ({ label: 'first', obsolete: true }) }")
+const s = await createTinkerSession({ boot: false, globals: { label: 'original' } })
+await s.loadDriver()
+say(globalThis.label)
+writeFileSync(driver, "export default { globals: () => ({ newer: true }) }")
+await s.loadDriver({ reload: true })
+say([globalThis.label, 'obsolete' in globalThis, globalThis.newer])
+unlinkSync(driver)
+await s.loadDriver({ reload: true })
+say(['newer' in globalThis, '__tinkerbelleDriver' in globalThis])
+s.dispose()`)
+  expect(parsedLines(out)).toEqual(['first', ['original', false, true], [false, false]])
+})

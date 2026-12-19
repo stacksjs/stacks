@@ -511,10 +511,12 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
       terminal(`${thrown instanceof Error ? Bun.inspect(thrown, { colors: Boolean(process.stderr.isTTY) }) : `Uncaught ${Bun.inspect(thrown)}`}\n`, 2)
       return
     }
-    if (print && evaluation.value !== undefined)
-      // Through the serializer, not Bun.inspect: a model then prints under its
-      // name with hidden attributes withheld, the same as every other surface.
-      terminal(`${renderValue(serialize(evaluation.value))}\n`)
+    if (print && evaluation.value !== undefined) {
+      // Reuse the captured snapshot. Reading a getter or calling toJSON again can change it.
+      const result = evaluation.frames.find(frame => frame.type === 'result')
+      if (result)
+        terminal(`${renderValue(result.value)}\n`)
+    }
   }
 
   if (config.setup) {

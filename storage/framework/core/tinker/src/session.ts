@@ -1294,13 +1294,16 @@ const CONSOLE_STDERR = ['warn', 'error', 'trace'] as const
 
 export async function createTinkerSession(options: TinkerSessionOptions = {}): Promise<TinkerSession> {
   const cwd = options.cwd ? (isAbsolute(options.cwd) ? options.cwd : resolve(process.cwd(), options.cwd)) : process.cwd()
-  if (cwd !== process.cwd())
+  const previousCwd = process.cwd()
+  if (cwd !== previousCwd)
     process.chdir(cwd)
 
   const serializeOptions: SerializeOptions = { limits: options.limits, describers: options.describers }
   const maxOutputBytes = Math.max(1024, options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES)
   const warnings: string[] = []
   const detach: Array<() => void> = []
+  if (cwd !== previousCwd)
+    detach.push(() => process.chdir(previousCwd))
 
   interface RunContext {
     id: string
@@ -1386,6 +1389,22 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
   }
 
   const globals = globalThis as Record<string, unknown>
+  function preserveGlobals(keys: string[]): () => void {
+    const originals = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globals, key)]))
+    return () => {
+      for (const [key, descriptor] of originals) {
+        if (descriptor)
+          Reflect.defineProperty(globals, key, descriptor)
+        else
+          Reflect.deleteProperty(globals, key)
+      }
+    }
+  }
+
+  detach.push(preserveGlobals([
+    'dump', 'dd', 'preview', '__tinkerProbe', '__tinkerPending', '__tinkerTake', '__tinkerTime',
+    ...Object.keys(options.globals ?? {}),
+  ]))
   globals.dump = (...args: unknown[]): void => {
     const id = activeId()
     for (const arg of args)
@@ -1524,6 +1543,14 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
   // evaluations is tracked as a user session variable and cleared on `reset()`.
   const baselineGlobals = new Set<string>(Object.getOwnPropertyNames(globalThis))
   const driverGlobals = new Set<string>()
+  let restoreDriver: (() => void) | undefined
+  function unloadDriver(): void {
+    restoreDriver?.()
+    restoreDriver = undefined
+    driverGlobals.clear()
+    cachedDriver = null
+  }
+  detach.push(unloadDriver)
   const sessionVariables = new Set<string>()
   let cachedDriver: { driver: TinkerDriver, info: TinkerDriverInfo } | null | undefined
 
@@ -1687,7 +1714,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
       .map(rel => join(cwd, rel))
     const filePath = candidates.find(candidate => existsSync(candidate))
     if (!filePath) {
-      cachedDriver = null
+      unloadDriver()
       return null
     }
 
@@ -1710,19 +1737,16 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
     if (typeof driver.boot === 'function')
       await driver.boot()
 
-    if (typeof driver.globals === 'function') {
-      const provided = await driver.globals()
-      if (provided && typeof provided === 'object') {
-        for (const [key, value] of Object.entries(provided)) {
-          globals[key] = value
-          driverGlobals.add(key)
-          baselineGlobals.add(key)
-        }
-      }
+    const provided = await driver.globals?.()
+    const entries = provided && typeof provided === 'object' ? Object.entries(provided) : []
+    // Keep the working driver in place until its replacement has booted.
+    unloadDriver()
+    restoreDriver = preserveGlobals(['__tinkerbelleDriver', ...entries.map(([key]) => key)])
+    for (const [key, value] of entries) {
+      globals[key] = value
+      driverGlobals.add(key)
     }
-
     globals.__tinkerbelleDriver = driver
-    baselineGlobals.add('__tinkerbelleDriver')
 
     const info: TinkerDriverInfo = {
       name: typeof driver.name === 'string' ? driver.name : '',
@@ -2059,7 +2083,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
   }
 
   function reset(): void {
-    const keysToDelete = new Set<string>(sessionVariables)
+    const keysToDelete = new Set([...sessionVariables].filter(key => !driverGlobals.has(key)))
     for (const key of Object.getOwnPropertyNames(globalThis)) {
       if (!baselineGlobals.has(key) && !driverGlobals.has(key) && !key.startsWith('__tinker'))
         keysToDelete.add(key)
