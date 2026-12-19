@@ -121,7 +121,7 @@ export class Conditionable implements ConditionableMixin {
 /**
  * Class mixin that adds `.when()` and `.unless()` to any base class.
  */
-export function withConditionable<TBase extends MixinConstructor>(Base: TBase) {
+export function withConditionable<TBase extends MixinConstructor>(Base: TBase): TBase & MixinConstructor<ConditionableMixin> {
   return class ConditionableExtended extends Base implements ConditionableMixin {
     when<T = unknown, R = this>(
       value: T | ((target: this) => T),
@@ -217,7 +217,7 @@ export class Tappable {
 /**
  * Class mixin that adds `.tap(cb?)` to any base class.
  */
-export function withTappable<TBase extends MixinConstructor>(Base: TBase) {
+export function withTappable<TBase extends MixinConstructor>(Base: TBase): TBase & MixinConstructor<TappableMixin> {
   return class TappableExtended extends Base {
     tap(callback: (target: this) => unknown): this
     tap(): HigherOrderTapProxy<this>
