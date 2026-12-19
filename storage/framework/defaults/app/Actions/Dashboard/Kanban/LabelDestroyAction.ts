@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
+import { kanbanId } from './kanban-input'
 import { kanbanActionError, kanbanError } from './kanban-response'
 
 /**
@@ -17,8 +18,8 @@ export default new Action({
   method: 'DELETE',
   apiResponse: true,
   async handle(request: RequestInstance) {
-    const id = Number(request.getParam('id'))
-    if (!Number.isFinite(id) || id <= 0)
+    const id = kanbanId(request.getParam('id'))
+    if (!id)
       return kanbanError('Invalid label id', 400)
 
     try {

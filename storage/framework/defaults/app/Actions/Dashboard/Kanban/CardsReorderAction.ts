@@ -97,14 +97,16 @@ export default new Action({
       // Verify column & card ownership AND batch-update positions inside a
       // single transaction so concurrent board moves cannot slip between
       // check and write (TOCTOU), and up to 500 card moves execute in 1 UPDATE.
-      const { param } = sqlHelpers(getDatabaseDialect())
+      const dialect = getDatabaseDialect()
+      const { param } = sqlHelpers(dialect)
+      const lock = dialect === 'sqlite' ? '' : ' FOR UPDATE'
       const columnIds = reorders.map(r => r.columnId)
       const colPlaceholders = columnIds.map((_, index) => param(index + 1)).join(',')
 
       const txResult = await db.transaction(async (rawTrx) => {
         const qb = rawTrx as unknown as typeof db
         const colRows = await qb.unsafe(
-          `SELECT id, board_id FROM board_columns WHERE id IN (${colPlaceholders})`,
+          `SELECT id, board_id FROM board_columns WHERE id IN (${colPlaceholders}) ORDER BY id${lock}`,
           columnIds,
         ).execute() as Array<{ id: number, board_id: number }>
         if (colRows.length !== columnIds.length)
@@ -114,16 +116,16 @@ export default new Action({
           return { error: 'All columns in a reorder request must belong to the same board.' }
         const boardId = colRows[0]?.board_id
 
-        if (allCardIds.size > 0) {
-          const cardIdList = Array.from(allCardIds)
-          const cardPlaceholders = cardIdList.map((_, index) => param(index + 1)).join(',')
-          const cardRows = await qb.unsafe(
-            `SELECT id FROM cards WHERE id IN (${cardPlaceholders}) AND board_id = ${param(cardIdList.length + 1)}`,
-            [...cardIdList, boardId],
-          ).execute() as Array<{ id: number }>
-          if (cardRows.length !== cardIdList.length)
-            return { error: 'One or more card ids do not belong to the named board.' }
+        // The dashboard sends every active card in each affected column,
+        // including the source. Check that snapshot even for an empty order.
+        const active = await qb.unsafe(
+          `SELECT id FROM cards WHERE column_id IN (${colPlaceholders}) AND board_id = ${param(columnIds.length + 1)} AND archived = false LIMIT 501${lock}`,
+          [...columnIds, boardId],
+        ).execute() as Array<{ id: number }>
+        if (active.length !== allCardIds.size || active.some(row => !allCardIds.has(Number(row.id))))
+          return { conflict: 'The cards have changed. Reload the board and try again.' }
 
+        if (allCardIds.size > 0) {
           const params: number[] = []
           const colCases: string[] = []
           const posCases: string[] = []
@@ -167,6 +169,8 @@ export default new Action({
         return { moved: allCardIds.size, boardId }
       })
 
+      if ('conflict' in txResult && txResult.conflict)
+        return kanbanError(txResult.conflict, 409)
       if ('error' in txResult && txResult.error)
         return kanbanError(txResult.error, 400)
 
