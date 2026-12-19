@@ -18,7 +18,7 @@ const repoRoot = join(import.meta.dir, '../../../../..')
 
 describe('CMS subsystems & table prefix helpers (#3710)', () => {
   it('keeps CMS_PREFIXABLE_TABLES aligned 1:1 with FEATURE_TABLES.cms + post_revisions', () => {
-    expect([...CMS_PREFIXABLE_TABLES].sort()).toEqual([...new Set([...FEATURE_TABLES.cms, 'post_revisions'])].sort())
+    expect([...CMS_PREFIXABLE_TABLES].sort()).toEqual([...new Set([...FEATURE_TABLES.cms, 'post_revisions'] as const)].sort())
     expect(CMS_SUBSYSTEMS).toEqual(['pages', 'posts', 'taxonomy', 'comments', 'feeds'])
   })
 

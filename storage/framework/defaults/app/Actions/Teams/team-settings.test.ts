@@ -47,7 +47,7 @@ function request(userId: number | undefined, teamId: number, body: Record<string
     url: 'http://localhost/',
   }
 }
-const run = async (action: { handle: (r: any) => Promise<unknown> }, r: any): Promise<{ status: number, body: any }> => {
+const run = async (action: { handle: (r: any) => unknown }, r: any): Promise<{ status: number, body: any }> => {
   const result = await action.handle(r)
   if (result instanceof Response)
     return { status: result.status, body: await result.json() }
