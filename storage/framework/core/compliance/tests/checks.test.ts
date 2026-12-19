@@ -480,3 +480,38 @@ describe('the text report', () => {
     expect(gdprText).toContain('21 passed, 0 failed, 1 to check by hand')
   })
 })
+
+it('retains other findings and fails the report when one input cannot be read', () => {
+  const inputs = clean()
+  Object.defineProperty(inputs, 'identityModels', { get() { throw new Error('private fixture details') } })
+  const report = runComplianceChecks(inputs, { profile: 'soc2' })
+  expect(report.summary).toEqual({ pass: 20, fail: 1, manual: 1 })
+  expect(report.checks.find(check => check.id === 'audit-trail')?.status).toBe('fail')
+  expect(report.checks.at(-1)?.id).toBe('processing-register')
+  expect(complianceExitCode(report)).toBe(1)
+  expect(JSON.stringify(report)).not.toContain('private fixture details')
+})
+
+it('does not count invalid retention windows as meeting a profile minimum', () => {
+  for (const value of [Infinity, 2192.5, Number.MAX_VALUE, '2192' as never]) {
+    const inputs = { ...clean(), logRetentionDays: value, auditRetentionDays: value }
+    const report = runComplianceChecks(inputs, { profile: 'soc2' })
+    expect(report.checks.filter(check => check.status === 'fail').map(check => check.id)).toEqual(['log-retention', 'audit-retention'])
+  }
+})
+
+it('asks for manual verification when the lifetime data cannot account for every active API key', () => {
+  for (const apiKeys of [
+    { live: 2, withoutExpiry: 0, lifetimesMs: [DAY] },
+    { live: 0, withoutExpiry: 0, lifetimesMs: [DAY] },
+    { live: 1, withoutExpiry: 0, lifetimesMs: [-DAY] },
+    { live: -1, withoutExpiry: -1, lifetimesMs: [] },
+  ]) {
+    expect(statusOf({ ...clean(), apiKeys }, 'api-key-lifetime').status).toBe('manual')
+  }
+})
+
+it('rejects unsupported requested and configured profiles before evaluating checks', () => {
+  expect(() => runComplianceChecks(clean(), { profile: 'other' as never })).toThrow('profile')
+  expect(() => runComplianceChecks(clean(), { profile: 'soc2', configured: 'constructor' as never })).toThrow('profile')
+})

@@ -1,5 +1,5 @@
 import type { ComplianceProfile } from '@stacksjs/types'
-import type { ComplianceInputs, ComplianceReport, ComplianceStandard, ComplianceStatus } from './types'
+import type { ComplianceFinding, ComplianceInputs, ComplianceReport, ComplianceStandard, ComplianceStatus } from './types'
 import { COMPLIANCE_CHECKS, STANDARD_NAMES } from './checks'
 import { CLOUD_COMPLIANCE_CHECKS } from './cloud'
 
@@ -14,11 +14,28 @@ export interface RunComplianceOptions {
 
 /** Run every check against `inputs` (including cloud checks when `inputs.cloud` is supplied). */
 export function runComplianceChecks(inputs: ComplianceInputs, options: RunComplianceOptions): ComplianceReport {
+  const configured = options.configured === undefined ? options.profile : options.configured
+  if (typeof options.profile !== 'string' || !Object.hasOwn(STANDARD_NAMES, options.profile))
+    throw new Error('Unknown compliance profile.')
+  if (configured !== false && (typeof configured !== 'string' || !Object.hasOwn(STANDARD_NAMES, configured)))
+    throw new Error('Invalid configured compliance profile.')
+
   const activeChecks = inputs.cloud
     ? [...COMPLIANCE_CHECKS, ...CLOUD_COMPLIANCE_CHECKS]
     : COMPLIANCE_CHECKS
   const checks = activeChecks.map((check) => {
-    const finding = check.run(inputs, options.profile)
+    let finding: ComplianceFinding
+    try {
+      finding = check.run(inputs, options.profile)
+    }
+    catch {
+      // Keep other findings and avoid writing raw exceptions into evidence.
+      finding = {
+        status: 'fail',
+        detail: `The ${check.id} check could not be completed.`,
+        fix: 'Verify the inputs for this check and rerun `buddy compliance:check`.',
+      }
+    }
     if (finding.status === 'pass') {
       return {
         id: check.id,
@@ -49,7 +66,7 @@ export function runComplianceChecks(inputs: ComplianceInputs, options: RunCompli
   return {
     version: 1,
     profile: options.profile,
-    configured: options.configured ?? options.profile,
+    configured,
     generatedAt: options.generatedAt ?? new Date().toISOString(),
     summary,
     checks,

@@ -93,8 +93,12 @@ function reportedApiKeys(value: unknown): { live: number, withoutExpiry: number,
   if (typeof value !== 'object' || value === null)
     return null
   const { live, withoutExpiry, lifetimesMs } = value as Record<string, unknown>
-  if (!Number.isInteger(live) || !Number.isInteger(withoutExpiry) || !Array.isArray(lifetimesMs) || !lifetimesMs.every(ms => typeof ms === 'number' && Number.isFinite(ms)))
+  if (!Number.isInteger(live) || !Number.isInteger(withoutExpiry) || !Array.isArray(lifetimesMs))
     return null
+  for (const ms of lifetimesMs) {
+    if (!Number.isFinite(ms))
+      return null
+  }
   return { live: live as number, withoutExpiry: withoutExpiry as number, lifetimesMs: lifetimesMs as number[] }
 }
 
@@ -385,6 +389,8 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         }
         return fail(`${gaps.join(', and ')}. A key made before the maximum applied keeps the expiry it was made with.`, 'Rotate each with `rotateApiKey(id)`, with `overlapSeconds` if its clients need time to move: the replacement expires within the maximum. Revoke any key nothing uses.')
       }
+      if (keys.withoutExpiry < 0 || keys.live !== keys.withoutExpiry + keys.lifetimesMs.length || keys.lifetimesMs.some(ms => ms < 0))
+        return manual(`${newKeys}. The reported counts and lifetimes for existing API keys are inconsistent.`, 'Verify the API key creation and expiry dates and repeat the count.')
       if (keys.live === 0)
         return pass(`${newKeys}, and no API key is in use.`)
       return pass(`${newKeys}, and ${keys.live === 1 ? 'the API key in use expires' : `each of the ${keys.live} API keys in use expires`} within that.`)
@@ -550,6 +556,8 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     gdpr: ['Art. 5(1)(e)', 'Art. 5(2)'],
     run: ({ logRetentionDays }, profile) => {
       const minimum = COMPLIANCE_PROFILES[profile].auditRetentionDays
+      if (!Number.isSafeInteger(logRetentionDays) || logRetentionDays < 0)
+        return fail('The log retention period is invalid.', `Set \`retentionDays\` in config/logging.ts to a whole number of at least ${minimum} days.`)
       if (logRetentionDays === 0) {
         if (profile === 'gdpr') {
           return fail(
@@ -577,6 +585,8 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     run: ({ auditRetentionDays }, profile) => {
       const minimum = COMPLIANCE_PROFILES[profile].auditRetentionDays
       const verify = '`buddy audit-log:verify` checks that none was edited or deleted.'
+      if (!Number.isSafeInteger(auditRetentionDays) || auditRetentionDays < 0)
+        return fail('The audit retention period is invalid.', `Set \`auditRetentionDays\` in config/logging.ts to a whole number of at least ${minimum} days.`)
       if (auditRetentionDays === 0) {
         if (profile === 'gdpr') {
           return fail(
