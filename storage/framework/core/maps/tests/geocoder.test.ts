@@ -145,3 +145,36 @@ describe('the Photon driver', () => {
     expect(requests[0]!.url.pathname).toBe('/api')
   })
 })
+
+test('Photon keeps the reverse lookup point when search proximity is supplied', async () => {
+  const { fetch, requests } = recording(() => ({ features: [] }))
+  await createGeocoder(photonDriver({ fetch })).reverse({ lat: 0, lng: -1 }, { proximity: { lat: 34, lng: -118 } })
+  expect(Object.fromEntries(requests[0]!.url.searchParams)).toMatchObject({ lat: '0', lon: '-1' })
+})
+
+test('Nominatim rejects missing coordinate values while preserving real zeroes', async () => {
+  const { fetch } = recording(() => [
+    { lat: null, lon: '4' },
+    { lat: '10', lon: ' ' },
+    { lat: false, lon: [] },
+    { lat: '0', lon: 0, display_name: 'Origin' },
+  ])
+  const results = await createGeocoder(nominatimDriver({ fetch })).search('Origin')
+  expect(results.map(result => result.center)).toEqual([{ lat: 0, lng: 0 }])
+})
+
+test('Nominatim skips a different house number on the same street', async () => {
+  const { fetch } = recording(() => ['12322', '12320'].map(number => ({
+    lat: '34', lon: '-118', address: { house_number: number, road: 'W Pico Blvd' },
+  })))
+  const address = await createGeocoder(nominatimDriver({ fetch })).verify(pico.verified)
+  expect(address?.line).toBe('12320 W Pico Blvd')
+})
+
+test('Nominatim requires a full locality match instead of a substring', async () => {
+  const { fetch } = recording(() => ['New York', 'York'].map(city => ({
+    lat: '40', lon: '-74', address: { road: 'Main St', city },
+  })))
+  const address = await createGeocoder(nominatimDriver({ fetch })).verify({ line: 'Main St', city: ' YORK ', postalCode: '' })
+  expect(address?.city).toBe('York')
+})

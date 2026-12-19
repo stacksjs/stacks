@@ -106,9 +106,9 @@ export function photonDriver(options: PhotonDriverOptions = {}): GeocodingDriver
     async reverse(point: LatLng, opts: GeocodeOptions) {
       assertValidLatLng(point)
       const url = new URL(`${base}/reverse`)
+      params(url, opts, 1)
       url.searchParams.set('lat', String(point.lat))
       url.searchParams.set('lon', String(point.lng))
-      params(url, opts, 1)
       return await features(url, opts, 1)
     },
   }

@@ -50,13 +50,21 @@ export function nominatimPrecision(entry: Record<string, unknown>): NominatimPre
 const PLACE_TYPES: Record<NominatimPrecision, PlaceType> = { rooftop: 'address', street: 'address', postal: 'postcode', locality: 'place', unknown: 'poi' }
 const RELEVANCE: Record<NominatimPrecision, number> = { rooftop: 1, street: 0.8, postal: 0.5, locality: 0.3, unknown: 0.1 }
 
-function toResult(entry: Record<string, unknown>): GeocodingResult | null {
-  const lat = Number(entry.lat)
-  const lng = Number(entry.lon)
+function coordinate(value: unknown): number {
+  if (typeof value === 'number')
+    return value
+  return typeof value === 'string' && value.trim() ? Number(value) : Number.NaN
+}
+
+function toResult(entry: Record<string, unknown> | null): GeocodingResult | null {
+  if (!entry)
+    return null
+  const lat = coordinate(entry.lat)
+  const lng = coordinate(entry.lon)
   if (!isValidLatLng({ lat, lng }))
     return null
   const precision = nominatimPrecision(entry)
-  const box = Array.isArray(entry.boundingbox) ? (entry.boundingbox as unknown[]).map(Number) : []
+  const box = Array.isArray(entry.boundingbox) ? (entry.boundingbox as unknown[]).map(coordinate) : []
   return {
     text: String(entry.display_name ?? ''),
     center: { lat, lng },
@@ -117,7 +125,7 @@ function cityMatches(requested: string, found: Record<string, string>): boolean 
 
   if (candidates.length === 0)
     return true
-  return candidates.some(c => c === req || c.includes(req) || req.includes(c))
+  return candidates.includes(req)
 }
 
 function proximityViewbox(point: LatLng, deltaDeg = 0.5): string {
@@ -196,11 +204,16 @@ export function nominatimDriver(options: NominatimDriverOptions = {}): Geocoding
         { ...opts, limit: 5, countries: address.country ? [address.country] : opts.countries },
       )
 
+      // Compare only unambiguous leading house numbers. Street-first formats
+      // and addresses without a number still use the provider's ranking.
+      const houseNumber = address.line.trim().match(/^\d+[a-z]?(?=\s)/i)?.[0]
       const result = candidates.find((candidate) => {
         const precision = candidate.properties?.precision as NominatimPrecision | undefined
         if (precision !== 'rooftop' && precision !== 'street')
           return false
         const found = (candidate.properties?.address ?? {}) as Record<string, string>
+        if (houseNumber && found.house_number && houseNumber.toLowerCase() !== String(found.house_number).trim().toLowerCase())
+          return false
         if (address.postalCode && found.postcode && !postalMatches(address.postalCode, found.postcode))
           return false
         if (address.city && !cityMatches(address.city, found))
