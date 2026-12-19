@@ -573,6 +573,7 @@ describe('Per-job scopes & observability wiring in worker.ts', () => {
         backingReads++
         return `backing-val-${backingReads}`
       },
+      getTtl: async () => 0,
       set: async () => true,
       del: async () => 1,
       has: async () => true,
