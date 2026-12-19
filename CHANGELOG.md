@@ -1,5 +1,93 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.879...v0.75.880)
+
+## ✨ Features
+
+- **buddy**: opt into a single HQ bundle check during connect ([8f3be80](https://github.com/stacksjs/stacks/commit/8f3be80)) _(by Chris)_
+- **database**: generate TypeScript creates when compiled DDL matches the model diff ([f0056e5](https://github.com/stacksjs/stacks/commit/f0056e5)) _(by Chris)_
+- **buddy**: verify generated migrations against active models ([f883c17](https://github.com/stacksjs/stacks/commit/f883c17)) _(by Chris)_
+- establish the reviewed SDK and database tooling baseline ([d2cf2c6](https://github.com/stacksjs/stacks/commit/d2cf2c6)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **analytics**: enforce consistent cursor ordering through the final rollup page ([55a7fcb](https://github.com/stacksjs/stacks/commit/55a7fcb)) _(by Chris)_
+- **health**: sequence status transitions across concurrent probe options ([3e880c2](https://github.com/stacksjs/stacks/commit/3e880c2)) _(by Chris)_
+- **composables**: avoid restoring superseded query requests ([8d2cf9c](https://github.com/stacksjs/stacks/commit/8d2cf9c)) _(by Chris)_
+- **forms**: snapshot pending draft updates before awaiting storage ([118bca1](https://github.com/stacksjs/stacks/commit/118bca1)) _(by Chris)_
+- **forms**: align step and field visibility with normalized answers ([76a4e98](https://github.com/stacksjs/stacks/commit/76a4e98)) _(by Chris)_
+- **commerce**: restore reservations when stock deduction rejects ([bdd286a](https://github.com/stacksjs/stacks/commit/bdd286a)) _(by Chris)_
+- **payments**: reserve one billing path across uncertain usage retries ([6f6fdfd](https://github.com/stacksjs/stacks/commit/6f6fdfd)) _(by Chris)_
+- **newsletter**: reject malformed stored filters before audience normalization ([35a9fb1](https://github.com/stacksjs/stacks/commit/35a9fb1)) _(by Chris)_
+- **queue**: scope unique lock initialization to the active database connection ([1ffeef9](https://github.com/stacksjs/stacks/commit/1ffeef9)) _(by Chris Breuer)_
+- **testing**: match specific OpenAPI media ranges before the catch-all ([bb18a55](https://github.com/stacksjs/stacks/commit/bb18a55)) _(by Chris)_
+- **cli**: scope signal disposers to one registration ([d80959a](https://github.com/stacksjs/stacks/commit/d80959a)) _(by Chris)_
+- **health**: distinguish check names from full and empty registry selections ([cbe7115](https://github.com/stacksjs/stacks/commit/cbe7115)) _(by Chris)_
+- **search-engine**: report collection import progress once per batch including failures ([1566f5b](https://github.com/stacksjs/stacks/commit/1566f5b)) _(by Chris)_
+- **realtime**: keep the original disconnect signal during stream startup ([875edac](https://github.com/stacksjs/stacks/commit/875edac)) _(by Chris)_
+- **push**: preserve silent Expo alerts and handle invalid SMS batch limits ([37569cf](https://github.com/stacksjs/stacks/commit/37569cf)) _(by Chris)_
+- **email**: retain SMTP display names while keeping envelope addresses bare ([02f9848](https://github.com/stacksjs/stacks/commit/02f9848)) _(by Chris)_
+- **commerce**: keep cart previews consistent with item counts and subtotals ([54adf1e](https://github.com/stacksjs/stacks/commit/54adf1e)) _(by Chris)_
+- **testing**: enforce referenced OpenAPI constraints and follow response aliases ([8bda651](https://github.com/stacksjs/stacks/commit/8bda651)) _(by Chris)_
+- **testing**: await JSON assertions and enforce response keys and redirect targets ([289af00](https://github.com/stacksjs/stacks/commit/289af00)) _(by Chris)_
+- **utils**: honor sequential mapping and drain nested inline tasks on scope exit ([2835691](https://github.com/stacksjs/stacks/commit/2835691)) _(by Chris)_
+- **config**: check all fixed service port ranges at boot ([b607774](https://github.com/stacksjs/stacks/commit/b607774)) _(by Chris)_
+- **config**: require boolean opt-in for installable bundles ([92df65a](https://github.com/stacksjs/stacks/commit/92df65a)) _(by Chris)_
+- **config**: track circular references across merges and updates ([3a13cc9](https://github.com/stacksjs/stacks/commit/3a13cc9)) _(by Chris)_
+- **config**: isolate merged nested values from defaults and source objects ([13c2389](https://github.com/stacksjs/stacks/commit/13c2389)) _(by Chris)_
+- **config**: retain empty and non-plain app namespace values ([063a76c](https://github.com/stacksjs/stacks/commit/063a76c)) _(by Chris)_
+- **config**: report missing dependencies in discovered config files ([55ee6f8](https://github.com/stacksjs/stacks/commit/55ee6f8)) _(by Chris)_
+- **composables**: synchronize query subscribers, mutation lifecycles and overlapping polls ([0b9d60e](https://github.com/stacksjs/stacks/commit/0b9d60e)) _(by Chris)_
+- **cli**: parse negative numeric arguments without creating spurious flags ([5c5bf71](https://github.com/stacksjs/stacks/commit/5c5bf71)) _(by Chris)_
+- **cli**: deliver stdin to sync and async commands and close empty pipes ([0aea8d8](https://github.com/stacksjs/stacks/commit/0aea8d8)) _(by Chris)_
+- **cli**: await command factories before boot hooks and alias registration ([f8f6fd3](https://github.com/stacksjs/stacks/commit/f8f6fd3)) _(by Chris)_
+- **action-runner**: preserve cache resets during pending imports ([a378dc4](https://github.com/stacksjs/stacks/commit/a378dc4)) _(by Chris)_
+- **health**: isolate concurrent probes with different timeout budgets ([2c4212b](https://github.com/stacksjs/stacks/commit/2c4212b)) _(by Chris)_
+- **health**: release alert cooldowns after failed deliveries ([f799fb4](https://github.com/stacksjs/stacks/commit/f799fb4)) _(by Chris)_
+- **analytics**: preserve rollup cursor precision and attribute bare referrer hosts ([5f9922d](https://github.com/stacksjs/stacks/commit/5f9922d)) _(by Chris)_
+- **search-engine**: page collection unions once and reject updates to absent records ([82d0913](https://github.com/stacksjs/stacks/commit/82d0913)) _(by Chris)_
+- **cms**: deduplicate post links and allow deletion of inactive categories ([841bab8](https://github.com/stacksjs/stacks/commit/841bab8)) _(by Chris)_
+- **realtime**: close detached streams, isolate queued bytes and deduplicate cluster and recipient delivery ([e0b15d6](https://github.com/stacksjs/stacks/commit/e0b15d6)) _(by Chris)_
+- **push**: isolate Expo batch failures and reject failed SMS acknowledgements ([7c3ffbf](https://github.com/stacksjs/stacks/commit/7c3ffbf)) _(by Chris)_
+- **newsletter**: scope batch feedback to its recipient and preserve campaign settings on variant edits ([dd57098](https://github.com/stacksjs/stacks/commit/dd57098)) _(by Chris)_
+- **forms**: align wizard navigation, draft recovery and multiselect validation ([60d4d94](https://github.com/stacksjs/stacks/commit/60d4d94)) _(by Chris)_
+- **commerce**: check reservation dates, party sizes, opening hours and expiry times ([efef735](https://github.com/stacksjs/stacks/commit/efef735)) _(by Chris)_
+- **payments**: skip future resource charges and enforce usage period boundaries ([1678da5](https://github.com/stacksjs/stacks/commit/1678da5)) _(by Chris)_
+- **utils**: reject unfinished tasks when a worker exits ([22c0dab](https://github.com/stacksjs/stacks/commit/22c0dab)) _(by Chris)_
+- **utils**: isolate circuit breaker outcomes from observer failures ([a772be9](https://github.com/stacksjs/stacks/commit/a772be9)) _(by Chris)_
+- **config**: validate cached driver and port settings at boot ([2e63511](https://github.com/stacksjs/stacks/commit/2e63511)) _(by Chris)_
+- **config**: preserve sibling items when setting array paths ([fb3031a](https://github.com/stacksjs/stacks/commit/fb3031a)) _(by Chris)_
+- **composables**: protect cache writes and successful mutations from stale reads and rollback ([fd4cce0](https://github.com/stacksjs/stacks/commit/fd4cce0)) _(by Chris)_
+- **action-runner**: honor explicit registration during lazy loading ([b6e5a5b](https://github.com/stacksjs/stacks/commit/b6e5a5b)) _(by Chris)_
+- **cli**: resolve aliases against the full signature in the declaring module ([5cc0dd4](https://github.com/stacksjs/stacks/commit/5cc0dd4)) _(by Chris)_
+- **cli**: keep flag-shaped action values from changing command behavior ([f97e761](https://github.com/stacksjs/stacks/commit/f97e761)) _(by Chris)_
+
+## 📝 Documentation
+
+- **buddy**: sync the HQ bundle option with the command registry ([b7a84b6](https://github.com/stacksjs/stacks/commit/b7a84b6)) _(by Chris Breuer)_
+- **buddy**: register backup and model verification in the command reference ([a71d9b6](https://github.com/stacksjs/stacks/commit/a71d9b6)) _(by Chris)_
+
+## ✅ Tests
+
+- **logging**: identify scrubbed records by message during concurrent logging ([9a8fc06](https://github.com/stacksjs/stacks/commit/9a8fc06)) _(by Chris)_
+- **forms**: verify large CSV exports on PostgreSQL ([fed37ac](https://github.com/stacksjs/stacks/commit/fed37ac)) _(by Chris)_
+- **payments**: resolve the defaults middleware in checkout regressions ([f0e4119](https://github.com/stacksjs/stacks/commit/f0e4119)) _(by Chris)_
+- model permanent cache entries in the router request scope fixture ([e2f66d7](https://github.com/stacksjs/stacks/commit/e2f66d7)) _(by Chris)_
+- **scheduler**: isolate backup alert spy and update memo cache fixture ([4491f1e](https://github.com/stacksjs/stacks/commit/4491f1e)) _(by Chris)_
+- **queue**: expose the backing cache deadline in worker scope tests ([b7df65e](https://github.com/stacksjs/stacks/commit/b7df65e)) _(by Chris)_
+
+## 🔧 Chores
+
+- refresh native skills after realtime test additions ([05f4090](https://github.com/stacksjs/stacks/commit/05f4090)) _(by Chris Breuer)_
+- integrate current main with framework fixes ([519c1d1](https://github.com/stacksjs/stacks/commit/519c1d1)) _(by Chris)_
+- sync the database Pantry dependency and native skills catalog ([10e814e](https://github.com/stacksjs/stacks/commit/10e814e)) _(by Chris Breuer)_
+- integrate current main with framework reliability fixes ([85acab6](https://github.com/stacksjs/stacks/commit/85acab6)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.878...v0.75.879)
 
 ## 🐛 Bug Fixes
