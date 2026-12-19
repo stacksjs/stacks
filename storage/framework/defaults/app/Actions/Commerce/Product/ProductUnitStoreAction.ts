@@ -3,6 +3,8 @@ import { Action } from '@stacksjs/actions/runtime'
 import { products } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { commerceAliasError } from '../commerce-action'
+import { normalizeFlag } from './product-input'
 
 export default new Action({
   name: 'ProductUnit Store',
@@ -22,6 +24,11 @@ export default new Action({
       'is_default',
       'isDefault',
     ]))
+    const error = commerceAliasError(request, ['is_default'])
+      ?? normalizeFlag(data, 'is_default')
+    if (error)
+      return error
+
     const model = await products.units.store(data)
 
     return response.json(model)

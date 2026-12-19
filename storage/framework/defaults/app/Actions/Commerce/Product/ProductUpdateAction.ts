@@ -2,7 +2,8 @@ import { Action } from '@stacksjs/actions/runtime'
 import { products } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { commerceIdentifier, commerceMinorAmountAliasError, commerceMinorAmountError, commerceNotFound } from '../commerce-action'
+import { commerceIdentifier, commerceMinorAmountError, commerceNotFound } from '../commerce-action'
+import { inventoryError } from './product-input'
 
 export default new Action({
   name: 'Product Update',
@@ -16,8 +17,8 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
-    const priceError = commerceMinorAmountError(request, 'price', 'Price', { min: 1 })
-      ?? commerceMinorAmountAliasError(request, ['inventory_count', 'inventoryCount'], 'Inventory count', { min: 0 })
+    const priceError = commerceMinorAmountError(request, 'price', 'Price', { required: request.get('price') !== undefined, min: 1 })
+      ?? inventoryError(request)
     if (priceError)
       return priceError
     const data = toSnakeCaseKeys(request.only([

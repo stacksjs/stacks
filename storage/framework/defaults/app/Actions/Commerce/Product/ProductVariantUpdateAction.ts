@@ -3,6 +3,7 @@ import { products } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { commerceIdentifier, commerceNotFound } from '../commerce-action'
+import { variantInputError } from './product-input'
 
 export default new Action({
   name: 'ProductVariant Update',
@@ -16,6 +17,9 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
+    const error = variantInputError(request)
+    if (error)
+      return error
     const data = toSnakeCaseKeys(request.only([
       'product_id',
       'productId',

@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { products } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { variantInputError } from './product-input'
 
 export default new Action({
   name: 'ProductVariant Store',
@@ -10,6 +11,9 @@ export default new Action({
   model: ProductVariant,
   async handle(request: RequestInstance) {
     await request.validate()
+    const error = variantInputError(request)
+    if (error)
+      return error
 
     const data = toSnakeCaseKeys(request.only([
       'product_id',
