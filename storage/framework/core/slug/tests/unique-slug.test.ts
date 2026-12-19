@@ -157,3 +157,9 @@ it('keeps eight base36 digits at both entropy bounds and claims collision fallba
   })
   assertIsolatedOk(result, 'uniqueSlug bounded crypto entropy OK')
 })
+
+it('reserves distinct slugs across concurrent single-row lookups in one batch', async () => {
+  const options = { table: 'products' as const, column: 'slug', connection: connection(new Set()), claimed: new Set<string>() }
+  const slugs = await Promise.all(Array.from({ length: 3 }, () => uniqueSlug('Trail Runner', options)))
+  expect(slugs.sort()).toEqual(['trail-runner', 'trail-runner-2', 'trail-runner-3'])
+})

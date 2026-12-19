@@ -68,6 +68,15 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
     return slug
   }
 
+  const claimRandom = (existing?: Set<string>): string => {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const candidate = `${baseSlug}-${randomSlugPart()}`
+      if (!options.claimed?.has(candidate) && !existing?.has(candidate))
+        return claim(candidate)
+    }
+    throw new Error('[slug] All random slug candidates were taken')
+  }
+
   const MAX_ATTEMPTS = 1000
 
   // Short-circuit before touching the DB if every candidate in 1..MAX_ATTEMPTS
@@ -82,7 +91,7 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
       }
     }
     if (!anyUnclaimed)
-      return claim(`${baseSlug}-${randomSlugPart()}`)
+      return claimRandom()
   }
 
   // Batched path: when the connection's query builder supports multi-row
@@ -119,7 +128,7 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
       counter++
       slug = `${baseSlug}-${counter}`
     }
-    return claim(`${baseSlug}-${randomSlugPart()}`)
+    return claimRandom(existingSlugs)
   }
 
   // Fallback for minimal mock connections that only implement `executeTakeFirst`.
@@ -141,14 +150,15 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
       exists = await query.executeTakeFirst()
     }
 
-    if (!exists)
+    // Another caller may have claimed this slug while the lookup was pending.
+    if (!exists && !options.claimed?.has(slug))
       return claim(slug)
 
     counter++
     slug = `${baseSlug}-${counter}`
   }
 
-  return claim(`${baseSlug}-${randomSlugPart()}`)
+  return claimRandom()
 }
 
 /** Eight uniformly sampled cryptographic base36 digits, including leading zeros. */

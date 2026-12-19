@@ -4,7 +4,7 @@ import * as crypto from 'node:crypto'
 
 // The randomness boundary is controlled only in this disposable process.
 // 0xff bytes reproduce the old base64url filter's completely empty result.
-const values = [0, 2821109907455, 0, 2821109907455]
+const values = [0, 2821109907455, 0, 0, 2821109907455]
 let byteCalls = 0, integerCalls = 0
 mock.module('node:crypto', () => ({
   ...crypto,
@@ -39,7 +39,7 @@ assert.ok(claimed.has('crowded-00000000'), 'the low collision fallback is claime
 assert.equal(await uniqueSlug('Crowded', options), 'crowded-zzzzzzzz')
 assert.ok(claimed.has('crowded-zzzzzzzz'), 'the high collision fallback is claimed')
 assert.equal(claimed.size, 1002)
-assert.equal(integerCalls, 4)
+assert.equal(integerCalls, 5)
 assert.equal(byteCalls, 0)
 assert.deepEqual(values, [])
 console.info('uniqueSlug bounded crypto entropy OK')
