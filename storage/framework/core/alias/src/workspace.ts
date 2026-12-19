@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
-type ExportTarget = string | null | { [condition: string]: ExportTarget }
+type ExportTarget = string | null | ExportTarget[] | { [condition: string]: ExportTarget }
 interface WorkspaceManifest {
   name: string
-  exports?: Record<string, ExportTarget>
+  exports?: ExportTarget
   main?: string
   stacks?: { kind?: string }
 }
@@ -31,6 +31,15 @@ export function workspacePackages(core: string): Map<string, WorkspacePackage> {
 function runtimeTarget(target: ExportTarget | undefined): string | null | undefined {
   if (typeof target === 'string') return target
   if (target === null || target === undefined) return target
+  if (Array.isArray(target)) {
+    let blocked = target.length === 0
+    for (const alternative of target) {
+      const selected = runtimeTarget(alternative)
+      if (typeof selected === 'string') return selected
+      if (selected === null) blocked = true
+    }
+    return blocked ? null : undefined
+  }
   for (const [condition, value] of Object.entries(target)) {
     if (!['bun', 'node', 'import', 'default'].includes(condition)) continue
     const selected = runtimeTarget(value)
@@ -67,15 +76,15 @@ function sourceTarget(pkg: WorkspacePackage, target: string, core: string): stri
 }
 
 function normalizeExports(manifest: WorkspaceManifest): Record<string, ExportTarget> {
-  const raw = manifest.exports as ExportTarget | Record<string, ExportTarget> | undefined
+  const raw = manifest.exports
   if (raw === undefined)
     return { '.': `./${(manifest.main ?? 'src/index.ts').replace(/^\.\//, '')}` }
-  if (typeof raw === 'string' || raw === null)
+  if (typeof raw === 'string' || raw === null || Array.isArray(raw))
     return { '.': raw }
   const keys = Object.keys(raw)
-  if (keys.length > 0 && keys.every(key => EXPORT_CONDITIONS.has(key)))
+  if (keys.some(key => EXPORT_CONDITIONS.has(key)) && keys.every(key => !key.startsWith('.')))
     return { '.': raw }
-  return raw as Record<string, ExportTarget>
+  return raw
 }
 
 /** Only manifest-declared package and umbrella entrypoints become source aliases. */
@@ -92,10 +101,11 @@ export function workspaceSourceAliases(core: string): Record<string, string> {
     }
   }
   const umbrella = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')) as WorkspaceManifest
-  for (const [subpath, value] of Object.entries(umbrella.exports ?? {})) {
+  const umbrellaExports = umbrella.exports === undefined ? {} : normalizeExports(umbrella)
+  for (const [subpath, value] of Object.entries(umbrellaExports)) {
     const target = runtimeTarget(value)
     if (!target) continue
-    const match = /^\.\/dist\/([a-z][a-z-]*)\.js$/.exec(target)
+    const match = /^\.\/dist\/([a-z][a-z0-9-]*)\.js$/.exec(target)
     if (!match) throw new Error(`Unsupported umbrella export: ${subpath} -> ${target}`)
     const directory = join(core, match[1]!)
     const pkg = [...packages.values()].find(pkg => pkg.directory === directory)

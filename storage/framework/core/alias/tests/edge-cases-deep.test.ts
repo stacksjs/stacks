@@ -134,3 +134,28 @@ describe('@stacksjs/alias deep edge cases', () => {
     }
   })
 })
+
+test.each([
+  { label: 'custom conditions alongside a supported default', target: { worker: './dist/worker.js', default: './dist/index.js' } },
+  { label: 'a default after unmatched alternatives', target: { bun: [{ browser: './dist/web.js' }], default: './dist/index.js' } },
+  { label: 'root fallback arrays', target: [{ browser: './dist/browser.js' }, './dist/index.js'] },
+  { label: 'nested fallback arrays', target: { '.': { import: [{ worker: './dist/worker.js' }, './dist/index.js'] } } },
+])('source aliases select the runtime entry for $label', ({ target }) => {
+  const core = makeTempCore()
+  writeRel(core, 'package.json', JSON.stringify({ name: 'stacks' }))
+  writeRel(core, 'lib/package.json', JSON.stringify({ name: 'lib', exports: target }))
+  writeRel(core, 'lib/src/index.ts', 'export {}')
+  expect(workspaceSourceAliases(core)).toEqual({ lib: join(core, 'lib/src/index.ts') })
+})
+
+test.each([
+  { label: 'shorthand', target: './dist/auth.js', dir: 'auth' },
+  { label: 'conditional', target: { browser: './dist/web.js', bun: './dist/auth.js' }, dir: 'auth' },
+  { label: 'numbered package', target: { '.': './dist/auth2.js' }, dir: 'auth2' },
+])('umbrella aliases map the $label root export to its workspace source', ({ target, dir }) => {
+  const core = makeTempCore()
+  writeRel(core, 'package.json', JSON.stringify({ name: 'stacks', exports: target }))
+  writeRel(core, `${dir}/package.json`, JSON.stringify({ name: '@fixture/auth' }))
+  writeRel(core, `${dir}/src/index.ts`, 'export {}')
+  expect(workspaceSourceAliases(core).stacks).toBe(join(core, dir, 'src/index.ts'))
+})
