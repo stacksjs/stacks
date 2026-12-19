@@ -88,14 +88,33 @@ export class Job<T = unknown> {
    * payload encryption (`encrypted: true`).
    */
   async dispatch(...[payload]: JobPayloadArgs<T>): Promise<void> {
-    // Check if queue is faked (testing mode)
-    const { isFaked, getFakeQueue } = await (testingModule ??= import('./testing').catch((error) => {
-      testingModule = undefined
-      throw error
-    }))
+    return this.dispatchWhenReady(payload)
+  }
+
+  private async dispatchWhenReady(payload: T | undefined, opts?: { delay: number }): Promise<void> {
+    // Capture before either the testing module or the commit policy can yield.
+    // Copy callback containers without trying to clone executable code.
+    const buffered = this.afterCommit !== false && isInTransaction()
+      ? new Job<T>({
+          ...this,
+          backoff: structuredClone(this.backoff),
+          backoffConfig: structuredClone(this.backoffConfig),
+          middleware: this.middleware?.slice(),
+        })
+      : undefined
+    const data = buffered ? structuredClone(payload) : payload
+    const snapshot = buffered ? structuredClone(captureContextSnapshot()) : undefined
+
+    const { isFaked, getFakeQueue } = opts
+      ? { isFaked: isFakedSync, getFakeQueue: getFakeQueueSync }
+      : await (testingModule ??= import('./testing').catch((error) => {
+          testingModule = undefined
+          throw error
+        }))
     if (isFaked()) {
       getFakeQueue()?.dispatch(this.name || 'UnknownJob', payload, {
         queue: this.queue,
+        ...opts,
         tries: this.tries,
         timeout: this.timeout,
         encrypted: this.encrypted,
@@ -103,15 +122,9 @@ export class Job<T = unknown> {
       return
     }
 
-    return this.dispatchWhenReady(payload)
-  }
-
-  private async dispatchWhenReady(payload: T | undefined, opts?: { delay: number }): Promise<void> {
-    if (this.afterCommit !== false && isInTransaction()
-      && (this.afterCommit === true || (await resolveAfterCommitDefault()) !== false)) {
-      const snapshot = captureContextSnapshot()
+    if (buffered && (buffered.afterCommit === true || (await resolveAfterCommitDefault()) !== false)) {
       const enqueued = enqueueAfterCommit(async () => {
-        await runWithContextSnapshot(snapshot, () => this.dispatchImmediate(payload, opts))
+        await runWithContextSnapshot(snapshot, () => buffered.dispatchImmediate(data, opts))
       })
       if (enqueued) return
     }
@@ -183,17 +196,6 @@ export class Job<T = unknown> {
    * Dispatch with a delay (in seconds).
    */
   async dispatchAfter(delaySeconds: number, ...[payload]: JobPayloadArgs<T>): Promise<void> {
-    if (isFakedSync()) {
-      getFakeQueueSync()?.dispatch(this.name || 'UnknownJob', payload, {
-        queue: this.queue,
-        delay: delaySeconds,
-        tries: this.tries,
-        timeout: this.timeout,
-        encrypted: this.encrypted,
-      })
-      return
-    }
-
     return this.dispatchWhenReady(payload, { delay: delaySeconds })
   }
 

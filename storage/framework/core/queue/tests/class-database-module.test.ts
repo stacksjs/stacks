@@ -129,6 +129,31 @@ test('warm delayed dispatch defers SQL and both entrypoints observe database rep
   }
 })
 
+test('each transactional class dispatch snapshots payload and options before returning', async () => {
+  const backoff = [5]
+  const job = new Job({ name: 'Snapshot', queue: 'first', backoff })
+  const payload = { nested: { id: 1 } }
+  await db.transaction(async () => {
+    const first = job.dispatch(payload)
+    payload.nested.id++
+    job.queue = 'second'
+    backoff[0] = 10
+    await first
+    const second = job.dispatchAfter(60, payload)
+    payload.nested.id++
+    job.queue = 'third'
+    backoff[0] = 15
+    await second
+    payload.nested.id++
+    job.queue = 'fourth'
+    expect(await db.selectFrom('jobs').selectAll().execute()).toHaveLength(0)
+  })
+  const rows = await db.selectFrom('jobs').orderBy('id', 'asc').selectAll().execute()
+  expect(rows.map(row => row.queue)).toEqual(['first', 'second'])
+  expect(JSON.parse(rows[0]!.payload)).toMatchObject({ payload: { nested: { id: 1 } }, options: { queue: 'first', backoff: [5] } })
+  expect(JSON.parse(rows[1]!.payload)).toMatchObject({ payload: { nested: { id: 2 } }, options: { queue: 'second', backoff: [10] } })
+})
+
 test('delayed dispatch enqueues and emits once after commit and never on rollback or failure', async () => {
   process.env.QUEUE_DRIVER = 'memory'
   const queue = getMemoryQueue('delayed-transaction')
