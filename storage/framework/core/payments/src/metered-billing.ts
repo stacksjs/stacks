@@ -8,6 +8,8 @@
  * upcoming invoices consistently across Stripe, free tiers, and test runs.
  */
 
+import { parseSqlTimestamp } from './sql-timestamp'
+
 export interface BillingPeriodBounds {
   periodStart: string
   periodEnd: string
@@ -119,7 +121,7 @@ export interface UpcomingInvoiceInput<TPlan extends string = string> {
 function toTimestampMs(value: string | Date | null | undefined): number {
   if (value === null || value === undefined || value === '')
     return Number.NaN
-  return value instanceof Date ? value.getTime() : new Date(value).getTime()
+  return value instanceof Date ? value.getTime() : parseSqlTimestamp(value).getTime()
 }
 
 /**

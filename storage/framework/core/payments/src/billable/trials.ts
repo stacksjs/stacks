@@ -1,6 +1,7 @@
 import type Stripe from 'stripe'
 import { stripe } from '../drivers/stripe'
 import { freshIdempotencyKey } from '../idempotency'
+import { parseSqlTimestamp } from '../sql-timestamp'
 
 /**
  * Any user-like object carrying a generic user-level trial expiration timestamp
@@ -27,7 +28,7 @@ function parseTrialTimestamp(raw: Date | string | number | null | undefined): Da
     const d = new Date(ms)
     return Number.isNaN(d.getTime()) ? null : d
   }
-  const d = new Date(raw)
+  const d = parseSqlTimestamp(raw)
   return Number.isNaN(d.getTime()) ? null : d
 }
 

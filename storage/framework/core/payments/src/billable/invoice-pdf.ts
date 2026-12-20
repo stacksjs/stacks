@@ -6,6 +6,8 @@
  * Web `Response` for `downloadInvoice()`.
  */
 
+import { parseSqlTimestamp } from '../sql-timestamp'
+
 export interface InvoiceLineItem {
   description: string
   quantity?: number
@@ -90,7 +92,7 @@ function normalizeDate(value: Date | string | number): Date {
   if (typeof value === 'number') {
     return new Date(Math.abs(value) < 1e11 ? value * 1000 : value)
   }
-  return new Date(value)
+  return parseSqlTimestamp(value)
 }
 
 function formatDateIso(value: Date | string | number): string {
