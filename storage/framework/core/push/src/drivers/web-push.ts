@@ -297,11 +297,14 @@ export function encryptPayload(
   // The padding delimiter. `0x02` marks the last record, and there is always
   // exactly one record here: chunking buys nothing for a payload measured in
   // hundreds of bytes and every push service caps the whole body at 4KB anyway.
-  // RFC 8188 record size is 4096 bytes minus 16-byte GCM tag minus 1-byte
-  // delimiter minus 1 byte = 4078 bytes max plaintext.
+  // RFC 8291 section 4: a push service need only accept a 4096-byte body, and
+  // that body is the 86-byte header (salt, record size, key id length, the
+  // 65-byte key), the plaintext, the 1-byte delimiter and the 16-byte GCM tag,
+  // which leaves 3993 bytes. Allowing 4078 sent bodies up to 4181 bytes, which
+  // push services answer with 413.
   const plaintext = Buffer.from(payload, 'utf8')
-  if (plaintext.length > 4078)
-    throw new RangeError(`Web Push payload exceeds single-record maximum of 4078 UTF-8 bytes (got ${plaintext.length})`)
+  if (plaintext.length > 3993)
+    throw new RangeError(`Web Push payload exceeds the RFC 8291 maximum of 3993 UTF-8 bytes (got ${plaintext.length})`)
   const body = Buffer.concat([plaintext, Buffer.from([2])])
   const ciphertext = Buffer.concat([cipher.update(body), cipher.final(), cipher.getAuthTag()])
 

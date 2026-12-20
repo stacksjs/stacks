@@ -30,7 +30,7 @@ function makeSubscription(endpoint = 'https://push.example.com/sub/123') {
 }
 
 describe('@stacksjs/push Round 2 hardening', () => {
-  it('enforces Web Push VAPID subject/expiry bounds, 4078-byte payload limit, TTL/urgency/topic, and SSRF endpoint blocking', async () => {
+  it('enforces Web Push VAPID subject/expiry bounds, 3993-byte payload limit, TTL/urgency/topic, and SSRF endpoint blocking', async () => {
     const vapid = generateVapidKeys()
     const sub = makeSubscription()
 
@@ -53,11 +53,11 @@ describe('@stacksjs/push Round 2 hardening', () => {
     expect(() => buildVapidHeaders({ endpoint: sub.endpoint, vapid, subject: 'https://example.com', expiresInSeconds: 0 })).toThrow(RangeError)
     expect(() => buildVapidHeaders({ endpoint: sub.endpoint, vapid, subject: 'https://example.com', expiresInSeconds: Number.NaN })).toThrow(RangeError)
 
-    // RFC 8291 single-record payload boundary: 4078 UTF-8 bytes allowed, 4079 rejected
-    expect(encryptPayload(sub, 'a'.repeat(4078)).byteLength).toBeGreaterThan(4078)
-    expect(() => encryptPayload(sub, 'a'.repeat(4079))).toThrow(RangeError)
-    // 1020 4-byte emoji = 4080 UTF-8 bytes > 4078 -> rejected
-    expect(() => encryptPayload(sub, '🚀'.repeat(1020))).toThrow(RangeError)
+    // RFC 8291 section 4: 3993 plaintext bytes fill the 4096-byte body exactly
+    expect(encryptPayload(sub, 'a'.repeat(3993)).byteLength).toBe(4096)
+    expect(() => encryptPayload(sub, 'a'.repeat(3994))).toThrow(RangeError)
+    // 999 4-byte emoji = 3996 UTF-8 bytes > 3993 -> rejected
+    expect(() => encryptPayload(sub, '🚀'.repeat(999))).toThrow(RangeError)
 
     // TTL, Urgency, Topic validation in sendWebPush
     expect(await sendWebPush({ subscription: sub, vapid, subject: 'mailto:ops@example.com', ttl: -1 }))
