@@ -34,7 +34,11 @@ export function maskLicensePlate(plate: string): string {
   const clean = plate.trim().toUpperCase()
   if (clean.length < 3)
     return '***'
-  const prefix = clean.split(/[\s-]+/)[0] ?? clean.slice(0, 2)
+  // The region part when the plate has one (`M-AB 1234` keeps `M`). A plate
+  // with no separator split into one part, the whole plate, so `ABC1234` came
+  // back as `ABC1234-***` with nothing masked.
+  const parts = clean.split(/[\s-]+/).filter(Boolean)
+  const prefix = parts.length > 1 ? parts[0]! : clean.slice(0, 2)
   return `${prefix}-***`
 }
 

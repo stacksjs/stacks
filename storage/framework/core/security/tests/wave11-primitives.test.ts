@@ -9,6 +9,7 @@ import {
   evaluateProductionSecurityPosture,
   maskEmailAddress,
   maskIban,
+  maskLicensePlate,
   maskPiiInText,
   verifySignedExportEnvelope,
 } from '../src/index'
@@ -31,6 +32,8 @@ describe('Wave 11 Stacks Core Security Primitives', () => {
   it('masks PII deterministically, evaluates feature kill-switches, and checks production posture', () => {
     expect(maskEmailAddress('farmer@hofgut.de')).toBe('f***r@hofgut.de')
     expect(maskIban('DE89 3704 0044 0532 0130 00')).toBe('DE89****3000')
+    expect(maskLicensePlate('M-AB 1234')).toBe('M-***')
+    expect(maskLicensePlate('ABC1234')).toBe('AB-***')
     const masked = maskPiiInText('Contact anna@hof.de or IBAN DE89370400440532013000')
     expect(masked).not.toContain('anna@hof.de')
     expect(masked).not.toContain('053201')
