@@ -35,7 +35,7 @@ function toneClass(link: QuickLink): string {
 <section :class="customClass()">
   <h2 data-dashboard-ink class="mb-4 font-semibold text-base text-neutral-900 dark:text-white">{{ title() }}</h2>
   <div class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-    <div :for="link in validLinks()" class="contents">
+    <div :for="link in validLinks()" :key="link.href" class="contents">
       <a
         data-dashboard-card="default"
         :if="isExternal(link.href)"

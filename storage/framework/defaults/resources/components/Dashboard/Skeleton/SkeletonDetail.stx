@@ -22,13 +22,13 @@ const pairsClass = derived(() => Number(columns()) === 2
 
 <div role="status" data-dashboard-skeleton class="flex flex-col gap-6">
   <span class="sr-only" :text="label()"></span>
-  <div :for="section in sectionList()" aria-hidden="true" class="min-w-0">
+  <div :for="section in sectionList()" :key="section" aria-hidden="true" class="min-w-0">
     <Card padding="none">
       <div class="px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
         <span data-dashboard-bone class="h-4 w-32"></span>
       </div>
       <div :class="pairsClass()">
-        <div :for="field in fieldList()" class="min-w-0">
+        <div :for="field in fieldList()" :key="field" class="min-w-0">
           <span data-dashboard-bone class="h-3 w-24"></span>
           <span data-dashboard-bone class="mt-2.5 h-3.5" :style="'width: ' + skeletonSize(field + section, 1)"></span>
         </div>

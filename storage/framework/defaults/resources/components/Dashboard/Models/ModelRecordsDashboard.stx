@@ -414,10 +414,6 @@ async function load() {
     rows.set(data.rows ?? [])
     anonymizedIds.set((data.anonymizedIds ?? []).map(String))
     anonymizedColumns.set(data.anonymizedColumns ?? [])
-    // Only reassign when the column set actually changes. It is the same for
-    // every page and every sort of a given model, and re-rendering the
-    // header `:for` on each query both wastes work and trips a reconciler
-    // bug that leaves the columns rotated out of order.
     relations.set(data.relations ?? {})
     relationNames.set(data.relationNames ?? {})
     actions.set(data.actions ?? [])
@@ -428,9 +424,7 @@ async function load() {
     const every = data.columnMeta ?? []
     const shown = modelListColumnNames(every.map(column => column.name), data.listColumns, active)
     const nextColumns = shown.map(name => every.find(column => column.name === name)!).filter(Boolean)
-    const sameColumns = nextColumns.length === columnMeta().length
-      && nextColumns.every((c, i) => c.name === columnMeta()[i]?.name)
-    if (!sameColumns) columnMeta.set(nextColumns)
+    columnMeta.set(nextColumns)
     totalCount.set(data.totalCount ?? 0)
     lastPage.set(data.lastPage ?? 1)
     // For a component the app placed on this page: it follows the list.
@@ -844,7 +838,7 @@ onDestroy(() => {
 
   <!-- What is narrowing it now. Always in view, so a filtered list never looks like the whole of it. -->
   <div :if="filterChips().length > 0" data-filter-chips class="flex flex-wrap gap-2 items-center">
-    <span :for="chip in filterChips()" class="inline-flex gap-1.5 items-center pl-2.5 pr-1 h-7 text-[12px] text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-white/10 rounded-full" :data-filter-chip="chip.column">
+    <span :for="chip in filterChips()" :key="chip.column" class="inline-flex gap-1.5 items-center pl-2.5 pr-1 h-7 text-[12px] text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-white/10 rounded-full" :data-filter-chip="chip.column">
       <span class="font-medium" :text="chip.label + ':'"></span>
       <span class="max-w-[16rem] truncate" :text="chip.text"></span>
       <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Clear ' + chip.label + ' filter'" @click="clearFilter(chip.column)">
@@ -860,7 +854,7 @@ onDestroy(() => {
       <span :if="bulkBusy()" :text="bulkProgressLabel()"></span>
     </p>
     <div class="flex flex-wrap gap-2 items-center">
-      <span :for="action in bulkActions()" class="contents">
+      <span :for="action in bulkActions()" :key="action.name" class="contents">
         <Button
           variant="secondary"
           size="sm"
@@ -947,7 +941,7 @@ onDestroy(() => {
                 @change="toggleAllSelected()"
               />
             </th>
-            <th :for="column in columnMeta()" scope="col" class="px-3 py-2 whitespace-nowrap group" :aria-sort="sort() === column.name ? (dir() === 'asc' ? 'ascending' : 'descending') : null">
+            <th :for="column in columnMeta()" :key="column.name" scope="col" class="px-3 py-2 whitespace-nowrap group" :aria-sort="sort() === column.name ? (dir() === 'asc' ? 'ascending' : 'descending') : null">
               <button :if="canSort(column)" type="button" @click="toggleSort(column)" :class="headerClass(column)" data-dashboard-muted>
                 <span>{{ column.label }}</span>
                 <span aria-hidden="true" :class="sortIconClass(column)"></span>
@@ -962,7 +956,7 @@ onDestroy(() => {
         <tbody :class="bodyClass()" :aria-busy="loading() ? 'true' : null">
           <!-- One hover colour for the row and its sticky Actions cell, opaque so
                the columns scrolling under that cell never show through it. -->
-          <tr :for="row in rows()" class="hover:bg-[var(--row-hover)] transition-colors [--row-hover:#fafafa] dark:[--row-hover:#232323] group">
+          <tr :for="row in rows()" :key="rowId(row)" class="hover:bg-[var(--row-hover)] transition-colors [--row-hover:#fafafa] dark:[--row-hover:#232323] group">
             <td :if="selectable()" class="pl-3 pr-1 py-2 w-8">
               <input
                 type="checkbox"
@@ -973,7 +967,7 @@ onDestroy(() => {
                 @change="toggleSelected(row)"
               />
             </td>
-            <td :for="column in columnMeta()" :class="cellClass(column)" :title="cellValue(row, column)" data-dashboard-ink>
+            <td :for="column in columnMeta()" :key="column.name" :class="cellClass(column)" :title="cellValue(row, column)" data-dashboard-ink>
               <StxLink :if="relationHref(row, column)" :to="relationHref(row, column)" class="font-medium text-blue-600 dark:text-blue-400 hover:underline">{{ cellValue(row, column) }}</StxLink>
               <span :if="cellKind(row, column) === 'text'">{{ cellValue(row, column) }}</span>
               <ModelBadge :if="cellKind(row, column) === 'badge'" :text="cellValue(row, column)" :tone="cellTone(row, column)" />

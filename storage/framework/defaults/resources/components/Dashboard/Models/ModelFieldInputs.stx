@@ -58,7 +58,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
 </script>
 
 <div class="flex flex-col gap-5">
-  <div :for="field in fields()" class="contents">
+  <div :for="field in fields()" :key="field.name" class="contents">
     <Toggle
       :if="field.type === 'boolean'"
       :name="field.name"

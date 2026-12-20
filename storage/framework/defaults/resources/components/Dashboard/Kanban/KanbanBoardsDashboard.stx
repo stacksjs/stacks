@@ -185,7 +185,7 @@
     <!-- Loading -->
     <div :if="loading" role="status" class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
       <span class="sr-only">Loading boards</span>
-      <div :for="board in [0, 1, 2, 3]" aria-hidden="true" data-dashboard-skeleton class="overflow-hidden bg-white dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800">
+      <div :for="board in [0, 1, 2, 3]" :key="board" aria-hidden="true" data-dashboard-skeleton class="overflow-hidden bg-white dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800">
         <span data-dashboard-bone class="h-2 w-full" style="border-radius: 0"></span>
         <div class="px-4 py-3">
           <span data-dashboard-bone class="h-3.5" :style="'width: ' + (40 + (board % 3) * 15) + '%'"></span>
@@ -212,6 +212,7 @@
     <div :if="!loading && !error && hasBoards" class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
       <article
         :for="board in boards"
+        :key="board.id"
         class="overflow-hidden relative bg-white dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors group"
       >
         <StxLink
@@ -275,6 +276,7 @@
           <div class="flex gap-2 items-center" role="group" aria-label="Board accent color">
             <button
               :for="c in colorChoices"
+              :key="c"
               @click="draftColor.set(c)"
               :class="colorButtonClass(c)"
               :aria-label="'Use ' + c + ' accent'"

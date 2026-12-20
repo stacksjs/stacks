@@ -22,7 +22,7 @@ const fieldList = derived(() => skeletonRange(fields()))
         <span data-dashboard-bone class="h-4 w-36"></span>
       </div>
       <div class="flex flex-col gap-5 p-6">
-        <div :for="field in fieldList()" class="min-w-0">
+        <div :for="field in fieldList()" :key="field" class="min-w-0">
           <span data-dashboard-bone class="h-3" :style="'max-width: 9rem; width: ' + skeletonSize(field, 4)"></span>
           <span data-dashboard-bone class="mt-2 h-9 w-full" style="border-radius: 8px"></span>
         </div>

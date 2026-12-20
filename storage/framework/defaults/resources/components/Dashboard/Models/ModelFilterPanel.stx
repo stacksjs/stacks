@@ -111,18 +111,18 @@ function setExact(filter: ModelListFilter, event: Event): void {
 </script>
 
 <div role="group" aria-label="Filters" data-filter-panel class="grid gap-x-6 gap-y-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 p-4 bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10">
-  <div :for="filter in filters()" class="min-w-0" :data-filter="filter.name" :data-filter-kind="filter.kind">
+  <div :for="filter in filters()" :key="filter.name" class="min-w-0" :data-filter="filter.name" :data-filter-kind="filter.kind">
     <!-- The record picker draws its own label, tied to its search box. -->
     <p :if="filter.kind !== 'relation'" class="mb-1.5 font-medium text-[12px] text-neutral-600 dark:text-neutral-400" :text="filter.label"></p>
 
     <div :if="filter.kind === 'choice'" class="flex flex-wrap gap-1.5">
-      <span :for="option in filter.options" class="contents">
+      <span :for="option in filter.options" :key="option.value" class="contents">
         <Button variant="secondary" size="xs" interaction="toggle" :pressed="chosen(filter, option.value)" @click="toggle(filter, option.value)">{{ option.label }}</Button>
       </span>
     </div>
 
     <div :if="filter.kind === 'boolean'" class="flex flex-wrap gap-1.5">
-      <span :for="choice in YES_NO" class="contents">
+      <span :for="choice in YES_NO" :key="choice.value" class="contents">
         <Button variant="secondary" size="xs" interaction="toggle" :pressed="isAnswer(filter, choice.value)" @click="answer(filter, choice.value)">{{ choice.label }}</Button>
       </span>
     </div>
@@ -142,7 +142,7 @@ function setExact(filter: ModelListFilter, event: Event): void {
         <input type="date" :value="day(filter, 'to')" :aria-label="filter.label + ' to'" :class="boxClass" @change="setDay(filter, 'to', $event)">
       </div>
       <div class="flex flex-wrap gap-1.5">
-        <span :for="preset in presets" class="contents">
+        <span :for="preset in presets" :key="preset.name" class="contents">
           <Button variant="secondary" size="xs" interaction="toggle" :pressed="isPreset(filter, preset.name)" @click="usePreset(filter, preset.name)">{{ preset.label }}</Button>
         </span>
       </div>

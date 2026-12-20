@@ -266,7 +266,7 @@ effect(() => {
         :aria-label="label() || 'Records'"
       >
         <button
-          :for="(option, index) in options()"
+          :for="(option, index) in options()" :key="option.id"
           :id="optionId(index)"
           type="button"
           role="option"
