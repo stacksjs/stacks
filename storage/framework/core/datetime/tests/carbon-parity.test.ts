@@ -281,6 +281,12 @@ describe('CarbonInterval / DateInterval', () => {
 })
 
 describe('CarbonPeriod / DatePeriod', () => {
+  test('measures whole-month steps from the start, so a clamped month does not stick', () => {
+    const dates = (start: string, step: string, end: string) => CarbonPeriod.create(start, step, end).toArray().map(date => date.toDateString())
+    expect(dates('2024-01-31', '1 month', '2024-05-31')).toEqual(['2024-01-31', '2024-02-29', '2024-03-31', '2024-04-30', '2024-05-31'])
+    expect(dates('2024-02-29', '1 year', '2028-03-01')).toEqual(['2024-02-29', '2025-02-28', '2026-02-28', '2027-02-28', '2028-02-29'])
+  })
+
   test('uses the effective direction when inverting an already negative interval', () => {
     const step = CarbonInterval.days(-1).invert()
     expect(step.isInverted()).toBe(false)

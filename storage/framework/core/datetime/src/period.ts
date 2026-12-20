@@ -174,6 +174,10 @@ export class CarbonPeriod implements Iterable<DateTime> {
     }
 
     // The same calendar step can advance, stall or reverse in different months.
+    // A whole-month step is measured from the start, not from the previous
+    // date: Jan 31 + 1 month clamps to Feb 29, and stepping from there gave
+    // Mar 29, Apr 29... for good. From the start it is Mar 31, Apr 30.
+    const monthly = interval.isWholeMonths()
     let current = startDate
     let next = interval.applyTo(current)
     const forward = next.timestamp >= current.timestamp
@@ -209,7 +213,7 @@ export class CarbonPeriod implements Iterable<DateTime> {
       const progress = forward ? next.timestamp > current.timestamp : next.timestamp < current.timestamp
       if (!progress || current.timestamp === endDate?.timestamp) return
       current = next
-      next = interval.applyTo(current)
+      next = monthly ? interval.applyTo(startDate, stepIndex + 2) : interval.applyTo(current)
       stepIndex++
     }
   }

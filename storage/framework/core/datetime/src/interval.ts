@@ -265,6 +265,12 @@ export class CarbonInterval {
       && this.calendarDays() === 0 && this.elapsedMilliseconds() === 0
   }
 
+  /** Whether the interval is made only of years and months (`1 month`, `1 year 6 months`). */
+  isWholeMonths(): boolean {
+    return (this.yearsCount !== 0 || this.monthsCount !== 0)
+      && this.calendarDays() === 0 && this.elapsedMilliseconds() === 0
+  }
+
   isInverted(): boolean {
     return this.totalMilliseconds() < 0
   }
@@ -330,8 +336,10 @@ export class CarbonInterval {
    * Whole days (including those from weeks) follow the local calendar across
    * DST changes. The remaining fraction uses a fixed 24-hour day. Months and
    * years must be integers because their lengths depend on the starting date.
+   * `direction` is a multiplier: -1 subtracts, and 3 applies the interval
+   * three times in one step (no clamping in between).
    */
-  applyTo(date: DateTime, direction: 1 | -1 = 1): DateTime {
+  applyTo(date: DateTime, direction: number = 1): DateTime {
     const sign = (this.inverted ? -1 : 1) * direction
     let result = date
     if (this.yearsCount) result = result.addYears(sign * this.yearsCount)
