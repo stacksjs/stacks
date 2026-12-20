@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { addTranslations, getPluralCategory, hasPluralRule, tc } from '../src/index'
+import { selectPluralMessage } from '../src/pluralization'
 
 /**
  * The plural rules were a hand-written table of 33 languages. Against
@@ -41,5 +42,19 @@ describe('plural categories follow CLDR', () => {
     addTranslations('ca', { files: '{count} fitxer | {count} fitxers' })
     expect(tc('files', 1, {}, 'ca')).toBe('1 fitxer')
     expect(tc('files', 3, {}, 'ca')).toBe('3 fitxers')
+  })
+})
+
+describe('three-part strings in languages with one, few and many', () => {
+  it('reads Russian and Polish three-part strings as one | few | many', () => {
+    const ru = 'файл | файла | файлов'
+    expect([0, 1, 2, 5, 11, 21, 22].map(n => selectPluralMessage(ru, n, 'ru'))).toEqual(['файлов', 'файл', 'файла', 'файлов', 'файлов', 'файл', 'файла'])
+    const pl = 'plik | pliki | plików'
+    expect([1, 2, 5, 21, 22].map(n => selectPluralMessage(pl, n, 'pl'))).toEqual(['plik', 'pliki', 'plików', 'plików', 'pliki'])
+  })
+
+  it('keeps zero | one | other for languages without those forms', () => {
+    const en = 'no items | one item | many items'
+    expect([0, 1, 2].map(n => selectPluralMessage(en, n, 'en'))).toEqual(['no items', 'one item', 'many items'])
   })
 })

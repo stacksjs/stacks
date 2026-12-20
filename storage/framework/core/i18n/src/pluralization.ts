@@ -77,6 +77,22 @@ export function getPluralRule(locale: string): PluralRule {
 }
 
 /**
+ * The categories a three-part string names in a language that has one, few
+ * and a third integer form but no zero or two: `one | few | many` (Russian,
+ * Polish, Ukrainian, Czech) or `one | few | other` (Croatian, Serbian).
+ * Null for every other language, where three parts are zero | one | other.
+ */
+function threeFormCategories(locale: string): [PluralCategory, PluralCategory, PluralCategory] | null {
+  if (customRules[baseLanguage(locale)])
+    return null
+  const rules = runtimeRule(locale) ?? runtimeRule(baseLanguage(locale))
+  const categories = new Set(rules?.resolvedOptions().pluralCategories ?? [])
+  if (!categories.has('one') || !categories.has('few') || categories.has('zero') || categories.has('two'))
+    return null
+  return ['one', 'few', categories.has('many') ? 'many' : 'other']
+}
+
+/**
  * Parse a plural string into its forms
  *
  * Supports formats:
@@ -84,10 +100,14 @@ export function getPluralRule(locale: string): PluralRule {
  * - "zero | one | other" (with zero)
  * - "{0} item | {0} items" (with placeholders)
  * - "no items | one item | {n} items" (with special forms)
+ *
+ * Given a `locale` whose plural rules have one, few and many (or other) but
+ * no zero, three parts are read as those three forms instead.
  */
 export function parsePluralForms(
   str: string,
   separator = '|',
+  locale?: string,
 ): Map<PluralCategory, string> {
   const parts = str.split(separator).map(s => s.trim())
   const forms = new Map<PluralCategory, string>()
@@ -98,6 +118,16 @@ export function parsePluralForms(
   else if (parts.length === 2) {
     forms.set('one', parts[0] ?? '')
     forms.set('other', parts[1] ?? '')
+  }
+  else if (parts.length === 3 && locale && threeFormCategories(locale)) {
+    // In Russian, Ukrainian, Polish, Croatian... three forms are the
+    // language's own one | few | many (Laravel indexes them that way), not
+    // zero | one | other: "файл | файла | файлов" read 1 as "файла".
+    const [one, few, third] = threeFormCategories(locale)!
+    forms.set(one, parts[0] ?? '')
+    forms.set(few, parts[1] ?? '')
+    forms.set(third, parts[2] ?? '')
+    forms.set('other', parts[2] ?? '')
   }
   else if (parts.length === 3) {
     forms.set('zero', parts[0] ?? '')
@@ -244,7 +274,7 @@ export function selectPluralMessage(
 
   // Fall back to CLDR positional selection for any non-explicit segments.
   if (positionalSegments.length > 0) {
-    const forms = parsePluralForms(positionalSegments.join(sep), sep)
+    const forms = parsePluralForms(positionalSegments.join(sep), sep, locale)
     return selectPluralForm(forms, count, locale)
   }
 
