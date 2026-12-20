@@ -2,6 +2,7 @@ import type { Result } from '@stacksjs/error-handling'
 import type { CommandError, Subprocess } from '@stacksjs/types'
 import type { ZlibCompressionOptions } from 'bun'
 import { runCommand } from '@stacksjs/cli'
+import { err } from '@stacksjs/error-handling'
 
 interface ZipOptions {
   cwd?: string
@@ -41,20 +42,14 @@ export async function zip(
   return runCommand(['zip', '-r', toPath, ...sources], options)
 }
 
-/**
- * Extract each archive in `paths`, in order, stopping at the first failure.
- *
- * One `unzip` run per archive: `unzip -o a.zip b.zip` does not extract two
- * archives, it extracts the member named `b.zip` from `a.zip`, so with more
- * than one path nothing was extracted from any archive but the first, and
- * from that one only a member that happened to share the second's name.
- */
-function assertSafeArchiveMembers(archive: string, cwd?: string): void {
+// Inspection command failures use the same Result contract as extraction.
+// Unsafe entries still raise validation errors before extraction starts.
+function inspectArchiveMembers(archive: string, cwd?: string): CommandError | undefined {
   const safeArchive = safeZipArg(archive)
   // Inspect entry paths with `unzip -Z1` (raw entry names, one per line); fail closed if inspection fails.
   const namesProc = Bun.spawnSync(['unzip', '-Z1', safeArchive], { cwd, stdout: 'pipe', stderr: 'pipe' })
   if (namesProc.exitCode !== 0) {
-    throw new Error(`Refusing to extract zip archive: failed to inspect entry names (exit ${namesProc.exitCode})`)
+    return new Error(`Refusing to extract zip archive: failed to inspect entry names (exit ${namesProc.exitCode})`)
   }
   const entries = namesProc.stdout.toString('utf8').split(/\r?\n/).filter(Boolean)
   for (const entry of entries) {
@@ -71,7 +66,7 @@ function assertSafeArchiveMembers(archive: string, cwd?: string): void {
   // Inspect POSIX permission modes with `unzip -Z -s` to reject symlink entries (`l...`); fail closed on error.
   const metaProc = Bun.spawnSync(['unzip', '-Z', '-s', safeArchive], { cwd, stdout: 'pipe', stderr: 'pipe' })
   if (metaProc.exitCode !== 0) {
-    throw new Error(`Refusing to extract zip archive: failed to inspect entry metadata (exit ${metaProc.exitCode})`)
+    return new Error(`Refusing to extract zip archive: failed to inspect entry metadata (exit ${metaProc.exitCode})`)
   }
   const lines = metaProc.stdout.toString('utf8').split(/\r?\n/)
   let totalUncompressedBytes = 0
@@ -90,6 +85,21 @@ function assertSafeArchiveMembers(archive: string, cwd?: string): void {
   }
 }
 
+async function extractArchive(source: string, options?: ZipOptions): Promise<Result<Subprocess, CommandError>> {
+  const failure = inspectArchiveMembers(source, options?.cwd)
+  if (failure)
+    return err(failure)
+  return runCommand(['unzip', '-o', safeZipArg(source)], options)
+}
+
+/**
+ * Extract each archive in `paths`, in order, stopping at the first failure.
+ *
+ * One `unzip` run per archive: `unzip -o a.zip b.zip` does not extract two
+ * archives, it extracts the member named `b.zip` from `a.zip`, so with more
+ * than one path nothing was extracted from any archive but the first, and
+ * from that one only a member that happened to share the second's name.
+ */
 export async function unzip(
   paths: string | string[],
   options?: ZipOptions,
@@ -98,13 +108,11 @@ export async function unzip(
   if (first === undefined)
     throw new Error('unzip() needs at least one archive')
 
-  assertSafeArchiveMembers(first, options?.cwd)
-  let result = await runCommand(['unzip', '-o', safeZipArg(first)], options)
+  let result = await extractArchive(first, options)
   for (const source of rest) {
     if (result.isErr)
       break
-    assertSafeArchiveMembers(source, options?.cwd)
-    result = await runCommand(['unzip', '-o', safeZipArg(source)], options)
+    result = await extractArchive(source, options)
   }
 
   return result
