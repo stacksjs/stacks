@@ -10,6 +10,10 @@ describe('pluralize', () => {
     it('should pluralize words ending in s/sh/ch/x/z with es', () => {
       expect(pluralize.plural('box')).toBe('boxes')
       expect(pluralize.plural('bus')).toBe('buses')
+      // English and Laravel say viruses; viri named a Virus model's table.
+      expect(pluralize.plural('virus')).toBe('viruses')
+      expect(pluralize.singular('viruses')).toBe('virus')
+      expect(pluralize.singular('viri')).toBe('virus')
       expect(pluralize.plural('wish')).toBe('wishes')
       expect(pluralize.plural('watch')).toBe('watches')
       expect(pluralize.plural('buzz')).toBe('buzzes')

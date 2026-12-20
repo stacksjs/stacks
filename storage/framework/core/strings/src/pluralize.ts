@@ -205,7 +205,9 @@ pluralize.addIrregularRule = (single: string, plural: string): void => {
   [/(alias|[^aou]us|t[lm]as|gas|ris)$/i, '$1es'],
   [/(e[mn]u)s?$/i, '$1s'],
   [/([^l]ias|[aeiou]las|[ejzr]as|[iu]am)$/i, '$1'],
-  [/(alumn|syllab|vir|radi|nucle|fung|cact|stimul|termin|bacill|foc|uter|loc|strat)(?:us|i)$/i, '$1i'],
+  // No `vir`: virus is `viruses` in English and in Laravel, and `viri` named a
+  // Virus model's table wrongly. The singular rule still reads `viri` back.
+  [/(alumn|syllab|radi|nucle|fung|cact|stimul|termin|bacill|foc|uter|loc|strat)(?:us|i)$/i, '$1i'],
   [/(alumn|alg|vertebr)(?:a|ae)$/i, '$1ae'],
   [/(seraph|cherub)(?:im)?$/i, '$1im'],
   [/(her|at|gr)o$/i, '$1oes'],
