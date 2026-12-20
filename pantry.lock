@@ -200,7 +200,7 @@
         "@stacksjs/whois": "workspace:*",
         "@ts-charts/plot": "0.2.9",
         "bun-plugin-stx": "^0.2.1040",
-        "pickier": "^0.3.1"
+        "pickier": "^0.4.0"
       },
       "devDependencies": {
         "@stacksjs/validation": "workspace:*",
@@ -1007,7 +1007,7 @@
       "name": "@stacksjs/lint",
       "version": "0.75.883",
       "dependencies": {
-        "pickier": "^0.3.1"
+        "pickier": "^0.4.0"
       },
       "devDependencies": {
         "better-dx": "^0.2.42"
@@ -1776,11 +1776,11 @@
       "source": "pantry",
       "resolved": "registry:gnome.org/libxml2@2.15.4"
     },
-    "gnu.org/binutils@2.46.0": {
+    "gnu.org/binutils@2.46.0.1": {
       "name": "gnu.org/binutils",
-      "version": "2.46.0",
+      "version": "2.46.0.1",
       "source": "pantry",
-      "resolved": "registry:gnu.org/binutils@2.46.0"
+      "resolved": "registry:gnu.org/binutils@2.46.0.1"
     },
     "gnu.org/gcc/libstdcxx@14.3.0": {
       "name": "gnu.org/gcc/libstdcxx",
@@ -1794,11 +1794,11 @@
       "source": "pantry",
       "resolved": "registry:gnu.org/gettext@0.21.1"
     },
-    "gnu.org/gmp@6.3.0": {
+    "gnu.org/gmp@6.3.0.1": {
       "name": "gnu.org/gmp",
-      "version": "6.3.0",
+      "version": "6.3.0.1",
       "source": "pantry",
-      "resolved": "registry:gnu.org/gmp@6.3.0"
+      "resolved": "registry:gnu.org/gmp@6.3.0.1"
     },
     "gnu.org/libiconv@1.19.0.2": {
       "name": "gnu.org/libiconv",
