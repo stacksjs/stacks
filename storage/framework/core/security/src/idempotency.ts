@@ -117,6 +117,13 @@ export async function withIdempotencyKey(options: {
   const compositeKey = JSON.stringify([options.scope, options.idempotencyKey])
   const payloadHash = sha256Hex(canonicalSecurityJson(options.payload))
 
+  function inProgressResponse(): Response {
+    return Response.json(
+      { error: 'idempotency_in_progress', message: 'A request with this Idempotency-Key is currently being processed.' },
+      { status: 409, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '2' } },
+    )
+  }
+
   function buildExistingResponse(existing: StoredIdempotencyRecord): Response {
     if (existing.payloadHash !== payloadHash) {
       return Response.json(
@@ -124,12 +131,8 @@ export async function withIdempotencyKey(options: {
         { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
       )
     }
-    if (existing.inProgress || existing.status === 0) {
-      return Response.json(
-        { error: 'idempotency_in_progress', message: 'A request with this Idempotency-Key is currently being processed.' },
-        { status: 409, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '2' } },
-      )
-    }
+    if (existing.inProgress || existing.status === 0)
+      return inProgressResponse()
     return new Response(existing.body, {
       status: existing.status,
       headers: {
@@ -140,10 +143,8 @@ export async function withIdempotencyKey(options: {
   }
 
   const existing = await options.store.get(compositeKey, nowMs)
-  if (existing) {
-    return buildExistingResponse(existing)
-  }
-
+  // A claim in this worker has a receipt we can await. Only a different
+  // worker needs to signal an in-progress request to the client.
   const inFlight = getInFlightMap(options.store)
   const pending = inFlight.get(compositeKey)
   if (pending) {
@@ -162,30 +163,12 @@ export async function withIdempotencyKey(options: {
     })
   }
 
-  let claimedInStore = false
-  if (typeof options.store.claim === 'function') {
-    const claimLeaseMs = Math.min(60_000, ttlMs)
-    claimedInStore = await options.store.claim({
-      key: compositeKey,
-      payloadHash,
-      status: 0,
-      headers: {},
-      body: '',
-      expiresAtMs: nowMs + claimLeaseMs,
-      inProgress: true,
-    }, nowMs)
-    if (!claimedInStore) {
-      const winner = await options.store.get(compositeKey, nowMs)
-      if (winner) {
-        return buildExistingResponse(winner)
-      }
-      return Response.json(
-        { error: 'idempotency_in_progress', message: 'A request with this Idempotency-Key is currently being processed.' },
-        { status: 409, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '2' } },
-      )
-    }
-  }
+  if (existing)
+    return buildExistingResponse(existing)
 
+  // Reserve locally before awaiting the durable claim. Concurrent readers
+  // may both have observed an empty store.
+  let claimedInStore = false
   let resolveReservation!: (value: { status: number, headers: Record<string, string>, body: string, cacheable: boolean }) => void
   let rejectReservation!: (reason?: unknown) => void
   const reservationPromise = new Promise<{ status: number, headers: Record<string, string>, body: string, cacheable: boolean }>((resolve, reject) => {
@@ -197,6 +180,29 @@ export async function withIdempotencyKey(options: {
   inFlight.set(compositeKey, { payloadHash, promise: reservationPromise })
 
   try {
+    if (options.store.claim) {
+      claimedInStore = await options.store.claim({
+        key: compositeKey,
+        payloadHash,
+        status: 0,
+        headers: {},
+        body: '',
+        expiresAtMs: nowMs + Math.min(60_000, ttlMs),
+        inProgress: true,
+      }, nowMs)
+      if (!claimedInStore) {
+        const winner = await options.store.get(compositeKey, nowMs)
+        const response = winner ? buildExistingResponse(winner) : inProgressResponse()
+        resolveReservation({
+          status: response.status,
+          headers: Object.fromEntries(response.headers),
+          body: await response.clone().text(),
+          cacheable: false,
+        })
+        return response
+      }
+    }
+
     const response = await options.execute()
     const body = await response.clone().text()
     const headers: Record<string, string> = {}
