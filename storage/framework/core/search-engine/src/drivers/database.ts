@@ -610,7 +610,10 @@ const databaseDriver: SearchEngineDriver = {
       ? new Set(settings.sortableAttributes.filter(c => SAFE_SQL_IDENT.test(c)))
       : undefined
 
-    const tokens = resolved.query.trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, MAX_SEARCH_TOKENS)
+    // Not lowercased here: the database folds both sides below. JS folds
+    // non-ASCII ('É' to 'é') where SQLite's LOWER() does not, so a search for
+    // 'Émile' used to miss a row holding exactly 'Émile'.
+    const tokens = resolved.query.trim().split(/\s+/).filter(Boolean).slice(0, MAX_SEARCH_TOKENS)
     if (tokens.length > 0) {
       let columns: string[] = []
       const rawQueryBy = params.query_by ?? params.queryBy
@@ -635,11 +638,12 @@ const databaseDriver: SearchEngineDriver = {
         })
         .slice(0, MAX_SEARCH_COLUMNS)
       if (validColumns.length > 0) {
+        const textType = dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess' ? 'CHAR' : 'TEXT'
         for (const token of tokens) {
           const pattern = `%${escapeLike(token)}%`
           const orParts = validColumns.map((col) => {
             sqlParams.push(pattern)
-            return `LOWER(${castAsTextExpr(col, dialect)}) LIKE ? ESCAPE '!'`
+            return `LOWER(${castAsTextExpr(col, dialect)}) LIKE LOWER(CAST(? AS ${textType})) ESCAPE '!'`
           })
           whereClauses.push(`(${orParts.join(' OR ')})`)
         }

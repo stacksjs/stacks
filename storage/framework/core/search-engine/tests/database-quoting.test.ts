@@ -86,5 +86,14 @@ describe('Database search driver SQL quoting & dialect-aware CAST', () => {
       const doc = await databaseDriver.getDocument('order', 1)
       expect(doc.user).toBe('alice')
     })
+
+    it('finds exact non-ASCII text, which SQLite LOWER() does not fold', async () => {
+      getDatabase().run(`INSERT INTO "order" ("group", "user", "key", "deleted_at") VALUES ('gamma', 'Émile', 'k-400', NULL)`)
+      const res = await databaseDriver.search('order', { q: 'Émile', query_by: ['user'] })
+      expect(res.hits.map((h: Record<string, unknown>) => h.user)).toEqual(['Émile'])
+      // ASCII stays case-insensitive.
+      const ascii = await databaseDriver.search('order', { q: 'ALICE', query_by: ['user'] })
+      expect(ascii.hits.map((h: Record<string, unknown>) => h.user)).toEqual(['alice'])
+    })
   })
 })
