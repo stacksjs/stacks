@@ -52,6 +52,12 @@ describe('@stacksjs/database round-2 hardening edge cases', () => {
       const pgSpaced = parseSqlDateTime('2026-08-04 01:52:47 +02:00')
       expect(pgSpaced?.toISOString()).toBe('2026-08-03T23:52:47.000Z')
 
+      // What String(date) makes of a Date names its own zone: no UTC `Z` is added to it.
+      const stringified = parseSqlDateTime('Sun Dec 20 2026 06:46:24 GMT-0800 (Pacific Standard Time)')
+      expect(stringified?.toISOString()).toBe('2026-12-20T14:46:24.000Z')
+      const round = new Date('2026-12-20T14:46:24.000Z')
+      expect(parseSqlDateTime(String(round))?.toISOString()).toBe(round.toISOString())
+
       // Bare YYYY-MM-DD date must not misinterpret the day (`-15`) as a 2-digit timezone offset!
       const bareDate = parseSqlDateTime('2024-06-15')
       expect(bareDate?.toISOString()).toBe('2024-06-15T00:00:00.000Z')

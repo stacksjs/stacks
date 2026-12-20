@@ -12,6 +12,12 @@ function errorTimestamp(value: unknown): Date {
   return parseSqlDateTime(value) ?? new Date(Number.NaN)
 }
 
+/** `created_at` as UTC ISO text, whatever form the driver returned it in. */
+function timestampText(value: unknown): string {
+  const date = errorTimestamp(value)
+  return Number.isNaN(date.getTime()) ? String(value ?? '') : date.toISOString()
+}
+
 export type ErrorResolution = 'unresolved' | 'resolved' | 'ignored'
 
 export interface ErrorRecord {
@@ -139,7 +145,8 @@ export async function fetchGrouped(): Promise<GroupedError[]> {
     type: String(row.type ?? ''),
     message: String(row.message ?? ''),
     resolution: decodeLegacyResolution(row),
-    created_at: String(row.created_at ?? ''),
+    // MySQL hands back a Date: read it as one, not as the text String() makes of it.
+    created_at: timestampText(row.created_at),
   }))
 
   // Group errors by type + message combination
