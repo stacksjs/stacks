@@ -136,6 +136,11 @@ const config: PickierOptions & LintConfig = {
     'yaml/valid-yaml': 'error',
     // Model-driven migrations — define schemas in ./app/models and generate migrations via buddy
     'pickier/no-handrolled-migrations': 'error',
+    // Declarative routes & idiomatic Actions — 1 route per line, auto-extracts inline handlers on --fix
+    'pickier/no-inline-route-handlers': 'error',
+    'pickier/stacks-route-hygiene': 'warn',
+    // Logical blank-line spacing around control-flow blocks, early-exit guards, and multi-line route groups
+    'style/padding-line-between-statements': 'warn',
   },
 
   ignores: [
