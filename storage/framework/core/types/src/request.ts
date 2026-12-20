@@ -1,5 +1,5 @@
 import type { Infer, IsRequired } from '@stacksjs/ts-validation'
-import type { AuthToken } from './oauth'
+import type { AccessToken, AuthToken } from './oauth'
 import type { MalwareDriverName, MalwareScanResult } from './malware'
 
 export interface UploadedFileStoreOptions {
@@ -499,6 +499,76 @@ export interface RequestInstance<
   merge(data: Partial<TFields>): void
 
   /**
+   * Merge additional values only for keys that are currently missing
+   */
+  mergeIfMissing?: (data: Partial<TFields>) => void
+
+  /**
+   * Read parsed JSON body fields only (never merged with route path params or query strings)
+   */
+  getJsonBody?: <T = Record<string, unknown>>() => T
+
+  /**
+   * Check if input key(s) are empty / not filled (inverse of `filled`)
+   */
+  isNotFilled?: (key: string | string[]) => boolean
+
+  /**
+   * Check if at least one of the listed keys is filled
+   */
+  anyFilled?: (keys: string[]) => boolean
+
+  /**
+   * Execute callback when an input key is missing
+   */
+  whenMissing?: (key: string, callback: () => void, defaultCallback?: (value: unknown) => void) => void
+
+  /**
+   * Whether the client expects a JSON response
+   */
+  expectsJson?: () => boolean
+
+  /**
+   * Whether the client explicitly prefers JSON in its `Accept` header
+   */
+  wantsJson?: () => boolean
+
+  /**
+   * Whether the request's `Accept` header accepts any of the supplied content types
+   */
+  accepts?: (contentTypes: string | string[]) => boolean
+
+  /**
+   * Whether the request was issued via XMLHttpRequest
+   */
+  ajax?: () => boolean
+
+  /**
+   * Match the request pathname against one or more wildcard patterns
+   */
+  is?: (...patterns: string[]) => boolean
+
+  /**
+   * Match the current route's name against one or more wildcard patterns
+   */
+  routeIs?: (...patterns: string[]) => boolean
+
+  /**
+   * Current full URL with additional/updated query parameters merged in
+   */
+  fullUrlWithQuery?: (query: Record<string, unknown>) => string
+
+  /**
+   * Current full URL with the specified query parameter(s) removed
+   */
+  fullUrlWithoutQuery?: (keys: string | string[]) => string
+
+  /**
+   * Verify whether this request carries a valid HMAC URL signature
+   */
+  hasValidSignature?: (options?: { absolute?: boolean }) => boolean
+
+  /**
    * Get all input keys — returns model field names when model-aware
    */
   keys: () => (keyof TFields & string)[]
@@ -715,10 +785,20 @@ export interface RequestInstance<
   // ==========================================================================
 
   json: <T = any>() => Promise<T>
+  text?: () => Promise<string>
+  blob?: () => Promise<Blob>
+  formData?: () => Promise<FormData>
   isEmpty: () => boolean
   browser: () => string | null
   ip: () => string | null
   ipForRateLimit: () => string | null
   getMethod: () => HttpMethod
   user: () => Promise<UserJsonResponse | undefined>
+  userToken?: () => Promise<AccessToken | undefined>
+  tokenCan?: (ability: string) => Promise<boolean>
+  tokenCant?: (ability: string) => Promise<boolean>
+  can?: (ability: string, ...args: unknown[]) => Promise<boolean>
+  cannot?: (ability: string, ...args: unknown[]) => Promise<boolean>
+  authorize?: (ability: string, ...args: unknown[]) => Promise<void>
+  getModel?: <T = unknown>(name: string) => T | undefined
 }

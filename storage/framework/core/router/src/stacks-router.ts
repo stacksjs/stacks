@@ -17,6 +17,7 @@ import type { Middleware } from './middleware'
 // Side-import the EnhancedRequest module augmentation so every `req._foo`
 // and `req.input(...)` access in this file type-checks without `as any`
 // (stacksjs/stacks#1863 T-3).
+import type { RequiredStacksRequestMacros } from './request-augmentation'
 import './request-augmentation'
 import { recordPeerSocketSource } from './peer-socket-store'
 import process from 'node:process'
@@ -624,10 +625,22 @@ type StripParamColumns<TPath extends string>
       ? Col extends string ? `${Before}{${Param}}${StripParamColumns<After>}` : TPath
       : TPath
 
+/**
+ * The enhanced request shape delivered to inline route handlers at runtime.
+ * Combines bun-router's path-narrowed `RequestFor<TPath>` with Stacks's
+ * unconditionally installed request macros (including `get`, `string`,
+ * `integer`, `user()`, `getJsonBody`, `can`, `authorize`, etc.) so route
+ * callbacks never need `(request: any)` or explicit annotations.
+ */
+type StacksInlineRequest<TPath extends string>
+  = Omit<RequestFor<StripParamColumns<TPath>>, 'getParamAsInt' | keyof RequiredStacksRequestMacros>
+    & RequiredStacksRequestMacros
+    & {
+      getParamAsInt: (key: keyof RequestFor<StripParamColumns<TPath>>['params'] & string) => number | null
+    }
+
 type TypedInlineRouteHandler<TPath extends string>
-  = (_req: Omit<RequestFor<StripParamColumns<TPath>>, 'getParamAsInt'> & {
-    getParamAsInt: (key: keyof RequestFor<StripParamColumns<TPath>>['params'] & string) => number | null
-  }) => ActionResult | Promise<ActionResult>
+  = (_req: StacksInlineRequest<TPath>) => ActionResult | Promise<ActionResult>
 
 export type StacksHandler = ActionPath | InlineRouteHandler | RouterAction
 
@@ -5873,7 +5886,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // Register a fallback handler invoked whenever no explicit route matches
-    fallback(handler: StacksHandler) {
+    fallback(handler: StacksHandler | TypedInlineRouteHandler<any>) {
       const fallbackKey = 'FALLBACK:*'
       const state: RouteRuntimeState = {
         csrfMode: CSRF_SKIPPED,
@@ -5881,7 +5894,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         ...(typeof handler === 'string' ? { handlerKey: handler } : typeof handler === 'function' ? { isClosure: true } : {}),
       }
       routeStates.set(fallbackKey, state)
-      fallbackRouteHandler = createMiddlewareHandler(bunRouter, routeStates, fallbackKey, handler, csrfEnabled)
+      fallbackRouteHandler = createMiddlewareHandler(bunRouter, routeStates, fallbackKey, handler as StacksHandler, csrfEnabled)
       return createChainableRoute(routeStates, fallbackKey, false, [], instanceNamedRoutes)
     },
 
@@ -6467,7 +6480,10 @@ export interface StacksRouterInstance {
    * Register a fallback handler invoked whenever an incoming request matches
    * no registered route (Laravel's `Route::fallback(...)`).
    */
-  fallback: (handler: StacksHandler) => ChainableRoute
+  fallback: {
+    (handler: TypedInlineRouteHandler<string>): ChainableRoute
+    (handler: StacksHandler): ChainableRoute
+  }
   /**
    * Register an explicit route model binding for `param` (accepts either a
    * resolver function or a bindable ORM model class/object).

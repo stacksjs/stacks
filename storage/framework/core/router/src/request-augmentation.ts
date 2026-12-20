@@ -417,12 +417,43 @@ export interface StacksRequestMacros {
  */
 export type StacksRequestExtensions = StacksRequestMarkers & StacksRequestMacros
 
+/**
+ * The complete set of Stacks runtime request macros that `enhanceRequest()`
+ * unconditionally attaches onto every dispatched request via
+ * `stacksRequestPrototype`. Intersected onto inline route handlers so callers
+ * can write `route.get('/search', async (request) => { ... })` with zero type
+ * annotations and zero `?.` guards.
+ */
+export type RequiredStacksRequestMacros = {
+  [K in keyof StacksRequestMacros]-?: NonNullable<StacksRequestMacros[K]>
+}
+
 declare module '@stacksjs/bun-router' {
   // eslint-disable-next-line ts/no-empty-object-type
   interface EnhancedRequest extends StacksRequestMarkers {
+    get?: StacksRequestMacros['get']
+    getJsonBody?: StacksRequestMacros['getJsonBody']
+    merge?: StacksRequestMacros['merge']
+    keys?: StacksRequestMacros['keys']
+    string?: StacksRequestMacros['string']
+    integer?: StacksRequestMacros['integer']
+    float?: StacksRequestMacros['float']
+    boolean?: StacksRequestMacros['boolean']
+    array?: StacksRequestMacros['array']
+    date?: StacksRequestMacros['date']
+    enum?: StacksRequestMacros['enum']
+    collect?: StacksRequestMacros['collect']
+    whenHas?: StacksRequestMacros['whenHas']
+    whenFilled?: StacksRequestMacros['whenFilled']
+    isValue?: StacksRequestMacros['isValue']
+    getFiles?: StacksRequestMacros['getFiles']
     allFiles?: StacksRequestMacros['allFiles']
+    userToken?: StacksRequestMacros['userToken']
     tokenCan?: StacksRequestMacros['tokenCan']
+    tokenCant?: StacksRequestMacros['tokenCant']
     can?: StacksRequestMacros['can']
+    cannot?: StacksRequestMacros['cannot']
+    authorize?: StacksRequestMacros['authorize']
     validate?: StacksRequestMacros['validate']
     getModel?: StacksRequestMacros['getModel']
     mergeIfMissing?: StacksRequestMacros['mergeIfMissing']
