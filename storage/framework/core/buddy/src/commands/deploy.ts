@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { missingQueueWorkerProblem } from '../deploy-queue-worker'
+import { reportUnmanagedRecords } from '../dns-unmanaged'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runAction } from '@stacksjs/actions/run-action'
 import { assertPublicationAllowed } from '@stacksjs/actions/publication-preflight'
@@ -6254,27 +6255,16 @@ export async function reconcileHetznerDns(sites: Record<string, any>, ip: string
     logger.warn(`DNS: ${declaredProblem}`)
 
   if (providerConfigs.length === 0) {
-    if (!declaredProblem)
+    // Nothing can be written, but a record that is already right needs
+    // nothing: only the names that are not are worth a warning.
+    const left = await reportUnmanagedRecords(hostnames, ip, 'no DNS provider credentials are set (PORKBUN_API_KEY/…)', logger)
+    if (left > 0 && !declaredProblem)
       logger.warn('DNS: no DNS provider credentials found (PORKBUN_API_KEY/…); skipping DNS reconciliation.')
-    for (const fqdn of hostnames)
-      logger.info(`  Point manually:  A ${fqdn} → ${ip}`)
     return published
   }
 
   const { reconcileAddressRecords } = await import('@stacksjs/ts-cloud')
   logger.info('Reconciling DNS records...')
-
-  // Best-effort A-record lookup so externally managed domains that already
-  // point at the box read as healthy instead of warning on every deploy.
-  const resolveA = async (fqdn: string): Promise<string[]> => {
-    try {
-      const { resolve4 } = await import('node:dns/promises')
-      return await resolve4(fqdn)
-    }
-    catch {
-      return []
-    }
-  }
 
   for (const [domain, group] of byBase) {
     // Exactly the hostnames the gateway routes for this base — the apex, the
@@ -6292,15 +6282,7 @@ export async function reconcileHetznerDns(sites: Record<string, any>, ip: string
       if (!provider) {
         // No configured provider owns this zone — the records may still be
         // correct (managed at the registrar). Only warn when they aren't.
-        for (const fqdn of fqdns) {
-          const current = await resolveA(fqdn)
-          if (current.includes(ip))
-            logger.success(`  DNS: ${fqdn} → ${ip} (externally managed, already correct)`)
-          else if (current.length === 0)
-            logger.warn(`  DNS: ${fqdn} does not resolve and no configured provider manages ${domain} - create it manually: A ${fqdn} → ${ip}`)
-          else
-            logger.warn(`  DNS: ${fqdn} resolves to ${current.join(', ')} but this deploy targets ${ip}, and no configured provider manages ${domain} - update it manually: A ${fqdn} → ${ip}`)
-        }
+        await reportUnmanagedRecords(fqdns, ip, `no configured provider manages ${domain}`, logger)
         continue
       }
       for (const fqdn of fqdns) {
