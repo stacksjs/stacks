@@ -547,5 +547,7 @@ describe('Collection extensions on collect() and standalone helpers', () => {
     expect(collect(rows).value('email')).toBe('ada@stacksjs.com')
     expect(collect<{ email?: string }>([]).value('email')).toBeUndefined()
     expect(collect<{ email?: string }>([]).value('email', 'fallback@stacksjs.com')).toBe('fallback@stacksjs.com')
+    // Like Laravel, the first item that has a value for the key, not only the first item.
+    expect(value([{ b: 1 }, { a: null }, { a: 2 }] as Array<{ a?: number | null, b?: number }>, 'a')).toBe(2)
   })
 })

@@ -334,7 +334,8 @@ export function select<T, K extends keyof T>(
 }
 
 /**
- * Retrieve the value of `key` from the first item in the list (Laravel `Collection::value`).
+ * Retrieve the value of `key` from the first item that has a non-null value for it
+ * (Laravel `Collection::value`), or `defaultValue` when none does.
  */
 export function value<T, K extends keyof T>(
   items: readonly T[],
@@ -350,16 +351,16 @@ export function value<T, K extends keyof T, D = undefined>(
   key: K,
   defaultValue?: D,
 ): T[K] | D | undefined {
-  if (items.length === 0) return defaultValue
-  const first = items[0]
-  if (first === null || first === undefined || typeof first !== 'object') {
-    return defaultValue
+  // Laravel reads the first item whose value for the key is not null: the
+  // first item alone gave `undefined` for [{ b: 1 }, { a: 2 }] and 'a'.
+  for (const item of items) {
+    if (item === null || item === undefined || typeof item !== 'object' || !Object.hasOwn(item as object, key))
+      continue
+    const found = (item as Record<PropertyKey, unknown>)[key]
+    if (found !== null && found !== undefined)
+      return found as T[K]
   }
-  if (!Object.hasOwn(first as object, key)) {
-    return defaultValue
-  }
-  const found = (first as Record<PropertyKey, unknown>)[key]
-  return found === undefined ? defaultValue : (found as T[K])
+  return defaultValue
 }
 
 /**
