@@ -21,7 +21,7 @@
  * `bun run typecheck`.
  */
 
-import type { StacksEnv } from '../src/types'
+import type { FrameworkEnv, StacksEnv } from '../src/types'
 import { env } from '../src'
 
 // ── each variable is typed by its validator ───────────────────────────────
@@ -62,6 +62,14 @@ export function optionality(): void {
 // the other must not drop the other.
 export const awsBucket: string | undefined = env.AWS_BUCKET
 export const redisHost: string | undefined = env.REDIS_HOST
+
+// ── and only the framework's own ──────────────────────────────────────────
+
+// `PREDICTHQ_DB_PASSWORD` is a secret of the stacksjs.com box, which the
+// framework repository's own `config/cloud.ts` reads from `process.env`.
+// Declared in `FrameworkEnv`, it was offered by every application's `env`.
+type NotFrameworkEnv<TKey extends string> = TKey extends keyof FrameworkEnv ? never : TKey
+export const boxOnly: NotFrameworkEnv<'PREDICTHQ_DB_PASSWORD'> = 'PREDICTHQ_DB_PASSWORD'
 
 // ── the schema's keys reached `StacksEnv` at all ──────────────────────────
 
