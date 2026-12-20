@@ -31,6 +31,25 @@ const MIME_TYPES: Record<string, string> = {
   mp4: 'video/mp4',
   mp3: 'audio/mpeg',
   wav: 'audio/wav',
+  // Formats an upload commonly is. Without them a .webp or .avif was stored as
+  // octet-stream (its public URL downloaded instead of displaying), and a
+  // presigned upload signed that type, so a browser PUT sending the real one
+  // failed with SignatureDoesNotMatch.
+  webp: 'image/webp',
+  avif: 'image/avif',
+  heic: 'image/heic',
+  ico: 'image/x-icon',
+  csv: 'text/csv',
+  md: 'text/markdown',
+  mjs: 'application/javascript',
+  wasm: 'application/wasm',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+  ogg: 'audio/ogg',
+  m4a: 'audio/mp4',
+  woff: 'font/woff',
+  woff2: 'font/woff2',
+  ttf: 'font/ttf',
 }
 
 /**
