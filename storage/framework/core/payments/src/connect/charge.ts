@@ -74,7 +74,11 @@ export const manageDestinationCharge: ManageDestinationCharge = (() => {
     if (!Number.isFinite(percent) || percent < 0 || percent > 100)
       throw new Error(`[payments/connect] platformFeePercent must be between 0 and 100, got ${percent}`)
 
-    return Math.floor((amount * percent) / 100)
+    // Snap float noise before flooring, as destinationFeeCents does: 18.4%
+    // of 375 computes as 68.99999999999999, which floored to 68, not 69.
+    const exact = (amount * percent) / 100
+    const snapped = Math.abs(exact - Math.round(exact)) < 1e-9 ? Math.round(exact) : exact
+    return Math.floor(snapped)
   }
 
   /**

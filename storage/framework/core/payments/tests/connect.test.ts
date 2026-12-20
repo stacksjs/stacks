@@ -22,6 +22,9 @@ describe('@stacksjs/payments - Connect', () => {
       // only justifies 33, and on small amounts an up-rounded fee can pass the
       // charge itself, which Stripe rejects outright.
       expect(applicationFeeFor(101, { platformFeePercent: 33 })).toBe(33)
+      // Float noise is snapped before flooring: 375 * 18.4% is 69, not 68.
+      expect(applicationFeeFor(375, { platformFeePercent: 18.4 })).toBe(69)
+      expect(applicationFeeFor(10_000, { platformFeePercent: 0.57 })).toBe(57)
     })
 
     test('an explicit amount wins over a percentage', () => {
