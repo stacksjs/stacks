@@ -59,8 +59,11 @@ interface DynamicQuery {
     /** Grouped conditions, built inside the callback. */
     (_group: (_qb: DynamicQuery) => DynamicQuery): DynamicQuery
   }
-  orWhere: (_column: string, _operator: string, _value: unknown) => DynamicQuery
-  orWhereRaw?: (_sql: string, _bindings?: readonly unknown[]) => DynamicQuery
+  orWhere: {
+    (_column: string, _operator: string, _value: unknown): DynamicQuery
+    /** A fragment with bound values, rendered at its position. */
+    (_fragment: { sql: string, parameters: readonly unknown[] }): DynamicQuery
+  }
   whereIn: (_column: string, _values: readonly unknown[]) => DynamicQuery
   whereNull: (_column: string) => DynamicQuery
   whereNotNull: (_column: string) => DynamicQuery
@@ -1019,16 +1022,21 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             return true
           })
           .slice(0, 5)
-        const escapedSearch = searchTerm ? searchTerm.replace(/[\\%_]/g, ch => `\\${ch}`) : ''
+        // `!` escapes the wildcards: a backslash in `ESCAPE '\'` is an
+        // unterminated literal on MySQL, which also reads "col" as a string.
+        const escapedSearch = searchTerm ? searchTerm.replace(/[!%_]/g, ch => `!${ch}`) : ''
         const likePattern = `%${escapedSearch}%`
+        const searchColumn = dialectCapabilities(queryBuilderConfig.dialect).wire === 'mysql'
+          ? (col: string) => `\`${col}\``
+          : (col: string) => `"${col}"`
+        // A bound fragment through orWhere(): the db builder's orWhereRaw()
+        // takes no bindings and threw, so every ?search= answered 500.
+        const searchClause = (qb: DynamicQuery, col: string): DynamicQuery =>
+          qb.orWhere({ sql: `${searchColumn(col)} LIKE ? ESCAPE '!'`, parameters: [likePattern] })
         if (searchTerm && searchableFields.length > 0) {
           query = query.where((qb: DynamicQuery) => {
             for (const field of searchableFields) {
-              const col = toSnakeCase(field)
-              if (typeof qb.orWhereRaw === 'function')
-                qb = qb.orWhereRaw(`"${col}" LIKE ? ESCAPE '\\'`, [likePattern])
-              else
-                qb = qb.orWhere(col, 'like', likePattern)
+              qb = searchClause(qb, toSnakeCase(field))
             }
             return qb
           })
@@ -1158,11 +1166,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             if (searchTerm && searchableFields.length > 0) {
               countQuery = countQuery.where((qb: DynamicQuery) => {
                 for (const field of searchableFields) {
-                  const col = toSnakeCase(field)
-                  if (typeof qb.orWhereRaw === 'function')
-                    qb = qb.orWhereRaw(`"${col}" LIKE ? ESCAPE '\\'`, [likePattern])
-                  else
-                    qb = qb.orWhere(col, 'like', likePattern)
+                  qb = searchClause(qb, toSnakeCase(field))
                 }
                 return qb
               })
