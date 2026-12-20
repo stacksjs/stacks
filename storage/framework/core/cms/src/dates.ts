@@ -10,12 +10,23 @@
 let lastSqlTimestampMs = -1
 let lastSqlTimestamp = ''
 
+/**
+ * A date-time string with no zone, read as UTC. That is the form this function
+ * writes, so text it produced came back shifted by the server's offset from
+ * UTC when passed through again: a stored timestamp re-saved on a server in
+ * Los Angeles moved eight hours.
+ */
+function utcIfZoneless(value: string): string {
+  const text = value.trim()
+  return /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(text) ? `${text.replace(' ', 'T')}Z` : value
+}
+
 /** Format a Date, Unix ms timestamp, or date string as UTC `YYYY-MM-DD HH:MM:SS`. */
 export function formatDate(date: Date | number | string): string {
   const d = typeof date === 'number'
     ? new Date(date)
     : typeof date === 'string'
-      ? new Date(date)
+      ? new Date(utcIfZoneless(date))
       : date
   if (!(d instanceof Date) || Number.isNaN(d.getTime()))
     throw new Error(`Invalid date value: ${String(date)}`)
