@@ -18,6 +18,7 @@ import type {
   TemporaryUrlOptions,
   Visibility,
 } from '../types'
+import { publicUrlFor } from '../filesystem-common'
 import { mimeFromExtension } from '../mime-from-extension'
 import { createDirectoryListing, normalizeExpiryToDate } from '../types'
 
@@ -588,12 +589,12 @@ export class InMemoryStorageAdapter implements StorageAdapter {
   }
 
   async publicUrl(path: string, options: PublicUrlOptions = {}): Promise<string> {
-    // Mirrors local.ts (stacksjs/stacks#1873 S-9): explicit domain
-    // wins, otherwise fall back to APP_URL, otherwise localhost.
-    // Pre-fix the memory driver silently localhost-prefixed every
-    // URL even in production — same bug shape as the local driver.
-    const base = (options.domain || process.env.APP_URL || 'http://localhost').replace(/\/$/, '')
-    return `${base}/${this.normalizePath(path)}`
+    // The local disk's URL exactly: explicit domain, else APP_URL, else
+    // localhost, with each path segment encoded and a scheme-less host read as
+    // https. Built here by hand, a fake disk gave `/John Doe.png` and relative
+    // `stacks.localhost/...` URLs that no real disk produces, so tests asserted
+    // what production never serves.
+    return publicUrlFor(this.normalizePath(path), { domain: options.domain || undefined })
   }
 
   async temporaryUrl(path: string, options: TemporaryUrlOptions): Promise<string> {

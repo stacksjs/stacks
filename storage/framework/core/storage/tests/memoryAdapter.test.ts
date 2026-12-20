@@ -277,6 +277,12 @@ describe('InMemoryStorageAdapter', () => {
       expect(url).toBe('https://cdn.example.com/custom.txt')
     })
 
+    it('encodes the path and gives a scheme-less domain https, as real disks do', async () => {
+      expect(await adapter.publicUrl('avatars/John Doe #1.png', { domain: 'https://cdn.example.com' }))
+        .toBe('https://cdn.example.com/avatars/John%20Doe%20%231.png')
+      expect(await adapter.publicUrl('a.png', { domain: 'stacks.localhost' })).toBe('https://stacks.localhost/a.png')
+    })
+
     it('should generate temporary URL', async () => {
       await adapter.write('temp.txt', 'content')
       const url = await adapter.temporaryUrl('temp.txt', { expiresIn: 3600 })
