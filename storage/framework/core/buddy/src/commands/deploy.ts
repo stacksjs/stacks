@@ -17,7 +17,7 @@ import { applyPrivateCloudOverlay, resolvePrivateCloudOverlay } from '../cloud-h
 import { resolvePrivateTenants } from '../cloud-tenants'
 import { addDomain, configDnsDomains, desiredDnsRecords, dnsRecordInScope, hasUserDomainBeenAddedToCloud, syncDnsConfig } from '@stacksjs/dns'
 import { loadProjectDnsConfig } from '../config'
-import { env } from '@stacksjs/env'
+import { env, isLoopbackUrl } from '@stacksjs/env'
 import { Action } from '@stacksjs/enums'
 import { path as p } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
@@ -6894,9 +6894,9 @@ async function configureDomain(domain: string, options: DeployOptions, startTime
     process.exit(ExitCode.FatalError)
   }
 
-  // TODO: we can improve this check at some point, otherwise domains that legitimately include the word localhost will fail
+  // Only the parsed host decides: `mylocalhostapp.com` is a real domain.
   // TODO: add check for whether the local APP_ENV is getting deployed, if so, ask if the user meant to deploy `dev`
-  if (domain.includes('localhost')) {
+  if (isLoopbackUrl(domain)) {
     log.info('You are deploying to a local environment.')
     log.warn(
       'Please set your .env or ./config/app.ts properly. The domain we are deploying cannot be a `localhost` domain.',

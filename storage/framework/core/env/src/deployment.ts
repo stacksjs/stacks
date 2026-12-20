@@ -14,6 +14,24 @@ export function isLoopbackHost(hostname: string): boolean {
 }
 
 /**
+ * Whether a URL or bare host (`stacks.localhost`, `localhost:3000`,
+ * `http://127.0.0.1/app`) points at a loopback host. Only the parsed host
+ * decides, so a public domain that merely contains the word
+ * (`mylocalhostapp.com`) is not loopback. Unparseable input is not loopback.
+ */
+export function isLoopbackUrl(value: string): boolean {
+  const text = value.trim()
+  if (!text)
+    return false
+  try {
+    return isLoopbackHost(new URL(text.includes('://') ? text : `https://${text}`).hostname)
+  }
+  catch {
+    return false
+  }
+}
+
+/**
  * Whether this deployment is demonstrably local, decided from what the app
  * IS rather than what its environment is called.
  *
@@ -40,14 +58,9 @@ export function isLocalDeployment(): boolean {
     return false
 
   const url = (process.env.APP_URL ?? '').trim()
-  if (url) {
-    try {
-      return isLoopbackHost(new URL(url.includes('://') ? url : `https://${url}`).hostname)
-    }
-    catch {
-      // Unparseable: fall through to the name check rather than guessing.
-    }
-  }
+  // Unparseable: fall through to the name check rather than guessing.
+  if (url && URL.canParse(url.includes('://') ? url : `https://${url}`))
+    return isLoopbackUrl(url)
 
   return name === '' || name === 'local' || name === 'dev' || name === 'test' || name === 'testing'
 }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import process from 'node:process'
-import { isLocalDeployment, isLoopbackHost } from '../src/deployment'
+import { isLocalDeployment, isLoopbackHost, isLoopbackUrl } from '../src/deployment'
 
 /**
  * `.env.example` ships `APP_ENV=development`, so an environment NAME cannot
@@ -39,6 +39,18 @@ describe('isLoopbackHost', () => {
   test('rejects public and wildcard bind hosts, including ones that merely contain the word', () => {
     for (const host of ['0.0.0.0', 'example.com', 'app.example.com', 'localhost.evil.com', 'notlocalhost'])
       expect(isLoopbackHost(host), host).toBe(false)
+  })
+})
+
+describe('isLoopbackUrl', () => {
+  test('reads the host out of URLs and bare hosts with ports or paths', () => {
+    for (const value of ['localhost', 'localhost:3000', 'stacks.localhost', 'http://127.0.0.1:8080/app', 'https://[::1]/'])
+      expect(isLoopbackUrl(value), value).toBe(true)
+  })
+
+  test('a public domain that contains the word is not loopback', () => {
+    for (const value of ['mylocalhostapp.com', 'localhost.example.com', 'https://localhost-tools.dev', '', 'http://'])
+      expect(isLoopbackUrl(value), value).toBe(false)
   })
 })
 
