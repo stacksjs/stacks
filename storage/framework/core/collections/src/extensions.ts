@@ -110,6 +110,10 @@ export function dot(
  */
 export function undot(input: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {}
+  // Containers this call built, so only those (never a caller's value) can
+  // become arrays below.
+  const built = new Set<Record<string, unknown>>()
+  built.add(result)
 
   for (const [flatKey, val] of Object.entries(input)) {
     const segments = flatKey.split('.')
@@ -123,15 +127,37 @@ export function undot(input: Record<string, unknown>): Record<string, unknown> {
       }
       else {
         const next = cursor[seg]
-        if (!isPlainObject(next)) {
-          cursor[seg] = {}
+        if (!isPlainObject(next) || !built.has(next as Record<string, unknown>)) {
+          const container: Record<string, unknown> = isPlainObject(next) ? { ...(next as Record<string, unknown>) } : {}
+          built.add(container)
+          cursor[seg] = container
         }
         cursor = cursor[seg] as Record<string, unknown>
       }
     }
   }
 
+  // The top level stays a record, even when its keys are 0..n-1.
+  for (const key of Object.keys(result))
+    result[key] = listsFromIndexKeys(result[key], built)
   return result
+}
+
+/**
+ * `dot()` writes an array's items as `list.0`, `list.1`, so a built container
+ * whose keys are exactly 0..n-1 was an array and is rebuilt as one (as
+ * Laravel's `Arr::undot` does). Without this, `undot(dot({ a: [1, 2] }))`
+ * returned `{ a: { 0: 1, 1: 2 } }`.
+ */
+function listsFromIndexKeys(value: unknown, built: Set<Record<string, unknown>>): unknown {
+  if (!isPlainObject(value) || !built.has(value as Record<string, unknown>))
+    return value
+  const record = value as Record<string, unknown>
+  for (const key of Object.keys(record))
+    record[key] = listsFromIndexKeys(record[key], built)
+  const keys = Object.keys(record)
+  const isList = keys.length > 0 && keys.every((key, index) => key === String(index))
+  return isList ? keys.map(key => record[key]) : record
 }
 
 /**

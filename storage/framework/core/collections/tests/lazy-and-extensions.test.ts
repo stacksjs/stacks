@@ -440,6 +440,16 @@ describe('Collection extensions on collect() and standalone helpers', () => {
     expect(roundtrip).toEqual([{ a: { b: 1, c: { d: 2 } } }])
   })
 
+  test('undot() rebuilds the arrays dot() flattened, without touching caller values', () => {
+    const nested = { user: { name: 'Ada', roles: ['admin', 'editor'] }, rows: [{ id: 1 }, { id: 2 }] }
+    expect(undot(dot(nested))).toEqual(nested)
+    // Keys that are not exactly 0..n-1 stay a record.
+    expect(undot({ 'o.0': 'x', 'o.k': 1, 'gap.0': 'a', 'gap.2': 'c' })).toEqual({ o: { 0: 'x', k: 1 }, gap: { 0: 'a', 2: 'c' } })
+    const given = { z: 1 }
+    expect(undot({ p: given, 'p.y': 2 })).toEqual({ p: { z: 1, y: 2 } })
+    expect(given).toEqual({ z: 1 })
+  })
+
   test('sliding() works standalone and chained on collect()', () => {
     expect(sliding([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [2, 3], [3, 4], [4, 5]])
     expect(collect([1, 2, 3, 4, 5]).filter(n => n > 1).sliding(2).all()).toEqual([[2, 3], [3, 4], [4, 5]])
