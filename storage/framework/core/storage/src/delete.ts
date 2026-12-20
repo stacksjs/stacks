@@ -68,9 +68,13 @@ export async function deleteEmptyFolders(dir: string): Promise<Result<string, Er
     for (const file of files) {
       const p = join(dir, file)
       if (isFolder(p)) {
+        // Empty the children first, then look again: a folder holding only
+        // empty folders is empty once they are gone.
+        const nested = await deleteEmptyFolders(p)
+        if (nested.isErr)
+          return nested
         if (fs.readdirSync(p).length === 0)
           fs.rmSync(p, { recursive: true, force: true })
-        else await deleteEmptyFolders(p)
       }
     }
 
