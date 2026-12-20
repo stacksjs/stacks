@@ -3,6 +3,7 @@ import { db, getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/datab
 import { findAuthUserByEmail } from './credential-user'
 import { isEmailVerified } from './email-verification'
 import { createPersonalTeam } from './personal-team'
+import { announceSecurityEvent } from './security-events'
 
 /**
  * The social sign-in policy: which local user a provider identity resolves to
@@ -319,6 +320,8 @@ export async function resolveSocialSignIn(
       }
 
       await store.createLink({ userId: matchedUserId, provider, providerUserId, providerEmail: email }, tx)
+      // Linked without the account holder asking: announced, so an app can tell them.
+      announceSecurityEvent('user:social-linked', { id: matchedUserId, email, provider, providerEmail: email, automatic: true })
       return { userId: matchedUserId, createdUser: false, linked: true }
     }
   }

@@ -2,7 +2,7 @@
  * Security events (stacksjs/stacks#3608).
  *
  * Sign-ins and failed sign-ins, sign-outs, password resets and changes, MFA
- * turned on or off, roles and permissions granted or revoked, tokens and API
+ * turned on or off, sign-in providers connected or disconnected, roles and permissions granted or revoked, tokens and API
  * keys created or revoked, and accounts disabled or enabled
  * (stacksjs/stacks#3605) are dispatched as events where they happen, so
  * an app's own listeners hear them. The listener registered here records each
@@ -41,6 +41,8 @@ export const SECURITY_EVENTS = Object.freeze([
   'user:recovery-codes-regenerated',
   'user:passkey-added',
   'user:passkey-removed',
+  'user:social-linked',
+  'user:social-unlinked',
   'user:role-assigned',
   'user:role-removed',
   'user:permission-granted',
