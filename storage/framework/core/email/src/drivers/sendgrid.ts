@@ -1,11 +1,11 @@
 import type { EmailAddress, EmailMessage, EmailResult } from '@stacksjs/types'
-import { Buffer } from 'node:buffer'
 import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
+import { attachmentBase64 } from '../attachment-content'
 
 export class SendGridDriver extends BaseEmailDriver {
   public name = 'sendgrid'
@@ -101,9 +101,7 @@ export class SendGridDriver extends BaseEmailDriver {
         ...(message.attachments && {
           attachments: message.attachments.map(attachment => ({
             filename: attachment.filename,
-            content: typeof attachment.content === 'string'
-              ? Buffer.from(attachment.content, 'utf-8').toString('base64')
-              : this.arrayBufferToBase64(attachment.content),
+            content: attachmentBase64(attachment),
             type: attachment.contentType,
             disposition: 'attachment',
           })),
@@ -153,10 +151,6 @@ export class SendGridDriver extends BaseEmailDriver {
 
   // `filterStringHeaders` moved to `../validation` and is shared across
   // every driver that accepts a `message.headers` map.
-
-  private arrayBufferToBase64(buffer: Uint8Array): string {
-    return Buffer.from(buffer.buffer, buffer.byteOffset, buffer.byteLength).toString('base64')
-  }
 
   private async sendWithRetry(payload: Record<string, unknown>, attempt = 1): Promise<Response> {
     try {

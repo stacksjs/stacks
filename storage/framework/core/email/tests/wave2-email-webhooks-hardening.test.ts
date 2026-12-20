@@ -2,9 +2,8 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { generateKeyPairSync, createSign } from 'node:crypto'
 import { config } from '@stacksjs/config'
 import { SESDriver } from '../src/drivers/ses'
-import { SendGridDriver } from '../src/drivers/sendgrid'
-import { MailtrapDriver } from '../src/drivers/mailtrap'
 import { SMTPDriver } from '../src/drivers/smtp'
+import { attachmentBase64 } from '../src/attachment-content'
 import { clearSnsCertCache, verifyPostmarkAuth, verifySesSnsSignature } from '../src/webhook-signatures'
 import { handleSesWebhook, resolveDedupKey } from '../src/webhook-handlers'
 
@@ -216,7 +215,7 @@ describe('Wave 2 Email & Webhook Hardening (#48, #54, #55, #59, #60)', () => {
     const subview = backing.subarray(1, 6) // "Hello"
     const expected = Buffer.from('Hello').toString('base64')
 
-    expect((new SendGridDriver() as any).arrayBufferToBase64(subview)).toBe(expected)
-    expect((new MailtrapDriver() as any).arrayBufferToBase64(subview)).toBe(expected)
+    // SendGrid, Mailtrap and the MIME builder all encode through attachmentBase64.
+    expect(attachmentBase64({ content: subview })).toBe(expected)
   })
 })

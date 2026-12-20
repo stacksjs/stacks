@@ -19,6 +19,7 @@ import type { EmailAttachment } from '@stacksjs/types'
 import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import { assertHeaderValue, isHeaderName, PROTECTED_MIME_HEADERS } from './validation'
+import { attachmentBase64 } from './attachment-content'
 
 /**
  * Encode an SMTP header value with RFC 2047 base64 encoding when it
@@ -315,9 +316,7 @@ function pushAttachmentPart(lines: string[], attachment: EmailAttachment): void 
   lines.push('Content-Transfer-Encoding: base64')
   lines.push('')
 
-  const raw = typeof attachment.content === 'string'
-    ? Buffer.from(attachment.content, 'utf-8').toString('base64')
-    : Buffer.from(attachment.content).toString('base64')
+  const raw = attachmentBase64(attachment)
   const wrapped = raw.match(/.{1,76}/g)?.join('\r\n') ?? raw
   lines.push(wrapped)
   lines.push('')
@@ -346,9 +345,7 @@ function pushInlinePart(lines: string[], attachment: MimeAttachment): void {
   lines.push('Content-Transfer-Encoding: base64')
   lines.push('')
 
-  const raw = typeof attachment.content === 'string'
-    ? Buffer.from(attachment.content, 'utf-8').toString('base64')
-    : Buffer.from(attachment.content).toString('base64')
+  const raw = attachmentBase64(attachment)
   const wrapped = raw.match(/.{1,76}/g)?.join('\r\n') ?? raw
   lines.push(wrapped)
   lines.push('')

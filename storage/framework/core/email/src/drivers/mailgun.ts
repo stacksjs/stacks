@@ -6,6 +6,7 @@ import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
+import { attachmentBytes } from '../attachment-content'
 
 interface MailgunResponse {
   id: string
@@ -114,9 +115,7 @@ export class MailgunDriver extends BaseEmailDriver {
       // Handle attachments
       if (message.attachments) {
         message.attachments.forEach((attachment) => {
-          const content = typeof attachment.content === 'string'
-            ? attachment.content
-            : new Uint8Array(attachment.content)
+          const content = new Uint8Array(attachmentBytes(attachment))
 
           formData.append('attachment', new Blob([content], { type: attachment.contentType }), attachment.filename)
         })

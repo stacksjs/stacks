@@ -1,11 +1,11 @@
 import type { EmailAddress, EmailMessage, EmailResult, MailtrapResponse } from '@stacksjs/types'
-import { Buffer } from 'node:buffer'
 import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
+import { attachmentBase64 } from '../attachment-content'
 
 /** Mailtrap's Email Sending API: real delivery, no inbox in the path. */
 export const MAILTRAP_SENDING_URL = 'https://send.api.mailtrap.io/api/send'
@@ -108,9 +108,7 @@ export class MailtrapDriver extends BaseEmailDriver {
         ...(message.attachments && {
           attachments: message.attachments.map(attachment => ({
             filename: attachment.filename,
-            content: typeof attachment.content === 'string'
-              ? Buffer.from(attachment.content, 'utf-8').toString('base64')
-              : this.arrayBufferToBase64(attachment.content),
+            content: attachmentBase64(attachment),
             type: attachment.contentType || 'application/octet-stream',
           })),
         }),
@@ -154,10 +152,6 @@ export class MailtrapDriver extends BaseEmailDriver {
       return { email: first.address, ...(first.name && { name: first.name }) }
     }
     return { email: value.address, ...(value.name && { name: value.name }) }
-  }
-
-  private arrayBufferToBase64(buffer: Uint8Array): string {
-    return Buffer.from(buffer.buffer, buffer.byteOffset, buffer.byteLength).toString('base64')
   }
 
   private async sendWithRetry(payload: Record<string, unknown>, attempt = 1): Promise<MailtrapResponse> {

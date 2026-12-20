@@ -1,5 +1,4 @@
 import type { EmailAddress, EmailAttachment, EmailMessage, EmailResult, EmailSuppressedRecipient } from '@stacksjs/types'
-import { Buffer } from 'node:buffer'
 import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import type { TemplateOptions } from '../template'
@@ -9,6 +8,7 @@ import type { SuppressionType } from '../suppression'
 import { suppress } from '../suppression'
 import { emitEmailBounceHard, emitEmailComplaint, emitEmailSuppressed, emitEmailUnsubscribe, emitMailSuppressed } from '../webhook-events'
 import { BaseEmailDriver } from './base'
+import { attachmentBase64 } from '../attachment-content'
 
 /**
  * Send through CommsHQ, with the key `buddy hq:connect commshq` wrote.
@@ -84,21 +84,6 @@ type AttachmentWithContentId = EmailAttachment & {
   cid?: string
 }
 
-function encodeAttachmentBase64(attachment: EmailAttachment): string {
-  const { content, encoding } = attachment
-  if (typeof content === 'string') {
-    if (encoding === 'base64')
-      return content
-    if (encoding === 'hex')
-      return Buffer.from(content, 'hex').toString('base64')
-    if (encoding === 'binary')
-      return Buffer.from(content, 'latin1').toString('base64')
-    return Buffer.from(content, 'utf-8').toString('base64')
-  }
-  if (content instanceof Uint8Array)
-    return Buffer.from(content.buffer, content.byteOffset, content.byteLength).toString('base64')
-  return Buffer.from(content as ArrayBuffer).toString('base64')
-}
 
 function serializeCommsHqAttachment(attachment: AttachmentWithContentId): CommsHqAttachment {
   const rawContentId = attachment.contentId ?? attachment.cid
@@ -107,7 +92,7 @@ function serializeCommsHqAttachment(attachment: AttachmentWithContentId): CommsH
     : undefined
   return {
     filename: attachment.filename,
-    content: encodeAttachmentBase64(attachment),
+    content: attachmentBase64(attachment),
     contentType: attachment.contentType || 'application/octet-stream',
     ...(contentId ? { contentId } : {}),
   }
