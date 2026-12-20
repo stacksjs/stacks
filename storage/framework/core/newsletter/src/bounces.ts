@@ -500,18 +500,10 @@ export function parseSendGridEvents(payload: unknown): NormalizedWebhookEvent[] 
         raw: ev,
       })
     }
-    else if (type === 'deferred') {
-      events.push({
-        provider: 'sendgrid',
-        event: 'bounce',
-        email,
-        bounceType: 'soft',
-        reason,
-        providerMessageId: messageId,
-        timestamp,
-        raw: ev,
-      })
-    }
+    // 'deferred' is not recorded: SendGrid sends one per retry of a message
+    // it is still trying (greylisting, a slow server), and sends a real
+    // 'bounce' if it gives up. Counting each as a soft bounce marked good
+    // subscribers bounced after three retries of mail that then arrived.
     else if (type === 'dropped') {
       events.push({
         provider: 'sendgrid',
@@ -600,6 +592,11 @@ export function parseMailgunWebhook(payload: unknown): NormalizedWebhookEvent[] 
           ? data.error
           : undefined
   const timestamp = formatWebhookTimestamp(data.timestamp)
+
+  // A temporary failure is a retry in progress, as with SendGrid's 'deferred':
+  // Mailgun reports a permanent failure if it gives up, so this is no bounce.
+  if (eventName === 'failed' && severity === 'temporary')
+    return []
 
   if (eventName === 'failed' || eventName === 'bounced') {
     const bounceType: BounceType = eventName === 'bounced' || severity === 'permanent' || severity === ''

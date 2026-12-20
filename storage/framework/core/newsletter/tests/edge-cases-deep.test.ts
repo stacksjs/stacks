@@ -333,7 +333,7 @@ describe('@stacksjs/newsletter deep edge cases — bounce classification & thres
     })
     expect(sesSoft[0]?.bounceType).toBe('soft')
 
-    // SendGrid batch: 4.x / blocked / deferred => soft; 5.x / dropped => hard; spamreport => complaint
+    // SendGrid batch: 4.x / blocked => soft; deferred (a retry) => nothing; 5.x / dropped => hard; spamreport => complaint
     const sgEvents = parseSendGridEvents([
       { event: 'bounce', email: 'a@x.com', status: '4.2.2', reason: 'mailbox full' },
       { event: 'bounce', email: 'b@x.com', type: 'blocked', status: '5.7.1' },
@@ -346,16 +346,16 @@ describe('@stacksjs/newsletter deep edge cases — bounce classification & thres
       ['a@x.com', 'bounce', 'soft'],
       ['b@x.com', 'bounce', 'soft'],
       ['c@x.com', 'bounce', 'hard'],
-      ['d@x.com', 'bounce', 'soft'],
       ['e@x.com', 'dropped', 'hard'],
       ['f@x.com', 'complaint', undefined],
     ])
 
     // Mailgun v3 temporary vs permanent & legacy bounced
-    const mgSoft = parseMailgunWebhook({
+    // A temporary failure is a retry in progress, not a bounce.
+    const mgRetry = parseMailgunWebhook({
       'event-data': { event: 'failed', severity: 'temporary', recipient: 'mg-soft@x.com', 'delivery-status': { message: 'greylisted' } },
     })
-    expect(mgSoft[0]).toMatchObject({ provider: 'mailgun', event: 'bounce', bounceType: 'soft', reason: 'greylisted' })
+    expect(mgRetry).toEqual([])
 
     const mgHard = parseMailgunWebhook({ event: 'bounced', recipient: 'mg-hard@x.com', error: '550 invalid' })
     expect(mgHard[0]).toMatchObject({ provider: 'mailgun', event: 'bounce', bounceType: 'hard', reason: '550 invalid' })
