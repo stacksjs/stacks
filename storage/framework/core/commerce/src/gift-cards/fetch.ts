@@ -196,8 +196,9 @@ export async function compareActiveGiftCards(_daysRange: number = 30): Promise<{
   currentPeriodStart.setDate(today.getDate() - _daysRange)
 
   // Previous period (N days before the current period)
+  // The previous period ends where the current one starts (exclusive), so
+  // the two windows are the same length and no day falls between them.
   const previousPeriodEnd = new Date(currentPeriodStart)
-  previousPeriodEnd.setDate(previousPeriodEnd.getDate() - 1)
 
   const previousPeriodStart = new Date(previousPeriodEnd)
   previousPeriodStart.setDate(previousPeriodEnd.getDate() - _daysRange)
@@ -221,7 +222,7 @@ export async function compareActiveGiftCards(_daysRange: number = 30): Promise<{
     .where('status', '=', 'ACTIVE')
     .whereRaw(sql`(expiry_date >= ${sql.literal(formatDate(previousPeriodStart))} OR expiry_date IS NULL)`)
     .where('created_at', '>=', formatDate(previousPeriodStart))
-    .where('created_at', '<=', formatDate(previousPeriodEnd))
+    .where('created_at', '<', formatDate(previousPeriodEnd))
     .executeTakeFirst() as { count: number } | undefined
 
   const currentCount = Number(currentPeriodActive?.count || 0)
@@ -288,8 +289,9 @@ export async function calculateGiftCardValues(_daysRange: number = 30): Promise<
   currentPeriodStart.setDate(today.getDate() - _daysRange)
 
   // Previous period (N days before the current period)
+  // The previous period ends where the current one starts (exclusive), so
+  // the two windows are the same length and no day falls between them.
   const previousPeriodEnd = new Date(currentPeriodStart)
-  previousPeriodEnd.setDate(previousPeriodEnd.getDate() - 1)
 
   const previousPeriodStart = new Date(previousPeriodEnd)
   previousPeriodStart.setDate(previousPeriodEnd.getDate() - _daysRange)
@@ -321,7 +323,7 @@ export async function calculateGiftCardValues(_daysRange: number = 30): Promise<
     .where('status', '=', 'ACTIVE')
     .whereRaw(sql`(expiry_date >= ${sql.literal(formatDate(previousPeriodStart))} OR expiry_date IS NULL)`)
     .where('created_at', '>=', formatDate(previousPeriodStart))
-    .where('created_at', '<=', formatDate(previousPeriodEnd))
+    .where('created_at', '<', formatDate(previousPeriodEnd))
     .executeTakeFirst() as { total_initial: number, total_balance: number, card_count: number } | undefined
 
   // Calculate values for current period

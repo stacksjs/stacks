@@ -189,8 +189,9 @@ export async function compareCategoryGrowth(_daysRange: number = 30): Promise<{
   const currentPeriodStartStr = formatDate(currentPeriodStart)
 
   // Previous period (N days before the current period)
+  // The previous period ends where the current one starts (exclusive), so
+  // the two windows are the same length and no day falls between them.
   const previousPeriodEnd = new Date(currentPeriodStart)
-  previousPeriodEnd.setDate(previousPeriodEnd.getDate() - 1)
   const previousPeriodEndStr = formatDate(previousPeriodEnd)
 
   const previousPeriodStart = new Date(previousPeriodEnd)
@@ -210,7 +211,7 @@ export async function compareCategoryGrowth(_daysRange: number = 30): Promise<{
     .selectFrom('categories')
     .select(db.fn.count('id').as('count'))
     .where('created_at', '>=', previousPeriodStartStr)
-    .where('created_at', '<=', previousPeriodEndStr)
+    .where('created_at', '<', previousPeriodEndStr)
     .executeTakeFirst() as { count: number } | undefined
 
   const currentCount = Number(currentPeriodCategories?.count || 0)
