@@ -142,7 +142,7 @@ export class DatabaseCacheStore extends EventEmitter {
         if (this.autoCreate) {
           const idxName = quoteIdent(`idx_${this.tableName}_expires_at`, dialect)
           const ddl = dialect === 'mysql'
-            ? `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key VARCHAR(255) NOT NULL, value LONGTEXT NOT NULL, expires_at BIGINT NULL, PRIMARY KEY (cache_key), INDEX ${idxName} (expires_at))`
+            ? `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, value LONGTEXT NOT NULL, expires_at BIGINT NULL, PRIMARY KEY (cache_key), INDEX ${idxName} (expires_at))`
             : dialect === 'postgres'
               ? `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key VARCHAR(255) PRIMARY KEY, value TEXT NOT NULL, expires_at BIGINT NULL)`
               : `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NULL)`
@@ -365,8 +365,10 @@ export class DatabaseCacheStore extends EventEmitter {
       )
     }
     else {
+      // BINARY, as pruneExpired() does: the default MySQL collation is case-
+      // insensitive, so prefix `App` would also flush another app's `app:` keys.
       await db.unsafe(
-        `DELETE FROM ${qualified} WHERE cache_key LIKE ?`,
+        `DELETE FROM ${qualified} WHERE BINARY cache_key LIKE ? ESCAPE '\\\\'`,
         [`${escapeLike(this.prefix)}:%`],
       )
     }
@@ -391,7 +393,7 @@ export class DatabaseCacheStore extends EventEmitter {
       const like = `${this.prefix ? `${escapeLike(this.prefix)}:` : ''}${pattern === undefined ? '%' : likePattern(pattern)}`
       const sql = dialect === 'postgres'
         ? `SELECT cache_key FROM ${qualified} WHERE cache_key LIKE $1 ESCAPE '\\' AND (expires_at IS NULL OR expires_at > $2)`
-        : `SELECT cache_key FROM ${qualified} WHERE cache_key LIKE ? AND (expires_at IS NULL OR expires_at > ?)`
+        : `SELECT cache_key FROM ${qualified} WHERE BINARY cache_key LIKE ? ESCAPE '\\\\' AND (expires_at IS NULL OR expires_at > ?)`
       rows = extractRows<{ cache_key: string }>(await db.unsafe(sql, [like, now]))
     }
 

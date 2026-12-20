@@ -121,6 +121,26 @@ describe('DatabaseCacheStore (SQL database cache driver)', () => {
     expect(mysqlSql.some(q => q.includes('INSERT IGNORE INTO `my_cache`'))).toBe(true)
     expect(mysqlSql.some(q => q.includes('DELETE FROM `my_cache` WHERE cache_key = ? AND value = ?'))).toBe(true)
   })
+
+  test('MySQL keys are case-sensitive: a binary-collated column, and BINARY prefix matches', async () => {
+    const sql: string[] = []
+    const store = new DatabaseCacheStore({
+      dialect: 'mysql',
+      table: 'my_cache',
+      prefix: 'App',
+      db: {
+        async unsafe(query) {
+          sql.push(query)
+          return []
+        },
+      },
+    })
+    await store.keys('User*')
+    await store.flush()
+    expect(sql.some(q => q.includes('COLLATE utf8mb4_bin'))).toBe(true)
+    expect(sql.some(q => q.startsWith('SELECT cache_key') && q.includes('BINARY cache_key LIKE'))).toBe(true)
+    expect(sql.some(q => q.startsWith('DELETE FROM `my_cache` WHERE BINARY cache_key LIKE'))).toBe(true)
+  })
 })
 
 describe('cacheFromConfig strict driver validation & flexible([0, 0])', () => {
