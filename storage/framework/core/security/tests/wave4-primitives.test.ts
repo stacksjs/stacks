@@ -9,6 +9,9 @@ describe('Wave 4 security & operational primitives', () => {
   test('neutralizes CSV formula injection (DDE) and quotes RFC 4180 delimiters', () => {
     expect(sanitizeCsvCell('=CMD("calc")')).toBe('"\'=CMD(""calc"")"')
     expect(sanitizeCsvCell('+1+1')).toBe("'+1+1")
+    // Numbers stay numbers; a negative one is not a formula.
+    expect(toSafeCsv(['sku', 'delta'], [['A', -12.5], ['B', 3]])).toBe('sku,delta\nA,-12.5\nB,3')
+    expect(sanitizeCsvCell('-12.5')).toBe("'-12.5")
     expect(sanitizeCsvCell('@SUM(A1:A2)')).toBe("'@SUM(A1:A2)")
     const csv = toSafeCsv(['farm', 'note'], [['Gut "Nord", West', '=HYPERLINK("http://evil")']])
     expect(csv).toContain('"Gut ""Nord"", West"')

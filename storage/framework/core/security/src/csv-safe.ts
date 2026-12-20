@@ -8,6 +8,10 @@ const FORMULA_TRIGGER = /^[=+\-@\t\r\n]/
 export function sanitizeCsvCell(value: unknown): string {
   if (value === null || value === undefined)
     return ''
+  // A number is data, not a formula: `-12.5` was written as `'-12.5`, which a
+  // spreadsheet reads as text. Only text can carry an injected formula.
+  if ((typeof value === 'number' && Number.isFinite(value)) || typeof value === 'bigint')
+    return String(value)
   let str = String(value)
   if (FORMULA_TRIGGER.test(str) || FORMULA_TRIGGER.test(str.trimStart()))
     str = `'${str}`
