@@ -86,13 +86,20 @@ export function formatRelativeTime(
   const baseDateObj = toDate(baseDate)
 
   const diffMs = dateObj.getTime() - baseDateObj.getTime()
-  const diffSeconds = Math.round(diffMs / 1000)
-  const diffMinutes = Math.round(diffSeconds / 60)
-  const diffHours = Math.round(diffMinutes / 60)
-  const diffDays = Math.round(diffHours / 24)
-  const diffWeeks = Math.round(diffDays / 7)
-  const diffMonths = Math.round(diffDays / 30)
-  const diffYears = Math.round(diffDays / 365)
+  // Round the magnitude, not the signed value: Math.round(-1.5) is -1 but
+  // Math.round(1.5) is 2, so 90 seconds ago read "1 minute ago" while 90
+  // seconds ahead read "in 2 minutes".
+  const round = (value: number): number => {
+    const rounded = Math.sign(value) * Math.round(Math.abs(value))
+    return rounded === 0 ? 0 : rounded
+  }
+  const diffSeconds = round(diffMs / 1000)
+  const diffMinutes = round(diffSeconds / 60)
+  const diffHours = round(diffMinutes / 60)
+  const diffDays = round(diffHours / 24)
+  const diffWeeks = round(diffDays / 7)
+  const diffMonths = round(diffDays / 30)
+  const diffYears = round(diffDays / 365)
 
   const rtf = new Intl.RelativeTimeFormat(targetLocale, { style })
 
@@ -224,10 +231,16 @@ export function formatBytes(
   const absBytes = Math.abs(bytes)
   const k = 1024
   const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB']
-  const i = absBytes < 1 ? 0 : Math.min(sizes.length - 1, Math.floor(Math.log(absBytes) / Math.log(k)))
+  let i = absBytes < 1 ? 0 : Math.min(sizes.length - 1, Math.floor(Math.log(absBytes) / Math.log(k)))
 
-  const value = absBytes / Math.pow(k, i)
+  let value = absBytes / k ** i
   const maxDecimals = Number.isFinite(decimals) ? Math.max(0, Math.min(20, Math.floor(decimals))) : 2
+  // The unit is picked before rounding, so 1,048,575 bytes printed "1,024 KB".
+  // Step up once rounding reaches the next unit.
+  if (i < sizes.length - 1 && Number(value.toFixed(maxDecimals)) >= k) {
+    i++
+    value /= k
+  }
   const formatted = new Intl.NumberFormat(targetLocale, {
     minimumFractionDigits: 0,
     maximumFractionDigits: maxDecimals,

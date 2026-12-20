@@ -195,9 +195,15 @@ export class UploadedFile {
   getSize(): string {
     const bytes = this._file.size
     if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+    // Compare the rounded value, so 1,048,575 bytes is 1.00 MB, not 1024.00 KB.
+    const units = ['KB', 'MB', 'GB'] as const
+    let value = bytes / 1024
+    let unit = 0
+    while (unit < units.length - 1 && Number(value.toFixed(2)) >= 1024) {
+      value /= 1024
+      unit++
+    }
+    return `${value.toFixed(2)} ${units[unit]}`
   }
 
   /** Check if file matches any of the given MIME types */

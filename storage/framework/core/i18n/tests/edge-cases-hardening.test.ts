@@ -147,3 +147,20 @@ describe('i18n hardening — pluralization, formatters (currency/percent/bytes/r
     expect(unknown.headers.get('location')).toBe('https://app.example.com/')
   })
 })
+
+describe('formatter rounding boundaries', () => {
+  it('moves to the next byte unit when rounding reaches it', () => {
+    expect(formatBytes(1048575, 2, 'en-US')).toBe('1 MB')
+    expect(formatBytes(1073741823, 2, 'en-US')).toBe('1 GB')
+    expect(formatBytes(1023, 2, 'en-US')).toBe('1,023 B')
+    expect(formatBytes(1536, 2, 'en-US')).toBe('1.5 KB')
+  })
+
+  it('rounds past and future offsets alike', () => {
+    const base = new Date('2026-01-01T12:00:00Z')
+    const at = (seconds: number) => new Date(base.getTime() + seconds * 1000)
+    expect(formatRelativeTime(at(90), base, 'long', 'en-US')).toBe('in 2 minutes')
+    expect(formatRelativeTime(at(-90), base, 'long', 'en-US')).toBe('2 minutes ago')
+    expect(formatRelativeTime(at(-36 * 3600), base, 'long', 'en-US')).toBe('2 days ago')
+  })
+})
