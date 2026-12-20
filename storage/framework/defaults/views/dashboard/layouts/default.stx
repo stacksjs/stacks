@@ -560,17 +560,15 @@ function sidebarPanes(): HTMLElement[] {
 function applyRoleFilter() {
   const roleList = auth.roles()
   const localViewer = auth.isLocalViewer()
-  const entries = Object.entries(sidebarRoles)
-  if (!entries.length) return
+  const requirements = new Map(Object.entries(sidebarRoles))
+  if (!requirements.size) return
   for (const pane of sidebarPanes()) {
-    const rowsById = new Map<string, HTMLElement>()
+    // A pinned shortcut and its generated model row share the route ID.
+    // Check each occurrence so neither copy survives a role change.
     for (const row of pane.querySelectorAll<HTMLElement>('[data-sidebar-row][data-item-id]')) {
       const id = row.dataset.itemId
-      if (id) rowsById.set(id, row)
-    }
-    for (const [itemId, required] of entries) {
-      const row = rowsById.get(itemId)
-      if (!row) continue
+      const required = id && requirements.get(id)
+      if (!required) continue
       // Only server-confirmed local dev viewers bypass role filtering; hosted
       // viewers (signed out or signed in) are filtered strictly by role
       // membership. CSS `display: none` keeps the DOM intact for SPA nav, so a

@@ -21,6 +21,28 @@ const BOOTSTRAP = /@appearanceBootstrap\(\{[\s\S]*?\n\}\)/
 const bootstrap = layoutSource.match(BOOTSTRAP)?.[0] ?? ''
 
 describe('dashboard layout client architecture', () => {
+  test('filters every copy of a pinned model in both sidebar panes when roles change', () => {
+    const filter = layoutSource.match(/function applyRoleFilter\(\) \{[\s\S]*?\n\}/)?.[0]
+    expect(filter).toBeDefined()
+    const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(filter!)
+    const apply = new Function('auth', 'sidebarPanes', 'sidebarRoles', `${js}\napplyRoleFilter()`)
+    const row = (itemId: string) => ({ dataset: { itemId }, style: { display: '' } })
+    const panes = [0, 1].map(() => {
+      const rows = [row('models-bag'), row('orders'), row('models-bag')]
+      return { querySelectorAll: () => rows }
+    })
+    const roles = webSidebarRoleMap([{ id: 'data', label: 'Data', items: [
+      { id: 'models-bag', label: 'Bags', icon: '', iconColor: '', roles: ['admin'] },
+      { id: 'models-bag', label: 'All bags', icon: '', iconColor: '' },
+    ] }])
+    for (const role of ['demo-operator', 'admin', 'demo-operator']) {
+      apply({ roles: () => [role], isLocalViewer: () => false }, () => panes, roles)
+      const display = role === 'admin' ? '' : 'none'
+      for (const pane of panes)
+        expect(pane.querySelectorAll().map(item => item.style.display)).toEqual([display, '', display])
+    }
+  })
+
   test('gives guest pages a semantic SPA navigation container', () => {
     expect(guestLayoutSource).toStartWith('<!DOCTYPE html>')
     expect(guestLayoutSource).toContain('<main data-stx-content>')
