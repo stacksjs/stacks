@@ -272,9 +272,20 @@ export function normalizeTag(tag: string): string {
   return String(tag ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
-/** URL-safe slug for a tag (`"Trail Running"` -> `"trail-running"`). */
+/**
+ * URL-safe slug for a tag (`"Trail Running"` -> `"trail-running"`).
+ *
+ * Accents fold away (`"Café"` -> `"cafe"`) and other scripts keep their
+ * letters (`"日本語"`). Matching only `a-z0-9` made `"Café"` collide with
+ * `"Caf"` and gave non-Latin tags an empty slug, so their tag pages had no
+ * address. ASCII tags slug exactly as before, so existing URLs stand.
+ */
 export function tagSlug(tag: string): string {
-  return normalizeTag(tag).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return normalizeTag(tag)
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
 }
 
 /**

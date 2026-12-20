@@ -55,6 +55,16 @@ Body text.`
     expect(tagSlug('Trail Running!')).toBe('trail-running')
   })
 
+  it('slugs accented and non-Latin tags without collisions or empty slugs', () => {
+    expect(tagSlug('Café')).toBe('cafe')
+    expect(tagSlug('Café')).not.toBe(tagSlug('Caf'))
+    expect(tagSlug('日本語')).toBe('日本語')
+    expect(tagSlug('Привет мир')).toBe('привет-мир')
+    // ASCII tags keep the slugs they had, so existing tag URLs still resolve.
+    expect(tagSlug('Node.js')).toBe('node-js')
+    expect(tagSlug("Don't Stop")).toBe('don-t-stop')
+  })
+
   it('loads tags on posts, aggregates tag counts, filters by label or slug, and resolves neighbours', () => {
     const dir = makeBlogDir({
       'newest.md': `---
