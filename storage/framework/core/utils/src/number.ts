@@ -126,7 +126,9 @@ function buildNumberFormatOptions(
   precision?: number,
   maxPrecision?: number,
 ): Intl.NumberFormatOptions {
-  const options: Intl.NumberFormatOptions = {}
+  // A value that rounds to zero is zero: without this, -0.0001 at two digits
+  // printed as `-0.00`, and a -0.001 percentage as `-0%`.
+  const options: Intl.NumberFormatOptions = { signDisplay: 'negative' }
   if (maxPrecision !== undefined) {
     options.minimumFractionDigits = precision ?? 0
     options.maximumFractionDigits = Math.max(options.minimumFractionDigits, maxPrecision)
@@ -199,6 +201,8 @@ export class NumberHelper {
     const options: Intl.NumberFormatOptions = {
       style: 'currency',
       currency: inCurrency,
+      // -0.004 is $0.00, not -$0.00.
+      signDisplay: 'negative',
     }
     if (precision !== undefined) {
       options.minimumFractionDigits = precision
