@@ -1,5 +1,83 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.882...v0.75.883)
+
+## ✨ Features
+
+- **datetime**: print [bracketed] text literally in format() ([c6d4092](https://github.com/stacksjs/stacks/commit/c6d4092)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **payments**: keep seat counts and metered items intact in swapPrices ([1561df9](https://github.com/stacksjs/stacks/commit/1561df9)) _(by Chris Breuer)_
+- **payments**: read stored billing timestamps as UTC ([7b66be6](https://github.com/stacksjs/stacks/commit/7b66be6)) _(by Chris Breuer)_
+- **payments**: stop float noise costing the platform a cent of its Connect fee ([e9a823f](https://github.com/stacksjs/stacks/commit/e9a823f)) _(by Chris Breuer)_
+- **auth**: accept an authenticator code typed with a space ([4840c07](https://github.com/stacksjs/stacks/commit/4840c07)) _(by Chris Breuer)_
+- **database**: read the outbox's zoneless timestamps as UTC ([28a8fae](https://github.com/stacksjs/stacks/commit/28a8fae)) _(by Chris Breuer)_
+- **orm**: answer an absurd ?page= on index routes with an empty page ([06f70bf](https://github.com/stacksjs/stacks/commit/06f70bf)) _(by Chris Breuer)_
+- **orm**: hide trashed related rows in ?include= for softDeletable models ([8847845](https://github.com/stacksjs/stacks/commit/8847845)) _(by Chris Breuer)_
+- **orm**: keep a guarded foreign key out of generated API writes ([7ee643d](https://github.com/stacksjs/stacks/commit/7ee643d)) _(by Chris Breuer)_
+- **orm**: cast generated API writes with the ORM's own casters ([d0a5ff7](https://github.com/stacksjs/stacks/commit/d0a5ff7)) _(by Chris Breuer)_
+- **orm**: write a date cast's calendar day, not its UTC day ([44fa49a](https://github.com/stacksjs/stacks/commit/44fa49a)) _(by Chris Breuer)_
+- **orm**: stop ?search= on generated index routes from answering 500 ([0f0f954](https://github.com/stacksjs/stacks/commit/0f0f954)) _(by Chris Breuer)_
+- **health**: drop the em dash from the health page title ([7f42668](https://github.com/stacksjs/stacks/commit/7f42668)) _(by Chris Breuer)_
+- **cms**: add an ellipsis to a post card only when its excerpt was cut ([4b3398a](https://github.com/stacksjs/stacks/commit/4b3398a)) _(by Chris Breuer)_
+- **realtime**: keep a channel's replay sequence when its messages expire ([64337ed](https://github.com/stacksjs/stacks/commit/64337ed)) _(by Chris Breuer)_
+- **newsletter**: stop counting delivery retries as soft bounces ([d50479c](https://github.com/stacksjs/stacks/commit/d50479c)) _(by Chris Breuer)_
+- **health**: report the queue check failed when the database is unreachable ([4aa9f65](https://github.com/stacksjs/stacks/commit/4aa9f65)) _(by Chris Breuer)_
+- **cms**: keep non-ASCII letters in tag slugs ([0be9fe8](https://github.com/stacksjs/stacks/commit/0be9fe8)) _(by Chris Breuer)_
+- **cms**: sanitize the RSS description like content:encoded ([ce328e2](https://github.com/stacksjs/stacks/commit/ce328e2)) _(by Chris Breuer)_
+- **search-engine**: fold the search term in the database, not in JS ([5ba6df2](https://github.com/stacksjs/stacks/commit/5ba6df2)) _(by Chris Breuer)_
+- **sms**: stop formatE164 doubling the country code and keeping a trunk 0 ([ad3ad07](https://github.com/stacksjs/stacks/commit/ad3ad07)) _(by Chris Breuer)_
+- **queue**: warn when SQS shortens or drops a job's delay ([5e74af3](https://github.com/stacksjs/stacks/commit/5e74af3)) _(by Chris Breuer)_
+- **collections**: read value() from the first item that has the key, as Laravel does ([b50167f](https://github.com/stacksjs/stacks/commit/b50167f)) _(by Chris Breuer)_
+- **datetime**: read a zoneless string given with a time zone as that zone's clock ([981fc78](https://github.com/stacksjs/stacks/commit/981fc78)) _(by Chris Breuer)_
+- **datetime**: count calendar days in diffInDays across daylight saving ([fe42eff](https://github.com/stacksjs/stacks/commit/fe42eff)) _(by Chris Breuer)_
+- **env**: read CI=false and DEBUG=0 as off ([43bdc93](https://github.com/stacksjs/stacks/commit/43bdc93)) _(by Chris Breuer)_
+- **cache**: match MySQL cache keys case-sensitively ([4455c45](https://github.com/stacksjs/stacks/commit/4455c45)) _(by Chris Breuer)_
+- **queue**: apply a job's declared backoff and Retry-After on SQS retries ([ca6f056](https://github.com/stacksjs/stacks/commit/ca6f056)) _(by Chris Breuer)_
+- **strings**: keep ASCII symbols in ascii() and transliterate() ([23b6125](https://github.com/stacksjs/stacks/commit/23b6125)) _(by Chris Breuer)_
+- **datetime**: keep monthly CarbonPeriod dates on the start day after a short month ([819072a](https://github.com/stacksjs/stacks/commit/819072a)) _(by Chris Breuer)_
+- **i18n**: read three-part plurals as one | few | many in Slavic languages ([b8315ec](https://github.com/stacksjs/stacks/commit/b8315ec)) _(by Chris Breuer)_
+- **email**: fold long non-ASCII subjects into RFC 2047 words ([76aba37](https://github.com/stacksjs/stacks/commit/76aba37)) _(by Chris Breuer)_
+- **email**: honour an attachment's declared encoding in every driver ([3c21b04](https://github.com/stacksjs/stacks/commit/3c21b04)) _(by Chris Breuer)_
+- **validation**: refuse hex, binary and octal strings in the strict number guards ([c9f9286](https://github.com/stacksjs/stacks/commit/c9f9286)) _(by Chris Breuer)_
+- **error-handling**: log shared context objects instead of marking them circular ([3117b92](https://github.com/stacksjs/stacks/commit/3117b92)) _(by Chris Breuer)_
+- **collections**: let LazyCollection.take(-n) keep everything for a huge n ([8bd2095](https://github.com/stacksjs/stacks/commit/8bd2095)) _(by Chris Breuer)_
+- **objects**: stop deepEqual treating any two Errors or boxed primitives as equal ([dac91dd](https://github.com/stacksjs/stacks/commit/dac91dd)) _(by Chris Breuer)_
+- **support**: serialize dates and unserializable values in canonicalJson like JSON.stringify ([2e97077](https://github.com/stacksjs/stacks/commit/2e97077)) _(by Chris Breuer)_
+- **strings**: leave surrogate character references undecoded ([f49be1e](https://github.com/stacksjs/stacks/commit/f49be1e)) _(by Chris Breuer)_
+- **arrays**: return the requested count from Arr.random when items are null ([470cc3b](https://github.com/stacksjs/stacks/commit/470cc3b)) _(by Chris Breuer)_
+- **arrays**: sort around null and undefined keys in sortBy instead of leaving the list unsorted ([13dcdad](https://github.com/stacksjs/stacks/commit/13dcdad)) _(by Chris Breuer)_
+- **collections**: rebuild arrays in undot() and stop writing into caller values ([2ad2693](https://github.com/stacksjs/stacks/commit/2ad2693)) _(by Chris Breuer)_
+- **storage**: remove nested empty folders in deleteEmptyFolders ([03084ce](https://github.com/stacksjs/stacks/commit/03084ce)) _(by Chris Breuer)_
+- **queue**: read retry settings from class jobs and the retries/retryAfter aliases ([38b2ce6](https://github.com/stacksjs/stacks/commit/38b2ce6)) _(by Chris Breuer)_
+- **i18n**: round byte sizes and relative times correctly at unit boundaries ([ad6256d](https://github.com/stacksjs/stacks/commit/ad6256d)) _(by Chris Breuer)_
+- **storage**: keep locateFile inside the local disk root ([8d0343b](https://github.com/stacksjs/stacks/commit/8d0343b)) _(by Chris Breuer)_
+- **router**: treat q=0 Accept entries as refused and read .5 in request.float() ([1fe4a3e](https://github.com/stacksjs/stacks/commit/1fe4a3e)) _(by Chris Breuer)_
+- **env**: expand a reference nested in a .env default or alternate ([2951d0d](https://github.com/stacksjs/stacks/commit/2951d0d)) _(by Chris Breuer)_
+- **router**: resolve request.enum() keys from the enum's own properties only ([9e3bf03](https://github.com/stacksjs/stacks/commit/9e3bf03)) _(by Chris Breuer)_
+- **router**: send comment-only SSE keepalives instead of crashing the stream ([7a4038e](https://github.com/stacksjs/stacks/commit/7a4038e)) _(by Chris Breuer)_
+- **validation**: accept uploads whose type carries a charset parameter ([e0e4353](https://github.com/stacksjs/stacks/commit/e0e4353)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: refresh the native skill catalog ([bad8adf](https://github.com/stacksjs/stacks/commit/bad8adf)) _(by Chris Breuer)_
+- **skills**: refresh the native skill catalog ([b19af6b](https://github.com/stacksjs/stacks/commit/b19af6b)) _(by Chris Breuer)_
+- **skills**: refresh native skill catalog ([1f3d1a0](https://github.com/stacksjs/stacks/commit/1f3d1a0)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **upgrade**: give the stubbed logger the debug and warn methods the binary stage now calls ([2311411](https://github.com/stacksjs/stacks/commit/2311411)) _(by Chris Breuer)_
+- verify SQLite races before the write lock and enforce current storage and path contracts ([db200de](https://github.com/stacksjs/stacks/commit/db200de)) _(by Chris Breuer)_ ([#3713](https://github.com/stacksjs/stacks/issues/3713))
+
+## 🔧 Chores
+
+- **upgrade**: log binary source and destination paths at debug level ([ab969e5](https://github.com/stacksjs/stacks/commit/ab969e5)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.881...v0.75.882)
 
 ## 🐛 Bug Fixes
