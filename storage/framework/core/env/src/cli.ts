@@ -683,7 +683,7 @@ export function setEnv(
     }
 
     // Put the key's declaration at the top of the file, as its only one.
-    const declare = (name: string, key: string): void => {
+    const declarePublicKey = (name: string, key: string): void => {
       // Drop any stale/orphaned public key line(s) for this file before
       // adding the fresh one, so repeated regeneration can't pile up
       // duplicate DOTENV_PUBLIC_KEY* lines. BOTH accepted names, or a file
@@ -717,7 +717,7 @@ export function setEnv(
         publicKey = existing.publicKey
         // Under the name the pair is kept by, so the private half is looked
         // for under the matching name.
-        declare(declared?.name ?? existing.name, existing.publicKey)
+        declarePublicKey(declared?.name ?? existing.name, existing.publicKey)
       }
     }
 
@@ -738,7 +738,7 @@ export function setEnv(
       // Under the name the file already used, so a project that deliberately
       // writes the plain `DOTENV_PUBLIC_KEY` keeps it and dotenvx keeps
       // looking for the private half under the matching plain name.
-      declare(declaredName, publicKey)
+      declarePublicKey(declaredName, publicKey)
     }
 
     // Encrypt value if needed
