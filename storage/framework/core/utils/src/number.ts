@@ -266,13 +266,18 @@ export class NumberHelper {
     return NumberHelper.format(number, precision, maxPrecision)
   }
 
-  /** Format a number with its English ordinal suffix (e.g. `1 -> '1st'`, `22 -> '22nd'`). */
+  /**
+   * Format a number with its English ordinal suffix (e.g. `1 -> '1st'`, `22 -> '22nd'`).
+   * The suffix is English in every locale; `locale` is accepted for signature
+   * compatibility and does not change it.
+   */
   static ordinal(number: number, locale?: string): string {
     if (!Number.isFinite(number))
       return String(number)
-    const loc = locale ?? activeLocale()
     const intVal = Math.trunc(number)
-    const rules = new Intl.PluralRules(loc, { type: 'ordinal' })
+    // The suffixes are English, so the category has to be English too: under
+    // German or French rules every number is `other`, which gave `1th`.
+    const rules = new Intl.PluralRules('en', { type: 'ordinal' })
     const category = rules.select(Math.abs(intVal))
     const suffixes: Record<string, string> = {
       one: 'st',

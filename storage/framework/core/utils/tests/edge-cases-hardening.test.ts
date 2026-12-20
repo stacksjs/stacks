@@ -59,6 +59,8 @@ describe('utils hardening — Num formatting, spell, ordinal, pairs bounds & loc
     expect(Num.ordinal(Number.NaN)).toBe('NaN')
     expect(Num.ordinal(Number.POSITIVE_INFINITY)).toBe('Infinity')
     expect(Num.ordinal(1)).toBe('1st')
+    expect(Num.ordinal(1, 'de')).toBe('1st')
+    expect(Num.ordinal(22, 'fr')).toBe('22nd')
     expect(Num.ordinal(11)).toBe('11th')
     expect(Num.ordinal(22)).toBe('22nd')
     expect(Num.ordinal(33)).toBe('33rd')
