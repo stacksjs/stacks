@@ -823,9 +823,26 @@ export class DateTime {
     return val === 0 ? 0 : val
   }
 
+  /**
+   * Whole calendar days between the two, as `addDays()` counts them. A day
+   * that loses an hour to daylight saving is still a day: dividing elapsed
+   * seconds by 86,400 said 1 for Mar 9 to Mar 11 in New York (47 hours),
+   * though `addDays(2)` lands there.
+   */
   diffInDays(other: DateTime | Date): number {
-    const val = Math.trunc(this.diffInSeconds(other) / 86400)
-    return val === 0 ? 0 : val
+    const o = this.alignOther(other)
+    const p = this.getParts()
+    const op = o.getParts()
+    let days = Math.round((dateFromParts(p.year, p.month - 1, p.day, 0, 0, 0, 0, true).getTime()
+      - dateFromParts(op.year, op.month - 1, op.day, 0, 0, 0, 0, true).getTime()) / 86_400_000)
+
+    // Not a whole day yet when the time of day has not come round.
+    if (days > 0 && this.timestamp < o.addDays(days).timestamp)
+      days--
+    else if (days < 0 && this.timestamp > o.addDays(days).timestamp)
+      days++
+
+    return days === 0 ? 0 : days
   }
 
   diffInWeeks(other: DateTime | Date): number {

@@ -457,6 +457,15 @@ describe('DateTime difference methods', () => {
     expect(a.diffInDays(b)).toBe(-14)
   })
 
+  it('diffInDays counts calendar days across a daylight-saving change', () => {
+    // Mar 10 2024 is 23 hours long in New York.
+    const at = new DateTime('2024-03-09T05:00:00Z', undefined, 'America/New_York')
+    expect(at.addDays(2).diffInDays(at)).toBe(2)
+    expect(at.diffInDays(at.addDays(2))).toBe(-2)
+    // A minute short of the second day is still one whole day.
+    expect(at.addDays(2).addMilliseconds(-60_000).diffInDays(at)).toBe(1)
+  })
+
   it('diffInDays across months', () => {
     const a = DateTime.create(2024, 1, 1)
     const b = DateTime.create(2024, 3, 1)
