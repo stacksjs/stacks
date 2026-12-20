@@ -156,8 +156,9 @@ function expandVariables(value: string, env: Record<string, string | undefined>)
   const lookup = (name: string): string | undefined =>
     Object.hasOwn(env, name) ? env[name] : undefined
 
-  // Match ${...} patterns
-  return value.replace(/\$\{([^}]+)\}/g, (match, expression: string) => {
+  // Match ${...} patterns, allowing one nested reference in a default or
+  // alternate (`${A:-${B}}`). Stopping at the first `}` left `}` behind.
+  return value.replace(/\$\{((?:[^{}]|\$\{[^{}]*\})+)\}/g, (match, expression: string) => {
     // Handle default value syntax: ${VAR:-default} or ${VAR-default}
     const defaultMatch = expression.match(/^([^:\-+]+)(:-|-)(.*)$/)
     if (defaultMatch) {
@@ -166,11 +167,11 @@ function expandVariables(value: string, env: Record<string, string | undefined>)
 
       if (operator === ':-') {
         // Use default if unset or empty
-        return varValue || defaultValue!
+        return varValue || expandVariables(defaultValue!, env)
       }
       else {
         // Use default if unset (empty is ok)
-        return varValue !== undefined ? varValue : defaultValue!
+        return varValue !== undefined ? varValue : expandVariables(defaultValue!, env)
       }
     }
 
@@ -182,11 +183,11 @@ function expandVariables(value: string, env: Record<string, string | undefined>)
 
       if (operator === ':+') {
         // Use alternate if set and non-empty
-        return varValue ? alternateValue! : ''
+        return varValue ? expandVariables(alternateValue!, env) : ''
       }
       else {
         // Use alternate if set (empty is ok)
-        return varValue !== undefined ? alternateValue! : ''
+        return varValue !== undefined ? expandVariables(alternateValue!, env) : ''
       }
     }
 

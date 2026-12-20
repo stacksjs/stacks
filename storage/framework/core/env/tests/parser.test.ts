@@ -230,6 +230,23 @@ PERMISSION=\${ROLE}_access
     expect(parsed.PERMISSION).toBe('admin_access')
   })
 
+  it('expands a reference inside a default or alternate', () => {
+    const src = `
+A=hello
+B=\${A:-\${C}}
+D=\${MISSING:-\${A}}
+E=\${A:+\${A}-world}
+F=\${MISSING:-\${ALSO_MISSING:-fallback}}
+    `.trim()
+
+    const { parsed } = parse(src, { processEnv: {} })
+
+    expect(parsed.B).toBe('hello')
+    expect(parsed.D).toBe('hello')
+    expect(parsed.E).toBe('hello-world')
+    expect(parsed.F).toBe('fallback')
+  })
+
   it('should handle multiple variable expansions in one value', () => {
     const src = `
 HOST=example.com
