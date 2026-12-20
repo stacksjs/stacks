@@ -376,6 +376,14 @@ describe('CMS runtime queries honour config.cms.tablePrefix alongside an app-own
       status: 'approved',
     })
     expect((await comments.fetchComments({ commentables_id: post.id })).map(c => c.id)).toContain(comment.id)
+    await comments.createComment({ title: 'Second', body: 'Another', commentables_id: post.id, commentables_type: 'posts', status: 'approved' })
+    await comments.createComment({ title: 'Third', body: 'Pending one', commentables_id: post.id, commentables_type: 'posts', status: 'pending' })
+    // The dashboard counts: each query used to select no count, so all read 0.
+    const range = { startDate: new Date(Date.now() - 86_400_000), endDate: new Date(Date.now() + 86_400_000) }
+    expect((await comments.fetchPostsWithMostComments(range))[0]).toMatchObject({ id: post.id, comment_count: 3 })
+    const donut = await comments.fetchStatusDistributionDonut(range)
+    expect(Object.fromEntries(donut.labels.map((label, i) => [label, donut.values[i]]))).toEqual({ approved: 2, pending: 1 })
+    expect((await comments.fetchMonthlyCommentCounts(range)).values.reduce((sum, n) => sum + n, 0)).toBe(3)
 
     // 6. Feeds + Sitemap
     const rss = await buildCmsRssFeed({ title: 'Feed', link: 'https://example.com', description: 'Demo', siteId: 1 })

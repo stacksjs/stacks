@@ -1,4 +1,4 @@
-import { getDb } from '../database'
+import { getDatabaseRuntime, getDb } from '../database'
 import { formatDate, sqlDateTime } from '../dates'
 import { cmsTable, cmsTableRef } from '../tables'
 
@@ -175,10 +175,12 @@ export interface DateRange {
 }
 
 export async function fetchPostsWithMostComments(dateRange: DateRange, options: { limit?: number } = {}): Promise<PostWithCommentCount[]> {
-  const db = await getDb()
+  const { db, sql } = await getDatabaseRuntime()
   try {
     const postsTable = cmsTable('posts')
     const commentablesTable = cmsTable('commentables')
+    // The count was never selected, so every comment_count read 0, and the
+    // list was ordered by post id rather than by how many comments it had.
     let query = db
       .selectFrom(cmsTableRef('posts'))
       .leftJoin(commentablesTable, `${postsTable}.id`, '=', `${commentablesTable}.commentables_id`)
@@ -187,9 +189,10 @@ export async function fetchPostsWithMostComments(dateRange: DateRange, options: 
       .select([
         `${postsTable}.id`,
         `${postsTable}.title`,
+        sql`count(${sql.ref(`${commentablesTable}.id`)})`.as('comment_count'),
       ])
       .groupBy(`${postsTable}.id`, `${postsTable}.title`)
-      .orderBy(`${postsTable}.id`, 'desc')
+      .orderBy('comment_count', 'desc')
 
     if (options.limit)
       query = query.limit(options.limit)
@@ -241,14 +244,16 @@ export interface DonutGraphData {
 }
 
 export async function fetchStatusDistributionDonut(dateRange: DateRange): Promise<DonutGraphData> {
-  const db = await getDb()
+  const { db, sql } = await getDatabaseRuntime()
   try {
+    // Each status's count has to be selected: without it every value was 0.
     const results = await db
       .selectFrom(cmsTableRef('commentables'))
       .where('created_at', '>=', formatDate(dateRange.startDate))
       .where('created_at', '<=', formatDate(dateRange.endDate))
       .select([
         'status',
+        sql`count(*)`.as('count'),
       ])
       .groupBy('status')
       .execute()
@@ -279,14 +284,16 @@ export interface LineGraphData {
 }
 
 export async function fetchMonthlyCommentCounts(dateRange: DateRange): Promise<LineGraphData> {
-  const db = await getDb()
+  const { db, sql } = await getDatabaseRuntime()
   try {
+    // Each timestamp's count has to be selected: without it every month was 0.
     const results = await db
       .selectFrom(cmsTableRef('commentables'))
       .where('created_at', '>=', formatDate(dateRange.startDate))
       .where('created_at', '<=', formatDate(dateRange.endDate))
       .select([
         'created_at',
+        sql`count(*)`.as('count'),
       ])
       .groupBy('created_at')
       .orderBy('created_at', 'asc')
