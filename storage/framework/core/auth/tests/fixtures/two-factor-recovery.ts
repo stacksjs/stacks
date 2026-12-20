@@ -155,14 +155,15 @@ try {
   await check('recovery committing before the owner claim rejects the old challenge', async () => {
     const challenge = await createTwoFactorChallenge(1)
     let reset = false
-    const unregister = registerPersistentQueryHooks({ onQueryStart(event) {
-      if (reset || event.kind !== 'select' || !event.sql.includes('users')) return
-      reset = true
+    // The owner read is inside BEGIN IMMEDIATE on SQLite. Finish recovery
+    // after the initial challenge lookup, before verification takes that lock.
+    const unregister = registerPersistentQueryHooks({ onQueryEnd(event) {
+      if (reset || event.kind !== 'select' || !event.sql.includes('two_factor_challenges')) return
       const child = Bun.spawnSync([process.execPath, `--config=${configPath}`, '--no-env-file', import.meta.path], {
         env: { ...process.env, STACKS_TWOFACTOR_RECOVERY_WORKER: 'reset' }, stdout: 'pipe', stderr: 'pipe', timeout: 10_000,
       })
       assert.equal(child.exitCode, 0, new TextDecoder().decode(child.stderr))
-      assert(new TextDecoder().decode(child.stdout).includes('independent recovery committed'))
+      reset = new TextDecoder().decode(child.stdout).includes('independent recovery committed')
     } })
     try {
       assert.equal((await verify(challenge)).status, 401)

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { createHash } from 'node:crypto'
 import { clearRevokedSignedStorageTokens, createSignedStorageToken, revokeSignedStorageToken, verifySignedStorageToken } from '../src/signed-url'
 
 const originalKey = process.env.APP_KEY
@@ -22,9 +21,14 @@ describe('signed storage token revocation', () => {
     expect(verifySignedStorageToken(`${token}=`, 'report.pdf').valid).toBe(false)
   })
 
-  test('revoking a padded bare signature also revokes the canonical token', () => {
+  test('bare revocation requires explicit opt-in and canonical input', () => {
     const token = createSignedStorageToken('report.pdf', { expiresIn: 3600 })
-    revokeSignedStorageToken(`${token.split('.')[2]}=`)
+    const signature = token.split('.')[2]!
+    revokeSignedStorageToken(signature)
+    expect(verifySignedStorageToken(token, 'report.pdf').valid).toBe(true)
+    revokeSignedStorageToken(`${signature}=`, { allowBareSignature: true })
+    expect(verifySignedStorageToken(token, 'report.pdf').valid).toBe(true)
+    revokeSignedStorageToken(signature, { allowBareSignature: true })
     expect(verifySignedStorageToken(token, 'report.pdf').reason).toBe('revoked')
   })
 
@@ -32,8 +36,8 @@ describe('signed storage token revocation', () => {
     const token = createSignedStorageToken('report.pdf', { expiresIn: 3600 })
     revokeSignedStorageToken(token)
     for (let i = 0; i < 99_999; i++)
-      revokeSignedStorageToken(createHash('sha256').update(String(i)).digest('base64url'))
-    expect(() => revokeSignedStorageToken(createHash('sha256').update('overflow').digest('base64url'))).toThrow(/capacity/i)
+      revokeSignedStorageToken(createSignedStorageToken(`active/${i}`, { expiresIn: 3600 }))
+    expect(() => revokeSignedStorageToken(createSignedStorageToken('overflow', { expiresIn: 3600 }))).toThrow(/capacity/i)
     expect(verifySignedStorageToken(token, 'report.pdf').reason).toBe('revoked')
   }, 15_000)
 

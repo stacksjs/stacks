@@ -253,12 +253,17 @@ try {
       ]) {
         await resetPasskey(0)
         let reads = 0
-        const stop = registerPersistentQueryHooks({ onQueryStart(event) {
-          if (event.kind === 'select' && event.sql.includes('passkeys') && ++reads === 2)
-            contender.exec(change)
+        // BEGIN IMMEDIATE already owns the write lock by the second read.
+        // Commit the competing change after the initial snapshot instead.
+        let changed = false
+        const stop = registerPersistentQueryHooks({ onQueryEnd(event) {
+          if (event.kind === 'select' && event.sql.includes('passkeys') && ++reads === 1) {
+            changed = contender.run(change).changes === 1
+          }
         } })
         try {
           assert.equal(await updatePasskeyCounter(1, 'synthetic-key', 0), false, `passkey: locked no-counter check must observe ${change}`)
+          assert(changed, 'the competing write must commit before the locked read')
           assert.equal(reads, 2)
         }
         catch (error) { failures.push(String(error)) }

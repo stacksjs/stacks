@@ -82,6 +82,8 @@ describe('sanitizePathParam', () => {
     ['C:foo.txt', 'absolute-path'],
     ['C:\\..\\file', 'absolute-path'],
     ['c:/file', 'absolute-path'],
+    ['.', 'traversal'],
+    ['a/./file', 'traversal', { allowSlashes: true }],
     ['..', 'traversal'],
     ['a/../file', 'traversal', { allowSlashes: true }],
     ['a\\..\\file', 'traversal', { allowSlashes: true }],
@@ -104,8 +106,8 @@ describe('sanitizePathParam', () => {
     throw new Error('expected a rejected path parameter')
   })
 
-  test('both helpers accept boundary lengths and non-traversal dot segments', () => {
-    for (const value of ['a', '.', '..hidden', 'a..', 'a'.repeat(255), '头像.png']) {
+  test('both helpers accept boundary lengths and dotted filenames', () => {
+    for (const value of ['a', '.hidden', '..hidden', 'a..', 'a'.repeat(255), '头像.png']) {
       expect(safePathParam(value)).toBe(value)
       expect(sanitizePathParam(value)).toBe(value)
     }
