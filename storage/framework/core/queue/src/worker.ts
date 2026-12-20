@@ -313,6 +313,39 @@ function isNonRetryableError(e: unknown): boolean {
   return false
 }
 
+/** The longest visibility timeout SQS accepts, in seconds. */
+const SQS_MAX_VISIBILITY_SECONDS = 43_200
+
+/**
+ * Seconds to wait before a failed job's next attempt: the `backoff` entry for
+ * this attempt (or the single number), 30 by default, raised to a provider's
+ * Retry-After when the error carries a longer one, then jittered.
+ *
+ * A bad entry (NaN, negative, not a number) falls back to 30 rather than
+ * making the job due at once, which would be a hot retry loop
+ * (stacksjs/stacks#1957 queue sweep).
+ */
+export function retryDelaySeconds(backoff: unknown, attempt: number, error: unknown): number {
+  let chosen: unknown = 30
+  if (Array.isArray(backoff) && backoff.length > 0)
+    chosen = backoff[Math.min(Math.max(attempt, 1) - 1, backoff.length - 1)]
+  else if (typeof backoff === 'number' && backoff >= 0)
+    chosen = backoff
+
+  let delay = Number(chosen)
+  if (!Number.isFinite(delay) || delay < 0)
+    delay = 30
+
+  // Honor explicit provider rate-limit Retry-After guidance when present.
+  const retryAfterSec = readRetryAfterSec(error)
+  if (retryAfterSec !== undefined && retryAfterSec > delay)
+    delay = retryAfterSec
+
+  // Spread the retry so a downstream outage doesn't send every job it
+  // failed back at the same instant. See applyRetryJitter.
+  return applyRetryJitter(delay, getRetryJitterRatio())
+}
+
 function readRetryAfterSec(e: unknown): number | undefined {
   if (!e || typeof e !== 'object') return undefined
   const record = e as { retryAfterSeconds?: unknown, retryAfter?: unknown }
@@ -1127,34 +1160,7 @@ async function processJob(job: any): Promise<void> {
     }
     else {
       // Release for retry with backoff
-      const backoffDelays = parsedPayload.options?.backoff ?? declared.backoff
-      let retryDelay = 30 // default 30 seconds
-      if (Array.isArray(backoffDelays) && backoffDelays.length > 0) {
-        // Use the appropriate backoff delay for this attempt (0-indexed)
-        const backoffIndex = Math.min(currentAttempts - 1, backoffDelays.length - 1)
-        retryDelay = backoffDelays[backoffIndex]
-      }
-      else if (typeof backoffDelays === 'number' && backoffDelays >= 0) {
-        retryDelay = backoffDelays
-      }
-
-      // Honor explicit provider rate-limit Retry-After guidance when present.
-      const retryAfterSec = readRetryAfterSec(jobError)
-      if (retryAfterSec !== undefined && retryAfterSec > retryDelay)
-        retryDelay = retryAfterSec
-
-      // Clamp to a finite, non-negative delay. A bad backoff entry — a
-      // non-numeric, NaN, or negative value in a user-supplied `backoff`
-      // array — would otherwise flow into `available_at = now + retryDelay`,
-      // making the job due immediately (or never), i.e. a hot retry loop
-      // instead of the intended backoff (stacksjs/stacks#1957 queue sweep).
-      retryDelay = Number(retryDelay)
-      if (!Number.isFinite(retryDelay) || retryDelay < 0)
-        retryDelay = 30
-
-      // Spread the retry so a downstream outage doesn't send every job it
-      // failed back at the same instant. See applyRetryJitter.
-      retryDelay = applyRetryJitter(retryDelay, getRetryJitterRatio())
+      const retryDelay = retryDelaySeconds(parsedPayload.options?.backoff ?? declared.backoff, currentAttempts, jobError)
 
       log.info(`[Queue] Job ${jobId} will be retried in ${retryDelay}s (attempt ${currentAttempts}/${maxAttempts})`)
       try {
@@ -2263,10 +2269,13 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                 }
               }
               else {
-                const backoff = parsedEnvelope?.options?.backoff
-                const delay = Array.isArray(backoff)
-                  ? (backoff[Math.min(attempts - 1, backoff.length - 1)] ?? 30)
-                  : (typeof backoff === 'number' ? backoff : 30)
+                // The same backoff the database driver uses: the job's declared
+                // backoff when the envelope has none, Retry-After, jitter. SQS
+                // caps a visibility timeout at 12 hours.
+                const delay = Math.min(
+                  Math.round(retryDelaySeconds(parsedEnvelope?.options?.backoff ?? declared.backoff, attempts, errObj)),
+                  SQS_MAX_VISIBILITY_SECONDS,
+                )
                 await sqs.changeMessageVisibility(msg.receiptHandle, delay, q).catch(() => {})
               }
             }

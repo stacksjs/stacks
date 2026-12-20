@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import process from 'node:process'
+import { retryDelaySeconds } from '../src/worker'
 
 // stacksjs/stacks#1957 queue sweep — three correctness fixes on the job/batch
 // FAILURE paths. These paths need a live DB + concurrent workers to exercise
@@ -38,10 +40,28 @@ describe('queue failure-path correctness (#1957)', () => {
   })
 
   describe('worker: retry backoff is clamped to a finite non-negative delay', () => {
-    const worker = src('worker.ts')
     it('rejects NaN / negative backoff values instead of an immediate re-run', () => {
-      expect(worker).toContain('retryDelay = Number(retryDelay)')
-      expect(worker).toContain('if (!Number.isFinite(retryDelay) || retryDelay < 0)')
+      const previous = process.env.STACKS_QUEUE_RETRY_JITTER
+      process.env.STACKS_QUEUE_RETRY_JITTER = '0'
+      try {
+        expect(retryDelaySeconds([Number.NaN], 1, undefined)).toBe(30)
+        expect(retryDelaySeconds([-5], 1, undefined)).toBe(30)
+        expect(retryDelaySeconds(['soon'], 1, undefined)).toBe(30)
+        expect(retryDelaySeconds([10, 60], 2, undefined)).toBe(60)
+        expect(retryDelaySeconds([10, 60], 9, undefined)).toBe(60)
+        expect(retryDelaySeconds(5, 3, undefined)).toBe(5)
+        expect(retryDelaySeconds(undefined, 1, undefined)).toBe(30)
+      }
+      finally {
+        if (previous === undefined) delete process.env.STACKS_QUEUE_RETRY_JITTER
+        else process.env.STACKS_QUEUE_RETRY_JITTER = previous
+      }
+    })
+
+    it('the SQS path uses the same delay as the database path, declared backoff included', () => {
+      const worker = src('worker.ts')
+      expect(worker).toContain('retryDelaySeconds(parsedPayload.options?.backoff ?? declared.backoff, currentAttempts, jobError)')
+      expect(worker).toContain('retryDelaySeconds(parsedEnvelope?.options?.backoff ?? declared.backoff, attempts, errObj)')
     })
   })
 
