@@ -84,7 +84,7 @@ function renderHealthHtml(report: HealthReport): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Application Health — ${escapeHtml(report.status.toUpperCase())}</title>
+  <title>Application Health - ${escapeHtml(report.status.toUpperCase())}</title>
 </head>
 <body style="font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;margin:0;padding:32px;">
   <main style="max-width:760px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
