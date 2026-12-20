@@ -5025,6 +5025,117 @@ function normalizeCreateStatements(sqlStatements: string[]): string[] {
   ]
 }
 
+const INDEX_DROP_RE = /^\s*DROP\s+INDEX\s+(IF\s+EXISTS\s+)?(?:["`]?\w+["`]?\.)?["`]?(\w+)["`]?(?:\s+ON\s+["`]?(\w+)["`]?)?/i
+const INDEX_CREATE_RE = /^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)["`]?\s+ON\s+["`]?(\w+)["`]?/i
+const COLUMN_CHANGE_RE = /^\s*ALTER\s+TABLE\s+["`]?(\w+)["`]?\s+(?:DROP|MODIFY|ALTER|CHANGE|RENAME)\s+(?:COLUMN\s+)?["`]?(\w+)["`]?/i
+
+/**
+ * Move each dropped index behind the index that replaces it.
+ *
+ * The diff emits a table's index drops before anything else on that table, so
+ * a model that swaps one index for another drops the old one first. On MySQL
+ * that fails whenever a foreign key is using the old index - "Cannot drop
+ * index ...: needed in a foreign key constraint" - and the run stops halfway,
+ * with whatever earlier files did already applied. Creating the replacement
+ * first gives the foreign key another index to use. On every other dialect the
+ * order costs nothing but a moment with both indexes in place.
+ *
+ * A drop stays where the diff put it when moving it would be wrong:
+ *
+ * - the batch creates an index of the same name, which is a redefinition and
+ *   has to free the name first;
+ * - the batch drops, renames or changes a column the index covers, which the
+ *   drop has to precede. When the plan does not say which columns those are,
+ *   any column change on the table keeps it in place;
+ * - nothing in the batch creates an index on its table (or, where the drop
+ *   does not name its table, on any table), so there is nothing to wait for.
+ *
+ * Returns the reordered statements and, for each moved drop, the label of the
+ * file it gets.
+ */
+export function withIndexDropsAfterReplacements(statements: string[], previousPlan?: MigrationPlan): { statements: string[], deferredDrops: Map<string, string> } {
+  const deferredDrops = new Map<string, string>()
+  const createdNames = new Set<string>()
+  const lastCreateOnTable = new Map<string, number>()
+  let lastCreate = -1
+  const changedColumns = new Map<string, Set<string>>()
+
+  statements.forEach((raw, position) => {
+    for (const statement of sqlStatementsOf(raw)) {
+      const create = INDEX_CREATE_RE.exec(statement)
+
+      if (create?.[1] && create[2]) {
+        createdNames.add(create[1].toLowerCase())
+        lastCreateOnTable.set(create[2].toLowerCase(), position)
+        lastCreate = position
+        continue
+      }
+
+      const change = COLUMN_CHANGE_RE.exec(statement)
+
+      if (change?.[1] && change[2] && !/^(?:INDEX|KEY|CONSTRAINT|FOREIGN|PRIMARY|UNIQUE|CHECK)$/i.test(change[2])) {
+        const table = change[1].toLowerCase()
+        const columns = changedColumns.get(table) ?? new Set<string>()
+        columns.add(change[2].toLowerCase())
+        changedColumns.set(table, columns)
+      }
+    }
+  })
+
+  if (lastCreate < 0)
+    return { statements, deferredDrops }
+
+  // The plan's indexes by name, as declared and as the driver qualifies them.
+  const planned = new Map<string, { table: string, columns: string[] }>()
+
+  for (const table of previousPlan?.tables ?? []) {
+    for (const index of table.indexes ?? []) {
+      const entry = { table: table.table.toLowerCase(), columns: (index.columns ?? []).map(column => String(column).toLowerCase()) }
+      planned.set(index.name.toLowerCase(), entry)
+      planned.set(`${table.table}_${index.name}`.toLowerCase(), entry)
+    }
+  }
+
+  const after = new Map<number, string[]>()
+  const kept: Array<string | undefined> = [...statements]
+
+  statements.forEach((raw, position) => {
+    const parts = sqlStatementsOf(raw)
+    const drop = parts.length === 1 ? INDEX_DROP_RE.exec(parts[0]!) : null
+    const name = drop?.[2]?.toLowerCase()
+    if (!drop || !name || createdNames.has(name))
+      return
+
+    const known = planned.get(name)
+    const table = drop[3]?.toLowerCase() ?? known?.table
+    const target = table ? lastCreateOnTable.get(table) : (drop[1] ? lastCreate : undefined)
+    if (target === undefined || target < position)
+      return
+
+    if (table) {
+      const changed = changedColumns.get(table)
+      if (changed && (!known || known.columns.some(column => changed.has(column))))
+        return
+    }
+
+    kept[position] = undefined
+    after.set(target, [...(after.get(target) ?? []), raw])
+    deferredDrops.set(raw, table ? `drop-${name}-index-in-${table}` : `drop-${name}-index`)
+  })
+
+  if (deferredDrops.size === 0)
+    return { statements, deferredDrops }
+
+  const reordered: string[] = []
+  kept.forEach((raw, position) => {
+    if (raw !== undefined)
+      reordered.push(raw)
+    reordered.push(...(after.get(position) ?? []))
+  })
+
+  return { statements: reordered, deferredDrops }
+}
+
 /**
  * Group generated SQL by the migration filename style the runner already
  * uses for hand-written files: `create-<table>-table`,
@@ -5036,7 +5147,10 @@ export function groupGeneratedStatements(sqlStatements: string[], previousPlan?:
   // A dry-run diff returns a comment when the schema has not changed. Extension
   // prerequisites can still reach the writer on that run; the comment must not
   // become an empty auto-misc migration after the prerequisite is deduplicated.
-  const normalizedStatements = normalizeCreateStatements(sqlStatements.filter(statement => sqlStatementsOf(statement).length > 0))
+  const { statements: normalizedStatements, deferredDrops } = withIndexDropsAfterReplacements(
+    normalizeCreateStatements(sqlStatements.filter(statement => sqlStatementsOf(statement).length > 0)),
+    previousPlan,
+  )
   const groups = new Map<string, string[]>()
   const push = (label: string, stmt: string): void => {
     const list = groups.get(label) ?? []
@@ -5115,6 +5229,11 @@ export function groupGeneratedStatements(sqlStatements: string[], previousPlan?:
 
     const drop = stmt.match(/^\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?["`]?(\w+)["`]?/i)
     if (drop) { push(`drop-${drop[1]}-table`, stmt); continue }
+
+    // A drop moved behind its replacement needs a file of its own: in the
+    // catch-all it would run wherever that file's first statement put it.
+    const deferred = deferredDrops.get(raw)
+    if (deferred) { push(deferred, stmt); continue }
 
     push('auto-misc', stmt)
   }
