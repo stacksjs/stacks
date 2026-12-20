@@ -94,6 +94,9 @@ describe('collections hardening — LazyCollection NaN/SameValueZero, remember()
 
     // Negative take retains last N elements
     expect(LazyCollection.make([1, 2, 3, 4, 5]).take(-2).all()).toEqual([4, 5])
+    // A count larger than any array, or -Infinity, keeps everything instead of throwing.
+    expect(LazyCollection.make([1, 2, 3]).take(-(2 ** 32)).all()).toEqual([1, 2, 3])
+    expect(LazyCollection.make([1, 2, 3]).take(Number.NEGATIVE_INFINITY).all()).toEqual([1, 2, 3])
     expect(LazyCollection.make([1, 2, 3, 4, 5]).skip(Number.NaN).all()).toEqual([1, 2, 3, 4, 5])
     expect(LazyCollection.make([1, 2, 3, 4, 5]).skip(-3).all()).toEqual([1, 2, 3, 4, 5])
 

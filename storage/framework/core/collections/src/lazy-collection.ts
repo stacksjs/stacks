@@ -512,7 +512,8 @@ implements Iterable<T>, AsyncIterable<T> {
         }
         else {
           const keep = Math.abs(count)
-          const ring = new Array<T>(keep)
+          // Grown as items arrive: preallocating `keep` slots threw for take(-Infinity) or a huge n.
+          const ring: T[] = []
           let writeIdx = 0
           let seen = 0
           try {
@@ -557,7 +558,8 @@ implements Iterable<T>, AsyncIterable<T> {
         }
         else {
           const keep = Math.abs(count)
-          const ring = new Array<T>(keep)
+          // Grown as items arrive: preallocating `keep` slots threw for take(-Infinity) or a huge n.
+          const ring: T[] = []
           let writeIdx = 0
           let seen = 0
           for await (const item of self) {
