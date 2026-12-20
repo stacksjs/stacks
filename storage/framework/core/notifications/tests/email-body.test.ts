@@ -111,6 +111,13 @@ describe('notificationEmailHtml', () => {
     expect(html).not.toContain('https://example.com/wrong')
   })
 
+  test('the preheader stops at 140 characters without splitting an emoji', async () => {
+    const html = await notificationEmailHtml({ subject: 'Launch', body: `${'a'.repeat(139)}🚀 and more` })
+    expect(html).toContain(`${'a'.repeat(139)}🚀`)
+    expect(html).not.toContain('\uFFFD')
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(html)).toBe(false)
+  })
+
   test('renders the notification template, escaped, with the action as a button', async () => {
     const html = await notificationEmailHtml({
       subject: 'Coach commented',

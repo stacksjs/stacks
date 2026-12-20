@@ -357,7 +357,9 @@ export async function notificationEmailHtml(payload: NotificationEmailPayload): 
         subject,
         headingParts,
         paragraphs: emailParagraphs(payload.body),
-        preheader: preheaderSource.slice(0, 140),
+        // 140 code points: `slice` counts UTF-16 units and could end on half
+        // an emoji, which mail clients show as a replacement character.
+        preheader: Array.from(preheaderSource).slice(0, 140).join(''),
         lang: notificationLanguageTag(payload.locale),
         automatedNotice: strings.automatedNotice,
         copyrightNotice: strings.copyright,
