@@ -774,13 +774,15 @@ export function excerpt(
 
 /**
  * Transliterate a string to its closest ASCII representation using the slug
- * character maps plus Unicode NFD normalization.
+ * character maps plus Unicode NFD normalization. Characters that are already
+ * ASCII are kept (`&` stays `&`) unless the `locale` map names them.
  */
 export function ascii(str: string, locale?: string): string {
   const localeMap = locale && Object.hasOwn(slugLocales, locale) ? slugLocales[locale]! : {}
   let mapped = ''
   for (const ch of str.normalize('NFC')) {
     mapped += (Object.hasOwn(localeMap, ch) ? localeMap[ch] : undefined)
+      ?? (ch < '\x80' ? ch : undefined)
       ?? (Object.hasOwn(slugCharMap, ch) ? slugCharMap[ch] : undefined)
       ?? ch
   }
@@ -797,7 +799,9 @@ export function ascii(str: string, locale?: string): string {
 export function transliterate(str: string, unknown = '?'): string {
   let mapped = ''
   for (const ch of str.normalize('NFC')) {
-    mapped += slugCharMap[ch] ?? ch
+    // ASCII is already ASCII: the slug map spells `&`, `$`, `%`, `<` and `|`
+    // as words, which is right in a URL and wrong in text.
+    mapped += ch < '\x80' ? ch : (Object.hasOwn(slugCharMap, ch) ? slugCharMap[ch] : undefined) ?? ch
   }
   const normalized = mapped
     .normalize('NFD')

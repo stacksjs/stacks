@@ -217,6 +217,10 @@ describe('Laravel Str helpers', () => {
       expect(ascii('Ümlaut & Café', 'de')).toBe('UEmlaut und Cafe')
       expect(transliterate('Café — 東京')).toBe('Cafe ? ??')
       expect(transliterate('Café', '')).toBe('Cafe')
+      // ASCII symbols are kept; only the locale map may respell them.
+      expect(ascii('Tom & Jerry')).toBe('Tom & Jerry')
+      expect(ascii('$100 < 5% | ok')).toBe('$100 < 5% | ok')
+      expect(transliterate('50% | 3 > 2 & Café')).toBe('50% | 3 > 2 & Cafe')
     })
 
     test('markdown() and inlineMarkdown() render safe HTML and sanitize XSS', () => {
