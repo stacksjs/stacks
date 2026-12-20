@@ -10,6 +10,8 @@ export interface NumericBounds {
 
 const STRICT_ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
 
+const DECIMAL_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i
+
 function parseNumericScalar(raw: unknown): number | null {
   if (typeof raw === 'number') {
     return Number.isFinite(raw) ? raw : null
@@ -17,6 +19,9 @@ function parseNumericScalar(raw: unknown): number | null {
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
     if (!trimmed) return null
+    // Decimal only: Number() also reads 0x10, 0b101 and 0o17, which no form
+    // field means. input.ts's parsers refuse them the same way.
+    if (!DECIMAL_RE.test(trimmed)) return null
     const parsed = Number(trimmed)
     return Number.isFinite(parsed) ? parsed : null
   }
