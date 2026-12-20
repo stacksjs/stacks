@@ -44,6 +44,21 @@ describe('Wave 11 Stacks Core Security Primitives', () => {
     gates.triggerKillSwitch('autonomous_herding', true)
     expect(gates.isEnabled('autonomous_herding', 99).reason).toBe('global_kill_switch')
 
+    // Raising a rollout never takes tenants out, and a feature that is off
+    // stays off whatever its rollout says.
+    const tenants = Array.from({ length: 200 }, (_, i) => `tenant_${i}`)
+    gates.setPolicy('drip', { defaultEnabled: true, rolloutPercent: 50 })
+    const atHalf = tenants.filter(t => gates.isEnabled('drip', t).enabled)
+    gates.setPolicy('drip', { rolloutPercent: 99 })
+    const atMost = tenants.filter(t => gates.isEnabled('drip', t).enabled)
+    gates.setPolicy('drip', { rolloutPercent: 100 })
+    expect(atHalf.every(t => atMost.includes(t))).toBe(true)
+    expect(tenants.every(t => gates.isEnabled('drip', t).enabled)).toBe(true)
+    gates.setPolicy('dark', { defaultEnabled: false, rolloutPercent: 99 })
+    expect(tenants.some(t => gates.isEnabled('dark', t).enabled)).toBe(false)
+    // A tenant id that is also an object-prototype name is not an override.
+    expect(gates.isEnabled('dark', 'toString')).toEqual({ enabled: false, reason: 'policy_default' })
+
     const bucket = createPersistentTokenBucket(kv)
     expect(bucket.take('dock-1', { capacity: 2, refillPerSecond: 0.5 }, 1000).allowed).toBe(true)
     expect(bucket.take('dock-1', { capacity: 2, refillPerSecond: 0.5 }, 1000).allowed).toBe(true)

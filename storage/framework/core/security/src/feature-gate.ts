@@ -68,15 +68,23 @@ export function createFeatureGateManager(
         return { enabled: fallback, reason: 'default_fallback' }
       if (policy.globalKillSwitch)
         return { enabled: false, reason: 'global_kill_switch' }
-      if (tid in policy.tenantOverrides)
+      // Own keys only: `in` also matched `toString` and every other name on
+      // the object prototype, so those tenant ids were reported overridden on.
+      if (Object.hasOwn(policy.tenantOverrides, tid))
         return { enabled: Boolean(policy.tenantOverrides[tid]), reason: 'tenant_override' }
+      // The rollout limits a feature that is on; it cannot turn on one that is
+      // off. Below 100% the hash alone decided and defaultEnabled was ignored,
+      // so a disabled flag at 99% was on for 99% of tenants and raising it to
+      // 100% switched every one of them off.
+      if (!policy.defaultEnabled)
+        return { enabled: false, reason: 'policy_default' }
       if (policy.rolloutPercent <= 0)
         return { enabled: false, reason: 'rollout_zero' }
       if (policy.rolloutPercent < 100) {
         const hit = bucket0To99(clean, tid) < policy.rolloutPercent
         return { enabled: hit, reason: hit ? 'rollout_included' : 'rollout_excluded' }
       }
-      return { enabled: policy.defaultEnabled, reason: 'policy_default' }
+      return { enabled: true, reason: 'policy_default' }
     },
 
     listPolicies(nowMs: number = Date.now()): FeatureFlagPolicy[] {
