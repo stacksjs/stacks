@@ -176,16 +176,25 @@ export async function writeToLogFile(message: string, options?: WriteOptions): P
  * context object serialises to `{}`. Context is the only record of what
  * actually went wrong once the process is gone, so unwrap them by hand.
  */
-function serializableContext(value: unknown, seen = new Set<unknown>()): unknown {
+export function serializableContext(value: unknown, seen = new Set<unknown>()): unknown {
   if (typeof value === 'bigint')
     return `${value}n`
 
   if (value instanceof Error) {
-    return {
-      name: value.name,
-      message: value.message,
-      stack: value.stack,
-      ...(value.cause !== undefined ? { cause: serializableContext(value.cause, seen) } : {}),
+    // A cause chain can loop back on itself (`err.cause = err`).
+    if (seen.has(value))
+      return '[circular]'
+    seen.add(value)
+    try {
+      return {
+        name: value.name,
+        message: value.message,
+        stack: value.stack,
+        ...(value.cause !== undefined ? { cause: serializableContext(value.cause, seen) } : {}),
+      }
+    }
+    finally {
+      seen.delete(value)
     }
   }
 
@@ -195,14 +204,21 @@ function serializableContext(value: unknown, seen = new Set<unknown>()): unknown
   if (seen.has(value))
     return '[circular]'
 
+  // `seen` holds the current path only: an object reached twice through
+  // different keys ({ billing: address, shipping: address }) is not a cycle,
+  // and marking the second one "[circular]" lost it from the log.
   seen.add(value)
+  try {
+    if (Array.isArray(value))
+      return value.map(entry => serializableContext(entry, seen))
 
-  if (Array.isArray(value))
-    return value.map(entry => serializableContext(entry, seen))
-
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, serializableContext(entry, seen)]),
-  )
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, serializableContext(entry, seen)]),
+    )
+  }
+  finally {
+    seen.delete(value)
+  }
 }
 
 function redactAndSerializeContext(value: unknown): unknown {
