@@ -10,6 +10,12 @@ import {
 } from '../src/geometry'
 
 describe('@stacksjs/maps pure WGS84 geometry & GPX/KML export', () => {
+  it('measures a ring across the antimeridian the same as one beside it', () => {
+    const beside = computeGeodesicAreaM2([[178.9, 0], [179.9, 0], [179.9, 1], [178.9, 1]])
+    const across = computeGeodesicAreaM2([[179.5, 0], [-179.5, 0], [-179.5, 1], [179.5, 1]])
+    expect(Math.abs(across - beside) / beside).toBeLessThan(0.001)
+  })
+
   it('computes geodesic area, self-intersection, ring containment, and XML-safe GPX/KML', () => {
     const outer = [
       [5.0, 52.0],

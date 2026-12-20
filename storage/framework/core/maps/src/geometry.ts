@@ -36,7 +36,14 @@ export function computeGeodesicAreaM2(ring: readonly LonLat[]): number {
   for (let i = 0; i < closed.length - 1; i++) {
     const p1 = closed[i]!
     const p2 = closed[i + 1]!
-    total += toRad(p2[0] - p1[0]) * (2 + Math.sin(toRad(p1[1])) + Math.sin(toRad(p2[1])))
+    // The short way round: an edge from 179.5 to -179.5 is 1 degree, not
+    // -359, which made a ring across the antimeridian ~360 times too large.
+    let dLon = p2[0] - p1[0]
+    if (dLon > 180)
+      dLon -= 360
+    else if (dLon < -180)
+      dLon += 360
+    total += toRad(dLon) * (2 + Math.sin(toRad(p1[1])) + Math.sin(toRad(p2[1])))
   }
   return Math.abs((total * EARTH_RADIUS_M * EARTH_RADIUS_M) / 2)
 }
