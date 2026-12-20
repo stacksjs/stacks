@@ -233,6 +233,12 @@ describe('sortBy', () => {
     expect([10, 9, 100].slice().sort()).toEqual([10, 100, 9])
   })
 
+  it('sorts around missing values and keeps them last in either order', () => {
+    const rows = [{ n: 'b' }, { n: undefined }, { n: 'a' }, { n: null }, { n: 'c' }] as { n: string }[]
+    expect(sortBy(rows, row => row.n).map(row => row.n)).toEqual(['a', 'b', 'c', undefined, null])
+    expect(sortBy(rows, { by: row => row.n, order: 'desc' }).map(row => row.n)).toEqual(['c', 'b', 'a', undefined, null])
+  })
+
   it('sorts descending when asked', () => {
     expect(sortBy([1, 3, 2], { by: n => n, order: 'desc' })).toEqual([3, 2, 1])
   })

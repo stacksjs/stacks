@@ -332,6 +332,18 @@ function compareNumeric(a: number, b: number): number {
   return a < b ? -1 : 1
 }
 
+/**
+ * Missing values (null, undefined) go last in either order. Coerced,
+ * `undefined` and a non-numeric string are both NaN and compared equal, which
+ * made the comparator inconsistent and left a mixed list unsorted; `null`
+ * coerced to 0 and sorted first.
+ */
+function compareMissing(a: unknown, b: unknown): number {
+  const aMissing = a === null || a === undefined
+  const bMissing = b === null || b === undefined
+  return aMissing === bMissing ? 0 : aMissing ? 1 : -1
+}
+
 function compareSelected(a: unknown, b: unknown): number {
   if (a instanceof Date && b instanceof Date)
     return compareNumeric(a.getTime(), b.getTime())
@@ -368,7 +380,14 @@ export function sortBy<T>(array: readonly T[], ...selectors: SortSelector<T>[]):
   return array.map(value => ({ value, keys: normalized.map(({ by }) => by(value)) })).sort((left, right) => {
     for (let index = 0; index < normalized.length; index++) {
       const { order } = normalized[index]!
-      const comparison = compareSelected(left.keys[index], right.keys[index])
+      const a = left.keys[index]
+      const b = right.keys[index]
+      const missing = compareMissing(a, b)
+      if (missing !== 0)
+        return missing
+      if (a === null || a === undefined)
+        continue
+      const comparison = compareSelected(a, b)
       if (comparison !== 0)
         return order === 'desc' ? -comparison : comparison
     }
