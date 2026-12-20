@@ -89,6 +89,17 @@ describe('Slack', () => {
     expect(sent[0]?.body.blocks.at(-1).text.text).toBe('&lt;!here&gt; hi')
   })
 
+  it('keeps template blocks inside Block Kit limits', async () => {
+    await slack.send({ subject: 'S'.repeat(200), content: `${'a'.repeat(2999)}&${'b'.repeat(3500)}`, template: 'alert' })
+    const blocks = sent[0]?.body.blocks
+    expect(blocks[0].text.text).toBe(`${'S'.repeat(147)}...`)
+    const sections = blocks.slice(1).map((b: any) => b.text.text as string)
+    expect(sections.every(t => t.length <= 3000)).toBe(true)
+    // The entity is never split across sections.
+    expect(sections[0]).toBe('a'.repeat(2999))
+    expect(sections.join('')).toBe(`${'a'.repeat(2999)}&amp;${'b'.repeat(3500)}`)
+  })
+
   it('asks a bot-token send for the channel it posts to', async () => {
     slack.configure({ webhookUrl: undefined, botToken: 'xoxb-test' })
     const missing = await slack.send({ content: 'hi' })

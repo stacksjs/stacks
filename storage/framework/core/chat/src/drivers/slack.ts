@@ -17,6 +17,35 @@ export function escapeSlackText(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
+const SLACK_HEADER_LIMIT = 150
+const SLACK_SECTION_LIMIT = 3000
+
+/** `text` in at most `limit` characters, ending in `...` when it was cut. */
+function shortenTo(text: string, limit: number): string {
+  const chars = Array.from(text)
+  return chars.length <= limit ? text : `${chars.slice(0, limit - 3).join('')}...`
+}
+
+/**
+ * The escaped content as section texts of at most 3000 characters each. Cut
+ * by character after escaping, so neither an emoji nor an `&amp;` is split.
+ */
+function slackSectionTexts(content: string): string[] {
+  const sections: string[] = []
+  let current = ''
+  for (const char of content) {
+    const piece = escapeSlackText(char)
+    if (current.length + piece.length > SLACK_SECTION_LIMIT) {
+      sections.push(current)
+      current = ''
+    }
+    current += piece
+  }
+  if (current)
+    sections.push(current)
+  return sections
+}
+
 export interface SlackConfig {
   webhookUrl?: string
   botToken?: string
@@ -308,27 +337,31 @@ export class SlackDriver extends BaseChatDriver {
   private buildBlocks(message: ChatMessage): SlackBlock[] {
     const blocks: SlackBlock[] = []
 
-    // Header
+    // Block Kit refuses the whole message (invalid_blocks) when a header is
+    // over 150 characters or a section over 3000, while the text check above
+    // only stops at 40000. The header is shortened (the full subject is still
+    // in `text`), and long content is spread over several sections.
     if (message.subject) {
       blocks.push({
         type: 'header',
         text: {
           type: 'plain_text',
-          text: message.subject,
+          text: shortenTo(message.subject, SLACK_HEADER_LIMIT),
           emoji: true,
         },
       })
     }
 
-    // Content
     if (message.content) {
-      blocks.push({
-        type: 'section',
-        text: {
-          type: 'mrkdwn',
-          text: escapeSlackText(message.content),
-        },
-      })
+      for (const text of slackSectionTexts(message.content)) {
+        blocks.push({
+          type: 'section',
+          text: {
+            type: 'mrkdwn',
+            text,
+          },
+        })
+      }
     }
 
     return blocks
