@@ -200,7 +200,7 @@
         "@stacksjs/whois": "workspace:*",
         "@ts-charts/plot": "0.2.9",
         "bun-plugin-stx": "^0.2.1040",
-        "pickier": "^0.3.1"
+        "pickier": "^0.4.0"
       },
       "devDependencies": {
         "@stacksjs/validation": "workspace:*",
@@ -1007,7 +1007,7 @@
       "name": "@stacksjs/lint",
       "version": "0.75.883",
       "dependencies": {
-        "pickier": "^0.3.1"
+        "pickier": "^0.4.0"
       },
       "devDependencies": {
         "better-dx": "^0.2.42"
