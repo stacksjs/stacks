@@ -115,6 +115,13 @@ export interface LogReader {
 export interface IssueQuery {
   /** e.g. `unresolved`, `resolved`. Omit for every status. */
   status?: string
+  /**
+   * Only issues with an event carrying this tag, such as `{ key: 'team', value: '42' }`
+   * set with `setErrorTag('team', 42)`; their `tagCount` and `tagLastSeen` count those events.
+   */
+  tag?: { key: string, value: string | number }
+  /** With `tag`: the window of events, in days (BugHQ takes 1 to 90, 14 by default). */
+  sinceDays?: number
 }
 
 export interface Issue {
@@ -127,6 +134,9 @@ export interface Issue {
   count: number
   firstSeen: string | null
   lastSeen: string | null
+  /** With a `tag` query: how many of the issue's events in the window carried the tag, and the latest. */
+  tagCount?: number
+  tagLastSeen?: string | null
 }
 
 export interface IssueReader {
@@ -311,6 +321,7 @@ function toIssue(value: unknown): Issue | null {
     count: Number(value.count ?? 0) || 0,
     firstSeen: text(value.first_seen),
     lastSeen: text(value.last_seen),
+    ...(value.tag_count == null ? {} : { tagCount: Number(value.tag_count) || 0, tagLastSeen: text(value.tag_last_seen) }),
   }
 }
 
@@ -814,6 +825,10 @@ export function createHqClient(options: HqClientOptions): HqClient {
         const params = new URLSearchParams()
         if (query.status)
           params.set('status', query.status)
+        if (query.tag)
+          params.set('tag', `${query.tag.key}:${query.tag.value}`)
+        if (query.tag && query.sinceDays !== undefined)
+          params.set('since', `${Math.round(query.sinceDays)}d`)
         return read('bughq', config => project(config, '/issues', params), body => isRow(body) ? all(body.issues, toIssue) : null)
       },
     },

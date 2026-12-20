@@ -141,6 +141,18 @@ describe('readers', () => {
     expect(result).toEqual({ ok: true, data: [{ id: 'i1', title: 'TypeError', culprit: 'app.ts', errorType: 'TypeError', level: 'error', status: 'unresolved', count: 12, firstSeen: '2026-03-01', lastSeen: '2026-03-02' }] })
   })
 
+  test('issues.list filters by an event tag, with the tagged events counted (stacksjs/stacks#3716)', async () => {
+    const { fetch, calls } = respond({ issues: [{ id: 'i2', title: 'RangeError', status: 'unresolved', count: 40, last_seen: '2026-03-04', tag_count: '3', tag_last_seen: '2026-03-03' }] })
+    const result = await createHqClient({ services, fetch }).issues.list({ tag: { key: 'team', value: 42 }, sinceDays: 30 })
+    expect(calls[0]!.url).toBe('https://bughq.test/api/projects/p%201/issues?tag=team%3A42&since=30d')
+    expect(result).toMatchObject({ ok: true, data: [{ id: 'i2', count: 40, tagCount: 3, tagLastSeen: '2026-03-03' }] })
+    // Without a tag there is no window, and rows carry no tag counts.
+    const plain = respond({ issues: [{ id: 'i3' }] })
+    const untagged = await createHqClient({ services, fetch: plain.fetch }).issues.list({ sinceDays: 30 })
+    expect(plain.calls[0]!.url).toBe('https://bughq.test/api/projects/p%201/issues')
+    expect(untagged.ok && 'tagCount' in untagged.data[0]!).toBe(false)
+  })
+
   test('a project reader without a project, or a refused key, is unavailable', async () => {
     const noProject = createHqClient({ services: { loghq: { url: 'https://loghq.test', readKey: 'k' } }, ...respond({ logs: [] }) })
     expect(await noProject.logs.list()).toMatchObject({ ok: false, reason: 'not_configured' })
