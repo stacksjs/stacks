@@ -1,13 +1,20 @@
 import type { Cdp, LaunchOptions } from '@stacksjs/testing/browser'
 import type { StoryDriver } from './stories'
 import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
-import { click, launch, settle, waitFor } from '@stacksjs/testing/browser'
+import { click, launch, reportable, settle, waitFor } from '@stacksjs/testing/browser'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { type BrowserFilm, openBrowserFilm, serveFilmStudio } from './browser-film'
 import { captureBrowser } from './capture-browser'
 import { captureMaskCss } from './capture-masks'
+
+/**
+ * A driver failure. Every message here is built from the story's own
+ * configuration (a selector, a path, a limit), never from typed text or page
+ * content, so the story report prints it beside the scene that stopped.
+ */
+function failure(message: string, options?: ErrorOptions): Error { return reportable(new Error(message, options)) }
 
 export interface BrowserStoryContext {
   cdp: Cdp
@@ -32,10 +39,10 @@ export interface BrowserStoryOptions {
   prepare?: (context: BrowserStoryContext) => Promise<void>
   failOnBrowserErrors?: boolean
 }
-function finite(value: number, min: number, max: number, label: string) { if (!Number.isFinite(value) || value < min || value > max) throw new Error(`Invalid ${label}`) }
+function finite(value: number, min: number, max: number, label: string) { if (!Number.isFinite(value) || value < min || value > max) throw failure(`Invalid ${label}`) }
 function origin(value: string) {
   const url = new URL(value)
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Story baseUrl must be HTTP(S), without credentials')
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw failure('Story baseUrl must be HTTP(S), without credentials')
   return url
 }
 async function command(args: string[], signal?: AbortSignal, timeoutMs = 30000): Promise<Uint8Array> {
@@ -48,8 +55,8 @@ async function command(args: string[], signal?: AbortSignal, timeoutMs = 30000):
   try {
     const [exit, stdout] = await Promise.all([child.exited, new Response(child.stdout).bytes(), new Response(child.stderr).text()])
     signal?.throwIfAborted()
-    if (timedOut) throw new Error('Story tool timed out')
-    if (exit.code !== 0) throw new Error(`Story tool failed: ${args[0]}`)
+    if (timedOut) throw failure('Story tool timed out')
+    if (exit.code !== 0) throw failure(`Story tool failed: ${args[0]}`)
     return stdout
   }
   finally { clearTimeout(timeout); signal?.removeEventListener('abort', abort); await child.stop() }
@@ -67,7 +74,7 @@ async function openStreamedFilm(executable: string, fps: number, path: string) {
   try {
     await encoder.started
     const input = encoder.stdin
-    if (!input) throw new Error('Story encoder has no input stream')
+    if (!input) throw failure('Story encoder has no input stream')
     return {
       async add(picture: Uint8Array, frames: number) {
         for (let index = 0; index < frames; index++) {
@@ -90,7 +97,7 @@ async function openStreamedFilm(executable: string, fps: number, path: string) {
 export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserStoryContext> {
   const base = origin(options.baseUrl)
   const cursor = { color: '#2563eb', size: 18, moveMs: 450, clickMs: 400, ...options.cursor }
-  if (!/^#[0-9a-f]{6}$/i.test(cursor.color)) throw new Error('Cursor color must be a six-digit hex color')
+  if (!/^#[0-9a-f]{6}$/i.test(cursor.color)) throw failure('Cursor color must be a six-digit hex color')
   finite(cursor.size, 6, 80, 'cursor size'); finite(cursor.moveMs, 0, 5000, 'cursor movement'); finite(cursor.clickMs, 100, 5000, 'click feedback')
   return { platform: 'browser', fingerprint: options, async open({ videoPath, fps, signal }) {
     const browser = await launch({ viewport: options.viewport, chromePath: options.chromePath, headless: options.headless })
@@ -149,13 +156,13 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
         cdp,
         async goto(path, settings = {}) {
           const url = new URL(path, base)
-          if (url.origin !== base.origin || url.username || url.password) throw new Error('Story navigation must stay on baseUrl origin')
+          if (url.origin !== base.origin || url.username || url.password) throw failure('Story navigation must stay on baseUrl origin')
           const expectedStatus = settings.expectedStatus ?? 200
-          if (!Number.isInteger(expectedStatus) || expectedStatus < 100 || expectedStatus > 599) throw new Error('Invalid expected document status')
+          if (!Number.isInteger(expectedStatus) || expectedStatus < 100 || expectedStatus > 599) throw failure('Invalid expected document status')
           const navigation = await cdp.send('Page.navigate', { url: url.href })
-          if (navigation.errorText || !await settle(cdp, { quietMs: 150, timeoutMs: 15000 })) throw new Error('Story page did not settle')
-          if (documents.get(navigation.frameId)?.status !== expectedStatus) throw new Error('Unexpected story document HTTP status')
-          if (new URL(await cdp.evaluate<string>('location.href')).origin !== base.origin) throw new Error('Story page redirected outside baseUrl origin')
+          if (navigation.errorText || !await settle(cdp, { quietMs: 150, timeoutMs: 15000 })) throw failure(navigation.errorText ? `Story page did not load (${navigation.errorText})` : 'Story page did not settle within 15000ms')
+          if (documents.get(navigation.frameId)?.status !== expectedStatus) throw failure(`Story page answered HTTP ${documents.get(navigation.frameId)?.status ?? 'nothing'}, expected ${expectedStatus}`)
+          if (new URL(await cdp.evaluate<string>('location.href')).origin !== base.origin) throw failure('Story page redirected outside baseUrl origin')
         },
         async click(target) {
           signal.throwIfAborted()
@@ -167,10 +174,10 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
             // invisible from the scene that wrote it.
             const found = await cdp.evaluate<{ matched: number, sized: boolean }>(`(() => {const all=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(el=>${text === undefined ? 'true' : `el.textContent.trim()===${JSON.stringify(text)}`});const r=all[0]?.getBoundingClientRect();return {matched:all.length,sized:Boolean(r&&r.width&&r.height)}})()`).catch(() => null)
             const named = `${selector}${text === undefined ? '' : ` with text ${JSON.stringify(text)}`}`
-            if (!found) throw new Error(`Story click target ${named} could not be looked for: the page stopped answering`)
-            if (found.matched === 0) throw new Error(`Story click target ${named} matched nothing after 12000ms`)
-            if (found.matched > 1) throw new Error(`Story click target ${named} matched ${found.matched} elements after 12000ms; it must match exactly one`)
-            throw new Error(`Story click target ${named} was never rendered with a size within 12000ms`)
+            if (!found) throw failure(`Story click target ${named} could not be looked for: the page stopped answering`)
+            if (found.matched === 0) throw failure(`Story click target ${named} matched nothing after 12000ms`)
+            if (found.matched > 1) throw failure(`Story click target ${named} matched ${found.matched} elements after 12000ms; it must match exactly one`)
+            throw failure(`Story click target ${named} was never rendered with a size within 12000ms`)
           })
           const from = position
           const started = performance.now()
@@ -186,7 +193,7 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
           await Bun.sleep(cursor.clickMs)
         },
         async type(selector, value) { await context.click(selector); await cdp.send('Input.insertText', { text: value }) },
-        async expectText(selector, text) { await waitFor(() => cdp.evaluate<boolean>(`document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(text)}) ?? false`), 12000) },
+        async expectText(selector, text) { await waitFor(() => cdp.evaluate<boolean>(`document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(text)}) ?? false`), 12000, { label: `${selector} to read ${JSON.stringify(text)}` }) },
       }
       await options.beforeNavigate?.(cdp)
       signal.throwIfAborted()
@@ -216,7 +223,7 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
           signal.throwIfAborted()
           if (captureError) throw captureError
           const wanted = Math.floor((performance.now() - started) / 1000 * fps) + 1
-          if (wanted - frames > fps * 10) throw new Error('Story encoder cannot keep up with the recording')
+          if (wanted - frames > fps * 10) throw failure('Story encoder cannot keep up with the recording')
           if (wanted > frames) {
             // The picture travels to the encoder only when the display changed;
             // an idle screen repeats the frame it already has.
@@ -240,11 +247,11 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
           await pumping
           await cdp.send('Page.stopScreencast')
           off?.()
-          if (captureError) throw new Error('Story video capture failed', { cause: captureError })
+          if (captureError) throw failure('Story video capture failed', { cause: captureError })
           const write = stream ? stream.finish() : film!.finish().then(bytes => Bun.write(videoPath, bytes))
-          try { await Promise.race([write, released.then(() => { throw new Error('The story encoder closed') })]) }
-          catch (error) { throw new Error(timedOut ? 'Story video finalization timed out' : 'Story video capture failed', { cause: error }) }
-          if (options.failOnBrowserErrors !== false && cdp.errors.length) throw new Error('Browser story produced console or network errors')
+          try { await Promise.race([write, released.then(() => { throw failure('The story encoder closed') })]) }
+          catch (error) { throw failure(timedOut ? 'Story video finalization timed out' : 'Story video capture failed', { cause: error }) }
+          if (options.failOnBrowserErrors !== false && cdp.errors.length) throw failure(`Browser story produced ${cdp.errors.length} console or network ${cdp.errors.length === 1 ? 'error' : 'errors'}`)
         }
         finally { clearTimeout(deadline); await closeEncoder() }
       })()
@@ -287,10 +294,10 @@ export interface NativeStoryOptions {
 /** Record the OS display while reusing a native test driver's actual input actions. */
 export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStoryContext> {
   const ios = options.platform === 'ios'
-  if (ios ? !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(options.device) : !/^emulator-\d+$/.test(options.device)) throw new Error('Native stories require an explicit simulator UUID or emulator serial')
-  if (ios && !options.input) throw new Error('iOS stories require an XCTest/Appium input adapter')
+  if (ios ? !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(options.device) : !/^emulator-\d+$/.test(options.device)) throw failure('Native stories require an explicit simulator UUID or emulator serial')
+  if (ios && !options.input) throw failure('iOS stories require an XCTest/Appium input adapter')
   const color = options.tapColor ?? '#2563eb'
-  if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error('Tap color must be a six-digit hex color')
+  if (!/^#[0-9a-f]{6}$/i.test(color)) throw failure('Tap color must be a six-digit hex color')
   finite(options.tapMs ?? 450, 100, 5000, 'tap feedback')
   const tapSize = options.tapSize ?? 72
   finite(tapSize, 12, 240, 'tap indicator size')
@@ -309,7 +316,7 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
       async swipe(from, to, ms) { await command([adb, '-s', options.device, 'shell', 'input', 'swipe', String(Math.round(from.x)), String(Math.round(from.y)), String(Math.round(to.x)), String(Math.round(to.y)), String(Math.round(ms))], signal) },
       async type(value) {
         // adb shell input text is a shell argument protocol, not arbitrary Unicode.
-        if (!/^[a-z0-9@._+ -]*$/i.test(value)) throw new Error('Use a native input adapter for Unicode or shell-sensitive text')
+        if (!/^[a-z0-9@._+ -]*$/i.test(value)) throw failure('Use a native input adapter for Unicode or shell-sensitive text')
         await command([adb, '-s', options.device, 'shell', 'input', 'text', value.replaceAll(' ', '%s')], signal)
       },
     }
@@ -323,7 +330,7 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
       }
       else {
         const state = new TextDecoder().decode(await command([adb, '-s', options.device, 'get-state'], signal)).trim()
-        if (state !== 'device') throw new Error('Android emulator is unavailable')
+        if (state !== 'device') throw failure('Android emulator is unavailable')
         // The remote shell reports the PID of only this screenrecord. Never use
         // pkill/killall, which could stop another workflow's recording.
         recorder = spawnOwnedProcess([adb, '-s', options.device, 'shell', `screenrecord --time-limit 180 ${androidFile} & recorder=$!; trap 'kill -2 "$recorder" 2>/dev/null; wait "$recorder"; exit' HUP INT TERM; echo STACKS_RECORDER:$recorder; wait "$recorder"; result=$?; trap - HUP INT TERM; exit "$result"`])
@@ -334,11 +341,11 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
         try {
           while (!recorderPid) {
             const chunk = await reader.read()
-            if (chunk.done) throw new Error('Android recorder stopped before startup')
+            if (chunk.done) throw failure('Android recorder stopped before startup')
             output += new TextDecoder().decode(chunk.value)
             const match = /STACKS_RECORDER:(\d+)/.exec(output)
             if (match) recorderPid = Number(match[1])
-            if (output.length > 4096) throw new Error('Invalid Android recorder startup')
+            if (output.length > 4096) throw failure('Invalid Android recorder startup')
           }
         }
         finally { clearTimeout(deadline) }
@@ -370,8 +377,8 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
           try { await input.tap(x, y) }
           finally { tap.end = (performance.now() - start) / 1000 + (options.tapMs ?? 450) / 1000 }
         },
-        async swipe(from, to, ms) { signal.throwIfAborted(); coordinate(from.x, from.y); coordinate(to.x, to.y); finite(ms, 1, 10000, 'swipe duration'); if (!input.swipe) throw new Error('Native driver does not support swipes'); await input.swipe(from, to, ms) },
-        async type(value) { signal.throwIfAborted(); if (!input.type) throw new Error('Native driver does not support typing'); await input.type(value) },
+        async swipe(from, to, ms) { signal.throwIfAborted(); coordinate(from.x, from.y); coordinate(to.x, to.y); finite(ms, 1, 10000, 'swipe duration'); if (!input.swipe) throw failure('Native driver does not support swipes'); await input.swipe(from, to, ms) },
+        async type(value) { signal.throwIfAborted(); if (!input.type) throw failure('Native driver does not support typing'); await input.type(value) },
       }
       let finished: Promise<void> | undefined
       const finish = () => finished ??= (async () => {
