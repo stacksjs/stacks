@@ -79,8 +79,22 @@ export async function verifyTwoFactorRecoveryCode(userId: number, value: string)
   return verified
 }
 
+/**
+ * The six digits of an authenticator code, as typed or pasted, or null when
+ * the credential is not one (a recovery code).
+ *
+ * Authenticator apps show `123 456`, and pasted codes often carry a trailing
+ * space. Matching the raw string sent those to the recovery-code path, which
+ * rejected a correct code and counted it as a failed attempt.
+ */
+export function totpDigits(code: string): string | null {
+  const compact = String(code ?? '').replace(/[\s-]/g, '')
+  return /^\d{6}$/.test(compact) ? compact : null
+}
+
 export async function verifyTwoFactorCredential(userId: number, code: string): Promise<boolean> {
-  return /^\d{6}$/.test(code) ? verifyTwoFactorLoginCode(userId, code) : verifyTwoFactorRecoveryCode(userId, code)
+  const digits = totpDigits(code)
+  return digits !== null ? verifyTwoFactorLoginCode(userId, digits) : verifyTwoFactorRecoveryCode(userId, code)
 }
 
 /** Management operations require fresh proof of the current factor. */
