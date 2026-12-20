@@ -56,8 +56,8 @@ async function runUpgradeBinary(): Promise<void> {
   if (await storage.exists(source)) {
     try {
       log.info('Updating Binary...')
-      log.info(`Source: ${source}`) // TODO: should be debug
-      log.info(`Destination: ${destination}`) // TODO: should be debug
+      log.debug(`Source: ${source}`)
+      log.debug(`Destination: ${destination}`)
 
       await installBinaryAtomically(source, destination)
       await fs.promises.unlink(source)
