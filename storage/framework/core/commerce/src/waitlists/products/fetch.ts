@@ -2,6 +2,7 @@ import type { ModelRow, WaitlistProduct } from '@stacksjs/orm'
 import { db } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
+import { utcDayKey } from '../time-buckets'
 type WaitlistProductJsonResponse = ModelRow<typeof WaitlistProduct>
 
 /**
@@ -77,7 +78,7 @@ export async function fetchCountByDate(date: Date = new Date()): Promise<number>
     .where('created_at', '<=', endDateStr)
     .executeTakeFirst() as { count: number } | undefined
 
-  return result?.count ?? 0
+  return Number(result?.count ?? 0)
 }
 
 /**
@@ -92,7 +93,7 @@ export async function fetchCountByQuantity(quantity: number): Promise<number> {
     .where('quantity', '=', quantity)
     .executeTakeFirst() as { count: number } | undefined
 
-  return result?.count ?? 0
+  return Number(result?.count ?? 0)
 }
 
 /**
@@ -261,7 +262,7 @@ export async function fetchCountByStatus(
   }
 
   const result = await query.executeTakeFirst() as { count: number } | undefined
-  return result?.count ?? 0
+  return Number(result?.count ?? 0)
 }
 
 /**
@@ -293,7 +294,7 @@ export async function fetchConversionRates(
   const results = await query.execute()
 
   // Calculate total count and purchased count
-  const totalCount = results.reduce((sum: any, { count }: any) => sum + count, 0)
+  const totalCount = results.reduce((sum: number, { count }: any) => sum + Number(count), 0)
   // Coerced: `count` is a SQL aggregate, which the drivers type loosely - a
   // string for some, a number for others - and it is divided by below.
   const purchasedCount = Number(results.find((r: any) => r.status === 'purchased')?.count ?? 0)
@@ -304,8 +305,8 @@ export async function fetchConversionRates(
   // Create status breakdown with percentages
   const statusBreakdown = results.reduce((acc: any, { status, count }: any) => {
     acc[status as string] = {
-      count,
-      percentage: totalCount > 0 ? (count / totalCount) * 100 : 0,
+      count: Number(count),
+      percentage: totalCount > 0 ? (Number(count) / totalCount) * 100 : 0,
     }
     return acc
   }, {} as Record<string, { count: number, percentage: number }>)
@@ -336,7 +337,7 @@ export async function fetchCountBetweenDates(
     .where('created_at', '<=', endDateStr)
     .executeTakeFirst() as { count: number } | undefined
 
-  return result?.count ?? 0
+  return Number(result?.count ?? 0)
 }
 
 /**
@@ -365,7 +366,7 @@ export async function fetchCountByDateGrouped(
 
   // Group by date and count
   const dateCounts = results.reduce((acc: any, { created_at }: any) => {
-    const date = (created_at || '').split('T')[0] || 'unknown' // Get YYYY-MM-DD
+    const date = utcDayKey(created_at) ?? 'unknown'
     acc[date] = (acc[date] || 0) + 1
     return acc
   }, {} as Record<string, number>)

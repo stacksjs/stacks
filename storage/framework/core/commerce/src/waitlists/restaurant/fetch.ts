@@ -2,6 +2,7 @@ import type { ModelRow, WaitlistRestaurant } from '@stacksjs/orm'
 import { db } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
+import { utcDayKey, utcHourOf } from '../time-buckets'
 type WaitlistRestaurantJsonResponse = ModelRow<typeof WaitlistRestaurant>
 
 /**
@@ -36,7 +37,7 @@ export async function fetchCountByTablePreference(): Promise<Record<string, numb
     .execute() as { table_preference: string, count: number }[]
 
   return results.reduce((acc: Record<string, number>, { table_preference, count }) => {
-    acc[table_preference as string] = count
+    acc[table_preference as string] = Number(count)
     return acc
   }, {} as Record<string, number>)
 }
@@ -63,7 +64,7 @@ export async function fetchCountByDate(date: Date = new Date()): Promise<number>
     .where('created_at', '<=', endDateStr)
     .executeTakeFirst() as { count: number } | undefined
 
-  return result?.count ?? 0
+  return Number(result?.count ?? 0)
 }
 
 /**
@@ -78,7 +79,7 @@ export async function fetchCountByPartySize(partySize: number): Promise<number> 
     .where('party_size', '=', partySize)
     .executeTakeFirst() as { count: number } | undefined
 
-  return result?.count ?? 0
+  return Number(result?.count ?? 0)
 }
 
 /**
@@ -93,7 +94,7 @@ export async function fetchCountByAllPartySizes(): Promise<Record<number, number
     .execute() as { party_size: number, count: number }[]
 
   return results.reduce((acc: Record<number, number>, { party_size, count }) => {
-    acc[party_size] = count
+    acc[party_size] = Number(count)
     return acc
   }, {} as Record<number, number>)
 }
@@ -173,15 +174,15 @@ export async function fetchConversionRates(): Promise<{
     .groupBy('status')
     .execute() as { status: string, count: number }[]
 
-  const totalCount = results.reduce((sum: number, { count }) => sum + count, 0)
-  const seatedCount = results.find((r) => r.status === 'seated')?.count ?? 0
+  const totalCount = results.reduce((sum: number, { count }) => sum + Number(count), 0)
+  const seatedCount = Number(results.find(r => r.status === 'seated')?.count ?? 0)
 
   const totalConversionRate = totalCount > 0 ? (Number(seatedCount) / totalCount) * 100 : 0
 
   const statusBreakdown = results.reduce((acc: Record<string, { count: number, percentage: number }>, { status, count }) => {
     acc[status as string] = {
-      count,
-      percentage: totalCount > 0 ? (count / totalCount) * 100 : 0,
+      count: Number(count),
+      percentage: totalCount > 0 ? (Number(count) / totalCount) * 100 : 0,
     }
     return acc
   }, {} as Record<string, { count: number, percentage: number }>)
@@ -354,15 +355,15 @@ export async function fetchSeatingRate(
     .groupBy('status')
     .execute() as { status: string, count: number }[]
 
-  const totalEntries = results.reduce((sum: number, { count }) => sum + count, 0)
-  const seatedCount = results.find((r) => r.status === 'seated')?.count ?? 0
+  const totalEntries = results.reduce((sum: number, { count }) => sum + Number(count), 0)
+  const seatedCount = Number(results.find(r => r.status === 'seated')?.count ?? 0)
 
   const seatingRate = totalEntries > 0 ? (Number(seatedCount) / totalEntries) * 100 : 0
 
   const statusBreakdown = results.reduce((acc: Record<string, { count: number, percentage: number }>, { status, count }) => {
     acc[status as string] = {
-      count,
-      percentage: totalEntries > 0 ? (count / totalEntries) * 100 : 0,
+      count: Number(count),
+      percentage: totalEntries > 0 ? (Number(count) / totalEntries) * 100 : 0,
     }
     return acc
   }, {} as Record<string, { count: number, percentage: number }>)
@@ -416,9 +417,8 @@ export async function fetchNoShowStats(
 
   const totalNoShows = noShowEntries.length
 
-  const noShowRate = totalResult?.count && totalResult.count > 0
-    ? (totalNoShows / totalResult.count) * 100
-    : 0
+  const totalCount = Number(totalResult?.count ?? 0)
+  const noShowRate = totalCount > 0 ? (totalNoShows / totalCount) * 100 : 0
 
   // Calculate average quoted wait time for no-shows
   const totalQuotedWaitTime = noShowEntries.reduce((sum: any, entry: any) => sum + (entry.quoted_wait_time ?? 0), 0)
@@ -482,7 +482,9 @@ export async function fetchSeatedStats(): Promise<{
   total: number
   byHour: Array<{ hour: number, count: number }>
 }> {
-  const twentyFourHoursAgo = Date.now() - 24 * 60 * 60 * 1000
+  // `seated_at` is a timestamp column: compare it to a timestamp, not to epoch
+  // milliseconds, which SQLite orders before every text value.
+  const twentyFourHoursAgo = formatDate(Date.now() - 24 * 60 * 60 * 1000)
   const seatedEntries = await db
     .selectFrom('waitlist_restaurants')
     .select(['seated_at'])
@@ -490,13 +492,10 @@ export async function fetchSeatedStats(): Promise<{
     .where('seated_at', '>=', twentyFourHoursAgo)
     .execute()
 
+  const hours = seatedEntries.map((entry: any) => utcHourOf(entry.seated_at))
   const byHour = Array.from({ length: 24 }, (_, hour) => ({
     hour,
-    count: seatedEntries.filter((entry: any) => {
-      const entryHour = entry.seated_at
-
-      return entryHour === hour
-    }).length,
+    count: hours.filter(entryHour => entryHour === hour).length,
   }))
 
   return {
@@ -522,10 +521,10 @@ export async function fetchTimeSeriesStats(): Promise<Record<string, {
     .execute()
 
   return entries.reduce((acc: any, curr: any) => {
-    const date = curr.created_at
+    const date = utcDayKey(curr.created_at) ?? 'unknown'
 
-    if (!acc[date!]) {
-      acc[date!] = {
+    if (!acc[date]) {
+      acc[date] = {
         total: 0,
         waiting: 0,
         seated: 0,
@@ -533,8 +532,8 @@ export async function fetchTimeSeriesStats(): Promise<Record<string, {
         no_show: 0,
       }
     }
-    acc[date!].total++
-    acc[date!][curr.status]++
+    acc[date].total++
+    acc[date][curr.status]++
 
     return acc
   }, {} as Record<string, {
