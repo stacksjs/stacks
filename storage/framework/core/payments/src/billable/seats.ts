@@ -290,14 +290,17 @@ export async function swapPrices(
     throw new TypeError('[payments] swapPrices requires at least one target price')
   }
 
-  const normalizedTargets = prices.map((entry) => {
+  // A price given without a quantity keeps the item's own: a string target
+  // used to become quantity 1, so a swap that kept a 12-seat item dropped it
+  // to 1 seat, and sent a quantity Stripe refuses on a metered price.
+  const normalizedTargets: Array<{ price: string, quantity: number | undefined }> = prices.map((entry) => {
     if (typeof entry === 'string') {
-      return { price: entry, quantity: 1 }
+      return { price: entry, quantity: undefined }
     }
     if (entry.quantity !== undefined) {
       assertPositiveInteger(entry.quantity, `quantity for ${entry.price}`)
     }
-    return { price: entry.price, quantity: entry.quantity ?? 1 }
+    return { price: entry.price, quantity: entry.quantity }
   })
 
   const subscription = await stripe.subscriptions.retrieve(subId)
@@ -309,7 +312,10 @@ export async function swapPrices(
     const existingPriceId = item.price?.id
     if (existingPriceId && remainingTargets.has(existingPriceId)) {
       const target = remainingTargets.get(existingPriceId)!
-      updateItems.push({ id: item.id, price: target.price, quantity: target.quantity })
+      if (isMeteredItem(item))
+        updateItems.push({ id: item.id, price: target.price })
+      else
+        updateItems.push({ id: item.id, price: target.price, quantity: target.quantity ?? item.quantity ?? 1 })
       remainingTargets.delete(existingPriceId)
     }
     else {
@@ -317,8 +323,10 @@ export async function swapPrices(
     }
   }
 
+  // A new price with no quantity is left to Stripe: 1 for a licensed price,
+  // none for a metered one, which takes no quantity at all.
   for (const target of remainingTargets.values()) {
-    updateItems.push({ price: target.price, quantity: target.quantity })
+    updateItems.push(target.quantity === undefined ? { price: target.price } : { price: target.price, quantity: target.quantity })
   }
 
   const proration = resolveProration(options)

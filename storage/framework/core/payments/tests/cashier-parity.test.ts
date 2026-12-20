@@ -212,10 +212,22 @@ describe('Payments Cashier Parity: Active Subscription Coupons & Multi-Price Hel
       items: [
         { id: 'si_base', price: 'price_base', quantity: 4 },
         { id: 'si_extra', deleted: true },
-        { price: 'price_enterprise', quantity: 1 },
+        { price: 'price_enterprise' },
       ],
       proration_behavior: 'always_invoice',
     })
+
+    // A price named without a quantity keeps its item's quantity, and a
+    // metered item is sent no quantity, which Stripe refuses on one.
+    mockSubscription.items.data = [
+      { id: 'si_base', price: { id: 'price_base', recurring: { usage_type: 'licensed' } }, quantity: 12 },
+      { id: 'si_api', price: { id: 'price_api', recurring: { usage_type: 'metered' } } },
+    ]
+    await swapPrices('sub_multi', ['price_base', 'price_api'])
+    expect(recordedUpdates[4].params.items).toEqual([
+      { id: 'si_base', price: 'price_base', quantity: 12 },
+      { id: 'si_api', price: 'price_api' },
+    ])
 
     // Refuses to remove the last remaining price
     mockSubscription.items.data = [mockSubscription.items.data[0]]
