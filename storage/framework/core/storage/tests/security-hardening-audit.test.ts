@@ -243,6 +243,9 @@ describe('storage security & correctness hardening', () => {
     expect(malicious.extension).toBe('')
     expect(malicious.hashName()).not.toContain('\x00')
     expect(malicious.hashName('png/../../evil')).not.toContain('/')
+    // The random part is kept between calls; the extension follows each call.
+    const first = malicious.hashName()
+    expect(malicious.hashName('webp')).toBe(`${first.split('.')[0]}.webp`)
 
     await expect(malicious.storeAs('uploads', '.')).rejects.toThrow(/Invalid filename/i)
     await expect(malicious.storeAs('uploads', 'bad\nname.txt')).rejects.toThrow(/Invalid filename/i)

@@ -18,7 +18,7 @@ const CONTROL_CHAR_RE = /[\x00-\x1F\x7F]/
 
 export class UploadedFile {
   private _file: File
-  private _hashName: string | null = null
+  private _hash: string | null = null
 
   constructor(file: File) {
     this._file = file
@@ -52,13 +52,12 @@ export class UploadedFile {
 
   /** Generate a hash-based filename */
   hashName(extension?: string): string {
-    if (!this._hashName) {
-      const hash = crypto.randomUUID().replace(/-/g, '').slice(0, 32)
-      const candidate = extension !== undefined ? extension.replace(/^\.+/, '').toLowerCase() : this.extension
-      const ext = SAFE_EXTENSION_RE.test(candidate) ? candidate : ''
-      this._hashName = ext ? `${hash}.${ext}` : hash
-    }
-    return this._hashName
+    // Only the random part is kept, as Laravel does: caching the whole name
+    // made `hashName('webp')` after `store()` answer `<hash>.png`.
+    this._hash ??= crypto.randomUUID().replace(/-/g, '').slice(0, 32)
+    const candidate = extension !== undefined ? extension.replace(/^\.+/, '').toLowerCase() : this.extension
+    const ext = SAFE_EXTENSION_RE.test(candidate) ? candidate : ''
+    return ext ? `${this._hash}.${ext}` : this._hash
   }
 
   /** Get the file contents as ArrayBuffer */
