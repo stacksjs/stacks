@@ -10,6 +10,7 @@
 
 import { mutationCount } from './affected-rows'
 import { loadQueryBuilder } from './query-builder-lazy'
+import { parseSqlDateTime } from './sql-helpers'
 import { db, getDatabaseDialect } from './utils'
 
 export type OutboxStatus = 'pending' | 'processing' | 'published' | 'failed'
@@ -118,11 +119,20 @@ async function execWrite(handle: unknown, sql: string, params: unknown[] = []): 
   return mutationCount(await target.unsafe(adapted, params).execute())
 }
 
+/**
+ * A timestamp option read as an instant. A zoneless string is UTC, the form
+ * sqlDateTime() writes: `new Date()` read it as the server's local time, so
+ * west of UTC a message's availableAt landed hours late and relays skipped it.
+ */
+function toOutboxDate(value: Date | string | number): Date | null {
+  return parseSqlDateTime(value)
+}
+
 function toIsoTimestamp(value?: Date | string): string {
   if (!value) return new Date().toISOString()
   if (value instanceof Date) return value.toISOString()
-  const parsed = new Date(value)
-  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toISOString()
+  const parsed = toOutboxDate(value)
+  return parsed ? parsed.toISOString() : String(value)
 }
 
 function serializePayload(payload: unknown): string {
@@ -333,7 +343,7 @@ export const Outbox = {
       throw new Error('[outbox] Outbox.relay() requires a handler function')
 
     const fixedNow = options.now !== undefined
-      ? (options.now instanceof Date ? options.now : new Date(options.now))
+      ? (options.now instanceof Date ? options.now : (toOutboxDate(options.now) ?? new Date(Number.NaN)))
       : undefined
     const currentDate = () => fixedNow ? new Date(fixedNow.getTime()) : new Date()
     const nowDate = currentDate()
@@ -495,7 +505,7 @@ export const Outbox = {
    * Delete published (and optionally failed) outbox rows older than `olderThanHours`.
    */
   async prune(olderThanHours: number = 24, options: OutboxPruneOptions = {}): Promise<number> {
-    const nowMs = options.now ? new Date(options.now).getTime() : Date.now()
+    const nowMs = options.now ? (toOutboxDate(options.now)?.getTime() ?? Number.NaN) : Date.now()
     const safeHours = Number.isFinite(olderThanHours) ? Math.max(0, olderThanHours) : 0
     const cutoffIso = new Date(nowMs - safeHours * 3_600_000).toISOString()
 
