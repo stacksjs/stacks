@@ -61,6 +61,18 @@ export async function countPrintsByDeviceId(printDeviceId: number): Promise<numb
 }
 
 /**
+ * `part` as a percentage of `total`, 0 when there is nothing to divide by.
+ * Counts arrive as strings on Postgres and MySQL (`"0"`), so a truthiness or
+ * `=== 0` check on the raw value lets a zero total through as `NaN`.
+ */
+export function percentOf(part: unknown, total: unknown): number {
+  const whole = Number(total ?? 0)
+  if (!Number.isFinite(whole) || whole <= 0)
+    return 0
+  return (Number(part ?? 0) / whole) * 100
+}
+
+/**
  * Calculate error rate percentage based on receipts
  */
 export async function calculateErrorRate(): Promise<number> {
@@ -72,11 +84,7 @@ export async function calculateErrorRate(): Promise<number> {
     ])
     .executeTakeFirst()
 
-  if (!(result)?.total || (result).total === 0) {
-    return 0
-  }
-
-  return Number(((Number(result?.failed_count ?? 0)) / Number(result?.total ?? 0)) * 100)
+  return percentOf(result?.failed_count, result?.total)
 }
 
 /**
@@ -105,11 +113,7 @@ export async function calculatePrinterHealth(): Promise<number> {
     ])
     .executeTakeFirst()
 
-  if (!(result)?.total || (result).total === 0) {
-    return 0
-  }
-
-  return Number(((Number(result?.online_count ?? 0)) / Number(result?.total ?? 0)) * 100)
+  return percentOf(result?.online_count, result?.total)
 }
 
 /**
