@@ -328,6 +328,14 @@ describe('Stringable & Str.of()', () => {
   })
 })
 
+test('Stringable.explode keeps the rest of the string in the last part, as PHP does', () => {
+  expect(Str.of('a,b,c').explode(',')).toEqual(['a', 'b', 'c'])
+  expect(Str.of('a,b,c').explode(',', 2)).toEqual(['a', 'b,c'])
+  expect(Str.of('a,b,c').explode(',', 5)).toEqual(['a', 'b', 'c'])
+  expect(Str.of('a,b,c').explode(',', -1)).toEqual(['a', 'b'])
+  expect(Str.of('a,b,c').explode(',', 0)).toEqual(['a,b,c'])
+})
+
 test('substrCount uses the same code point ranges as Stringable.substr', () => {
   expect(substrCount('😀ab😀', 'a', 1, 1)).toBe(1)
   expect(stringable('😀ab😀').substrCount('b', -2, 1)).toBe(1)

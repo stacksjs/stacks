@@ -338,8 +338,21 @@ export class Stringable {
     return this.raw.split(separator, limit)
   }
 
+  /**
+   * PHP's explode, as Laravel's is: a positive limit keeps the rest of the
+   * string in the last part, and a negative one drops that many parts from the
+   * end. JavaScript's split limit drops the rest instead, so
+   * `explode(',', 2)` on `a,b,c` lost the `c`.
+   */
   explode(delimiter: string, limit?: number): string[] {
-    return this.raw.split(delimiter, limit)
+    const parts = this.raw.split(delimiter)
+    if (limit === undefined)
+      return parts
+    if (limit > 0)
+      return parts.length > limit ? [...parts.slice(0, limit - 1), parts.slice(limit - 1).join(delimiter)] : parts
+    if (limit < 0)
+      return parts.slice(0, limit)
+    return [this.raw]
   }
 
   detectIndent(): { amount: number, indent: string, type?: string | undefined } {
