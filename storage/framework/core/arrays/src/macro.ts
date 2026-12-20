@@ -63,7 +63,9 @@ export const Arr = {
    * Returns a random item/s from the array
    */
   random<T>(arr: T[], count = 1): T[] {
-    return sample(arr, count).filter((item): item is T => item != null)
+    // Null and undefined items are items: filtering them after sampling
+    // returned fewer than `count`.
+    return sample(arr, count)
   },
 
   /**

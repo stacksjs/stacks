@@ -93,6 +93,9 @@ describe('@stacksjs/arrays', () => {
       const result = sample(arr, 2)
       expect(result.length).toBe(2)
       result.forEach(item => expect(arr).toContain(item))
+      // Null items are items too: the count asked for comes back.
+      for (let run = 0; run < 50; run++)
+        expect(Arr.random([null, 0, null], 2).length).toBe(2)
     })
 
     test('shuffle', () => {
