@@ -36,7 +36,7 @@ async function withHomeRequests(run: (dashboard: ReturnType<typeof useDashboard>
     return Response.json({
       stats: [{ label: 'Orders', value: String(id) }],
       sections: { commerce: true },
-      activities: [{ message: 'Activity ' + id }],
+      activities: [{ id: 'order:' + id, type: 'order', message: 'Activity ' + id, time: 'just now', status: 'success' }],
       services: [{ name: 'Service ' + id }],
       issues: [{ message: 'Issue ' + id }],
     })

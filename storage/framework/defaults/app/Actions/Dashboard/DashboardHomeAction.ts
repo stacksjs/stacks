@@ -133,6 +133,40 @@ export function homeStats(
   return stats
 }
 
+/** An order and a new account can have the same primary key. */
+export function homeActivities(orders: readonly unknown[], users: readonly unknown[]) {
+  return [
+    ...orders.map(order => ({
+      id: `order:${safeGet(order, 'id')}`,
+      type: 'order',
+      message: `Order #${safeGet(order, 'id')} - ${formatHomeMoney(safeGet(order, 'total_amount', 0), String(safeGet(order, 'currency', 'USD') || 'USD'))} (${safeGet(order, 'status')})`,
+      time: formatRelative(safeGet(order, 'created_at')),
+      timestamp: String(safeGet(order, 'created_at', '')),
+      user: 'Commerce',
+      status: orderActivityStatus(safeGet(order, 'status')),
+    })),
+    ...users.map(user => ({
+      id: `user:${safeGet(user, 'id')}`,
+      type: 'user',
+      message: `User ${safeGet(user, 'name') || `#${safeGet(user, 'id')}`} registered`,
+      time: formatRelative(safeGet(user, 'created_at')),
+      timestamp: String(safeGet(user, 'created_at', '')),
+      user: 'System',
+      status: 'success',
+    })),
+  ]
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 5)
+    .map(activity => ({
+      id: activity.id,
+      type: activity.type,
+      message: activity.message,
+      time: activity.time,
+      user: activity.user,
+      status: activity.status,
+    }))
+}
+
 export default new Action({
   name: 'DashboardHomeAction',
   description: 'Returns home dashboard data including stats, quick links, services, and recent activity.',
@@ -202,33 +236,10 @@ export default new Action({
         })
       : []
 
-    const activities = [
-      ...(recentOrders.status === 'fulfilled' ? recentOrders.value : []).map((order: any) => ({
-        type: 'order',
-        message: `Order #${order.get('id')} - ${formatHomeMoney(safeGet(order, 'total_amount', 0), String(safeGet(order, 'currency', 'USD') || 'USD'))} (${order.get('status')})`,
-        time: formatRelative(safeGet(order, 'created_at')),
-        timestamp: String(safeGet(order, 'created_at', '')),
-        user: 'Commerce',
-        status: orderActivityStatus(order.get('status')),
-      })),
-      ...(recentUsers.status === 'fulfilled' ? recentUsers.value : []).map((user: any) => ({
-        type: 'user',
-        message: `User ${user.get('name') || `#${user.get('id')}`} registered`,
-        time: formatRelative(safeGet(user, 'created_at')),
-        timestamp: String(safeGet(user, 'created_at', '')),
-        user: 'System',
-        status: 'success',
-      })),
-    ]
-      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, 5)
-      .map(activity => ({
-        type: activity.type,
-        message: activity.message,
-        time: activity.time,
-        user: activity.user,
-        status: activity.status,
-      }))
+    const activities = homeActivities(
+      recentOrders.status === 'fulfilled' ? recentOrders.value : [],
+      recentUsers.status === 'fulfilled' ? recentUsers.value : [],
+    )
 
     const sources: Array<[string, PromiseSettledResult<unknown>]> = [
       ['Users', userCount],
