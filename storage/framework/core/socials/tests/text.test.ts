@@ -44,6 +44,11 @@ describe('countText', () => {
     expect(countText('mastodon', '@glenn@example.social hi')).toBe('@glenn hi'.length)
     expect(countText('mastodon', 'https://example.com/long/path', { linkLength: 30 })).toBe(30)
     expect(countText('mastodon', 'https://example.com/long/path')).toBe(23)
+    // Mastodon counts a bare domain at its full length; only a link with a
+    // scheme counts as 23. X counts both as links.
+    expect(countText('mastodon', 'see stacksjs.com')).toBe('see stacksjs.com'.length)
+    expect(countText('mastodon', `example.com/${'a'.repeat(60)}`)).toBe(72)
+    expect(countText('twitter', 'see stacksjs.com')).toBe('see '.length + 23)
   })
 
   it('counts Threads in graphemes and everything else in UTF-16 units', () => {

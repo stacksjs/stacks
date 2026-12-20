@@ -30,6 +30,11 @@ export const LINK_LENGTH = 23
 const URL_PATTERN = /\bhttps?:\/\/[^\s<>]+|(?<![@\w.-])(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|co|social|blog|ai|me|info|xyz|tv|fm|us|uk|de|fr|jp|ca|au|nl|ch|se|no|es|it)\b(?:\/[^\s<>]*)?/gi
 const TRAILING_PUNCTUATION = /[.,;:!?)\]}'"]+$/
 
+// Mastodon counts only a link with a scheme as a link: its length validator
+// extracts URLs with `extract_url_without_protocol: false`, so a bare domain
+// counts at its full length there, unlike on X.
+const SCHEME_URL_PATTERN = /\bhttps?:\/\/[^\s<>]+/gi
+
 let segmenter: Intl.Segmenter | undefined
 
 function graphemeSegmenter(): Intl.Segmenter {
@@ -56,10 +61,10 @@ export function graphemes(text: string): number {
 }
 
 /** Split text into links and the text between them. */
-function splitLinks(text: string): Array<{ link: boolean, value: string }> {
+function splitLinks(text: string, pattern: RegExp = URL_PATTERN): Array<{ link: boolean, value: string }> {
   const parts: Array<{ link: boolean, value: string }> = []
   let last = 0
-  for (const match of text.matchAll(URL_PATTERN)) {
+  for (const match of text.matchAll(pattern)) {
     const value = match[0].replace(TRAILING_PUNCTUATION, '')
     if (!value) continue
     const start = match.index
@@ -105,7 +110,7 @@ export function countText(provider: string, text: string, options: CountTextOpti
       return splitLinks(value).reduce((sum, part) => sum + (part.link ? LINK_LENGTH : weightedForX(part.value)), 0)
     case 'mastodon': {
       const linkLength = options.linkLength ?? LINK_LENGTH
-      return splitLinks(value).reduce((sum, part) => {
+      return splitLinks(value, SCHEME_URL_PATTERN).reduce((sum, part) => {
         if (part.link) return sum + linkLength
         // The server part of a mention is not counted.
         return sum + graphemes(part.value.replace(/(^|[^\w/])(@[\w.-]+)@[\w.-]+\.[a-z]{2,}/gi, '$1$2'))
