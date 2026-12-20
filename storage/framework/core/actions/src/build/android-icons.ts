@@ -1,7 +1,10 @@
+import type { Node } from '@babel/types'
 import type { AndroidMobileConfig } from '@stacksjs/types'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { parse, parseExpression } from '@babel/parser'
+import { isConditionalExpression, isIdentifier, isLogicalExpression, isObjectProperty, isStringLiteral, traverse } from '@babel/types'
 
 /** Icons as stored in an @iconify-json collection. */
 interface IconifyCollection {
@@ -102,6 +105,31 @@ export function androidIconTable(root: string, lucideToSf: Record<string, string
   return { viewBox, strokeWidth, icons }
 }
 
+function propertyName(node?: Node) {
+  if (!isObjectProperty(node) || node.computed) return
+
+  if (isIdentifier(node.key)) return node.key.name
+
+  if (isStringLiteral(node.key)) return node.key.value
+}
+
+// Only the values a binding can return are icons. Looking inside predicates
+// or function arguments would report unrelated strings such as "pickup".
+function collectSymbols(node: Node, referenced: Set<string>): void {
+  if (isStringLiteral(node) && /^[A-Za-z0-9._:-]+$/.test(node.value))
+    referenced.add(node.value)
+
+  if (isConditionalExpression(node)) {
+    collectSymbols(node.consequent, referenced)
+    collectSymbols(node.alternate, referenced)
+  }
+
+  if (isLogicalExpression(node)) {
+    if (node.operator !== '&&') collectSymbols(node.left, referenced)
+    collectSymbols(node.right, referenced)
+  }
+}
+
 /**
  * Scan compiled native screen source(s) for `symbol="..."` / `symbol: "..."`
  * references that are missing from the generated Android `craft-icons.json` table.
@@ -109,12 +137,31 @@ export function androidIconTable(root: string, lucideToSf: Record<string, string
 export function findMissingAndroidSymbols(sources: string | Iterable<string>, table: AndroidIconTable | null): string[] {
   const inputs = typeof sources === 'string' ? [sources] : sources
   const referenced = new Set<string>()
+
   for (const source of inputs) {
-    for (const match of source.matchAll(/\bsymbol\s*(?:=|:)\s*(['"])([A-Za-z0-9._:-]+)\1/g)) {
+    // Native bundles store binding expressions as strings. Only parse files
+    // with binding maps, since inputs also include raw STX fragments.
+    if (/\bbindings['"]?\s*:\s*\{/.test(source) && /\bsymbol['"]?\s*:/.test(source)) {
+      const tree = parse(source, { sourceType: 'unambiguous' })
+      traverse(tree, (node, ancestors) => {
+        if (!isObjectProperty(node) || propertyName(node) !== 'symbol') return
+
+        if (propertyName(ancestors.at(-2)?.node) === 'bindings' && isStringLiteral(node.value)) {
+          collectSymbols(parseExpression(node.value.value), referenced)
+          return
+        }
+
+        collectSymbols(node.value, referenced)
+      })
+      continue
+    }
+
+    for (const match of source.matchAll(/\bsymbol['"]?\s*(?:=|:)\s*(['"])([A-Za-z0-9._:-]+)\1/g)) {
       const name = match[2]
       if (name) referenced.add(name)
     }
   }
+
   const available = table?.icons ?? {}
   return [...referenced].filter(name => !(name in available)).sort()
 }
