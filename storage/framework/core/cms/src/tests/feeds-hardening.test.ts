@@ -2,6 +2,23 @@ import { describe, expect, it } from 'bun:test'
 import { generateAtomFeed, generateRssFeed } from '../feeds'
 
 describe('CMS feeds XML control-char stripping & HTML sanitization', () => {
+  it('sanitizes the RSS description when it falls back to the post body', () => {
+    const rss = generateRssFeed({
+      title: 'Blog',
+      link: 'https://example.com',
+      description: 'Posts',
+      items: [{
+        title: 'No excerpt',
+        link: 'https://example.com/posts/2',
+        content: '<p>Hello</p><img src=x onerror="alert(1)"><script>alert(2)</script>',
+      }],
+    })
+    const description = /<description>([^<]*)<\/description>\s*<content:encoded>/.exec(rss)?.[1] ?? ''
+    expect(description).toContain('&lt;p&gt;Hello&lt;/p&gt;')
+    expect(description).not.toContain('onerror')
+    expect(description).not.toContain('script')
+  })
+
   it('strips invalid XML 1.0 control characters in CDATA and sanitizes dangerous HTML in RSS and Atom', () => {
     const dirtyHtml = '<p>Hello\x00\x0B\x0C world</p><script>alert(1)</script><img src="https://example.com/a.png" onerror="alert(2)">'
     const rss = generateRssFeed({

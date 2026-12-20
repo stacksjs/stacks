@@ -191,7 +191,10 @@ export function generateRssFeed(options: RssFeedOptions): string {
     lines.push('    <item>')
     lines.push(`      <title>${escapeXml(item.title)}</title>`)
     lines.push(`      <link>${escapeXml(item.link)}</link>`)
-    lines.push(`      <description>${escapeXml(item.description ?? item.content ?? '')}</description>`)
+    // Readers render an RSS description as HTML, so it is sanitized like
+    // content:encoded. A post with no excerpt falls back to its body, and that
+    // used to put the raw body (script tags, onerror handlers) in front of them.
+    lines.push(`      <description>${escapeXml(sanitizeRichText(item.description ?? item.content ?? ''))}</description>`)
 
     if (item.content)
       lines.push(`      <content:encoded>${cdata(sanitizeRichText(item.content))}</content:encoded>`)
