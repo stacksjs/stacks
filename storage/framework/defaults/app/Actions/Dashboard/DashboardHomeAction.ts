@@ -75,6 +75,7 @@ function issue(source: string, result: PromiseSettledResult<unknown>) {
  * `count` is undefined - is a rejected entry rather than a 500 for the page.
  * `Promise.allSettled([Product.count(), ...])` evaluated every call first.
  */
+// eslint-disable-next-line pickier/no-unused-vars
 export function settleEach<T extends readonly (() => unknown)[]>(queries: T): Promise<{ [K in keyof T]: PromiseSettledResult<Awaited<ReturnType<T[K]>>> }> {
   return Promise.allSettled(queries.map(query => Promise.resolve().then(query))) as never
 }

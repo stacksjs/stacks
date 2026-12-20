@@ -1,3 +1,4 @@
+-- qb:generated
 -- Support-view impersonation sessions and privileged access audit log for `@stacksjs/auth`.
 CREATE TABLE IF NOT EXISTS auth_impersonations (
   id VARCHAR(36) PRIMARY KEY,

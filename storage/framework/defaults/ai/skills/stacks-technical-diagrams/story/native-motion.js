@@ -49,7 +49,7 @@
       // waterfall spans in proportion to their measured time. Motion Governor
       // plans the timeline and per-element keyframes; viewer.css owns looks.
       const SVG_NS = 'http://www.w3.org/2000/svg';
-      var choreography = svg ? (svg.getAttribute('data-motion-choreography') || 'relay') : 'relay';
+      const choreography = svg ? (svg.getAttribute('data-motion-choreography') || 'relay') : 'relay';
       const RELAY = {
         speed: 280,
         minTravel: 0.42,
@@ -150,7 +150,7 @@
         });
       }
       function scalePlan(records, windows, span) {
-        var scale = span > RELAY.maxSpan ? RELAY.maxSpan / span : 1;
+        const scale = span > RELAY.maxSpan ? RELAY.maxSpan / span : 1;
         if (scale === 1) return span;
         records.forEach(function (record) {
           if (!record.active) return;
@@ -621,7 +621,7 @@
         return '';
       }
       function clearClaim(preempted) {
-        var cleanup = ownerCleanup;
+        const cleanup = ownerCleanup;
         ownerCleanup = null;
         explicitOwner = '';
         if (preempted && cleanup) {

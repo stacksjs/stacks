@@ -1,3 +1,4 @@
+-- qb:generated
 -- Split-token remember-me persistence for `@stacksjs/auth` (`DatabaseRememberTokenStore`).
 CREATE TABLE IF NOT EXISTS remember_tokens (
   selector VARCHAR(64) PRIMARY KEY,

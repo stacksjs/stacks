@@ -177,7 +177,7 @@ async function filterPickierIgnoredTargets(cwd: string, targetFiles: string[]): 
 export async function lintProject(options: LintProjectOptions = {}): Promise<LintProjectResult> {
   const cwd = options.cwd ?? process.cwd()
   log.info(options.fix ? 'Ensuring Code Style...' : 'Checking Code Style...')
-  const maxWarnings = options.maxWarnings ?? 9999
+  const maxWarnings = options.maxWarnings ?? -1
   if (!Number.isInteger(maxWarnings) || maxWarnings < -1) {
     await log.error('maxWarnings must be an integer of -1 or greater')
     return { ok: false }

@@ -1,3 +1,4 @@
+-- qb:generated
 -- Order refund records for `@stacksjs/commerce` (`refundOrder`).
 CREATE TABLE IF NOT EXISTS refunds (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

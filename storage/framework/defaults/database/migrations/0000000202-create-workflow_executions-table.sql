@@ -1,3 +1,4 @@
+-- qb:generated
 -- Durable workflow executions for `@stacksjs/queue` (`DatabaseWorkflowStore`).
 CREATE TABLE IF NOT EXISTS workflow_executions (
   id VARCHAR(128) PRIMARY KEY,

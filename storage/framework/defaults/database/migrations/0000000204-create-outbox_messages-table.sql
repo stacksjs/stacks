@@ -1,3 +1,4 @@
+-- qb:generated
 -- Transactional outbox table for `@stacksjs/database/runtime` (`Outbox`).
 CREATE TABLE IF NOT EXISTS outbox_messages (
   id VARCHAR(64) PRIMARY KEY,

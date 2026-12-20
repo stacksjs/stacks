@@ -1,3 +1,4 @@
+-- qb:generated
 -- Durable workflow step memoization for `@stacksjs/queue` (`DatabaseWorkflowStore`).
 CREATE TABLE IF NOT EXISTS workflow_steps (
   workflow_id VARCHAR(128) NOT NULL,

@@ -1,3 +1,4 @@
+-- qb:generated
 -- Checkout inventory stock-hold reservations for `@stacksjs/commerce`.
 CREATE TABLE IF NOT EXISTS inventory_holds (
   id VARCHAR(64) PRIMARY KEY,
