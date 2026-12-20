@@ -28,7 +28,12 @@ export const MODEL_PRICING: Record<string, ModelPricingRate> = {
   'gpt-4o-mini': { inputPerMillion: 0.15, outputPerMillion: 0.6 },
   'gpt-4-turbo': { inputPerMillion: 10, outputPerMillion: 30 },
   'o1': { inputPerMillion: 15, outputPerMillion: 60 },
+  // Named, because the prefix match priced them as `o1` / `o3`: o3-pro ten
+  // times too cheap and o1-pro ten times, so a budget let that spend through.
+  'o1-pro': { inputPerMillion: 150, outputPerMillion: 600 },
+  'o1-mini': { inputPerMillion: 1.1, outputPerMillion: 4.4 },
   'o3': { inputPerMillion: 2, outputPerMillion: 8 },
+  'o3-pro': { inputPerMillion: 20, outputPerMillion: 80 },
   'o3-mini': { inputPerMillion: 1.1, outputPerMillion: 4.4 },
   'o4-mini': { inputPerMillion: 1.1, outputPerMillion: 4.4 },
   'text-embedding-3-small': { inputPerMillion: 0.02, outputPerMillion: 0 },

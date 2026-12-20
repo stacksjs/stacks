@@ -213,6 +213,10 @@ describe('ai — model lookup, Bedrock/dated aliases, pricing & BudgetGuard', ()
     // Dated snapshot longest-prefix matching
     expect(getModelPricing('gpt-4o-mini-2024-07-18')).toEqual(MODEL_PRICING['gpt-4o-mini'])
     expect(getModelPricing('gpt-4o-2024-08-06')).toEqual(MODEL_PRICING['gpt-4o'])
+    // The pro and mini o-series models are not priced as their base model.
+    expect(getModelPricing('o3-pro-2025-06-10')?.inputPerMillion).toBe(20)
+    expect(getModelPricing('o1-pro')?.outputPerMillion).toBe(600)
+    expect(getModelPricing('o1-mini-2024-09-12')?.inputPerMillion).toBe(1.1)
     // Bedrock regional prefix stripping
     expect(getModelPricing(DEFAULT_BEDROCK_FAST_MODEL)).toEqual(ANTHROPIC_MODEL_PRICING[DEFAULT_ANTHROPIC_FAST_MODEL])
     expect(getModelPricing('us.anthropic.claude-sonnet-4-5-20250929-v1:0')).toEqual(ANTHROPIC_MODEL_PRICING['claude-sonnet-4-5'])
