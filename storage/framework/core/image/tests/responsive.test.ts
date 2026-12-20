@@ -68,6 +68,9 @@ describe('responsive HTML & LQIP helpers', () => {
       lqip: true,
     })
 
+    // The real blurred placeholder, not the flat gray fallback the CSS check
+    // swapped in while the URI still held the filter's parentheses.
+    expect(decodeURIComponent(html)).toContain('feGaussianBlur')
     expect(html).toStartWith('<picture class="hero-picture">')
     expect(html).toEndWith('</picture>')
     const avifIndex = html.indexOf('type="image/avif"')

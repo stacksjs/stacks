@@ -145,7 +145,7 @@ export function renderLqipSvgDataUri(
       ? placeholder.trim()
       : '#e5e7eb'
     const fallbackSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewW} ${viewH}" preserveAspectRatio="none"><rect width="${viewW}" height="${viewH}" fill="${fallbackColor}"/></svg>`
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(fallbackSvg)}`
+    return `data:image/svg+xml;charset=utf-8,${encodeSvgDataUri(fallbackSvg)}`
   }
 
   let decoded: { width: number, height: number, rgba: Uint8Array | Uint8ClampedArray }
@@ -154,7 +154,7 @@ export function renderLqipSvgDataUri(
   }
   catch {
     const fallbackSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewW} ${viewH}" preserveAspectRatio="none"><rect width="${viewW}" height="${viewH}" fill="#e5e7eb"/></svg>`
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(fallbackSvg)}`
+    return `data:image/svg+xml;charset=utf-8,${encodeSvgDataUri(fallbackSvg)}`
   }
 
   // Sample a compact 4x4 grid of average cell colors and blur smoothly in SVG.
@@ -213,7 +213,17 @@ export function renderLqipSvgDataUri(
     + `<g filter="url(#b)">${rects.join('')}</g>`
     + '</svg>'
 
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  return `data:image/svg+xml;charset=utf-8,${encodeSvgDataUri(svg)}`
+}
+
+/**
+ * Percent-encode an SVG for a data URI. `encodeURIComponent` leaves `(`, `)`,
+ * `'`, `!` and `*` alone, and the blur's `filter="url(#b)"` kept its
+ * parentheses, so renderPictureHtml's CSS-safety check refused every real
+ * placeholder and drew the flat gray fallback instead.
+ */
+function encodeSvgDataUri(svg: string): string {
+  return encodeURIComponent(svg).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
 }
 
 /**
