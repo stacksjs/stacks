@@ -533,7 +533,7 @@ export async function sendTemplate(
  * Format a phone number to E.164 format
  */
 export function formatE164(phoneNumber: string, defaultCountryCode?: string): string {
-  let cleaned = phoneNumber.replace(/[\s\-()]/g, '')
+  let cleaned = phoneNumber.replace(/[\s\-().]/g, '')
 
   if (cleaned.startsWith('+')) {
     return cleaned
@@ -546,8 +546,16 @@ export function formatE164(phoneNumber: string, defaultCountryCode?: string): st
   if (cleaned.startsWith('00')) {
     cleaned = `+${cleaned.slice(2)}`
   }
-  else if (!cleaned.startsWith('+')) {
-    cleaned = `+${countryCode}${cleaned}`
+  // A number already dialled with the default code (`1 555 123 4567`) used to
+  // get it twice (+115551234567), and a national trunk `0` (`07911 123456`
+  // in the UK) was kept after the code. Italy is the exception: its numbers
+  // keep the leading 0 after +39.
+  else if (countryCode === '1' && /^1\d{10}$/.test(cleaned)) {
+    cleaned = `+${cleaned}`
+  }
+  else {
+    const local = countryCode !== '39' && /^0\d{6,}$/.test(cleaned) ? cleaned.slice(1) : cleaned
+    cleaned = `+${countryCode}${local}`
   }
 
   return cleaned

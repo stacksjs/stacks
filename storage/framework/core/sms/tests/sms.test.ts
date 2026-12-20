@@ -127,6 +127,16 @@ describe('Phone Number Utilities', () => {
     expect(formatE164('0044123456789')).toBe('+44123456789')
   })
 
+  test('formatE164 does not add the code twice, drops a trunk 0, and strips dots', () => {
+    expect(formatE164('1 555 123 4567')).toBe('+15551234567')
+    expect(formatE164('1-555-123-4567')).toBe('+15551234567')
+    expect(formatE164('555.123.4567')).toBe('+15551234567')
+    expect(isValidPhoneNumber('555.123.4567')).toBe(true)
+    expect(formatE164('07911 123456', '44')).toBe('+447911123456')
+    // Italian numbers keep the leading 0 after the country code.
+    expect(formatE164('06 1234 5678', '39')).toBe('+390612345678')
+  })
+
   test('formatE164 uses custom country code when provided', () => {
     expect(formatE164('7911123456', '44')).toBe('+447911123456')
   })
