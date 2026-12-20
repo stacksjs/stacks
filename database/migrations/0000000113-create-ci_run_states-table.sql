@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS ci_run_states (
   repo_full_name TEXT PRIMARY KEY,
   last_conclusion TEXT,

@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "websockets" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "type" TEXT CHECK ("type" IN ('disconnection', 'error', 'success')),

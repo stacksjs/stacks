@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "deployments" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "commit_hash" TEXT not null,

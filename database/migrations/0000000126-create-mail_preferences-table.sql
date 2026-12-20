@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "mail_preferences" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "mailbox" TEXT not null,

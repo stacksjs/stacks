@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "releases" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "version" TEXT not null,

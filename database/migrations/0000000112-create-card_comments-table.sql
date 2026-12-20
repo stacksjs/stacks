@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS card_comments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   uuid TEXT,

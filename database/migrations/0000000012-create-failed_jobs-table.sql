@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "failed_jobs" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "connection" TEXT,

@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "social_posts" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "content" TEXT not null,

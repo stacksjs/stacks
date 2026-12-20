@@ -1,3 +1,4 @@
+-- qb:generated
 -- #3005: products had no slug, so the storefront found none of them
 --
 -- Add to cart, checkout and reviews look a product up by slug, the cart keeps

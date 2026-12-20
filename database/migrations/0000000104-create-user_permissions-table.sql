@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS user_permissions (
   user_id INTEGER NOT NULL,
   permission_id INTEGER NOT NULL,

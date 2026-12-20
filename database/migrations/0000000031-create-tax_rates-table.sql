@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "tax_rates" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "name" TEXT,

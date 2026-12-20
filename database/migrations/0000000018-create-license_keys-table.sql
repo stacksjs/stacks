@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "license_keys" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "key" TEXT,

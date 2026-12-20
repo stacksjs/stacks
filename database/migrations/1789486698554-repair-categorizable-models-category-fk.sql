@@ -1,3 +1,4 @@
+-- qb:generated
 -- Repair: categorizable_models.category_id referenced the commerce `categories`
 -- table, but CMS allocates those ids in `categorizables`.
 --

@@ -1,3 +1,4 @@
+-- qb:generated
 -- Trait table for the `taggable` model trait (Post declares `taggable: true`).
 -- `taggable_type` scopes a tag to an owning model (e.g. 'posts'). Backs the CMS
 -- `taggables` module used by the dashboard. Schema matches TaggableTable in

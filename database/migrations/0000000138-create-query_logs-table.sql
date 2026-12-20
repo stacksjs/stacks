@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "query_logs" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "query" TEXT not null,

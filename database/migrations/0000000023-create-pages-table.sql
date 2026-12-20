@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "pages" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "title" TEXT,

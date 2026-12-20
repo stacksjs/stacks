@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "subscriber_emails" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "email" TEXT,

@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "receipts" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "printer" TEXT,

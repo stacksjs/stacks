@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "delivery_routes" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "courier" TEXT,

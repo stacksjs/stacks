@@ -1,3 +1,4 @@
+-- qb:generated
 -- Trait table for the `commentable` model trait. Holds comments attached
 -- polymorphically to an owning model: `commentables_id` + `commentables_type`
 -- identify the owner (e.g. 123 / 'posts'). Backs the CMS `commentables` module,

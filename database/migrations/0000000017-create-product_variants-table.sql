@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "product_variants" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "variant" TEXT,

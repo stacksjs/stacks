@@ -1,3 +1,4 @@
+-- qb:generated
 -- Join table linking a TAG to owning model instances. `tag_id` -> tags.id,
 -- `taggable_type` -> the owning table (e.g. 'posts', 'storage_items').
 --

@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "comments" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "author_name" TEXT,

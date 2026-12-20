@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "gift_cards" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "code" TEXT,

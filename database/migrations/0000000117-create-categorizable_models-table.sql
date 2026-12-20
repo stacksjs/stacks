@@ -1,3 +1,4 @@
+-- qb:generated
 -- Join table recording which categories apply to an owning model type.
 -- `category_id` -> categorizables.id, `categorizable_type` -> the owning table
 -- (e.g. 'posts'). Columns match the framework's own CMS test fixture

@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS ci_runner_samples (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   org TEXT NOT NULL,

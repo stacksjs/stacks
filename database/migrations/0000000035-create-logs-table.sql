@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "logs" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "timestamp" REAL,

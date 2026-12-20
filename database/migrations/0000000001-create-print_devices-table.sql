@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "print_devices" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "name" TEXT,

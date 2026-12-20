@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "analytics_events" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "name" TEXT not null,

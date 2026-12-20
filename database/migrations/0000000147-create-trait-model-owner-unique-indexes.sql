@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE UNIQUE INDEX IF NOT EXISTS "categorizable_models_owner_unique"
   ON "categorizable_models" ("category_id", "categorizable_id", "categorizable_type");
 

@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "order_idempotency" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "idempotency_key" TEXT not null,

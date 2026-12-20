@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS card_assignees (
   card_id INTEGER NOT NULL,
   user_id INTEGER NOT NULL,

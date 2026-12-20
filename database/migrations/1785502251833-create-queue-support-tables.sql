@@ -1,3 +1,4 @@
+-- qb:generated
 -- Queue durability tables used by batches, dead-letter handling, poison
 -- detection, circuit breaking, and idempotent dispatch.
 CREATE TABLE IF NOT EXISTS "job_batches" (

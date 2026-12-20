@@ -1,3 +1,4 @@
+-- qb:generated
 PRAGMA foreign_keys=OFF;
 BEGIN;
 CREATE TABLE "_qb_tmp_taggable_models" (

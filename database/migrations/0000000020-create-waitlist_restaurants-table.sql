@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "waitlist_restaurants" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "name" TEXT,

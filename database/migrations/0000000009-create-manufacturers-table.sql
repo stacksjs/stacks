@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "manufacturers" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "manufacturer" TEXT,

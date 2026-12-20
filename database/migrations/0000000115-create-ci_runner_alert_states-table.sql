@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS ci_runner_alert_states (
   org TEXT PRIMARY KEY,
   alerting INTEGER NOT NULL DEFAULT 0,

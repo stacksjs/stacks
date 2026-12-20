@@ -1,3 +1,4 @@
+-- qb:generated
 -- The categorizable model TRAIT (orm/src/traits/categorizable.ts) links a
 -- category to a specific owning row via `categorizable_id` (the owner's id) plus
 -- `categorizable_type`, and filters on it in categories()/removeCategory(). The

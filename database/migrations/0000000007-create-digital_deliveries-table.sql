@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "digital_deliveries" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "name" TEXT,

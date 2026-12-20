@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS board_columns (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   uuid TEXT,

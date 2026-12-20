@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "activities" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "type" TEXT not null,

@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "loyalty_rewards" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "name" TEXT,

@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "cart_items" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "quantity" REAL,

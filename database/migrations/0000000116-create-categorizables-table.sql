@@ -1,3 +1,4 @@
+-- qb:generated
 -- Trait table for the `categorizable` model trait (Post declares `categorizable: true`).
 -- Holds the categories a model can be filed under; `categorizable_type` scopes a
 -- row to an owning model (e.g. 'posts'). Backs the CMS `categorizables` module,

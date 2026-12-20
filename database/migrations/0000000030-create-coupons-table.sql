@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "coupons" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "code" TEXT,

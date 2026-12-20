@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "team_members" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "team_id" INTEGER not null REFERENCES "teams"("id"),

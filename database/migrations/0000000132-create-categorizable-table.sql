@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "categorizable" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "name" TEXT not null,

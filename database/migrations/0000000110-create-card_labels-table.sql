@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS card_labels (
   card_id INTEGER NOT NULL,
   label_id INTEGER NOT NULL,

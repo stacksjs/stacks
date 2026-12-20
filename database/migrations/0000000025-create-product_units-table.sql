@@ -1,3 +1,4 @@
+-- qb:generated
 CREATE TABLE IF NOT EXISTS "product_units" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "name" TEXT,
