@@ -114,7 +114,7 @@ function whyNotLintable(cwd: string, named: string, rel: string): string {
   if (statSync(onDisk).isDirectory())
     return `Cannot lint ${named}: it holds no files buddy lint handles`
   if (!isLintableExtension(rel))
-    return `Cannot lint ${named}: buddy lint handles .ts, .js, .stx, .json, .md, .yaml and .yml files`
+    return `Cannot lint ${named}: buddy lint handles .ts, .js, .stx, .json, .md, .yaml, .yml and .sql files`
   return `Cannot lint ${named}: it is not one of the project's files, so .gitignore excludes it`
 }
 
@@ -260,7 +260,12 @@ export async function formatProject(options: { cwd?: string, write?: boolean, ch
     return { ok: true }
 
   const explicitScope = Boolean(options.paths?.length)
-  let targetFiles = files.map(file => resolve(cwd, file))
+  // Never reformat SQL migrations — `.sql` is linted for model-driven rules only
+  let targetFiles = files
+    .filter(file => !file.toLowerCase().endsWith('.sql'))
+    .map(file => resolve(cwd, file))
+  if (!targetFiles.length)
+    return { ok: true }
   if (!explicitScope && !options.noIgnore) {
     targetFiles = await filterPickierIgnoredTargets(cwd, targetFiles)
     if (!targetFiles.length)

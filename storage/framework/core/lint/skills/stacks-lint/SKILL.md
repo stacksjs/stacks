@@ -43,9 +43,10 @@ selects that file. Keep the command and CI on the same policy.
 
 Buddy discovers tracked files plus untracked files allowed by `.gitignore`.
 Its extension and path predicate lives in `@stacksjs/actions/lint/files`;
-Code-style discovery includes ts, js, stx, json, md, yaml and yml, including
-ts-css checks in tracked and newly created STX templates. Use Pickier directly
-to include shell sources. Generated framework
+Code-style discovery includes ts, js, stx, json, md, yaml, yml and sql, including
+ts-css checks in tracked and newly created STX templates and
+`pickier/no-handrolled-migrations` (enabled by default so all database schemas
+live in `./app/models`). Use Pickier directly to include shell sources. Generated framework
 assets belong to the upstream framework's checks, not application edits.
 
 ## Conventions

@@ -119,10 +119,12 @@ describe('lintableFiles', () => {
       mkdirSync(join(bare, 'node_modules/pkg'), { recursive: true })
       writeFileSync(join(bare, 'src/real.ts'), 'export const x = 1\n')
       writeFileSync(join(bare, 'src/template.stx'), '<div>Template</div>\n')
+      mkdirSync(join(bare, 'database/migrations'), { recursive: true })
+      writeFileSync(join(bare, 'database/migrations/0000000001-create-users-table.sql'), '-- qb:generated\nCREATE TABLE users (id INTEGER);\n')
       writeFileSync(join(bare, 'node_modules/pkg/index.ts'), 'export const x = 1\n')
       writeFileSync(join(bare, 'src/image.png'), 'not really a png')
 
-      expect(lintableFiles(bare)).toEqual(['src/real.ts', 'src/template.stx'])
+      expect(lintableFiles(bare)).toEqual(['database/migrations/0000000001-create-users-table.sql', 'src/real.ts', 'src/template.stx'])
     }
     finally {
       rmSync(bare, { recursive: true, force: true })
