@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, test } from 'bun:test'
+import process from 'node:process'
 import { Database } from 'bun:sqlite'
 import {
   anchoredPeriod,
@@ -81,6 +82,18 @@ describe('periods', () => {
   test('a unit at 23:59:59 and one at 00:00:00 UTC land in different days', () => {
     expect(dayPeriod('2026-12-01T23:59:59.000Z')).toBe('2026-12-01')
     expect(dayPeriod('2026-12-02T00:00:00.000Z')).toBe('2026-12-02')
+  })
+
+  test('a time with no zone is UTC, wherever the server is', () => {
+    const tz = process.env.TZ
+    process.env.TZ = 'America/Los_Angeles'
+    try {
+      expect(periodOf('2026-12-31 23:30:00')).toBe('2026-12')
+      expect(dayPeriod('2026-12-31T23:30:00')).toBe('2026-12-31')
+    }
+    finally {
+      process.env.TZ = tz
+    }
   })
 
   test('periodOf honors explicit timezone offsets when converting to UTC month', () => {

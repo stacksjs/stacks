@@ -41,7 +41,12 @@ export function isDayPeriod(value: unknown): value is string {
 }
 
 function toDate(at: Date | string): Date {
-  const date = typeof at === 'string' ? new Date(at) : at
+  // A string with no zone is UTC, as everything here is: `new Date()` read
+  // `2026-12-31 23:30:00` as local time, which west of UTC is already January.
+  const text = typeof at === 'string' ? at.trim() : ''
+  const date = typeof at === 'string'
+    ? new Date(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
+    : at
   if (Number.isNaN(date.getTime()))
     throw new RangeError(`Invalid date for a metering period: ${String(at)}`)
   return date
