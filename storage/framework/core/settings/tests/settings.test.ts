@@ -63,6 +63,15 @@ describe('@stacksjs/settings', () => {
     expect(await Settings.get(SiteSettings, 'maintenanceMode')).toBe(false)
   })
 
+  it('counts string limits in characters, so emoji are not counted twice', async () => {
+    const Profile = defineSettings('profile_chars', {
+      schema: { motto: { type: 'string', default: '', max: 10 } },
+    })
+    await Settings.set(Profile, { motto: '🚀'.repeat(10) })
+    expect(await Settings.get(Profile, 'motto')).toBe('🚀'.repeat(10))
+    await expect(Settings.set(Profile, { motto: '🚀'.repeat(11) })).rejects.toThrow(/at most 10 characters/)
+  })
+
   it('validates writes strictly and rejects unknown keys, type mismatches, and range violations', async () => {
     const BillingSettings = defineSettings('billing', {
       schema: {

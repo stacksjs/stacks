@@ -110,10 +110,15 @@ function validateField(key: string, value: unknown, field: SettingFieldSchema<an
   switch (field.type) {
     case 'string':
       if (typeof value !== 'string') return `"${key}" must be a string`
-      if (field.min !== undefined && value.length < field.min)
-        return `"${key}" must be at least ${field.min} characters`
-      if (field.max !== undefined && value.length > field.max)
-        return `"${key}" must be at most ${field.max} characters`
+      {
+        // Characters, as the message says and a database column counts them:
+        // `.length` counts UTF-16 units, so ten emoji failed a max of 10.
+        const characters = [...value].length
+        if (field.min !== undefined && characters < field.min)
+          return `"${key}" must be at least ${field.min} characters`
+        if (field.max !== undefined && characters > field.max)
+          return `"${key}" must be at most ${field.max} characters`
+      }
       break
     case 'number':
       if (typeof value !== 'number' || !Number.isFinite(value)) return `"${key}" must be a finite number`
