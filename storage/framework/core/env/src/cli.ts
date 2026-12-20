@@ -257,6 +257,26 @@ export function resolveEnvPrivateKey(options: { file?: string, keysFile?: string
   return undefined
 }
 
+/**
+ * The keypair a project already keeps for this env file, when both halves can
+ * be found and are proven to be one pair: the public half in the keys file or
+ * the environment, the private half likewise. Scoped names before the plain
+ * ones, and a public key is only paired with the private key of its own scope.
+ */
+export function existingEnvKeypair(keysPath: string, file?: string): { name: string, publicKey: string } | undefined {
+  const keys = existsSync(keysPath) ? parse(readFileSync(keysPath, 'utf8')).parsed : {}
+  const publicNames = envPublicKeyNames(file)
+  const privateNames = envPrivateKeyNames(file)
+  for (let i = 0; i < publicNames.length; i++) {
+    const name = publicNames[i]!
+    const publicKey = keys[name] || process.env[name]
+    const privateKey = keys[privateNames[i]!] || process.env[privateNames[i]!]
+    if (publicKey && privateKey && publicKeyMatchesPrivateKey(publicKey, privateKey))
+      return { name, publicKey }
+  }
+  return undefined
+}
+
 /** A readable old value does not prove that its public header names that key. */
 function assertMatchingPrivateKey(publicKey: string, keysPath: string, file?: string): void {
   const privateKey = resolveEnvPrivateKey({ file, keysFile: keysPath })
@@ -662,6 +682,45 @@ export function setEnv(
       }
     }
 
+    // Put the key's declaration at the top of the file, as its only one.
+    const declare = (name: string, key: string): void => {
+      // Drop any stale/orphaned public key line(s) for this file before
+      // adding the fresh one, so repeated regeneration can't pile up
+      // duplicate DOTENV_PUBLIC_KEY* lines. BOTH accepted names, or a file
+      // declaring the plain form ends up with two declarations naming
+      // different keys (stacksjs/stacks#2489).
+      const staleNames = envPublicKeyNames(options.file)
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const lineEntry = lines[i]
+        if (lineEntry !== undefined && staleNames.some(stale => lineEntry.trim().startsWith(`${stale}=`)))
+          lines.splice(i, 1)
+      }
+      lines.unshift(`${name}="${key}"`)
+    }
+
+    /*
+     * A file that names no key is not a project that has none.
+     *
+     * The first value ever set in a new `.env.production` finds no declaration
+     * in the file, because there is no file yet. The project can still hold
+     * that environment's keypair already: in `.env.keys`, with its private
+     * half saved as the deploy secret. Generating another appended a second
+     * pair to `.env.keys` under the same two names and encrypted the file with
+     * it, so the secret the deploy already had could not decrypt the file that
+     * was just created for it.
+     *
+     * A pair is only taken over when its halves are proven to belong together.
+     */
+    if (!options.plain && !publicKey) {
+      const existing = existingEnvKeypair(keysPath, options.file)
+      if (existing) {
+        publicKey = existing.publicKey
+        // Under the name the pair is kept by, so the private half is looked
+        // for under the matching name.
+        declare(declared?.name ?? existing.name, existing.publicKey)
+      }
+    }
+
     // If no usable keypair and encryption requested, generate one
     if (!options.plain && !publicKey) {
       const keypair = generateKeypair()
@@ -676,22 +735,10 @@ export function setEnv(
       keysContent += `\n${publicKeyName}="${keypair.publicKey}"\n${privateKeyName}="${keypair.privateKey}"\n`
       writePrivateKeys(keysPath, keysContent)
 
-      // Drop any stale/orphaned public key line(s) for this file before
-      // adding the fresh one, so repeated regeneration can't pile up
-      // duplicate DOTENV_PUBLIC_KEY* lines. BOTH accepted names, or a file
-      // declaring the plain form ends up with two declarations naming
-      // different keys (stacksjs/stacks#2489).
-      const staleNames = envPublicKeyNames(options.file)
-      for (let i = lines.length - 1; i >= 0; i--) {
-        const lineEntry = lines[i]
-        if (lineEntry !== undefined && staleNames.some(name => lineEntry.trim().startsWith(`${name}=`)))
-          lines.splice(i, 1)
-      }
-
       // Under the name the file already used, so a project that deliberately
       // writes the plain `DOTENV_PUBLIC_KEY` keeps it and dotenvx keeps
       // looking for the private half under the matching plain name.
-      lines.unshift(`${declaredName}="${publicKey}"`)
+      declare(declaredName, publicKey)
     }
 
     // Encrypt value if needed
