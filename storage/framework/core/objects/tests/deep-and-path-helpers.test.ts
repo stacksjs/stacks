@@ -67,6 +67,17 @@ describe('deepClone', () => {
 })
 
 describe('deepEqual', () => {
+  it('compares Errors by type, name, message and cause, and boxed primitives by value', () => {
+    expect(deepEqual(new Error('a'), new Error('a'))).toBe(true)
+    expect(deepEqual(new Error('a'), new Error('b'))).toBe(false)
+    expect(deepEqual({ e: new Error('a') }, { e: new Error('b') })).toBe(false)
+    expect(deepEqual(new TypeError('a'), new Error('a'))).toBe(false)
+    expect(deepEqual(new Error('a', { cause: 1 }), new Error('a', { cause: 2 }))).toBe(false)
+    expect(deepEqual(Object(1), Object(1))).toBe(true)
+    expect(deepEqual(Object(1), Object(2))).toBe(false)
+    expect(deepEqual(Object('x'), Object(1))).toBe(false)
+  })
+
   it('compares primitives, NaN, nested structures, and built-in objects accurately', () => {
     expect(deepEqual(1, 1)).toBe(true)
     expect(deepEqual(Number.NaN, Number.NaN)).toBe(true)

@@ -686,7 +686,7 @@ export function deepClone<T>(value: T): T {
 /**
  * Structural deep equality comparison supporting primitives (including `NaN`),
  * plain objects, arrays, `Date`, `RegExp`, `URL`, `Map`, `Set`, `ArrayBuffer`,
- * TypedArrays, and circular references.
+ * TypedArrays, `Error`, boxed primitives, and circular references.
  *
  * @category Object
  */
@@ -833,6 +833,26 @@ export function deepEqual(a: unknown, b: unknown): boolean {
         remainingRight.splice(matchIdx, 1)
       }
       return true
+    }
+
+    // An Error's name and message, and a boxed primitive's value, are not
+    // enumerable own keys, so the key comparison below saw nothing to compare
+    // and called any two of them equal.
+    if (left instanceof Error || right instanceof Error) {
+      if (!(left instanceof Error) || !(right instanceof Error) || Object.getPrototypeOf(left) !== Object.getPrototypeOf(right))
+        return finish(false)
+      if (left.name !== right.name || left.message !== right.message || !eq(left.cause, right.cause))
+        return finish(false)
+    }
+
+    if (left instanceof Number || left instanceof String || left instanceof Boolean
+      || right instanceof Number || right instanceof String || right instanceof Boolean) {
+      if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right))
+        return finish(false)
+      const lv = (left as { valueOf: () => unknown }).valueOf()
+      const rv = (right as { valueOf: () => unknown }).valueOf()
+      if (lv !== rv && !(Number.isNaN(lv) && Number.isNaN(rv)))
+        return finish(false)
     }
 
     if (Array.isArray(left) || Array.isArray(right)) {
