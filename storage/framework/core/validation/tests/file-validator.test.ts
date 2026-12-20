@@ -147,6 +147,14 @@ describe('FileValidator - mimeTypes', () => {
     expect(v.validate(fakeFile({ mimetype: 'image/png' })).valid).toBe(true)
     expect(v.validate(fakeFile({ mimetype: 'image/webp' })).valid).toBe(false)
   })
+
+  test('parameters do not decide: Bun labels multipart text parts with a charset', () => {
+    const v = file().mimeTypes(['text/plain', 'application/json'])
+    expect(v.validate(fakeFile({ mimetype: 'text/plain;charset=utf-8' })).valid).toBe(true)
+    expect(v.validate(fakeFile({ mimetype: 'application/json; charset=UTF-8' })).valid).toBe(true)
+    expect(v.validate(fakeFile({ mimetype: 'text/html;charset=utf-8' })).valid).toBe(false)
+    expect(file().image().validate(fakeFile({ mimetype: 'image/png; foo=bar' })).valid).toBe(true)
+  })
 })
 
 describe('FileValidator - chaining + accumulated errors', () => {

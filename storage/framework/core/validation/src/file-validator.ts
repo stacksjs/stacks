@@ -202,6 +202,15 @@ function mimetypeOf(file: FileLike): string | undefined {
   return file.mimetype ?? file.mimeType
 }
 
+/**
+ * The type without its parameters, lowercased: `text/plain;charset=utf-8`
+ * is `text/plain`. Bun labels multipart text parts with a charset, so an
+ * exact comparison refused every plain-text and JSON upload.
+ */
+function mimeEssence(mime: string): string {
+  return (mime.split(';')[0] ?? '').trim().toLowerCase()
+}
+
 function originalNameOf(file: FileLike): string | undefined {
   return file.originalName ?? file.name
 }
@@ -269,19 +278,19 @@ export class FileValidator {
   image(): this {
     this._rules.push((file) => {
       const mime = mimetypeOf(file)
-      if (!mime || !IMAGE_MIMETYPES.has(mime.toLowerCase()))
+      if (!mime || !IMAGE_MIMETYPES.has(mimeEssence(mime)))
         return `must be an image (got ${mime || 'no mimetype'})`
       return null
     })
     return this
   }
 
-  /** Explicit mimetype allow-list. Case-insensitive. */
+  /** Explicit mimetype allow-list. Case-insensitive; parameters such as `;charset=utf-8` are ignored. */
   mimeTypes(allowed: string[]): this {
-    const normalized = new Set(allowed.map(m => m.toLowerCase()))
+    const normalized = new Set(allowed.map(mimeEssence))
     this._rules.push((file) => {
       const mime = mimetypeOf(file)
-      if (!mime || !normalized.has(mime.toLowerCase()))
+      if (!mime || !normalized.has(mimeEssence(mime)))
         return `must be one of: ${allowed.join(', ')} (got ${mime || 'no mimetype'})`
       return null
     })
@@ -296,7 +305,7 @@ export class FileValidator {
    * (plain text, CSV) are judged by the claim alone.
    */
   mime(allowed: string[]): this {
-    const normalized = allowed.map(m => m.toLowerCase())
+    const normalized = allowed.map(mimeEssence)
     this.mimeTypes(allowed)
     this.addAsync(async (file) => {
       const bytes = await leadingBytes(file, 32)
@@ -307,7 +316,8 @@ export class FileValidator {
         // Nothing recognisable. Refuse if the file's claimed MIME is one the
         // sniffer recognises (including ZIP/ISO-media Office & container formats
         // mapped by `sameMime()`) or if every allowed type is sniffable.
-        const claimed = mimetypeOf(file)?.toLowerCase()
+        const claimedType = mimetypeOf(file)
+        const claimed = claimedType ? mimeEssence(claimedType) : undefined
         if ((claimed && isSniffableMime(claimed)) || normalized.every(m => isSniffableMime(m)))
           return `does not look like ${claimed && isSniffableMime(claimed) ? claimed : allowed.join(' or ')}`
         return null
