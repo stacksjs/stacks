@@ -2,7 +2,7 @@
   "name": "@stacksjs/skills",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.881",
+  "version": "0.75.882",
   "description": "Reads and resolves Stacks agent skills (agentskills.io) across app/Skills, @stacksjs/* core packages, and @stacksjs/defaults without duplication.",
   "author": "Chris Breuer",
   "contributors": [

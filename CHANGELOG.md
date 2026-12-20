@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.881...v0.75.882)
+
+## 🐛 Bug Fixes
+
+- **lint**: bump pickier to 0.3.1, mark defaults migrations, and default maxWarnings to unlimited ([3a8e753](https://github.com/stacksjs/stacks/commit/3a8e753)) _(by Chris Breuer)_
+- **deploy**: report DNS records that already point at the host as correct when there are no DNS credentials ([eb483ab](https://github.com/stacksjs/stacks/commit/eb483ab)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: refresh native skill catalog ([63c1a9b](https://github.com/stacksjs/stacks/commit/63c1a9b)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.880...v0.75.881)
 
 ## ✨ Features
