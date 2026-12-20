@@ -450,11 +450,24 @@ export async function claimDevPorts(
   return { ports, shifts }
 }
 
-async function runDesktopDev(options: DevOptions & { native?: boolean }, perf: number): Promise<void> {
-  const { hasMacosDesktop, hasWebviewDesktop } = await import('@stacksjs/desktop-build')
+async function runDesktopDev(options: DevOptions & { native?: boolean, root?: string }, perf: number): Promise<void> {
+  const { checkDesktopRoot, hasMacosDesktop, hasWebviewDesktop } = await import('@stacksjs/desktop-build')
+  // `--root <dir>`: the app declared by <dir>/config/desktop.ts (a sample in
+  // this project), built with this project's packages. The build reads it
+  // from STACKS_DESKTOP_ROOT.
+  let root = projectPath()
+  if (typeof options.root === 'string' && options.root.trim()) {
+    const checked = checkDesktopRoot(options.root, projectPath())
+    if ('error' in checked) {
+      await outro('buddy dev:desktop --root', { startTime: perf, useSeconds: true }, new Error(checked.error))
+      process.exit(ExitCode.FatalError)
+    }
+    root = checked.root
+    process.env.STACKS_DESKTOP_ROOT = root
+  }
   // A web view app (`webview` in config/desktop.ts) runs from source: its
   // agent serves the stx views live and opens a Craft window on itself.
-  if (!options.native && await hasWebviewDesktop(projectPath())) {
+  if (!options.native && !options.root && await hasWebviewDesktop(root)) {
     process.env.STACKS_DESKTOP_LAUNCH = '1'
     const { runAction } = await import('@stacksjs/actions')
     const { Action } = await import('@stacksjs/enums')
@@ -468,7 +481,7 @@ async function runDesktopDev(options: DevOptions & { native?: boolean }, perf: n
   }
   // A native macOS app (config/desktop.ts) is built and opened; the server it
   // talks to is the app's `url`, which the project runs with `buddy dev:api`.
-  if (await hasMacosDesktop(projectPath())) {
+  if (await hasMacosDesktop(root)) {
     process.env.STACKS_DESKTOP_LAUNCH = '1'
     const { runAction } = await import('@stacksjs/actions')
     const { Action } = await import('@stacksjs/enums')
@@ -479,6 +492,10 @@ async function runDesktopDev(options: DevOptions & { native?: boolean }, perf: n
     }
     await outro('Opened the native macOS app', { startTime: perf, useSeconds: true })
     process.exit(ExitCode.Success)
+  }
+  if (options.root) {
+    await outro('buddy dev:desktop --root', { startTime: perf, useSeconds: true }, new Error(`${root}/config/desktop.ts declares no macos app.`))
+    process.exit(ExitCode.FatalError)
   }
   await startDevelopmentServer({ ...options, native: true }, perf)
 }
@@ -752,9 +769,10 @@ export function dev(buddy: CLI): void {
   buddy
     .command('dev:desktop', descriptions.desktop)
     .option('--native', 'Run the AppKit app (`macos`) when the config also declares a web view app', { default: false })
+    .option('--root <dir>', 'Build the native macOS app declared by <dir>/config/desktop.ts, such as a sample in this project')
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: DevOptions & { native?: boolean }) => {
+    .action(async (options: DevOptions & { native?: boolean, root?: string }) => {
       await checkFrameworkDefaults()
       const perf = await intro('buddy dev:desktop')
       await runDesktopDev(options, perf)

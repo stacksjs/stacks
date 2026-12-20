@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import type { MacosBuildRecord, MacosDistribution } from '@stacksjs/desktop-build'
-import { assembleMacosApp, developerIdProblem, findDeveloperIdIdentity, findDevelopmentIdentity, loadMacosDesktop, macosBuildRecordFile, macosSelfUpdates, renderAgentEntry } from '@stacksjs/desktop-build'
+import { assembleMacosApp, desktopRoot, developerIdProblem, findDeveloperIdIdentity, findDevelopmentIdentity, loadMacosDesktop, macosBuildRecordFile, macosSelfUpdates, renderAgentEntry } from '@stacksjs/desktop-build'
 import { projectPath } from '@stacksjs/path'
 import { macosAgentDevFiles, macosAgentDevManifest, macosAgentEntry, prepareMacosAgent, prepareMacosNative } from './macos-native'
 
@@ -27,7 +27,8 @@ import { macosAgentDevFiles, macosAgentDevManifest, macosAgentEntry, prepareMaco
  */
 process.exitCode = 1
 
-const root = projectPath()
+// `buddy dev:desktop --root <dir>` builds the app another directory declares (a sample).
+const root = desktopRoot(projectPath())
 const pkg = existsSync(join(root, 'package.json')) ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string } : {}
 const config = await loadMacosDesktop(root, pkg.version)
 if (!config) throw new Error('config/desktop.ts has no macos section. Add one, or build the Craft web-view app with `buddy build:desktop` without it.')
