@@ -171,6 +171,13 @@ describe('iOS mobile build configuration', () => {
     expect('usageDescriptions' in plain).toBe(false)
   })
 
+  it('carries the purpose strings in other languages to Craft', () => {
+    const localized = { de: { NSCameraUsageDescription: 'Zeigt dem Kurier deine Tür.' }, nl: { NSCameraUsageDescription: 'Laat de koerier je deur zien.' } }
+    const craft = toCraftIosConfig({ appName: 'Tipami', bundleId: 'org.tipami.app', url: 'https://tipami.org/', localizedUsageDescriptions: localized })
+    expect(craft.localizedUsageDescriptions).toEqual(localized)
+    expect('localizedUsageDescriptions' in toCraftIosConfig({ appName: 'Tipami', bundleId: 'org.tipami.app', url: 'https://tipami.org/' })).toBe(false)
+  })
+
   it('turns the heart-rate strap on, in the app\'s own words', () => {
     const craft = toCraftIosConfig({
       appName: 'HQ.training',

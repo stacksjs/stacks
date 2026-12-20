@@ -52,6 +52,7 @@ export interface CraftIosConfig {
   splashImagePathDark?: string
   privacy?: IosMobileConfig['privacy']
   usageDescriptions?: Record<string, string>
+  localizedUsageDescriptions?: Record<string, Record<string, string>>
   orientations?: IosMobileConfig['orientations']
   deviceFamilies?: IosMobileConfig['deviceFamilies']
   nativeGate?: IosMobileConfig['nativeGate']
@@ -342,6 +343,7 @@ export function toCraftIosConfig(config: IosMobileConfig, nativeSensorCapabiliti
     appIconPath: config.appIcon,
     privacy: config.privacy,
     usageDescriptions: config.usageDescriptions,
+    localizedUsageDescriptions: config.localizedUsageDescriptions,
     healthKitBackgroundTypes: config.healthKitBackgroundTypes,
     healthKitBackgroundFrequency: config.healthKitBackgroundFrequency,
     orientations: config.orientations,
