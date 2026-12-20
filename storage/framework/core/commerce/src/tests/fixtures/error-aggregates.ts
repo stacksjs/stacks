@@ -48,11 +48,18 @@ const { formatDate } = await import('@stacksjs/orm')
 const errors = await import('../../errors/fetch')
 type ErrorRecord = Awaited<ReturnType<typeof errors.fetchAll>>[number]
 
+/** A stored `created_at` as the instant it records: zoneless values are UTC. */
+function at(value: unknown): Date {
+  if (value instanceof Date) return value
+  const text = String(value)
+  return new Date(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(text) ? text : `${text.replace(' ', 'T')}Z`)
+}
+
 function referenceStats(rows: ErrorRecord[], now: Date) {
   const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000)
   const twoDaysAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000)
-  const last24h = rows.filter(e => new Date(e.created_at) >= yesterday).length
-  const previous24h = rows.filter(e => new Date(e.created_at) >= twoDaysAgo && new Date(e.created_at) < yesterday).length
+  const last24h = rows.filter(e => at(e.created_at) >= yesterday).length
+  const previous24h = rows.filter(e => at(e.created_at) >= twoDaysAgo && at(e.created_at) < yesterday).length
   return {
     total: rows.length,
     unresolved: rows.filter(e => (e.resolution ?? 'unresolved') === 'unresolved').length,
@@ -69,7 +76,7 @@ function referenceTimeline(rows: ErrorRecord[], now: Date) {
     const hourStart = new Date(now.getTime() - i * 60 * 60 * 1000)
     hourStart.setMinutes(0, 0, 0)
     const hourEnd = new Date(hourStart.getTime() + 60 * 60 * 1000)
-    timeline.push({ hour: hourStart.toISOString(), count: rows.filter(e => new Date(e.created_at) >= hourStart && new Date(e.created_at) < hourEnd).length })
+    timeline.push({ hour: hourStart.toISOString(), count: rows.filter(e => at(e.created_at) >= hourStart && at(e.created_at) < hourEnd).length })
   }
   return timeline
 }
@@ -81,7 +88,7 @@ function referenceGrouped(rows: ErrorRecord[]) {
     groups.set(key, [...(groups.get(key) ?? []), row])
   }
   return [...groups.values()].map((group) => {
-    const times = group.map(e => new Date(e.created_at).getTime())
+    const times = group.map(e => at(e.created_at).getTime())
     return {
       id: Number(group[0]!.id),
       type: group[0]!.type,

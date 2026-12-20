@@ -1,6 +1,16 @@
-import { db, sqlHelpers, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
+import { db, parseSqlDateTime, sqlHelpers, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { formatDate } from '@stacksjs/orm'
+
+/**
+ * When an error was recorded. `created_at` holds UTC with no zone, as
+ * formatDate writes it, and `new Date()` read that as the server's local
+ * time: first and last seen, and the hourly timeline, were shifted by the
+ * server's offset from UTC.
+ */
+function errorTimestamp(value: unknown): Date {
+  return parseSqlDateTime(value) ?? new Date(Number.NaN)
+}
 
 export type ErrorResolution = 'unresolved' | 'resolved' | 'ignored'
 
@@ -141,19 +151,19 @@ export async function fetchGrouped(): Promise<GroupedError[]> {
 
   for (const error of errors) {
     const key = `${error.type}:${error.message}`
+    const errorDate = errorTimestamp(error.created_at)
 
     if (!groupMap.has(key)) {
       groupMap.set(key, {
         errors: [],
-        firstSeen: new Date(error.created_at),
-        lastSeen: new Date(error.created_at),
+        firstSeen: errorDate,
+        lastSeen: errorDate,
       })
     }
 
     const group = groupMap.get(key)!
     group.errors.push(error)
 
-    const errorDate = new Date(error.created_at)
     if (errorDate < group.firstSeen)
       group.firstSeen = errorDate
     if (errorDate > group.lastSeen)
@@ -328,8 +338,8 @@ export async function fetchGroupedPage(query: ErrorGroupQuery): Promise<GroupedE
       stack: stacks.get(Number(row.id)) ?? null,
       status: row.resolution ?? 'unresolved',
       count: Number(row.occurrences) || 0,
-      first_seen: new Date(row.first_seen as string).toISOString(),
-      last_seen: new Date(row.last_seen as string).toISOString(),
+      first_seen: errorTimestamp(row.first_seen).toISOString(),
+      last_seen: errorTimestamp(row.last_seen).toISOString(),
     })),
     total,
     page,
@@ -476,7 +486,7 @@ export async function fetchTimeline(): Promise<{ hour: string, count: number }[]
     const hourEnd = new Date(hourStart.getTime() + 60 * 60 * 1000)
 
     const count = errors.filter(e => {
-      const date = new Date(e.created_at)
+      const date = errorTimestamp(e.created_at)
       return date >= hourStart && date < hourEnd
     }).length
 
