@@ -49,6 +49,27 @@ describe('request input contract', () => {
       expect(requestWith({ status }).enum('status', statuses), status).toBeNull()
   })
 
+  test('float() reads every decimal form Number() does, and nothing looser', () => {
+    const request = requestWith({ half: '.5', plus: '+2.5', trailing: '5.', hex: '0x10', inf: 'Infinity' })
+    expect(request.float('half', -1)).toBe(0.5)
+    expect(request.float('plus', -1)).toBe(2.5)
+    expect(request.float('trailing', -1)).toBe(5)
+    expect(request.float('hex', -1)).toBe(-1)
+    expect(request.float('inf', -1)).toBe(-1)
+  })
+
+  test('an Accept entry with q=0 is refused, not matched', () => {
+    const refused = requestWith({}, { headers: { accept: 'application/json;q=0, text/html' } })
+    expect(refused.accepts('application/json')).toBe(false)
+    expect(refused.accepts('text/html')).toBe(true)
+    expect(refused.wantsJson()).toBe(false)
+    expect(refused.expectsJson()).toBe(false)
+
+    const wanted = requestWith({}, { headers: { accept: 'application/vnd.api+json; q=0.9' } })
+    expect(wanted.wantsJson()).toBe(true)
+    expect(wanted.accepts('application/vnd.api+json')).toBe(true)
+  })
+
   test('merges input and runs conditional callbacks', () => {
     const request = requestWith({ empty: '', name: 'Stacks' })
     const calls: string[] = []

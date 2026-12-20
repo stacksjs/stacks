@@ -3684,6 +3684,28 @@ export function stream(
 // A standalone function (not a per-request closure) so the request helpers
 // below can be shared module-level functions rather than re-allocated per
 // request.
+/**
+ * The media types an `Accept` header admits, lowercased and without
+ * parameters. An entry with `q=0` means "not acceptable" (RFC 9110 12.4.2),
+ * so it is left out rather than read as a match.
+ */
+function acceptedMediaTypes(header: string | null): string[] {
+  return (header ?? '')
+    .toLowerCase()
+    .split(',')
+    .map((part) => {
+      const [type, ...params] = part.split(';')
+      const q = params.map(param => param.trim()).find(param => param.startsWith('q='))
+      return { type: (type ?? '').trim(), q: q === undefined ? 1 : Number(q.slice(2)) }
+    })
+    .filter(entry => entry.type && !(entry.q <= 0))
+    .map(entry => entry.type)
+}
+
+function wantsJsonFromAccept(types: string[]): boolean {
+  return types.some(type => type === 'application/json' || type.endsWith('+json'))
+}
+
 function getAllInputFor(req: EnhancedRequest): Record<string, unknown> {
   const cached = req._allInputCache as Record<string, unknown> | undefined
   if (cached)
@@ -3920,9 +3942,10 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     if (typeof value === 'number')
       return Number.isFinite(value) ? value : defaultValue
     const str = String(value).trim()
-    if (!/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(str))
+    // `.5`, `+2` and `5.` are numbers too; hex, `Infinity` and junk are not.
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(str))
       return defaultValue
-    const parsed = Number.parseFloat(str)
+    const parsed = Number(str)
     return Number.isFinite(parsed) ? parsed : defaultValue
   },
   boolean(key: string, defaultValue: boolean = false) {
@@ -4089,24 +4112,21 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     return (this.headers.get('x-requested-with') ?? '').toLowerCase() === 'xmlhttprequest'
   },
   wantsJson() {
-    const accept = (this.headers.get('accept') ?? '').toLowerCase()
-    return accept.includes('application/json') || accept.includes('+json')
+    return wantsJsonFromAccept(acceptedMediaTypes(this.headers.get('accept')))
   },
   expectsJson() {
     const isAjax = (this.headers.get('x-requested-with') ?? '').toLowerCase() === 'xmlhttprequest'
     const isPjax = this.headers.get('x-pjax') === 'true'
-    const accept = (this.headers.get('accept') ?? '').toLowerCase()
-    const acceptsAny = !accept || accept.includes('*/*')
-    return (isAjax && !isPjax && acceptsAny) || accept.includes('application/json') || accept.includes('+json')
+    const accept = (this.headers.get('accept') ?? '').trim()
+    const offered = acceptedMediaTypes(accept)
+    const acceptsAny = !accept || offered.includes('*/*')
+    return (isAjax && !isPjax && acceptsAny) || wantsJsonFromAccept(offered)
   },
   accepts(contentTypes: string | string[]) {
     const acceptHeader = (this.headers.get('accept') ?? '').trim().toLowerCase()
     if (!acceptHeader || acceptHeader === '*/*')
       return true
-    const offered = acceptHeader
-      .split(',')
-      .map(part => part.split(';')[0]!.trim())
-      .filter(Boolean)
+    const offered = acceptedMediaTypes(acceptHeader)
     const { normalizeMimeShorthand } = loadRequestUtilsModule()
     const candidates = (Array.isArray(contentTypes) ? contentTypes : [contentTypes]).map(normalizeMimeShorthand)
     return candidates.some((candidate) => {
