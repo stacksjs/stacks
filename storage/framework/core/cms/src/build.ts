@@ -809,12 +809,27 @@ function generateNewsletterCapture(config: BlogConfig, source = 'blog-static'): 
     </section>`
 }
 
+const POST_CARD_EXCERPT_LENGTH = 220
+
+/**
+ * The excerpt a post card shows, and whether it was cut short.
+ *
+ * The card used to append "..." whenever the text reached 200 characters,
+ * so a written excerpt of that length, or a body that fit whole, read as
+ * cut off when nothing was.
+ */
+export function postCardExcerpt(post: Pick<PostRow, 'excerpt' | 'body' | 'content'>): { text: string, truncated: boolean } {
+  const body = post.body || post.content || ''
+  const truncated = !post.excerpt && body.length > POST_CARD_EXCERPT_LENGTH
+  const raw = post.excerpt || body.slice(0, POST_CARD_EXCERPT_LENGTH)
+  return { text: raw.replace(/[#*`\[\]]/g, '').trim(), truncated }
+}
+
 function generatePostCard(post: PostRow, config: BlogConfig, author?: AuthorRow): string {
   const slug = getSlug(post)
   const date = post.published_at ? formatDisplayDate(post.published_at) : ''
   const authorName = author?.name || config.author || ''
-  const rawExcerpt = post.excerpt || (post.body || post.content || '').slice(0, 220)
-  const excerpt = rawExcerpt.replace(/[#*`\[\]]/g, '').trim()
+  const { text: excerpt, truncated } = postCardExcerpt(post)
   const featured = post.is_featured ? '<span class="featured-badge">Featured</span>' : ''
   const readTime = estimateReadingTime(post.body || post.content || '')
 
@@ -827,7 +842,7 @@ function generatePostCard(post: PostRow, config: BlogConfig, author?: AuthorRow)
       <span class="sep">&middot;</span>
       <span>${readTime} min read</span>
     </div>
-    <p class="post-excerpt">${escapeHtml(excerpt)}${excerpt.length >= 200 ? '...' : ''}</p>
+    <p class="post-excerpt">${escapeHtml(excerpt)}${truncated ? '...' : ''}</p>
     <a href="/posts/${escapeHtml(slug)}/" class="read-more">Read more &rarr;</a>
   </li>`
 }
