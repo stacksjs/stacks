@@ -734,6 +734,14 @@ describe('Mastodon', () => {
     await expect(driver.publish(identity, { text: 'x'.repeat(501) })).rejects.toThrow('500 characters or fewer')
   })
 
+  it('counts the content warning against the character limit, as Mastodon does', async () => {
+    api(new Response('not found', { status: 404 }))
+    const driver = new MastodonPublishingDriver()
+    await expect(driver.publish(identity, { text: 'x'.repeat(490) }, { spoilerText: 'w'.repeat(20) }))
+      .rejects
+      .toThrow('500 characters or fewer, content warning included')
+  })
+
   it('sends each image\'s alt text with its upload', async () => {
     const sent = api()
     await new MastodonPublishingDriver().publish(identity, { text: 'a cat', media: [{ bytes: PNG, mimeType: 'image/png', altText: ' a cat ' }] })

@@ -15,7 +15,7 @@ import type {
 } from '../types'
 import { fetchPublicUrl } from '@stacksjs/security'
 import { fetchPostImage, resolvePostImage, validatePostVideo } from '../media'
-import { exceedsLimit, limitAltText, graphemes } from '../text'
+import { countText, graphemes, limitAltText } from '../text'
 import { checkSchedule, validReference } from '../publication'
 import { apiFailure, SocialApiError } from '../errors'
 
@@ -390,8 +390,11 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     const instance = this.instanceOf(identity)
     const accessToken = this.tokenOf(identity)
     const limits = await this.instanceLimits(identity)
-    if (exceedsLimit('mastodon', post.text, limits.characters, { linkLength: limits.charactersPerUrl }))
-      throw new Error(`Mastodon posts on this instance must be ${limits.characters} characters or fewer.`)
+    // Mastodon counts the content warning against the same limit as the text,
+    // so a post that fits alone can still be refused once a warning is added.
+    const spoilerLength = graphemes(options.spoilerText?.trim() ?? '')
+    if (limits.characters > 0 && countText('mastodon', post.text, { linkLength: limits.charactersPerUrl }) + spoilerLength > limits.characters)
+      throw new Error(`Mastodon posts on this instance must be ${limits.characters} characters or fewer, content warning included.`)
 
     if ((options.poll || options.quotedStatusId !== undefined) && post.media?.length)
       throw new Error('Mastodon does not allow images with a poll or a quote.')
