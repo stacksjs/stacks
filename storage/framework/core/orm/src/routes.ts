@@ -27,7 +27,7 @@ import type { QueryBuilderOptions } from '@stacksjs/query-builder'
 import { config as queryBuilderConfig, setConfig } from '@stacksjs/query-builder'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging/runtime'
-import { API_ABILITIES, apiBasePath, applyCasts, applySorting, belongsToEntries, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnrestrictedAuthWrites, describeUnscopedMutatingModels, describeUnscopedReadModels, dropHiddenInputs, filterFillable, getWritableFields, hasRoleOrAuthorizationMiddleware, hiddenFieldsForModel, indexRouteShapes, mapWriteError, ownershipDeclaredUnscoped, policyDecision, resolveAbilityMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShapeKey, shouldSkipUnscopedReadRoute, stampOwnership, stripHidden, toSnakeCase, toSnakeCaseKeys, validateWriteBody } from './auto-crud'
+import { API_ABILITIES, apiBasePath, applyCasts, applySorting, belongsToEntries, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnrestrictedAuthWrites, describeUnscopedMutatingModels, describeUnscopedReadModels, dropHiddenInputs, filterFillable, getWritableFields, hasRoleOrAuthorizationMiddleware, hiddenFieldsForModel, indexRouteShapes, mapWriteError, modelUsesSoftDeletes, ownershipDeclaredUnscoped, policyDecision, resolveAbilityMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShapeKey, shouldSkipUnscopedReadRoute, stampOwnership, stripHidden, toSnakeCase, toSnakeCaseKeys, validateWriteBody } from './auto-crud'
 import type { PolicyGate, RegisteredRouteLike } from './auto-crud'
 import { loadModelRegistryWithOrigins, resolveModelApiSelection, selectApiModels } from './model-registry'
 import { sensitiveAttributes } from './sensitive-attributes'
@@ -347,7 +347,7 @@ async function applyIncludes(
         continue
       }
       let relQuery = dynamicDb().selectFrom(relatedTable).whereIn('id', ids)
-      if (related.traits?.useSoftDeletes)
+      if (modelUsesSoftDeletes(related))
         relQuery = relQuery.whereNull('deleted_at')
       if (relOwn.enforced && !relOwn.bypass && relOwn.value != null) {
         relQuery = Array.isArray(relOwn.value)
@@ -369,7 +369,7 @@ async function applyIncludes(
         continue
       }
       let relQuery = dynamicDb().selectFrom(relatedTable).whereIn(fkOnChild, parentIds)
-      if (related.traits?.useSoftDeletes)
+      if (modelUsesSoftDeletes(related))
         relQuery = relQuery.whereNull('deleted_at')
       if (relOwn.enforced && !relOwn.bypass && relOwn.value != null) {
         relQuery = Array.isArray(relOwn.value)
@@ -395,7 +395,7 @@ async function applyIncludes(
         continue
       }
       let relQuery = dynamicDb().selectFrom(relatedTable).whereIn(fkOnChild, parentIds)
-      if (related.traits?.useSoftDeletes)
+      if (modelUsesSoftDeletes(related))
         relQuery = relQuery.whereNull('deleted_at')
       if (relOwn.enforced && !relOwn.bypass && relOwn.value != null) {
         relQuery = Array.isArray(relOwn.value)
@@ -1087,7 +1087,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // Soft-delete filtering. Honors both `useSoftDeletes` and `softDeletable`.
         // ?withTrashed=true / ?onlyTrashed=true are strictly gated behind admin
         // bypass or explicit `allowTrashedQueries: true` + authenticated caller.
-        const usesSoftDeletes = Boolean(model.traits?.useSoftDeletes || model.traits?.softDeletable)
+        const usesSoftDeletes = modelUsesSoftDeletes(model)
         const allowTrashed = Boolean(own.bypass || ((apiConfig as { allowTrashedQueries?: boolean }).allowTrashedQueries && authedForIndex))
         const withTrashed = allowTrashed && url.searchParams.get('withTrashed') === 'true'
         const onlyTrashed = allowTrashed && url.searchParams.get('onlyTrashed') === 'true'
@@ -1248,7 +1248,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           ? await resolveOwnership(model, authedForShow, req)
           : { enforced: false, value: null as unknown, field: '', bypass: false }
 
-        const showUsesSoftDeletes = Boolean(model.traits?.useSoftDeletes || model.traits?.softDeletable)
+        const showUsesSoftDeletes = modelUsesSoftDeletes(model)
         const showAllowTrashed = Boolean(own.bypass || ((apiConfig as { allowTrashedQueries?: boolean }).allowTrashedQueries && authedForShow))
         const showWithTrashed = showAllowTrashed && url.searchParams.get('withTrashed') === 'true'
         if (showUsesSoftDeletes && (result).deleted_at && !showWithTrashed) {
@@ -1521,7 +1521,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const v = validateWriteBody(data, model, 'updating')
         if (!v.valid) return jsonResponse({ success: false, message: 'Validation failed', errors: v.errors }, 422)
 
-        const updateUsesSoftDeletes = Boolean(model.traits?.useSoftDeletes || model.traits?.softDeletable)
+        const updateUsesSoftDeletes = modelUsesSoftDeletes(model)
         const updateTenancyCfg = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
         const updateOptLockCfg = resolveOptimisticLockingConfig(model.traits as Record<string, unknown> | undefined)
         const activeUpdateTenant = updateTenancyCfg && !Tenancy.isSuspended() ? Tenancy.current() : null
@@ -1643,7 +1643,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
   }
 
   // DELETE /api/{uri}/{id} — delete record (or soft-delete if model has useSoftDeletes/softDeletable).
-  const usesSoftDeletes = Boolean(model.traits?.useSoftDeletes || model.traits?.softDeletable)
+  const usesSoftDeletes = modelUsesSoftDeletes(model)
   if (!skipMutatingRoutes && enabledRoutes.includes('destroy') && !routeClaimed('DELETE', `${basePath}/{id}`)) {
     applyMiddleware(route.delete(`${basePath}/{id}`, async (req: EnhancedRequest) => {
       try {

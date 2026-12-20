@@ -26,7 +26,7 @@
 import { describe, expect, it } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { snakeCase } from '@stacksjs/strings'
-import { API_ABILITIES, apiBasePath, applyCasts, applySorting, buildIndexMeta, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnscopedMutatingModels, dropHiddenInputs, filterFillable, findShadowingRoute, getWritableFields, indexRouteShapes, INDEX_DEFAULT_PER_PAGE, INDEX_MAX_PER_PAGE, isNotNullViolation, isUniqueViolation, mapWriteError, normalizeValidationValue, POLICY_ABILITY, policyDecision, resolveAbilityMiddleware, resolveApiMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShape, routeShapeKey, stampOwnership, stripHidden, teamOwnershipField, toSnakeCase, toSnakeCaseKeys } from '../src/auto-crud'
+import { API_ABILITIES, apiBasePath, applyCasts, applySorting, buildIndexMeta, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnscopedMutatingModels, dropHiddenInputs, filterFillable, findShadowingRoute, getWritableFields, indexRouteShapes, INDEX_DEFAULT_PER_PAGE, INDEX_MAX_PER_PAGE, isNotNullViolation, isUniqueViolation, mapWriteError, modelUsesSoftDeletes, normalizeValidationValue, POLICY_ABILITY, policyDecision, resolveAbilityMiddleware, resolveApiMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShape, routeShapeKey, stampOwnership, stripHidden, teamOwnershipField, toSnakeCase, toSnakeCaseKeys } from '../src/auto-crud'
 import { toPaginator } from '../src/paginator'
 
 describe('toSnakeCaseKeys (write-path column mapping)', () => {
@@ -158,6 +158,15 @@ describe('normalizeValidationValue (JSON date boundary)', () => {
     const date = new Date('2026-08-01T00:00:00.000Z')
     expect(normalizeValidationValue(dateRule, date)).toBe(date)
     expect(normalizeValidationValue({ name: 'string' }, '2026-08-01')).toBe('2026-08-01')
+  })
+})
+
+describe('modelUsesSoftDeletes', () => {
+  it('reads both spellings of the trait, so ?include= hides trashed rows of a softDeletable model', () => {
+    expect(modelUsesSoftDeletes({ traits: { useSoftDeletes: true } })).toBe(true)
+    expect(modelUsesSoftDeletes({ traits: { softDeletable: true } })).toBe(true)
+    expect(modelUsesSoftDeletes({ traits: {} })).toBe(false)
+    expect(modelUsesSoftDeletes(undefined)).toBe(false)
   })
 })
 

@@ -251,6 +251,14 @@ export function stampOwnership(
 }
 
 /**
+ * Whether a model soft-deletes, under either spelling of the trait:
+ * `useSoftDeletes` or its documented alias `softDeletable`.
+ */
+export function modelUsesSoftDeletes(model: { traits?: Record<string, unknown> | null } | null | undefined): boolean {
+  return Boolean(model?.traits?.useSoftDeletes || model?.traits?.softDeletable)
+}
+
+/**
  * Resolve the model fields accepted by generated store/update routes.
  *
  * Declared fillable attributes remain the primary allowlist. A `belongsTo`
