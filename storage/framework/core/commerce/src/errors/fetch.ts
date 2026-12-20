@@ -139,7 +139,9 @@ export async function fetchGrouped(): Promise<GroupedError[]> {
     type: String(row.type ?? ''),
     message: String(row.message ?? ''),
     resolution: decodeLegacyResolution(row),
-    created_at: String(row.created_at ?? ''),
+    // MySQL can return a Date. Stringifying it first turns the instant
+    // into a local wall time and drops its fractional seconds.
+    created_at: errorTimestamp(row.created_at),
   }))
 
   // Group errors by type + message combination
@@ -151,7 +153,7 @@ export async function fetchGrouped(): Promise<GroupedError[]> {
 
   for (const error of errors) {
     const key = `${error.type}:${error.message}`
-    const errorDate = errorTimestamp(error.created_at)
+    const errorDate = error.created_at
 
     if (!groupMap.has(key)) {
       groupMap.set(key, {
@@ -347,7 +349,7 @@ export async function fetchGroupedPage(query: ErrorGroupQuery): Promise<GroupedE
   }
 }
 
-type GroupingRow = Pick<ErrorRecord, 'id' | 'type' | 'message' | 'resolution' | 'created_at'>
+type GroupingRow = Pick<ErrorRecord, 'id' | 'type' | 'message' | 'resolution'> & { created_at: Date }
 
 /** How many ids one `IN` list carries, well under every driver's bound-parameter limit. */
 const STACK_BATCH = 500
