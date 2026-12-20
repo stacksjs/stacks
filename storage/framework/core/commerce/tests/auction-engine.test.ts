@@ -320,3 +320,26 @@ describe('settlement', () => {
     expect(result.totalRaised).toBe(0)
   })
 })
+
+describe('auction notifications', () => {
+  it('never prints "Invalid Date" for a lot that follows the auction close', async () => {
+    const { closingSoonNotification, outbidNotification } = await import('../src/auctions/notifications')
+    const outbid = outbidNotification({
+      accepted: true,
+      outbid: { bidderName: 'Ada', bidderEmail: 'ada@example.com' },
+      nextMinimumBid: usd(60),
+      item: item({ closes_at: null }),
+    } as any)
+    expect(outbid?.body).not.toContain('Invalid Date')
+    expect(outbid?.body).toBe('Someone has bid higher on "Faculty parking spot for a term". The next bid is $60.')
+
+    const soon = closingSoonNotification(item({ closes_at: null }), { name: 'Ada', email: 'ada@example.com' }, usd(55))
+    expect(soon.body).toBe('"Faculty parking spot for a term" is closing soon. The current bid is $55.')
+  })
+
+  it('reads a stored close time as UTC', async () => {
+    const { closingSoonNotification } = await import('../src/auctions/notifications')
+    const soon = closingSoonNotification(item({ closes_at: '2026-12-20 18:00:00' }), { name: 'Ada', email: 'ada@example.com' }, usd(55))
+    expect(soon.body).toContain(new Date('2026-12-20T18:00:00Z').toLocaleString())
+  })
+})

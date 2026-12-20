@@ -1,4 +1,5 @@
 import type { AuctionItemRow, ItemOutcome, PlacedBid } from './types'
+import { parseAuctionTimestamp } from './engine/anti-snipe'
 
 /**
  * Notification payloads for the three things a bidder must be told.
@@ -24,6 +25,19 @@ function money(cents: number, currency = 'USD'): string {
 }
 
 /**
+ * When the lot closes, for a sentence. A lot without its own close follows the
+ * auction's, and then has no `closes_at` here: `new Date('')` printed
+ * "Invalid Date" into the email. The stored value is UTC without a zone, and
+ * `new Date()` read it as the server's local time.
+ */
+function closeTimeText(value: string | Date | null | undefined): string | null {
+  if (value == null || value === '')
+    return null
+  const when = parseAuctionTimestamp(value)
+  return Number.isNaN(when.getTime()) ? null : when.toLocaleString()
+}
+
+/**
  * Told to the bidder who just lost the lead.
  *
  * It names the lot and the number to beat, because the entire purpose of the
@@ -36,12 +50,13 @@ export function outbidNotification(result: PlacedBid, currency = 'USD'): Auction
     return null
 
   const lot = result.item
+  const closesText = closeTimeText(lot.closes_at)
 
   return {
     to: { name: result.outbid.bidderName, email: result.outbid.bidderEmail },
     type: 'outbid',
     subject: `You have been outbid on lot ${lot.lot_number}: ${lot.title}`,
-    body: `Someone has bid higher on "${lot.title}". The next bid is ${money(result.nextMinimumBid, currency)}. Bidding closes ${new Date(lot.closes_at ?? '').toLocaleString()}.`,
+    body: `Someone has bid higher on "${lot.title}". The next bid is ${money(result.nextMinimumBid, currency)}.${closesText ? ` Bidding closes ${closesText}.` : ''}`,
     data: {
       itemId: lot.id,
       lotNumber: lot.lot_number,
@@ -77,11 +92,12 @@ export function winnerNotification(outcome: ItemOutcome, currency = 'USD'): Auct
  * is a decision about the school's evening, not about this bid.
  */
 export function closingSoonNotification(item: AuctionItemRow, to: { name: string, email: string }, currentBid: number, currency = 'USD'): AuctionNotification {
+  const closingText = closeTimeText(item.closes_at)
   return {
     to,
     type: 'closing_soon',
     subject: `Closing soon: lot ${item.lot_number}, ${item.title}`,
-    body: `"${item.title}" closes at ${new Date(item.closes_at ?? '').toLocaleString()}. The current bid is ${money(currentBid, currency)}.`,
+    body: `"${item.title}" ${closingText ? `closes at ${closingText}` : 'is closing soon'}. The current bid is ${money(currentBid, currency)}.`,
     data: {
       itemId: item.id,
       lotNumber: item.lot_number,
