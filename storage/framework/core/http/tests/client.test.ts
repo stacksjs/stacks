@@ -268,6 +268,12 @@ describe('Middleware, lifecycle, builder methods, redirects & sink', () => {
     expect(formRes.json('isForm')).toBe(true)
     expect(formRes.json('data.key')).toBe('val')
 
+    // Nested values go in bracket notation, not as `[object Object]` or `a,b`.
+    let sentBody = ''
+    Http.fake({ 'https://form.test/*': (req) => { sentBody = String(req.body()); return Http.response({}) } })
+    await Http.asForm().post('https://form.test/nested', { user: { name: 'Ada' }, tags: ['a', 'b'], n: 1 })
+    expect(decodeURIComponent(sentBody)).toBe('user[name]=Ada&tags[0]=a&tags[1]=b&n=1')
+
     const multiRes = await Http
       .attach('doc', 'hello file', 'note.txt')
       .post('https://auth.test/upload', { title: 'Report' })

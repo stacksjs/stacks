@@ -1397,7 +1397,7 @@ export class PendingRequest {
       else if (body && typeof body === 'object') {
         for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
           if (v !== undefined && v !== null) {
-            params.append(k, String(v))
+            appendFormValue(params, k, v)
             data[k] = v
           }
         }
@@ -1995,3 +1995,24 @@ export class Http {
 }
 
 export const http: typeof Http = Http
+
+/**
+ * One form field, with nested values in bracket notation as PHP's
+ * http_build_query (and so Laravel's asForm) writes them: `user[name]=Ada`,
+ * `tags[0]=a&tags[1]=b`. `String()` sent an object as `[object Object]` and
+ * an array as `a,b`.
+ */
+function appendFormValue(params: URLSearchParams, key: string, value: unknown): void {
+  if (value === undefined || value === null)
+    return
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => appendFormValue(params, `${key}[${index}]`, item))
+    return
+  }
+  if (typeof value === 'object' && !(value instanceof Date)) {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>))
+      appendFormValue(params, `${key}[${k}]`, v)
+    return
+  }
+  params.append(key, value instanceof Date ? value.toISOString() : String(value))
+}
