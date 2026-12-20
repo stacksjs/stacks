@@ -111,10 +111,12 @@ function tokenValue(token: string, p: ClockParts, name: (options: NameOptions) =
 
 // Build regex matching all tokens, longest first
 const TOKEN_KEYS = ['YYYY', 'MMMM', 'dddd', 'MMM', 'ddd', 'YY', 'MM', 'DD', 'HH', 'hh', 'mm', 'ss', 'M', 'D', 'd', 'H', 'h', 'm', 's', 'A', 'a', 'Z']
+// `[text]` is a literal, as parse() already reads it. Without this, '[at]'
+// printed "[pmt]": the `a` inside was read as the am/pm token.
 const TOKEN_PATTERN = new RegExp(
-  TOKEN_KEYS
+  `\\[([^\\]]*)\\]|${TOKEN_KEYS
     .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('|'),
+    .join('|')}`,
   'g',
 )
 
@@ -144,6 +146,7 @@ const TOKEN_PATTERN = new RegExp(
  * - A: AM/PM
  * - a: am/pm
  * - Z: Timezone offset (+0800)
+ * - [text]: printed as written, brackets removed (`'YYYY-MM-DD [at] HH:mm'`)
  *
  * @param inputDate - A Date object or ISO 8601 string
  * @param formatStr - Token-based format string (default: 'YYYY-MM-DD')
@@ -158,7 +161,7 @@ export function format(inputDate: DateInput, formatStr = 'YYYY-MM-DD', localeOrO
   if (tz) {
     const parts = getPartsInTz(date, tz)
     const name = (options: NameOptions) => zonedFormatter(locale, { timeZone: tz, ...options }).format(date)
-    return formatStr.replace(TOKEN_PATTERN, match => tokenValue(match, parts, name, () => offsetFromParts(date, parts)))
+    return formatStr.replace(TOKEN_PATTERN, (match, literal?: string) => literal ?? tokenValue(match, parts, name, () => offsetFromParts(date, parts)))
   }
 
   // Local-time fast path (no Intl overhead for numeric parts). Names use a
@@ -172,5 +175,5 @@ export function format(inputDate: DateInput, formatStr = 'YYYY-MM-DD', localeOrO
     second: date.getSeconds(),
   }
   const name = (options: NameOptions) => new Intl.DateTimeFormat(locale, options).format(date)
-  return formatStr.replace(TOKEN_PATTERN, match => tokenValue(match, parts, name, () => offsetString(-date.getTimezoneOffset())))
+  return formatStr.replace(TOKEN_PATTERN, (match, literal?: string) => literal ?? tokenValue(match, parts, name, () => offsetString(-date.getTimezoneOffset())))
 }
