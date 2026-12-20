@@ -35,6 +35,31 @@ export function encodeRfc2047IfNeeded(value: string): string {
   return `=?UTF-8?B?${Buffer.from(value, 'utf-8').toString('base64')}?=`
 }
 
+/**
+ * Like `encodeRfc2047IfNeeded`, for a header that may be folded (Subject).
+ *
+ * One encoded word for the whole value broke RFC 2047's 75-character limit
+ * per word, and a long non-ASCII subject became a single 1,000+ character
+ * line, past RFC 5322's 998. The UTF-8 bytes are split into words of at most
+ * 45 bytes, never inside a character, joined by folding whitespace.
+ */
+export function encodeRfc2047Folded(value: string): string {
+  assertHeaderValue(value, 'encoded header')
+  // eslint-disable-next-line no-control-regex
+  if (/^[\x00-\x7F]*$/.test(value)) return value
+  const words: string[] = []
+  let chunk = ''
+  for (const char of value) {
+    if (chunk && Buffer.byteLength(chunk + char, 'utf-8') > 45) {
+      words.push(chunk)
+      chunk = ''
+    }
+    chunk += char
+  }
+  if (chunk) words.push(chunk)
+  return words.map(word => `=?UTF-8?B?${Buffer.from(word, 'utf-8').toString('base64')}?=`).join('\r\n ')
+}
+
 export interface MimeAttachment extends EmailAttachment {
   /** Content-ID for inline (CID) image/asset embeds (RFC 2387). */
   cid?: string
@@ -117,7 +142,7 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
   lines.push(`To: ${to}`)
   if (cc) lines.push(`Cc: ${cc}`)
   if (replyTo) lines.push(`Reply-To: ${replyTo}`)
-  lines.push(`Subject: ${encodeRfc2047IfNeeded(subject)}`)
+  lines.push(`Subject: ${encodeRfc2047Folded(subject)}`)
   lines.push('MIME-Version: 1.0')
   lines.push(`Date: ${new Date().toUTCString()}`)
   lines.push(`Message-ID: <${Date.now()}.${randomBytes(8).toString('hex')}@${messageIdDomain || 'localhost'}>`)
