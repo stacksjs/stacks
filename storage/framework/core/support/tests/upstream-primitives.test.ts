@@ -107,6 +107,11 @@ describe('Stacks Batch 1 & 2 upstream primitives', () => {
 
   test('support helpers canonicalJson, canonicalOrigin, sanitizeFilename', () => {
     expect(canonicalJson({ b: 2, a: 1 })).toBe('{"a":1,"b":2}')
+    // Matches JSON.stringify: dates are distinct, unserializable members follow its rules.
+    expect(canonicalJson({ at: new Date('2024-01-01T00:00:00Z') })).toBe('{"at":"2024-01-01T00:00:00.000Z"}')
+    expect(canonicalJson({ at: new Date('2024-01-01') })).not.toBe(canonicalJson({ at: new Date('2030-01-01') }))
+    expect(JSON.parse(canonicalJson([1, undefined, () => 1]))).toEqual([1, null, null])
+    expect(canonicalJson({ f: () => 1, x: 1 })).toBe('{"x":1}')
     expect(canonicalOrigin('https://hq.support/path')).toBe('https://hq.support')
     expect(canonicalOrigin('http://localhost:3340', { allowLoopbackHttp: true })).toBe('http://localhost:3340')
     expect(canonicalOrigin('http://localhost:3340', { allowLoopbackHttp: false })).toBeNull()

@@ -649,14 +649,20 @@ export async function createAuthenticatedSupportSession(client: Pick<SupportClie
 
 /** Deterministic JSON serialization with sorted object keys for hashing and idempotency fingerprints. */
 export function canonicalJson(value: unknown): string {
+  // Follow JSON.stringify: honour toJSON (a Date is its ISO string, not `{}`,
+  // so two dates no longer fingerprint alike), write unserializable array
+  // items as null (not `[1,,]`), and leave such object members out.
+  if (value !== null && typeof value === 'object' && typeof (value as { toJSON?: unknown }).toJSON === 'function')
+    return canonicalJson((value as { toJSON: () => unknown }).toJSON())
   if (value === null || typeof value !== 'object')
-    return JSON.stringify(value)
+    return JSON.stringify(value) ?? 'null'
   if (Array.isArray(value))
     return `[${value.map(item => canonicalJson(item)).join(',')}]`
-  const entries = Object.keys(value as Record<string, unknown>)
+  const record = value as Record<string, unknown>
+  const entries = Object.keys(record)
     .sort()
-    .filter(k => (value as Record<string, unknown>)[k] !== undefined)
-    .map(k => `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`)
+    .filter(k => record[k] !== undefined && typeof record[k] !== 'function' && typeof record[k] !== 'symbol')
+    .map(k => `${JSON.stringify(k)}:${canonicalJson(record[k])}`)
   return `{${entries.join(',')}}`
 }
 
