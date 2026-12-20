@@ -79,6 +79,9 @@ function getZonedParts(date: Date, tz: string): ZonedParts {
  * Provides chainable date manipulation, formatting, timezone handling,
  * test-clock freezing, and comparison with zero external dependencies.
  */
+/** `2024-01-15`, `2024-01-15 09:30` or `2024-01-15T09:30:00`, with no zone or offset. */
+const ZONELESS_WALL_CLOCK = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/
+
 export class DateTime {
   private static testNow: Date | null = null
 
@@ -111,6 +114,12 @@ export class DateTime {
     }
     else if (formatStr) {
       this.date = parse(date, formatStr)
+    }
+    else if (tz !== undefined && ZONELESS_WALL_CLOCK.test(date.trim())) {
+      // A date or time with no offset, given a zone, is a reading of that
+      // zone's clock (as Carbon::parse($value, $tz) reads it). Parsed first,
+      // '2024-01-15' in New York came out as 19:00 on the 14th on a UTC server.
+      this.date = zonedTimeToUtc(date.trim(), tz)
     }
     else {
       this.date = parse(date)
