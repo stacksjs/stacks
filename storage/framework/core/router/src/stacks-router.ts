@@ -3971,7 +3971,8 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     if (Object.values(enumType).includes(value as string | number))
       return value
     const enumKey = String(value)
-    return enumKey in enumType ? enumType[enumKey] : null
+    // Own keys only: `in` would hand back Object.prototype members for ?status=constructor.
+    return Object.hasOwn(enumType, enumKey) ? enumType[enumKey] : null
   },
   collect(key: string) {
     const { collect } = require('@stacksjs/collections') as typeof import('@stacksjs/collections')

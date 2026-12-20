@@ -42,6 +42,13 @@ describe('request input contract', () => {
     expect(request.isValue('status', 'published')).toBe(true)
   })
 
+  test('enum() resolves only the enum\'s own keys, never Object.prototype members', () => {
+    const statuses = { Draft: 'draft', Published: 'published' }
+    expect(requestWith({ status: 'Draft' }).enum('status', statuses)).toBe('draft')
+    for (const status of ['constructor', 'toString', '__proto__', 'hasOwnProperty'])
+      expect(requestWith({ status }).enum('status', statuses), status).toBeNull()
+  })
+
   test('merges input and runs conditional callbacks', () => {
     const request = requestWith({ empty: '', name: 'Stacks' })
     const calls: string[] = []
