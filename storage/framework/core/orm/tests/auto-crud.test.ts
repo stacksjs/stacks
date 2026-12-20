@@ -678,6 +678,12 @@ describe('resolveIndexPageArgs (index ?page / ?per_page clamping)', () => {
     expect(args('page=0').offset).toBe(0)
   })
 
+  it('keeps the offset a safe integer for an absurd ?page=', () => {
+    const { offset } = args('page=999999999999999999999&per_page=15')
+    expect(Number.isSafeInteger(offset)).toBe(true)
+    expect(String(offset)).not.toContain('e')
+  })
+
   it('honors a valid page and computes offset = (page - 1) * perPage', () => {
     const { page, perPage, offset } = args('page=3&per_page=20')
     expect(page).toBe(3)

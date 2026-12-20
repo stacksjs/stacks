@@ -1233,10 +1233,15 @@ export const INDEX_MAX_PER_PAGE = 100
  *   `>= 1`, and capped at {@link INDEX_MAX_PER_PAGE}.
  */
 export function resolveIndexPageArgs(params: URLSearchParams): { page: number, perPage: number, offset: number } {
-  const pageRaw = Number.parseInt(params.get('page') || String(1), 10)
-  const page = Number.isFinite(pageRaw) ? Math.max(1, pageRaw) : 1
   const perPageRaw = Number.parseInt(params.get('per_page') || String(INDEX_DEFAULT_PER_PAGE), 10)
   const perPage = Math.min(Number.isFinite(perPageRaw) ? Math.max(1, perPageRaw) : INDEX_DEFAULT_PER_PAGE, INDEX_MAX_PER_PAGE)
+  // Capped so the offset stays a safe integer: ?page=999999999999999999999
+  // rendered OFFSET 1.5e+22, which every database refused, so the route
+  // answered 500 instead of an empty page.
+  const pageRaw = Number.parseInt(params.get('page') || String(1), 10)
+  const page = Number.isFinite(pageRaw)
+    ? Math.min(Math.max(1, pageRaw), Math.floor(Number.MAX_SAFE_INTEGER / perPage))
+    : 1
   return { page, perPage, offset: (page - 1) * perPage }
 }
 
