@@ -262,7 +262,7 @@ export class TeamsDriver extends BaseChatDriver {
    * to send - has none, so the flow failed with nothing posted.
    */
   private buildPayload(message: ChatMessage): TeamsMessage {
-    return cardMessage(this.buildAdaptiveCard(message), message.subject || message.content?.substring(0, 50) || 'Notification')
+    return cardMessage(this.buildAdaptiveCard(message), message.subject || summaryOf(message.content ?? '') || 'Notification')
   }
 
   private buildAdaptiveCard(message: ChatMessage): TeamsAdaptiveCard {
@@ -376,6 +376,15 @@ async function readBoundedErrorText(response: Response, maxBytes = 2048): Promis
 }
 
 /**
+ * The card's notification summary: the first 50 characters, counted as code
+ * points so an emoji is never cut in half (`substring` left a lone surrogate,
+ * which Teams shows as a replacement character).
+ */
+function summaryOf(text: string): string {
+  return Array.from(text).slice(0, 50).join('')
+}
+
+/**
  * Send a simple text message to Teams via webhook
  */
 export async function sendWebhook(
@@ -386,7 +395,7 @@ export async function sendWebhook(
     assertWebhookUrl(webhookUrl)
     const safeText = escapeTeamsMarkdownLinks(text)
     // A card with the text, for the same reason the driver sends one.
-    const payload = cardMessage(adaptiveCard([{ type: 'TextBlock', text: safeText, wrap: true }]), safeText.substring(0, 50) || 'Notification')
+    const payload = cardMessage(adaptiveCard([{ type: 'TextBlock', text: safeText, wrap: true }]), summaryOf(safeText) || 'Notification')
 
     const response = await fetch(webhookUrl, {
       method: 'POST',

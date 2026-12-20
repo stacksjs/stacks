@@ -84,6 +84,12 @@ describe('what is posted', () => {
     expect(posted).toHaveLength(1)
   })
 
+  test('the summary is cut at 50 characters without splitting an emoji', async () => {
+    captureFetch()
+    await sendWebhook(LOGIC_APPS, `${'a'.repeat(49)}🚀 launched`)
+    expect(posted[0]!.body.summary).toBe(`${'a'.repeat(49)}🚀`)
+  })
+
   test('sendCard() posts the card it is given', async () => {
     captureFetch()
     const card = { type: 'AdaptiveCard' as const, version: '1.4', body: [{ type: 'TextBlock' as const, text: 'Hi' }] }
