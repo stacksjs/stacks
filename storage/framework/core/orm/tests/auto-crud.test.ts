@@ -187,6 +187,17 @@ describe('getWritableFields (model attributes and belongsTo keys)', () => {
     })).toEqual(['boardId', 'ownerId'])
   })
 
+  it('leaves out a foreign key the model guards, as Model.create does', () => {
+    expect(getWritableFields({
+      attributes: { title: { fillable: true }, accountId: { guarded: true } },
+      belongsTo: ['Account', 'Board'],
+    })).toEqual(['title', 'boardId'])
+    expect(getWritableFields({
+      attributes: { account_id: { guarded: true } },
+      belongsTo: ['Account'],
+    })).toEqual([])
+  })
+
   it('ignores malformed relation declarations and missing models', () => {
     expect(getWritableFields({ belongsTo: ['', null, { name: 'Customer' }] })).toEqual([])
     expect(getWritableFields(undefined)).toEqual([])

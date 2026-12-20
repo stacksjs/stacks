@@ -260,16 +260,26 @@ export function stampOwnership(
  * body key is admitted, and hasMany/hasOne relations never contribute keys.
  */
 export function getWritableFields(model: {
-  attributes?: Record<string, { fillable?: boolean }>
+  attributes?: Record<string, { fillable?: boolean, guarded?: boolean }>
   belongsTo?: unknown[]
 } | null | undefined): string[] {
   if (!model) return []
 
-  const fields = Object.entries(model.attributes ?? {})
+  const attributes = Object.entries(model.attributes ?? {})
+  const fields = attributes
     .filter(([, attribute]) => attribute?.fillable === true)
     .map(([name]) => name)
 
+  // A foreign key its model guards stays out, as Model.create keeps it out
+  // ("guarded wins, FK included"). The API admitted it, so a guarded
+  // `accountId` could be set from a request body.
+  const guardedColumns = new Set(attributes
+    .filter(([, attribute]) => attribute?.guarded === true)
+    .map(([name]) => toSnakeCase(name)))
+
   for (const relation of belongsToEntries(model.belongsTo)) {
+    if (guardedColumns.has(toSnakeCase(relation.foreignKey)))
+      continue
     const words = relation.foreignKey.split('_').filter(Boolean)
     if (words.length === 0)
       continue
