@@ -15,10 +15,13 @@ import { subscriptionGrantsAccess, subscriptionPeriod } from '../src/subscriptio
 
 describe('@stacksjs/payments hardening — currency precision & IEEE 754', () => {
   test('formats 0-decimal, 2-decimal, 3-decimal currencies and guards non-finite amounts', () => {
-    // 0-decimal currencies (including ISK)
+    // 0-decimal currencies, by Stripe's table
     expect(formatInvoiceCurrency(1500, 'jpy')).toBe('¥1,500')
     expect(formatInvoiceCurrency(2500, 'krw', true)).toBe('KRW 2,500')
-    expect(formatInvoiceCurrency(750, 'isk', true)).toBe('ISK 750')
+    expect(formatInvoiceCurrency(500, 'mga', true)).toBe('MGA 500')
+    // Stripe writes ISK and UGX with two decimals (kr 750 is 75000), shown whole
+    expect(formatInvoiceCurrency(75000, 'isk', true)).toBe('ISK 750')
+    expect(formatInvoiceCurrency(500, 'ugx', true)).toBe('UGX 5')
 
     // 3-decimal currencies (BHD, KWD, OMR, JOD, TND) must divide by 1000, not 100
     expect(formatInvoiceCurrency(1500, 'bhd')).toBe('BHD 1.500')

@@ -60,10 +60,22 @@ export interface InvoiceVendorDetails {
   footer?: string
 }
 
+/**
+ * Stripe's zero-decimal currencies, the same table `minorUnitExponent` uses,
+ * since invoice amounts are Stripe amounts. ISK and UGX are not on it: Stripe
+ * writes both with two decimals, and listing them showed kr 1,000 as 100,000.
+ */
 const ZERO_DECIMAL_CURRENCIES = new Set([
-  'BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'MGA',
-  'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
+  'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA',
+  'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
 ])
+
+/**
+ * ISO gives these no minor unit, but Stripe amounts carry two decimals for
+ * them ("to charge 5 UGX, provide an amount value of 500"), always whole.
+ * Scaled by 100 and shown without decimals.
+ */
+const STRIPE_WHOLE_TWO_DECIMAL_CURRENCIES = new Set(['ISK', 'UGX'])
 
 const THREE_DECIMAL_CURRENCIES = new Set([
   'BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND',
@@ -118,7 +130,9 @@ export function formatInvoiceCurrency(
   const isThreeDec = THREE_DECIMAL_CURRENCIES.has(code)
   const formattedNumber = isZeroDec
     ? Math.round(abs).toLocaleString('en-US')
-    : isThreeDec
+    : STRIPE_WHOLE_TWO_DECIMAL_CURRENCIES.has(code)
+      ? Math.round(abs / 100).toLocaleString('en-US')
+      : isThreeDec
       ? (abs / 1000).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
       : (abs / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const symbolMap = asciiOnly ? CURRENCY_SYMBOLS : HTML_CURRENCY_SYMBOLS
