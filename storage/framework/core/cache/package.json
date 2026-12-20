@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/cache",
   "type": "module",
-  "version": "0.75.880",
+  "version": "0.75.881",
   "description": "Caching the Stacks way.",
   "author": "Chris Breuer",
   "contributors": [

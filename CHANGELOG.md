@@ -1,5 +1,95 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.880...v0.75.881)
+
+## ✨ Features
+
+- **lint**: enable pickier/no-handrolled-migrations by default ([def74bb](https://github.com/stacksjs/stacks/commit/def74bb)) _(by Chris Breuer)_
+- **security,maps,api**: add SSE user revocation, scoped key/webhook/RBAC stores, WGS84 geometry, and llms.txt ([d62d2a4](https://github.com/stacksjs/stacks/commit/d62d2a4)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **env**: reuse the project's keypair when env:set makes a new file ([22aff2a](https://github.com/stacksjs/stacks/commit/22aff2a)) _(by Chris Breuer)_
+- **cache,queue,auth,validation**: add cache increment TTL, safe unique locks, SQLite write tx, and null DB rules ([7abd092](https://github.com/stacksjs/stacks/commit/7abd092)) _(by Chris Breuer)_
+- **router,storage,email**: harden CSRF, session SID binding, signed URLs, zip-slip, and DKIM ([cea2376](https://github.com/stacksjs/stacks/commit/cea2376)) _(by Chris Breuer)_
+- **security**: harden SQLite KV/SSE/idempotency, transparency, bloom, DP, JWS, and validators ([e7b12e7](https://github.com/stacksjs/stacks/commit/e7b12e7)) _(by Chris Breuer)_
+- **security**: harden SSRF, RBAC, ABAC, quorum, GDPR, CSRF, key-material, and upload scanning ([bff6bca](https://github.com/stacksjs/stacks/commit/bff6bca)) _(by Chris Breuer)_
+- **auto-imports**: recognize ORM models loaded before platform globals are captured ([7478b6f](https://github.com/stacksjs/stacks/commit/7478b6f)) _(by Chris Breuer)_ ([#3662](https://github.com/stacksjs/stacks/issues/3662))
+- **router**: harden form responses, tenant scoping, validation guards, and ops security command ([dee8945](https://github.com/stacksjs/stacks/commit/dee8945)) _(by Chris Breuer)_
+- **security**: harden SQLite KV atomicity, SSE replay, idempotency, quotas, and integrity manifests ([40d2636](https://github.com/stacksjs/stacks/commit/40d2636)) _(by Chris Breuer)_
+- **security**: add shared key material helpers and harden crypto tokens, DPoP, and Shamir splits ([41ec660](https://github.com/stacksjs/stacks/commit/41ec660)) _(by Chris Breuer)_
+- **security**: harden SLSA DSSE PAE, SSRF guards, attestation SemVer, webhooks, and CSRF checks ([38043c4](https://github.com/stacksjs/stacks/commit/38043c4)) _(by Chris Breuer)_
+- **dashboard**: type blog summaries and verify commerce requests outside client sources ([edd4aac](https://github.com/stacksjs/stacks/commit/edd4aac)) _(by Chris Breuer)_
+- send welcome links from the confirmed membership without a second lookup ([cc311f9](https://github.com/stacksjs/stacks/commit/cc311f9)) _(by Chris)_
+- compare contiguous payment periods and order manufacturer pages by ID ([341ed20](https://github.com/stacksjs/stacks/commit/341ed20)) _(by Chris)_
+- validate job history requests and retain partial queue results ([67dcf13](https://github.com/stacksjs/stacks/commit/67dcf13)) _(by Chris)_
+- preserve SQL comments while prefixing migration targets and skip upsert columns ([157208c](https://github.com/stacksjs/stacks/commit/157208c)) _(by Chris)_
+- align conditional response handling in the router cache hook ([7202b29](https://github.com/stacksjs/stacks/commit/7202b29)) _(by Chris)_
+- keep undated notes private and preserve editorial flag comments ([56a98f6](https://github.com/stacksjs/stacks/commit/56a98f6)) _(by Chris)_
+- confirm active delivery routes and wait for stop start before arrival ([742233c](https://github.com/stacksjs/stacks/commit/742233c)) _(by Chris)_
+- validate checkout quantities and dashboard query IDs and isolate commerce fixtures ([eaaad51](https://github.com/stacksjs/stacks/commit/eaaad51)) _(by Chris)_
+- report evicted drafts and reject null step numbers ([5733da8](https://github.com/stacksjs/stacks/commit/5733da8)) _(by Chris)_
+- preserve Markdown indentation through blog actions ([0f4f2a7](https://github.com/stacksjs/stacks/commit/0f4f2a7)) _(by Chris)_
+- normalize parsed input dictionaries and restore unset test environment keys ([4afaf28](https://github.com/stacksjs/stacks/commit/4afaf28)) _(by Chris)_
+- validate dashboard records and normalize job paging inputs ([8661702](https://github.com/stacksjs/stacks/commit/8661702)) _(by Chris)_
+- **features**: isolate migration filenames and prefix multiword CMS indexes ([1cce0f2](https://github.com/stacksjs/stacks/commit/1cce0f2)) _(by Chris)_
+- **cron**: reject invalid date inputs, malformed options and overflowing steps ([acb95af](https://github.com/stacksjs/stacks/commit/acb95af)) _(by Chris)_
+- report direct upload progress once per increase and isolate observers ([0f28762](https://github.com/stacksjs/stacks/commit/0f28762)) _(by Chris)_
+- preserve opaque BugHQ identifiers through error detail lookups ([43f8552](https://github.com/stacksjs/stacks/commit/43f8552)) _(by Chris)_
+- reject malformed wizard answers and invalid step indices ([70c12a5](https://github.com/stacksjs/stacks/commit/70c12a5)) _(by Chris)_
+- **blog**: avoid trailing separators in truncated slugs ([04f835f](https://github.com/stacksjs/stacks/commit/04f835f)) _(by Chris)_
+- include full waitlist report days and count cancelled entries consistently ([8caa8b1](https://github.com/stacksjs/stacks/commit/8caa8b1)) _(by Chris)_
+- enforce delivery stop note and failure reason limits ([2f91504](https://github.com/stacksjs/stacks/commit/2f91504)) _(by Chris)_
+- paginate manufacturers while preserving product counts ([039ea3d](https://github.com/stacksjs/stacks/commit/039ea3d)) _(by Chris)_
+- reconcile dashboard card identities and current subscription details ([30779c5](https://github.com/stacksjs/stacks/commit/30779c5)) _(by Chris)_
+- honor payment report windows and validate receipt and printer inputs ([8d7e110](https://github.com/stacksjs/stacks/commit/8d7e110)) _(by Chris)_
+- report CMS deletion outcomes and omit bodies from blog summaries ([1b81ef3](https://github.com/stacksjs/stacks/commit/1b81ef3)) _(by Chris)_
+- keep the team switcher consistent with the visible team list ([a6b70c2](https://github.com/stacksjs/stacks/commit/a6b70c2)) _(by Chris)_
+- respect encoding preferences and cache validators across response variants ([2884d62](https://github.com/stacksjs/stacks/commit/2884d62)) _(by Chris)_
+- preserve filtered job history and order overlapping dashboard refreshes ([d23c210](https://github.com/stacksjs/stacks/commit/d23c210)) _(by Chris)_
+- **features**: align migration ownership and CMS prefixes across SQL dialects ([83a1dba](https://github.com/stacksjs/stacks/commit/83a1dba)) _(by Chris)_
+- **cron**: keep leap days after offset changes and respect exact timestamp boundaries ([44f1185](https://github.com/stacksjs/stacks/commit/44f1185)) _(by Chris)_
+- validate direct upload responses and respect zero-byte caps ([3d889c2](https://github.com/stacksjs/stacks/commit/3d889c2)) _(by Chris)_
+- respect the upper bound of hourly log reports ([f206ecc](https://github.com/stacksjs/stacks/commit/f206ecc)) _(by Chris)_
+- honor hosted error windows and pagination and keep dashboard refreshes in order ([d1161d9](https://github.com/stacksjs/stacks/commit/d1161d9)) _(by Chris)_
+- validate accumulated draft answers and preserve autosave progress ([aadd19a](https://github.com/stacksjs/stacks/commit/aadd19a)) _(by Chris)_
+- **blog**: preserve code indentation and handle invalid dates and unavailable content ([37939ca](https://github.com/stacksjs/stacks/commit/37939ca)) _(by Chris)_
+- preserve waitlist transition times and reject invalid queue counts ([9fe858c](https://github.com/stacksjs/stacks/commit/9fe858c)) _(by Chris)_
+- validate coupon terms and reject ambiguous gift card and tax rate changes ([5a2f751](https://github.com/stacksjs/stacks/commit/5a2f751)) _(by Chris)_
+- reject ambiguous shipping rates, routes and zones and preserve buffered ping times ([56007bc](https://github.com/stacksjs/stacks/commit/56007bc)) _(by Chris)_
+- validate catalog relationships, settings and product details before saving ([8dc3524](https://github.com/stacksjs/stacks/commit/8dc3524)) _(by Chris)_
+- validate payment references and report confirmed billing state ([9fe5c38](https://github.com/stacksjs/stacks/commit/9fe5c38)) _(by Chris)_
+
+## 📝 Documentation
+
+- **skills**: refresh the native skill catalog ([47efc09](https://github.com/stacksjs/stacks/commit/47efc09)) _(by Chris Breuer)_
+- include the missing draft error in the native catalog ([fa5acf5](https://github.com/stacksjs/stacks/commit/fa5acf5)) _(by Chris)_
+- refresh native actions test count ([2c7cb4c](https://github.com/stacksjs/stacks/commit/2c7cb4c)) _(by Chris)_
+- refresh native skill test counts ([74e7fd4](https://github.com/stacksjs/stacks/commit/74e7fd4)) _(by Chris)_
+- refresh native skills catalog for docs tests ([eb5c834](https://github.com/stacksjs/stacks/commit/eb5c834)) _(by Chris)_
+
+## ✅ Tests
+
+- **security**: count active SQLite entries on the fixture clock and refresh the native catalog ([e3dfab5](https://github.com/stacksjs/stacks/commit/e3dfab5)) _(by Chris Breuer)_
+- **security**: add Round 4 audit hardening regression suite ([43940d4](https://github.com/stacksjs/stacks/commit/43940d4)) _(by Chris Breuer)_
+- align CMS and team assertions with public types ([9e64a19](https://github.com/stacksjs/stacks/commit/9e64a19)) _(by Chris)_
+- **defaults**: verify partial cart recovery with a real listener and refresh the catalog ([db1455d](https://github.com/stacksjs/stacks/commit/db1455d)) _(by Chris)_
+- **storefront**: isolate cart fixtures outside the published app ([ba59751](https://github.com/stacksjs/stacks/commit/ba59751)) _(by Chris)_
+- **vscode**: preserve intentional unsorted Pickier fixture ([5d3b1d4](https://github.com/stacksjs/stacks/commit/5d3b1d4)) _(by Chris)_
+- **hq**: check GitHub job pagination independently of parameter order ([dedae2b](https://github.com/stacksjs/stacks/commit/dedae2b)) _(by Chris)_
+
+## 🔧 Chores
+
+- **migrations**: mark pre-marker generated framework migrations ([ab69b5e](https://github.com/stacksjs/stacks/commit/ab69b5e)) _(by Chris Breuer)_
+- integrate upstream mobile build validation ([ff383b3](https://github.com/stacksjs/stacks/commit/ff383b3)) _(by Chris)_
+- integrate current Buddy deployment changes ([0e1d1ab](https://github.com/stacksjs/stacks/commit/0e1d1ab)) _(by Chris)_
+- integrate the current release with framework fixes ([621aa7e](https://github.com/stacksjs/stacks/commit/621aa7e)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.879...v0.75.880)
 
 ## ✨ Features

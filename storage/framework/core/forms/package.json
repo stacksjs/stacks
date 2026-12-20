@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/forms",
   "type": "module",
-  "version": "0.75.880",
+  "version": "0.75.881",
   "description": "The Stacks form-builder functionality.",
   "author": "Chris Breuer",
   "contributors": [
