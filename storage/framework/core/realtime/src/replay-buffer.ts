@@ -235,10 +235,12 @@ export function replaySince(channel: string, sinceSeq: number): BufferedMessage[
   if (expiredCount > 0)
     state.messages.splice(0, expiredCount)
 
-  if (state.messages.length === 0) {
-    registry.state.delete(channel)
+  // An emptied channel keeps its state: dropping it restarted the sequence at
+  // the clock, so the next message on a channel that had merely gone quiet
+  // jumped by thousands and every client read that as lost messages. Memory
+  // stays bounded by maxChannels.
+  if (state.messages.length === 0)
     return []
-  }
   // Binary-search would be marginally faster; linear is fine at
   // maxPerChannel=100 and clearer for the buffer's volume.
   return structuredClone(state.messages.filter(m => m.seq > sinceSeq))
@@ -253,14 +255,13 @@ export function pruneExpired(): void {
   if (!registry) return
   const now = Date.now()
   const ttl = registry.ttlMs
-  for (const [channel, state] of registry.state.entries()) {
+  for (const state of registry.state.values()) {
     let expiredCount = 0
     while (expiredCount < state.messages.length && now - state.messages[expiredCount]!.ts > ttl)
       expiredCount++
     if (expiredCount > 0)
       state.messages.splice(0, expiredCount)
-    if (state.messages.length === 0)
-      registry.state.delete(channel)
+    // An emptied channel keeps its sequence counter (see replaySince).
   }
 }
 

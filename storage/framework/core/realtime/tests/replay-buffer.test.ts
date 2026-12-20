@@ -98,8 +98,24 @@ describe('Replay buffer (stacksjs/stacks#1877 R-3)', () => {
 
     pruneExpired()
     const snap = debugSnapshot()
-    expect(snap.a).toBeUndefined()
-    expect(snap.b).toBeUndefined()
+    expect(snap.a?.count).toBe(0)
+    expect(snap.b?.count).toBe(0)
+  })
+
+  test('a channel emptied by expiry keeps counting from where it was', async () => {
+    setReplayBuffer({ channels: ['*'], ttlMs: 50 })
+    recordBroadcast('quiet', 'a', {})
+    const b = recordBroadcast('quiet', 'b', {})!
+    await new Promise(r => setTimeout(r, 80))
+    pruneExpired()
+    // The next seq is b + 1, so a client holding b sees no gap and no loss.
+    expect(recordBroadcast('quiet', 'c', {})).toBe(b + 1)
+
+    recordBroadcast('lazy', 'a', {})
+    const lazyB = recordBroadcast('lazy', 'b', {})!
+    await new Promise(r => setTimeout(r, 80))
+    expect(replaySince('lazy', lazyB)).toEqual([])
+    expect(recordBroadcast('lazy', 'c', {})).toBe(lazyB + 1)
   })
 
   test('glob-ish channel matching: * matches all', () => {
