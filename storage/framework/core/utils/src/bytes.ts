@@ -85,9 +85,14 @@ export function formatBytes(bytes: number, options: BytesOptions = {}): string {
 
   const base = binary ? 1024 : 1000
   const units = binary ? BINARY_UNITS : DECIMAL_UNITS
-  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(base)), units.length - 1)
-
-  const value = bytes / base ** exponent
+  let exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(base)), units.length - 1)
+  let value = bytes / base ** exponent
+  // A value that rounds up to the base belongs to the next unit: 999,999 bytes
+  // is `1 MB`, not `1,000 KB`.
+  if (exponent < units.length - 1 && Number(value.toFixed(maximumFractionDigits)) >= base) {
+    exponent++
+    value /= base
+  }
   const numberString = value.toLocaleString(locale, {
     minimumFractionDigits,
     maximumFractionDigits,

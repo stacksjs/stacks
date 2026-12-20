@@ -58,6 +58,14 @@ describe('formatBytes', () => {
   })
 })
 
+describe('formatBytes at a unit boundary', () => {
+  it('moves to the next unit when rounding reaches it', () => {
+    expect(formatBytes(999_999)).toBe('1 MB')
+    expect(formatBytes(999_940)).toBe('999.9 KB')
+    expect(formatBytes(1_048_575, { binary: true })).toBe('1 MiB')
+  })
+})
+
 describe('parseBytes', () => {
   it('should parse KB to bytes', () => {
     expect(parseBytes('1 KB')).toBe(1000)
