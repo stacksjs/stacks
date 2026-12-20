@@ -10,8 +10,11 @@
  * - Nicknames: @yearly, @annually, @monthly, @weekly, @daily, @midnight, @hourly
  * - Operators: * (all), , (list), - (range), / (step)
  * - Named values: JAN-DEC, SUN-SAT (case-insensitive)
- * - POSIX OR logic: when both dayOfMonth and dayOfWeek are specified (neither *),
- *   the expression matches when either condition is true
+ * - POSIX OR logic: when both dayOfMonth and dayOfWeek are restricted (neither
+ *   starts with *), the expression matches when either condition is true. A
+ *   field starting with * (a bare star, or a stepped star such as every 2nd
+ *   day) is unrestricted for this rule, as in Vixie cron and cronie, so every
+ *   2nd day of the month on Tuesdays means odd days that are Tuesdays
  */
 
 const NICKNAMES: Record<string, string> = {
@@ -207,9 +210,12 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
     daysOfWeek.delete(7)
   }
 
-  // POSIX: if both dayOfMonth and dayOfWeek are specified (neither is *), use OR logic
-  const domWild = domField === '*'
-  const dowWild = dowField === '*'
+  // POSIX: if both dayOfMonth and dayOfWeek are restricted, use OR logic. A
+  // field that starts with `*` counts as unrestricted, as Vixie cron's
+  // DOM_STAR/DOW_STAR do: `*/2` with a weekday was OR here, so one expression
+  // ran on different days in-process and in the OS crontab register() writes.
+  const domWild = domField.startsWith('*')
+  const dowWild = dowField.startsWith('*')
 
   // Start point
   const reference = relativeDate === undefined ? Date.now() : relativeDate
@@ -292,15 +298,8 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
     const domMatch = daysOfMonth.has(parts.day)
     const dowMatch = daysOfWeek.has(parts.dow)
 
-    let dayMatch: boolean
-    if (domWild && dowWild)
-      dayMatch = true
-    else if (domWild)
-      dayMatch = dowMatch
-    else if (dowWild)
-      dayMatch = domMatch
-    else
-      dayMatch = domMatch || dowMatch // POSIX OR
+    // A bare `*` already fills every day, so AND leaves the other field in charge.
+    const dayMatch = (domWild || dowWild) ? (domMatch && dowMatch) : (domMatch || dowMatch)
 
     if (!dayMatch) {
       advance((24 - parts.hour) * 60 - parts.minute, parts)

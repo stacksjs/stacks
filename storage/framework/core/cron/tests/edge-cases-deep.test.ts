@@ -91,6 +91,13 @@ describe('@stacksjs/cron deep edge cases', () => {
     expect(dates).toEqual(['2026-06-01', '2026-06-08', '2026-06-10', '2026-06-15'])
   })
 
+  test('a stepped wildcard day field ANDs with a weekday, as Vixie cron does', () => {
+    // 2026-12-20 is a Sunday. Odd days that are Tuesdays: Dec 22 is even, Dec 29 is odd.
+    expect(parseCron('0 0 */2 * 2', new Date('2026-12-20T00:00:00Z'))!.toISOString()).toBe('2026-12-29T00:00:00.000Z')
+    // And the other way round: the 10th, on even weekdays (Sun, Tue, Thu, Sat).
+    expect(parseCron('0 0 10 * */2', new Date('2026-06-01T00:00:00Z'))!.toISOString()).toBe('2026-09-10T00:00:00.000Z')
+  })
+
   test('named months, nicknames (@midnight, @annually, @weekly), and 6-field leading-zero seconds', () => {
     const ref = new Date('2026-01-15T10:30:00Z')
     expect(parseCron('@midnight', ref)?.toISOString()).toBe('2026-01-16T00:00:00.000Z')
