@@ -35,6 +35,10 @@ function discordColor(level: LogLevel): number {
   }
 }
 
+function nonBlank(text: string): string {
+  return text.trim() ? text : '(empty)'
+}
+
 function formatFieldValue(val: unknown): string {
   if (typeof val === 'string') return val.slice(0, 1024)
   if (val === null || val === undefined) return String(val)
@@ -175,8 +179,11 @@ export function createDiscordTransport(options: DiscordTransportOptions): LogTra
       const record = scrubRecord(rawRecord, true)
       const fields = record.context
         ? Object.entries(record.context).slice(0, 25).map(([key, val]) => ({
-            name: key.slice(0, 256),
-            value: formatFieldValue(val),
+            // Discord refuses the whole message (400) for a field whose name
+            // or value is empty, and the failure is swallowed, so one blank
+            // context value lost the alert.
+            name: nonBlank(key.slice(0, 256)),
+            value: nonBlank(formatFieldValue(val)),
             inline: true,
           }))
         : []

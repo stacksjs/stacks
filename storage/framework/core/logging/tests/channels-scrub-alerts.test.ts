@@ -337,6 +337,13 @@ describe('built-in alert transports (Slack, Discord, Webhook)', () => {
     expect(body.embeds[0].description).toContain('high latency')
     expect(JSON.stringify(body)).not.toContain('secret')
     expect(JSON.stringify(body)).toContain('[REDACTED]')
+
+    // Discord answers 400 for an empty field name or value, losing the alert.
+    await ch.warn('blank context', { note: '', '': 'x', spaces: '   ' })
+    await ch.flush()
+    const blank = JSON.parse(calls[1]!.init!.body as string) as Record<string, any>
+    for (const field of blank.embeds[0].fields)
+      expect(field.name.trim() && field.value.trim()).toBeTruthy()
   })
 
   it('createWebhookTransport sends custom method & headers, scrubs context, and survives fetch rejection', async () => {
