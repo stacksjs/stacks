@@ -24,6 +24,44 @@ function attachConfiguredReporters(): void {
   }
 }
 
+const REQUEST_STORAGE_KEY = Symbol.for('stacks.router.requestStorage')
+const requestTags = new WeakMap<object, Record<string, string>>()
+const TAG_KEY = /^[\w.-]{1,64}$/
+
+function currentRequest(): object | undefined {
+  const storage = (globalThis as Record<symbol, unknown>)[REQUEST_STORAGE_KEY] as
+    | { getStore: () => unknown }
+    | undefined
+  const request = storage?.getStore?.()
+  return request && typeof request === 'object' ? request : undefined
+}
+
+/**
+ * Label whatever is reported while the current request is served, for
+ * example `setErrorTag('team', String(team.id))` in middleware, so a reporter
+ * can filter one account's errors. Tags stay with that request: a concurrent
+ * one never sees them. Outside a request this does nothing and returns false.
+ *
+ * Keys are 1-64 word characters, dots or dashes; values are cut to 200
+ * characters. Never put a secret or personal data in a tag.
+ */
+export function setErrorTag(key: string, value: string | number | boolean): boolean {
+  const request = currentRequest()
+  if (!request || !TAG_KEY.test(key))
+    return false
+  const tags = requestTags.get(request) ?? {}
+  tags[key] = String(value).slice(0, 200)
+  requestTags.set(request, tags)
+  return true
+}
+
+/** The tags `setErrorTag` set on the current request, if any. */
+export function errorTags(): Record<string, string> | undefined {
+  const request = currentRequest()
+  const tags = request ? requestTags.get(request) : undefined
+  return tags && Object.keys(tags).length ? { ...tags } : undefined
+}
+
 function asError(value: unknown): Error {
   if (value instanceof Error)
     return value
@@ -74,7 +112,9 @@ export function captureError(value: unknown, context?: ErrorReportContext): Erro
     return error
 
   reported.add(error)
-  const event: ErrorReport = { error, ...(context ? { context } : {}) }
+  const tags = errorTags()
+  const withTags = tags ? { ...context, tags: { ...tags, ...context?.tags } } : context
+  const event: ErrorReport = { error, ...(withTags ? { context: withTags } : {}) }
 
   // A reporter may register or detach callbacks while handling the event.
   for (const reporter of [...registered]) {

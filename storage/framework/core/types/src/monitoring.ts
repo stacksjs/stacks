@@ -14,6 +14,8 @@ export interface ErrorReportContext {
   userAgent?: string
   status?: number
   label?: string
+  /** Short key/value labels a reporter can filter on, such as the team an error was served for. */
+  tags?: Record<string, string>
   [key: string]: unknown
 }
 

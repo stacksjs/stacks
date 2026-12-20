@@ -19,6 +19,10 @@ export function createBugHqReporter(options: CreateBugHqReporterOptions): ErrorR
   if (!key && !dsn)
     return null
 
+  // The SDK keeps tags per client, which a server shares between requests, so
+  // one report's tags are added to its own event as it is built: the SDK
+  // builds and hands the event to beforeSend synchronously inside capture.
+  let pendingTags: Record<string, string> | undefined
   const client = new BugHQClient({
     key: key || undefined,
     dsn: dsn || undefined,
@@ -36,12 +40,20 @@ export function createBugHqReporter(options: CreateBugHqReporterOptions): ErrorR
     autoInstrument: false,
     captureUnhandled: false,
     heartbeat: false,
+    beforeSend: event => pendingTags ? { ...event, tags: { ...event.tags, ...pendingTags } } : event,
   })
 
   return {
     name: 'bughq',
     report(event) {
-      client.captureException(event.error, event.context)
+      const { tags, ...extra } = event.context ?? {}
+      pendingTags = tags && Object.keys(tags).length ? tags : undefined
+      try {
+        client.captureException(event.error, event.context ? extra : undefined)
+      }
+      finally {
+        pendingTags = undefined
+      }
     },
     async flush() {
       await client.flush(options.flushTimeout)
