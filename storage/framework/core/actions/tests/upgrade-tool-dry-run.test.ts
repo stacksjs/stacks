@@ -87,7 +87,7 @@ export const writeFile = (path, data) => { record('writeFile'); return native.pr
 `, loader: 'ts' }
             }
             if (args.path === '@stacksjs/logging') {
-              return { contents: `export const log = { info: console.log, success: console.log, error: console.error }`, loader: 'ts' }
+              return { contents: `export const log = { debug: console.log, info: console.log, success: console.log, warn: console.warn, error: console.error }`, loader: 'ts' }
             }
             return { contents: `
 export { parseOptions } from ${JSON.stringify(join(import.meta.dir, '../../cli/src/parse.ts'))}
