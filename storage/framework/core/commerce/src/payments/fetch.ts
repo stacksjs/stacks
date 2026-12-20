@@ -1,5 +1,5 @@
 import type { ModelRow, Payment } from '@stacksjs/orm'
-import { db } from '@stacksjs/database/runtime'
+import { db, parseSqlDateTime } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 type PaymentJsonResponse = ModelRow<typeof Payment>
@@ -225,6 +225,18 @@ export async function fetchPaymentStatsByMethod(_daysRange: number = 30): Promis
 }
 
 /**
+ * The first day (UTC) of the month eleven months before `today`, so the window
+ * covers twelve calendar months including the current one.
+ *
+ * `setMonth(getMonth() - 11)` on the 29th-31st overflowed into the next month
+ * whenever the target month was shorter (May 31 became July 1 of the previous
+ * year), and the trend silently lost a month.
+ */
+export function trailingTwelveMonthsStart(today: Date = new Date()): Date {
+  return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 11, 1))
+}
+
+/**
  * Fetch monthly payment trends for the last 12 months
  */
 export async function fetchMonthlyPaymentTrends(): Promise<Array<{
@@ -234,14 +246,7 @@ export async function fetchMonthlyPaymentTrends(): Promise<Array<{
   revenue: number
   average: number
 }>> {
-  // Calculate date 12 months ago
-  const today = new Date()
-
-  const twelveMonthsAgo = new Date(today)
-  twelveMonthsAgo.setMonth(today.getMonth() - 11)
-
-  // Set to first day of that month
-  twelveMonthsAgo.setDate(1)
+  const twelveMonthsAgo = trailingTwelveMonthsStart()
 
   // Fetch all settled payments within the date range
   const payments = await db
@@ -257,9 +262,12 @@ export async function fetchMonthlyPaymentTrends(): Promise<Array<{
   for (const payment of payments) {
     // The row is generic - `payments` is not in the generated database types -
     // so the timestamp arrives as `unknown` and is coerced before parsing.
-    const createdAt = payment.created_at ? new Date(String(payment.created_at)) : new Date()
-    const year = createdAt.getFullYear()
-    const month = createdAt.getMonth() + 1 // 1-indexed
+    // Stored timestamps are UTC; `new Date()` would read the SQL form as local time.
+    const createdAt = parseSqlDateTime(payment.created_at)
+    if (!createdAt)
+      continue
+    const year = createdAt.getUTCFullYear()
+    const month = createdAt.getUTCMonth() + 1 // 1-indexed
     const key = `${year}-${String(month).padStart(2, '0')}`
 
     if (!monthlyMap[key]) {
@@ -280,8 +288,8 @@ export async function fetchMonthlyPaymentTrends(): Promise<Array<{
     const average = transactions > 0 ? revenue / transactions : 0
 
     // Format month name
-    const monthDate = new Date(item.year, item.month - 1, 1)
-    const monthName = monthDate.toLocaleString('default', { month: 'short' })
+    const monthDate = new Date(Date.UTC(item.year, item.month - 1, 1))
+    const monthName = monthDate.toLocaleString('default', { month: 'short', timeZone: 'UTC' })
 
     return {
       month: monthName,
