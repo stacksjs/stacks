@@ -140,8 +140,8 @@ describe('@stacksjs/payments hardening — webhook verification across providers
     expect(() => adyenSignature(item, 'abc')).toThrow('hexadecimal')
     expect(() => adyenSignature(item, '')).toThrow('hexadecimal')
 
-    // Escaping colons and backslashes per Adyen spec
-    expect(adyenSigningPayload(item)).toBe('PSP\\:1\\\\2::MyMerchant:order\\:42:2500:EUR:AUTHORISATION:true')
+    // Fields joined raw, as Adyen's own HmacValidator does for notifications
+    expect(adyenSigningPayload(item)).toBe('PSP:1\\2::MyMerchant:order:42:2500:EUR:AUTHORISATION:true')
 
     const hexKey = '00112233445566778899aabbccddeeff'
     const validSig = adyenSignature(item, hexKey)
