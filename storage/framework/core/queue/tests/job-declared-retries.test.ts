@@ -64,6 +64,11 @@ describe('declared retry settings', () => {
     expect(await jobDefaults('SendEmailJob')).toEqual({ queue: 'emails', tries: 3, backoff: [10, 30, 60], timeout: undefined })
   })
 
+  it('reads a class job\'s static config and the retries/retryAfter aliases', async () => {
+    // PruneModelsJob is a class: `static config = { retries: 3, retryAfter: [60, 120, 300], timeout: 300 }`.
+    expect(await jobDefaults('PruneModelsJob')).toMatchObject({ tries: 3, backoff: [60, 120, 300], timeout: 300 })
+  })
+
   it('says nothing about a job that does not exist', async () => {
     expect(await jobDefaults('NoSuchJobAnywhere')).toEqual({})
   })

@@ -1053,13 +1053,20 @@ export async function jobDefaults(name: string): Promise<{ queue?: string, tries
     const jobPath = await resolveJobFile(name)
     if (!jobPath)
       return {}
-    const definition = (await import(jobPath)).default as { queue?: unknown, tries?: unknown, backoff?: unknown, timeout?: unknown, lease?: unknown, unique?: unknown, encrypted?: unknown, shouldBeEncrypted?: unknown } | undefined
+    type Declared = { queue?: unknown, tries?: unknown, retries?: unknown, backoff?: unknown, retryAfter?: unknown, timeout?: unknown, timeOut?: unknown, lease?: unknown, unique?: unknown, encrypted?: unknown, shouldBeEncrypted?: unknown }
+    const exported = (await import(jobPath)).default as Declared | (((...args: unknown[]) => unknown) & { config?: unknown }) | undefined
+    // A class job declares its settings on `static config`, the way the
+    // framework's own jobs do; discovery reads both shapes, so this must too.
+    const definition = (typeof exported === 'function'
+      ? (exported.config && typeof exported.config === 'object' ? exported.config : undefined)
+      : exported) as Declared | undefined
     if (!definition || typeof definition !== 'object')
       return {}
 
-    const tries = Number(definition.tries)
-    const timeout = Number(definition.timeout)
-    const backoff = definition.backoff
+    // The same aliases discovery's normalizeConfig accepts.
+    const tries = Number(definition.tries ?? definition.retries)
+    const timeout = Number(definition.timeout ?? definition.timeOut)
+    const backoff = definition.backoff ?? definition.retryAfter
     const encrypted = definition.encrypted === true || definition.shouldBeEncrypted === true ? true : undefined
     return {
       queue: typeof definition.queue === 'string' && definition.queue.trim() ? definition.queue : undefined,
