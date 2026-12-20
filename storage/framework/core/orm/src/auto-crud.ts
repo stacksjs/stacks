@@ -11,10 +11,11 @@
 // packages that cannot depend on the ORM (or pull in the HTML error-page renderer)
 // can use it too. Re-exported for existing callers.
 export { isNotNullViolation, isUniqueViolation } from '@stacksjs/error-handling/unique-violation'
-import { isDateTimeColumnRule, parseSqlDate, parseSqlDateTime, sqlDateTime, sqlDateTimeInput } from '@stacksjs/database/runtime'
+import { isDateTimeColumnRule, sqlDateTimeInput } from '@stacksjs/database/runtime'
 import { isNotNullViolation, isUniqueViolation } from '@stacksjs/error-handling/unique-violation'
 import { fieldErrorMessages, validateRule } from '@stacksjs/validation/messages'
 import { applyConditionals } from '@stacksjs/validation/conditional'
+import { builtInCasters } from './casts'
 
 /**
  * Classify a write-path error into an HTTP status + JSON body for the
@@ -533,22 +534,17 @@ export function applySorting<Q extends { orderBy: (_column: string, _direction: 
 }
 
 /**
- * Built-in cast resolvers — kept in sync with @stacksjs/orm/define-model.
- * A duplicate here is the simplest way to keep auto-CRUD parity with the
- * model-driven path without introducing a circular import.
+ * Built-in cast resolvers: the ORM's own, so a generated API writes what
+ * `Model.create` would. This used to be a hand-kept copy that had drifted: a
+ * null boolean was written as 0 (PATCH could not clear a nullable flag) and
+ * read back as false, booleans went to Postgres as 1/0, and a plain string
+ * given to a json column was stored unencoded, which the ORM then failed to
+ * parse and read as null. Only the json read stays lenient, handing back a
+ * column that is not JSON as the string it holds.
  */
 export const AUTO_CRUD_CASTERS: Record<string, { get: (v: unknown) => unknown, set: (v: unknown) => unknown }> = {
-  string:   { get: v => v != null ? String(v) : null,                                set: v => v != null ? String(v) : null },
-  number:   { get: v => v != null ? Number(v) : null,                                set: v => v != null ? Number(v) : null },
-  integer:  { get: v => v != null ? Math.trunc(Number(v)) : null,                    set: v => v != null ? Math.trunc(Number(v)) : null },
-  float:    { get: v => v != null ? Number.parseFloat(String(v)) : null,             set: v => v != null ? Number.parseFloat(String(v)) : null },
-  boolean:  { get: v => v === 1 || v === '1' || v === true || v === 'true',         set: v => (v === true || v === 1 || v === '1' || v === 'true') ? 1 : 0 },
-  json:     { get: v => v == null ? null : (typeof v === 'string' ? safeJSON(v) : v), set: v => v == null ? null : typeof v === 'string' ? v : JSON.stringify(v) },
-  // The same boundary as define-model.ts's casters, and for the same reason
-  // (stacksjs/stacks#2902): `new Date` on a zoneless literal reads it as local.
-  datetime: { get: v => v == null || v === '' ? null : v instanceof Date ? v : parseSqlDateTime(v as string), set: v => v instanceof Date ? sqlDateTime(v) : v },
-  date:     { get: v => v == null || v === '' ? null : v instanceof Date ? v : parseSqlDateTime(v as string), set: v => v instanceof Date ? parseSqlDate(v) : v },
-  array:    { get: v => v == null ? [] : Array.isArray(v) ? v : (typeof v === 'string' ? safeJSONOrEmpty(v) : []), set: v => v == null ? null : Array.isArray(v) ? JSON.stringify(v) : v },
+  ...builtInCasters,
+  json: { get: v => v == null ? null : (typeof v === 'string' ? safeJSON(v) : v), set: builtInCasters.json.set },
 }
 
 interface ResolvedAutoCrudCast {
@@ -588,7 +584,6 @@ function resolveAutoCrudCasts(
 }
 
 function safeJSON(s: string): unknown { try { return JSON.parse(s) } catch { return s } }
-function safeJSONOrEmpty(_s: string): unknown { try { return JSON.parse(_s) } catch { return [] } }
 
 /**
  * Apply a model's `casts` to a record, in either direction:

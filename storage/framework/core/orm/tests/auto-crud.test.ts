@@ -403,6 +403,16 @@ describe('applyCasts (dual-spelling read/write casts)', () => {
     expect(row.instant_book).toBe('1')
   })
 
+  it('casts like the ORM: a null boolean stays null and a json string is encoded', () => {
+    // A PATCH could not clear a nullable flag: null was written as 0.
+    expect(applyCasts({ isFeatured: null }, { isFeatured: 'boolean' }, 'set')).toEqual({ isFeatured: null })
+    expect(applyCasts({ is_featured: null }, { isFeatured: 'boolean' }, 'get')).toEqual({ is_featured: null })
+    // A plain string went to a json column unencoded, and read back as null.
+    expect(applyCasts({ meta: 'hello' }, { meta: 'json' }, 'set')).toEqual({ meta: '"hello"' })
+    // A column that is not JSON still reads back as the string it holds.
+    expect(applyCasts({ meta: 'not json' }, { meta: 'json' }, 'get')).toEqual({ meta: 'not json' })
+  })
+
   it('supports custom { get, set } cast objects under both spellings', () => {
     const upper = { get: (v: unknown) => String(v).toUpperCase(), set: (v: unknown) => String(v).toLowerCase() }
     expect(applyCasts({ promo_code: 'abc' }, { promoCode: upper }, 'get')).toEqual({ promo_code: 'ABC' })
