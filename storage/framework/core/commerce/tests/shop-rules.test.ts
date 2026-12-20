@@ -2,6 +2,7 @@
  * The pure shop rules a browser bundles: a register's basket against stock,
  * a catalog's order and search, and when a digital product's parts open.
  */
+import process from 'node:process'
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -111,6 +112,17 @@ describe('rollout', () => {
     const config = rolloutFromProduct({ release_mode: 'all_at_once' })
     const schedule = releaseSchedule(config, 3, bought, bought)
     expect(schedule.every(unit => unit.unlocked && unit.unlock_at === bought.toISOString())).toBe(true)
+  })
+
+  it('reads a stored release start as UTC', () => {
+    const tz = process.env.TZ
+    process.env.TZ = 'America/Los_Angeles'
+    try {
+      expect(rolloutFromProduct({ release_mode: 'drip', release_starts_at: '2026-10-01 09:00:00' }).startsAt).toBe('2026-10-01T09:00:00.000Z')
+    }
+    finally {
+      process.env.TZ = tz
+    }
   })
 
   it('holds a pre-sale until launch', () => {

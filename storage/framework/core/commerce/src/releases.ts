@@ -56,9 +56,16 @@ export function rolloutFromProduct(product: { release_mode?: unknown, release_in
   }
 }
 
+/**
+ * A stored time as epoch ms. `release_starts_at` comes from the product row as
+ * `YYYY-MM-DD HH:MM:SS` in UTC with no zone, which `new Date()` read as the
+ * server's local time: a drip launched hours early or late off UTC.
+ */
 function parseTime(value: unknown): number | null {
   if (value == null || value === '') return null
-  const time = new Date(String(value)).getTime()
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null
+  const text = String(value).trim()
+  const time = new Date(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(text) ? `${text.replace(' ', 'T')}Z` : text).getTime()
   return Number.isFinite(time) ? time : null
 }
 
