@@ -90,6 +90,7 @@ describe('proxy bidding', () => {
 
     expect(result.accepted).toBe(false)
     expect(result.reason).toBe('below_minimum')
+    expect(result.message).toBe('The next bid on this lot is 110.00.')
     expect(result.nextMinimumBid).toBe(usd(110))
   })
 
@@ -335,6 +336,14 @@ describe('auction notifications', () => {
 
     const soon = closingSoonNotification(item({ closes_at: null }), { name: 'Ada', email: 'ada@example.com' }, usd(55))
     expect(soon.body).toBe('"Faculty parking spot for a term" is closing soon. The current bid is $55.')
+  })
+
+  it('formats bids with all their cents, in the currency\'s own minor unit', async () => {
+    const { closingSoonNotification } = await import('../src/auctions/notifications')
+    const to = { name: 'Ada', email: 'ada@example.com' }
+    expect(closingSoonNotification(item(), to, 6050).body).toContain('$60.50')
+    expect(closingSoonNotification(item(), to, 6000).body).toContain('$60.')
+    expect(closingSoonNotification(item(), to, 500, 'JPY').body).toContain('¥500')
   })
 
   it('reads a stored close time as UTC', async () => {

@@ -1,4 +1,5 @@
 import type { AuctionItemRow, ItemOutcome, PlacedBid } from './types'
+import { currencyExponent, minorToMajor } from '../money'
 import { parseAuctionTimestamp } from './engine/anti-snipe'
 
 /**
@@ -20,8 +21,15 @@ export interface AuctionNotification {
   data: Record<string, unknown>
 }
 
-function money(cents: number, currency = 'USD'): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 0 }).format(cents / 100)
+/**
+ * A bid for a sentence: whole amounts without decimals (`$60`), anything else
+ * with all of the currency's (`$60.50`). `minimumFractionDigits: 0` alone gave
+ * `$60.5`, and dividing by 100 made a 500 yen bid `¥5`.
+ */
+function money(minor: number, currency = 'USD'): string {
+  const major = minorToMajor(minor, currency)
+  const digits = Number.isInteger(major) ? 0 : currencyExponent(currency)
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(major)
 }
 
 /**

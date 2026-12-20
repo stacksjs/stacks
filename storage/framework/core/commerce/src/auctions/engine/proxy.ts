@@ -1,4 +1,5 @@
 import type { AuctionItemRow, BidResolution, BidRow, IncrementTier } from '../types'
+import { minorToDecimal } from '../../money'
 import { DEFAULT_INCREMENT_LADDER, incrementFor, nextMinimumBid } from './increments'
 
 /**
@@ -66,7 +67,8 @@ export function resolveBid(item: Pick<AuctionItemRow, 'starting_bid' | 'min_incr
     return {
       accepted: false,
       reason: 'below_minimum',
-      message: `The next bid on this lot is ${minimum / 100}.`,
+      // Two decimals: `minimum / 100` printed 60.5 for a 60.50 bid.
+      message: `The next bid on this lot is ${minorToDecimal(minimum)}.`,
       nextMinimumBid: minimum,
     }
   }
