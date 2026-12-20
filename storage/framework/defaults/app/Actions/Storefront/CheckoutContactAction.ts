@@ -28,7 +28,7 @@ export default new Action({
     email: { rule: emailRule, message: 'Enter a valid email address.' },
   },
 
-  async handle(request: any) {
+  async handle(request) {
     const input = request.get('email')
     const email = typeof input === 'string' ? input.trim().toLowerCase() : ''
     // For a caller that runs the action without the router in front of it.

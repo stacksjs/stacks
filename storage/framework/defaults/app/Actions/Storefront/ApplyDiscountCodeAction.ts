@@ -25,7 +25,7 @@ export default new Action({
   method: 'POST',
   notice: (result: { code: string | null }) => result.code ? `Discount code ${result.code} applied.` : 'Discount code removed.',
 
-  async handle(request: any) {
+  async handle(request) {
     const token = readCartCookie(request, CART_COOKIE)
     const cart = token
       ? await (db as any).selectFrom('carts').where('session_token', '=', token).where('status', '=', 'active').selectAll().executeTakeFirst()
