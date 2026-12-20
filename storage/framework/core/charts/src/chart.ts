@@ -644,8 +644,11 @@ export class Chart {
     // existing canvas-only API stays unchanged from the caller's POV.
     const pieLayout = (d3Pie())
       .value((d: number) => Number.isFinite(d) && d > 0 ? d : 0)
-      .startAngle(-Math.PI / 2)
-      .endAngle(-Math.PI / 2 + Math.PI * 2)
+      // d3's arc() puts angle 0 at 12 o'clock already. The -PI/2 offset kept
+      // from the old canvas `ctx.arc` code (where 0 is 3 o'clock) started every
+      // pie at 9 o'clock instead.
+      .startAngle(0)
+      .endAngle(Math.PI * 2)
       .sort(null)
     const slices = pieLayout(ds.data) as Array<{ startAngle: number, endAngle: number, value: number, index: number }>
 

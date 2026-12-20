@@ -195,6 +195,19 @@ describe('charts hardening edge cases', () => {
     expect(pieHits.every(h => Number.isFinite(h.x) && Number.isFinite(h.y))).toBe(true)
     pie.destroy()
 
+    // The first slice starts at 12 o'clock and runs clockwise, as in Chart.js:
+    // of two equal halves, the first is the right one.
+    const halves = createMockCanvas(300, 300)
+    const halvesPie = new Chart(halves.ctx as never, {
+      type: 'pie',
+      data: { labels: ['First', 'Second'], datasets: [{ data: [1, 1] }] },
+      options: { responsive: false },
+    })
+    const [first, second] = (halvesPie as any).hitItems as Array<{ x: number, y: number }>
+    expect(first!.x).toBeGreaterThan(second!.x)
+    expect(Math.abs(first!.y - second!.y)).toBeLessThan(1e-6)
+    halvesPie.destroy()
+
     // Tooltip never uses innerHTML; XSS payloads stay literal textContent / TextNode
     const appended: any[] = []
     let innerHtmlWritten = false
