@@ -43,7 +43,10 @@ export function decodeHtmlEntities(input: string): string {
       const code = ref[1] === 'x' || ref[1] === 'X'
         ? Number.parseInt(ref.slice(2), 16)
         : Number.parseInt(ref.slice(1), 10)
-      return Number.isInteger(code) && code > 0 && code <= 0x10FFFF ? String.fromCodePoint(code) : whole
+      // A surrogate code point is not a character: decoding one produced a
+      // string that is not well-formed UTF-16.
+      const isScalar = code > 0 && code <= 0x10FFFF && (code < 0xD800 || code > 0xDFFF)
+      return Number.isInteger(code) && isScalar ? String.fromCodePoint(code) : whole
     }
 
     return Object.hasOwn(NAMED, ref.toLowerCase()) ? NAMED[ref.toLowerCase()]! : whole

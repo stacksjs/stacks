@@ -8,6 +8,12 @@ describe('decodeHtmlEntities', () => {
     expect(decodeHtmlEntities('&quot;Rock&#x2019;n&#039;roll&quot; &lt;3')).toBe(`"Rock${String.fromCodePoint(0x2019)}n'roll" <3`)
   })
 
+  it('leaves a reference to a surrogate code point as written', () => {
+    const decoded = decodeHtmlEntities('&#xD800;x&#57343;y&#x1F600;')
+    expect(decoded).toBe(`&#xD800;x&#57343;y${String.fromCodePoint(0x1F600)}`)
+    expect(decoded.isWellFormed()).toBe(true)
+  })
+
   it('decodes once, so an escaped reference stays text', () => {
     expect(decodeHtmlEntities('&amp;amp;')).toBe('&amp;')
     expect(decodeHtmlEntities('&amp;lt;b&amp;gt;')).toBe('&lt;b&gt;')
