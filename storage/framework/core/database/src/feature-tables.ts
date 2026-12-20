@@ -19,7 +19,7 @@
 import { log } from '@stacksjs/logging/runtime'
 import { dialectCapabilities, indexSqlForDialect, isDuplicateIndexError, resolvedDatabaseDriver } from './dialect'
 import { sqlHelpers } from './sql-helpers'
-import { tableExists } from './table-exists'
+import { tableExists, tableHasColumn } from './table-exists'
 import { db } from './utils'
 
 type SqlHelpers = ReturnType<typeof sqlHelpers>
@@ -317,7 +317,42 @@ export interface MigrateFrameworkFeatureTablesOptions {
 export interface MigrateFrameworkFeatureTablesResult {
   success: boolean
   tables: FrameworkFeatureTable[]
+  /**
+   * Tables the application already has under the framework's name, with
+   * columns of its own. They are left as they are, with a warning.
+   */
+  conflicts?: FrameworkFeatureTable[]
   error?: string
+}
+
+/** The columns a feature table's indexes are built on. */
+function indexedColumns(table: FrameworkFeatureTable): string[] {
+  const columns = new Set<string>()
+  for (const index of FEATURE_TABLE_INDEXES) {
+    if (index.table !== table) continue
+    const list = /\(([^)]*)\)\s*$/.exec(index.sql)?.[1] ?? ''
+    for (const column of list.split(','))
+      if (column.trim()) columns.add(column.trim())
+  }
+  return [...columns]
+}
+
+/**
+ * The framework columns a table that was already there lacks.
+ *
+ * `CREATE TABLE IF NOT EXISTS` leaves a table of the same name alone, so when
+ * the application owns one (an app's own `feature_flags` model, say) the
+ * framework's index on it named a column that is not there, and `migrate`
+ * failed on the framework's account. Checking the indexed columns first tells
+ * that table apart from an older copy of the framework's own.
+ */
+async function foreignColumns(table: FrameworkFeatureTable): Promise<string[]> {
+  const missing: string[] = []
+  for (const column of indexedColumns(table)) {
+    if (!(await tableHasColumn(table, column)))
+      missing.push(column)
+  }
+  return missing
 }
 
 const FEATURE_TABLE_OWNERS: Partial<Record<FrameworkFeatureTable, 'commerce' | 'queue' | 'dashboard'>> = {
@@ -355,6 +390,7 @@ export async function migrateFrameworkFeatureTables(
     ? options.tables!
     : FRAMEWORK_FEATURE_TABLES
   const migrated: FrameworkFeatureTable[] = []
+  const conflicts: FrameworkFeatureTable[] = []
 
   if (options.verbose)
     log.info(`Preparing framework feature tables for ${dbDriver}...`)
@@ -365,6 +401,14 @@ export async function migrateFrameworkFeatureTables(
       if (!builder) continue
       if (!explicitSelection && !(await isFeatureTableEnabled(table))) continue
       if (table === 'dashboard_preferences' && !(await tableExists('users'))) continue
+      if (await tableExists(table)) {
+        const missing = await foreignColumns(table)
+        if (missing.length > 0) {
+          conflicts.push(table)
+          log.warn(`${table} already exists without the framework's ${missing.join(', ')} column (an application table of the same name, or an older copy of the framework's), so migrate left it as it is. The framework feature that uses ${table} cannot write to it until it is renamed or migrated.`)
+          continue
+        }
+      }
       if (options.verbose) log.info(`Creating ${table} table...`)
       await db.unsafe(builder(sql)).execute()
       migrated.push(table)
@@ -383,11 +427,11 @@ export async function migrateFrameworkFeatureTables(
     }
 
     if (options.verbose) log.info('Framework feature tables ready')
-    return { success: true, tables: migrated }
+    return conflicts.length > 0 ? { success: true, tables: migrated, conflicts } : { success: true, tables: migrated }
   }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     log.error(`Failed to prepare framework feature tables: ${message}`)
-    return { success: false, tables: migrated, error: message }
+    return conflicts.length > 0 ? { success: false, tables: migrated, conflicts, error: message } : { success: false, tables: migrated, error: message }
   }
 }
