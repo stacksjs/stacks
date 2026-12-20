@@ -293,9 +293,14 @@ function formatSseMessage(item: string | SseEvent): string {
   if (item.retry !== undefined && Number.isFinite(item.retry))
     lines.push(`retry: ${Math.max(0, Math.floor(item.retry))}`)
 
-  const payload = typeof item.data === 'string' ? item.data : JSON.stringify(item.data)
-  for (const line of payload.split(/\r\n|[\r\n]/))
-    lines.push(`data: ${line}`)
+  // A comment-only keepalive (`{ comment: 'ping', data: undefined }`) has no
+  // data lines: JSON.stringify(undefined) is undefined, and splitting it threw
+  // mid-stream.
+  if (item.data !== undefined) {
+    const payload = typeof item.data === 'string' ? item.data : (JSON.stringify(item.data) ?? '')
+    for (const line of payload.split(/\r\n|[\r\n]/))
+      lines.push(`data: ${line}`)
+  }
 
   return `${lines.join('\n')}\n\n`
 }

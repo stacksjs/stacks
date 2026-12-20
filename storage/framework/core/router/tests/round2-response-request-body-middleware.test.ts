@@ -578,3 +578,8 @@ it('frames every SSE data and comment line, including bare carriage returns', as
   const stream = response.sse(['one\rtwo', { comment: 'a\rb', data: 'three\r\nfour\rfive' }])
   expect(await stream.text()).toBe('data: one\ndata: two\n\n: a\n: b\ndata: three\ndata: four\ndata: five\n\n')
 })
+
+it('sends a comment-only keepalive event without data lines', async () => {
+  const stream = response.sse([{ comment: 'keepalive', data: undefined }, { event: 'done', data: 'bye' }])
+  expect(await stream.text()).toBe(': keepalive\n\nevent: done\ndata: bye\n\n')
+})
