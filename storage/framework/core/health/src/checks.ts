@@ -174,6 +174,34 @@ export interface QueueCheckOptions {
   getStats?: () => Promise<QueueHealthStats> | QueueHealthStats
 }
 
+/** A "table does not exist" error, as SQLite, MySQL and Postgres word it. */
+export function isMissingTableError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /no such table|doesn't exist|does not exist|undefined[_ ]table|42P01|ER_NO_SUCH_TABLE/i.test(message)
+}
+
+/**
+ * Count a queue table's rows, reading a missing table as 0.
+ *
+ * Only a missing table: every error used to read as 0, so with the database
+ * unreachable the queue check said "Queue healthy (0 pending, 0 failed)".
+ * Anything else now reaches run(), which reports it as a failure.
+ */
+export async function countJobRows(
+  db: { unsafe: (sql: string) => { execute: () => Promise<unknown> } },
+  table: 'jobs' | 'failed_jobs',
+): Promise<number> {
+  try {
+    const rows = await db.unsafe(`SELECT COUNT(*) AS count FROM ${table}`).execute() as Array<{ count: number | string }>
+    return Number(rows[0]?.count ?? 0)
+  }
+  catch (error) {
+    if (isMissingTableError(error))
+      return 0
+    throw error
+  }
+}
+
 export class QueueCheck extends BaseHealthCheck {
   private readonly warnFailedJobs: number
   private readonly failFailedJobs: number
@@ -196,23 +224,10 @@ export class QueueCheck extends BaseHealthCheck {
 
   private async defaultStats(): Promise<QueueHealthStats> {
     const { db } = await import('@stacksjs/database/runtime')
-    let failed = 0
-    let pending = 0
-    try {
-      const failedRows = await db.unsafe('SELECT COUNT(*) AS count FROM failed_jobs').execute() as Array<{ count: number | string }>
-      failed = Number(failedRows[0]?.count ?? 0)
+    return {
+      failed: await countJobRows(db, 'failed_jobs'),
+      pending: await countJobRows(db, 'jobs'),
     }
-    catch {
-      // failed_jobs table may not exist yet.
-    }
-    try {
-      const pendingRows = await db.unsafe('SELECT COUNT(*) AS count FROM jobs').execute() as Array<{ count: number | string }>
-      pending = Number(pendingRows[0]?.count ?? 0)
-    }
-    catch {
-      // jobs table may not exist yet.
-    }
-    return { failed, pending }
   }
 
   async run(): Promise<HealthCheckOutcome> {

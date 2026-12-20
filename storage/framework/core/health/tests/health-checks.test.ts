@@ -2,6 +2,7 @@ import type { HealthStatusChangeEvent } from '../src'
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   CacheCheck,
+  countJobRows,
   createHealthRegistry,
   createHealthResponse,
   createUpResponse,
@@ -239,6 +240,15 @@ describe('Built-in health checks', () => {
       },
     }).run()
     expect(broken.status).toBe('failed')
+  })
+
+  test('countJobRows reads only a missing table as zero', async () => {
+    const failing = (message: string) => ({ unsafe: () => ({ execute: async () => { throw new Error(message) } }) })
+    expect(await countJobRows(failing('no such table: jobs'), 'jobs')).toBe(0)
+    expect(await countJobRows(failing('relation "failed_jobs" does not exist'), 'failed_jobs')).toBe(0)
+    // An unreachable database is not an empty queue.
+    await expect(countJobRows(failing('connect ECONNREFUSED 127.0.0.1:5432'), 'jobs')).rejects.toThrow('ECONNREFUSED')
+    expect(await countJobRows({ unsafe: () => ({ execute: async () => [{ count: '7' }] }) }, 'jobs')).toBe(7)
   })
 
   test('QueueCheck evaluates failed and pending job thresholds', async () => {
