@@ -1,4 +1,4 @@
-import { getDatabaseDialect, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { getDatabaseDialect, parseSqlDate, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 
 export type CastType = 'string' | 'number' | 'boolean' | 'json' | 'datetime' | 'date' | 'array' | 'integer' | 'float'
 
@@ -133,7 +133,10 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
   },
   date: {
     get: (v) => v == null || v === '' ? null : v instanceof Date ? (Number.isNaN(v.getTime()) ? null : v) : parseSqlDateTime(v as string),
-    set: (v) => v instanceof Date ? (Number.isNaN(v.getTime()) ? null : v.toISOString().split('T')[0]) : v,
+    // parseSqlDate, not toISOString(): a Date at local midnight (how MySQL
+    // returns a DATE, and how `new Date(y, m, d)` builds one) is the day
+    // before in UTC on a host east of UTC, so every save moved it back a day.
+    set: (v) => v instanceof Date ? parseSqlDate(v) : v,
   },
   array: {
     get: (v) => {

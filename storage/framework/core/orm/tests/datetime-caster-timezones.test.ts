@@ -57,3 +57,29 @@ describe('datetime caster across process timezones (stacksjs/stacks#2902)', () =
     expect([...new Set(read)]).toEqual([INTENDED])
   }, 60_000)
 })
+
+describe('date caster across process timezones', () => {
+  /** What the date caster writes for a Date at local midnight on 18 Oct 2026. */
+  async function dateCasterWritesIn(zone: string): Promise<string> {
+    const script = `
+      const { builtInCasters } = await import(${JSON.stringify(defineModel)})
+      console.log(builtInCasters.date.set(new Date(2026, 9, 18)))
+    `
+    const proc = Bun.spawn(['bun', '-e', script], {
+      cwd: join(import.meta.dir, '..', '..', '..', '..'),
+      env: { ...process.env, TZ: zone },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+    expect(code).toBe(0)
+    return out.trim().split('\n').pop()!
+  }
+
+  it('writes the calendar day of a local-midnight Date in every zone, east of UTC included', async () => {
+    const zones = ['UTC', 'Europe/Berlin', 'Asia/Manila', 'America/Los_Angeles']
+    const written = await Promise.all(zones.map(dateCasterWritesIn))
+    expect(Object.fromEntries(zones.map((zone, i) => [zone, written[i]])))
+      .toEqual(Object.fromEntries(zones.map(zone => [zone, '2026-10-18'])))
+  }, 60_000)
+})
