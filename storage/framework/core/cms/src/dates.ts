@@ -63,3 +63,23 @@ export function parseSqlDateTime(value: unknown): Date | null {
   const parsed = new Date(normalized)
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
+
+/**
+ * A post date for display (`March 4, 2026`), read and printed in UTC.
+ *
+ * Stored dates are UTC (`2026-03-04 10:00:00`, or a bare `2026-03-04`).
+ * `new Date()` reads the SQL form as LOCAL time and `toLocaleDateString`
+ * prints in the build machine's zone, so a build west of UTC dated every
+ * date-only post a day early. Unparseable input is returned unchanged.
+ */
+export function formatDisplayDate(value: string): string {
+  const date = parseSqlDateTime(value)
+  if (!date)
+    return value
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+}
+
+/** A post date as an RFC 822 RSS `pubDate`, read as UTC. Unparseable input is returned unchanged. */
+export function formatRssDate(value: string): string {
+  return parseSqlDateTime(value)?.toUTCString() ?? value
+}

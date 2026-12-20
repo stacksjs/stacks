@@ -2,6 +2,7 @@ import type { BlogConfig } from '../../../../../config/blog'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { path as p } from '@stacksjs/path'
+import { formatDisplayDate, formatRssDate } from './dates'
 import { cmsTable, cmsTableRef } from './tables'
 import { safeUrl } from './markdown'
 
@@ -58,19 +59,6 @@ function escapeHtml(str: string): string {
 
 function escapeXml(str: string): string {
   return escapeHtml(str)
-}
-
-function formatDate(dateStr: string): string {
-  const date = new Date(dateStr)
-  return date.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  })
-}
-
-function formatRssDate(dateStr: string): string {
-  return new Date(dateStr).toUTCString()
 }
 
 function estimateReadingTime(text: string): number {
@@ -823,7 +811,7 @@ function generateNewsletterCapture(config: BlogConfig, source = 'blog-static'): 
 
 function generatePostCard(post: PostRow, config: BlogConfig, author?: AuthorRow): string {
   const slug = getSlug(post)
-  const date = post.published_at ? formatDate(post.published_at) : ''
+  const date = post.published_at ? formatDisplayDate(post.published_at) : ''
   const authorName = author?.name || config.author || ''
   const rawExcerpt = post.excerpt || (post.body || post.content || '').slice(0, 220)
   const excerpt = rawExcerpt.replace(/[#*`\[\]]/g, '').trim()
@@ -845,7 +833,7 @@ function generatePostCard(post: PostRow, config: BlogConfig, author?: AuthorRow)
 }
 
 function generatePostPage(post: PostRow, config: BlogConfig, author?: AuthorRow): string {
-  const date = post.published_at ? formatDate(post.published_at) : ''
+  const date = post.published_at ? formatDisplayDate(post.published_at) : ''
   const bodyContent = post.body || post.content || ''
   const authorName = author?.name || config.author || ''
   const readTime = estimateReadingTime(bodyContent)
