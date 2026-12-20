@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { isAbsolute, relative, resolve } from 'node:path'
 import { Storage } from './facade'
 
 /**
@@ -43,7 +43,13 @@ export async function locateFile(path: string, options: LocateOptions = {}): Pro
     try {
       const root = localDiskRoot(disk)
       if (root) {
-        const local = join(root, path)
+        // The adapters refuse `..`; this reads the disk directly, so it must too.
+        // A path that resolves outside the root is not on this disk.
+        const base = resolve(root)
+        const local = resolve(base, path.replace(/^[/\\]+/, ''))
+        const inside = relative(base, local)
+        if (!inside || inside === '..' || inside.startsWith('../') || inside.startsWith('..\\') || isAbsolute(inside))
+          continue
         const file = Bun.file(local)
         if (await file.exists())
           return { kind: 'file', disk, file, path: local }

@@ -25,6 +25,20 @@ describe('locating a stored file to serve', () => {
     expect(await locateFile('videos/missing.mp4', { disks: ['locate-a', 'locate-b'] })).toBeNull()
   })
 
+  test('a path that climbs out of a local disk root is not found there', async () => {
+    const parent = mkdtempSync(join(tmpdir(), 'locate-escape-'))
+    roots.push(parent)
+    const root = join(parent, 'public')
+    mkdirSync(root)
+    writeFileSync(join(parent, 'secret.env'), 'APP_KEY=hunter2')
+    writeFileSync(join(root, 'ok.txt'), 'ok')
+    Storage.configure('locate-escape', { driver: 'local', root } as never)
+
+    for (const path of ['../secret.env', 'nested/../../secret.env', '/../secret.env', '..'])
+      expect(await locateFile(path, { disks: ['locate-escape'] }), path).toBeNull()
+    expect(await locateFile('/ok.txt', { disks: ['locate-escape'] })).toMatchObject({ kind: 'file', path: join(root, 'ok.txt') })
+  })
+
   test('a disk with no local root answers a temporary URL, and one that throws is passed over', async () => {
     const memory = { fileExists: async () => true, temporaryUrl: async (path: string, options: { expiresIn: number }) => `https://bucket.example/${path}?e=${options.expiresIn}` }
     const broken = { fileExists: async () => { throw new Error('unreachable') } }
