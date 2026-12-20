@@ -465,6 +465,7 @@ describe('Storage: SFTP Adapter (pluggable transport, prefixing, CRUD, visibilit
 
     // Public URL & checksum & stat
     expect(await sftp.publicUrl('archive/inv-2.txt')).toBe('https://files.example.com/archive/inv-2.txt')
+    expect(await sftp.publicUrl('docs/my photo #1.jpg')).toBe('https://files.example.com/docs/my%20photo%20%231.jpg')
     expect((await sftp.stat('archive/inv-2.txt')).size).toBe(11)
     expect(await sftp.checksum('archive/inv-2.txt')).toHaveLength(64)
 

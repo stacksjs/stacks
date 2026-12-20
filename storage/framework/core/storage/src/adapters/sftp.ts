@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import { posix } from 'node:path'
+import { encodeStoragePath } from '../filesystem-common'
 import { mimeFromExtension } from '../mime-from-extension'
 import {
   type ChecksumOptions,
@@ -570,7 +571,8 @@ export class SftpStorageAdapter implements StorageAdapter {
     if (!base) {
       throw new Error('[storage/sftp] publicUrl requires a configured `url` or `options.domain`')
     }
-    return `${base}/${rel}`
+    // Encoded as S3 and Azure do: a raw `#` or space cut the URL short.
+    return `${base}/${encodeStoragePath(rel)}`
   }
 
   async temporaryUrl(_path: string, _options: TemporaryUrlOptions): Promise<string> {
