@@ -108,6 +108,7 @@ describe('i18n hardening — pluralization, formatters (currency/percent/bytes/r
     expect(getDisplayName('NOT_A_VALID_CODE_XYZ', 'region', 'long', 'en')).toBeUndefined()
     expect(sortStrings(['b', 'a', 'c'], {}, 'en')).toEqual(['a', 'b', 'c'])
     expect(isRTL('ar-EG')).toBe(true)
+    expect(isRTL('ar_SA')).toBe(true)
     expect(isRTL('he')).toBe(true)
     expect(getTextDirection('en-US')).toBe('ltr')
   })
