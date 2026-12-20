@@ -9,6 +9,10 @@
  */
 
 import { createHash, createHmac } from 'node:crypto'
+import { log } from '@stacksjs/logging'
+
+/** The longest per-message delay SQS accepts, in seconds. */
+const SQS_MAX_DELAY_SECONDS = 900
 
 export interface SqsQueueConfig {
   /** AWS access key ID */
@@ -340,8 +344,18 @@ export class SqsQueue {
       MessageBody: body,
     }
 
-    if (options.delaySeconds !== undefined && options.delaySeconds > 0 && !isFifo) {
-      payload.DelaySeconds = Math.min(Math.floor(options.delaySeconds), 900)
+    if (options.delaySeconds !== undefined && options.delaySeconds > 0) {
+      // SQS caps a message delay at 15 minutes and FIFO queues take none per
+      // message. Both used to be silent: delay(3600) ran 45 minutes early and
+      // a FIFO delay ran at once. Say so, since the job will run early.
+      if (isFifo) {
+        void log.warn(`[queue/sqs] FIFO queues do not support per-message delays; the ${options.delaySeconds}s delay was dropped and the job will run immediately`)
+      }
+      else {
+        if (options.delaySeconds > SQS_MAX_DELAY_SECONDS)
+          void log.warn(`[queue/sqs] SQS delays are capped at ${SQS_MAX_DELAY_SECONDS}s; the ${options.delaySeconds}s delay was shortened and the job will run early`)
+        payload.DelaySeconds = Math.min(Math.floor(options.delaySeconds), SQS_MAX_DELAY_SECONDS)
+      }
     }
 
     if (isFifo) {
