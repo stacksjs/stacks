@@ -78,21 +78,29 @@ export function isTesting(): boolean {
   return name === 'test' || name === 'testing'
 }
 
+/**
+ * Whether an on/off environment flag is on. Set means on, except the values
+ * people write to switch one off: `CI=false` and `DEBUG=0` read as true when
+ * any non-empty string counted.
+ */
+export function envFlag(value: string | undefined): boolean {
+  if (value === undefined)
+    return false
+  const normalized = value.trim().toLowerCase()
+  return normalized !== '' && normalized !== '0' && normalized !== 'false' && normalized !== 'no' && normalized !== 'off'
+}
+
 // CI detection
-export const isCI: boolean = Boolean(
-  process.env.CI
-  || process.env.CONTINUOUS_INTEGRATION
-  || process.env.BUILD_NUMBER
-  || process.env.RUN_ID,
-)
+export const isCI: boolean = envFlag(process.env.CI)
+  || envFlag(process.env.CONTINUOUS_INTEGRATION)
+  || Boolean(process.env.BUILD_NUMBER)
+  || Boolean(process.env.RUN_ID)
 
 // Debug mode detection
-export const isDebug: boolean = Boolean(
-  process.env.DEBUG
-  || process.env.VERBOSE
+export const isDebug: boolean = envFlag(process.env.DEBUG)
+  || envFlag(process.env.VERBOSE)
   || process.argv.includes('--debug')
-  || process.argv.includes('--verbose'),
-)
+  || process.argv.includes('--verbose')
 
 // Minimal mode detection (CI or non-interactive)
 export const isMinimal: boolean = isCI || !hasTTY
