@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { configureFCM, send } from '../src/index'
-import { resetConfiguration } from '../src/drivers/fcm'
+import { resetConfiguration, send as sendFcm } from '../src/drivers/fcm'
 
 /**
  * stacksjs/stacks#3098, through the generic `send()` an app calls. FCM v1
@@ -58,6 +58,19 @@ describe('push.send() through FCM', () => {
       ['normal', '5'],
       ['normal', '5'],
     ])
+  })
+
+  it('sends a TTL of 0, and sends every TTL to iOS as apns-expiration', async () => {
+    await sendFcm({ to: 'device-a', notification: { body: 'Now or never' }, ttl: 0 })
+    await sendFcm({ to: 'device-a', notification: { body: 'An hour' }, ttl: 3600 })
+    await sendFcm({ to: 'device-a', notification: { body: 'Default' } })
+
+    expect(sent[0]?.message.android.ttl).toBe('0s')
+    expect(sent[0]?.message.apns.headers['apns-expiration']).toBe('0')
+    expect(sent[1]?.message.android.ttl).toBe('3600s')
+    expect(Number(sent[1]?.message.apns.headers['apns-expiration']) - Math.floor(Date.now() / 1000)).toBeWithin(3590, 3601)
+    expect(sent[2]?.message.android.ttl).toBeUndefined()
+    expect(sent[2]?.message.apns.headers['apns-expiration']).toBeUndefined()
   })
 
   it('returns one result per device from a multicast, so a dead token can be told apart', async () => {

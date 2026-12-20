@@ -377,19 +377,24 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
           ...(Number.isFinite(parsedBadge) && parsedBadge >= 0 ? { notification_count: parsedBadge } : {}),
         }
       : undefined
+    // 0 is a real TTL ("now or never"), and was dropped as falsy, leaving FCM's
+    // four-week default. iOS reads expiry only from apns-expiration, so a TTL
+    // set on android alone never reached iPhones.
+    const ttl = typeof message.ttl === 'number' && Number.isFinite(message.ttl) && message.ttl >= 0 ? Math.floor(message.ttl) : undefined
     const fcmMessage: any = {
       message: {
         ...(baseNotification ? { notification: baseNotification } : {}),
         data: fcmData(message.data),
         android: {
           priority,
-          ttl: message.ttl ? `${message.ttl}s` : undefined,
+          ttl: ttl !== undefined ? `${ttl}s` : undefined,
           collapseKey: message.collapseKey,
           ...(androidNotification && Object.keys(androidNotification).length > 0 ? { notification: androidNotification } : {}),
         },
         apns: {
           headers: {
             'apns-priority': priority === 'high' ? '10' : '5',
+            ...(ttl !== undefined ? { 'apns-expiration': String(ttl === 0 ? 0 : Math.floor(Date.now() / 1000) + ttl) } : {}),
           },
         },
       },
