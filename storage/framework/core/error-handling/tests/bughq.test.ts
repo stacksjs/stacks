@@ -1,6 +1,6 @@
 import type { ErrorReport } from '@stacksjs/types'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { createBugHqReporter } from '../src/bughq'
+import { createBugHqReporter, errorContext } from '../src/bughq'
 
 const originalFetch = globalThis.fetch
 
@@ -108,6 +108,174 @@ describe('BugHQ error reporter', () => {
       if (previousOverride === undefined) delete process.env.BUGHQ_RELEASE
       else process.env.BUGHQ_RELEASE = previousOverride
     }
+  })
+
+  test('attaches per-request errorContext tags and user without leaking across concurrent scopes (#3716)', async () => {
+    const payloads: Array<Record<string, unknown>> = []
+    globalThis.fetch = Object.assign(async (_input: string | URL | Request, init?: RequestInit) => {
+      payloads.push(JSON.parse(String(init?.body)))
+      return new Response(null, { status: 201 })
+    }, originalFetch)
+
+    const reporter = createBugHqReporter({
+      key: 'bughq_test',
+      host: 'https://errors.example.com',
+      project: 'maps',
+      environment: 'production',
+      dedupeMs: 0,
+      maxRetries: 0,
+    })!
+
+    await Promise.all([
+      errorContext.run(async () => {
+        errorContext.setTag('team', '42')
+        errorContext.setUser({ id: 101, username: 'ada' })
+        await Bun.sleep(10)
+        reporter.report({ error: new Error('team-42 failure'), context: { requestId: 'req-a' } })
+      }),
+      errorContext.run(async () => {
+        errorContext.setTag('team', '99')
+        errorContext.setUser({ id: 202, username: 'grace' })
+        await Bun.sleep(5)
+        reporter.report({ error: new Error('team-99 failure'), context: { requestId: 'req-b' } })
+      }),
+    ])
+
+    // Outside any scope, nothing from either request leaks.
+    reporter.report({ error: new Error('unscoped failure'), context: { requestId: 'req-c' } })
+    await reporter.flush?.()
+
+    expect(payloads).toHaveLength(3)
+    const byMessage = new Map(payloads.map(p => [String(p.message), p]))
+    expect(byMessage.get('team-42 failure')?.tags).toEqual({ team: '42' })
+    expect(byMessage.get('team-42 failure')?.user).toEqual({ id: 101, username: 'ada' })
+    expect(byMessage.get('team-99 failure')?.tags).toEqual({ team: '99' })
+    expect(byMessage.get('team-99 failure')?.user).toEqual({ id: 202, username: 'grace' })
+    expect(byMessage.get('unscoped failure')?.tags).toBeUndefined()
+    expect(byMessage.get('unscoped failure')?.user).toBeNull()
+  })
+
+  test('isolates errorContext automatically per active HTTP request scope (#3716)', async () => {
+    const { AsyncLocalStorage } = await import('node:async_hooks')
+    const reqStorageKey = Symbol.for('stacks.router.requestStorage')
+    const g = globalThis as Record<symbol, unknown>
+    const requestStorage = (g[reqStorageKey] ??= new AsyncLocalStorage<Record<string, unknown>>()) as InstanceType<typeof AsyncLocalStorage<Record<string, unknown>>>
+
+    const payloads: Array<Record<string, unknown>> = []
+    globalThis.fetch = Object.assign(async (_input: string | URL | Request, init?: RequestInit) => {
+      payloads.push(JSON.parse(String(init?.body)))
+      return new Response(null, { status: 201 })
+    }, originalFetch)
+
+    const reporter = createBugHqReporter({
+      key: 'bughq_test',
+      environment: 'production',
+      dedupeMs: 0,
+      maxRetries: 0,
+    })!
+
+    const reqA: Record<string, unknown> = { url: 'https://maps.test/a' }
+    const reqB: Record<string, unknown> = { url: 'https://maps.test/b' }
+
+    await Promise.all([
+      requestStorage.run(reqA, async () => {
+        errorContext.setTag('team', 'alpha')
+        await Bun.sleep(10)
+        reporter.report({ error: new Error('http-a failed') })
+      }),
+      requestStorage.run(reqB, async () => {
+        errorContext.setTag('team', 'beta')
+        await Bun.sleep(5)
+        reporter.report({ error: new Error('http-b failed') })
+      }),
+    ])
+    await reporter.flush?.()
+
+    const byMessage = new Map(payloads.map(p => [String(p.message), p]))
+    expect(byMessage.get('http-a failed')?.tags).toEqual({ team: 'alpha' })
+    expect(byMessage.get('http-b failed')?.tags).toEqual({ team: 'beta' })
+  })
+
+  test('scrubs BugHQ tags and user fields through config.logging.scrub.keys so tags never carry queries or addresses (#3716)', async () => {
+    const overridesKey = Symbol.for('@stacksjs/config:overrides')
+    const g = globalThis as Record<symbol, unknown>
+    const prevOverrides = g[overridesKey]
+    const prevHook = g[Symbol.for('stacks.logging.scrubValue')]
+
+    const payloads: Array<Record<string, unknown>> = []
+    globalThis.fetch = Object.assign(async (_input: string | URL | Request, init?: RequestInit) => {
+      payloads.push(JSON.parse(String(init?.body)))
+      return new Response(null, { status: 201 })
+    }, originalFetch)
+
+    const reporter = createBugHqReporter({
+      key: 'bughq_test',
+      environment: 'production',
+      dedupeMs: 0,
+      maxRetries: 0,
+    })!
+
+    try {
+      // Configure scrub.keys like an app protecting geocoding queries and street addresses.
+      g[overridesKey] = {
+        ...(prevOverrides && typeof prevOverrides === 'object' ? prevOverrides as Record<string, unknown> : {}),
+        logging: { scrub: { enabled: true, keys: ['query', 'address'] } },
+      }
+      // Exercise both fallback (without logging hook) and active logging hook paths.
+      delete g[Symbol.for('stacks.logging.scrubValue')]
+
+      errorContext.run(() => {
+        errorContext.setTag('team', '42')
+        errorContext.setTag('query', '1600 Amphitheatre Parkway')
+        errorContext.setTag('address', '742 Evergreen Terrace')
+        errorContext.setTag('endpoint', '/geocode?query=1600+Amphitheatre&address=742+Evergreen&limit=5')
+        errorContext.setUser({ id: 7, address: '742 Evergreen Terrace' })
+        reporter.report({ error: new Error('geocode failed fallback') })
+      })
+
+      // Now load @stacksjs/logging so its global scrub hook is active too.
+      const { addScrubKeys, resetScrubKeys } = await import('../../logging/src/scrub')
+      addScrubKeys('query', 'address')
+      try {
+        errorContext.run(() => {
+          errorContext.setTag('team', '42')
+          errorContext.setTag('query', 'Secret Search Term')
+          errorContext.setTag('endpoint', '/search?query=Secret&address=Hidden&page=1')
+          reporter.report({ error: new Error('geocode failed logger-hook') })
+        })
+      }
+      finally {
+        resetScrubKeys()
+      }
+
+      await reporter.flush?.()
+    }
+    finally {
+      if (prevOverrides === undefined) delete g[overridesKey]
+      else g[overridesKey] = prevOverrides
+      if (prevHook === undefined) delete g[Symbol.for('stacks.logging.scrubValue')]
+      else g[Symbol.for('stacks.logging.scrubValue')] = prevHook
+    }
+
+    expect(payloads).toHaveLength(2)
+    const fallbackPayload = payloads[0]!
+    expect(fallbackPayload.tags).toEqual({
+      team: '42',
+      query: '[REDACTED]',
+      address: '[REDACTED]',
+      endpoint: '/geocode?query=[REDACTED]&address=[REDACTED]&limit=5',
+    })
+    expect(fallbackPayload.user).toEqual({
+      id: 7,
+      address: '[REDACTED]',
+    })
+
+    const hookPayload = payloads[1]!
+    expect(hookPayload.tags).toEqual({
+      team: '42',
+      query: '[REDACTED]',
+      endpoint: '/search?query=[REDACTED]&address=[REDACTED]&page=1',
+    })
   })
 })
 
