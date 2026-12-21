@@ -27,7 +27,9 @@
       // exist yet (e.g. a fresh clone right after `bun install`).
       "@stacksjs/defaults/*": ["${configDir}/storage/framework/defaults/*", "../../../*"],
       "~/*": ["${configDir}/*"],
-      "@/*": ["${configDir}/resources/*"]
+      "@/*": ["${configDir}/resources/*"],
+      // The dashboard asset server bundles this package at the same URL.
+      "/__deps/charts.js": ["${configDir}/node_modules/@stacksjs/charts"]
     }
   },
   // Listed in `files` rather than `include` because TypeScript applies
