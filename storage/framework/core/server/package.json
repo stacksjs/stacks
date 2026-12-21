@@ -73,7 +73,7 @@
     "@stacksjs/payments": "workspace:*",
     "@stacksjs/router": "workspace:*",
     "@stacksjs/storage": "workspace:*",
-    "@stacksjs/stx": "^0.2.1053",
+    "@stacksjs/stx": "^0.2.1062",
     "@stacksjs/utils": "workspace:*",
     "bun-plugin-auto-imports": "^0.4.6"
   },

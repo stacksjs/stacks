@@ -71,7 +71,7 @@
     "@stacksjs/path": "workspace:*",
     "@stacksjs/storage": "workspace:*",
     "@stacksjs/strings": "workspace:*",
-    "@stacksjs/stx": "^0.2.1053",
+    "@stacksjs/stx": "^0.2.1062",
     "@stacksjs/ts-cloud": "^0.16.188",
     "@stacksjs/utils": "workspace:*"
   },
