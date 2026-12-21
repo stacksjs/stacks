@@ -16,6 +16,7 @@ import { log } from '@stacksjs/logging/runtime'
 import { appPath, projectPath, storagePath } from '@stacksjs/path/project'
 import type { RequestInstance } from '@stacksjs/types'
 import { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
+import { problemDetailsBody, wantsProblemJson } from './error-body'
 import { type FormRefusal, formRefusalOf } from './refuse'
 import './request-augmentation'
 import type {
@@ -151,10 +152,28 @@ export function validationFailureResponse(errors: Record<string, string[]>): Res
   return response.validationError(errors) as Response
 }
 
+function formPageFallbackFromBody(req: Request): string | null {
+  // When `Referrer-Policy: no-referrer` (or a privacy extension) strips the
+  // `Referer` header, forms may include a hidden `_from` or `_redirect_back`
+  // local path. Only accept POSTed form-body values (never query params) and
+  // reject cross-site submissions or non-local paths to prevent open redirects.
+  const site = req.headers.get('sec-fetch-site')
+  if (site && site !== 'same-origin')
+    return null
+  const formBody = (req as Request & { formBody?: Record<string, unknown> }).formBody
+  if (!formBody || typeof formBody !== 'object')
+    return null
+  const candidate = formBody._from ?? formBody._redirect_back
+  if (typeof candidate !== 'string')
+    return null
+  const trimmed = candidate.trim()
+  return isLocalPagePath(trimmed) ? trimmed : null
+}
+
 function formPage(req: Request): string | null {
   const referer = req.headers.get('referer')
   if (!referer)
-    return null
+    return formPageFallbackFromBody(req)
   let page: URL
   try {
     page = new URL(referer)
@@ -251,7 +270,16 @@ function escapeHtml(text: string): string {
 function refusedFormDocument(errors: Record<string, string[]>, status = 422): Response {
   const messages = Object.values(errors).flat().map(message => `<li>${escapeHtml(message)}</li>`).join('')
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>This form could not be submitted</title></head><body style="margin:0;font-family:system-ui,sans-serif;background:#fafafa;color:#171717"><main style="max-width:32rem;margin:15vh auto;padding:0 1.5rem"><h1 style="font-size:1.25rem;margin:0 0 .75rem">This form could not be submitted</h1><ul style="margin:0 0 1rem;padding-left:1.25rem;line-height:1.6">${messages}</ul><p style="margin:0;color:#525252">Go back to the form, correct it and send it again.</p></main></body></html>`
-  return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+  return new Response(html, {
+    status,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'SAMEORIGIN',
+      'referrer-policy': 'strict-origin-when-cross-origin',
+    },
+  })
 }
 
 export function validationRefusal(req: EnhancedRequest, errors: Record<string, string[]>, responder?: ValidationResponder): Response {
@@ -318,14 +346,52 @@ function answeredWithData(result: unknown): boolean {
 function noticeDocument(notice: string): Response {
   const text = escapeHtml(notice)
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text}</title></head><body style="margin:0;font-family:system-ui,sans-serif;background:#fafafa;color:#171717"><main style="max-width:32rem;margin:15vh auto;padding:0 1.5rem"><p role="status" style="font-size:1.25rem;margin:0">${text}</p></main></body></html>`
-  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'SAMEORIGIN',
+      'referrer-policy': 'strict-origin-when-cross-origin',
+    },
+  })
+}
+
+function refusalAsProblemDetails(refusal: FormRefusal, req: EnhancedRequest): Response {
+  let instance: string | undefined
+  try {
+    instance = new URL(req.url).pathname
+  }
+  catch {
+    instance = undefined
+  }
+  const problem = problemDetailsBody({
+    status: refusal.status,
+    code: refusal.field ? 'validation_failed' : 'request_refused',
+    title: refusal.status === 422 ? 'Unprocessable Entity' : 'Request Refused',
+    detail: refusal.message,
+    instance,
+    requestId: typeof req._requestId === 'string' ? req._requestId : undefined,
+    ...(refusal.field ? { errors: { [refusal.field]: [refusal.message] } } : {}),
+  })
+  return new Response(JSON.stringify(problem), {
+    status: problem.status,
+    headers: {
+      'Content-Type': 'application/problem+json; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+    },
+  })
 }
 
 function actionAnswer(result: unknown, req: EnhancedRequest, action: RouterAction): Response {
   const { formatResult } = getHost()
-  if (!isPageFormPost(req))
-    return formatResult(result, req)
   const refusal = formRefusalOf(result)
+  if (!isPageFormPost(req)) {
+    if (refusal && wantsProblemJson(req.headers))
+      return refusalAsProblemDetails(refusal, req)
+    return formatResult(result, req)
+  }
   if (refusal)
     return refusedByAction(req, refusal)
   if (!answeredWithData(result))

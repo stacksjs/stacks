@@ -54,7 +54,10 @@ export function refuse(message: string, options: RefuseOptions = {}): RefusalRes
   const body: Record<string, unknown> = { error: message }
   if (options.field)
     body.errors = { [options.field]: [message] }
-  const answer = Response.json(body, { status })
+  const answer = Response.json(body, {
+    status,
+    headers: { 'Cache-Control': 'private, no-store' },
+  })
   const refusal: FormRefusal = { message, status, ...(options.field ? { field: options.field } : {}) }
   Object.defineProperty(answer, FORM_REFUSAL, { value: refusal })
   return answer as RefusalResponse

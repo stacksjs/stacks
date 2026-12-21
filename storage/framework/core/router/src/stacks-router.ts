@@ -4991,6 +4991,10 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
     const status = (e as { status?: number, statusCode?: number })?.status
       ?? (e as { status?: number, statusCode?: number })?.statusCode
     if (typeof status === 'number') throw e
+    if ((req as unknown as Request).signal?.aborted) {
+      const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+      throw new HttpError(499, 'Client Closed Request')
+    }
     log.debug('[stacks-router] Body parsing failed:', e)
   }
 }
