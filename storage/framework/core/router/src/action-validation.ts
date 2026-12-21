@@ -211,7 +211,7 @@ export function validateActionInputSync(
   compiledEntries?: CompiledActionValidationEntries,
   mayHaveRouteParams = true,
   reuseSuccessResult = false,
-  requestHasQuery = req.url.includes('?'),
+  requestHasQuery: boolean = req.url.includes('?'),
 ): ValidationResult {
   let errors: Record<string, string[]> | undefined
   const entries: CompiledActionValidationEntries = compiledEntries ?? Object.entries(validations)
@@ -388,7 +388,7 @@ export function getRequestInput(
   req: EnhancedRequest,
   validationEntries?: ActionValidationEntry[],
   mayHaveRouteParams = true,
-  requestHasQuery = req.url.includes('?'),
+  requestHasQuery: boolean = req.url.includes('?'),
 ): Record<string, unknown> {
   let input: Record<string, unknown> | undefined
   let mayNeedCoercion = false

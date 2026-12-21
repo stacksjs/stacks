@@ -19,7 +19,7 @@
  * a valid header), and the subtype stops at the parameters - `.+` used to run
  * on into them, so `application/x; a=b+json` counted as JSON.
  */
-export const JSON_CONTENT_TYPE = /^\s*application\/(?:json|[^\s;]+\+json)\s*(?:;|$)/i
+export const JSON_CONTENT_TYPE: RegExp = /^\s*application\/(?:json|[^\s;]+\+json)\s*(?:;|$)/i
 
 /**
  * Parse the RFC 9110 quality (`q=`) weight for an exact media type (or
