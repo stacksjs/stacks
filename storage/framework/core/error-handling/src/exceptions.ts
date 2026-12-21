@@ -194,10 +194,41 @@ function evaluateThrottleDecision(decision: ThrottleDecision): boolean {
   return true
 }
 
+function acceptsJsonMedia(accept: string): boolean {
+  if (!accept)
+    return false
+  let bestJsonQ = -1
+  let bestHtmlQ = -1
+  for (const part of accept.split(',')) {
+    const [rawType = '', ...params] = part.trim().toLowerCase().split(';')
+    const type = rawType.trim()
+    if (!type)
+      continue
+    let q = 1
+    for (const param of params) {
+      const trimmed = param.trim()
+      if (trimmed.startsWith('q=')) {
+        const parsed = Number(trimmed.slice(2).trim())
+        q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
+        break
+      }
+    }
+    if (type === 'application/json' || (type.startsWith('application/') && type.endsWith('+json'))) {
+      if (q > bestJsonQ)
+        bestJsonQ = q
+    }
+    else if (type === 'text/html') {
+      if (q > bestHtmlQ)
+        bestHtmlQ = q
+    }
+  }
+  return bestJsonQ > 0 && bestJsonQ >= bestHtmlQ
+}
+
 function defaultShouldRenderJson(request?: Request): boolean {
   if (!request) return false
-  const accept = (request.headers.get('accept') ?? '').toLowerCase()
-  if (accept.includes('application/json') || accept.includes('application/problem+json') || accept.includes('+json'))
+  const accept = request.headers.get('accept') ?? ''
+  if (acceptsJsonMedia(accept))
     return true
   if ((request.headers.get('x-requested-with') ?? '').toLowerCase() === 'xmlhttprequest')
     return true
@@ -253,6 +284,18 @@ export function createProblemDetailsResponse(
   }
 
   const errors = exposeDetails ? extractErrorsField(mapped) : undefined
+  const rawDetails = exposeDetails ? (mapped as Error & { details?: unknown }).details : undefined
+  const detailExtensions = rawDetails && typeof rawDetails === 'object' && !Array.isArray(rawDetails)
+    ? Object.fromEntries(
+        Object.entries(rawDetails as Record<string, unknown>)
+          .filter(([k]) => k !== 'type' && k !== 'title' && k !== 'status' && k !== 'detail' && k !== 'instance' && k !== 'errors'),
+      )
+    : undefined
+  const rawReqId = (request as (Request & { _requestId?: unknown }) | undefined)?._requestId
+  const requestId = typeof rawReqId === 'string' && rawReqId.trim().length > 0
+    // eslint-disable-next-line no-control-regex
+    ? rawReqId.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 64)
+    : undefined
 
   const body: ProblemDetails = {
     type,
@@ -260,7 +303,9 @@ export function createProblemDetailsResponse(
     status,
     detail,
     ...(instance !== undefined ? { instance } : {}),
+    ...(requestId ? { requestId } : {}),
     ...(errors !== undefined ? { errors } : {}),
+    ...(detailExtensions && Object.keys(detailExtensions).length > 0 ? detailExtensions : {}),
     ...(options.extensions ?? {}),
   }
 
@@ -268,6 +313,7 @@ export function createProblemDetailsResponse(
     status,
     headers: {
       'Content-Type': 'application/problem+json; charset=utf-8',
+      'Cache-Control': 'private, no-store',
     },
   })
 }

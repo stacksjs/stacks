@@ -12,7 +12,7 @@ import type { ErrorPageConfig } from '@stacksjs/error-handling'
 import { isApiRequest } from './api-shape'
 import { getRecentQueries, isDebugAllowed, registerQueryTracker } from './query-tracking'
 import type { ErrorBodyOptions } from './error-body'
-import { errorBody } from './error-body'
+import { errorBody, wantsProblemJson } from './error-body'
 import { applySecurityHeaders, createSecurityHeaders } from './security-headers'
 
 export {
@@ -178,14 +178,14 @@ async function resolveDeclarativeExceptions(
 }> {
   const mod = await loadExceptionsModule()
   const rawReq = request as unknown as Request
-  const accept = (request.headers.get('accept') ?? '').toLowerCase()
+  const acceptsProblem = wantsProblemJson(request.headers)
 
   if (!mod) {
     return {
       error,
       status: resolveStatusFromError(error, explicitStatus),
       shouldReport: true,
-      wantsProblemDetails: accept.includes('application/problem+json'),
+      wantsProblemDetails: acceptsProblem,
     }
   }
 
@@ -221,7 +221,7 @@ async function resolveDeclarativeExceptions(
   const wantsJsonOverride = hasCustomShouldRenderJson
     ? Exceptions.shouldRenderJson(rawReq, mappedError)
     : undefined
-  const wantsProblemDetails = Exceptions.isUsingProblemDetails() || accept.includes('application/problem+json')
+  const wantsProblemDetails = Exceptions.isUsingProblemDetails() || acceptsProblem
 
   return {
     error: mappedError,
@@ -256,6 +256,8 @@ function getErrorHeaders(contentType: string, extra?: Record<string, string>): H
   // compliance profile sets (stacksjs/stacks#3616). Headers the error named
   // itself, or the template already carries, are kept.
   headers.set('Content-Type', contentType)
+  if (!headers.has('cache-control'))
+    headers.set('Cache-Control', 'private, no-store')
   applySecurityHeaders(headers)
   return headers
 }
@@ -439,7 +441,7 @@ export async function createErrorResponse(
     ? declarative.wantsJsonOverride
     : isApiRequest(request)
 
-  if (declarative.wantsProblemDetails && (wantsJson || (request.headers.get('accept') ?? '').toLowerCase().includes('application/problem+json')) && declarative.createProblemDetails) {
+  if (declarative.wantsProblemDetails && (wantsJson || wantsProblemJson(request.headers)) && declarative.createProblemDetails) {
     const problemResponse = declarative.createProblemDetails(effectiveError, request as unknown as Request, {
       status,
       includeDetail: isDebugAllowed() || status < 500,
@@ -514,19 +516,24 @@ export async function createErrorResponse(
     }
 
     if (wantsJson) {
-      const details: Record<string, unknown> = { handler: options?.handlerPath }
-      if ((effectiveError as { details?: unknown }).details !== undefined)
-        details.errorDetails = (effectiveError as { details?: unknown }).details
+      const rawDetails = (effectiveError as { details?: unknown }).details
+      const details = rawDetails && typeof rawDetails === 'object' && !Array.isArray(rawDetails)
+        ? rawDetails as Record<string, unknown>
+        : undefined
+      const debug: Record<string, unknown> = {}
+      if (options?.handlerPath)
+        debug.handler = options.handlerPath
       if (isDebugAllowed()) {
-        details.stack = effectiveError.stack?.split('\n').slice(0, 10)
-        details.queries = getRecentQueries().slice(-10)
+        debug.stack = effectiveError.stack?.split('\n').slice(0, 10)
+        debug.queries = getRecentQueries().slice(-10)
       }
       return new Response(
         buildErrorJson({
           error: effectiveError.name || 'Error',
           message: effectiveError.message,
           status,
-          details,
+          ...(details ? { details } : {}),
+          ...(Object.keys(debug).length > 0 ? { debug } : {}),
         }),
         { status, headers: getJsonHeadersFull(errorHeaders) },
       )
@@ -540,6 +547,16 @@ export async function createErrorResponse(
   }
   catch (renderError) {
     console.error('[Error Handler] Failed to render error page:', renderError)
+    if (wantsJson) {
+      return new Response(
+        buildErrorJson({
+          error: effectiveError.name || 'Internal Server Error',
+          message: effectiveError.message || 'An unexpected error occurred.',
+          status,
+        }),
+        { status, headers: getJsonHeadersFull(errorHeaders) },
+      )
+    }
     const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     return new Response(`
       <html>
@@ -692,7 +709,7 @@ export async function createMiddlewareErrorResponse(
     ? declarative.wantsJsonOverride
     : isApiRequest(request)
 
-  if (declarative.wantsProblemDetails && (wantsJson || (request.headers.get('accept') ?? '').toLowerCase().includes('application/problem+json')) && declarative.createProblemDetails) {
+  if (declarative.wantsProblemDetails && (wantsJson || wantsProblemJson(request.headers)) && declarative.createProblemDetails) {
     const problemResponse = declarative.createProblemDetails(effectiveError, request as unknown as Request, {
       status,
       includeDetail: isDevelopment || status < 500,
@@ -779,29 +796,52 @@ export async function createNotFoundResponse(
   request: Request | EnhancedRequest,
 ): Promise<Response> {
   const isDevelopment = isDebugAllowed()
+  const error = Object.assign(new Error(`Route not found: ${path}`), {
+    name: isDevelopment ? 'NotFoundError' : 'NotFound',
+    status: 404,
+  })
 
   if (isDevelopment) {
-    const error = new Error(`Route not found: ${path}`)
-    error.name = 'NotFoundError'
     return await createErrorResponse(error, request, { status: 404 })
+  }
+
+  const declarative = await resolveDeclarativeExceptions(error, request, 404)
+  const effectiveError = declarative.error
+  const status = declarative.status
+  const errorHeaders = (effectiveError as Error & { headers?: Record<string, string> }).headers
+
+  if (declarative.customResponse) {
+    return withErrorHeaders(declarative.customResponse, errorHeaders)
+  }
+
+  const wantsJson = declarative.wantsJsonOverride !== undefined
+    ? declarative.wantsJsonOverride
+    : isApiRequest(request)
+
+  if (declarative.wantsProblemDetails && (wantsJson || wantsProblemJson(request.headers)) && declarative.createProblemDetails) {
+    const problemResponse = declarative.createProblemDetails(effectiveError, request as unknown as Request, {
+      status,
+      includeDetail: true,
+    })
+    return withErrorHeaders(problemResponse, errorHeaders)
   }
 
   // Production: JSON-first 404. Only render the HTML production page when
   // the client explicitly opted into HTML (top-level browser nav).
-  if (isApiRequest(request)) {
+  if (wantsJson) {
     return new Response(
       buildErrorJson({
-        error: 'NotFound',
-        message: `Route not found: ${path}`,
-        status: 404,
+        error: effectiveError.name || 'NotFound',
+        message: effectiveError.message || `Route not found: ${path}`,
+        status,
       }),
-      { status: 404, headers: getJsonHeaders() },
+      { status, headers: getJsonHeaders(errorHeaders) },
     )
   }
 
-  const { renderProductionErrorPage } = await import('@stacksjs/error-handling/error-page')
-  return new Response(renderProductionErrorPage(404), {
-    status: 404,
-    headers: getErrorHeaders('text/html; charset=utf-8'),
+  const { renderProductionErrorPage } = await getErrorPageModule()
+  return new Response(renderProductionErrorPage(status), {
+    status,
+    headers: getErrorHeaders('text/html; charset=utf-8', errorHeaders),
   })
 }

@@ -70,6 +70,14 @@ describe('isApiRequest', () => {
   it('text/plain Content-Type with no Accept → still JSON (no HTML signal)', () => {
     expect(isApiRequest(req({ 'content-type': 'text/plain' }))).toBe(true)
   })
+
+  it('honors RFC 9110 Accept quality weights and q=0 exclusions', () => {
+    expect(isApiRequest(req({ accept: 'application/json, text/html;q=0' }))).toBe(true)
+    expect(isApiRequest(req({ accept: 'application/json;q=0.9, text/html;q=0.1' }))).toBe(true)
+    expect(isApiRequest(req({ accept: 'application/problem+json, text/html;q=0.5' }))).toBe(true)
+    expect(isApiRequest(req({ accept: 'text/html;q=0.9, application/json;q=0.5' }))).toBe(false)
+    expect(isApiRequest(req({ accept: 'text/html;q=0' }))).toBe(true)
+  })
 })
 
 describe('JSON_CONTENT_TYPE regex', () => {
