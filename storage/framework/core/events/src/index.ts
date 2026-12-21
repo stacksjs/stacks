@@ -1073,6 +1073,57 @@ export interface AuthEvents {
   'user:enabled': UserAccountStatusEvent
 }
 
+/** A user joined a team by accepting its invitation. */
+export interface TeamInvitationAcceptedEvent {
+  teamId: number
+  invitationId: number
+  userId: number
+  email: string
+  role: string
+  /** Who sent the invitation, when it was recorded. */
+  invitedBy: number | null
+}
+
+/** A manager changed a member's role or status. A side that did not change is `null`. */
+export interface TeamMemberUpdatedEvent {
+  teamId: number
+  memberId: number
+  userId: number
+  role: { from: string, to: string } | null
+  status: { from: string, to: string } | null
+  /** The manager who made the change, when the request was signed in. */
+  by: number | null
+}
+
+/** A member left a team (`left`) or a manager removed them. */
+export interface TeamMemberRemovedEvent {
+  teamId: number
+  userId: number
+  role: string
+  left: boolean
+  by: number | null
+}
+
+/** Ownership of a team moved from one member to another. */
+export interface TeamOwnershipTransferredEvent {
+  teamId: number
+  from: number
+  to: number
+  /** The role the previous owner has now. */
+  previousOwnerRole: string
+}
+
+/**
+ * Team membership changes, dispatched by the default team actions once the
+ * change has committed, so an app can tell the people concerned.
+ */
+export interface TeamEvents {
+  'team:invitation-accepted': TeamInvitationAcceptedEvent
+  'team:member-updated': TeamMemberUpdatedEvent
+  'team:member-removed': TeamMemberRemovedEvent
+  'team:ownership-transferred': TeamOwnershipTransferredEvent
+}
+
 export interface MailSuppressedEvent {
   address: string
   type: 'bounce' | 'complaint' | 'unsubscribe' | 'manual'
@@ -1098,7 +1149,7 @@ export interface MailSuppressedEvent {
  * a dispatch that had nothing to do. Declare an application's own events on
  * `AppEvents` and the typo becomes a compile error.
  */
-export type StacksEvents = AppEvents & AuthEvents & { 'mail:suppressed': MailSuppressedEvent }
+export type StacksEvents = AppEvents & AuthEvents & TeamEvents & { 'mail:suppressed': MailSuppressedEvent }
 
 /**
  * Every event name this application can dispatch or listen for.

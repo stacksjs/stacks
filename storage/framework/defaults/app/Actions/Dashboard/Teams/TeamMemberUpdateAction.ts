@@ -3,6 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { announceTeamEvent, teamActorId } from '../../Teams/team-events'
 import { teamOperationalError } from '../../Teams/team-response'
 import { syncTeamMemberCount } from './team-member-count'
 import { normalizeInvitationRole, parsePositiveId, sqlTimestamp } from './team-records'
@@ -106,6 +107,14 @@ export default new Action({
             teamId,
             properties: { user_id: was.userId },
             changes,
+          })
+          announceTeamEvent('team:member-updated', {
+            teamId,
+            memberId,
+            userId: was.userId,
+            role: (changes.role as { from: string, to: string } | undefined) ?? null,
+            status: (changes.status as { from: string, to: string } | undefined) ?? null,
+            by: await teamActorId(request),
           })
         }
       }

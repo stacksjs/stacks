@@ -3,6 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { announceTeamEvent, teamActorId } from '../../Teams/team-events'
 import { TeamStateConflictError, teamOperationalError } from '../../Teams/team-response'
 import { syncTeamMemberCount } from './team-member-count'
 import { changedRows, parsePositiveId } from './team-records'
@@ -69,6 +70,8 @@ export default new Action({
       }).catch((error) => {
         console.warn('[dashboard/teams] Non-fatal activity log failure after member removal:', error)
       })
+
+      announceTeamEvent('team:member-removed', { teamId, userId, role, left: false, by: await teamActorId(request) })
     }
     return response.noContent()
   },

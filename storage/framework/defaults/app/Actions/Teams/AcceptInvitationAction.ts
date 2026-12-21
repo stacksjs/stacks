@@ -14,6 +14,7 @@ import {
   normalizeInvitationEmail,
   sqlTimestamp,
 } from '../Dashboard/Teams/team-records'
+import { announceTeamEvent } from './team-events'
 import { syncTeamMemberCount } from './team-member-count'
 import { TeamStateConflictError, teamOperationalError } from './team-response'
 
@@ -51,7 +52,7 @@ export default new Action({
         (db as any)
           .selectFrom('team_invitations')
           .where('token_hash', '=', tokenHash)
-          .select(['id', 'team_id', 'email', 'role', 'status', 'expires_at'])
+          .select(['id', 'team_id', 'email', 'role', 'status', 'expires_at', 'invited_by_user_id'])
           .executeTakeFirst(),
       ])
     }
@@ -151,6 +152,15 @@ export default new Action({
         subject: { type: 'TeamInvitation', id: Number(invitation.id) },
         teamId,
         properties: { user_id: userId, role: invitation.role },
+      })
+      const invitedBy = Number((invitation as { invited_by_user_id?: unknown }).invited_by_user_id)
+      announceTeamEvent('team:invitation-accepted', {
+        teamId,
+        invitationId: Number(invitation.id),
+        userId,
+        email: String(user.email),
+        role: String(invitation.role),
+        invitedBy: Number.isInteger(invitedBy) && invitedBy > 0 ? invitedBy : null,
       })
     }
 

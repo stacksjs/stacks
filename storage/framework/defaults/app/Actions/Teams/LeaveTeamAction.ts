@@ -6,6 +6,7 @@ import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { db, lockRow } from '@stacksjs/database/runtime'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { announceTeamEvent } from './team-events'
 import { syncTeamMemberCount } from './team-member-count'
 import { changedRows, parsePositiveId } from '../Dashboard/Teams/team-records'
 import { TeamStateConflictError, teamOperationalError } from './team-response'
@@ -34,6 +35,8 @@ export default new Action({
     const userId = Number(user.id)
 
     let result: Response | null
+    let leftRole = ''
+
     try {
       result = await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
@@ -47,6 +50,7 @@ export default new Action({
           .executeTakeFirst()
         if (!member)
           return response.json({ message: 'You are not a member of that team.' }, 404)
+        leftRole = String(member.role)
 
         if (member.role === TEAM_OWNER_ROLE) {
           const owners = await (trx as any)
@@ -87,6 +91,7 @@ export default new Action({
       teamId,
       properties: { user_id: userId },
     })
+    announceTeamEvent('team:member-removed', { teamId, userId, role: leftRole, left: true, by: userId })
 
     const headers: Record<string, string> = getActiveTeamPreference(request as any) === teamId
       ? { 'Set-Cookie': clearActiveTeamCookie() }

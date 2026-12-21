@@ -10,6 +10,7 @@ import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { passkeyParty } from '../Auth/passkey-config'
 import { changedRows, parsePositiveId, sqlTimestamp } from '../Dashboard/Teams/team-records'
+import { announceTeamEvent } from './team-events'
 import { TeamStateConflictError, teamOperationalError } from './team-response'
 
 /**
@@ -113,6 +114,7 @@ export default new Action({
       properties: { from_user_id: requesterId, to_user_id: targetUserId },
       changes: { owner: { from: requesterId, to: targetUserId } },
     })
+    announceTeamEvent('team:ownership-transferred', { teamId, from: requesterId, to: targetUserId, previousOwnerRole: String(result) })
     return { transferred: true, teamId, ownerId: targetUserId, previousOwnerRole: result }
   },
 })
