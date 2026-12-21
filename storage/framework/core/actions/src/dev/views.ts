@@ -72,7 +72,7 @@ async function startDefaultServer() {
   const readiness = await beginDevWorkerReadiness()
   await overridesReady
 
-  const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isApiBoundRequest, loadRouteRedirects, proxyToBackend, resolveApiProxyRules, resolveCanonicalUrl, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
+  const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isApiBoundRequest, loadRouteRedirects, proxyToBackend, resolveApiProxyRules, resolveCanonicalUrl, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, redirectLocalePrefix, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
   const { applyRequestLocale } = await import('@stacksjs/i18n')
   await injectGlobalAutoImports()
 
@@ -335,7 +335,7 @@ async function startDefaultServer() {
         // Declared redirects from `config/server.ts`. After the maintenance gate
         // (a site being down outranks a URL having moved) and before everything
         // else, so a legacy path never needs a stub page to bounce off.
-        const redirected = resolveRedirect(url, redirectRules, req.headers)
+        const redirected = resolveRedirect(url, redirectRules, req.headers, { localePrefix: redirectLocalePrefix(req.headers, i18nConfig?.defaultLocale) })
         if (redirected)
           return redirected
 

@@ -586,7 +586,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             registerPeerSource(relay ? relay.wrap(server) : server)
 
           return await runWithViewRequestScopes(req, async () => {
-            const { maintenanceGate, isApiBoundRequest: isApiBound, passwordResetPageGate, proxyToBackend, resolveCanonicalUrl, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
+            const { maintenanceGate, isApiBoundRequest: isApiBound, passwordResetPageGate, proxyToBackend, redirectLocalePrefix, resolveCanonicalUrl, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
             const gated = await maintenanceGate(req)
             if (gated)
               return gated
@@ -603,7 +603,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             // gate (a site being down outranks a URL having moved) and before
             // everything else, so a legacy path never needs a stub page to
             // bounce off. Identical placement to the dev views server.
-            const redirected = resolveRedirect(url, redirectRules, req.headers)
+            const redirected = resolveRedirect(url, redirectRules, req.headers, { localePrefix: redirectLocalePrefix(req.headers, i18nConfig?.defaultLocale) })
             if (redirected)
               return redirected
 
