@@ -1238,7 +1238,7 @@ export function buildKey(pattern: string, values: Record<string, string>): strin
 /**
  * DynamoDB client singleton
  */
-export const dynamo = new DynamoClient()
+export const dynamo: DynamoClient = new DynamoClient()
 
 /**
  * Create a new DynamoDB client instance

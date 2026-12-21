@@ -21,6 +21,7 @@ import {
   DEFAULT_REDIRECT_STATUS,
   describeRedirectRules,
   loadRouteRedirects,
+  redirectLocalePrefix,
   resolveRedirect,
   resolveRedirectRules,
 } from '../src/redirects'
@@ -374,4 +375,54 @@ test('inserts subtree paths and merged queries before the target fragment', () =
     .toBe('/guide/api?lang=de#intro')
   expect(resolveRedirect(at('/old?lang=de'), rules)?.headers.get('location'))
     .toBe('/guide?version=2&lang=de#intro')
+})
+
+describe('redirects under a language prefix', () => {
+  // stx's server takes `/de` off the path and records it in `x-stx-locale`
+  // before the app's onRequest hook runs, so `/de/attribution` arrives here as
+  // `/attribution`. It used to redirect a German visitor to the English page.
+  const stripped = (path: string, locale: string) => ({
+    url: at(path),
+    headers: new Headers({ 'x-stx-locale': locale }),
+  })
+  const location = (path: string, locale: string, rules: ReturnType<typeof resolveRedirectRules>) => {
+    const request = stripped(path, locale)
+    return resolveRedirect(request.url, rules, request.headers, {
+      localePrefix: redirectLocalePrefix(request.headers, 'en'),
+    })?.headers.get('Location')
+  }
+
+  test('a rule written for the prefixed path matches it', () => {
+    const rules = resolveRedirectRules({
+      '/attribution': '/data-sources',
+      '/de/attribution': '/de/datenquellen',
+    })
+    expect(location('/attribution', 'de', rules)).toBe('/de/datenquellen')
+    expect(location('/attribution', 'en', rules)).toBe('/data-sources')
+  })
+
+  test('a page rule keeps the visitor in their language', () => {
+    const rules = resolveRedirectRules({
+      '/attribution': '/data-sources',
+      '/old-section/*': '/section',
+      '/home': '/',
+    })
+    expect(location('/attribution', 'de', rules)).toBe('/de/data-sources')
+    expect(location('/attribution?ref=nl', 'nl', rules)).toBe('/nl/data-sources?ref=nl')
+    expect(location('/old-section/a/b', 'de', rules)).toBe('/de/section/a/b')
+    expect(location('/home', 'de', rules)).toBe('/de')
+  })
+
+  test('an off-site target is not given a prefix', () => {
+    const rules = resolveRedirectRules({ '/dashboard/*': 'https://dash.example.com' })
+    expect(location('/dashboard/events/42', 'de', rules)).toBe('https://dash.example.com/events/42')
+  })
+
+  test('the default language, a missing header and a malformed one add no prefix', () => {
+    expect(redirectLocalePrefix(new Headers({ 'x-stx-locale': 'de' }), 'en')).toBe('/de')
+    expect(redirectLocalePrefix(new Headers({ 'x-stx-locale': 'en' }), 'en')).toBe('')
+    expect(redirectLocalePrefix(new Headers(), 'en')).toBe('')
+    expect(redirectLocalePrefix(new Headers({ 'x-stx-locale': '../evil' }), 'en')).toBe('')
+    expect(redirectLocalePrefix(new Headers({ 'x-stx-locale': 'de' }), undefined)).toBe('')
+  })
 })

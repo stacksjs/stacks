@@ -700,7 +700,7 @@ export async function getUserRoles(user: UserModel | { id: number } | number, sc
 }
 
 /** Alias for {@link getUserRoles}. */
-export const getRoles = getUserRoles
+export const getRoles: typeof getUserRoles = getUserRoles
 
 /**
  * Assign a role to a user (optionally scoped to a team and/or tenant)
@@ -745,7 +745,7 @@ export async function removeRole(
 }
 
 /** Alias for {@link removeRole}. */
-export const revokeRole = removeRole
+export const revokeRole: typeof removeRole = removeRole
 
 /**
  * Remove all roles from a user (optionally limited to a team and/or tenant scope)
@@ -913,7 +913,7 @@ export async function getUserPermissions(user: UserModel | { id: number } | numb
 }
 
 /** Alias for {@link getUserPermissions}. */
-export const getPermissions = getUserPermissions
+export const getPermissions: typeof getUserPermissions = getUserPermissions
 
 /**
  * Get the permissions given to a user directly, not through a role.
@@ -1194,10 +1194,53 @@ export function withRbac<T extends UserModel | { id: number }>(user: T): T & Rba
   return Object.assign(user as object, methods) as T & RbacMethods
 }
 
+export interface RbacFacade {
+  setStore: typeof setRbacStore
+  flushCache: typeof flushRbacCache
+  onCacheInvalidate: typeof onRbacCacheInvalidate
+  notifyInvalidated: typeof notifyRbacInvalidated
+  matchesPermission: typeof matchesPermission
+  createRole: typeof createRole
+  findRole: typeof findRole
+  deleteRole: typeof deleteRole
+  getAllRoles: typeof getAllRoles
+  createPermission: typeof createPermission
+  findPermission: typeof findPermission
+  deletePermission: typeof deletePermission
+  getAllPermissions: typeof getAllPermissions
+  getUserRoles: typeof getUserRoles
+  getRoles: typeof getRoles
+  assignRole: typeof assignRole
+  removeRole: typeof removeRole
+  revokeRole: typeof revokeRole
+  removeAllRoles: typeof removeAllRoles
+  syncRoles: typeof syncRoles
+  hasRole: typeof hasRole
+  hasFreshRole: typeof hasFreshRole
+  hasAnyRole: typeof hasAnyRole
+  hasAllRoles: typeof hasAllRoles
+  getUserPermissions: typeof getUserPermissions
+  getPermissions: typeof getPermissions
+  getUserDirectPermissions: typeof getUserDirectPermissions
+  givePermission: typeof givePermission
+  revokePermission: typeof revokePermission
+  revokeAllPermissions: typeof revokeAllPermissions
+  syncPermissions: typeof syncPermissions
+  hasPermission: typeof hasPermission
+  hasFreshPermission: typeof hasFreshPermission
+  hasAnyPermission: typeof hasAnyPermission
+  hasAllPermissions: typeof hasAllPermissions
+  getRolePermissions: typeof getRolePermissions
+  givePermissionToRole: typeof givePermissionToRole
+  revokePermissionFromRole: typeof revokePermissionFromRole
+  syncRolePermissions: typeof syncRolePermissions
+  withRbac: typeof withRbac
+}
+
 /**
  * RBAC facade for convenient access
  */
-export const Rbac = {
+export const Rbac: RbacFacade = {
   // Store & cache coordination
   setStore: setRbacStore,
   flushCache: flushRbacCache,

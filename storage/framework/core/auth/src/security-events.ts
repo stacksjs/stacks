@@ -29,7 +29,31 @@ import { getCurrentRequest, getTraceId } from '@stacksjs/router/request-context'
 import { clientAddress } from '@stacksjs/router/security-settings'
 
 /** The events recorded in `security_events`. */
-export const SECURITY_EVENTS = Object.freeze([
+export const SECURITY_EVENTS: readonly [
+  'user:logged-in',
+  'user:login-failed',
+  'user:logged-out',
+  'user:password-reset',
+  'user:password-changed',
+  'user:email-changed',
+  'user:two-factor-enabled',
+  'user:two-factor-disabled',
+  'user:recovery-codes-regenerated',
+  'user:passkey-added',
+  'user:passkey-removed',
+  'user:role-assigned',
+  'user:role-removed',
+  'user:permission-granted',
+  'user:permission-revoked',
+  'role:permission-granted',
+  'role:permission-revoked',
+  'user:token-created',
+  'user:token-revoked',
+  'api-key:created',
+  'api-key:revoked',
+  'user:disabled',
+  'user:enabled',
+] = Object.freeze([
   'user:logged-in',
   'user:login-failed',
   'user:logged-out',

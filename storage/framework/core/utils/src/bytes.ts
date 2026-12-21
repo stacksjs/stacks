@@ -153,6 +153,6 @@ export function compareBytes(a: number | string, b: number | string): number {
 }
 
 // Aliases
-export const prettyBytes = formatBytes
-export const readableSize = formatBytes
+export const prettyBytes: typeof formatBytes = formatBytes
+export const readableSize: typeof formatBytes = formatBytes
 export { formatBytes as default }

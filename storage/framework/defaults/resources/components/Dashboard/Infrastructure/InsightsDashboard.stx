@@ -135,6 +135,7 @@ let loadVersion = 0
 
 const overviewCards = derived(() => [
   {
+    id: 'requests',
     label: 'Request observations',
     value: formatNumber(insights().requests.total),
     detail: insights().requests.latestAt ? `Last recorded ${formatDate(insights().requests.latestAt)}` : 'No request observations recorded',
@@ -142,6 +143,7 @@ const overviewCards = derived(() => [
     tone: 'blue',
   },
   {
+    id: 'latency',
     label: 'Average response',
     value: formatDuration(insights().requests.averageDurationMs),
     detail: `Maximum ${formatDuration(insights().requests.maximumDurationMs)}`,
@@ -149,6 +151,7 @@ const overviewCards = derived(() => [
     tone: 'amber',
   },
   {
+    id: 'success-rate',
     label: 'Observed success',
     value: `${formatDecimal(insights().requests.successRate)}%`,
     detail: `${formatNumber(insights().requests.errors)} responses at 400 or above`,
@@ -156,6 +159,7 @@ const overviewCards = derived(() => [
     tone: insights().requests.errors > 0 ? 'amber' : 'green',
   },
   {
+    id: 'queries',
     label: 'Recorded queries',
     value: formatNumber(insights().queries.total),
     detail: insights().queries.enabled ? `Slow threshold ${formatDuration(insights().queries.slowThresholdMs)}` : 'Query logging is disabled',
@@ -166,6 +170,7 @@ const overviewCards = derived(() => [
 
 const resourceCards = derived(() => [
   {
+    id: 'memory',
     label: 'Process memory',
     value: formatBytes(insights().runtime.residentMemoryBytes),
     detail: `${formatBytes(insights().runtime.heapUsedBytes)} used, ${formatBytes(insights().runtime.heapTotalBytes)} reported heap total`,
@@ -173,6 +178,7 @@ const resourceCards = derived(() => [
     percent: insights().runtime.heapUsedPercent,
   },
   {
+    id: 'filesystem',
     label: 'Filesystem',
     value: formatBytes(insights().storage.usedBytes),
     detail: `${formatBytes(insights().storage.availableBytes)} available of ${formatBytes(insights().storage.totalBytes)}`,
@@ -180,6 +186,7 @@ const resourceCards = derived(() => [
     percent: insights().storage.totalBytes > 0 ? insights().storage.usedPercent : -1,
   },
   {
+    id: 'cpu',
     label: 'Process CPU time',
     value: formatDuration(insights().runtime.cpuTotalMs),
     detail: `${formatDuration(insights().runtime.cpuUserMs)} user, ${formatDuration(insights().runtime.cpuSystemMs)} system`,
@@ -187,6 +194,7 @@ const resourceCards = derived(() => [
     percent: -1,
   },
   {
+    id: 'database',
     label: 'Database storage',
     value: insights().storage.databaseDriver === 'sqlite' ? formatBytes(insights().storage.databaseBytes) : 'Managed externally',
     detail: `${insights().storage.databaseDriver} connection`,
@@ -308,7 +316,7 @@ onMount(() => {
   <div :if="insights().issues.length > 0" role="status" class="px-4 py-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-xl dark:border-amber-900">
     <p class="font-semibold">Some telemetry sources were unavailable</p>
     <ul class="mt-2 space-y-1">
-      <li :for="issue in insights().issues"><span class="capitalize font-medium">{{ issue.source }}:</span> {{ issue.message }}</li>
+      <li :for="issue in insights().issues" :key="issue.source"><span class="capitalize font-medium">{{ issue.source }}:</span> {{ issue.message }}</li>
     </ul>
   </div>
 
@@ -322,7 +330,7 @@ onMount(() => {
     </div>
     <div :if="loading() && !insights().sampledAt"><SkeletonCards label="Loading insights" :count="4" :columns="4" :stat="true" height="min-h-36" /></div>
     <div :else class="grid gap-3 grid-cols-2 xl:grid-cols-4">
-      <InsightMetricCard :for="card in overviewCards()" :label="card.label" :value="card.value" :detail="card.detail" :icon="card.icon" :tone="card.tone" />
+      <InsightMetricCard :for="card in overviewCards()" :key="card.id" :label="card.label" :value="card.value" :detail="card.detail" :icon="card.icon" :tone="card.tone" />
     </div>
   </section>
 
@@ -332,7 +340,7 @@ onMount(() => {
       <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Live values sampled from the dashboard process and its filesystem.</p>
     </div>
     <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-      <InsightResourceCard :for="card in resourceCards()" :label="card.label" :value="card.value" :detail="card.detail" :icon="card.icon" :percent="card.percent" />
+      <InsightResourceCard :for="card in resourceCards()" :key="card.id" :label="card.label" :value="card.value" :detail="card.detail" :icon="card.icon" :percent="card.percent" />
     </div>
     <p class="mt-2 text-neutral-500 text-xs dark:text-neutral-400">Process uptime: {{ formatUptime(insights().runtime.uptimeSeconds) }}. CPU time is cumulative since process start and is not presented as utilization.</p>
   </section>
@@ -360,7 +368,7 @@ onMount(() => {
         </div>
         <div :if="(insights().queue?.queues.length || 0) === 0" class="px-5 py-8 text-center text-neutral-500 text-sm dark:text-neutral-400">No persisted queues were found.</div>
         <div :else class="divide-neutral-200 divide-y dark:divide-neutral-700">
-          <div :for="queue in insights().queue?.queues || []" class="flex gap-4 items-center justify-between px-5 py-3">
+          <div :for="queue in insights().queue?.queues || []" :key="queue.name" class="flex gap-4 items-center justify-between px-5 py-3">
             <div>
               <p class="font-medium text-neutral-900 text-sm dark:text-white">{{ queue.name }}</p>
               <p class="mt-0.5 text-neutral-500 text-xs dark:text-neutral-400">{{ queue.processing }} processing, {{ queue.pending }} pending, {{ queue.delayed }} delayed</p>
@@ -421,7 +429,7 @@ onMount(() => {
         <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">Request observations appear after the application records them.</p>
       </div>
       <div :else class="divide-neutral-200 divide-y dark:divide-neutral-700">
-        <div :for="request in insights().requests.slowest" class="px-5 py-3">
+        <div :for="request in insights().requests.slowest" :key="request.id" class="px-5 py-3">
           <div class="flex gap-3 items-center justify-between">
             <p class="min-w-0 font-mono text-neutral-900 text-sm truncate dark:text-white"><span class="mr-2 font-semibold text-blue-600 dark:text-blue-400">{{ request.method }}</span>{{ request.path || '/' }}</p>
             <span class="flex-shrink-0 font-mono font-semibold text-neutral-900 text-sm dark:text-white">{{ formatDuration(request.durationMs) }}</span>
@@ -449,7 +457,7 @@ onMount(() => {
         <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">This is healthy when query logging is enabled and no query exceeds the threshold.</p>
       </div>
       <div :else class="divide-neutral-200 divide-y dark:divide-neutral-700">
-        <div :for="query in insights().queries.slowest" class="px-5 py-3">
+        <div :for="query in insights().queries.slowest" :key="query.id" class="px-5 py-3">
           <p class="break-words font-mono leading-relaxed text-neutral-900 text-xs dark:text-white">{{ query.query }}</p>
           <div class="flex gap-3 items-center justify-between mt-2">
             <p class="text-neutral-500 text-xs dark:text-neutral-400">{{ query.connection }} · {{ formatDate(query.executedAt) }}</p>
@@ -479,7 +487,7 @@ onMount(() => {
       <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">The errors table does not contain any observations.</p>
     </div>
     <div :else class="divide-neutral-200 divide-y dark:divide-neutral-700">
-      <div :for="error in insights().errors.recent" class="px-5 py-3">
+      <div :for="error in insights().errors.recent" :key="error.id" class="px-5 py-3">
         <div class="flex gap-3 items-center justify-between">
           <p class="font-medium text-neutral-900 text-sm dark:text-white">{{ error.type }}</p>
           <span class="font-mono text-red-600 text-xs dark:text-red-400">{{ error.status || 'error' }}</span>

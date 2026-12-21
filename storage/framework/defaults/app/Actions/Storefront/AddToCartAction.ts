@@ -37,7 +37,7 @@ export default new Action({
   // path of this application, and goes back to the form's page otherwise.
   next: (_result: unknown, request: any) => String(request.get('redirect') ?? '') || '/cart',
 
-  async handle(request: any) {
+  async handle(request) {
     const slug = String(request.get('slug') ?? '').trim()
     const rawQty = request.get('quantity')
     const quantity = rawQty === undefined ? 1 : cartInteger(rawQty)

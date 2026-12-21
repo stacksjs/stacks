@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Keep native source package-owned while retaining Xcode metadata for cloud project discovery. */
-export function writeIosShellSupport(output: string, config: IosMobileConfig, bunVersion = Bun.version, crashReporting?: MobileCrashReportingConfig): void {
+export function writeIosShellSupport(output: string, config: IosMobileConfig, bunVersion: string = Bun.version, crashReporting?: MobileCrashReportingConfig): void {
   const version = config.shell?.bunVersion ?? bunVersion
   if (!/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(version)) throw new Error('ios.shell.bunVersion must be a Bun version such as 1.3.14')
   // stx's compiled screens land beside the project and Craft copies them into

@@ -291,7 +291,15 @@ export function resolveDefaultRouteBundlesWithDiagnostics(
  * `defaults/bootstrap.ts` gives: `config/auth.ts` ships enabled in every app,
  * so gating on it would widen existing apps' public surface on upgrade.
  */
-export const DEFAULT_ROUTE_BUNDLE_FEATURES = {
+export const DEFAULT_ROUTE_BUNDLE_FEATURES: {
+  readonly auth: 'dashboard'
+  readonly dashboard: 'dashboard'
+  readonly delivery: 'commerce'
+  readonly email: 'email'
+  readonly forms: 'forms'
+  readonly payments: 'commerce'
+  readonly storefront: 'commerce'
+} = {
   auth: 'dashboard',
   dashboard: 'dashboard',
   delivery: 'commerce',
@@ -303,7 +311,7 @@ export const DEFAULT_ROUTE_BUNDLE_FEATURES = {
   // The cart, checkout and buyer reviews, and the default pages that post to
   // them. Split out of `dashboard` so they follow commerce, not the dashboard.
   storefront: 'commerce',
-} as const satisfies Record<typeof DEFAULT_ROUTE_BUNDLES[number], string>
+}
 
 /**
  * The feature names the router asks about, and nothing wider.

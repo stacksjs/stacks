@@ -11,8 +11,81 @@
 import type { EnhancedRequest, MiddlewareHandler as BunMiddlewareHandler, NextFunction } from '@stacksjs/bun-router'
 import type { CachePolicy } from './cache-control'
 import { Buffer } from 'node:buffer'
+import { isApiRequest } from './api-shape'
 import { applyCachePolicy, ifNoneMatchMatches, validateCachePolicy } from './cache-control'
+import { errorBody, negotiatedErrorResponse, wantsProblemJson } from './error-body'
 import { peerSocket } from './peer-socket-store'
+
+const BASELINE_ERROR_SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'Cache-Control': 'private, no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+}
+
+function escapeErrorHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function requestPathname(req: EnhancedRequest): string | undefined {
+  try {
+    return new URL(req.url).pathname
+  }
+  catch {
+    return undefined
+  }
+}
+
+function negotiatedMiddlewareError(
+  req: EnhancedRequest,
+  status: number,
+  errorTitle: string,
+  message: string,
+): Response {
+  const reqId = (req as unknown as { _requestId?: string })._requestId
+  if (wantsProblemJson(req.headers)) {
+    const res = negotiatedErrorResponse(
+      {
+        error: errorTitle,
+        message,
+        status,
+        instance: requestPathname(req),
+        requestId: reqId,
+        forceProblemJson: true,
+      },
+      req,
+    )
+    for (const [k, v] of Object.entries(BASELINE_ERROR_SECURITY_HEADERS)) {
+      if (!res.headers.has(k))
+        res.headers.set(k, v)
+    }
+    return res
+  }
+
+  if (!isApiRequest(req)) {
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${status} ${escapeErrorHtml(errorTitle)}</title></head><body><main><h1>${status} ${escapeErrorHtml(errorTitle)}</h1><p>${escapeErrorHtml(message)}</p></main></body></html>`
+    return new Response(html, {
+      status,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        ...BASELINE_ERROR_SECURITY_HEADERS,
+      },
+    })
+  }
+
+  return Response.json(
+    errorBody({ error: errorTitle, message, status }),
+    {
+      status,
+      headers: { ...BASELINE_ERROR_SECURITY_HEADERS },
+    },
+  )
+}
 
 const DEFAULT_TRIM_EXCEPT = [
   'current_password',
@@ -439,10 +512,7 @@ export function createTrustHostsMiddleware(options: TrustHostsOptions): BunMiddl
     }
     const hostname = rawHost ? extractHostname(rawHost) : null
     if (!hostname || !matchers.some(re => re.test(hostname))) {
-      return Response.json(
-        { error: 'Bad Request', message: 'Untrusted Host header' },
-        { status: 400 },
-      )
+      return negotiatedMiddlewareError(req, 400, 'Bad Request', 'Untrusted Host header')
     }
     return await next()
   }
@@ -787,24 +857,22 @@ async function computeRequestFingerprint(req: EnhancedRequest, maxBodyBytes = DE
   return hasher.digest('hex')
 }
 
-function replayOrRejectExisting(existing: IdempotencyRecord, fingerprint: string, headerName: string): Response {
+function replayOrRejectExisting(req: EnhancedRequest, existing: IdempotencyRecord, fingerprint: string, headerName: string): Response {
   if (existing.fingerprint !== fingerprint) {
-    return Response.json(
-      {
-        error: 'Unprocessable Entity',
-        message: `${headerName} was already used with a different request payload.`,
-      },
-      { status: 422 },
+    return negotiatedMiddlewareError(
+      req,
+      422,
+      'Unprocessable Entity',
+      `${headerName} was already used with a different request payload.`,
     )
   }
 
   if (existing.state === 'in-flight') {
-    return Response.json(
-      {
-        error: 'Conflict',
-        message: `A request with this ${headerName} is currently in progress.`,
-      },
-      { status: 409 },
+    return negotiatedMiddlewareError(
+      req,
+      409,
+      'Conflict',
+      `A request with this ${headerName} is currently in progress.`,
     )
   }
 
@@ -864,16 +932,18 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
         if (!claimed) {
           const existing = await store.get(scopedKey)
           if (existing)
-            return replayOrRejectExisting(existing, fingerprint, headerName)
+            return replayOrRejectExisting(req, existing, fingerprint, headerName)
           // Expired between setIfAbsent and get — retry claim once.
           claimed = await store.setIfAbsent(scopedKey, inFlightRecord, ttlSeconds)
           if (!claimed) {
             const retryExisting = await store.get(scopedKey)
             if (retryExisting)
-              return replayOrRejectExisting(retryExisting, fingerprint, headerName)
-            return Response.json(
-              { error: 'Conflict', message: `A request with this ${headerName} is currently in progress.` },
-              { status: 409 },
+              return replayOrRejectExisting(req, retryExisting, fingerprint, headerName)
+            return negotiatedMiddlewareError(
+              req,
+              409,
+              'Conflict',
+              `A request with this ${headerName} is currently in progress.`,
             )
           }
         }
@@ -882,17 +952,19 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
         if (inProcessClaims.has(scopedKey)) {
           const existing = await store.get(scopedKey)
           if (existing)
-            return replayOrRejectExisting(existing, fingerprint, headerName)
-          return Response.json(
-            { error: 'Conflict', message: `A request with this ${headerName} is currently in progress.` },
-            { status: 409 },
+            return replayOrRejectExisting(req, existing, fingerprint, headerName)
+          return negotiatedMiddlewareError(
+            req,
+            409,
+            'Conflict',
+            `A request with this ${headerName} is currently in progress.`,
           )
         }
         inProcessClaims.add(scopedKey)
         addedLocalClaim = true
         const existing = await store.get(scopedKey)
         if (existing)
-          return replayOrRejectExisting(existing, fingerprint, headerName)
+          return replayOrRejectExisting(req, existing, fingerprint, headerName)
         await store.set(scopedKey, inFlightRecord, ttlSeconds)
         claimed = true
       }

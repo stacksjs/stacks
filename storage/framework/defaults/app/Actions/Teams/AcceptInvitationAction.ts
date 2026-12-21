@@ -14,6 +14,7 @@ import {
   normalizeInvitationEmail,
   sqlTimestamp,
 } from '../Dashboard/Teams/team-records'
+import { announceTeamEvent } from './team-events'
 import { syncTeamMemberCount } from './team-member-count'
 import { TeamStateConflictError, teamOperationalError } from './team-response'
 
@@ -51,7 +52,7 @@ export default new Action({
         (db as any)
           .selectFrom('team_invitations')
           .where('token_hash', '=', tokenHash)
-          .select(['id', 'team_id', 'email', 'role', 'status', 'expires_at'])
+          .select(['id', 'team_id', 'email', 'role', 'status', 'expires_at', 'invited_by_user_id'])
           .executeTakeFirst(),
       ])
     }
@@ -130,6 +131,16 @@ export default new Action({
         const saved = await lockRow(trx, 'team_invitations', { id: Number(invitation.id), team_id: teamId })
         if (saved?.status !== 'accepted' || Number(saved.accepted_by_user_id) !== userId || saved.pending_key != null)
           throw new TeamStateConflictError('The invitation could not be marked accepted. Try again.')
+        const rawInvitedBy = invitation.invited_by_user_id
+        const parsedInvitedBy = rawInvitedBy !== null && rawInvitedBy !== undefined ? Number(rawInvitedBy) : Number.NaN
+        announceTeamEvent('team:invitation-accepted', {
+          teamId,
+          invitationId: Number(invitation.id),
+          userId,
+          email: invitedEmail,
+          role: String(invitation.role),
+          invitedBy: Number.isSafeInteger(parsedInvitedBy) && parsedInvitedBy > 0 ? parsedInvitedBy : null,
+        })
         return { alreadyMember: Boolean(existing) }
       })
     }

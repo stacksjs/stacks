@@ -23,7 +23,7 @@ test('published narrow commerce entries retain runtime, declarations and pure br
     expect(await Bun.file(path).exists()).toBe(true)
     expect(await Bun.file(resolve(directory, `dist/${entry}.d.ts`)).exists()).toBe(true)
     expect(typeof (await import(path))[name!]).toBe('function')
-    const browser = await Bun.build({ entrypoints: [path], target: 'browser', write: false })
+    const browser = await Bun.build({ entrypoints: [path], target: 'browser' })
     expect(browser.success).toBe(true)
   }
 })

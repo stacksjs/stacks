@@ -119,7 +119,7 @@ export const Geocoder = {
   reverse: async (point: LatLng, options?: GeocodeOptions): Promise<GeocodingResult[]> => await (await configured()).reverse(point, options),
   verify: async (address: StructuredAddress, options?: GeocodeOptions): Promise<VerifiedAddress | null> => await (await configured()).verify(address, options),
   /** The geocoder behind the facade. */
-  resolve: configured,
+  resolve: (): Promise<Geocoder> => configured(),
   /** Use this driver (a fake in tests, or one an app wires itself) until `reset()`. */
   use(driver: GeocodingDriver, defaults?: Pick<MapsConfig, 'country' | 'language'>): Geocoder {
     generation += 1

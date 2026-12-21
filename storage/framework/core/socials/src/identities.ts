@@ -39,7 +39,7 @@ export const SOCIAL_CREDENTIAL_FIELDS = {
   mastodon: ['accessToken', 'instanceUrl'],
   instagram: ['accessToken', 'accountId', 'clientId', 'clientSecret'],
   threads: ['accessToken', 'userId', 'clientId', 'clientSecret'],
-} as const satisfies Record<SocialCredentialPlatform, readonly string[]>
+} as const
 
 /**
  * The fields a platform cannot act without.
@@ -61,7 +61,7 @@ export const REQUIRED_SOCIAL_CREDENTIALS = {
   mastodon: ['accessToken', 'instanceUrl'],
   instagram: ['accessToken', 'accountId'],
   threads: ['accessToken', 'userId'],
-} as const satisfies Record<SocialCredentialPlatform, readonly string[]>
+} as const
 
 /**
  * The environment segment for an identity name.

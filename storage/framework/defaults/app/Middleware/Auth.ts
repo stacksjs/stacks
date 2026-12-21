@@ -44,11 +44,17 @@ async function stampTokenUser(request: any, token: string): Promise<void> {
 
 function setResponseCookie(request: any, setCookieHeader: string): void {
   const existing = request._responseHeaders && typeof request._responseHeaders === 'object'
-    ? request._responseHeaders as Record<string, string>
+    ? request._responseHeaders as Record<string, string | string[]>
     : {}
+  const prev = existing['Set-Cookie']
+  const nextCookies = Array.isArray(prev)
+    ? [...prev, setCookieHeader]
+    : typeof prev === 'string'
+      ? [prev, setCookieHeader]
+      : [setCookieHeader]
   request._responseHeaders = {
     ...existing,
-    'Set-Cookie': setCookieHeader,
+    'Set-Cookie': nextCookies,
   }
 }
 

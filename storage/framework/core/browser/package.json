@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/browser",
   "type": "module",
-  "version": "0.75.883",
+  "version": "0.75.884",
   "description": "Stacks core frontend/browser functionalities.",
   "author": "Chris Breuer",
   "contributors": [
@@ -78,7 +78,7 @@
     "@stacksjs/composables": "workspace:*",
     "@stacksjs/datetime": "workspace:*",
     "@stacksjs/strings": "workspace:*",
-    "@stacksjs/stx": "^0.2.1040",
+    "@stacksjs/stx": "^0.2.1053",
     "bun-query-builder": "^0.6.13"
   },
   "peerDependencies": {

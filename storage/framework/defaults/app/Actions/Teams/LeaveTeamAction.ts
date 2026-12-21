@@ -6,6 +6,7 @@ import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { db, lockRow } from '@stacksjs/database/runtime'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { announceTeamEvent } from './team-events'
 import { syncTeamMemberCount } from './team-member-count'
 import { changedRows, parsePositiveId } from '../Dashboard/Teams/team-records'
 import { TeamStateConflictError, teamOperationalError } from './team-response'
@@ -68,6 +69,12 @@ export default new Action({
           throw new TeamStateConflictError('Your membership changed before you could leave. Try again.')
 
         await syncTeamMemberCount(teamId, trx)
+        announceTeamEvent('team:member-removed', {
+          teamId,
+          userId,
+          removedBy: userId,
+          left: true,
+        })
         return null
       })
     }

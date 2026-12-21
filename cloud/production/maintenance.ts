@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, rmSync, unlinkSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { alreadyArchived, archiveDeploymentBackups, cleanupRestoreChecks, cleanupStaging, deploymentBackups } from '../../storage/framework/core/cloud/src/host-backup/deploy-archives'
-import { day, diskUsage, managedSites, processReferences, releaseCandidates, tryFileLock, withSiteLocks } from '../../storage/framework/core/cloud/src/host-backup/maintenance'
+import { day, diskUsage, listFailedTemplatedUnits, managedSites, processReferences, releaseCandidates, retireSupersededFailedReleaseUnits, tryFileLock, withSiteLocks } from '../../storage/framework/core/cloud/src/host-backup/maintenance'
 import { ResticArchive } from '../../storage/framework/core/cloud/src/host-backup/restic'
 import { resticDirectory } from './inventory'
 
@@ -72,18 +72,47 @@ function pruneMailBinaries(mailRoot: string, apply: boolean): void {
   }
 }
 
-async function pruneReleases(webRoot: string, apply: boolean, target: number): Promise<void> {
+async function pruneReleases(webRoot: string, apply: boolean, target: number): Promise<Set<string>> {
+  const retiredSites = new Set<string>()
   for (const { site } of managedSites(webRoot)) {
     if (apply && diskUsage('/') <= target)
-      return
+      return retiredSites
     const locked = await withSiteLocks([site], async () => {
+      const plannedIds = new Set<string>()
       for (const path of releaseCandidates(site, processReferences())) {
         if (apply && diskUsage('/') <= target)
-          return
+          break
         console.log(`${apply ? 'Remove' : 'Would remove'} inactive release: ${path}`)
         if (apply && releaseCandidates(site, processReferences()).includes(path))
           rmSync(path, { recursive: true })
+        else if (!apply)
+          plannedIds.add(basename(path))
       }
+      const retired = await retireSupersededFailedReleaseUnits(site, {
+        apply,
+        ...(apply ? {} : { prunedReleaseIds: plannedIds }),
+      })
+      for (const unit of retired)
+        console.log(`${apply ? 'Retire' : 'Would retire'} superseded failed unit: ${unit}`)
+      retiredSites.add(site)
+    })
+    if (!locked)
+      console.log(`Skip busy or unmanaged site: ${site}`)
+  }
+  return retiredSites
+}
+
+async function retireOrphanedReleaseUnits(webRoot: string, apply: boolean, alreadySwept: ReadonlySet<string>): Promise<void> {
+  const failedUnits = await listFailedTemplatedUnits()
+  if (failedUnits.length === 0)
+    return
+  for (const { site } of managedSites(webRoot)) {
+    if (alreadySwept.has(site))
+      continue
+    const locked = await withSiteLocks([site], async () => {
+      const retired = await retireSupersededFailedReleaseUnits(site, { apply, failedUnits })
+      for (const unit of retired)
+        console.log(`${apply ? 'Retire' : 'Would retire'} superseded failed unit: ${unit}`)
     })
     if (!locked)
       console.log(`Skip busy or unmanaged site: ${site}`)
@@ -124,8 +153,10 @@ export async function maintainMailHost(options: MaintenanceOptions): Promise<voi
       console.log('Backup or check running. Deferring archival until the next scan.')
     }
     pruneMailBinaries(mailRoot, apply)
-    if (diskUsage('/') >= highWater)
-      await pruneReleases(webRoot, apply, target)
+    const sweptSites = diskUsage('/') >= highWater
+      ? await pruneReleases(webRoot, apply, target)
+      : new Set<string>()
+    await retireOrphanedReleaseUnits(webRoot, apply, sweptSites)
     const after = diskUsage('/')
     console.log(`Root disk usage after: ${after}%`)
     if (apply && after >= highWater)

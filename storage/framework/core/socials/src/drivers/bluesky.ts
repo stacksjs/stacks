@@ -372,7 +372,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
   readonly provider: 'bluesky' = 'bluesky'
   characterLimit = 300
   /** Downloads an image given by address. Guarded against private addresses; replace it in a test. */
-  fetchImage = fetchPostImage
+  fetchImage: typeof fetchPostImage = fetchPostImage
 
   protected service: string
 

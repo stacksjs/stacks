@@ -24,7 +24,7 @@ import { lockFileName, pluckFirstRow } from './scheduler-lock'
 export const SCHEDULER_CLAIMS_TABLE = 'scheduler_claims'
 
 /** How long a claim row is kept before the winner of a later slot prunes it. */
-export const SCHEDULER_CLAIM_RETENTION_MS = 24 * 60 * 60 * 1000
+export const SCHEDULER_CLAIM_RETENTION_MS: number = 24 * 60 * 60 * 1000
 
 type AdminDb = { unsafe: (sql: string) => Promise<unknown> }
 

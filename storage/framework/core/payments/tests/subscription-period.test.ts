@@ -53,9 +53,23 @@ mock.module('@stacksjs/database/runtime', () => ({
   },
 }))
 
+// The sync, answering null (a subscription it cannot attach, so the row is
+// written directly) unless a test attaches it.
+const syncs: Array<{ subscription: unknown, options: unknown }> = []
+let syncAnswer: unknown = null
+const realSync = { ...await import('../src/billable/subscription-sync') }
+mock.module('../src/billable/subscription-sync', () => ({
+  ...realSync,
+  syncStripeSubscription: async (subscription: unknown, options: unknown) => {
+    syncs.push({ subscription, options })
+    return syncAnswer
+  },
+}))
+
 afterAll(() => {
   mock.module('../src/drivers/stripe', () => realStripeModule)
   mock.module('@stacksjs/database/runtime', () => realDatabase)
+  mock.module('../src/billable/subscription-sync', () => realSync)
 })
 
 const { manageSubscription, stripeTimestamp } = await import('../src/billable/subscription')
@@ -72,6 +86,8 @@ function subscription(fields: { itemEnd?: number, ownEnd?: number }): Stripe.Sub
 beforeEach(() => {
   updates.length = 0
   writes.length = 0
+  syncs.length = 0
+  syncAnswer = null
 })
 
 describe('subscriptionPeriodEnd', () => {
@@ -148,5 +164,31 @@ describe('manageSubscription.resume', () => {
     expect(updates[0]).toMatchObject({ id: 'sub_1', params: { cancel_at_period_end: false } })
     expect((updates[0]!.options as { idempotencyKey?: string }).idempotencyKey).toBeString()
     expect(writes).toEqual([{ table: 'subscriptions', values: { ends_at: null }, where: ['provider_id', 'sub_1'] }])
+  })
+})
+
+// Stored like a webhook's change, so `onSubscriptionSynced` handlers hear a
+// cancellation the app's own user made; Stripe's webhook for it later found
+// the row already written and reported nothing.
+describe('a change made here is stored through the sync', () => {
+  it('syncs Stripe\'s answer to a cancel or a resume, and writes nothing besides', async () => {
+    syncAnswer = { providerId: 'sub_1', changed: true }
+    subscriptionReturned = subscription({ itemEnd: 1790000000 })
+
+    await manageSubscription.cancelAtPeriodEnd('sub_1')
+    await manageSubscription.resume('sub_1')
+
+    expect(syncs).toEqual([
+      { subscription: subscriptionReturned, options: { refetch: false } },
+      { subscription: subscriptionReturned, options: { refetch: false } },
+    ])
+    expect(writes).toEqual([])
+  })
+
+  it('writes the row directly only when the sync cannot attach the subscription', async () => {
+    subscriptionReturned = subscription({ itemEnd: 1790000000 })
+    await manageSubscription.cancelAtPeriodEnd('sub_1')
+    expect(syncs).toHaveLength(1)
+    expect(writes).toHaveLength(1)
   })
 })

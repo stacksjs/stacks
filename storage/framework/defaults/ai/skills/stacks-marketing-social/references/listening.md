@@ -245,7 +245,7 @@ A post is an outlier against its own account, not against the internet. A 40,000
 ## Per-Platform Notes
 
 ### LinkedIn
-- **Browser-driven** (any browser tool with a persistent session; mind the account risk). See [LinkedIn & X - use the browser](#linkedin--x--use-the-browser)
+- **Browser-driven** (any browser tool with a persistent session; mind the account risk). See [LinkedIn & X - use the browser](#linkedin--x---use-the-browser)
 - **First-hour comments matter most** - algorithm weights early engagement heavily. Prioritize posts <2h old from target accounts.
 - Comments with 5+ words get more reach than reactions
 - Replying to other commenters can put you in front of their network

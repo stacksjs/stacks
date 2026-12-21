@@ -3716,6 +3716,9 @@ async function runSshDeploy(args: {
   if (ok && environment === 'production' && !onlySite)
     await syncRoutesAfterDeploy(resolvedDeployEnv, log)
 
+  if (ok)
+    await uploadBrowserSourceMapsAfterDeploy(resolvedDeployEnv, log)
+
   if (ok && dnsAllowed && publishedDns[0]) {
     const { probePublicHttpsReachability } = await import('../deploy-reachability')
     const cloudflareCdnEnabled = tsCloudConfig?.infrastructure?.compute?.proxy?.cdn?.provider === 'cloudflare'
@@ -6140,6 +6143,40 @@ export async function syncRoutesAfterDeploy(deployEnv: Record<string, string>, l
   }
 }
 
+export async function uploadBrowserSourceMapsAfterDeploy(
+  deployEnv: Record<string, string>,
+  logger: typeof log,
+  release?: string,
+): Promise<void> {
+  try {
+    const { config } = await import('@stacksjs/config')
+    const monitoring = (config as { monitoring?: import('@stacksjs/types').MonitoringConfig }).monitoring
+    if (!monitoring?.browser?.bughq || monitoring.browser.bughq.uploadSourceMaps === false)
+      return
+
+    const { uploadBrowserSourceMaps } = await import('@stacksjs/error-handling/browser-bughq')
+    const result = await uploadBrowserSourceMaps({
+      root: p.projectPath(),
+      config: monitoring,
+      release: release || deployEnv.BUGHQ_RELEASE || deployEnv.APP_RELEASE || process.env.BUGHQ_RELEASE || process.env.APP_RELEASE,
+      token: deployEnv.BUGHQ_UPLOAD_TOKEN || process.env.BUGHQ_UPLOAD_TOKEN,
+      env: { ...process.env, ...deployEnv },
+    })
+    if (result.skipped) {
+      if (result.message.includes('BUGHQ_UPLOAD_TOKEN'))
+        logger.warn(`BugHQ: ${result.message}`)
+      return
+    }
+    if (result.failed > 0)
+      logger.warn(`BugHQ: ${result.message}`)
+    else if (result.uploaded > 0)
+      logger.success(`BugHQ: ${result.message}`)
+  }
+  catch (error) {
+    logger.warn(`BugHQ: browser source maps not uploaded (${error instanceof Error ? error.message : String(error)}).`)
+  }
+}
+
 /**
  * Whether this deploy found, or made, the registrar point at the declared
  * provider. The CDN step reads it to know that a zone still pending at the
@@ -6478,6 +6515,11 @@ async function deployToFlyProvider(tsCloudConfig: any, environment: string, verb
     })
 
     log.success(`Deployed to ${result.url}`)
+    await uploadBrowserSourceMapsAfterDeploy(
+      await resolveDeployEnvValues(deployEnv, tsCloudConfig, envFile),
+      log,
+      commit || release,
+    )
     if (result.untouched.length > 0)
       log.warn(`Left ${result.untouched.length} Machine(s) the config no longer accounts for: ${result.untouched.join(', ')}. Remove them with \`fly machine destroy\` once nothing needs their data.`)
     for (const certificate of result.certificates) {

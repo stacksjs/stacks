@@ -267,6 +267,26 @@ function loadSecurityHeadersModule(): SecurityHeadersModule {
   return cachedSecurityHeadersModule
 }
 
+function ensureSecurityHeaders(res: Response): Response {
+  const { applySecurityHeaders } = loadSecurityHeadersModule()
+  try {
+    applySecurityHeaders(res.headers)
+    return res
+  }
+  catch {
+    const headers = new Headers(res.headers)
+    applySecurityHeaders(headers)
+    const cloned = new Response(res.body, {
+      status: res.status,
+      statusText: res.statusText,
+      headers,
+    })
+    if ((res as unknown as Record<symbol, unknown>)[ENRICHED_NOT_FOUND_RESPONSE] === true)
+      (cloned as unknown as Record<symbol, unknown>)[ENRICHED_NOT_FOUND_RESPONSE] = true
+    return cloned
+  }
+}
+
 function setRuntimeComplianceProfileLazy(profile: unknown): void {
   pendingComplianceProfile = profile
   if (cachedSecurityHeadersModule)
@@ -513,6 +533,43 @@ async function loadErrorHandlerModule(): Promise<ErrorHandlerModule> {
 
 async function createErrorResponse(...args: Parameters<ErrorHandlerModule['createErrorResponse']>): Promise<Response> {
   return (await loadErrorHandlerModule()).createErrorResponse(...args)
+}
+
+async function finalizeEarlyErrorResponse(
+  req: EnhancedRequest,
+  response: Response,
+  routeMiddleware?: readonly string[],
+): Promise<Response> {
+  try {
+    applyRequestedResponseHeaders(req, response.headers)
+    const reqId = req._requestId as string | undefined
+    const startNs = req._startNs as bigint | undefined
+    const total = startNs != null ? Number(process.hrtime.bigint() - startNs) / 1_000_000 : null
+    if (total != null)
+      mergeServerTiming(response.headers, `total;dur=${total.toFixed(1)}`)
+    if (reqId && !response.headers.has('x-request-id'))
+      response.headers.set('X-Request-ID', reqId)
+  }
+  catch { /* immutable headers — leave response headers alone */ }
+
+  runAfterResponse(req, response.status, elapsedSinceStart(req) ?? 0)
+
+  if (req._corsConfig)
+    return await applyCorsIfConfigured(req, response)
+
+  // If body parsing or `.rateLimit()` failed before the route's `cors`
+  // middleware ran, still apply the configured CORS policy when an Origin
+  // header is present so cross-origin SPAs receive the 400/413/429 cleanly.
+  if (req.headers.has('origin') && routeMiddleware?.some(m => m === 'cors' || m.startsWith('cors:'))) {
+    try {
+      const cors = cachedCorsPreflightModule ??= await import(resolveDefaultsPath('app/Middleware/Cors.ts')) as CorsPreflightModule
+      req._corsConfig = cors.getResolvedCorsConfig()
+      return await applyCorsIfConfigured(req, response)
+    }
+    catch { /* CORS policy unavailable — return original error response */ }
+  }
+
+  return response
 }
 
 async function createMiddlewareErrorResponse(...args: Parameters<ErrorHandlerModule['createMiddlewareErrorResponse']>): Promise<Response> {
@@ -1904,8 +1961,19 @@ function applyRequestedResponseHeaders(req: EnhancedRequest, headers: Headers): 
   if (!requested || typeof requested !== 'object')
     return
   for (const [name, value] of Object.entries(requested as Record<string, unknown>)) {
-    if (typeof value === 'string')
-      headers.set(name, value)
+    const isSetCookie = name.toLowerCase() === 'set-cookie'
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        if (typeof entry === 'string')
+          headers.append(name, entry)
+      }
+    }
+    else if (typeof value === 'string') {
+      if (isSetCookie)
+        headers.append(name, value)
+      else
+        headers.set(name, value)
+    }
   }
 }
 
@@ -2147,10 +2215,11 @@ function createMiddlewareHandler(
       }
       catch (err) {
         const error = err instanceof Error ? err : new Error(String(err))
-        return createMiddlewareErrorResponse(
+        const errRes = await createMiddlewareErrorResponse(
           error as Error & { statusCode?: number, status?: number },
           req,
         )
+        return finalizeEarlyErrorResponse(req, errRes, routeState?.middleware)
       }
     }
     // bun-router dispatches only after its enhancer has installed both its
@@ -2254,13 +2323,23 @@ function createMiddlewareHandler(
         const hasCanMiddleware = routeState?.middleware?.some(
           m => typeof m === 'string' && (m === 'can' || m.startsWith('can:')),
         ) === true
+        const bindingError = (resolution as { error?: unknown }).error
+
+        if (bindingError !== undefined) {
+          report(bindingError, { label: `[Router] Route model binding '${paramName}'` })
+          if (!hasCanMiddleware) {
+            const err = bindingError instanceof Error ? bindingError : new Error(String(bindingError))
+            const unavailable = await createErrorResponse(err, enhancedReq, { status: 503 })
+            return await finalizeEarlyErrorResponse(enhancedReq, unavailable, routeState?.middleware)
+          }
+        }
 
         if (resolution.model === undefined) {
           if (!isExplicitBinding && column === undefined && hasCanMiddleware) {
             continue
           }
           const notFound = await createNotFoundErrorResponse(new URL(enhancedReq.url).pathname, enhancedReq)
-          return await applyCorsIfConfigured(enhancedReq, notFound)
+          return await finalizeEarlyErrorResponse(enhancedReq, notFound, routeState?.middleware)
         }
 
         const shouldScope = lastParentParam !== undefined && (
@@ -2315,7 +2394,7 @@ function createMiddlewareHandler(
               : runWithRequestArgument(enhancedReq, wrappedBase!, enhancedReq))
       }
       catch (error) {
-        preparedBaseResult = createHandlerErrorResponse(error, enhancedReq, routeKey, router)
+        preparedBaseResult = createHandlerErrorResponse(error, enhancedReq, handlerKey || routeKey, router)
       }
       hasPreparedBaseResult = true
       if (preparedBaseResult instanceof Response) {
@@ -2344,10 +2423,11 @@ function createMiddlewareHandler(
           // rateLimit() throws HttpError(429) with Retry-After headers
           // already attached. Route through the shared error responder
           // so the 429 shape matches every other framework error.
-          return createMiddlewareErrorResponse(
+          const errRes = await createMiddlewareErrorResponse(
             err as Error & { statusCode?: number, status?: number, headers?: Record<string, string> },
             req,
           )
+          return finalizeEarlyErrorResponse(req, errRes, routeState?.middleware)
         }
       }
 
@@ -2569,7 +2649,10 @@ function createMiddlewareHandler(
               if (!chainBudget) {
                 chainBudget = new Promise<never>((_, reject) => {
                   chainTimer = setTimeout(
-                    () => reject(new Error(`Middleware '${runningMiddleware}' exceeded ${MIDDLEWARE_TIMEOUT_MS}ms`)),
+                    () => reject(Object.assign(
+                      new Error(`Middleware '${runningMiddleware}' exceeded ${MIDDLEWARE_TIMEOUT_MS}ms`),
+                      { status: 504, statusCode: 504 },
+                    )),
                     MIDDLEWARE_TIMEOUT_MS,
                   )
                   chainTimer.unref?.()
@@ -2622,15 +2705,18 @@ function createMiddlewareHandler(
             // Accept both `statusCode` (Express convention) and `status`
             // (HttpError convention) so framework auth/validation throws
             // surface as 4xx instead of falling through to a 500 page.
-            const errorResponse = ('statusCode' in err || 'status' in err)
+            const hasExplicitStatus = 'statusCode' in err || 'status' in err
+            const rawStatus = hasExplicitStatus
+              ? Number((err as { statusCode?: unknown, status?: unknown }).statusCode ?? (err as { status?: unknown }).status)
+              : 500
+            if (!Number.isFinite(rawStatus) || rawStatus >= 500)
+              report(err, { label: `[Router] Middleware '${middlewareName}'`, status: Number.isFinite(rawStatus) ? rawStatus : 500 })
+            const errorResponse = hasExplicitStatus
               ? await createMiddlewareErrorResponse(
                   err as Error & { statusCode?: number, status?: number },
                   enhancedReq,
                 )
-              : await (() => {
-                  log.error(`[Router] Middleware '${middlewareName}' threw an unexpected error:`, err)
-                  return createErrorResponse(err, enhancedReq, { status: 500 })
-                })()
+              : await createErrorResponse(err, enhancedReq, { status: 500 })
             // Attach Server-Timing to the error response too — same
             // shape as the success path, so dashboards don't have to
             // special-case errored requests.
@@ -2858,12 +2944,20 @@ function createMiddlewareHandler(
           try {
             const text = await response.clone().text()
             const parsed = JSON.parse(text)
-            // JSON-RPC has its own wire envelope; correlation belongs in headers.
+            // JSON-RPC owns its envelope. Refresh the correlation ID on replays
+            // while preserving the spelling used by Problem Details.
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.jsonrpc !== '2.0') {
+              if (typeof parsed.requestId === 'string' || errorMediaType === 'application/problem+json') {
+                parsed.requestId = reqId
+                delete parsed.request_id
+              }
+              else {
+                parsed.request_id = reqId
+              }
               const newHeaders = new Headers(response.headers)
               newHeaders.delete('content-length')
               setHeaders(newHeaders)
-              response = new Response(JSON.stringify({ ...parsed, request_id: reqId }), {
+              response = new Response(JSON.stringify(parsed), {
                 status: response.status,
                 statusText: response.statusText,
                 headers: newHeaders,
@@ -3019,9 +3113,10 @@ function createMiddlewareHandler(
 
         const runAfterJsonBody = (raw: string): Response | Promise<Response> => {
           if (raw.length > maxBytes || (raw.length * 3 > maxBytes && Buffer.byteLength(raw) > maxBytes)) {
-            return import('@stacksjs/error-handling/http-error').then(({ HttpError }) =>
-              createMiddlewareErrorResponse(new HttpError(413, 'Payload Too Large') as Error & { statusCode?: number, status?: number }, req),
-            )
+            return import('@stacksjs/error-handling/http-error').then(async ({ HttpError }) => {
+              const errRes = await createMiddlewareErrorResponse(new HttpError(413, 'Payload Too Large') as Error & { statusCode?: number, status?: number }, req)
+              return finalizeEarlyErrorResponse(req, errRes, routeState?.middleware)
+            })
           }
           req._bodyParsed = true
           req._rawBody = raw
@@ -3036,9 +3131,10 @@ function createMiddlewareHandler(
             }
             catch (parseErr) {
               const message = parseErr instanceof Error ? parseErr.message : 'Invalid JSON'
-              return import('@stacksjs/error-handling/http-error').then(({ HttpError }) =>
-                createMiddlewareErrorResponse(new HttpError(400, `Invalid JSON body: ${message}`) as Error & { statusCode?: number, status?: number }, req),
-              )
+              return import('@stacksjs/error-handling/http-error').then(async ({ HttpError }) => {
+                const errRes = await createMiddlewareErrorResponse(new HttpError(400, `Invalid JSON body: ${message}`) as Error & { statusCode?: number, status?: number }, req)
+                return finalizeEarlyErrorResponse(req, errRes, routeState?.middleware)
+              })
             }
           }
 
@@ -3057,7 +3153,7 @@ function createMiddlewareHandler(
               : wrappedBase!(req)
           }
           catch (error) {
-            preparedBaseResult = createHandlerErrorResponse(error, req, routeKey, router)
+            preparedBaseResult = createHandlerErrorResponse(error, req, handlerKey || routeKey, router)
           }
 
           if (preparedBaseResult instanceof Response) {
@@ -3073,12 +3169,13 @@ function createMiddlewareHandler(
           return handleAsyncInContext(req, preparedBaseResult, true)
         }
 
-        return (req as unknown as Request).text().then(runAfterJsonBody, (err) => {
+        return (req as unknown as Request).text().then(runAfterJsonBody, async (err) => {
           const error = err instanceof Error ? err : new Error(String(err))
-          return createMiddlewareErrorResponse(
+          const errRes = await createMiddlewareErrorResponse(
             error as Error & { statusCode?: number, status?: number },
             req,
           )
+          return finalizeEarlyErrorResponse(req, errRes, routeState?.middleware)
         })
       }
 
@@ -4696,7 +4793,9 @@ let generateRequestId = (): string => {
 
 /** The `{ field: messages[] }` map a validation error carries, if it carries one. */
 function validationFieldErrors(error: unknown): Record<string, string[]> | undefined {
-  const errors = ((error as { details?: unknown })?.details as { errors?: unknown } | undefined)?.errors
+  const fromDetails = ((error as { details?: unknown })?.details as { errors?: unknown } | undefined)?.errors
+  const fromTopLevel = (error as { errors?: unknown })?.errors
+  const errors = fromDetails ?? fromTopLevel
   if (!errors || typeof errors !== 'object' || Array.isArray(errors))
     return undefined
   const entries = Object.entries(errors as Record<string, unknown>)
@@ -4892,6 +4991,10 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
     const status = (e as { status?: number, statusCode?: number })?.status
       ?? (e as { status?: number, statusCode?: number })?.statusCode
     if (typeof status === 'number') throw e
+    if ((req as unknown as Request).signal?.aborted) {
+      const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+      throw new HttpError(499, 'Client Closed Request')
+    }
     log.debug('[stacks-router] Body parsing failed:', e)
   }
 }
@@ -5262,10 +5365,13 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
               res = await fallbackRouteHandler(enhanced)
             }
             else if (res.status === 404 || res.status === 405) {
+              const isMethodNotAllowed = res.status === 405
               const isUnmatched404 = res.status === 404 ? await isUnmatchedRouteResponse(res, req) : false
               const custom = await renderRouterRefusalResponse(res, req, { isUnmatched404 })
               if (custom)
                 res = custom
+              if (isMethodNotAllowed || isUnmatched404)
+                res = ensureSecurityHeaders(res)
             }
 
             responseStatus = res.status
@@ -6637,10 +6743,17 @@ export function nativeRouteErrorResponse(): Response {
   return new Response(JSON.stringify(internalServerErrorBody()), { status: 500, headers: loadSecurityHeadersModule().createJsonSecurityHeaders() })
 }
 
-function handleDirectNativeRouteError(router: NativeRouterInternals, error: unknown): Response | Promise<Response> {
-  console.error('Error handling request:', error)
-  return router.errorHandler
-    ? router.errorHandler(error instanceof Error ? error : new Error(String(error)))
+function handleDirectNativeRouteError(
+  router: NativeRouterInternals,
+  error: unknown,
+  request?: EnhancedRequest,
+): Response | Promise<Response> {
+  const err = error instanceof Error ? error : new Error(String(error))
+  report(err, { label: '[Router] native route' })
+  if (router.errorHandler)
+    return router.errorHandler(err)
+  return request
+    ? createErrorResponse(err, request, { status: 500 })
     : nativeRouteErrorResponse()
 }
 
@@ -6737,7 +6850,7 @@ function buildDirectNativeHandlers(
             : response.then(
                 result => finalizeResponse(applyDirectNativeCookies(nativeRouter, result, enhancedRequest), request),
                 (error) => {
-                  const result = handleDirectNativeRouteError(nativeRouter, error)
+                  const result = handleDirectNativeRouteError(nativeRouter, error, enhancedRequest)
                   return result instanceof Response
                     ? finalizeResponse(result, request)
                     : result.then(response => finalizeResponse(response, request))
@@ -6745,7 +6858,7 @@ function buildDirectNativeHandlers(
               )
         }
         catch (error) {
-          const result = handleDirectNativeRouteError(nativeRouter, error)
+          const result = handleDirectNativeRouteError(nativeRouter, error, enhancedRequest)
           return result instanceof Response
             ? finalizeResponse(result, request)
             : result.then(response => finalizeResponse(response, request))

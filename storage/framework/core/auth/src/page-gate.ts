@@ -1,4 +1,4 @@
-import { log } from '@stacksjs/logging'
+import { report } from '@stacksjs/logging'
 import { Auth } from './authentication'
 import { authCookieName } from './cookie-auth'
 import { MFA_ENROLLMENT_PATH, mfaEnrollmentPending } from './mfa'
@@ -75,6 +75,9 @@ export function uncheckedSignInResponse(): Response {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store, private',
       'Retry-After': '5',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
     },
   })
 }
@@ -94,9 +97,9 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
   const enrollTo = options.enrollTo ?? MFA_ENROLLMENT_PATH
   const validate = options.validate ?? (token => Auth.getUserFromToken(token))
 
-  /** A lookup that failed: logged, and answered as neither signed in nor signed out. */
+  /** A lookup that failed: reported with stack/context, and answered as neither signed in nor signed out. */
   function unchecked(error: unknown): typeof UNCHECKED {
-    log.error(`[auth] The page gate could not check a sign-in: ${error instanceof Error ? error.message : String(error)}`)
+    report(error, { label: '[auth] Page gate could not check sign-in', status: 503 })
     return UNCHECKED
   }
 
@@ -140,7 +143,16 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
    */
   async function signInPage(ctx: StxPageContext): Promise<string> {
     const token = ctx.cookies[authCookieName({ name: options.cookieName })]
-    const ended = token && !options.validate ? await sessionEndOf(token) : null
+    let ended: string | null = null
+    if (token && !options.validate) {
+      try {
+        ended = await sessionEndOf(token)
+      }
+      catch (error) {
+        // Best-effort reason tag: a lookup failure must not block the login redirect.
+        unchecked(error)
+      }
+    }
     return ended ? `${redirectTo}${redirectTo.includes('?') ? '&' : '?'}signed_out=${ended}` : redirectTo
   }
 
@@ -163,8 +175,16 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
         // Signed in, but required to have a second factor it does not have:
         // enrollment is the only page it may see until it has one. Only the
         // default validation knows the account behind the token.
-        if (!options.validate && !isEnrollmentPage(req) && await mfaEnrollmentPending(user as { id: unknown }))
-          return ctx.redirect(enrollTo)
+        if (!options.validate && !isEnrollmentPage(req)) {
+          try {
+            if (await mfaEnrollmentPending(user as { id: unknown }))
+              return ctx.redirect(enrollTo)
+          }
+          catch (error) {
+            unchecked(error)
+            return uncheckedSignInResponse()
+          }
+        }
         // Stamped as the route `Auth` middleware stamps it. This gate replaces
         // that middleware on pages, and what runs after it reads the user from
         // the request: `can:ability` (`authenticatedUser()`), `request.user()`

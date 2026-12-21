@@ -129,7 +129,7 @@ class JobRegistry {
 }
 
 // Global job registry
-export const jobRegistry = new JobRegistry()
+export const jobRegistry: JobRegistry = new JobRegistry()
 
 /**
  * Discover jobs from the app/Jobs directory

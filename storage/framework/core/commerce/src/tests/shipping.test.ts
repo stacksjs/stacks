@@ -11,7 +11,7 @@ describe('Shipping Methods Module', () => {
   describe('store', () => {
     it('should format shipping options correctly', async () => {
       // Create test shipping methods
-      const request1 = {
+      const request1: Parameters<typeof store>[0] = {
         name: 'Standard Shipping',
         base_rate: 500,
         status: 'active',
@@ -19,10 +19,9 @@ describe('Shipping Methods Module', () => {
 
       await store(request1)
 
-      const request2 = {
+      const request2: Parameters<typeof store>[0] = {
         name: 'Express Shipping',
         base_rate: 1500,
-        zones: JSON.stringify(['North America', 'Europe']),
         status: 'active',
       }
 
@@ -32,9 +31,9 @@ describe('Shipping Methods Module', () => {
       const options = await formatShippingOptions()
 
       expect(options.length).toBe(2)
-      expect(options[0].name).toBeDefined()
-      expect(options[0].base_rate).toBeDefined()
-      expect(options[0].status).toBeDefined()
+      expect(options[0]?.name).toBeDefined()
+      expect(options[0]?.base_rate).toBeDefined()
+      expect(options[0]?.status).toBeDefined()
     })
   })
 
@@ -53,7 +52,7 @@ describe('Shipping Methods Module', () => {
   describe('fetch', () => {
     it('should get active shipping methods only', async () => {
       // Create an active shipping method
-      const activeRequest = {
+      const activeRequest: Parameters<typeof store>[0] = {
         name: 'Active Shipping',
         base_rate: 1000,
         status: 'active',
@@ -61,7 +60,7 @@ describe('Shipping Methods Module', () => {
       await store(activeRequest)
 
       // Create an inactive shipping method
-      const inactiveRequest = {
+      const inactiveRequest: Parameters<typeof store>[0] = {
         name: 'Inactive Shipping',
         base_rate: 1500,
         status: 'inactive',
@@ -69,7 +68,7 @@ describe('Shipping Methods Module', () => {
       await store(inactiveRequest)
 
       // Create a draft shipping method
-      const draftRequest = {
+      const draftRequest: Parameters<typeof store>[0] = {
         name: 'Draft Shipping',
         base_rate: 2000,
         status: 'draft',
@@ -81,8 +80,8 @@ describe('Shipping Methods Module', () => {
 
       // Should only return active methods
       expect(activeMethods.length).toBe(1)
-      expect(activeMethods[0].name).toBe('Active Shipping')
-      expect(activeMethods[0].status).toBe('active')
+      expect(activeMethods[0]?.name).toBe('Active Shipping')
+      expect(activeMethods[0]?.status).toBe('active')
     })
   })
 })

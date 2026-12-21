@@ -123,7 +123,7 @@ export const FRAMEWORK_TYPES_SUPPORT_DIRECTORY = {
 }
 
 /** Declarations the runtime generates per app; syncing them would clobber that. */
-export const GENERATED_FRAMEWORK_TYPES = ['server-auto-imports.d.ts', 'browser-auto-imports.d.ts']
+export const GENERATED_FRAMEWORK_TYPES = ['server-auto-imports.d.ts', 'browser-auto-imports.d.ts'] as const
 
 function copyDirectoryIfChanged(
   source: string,

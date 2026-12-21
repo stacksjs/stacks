@@ -519,6 +519,8 @@ Build the desktop application
 | `--import` | Web view app: add targets built on another machine (their output folder, with its build.json) to this build, checked against their recorded hashes | value, required | - |
 | `--identity` | Web view app, macOS: the certificate to sign with (or DESKTOP_SIGNING_IDENTITY). A release needs a Developer ID Application certificate | value, required | - |
 | `--native` | Build the AppKit app (`macos`) when the config also declares a web view app | boolean, optional | `false` |
+| `--config` | Path to a desktop config directory or config/desktop.ts file | value, required | - |
+| `--root` | Directory holding config/desktop.ts and its native screens | value, required | - |
 | `--tray` | Build as a menu-bar / system tray utility (hides dock icon) | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
@@ -2249,6 +2251,8 @@ Start the desktop app development server
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--native` | Run the AppKit app (`macos`) when the config also declares a web view app | boolean, optional | `false` |
+| `--config` | Path to a desktop config directory or config/desktop.ts file | value, required | - |
+| `--root` | Directory holding config/desktop.ts and its native screens | value, required | - |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 

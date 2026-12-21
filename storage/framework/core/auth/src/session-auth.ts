@@ -628,7 +628,7 @@ export async function sessionCheck(
  * deadline later, so no session outlives the lifetime its sign-in set
  * (stacksjs/stacks#3602).
  */
-export async function sessionRefresh(sessionId: string, ttlMs = 24 * 60 * 60 * 1000): Promise<boolean> {
+export async function sessionRefresh(sessionId: string, ttlMs: number = 24 * 60 * 60 * 1000): Promise<boolean> {
   const identifier = sessionCredentialIdentifier(sessionId)
   if (!identifier) return false
   sessionId = identifier
@@ -725,7 +725,16 @@ export async function sessionRefresh(sessionId: string, ttlMs = 24 * 60 * 60 * 1
   }
 }
 
-export const SessionAuth = {
+export interface SessionAuthFacade {
+  login: typeof sessionLogin
+  logout: typeof sessionLogout
+  destroyAll: typeof sessionDestroyAll
+  user: typeof sessionUser
+  check: typeof sessionCheck
+  refresh: typeof sessionRefresh
+}
+
+export const SessionAuth: SessionAuthFacade = {
   login: sessionLogin,
   logout: sessionLogout,
   destroyAll: sessionDestroyAll,

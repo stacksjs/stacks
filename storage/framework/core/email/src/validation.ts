@@ -18,7 +18,7 @@
  *
  * Requires a single `@` separating local part and domain.
  */
-export const ENVELOPE_ADDRESS = /^[^\s<>"\\@\x00-\x1f\x7f]+@[^\s<>"\\@\x00-\x1f\x7f]+$/
+export const ENVELOPE_ADDRESS: RegExp = /^[^\s<>"\\@\x00-\x1f\x7f]+@[^\s<>"\\@\x00-\x1f\x7f]+$/
 
 /**
  * Throw if `addr` isn't a clean envelope address. The error message

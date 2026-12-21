@@ -30,7 +30,7 @@ export default new Action({
   description: 'Buyer-submitted review tied to a shipped order. Marked pending until moderated.',
   method: 'POST',
 
-  async handle(request: any) {
+  async handle(request) {
     await rateLimit('review-submit', 5).per('minute')
 
     const orderId = Number(request.get('order_id') ?? 0)

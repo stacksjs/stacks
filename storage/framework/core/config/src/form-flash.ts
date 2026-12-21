@@ -76,20 +76,47 @@ const SECRET_PHRASES = ['api key', 'private key', 'card number', 'security code'
  * typed again costs less than a secret sent back.
  */
 const FORBIDDEN_FIELD_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const DONT_FLASH_SYMBOL = Symbol.for('stacks.exceptions.dontFlash')
 
-export function flashableField(name: string): boolean {
-  if (FORBIDDEN_FIELD_KEYS.has(name))
-    return false
-  const words = name
+function normalizeFieldWords(name: string): string {
+  return name
     .replace(/([a-z\d])([A-Z])/g, '$1 $2')
     .replace(/[^a-z\d]+/gi, ' ')
     .trim()
     .toLowerCase()
+}
+
+function isConfiguredDontFlash(name: string, normalizedWords: string): boolean {
+  const configured = (globalThis as Record<symbol, unknown>)[DONT_FLASH_SYMBOL]
+  if (!(configured instanceof Set) || configured.size === 0)
+    return false
+
+  const lower = name.toLowerCase()
+  const lastSegment = lower.includes('.') ? lower.slice(lower.lastIndexOf('.') + 1) : lower
+  for (const entry of configured) {
+    if (typeof entry !== 'string' || entry.length === 0)
+      continue
+    const entryLower = entry.toLowerCase()
+    if (lower === entryLower || lastSegment === entryLower)
+      return true
+    const entryWords = normalizeFieldWords(entry)
+    if (entryWords && normalizedWords === entryWords)
+      return true
+  }
+  return false
+}
+
+export function flashableField(name: string): boolean {
+  if (FORBIDDEN_FIELD_KEYS.has(name))
+    return false
+  const words = normalizeFieldWords(name)
   if (!words)
     return false
   if (words.split(' ').some(word => SECRET_WORDS.has(word)))
     return false
-  return !SECRET_PHRASES.some(phrase => words.includes(phrase))
+  if (SECRET_PHRASES.some(phrase => words.includes(phrase)))
+    return false
+  return !isConfiguredDontFlash(name, words)
 }
 
 /**

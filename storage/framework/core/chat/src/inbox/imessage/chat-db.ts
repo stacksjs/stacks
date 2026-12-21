@@ -16,7 +16,7 @@ import { decodeAttributedBody } from './typedstream'
  * archiving is a copy plus Messages' own Delete, never a flag flipped here.
  */
 
-export const DEFAULT_MESSAGES_DB = join(homedir(), 'Library', 'Messages', 'chat.db')
+export const DEFAULT_MESSAGES_DB: string = join(homedir(), 'Library', 'Messages', 'chat.db')
 
 /** Seconds between the Unix epoch and Apple's (2001-01-01T00:00:00Z). */
 const APPLE_EPOCH_OFFSET_S = 978_307_200

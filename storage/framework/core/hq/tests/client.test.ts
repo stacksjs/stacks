@@ -141,6 +141,26 @@ describe('readers', () => {
     expect(result).toEqual({ ok: true, data: [{ id: 'i1', title: 'TypeError', culprit: 'app.ts', errorType: 'TypeError', level: 'error', status: 'unresolved', count: 12, firstSeen: '2026-03-01', lastSeen: '2026-03-02' }] })
   })
 
+  test('issues.list forwards tag, since, and limit query filters (#3716)', async () => {
+    const { fetch, calls } = respond({ issues: [] })
+    const client = createHqClient({ services, fetch })
+
+    const single = await client.issues.list({
+      status: 'unresolved',
+      tag: 'team:42',
+      since: '2026-12-01T00:00:00Z',
+      limit: 25,
+    })
+    expect(single).toEqual({ ok: true, data: [] })
+    expect(calls[0]!.url).toBe(
+      'https://bughq.test/api/projects/p%201/issues?status=unresolved&tag=team%3A42&since=2026-12-01T00%3A00%3A00Z&limit=25',
+    )
+
+    const multi = await client.issues.list({ tag: ['team:42', '  ', 'env:prod'] })
+    expect(multi).toEqual({ ok: true, data: [] })
+    expect(calls[1]!.url).toBe('https://bughq.test/api/projects/p%201/issues?tag=team%3A42&tag=env%3Aprod')
+  })
+
   test('a project reader without a project, or a refused key, is unavailable', async () => {
     const noProject = createHqClient({ services: { loghq: { url: 'https://loghq.test', readKey: 'k' } }, ...respond({ logs: [] }) })
     expect(await noProject.logs.list()).toMatchObject({ ok: false, reason: 'not_configured' })

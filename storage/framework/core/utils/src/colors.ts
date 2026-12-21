@@ -60,7 +60,7 @@ const colors = {
   strikethrough: isColorSupported ? '\x1B[9m' : '',
 }
 
-type ColorFn = (_text: string | number) => string
+export type ColorFn = (_text: string | number) => string
 
 function createColorFn(code: string, endCode: string = colors.reset): ColorFn {
   return (text: string | number): string => {
@@ -70,56 +70,56 @@ function createColorFn(code: string, endCode: string = colors.reset): ColorFn {
 }
 
 // Color functions
-export const black = createColorFn(colors.black)
-export const red = createColorFn(colors.red)
-export const green = createColorFn(colors.green)
-export const yellow = createColorFn(colors.yellow)
-export const blue = createColorFn(colors.blue)
-export const magenta = createColorFn(colors.magenta)
-export const cyan = createColorFn(colors.cyan)
-export const white = createColorFn(colors.white)
-export const gray = createColorFn(colors.gray)
-export const grey = gray
+export const black: ColorFn = createColorFn(colors.black)
+export const red: ColorFn = createColorFn(colors.red)
+export const green: ColorFn = createColorFn(colors.green)
+export const yellow: ColorFn = createColorFn(colors.yellow)
+export const blue: ColorFn = createColorFn(colors.blue)
+export const magenta: ColorFn = createColorFn(colors.magenta)
+export const cyan: ColorFn = createColorFn(colors.cyan)
+export const white: ColorFn = createColorFn(colors.white)
+export const gray: ColorFn = createColorFn(colors.gray)
+export const grey: ColorFn = gray
 
 // Bright colors
-export const lightRed = createColorFn(colors.lightRed)
-export const lightGreen = createColorFn(colors.lightGreen)
-export const lightYellow = createColorFn(colors.lightYellow)
-export const lightBlue = createColorFn(colors.lightBlue)
-export const lightMagenta = createColorFn(colors.lightMagenta)
-export const lightCyan = createColorFn(colors.lightCyan)
-export const lightGray = createColorFn(colors.lightGray)
-export const lightGrey = lightGray
+export const lightRed: ColorFn = createColorFn(colors.lightRed)
+export const lightGreen: ColorFn = createColorFn(colors.lightGreen)
+export const lightYellow: ColorFn = createColorFn(colors.lightYellow)
+export const lightBlue: ColorFn = createColorFn(colors.lightBlue)
+export const lightMagenta: ColorFn = createColorFn(colors.lightMagenta)
+export const lightCyan: ColorFn = createColorFn(colors.lightCyan)
+export const lightGray: ColorFn = createColorFn(colors.lightGray)
+export const lightGrey: ColorFn = lightGray
 
 // Background colors
-export const bgBlack = createColorFn(colors.bgBlack)
-export const bgRed = createColorFn(colors.bgRed)
-export const bgGreen = createColorFn(colors.bgGreen)
-export const bgYellow = createColorFn(colors.bgYellow)
-export const bgBlue = createColorFn(colors.bgBlue)
-export const bgMagenta = createColorFn(colors.bgMagenta)
-export const bgCyan = createColorFn(colors.bgCyan)
-export const bgWhite = createColorFn(colors.bgWhite)
+export const bgBlack: ColorFn = createColorFn(colors.bgBlack)
+export const bgRed: ColorFn = createColorFn(colors.bgRed)
+export const bgGreen: ColorFn = createColorFn(colors.bgGreen)
+export const bgYellow: ColorFn = createColorFn(colors.bgYellow)
+export const bgBlue: ColorFn = createColorFn(colors.bgBlue)
+export const bgMagenta: ColorFn = createColorFn(colors.bgMagenta)
+export const bgCyan: ColorFn = createColorFn(colors.bgCyan)
+export const bgWhite: ColorFn = createColorFn(colors.bgWhite)
 
 // Bright background colors
-export const bgLightRed = createColorFn(colors.bgLightRed)
-export const bgLightGreen = createColorFn(colors.bgLightGreen)
-export const bgLightYellow = createColorFn(colors.bgLightYellow)
-export const bgLightBlue = createColorFn(colors.bgLightBlue)
-export const bgLightMagenta = createColorFn(colors.bgLightMagenta)
-export const bgLightCyan = createColorFn(colors.bgLightCyan)
+export const bgLightRed: ColorFn = createColorFn(colors.bgLightRed)
+export const bgLightGreen: ColorFn = createColorFn(colors.bgLightGreen)
+export const bgLightYellow: ColorFn = createColorFn(colors.bgLightYellow)
+export const bgLightBlue: ColorFn = createColorFn(colors.bgLightBlue)
+export const bgLightMagenta: ColorFn = createColorFn(colors.bgLightMagenta)
+export const bgLightCyan: ColorFn = createColorFn(colors.bgLightCyan)
 
 // Text formatting
-export const bold = createColorFn(colors.bold)
-export const dim = createColorFn(colors.dim)
-export const italic = createColorFn(colors.italic)
-export const underline = createColorFn(colors.underline)
-export const inverse = createColorFn(colors.inverse)
-export const hidden = createColorFn(colors.hidden)
-export const strikethrough = createColorFn(colors.strikethrough)
+export const bold: ColorFn = createColorFn(colors.bold)
+export const dim: ColorFn = createColorFn(colors.dim)
+export const italic: ColorFn = createColorFn(colors.italic)
+export const underline: ColorFn = createColorFn(colors.underline)
+export const inverse: ColorFn = createColorFn(colors.inverse)
+export const hidden: ColorFn = createColorFn(colors.hidden)
+export const strikethrough: ColorFn = createColorFn(colors.strikethrough)
 
 // Reset
-export const reset = createColorFn(colors.reset, '')
+export const reset: ColorFn = createColorFn(colors.reset, '')
 
 // Strip colors from text
 export function stripColors(text: string): string {
@@ -132,8 +132,53 @@ export function supportsColor(): boolean {
   return !!isColorSupported
 }
 
+export interface TerminalColors {
+  black: ColorFn
+  red: ColorFn
+  green: ColorFn
+  yellow: ColorFn
+  blue: ColorFn
+  magenta: ColorFn
+  cyan: ColorFn
+  white: ColorFn
+  gray: ColorFn
+  grey: ColorFn
+  lightRed: ColorFn
+  lightGreen: ColorFn
+  lightYellow: ColorFn
+  lightBlue: ColorFn
+  lightMagenta: ColorFn
+  lightCyan: ColorFn
+  lightGray: ColorFn
+  lightGrey: ColorFn
+  bgBlack: ColorFn
+  bgRed: ColorFn
+  bgGreen: ColorFn
+  bgYellow: ColorFn
+  bgBlue: ColorFn
+  bgMagenta: ColorFn
+  bgCyan: ColorFn
+  bgWhite: ColorFn
+  bgLightRed: ColorFn
+  bgLightGreen: ColorFn
+  bgLightYellow: ColorFn
+  bgLightBlue: ColorFn
+  bgLightMagenta: ColorFn
+  bgLightCyan: ColorFn
+  bold: ColorFn
+  dim: ColorFn
+  italic: ColorFn
+  underline: ColorFn
+  inverse: ColorFn
+  hidden: ColorFn
+  strikethrough: ColorFn
+  reset: ColorFn
+  stripColors: typeof stripColors
+  supportsColor: typeof supportsColor
+}
+
 // Default export
-export default {
+const terminalColors: TerminalColors = {
   black,
   red,
   green,
@@ -177,3 +222,5 @@ export default {
   stripColors,
   supportsColor,
 }
+
+export default terminalColors

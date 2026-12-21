@@ -18,14 +18,10 @@ export default new Action({
   name: 'AcceptOrderOfferAction',
   description: 'Add a discounted post-purchase offer to an order just placed.',
   method: 'POST',
-  notice: (result: { status: string }) => result.status === 'requires_action'
-    ? 'Your bank needs you to confirm this payment. We have reserved the items for you.'
-    : result.status === 'pending'
-      ? 'Added to your order. We will confirm the payment shortly.'
-      : 'Added to your order.',
-  next: (result: { order_id: number, key: string }) => `/orders/${result.order_id}?key=${encodeURIComponent(result.key)}`,
 
-  async handle(request: any) {
+  // `handle` comes before `notice` and `next`, which take its result unannotated:
+  // TypeScript reads the object in order, so they are told what it returns.
+  async handle(request) {
     const key = String(request.get('key') ?? '')
     const order = await orderForKey(request.get('order_id'), key)
     if (!order)
@@ -65,4 +61,11 @@ export default new Action({
           : 422
     return refuse(result.message, { status })
   },
+
+  notice: result => result.status === 'requires_action'
+    ? 'Your bank needs you to confirm this payment. We have reserved the items for you.'
+    : result.status === 'pending'
+      ? 'Added to your order. We will confirm the payment shortly.'
+      : 'Added to your order.',
+  next: result => `/orders/${result.order_id}?key=${encodeURIComponent(result.key)}`,
 })

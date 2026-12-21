@@ -146,7 +146,7 @@ export function sqlStatementsOf(content: string, options?: SqlStatementsOptions)
  * name itself. `$` is legal in a Postgres identifier after the first
  * character, and a generated enum type can carry one.
  */
-export const SQL_IDENTIFIER = String.raw`(?:["'\`[]?[\w$]+["'\`\]]?\.)?["'\`[]?([\w$]+)["'\`\]]?`
+export const SQL_IDENTIFIER: string = String.raw`(?:["'\`[]?[\w$]+["'\`\]]?\.)?["'\`[]?([\w$]+)["'\`\]]?`
 
 /**
  * The enum types a set of statements creates, lowercased.

@@ -38,10 +38,10 @@ describe('Shipping Zone Module', () => {
       expect(options.length).toBe(2)
 
       // Verify structure of options
-      expect(options[0].id).toBeDefined()
-      expect(options[0].name).toBeDefined()
-      expect(options[0].status).toBeDefined()
-      expect(options[0].countries).toBeDefined()
+      expect(options[0]?.id).toBeDefined()
+      expect(options[0]?.name).toBeDefined()
+      expect(options[0]?.status).toBeDefined()
+      expect(options[0]?.countries).toBeDefined()
 
       // Verify names are present
       const names = options.map(opt => opt.name)
@@ -71,8 +71,8 @@ describe('Shipping Zone Module', () => {
 
       expect(activeZones).toBeDefined()
       expect(activeZones.length).toBe(1)
-      expect(activeZones[0].name).toBe('Active Zone')
-      expect(activeZones[0].status).toBe('active')
+      expect(activeZones[0]?.name).toBe('Active Zone')
+      expect(activeZones[0]?.status).toBe('active')
     })
   })
 

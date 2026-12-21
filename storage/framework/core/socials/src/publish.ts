@@ -47,7 +47,7 @@ export const DRIVER_DID_FIELD = {
   mastodon: 'instanceUrl',
   instagram: 'accountId',
   threads: 'userId',
-} as const satisfies Record<SocialCredentialPlatform, string | null>
+} as const
 
 /** Driver constructor options that come from a credential rather than a default. */
 export interface SocialDriverOptions {

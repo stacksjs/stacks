@@ -12,10 +12,11 @@ import type { EnhancedRequest } from '@stacksjs/bun-router/runtime'
 import { response } from '@stacksjs/bun-router/runtime'
 import { lstatSync, statSync } from 'node:fs'
 import { isAbsolute, relative, sep } from 'node:path'
-import { log, report } from '@stacksjs/logging/runtime'
+import { log } from '@stacksjs/logging/runtime'
 import { appPath, projectPath, storagePath } from '@stacksjs/path/project'
 import type { RequestInstance } from '@stacksjs/types'
 import { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
+import { problemDetailsBody, wantsProblemJson } from './error-body'
 import { type FormRefusal, formRefusalOf } from './refuse'
 import './request-augmentation'
 import type {
@@ -151,10 +152,28 @@ export function validationFailureResponse(errors: Record<string, string[]>): Res
   return response.validationError(errors) as Response
 }
 
+function formPageFallbackFromBody(req: Request): string | null {
+  // When `Referrer-Policy: no-referrer` (or a privacy extension) strips the
+  // `Referer` header, forms may include a hidden `_from` or `_redirect_back`
+  // local path. Only accept POSTed form-body values (never query params) and
+  // reject cross-site submissions or non-local paths to prevent open redirects.
+  const site = req.headers.get('sec-fetch-site')
+  if (site && site !== 'same-origin')
+    return null
+  const formBody = (req as Request & { formBody?: Record<string, unknown> }).formBody
+  if (!formBody || typeof formBody !== 'object')
+    return null
+  const candidate = formBody._from ?? formBody._redirect_back
+  if (typeof candidate !== 'string')
+    return null
+  const trimmed = candidate.trim()
+  return isLocalPagePath(trimmed) ? trimmed : null
+}
+
 function formPage(req: Request): string | null {
   const referer = req.headers.get('referer')
   if (!referer)
-    return null
+    return formPageFallbackFromBody(req)
   let page: URL
   try {
     page = new URL(referer)
@@ -251,7 +270,16 @@ function escapeHtml(text: string): string {
 function refusedFormDocument(errors: Record<string, string[]>, status = 422): Response {
   const messages = Object.values(errors).flat().map(message => `<li>${escapeHtml(message)}</li>`).join('')
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>This form could not be submitted</title></head><body style="margin:0;font-family:system-ui,sans-serif;background:#fafafa;color:#171717"><main style="max-width:32rem;margin:15vh auto;padding:0 1.5rem"><h1 style="font-size:1.25rem;margin:0 0 .75rem">This form could not be submitted</h1><ul style="margin:0 0 1rem;padding-left:1.25rem;line-height:1.6">${messages}</ul><p style="margin:0;color:#525252">Go back to the form, correct it and send it again.</p></main></body></html>`
-  return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+  return new Response(html, {
+    status,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'SAMEORIGIN',
+      'referrer-policy': 'strict-origin-when-cross-origin',
+    },
+  })
 }
 
 export function validationRefusal(req: EnhancedRequest, errors: Record<string, string[]>, responder?: ValidationResponder): Response {
@@ -294,7 +322,17 @@ function hookAnswer(answer: Response, req: EnhancedRequest): Response {
 
 export function maybeRefuseMiddlewareForm(error: unknown, req: EnhancedRequest): Response | undefined {
   const refusal = formRefusalOf(error)
-  return refusal && isPageFormPost(req) ? refusedByAction(req, refusal) : undefined
+  if (!refusal || !isPageFormPost(req))
+    return undefined
+  const response = refusedByAction(req, refusal)
+  const extraHeaders = (error as { headers?: Record<string, string> } | null)?.headers
+  if (extraHeaders && typeof extraHeaders === 'object') {
+    for (const [name, value] of Object.entries(extraHeaders)) {
+      if (value && !response.headers.has(name) && name.toLowerCase() !== 'content-type')
+        response.headers.set(name, value)
+    }
+  }
+  return response
 }
 
 function answeredWithData(result: unknown): boolean {
@@ -308,14 +346,52 @@ function answeredWithData(result: unknown): boolean {
 function noticeDocument(notice: string): Response {
   const text = escapeHtml(notice)
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text}</title></head><body style="margin:0;font-family:system-ui,sans-serif;background:#fafafa;color:#171717"><main style="max-width:32rem;margin:15vh auto;padding:0 1.5rem"><p role="status" style="font-size:1.25rem;margin:0">${text}</p></main></body></html>`
-  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'SAMEORIGIN',
+      'referrer-policy': 'strict-origin-when-cross-origin',
+    },
+  })
+}
+
+function refusalAsProblemDetails(refusal: FormRefusal, req: EnhancedRequest): Response {
+  let instance: string | undefined
+  try {
+    instance = new URL(req.url).pathname
+  }
+  catch {
+    instance = undefined
+  }
+  const problem = problemDetailsBody({
+    status: refusal.status,
+    code: refusal.field ? 'validation_failed' : 'request_refused',
+    title: refusal.status === 422 ? 'Unprocessable Entity' : 'Request Refused',
+    detail: refusal.message,
+    instance,
+    requestId: typeof req._requestId === 'string' ? req._requestId : undefined,
+    ...(refusal.field ? { errors: { [refusal.field]: [refusal.message] } } : {}),
+  })
+  return new Response(JSON.stringify(problem), {
+    status: problem.status,
+    headers: {
+      'Content-Type': 'application/problem+json; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+    },
+  })
 }
 
 function actionAnswer(result: unknown, req: EnhancedRequest, action: RouterAction): Response {
   const { formatResult } = getHost()
-  if (!isPageFormPost(req))
-    return formatResult(result, req)
   const refusal = formRefusalOf(result)
+  if (!isPageFormPost(req)) {
+    if (refusal && wantsProblemJson(req.headers))
+      return refusalAsProblemDetails(refusal, req)
+    return formatResult(result, req)
+  }
   if (refusal)
     return refusedByAction(req, refusal)
   if (!answeredWithData(result))
@@ -542,7 +618,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
   const actionMayHaveRouteParams = routeSeparator === -1
     || handlerKey.indexOf('{', routeSeparator + 1) !== -1
 
-  const prepareRequest = (req: EnhancedRequest): Response | undefined => {
+  const prepareRequest = (req: EnhancedRequest): Response | { precognitionAsyncOnly: string[] } | undefined => {
     const precognitionHeader = req.headers.get('Precognition')
     const requestHasQuery = req.url.includes('?')
     const precognition = precognitionHeader === null && !requestHasQuery
@@ -566,9 +642,11 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         true,
         requestHasQuery,
       )
-      return precognitionResult.valid
-        ? precognitionSuccess()
-        : validationFailureResponse(precognitionResult.errors)
+      if (!precognitionResult.valid)
+        return validationFailureResponse(precognitionResult.errors)
+      if (asyncValidationEntries.length > 0)
+        return { precognitionAsyncOnly: precognition.only }
+      return precognitionSuccess()
     }
 
     if (action.validations) {
@@ -578,24 +656,37 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     }
   }
 
-  const rethrowActionError = (handleError: unknown): never => {
-    report(handleError, { label: `[Router] action.handle() for '${handlerKey}'` })
-    throw handleError
-  }
+  // Unhandled action exceptions propagate to the router's `createHandlerErrorResponse`
+  // boundary so they are logged and reported once (through `Exceptions`) rather than
+  // being double-logged here and again in `stacks-router.ts`.
 
-  const runAsyncValidations = async (req: EnhancedRequest): Promise<Response | undefined> => {
+  const runAsyncValidations = async (
+    req: EnhancedRequest,
+    options?: { onlyFields?: string[], precognition?: boolean },
+  ): Promise<Response | undefined> => {
     const valMod = validationMod ?? loadActionValidationModule()
-    const input = valMod.getRequestInput(req, asyncValidationEntries, actionMayHaveRouteParams, req.url.includes('?'))
+    const entries = options?.onlyFields && options.onlyFields.length > 0
+      ? asyncValidationEntries.filter(([field]) => options.onlyFields!.includes(field))
+      : asyncValidationEntries
+    if (entries.length === 0)
+      return options?.precognition ? precognitionSuccess() : undefined
+
+    const input = valMod.getRequestInput(req, entries, actionMayHaveRouteParams, req.url.includes('?'))
     let errors: Record<string, string[]> | undefined
-    for (const entry of asyncValidationEntries) {
+    for (const entry of entries) {
       const [field, validation] = entry
       const rule = validation.rule as unknown as { validateAsync: (value: unknown) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
       let result: { valid: boolean, errors?: Array<{ message: string }> }
       try {
         result = await rule.validateAsync(input[field])
       }
-      catch {
-        result = { valid: false, errors: [{ message: `${field} validation failed` }] }
+      catch (err) {
+        const status = (err as { status?: unknown, statusCode?: unknown } | null)?.status
+          ?? (err as { statusCode?: unknown } | null)?.statusCode
+        const isValidationThrow = status === 422 || (err instanceof Error && err.name === 'ValidationError')
+        if (!isValidationThrow)
+          throw err
+        result = { valid: false, errors: [{ message: err instanceof Error && err.message ? err.message : `${field} validation failed` }] }
       }
       if (result.valid) continue
       const { decorate } = entry[2] ??= valMod.createValidationFieldLabel(field)
@@ -604,6 +695,8 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
       ;(errors ??= Object.create(null))[field] = messages
     }
+    if (options?.precognition)
+      return errors ? validationFailureResponse(errors) : precognitionSuccess()
     return errors ? validationRefusal(req, errors, action.validationResponse) : undefined
   }
 
@@ -615,29 +708,14 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         req._forceJson = true
       req._requestValidationRules = requestValidationRules
 
-      try {
-        const earlyResponse = prepareRequest(req)
-        if (earlyResponse)
-          return earlyResponse
+      const earlyResponse = prepareRequest(req)
+      if (earlyResponse instanceof Response)
+        return earlyResponse
 
-        const result = action.handle(req)
-        return result instanceof Promise
-          ? result.then(
-              (value) => {
-                try {
-                  return actionAnswer(value, req, action)
-                }
-                catch (error) {
-                  return rethrowActionError(error)
-                }
-              },
-              rethrowActionError,
-            )
-          : actionAnswer(result, req, action)
-      }
-      catch (handleError) {
-        return rethrowActionError(handleError)
-      }
+      const result = action.handle(req)
+      return result instanceof Promise
+        ? result.then(value => actionAnswer(value, req, action))
+        : actionAnswer(result, req, action)
     }
   }
 
@@ -649,43 +727,44 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
       req._forceJson = true
     }
     req._requestValidationRules = requestValidationRules
-    try {
-      const earlyResponse = prepareRequest(req)
-      if (earlyResponse)
-        return earlyResponse
+    const earlyResponse = prepareRequest(req)
+    if (earlyResponse instanceof Response)
+      return earlyResponse
+    if (earlyResponse && 'precognitionAsyncOnly' in earlyResponse)
+      return (await runAsyncValidations(req, { onlyFields: earlyResponse.precognitionAsyncOnly, precognition: true }))!
 
-      if (asyncValidationEntries.length > 0) {
-        const refusal = await runAsyncValidations(req)
-        if (refusal)
-          return refusal
-      }
-
-      if (typeof action.authorize === 'function') {
-        const pendingAuth = action.authorize(req)
-        const auth = pendingAuth !== null && (typeof pendingAuth === 'object' || typeof pendingAuth === 'function')
-          ? await pendingAuth
-          : pendingAuth
-        if (auth instanceof Response) return hookAnswer(auth, req)
-        if (auth === false) {
-          return Response.json({ error: 'Forbidden' }, { status: 403 })
-        }
-      }
-
-      if (typeof action.before === 'function') {
-        const pendingBefore = action.before(req)
-        const pre = pendingBefore !== null && (typeof pendingBefore === 'object' || typeof pendingBefore === 'function')
-          ? await pendingBefore
-          : pendingBefore
-        if (pre instanceof Response) return hookAnswer(pre, req)
-      }
-
-      const pendingResult = action.handle(req)
-      const result = pendingResult instanceof Promise ? await pendingResult : pendingResult
-      return actionAnswer(result, req, action)
+    if (asyncValidationEntries.length > 0) {
+      const refusal = await runAsyncValidations(req)
+      if (refusal)
+        return refusal
     }
-    catch (handleError) {
-      return rethrowActionError(handleError)
+
+    if (typeof action.authorize === 'function') {
+      const pendingAuth = action.authorize(req)
+      const auth = pendingAuth !== null && (typeof pendingAuth === 'object' || typeof pendingAuth === 'function')
+        ? await pendingAuth
+        : pendingAuth
+      if (auth instanceof Response) return hookAnswer(auth, req)
+      if (auth === false) {
+        if (isPageFormPost(req))
+          return refusedByAction(req, { message: 'You are not allowed to perform this action.', status: 403 })
+        const { createMiddlewareErrorResponse } = await import('./error-handler')
+        const forbidden = Object.assign(new Error('Forbidden'), { name: 'Forbidden', status: 403 })
+        return await createMiddlewareErrorResponse(forbidden, req)
+      }
     }
+
+    if (typeof action.before === 'function') {
+      const pendingBefore = action.before(req)
+      const pre = pendingBefore !== null && (typeof pendingBefore === 'object' || typeof pendingBefore === 'function')
+        ? await pendingBefore
+        : pendingBefore
+      if (pre instanceof Response) return hookAnswer(pre, req)
+    }
+
+    const pendingResult = action.handle(req)
+    const result = pendingResult instanceof Promise ? await pendingResult : pendingResult
+    return actionAnswer(result, req, action)
   }
 }
 

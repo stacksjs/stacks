@@ -42,4 +42,4 @@ export function watchPausable<T>(
 }
 
 /** Alias for watchPausable */
-export const pausableWatch = watchPausable
+export const pausableWatch: typeof watchPausable = watchPausable

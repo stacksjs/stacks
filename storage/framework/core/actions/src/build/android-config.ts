@@ -88,7 +88,7 @@ const CAPABILITY_KEYS = {
   browser: 'enableBrowser',
   sounds: 'enableSounds',
   textToSpeech: 'enableTextToSpeech',
-} as const satisfies Partial<Record<keyof MobileCapabilities, `enable${string}`>>
+} as const
 
 export { CAPABILITY_KEYS as ANDROID_CAPABILITY_KEYS }
 

@@ -7,7 +7,7 @@ Excerpted and adapted from *Founding Marketing* by Corey Haines.
 ## Contents
 - [The long, slow SaaS ramp of death](#the-long-slow-saas-ramp-of-death)
 - [Two real growth patterns (and the exponential myth)](#two-real-growth-patterns-and-the-exponential-myth)
-- [Layering growth curves: Channel × Product × Market](#layering-growth-curves--channel--product--market)
+- [Layering growth curves: Channel × Product × Market](#layering-growth-curves---channel--product--market)
 - [The 70/20/10 resource-allocation rule](#the-702010-resource-allocation-rule)
 - [Weekly tracking cadence and plateau alerts](#weekly-tracking-cadence-and-plateau-alerts)
 - [The 3-3-2-2-2 VC growth path](#the-3-3-2-2-2-vc-growth-path)

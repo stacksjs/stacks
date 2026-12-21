@@ -36,7 +36,7 @@ export type ResourceRequest = globalThis.Request | Record<string, unknown>
  * Wrapper value types for conditional inclusion
  */
 export class MissingValue {
-  static instance = new MissingValue()
+  static instance: MissingValue = new MissingValue()
   isMissing(): boolean {
     return true
   }

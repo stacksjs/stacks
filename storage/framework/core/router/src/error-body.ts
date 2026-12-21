@@ -20,6 +20,8 @@ export interface ErrorResponseBody {
   status: number
   timestamp: string
   details?: Record<string, unknown>
+  /** Development-only diagnostics (stack, handler, recent queries). Never emitted in production/staging. */
+  debug?: Record<string, unknown>
 }
 
 export interface ErrorBodyOptions {
@@ -27,6 +29,7 @@ export interface ErrorBodyOptions {
   message: string
   status: number
   details?: Record<string, unknown>
+  debug?: Record<string, unknown>
 }
 
 /** An error answer's body, in the standard shape. */
@@ -39,6 +42,8 @@ export function errorBody(options: ErrorBodyOptions): ErrorResponseBody {
   }
   if (options.details)
     body.details = options.details
+  if (options.debug)
+    body.debug = options.debug
   return body
 }
 
@@ -95,7 +100,7 @@ export function problemDetailsBody(options: ProblemDetailsOptions): ProblemDetai
   return body
 }
 
-/** Whether a request explicitly accepts RFC 9457 `application/problem+json`. */
+/** Whether a request explicitly accepts RFC 9457 `application/problem+json` with `q > 0`. */
 export function wantsProblemJson(headers?: Headers | Record<string, string | undefined> | null): boolean {
   if (!headers) return false
   let accept = ''
@@ -107,7 +112,24 @@ export function wantsProblemJson(headers?: Headers | Record<string, string | und
     const key = Object.keys(rec).find(k => k.toLowerCase() === 'accept')
     accept = key ? String(rec[key] ?? '') : ''
   }
-  return accept.toLowerCase().includes('application/problem+json')
+  if (!accept) return false
+  for (const part of accept.split(',')) {
+    const [rawType = '', ...params] = part.trim().toLowerCase().split(';')
+    if (rawType.trim() !== 'application/problem+json')
+      continue
+    let q = 1
+    for (const param of params) {
+      const trimmed = param.trim()
+      if (trimmed.startsWith('q=')) {
+        const parsed = Number(trimmed.slice(2).trim())
+        q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
+        break
+      }
+    }
+    if (q > 0)
+      return true
+  }
+  return false
 }
 
 /**

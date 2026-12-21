@@ -52,7 +52,7 @@ async function configuredDriver(
  * The config and database imports stay lazy so defining flags at application
  * boot cannot create a config/database module cycle.
  */
-export const Feature = new FeatureFlagManager({
+export const Feature: FeatureFlagManager = new FeatureFlagManager({
   // Flags defined as classes or objects in app/Features are registered before the first read.
   discover: true,
   driver: async () => {
@@ -63,7 +63,7 @@ export const Feature = new FeatureFlagManager({
   },
 })
 
-export const featureFlags = Feature
+export const featureFlags: FeatureFlagManager = Feature
 
 /** Run `fn` inside a per-request in-memory memoization cache on the global `Feature` facade. */
 export function runWithFeatureCache<T>(fn: () => T): T {

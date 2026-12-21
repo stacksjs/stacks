@@ -65,14 +65,22 @@ const fakeStripe = {
       account.calls.push(['subscriptions.update', id, params, options])
       const sub = account.subscriptions.get(id)
       const byLookup = (priceId: string) => [...account.prices.values()].find(p => p.id === priceId)
-      const items: any[] = []
-      for (const item of params.items ?? []) {
-        if (item.deleted)
-          continue
-        const existing = sub.items.data.find((i: any) => i.id === item.id)
-        items.push({ ...(existing ?? { id: `si_${items.length}_${Date.now()}` }), price: byLookup(item.price), quantity: item.quantity, current_period_end: 1_800_000_000 })
+      if ('cancel_at_period_end' in params)
+        sub.cancel_at_period_end = params.cancel_at_period_end
+
+      if (params.items) {
+        const items: any[] = []
+
+        for (const item of params.items) {
+          if (item.deleted)
+            continue
+          const existing = sub.items.data.find((i: any) => i.id === item.id)
+          items.push({ ...(existing ?? { id: `si_${items.length}_${Date.now()}` }), price: byLookup(item.price), quantity: item.quantity, current_period_end: 1_800_000_000 })
+        }
+
+        sub.items.data = items
       }
-      sub.items.data = items
+
       return structuredClone(sub)
     },
     list: (_params: unknown) => ({ async* [Symbol.asyncIterator]() { yield* [...account.subscriptions.values()].map(s => structuredClone(s)) } }),
@@ -258,6 +266,36 @@ describe('syncStripeSubscription', () => {
     account.subscriptions.set('sub_5', stripeSubscription('sub_5', { customer: 'cus_stranger', metadata: {} }))
     expect(await syncStripeSubscription('sub_5')).toBeNull()
     expect(await row('sub_5')).toBeUndefined()
+  })
+})
+
+describe('a cancellation made through manageSubscription', () => {
+  test('reaches onSubscriptionSynced as a webhook\'s would, and the webhook after it reports nothing new', async () => {
+    const { manageSubscription } = await import('../src/billable/subscription')
+    account.subscriptions.set('sub_own', stripeSubscription('sub_own'))
+    await syncStripeSubscription('sub_own')
+    const seen: Array<{ endsAt: Date | null, previous: unknown }> = []
+    const off = onSubscriptionSynced(synced => { seen.push({ endsAt: synced.endsAt, previous: synced.previous?.endsAt ?? null }) })
+
+    try {
+      await manageSubscription.cancelAtPeriodEnd('sub_own')
+      expect(seen).toHaveLength(1)
+      expect(seen[0]!.endsAt).toEqual(new Date(1_800_000_000 * 1000))
+      expect(seen[0]!.previous).toBeNull()
+      expect((await row('sub_own'))!.ends_at).toBeTruthy()
+
+      // Stripe's webhook for the same change: the row is current, so no handler runs again.
+      await syncStripeSubscription('sub_own')
+      expect(seen).toHaveLength(1)
+
+      await manageSubscription.resume('sub_own')
+      expect(seen).toHaveLength(2)
+      expect(seen[1]!.endsAt).toBeNull()
+      expect((await row('sub_own'))!.ends_at).toBeNull()
+    }
+    finally {
+      off()
+    }
   })
 })
 

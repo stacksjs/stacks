@@ -49,7 +49,7 @@ export function nextWeekdayAfter(dayOfWeek: number, after: string): string {
 }
 
 /** Return the next occurrence of `dayOfWeek` after the local calendar date of `from` in `timezone`. */
-export function nextWeekday(dayOfWeek: number, from = new Date(), timezone?: string): string {
+export function nextWeekday(dayOfWeek: number, from: Date = new Date(), timezone?: string): string {
   return nextWeekdayAfter(dayOfWeek, zonedCalendarDate(from, timezone).date)
 }
 
