@@ -229,14 +229,22 @@ export async function ensureOutboxTable(dbHandle?: unknown): Promise<void> {
   await execWrite(dbHandle, 'CREATE INDEX IF NOT EXISTS idx_outbox_messages_status_available ON outbox_messages (status, available_at)')
 }
 
+export interface OutboxService {
+  ensureTable: typeof ensureOutboxTable
+  record<TPayload = unknown>(input: OutboxRecordInput<TPayload>, tx?: unknown): Promise<OutboxMessage<TPayload>>
+  relay<TPayload = unknown>(options: OutboxRelayOptions<TPayload>): Promise<OutboxRelayResult>
+  prune(olderThanHours?: number, options?: OutboxPruneOptions): Promise<number>
+  pendingCount(topic?: string, dbHandle?: unknown): Promise<number>
+}
+
 /**
  * Transactional Outbox service.
  */
-export const Outbox = {
+export const Outbox: OutboxService = {
   /**
    * Ensure the `outbox_messages` table exists.
    */
-  ensureTable: ensureOutboxTable as (dbHandle?: unknown) => Promise<void>,
+  ensureTable: ensureOutboxTable,
 
   /**
    * Record a message in `outbox_messages`.

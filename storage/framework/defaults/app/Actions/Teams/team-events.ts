@@ -1,4 +1,4 @@
-import type { TeamEvents } from '@stacksjs/events'
+import type { StacksEvents, TeamEvents } from '@stacksjs/events'
 import type { RequestInstance } from '@stacksjs/types'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { enqueueAfterCommit } from '@stacksjs/database/runtime'
@@ -12,7 +12,7 @@ export type TeamEventName = keyof TeamEvents
  * `announceSecurityEvent` (stacksjs/stacks#3730). Outside a transaction the
  * event is dispatched immediately.
  */
-export function announceTeamEvent<K extends TeamEventName>(event: K, payload: TeamEvents[K]): void {
+export function announceTeamEvent<K extends TeamEventName>(event: K, payload: StacksEvents[K]): void {
   const send = (): void => {
     dispatch(event, payload)
   }
