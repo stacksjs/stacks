@@ -645,6 +645,7 @@ export async function optimizePantryDeps(cwd: string = p.projectPath(), options?
   let configDeps: Record<string, string> = {}
   let configServices: string[] = []
   let configDefined: Record<string, Record<string, unknown>> = {}
+  const configGroups: Record<string, string[]> = {}
 
   try {
     const mod = await import(depsConfigPath)
@@ -667,6 +668,15 @@ export async function optimizePantryDeps(cwd: string = p.projectPath(), options?
     // ends up with a hand-written unit or a terminal somebody has to remember.
     if (config?.services?.define && typeof config.services.define === 'object')
       configDefined = config.services.define as Record<string, Record<string, unknown>>
+
+    // Services started together on demand (`pantry start test`), which nothing
+    // starts by itself: a second database the test suite also runs against.
+    if (config?.services?.groups && typeof config.services.groups === 'object') {
+      for (const [name, members] of Object.entries(config.services.groups as Record<string, unknown>)) {
+        if (Array.isArray(members))
+          configGroups[name] = members.filter((member: unknown): member is string => typeof member === 'string')
+      }
+    }
   }
   catch (err) {
     log.debug('Could not load config/deps.ts, skipping dependency optimization')
@@ -676,12 +686,19 @@ export async function optimizePantryDeps(cwd: string = p.projectPath(), options?
   const dbPackage = detectDbPackage(cwd)
   const autoStart = [...configServices]
 
+  // A database engine whose service a group names is one the project asked
+  // for by name, beside the one DB_CONNECTION selects, so it is installed and
+  // kept rather than swapped away.
+  const grouped = new Set(Object.values(configGroups).flat())
+  const groupedEngines = Object.entries(DB_CONNECTION_PACKAGES)
+    .filter(([, pkg]) => pkg.service !== undefined && grouped.has(pkg.service))
+
   if (dbPackage) {
-    // A project talks to exactly one database. Shipping the others anyway made
-    // every app install a SQLite it never opens, and left the impression that
-    // whichever engine appeared first was the one in use.
+    // A project talks to one database unless a group names another. Shipping
+    // the rest anyway made every app install a SQLite it never opens, and left
+    // the impression that whichever engine appeared first was the one in use.
     const selected = new Set(Object.entries(DB_CONNECTION_PACKAGES)
-      .filter(([, pkg]) => pkg.name === dbPackage.name)
+      .filter(([, pkg]) => pkg.name === dbPackage.name || groupedEngines.some(([, wanted]) => wanted.name === pkg.name))
       .flatMap(([connection, pkg]) => databaseAliases(connection, pkg)))
 
     const unused = new Set(Object.entries(DB_CONNECTION_PACKAGES)
@@ -714,6 +731,15 @@ export async function optimizePantryDeps(cwd: string = p.projectPath(), options?
       autoStart.push(dbPackage.service)
   }
 
+  for (const [connection, pkg] of groupedEngines) {
+    const declared = Object.keys(configDeps).some(key => databaseAliases(connection, pkg).includes(key.split('/')[0]!))
+
+    if (!declared) {
+      log.info(`A service group names ${pkg.service}, adding ${pkg.name} to dependencies`)
+      configDeps[pkg.name] = pkg.version
+    }
+  }
+
   const lines = [
     '# Auto-generated from config/deps.ts and .env sniffing.',
     '# This file is regenerated on each `buddy setup` run.',
@@ -729,8 +755,9 @@ export async function optimizePantryDeps(cwd: string = p.projectPath(), options?
   }
 
   const defined = Object.entries(configDefined)
+  const groups = Object.entries(configGroups).filter(([, members]) => members.length > 0)
 
-  if (autoStart.length > 0 || defined.length > 0) {
+  if (autoStart.length > 0 || defined.length > 0 || groups.length > 0) {
     lines.push('', 'services:', '  enabled: true')
 
     if (autoStart.length > 0) {
@@ -755,6 +782,20 @@ export async function optimizePantryDeps(cwd: string = p.projectPath(), options?
 
           lines.push(`      ${formatYamlKey(key)}: ${formatYamlScalar(value)}`)
         }
+      }
+    }
+
+    // Last in the block: pantry's group reader went by indentation only once
+    // it learned to, and an older one reads every key after `groups:` as one
+    // more group name.
+    if (groups.length > 0) {
+      lines.push('  groups:')
+
+      for (const [name, members] of groups) {
+        lines.push(`    ${formatYamlKey(name)}:`)
+
+        for (const member of members)
+          lines.push(`      - ${formatYamlScalar(member)}`)
       }
     }
   }

@@ -28,3 +28,45 @@ describe('generate:pantry-config writes deps.yaml', () => {
     finally { rmSync(cwd, { recursive: true, force: true }) }
   })
 })
+
+describe('a pantry service group', () => {
+  async function generate(env: string, deps: string): Promise<string> {
+    const cwd = mkdtempSync(join(tmpdir(), 'pantry-groups-'))
+    try {
+      mkdirSync(join(cwd, 'config'))
+      writeFileSync(join(cwd, '.env'), env)
+      writeFileSync(join(cwd, 'config/deps.ts'), deps)
+      expect(await optimizePantryDeps(cwd)).toBeTrue()
+      return readFileSync(join(cwd, 'deps.yaml'), 'utf8')
+    }
+    finally { rmSync(cwd, { recursive: true, force: true }) }
+  }
+
+  test('keeps a second database it names, beside the one DB_CONNECTION selects', async () => {
+    const yaml = await generate('DB_CONNECTION=sqlite\n', `export const config = { dependencies: { sqlite: '^3.47.2' }, services: { groups: { test: ['postgres'] } } }\n`)
+    expect(yaml).toContain('  sqlite: ^3.47.2')
+    expect(yaml).toContain('  postgresql.org: ^17.10')
+    // Named in a group, so it starts on demand, not by itself.
+    expect(yaml).not.toContain('autoStart')
+    expect(yaml.trimEnd().endsWith('  groups:\n    test:\n      - postgres')).toBeTrue()
+  })
+
+  test('keeps the version the project declared for that database', async () => {
+    const yaml = await generate('DB_CONNECTION=sqlite\n', `export const config = { dependencies: { sqlite: '^3.47.2', 'postgresql.org': '^17.12' }, services: { groups: { test: ['postgres'] } } }\n`)
+    expect(yaml).toContain('  postgresql.org: ^17.12')
+    expect(yaml).not.toContain('^17.10')
+  })
+
+  test('still drops an engine no group names', async () => {
+    const yaml = await generate('DB_CONNECTION=postgres\n', `export const config = { dependencies: { sqlite: '^3.47.2' }, services: { groups: { test: ['redis'] } } }\n`)
+    expect(yaml).not.toContain('sqlite')
+    expect(yaml).toContain('postgresql.org')
+  })
+
+  test('is written after the other services keys', async () => {
+    const yaml = await generate('DB_CONNECTION=postgres\n', `export const config = { dependencies: {}, services: { define: { worker: { command: 'bun run worker' } }, groups: { test: ['postgres'] } } }\n`)
+    const order = ['autoStart:', 'define:', 'groups:'].map(key => yaml.indexOf(`  ${key}`))
+    expect(order.every(index => index > 0)).toBeTrue()
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+})
