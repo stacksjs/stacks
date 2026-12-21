@@ -57,6 +57,9 @@ describe('Print Log Module', () => {
         timestamp: Date.parse('2026-01-10T12:30:00Z') / 1000,
       })
       expect(String(retimed?.timestamp)).toBe('2026-01-10 12:30:00')
+      const renamed = await update(Number(receipt.id), { document: 'Reprint #100', timestamp: undefined })
+      expect(renamed?.document).toBe('Reprint #100')
+      expect(String(renamed?.timestamp)).toBe('2026-01-10 12:30:00')
       expect(await destroy(Number(receipt.id))).toBe(true)
 
       const unixReceipt = await store({
