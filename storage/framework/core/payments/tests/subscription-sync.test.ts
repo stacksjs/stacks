@@ -67,16 +67,20 @@ const fakeStripe = {
       const byLookup = (priceId: string) => [...account.prices.values()].find(p => p.id === priceId)
       if ('cancel_at_period_end' in params)
         sub.cancel_at_period_end = params.cancel_at_period_end
+
       if (params.items) {
         const items: any[] = []
+
         for (const item of params.items) {
           if (item.deleted)
             continue
           const existing = sub.items.data.find((i: any) => i.id === item.id)
           items.push({ ...(existing ?? { id: `si_${items.length}_${Date.now()}` }), price: byLookup(item.price), quantity: item.quantity, current_period_end: 1_800_000_000 })
         }
+
         sub.items.data = items
       }
+
       return structuredClone(sub)
     },
     list: (_params: unknown) => ({ async* [Symbol.asyncIterator]() { yield* [...account.subscriptions.values()].map(s => structuredClone(s)) } }),
@@ -272,6 +276,7 @@ describe('a cancellation made through manageSubscription', () => {
     await syncStripeSubscription('sub_own')
     const seen: Array<{ endsAt: Date | null, previous: unknown }> = []
     const off = onSubscriptionSynced(synced => { seen.push({ endsAt: synced.endsAt, previous: synced.previous?.endsAt ?? null }) })
+
     try {
       await manageSubscription.cancelAtPeriodEnd('sub_own')
       expect(seen).toHaveLength(1)
