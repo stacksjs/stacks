@@ -12,7 +12,7 @@ import type { EnhancedRequest } from '@stacksjs/bun-router/runtime'
 import { response } from '@stacksjs/bun-router/runtime'
 import { lstatSync, statSync } from 'node:fs'
 import { isAbsolute, relative, sep } from 'node:path'
-import { log, report } from '@stacksjs/logging/runtime'
+import { log } from '@stacksjs/logging/runtime'
 import { appPath, projectPath, storagePath } from '@stacksjs/path/project'
 import type { RequestInstance } from '@stacksjs/types'
 import { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
@@ -578,10 +578,9 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     }
   }
 
-  const rethrowActionError = (handleError: unknown): never => {
-    report(handleError, { label: `[Router] action.handle() for '${handlerKey}'` })
-    throw handleError
-  }
+  // Unhandled action exceptions propagate to the router's `createHandlerErrorResponse`
+  // boundary so they are logged and reported once (through `Exceptions`) rather than
+  // being double-logged here and again in `stacks-router.ts`.
 
   const runAsyncValidations = async (req: EnhancedRequest): Promise<Response | undefined> => {
     const valMod = validationMod ?? loadActionValidationModule()
@@ -615,29 +614,14 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         req._forceJson = true
       req._requestValidationRules = requestValidationRules
 
-      try {
-        const earlyResponse = prepareRequest(req)
-        if (earlyResponse)
-          return earlyResponse
+      const earlyResponse = prepareRequest(req)
+      if (earlyResponse)
+        return earlyResponse
 
-        const result = action.handle(req)
-        return result instanceof Promise
-          ? result.then(
-              (value) => {
-                try {
-                  return actionAnswer(value, req, action)
-                }
-                catch (error) {
-                  return rethrowActionError(error)
-                }
-              },
-              rethrowActionError,
-            )
-          : actionAnswer(result, req, action)
-      }
-      catch (handleError) {
-        return rethrowActionError(handleError)
-      }
+      const result = action.handle(req)
+      return result instanceof Promise
+        ? result.then(value => actionAnswer(value, req, action))
+        : actionAnswer(result, req, action)
     }
   }
 
@@ -649,43 +633,38 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
       req._forceJson = true
     }
     req._requestValidationRules = requestValidationRules
-    try {
-      const earlyResponse = prepareRequest(req)
-      if (earlyResponse)
-        return earlyResponse
+    const earlyResponse = prepareRequest(req)
+    if (earlyResponse)
+      return earlyResponse
 
-      if (asyncValidationEntries.length > 0) {
-        const refusal = await runAsyncValidations(req)
-        if (refusal)
-          return refusal
-      }
-
-      if (typeof action.authorize === 'function') {
-        const pendingAuth = action.authorize(req)
-        const auth = pendingAuth !== null && (typeof pendingAuth === 'object' || typeof pendingAuth === 'function')
-          ? await pendingAuth
-          : pendingAuth
-        if (auth instanceof Response) return hookAnswer(auth, req)
-        if (auth === false) {
-          return Response.json({ error: 'Forbidden' }, { status: 403 })
-        }
-      }
-
-      if (typeof action.before === 'function') {
-        const pendingBefore = action.before(req)
-        const pre = pendingBefore !== null && (typeof pendingBefore === 'object' || typeof pendingBefore === 'function')
-          ? await pendingBefore
-          : pendingBefore
-        if (pre instanceof Response) return hookAnswer(pre, req)
-      }
-
-      const pendingResult = action.handle(req)
-      const result = pendingResult instanceof Promise ? await pendingResult : pendingResult
-      return actionAnswer(result, req, action)
+    if (asyncValidationEntries.length > 0) {
+      const refusal = await runAsyncValidations(req)
+      if (refusal)
+        return refusal
     }
-    catch (handleError) {
-      return rethrowActionError(handleError)
+
+    if (typeof action.authorize === 'function') {
+      const pendingAuth = action.authorize(req)
+      const auth = pendingAuth !== null && (typeof pendingAuth === 'object' || typeof pendingAuth === 'function')
+        ? await pendingAuth
+        : pendingAuth
+      if (auth instanceof Response) return hookAnswer(auth, req)
+      if (auth === false) {
+        return Response.json({ error: 'Forbidden' }, { status: 403 })
+      }
     }
+
+    if (typeof action.before === 'function') {
+      const pendingBefore = action.before(req)
+      const pre = pendingBefore !== null && (typeof pendingBefore === 'object' || typeof pendingBefore === 'function')
+        ? await pendingBefore
+        : pendingBefore
+      if (pre instanceof Response) return hookAnswer(pre, req)
+    }
+
+    const pendingResult = action.handle(req)
+    const result = pendingResult instanceof Promise ? await pendingResult : pendingResult
+    return actionAnswer(result, req, action)
   }
 }
 

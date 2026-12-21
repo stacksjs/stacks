@@ -198,15 +198,20 @@ async function resolveDeclarativeExceptions(
   const renderables = Exceptions.renderables
   if (Array.isArray(renderables) && renderables.length > 0) {
     for (const cb of renderables) {
-      const rendered = await cb(mappedError, rawReq)
-      if (rendered instanceof Response) {
-        return {
-          error: mappedError,
-          status: rendered.status,
-          shouldReport,
-          customResponse: rendered,
-          wantsProblemDetails: false,
+      try {
+        const rendered = await cb(mappedError, rawReq)
+        if (rendered instanceof Response) {
+          return {
+            error: mappedError,
+            status: rendered.status,
+            shouldReport,
+            customResponse: rendered,
+            wantsProblemDetails: false,
+          }
         }
+      }
+      catch (renderErr) {
+        log.warn('[Router] Exceptions.renderable() callback threw; falling through to default error handler', { error: renderErr })
       }
     }
   }
@@ -634,16 +639,21 @@ export async function renderRouterRefusalResponse(
   const mapped = mod.Exceptions.mapError(err)
   const rawReq = request as unknown as Request
   for (const cb of renderables) {
-    const rendered = await cb(mapped, rawReq)
-    if (rendered instanceof Response) {
-      const extraHeaders: Record<string, string> = {}
-      if (response.status === 405 && allowHeader && !rendered.headers.has('allow'))
-        extraHeaders.Allow = allowHeader
-      if (reqId && !rendered.headers.has('x-request-id'))
-        extraHeaders['X-Request-ID'] = reqId
-      return Object.keys(extraHeaders).length > 0
-        ? withErrorHeaders(rendered, extraHeaders)
-        : rendered
+    try {
+      const rendered = await cb(mapped, rawReq)
+      if (rendered instanceof Response) {
+        const extraHeaders: Record<string, string> = {}
+        if (response.status === 405 && allowHeader && !rendered.headers.has('allow'))
+          extraHeaders.Allow = allowHeader
+        if (reqId && !rendered.headers.has('x-request-id'))
+          extraHeaders['X-Request-ID'] = reqId
+        return Object.keys(extraHeaders).length > 0
+          ? withErrorHeaders(rendered, extraHeaders)
+          : rendered
+      }
+    }
+    catch (renderErr) {
+      log.warn('[Router] Exceptions.renderable() callback threw during refusal rendering; falling through', { error: renderErr })
     }
   }
 

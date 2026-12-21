@@ -2335,7 +2335,7 @@ function createMiddlewareHandler(
               : runWithRequestArgument(enhancedReq, wrappedBase!, enhancedReq))
       }
       catch (error) {
-        preparedBaseResult = createHandlerErrorResponse(error, enhancedReq, routeKey, router)
+        preparedBaseResult = createHandlerErrorResponse(error, enhancedReq, handlerKey || routeKey, router)
       }
       hasPreparedBaseResult = true
       if (preparedBaseResult instanceof Response) {
@@ -2648,7 +2648,7 @@ function createMiddlewareHandler(
                   enhancedReq,
                 )
               : await (() => {
-                  log.error(`[Router] Middleware '${middlewareName}' threw an unexpected error:`, err)
+                  report(err, { label: `[Router] Middleware '${middlewareName}'` })
                   return createErrorResponse(err, enhancedReq, { status: 500 })
                 })()
             // Attach Server-Timing to the error response too — same
@@ -3077,7 +3077,7 @@ function createMiddlewareHandler(
               : wrappedBase!(req)
           }
           catch (error) {
-            preparedBaseResult = createHandlerErrorResponse(error, req, routeKey, router)
+            preparedBaseResult = createHandlerErrorResponse(error, req, handlerKey || routeKey, router)
           }
 
           if (preparedBaseResult instanceof Response) {
