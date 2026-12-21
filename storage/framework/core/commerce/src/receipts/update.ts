@@ -3,9 +3,9 @@ import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { fetchById } from './fetch'
-import { receiptTimestamp } from './timestamp'
+import { type ReceiptWriteData, receiptTimestamp } from './timestamp'
 type ReceiptJsonResponse = ModelRow<typeof Receipt>
-type ReceiptUpdate = UpdateModelData<typeof Receipt>
+type ReceiptUpdate = ReceiptWriteData<UpdateModelData<typeof Receipt>>
 
 /**
  * Update a receipt

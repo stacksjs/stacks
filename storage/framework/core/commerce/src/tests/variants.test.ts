@@ -17,7 +17,7 @@ describe('Product Variant Module', () => {
 
   describe('bulkStore', () => {
     it('should create multiple product variants at once', async () => {
-      const requestsData = [
+      const requestsData: Parameters<typeof bulkStore>[0] = [
         {
           product_id: 1,
           variant: 'Color',

@@ -1,5 +1,9 @@
 import { formatDate } from '@stacksjs/orm'
 
+export type WaitlistProductWriteData<Data> = {
+  [Key in keyof Data]: Key extends 'notified_at' | 'purchased_at' | 'cancelled_at' ? Data[Key] | number | Date : Data[Key]
+}
+
 const statusTimestamp = {
   notified: 'notified_at',
   purchased: 'purchased_at',
