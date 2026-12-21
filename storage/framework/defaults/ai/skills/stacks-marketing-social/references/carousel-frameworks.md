@@ -6,11 +6,11 @@ A carousel is not a blog post chopped into squares. It's a swipe-through with tw
 
 ## Contents
 - [Picking a Framework](#picking-a-framework)
-- [Framework A: Value-Stack (4-14 slides)](#framework-a-value-stack-414-slides)
-- [Framework B: Problem-Proof (6-10 slides)](#framework-b-problem-proof-610-slides)
-- [Framework C: Hack List (6-10 slides)](#framework-c-hack-list-610-slides)
-- [Framework D: Rant Callout (4-8 slides)](#framework-d-rant-callout-48-slides)
-- [Framework E: Demo Walkthrough (5-11 slides)](#framework-e-demo-walkthrough-511-slides)
+- [Framework A: Value-Stack (4-14 slides)](#framework-a-value-stack-4-14-slides)
+- [Framework B: Problem-Proof (6-10 slides)](#framework-b-problem-proof-6-10-slides)
+- [Framework C: Hack List (6-10 slides)](#framework-c-hack-list-6-10-slides)
+- [Framework D: Rant Callout (4-8 slides)](#framework-d-rant-callout-4-8-slides)
+- [Framework E: Demo Walkthrough (5-11 slides)](#framework-e-demo-walkthrough-5-11-slides)
 - [Platform Notes](#platform-notes)
 - [Production Checklist](#production-checklist)
 - [Measuring What Worked](#measuring-what-worked)
