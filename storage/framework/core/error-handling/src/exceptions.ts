@@ -54,6 +54,16 @@ const DEFAULT_DONT_FLASH: readonly string[] = [
   'password_confirmation',
 ]
 
+const EXCEPTIONS_SINGLETON_KEY = Symbol.for('@stacksjs/error-handling:exceptions')
+const DONT_FLASH_SYMBOL = Symbol.for('stacks.exceptions.dontFlash')
+
+export interface PreparedExceptionReport {
+  shouldReport: boolean
+  halted: boolean
+  error: Error
+  context: Record<string, unknown>
+}
+
 const DOCS_BASE = 'https://stacksjs.com/docs/errors'
 
 const HTTP_TITLES: Record<number, string> = {
@@ -274,6 +284,14 @@ class ExceptionsConfigurator {
   private shouldRenderJsonCallbacks: ShouldRenderJsonCallback[] = []
   private problemDetailsEnabled = false
 
+  constructor() {
+    this.syncDontFlashRegistry()
+  }
+
+  private syncDontFlashRegistry(): void {
+    ;(globalThis as Record<symbol, unknown>)[DONT_FLASH_SYMBOL] = this.dontFlashKeys
+  }
+
   /**
    * Prevent one or more error classes from being reported.
    */
@@ -446,21 +464,26 @@ class ExceptionsConfigurator {
   }
 
   /**
-   * Report an error through mapping, `dontReport`, `throttle`, global `context`,
-   * custom `reportable` callbacks, and finally the registered error reporters.
-   *
-   * Returns `true` if the error passed filters and was reported, `false` if skipped.
+   * Evaluate mapping, `dontReport`, `throttle`, global `context`, and custom
+   * `reportable` callbacks without invoking default reporters. Used by both
+   * `Exceptions.report()` and `@stacksjs/logging`'s `report()` chokepoint so
+   * `app/Exceptions.ts` rules apply consistently across HTTP, queue, scheduler,
+   * and process-level error reporting.
    */
-  report(err: unknown, context?: Record<string, unknown>): boolean {
-    const mapped = this.mapError(err)
+  prepareReport(
+    err: unknown,
+    context?: Record<string, unknown>,
+    options: { skipMap?: boolean } = {},
+  ): PreparedExceptionReport {
+    const mapped = options.skipMap ? normalizeError(err) : this.mapError(err)
 
     if (!this.shouldReport(mapped))
-      return false
+      return { shouldReport: false, halted: false, error: mapped, context: {} }
 
     for (const cb of this.throttleCallbacks) {
       try {
         if (!evaluateThrottleDecision(cb(mapped)))
-          return false
+          return { shouldReport: false, halted: false, error: mapped, context: {} }
       }
       catch {
         // Throttle errors must not swallow exceptions unexpectedly.
@@ -489,11 +512,25 @@ class ExceptionsConfigurator {
       }
     }
 
-    if (!halted) {
-      const safeContext = Object.keys(mergedContext).length > 0
-        ? redactSensitiveData(mergedContext) as ErrorReportContext
+    return { shouldReport: true, halted, error: mapped, context: mergedContext }
+  }
+
+  /**
+   * Report an error through mapping, `dontReport`, `throttle`, global `context`,
+   * custom `reportable` callbacks, and finally the registered error reporters.
+   *
+   * Returns `true` if the error passed filters and was reported, `false` if skipped.
+   */
+  report(err: unknown, context?: Record<string, unknown>): boolean {
+    const prepared = this.prepareReport(err, context)
+    if (!prepared.shouldReport)
+      return false
+
+    if (!prepared.halted) {
+      const safeContext = Object.keys(prepared.context).length > 0
+        ? redactSensitiveData(prepared.context) as ErrorReportContext
         : undefined
-      captureError(mapped, safeContext)
+      captureError(prepared.error, safeContext)
     }
 
     return true
@@ -557,9 +594,14 @@ class ExceptionsConfigurator {
     const mapped = this.mapError(err)
 
     for (const cb of this.renderables) {
-      const response = await cb(mapped, request)
-      if (response instanceof Response)
-        return response
+      try {
+        const response = await cb(mapped, request)
+        if (response instanceof Response)
+          return response
+      }
+      catch {
+        // A failing custom renderable must not crash error rendering; continue to fallback.
+      }
     }
 
     const accept = (request?.headers.get('accept') ?? '').toLowerCase()
@@ -604,9 +646,14 @@ class ExceptionsConfigurator {
       return undefined
     const mapped = this.mapError(err)
     for (const cb of this.renderables) {
-      const response = await cb(mapped, request)
-      if (response instanceof Response)
-        return response
+      try {
+        const response = await cb(mapped, request)
+        if (response instanceof Response)
+          return response
+      }
+      catch {
+        // A failing custom renderable must not crash refusal rendering; continue to fallback.
+      }
     }
     return undefined
   }
@@ -623,6 +670,7 @@ class ExceptionsConfigurator {
     this.reportables = []
     this.contextCallbacks = []
     this.dontFlashKeys = new Set(DEFAULT_DONT_FLASH)
+    this.syncDontFlashRegistry()
     this.shouldRenderJsonCallbacks = []
     this.problemDetailsEnabled = false
     loadedExceptionFiles.clear()
@@ -632,8 +680,15 @@ class ExceptionsConfigurator {
 
 /**
  * Laravel 11-style declarative exception configurator.
+ * Pinned on `globalThis` so source and built subpaths share one registry.
  */
-export const Exceptions = new ExceptionsConfigurator()
+export const Exceptions: ExceptionsConfigurator = (
+  (globalThis as Record<symbol, unknown>)[EXCEPTIONS_SINGLETON_KEY] as ExceptionsConfigurator | undefined
+) ?? (() => {
+  const instance = new ExceptionsConfigurator()
+  ;(globalThis as Record<symbol, unknown>)[EXCEPTIONS_SINGLETON_KEY] = instance
+  return instance
+})()
 
 const loadedExceptionFiles = new Set<string>()
 

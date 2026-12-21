@@ -1,6 +1,7 @@
 /* eslint no-console: 0 */
 import type { LogContext, LogLevel, LogRecord, LogTransport } from '@stacksjs/types'
 import type { Logger } from '@stacksjs/ts-logs'
+import { Exceptions } from '@stacksjs/error-handling/exceptions'
 import { captureError, flushErrorReporters } from '@stacksjs/error-handling/reporters'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import process from 'node:process'
@@ -1736,31 +1737,57 @@ function statusOf(error: unknown): number | undefined {
  * (stacksjs/stacks#1934) drains it.
  */
 export function report(error: unknown, options: ReportOptions = {}): void {
-  const status = options.status ?? statusOf(error)
+  const mapped = Exceptions.mapError(error)
+  const rawStatus = statusOf(error)
+  const mappedStatus = statusOf(mapped)
+  const status = options.status ?? mappedStatus ?? rawStatus
   const isClientError = !options.reportClientErrors && typeof status === 'number' && status >= 400 && status < 500
   const message = options.label ?? 'Unhandled error'
   const context: LogContext = { ...options.context, ...(status != null ? { status } : {}) }
 
   if (isClientError) {
-    track(log.debug(`${message} (client error ${status}): ${normalizeError(error).message}`))
+    track(log.debug(`${message} (client error ${status}): ${mapped.message}`))
     return
   }
+
+  // Consult app/Exceptions.ts (`dontReport`, `throttle`, `context`, `reportable`)
+  // so declarative reporting rules govern HTTP, queue, scheduler, and process failures.
+  const captured = { ...getLogContext(), ...context, ...(options.label ? { label: options.label } : {}) }
+  const prepared = Exceptions.prepareReport(mapped, captured, { skipMap: true })
+  if (!prepared.shouldReport) {
+    track(log.debug(`${message} (suppressed by Exceptions): ${prepared.error.message}`))
+    return
+  }
+
+  const mappedChanged = error instanceof Error
+    ? prepared.error !== error
+    : (prepared.error.name !== 'Error' || prepared.error.message !== normalizeError(error).message)
+  const effectiveError = mappedChanged ? prepared.error : error
 
   // The reporter is sent what the log line carries: the ambient context (trace
   // id, shared and request context) under the caller's, so a BugHQ event can be
   // joined to its logs. It leaves the process, so both the Error and its
   // context are scrubbed whenever log lines are (stacksjs/stacks#3656, #3728).
-  const shouldScrub = isScrubbingEnabled()
-  const scrubbedError = shouldScrub ? scrubValue(error) : error
-  const captured = { ...getLogContext(), ...context, ...(options.label ? { label: options.label } : {}) }
-  captureError(
-    scrubbedError,
-    shouldScrub ? scrubValue(captured) : captured,
-    error instanceof Error && scrubbedError !== error ? { source: error } : undefined,
-  )
+  if (!prepared.halted) {
+    const shouldScrub = isScrubbingEnabled()
+    const scrubbedError = shouldScrub ? scrubValue(effectiveError) : effectiveError
+    const scrubbedContext = shouldScrub ? scrubValue(prepared.context) : prepared.context
+    const sourceError = effectiveError instanceof Error && scrubbedError !== effectiveError
+      ? effectiveError
+      : (error instanceof Error && scrubbedError !== error ? error : undefined)
+    captureError(
+      scrubbedError,
+      scrubbedContext,
+      sourceError ? { source: sourceError } : undefined,
+    )
+  }
+
+  const logContext: LogContext = { ...prepared.context }
+  if (options.label && logContext.label === options.label && !('label' in context))
+    delete logContext.label
   _insideReport++
   try {
-    track(log.error(message, error, context))
+    track(log.error(message, effectiveError, logContext))
   }
   finally {
     _insideReport--
