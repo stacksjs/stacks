@@ -1,8 +1,14 @@
+import process from 'node:process'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { HttpError } from '@stacksjs/error-handling'
 import { Middleware } from '@stacksjs/router'
 
 let rbacModule: typeof import('@stacksjs/auth/rbac') | undefined
+
+function isDevelopmentEnv(): boolean {
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
+  return env === 'development'
+}
 
 /**
  * Role Middleware
@@ -43,7 +49,10 @@ export default new Middleware({
     const hasRequired = await hasAnyRole(user, requiredRoles)
 
     if (!hasRequired) {
-      throw new HttpError(403, `User does not have any of the required roles: ${requiredRoles.join(', ')}`)
+      const message = isDevelopmentEnv()
+        ? `User does not have any of the required roles: ${requiredRoles.join(', ')}`
+        : 'Forbidden.'
+      throw new HttpError(403, message)
     }
   },
 })
