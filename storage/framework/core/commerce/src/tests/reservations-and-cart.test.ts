@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   applyModifierPreset,
   classifyModifierGroupLayout,
+  configuredSelectionCents,
   evaluateMenuPhotoReward,
   modifierGroupProgress,
   rankPopularModifierPresets,
@@ -70,6 +71,41 @@ describe('commerce reservations, multi-cart, and enhanced dish modifiers', () =>
     expect(totalCartItemCount(summaries)).toBe(5)
     expect(formatStoreNextAvailable({ openState: 'closed', opensInMinutes: 30 })).toBe('Closed · Available in 30 min')
     expect(formatStoreNextAvailable({ openState: 'closed', nextOpenLabel: '12:30PM' })).toBe('Closed · Available at 12:30PM')
+  })
+
+  test('an explicit empty optional choice clears a paid default while omitted choices keep defaults', () => {
+    const groups = [
+      { id: 1, min: 1, max: 1, options: [{ id: 10, name: 'Regular', isDefault: true, priceDeltaCents: 0 }] },
+      { id: 2, min: 0, max: 1, options: [{ id: 20, name: 'Dip', isDefault: true, priceDeltaCents: 150 }] },
+    ]
+    expect(applyModifierPreset({ groups }, { choices: { 2: [] } })).toEqual({ 1: [10], 2: [] })
+    expect(applyModifierPreset({ groups }, { choices: { 1: [] } })).toEqual({ 1: [10], 2: [20] })
+  })
+
+  test('ranks only orderable combinations and keeps per-dish counts through pricing', () => {
+    const groups = [
+      { id: 1, min: 1, max: 1, options: [{ id: 10, name: 'Regular', priceDeltaCents: 0 }] },
+      { id: 2, min: 0, max: 3, allowsQuantity: true, options: [{ id: 20, name: 'Olives', priceDeltaCents: 150 }] },
+    ]
+    const item = { id: 1, name: 'Pizza', priceCents: 1000, groups }
+    const history = [
+      { modifierIds: [10, 20, 20], count: 3 },
+      { modifierIds: [20, 10, 20], count: 2 },
+      { modifierIds: [10, 20], count: 4 },
+      { modifierIds: [20], count: 8 },
+      { modifierIds: [10, 99], count: 9 },
+      { modifierIds: [10, 20, 20, 20, 20], count: 10 },
+    ]
+    const presets = rankPopularModifierPresets(item, history, 3, count => `${count} Personen`)
+    expect(presets.map(row => [row.summary, row.countLabel])).toEqual([
+      ['Regular, 2× Olives', '5 Personen'],
+      ['Regular, Olives', '4 Personen'],
+    ])
+    const choices = applyModifierPreset(item, presets[0]!)
+    expect(choices[2]).toEqual([20, 20])
+    expect(configuredSelectionCents({ item, choices, quantity: 2 })).toBe(2600)
+    groups[1]!.allowsQuantity = false
+    expect(rankPopularModifierPresets(item, history).map(row => row.orderCount)).toEqual([4])
   })
 
   test('classifyModifierGroupLayout, rankPopularModifierPresets, selectCrossSellGroups, and evaluateMenuPhotoReward', () => {

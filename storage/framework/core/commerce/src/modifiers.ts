@@ -22,6 +22,7 @@ export interface ModifierGroup {
   name?: string
   min: number
   max: number
+  allowsQuantity?: boolean
   layout?: ModifierGroupLayout
   options: ModifierOption[]
 }
@@ -234,37 +235,48 @@ export function formatPopularPresetCount(count: number): string {
   return `${Math.max(1, n)} ${n === 1 ? 'person' : 'people'}`
 }
 
-/**
- * Rank the most popular modifier combinations for an item from historical
- * order line modifier id lists (or synthesize sensible defaults from its groups).
- */
+/** Count complete historical selections that are still available on the current menu. */
 export function rankPopularModifierPresets(
   item: Pick<CatalogItem, 'groups'>,
   historicalModifierSets: Array<{ modifierIds: number[], count?: number }>,
   maxPresets = 3,
+  formatCount: (count: number) => string = formatPopularPresetCount,
 ): PopularModifierPreset[] {
   const groups = item.groups ?? []
   if (groups.length === 0)
     return []
 
-  const optionById = new Map<number, { groupId: number, name: string }>()
+  const optionById = new Map<number, { group: ModifierGroup, name: string }>()
   for (const group of groups) {
     for (const option of group.options)
-      optionById.set(option.id, { groupId: group.id, name: option.name })
+      optionById.set(option.id, { group, name: option.name })
   }
 
   const buckets = new Map<string, { ids: number[], count: number }>()
   for (const entry of historicalModifierSets) {
-    const validIds = [...new Set((entry.modifierIds ?? []).filter(id => optionById.has(id)))].sort((a, b) => a - b)
-    if (validIds.length === 0)
+    if (!entry.modifierIds?.length)
       continue
-    const key = validIds.join(',')
+
+    const ids = [...entry.modifierIds].sort((a, b) => a - b)
+    const totals = new Map<number, number>()
+    const valid = ids.every((id, index) => {
+      const group = optionById.get(id)?.group
+      if (!group || (!group.allowsQuantity && id === ids[index - 1]))
+        return false
+      const total = (totals.get(group.id) ?? 0) + 1
+      totals.set(group.id, total)
+      return total <= group.max
+    })
+    if (!valid || groups.some(group => (totals.get(group.id) ?? 0) < group.min))
+      continue
+
+    const key = ids.join(',')
     const add = Math.max(1, Math.round(Number(entry.count ?? 1)))
     const current = buckets.get(key)
     if (current)
       current.count += add
     else
-      buckets.set(key, { ids: validIds, count: add })
+      buckets.set(key, { ids, count: add })
   }
 
   const ranked = [...buckets.values()]
@@ -275,19 +287,21 @@ export function rankPopularModifierPresets(
     const choices: Record<number, number[]> = {}
     for (const group of groups)
       choices[group.id] = []
-    const names: string[] = []
+    const counts = new Map<number, number>()
     for (const id of bucket.ids) {
-      const info = optionById.get(id)
-      if (!info)
-        continue
-      choices[info.groupId] = [...(choices[info.groupId] ?? []), id]
-      names.push(info.name)
+      const { group } = optionById.get(id)!
+      choices[group.id]!.push(id)
+      counts.set(id, (counts.get(id) ?? 0) + 1)
     }
+    const summary = [...counts].slice(0, 3).map(([id, count]) => {
+      const { name } = optionById.get(id)!
+      return count > 1 ? `${count}× ${name}` : name
+    }).join(', ')
     return {
       rank: idx + 1,
       orderCount: bucket.count,
-      countLabel: formatPopularPresetCount(bucket.count),
-      summary: names.slice(0, 3).join(', '),
+      countLabel: formatCount(bucket.count),
+      summary,
       choices,
     }
   })
@@ -301,7 +315,7 @@ export function applyModifierPreset(
   const base = defaultModifierChoices(item)
   for (const group of item.groups ?? []) {
     const picked = preset.choices[group.id]
-    if (Array.isArray(picked) && picked.length > 0)
+    if (Array.isArray(picked) && (picked.length > 0 || group.min === 0))
       base[group.id] = picked.slice(0, Math.max(1, group.max))
   }
   return base
