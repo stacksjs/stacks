@@ -535,6 +535,43 @@ async function createErrorResponse(...args: Parameters<ErrorHandlerModule['creat
   return (await loadErrorHandlerModule()).createErrorResponse(...args)
 }
 
+async function finalizeEarlyErrorResponse(
+  req: EnhancedRequest,
+  response: Response,
+  routeMiddleware?: readonly string[],
+): Promise<Response> {
+  try {
+    applyRequestedResponseHeaders(req, response.headers)
+    const reqId = req._requestId as string | undefined
+    const startNs = req._startNs as bigint | undefined
+    const total = startNs != null ? Number(process.hrtime.bigint() - startNs) / 1_000_000 : null
+    if (total != null)
+      mergeServerTiming(response.headers, `total;dur=${total.toFixed(1)}`)
+    if (reqId && !response.headers.has('x-request-id'))
+      response.headers.set('X-Request-ID', reqId)
+  }
+  catch { /* immutable headers — leave response headers alone */ }
+
+  runAfterResponse(req, response.status, elapsedSinceStart(req) ?? 0)
+
+  if (req._corsConfig)
+    return await applyCorsIfConfigured(req, response)
+
+  // If body parsing or `.rateLimit()` failed before the route's `cors`
+  // middleware ran, still apply the configured CORS policy when an Origin
+  // header is present so cross-origin SPAs receive the 400/413/429 cleanly.
+  if (req.headers.has('origin') && routeMiddleware?.some(m => m === 'cors' || m.startsWith('cors:'))) {
+    try {
+      const cors = cachedCorsPreflightModule ??= await import(resolveDefaultsPath('app/Middleware/Cors.ts')) as CorsPreflightModule
+      req._corsConfig = cors.getResolvedCorsConfig()
+      return await applyCorsIfConfigured(req, response)
+    }
+    catch { /* CORS policy unavailable — return original error response */ }
+  }
+
+  return response
+}
+
 async function createMiddlewareErrorResponse(...args: Parameters<ErrorHandlerModule['createMiddlewareErrorResponse']>): Promise<Response> {
   // A middleware that refused a browser form and said what to tell the
   // person (a stale CSRF token): its page, with that, rather than the error
@@ -2178,10 +2215,11 @@ function createMiddlewareHandler(
       }
       catch (err) {
         const error = err instanceof Error ? err : new Error(String(err))
-        return createMiddlewareErrorResponse(
+        const errRes = await createMiddlewareErrorResponse(
           error as Error & { statusCode?: number, status?: number },
           req,
         )
+        return finalizeEarlyErrorResponse(req, errRes, routeState?.middleware)
       }
     }
     // bun-router dispatches only after its enhancer has installed both its
@@ -2375,10 +2413,11 @@ function createMiddlewareHandler(
           // rateLimit() throws HttpError(429) with Retry-After headers
           // already attached. Route through the shared error responder
           // so the 429 shape matches every other framework error.
-          return createMiddlewareErrorResponse(
+          const errRes = await createMiddlewareErrorResponse(
             err as Error & { statusCode?: number, status?: number, headers?: Record<string, string> },
             req,
           )
+          return finalizeEarlyErrorResponse(req, errRes, routeState?.middleware)
         }
       }
 
@@ -3052,9 +3091,10 @@ function createMiddlewareHandler(
 
         const runAfterJsonBody = (raw: string): Response | Promise<Response> => {
           if (raw.length > maxBytes || (raw.length * 3 > maxBytes && Buffer.byteLength(raw) > maxBytes)) {
-            return import('@stacksjs/error-handling/http-error').then(({ HttpError }) =>
-              createMiddlewareErrorResponse(new HttpError(413, 'Payload Too Large') as Error & { statusCode?: number, status?: number }, req),
-            )
+            return import('@stacksjs/error-handling/http-error').then(async ({ HttpError }) => {
+              const errRes = await createMiddlewareErrorResponse(new HttpError(413, 'Payload Too Large') as Error & { statusCode?: number, status?: number }, req)
+              return finalizeEarlyErrorResponse(req, errRes, routeState?.middleware)
+            })
           }
           req._bodyParsed = true
           req._rawBody = raw
@@ -3069,9 +3109,10 @@ function createMiddlewareHandler(
             }
             catch (parseErr) {
               const message = parseErr instanceof Error ? parseErr.message : 'Invalid JSON'
-              return import('@stacksjs/error-handling/http-error').then(({ HttpError }) =>
-                createMiddlewareErrorResponse(new HttpError(400, `Invalid JSON body: ${message}`) as Error & { statusCode?: number, status?: number }, req),
-              )
+              return import('@stacksjs/error-handling/http-error').then(async ({ HttpError }) => {
+                const errRes = await createMiddlewareErrorResponse(new HttpError(400, `Invalid JSON body: ${message}`) as Error & { statusCode?: number, status?: number }, req)
+                return finalizeEarlyErrorResponse(req, errRes, routeState?.middleware)
+              })
             }
           }
 
@@ -3106,12 +3147,13 @@ function createMiddlewareHandler(
           return handleAsyncInContext(req, preparedBaseResult, true)
         }
 
-        return (req as unknown as Request).text().then(runAfterJsonBody, (err) => {
+        return (req as unknown as Request).text().then(runAfterJsonBody, async (err) => {
           const error = err instanceof Error ? err : new Error(String(err))
-          return createMiddlewareErrorResponse(
+          const errRes = await createMiddlewareErrorResponse(
             error as Error & { statusCode?: number, status?: number },
             req,
           )
+          return finalizeEarlyErrorResponse(req, errRes, routeState?.middleware)
         })
       }
 

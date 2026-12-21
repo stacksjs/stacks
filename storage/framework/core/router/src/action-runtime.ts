@@ -294,7 +294,17 @@ function hookAnswer(answer: Response, req: EnhancedRequest): Response {
 
 export function maybeRefuseMiddlewareForm(error: unknown, req: EnhancedRequest): Response | undefined {
   const refusal = formRefusalOf(error)
-  return refusal && isPageFormPost(req) ? refusedByAction(req, refusal) : undefined
+  if (!refusal || !isPageFormPost(req))
+    return undefined
+  const response = refusedByAction(req, refusal)
+  const extraHeaders = (error as { headers?: Record<string, string> } | null)?.headers
+  if (extraHeaders && typeof extraHeaders === 'object') {
+    for (const [name, value] of Object.entries(extraHeaders)) {
+      if (value && !response.headers.has(name) && name.toLowerCase() !== 'content-type')
+        response.headers.set(name, value)
+    }
+  }
+  return response
 }
 
 function answeredWithData(result: unknown): boolean {
@@ -650,7 +660,11 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         : pendingAuth
       if (auth instanceof Response) return hookAnswer(auth, req)
       if (auth === false) {
-        return Response.json({ error: 'Forbidden' }, { status: 403 })
+        if (isPageFormPost(req))
+          return refusedByAction(req, { message: 'You are not allowed to perform this action.', status: 403 })
+        const { createMiddlewareErrorResponse } = await import('./error-handler')
+        const forbidden = Object.assign(new Error('Forbidden'), { name: 'Forbidden', status: 403 })
+        return await createMiddlewareErrorResponse(forbidden, req)
       }
     }
 
