@@ -341,7 +341,7 @@ function formatTimestamp(iso: string | null | undefined): string {
         <section :if="cardAttachments().length">
           <h4 class="mb-2 font-medium text-xs text-zinc-500 tracking-wide uppercase">Attachments</h4>
           <ul class="grid gap-3 grid-cols-2 sm:grid-cols-3">
-            <li :for="attachment in cardAttachments" class="overflow-hidden bg-white dark:bg-zinc-950 border border-zinc-200 rounded dark:border-zinc-800">
+            <li :for="attachment in cardAttachments" :key="attachment.id" class="overflow-hidden bg-white dark:bg-zinc-950 border border-zinc-200 rounded dark:border-zinc-800">
               <!-- The URL is signed and expires, so it is opened in a new tab rather than linked anywhere that outlives the modal. -->
               <a :if="safeHttpUrl(attachment.url)" :href="safeHttpUrl(attachment.url)" target="_blank" rel="noopener noreferrer" class="block">
                 <img :src="safeHttpUrl(attachment.url)" :alt="'Attachment ' + attachment.id" loading="lazy" class="object-cover h-28 w-full bg-zinc-50 dark:bg-zinc-900" />
@@ -369,7 +369,7 @@ function formatTimestamp(iso: string | null | undefined): string {
 
           <div :if="cardComments().length === 0 && !loadingCard()" class="italic text-xs text-zinc-500 dark:text-zinc-400">No comments yet.</div>
           <ul class="space-y-3">
-            <li :for="comment in cardComments" class="flex gap-3">
+            <li :for="comment in cardComments" :key="comment.id" class="flex gap-3">
               <span class="inline-flex flex-shrink-0 items-center justify-center h-7 w-7 font-medium text-[10px] text-white bg-violet-500 rounded-full" :text="initialsOf(comment.authorName, comment.authorEmail)"></span>
               <div class="flex-1 min-w-0">
                 <div class="flex flex-wrap gap-2 items-baseline">
@@ -405,12 +405,12 @@ function formatTimestamp(iso: string | null | undefined): string {
           </div>
 
           <div :if="!showLabelPicker()" class="flex flex-wrap gap-1">
-            <span :for="label in cardLabels" :class="`px-2 py-0.5 text-xs font-medium rounded ${labelChipClass(label.color)}`" :text="label.name"></span>
+            <span :for="label in cardLabels" :key="label.id" :class="`px-2 py-0.5 text-xs font-medium rounded ${labelChipClass(label.color)}`" :text="label.name"></span>
             <span :if="cardLabels().length === 0" class="italic text-xs text-zinc-500 dark:text-zinc-400">None</span>
           </div>
 
           <div :if="showLabelPicker()" class="flex flex-col gap-2">
-            <div :for="label in allLabels" :class="`flex items-center gap-1 px-1 py-0.5 w-full rounded ${labelChipClass(label.color)}`">
+            <div :for="label in allLabels" :key="label.id" :class="`flex items-center gap-1 px-1 py-0.5 w-full rounded ${labelChipClass(label.color)}`">
               <button type="button" class="flex flex-1 items-center justify-between px-1 py-0.5 min-w-0 text-left text-xs rounded hover:opacity-90" :aria-pressed="String(cardLabels().some(cardLabel => cardLabel.id === label.id))" @click="toggleLabel(label.id)">
                 <span class="truncate" :text="label.name"></span>
                 <span :if="cardLabels().some(cardLabel => cardLabel.id === label.id)" class="h-3 w-3 i-hugeicons-tick-02"></span>
@@ -425,7 +425,7 @@ function formatTimestamp(iso: string | null | undefined): string {
                 <Input v-model:value="newLabelName" name="label_name" ariaLabel="Label name" size="sm" placeholder="Label name" @keydown="createLabelOnEnter" />
               </div>
               <div class="flex gap-1 items-center" role="group" aria-label="Label color">
-                <button :for="color in labelColors" type="button" @click="newLabelColor.set(color)" :class="`w-5 h-5 rounded ${labelChipClass(color)} ${newLabelColor() === color ? 'ring-2 ring-offset-1 ring-violet-500 dark:ring-offset-zinc-900' : ''}`" :aria-label="'Use ' + color + ' label color'" :aria-pressed="String(newLabelColor() === color)"></button>
+                <button :for="color in labelColors" :key="color" type="button" @click="newLabelColor.set(color)" :class="`w-5 h-5 rounded ${labelChipClass(color)} ${newLabelColor() === color ? 'ring-2 ring-offset-1 ring-violet-500 dark:ring-offset-zinc-900' : ''}`" :aria-label="'Use ' + color + ' label color'" :aria-pressed="String(newLabelColor() === color)"></button>
               </div>
               <div class="flex gap-1">
                 <Button size="xs" @click="submitNewLabel()">Create</Button>
@@ -446,7 +446,7 @@ function formatTimestamp(iso: string | null | undefined): string {
           </div>
 
           <div :if="!showAssigneePicker()" class="flex flex-wrap gap-2">
-            <div :for="assignee in cardAssignees" class="flex gap-1.5 items-center text-xs text-zinc-700 dark:text-zinc-200">
+            <div :for="assignee in cardAssignees" :key="assignee.userId" class="flex gap-1.5 items-center text-xs text-zinc-700 dark:text-zinc-200">
               <span class="inline-flex items-center justify-center h-6 w-6 font-medium text-[10px] text-white bg-violet-500 rounded-full" :text="initialsOf(assignee.name, assignee.email)"></span>
               <span :text="assignee.name || assignee.email || 'Unknown'"></span>
             </div>
@@ -460,7 +460,7 @@ function formatTimestamp(iso: string | null | undefined): string {
           <div :if="showAssigneePicker()" class="overflow-y-auto space-y-1 max-h-48">
             <p :if="kanban.users().length === 0 && !kanban.userSearch()" class="italic text-xs text-zinc-500 dark:text-zinc-400">No users to assign.</p>
             <p :if="kanban.users().length === 0 && kanban.userSearch()" class="italic text-xs text-zinc-500 dark:text-zinc-400">No users match that search.</p>
-            <button :for="user in kanban.users" type="button" :aria-pressed="String(cardAssignees().some(assignee => assignee.userId === user.id))" @click="toggleAssignee(user.id)" class="flex gap-2 items-center px-2 py-1.5 w-full text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded">
+            <button :for="user in kanban.users" :key="user.id" type="button" :aria-pressed="String(cardAssignees().some(assignee => assignee.userId === user.id))" @click="toggleAssignee(user.id)" class="flex gap-2 items-center px-2 py-1.5 w-full text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded">
               <span class="inline-flex flex-shrink-0 items-center justify-center h-6 w-6 font-medium text-[10px] text-white bg-violet-500 rounded-full" :text="initialsOf(user.name, user.email)"></span>
               <span class="flex-1 text-zinc-700 truncate dark:text-zinc-200" :text="user.name || user.email"></span>
               <span :if="cardAssignees().some(assignee => assignee.userId === user.id)" class="h-3.5 w-3.5 text-violet-500 i-hugeicons-tick-02"></span>

@@ -19,15 +19,23 @@ export interface UseTransitionOptions {
 }
 
 // Common easing functions
-export const TransitionPresets = {
-  linear: (t: number) => t,
-  easeInQuad: (t: number) => t * t,
-  easeOutQuad: (t: number) => t * (2 - t),
-  easeInOutQuad: (t: number) => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t,
-  easeInCubic: (t: number) => t * t * t,
-  easeOutCubic: (t: number) => (--t) * t * t + 1,
-  easeInOutCubic: (t: number) => t < 0.5 ? 4 * t * t * t : (t - 1) * (2 * t - 2) * (2 * t - 2) + 1,
-} as const
+export const TransitionPresets: Readonly<{
+  linear: TransitionFunction
+  easeInQuad: TransitionFunction
+  easeOutQuad: TransitionFunction
+  easeInOutQuad: TransitionFunction
+  easeInCubic: TransitionFunction
+  easeOutCubic: TransitionFunction
+  easeInOutCubic: TransitionFunction
+}> = {
+  linear: (t: number): number => t,
+  easeInQuad: (t: number): number => t * t,
+  easeOutQuad: (t: number): number => t * (2 - t),
+  easeInOutQuad: (t: number): number => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t,
+  easeInCubic: (t: number): number => t * t * t,
+  easeOutCubic: (t: number): number => (--t) * t * t + 1,
+  easeInOutCubic: (t: number): number => t < 0.5 ? 4 * t * t * t : (t - 1) * (2 * t - 2) * (2 * t - 2) + 1,
+}
 
 /**
  * Reactive value transition. Smoothly transitions between values over time.

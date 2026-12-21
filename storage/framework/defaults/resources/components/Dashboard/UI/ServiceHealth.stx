@@ -43,14 +43,14 @@ function statusClass(status: string): string {
 
   <div :if="loading()" role="status" data-dashboard-skeleton class="divide-neutral-100 divide-y dark:divide-white/5">
     <span class="sr-only">Loading services</span>
-    <div :for="item in [1, 2, 3]" aria-hidden="true" class="flex items-center justify-between px-5 py-4">
+    <div :for="item in [1, 2, 3]" :key="item" aria-hidden="true" class="flex items-center justify-between px-5 py-4">
       <span data-dashboard-bone class="h-4 w-28"></span>
       <span data-dashboard-bone class="h-5 w-20" style="border-radius: 9999px"></span>
     </div>
   </div>
 
   <div :if="!loading() && services().length > 0" class="divide-neutral-100 divide-y dark:divide-white/5">
-    <article :for="service in services()" class="px-5 py-3.5">
+    <article :for="service in services()" :key="service.name" class="px-5 py-3.5">
       <div class="flex gap-4 items-center justify-between">
         <div>
           <p data-dashboard-ink class="font-medium text-[13px] text-neutral-900 dark:text-white">{{ service.name }}</p>

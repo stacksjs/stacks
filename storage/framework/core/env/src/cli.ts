@@ -7,7 +7,9 @@ import { chmodSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { basename, dirname, resolve } from 'node:path'
 import { decryptValue, encryptValue, generateKeypair, publicKeyMatchesPrivateKey } from './crypto'
 import { isEncryptedValue } from './encrypted-value'
+import { inlineCommentIndex } from './inline-comment'
 import { parse } from './parser'
+import { containsVariableReference, isPureVariableReference } from './variable-reference'
 
 function escapeEnvDoubleQuoted(value: string): string {
   return value
@@ -26,6 +28,17 @@ export interface EncryptOptions {
   cwd?: string
 }
 
+export interface EncryptResult {
+  success: boolean
+  output?: string
+  error?: string
+  /**
+   * Warning text for stderr when encrypted values contain `${...}` references
+   * that `parse()` will not expand after decryption.
+   */
+  notice?: string
+}
+
 export interface DecryptOptions {
   file?: string
   keysFile?: string
@@ -39,6 +52,17 @@ export interface SetOptions {
   keysFile?: string
   plain?: boolean // Don't encrypt the value
   cwd?: string
+}
+
+export interface SetResult {
+  success: boolean
+  output?: string
+  error?: string
+  /**
+   * Warning text for stderr when an encrypted value contains `${...}`
+   * references that `parse()` will not expand after decryption.
+   */
+  notice?: string
 }
 
 export interface GetOptions {
@@ -104,6 +128,82 @@ function inEncryptScope(key: string, options: Pick<EncryptOptions, 'key' | 'excl
   return (!options.key || key.includes(options.key)) && (!options.excludeKey || !key.includes(options.excludeKey))
 }
 
+interface DecodedAssignmentValue {
+  value: string
+  isSingleQuoted: boolean
+  isPureReference: boolean
+  containsReference: boolean
+}
+
+const ESCAPED_DOLLAR_SENTINEL = '\u0000__STACKS_ESC_DOLLAR__\u0000'
+
+/**
+ * Decode an assignment's right-hand side using the same quote, inline-comment,
+ * and `\$`-escape rules as `parser.ts`, so encryption can distinguish real
+ * variable references (`"${APP_NAME}"`, `${APP_NAME}`) from literal strings
+ * (`'${APP_NAME}'`, `"\${APP_NAME}"`).
+ */
+function decodeEnvAssignmentValue(raw: string): DecodedAssignmentValue {
+  const comment = inlineCommentIndex(raw)
+  let rawValue = (comment < 0 ? raw : raw.slice(0, comment)).trim()
+  let isSingleQuoted = false
+
+  if (rawValue.startsWith('"') && rawValue.endsWith('"') && rawValue.length >= 2) {
+    rawValue = rawValue.slice(1, -1).replace(/\\([\\nrt"$])/g, (_m, ch: string) => {
+      if (ch === 'n') return '\n'
+      if (ch === 'r') return '\r'
+      if (ch === 't') return '\t'
+      if (ch === '$') return ESCAPED_DOLLAR_SENTINEL
+      return ch
+    })
+  }
+  else if (rawValue.startsWith(`'`) && rawValue.endsWith(`'`) && rawValue.length >= 2) {
+    isSingleQuoted = true
+    rawValue = rawValue.slice(1, -1)
+  }
+
+  const isPureReference = !isSingleQuoted && isPureVariableReference(rawValue)
+  const containsReference = !isSingleQuoted && containsVariableReference(rawValue)
+  const value = rawValue.includes(ESCAPED_DOLLAR_SENTINEL)
+    ? rawValue.replaceAll(ESCAPED_DOLLAR_SENTINEL, '$')
+    : rawValue
+
+  return { value, isSingleQuoted, isPureReference, containsReference }
+}
+
+/**
+ * Whether a parsed assignment should be encrypted.
+ *
+ * Shared between `encryptableKeys()` and `encryptedEnvContent()` so dry-run
+ * counts and actual encryption/rotation never disagree. Pure variable
+ * references hold no secret of their own and stay unencrypted so `parse()` can
+ * expand them against decrypted values (stacksjs/stacks#3726).
+ */
+function shouldEncryptAssignment(
+  key: string,
+  decoded: DecodedAssignmentValue,
+  options: Pick<EncryptOptions, 'key' | 'excludeKey'>,
+): boolean {
+  return inEncryptScope(key, options) && !isEncryptedValue(decoded.value) && !decoded.isPureReference
+}
+
+/** Format a key-name-only warning for encrypted values containing `${...}`. */
+function unexpandedReferenceNotice(keys: readonly string[], viaSet = false): string | undefined {
+  if (keys.length === 0)
+    return undefined
+
+  const uniqueKeys = [...new Set(keys)]
+  const noun = uniqueKeys.length === 1 ? 'Encrypted value contains' : 'Encrypted values contain'
+  const hint = viaSet
+    ? 'Decrypted values are always treated as literals. Use a literal value, a pure ${VAR} reference, or --plain.'
+    : 'Decrypted values are always treated as literals. Use a literal value, a pure ${VAR} reference, or --exclude-key.'
+
+  return [
+    `⚠ ${noun} variable references that will not be expanded when loaded: ${uniqueKeys.join(', ')}`,
+    `  ${hint}`,
+  ].join('\n')
+}
+
 /** The variables in a decrypted env body that an encrypt pass would rewrite. */
 function encryptableKeys(envContent: string, options: Pick<EncryptOptions, 'key' | 'excludeKey'>): string[] {
   const keys: string[] = []
@@ -112,14 +212,20 @@ function encryptableKeys(envContent: string, options: Pick<EncryptOptions, 'key'
     if (!trimmed || trimmed.startsWith('#')) continue
     if (trimmed.startsWith('DOTENV_PUBLIC_KEY')) continue
     const match = trimmed.match(/^([^=]+)=(.*)$/)
-    if (!match || match[1] === undefined) continue
+    if (!match || match[1] === undefined || match[2] === undefined) continue
     const key = match[1].trim()
-    if (inEncryptScope(key, options)) keys.push(key)
+    const decoded = decodeEnvAssignmentValue(match[2])
+    if (shouldEncryptAssignment(key, decoded, options)) keys.push(key)
   }
   return keys
 }
 
-function encryptedEnvContent(envContent: string, publicKey: string, publicKeyName: string, options: Pick<EncryptOptions, 'key' | 'excludeKey'>): string {
+function encryptedEnvContent(
+  envContent: string,
+  publicKey: string,
+  publicKeyName: string,
+  options: Pick<EncryptOptions, 'key' | 'excludeKey'>,
+): { content: string, unexpandedReferenceKeys: string[] } {
   const encryptedLines: string[] = [
     '#/-------------------[DOTENV_PUBLIC_KEY]--------------------/',
     '#/       versioned X25519 encryption for .env files         /',
@@ -128,6 +234,7 @@ function encryptedEnvContent(envContent: string, publicKey: string, publicKeyNam
     `${publicKeyName}="${publicKey}"`,
     '',
   ]
+  const unexpandedReferenceKeys: string[] = []
 
   // Encrypting is not a one-time act: `env:set` re-encrypts, and so does every
   // deploy. Anything this function ADDS has to be removed from its own output
@@ -153,23 +260,16 @@ function encryptedEnvContent(envContent: string, publicKey: string, publicKeyNam
       continue
     }
     const key = match[1].trim()
-    let value = match[2].trim()
-    if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
-      value = value.slice(1, -1).replace(/\\([\\nrt"$])/g, (_m, ch: string) => {
-        if (ch === 'n') return '\n'
-        if (ch === 'r') return '\r'
-        if (ch === 't') return '\t'
-        return ch
-      })
+    const decoded = decodeEnvAssignmentValue(match[2])
+    let value = decoded.value
+    if (shouldEncryptAssignment(key, decoded, options)) {
+      if (decoded.containsReference)
+        unexpandedReferenceKeys.push(key)
+      value = encryptValue(value, publicKey)
     }
-    else if (value.startsWith(`'`) && value.endsWith(`'`) && value.length >= 2) {
-      value = value.slice(1, -1)
-    }
-    const selected = inEncryptScope(key, options)
-    if (selected && !isEncryptedValue(value)) value = encryptValue(value, publicKey)
     encryptedLines.push(`${key}="${escapeEnvDoubleQuoted(value)}"`)
   }
-  return encryptedLines.join('\n')
+  return { content: encryptedLines.join('\n'), unexpandedReferenceKeys }
 }
 
 /**
@@ -357,7 +457,7 @@ export function reusableEnvPublicKey(envContent: string, publicKeyName: string):
 /**
  * Encrypt .env file
  */
-export function encryptEnv(options: EncryptOptions = {}): { success: boolean, output?: string, error?: string } {
+export function encryptEnv(options: EncryptOptions = {}): EncryptResult {
   const cwd = options.cwd || process.cwd()
   const envPath = resolve(cwd, options.file || '.env')
   const keysPath = options.keysFile
@@ -424,10 +524,15 @@ export function encryptEnv(options: EncryptOptions = {}): { success: boolean, ou
     assertMatchingPrivateKey(publicKey, keysPath, options.file)
     const envContent = readFileSync(envPath, 'utf-8')
     // The SAME name the keypair was stored under above — see envKeyNames.
-    const output = encryptedEnvContent(envContent, publicKey, envKeyNames(options.file).publicKeyName, options)
+    const { content: output, unexpandedReferenceKeys } = encryptedEnvContent(envContent, publicKey, envKeyNames(options.file).publicKeyName, options)
+    const notice = unexpandedReferenceNotice(unexpandedReferenceKeys)
 
     if (options.stdout) {
-      return { success: true, output }
+      return {
+        success: true,
+        output,
+        ...(notice ? { notice } : {}),
+      }
     }
 
     // Write encrypted content back to file
@@ -436,6 +541,7 @@ export function encryptEnv(options: EncryptOptions = {}): { success: boolean, ou
     return {
       success: true,
       output: `✔ encrypted (${options.file || '.env'})\n✔ key added to ${options.keysFile || '.env.keys'}`,
+      ...(notice ? { notice } : {}),
     }
   }
   catch (error) {
@@ -583,7 +689,7 @@ export function setEnv(
   key: string,
   value: string,
   options: SetOptions = {},
-): { success: boolean, output?: string, error?: string } {
+): SetResult {
   const cwd = options.cwd || process.cwd()
   const envPath = resolve(cwd, options.file || '.env')
   /*
@@ -600,7 +706,9 @@ export function setEnv(
     : resolve(dirname(envPath), '.env.keys')
 
   try {
-    if (!options.plain && existsSync(keysPath)) chmodSync(keysPath, 0o600)
+    const isPureReference = !options.plain && isPureVariableReference(value)
+    const skipEncryption = Boolean(options.plain) || isPureReference
+    if (!skipEncryption && existsSync(keysPath)) chmodSync(keysPath, 0o600)
     let content = ''
     if (existsSync(envPath)) {
       content = readFileSync(envPath, 'utf-8')
@@ -672,7 +780,7 @@ export function setEnv(
      * new value encrypts and decrypts perfectly under the new key. It is the
      * OTHER values that die.
      */
-    if (!options.plain && !publicKey && envHasCiphertext(content)) {
+    if (!skipEncryption && !publicKey && envHasCiphertext(content)) {
       return {
         success: false,
         error: `${options.file || '.env'} already contains encrypted values, but no key that can be used to add another was found.\n`
@@ -711,7 +819,7 @@ export function setEnv(
      *
      * A pair is only taken over when its halves are proven to belong together.
      */
-    if (!options.plain && !publicKey) {
+    if (!skipEncryption && !publicKey) {
       const existing = existingEnvKeypair(keysPath, options.file)
       if (existing) {
         publicKey = existing.publicKey
@@ -722,7 +830,7 @@ export function setEnv(
     }
 
     // If no usable keypair and encryption requested, generate one
-    if (!options.plain && !publicKey) {
+    if (!skipEncryption && !publicKey) {
       const keypair = generateKeypair()
       publicKey = keypair.publicKey
 
@@ -743,9 +851,12 @@ export function setEnv(
 
     // Encrypt value if needed
     let finalValue = value
-    if (!options.plain && publicKey) {
+    let notice: string | undefined
+    if (!skipEncryption && publicKey) {
       assertMatchingPrivateKey(publicKey, keysPath, options.file)
       finalValue = encryptValue(value, publicKey)
+      if (containsVariableReference(value))
+        notice = unexpandedReferenceNotice([key], true)
     }
 
     // Second pass: update or add key
@@ -768,9 +879,16 @@ export function setEnv(
     const output = lines.join('\n')
     writeFileSync(envPath, output, 'utf-8')
 
+    const modeLabel = options.plain
+      ? ''
+      : isPureReference
+        ? ' (kept unencrypted as variable reference)'
+        : ' with encryption'
+
     return {
       success: true,
-      output: `set ${key}${options.plain ? '' : ' with encryption'} (${options.file || '.env'})`,
+      output: `set ${key}${modeLabel} (${options.file || '.env'})`,
+      ...(notice ? { notice } : {}),
     }
   }
   catch (error) {
@@ -1105,20 +1223,23 @@ export function rotateKeypair(options: RotateOptions = {}): RotateResult {
   }
 
   const keypair = generateKeypair()
-  const nextEnv = encryptedEnvContent(decryptResult.output, keypair.publicKey, publicKeyName, options)
+  const { content: nextEnv, unexpandedReferenceKeys } = encryptedEnvContent(decryptResult.output, keypair.publicKey, publicKeyName, options)
+  const referenceNotice = unexpandedReferenceNotice(unexpandedReferenceKeys)
 
   if (options.stdout) {
+    const keypairNotice = [
+      `Nothing was written. To adopt the output above, put this keypair in ${keysFileName}:`,
+      '',
+      `${publicKeyName}="${keypair.publicKey}"`,
+      `${privateKeyName}="${keypair.privateKey}"`,
+      '',
+      `Without it that output cannot be decrypted. Run without --stdout to have both applied together.`,
+    ].join('\n')
+
     return {
       success: true,
       output: nextEnv,
-      notice: [
-        `Nothing was written. To adopt the output above, put this keypair in ${keysFileName}:`,
-        '',
-        `${publicKeyName}="${keypair.publicKey}"`,
-        `${privateKeyName}="${keypair.privateKey}"`,
-        '',
-        `Without it that output cannot be decrypted. Run without --stdout to have both applied together.`,
-      ].join('\n'),
+      notice: referenceNotice ? `${keypairNotice}\n\n${referenceNotice}` : keypairNotice,
     }
   }
 
@@ -1140,7 +1261,11 @@ export function rotateKeypair(options: RotateOptions = {}): RotateResult {
       writeFileSync(envPath, originalEnv)
       throw error
     }
-    return { success: true, output: `✔ rotated (${envFileName}) to encrypted:v2` }
+    return {
+      success: true,
+      output: `✔ rotated (${envFileName}) to encrypted:v2`,
+      ...(referenceNotice ? { notice: referenceNotice } : {}),
+    }
   }
   catch (error) {
     if (!existsSync(keysPath)) writePrivateKeys(keysPath, originalKeys)

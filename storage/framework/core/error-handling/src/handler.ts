@@ -41,7 +41,7 @@ export class ErrorHandler {
   static isTestEnvironment = false
   static shouldExitProcess = false
 
-  static handle(err: Error | ErrorMessage | unknown, options?: Partial<LogErrorOptions> & { skipFileWrite?: boolean }): Error {
+  static handle(err: Error | ErrorMessage | unknown, options?: Partial<LogErrorOptions> & { skipFileWrite?: boolean, skipCapture?: boolean }): Error {
     const shouldExit = !this.isTestEnvironment && options?.shouldExit === true
     if (options?.silent !== true)
       this.writeErrorToConsole(err, shouldExit)
@@ -78,7 +78,8 @@ export class ErrorHandler {
         error.stack = `${error.name}: ${errorMessage}\n${err.stack.split('\n').slice(1).join('\n')}`
     }
 
-    captureError(error)
+    if (options?.skipCapture !== true)
+      captureError(error)
     if (options?.skipFileWrite !== true)
       this.writeErrorToFile(error).catch(e => console.error(e))
 
@@ -112,7 +113,7 @@ export class ErrorHandler {
     }
   }
 
-  static writeErrorToConsole(err: string | Error | unknown, shouldExit = this.shouldExitProcess): void {
+  static writeErrorToConsole(err: string | Error | unknown, shouldExit: boolean = this.shouldExitProcess): void {
     let errorString: string
 
     if (err instanceof Error) {
@@ -176,7 +177,7 @@ export async function writeToLogFile(message: string, options?: WriteOptions): P
  * context object serialises to `{}`. Context is the only record of what
  * actually went wrong once the process is gone, so unwrap them by hand.
  */
-export function serializableContext(value: unknown, seen = new Set<unknown>()): unknown {
+export function serializableContext(value: unknown, seen: Set<unknown> = new Set<unknown>()): unknown {
   if (typeof value === 'bigint')
     return `${value}n`
 
@@ -300,8 +301,12 @@ export function handleError(
   if (sourceStack)
     error.stack = `${error.name}: ${errorMessage}\n${sourceStack.split('\n').slice(1).join('\n')}`
 
-  if (redactedContext)
-    captureError(error, redactedContext)
+  const sourceError = cause ?? (err instanceof Error ? err : undefined)
+  captureError(
+    error,
+    redactedContext,
+    sourceError && sourceError !== error ? { source: sourceError } : undefined,
+  )
 
-  return ErrorHandler.handle(error, { ...errorOptions, skipFileWrite: true })
+  return ErrorHandler.handle(error, { ...errorOptions, skipFileWrite: true, skipCapture: true })
 }

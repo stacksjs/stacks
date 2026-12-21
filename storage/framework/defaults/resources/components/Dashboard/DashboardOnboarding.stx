@@ -132,7 +132,7 @@ onMount(async () => {
     <div :if="finished()" class="onboarding-step">
       <p>Use these shortcuts to get around the dashboard.</p>
       <dl class="onboarding-shortcuts">
-        <div :for="shortcut in DASHBOARD_ONBOARDING_SHORTCUTS">
+        <div :for="shortcut in DASHBOARD_ONBOARDING_SHORTCUTS" :key="shortcut.label">
           <dt :text="shortcut.description"></dt>
           <dd><kbd :text="shortcut.label"></kbd></dd>
         </div>
@@ -144,7 +144,7 @@ onMount(async () => {
       <button type="button" class="onboarding-secondary" :disabled="leaving()" @click="exit('skipped')">Skip</button>
     </div>
     <ol class="flex gap-2 onboarding-steps" aria-label="Onboarding progress">
-      <li :for="(item, index) in steps()" :aria-current="current() === index ? 'step' : null"><span class="sr-only" :text="item.title"></span></li>
+      <li :for="(item, index) in steps()" :key="item.id" :aria-current="current() === index ? 'step' : null"><span class="sr-only" :text="item.title"></span></li>
     </ol>
     <p class="sr-only" role="status" data-onboarding-progress :text="`${step().title}, step ${current() + 1} of ${steps().length}`"></p>
   </section>

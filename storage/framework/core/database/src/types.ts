@@ -108,6 +108,49 @@ function createSqlFragment(text: string, parameters: unknown[]): Sql {
 }
 
 /**
+ * SQL template tag function with raw, column-reference, and literal helpers.
+ */
+export interface SqlTagFunction {
+  (strings: TemplateStringsArray, ...values: unknown[]): Sql
+  /**
+   * Creates a raw SQL expression that won't be parameterized.
+   * Use with caution - only for trusted input!
+   *
+   * @example
+   * ```ts
+   * sql`SELECT * FROM users ORDER BY ${sql.raw('created_at DESC')}`
+   * ```
+   */
+  raw: (value: string) => { raw: string }
+  /**
+   * Reference another column in the query.
+   *
+   * @example
+   * ```ts
+   * sql`SELECT * FROM users WHERE updated_at > ${sql.ref('created_at')}`
+   * ```
+   */
+  ref: (column: string) => { raw: string }
+  /**
+   * Inline a JS value into a `sql` fragment as a SQL literal (numbers and
+   * booleans bare, everything else single-quoted with standard `''`
+   * escaping). Returns the raw marker the template splices in as text.
+   *
+   * Use ONLY where the query pipeline cannot bind parameters - raw WHERE
+   * fragments on the select builder render their `.sql` text verbatim and
+   * drop `parameters`, so bound placeholders would arrive unbound.
+   * Everywhere a bound parameter is supported, prefer it.
+   *
+   * @example
+   * ```ts
+   * db.selectFrom('gift_cards')
+   *   .whereRaw(sql`(expiry_date >= ${sql.literal(now)} OR expiry_date IS NULL)`)
+   * ```
+   */
+  literal: (value: unknown) => { raw: string }
+}
+
+/**
  * SQL template tag function.
  * Creates parameterized SQL queries from template literals.
  *
@@ -136,70 +179,39 @@ function createSqlFragment(text: string, parameters: unknown[]): Sql {
  * await db.primary.unsafe(q.sql, q.parameters)
  * ```
  */
-export function sql(strings: TemplateStringsArray, ...values: unknown[]): Sql {
-  const sqlParts: string[] = []
-  const parameters: unknown[] = []
+export const sql: SqlTagFunction = Object.assign(
+  function sql(strings: TemplateStringsArray, ...values: unknown[]): Sql {
+    const sqlParts: string[] = []
+    const parameters: unknown[] = []
 
-  for (let i = 0; i < strings.length; i++) {
-    sqlParts.push(strings[i] as string)
-    if (i < values.length) {
-      // Check if the value is a raw SQL expression
-      if (values[i] && typeof values[i] === 'object' && 'raw' in (values[i] as object)) {
-        sqlParts.push((values[i] as { raw: string }).raw)
-      } else {
-        sqlParts.push('?')
-        parameters.push(values[i])
+    for (let i = 0; i < strings.length; i++) {
+      sqlParts.push(strings[i] as string)
+      if (i < values.length) {
+        // Check if the value is a raw SQL expression
+        if (values[i] && typeof values[i] === 'object' && 'raw' in (values[i] as object)) {
+          sqlParts.push((values[i] as { raw: string }).raw)
+        }
+        else {
+          sqlParts.push('?')
+          parameters.push(values[i])
+        }
       }
     }
-  }
 
-  return createSqlFragment(sqlParts.join(''), parameters)
-}
-
-/**
- * Creates a raw SQL expression that won't be parameterized.
- * Use with caution - only for trusted input!
- *
- * @example
- * ```ts
- * sql`SELECT * FROM users ORDER BY ${sql.raw('created_at DESC')}`
- * ```
- */
-sql.raw = function raw(value: string): { raw: string } {
-  return { raw: value }
-}
-
-/**
- * Reference another column in the query.
- *
- * @example
- * ```ts
- * sql`SELECT * FROM users WHERE updated_at > ${sql.ref('created_at')}`
- * ```
- */
-sql.ref = function ref(column: string): { raw: string } {
-  return { raw: column }
-}
-
-/**
- * Inline a JS value into a `sql` fragment as a SQL literal (numbers and
- * booleans bare, everything else single-quoted with standard `''`
- * escaping). Returns the raw marker the template splices in as text.
- *
- * Use ONLY where the query pipeline cannot bind parameters - raw WHERE
- * fragments on the select builder render their `.sql` text verbatim and
- * drop `parameters`, so bound placeholders would arrive unbound.
- * Everywhere a bound parameter is supported, prefer it.
- *
- * @example
- * ```ts
- * db.selectFrom('gift_cards')
- *   .whereRaw(sql`(expiry_date >= ${sql.literal(now)} OR expiry_date IS NULL)`)
- * ```
- */
-sql.literal = function literal(value: unknown): { raw: string } {
-  return { raw: inlineSqlLiteral(value) }
-}
+    return createSqlFragment(sqlParts.join(''), parameters)
+  },
+  {
+    raw(value: string): { raw: string } {
+      return { raw: value }
+    },
+    ref(column: string): { raw: string } {
+      return { raw: column }
+    },
+    literal(value: unknown): { raw: string } {
+      return { raw: inlineSqlLiteral(value) }
+    },
+  },
+)
 
 /**
  * Database type alias for backwards compatibility.

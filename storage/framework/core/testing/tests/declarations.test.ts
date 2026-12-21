@@ -36,9 +36,11 @@ describe('published declarations', () => {
     expect(declarations).toContain('closed: boolean;')
     expect(declarations).toContain('readonly diagnostics: ChromeLaunchDiagnostics;')
     expect(declarations).toContain('intercept(patterns: FetchPattern[], handler: FetchHandler): Promise<() => Promise<void>>;')
-    // JavaScript can throw any value. That explicitly typed cause is the only
-    // intended unknown; inferred CDP fields/defaults must remain concrete.
+    expect(declarations).toContain('export declare function reportable<E extends Error>(error: E): E;')
+    // Both the guard and the launch error accept arbitrary thrown values.
+    // Keep the narrowing predicate and reject any other inferred unknowns.
     expect(unknowns(declarations)).toEqual([
+      'export declare function isReportable(error: unknown): error is Error;',
       '  constructor(cause: unknown, diagnostics: ChromeLaunchDiagnostics);',
     ])
   })

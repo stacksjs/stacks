@@ -455,7 +455,7 @@ onMount(() => {
             <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Set by the application. These cannot be changed from here.</p>
           </div>
           <dl class="grid gap-x-8 gap-y-6 grid-cols-1 sm:grid-cols-2 p-6">
-            <div :for="detail in context()" :class="detail.wide ? 'min-w-0 sm:col-span-2' : 'min-w-0'">
+            <div :for="detail in context()" :key="detail.name" :class="detail.wide ? 'min-w-0 sm:col-span-2' : 'min-w-0'">
               <dt class="font-medium text-neutral-900 text-sm dark:text-white">{{ detail.label }}</dt>
               <dd :class="detail.empty ? 'mt-1.5 text-sm text-neutral-500 dark:text-neutral-400' : 'mt-1.5 text-sm break-words text-neutral-700 dark:text-neutral-200'">{{ detail.value }}</dd>
             </div>
@@ -470,7 +470,7 @@ onMount(() => {
     </div>
 
     <div :if="editablePanels().length > 0" class="flex flex-col gap-6" data-related-drafts>
-      <div :for="panel in editablePanels()" class="min-w-0" data-related-draft-panel>
+      <div :for="panel in editablePanels()" :key="panel.slug" class="min-w-0" data-related-draft-panel>
         <Card padding="none">
           <div class="flex flex-wrap gap-3 items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
             <div class="min-w-0">
@@ -483,7 +483,7 @@ onMount(() => {
             </Button>
           </div>
           <ul :if="listRows(panel).length > 0" class="divide-neutral-200 divide-y dark:divide-neutral-700">
-            <li :for="row in listRows(panel)" class="flex flex-wrap gap-3 items-center justify-between px-6 py-3" :data-draft-state="row.state">
+            <li :for="row in listRows(panel)" :key="row.key" class="flex flex-wrap gap-3 items-center justify-between px-6 py-3" :data-draft-state="row.state">
               <div class="min-w-0">
                 <p :class="row.state === 'removed' ? 'text-sm truncate text-neutral-400 line-through dark:text-neutral-500' : 'text-sm truncate text-neutral-900 dark:text-white'">{{ rowLabel(panel, row) }}</p>
                 <p :if="rowRefusal(panel, row)" role="alert" class="mt-1 text-red-600 text-xs dark:text-red-400">{{ rowRefusal(panel, row) }}</p>

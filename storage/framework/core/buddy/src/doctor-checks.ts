@@ -672,7 +672,7 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
     }
 
     if (inlineBlocks > 0)
-      findings.push(`routes/${file}: ${inlineBlocks} multi-line inline handler(s) — move logic to app/Actions/ and register 1 route per line`)
+      findings.push(`routes/${file}: ${inlineBlocks} multi-line inline handler(s) — move logic to app/Actions/ (or run \`./buddy lint:fix routes/${file}\`) and register 1 route per line`)
 
     // Detect public auth/password POST routes with no declarative rate limit or throttle middleware.
     const unthrottledAuth: string[] = []

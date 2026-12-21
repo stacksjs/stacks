@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from 'bun:test'
-import { installBasicAuth } from '@stacksjs/testing/browser'
+import { installBasicAuth, waitFor } from '@stacksjs/testing/browser'
 import { browserStory } from '../src/story-drivers'
-import { assembleStoryFilm, portablePath } from '../src/stories'
+import { assembleStoryFilm, describeStoryFailure, portablePath } from '../src/stories'
 import { mkdtemp, mkdir, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -76,9 +76,13 @@ test('Buddy uses WebCodecs to record a browser journey, publish each scene, and 
     await Bun.write(join(report.mediaDir, report.results[0].scenes[1].screenshot.path), 'changed')
     expect((await run(['--config', config, '--check', '--json'])).code).toBe(1)
     await Bun.write(config, source.replace("await view.click('button');await view.expectText('h1','Purchased')", "await view.goto('/unavailable')"))
-    const unavailable = await run(['--config', config, '--json'])
+    // The log and the story page both say where the story stopped, and why.
+    const unavailable = await run(['--config', config])
     expect(unavailable.code).toBe(1)
-    expect(JSON.parse(unavailable.stdout).results[0].scenes[1].status).toBe('failed')
+    expect(unavailable.stdout).toContain('failed purchase (browser) at scene purchased: Story page answered HTTP 503, expected 200')
+    const unavailableReport = JSON.parse(await Bun.file(join(root, 'docs', 'manifest.json')).text())
+    expect(unavailableReport.results[0].scenes[1]).toMatchObject({ status: 'failed', error: 'Story page answered HTTP 503, expected 200' })
+    expect(await Bun.file(join(root, 'docs', unavailableReport.results[0].page.path)).text()).toContain('Stopped: Story page answered HTTP 503, expected 200')
     await Bun.write(config, source.replace("await view.click('button');await view.expectText('h1','Purchased')", "throw new Error('private-fixture')").replace('] }] }', ",{id:'never',title:'Not reached',run(){throw new Error('must not run')}}] }] }"))
     const failed = await run(['--config', config, '--json'])
     expect(failed.code).toBe(1)
@@ -89,14 +93,27 @@ test('Buddy uses WebCodecs to record a browser journey, publish each scene, and 
     expect(failedReport.results[0].scenes[1].status).toBe('failed')
     expect(failedReport.results[0].scenes[1].screenshot).toBeDefined()
     expect(failedReport.results[0].scenes[2].status).toBe('not-run')
+    // What a scene throws itself can carry what it typed: only its kind is told.
+    expect(failedReport.results[0].scenes[1].error).toStartWith('the scene threw Error;')
+    expect(await Bun.file(join(root, 'docs', failedReport.results[0].page.path)).text()).not.toContain('private-fixture')
     expect((await run(['--config', config, '--check', '--json'])).code).toBe(1)
     await Bun.write(config, source.replace('holdMs: 300', 'holdMs: 0, timeoutMs: 300').replace("await view.expectText('h1','Cart')", 'await new Promise(()=>{})'))
     const timedOut = await run(['--config', config, '--json'])
     expect(timedOut.code).toBe(1)
     expect(JSON.parse(timedOut.stdout).results[0].status).toBe('failed')
+    expect(JSON.parse(timedOut.stdout).results[0].scenes[0].error).toBe('Story scene timed out after 300ms')
   }
   finally { server.stop(true) }
 }, 120000)
+
+test('a story failure is described only when the framework built its message', async () => {
+  const timeout = await waitFor(() => false, 1, { label: 'the dish to open' }).catch((error: unknown) => error)
+  expect(describeStoryFailure(timeout)).toBe('Timed out after 1ms waiting for the dish to open')
+  const typed = describeStoryFailure(new TypeError('hunter2 is not a function'))
+  expect(typed).toStartWith('the scene threw TypeError;')
+  expect(typed).not.toContain('hunter2')
+  expect(describeStoryFailure('hunter2')).not.toContain('hunter2')
+})
 
 test('a gated story authenticates and keeps field masks under a strict style policy', async () => {
   const root = await mkdtemp(join(tmpdir(), 'story-basic-auth-'))

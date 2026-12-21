@@ -256,13 +256,23 @@ describe('dashboard loops', () => {
 })
 
 describe('table loops', () => {
+  test('column controls, cells and filter options follow their values when columns move', () => {
+    expect(table).toContain(':for="column in columns()" :key="column.key"')
+    const cells = [...table.matchAll(/<(?:th|td) :for="[^"]+ in visibleColumns\(\)"[^>]*>/g)]
+    expect(cells).toHaveLength(4)
+    for (const [cell] of cells)
+      expect(cell).toContain(':key="column.key"')
+    expect(table).toContain(':for="option in column.filterOptions" :key="option"')
+    expect(table).toContain(':for="option in effectivePageSizeOptions()" :key="option"')
+  })
+
   test('rows and row actions loop on real elements, never <template :for>', () => {
     // stx strips <template> wrappers during server processing, so a component
     // inside a <template :for> lost the bindings that read the loop variable:
     // every row action rendered as an unlabelled square with no icon
     // (stacksjs/stx#2179). Its documented spelling puts :for on the element.
-    expect(table).toContain('<tr :for="(row, rowIndex) in visibleRows()"')
-    expect(table).toContain('<span :for="action in rowActions()" class="contents">')
+    expect(table).toContain('<tr :for="(row, rowIndex) in visibleRows()" :key="row[rowKey()]"')
+    expect(table).toContain('<span :for="action in rowActions()" :key="action.action" class="contents">')
     expect(table).not.toContain('<template :for="(row, rowIndex) in visibleRows()">')
     expect(table).not.toContain('<template :for="action in rowActions()">')
   })

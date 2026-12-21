@@ -35,7 +35,7 @@
                 <tr :if="!isLoading() && !loadError() && pagesData.length === 0">
                   <td colspan="5" class="px-4 py-6 text-center text-gray-500 text-sm dark:text-neutral-400">No page views recorded for this period.</td>
                 </tr>
-                <tr :for="page in pagesData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+                <tr :for="page in pagesData" :key="page.path" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
                   <td class="relative px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
                     <div aria-hidden="true" class="absolute inset-y-0 left-0 bg-blue-100/50 dark:bg-blue-900/40 pointer-events-none" :style="'width: ' + page.percentage + '%'"></div>
                     <span class="relative z-10">{{ page.path }}</span>
@@ -64,7 +64,7 @@
                 </tr>
               </thead>
               <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
-                <tr :for="referrer in referrersData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+                <tr :for="referrer in referrersData" :key="referrer.name" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
                   <td class="relative px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
                     <div aria-hidden="true" class="absolute inset-y-0 left-0 bg-green-100/50 dark:bg-green-900/40 pointer-events-none" :style="'width: ' + referrer.percentage + '%'"></div>
                     <span class="relative z-10">{{ referrer.name }}</span>
@@ -97,7 +97,7 @@
                 <tr :if="!isLoading() && !loadError() && deviceData.length === 0">
                   <td colspan="3" class="px-4 py-6 text-center text-gray-500 text-sm dark:text-neutral-400">No device breakdown yet.</td>
                 </tr>
-                <tr :for="device in deviceData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+                <tr :for="device in deviceData" :key="device.name" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
                   <td class="relative px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
                     <div aria-hidden="true" class="absolute inset-y-0 left-0 bg-purple-100/50 dark:bg-purple-900/40 pointer-events-none" :style="'width: ' + device.percentage + '%'"></div>
                     <span class="relative z-10">{{ device.name }}</span>
@@ -126,7 +126,7 @@
                 <tr :if="!isLoading() && !loadError() && browserData.length === 0">
                   <td colspan="3" class="px-4 py-6 text-center text-gray-500 text-sm dark:text-neutral-400">No browser breakdown yet.</td>
                 </tr>
-                <tr :for="browser in browserData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+                <tr :for="browser in browserData" :key="browser.name" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
                   <td class="relative px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
                     <div aria-hidden="true" class="absolute inset-y-0 left-0 bg-amber-100/50 dark:bg-amber-900/40 pointer-events-none" :style="'width: ' + browser.percentage + '%'"></div>
                     <span class="relative z-10">{{ browser.name }}</span>
@@ -152,7 +152,7 @@
                 </tr>
               </thead>
               <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
-                <tr :for="country in countriesData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+                <tr :for="country in countriesData" :key="country.name" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
                   <td class="relative px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
                     <div aria-hidden="true" class="absolute inset-y-0 left-0 bg-rose-100/50 dark:bg-rose-900/40 pointer-events-none" :style="'width: ' + country.percentage + '%'"></div>
                     <span class="relative z-10"><span class="mr-2">{{ country.flag }}</span>{{ country.name }}</span>

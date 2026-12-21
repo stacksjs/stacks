@@ -21,7 +21,7 @@ const plotClass = derived(() => `flex gap-2 items-end ${fills() ? 'flex-1 min-h-
 <div role="status" data-dashboard-skeleton :class="rootClass()">
   <span class="sr-only" :text="label()"></span>
   <div aria-hidden="true" :class="plotClass()">
-    <span :for="bar in barList()" data-dashboard-bone class="flex-1" :style="'border-radius: 4px 4px 0 0; height: ' + skeletonSize(bar, 1)"></span>
+    <span :for="bar in barList()" :key="bar" data-dashboard-bone class="flex-1" :style="'border-radius: 4px 4px 0 0; height: ' + skeletonSize(bar, 1)"></span>
   </div>
   <div aria-hidden="true" class="flex justify-between mt-3">
     <span data-dashboard-bone class="h-2.5 w-8"></span>

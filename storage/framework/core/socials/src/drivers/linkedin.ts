@@ -183,9 +183,9 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
   readonly provider: 'linkedin' = 'linkedin'
   characterLimit = 3000
   /** Images attached per post. LinkedIn's own ceiling; an app may lower it. */
-  maxImages = LINKEDIN_MAX_IMAGES
+  maxImages: number = LINKEDIN_MAX_IMAGES
   /** Downloads an image given by address. Guarded against private addresses; replace it in a test. */
-  fetchImage = fetchPostImage
+  fetchImage: typeof fetchPostImage = fetchPostImage
 
   /** Access-control entries read per request when listing Pages. */
   organizationPageSize = 100

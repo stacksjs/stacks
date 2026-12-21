@@ -1,5 +1,6 @@
 import type { CloudConfig } from '@stacksjs/types'
 import type { CloudConfig as TsCloudConfig } from '@stacksjs/ts-cloud'
+import process from 'node:process'
 import { env } from '@stacksjs/env'
 
 /**
@@ -311,7 +312,10 @@ export const tsCloud: TsCloudConfig = {
           keyspaces: [{ name: 'predicthq', sharded: false }],
           vtgatePort: 15306,
           username: 'predicthq',
-          password: String(env.PREDICTHQ_DB_PASSWORD || ''),
+          // This box's own secret, set in its deploy environment. It is read
+          // here rather than declared in @stacksjs/env, so an application's
+          // `env` does not offer a variable only stacksjs.com has.
+          password: process.env.PREDICTHQ_DB_PASSWORD || '',
           bindAddress: '127.0.0.1',
         },
       },

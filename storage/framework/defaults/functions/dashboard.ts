@@ -11,7 +11,7 @@ export interface DashboardStats {
 }
 
 export interface ActivityItem {
-  id: number
+  id: string
   type: string
   title: string
   source: string
@@ -48,6 +48,7 @@ interface DashboardHomeResponse {
   httpMetrics?: DashboardHttpMetric[]
   services?: SystemHealthItem[]
   activities?: Array<{
+    id: string
     type: string
     message: string
     time: string
@@ -88,8 +89,8 @@ function normalizeActivities(activities: DashboardHomeResponse['activities']): A
   if (!Array.isArray(activities))
     return []
 
-  return activities.map((activity, index) => ({
-    id: index,
+  return activities.map(activity => ({
+    id: activity.id,
     type: activity.type,
     title: activity.message,
     source: activity.user || '',

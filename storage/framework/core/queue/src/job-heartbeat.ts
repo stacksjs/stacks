@@ -51,7 +51,7 @@ export class MemoryJobHeartbeatMonitor {
     return [...this.records.values()]
   }
 
-  checkMissedHeartbeats(expected: readonly ExpectedJobSchedule[], now = new Date()): JobHeartbeatAudit {
+  checkMissedHeartbeats(expected: readonly ExpectedJobSchedule[], now: Date = new Date()): JobHeartbeatAudit {
     const nowMs = now.getTime()
     const overdueJobs: JobHeartbeatAudit['overdueJobs'] = []
     const okJobs: string[] = []

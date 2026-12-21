@@ -60,6 +60,15 @@ export function reporters(): readonly ErrorReporter[] {
   return [...registered]
 }
 
+export interface CaptureErrorOptions {
+  /**
+   * Original Error instance when `value` is a scrubbed clone of it, so
+   * deduplication recognizes both the scrubbed copy and the original exception
+   * as one failure across `report()`, `log.error()`, and `ErrorHandler`.
+   */
+  source?: Error
+}
+
 /**
  * Deliver one exception without ever throwing back onto its handling path.
  *
@@ -67,13 +76,20 @@ export function reporters(): readonly ErrorReporter[] {
  * an action boundary, the router boundary, and a process boundary, but it is
  * still one failure and each reporter receives it once.
  */
-export function captureError(value: unknown, context?: ErrorReportContext): Error {
+export function captureError(
+  value: unknown,
+  context?: ErrorReportContext,
+  options?: CaptureErrorOptions,
+): Error {
   attachConfiguredReporters()
   const error = asError(value)
-  if (registered.length === 0 || reported.has(error))
+  const source = options?.source
+  if (registered.length === 0 || reported.has(error) || (source !== undefined && reported.has(source)))
     return error
 
   reported.add(error)
+  if (source !== undefined)
+    reported.add(source)
   const event: ErrorReport = { error, ...(context ? { context } : {}) }
 
   // A reporter may register or detach callbacks while handling the event.

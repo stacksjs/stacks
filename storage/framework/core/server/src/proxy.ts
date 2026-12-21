@@ -9,6 +9,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { peerAddress, registerPeerSource } from '@stacksjs/bun-router'
 import { config } from '@stacksjs/config/runtime'
+import { isApiRequest } from '@stacksjs/router/api-shape'
+import { wantsProblemJson } from '@stacksjs/router/error-body'
 import { skipRequestCapture } from '@stacksjs/router/request-capture'
 import { clientAddress, trustedProxies } from '@stacksjs/router/security-settings'
 
@@ -442,6 +444,82 @@ function isTrustedProxyPeer(peer: string | null): boolean {
   return configured.some(entry => peerMatchesTrustedEntry(peer, entry))
 }
 
+function escapeProxyHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;')
+}
+
+/**
+ * Build a negotiated gateway error response (`502 Bad Gateway` or
+ * `504 Gateway Timeout`) for reverse-proxy failures, answering:
+ * - RFC 9457 `application/problem+json` when explicitly accepted,
+ * - standard JSON `{ error, message, status, timestamp }` for API callers, or
+ * - a minimal, self-contained HTML error page for top-level browser requests.
+ */
+export function proxyErrorResponse(req: Request, status: 502 | 504, message: string): Response {
+  const title = status === 504 ? 'Gateway Timeout' : 'Bad Gateway'
+  const baseHeaders: Record<string, string> = {
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+  }
+
+  if (wantsProblemJson(req.headers)) {
+    let instance: string | undefined
+    try {
+      instance = new URL(req.url).pathname
+    }
+    catch {
+      instance = undefined
+    }
+    return new Response(JSON.stringify({
+      type: `https://stacksjs.com/docs/errors/${status}`,
+      title,
+      status,
+      detail: message,
+      ...(instance ? { instance } : {}),
+    }), {
+      status,
+      statusText: title,
+      headers: {
+        ...baseHeaders,
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      },
+    })
+  }
+
+  if (!isApiRequest(req)) {
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${status} ${title}</title></head><body><main><h1>${status} ${title}</h1><p>${escapeProxyHtml(message)}</p></main></body></html>`
+    return new Response(html, {
+      status,
+      statusText: title,
+      headers: {
+        ...baseHeaders,
+        'Content-Type': 'text/html; charset=utf-8',
+      },
+    })
+  }
+
+  return new Response(JSON.stringify({
+    error: title,
+    message,
+    status,
+    timestamp: new Date().toISOString(),
+  }), {
+    status,
+    statusText: title,
+    headers: {
+      ...baseHeaders,
+      'Content-Type': 'application/json',
+    },
+  })
+}
+
 export async function proxyToBackend(
   req: Request,
   backendBase: string,
@@ -518,14 +596,7 @@ export async function proxyToBackend(
   }
   catch (error) {
     if (timedOut && !peerOf.signal.aborted) {
-      return Response.json(
-        { error: 'Gateway Timeout', message: `Upstream backend timed out after ${timeoutMs}ms` },
-        {
-          status: 504,
-          statusText: 'Gateway Timeout',
-          headers: { 'Cache-Control': 'no-store' },
-        },
-      )
+      return proxyErrorResponse(peerOf, 504, `Upstream backend timed out after ${timeoutMs}ms`)
     }
     throw error
   }

@@ -3,9 +3,9 @@ import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { fetchById } from './fetch'
-import { restaurantWaitlistWriteData } from './write-data'
+import { type WaitlistRestaurantWriteData, restaurantWaitlistWriteData } from './write-data'
 type WaitlistRestaurantJsonResponse = ModelRow<typeof WaitlistRestaurant>
-type WaitlistRestaurantUpdate = UpdateModelData<typeof WaitlistRestaurant>
+type WaitlistRestaurantUpdate = WaitlistRestaurantWriteData<UpdateModelData<typeof WaitlistRestaurant>>
 
 /**
  * Update a restaurant waitlist entry

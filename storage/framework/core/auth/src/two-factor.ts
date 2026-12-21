@@ -460,7 +460,20 @@ export async function revokeTwoFactorChallenges(userId: number): Promise<void> {
   }
 }
 
-export const TwoFactor = {
+export interface TwoFactorFacade {
+  isEnabled: typeof isTwoFactorEnabled
+  getState: typeof getTwoFactorState
+  generateSetup: typeof generateTwoFactorSetup
+  stashPendingSecret: typeof stashPendingTwoFactorSecret
+  consumePendingSecret: typeof consumePendingTwoFactorSecret
+  enable: typeof enableTwoFactor
+  disable: typeof disableTwoFactor
+  verifyLoginCode: typeof verifyTwoFactorLoginCode
+  createChallenge: typeof createTwoFactorChallenge
+  consumeChallenge: typeof consumeTwoFactorChallenge
+}
+
+export const TwoFactor: TwoFactorFacade = {
   isEnabled: isTwoFactorEnabled,
   getState: getTwoFactorState,
   generateSetup: generateTwoFactorSetup,

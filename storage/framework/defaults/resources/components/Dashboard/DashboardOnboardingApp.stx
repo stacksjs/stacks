@@ -45,7 +45,7 @@ onMount(loadSetup)
     <section aria-labelledby="onboarding-app-features">
       <h2 id="onboarding-app-features" class="font-semibold text-base">Features</h2>
       <ul role="list">
-        <li :for="item in features()" class="onboarding-app-item">
+        <li :for="item in features()" :key="item.id" class="onboarding-app-item">
           <div class="flex gap-2 items-start justify-between">
             <strong :text="item.label"></strong>
             <span :data-status="item.enabled === true ? 'set-up' : item.enabled === false ? 'not-needed' : 'could-not-check'" :text="item.enabled === true ? 'On' : item.enabled === false ? 'Off' : 'Could not check'"></span>
@@ -66,7 +66,7 @@ onMount(loadSetup)
     <section aria-labelledby="onboarding-app-services">
       <h2 id="onboarding-app-services" class="font-semibold text-base">Services</h2>
       <ul role="list">
-        <li :for="service in services()" class="onboarding-app-item">
+        <li :for="service in services()" :key="service.id" class="onboarding-app-item">
           <div class="flex gap-2 items-start justify-between">
             <strong :text="service.label"></strong>
             <span :data-status="service.status" :text="statusLabel(service.status)"></span>

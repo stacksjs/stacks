@@ -1,6 +1,6 @@
 {
   "name": "@stacksjs/i18n",
-  "version": "0.75.883",
+  "version": "0.75.884",
   "description": "Internationalization system for Stacks.js applications",
   "type": "module",
   "sideEffects": false,
@@ -53,7 +53,7 @@
     "@stacksjs/logging": "workspace:*",
     "@stacksjs/path": "workspace:*",
     "@stacksjs/ts-i18n": "^0.1.12",
-    "@stacksjs/stx": "^0.2.1040"
+    "@stacksjs/stx": "^0.2.1053"
   },
   "devDependencies": {
     "@stacksjs/development": "workspace:*"

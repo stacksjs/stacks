@@ -66,7 +66,7 @@ function fakeFiskaly(options: { tokenSeconds?: number, failAuth?: boolean } = {}
       return json({ _id: rest.slice(4), state: body.state, number: 1, revision, latest_revision: revision, client_id: body.client_id, time_start: 1760338800, time_end: body.state === 'FINISHED' ? 1760338801 : undefined, signature: { value: 'c2ln', algorithm: 'ecdsa-plain-SHA256', counter: '7', public_key: 'cHVi' }, qr_code_data: 'V0;...' })
     }
     return error(404, 'E_NOT_FOUND', path)
-  }) as unknown as typeof fetch
+  }) as unknown as typeof globalThis.fetch
   return { fetch, calls, tss }
 }
 

@@ -1,6 +1,7 @@
 import type { EnhancedRequest, MiddlewareHandler } from '@stacksjs/bun-router'
 import { parseBearerToken as parseRawBearerToken } from '@stacksjs/bun-router'
 import type { MiddlewareClasses } from './index'
+import type { RequiredStacksRequestMacros } from './request-augmentation'
 
 const SAFE_BEARER_TOKEN_RE = /^[^\s\x00-\x1f\x7f]+$/
 
@@ -39,7 +40,9 @@ export function parseBearerToken(header: string | null | undefined): string | nu
  * ```
  */
 
-export type Request = EnhancedRequest
+export type StacksRequest = Omit<EnhancedRequest, keyof RequiredStacksRequestMacros> & RequiredStacksRequestMacros
+
+export type Request = StacksRequest
 
 export interface MiddlewareConfig {
   /** Middleware name — used for identification and debugging */
@@ -47,7 +50,7 @@ export interface MiddlewareConfig {
   /** Execution priority — lower numbers run first (default: 10) */
   priority?: number
   /** The middleware handler — throw HttpError or Response to short-circuit */
-  handle: (request: EnhancedRequest) => void | Promise<void>
+  handle: { bivarianceHack: (request: StacksRequest) => void | Promise<void> }['bivarianceHack']
 }
 
 /**
@@ -128,7 +131,7 @@ function handleMiddlewareError(thrown: unknown): Response | never {
 export class Middleware {
   readonly name: string
   readonly priority: number
-  readonly handle: (request: EnhancedRequest) => void | Promise<void>
+  readonly handle: { bivarianceHack: (request: StacksRequest) => void | Promise<void> }['bivarianceHack']
 
   constructor(config: MiddlewareConfig) {
     this.name = config.name
@@ -165,7 +168,7 @@ export class Middleware {
     const handle = this.handle.bind(this)
     return (req, next) => {
       try {
-        const outcome = handle(req)
+        const outcome = handle(req as unknown as StacksRequest)
         return outcome ? Promise.resolve(outcome).then(next, handleMiddlewareError) : next()
       }
       catch (thrown) {

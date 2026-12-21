@@ -631,15 +631,15 @@ export class EmailSDK {
 }
 
 // Export singleton instance
-export const emailSDK = new EmailSDK()
+export const emailSDK: EmailSDK = new EmailSDK()
 
 // Export convenience functions
-export const sendEmail = (message: EmailMessage) => emailSDK.send(message)
-export const getInbox = (mailbox: string, options?: { limit?: number; offset?: number }) =>
+export const sendEmail = (message: EmailMessage): Promise<SendResult> => emailSDK.send(message)
+export const getInbox = (mailbox: string, options?: { limit?: number; offset?: number }): Promise<InboxEmail[]> =>
   emailSDK.getInbox(mailbox, options)
-export const getInboxStats = (mailbox: string) => emailSDK.getInboxStats(mailbox)
-export const getUnreadCount = (mailbox: string) => emailSDK.getUnreadCount(mailbox)
-export const searchEmails = (mailbox: string, options: EmailSearchOptions) => emailSDK.search(mailbox, options)
-export const deleteEmail = (mailbox: string, messageId: string) => emailSDK.delete(mailbox, messageId)
+export const getInboxStats = (mailbox: string): Promise<InboxStats> => emailSDK.getInboxStats(mailbox)
+export const getUnreadCount = (mailbox: string): Promise<number> => emailSDK.getUnreadCount(mailbox)
+export const searchEmails = (mailbox: string, options: EmailSearchOptions): Promise<InboxEmail[]> => emailSDK.search(mailbox, options)
+export const deleteEmail = (mailbox: string, messageId: string): Promise<boolean> => emailSDK.delete(mailbox, messageId)
 
 export default EmailSDK

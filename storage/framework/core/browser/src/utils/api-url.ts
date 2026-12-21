@@ -27,7 +27,7 @@ export function resolveApiBaseUrl(defaultPath = '/api'): string {
  * app can migrate callers incrementally without ever requesting `/api/api/*`.
  * Absolute URLs are already fully resolved and pass through unchanged.
  */
-export function resolveApiUrl(input: string, baseUrl = resolveApiBaseUrl()): string {
+export function resolveApiUrl(input: string, baseUrl: string = resolveApiBaseUrl()): string {
   if (/^https?:\/\//i.test(input))
     return input
 

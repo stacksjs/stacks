@@ -110,7 +110,7 @@ function tabClass(active: boolean): string {
   <div class="overflow-hidden bg-white dark:bg-white/10 border rounded-lg" :class="boxClass()">
     <div class="flex flex-wrap gap-2 items-center justify-between px-2 py-1.5 bg-neutral-50 dark:bg-white/5 border-b border-stone-200/80 dark:border-white/10">
       <div role="toolbar" :aria-label="'Formatting for ' + (label() || 'this field')" class="flex flex-wrap gap-0.5 items-center">
-        <span :for="item in MARKDOWN_MARKS" class="contents">
+        <span :for="item in MARKDOWN_MARKS" :key="item.mark" class="contents">
           <Button
             variant="ghost"
             size="sm"

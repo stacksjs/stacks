@@ -29,13 +29,15 @@ export function docs(buddy: CLI): void {
     .action(async (options: { config?: string, out?: string, only?: string, list?: boolean, check?: boolean, json?: boolean }) => {
       const { recordStories, storyReportFailed } = await import('@stacksjs/docs/stories')
       const only = options.only?.split(',').map(value => value.trim()).filter(Boolean)
-      const report = await recordStories({ config: options.config, outDir: options.out, only, list: options.list, check: options.check, // A failure names the scene it stopped at. The error itself stays out
-        // of the output on purpose (it can carry what a scene typed), and
-        // without the scene a failed story said only that it had failed.
+      const report = await recordStories({ config: options.config, outDir: options.out, only, list: options.list, check: options.check, // A failure names the scene it stopped at and why, as the story page
+        // does. The reason is describeStoryFailure's: a message the framework
+        // built from the story's own selectors and labels, or only the kind of
+        // error a scene threw, since its text can carry what the scene typed.
         onProgress: (result) => {
           if (options.json) return
           const stopped = result.scenes.find(scene => scene.status === 'failed')
-          console.log(`${result.status} ${result.id} (${result.platform})${stopped ? ` at scene ${stopped.id}` : ''}`)
+          const reasons = [stopped?.error, result.error].filter(Boolean).join('; then ')
+          console.log(`${result.status} ${result.id} (${result.platform})${stopped ? ` at scene ${stopped.id}` : ''}${reasons ? `: ${reasons}` : ''}`)
         },
       })
       if (options.json) console.log(JSON.stringify(report, null, 2))

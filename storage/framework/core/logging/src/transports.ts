@@ -1,5 +1,6 @@
 import type { LogLevel, LogRecord, LogTransport } from '@stacksjs/types'
-import { scrubRecord } from './scrub'
+import { captureError, flushErrorReporters } from '@stacksjs/error-handling/reporters'
+import { isScrubbingEnabled, originalErrorOf, scrubRecord } from './scrub'
 
 export type AlertFetch = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -300,4 +301,161 @@ export function createWebhookTransport(options: WebhookTransportOptions): LogTra
   }
 
   return transport
+}
+
+const reportedRecords = new WeakSet<LogRecord>()
+
+/**
+ * Mark a log record emitted internally by `report()` so neither
+ * `logging.reportErrors` nor `createBugHqTransport()` forwards it a second time.
+ */
+export function markReportedRecord(record: LogRecord): void {
+  reportedRecords.add(record)
+}
+
+function isPlainContextObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value instanceof Error)
+    return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function extractErrorFromArgs(args: readonly unknown[]): {
+  error: Error
+  label?: string
+  extraContext?: Record<string, unknown>
+} | null {
+  let foundError: Error | undefined
+  let label: string | undefined
+  let extraContext: Record<string, unknown> | undefined
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg instanceof Error) {
+      if (!foundError)
+        foundError = arg
+      continue
+    }
+    if (i === 0 && typeof arg === 'string' && arg.trim()) {
+      label = arg
+      continue
+    }
+    if (isPlainContextObject(arg)) {
+      if (!foundError) {
+        const nested = arg.error instanceof Error
+          ? arg.error
+          : (arg.err instanceof Error ? arg.err : undefined)
+        if (nested) {
+          foundError = nested
+          const rest: Record<string, unknown> = {}
+          for (const [k, v] of Object.entries(arg)) {
+            if (v !== nested)
+              rest[k] = v
+          }
+          if (Object.keys(rest).length > 0)
+            extraContext = { ...extraContext, ...rest }
+          continue
+        }
+      }
+      extraContext = { ...extraContext, ...arg }
+    }
+  }
+
+  if (!foundError)
+    return null
+
+  return { error: foundError, label, extraContext }
+}
+
+function extractPlainContextFromArgs(args: readonly unknown[]): Record<string, unknown> {
+  let out: Record<string, unknown> | undefined
+  for (const arg of args) {
+    if (isPlainContextObject(arg))
+      out = { ...out, ...arg }
+  }
+  return out ?? {}
+}
+
+/**
+ * Forward one error-level `LogRecord` to the configured error reporters
+ * (such as BugHQ), scrubbed the same way `report()` scrubs and deduplicated
+ * against the original `Error` identity.
+ */
+export function forwardRecordToErrorReporters(
+  record: LogRecord,
+  options: { includeMessages?: boolean } = {},
+): boolean {
+  if (reportedRecords.has(record))
+    return false
+
+  const safeRecord = isScrubbingEnabled() ? scrubRecord(record) : record
+  const extracted = extractErrorFromArgs(safeRecord.args)
+
+  if (extracted) {
+    const merged: Record<string, unknown> = {
+      ...(extracted.label ? { label: extracted.label } : {}),
+      ...(safeRecord.context ?? {}),
+      ...(extracted.extraContext ?? {}),
+    }
+    const source = originalErrorOf(extracted.error)
+    captureError(
+      extracted.error,
+      Object.keys(merged).length > 0 ? merged : undefined,
+      source !== extracted.error ? { source } : undefined,
+    )
+    return true
+  }
+
+  if (options.includeMessages) {
+    const firstArg = safeRecord.args[0]
+    const message = typeof firstArg === 'string' && firstArg.trim()
+      ? firstArg
+      : safeRecord.message
+    const merged: Record<string, unknown> = {
+      ...(safeRecord.context ?? {}),
+      ...extractPlainContextFromArgs(safeRecord.args),
+      level: safeRecord.level,
+    }
+    captureError(new Error(message), merged)
+    return true
+  }
+
+  return false
+}
+
+export interface BugHqTransportOptions {
+  /** Minimum log level forwarded to error reporters. Defaults to `'error'`. */
+  level?: LogLevel
+  /**
+   * Also turn message-only error logs (calls with no `Error` argument) into
+   * error-reporter events. Defaults to `false` so structured summary lines
+   * such as `log.struct.request` do not duplicate already-reported 500s.
+   */
+  includeMessages?: boolean
+}
+
+/**
+ * Create a log transport that forwards error-level records to the error
+ * reporters already configured in `config/monitoring.ts` (including BugHQ).
+ *
+ * Records are scrubbed the same way `report()` scrubs and deduplicated by
+ * `Error` identity so calling both `report(err)` and `log.error(..., err)`
+ * never produces duplicate BugHQ events (stacksjs/stacks#3728).
+ */
+export function createBugHqTransport(options: BugHqTransportOptions = {}): LogTransport {
+  const minLevel: LogLevel = options.level ?? 'error'
+  const includeMessages = options.includeMessages === true
+
+  return {
+    name: 'bughq',
+    level: minLevel,
+    log(record: LogRecord): void {
+      if (!shouldSend(record.level, minLevel))
+        return
+      forwardRecordToErrorReporters(record, { includeMessages })
+    },
+    async flush(): Promise<void> {
+      await flushErrorReporters()
+    },
+  }
 }

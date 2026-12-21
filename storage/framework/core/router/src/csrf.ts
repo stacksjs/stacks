@@ -22,7 +22,7 @@ function readConfiguredAppUrl(): string {
 }
 
 export const CSRF_COOKIE_NAME = 'X-CSRF-Token'
-export const BUILTIN_CSRF_MIDDLEWARE_KEY = Symbol.for('@stacksjs/router:builtin-csrf-middleware')
+export const BUILTIN_CSRF_MIDDLEWARE_KEY: symbol = Symbol.for('@stacksjs/router:builtin-csrf-middleware')
 const CSRF_HEADER_NAME = 'x-csrf-token'
 const BEARER_TOKEN_RE = /^bearer +([^\s\x00-\x1f\x7f]+)$/i
 const CSRF_SECURE_TRANSPORT = Symbol.for('@stacksjs/router:csrf-secure-transport')

@@ -184,6 +184,38 @@ export async function loadRouteRedirects(file: string = p.storagePath('framework
   }
 }
 
+export interface ResolveRedirectOptions {
+  /**
+   * The language prefix stx removed from the path before the request reached
+   * the app (`/de`), or '' for the default language. See
+   * {@link redirectLocalePrefix}.
+   */
+  localePrefix?: string
+}
+
+/** The header stx's server sets to the request's language after it strips the `/<locale>` prefix. */
+const STX_LOCALE_HEADER = 'x-stx-locale'
+const LOCALE_CODE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i
+
+/**
+ * The `/<locale>` prefix stx stripped from this request's path, or ''.
+ *
+ * With i18n on, stx's server rewrites `/de/attribution` to `/attribution` and
+ * records the language in `x-stx-locale` before the app's `onRequest` hook
+ * runs, so a redirect rule written for `/de/attribution` never saw its path,
+ * and the page rule for `/attribution` sent a German visitor to the English
+ * page. The default language carries no prefix, so it yields ''. Only call
+ * this when i18n is configured: then stx always sets the header itself, and a
+ * client cannot choose it.
+ */
+export function redirectLocalePrefix(requestHeaders: Headers | undefined, defaultLocale: string | undefined): string {
+  const locale = requestHeaders?.get(STX_LOCALE_HEADER) ?? ''
+  if (!locale || !defaultLocale || locale === defaultLocale || !LOCALE_CODE.test(locale))
+    return ''
+
+  return `/${locale}`
+}
+
 /**
  * The response for a redirected path, or undefined to carry on routing.
  *
@@ -206,15 +238,30 @@ export async function loadRouteRedirects(file: string = p.storagePath('framework
  * no ordering to reason about.
  * External fragment navigations use the stx browser handoff header.
  */
-export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?: Headers): Response | undefined {
+export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?: Headers, options: ResolveRedirectOptions = {}): Response | undefined {
   if (!rules?.size)
     return undefined
 
-  const pathname = normalizePath(url.pathname)
-  if (pathname === PROTECTED_PREFIX.slice(0, -1) || pathname.startsWith(PROTECTED_PREFIX))
+  const unprefixed = normalizePath(url.pathname)
+  if (unprefixed === PROTECTED_PREFIX.slice(0, -1) || unprefixed.startsWith(PROTECTED_PREFIX))
     return undefined
 
-  const rule = rules.get(pathname) ?? matchSubtree(pathname, rules)
+  // The path the visitor asked for, with the language prefix stx took off.
+  // A rule written for it (`/de/old`) is the most specific one; failing that,
+  // a rule for the page itself (`/old`) applies in every language and keeps
+  // the visitor in theirs.
+  const prefix = options.localePrefix ?? ''
+  const requested = prefix ? normalizePath(prefix + (unprefixed === '/' ? '' : unprefixed)) : unprefixed
+  let pathname = requested
+  let rule = rules.get(requested) ?? matchSubtree(requested, rules)
+  let relocalize = false
+
+  if (!rule && prefix) {
+    rule = rules.get(unprefixed) ?? matchSubtree(unprefixed, rules)
+    pathname = unprefixed
+    relocalize = Boolean(rule)
+  }
+
   if (!rule)
     return undefined
 
@@ -264,6 +311,11 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
   if (!/^https?:\/\//i.test(rule.to) && /^\/[/\\]/.test(location)) {
     location = `/${location.replace(/^[/\\]+/, '')}`
   }
+
+  // A page rule matched under a language prefix lands on the same page in
+  // that language. Off-site targets are another site's business.
+  if (relocalize && !/^https?:\/\//i.test(rule.to))
+    location = location === '/' ? prefix : `${prefix}${location}`
 
   if (rule.preserveQuery && url.search) {
     // Merge rather than overwrite, so a target that carries its own query

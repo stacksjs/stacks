@@ -396,12 +396,12 @@
     <!-- Loading -->
     <div :if="!invalidBoard() && loading" role="status" class="flex overflow-x-hidden gap-3 pb-4 min-h-[60vh]">
       <span class="sr-only">Loading board</span>
-      <div :for="column in [0, 1, 2]" aria-hidden="true" data-dashboard-skeleton class="flex flex-col flex-shrink-0 w-72 bg-white dark:bg-zinc-950 border border-zinc-200 rounded-lg dark:border-zinc-800">
+      <div :for="column in [0, 1, 2]" :key="column" aria-hidden="true" data-dashboard-skeleton class="flex flex-col flex-shrink-0 w-72 bg-white dark:bg-zinc-950 border border-zinc-200 rounded-lg dark:border-zinc-800">
         <div class="px-3 py-2.5 border-b border-zinc-100 dark:border-zinc-900">
           <span data-dashboard-bone class="h-3.5" :style="'width: ' + (36 + column * 14) + '%'"></span>
         </div>
         <div class="flex flex-col gap-2 p-2">
-          <div :for="card in [0, 1, 2]" class="p-3 border border-zinc-100 rounded-md dark:border-zinc-900">
+          <div :for="card in [0, 1, 2]" :key="card" class="p-3 border border-zinc-100 rounded-md dark:border-zinc-900">
             <span data-dashboard-bone class="h-3" :style="'width: ' + (50 + ((card + column) % 3) * 15) + '%'"></span>
             <span data-dashboard-bone class="mt-2 h-3 w-1/3"></span>
           </div>
@@ -437,6 +437,7 @@
       <div data-kanban-root class="flex overflow-x-auto gap-3 pb-4 min-h-[60vh]">
         <div
           :for="col in columns"
+          :key="col.id"
           :data-column-id="col.id"
           @dragover.prevent="previewColumnDrop(col.id, $event)"
           @drop.prevent="dropOnColumn(col.id)"
@@ -465,6 +466,7 @@
           <div class="overflow-y-auto flex-1 p-2 space-y-1" style="min-height: 40px">
             <div
               :for="card in col.cards"
+              :key="card.id"
               :data-card-id="card.id"
               :data-card-column-id="col.id"
               draggable="true"
@@ -480,6 +482,7 @@
                 <span :if="card.labels && card.labels.length > 0" class="flex flex-wrap gap-1 mb-1">
                   <span
                     :for="lbl in card.labels"
+                    :key="lbl.id"
                     :class="`px-1.5 py-0.5 text-[10px] font-medium rounded ${labelChipClass(lbl.color)}`"
                     :text="lbl.name"
                   ></span>
@@ -497,6 +500,7 @@
                   <span :if="card.assignees && card.assignees.length > 0" class="flex -space-x-1">
                     <span
                       :for="asg in card.assignees"
+                      :key="asg.userId"
                       class="inline-flex items-center justify-center h-5 w-5 font-medium text-[9px] text-white bg-violet-500 ring-1 ring-white rounded-full dark:ring-zinc-950"
                       :title="asg.name || asg.email || 'Assignee'"
                       :text="initialsOf(asg.name, asg.email)"

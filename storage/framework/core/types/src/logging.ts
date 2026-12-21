@@ -253,6 +253,19 @@ export interface LoggingOptions {
   loghq?: LogHqLoggingOptions
 
   /**
+   * **Report Logged Errors**
+   *
+   * When `true`, `log.error(...)` calls that carry an `Error` also forward it
+   * to the configured error reporters (such as BugHQ in `config/monitoring.ts`),
+   * scrubbed the same way `report()` scrubs and deduplicated by `Error`
+   * identity so calling both `report(err)` and `log.error(..., err)` never
+   * reports the same failure twice.
+   *
+   * @default false
+   */
+  reportErrors?: boolean
+
+  /**
    * **Transports**
    *
    * Additional destinations for every log record, on top of the console and

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { Action } from '@stacksjs/actions/runtime'
-import { createStacksRouter, response } from '../src'
+import { createStacksRouter, Middleware, response } from '../src'
 
 describe('inferred request typing (no manual type annotations needed)', () => {
   it('infers Stacks request macros on inline route handlers without typing request', async () => {
@@ -68,12 +68,18 @@ describe('inferred request typing (no manual type annotations needed)', () => {
         const q = request.string('q').trim().toLowerCase()
         const limit = request.integer('limit', 25)
         const priority = request.get('priority', 'medium')
+        const expectsJson = request.expectsJson()
+        const body = request.getJsonBody()
+        const canRead = await request.tokenCan('read')
 
         return response.json({
           authenticated: Boolean(user),
           q,
           limit,
           priority,
+          expectsJson,
+          hasBodyKeys: Object.keys(body).length > 0,
+          canRead,
         })
       },
     })
@@ -87,6 +93,32 @@ describe('inferred request typing (no manual type annotations needed)', () => {
       q: 'launch',
       limit: 15,
       priority: 'urgent',
+      expectsJson: false,
+      hasBodyKeys: false,
+      canRead: false,
     })
+  })
+
+  it('infers Stacks request macros on Middleware.handle(request) without typing request', async () => {
+    const seen: { q?: string, expectsJson?: boolean, hasUser?: boolean } = {}
+    const mw = new Middleware({
+      name: 'AuditRequest',
+      async handle(request) {
+        const user = await request.user()
+        seen.q = request.string('q')
+        seen.expectsJson = request.expectsJson()
+        seen.hasUser = Boolean(user)
+      },
+    })
+
+    const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+    router.use(mw.toRouterHandler())
+    router.get('/mw-check', () => response.json({ ok: true }))
+
+    const res = await router.handleRequest(new Request('http://localhost/mw-check?q=hello', {
+      headers: { Accept: 'application/json' },
+    }))
+    expect(res.status).toBe(200)
+    expect(seen).toEqual({ q: 'hello', expectsJson: true, hasUser: false })
   })
 })

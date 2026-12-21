@@ -155,7 +155,7 @@ onMount(loadOverview)
         <div :if="!isLoading && overview.channels.length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
           No active channels yet.
         </div>
-        <article :for="channel in overview.channels" class="px-4 py-4 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+        <article :for="channel in overview.channels" :key="channel.channel" class="px-4 py-4 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
           <div class="flex items-center justify-between">
             <div class="inline-flex gap-2 items-center font-medium text-gray-900 text-sm dark:text-neutral-100">
               <span :class="'h-5 w-5 ' + channelIcon(channel.channel)"></span>

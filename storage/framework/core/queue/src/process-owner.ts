@@ -33,7 +33,7 @@ function birth(pid: number): string {
 }
 
 /** Unsupported hosts fail closed and continue using the ordinary lease TTL. */
-export function captureProcessLeaseOwner(pid = process.pid): ProcessLeaseOwner | undefined {
+export function captureProcessLeaseOwner(pid: number = process.pid): ProcessLeaseOwner | undefined {
   if (!Number.isSafeInteger(pid) || pid < 1) return
   const local = machine()
   if (!local) return

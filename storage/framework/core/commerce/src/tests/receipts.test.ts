@@ -57,6 +57,9 @@ describe('Print Log Module', () => {
         timestamp: Date.parse('2026-01-10T12:30:00Z') / 1000,
       })
       expect(String(retimed?.timestamp)).toBe('2026-01-10 12:30:00')
+      const renamed = await update(Number(receipt.id), { document: 'Reprint #100', timestamp: undefined })
+      expect(renamed?.document).toBe('Reprint #100')
+      expect(String(renamed?.timestamp)).toBe('2026-01-10 12:30:00')
       expect(await destroy(Number(receipt.id))).toBe(true)
 
       const unixReceipt = await store({
@@ -84,7 +87,7 @@ describe('Print Log Module', () => {
   describe('fetch', () => {
     it('should fetch all print logs', async () => {
       // Create test print logs
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           printer: 'HP LaserJet',
           document: 'invoice.pdf',
@@ -140,7 +143,7 @@ describe('Print Log Module', () => {
       const endDate = startDate + 86399999 // End of today
 
       // Create test receipts with different timestamps
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           printer: 'HP LaserJet',
           document: 'invoice.pdf',
@@ -199,8 +202,8 @@ describe('Print Log Module', () => {
 
       // Verify hourly breakdown
       expect(stats.hourlyBreakdown).toHaveLength(24)
-      expect(stats.hourlyBreakdown[2].count).toBe(2) // 2 prints at 2 AM
-      expect(stats.hourlyBreakdown[14].count).toBe(2) // 2 prints at 2 PM
+      expect(stats.hourlyBreakdown[2]?.count).toBe(2) // 2 prints at 2 AM
+      expect(stats.hourlyBreakdown[14]?.count).toBe(2) // 2 prints at 2 PM
       // All other hours should have 0 prints
       stats.hourlyBreakdown.forEach((hour: { hour: number, count: number }, index: number) => {
         if (index !== 2 && index !== 14) {
@@ -232,7 +235,7 @@ describe('Print Log Module', () => {
       const endDate = startDate + 3600000 // One hour later
 
       // Create test receipts all in the same hour
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           printer: 'HP LaserJet',
           document: 'invoice1.pdf',
@@ -289,7 +292,7 @@ describe('Print Log Module', () => {
       const endDate = startDate + 86399999 // End of today
 
       // Create receipts with different dates
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           printer: 'HP LaserJet',
           document: 'invoice.pdf',

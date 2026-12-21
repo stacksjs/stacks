@@ -23,10 +23,10 @@ const frameClass = derived(() => framed()
   <span class="sr-only" :text="label()"></span>
   <div aria-hidden="true">
     <div class="grid gap-6 px-4 py-3 bg-neutral-50 dark:bg-white/5" :style="gridStyle()">
-      <span :for="column in columnList()" data-dashboard-bone class="h-3" :style="'max-width: 7rem; width: ' + skeletonSize(column, 3)"></span>
+      <span :for="column in columnList()" :key="column" data-dashboard-bone class="h-3" :style="'max-width: 7rem; width: ' + skeletonSize(column, 3)"></span>
     </div>
-    <div :for="row in rowList()" class="grid gap-6 items-center px-4 py-4 border-black/5 border-t dark:border-white/5" :style="gridStyle()">
-      <span :for="column in columnList()" data-dashboard-bone class="h-3.5" :style="'width: ' + skeletonSize(row, column)"></span>
+    <div :for="row in rowList()" :key="row" class="grid gap-6 items-center px-4 py-4 border-black/5 border-t dark:border-white/5" :style="gridStyle()">
+      <span :for="column in columnList()" :key="column" data-dashboard-bone class="h-3.5" :style="'width: ' + skeletonSize(row, column)"></span>
     </div>
   </div>
 </div>

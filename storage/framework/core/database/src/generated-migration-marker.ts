@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export const GENERATED_MIGRATION_MARKER = [
+export const GENERATED_MIGRATION_MARKER: string = [
   // The runner's own marker, first because it is only recognized at the very
   // start of the file.
   //

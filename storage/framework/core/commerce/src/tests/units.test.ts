@@ -88,12 +88,12 @@ describe('Product Unit Module', () => {
       // Test formatting options for weight units
       const weightUnits = await formatUnitOptions('weight')
       expect(weightUnits.length).toBe(2)
-      expect(weightUnits[0].name).toBe('Gram') // Alphabetical order
-      expect(weightUnits[1].name).toBe('Kilogram')
-      expect(weightUnits[0].abbreviation).toBe('g')
-      expect(weightUnits[1].abbreviation).toBe('kg')
-      expect(Boolean(weightUnits[0].is_default)).toBe(false)
-      expect(Boolean(weightUnits[1].is_default)).toBe(true)
+      expect(weightUnits[0]?.name).toBe('Gram') // Alphabetical order
+      expect(weightUnits[1]?.name).toBe('Kilogram')
+      expect(weightUnits[0]?.abbreviation).toBe('g')
+      expect(weightUnits[1]?.abbreviation).toBe('kg')
+      expect(Boolean(weightUnits[0]?.is_default)).toBe(false)
+      expect(Boolean(weightUnits[1]?.is_default)).toBe(true)
 
       // Test formatting options for all units (no type filter)
       const allUnits = await formatUnitOptions()

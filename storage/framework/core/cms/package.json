@@ -2,7 +2,7 @@
   "name": "@stacksjs/cms",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.883",
+  "version": "0.75.884",
   "description": "Stacks cms utilities.",
   "author": "Chris Breuer",
   "contributors": [
@@ -66,7 +66,7 @@
     "@stacksjs/path": "workspace:*",
     "@stacksjs/sites": "workspace:*",
     "@stacksjs/slug": "workspace:*",
-    "@stacksjs/stx": "^0.2.1040",
+    "@stacksjs/stx": "^0.2.1053",
     "@stacksjs/validation": "workspace:*",
     "ts-medium-editor": "^0.2.3",
     "ts-slug": "^0.2.2",

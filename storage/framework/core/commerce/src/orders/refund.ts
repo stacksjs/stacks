@@ -89,7 +89,7 @@ export interface RefundOrderResult {
   restocked: Array<{ productId: number, quantity: number }>
 }
 
-export function buildRefundsSchemaSql(dialect = env.DB_CONNECTION || 'sqlite'): string {
+export function buildRefundsSchemaSql(dialect: string = env.DB_CONNECTION || 'sqlite'): string {
   const normalized = dialect.toLowerCase()
   const idColumn = normalized === 'postgres' || normalized === 'postgresql'
     ? 'id BIGSERIAL PRIMARY KEY'

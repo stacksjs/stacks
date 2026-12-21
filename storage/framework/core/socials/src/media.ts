@@ -15,7 +15,7 @@ import { fetchPublicUrl } from '@stacksjs/security'
  */
 
 /** Larger than any network accepts. Each network's own limit is its own to enforce. */
-export const MAX_POST_IMAGE_BYTES = 10 * 1024 * 1024
+export const MAX_POST_IMAGE_BYTES: number = 10 * 1024 * 1024
 
 export type PostImageMimeType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'
 

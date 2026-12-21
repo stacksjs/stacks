@@ -441,6 +441,20 @@ export async function startProductionServer(options?: { port?: string | number, 
           what: 'the analytics tag injectHead adds',
         })
       }
+      const monitoringConfig = (config as { monitoring?: import('@stacksjs/types').MonitoringConfig }).monitoring
+      const browserBugHqMod = monitoringConfig?.browser?.bughq
+        ? await import('@stacksjs/error-handling/browser-bughq')
+        : null
+      if (embeddableRules.csp && browserBugHqMod && monitoringConfig) {
+        embeddableRules = allowCspSources(
+          embeddableRules,
+          browserBugHqMod.browserMonitoringCspSources(monitoringConfig, { onWarning: message => log.warn(message) }),
+          {
+            applies: pathname => browserBugHqMod.injectsBrowserMonitoringHead(monitoringConfig, pathname),
+            what: 'the browser BugHQ error-reporting script',
+          },
+        )
+      }
       if (embeddableRules.paths.length > 0 || embeddableRules.prefixes.length > 0)
         log.info(`Frameable by other origins: ${[...embeddableRules.paths, ...embeddableRules.prefixes].join(' ')}`)
 
@@ -586,12 +600,22 @@ export async function startProductionServer(options?: { port?: string | number, 
             registerPeerSource(relay ? relay.wrap(server) : server)
 
           return await runWithViewRequestScopes(req, async () => {
-            const { maintenanceGate, isApiBoundRequest: isApiBound, passwordResetPageGate, proxyToBackend, resolveCanonicalUrl, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
+            const { maintenanceGate, isApiBoundRequest: isApiBound, passwordResetPageGate, proxyErrorResponse, proxyToBackend, redirectLocalePrefix, resolveCanonicalUrl, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
             const gated = await maintenanceGate(req)
             if (gated)
               return gated
 
             const url = new URL(req.url)
+
+            // Never serve JavaScript/CSS source maps publicly in production (stacksjs/stacks#3727).
+            if (url.pathname.toLowerCase().endsWith('.map'))
+              return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } })
+
+            if (browserBugHqMod) {
+              const monitoringScript = browserBugHqMod.handleBrowserBugHqScriptRequest(req, monitoringConfig)
+              if (monitoringScript)
+                return monitoringScript
+            }
 
             // One URL per page (a redirect host, a trailing slash), before the
             // declared redirects. Identical placement to the dev views server.
@@ -603,7 +627,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             // gate (a site being down outranks a URL having moved) and before
             // everything else, so a legacy path never needs a stub page to
             // bounce off. Identical placement to the dev views server.
-            const redirected = resolveRedirect(url, redirectRules, req.headers)
+            const redirected = resolveRedirect(url, redirectRules, req.headers, { localePrefix: redirectLocalePrefix(req.headers, i18nConfig?.defaultLocale) })
             if (redirected)
               return redirected
 
@@ -622,7 +646,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             if (rewritten) {
               if (!apiBase) {
                 log.error(`No API target configured for ${url.pathname} (rewritten to ${rewritten}); refusing to proxy.`)
-                return new Response('Bad Gateway', { status: 502 })
+                return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
               }
 
               try {
@@ -630,8 +654,10 @@ export async function startProductionServer(options?: { port?: string | number, 
                 return await proxyToBackend(new Request(target, req), apiBase, undefined, req, { timeoutMs: timeouts.proxyTimeoutMs })
               }
               catch (error) {
+                if (req.signal.aborted)
+                  return new Response(null, { status: 499 })
                 log.error(`Rewrite of ${url.pathname} to ${rewritten} failed: ${(error as Error).message}`)
-                return new Response('Bad Gateway', { status: 502 })
+                return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
               }
             }
 
@@ -653,15 +679,17 @@ export async function startProductionServer(options?: { port?: string | number, 
                   + `deployments, so there is no safe default port to guess - refusing to proxy. Set `
                   + `PORT_API (or API_URL) for this site, and deploy an \`api\` site on its own port.`,
                 )
-                return new Response('Bad Gateway', { status: 502 })
+                return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
               }
 
               try {
                 return await proxyToBackend(req, apiBase, undefined, req, { timeoutMs: timeouts.proxyTimeoutMs })
               }
               catch (error) {
+                if (req.signal.aborted)
+                  return new Response(null, { status: 499 })
                 log.error(`API proxy to ${apiBase} failed: ${(error as Error).message}`)
-                return new Response('Bad Gateway', { status: 502 })
+                return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
               }
             }
 
@@ -750,6 +778,10 @@ export async function startProductionServer(options?: { port?: string | number, 
           if ((config as { analytics?: { injectHead?: boolean } }).analytics?.injectHead) {
             const { injectAnalyticsHead } = await import('@stacksjs/analytics')
             current = await injectAnalyticsHead(req, current, (config as { analytics?: import('@stacksjs/types').AnalyticsConfig }).analytics, { onWarning: message => log.warn(message) }) ?? current
+          }
+
+          if (browserBugHqMod) {
+            current = await browserBugHqMod.injectBrowserMonitoringHead(req, current, monitoringConfig, { onWarning: message => log.warn(message) }) ?? current
           }
 
           // Stamp the selected response, including CMS replacements and errors.

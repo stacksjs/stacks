@@ -211,7 +211,7 @@ export function validateActionInputSync(
   compiledEntries?: CompiledActionValidationEntries,
   mayHaveRouteParams = true,
   reuseSuccessResult = false,
-  requestHasQuery = req.url.includes('?'),
+  requestHasQuery: boolean = req.url.includes('?'),
 ): ValidationResult {
   let errors: Record<string, string[]> | undefined
   const entries: CompiledActionValidationEntries = compiledEntries ?? Object.entries(validations)
@@ -349,8 +349,13 @@ export async function validateActionInput(req: EnhancedRequest, validations: Act
     try {
       result = await rule.validateAsync(input[field])
     }
-    catch {
-      result = { valid: false, errors: [{ message: `${field} validation failed` }] }
+    catch (err) {
+      const status = (err as { status?: unknown, statusCode?: unknown } | null)?.status
+        ?? (err as { statusCode?: unknown } | null)?.statusCode
+      const isValidationThrow = status === 422 || (err instanceof Error && err.name === 'ValidationError')
+      if (!isValidationThrow)
+        throw err
+      result = { valid: false, errors: [{ message: err instanceof Error && err.message ? err.message : `${field} validation failed` }] }
     }
     if (result.valid) continue
     const { decorate } = createValidationFieldLabel(field)
@@ -383,7 +388,7 @@ export function getRequestInput(
   req: EnhancedRequest,
   validationEntries?: ActionValidationEntry[],
   mayHaveRouteParams = true,
-  requestHasQuery = req.url.includes('?'),
+  requestHasQuery: boolean = req.url.includes('?'),
 ): Record<string, unknown> {
   let input: Record<string, unknown> | undefined
   let mayNeedCoercion = false

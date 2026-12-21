@@ -161,14 +161,21 @@ export function rateLimit(
       const { RateLimitError } = await loadLimiterModule()
       if (err instanceof RateLimitError) {
         const { HttpError } = httpErrorModule ??= await import('@stacksjs/error-handling/http-error')
-        throw Object.assign(
-          new HttpError(429, 'Too many requests', {
+        const message = err.retryAfter > 0
+          ? `Too many requests. Please try again in ${err.retryAfter} seconds.`
+          : 'Too many requests.'
+        const refusal = Object.assign(
+          new HttpError(429, message, {
             key,
             max,
             retryAfter: err.retryAfter,
           }),
           { headers: err.toHeaders() },
         )
+        Object.defineProperty(refusal, Symbol.for('stacks.formRefusal'), {
+          value: { message, status: 429 },
+        })
+        throw refusal
       }
       throw err
     }

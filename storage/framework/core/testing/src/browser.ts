@@ -70,6 +70,27 @@ export type { LinuxDiskstatDelta, LinuxDiskstatEntry, LinuxProcessIo } from './l
 // ---------------------------------------------------------------------------
 
 /**
+ * Brands an error whose message is built only from what the caller wrote (a
+ * selector, a label, a limit), never from text typed into the page or read
+ * back from it. A public report, such as the one `buddy docs:stories` writes,
+ * may print a branded message; anything else it keeps to the trusted
+ * `onError` hook. A registered symbol, so the brand survives two bundled
+ * copies of this module.
+ */
+const reportableError = Symbol.for('stacks.reportable-error')
+
+/** Brand `error` as safe to print in a public report. */
+export function reportable<E extends Error>(error: E): E {
+  Object.defineProperty(error, reportableError, { value: true })
+  return error
+}
+
+/** Whether `error` was branded by {@link reportable}. */
+export function isReportable(error: unknown): error is Error {
+  return error instanceof Error && Reflect.get(error, reportableError) === true
+}
+
+/**
  * Poll `read` until it returns something truthy, and return that. Throws
  * after `timeoutMs` (default 12 s) with `label` in the message.
  */
@@ -80,7 +101,7 @@ export async function waitFor<T>(read: () => Promise<T> | T, timeoutMs: number =
     await Bun.sleep(options.intervalMs ?? 100)
     value = await read()
   }
-  if (!value) throw new Error(`Timed out after ${timeoutMs}ms${options.label ? ` waiting for ${options.label}` : ''}`)
+  if (!value) throw reportable(new Error(`Timed out after ${timeoutMs}ms${options.label ? ` waiting for ${options.label}` : ''}`))
   return value as NonNullable<T>
 }
 
@@ -183,10 +204,10 @@ export async function click(cdp: Cdp, target: string | { selector: string, text?
         const delivered = latestReceipt()
         const outcome = delivered && (delivered.clicked || delivered.blocked) ? delivered : await new Promise<Receipt>((resolve, reject) => {
           finish = resolve
-          timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs}ms waiting for ${label}: input delivery was not verified`)), Math.max(0, deadline - Date.now()))
+          timer = setTimeout(() => reject(reportable(new Error(`Timed out after ${timeoutMs}ms waiting for ${label}: input delivery was not verified`))), Math.max(0, deadline - Date.now()))
         })
         if (outcome.clicked) return true
-        if (outcome.accepted) throw new Error(`Click target changed after input delivery began: ${selector}`)
+        if (outcome.accepted) throw reportable(new Error(`Click target changed after input delivery began: ${selector}`))
         // The entire stale gesture was suppressed before application/default
         // effects. Re-resolve it under the same deadline; never replay input
         // that was already accepted by the application.

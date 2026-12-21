@@ -27,7 +27,7 @@ Use its specificity - owner-assigned moves, skipped ideas with reasons, and name
 - [9. 90-day roadmap](#9-90-day-roadmap)
 - [10. 12-month outlook](#10-12-month-outlook)
 - [11. Marketing operations stack](#11-marketing-operations-stack)
-- [12. Tactical idea bank: 139-idea cross-reference](#12-tactical-idea-bank--139-idea-cross-reference)
+- [12. Tactical idea bank: 139-idea cross-reference](#12-tactical-idea-bank---139-idea-cross-reference)
 - [13. Measurement, RACI, open decisions, appendix](#13-measurement-raci-open-decisions-appendix)
 
 ---

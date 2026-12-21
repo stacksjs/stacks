@@ -84,7 +84,7 @@ describe('Waitlist Product Module', () => {
       const endDate = new Date(today.setHours(23, 59, 59, 999))
 
       // Create test waitlist products
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -136,7 +136,7 @@ describe('Waitlist Product Module', () => {
       const endDate = new Date(today.setHours(23, 59, 59, 999))
 
       // Create test waitlist products with different notification dates
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -189,7 +189,7 @@ describe('Waitlist Product Module', () => {
       const endDate = new Date(today.setHours(23, 59, 59, 999))
 
       // Create test waitlist products with different purchase dates
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -242,7 +242,7 @@ describe('Waitlist Product Module', () => {
       const endDate = new Date(today.setHours(23, 59, 59, 999))
 
       // Create test waitlist products with different cancellation dates
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -290,7 +290,7 @@ describe('Waitlist Product Module', () => {
 
     it('should fetch all waitlist products with waiting status', async () => {
       // Create test waitlist products with different statuses
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',

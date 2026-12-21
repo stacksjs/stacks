@@ -23,7 +23,7 @@ export default new Action({
   // needs saying.
   notice: (_result: unknown, request: any) => Number(request.get('quantity') ?? 1) === 0 ? 'Removed from your cart.' : '',
 
-  async handle(request: any) {
+  async handle(request) {
     const itemId = cartInteger(request.get('item_id'))
     const quantity = cartInteger(request.get('quantity'))
     if (!itemId)

@@ -441,7 +441,6 @@ export interface FrameworkEnv {
   OPENAI_BASE_URL: string | undefined
   OPENAI_EMBEDDING_MODEL: string | undefined
   OPENAI_MODEL: string | undefined
-  PREDICTHQ_DB_PASSWORD: string | undefined
   QUEUE_CONCURRENCY: string | undefined
   QUEUE_DLQ_ENABLED: string | undefined
   QUEUE_DLQ_MAX_RETRIES: string | undefined

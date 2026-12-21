@@ -89,6 +89,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 // Aliases for defu compatibility
-export const defu = mergeDefaults
-export const defuArrayFn = merge
+export const defu: typeof mergeDefaults = mergeDefaults
+export const defuArrayFn: typeof merge = merge
 export { merge as default }

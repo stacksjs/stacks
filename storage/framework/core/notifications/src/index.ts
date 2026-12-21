@@ -772,7 +772,20 @@ export const notify: NotifyFunction = Object.assign(notifyImpl, {
  * Laravel-style Notification facade providing `Notification.fake()`,
  * assertions, and send/queue/later helpers.
  */
-export const Notification = {
+export const Notification: {
+  fake: typeof fakeNotifications
+  restore: typeof restoreNotifications
+  send: NotifyFunction
+  queue: typeof notifyQueue
+  later: typeof notifyLater
+  assertSentTo: typeof assertSentTo
+  assertNotSentTo: typeof assertNotSentTo
+  assertSentToTimes: typeof assertSentToTimes
+  assertSentOnDemand: typeof assertSentOnDemand
+  assertNothingSent: typeof assertNothingSent
+  assertCount: typeof assertCount
+  sentNotifications: typeof sentNotifications
+} = {
   fake: fakeNotifications,
   restore: restoreNotifications,
   send: notify,

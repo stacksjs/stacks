@@ -418,5 +418,11 @@ export async function sendWebhook(
 }
 
 export { SlackDriver as Driver }
-export const driver = new SlackDriver()
-export default { send, sendWebhook, configure, SlackDriver }
+export const driver: SlackDriver = new SlackDriver()
+const slackDriver: {
+  send: typeof send
+  sendWebhook: typeof sendWebhook
+  configure: typeof configure
+  SlackDriver: typeof SlackDriver
+} = { send, sendWebhook, configure, SlackDriver }
+export default slackDriver

@@ -125,7 +125,7 @@ function wireOf(dialect: string): 'postgres' | 'mysql' {
     : 'postgres'
 }
 
-export function relativeMigrationDirectory(directory: string, cwd = process.cwd()): string {
+export function relativeMigrationDirectory(directory: string, cwd: string = process.cwd()): string {
   const prefix = `${cwd}/`
   return directory.startsWith(prefix) ? directory.slice(prefix.length) : directory
 }
@@ -143,7 +143,7 @@ export function relativeMigrationDirectory(directory: string, cwd = process.cwd(
  * `DB_SNAPSHOT_PATH` points it at a shared directory that survives the release
  * flip, mirroring `DB_MIGRATIONS_PATH` above. Absolute paths are honoured.
  */
-export function resolveSnapshotDirectory(cwd = process.cwd()): string {
+export function resolveSnapshotDirectory(cwd: string = process.cwd()): string {
   const configured = process.env.DB_SNAPSHOT_PATH || DEFAULT_SNAPSHOT_DIR
   return isAbsolute(configured) ? configured : join(cwd, configured)
 }
@@ -158,7 +158,7 @@ export function resolveSnapshotDirectory(cwd = process.cwd()): string {
  * exact failure this is meant to remove. Relativising it first makes the library's
  * own join land where the operator asked, including via `..`.
  */
-export function snapshotDirForQueryBuilder(cwd = process.cwd()): string {
+export function snapshotDirForQueryBuilder(cwd: string = process.cwd()): string {
   return relative(cwd, resolveSnapshotDirectory(cwd)) || '.'
 }
 

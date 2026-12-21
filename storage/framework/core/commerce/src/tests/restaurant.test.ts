@@ -87,7 +87,7 @@ describe('Restaurant Waitlist Module', () => {
       const endDate = new Date(today.setHours(23, 59, 59, 999))
 
       // Create test waitlist entries
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -139,7 +139,7 @@ describe('Restaurant Waitlist Module', () => {
       const endDate = new Date(today.setHours(23, 59, 59, 999))
 
       // Create test waitlist entries with different statuses
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -185,7 +185,7 @@ describe('Restaurant Waitlist Module', () => {
 
     it('should fetch all waitlist entries with waiting status', async () => {
       // Create test waitlist entries with different statuses
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -231,7 +231,7 @@ describe('Restaurant Waitlist Module', () => {
 
     it('should fetch waiting entries with quoted wait times', async () => {
       // Create test waitlist entries with different wait times and statuses
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -286,7 +286,7 @@ describe('Restaurant Waitlist Module', () => {
 
     it('should handle empty waiting list for quoted times', async () => {
       // Create only seated entries
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -325,7 +325,7 @@ describe('Restaurant Waitlist Module', () => {
 
     it('should fetch waiting entries with party size calculations', async () => {
       // Create test waitlist entries with different party sizes and statuses
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -395,7 +395,7 @@ describe('Restaurant Waitlist Module', () => {
 
     it('should handle empty waiting list for party sizes', async () => {
       // Create only seated entries
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -442,7 +442,7 @@ describe('Restaurant Waitlist Module', () => {
       endOfDay.setHours(23, 59, 59, 999)
 
       // Create test waitlist entries with different statuses and table preferences
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',
@@ -518,7 +518,7 @@ describe('Restaurant Waitlist Module', () => {
       const yesterday = new Date(today)
       yesterday.setDate(yesterday.getDate() - 1)
 
-      const requests = [
+      const requests: Parameters<typeof bulkStore>[0] = [
         {
           name: 'John Doe',
           email: 'john@example.com',

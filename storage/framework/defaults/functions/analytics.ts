@@ -102,6 +102,7 @@ export interface SalesAnalyticsResponse {
     average: number
   }>
   paymentMethods: Array<{
+    id: string
     method: string
     currency: string
     amount: number

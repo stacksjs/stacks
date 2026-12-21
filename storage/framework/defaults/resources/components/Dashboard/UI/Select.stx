@@ -116,6 +116,7 @@ function handleChange(event: Event): void {
       <option :if="livePlaceholder()" value="" :disabled="liveRequired()">{{ livePlaceholder() }}</option>
       <option
         :for="option in liveOptions()"
+        :key="optionValue(option)"
         :value="optionValue(option)"
         :selected="String(optionValue(option)) === String(liveValue())"
         :disabled="optionDisabled(option)"

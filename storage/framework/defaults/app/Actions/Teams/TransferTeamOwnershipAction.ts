@@ -10,6 +10,7 @@ import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { passkeyParty } from '../Auth/passkey-config'
 import { changedRows, parsePositiveId, sqlTimestamp } from '../Dashboard/Teams/team-records'
+import { announceTeamEvent } from './team-events'
 import { TeamStateConflictError, teamOperationalError } from './team-response'
 
 /**
@@ -93,6 +94,11 @@ export default new Action({
           .executeTakeFirst()
         if (changedRows(promoted) !== 1 || changedRows(demoted) !== 1)
           throw new TeamStateConflictError('The team changed while it was being transferred. Try again.')
+        announceTeamEvent('team:ownership-transferred', {
+          teamId,
+          from: requesterId,
+          to: targetUserId,
+        })
         return previousOwnerRole
       })
     }

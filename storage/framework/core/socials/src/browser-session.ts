@@ -10,7 +10,7 @@ import type { SocialPublishingProvider } from './types'
  */
 
 /** Matches Craft's `dataStore` profile constraint: 1..64 letters, digits, `.`, `_`, or `-`. */
-export const BROWSER_PROFILE_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/
+export const BROWSER_PROFILE_NAME_PATTERN: RegExp = /^[A-Za-z0-9._-]{1,64}$/
 
 /** Whether `name` is a valid isolated webview profile identifier. */
 export function isValidBrowserProfileName(name: unknown): name is string {

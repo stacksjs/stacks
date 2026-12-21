@@ -235,9 +235,9 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
   readonly provider: 'twitter' = 'twitter'
   characterLimit = 280
   /** Images attached per post. X's own ceiling; an app may lower it. */
-  maxImages = X_MAX_IMAGES
+  maxImages: number = X_MAX_IMAGES
   /** Downloads an image given by address. Guarded against private addresses; replace it in a test. */
-  fetchImage = fetchPostImage
+  fetchImage: typeof fetchPostImage = fetchPostImage
 
   protected apiBase: string
   protected authorizeBase: string

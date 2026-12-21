@@ -79,6 +79,14 @@ function rowName(row: BreakdownRow): string {
   return row.name
 }
 
+function rowEntries(row: BreakdownRow): number {
+  return 'entries' in row ? row.entries : 0
+}
+
+function rowViews(row: BreakdownRow): number {
+  return 'views' in row ? row.views : 0
+}
+
 function rowVisitors(row: BreakdownRow): number {
   return row.visitors
 }
@@ -170,7 +178,7 @@ effect(() => {
           </tr>
         </thead>
         <tbody class="divide-gray-200 divide-y dark:divide-neutral-700">
-          <tr :for="point in trafficRows()">
+          <tr :for="point in trafficRows()" :key="point.date">
             <td class="px-4 py-3 text-gray-900 text-sm dark:text-white">{{ point.date }}</td>
             <td class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ formatNumber(point.visitors) }}</td>
             <td class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ formatNumber(point.pageViews) }}</td>
@@ -205,11 +213,11 @@ effect(() => {
           </tr>
         </thead>
         <tbody class="divide-gray-200 divide-y dark:divide-neutral-700">
-          <tr :for="row in currentRows()" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+          <tr :for="row in currentRows()" :key="kind() + ':' + ('path' in row ? row.path : row.name)" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
             <td class="px-4 py-3 font-medium text-gray-900 text-sm dark:text-white">{{ rowName(row) }}</td>
-            <td :show="kind() === 'pages'" class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ formatNumber(row.entries || 0) }}</td>
+            <td :show="kind() === 'pages'" class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ formatNumber(rowEntries(row)) }}</td>
             <td class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ formatNumber(rowVisitors(row)) }}</td>
-            <td :show="kind() === 'pages' || kind() === 'referrers'" class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ formatNumber(row.views || 0) }}</td>
+            <td :show="kind() === 'pages' || kind() === 'referrers'" class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ formatNumber(rowViews(row)) }}</td>
             <td class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ rowPercentage(row) }}%</td>
           </tr>
         </tbody>

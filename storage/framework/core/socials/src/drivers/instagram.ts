@@ -97,7 +97,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
   readonly provider: 'instagram' = 'instagram'
   characterLimit = 2200
   /** Images attached per post. Instagram's own ceiling; an app may lower it. */
-  maxImages = INSTAGRAM_MAX_IMAGES
+  maxImages: number = INSTAGRAM_MAX_IMAGES
   /**
    * How long to wait for Instagram to finish a media container before giving
    * up on the post. Meta suggests checking for up to five minutes.

@@ -43,7 +43,7 @@ export function makeDeliveryRecord(
   payload: NotificationPayload,
   result: NotifyResult,
   options: NotifyOptions,
-  sentAt = sqlDateTime(),
+  sentAt: string = sqlDateTime(),
 ): NotificationDeliveryRecord {
   return {
     userId: recipient.userId,

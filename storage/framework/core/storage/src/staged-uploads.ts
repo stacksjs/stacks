@@ -221,7 +221,7 @@ export async function stagedUploadStatus(adapter: StorageAdapter, stagedPath: st
 }
 
 /** Delete staged uploads nobody confirmed, older than `olderThanMs` (default a day). */
-export async function pruneStagedUploads(adapter: StorageAdapter, olderThanMs = 24 * 60 * 60 * 1000): Promise<number> {
+export async function pruneStagedUploads(adapter: StorageAdapter, olderThanMs: number = 24 * 60 * 60 * 1000): Promise<number> {
   const cutoff = Date.now() - olderThanMs
   const prefix = stagingPrefix()
   let removed = 0

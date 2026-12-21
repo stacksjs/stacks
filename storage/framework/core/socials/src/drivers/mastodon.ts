@@ -199,7 +199,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
    */
   characterLimit: number = MASTODON_DEFAULT_LIMITS.characters
   /** Downloads an image given by address. Guarded against private addresses; replace it in a test. */
-  fetchImage = fetchPostImage
+  fetchImage: typeof fetchPostImage = fetchPostImage
 
   private readonly limits = new Map<string, { value: MastodonLimits, expires: number }>()
 

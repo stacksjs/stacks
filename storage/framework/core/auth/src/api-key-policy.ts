@@ -19,7 +19,7 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 /** The longest maximum that can be set: 100 years. Past that, an expiry stops being a date. */
-export const API_KEY_MAX_LIFETIME_LIMIT_MS = 100 * 366 * DAY
+export const API_KEY_MAX_LIFETIME_LIMIT_MS: number = 100 * 366 * DAY
 
 /** The part of `config.auth` the maximum is read from. */
 export interface ApiKeyLifetimeSettings {
