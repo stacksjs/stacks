@@ -41,6 +41,8 @@ export const SECURITY_EVENTS: readonly [
   'user:recovery-codes-regenerated',
   'user:passkey-added',
   'user:passkey-removed',
+  'user:social-linked',
+  'user:social-unlinked',
   'user:role-assigned',
   'user:role-removed',
   'user:permission-granted',
