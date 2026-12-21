@@ -236,7 +236,7 @@ export const Outbox = {
   /**
    * Ensure the `outbox_messages` table exists.
    */
-  ensureTable: ensureOutboxTable,
+  ensureTable: ensureOutboxTable as (dbHandle?: unknown) => Promise<void>,
 
   /**
    * Record a message in `outbox_messages`.
