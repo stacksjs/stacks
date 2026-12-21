@@ -1,11 +1,13 @@
 import type { BuildOptions, CLI, DmgOptions } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import process from 'node:process'
 import { intro, log, multiselect, onUnknownSubcommand, outro } from "@stacksjs/cli"
 import { Action } from '@stacksjs/enums'
 import { hasTTY, isCI } from '@stacksjs/env'
 import { projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
+import { DESKTOP_ROOT_ENV, resolveDesktopCommandRoot } from '../launcher'
 import { resultFailed } from '../result'
 
 // Load only the action resolver when a build runs. The package root also
@@ -22,10 +24,10 @@ interface DesktopBuildTarget {
   packageLauncher?: boolean
 }
 
-async function configuredDesktopAction(native = false): Promise<DesktopBuildTarget | undefined> {
-  if (!existsSync(projectPath('config/desktop.ts'))) return
+export async function configuredDesktopAction(native = false, root: string = projectPath()): Promise<DesktopBuildTarget | undefined> {
+  if (!existsSync(join(root, 'config/desktop.ts'))) return
   const { loadDesktopConfig } = await import('@stacksjs/desktop-build')
-  const config = await loadDesktopConfig(projectPath())
+  const config = await loadDesktopConfig(root)
   if (config?.webview && !native) return { action: Action.BuildDesktopWebview }
   if (config?.macos) return { action: Action.BuildDesktopMacos }
   if (config?.launcher) return { action: Action.BuildDesktop, packageLauncher: process.platform === 'darwin' }
@@ -98,7 +100,10 @@ export function build(buddy: CLI): void {
         options.ios = true
       }
 
-      const defaultDesktop = hasNoOptions(options) ? await configuredDesktopAction() : undefined
+      const desktopSelection = resolveDesktopCommandRoot(options, projectPath())
+      if (desktopSelection.explicit)
+        process.env[DESKTOP_ROOT_ENV] = desktopSelection.root
+      const defaultDesktop = hasNoOptions(options) ? await configuredDesktopAction(false, desktopSelection.root) : undefined
       if (defaultDesktop) options.desktop = true
 
       if (hasNoOptions(options)) {
@@ -172,7 +177,7 @@ export function build(buddy: CLI): void {
       if (options.libs)
         succeeded = (await runBuildAction(Action.BuildLibs, 'library packages', options)) && succeeded
       if (options.desktop) {
-        const target = defaultDesktop ?? await configuredDesktopAction() ?? { action: Action.BuildDesktop }
+        const target = defaultDesktop ?? await configuredDesktopAction(false, desktopSelection.root) ?? { action: Action.BuildDesktop }
         succeeded = (await runDesktopBuild(target, options)) && succeeded
       }
       if (options.tray) {
@@ -351,19 +356,44 @@ export function build(buddy: CLI): void {
     .option('--import <folder>', 'Web view app: add targets built on another machine (their output folder, with its build.json) to this build, checked against their recorded hashes')
     .option('--identity <identity>', 'Web view app, macOS: the certificate to sign with (or DESKTOP_SIGNING_IDENTITY). A release needs a Developer ID Application certificate')
     .option('--native', 'Build the AppKit app (`macos`) when the config also declares a web view app', { default: false })
+    .option('--config <path>', 'Path to a desktop config directory or config/desktop.ts file')
+    .option('--root <dir>', 'Directory holding config/desktop.ts and its native screens')
     .option('--tray', 'Build as a menu-bar / system tray utility (hides dock icon)', { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: BuildOptions & { target?: string, package?: boolean, native?: boolean, tray?: boolean, import?: string, identity?: string }) => {
+    .action(async (options: BuildOptions & { target?: string, package?: boolean, native?: boolean, config?: string, root?: string, tray?: boolean, import?: string, identity?: string }) => {
       log.debug('Running `buddy build:desktop` ...', options)
 
       const perf = await intro('buddy build:desktop')
       if (options.tray)
         process.env.STACKS_BUILD_TRAY = '1'
+      let desktopSelection: { root: string, explicit: boolean }
+      try {
+        desktopSelection = resolveDesktopCommandRoot(options, projectPath())
+      }
+      catch (error) {
+        await outro(
+          error instanceof Error ? error.message : String(error),
+          { startTime: perf, useSeconds: true, type: 'error' },
+        )
+        process.exit(ExitCode.InvalidArgument)
+      }
+      if (desktopSelection.explicit)
+        process.env[DESKTOP_ROOT_ENV] = desktopSelection.root
       // `webview` in config/desktop.ts is a web view window on a local agent, on
       // every platform; `macos` is the AppKit app (no web view); a project with
       // neither keeps the older Craft web-view build.
-      const target = options.tray ? { action: Action.BuildDesktop } : (await configuredDesktopAction(options.native) ?? { action: Action.BuildDesktop })
+      const configured = options.tray ? undefined : await configuredDesktopAction(options.native, desktopSelection.root)
+      if (!options.tray && desktopSelection.explicit && !configured) {
+        await outro(
+          options.native
+            ? `config/desktop.ts in ${desktopSelection.root} has no macos section.`
+            : `config/desktop.ts in ${desktopSelection.root} has no desktop target configured.`,
+          { startTime: perf, useSeconds: true, type: 'error' },
+        )
+        process.exit(ExitCode.FatalError)
+      }
+      const target = options.tray ? { action: Action.BuildDesktop } : (configured ?? { action: Action.BuildDesktop })
       if (target.action === Action.BuildDesktopWebview) {
         if (options.target) process.env.DESKTOP_TARGETS = options.target
         if (options.package) process.env.DESKTOP_PACKAGE = '1'

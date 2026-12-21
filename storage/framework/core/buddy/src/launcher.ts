@@ -1,7 +1,8 @@
-import { accessSync, constants, realpathSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import process from 'node:process'
-import { findProject, findProjectRoot, isCompiledBinary, isVisitingCli, noteProjectUsed, projectCliEntry } from '@stacksjs/path'
+import { findProject, findProjectRoot, isCompiledBinary, isProjectRoot, isVisitingCli, noteProjectUsed, projectCliEntry } from '@stacksjs/path'
 import { isSdkOnlySupportInstall } from './project-setup'
 import { isIsolatedRuntime, withoutIsolation } from './runtime-flags'
 
@@ -146,11 +147,144 @@ function isExecutable(file: string): boolean {
   }
 }
 
+/** The environment variable that tells a desktop command which config directory to build from. */
+export const DESKTOP_ROOT_ENV = 'STACKS_DESKTOP_ROOT'
+
+const DESKTOP_TARGET_COMMANDS = new Set(['dev:desktop', 'build:desktop', 'prod:desktop'])
+
+function expandHomeDir(query: string): string {
+  return query === '~' || query.startsWith('~/') || query.startsWith(`~${sep}`)
+    ? join(homedir(), query.slice(1))
+    : query
+}
+
+function isDesktopTargetCommand(args: string[]): boolean {
+  const command = args[0]
+  if (!command)
+    return false
+  if (DESKTOP_TARGET_COMMANDS.has(command))
+    return true
+  if (command === 'dev' || command === 'build') {
+    for (let index = 1; index < args.length; index++) {
+      const arg = args[index]!
+      if (arg === '--')
+        break
+      if (arg === '--desktop' || arg === '-k' || (index === 1 && arg === 'desktop'))
+        return true
+    }
+  }
+  return false
+}
+
+function findDesktopConfigOption(args: string[]): ProjectSelector | null {
+  for (let index = 1; index < args.length; index++) {
+    const arg = args[index]!
+    if (arg === '--')
+      break
+    for (const flag of ['--config', '--root']) {
+      if (arg === flag) {
+        const value = args[index + 1]
+        if (value !== undefined && !value.startsWith('-'))
+          return { value, index: index + 1, attached: null }
+      }
+      else if (arg.startsWith(`${flag}=`) && arg.length > flag.length + 1) {
+        return { value: arg.slice(flag.length + 1), index, attached: flag }
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Resolve a `--project` path pointing to a standalone desktop config directory
+ * (one that holds `config/desktop.ts` without being a full Stacks project root,
+ * such as a native sample inside an application repo).
+ */
+export function resolveDesktopProjectDir(query: string, cwd: string): string | null {
+  const wanted = query.trim()
+  if (!wanted)
+    return null
+  const candidate = resolve(cwd, expandHomeDir(wanted))
+  if (!existsSync(join(candidate, 'config', 'desktop.ts')))
+    return null
+  try {
+    const resolved = realpathSync(candidate)
+    return isProjectRoot(resolved) ? null : resolved
+  }
+  catch {
+    return null
+  }
+}
+
+/**
+ * Resolve a `--config <path>` or `--root <dir>` target to the directory
+ * holding `config/desktop.ts`.
+ */
+export function resolveDesktopConfigTarget(query: string, cwd: string): { root: string } | { error: string } {
+  const wanted = query.trim()
+  if (!wanted)
+    return { error: 'Desktop config path cannot be empty.' }
+  const candidate = resolve(cwd, expandHomeDir(wanted))
+  if (!existsSync(candidate))
+    return { error: `Desktop config path does not exist: ${candidate}` }
+
+  let targetDir = candidate
+  try {
+    const stats = statSync(candidate)
+    if (stats.isFile()) {
+      if (basename(candidate) !== 'desktop.ts' || basename(dirname(candidate)) !== 'config')
+        return { error: `Desktop config path "${query}" must be a directory containing config/desktop.ts or a config/desktop.ts file.` }
+      targetDir = dirname(dirname(candidate))
+    }
+  }
+  catch {
+    return { error: `Desktop config path could not be read: ${candidate}` }
+  }
+
+  if (!existsSync(join(targetDir, 'config', 'desktop.ts')))
+    return { error: `Desktop config directory "${query}" has no config/desktop.ts.` }
+
+  try {
+    return { root: realpathSync(targetDir) }
+  }
+  catch {
+    return { root: targetDir }
+  }
+}
+
+/**
+ * Resolve the target desktop config root inside a command handler (`dev:desktop`
+ * or `build:desktop`), honoring explicit `--config`/`--root`, then
+ * `STACKS_DESKTOP_ROOT` (set by the launcher for `--project <sample-dir>`),
+ * then the project root.
+ */
+export function resolveDesktopCommandRoot(
+  options: { config?: string | boolean, root?: string | boolean } = {},
+  fallbackRoot: string,
+  env: Record<string, string | undefined> = process.env,
+): { root: string, explicit: boolean } {
+  const explicitFlag = typeof options.config === 'string' && options.config.trim()
+    ? options.config
+    : typeof options.root === 'string' && options.root.trim()
+      ? options.root
+      : undefined
+  if (explicitFlag) {
+    const resolved = resolveDesktopConfigTarget(explicitFlag, process.cwd())
+    if ('error' in resolved)
+      throw new Error(resolved.error)
+    return { root: resolved.root, explicit: true }
+  }
+  const fromEnv = env[DESKTOP_ROOT_ENV]?.trim()
+  if (fromEnv)
+    return { root: resolve(fallbackRoot, fromEnv), explicit: true }
+  return { root: fallbackRoot, explicit: false }
+}
+
 export type Invocation
   /** Run in this process. `root` is the project it runs for, when there is one. */
-  = | { kind: 'run', root: string | null, args: string[] }
+  = | { kind: 'run', root: string | null, args: string[], desktopRoot?: string, clearDesktopRoot?: boolean }
   /** Replace this process with `command`, started in `root`. */
-    | { kind: 'handoff', root: string, command: string[] }
+    | { kind: 'handoff', root: string, command: string[], desktopRoot?: string, clearDesktopRoot?: boolean }
   /** The project asked for cannot be determined. */
     | { kind: 'refuse', message: string }
 
@@ -185,32 +319,71 @@ export function planInvocation(context: InvocationContext): Invocation {
     : findProjectSelector(args, context.builtInCommands)
   let root: string | null
   let forwarded = args
+  let desktopRoot: string | null = null
+  let clearDesktopRoot = false
 
   if (selector) {
-    const match = findProject(selector.value, cwd)
-    if (!match.project) {
-      return {
-        kind: 'refuse',
-        message: match.candidates.length > 0
-          ? `"${selector.value}" matches more than one Stacks project: ${match.candidates.map(project => project.name).join(', ')}. Name one of them in full, or give its path.`
-          : `No Stacks project matches "${selector.value}". Run \`buddy projects\` to see the ones on this machine, or give a path.`,
-      }
-    }
-
-    root = match.project.path
     // The selector is spent here. Whatever runs the command starts in the
     // root, which is what every command that reads `--project` falls back to.
     // Forwarding it would hand the option to a project's own `buddy`, and one
     // released before this launcher resolves it its own way: by running a
     // `buddy` from PATH, which crashes where there is none.
     forwarded = selector.attached ? args.toSpliced(selector.index, 1) : args.toSpliced(selector.index - 1, 2)
+    const desktopCommand = isDesktopTargetCommand(forwarded)
+    const standaloneDesktopDir = desktopCommand ? resolveDesktopProjectDir(selector.value, cwd) : null
+    const match = findProject(selector.value, cwd)
+
+    if (standaloneDesktopDir) {
+      desktopRoot = standaloneDesktopDir
+      root = match.project?.path ?? findProjectRoot(cwd)
+    }
+    else {
+      if (!match.project) {
+        return {
+          kind: 'refuse',
+          message: match.candidates.length > 0
+            ? `"${selector.value}" matches more than one Stacks project: ${match.candidates.map(project => project.name).join(', ')}. Name one of them in full, or give its path.`
+            : `No Stacks project matches "${selector.value}". Run \`buddy projects\` to see the ones on this machine, or give a path.`,
+        }
+      }
+
+      root = match.project.path
+      if (desktopCommand)
+        clearDesktopRoot = true
+    }
   }
   else {
     root = findProjectRoot(cwd)
   }
 
+  const isHelp = forwarded.includes('--help') || forwarded.includes('-h')
+  if (!isHelp && isDesktopTargetCommand(forwarded)) {
+    const configOption = findDesktopConfigOption(forwarded)
+    if (configOption) {
+      const resolved = resolveDesktopConfigTarget(configOption.value, cwd)
+      if ('error' in resolved)
+        return { kind: 'refuse', message: resolved.error }
+      desktopRoot = resolved.root
+      clearDesktopRoot = false
+      forwarded = configOption.attached
+        ? forwarded.toSpliced(configOption.index, 1)
+        : forwarded.toSpliced(configOption.index - 1, 2)
+      root ??= findProjectRoot(desktopRoot)
+    }
+    else if (!selector && !context.handedRoot) {
+      const cwdDesktop = resolveDesktopProjectDir('.', cwd)
+      if (cwdDesktop)
+        desktopRoot = cwdDesktop
+    }
+  }
+
+  const desktopMeta = {
+    ...(desktopRoot ? { desktopRoot } : {}),
+    ...(clearDesktopRoot && !desktopRoot ? { clearDesktopRoot: true } : {}),
+  }
+
   if (!root)
-    return { kind: 'run', root: null, args }
+    return { kind: 'run', root: null, args: forwarded, ...desktopMeta }
 
   const sdkOnly = isSdkOnlySupportInstall(forwarded)
   const projectHasCli = projectCliEntry(root) !== null
@@ -237,7 +410,7 @@ export function planInvocation(context: InvocationContext): Invocation {
   // be. Checked before the entries are compared, so a layout the comparison
   // misjudges costs one extra start and not an endless one.
   if (context.handedRoot && samePath(context.handedRoot, root) && samePath(cwd, root) && !needsProjectConfig)
-    return { kind: 'run', root, args: forwarded }
+    return { kind: 'run', root, args: forwarded, ...desktopMeta }
 
   if (useProjectRuntime && isVisitingCli(root, context.main)) {
     // The project's shim knows which Bun and which module roots it runs with.
@@ -246,6 +419,7 @@ export function planInvocation(context: InvocationContext): Invocation {
       kind: 'handoff',
       root,
       command: isExecutable(shim) ? [shim, ...forwarded] : [process.execPath, projectCliEntry(root)!, ...forwarded],
+      ...desktopMeta,
     }
   }
 
@@ -255,10 +429,10 @@ export function planInvocation(context: InvocationContext): Invocation {
     // A compiled binary is its own entry; anything else is Bun running one.
     const execArgv = useProjectRuntime ? withoutIsolation(context.execArgv) : context.execArgv
     const self = isCompiledBinary(context.main) ? [process.execPath] : [process.execPath, ...execArgv, context.main]
-    return { kind: 'handoff', root, command: [...self, ...forwarded] }
+    return { kind: 'handoff', root, command: [...self, ...forwarded], ...desktopMeta }
   }
 
-  return { kind: 'run', root, args: forwarded }
+  return { kind: 'run', root, args: forwarded, ...desktopMeta }
 }
 
 /** The environment variable that tells a started process which root it was handed. */
@@ -272,14 +446,18 @@ export const HANDED_ROOT_ENV = 'STACKS_BUDDY_ROOT'
  * relay its exit code. Where the platform cannot replace a process, a child
  * is the fallback, with its signals and exit code passed through.
  */
-function handOff(root: string, command: string[]): never {
-  const env = { ...process.env, [HANDED_ROOT_ENV]: root } as Record<string, string>
+function handOff(root: string, command: string[], desktopRoot?: string, clearDesktopRoot?: boolean): never {
+  const env: Record<string, string | undefined> = { ...process.env, [HANDED_ROOT_ENV]: root }
+  if (desktopRoot)
+    env[DESKTOP_ROOT_ENV] = desktopRoot
+  else if (clearDesktopRoot)
+    delete env[DESKTOP_ROOT_ENV]
   process.chdir(root)
 
   if (typeof process.execve === 'function')
-    process.execve(command[0]!, command, env)
+    process.execve(command[0]!, command, env as Record<string, string>)
 
-  const child = Bun.spawnSync(command, { cwd: root, env, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
+  const child = Bun.spawnSync(command, { cwd: root, env: env as Record<string, string>, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
   process.exit(child.exitCode ?? 1)
 }
 
@@ -303,7 +481,12 @@ export function launch(context: InvocationContext): { root: string | null, proje
     noteProjectUsed(invocation.root)
 
   if (invocation.kind === 'handoff')
-    handOff(invocation.root, invocation.command)
+    handOff(invocation.root, invocation.command, invocation.desktopRoot, invocation.clearDesktopRoot)
+
+  if (invocation.desktopRoot)
+    process.env[DESKTOP_ROOT_ENV] = invocation.desktopRoot
+  else if (invocation.clearDesktopRoot)
+    delete process.env[DESKTOP_ROOT_ENV]
 
   if (invocation.args.length !== context.args.length || invocation.args.some((arg, index) => arg !== context.args[index]))
     process.argv.splice(2, process.argv.length, ...invocation.args)
