@@ -19,7 +19,7 @@ export function clearRequestImpersonation(): void {
 }
 
 /** The actor and session here have already passed ordinary token validation. */
-export function authenticatedImpersonationService(actorId: number, actorSessionId: string) {
+export function authenticatedImpersonationService(actorId: number, actorSessionId: string): ReturnType<typeof createImpersonationService> {
   return createImpersonationService(createDatabaseImpersonationStore(), {
     async currentActor() {
       const request = getCurrentRequest()

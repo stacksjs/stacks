@@ -1,8 +1,9 @@
+import type { ValidatedOAuthClientRegistration } from './oauth-client-registration'
 import type { ResolvedOAuthProviderConfig } from './oauth-provider'
 import { OAuthClientRegistrationError, registerDynamicOAuthClient, validateOAuthClientRegistration } from './oauth-client-registration'
 
 /** RFC 7591 metadata for an explicitly enabled authorization-code provider. No remote URLs are fetched. */
-export function parseDynamicOAuthRegistration(provider: ResolvedOAuthProviderConfig, body: unknown) {
+export function parseDynamicOAuthRegistration(provider: ResolvedOAuthProviderConfig, body: unknown): ValidatedOAuthClientRegistration {
   if (!provider.dynamicRegistration || !body || typeof body !== 'object' || Array.isArray(body))
     throw new OAuthClientRegistrationError('Dynamic registration is unavailable or the metadata is invalid.')
   const input = body as Record<string, unknown>

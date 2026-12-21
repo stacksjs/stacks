@@ -72,7 +72,7 @@ export async function authMiddleware(request: AuthMiddlewareRequest): Promise<vo
 /**
  * Auth middleware object with handle method (for compatibility with middleware loader)
  */
-export const authMiddlewareHandler = {
+export const authMiddlewareHandler: { name: string, handle: typeof authMiddleware } = {
   name: 'auth',
   handle: authMiddleware,
 }
