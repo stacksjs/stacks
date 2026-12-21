@@ -2323,13 +2323,23 @@ function createMiddlewareHandler(
         const hasCanMiddleware = routeState?.middleware?.some(
           m => typeof m === 'string' && (m === 'can' || m.startsWith('can:')),
         ) === true
+        const bindingError = (resolution as { error?: unknown }).error
+
+        if (bindingError !== undefined) {
+          report(bindingError, { label: `[Router] Route model binding '${paramName}'` })
+          if (!hasCanMiddleware) {
+            const err = bindingError instanceof Error ? bindingError : new Error(String(bindingError))
+            const unavailable = await createErrorResponse(err, enhancedReq, { status: 503 })
+            return await finalizeEarlyErrorResponse(enhancedReq, unavailable, routeState?.middleware)
+          }
+        }
 
         if (resolution.model === undefined) {
           if (!isExplicitBinding && column === undefined && hasCanMiddleware) {
             continue
           }
           const notFound = await createNotFoundErrorResponse(new URL(enhancedReq.url).pathname, enhancedReq)
-          return await applyCorsIfConfigured(enhancedReq, notFound)
+          return await finalizeEarlyErrorResponse(enhancedReq, notFound, routeState?.middleware)
         }
 
         const shouldScope = lastParentParam !== undefined && (
@@ -4771,7 +4781,9 @@ let generateRequestId = (): string => {
 
 /** The `{ field: messages[] }` map a validation error carries, if it carries one. */
 function validationFieldErrors(error: unknown): Record<string, string[]> | undefined {
-  const errors = ((error as { details?: unknown })?.details as { errors?: unknown } | undefined)?.errors
+  const fromDetails = ((error as { details?: unknown })?.details as { errors?: unknown } | undefined)?.errors
+  const fromTopLevel = (error as { errors?: unknown })?.errors
+  const errors = fromDetails ?? fromTopLevel
   if (!errors || typeof errors !== 'object' || Array.isArray(errors))
     return undefined
   const entries = Object.entries(errors as Record<string, unknown>)

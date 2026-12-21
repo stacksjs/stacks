@@ -552,7 +552,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
   const actionMayHaveRouteParams = routeSeparator === -1
     || handlerKey.indexOf('{', routeSeparator + 1) !== -1
 
-  const prepareRequest = (req: EnhancedRequest): Response | undefined => {
+  const prepareRequest = (req: EnhancedRequest): Response | { precognitionAsyncOnly: string[] } | undefined => {
     const precognitionHeader = req.headers.get('Precognition')
     const requestHasQuery = req.url.includes('?')
     const precognition = precognitionHeader === null && !requestHasQuery
@@ -576,9 +576,11 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         true,
         requestHasQuery,
       )
-      return precognitionResult.valid
-        ? precognitionSuccess()
-        : validationFailureResponse(precognitionResult.errors)
+      if (!precognitionResult.valid)
+        return validationFailureResponse(precognitionResult.errors)
+      if (asyncValidationEntries.length > 0)
+        return { precognitionAsyncOnly: precognition.only }
+      return precognitionSuccess()
     }
 
     if (action.validations) {
@@ -592,19 +594,33 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
   // boundary so they are logged and reported once (through `Exceptions`) rather than
   // being double-logged here and again in `stacks-router.ts`.
 
-  const runAsyncValidations = async (req: EnhancedRequest): Promise<Response | undefined> => {
+  const runAsyncValidations = async (
+    req: EnhancedRequest,
+    options?: { onlyFields?: string[], precognition?: boolean },
+  ): Promise<Response | undefined> => {
     const valMod = validationMod ?? loadActionValidationModule()
-    const input = valMod.getRequestInput(req, asyncValidationEntries, actionMayHaveRouteParams, req.url.includes('?'))
+    const entries = options?.onlyFields && options.onlyFields.length > 0
+      ? asyncValidationEntries.filter(([field]) => options.onlyFields!.includes(field))
+      : asyncValidationEntries
+    if (entries.length === 0)
+      return options?.precognition ? precognitionSuccess() : undefined
+
+    const input = valMod.getRequestInput(req, entries, actionMayHaveRouteParams, req.url.includes('?'))
     let errors: Record<string, string[]> | undefined
-    for (const entry of asyncValidationEntries) {
+    for (const entry of entries) {
       const [field, validation] = entry
       const rule = validation.rule as unknown as { validateAsync: (value: unknown) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
       let result: { valid: boolean, errors?: Array<{ message: string }> }
       try {
         result = await rule.validateAsync(input[field])
       }
-      catch {
-        result = { valid: false, errors: [{ message: `${field} validation failed` }] }
+      catch (err) {
+        const status = (err as { status?: unknown, statusCode?: unknown } | null)?.status
+          ?? (err as { statusCode?: unknown } | null)?.statusCode
+        const isValidationThrow = status === 422 || (err instanceof Error && err.name === 'ValidationError')
+        if (!isValidationThrow)
+          throw err
+        result = { valid: false, errors: [{ message: err instanceof Error && err.message ? err.message : `${field} validation failed` }] }
       }
       if (result.valid) continue
       const { decorate } = entry[2] ??= valMod.createValidationFieldLabel(field)
@@ -613,6 +629,8 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
       ;(errors ??= Object.create(null))[field] = messages
     }
+    if (options?.precognition)
+      return errors ? validationFailureResponse(errors) : precognitionSuccess()
     return errors ? validationRefusal(req, errors, action.validationResponse) : undefined
   }
 
@@ -625,7 +643,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
       req._requestValidationRules = requestValidationRules
 
       const earlyResponse = prepareRequest(req)
-      if (earlyResponse)
+      if (earlyResponse instanceof Response)
         return earlyResponse
 
       const result = action.handle(req)
@@ -644,8 +662,10 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     }
     req._requestValidationRules = requestValidationRules
     const earlyResponse = prepareRequest(req)
-    if (earlyResponse)
+    if (earlyResponse instanceof Response)
       return earlyResponse
+    if (earlyResponse && 'precognitionAsyncOnly' in earlyResponse)
+      return (await runAsyncValidations(req, { onlyFields: earlyResponse.precognitionAsyncOnly, precognition: true }))!
 
     if (asyncValidationEntries.length > 0) {
       const refusal = await runAsyncValidations(req)
