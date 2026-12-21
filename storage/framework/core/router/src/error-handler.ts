@@ -317,6 +317,13 @@ const SENSITIVE_PATTERNS = [
   'card_number',
   'cardnumber',
   'cvv',
+  'cvc',
+  'otp',
+  'totp',
+  'recovery',
+  'passphrase',
+  'private_key',
+  'access_key',
   'ssn',
   'authorization',
   'credential',
@@ -346,31 +353,48 @@ const SENSITIVE_PATTERNS = [
 const MAX_SANITIZE_DEPTH = 10
 const CIRCULAR_PLACEHOLDER = '[Circular]'
 
-function sanitizeData(data: unknown, depth = 0, seen: WeakSet<object> = new WeakSet()): unknown {
+const INLINE_BEARER_REGEX = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi
+
+function scrubInlineSecrets(value: string): string {
+  return value.replace(INLINE_BEARER_REGEX, 'Bearer ********')
+}
+
+export function sanitizeData(data: unknown, depth = 0, seen: WeakSet<object> = new WeakSet()): unknown {
+  if (typeof data === 'string') {
+    return scrubInlineSecrets(data)
+  }
   if (!data || typeof data !== 'object' || depth >= MAX_SANITIZE_DEPTH) {
     return data
   }
   if (seen.has(data as object)) return CIRCULAR_PLACEHOLDER
   seen.add(data as object)
 
-  if (Array.isArray(data)) {
-    return data.map(item => sanitizeData(item, depth + 1, seen))
-  }
+  try {
+    if (Array.isArray(data)) {
+      return data.map(item => sanitizeData(item, depth + 1, seen))
+    }
 
-  const sanitized: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
-    const lowerKey = key.toLowerCase()
-    if (SENSITIVE_PATTERNS.some(pattern => lowerKey.includes(pattern))) {
-      sanitized[key] = '********'
+    const sanitized: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+      const lowerKey = key.toLowerCase()
+      if (SENSITIVE_PATTERNS.some(pattern => lowerKey.includes(pattern))) {
+        sanitized[key] = '********'
+      }
+      else if (typeof value === 'object' && value !== null) {
+        sanitized[key] = sanitizeData(value, depth + 1, seen)
+      }
+      else if (typeof value === 'string') {
+        sanitized[key] = scrubInlineSecrets(value)
+      }
+      else {
+        sanitized[key] = value
+      }
     }
-    else if (typeof value === 'object' && value !== null) {
-      sanitized[key] = sanitizeData(value, depth + 1, seen)
-    }
-    else {
-      sanitized[key] = value
-    }
+    return sanitized
   }
-  return sanitized
+  finally {
+    seen.delete(data as object)
+  }
 }
 
 /**

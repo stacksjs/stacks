@@ -2649,7 +2649,10 @@ function createMiddlewareHandler(
               if (!chainBudget) {
                 chainBudget = new Promise<never>((_, reject) => {
                   chainTimer = setTimeout(
-                    () => reject(new Error(`Middleware '${runningMiddleware}' exceeded ${MIDDLEWARE_TIMEOUT_MS}ms`)),
+                    () => reject(Object.assign(
+                      new Error(`Middleware '${runningMiddleware}' exceeded ${MIDDLEWARE_TIMEOUT_MS}ms`),
+                      { status: 504, statusCode: 504 },
+                    )),
                     MIDDLEWARE_TIMEOUT_MS,
                   )
                   chainTimer.unref?.()
@@ -2702,15 +2705,18 @@ function createMiddlewareHandler(
             // Accept both `statusCode` (Express convention) and `status`
             // (HttpError convention) so framework auth/validation throws
             // surface as 4xx instead of falling through to a 500 page.
-            const errorResponse = ('statusCode' in err || 'status' in err)
+            const hasExplicitStatus = 'statusCode' in err || 'status' in err
+            const rawStatus = hasExplicitStatus
+              ? Number((err as { statusCode?: unknown, status?: unknown }).statusCode ?? (err as { status?: unknown }).status)
+              : 500
+            if (!Number.isFinite(rawStatus) || rawStatus >= 500)
+              report(err, { label: `[Router] Middleware '${middlewareName}'`, status: Number.isFinite(rawStatus) ? rawStatus : 500 })
+            const errorResponse = hasExplicitStatus
               ? await createMiddlewareErrorResponse(
                   err as Error & { statusCode?: number, status?: number },
                   enhancedReq,
                 )
-              : await (() => {
-                  report(err, { label: `[Router] Middleware '${middlewareName}'` })
-                  return createErrorResponse(err, enhancedReq, { status: 500 })
-                })()
+              : await createErrorResponse(err, enhancedReq, { status: 500 })
             // Attach Server-Timing to the error response too — same
             // shape as the success path, so dashboards don't have to
             // special-case errored requests.
@@ -6727,10 +6733,17 @@ export function nativeRouteErrorResponse(): Response {
   return new Response(JSON.stringify(internalServerErrorBody()), { status: 500, headers: loadSecurityHeadersModule().createJsonSecurityHeaders() })
 }
 
-function handleDirectNativeRouteError(router: NativeRouterInternals, error: unknown): Response | Promise<Response> {
-  console.error('Error handling request:', error)
-  return router.errorHandler
-    ? router.errorHandler(error instanceof Error ? error : new Error(String(error)))
+function handleDirectNativeRouteError(
+  router: NativeRouterInternals,
+  error: unknown,
+  request?: EnhancedRequest,
+): Response | Promise<Response> {
+  const err = error instanceof Error ? error : new Error(String(error))
+  report(err, { label: '[Router] native route' })
+  if (router.errorHandler)
+    return router.errorHandler(err)
+  return request
+    ? createErrorResponse(err, request, { status: 500 })
     : nativeRouteErrorResponse()
 }
 
@@ -6827,7 +6840,7 @@ function buildDirectNativeHandlers(
             : response.then(
                 result => finalizeResponse(applyDirectNativeCookies(nativeRouter, result, enhancedRequest), request),
                 (error) => {
-                  const result = handleDirectNativeRouteError(nativeRouter, error)
+                  const result = handleDirectNativeRouteError(nativeRouter, error, enhancedRequest)
                   return result instanceof Response
                     ? finalizeResponse(result, request)
                     : result.then(response => finalizeResponse(response, request))
@@ -6835,7 +6848,7 @@ function buildDirectNativeHandlers(
               )
         }
         catch (error) {
-          const result = handleDirectNativeRouteError(nativeRouter, error)
+          const result = handleDirectNativeRouteError(nativeRouter, error, enhancedRequest)
           return result instanceof Response
             ? finalizeResponse(result, request)
             : result.then(response => finalizeResponse(response, request))

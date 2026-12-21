@@ -41,7 +41,7 @@ export class ErrorHandler {
   static isTestEnvironment = false
   static shouldExitProcess = false
 
-  static handle(err: Error | ErrorMessage | unknown, options?: Partial<LogErrorOptions> & { skipFileWrite?: boolean }): Error {
+  static handle(err: Error | ErrorMessage | unknown, options?: Partial<LogErrorOptions> & { skipFileWrite?: boolean, skipCapture?: boolean }): Error {
     const shouldExit = !this.isTestEnvironment && options?.shouldExit === true
     if (options?.silent !== true)
       this.writeErrorToConsole(err, shouldExit)
@@ -78,7 +78,8 @@ export class ErrorHandler {
         error.stack = `${error.name}: ${errorMessage}\n${err.stack.split('\n').slice(1).join('\n')}`
     }
 
-    captureError(error)
+    if (options?.skipCapture !== true)
+      captureError(error)
     if (options?.skipFileWrite !== true)
       this.writeErrorToFile(error).catch(e => console.error(e))
 
@@ -300,8 +301,12 @@ export function handleError(
   if (sourceStack)
     error.stack = `${error.name}: ${errorMessage}\n${sourceStack.split('\n').slice(1).join('\n')}`
 
-  if (redactedContext)
-    captureError(error, redactedContext)
+  const sourceError = cause ?? (err instanceof Error ? err : undefined)
+  captureError(
+    error,
+    redactedContext,
+    sourceError && sourceError !== error ? { source: sourceError } : undefined,
+  )
 
-  return ErrorHandler.handle(error, { ...errorOptions, skipFileWrite: true })
+  return ErrorHandler.handle(error, { ...errorOptions, skipFileWrite: true, skipCapture: true })
 }
