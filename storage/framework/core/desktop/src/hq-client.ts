@@ -149,3 +149,48 @@ export function extractConnectGrant(payload: unknown): ExtractedConnectGrant | n
     dashboardUrl: asString(body.dashboardUrl),
   }
 }
+
+export type HqProductId =
+  | 'bughq'
+  | 'analyticshq'
+  | 'loghq'
+  | 'statushq'
+  | 'commshq'
+  | 'hq.support'
+  | 'storagehq'
+  | 'infrahq'
+  | 'searchhq'
+  | 'projectshq'
+  | 'mapshq'
+  | 'reportshq'
+  | 'hq.training'
+
+export interface HqDefaultThemePair {
+  readonly light: string
+  readonly dark: string
+}
+
+/**
+ * Distinct, brand-matched default Rex.app light and dark theme pairs for every
+ * HQ product. Every app supports the full 41-theme Rex catalog from
+ * `@stacksjs/stx/native/desktop` while opening with its own recognizable pair.
+ */
+export const HQ_DEFAULT_THEMES: Readonly<Record<HqProductId, HqDefaultThemePair>> = {
+  bughq: { light: 'terracotta-noon', dark: 'oxblood-library' },
+  analyticshq: { light: 'porcelain-morning', dark: 'abyssal-trench' },
+  loghq: { light: 'newsprint-fog', dark: 'midnight-tundra' },
+  statushq: { light: 'orchard-breeze', dark: 'moss-cathedral' },
+  commshq: { light: 'peach-veranda', dark: 'ember-hollow' },
+  'hq.support': { light: 'coastal-linen', dark: 'petrol-lagoon' },
+  storagehq: { light: 'silver-point-light', dark: 'charcoal-atelier' },
+  infrahq: { light: 'alpine-milk', dark: 'cobalt-foundry' },
+  searchhq: { light: 'lavender-postcard', dark: 'velvet-dusk' },
+  projectshq: { light: 'merino-light', dark: 'ink-meridian' },
+  mapshq: { light: 'glacier-mint', dark: 'basalt-shore' },
+  reportshq: { light: 'sunlit-parchment', dark: 'saffron-nightfall' },
+  'hq.training': { light: 'ivory-gallery', dark: 'merino-dark' },
+} as const
+
+export function getHqDefaultThemes(product: HqProductId): HqDefaultThemePair {
+  return HQ_DEFAULT_THEMES[product]
+}

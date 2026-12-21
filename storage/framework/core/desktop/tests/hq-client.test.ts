@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { extractConnectGrant, isSafeExternalUrl, makeProfileId, normalizeHostUrl, parseUsageMeters, renderInfoPlist } from '../src/index'
+import { extractConnectGrant, getHqDefaultThemes, HQ_DEFAULT_THEMES, isSafeExternalUrl, makeProfileId, normalizeHostUrl, parseUsageMeters, renderInfoPlist } from '../src/index'
 
 describe('@stacksjs/desktop-build hq-client & plist', () => {
   it('supports minimumSystemVersion in renderInfoPlist', () => {
@@ -48,5 +48,15 @@ describe('@stacksjs/desktop-build hq-client & plist', () => {
     expect(isSafeExternalUrl('https://analyticshq.org')).toBe(true)
     expect(isSafeExternalUrl('javascript:alert(1)')).toBe(false)
     expect(isSafeExternalUrl('file:///etc/passwd')).toBe(false)
+  })
+
+  it('assigns distinct Rex light and dark default themes across all 13 HQ products', () => {
+    const entries = Object.entries(HQ_DEFAULT_THEMES)
+    expect(entries).toHaveLength(13)
+    const lights = entries.map(([, pair]) => pair.light)
+    const darks = entries.map(([, pair]) => pair.dark)
+    expect(new Set(lights).size).toBe(entries.length)
+    expect(new Set(darks).size).toBe(entries.length)
+    expect(getHqDefaultThemes('bughq')).toEqual({ light: 'terracotta-noon', dark: 'oxblood-library' })
   })
 })
