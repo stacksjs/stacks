@@ -187,4 +187,18 @@ describe('sources the framework adds for its own tags', () => {
     expect(policy).not.toContain('\n')
     expect(policy!.split('; ').filter(part => part.startsWith('script-src'))).toHaveLength(1)
   })
+
+  test('composes multiple allowCspSources calls across overlapping and disjoint paths', async () => {
+    let rules = resolveViewSecurityRules({ csp: true }, undefined)
+    rules = allowCspSources(rules, tracker, { applies: pathname => !pathname.startsWith('/dashboard') })
+    rules = allowCspSources(rules, { 'connect-src': ['https://bughq.org'] }, { applies: () => true })
+
+    const publicPolicy = await policyOf(rules, '/pricing')
+    expect(directive(publicPolicy, 'script-src')).toBe("script-src 'self' https://analyticshq.org")
+    expect(directive(publicPolicy, 'connect-src')).toBe("connect-src 'self' https://analyticshq.org https://bughq.org")
+
+    const dashboardPolicy = await policyOf(rules, '/dashboard/orders')
+    expect(directive(dashboardPolicy, 'script-src')).toBe("script-src 'self'")
+    expect(directive(dashboardPolicy, 'connect-src')).toBe("connect-src 'self' https://bughq.org")
+  })
 })
