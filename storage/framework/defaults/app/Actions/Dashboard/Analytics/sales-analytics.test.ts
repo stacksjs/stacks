@@ -27,6 +27,7 @@ describe('sales analytics', () => {
       { currency: 'USD', orders: 2, gross: 170, cancelled: 50, net: 120, average: 85 },
       { currency: 'EUR', orders: 1, gross: 80, cancelled: 0, net: 80, average: 80 },
     ])
+    expect(result.paymentMethods.map(method => method.id)).toEqual(['creditCard:EUR', 'creditCard:USD', 'paypal:USD'])
     expect(result.paymentMethods.map(method => `${method.method}:${method.currency}`)).toEqual(['Credit Card:EUR', 'Credit Card:USD', 'Paypal:USD'])
     expect(result.paymentMethods.find(method => method.method === 'Paypal')?.refunds).toBe(50)
   })

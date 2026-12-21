@@ -153,8 +153,9 @@ export function buildSalesAnalytics(
     paymentMap.set(key, total)
   }
   const totalPaymentTransactions = settledPayments.length
-  const paymentMethods = [...paymentMap.values()]
-    .map(method => ({
+  const paymentMethods = [...paymentMap.entries()]
+    .map(([id, method]) => ({
+      id,
       ...method,
       net: method.amount - method.refunds,
       percentage: percentage(method.transactions, totalPaymentTransactions),

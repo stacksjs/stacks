@@ -133,7 +133,7 @@ onMount(() => {
           </tr>
         </thead>
         <tbody class="divide-gray-200 divide-y dark:divide-neutral-700">
-          <tr :for="total in currencyTotals()">
+          <tr :for="total in currencyTotals()" :key="total.currency">
             <td class="px-4 py-3 font-medium text-gray-900 text-sm dark:text-white">{{ total.currency }}</td>
             <td class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ formatNumber(total.orders) }}</td>
             <td class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ formatCurrency(total.gross, total.currency) }}</td>
@@ -168,7 +168,7 @@ onMount(() => {
           </tr>
         </thead>
         <tbody class="divide-gray-200 divide-y dark:divide-neutral-700">
-          <tr :for="method in paymentMethods()">
+          <tr :for="method in paymentMethods()" :key="method.id">
             <td class="px-4 py-3 font-medium text-gray-900 text-sm dark:text-white">{{ method.method }}</td>
             <td class="px-4 py-3 text-gray-500 text-sm dark:text-neutral-300">{{ method.currency }}</td>
             <td class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ formatNumber(method.transactions) }}</td>
@@ -199,7 +199,7 @@ onMount(() => {
             </tr>
           </thead>
           <tbody class="divide-gray-200 divide-y dark:divide-neutral-700">
-            <tr :for="day in dailyOrders()">
+            <tr :for="day in dailyOrders()" :key="day.date + ':' + day.currency">
               <td class="px-4 py-3 text-gray-900 text-sm dark:text-white">{{ day.date }}</td>
               <td class="px-4 py-3 text-gray-500 text-sm dark:text-neutral-300">{{ day.currency }}</td>
               <td class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-300">{{ day.orders }}</td>
@@ -219,7 +219,7 @@ onMount(() => {
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Product performance appears after orders contain OrderItem records.</p>
       </div>
       <div :if="topProducts().length > 0" class="divide-gray-200 divide-y dark:divide-neutral-700">
-        <div :for="product in topProducts()" class="flex gap-4 items-center justify-between px-4 py-3">
+        <div :for="product in topProducts()" :key="product.id" class="flex gap-4 items-center justify-between px-4 py-3">
           <div>
             <p class="font-medium text-gray-900 text-sm dark:text-white">{{ product.name }}</p>
             <p class="text-gray-500 text-xs dark:text-neutral-400">{{ formatNumber(product.quantity) }} units</p>
