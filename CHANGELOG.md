@@ -1,5 +1,105 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.884...v0.75.885)
+
+## ✨ Features
+
+- **desktop**: add canonical distinct Rex default theme registry for HQ apps ([e408cc6](https://github.com/stacksjs/stacks/commit/e408cc6)) _(by Chris Breuer)_
+- **hq,error-handling**: support tag/since/limit filters in IssueReader and add #3716 tests ([36394a0](https://github.com/stacksjs/stacks/commit/36394a0)) _(by Chris)_ ([#3716](https://github.com/stacksjs/stacks/issues/3716))
+- **error-handling**: add per-request errorContext tags/user with scrub.keys redaction for BugHQ ([22ade28](https://github.com/stacksjs/stacks/commit/22ade28)) _(by Chris)_
+- **teams**: dispatch team member role-change and removal events with test coverage ([7afb698](https://github.com/stacksjs/stacks/commit/7afb698)) _(by Chris)_
+- **events,teams**: declare team membership events and dispatch on invite accept, leave, and transfer ([e8989fc](https://github.com/stacksjs/stacks/commit/e8989fc)) _(by Chris)_
+- **monitoring**: wire browser BugHQ into stx servers and deploy source-map uploads ([72021fd](https://github.com/stacksjs/stacks/commit/72021fd)) _(by Chris)_ ([#3727](https://github.com/stacksjs/stacks/issues/3727))
+- **error-handling,types,server**: add browser BugHQ monitoring module and composable CSP widening ([42fe890](https://github.com/stacksjs/stacks/commit/42fe890)) _(by Chris)_ ([#3727](https://github.com/stacksjs/stacks/issues/3727))
+- **logging**: forward error-level logs to error reporters via reportErrors and createBugHqTransport ([3d70de6](https://github.com/stacksjs/stacks/commit/3d70de6)) _(by Chris)_ ([#3728](https://github.com/stacksjs/stacks/issues/3728))
+- **error-handling,types**: add source-error deduplication and logging.reportErrors config option ([f43bb8f](https://github.com/stacksjs/stacks/commit/f43bb8f)) _(by Chris)_ ([#3728](https://github.com/stacksjs/stacks/issues/3728))
+- **auth**: announce sign-in providers connected and disconnected as security events ([84092b5](https://github.com/stacksjs/stacks/commit/84092b5)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **cloud**: recover stale Restic locks and report why Restic failed ([f5d4ca3](https://github.com/stacksjs/stacks/commit/f5d4ca3)) _(by Chris Breuer)_
+- **types**: include social link events in SECURITY_EVENTS tuple annotation ([c39d310](https://github.com/stacksjs/stacks/commit/c39d310)) _(by Chris)_
+- **actions**: override a built-in action only from its own path in app/Actions ([f3e0523](https://github.com/stacksjs/stacks/commit/f3e0523)) _(by Chris Breuer)_
+- **types**: add isolatedDeclarations annotations in auth gate, rbac, session and two-factor facades ([51f5d05](https://github.com/stacksjs/stacks/commit/51f5d05)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in auth tokens, step-up and security events ([51c0e6e](https://github.com/stacksjs/stacks/commit/51c0e6e)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in auth policies, middleware and oauth registration ([35d7d99](https://github.com/stacksjs/stacks/commit/35d7d99)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in utils ([6a29856](https://github.com/stacksjs/stacks/commit/6a29856)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in socials mastodon, threads and twitter drivers ([c8f6ff8](https://github.com/stacksjs/stacks/commit/c8f6ff8)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in socials bluesky, google, instagram and linkedin drivers ([f04e310](https://github.com/stacksjs/stacks/commit/f04e310)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in socials core modules ([d5c7dfc](https://github.com/stacksjs/stacks/commit/d5c7dfc)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in chat inbox modules ([bd069a7](https://github.com/stacksjs/stacks/commit/bd069a7)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in chat drivers ([ea4bc86](https://github.com/stacksjs/stacks/commit/ea4bc86)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in push and sms ([4aee2e6](https://github.com/stacksjs/stacks/commit/4aee2e6)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in composables transitions and watch aliases ([2b2fa07](https://github.com/stacksjs/stacks/commit/2b2fa07)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in composables fetch and helpers ([f081cfc](https://github.com/stacksjs/stacks/commit/f081cfc)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in actions and browser ([0a925c4](https://github.com/stacksjs/stacks/commit/0a925c4)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in actions build helpers ([4857e59](https://github.com/stacksjs/stacks/commit/4857e59)) _(by Chris)_
+- type team dispatch and publish a valid transactional outbox declaration ([f9b5061](https://github.com/stacksjs/stacks/commit/f9b5061)) _(by Chris)_ ([#3730](https://github.com/stacksjs/stacks/issues/3730), [#3737](https://github.com/stacksjs/stacks/issues/3737))
+- **buddy**: type desktop root options in build command ([99f8cc1](https://github.com/stacksjs/stacks/commit/99f8cc1)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in database outbox and sql ([4df4b34](https://github.com/stacksjs/stacks/commit/4df4b34)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in email sdk and database ([ce9ae34](https://github.com/stacksjs/stacks/commit/ce9ae34)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in mobile, notifications and email ([784deca](https://github.com/stacksjs/stacks/commit/784deca)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in storage and router signed-url ([94073b8](https://github.com/stacksjs/stacks/commit/94073b8)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in router ([35dd952](https://github.com/stacksjs/stacks/commit/35dd952)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in queue and scheduler ([5746f4d](https://github.com/stacksjs/stacks/commit/5746f4d)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in error-handling, malware and server ([d5f2789](https://github.com/stacksjs/stacks/commit/d5f2789)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in api, cache, maps, realtime and feature-flags ([5dc2a6a](https://github.com/stacksjs/stacks/commit/5dc2a6a)) _(by Chris)_
+- **cloud**: retire failed systemd instances for pruned superseded tenant releases ([d3733a2](https://github.com/stacksjs/stacks/commit/d3733a2)) _(by Chris)_
+- **buddy**: target standalone config/desktop.ts directories in dev:desktop and build:desktop ([fe96ac9](https://github.com/stacksjs/stacks/commit/fe96ac9)) _(by Chris)_
+- **actions**: support STACKS_DESKTOP_ROOT for standalone desktop config directories ([2998e18](https://github.com/stacksjs/stacks/commit/2998e18)) _(by Chris)_
+- **database**: preserve and order Postgres enum types before table migrations in migrate:regenerate ([b8c5b12](https://github.com/stacksjs/stacks/commit/b8c5b12)) _(by Chris)_
+- **queue,scheduler**: scrub failed_jobs exceptions and report worker crashes and background exits ([99cb812](https://github.com/stacksjs/stacks/commit/99cb812)) _(by Chris)_
+- **http**: negotiate errors in Guest, TrustHosts/Idempotency factories, and HttpErrorHandler ([a85c7fa](https://github.com/stacksjs/stacks/commit/a85c7fa)) _(by Chris)_
+- **router**: support hidden _from form fallback, Problem Details for refuse(), and 499 on aborted body stream ([8e52bfc](https://github.com/stacksjs/stacks/commit/8e52bfc)) _(by Chris)_
+- **router**: refresh error IDs on retry and preserve multi-value middleware headers ([ae23f51](https://github.com/stacksjs/stacks/commit/ae23f51)) _(by Chris)_ ([#3738](https://github.com/stacksjs/stacks/issues/3738), [stacksjs/tipami#397](https://github.com/stacksjs/tipami/issues/397))
+- **router,error-handling**: emit 504 on middleware timeout, report native route errors, fix sanitizeData DAGs, and warn on session decrypt failure ([933b497](https://github.com/stacksjs/stacks/commit/933b497)) _(by Chris)_
+- **server**: negotiate HTML/JSON/Problem Details on proxy 502/504 and return 499 on client abort ([e84c329](https://github.com/stacksjs/stacks/commit/e84c329)) _(by Chris)_
+- **auth,database**: guard page-gate MFA/session lookups with 503 and align errors.resolution reporter schema ([00f1b01](https://github.com/stacksjs/stacks/commit/00f1b01)) _(by Chris)_
+- **router**: surface DB outages in route-model binding and async validation, run async rules in Precognition ([15e367e](https://github.com/stacksjs/stacks/commit/15e367e)) _(by Chris)_
+- **middleware**: omit internal role, permission, and scope names from non-development 403 responses ([a92cf92](https://github.com/stacksjs/stacks/commit/a92cf92)) _(by Chris)_
+- **router**: negotiate action.authorize() 403, add FORM_REFUSAL to rateLimit, and finalize early errors ([02e56ba](https://github.com/stacksjs/stacks/commit/02e56ba)) _(by Chris)_
+- **middleware**: negotiate HTML/JSON/Problem Details across Throttle, Signed, Honeypot, and Maintenance ([9064cb2](https://github.com/stacksjs/stacks/commit/9064cb2)) _(by Chris)_
+- **router**: preserve Set-Cookie headers, avoid duplicate Problem Details request_id, and respect q=0 in password.confirm ([72c04e8](https://github.com/stacksjs/stacks/commit/72c04e8)) _(by Chris)_
+- **router**: enforce RFC 9110 Accept weights, unify dev/prod error details, and honor Exceptions on prod 404s ([9f260c2](https://github.com/stacksjs/stacks/commit/9f260c2)) _(by Chris)_
+- **router**: report middleware 500s once through Exceptions and guard renderable throws ([f404175](https://github.com/stacksjs/stacks/commit/f404175)) _(by Chris)_
+- **error-handling**: route logging report() through Exceptions and wire dontFlash into form-flash ([5c67910](https://github.com/stacksjs/stacks/commit/5c67910)) _(by Chris)_
+- **commerce**: send only normalized timestamps to receipt updates ([0452aab](https://github.com/stacksjs/stacks/commit/0452aab)) _(by Chris)_ ([#3737](https://github.com/stacksjs/stacks/issues/3737))
+- **commerce**: preserve extra quantities and explicit opt-outs in popular combinations ([7220e8b](https://github.com/stacksjs/stacks/commit/7220e8b)) _(by Chris)_ ([#3736](https://github.com/stacksjs/stacks/issues/3736), [stacksjs/tipami#397](https://github.com/stacksjs/tipami/issues/397))
+- **commerce**: type normalized timestamps and validate fixture inputs ([3153a3a](https://github.com/stacksjs/stacks/commit/3153a3a)) _(by Chris)_ ([#3737](https://github.com/stacksjs/stacks/issues/3737))
+- **env**: preserve pure variable references during encryption and warn on mixed references ([d21786e](https://github.com/stacksjs/stacks/commit/d21786e)) _(by Chris)_ ([#3726](https://github.com/stacksjs/stacks/issues/3726))
+
+## 📝 Documentation
+
+- **buddy**: regenerate desktop build config and root options ([35ddd2f](https://github.com/stacksjs/stacks/commit/35ddd2f)) _(by Chris)_
+- refresh native queue, router and scheduler test counts ([3d3149b](https://github.com/stacksjs/stacks/commit/3d3149b)) _(by Chris)_ ([#3738](https://github.com/stacksjs/stacks/issues/3738))
+- **skills**: refresh the native catalog after browser monitoring changes ([82a877e](https://github.com/stacksjs/stacks/commit/82a877e)) _(by Chris)_
+
+## ✅ Tests
+
+- **buddy**: verify desktop root handoff and refresh the native skill catalog ([cb1280a](https://github.com/stacksjs/stacks/commit/cb1280a)) _(by Chris)_ ([#3714](https://github.com/stacksjs/stacks/issues/3714))
+- isolate router and logging fixtures from configured error reporters ([2b0ab21](https://github.com/stacksjs/stacks/commit/2b0ab21)) _(by Chris)_ ([#3739](https://github.com/stacksjs/stacks/issues/3739), [#3738](https://github.com/stacksjs/stacks/issues/3738))
+- **payments**: pad the subscription sync stand-in as the style asks ([f3e1f19](https://github.com/stacksjs/stacks/commit/f3e1f19)) _(by Chris)_
+
+## 🔧 Chores
+
+- regenerate team action discovery and native skill references ([ee90cac](https://github.com/stacksjs/stacks/commit/ee90cac)) _(by Chris)_ ([#3730](https://github.com/stacksjs/stacks/issues/3730), [#3738](https://github.com/stacksjs/stacks/issues/3738))
+
+## 🎉 Miscellaneous
+
+- Merge pull request #3721 from stacksjs/fix/error-timestamps-mysql ([645e216](https://github.com/stacksjs/stacks/commit/645e216)) _(by Chris)_ ([#3721](https://github.com/stacksjs/stacks/issues/3721))
+- Merge remote-tracking branch 'origin/main' into fix/error-timestamps-mysql ([657d927](https://github.com/stacksjs/stacks/commit/657d927)) _(by Chris)_
+- Merge pull request #3729 from stacksjs/fix/social-link-security-events ([b3d5e14](https://github.com/stacksjs/stacks/commit/b3d5e14)) _(by Chris)_ ([#3729](https://github.com/stacksjs/stacks/issues/3729))
+- Merge remote-tracking branch 'origin/main' into fix/social-link-security-events ([16b305c](https://github.com/stacksjs/stacks/commit/16b305c)) _(by Chris)_
+- Merge pull request #3731 from stacksjs/fix/subscription-cancel-sync ([c65b376](https://github.com/stacksjs/stacks/commit/c65b376)) _(by Chris)_ ([#3731](https://github.com/stacksjs/stacks/issues/3731))
+- Merge remote-tracking branch 'origin/main' into fix/subscription-cancel-sync ([04b1829](https://github.com/stacksjs/stacks/commit/04b1829)) _(by Chris)_
+- Merge pull request #3725 from stacksjs/fix/health-security-headers ([75b4781](https://github.com/stacksjs/stacks/commit/75b4781)) _(by Chris)_ ([#3725](https://github.com/stacksjs/stacks/issues/3725))
+- Merge remote-tracking branch 'origin/main' into fix/health-security-headers ([57f3fe1](https://github.com/stacksjs/stacks/commit/57f3fe1)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.883...v0.75.884)
 
 ## ✨ Features

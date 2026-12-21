@@ -1,7 +1,7 @@
 {
   "name": "stacks-orm",
   "type": "module",
-  "version": "0.75.884",
+  "version": "0.75.885",
   "description": "Your custom ORM.",
   "author": "Chris Breuer",
   "contributors": [
