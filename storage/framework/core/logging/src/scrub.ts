@@ -460,6 +460,18 @@ export function scrubValue<T>(value: T, options: ScrubOptions = {}): T {
   return scrubInner(value, new WeakSet<object>(), options, 0) as T
 }
 
+// Expose the active scrubber on `globalThis` so `@stacksjs/error-handling/bughq`
+// can scrub per-request tags/user with `config.logging.scrub.keys` and runtime
+// `addScrubKeys()` without introducing a circular package dependency (#3716).
+;(globalThis as Record<symbol, unknown>)[Symbol.for('stacks.logging.scrubValue')] = (
+  value: unknown,
+  extraKeys?: readonly ScrubPattern[],
+): unknown => {
+  if (!scrubbingEnabled)
+    return value
+  return scrubValue(value, extraKeys && extraKeys.length > 0 ? { extraKeys } : undefined)
+}
+
 /**
  * Scrub a structured `LogRecord` (its `message`, `context`, and `args`) when scrubbing is enabled.
  */

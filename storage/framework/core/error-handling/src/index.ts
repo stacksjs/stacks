@@ -1,5 +1,6 @@
 export * from './browser-bughq'
 export * from './bughq'
+export * from './context'
 export * from './exceptions'
 export * from './handler'
 export * from './http'

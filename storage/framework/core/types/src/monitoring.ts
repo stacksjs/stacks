@@ -5,6 +5,14 @@
  * error-tracking views and actions). Stays inert at boot when `enabled`
  * is `false`.
  */
+export interface ErrorReportUser {
+  id?: string | number
+  email?: string
+  username?: string
+  ip_address?: string
+  [key: string]: unknown
+}
+
 export interface ErrorReportContext {
   requestId?: string
   url?: string
@@ -14,6 +22,10 @@ export interface ErrorReportContext {
   userAgent?: string
   status?: number
   label?: string
+  /** Indexable key/value tags attached to error reports (e.g. `{ team: '42' }`). */
+  tags?: Record<string, string>
+  /** Authenticated user context attached to error reports. */
+  user?: ErrorReportUser | null
   [key: string]: unknown
 }
 
