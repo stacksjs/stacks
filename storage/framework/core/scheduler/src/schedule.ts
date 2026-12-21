@@ -2369,7 +2369,7 @@ export interface ScheduledTaskRunResult {
  * Snapshot all currently registered scheduled tasks (for CLI `buddy schedule:list`
  * and `buddy schedule:test`).
  */
-export function listScheduledTasks() {
+export function listScheduledTasks(): ReturnType<typeof Schedule.listJobs> {
   return Schedule.listJobs()
 }
 
