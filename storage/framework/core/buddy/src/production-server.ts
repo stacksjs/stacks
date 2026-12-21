@@ -600,7 +600,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             registerPeerSource(relay ? relay.wrap(server) : server)
 
           return await runWithViewRequestScopes(req, async () => {
-            const { maintenanceGate, isApiBoundRequest: isApiBound, passwordResetPageGate, proxyToBackend, redirectLocalePrefix, resolveCanonicalUrl, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
+            const { maintenanceGate, isApiBoundRequest: isApiBound, passwordResetPageGate, proxyErrorResponse, proxyToBackend, redirectLocalePrefix, resolveCanonicalUrl, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
             const gated = await maintenanceGate(req)
             if (gated)
               return gated
@@ -646,7 +646,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             if (rewritten) {
               if (!apiBase) {
                 log.error(`No API target configured for ${url.pathname} (rewritten to ${rewritten}); refusing to proxy.`)
-                return new Response('Bad Gateway', { status: 502 })
+                return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
               }
 
               try {
@@ -654,8 +654,10 @@ export async function startProductionServer(options?: { port?: string | number, 
                 return await proxyToBackend(new Request(target, req), apiBase, undefined, req, { timeoutMs: timeouts.proxyTimeoutMs })
               }
               catch (error) {
+                if (req.signal.aborted)
+                  return new Response(null, { status: 499 })
                 log.error(`Rewrite of ${url.pathname} to ${rewritten} failed: ${(error as Error).message}`)
-                return new Response('Bad Gateway', { status: 502 })
+                return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
               }
             }
 
@@ -677,15 +679,17 @@ export async function startProductionServer(options?: { port?: string | number, 
                   + `deployments, so there is no safe default port to guess - refusing to proxy. Set `
                   + `PORT_API (or API_URL) for this site, and deploy an \`api\` site on its own port.`,
                 )
-                return new Response('Bad Gateway', { status: 502 })
+                return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
               }
 
               try {
                 return await proxyToBackend(req, apiBase, undefined, req, { timeoutMs: timeouts.proxyTimeoutMs })
               }
               catch (error) {
+                if (req.signal.aborted)
+                  return new Response(null, { status: 499 })
                 log.error(`API proxy to ${apiBase} failed: ${(error as Error).message}`)
-                return new Response('Bad Gateway', { status: 502 })
+                return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
               }
             }
 

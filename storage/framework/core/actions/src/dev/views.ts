@@ -72,7 +72,7 @@ async function startDefaultServer() {
   const readiness = await beginDevWorkerReadiness()
   await overridesReady
 
-  const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isApiBoundRequest, loadRouteRedirects, proxyToBackend, resolveApiProxyRules, resolveCanonicalUrl, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, redirectLocalePrefix, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
+  const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isApiBoundRequest, loadRouteRedirects, proxyErrorResponse, proxyToBackend, resolveApiProxyRules, resolveCanonicalUrl, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, redirectLocalePrefix, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
   const { applyRequestLocale } = await import('@stacksjs/i18n')
   await injectGlobalAutoImports()
 
@@ -377,10 +377,7 @@ async function startDefaultServer() {
             if (req.signal.aborted)
               return new Response(null, { status: 499 })
             console.error(`[views] Upstream proxy failed (${base}):`, error)
-            return Response.json(
-              { error: 'Bad Gateway', message: 'Upstream backend is unavailable.' },
-              { status: 502, headers: { 'Cache-Control': 'no-store' } },
-            )
+            return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
           }
         }
 
