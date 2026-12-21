@@ -24,12 +24,16 @@ describe('logging report() respects declarative Exceptions rules', () => {
   const realDebug = log.debug
   const detach: Array<() => void> = []
 
+  function restoreReporters() {
+    while (detach.length > 0)
+      detach.pop()?.()
+  }
+
   afterEach(() => {
     log.error = realError
     log.debug = realDebug
     Exceptions.reset()
-    while (detach.length > 0)
-      detach.pop()?.()
+    restoreReporters()
   })
 
   function captureLogsAndEvents() {
@@ -40,9 +44,9 @@ describe('logging report() respects declarative Exceptions rules', () => {
 
     // Silence configured reporters (such as the local database error store) while running unit tests.
     for (const configured of reporters()) {
-      const original = configured
-      detach.push(() => registerErrorReporter(original))
-      registerErrorReporter({ name: original.name, report() {} })
+      const deliver = configured.report
+      configured.report = () => {}
+      detach.push(() => { configured.report = deliver })
     }
     detach.push(registerErrorReporter({
       name: 'test-sink',
@@ -50,6 +54,26 @@ describe('logging report() respects declarative Exceptions rules', () => {
     }))
     return { logs, events }
   }
+
+  it('isolates fixture exceptions and restores each configured reporter exactly once', () => {
+    const delivered: ErrorReport[] = []
+    const unregister = registerErrorReporter({ name: 'existing', report(event) { delivered.push(event) } })
+    try {
+      const original = reporters()
+      const callbacks = original.map(reporter => reporter.report)
+      const { events } = captureLogsAndEvents()
+      report(new Error('isolated fixture'))
+      expect(events).toHaveLength(1)
+      expect(delivered).toHaveLength(0)
+      restoreReporters()
+      expect(reporters()).toEqual(original)
+      expect(reporters().map(reporter => reporter.report)).toEqual(callbacks)
+    }
+    finally {
+      restoreReporters()
+      unregister()
+    }
+  })
 
   it('suppresses errors listed in Exceptions.dontReport() from both error logs and reporters', () => {
     const { logs, events } = captureLogsAndEvents()

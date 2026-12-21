@@ -29,9 +29,9 @@ describe('middleware 5xx reporting, sanitizeData DAGs, handleError dedupe, and s
     const events: ErrorReport[] = []
     log.error = (async () => {}) as typeof log.error
     for (const configured of reporters()) {
-      const original = configured
-      detach.push(() => registerErrorReporter(original))
-      registerErrorReporter({ name: original.name, report() {} })
+      const deliver = configured.report
+      configured.report = () => {}
+      detach.push(() => { configured.report = deliver })
     }
     detach.push(registerErrorReporter({
       name: 'batch5-sink',
