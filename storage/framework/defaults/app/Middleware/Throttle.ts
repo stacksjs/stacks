@@ -1,4 +1,4 @@
-import type { EnhancedRequest } from '@stacksjs/router'
+import type { Request as StacksRequest, StacksRequestMarkers } from '@stacksjs/router'
 import { config } from '@stacksjs/config'
 import { clientAddress, createRateLimitMiddleware, Middleware, parseBearerToken, parseThrottleString, scaledLimit, sharedRateLimitStorage } from '@stacksjs/router'
 
@@ -30,8 +30,14 @@ const RATE_LIMIT_HEADERS = ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-Rat
  * forwarding headers it vouches for (`CF-Connecting-IP` only when the hop
  * that delivered the request is Cloudflare). A client-written
  * `X-Forwarded-For` no longer buys a fresh budget.
+ *
+ * Typed on what it reads rather than on either request type, because both
+ * hand it one: the middleware a Stacks request, and bun-router's limiter (as
+ * its `keyGenerator`) its own `EnhancedRequest`. The two differ in `user`,
+ * which bun-router declares as a user object and Stacks replaces with the
+ * async `user()` accessor, so neither is assignable to the other.
  */
-function throttleKey(request: EnhancedRequest): string {
+function throttleKey(request: ThrottleKeySource): string {
   // A named limiter's own key resolver, when it ran (see `resolveNamed`).
   const resolved = (request as unknown as Record<symbol, unknown>)[RESOLVED_KEY]
   if (typeof resolved === 'string')
@@ -46,6 +52,9 @@ function throttleKey(request: EnhancedRequest): string {
     return `user:${id}`
   return `ip:${clientAddress(request) ?? 'unknown'}`
 }
+
+/** What `throttleKey` reads: the markers Auth and the api middleware stamp, and the client address. */
+type ThrottleKeySource = Request & Pick<StacksRequestMarkers, '_apiKey' | '_authenticatedUser'>
 
 const RESOLVED_KEY = Symbol.for('stacks.throttle.resolvedKey')
 
@@ -63,8 +72,8 @@ export interface ThrottleLimit {
  * `cacheSeconds` (60).
  */
 export interface NamedRateLimiter {
-  key?: (request: EnhancedRequest) => string | Promise<string>
-  limit: ThrottleLimit | ((request: EnhancedRequest) => ThrottleLimit | Promise<ThrottleLimit>)
+  key?: (request: StacksRequest) => string | Promise<string>
+  limit: ThrottleLimit | ((request: StacksRequest) => ThrottleLimit | Promise<ThrottleLimit>)
   cacheSeconds?: number
   /**
    * Render the refusal yourself: an API with its own error format (problem
@@ -72,7 +81,7 @@ export interface NamedRateLimiter {
    * seconds until the budget refills and the rate-limit headers, which are
    * added to whatever it returns. Default: the framework's JSON refusal.
    */
-  refusal?: (info: ThrottleRefusal, request: EnhancedRequest) => Response | Promise<Response>
+  refusal?: (info: ThrottleRefusal, request: StacksRequest) => Response | Promise<Response>
 }
 
 /** What a named limiter's `refusal` is told about a request over its budget. */
@@ -119,7 +128,7 @@ export function resetThrottle(): void {
 }
 
 /** The key and limit a named limiter gives this request, the limit cached per key. */
-async function resolveNamed(name: string, limiter: NamedRateLimiter, request: EnhancedRequest): Promise<{ key: string, limit: ThrottleLimit }> {
+async function resolveNamed(name: string, limiter: NamedRateLimiter, request: StacksRequest): Promise<{ key: string, limit: ThrottleLimit }> {
   const key = limiter.key ? await limiter.key(request) : throttleKey(request)
   if (typeof limiter.limit !== 'function')
     return { key, limit: limiter.limit }
@@ -213,7 +222,7 @@ async function sharedLimit(storage: SharedStorage, key: string, max: number, win
  *   - X-RateLimit-Reset: Unix timestamp when the limit resets
  *   - Retry-After: Seconds until limit resets (only on 429)
  */
-async function attachOptionalBearerUser(request: EnhancedRequest): Promise<void> {
+async function attachOptionalBearerUser(request: StacksRequest): Promise<void> {
   if (request._authenticatedUser?.id !== undefined || request._apiKey?.id !== undefined)
     return
   const token = parseBearerToken(request.headers?.get?.('authorization'))
@@ -225,7 +234,7 @@ async function attachOptionalBearerUser(request: EnhancedRequest): Promise<void>
     }
     const user = await authMod.Auth?.getUserFromToken?.(token)
     if (user && ((typeof user.id === 'number' && Number.isFinite(user.id)) || (typeof user.id === 'string' && user.id !== '')))
-      request._authenticatedUser = user as EnhancedRequest['_authenticatedUser']
+      request._authenticatedUser = user as StacksRequest['_authenticatedUser']
   }
   catch {
     // Best-effort optional identity: invalid/unresolvable tokens fall back to client IP.
