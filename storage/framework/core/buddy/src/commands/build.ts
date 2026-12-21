@@ -86,7 +86,7 @@ export function build(buddy: CLI): void {
     .option('--project [project]', descriptions.project, { default: false })
     .option('--server', descriptions.server, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (server: string | undefined, options: BuildOptions) => {
+    .action(async (server: string | undefined, options: BuildOptions & { config?: string, root?: string }) => {
       log.debug('Running `buddy build` ...', options)
 
       if (!applyBuildTarget(server, options)) {
