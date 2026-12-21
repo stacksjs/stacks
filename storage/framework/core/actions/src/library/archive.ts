@@ -78,7 +78,7 @@ export function validateTarBounds(tar: Uint8Array): number {
 }
 
 /** Bounded npm archive reader shared by retained candidates and release evidence. */
-export async function libraryArchiveEntries(bytes: Uint8Array, limit = 256 * 1024 * 1024): Promise<Map<string, Uint8Array>> {
+export async function libraryArchiveEntries(bytes: Uint8Array, limit: number = 256 * 1024 * 1024): Promise<Map<string, Uint8Array>> {
   const stream = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new DecompressionStream('gzip'))
   const tar = await boundedBody(new Response(stream), limit)
   const count = validateTarBounds(tar)
