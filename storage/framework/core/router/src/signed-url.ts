@@ -379,7 +379,17 @@ export function verifySignedUrl(input: string | URL, options: VerifySignedUrlOpt
  * Laravel-style `URL` facade helper exposing `URL.defaults()`, signed routes,
  * and signature verification.
  */
-export const UrlHelpers = {
+export const UrlHelpers: {
+  defaults: (defaults: Record<string, UrlParamValue>) => void
+  getDefaults: () => Record<string, UrlParamValue>
+  clearDefaults: () => void
+  route: typeof buildUrl
+  sign: typeof signUrl
+  signedRoute: typeof signedUrl
+  temporarySignedRoute: typeof temporarySignedRoute
+  verifySignedUrl: typeof verifySignedUrl
+  hasValidSignature: (input: Request | string | URL, options?: VerifySignedUrlOptions) => boolean
+} = {
   defaults(defaults: Record<string, UrlParamValue>): void {
     setUrlDefaults(defaults)
   },

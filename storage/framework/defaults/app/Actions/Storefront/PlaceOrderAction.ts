@@ -46,7 +46,7 @@ export default new Action({
   // A browser form goes to the order it placed; a script gets its id and totals.
   next: (result: { order_id: number, key: string }) => `/orders/${result.order_id}?key=${encodeURIComponent(result.key)}`,
 
-  async handle(request: any) {
+  async handle(request) {
     const token = readCartCookie(request, CART_COOKIE)
     if (!token)
       return refuse('Your cart is empty.', { status: 400 })

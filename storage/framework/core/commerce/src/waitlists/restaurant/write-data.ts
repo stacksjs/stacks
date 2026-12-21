@@ -1,5 +1,9 @@
 import { formatDate } from '@stacksjs/orm'
 
+export type WaitlistRestaurantWriteData<Data> = {
+  [Key in keyof Data]: Key extends 'check_in_time' | 'seated_at' | 'no_show_at' | 'cancelled_at' ? Data[Key] | number | Date : Data[Key]
+}
+
 const statusTimestamp = {
   seated: 'seated_at',
   no_show: 'no_show_at',

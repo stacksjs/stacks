@@ -1,11 +1,11 @@
 import type { ModelRow, NewModelData, Receipt } from '@stacksjs/orm'
 type ReceiptJsonResponse = ModelRow<typeof Receipt>
-type NewReceipt = NewModelData<typeof Receipt>
+type NewReceipt = ReceiptWriteData<NewModelData<typeof Receipt>>
 import { randomUUIDv7 } from 'bun'
 import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../utils/model-row'
 import { mutationCount } from '../utils/mutation-count'
-import { receiptTimestamp } from './timestamp'
+import { type ReceiptWriteData, receiptTimestamp } from './timestamp'
 
 /**
  * Create a new receipt

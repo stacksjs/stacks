@@ -9,6 +9,7 @@
 import type { EnhancedRequest, Router } from '@stacksjs/bun-router/runtime'
 import process from 'node:process'
 import { log } from '@stacksjs/logging/runtime'
+import { createJsonSecurityHeaders } from './security-headers'
 import type { HealthRouteOptions, ImageTransformRouteOptions, OhDearHealthRouteOptions, TusRouteOptions } from './stacks-router'
 
 let signedStorageModule: typeof import('@stacksjs/storage') | undefined
@@ -44,6 +45,16 @@ export interface HealthMountContext {
   listRegisteredRoutes: () => unknown
 }
 
+/**
+ * A health answer: never cached, and with the security headers every action's
+ * JSON carries (stacksjs/stacks#3724). A plain `Response.json` skipped them.
+ */
+function healthJson(body: unknown, status = 200): Response {
+  const headers = createJsonSecurityHeaders()
+  headers.set('Cache-Control', 'no-store')
+  return new Response(JSON.stringify(body), { status, headers })
+}
+
 export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRouteOptions): void {
   const { bunRouter, hasGetRoute } = ctx
 
@@ -56,14 +67,14 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
       ...report,
       ...(extra ?? {}),
     }
-    return Response.json(body, { status: healthReportStatusCode(report), headers: { 'Cache-Control': 'no-store' } })
+    return healthJson(body, healthReportStatusCode(report))
   }
 
   if (!hasGetRoute('/api/health/live')) {
     bunRouter.get('/api/health/live', async () => {
       const { livenessReport } = await import('./health')
       const report = livenessReport()
-      return Response.json(options?.app ? { app: options.app, ...report } : report, { headers: { 'Cache-Control': 'no-store' } })
+      return healthJson(options?.app ? { app: options.app, ...report } : report)
     })
   }
   if (!hasGetRoute('/api/health/ready'))

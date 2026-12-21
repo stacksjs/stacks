@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/lint",
   "type": "module",
-  "version": "0.75.883",
+  "version": "0.75.884",
   "description": "The Stacks way to lint.",
   "author": "Chris Breuer",
   "contributors": [
@@ -59,7 +59,7 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "pickier": "^0.4.0"
+    "pickier": "^0.4.1"
   },
   "devDependencies": {
     "better-dx": "^0.2.42"

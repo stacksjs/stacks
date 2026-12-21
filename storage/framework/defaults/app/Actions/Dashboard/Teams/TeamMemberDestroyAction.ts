@@ -3,6 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { announceTeamEvent, resolveTeamEventActorId } from '../../Teams/team-events'
 import { TeamStateConflictError, teamOperationalError } from '../../Teams/team-response'
 import { syncTeamMemberCount } from './team-member-count'
 import { changedRows, parsePositiveId } from './team-records'
@@ -19,6 +20,7 @@ export default new Action({
     if (!teamId || !memberId)
       return response.json({ message: 'Invalid team or member id.' }, 400)
 
+    const removedBy = await resolveTeamEventActorId(request)
     let result: Response | null
     let removed: { userId: number, role: string } | null = null
     try {
@@ -46,6 +48,12 @@ export default new Action({
           throw new TeamStateConflictError('The team member changed before they could be removed.')
 
         await syncTeamMemberCount(teamId, trx)
+        announceTeamEvent('team:member-removed', {
+          teamId,
+          userId: Number(member.user_id),
+          removedBy,
+          left: false,
+        })
         return null
       })
     }

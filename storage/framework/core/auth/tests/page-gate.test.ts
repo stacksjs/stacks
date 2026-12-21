@@ -150,6 +150,20 @@ describe('stxPageAuthMiddleware', () => {
     const bounced = await guest(req, ctxWith({ of_session: 'real' }))
     expect(bounced?.headers.get('Location')).toBe('/dashboard')
   })
+
+  it('includes baseline security headers on 503 uncheckedSignInResponse()', async () => {
+    const { auth } = stxPageAuthMiddleware({
+      validate: async () => { throw new Error('SQLITE_BUSY') },
+    })
+
+    const res = await auth(req, ctxWith({ 'auth-token': 'tok' }))
+    expect(res?.status).toBe(503)
+    expect(res?.headers.get('retry-after')).toBe('5')
+    expect(res?.headers.get('cache-control')).toBe('no-store, private')
+    expect(res?.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(res?.headers.get('x-frame-options')).toBe('SAMEORIGIN')
+    expect(res?.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
+  })
 })
 
 /**

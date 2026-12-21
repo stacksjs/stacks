@@ -2,7 +2,7 @@
   "name": "@stacksjs/docs",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.883",
+  "version": "0.75.884",
   "description": "The Stacks way to document.",
   "author": "Chris Breuer",
   "contributors": [
@@ -63,7 +63,7 @@
     "@stacksjs/config": "workspace:*",
     "@stacksjs/path": "workspace:*",
     "@stacksjs/orm": "workspace:*",
-    "@stacksjs/stx": "^0.2.1040",
+    "@stacksjs/stx": "^0.2.1053",
     "@stacksjs/testing": "workspace:*",
     "@ts-videos/mp4": "^0.5.0",
     "craft-native": ">=0.0.505",

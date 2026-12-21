@@ -232,7 +232,7 @@ onDestroy(() => {
           </section>
         </div>
         <div :if="query().trim()" aria-label="Search results">
-          <a :for="item in searchResults()" :href="item.href" class="dashboard-settings-nav-item" @click="activateSearchLink($event, item.href)">
+          <a :for="item in searchResults()" :key="item.href" :href="item.href" class="dashboard-settings-nav-item" @click="activateSearchLink($event, item.href)">
             <span class="dashboard-settings-tile" :data-tone="item.tone" aria-hidden="true">
               <span :class="item.icon"></span>
             </span>

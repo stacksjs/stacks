@@ -55,7 +55,7 @@ describe('Payment Module', () => {
       const previousMonthStr = formatDate(previousMonth)
 
       // Current month payment
-      const currentMonthPayment = {
+      const currentMonthPayment: Parameters<typeof store>[0] = {
         order_id: 40,
         customer_id: 40,
         amount: 100,
@@ -66,7 +66,7 @@ describe('Payment Module', () => {
       }
 
       // Previous month payment
-      const previousMonthPayment = {
+      const previousMonthPayment: Parameters<typeof store>[0] = {
         order_id: 41,
         customer_id: 41,
         amount: 200,

@@ -882,7 +882,7 @@ function selectCellClass(): string {
           aria-label="Toggle columns"
           class="absolute right-0 z-40 mt-1 p-2 w-52 bg-white dark:bg-neutral-800 border border-stone-200 rounded-lg dark:border-neutral-700 shadow-lg"
         >
-          <label :for="column in columns()" class="flex gap-2 items-center px-2 py-1.5 text-neutral-700 text-sm dark:text-neutral-200 hover:bg-stone-50 dark:hover:bg-neutral-700 rounded cursor-pointer">
+          <label :for="column in columns()" :key="column.key" class="flex gap-2 items-center px-2 py-1.5 text-neutral-700 text-sm dark:text-neutral-200 hover:bg-stone-50 dark:hover:bg-neutral-700 rounded cursor-pointer">
             <input
               type="checkbox"
               :checked="!hiddenColumns().includes(column.key)"
@@ -934,7 +934,7 @@ function selectCellClass(): string {
             />
           </th>
 
-          <th :for="(column, index) in visibleColumns()"
+          <th :for="(column, index) in visibleColumns()" :key="column.key"
             scope="col"
             :class="headerClass(column, index)"
             :style="column.width ? 'width: ' + column.width : undefined"
@@ -975,7 +975,7 @@ function selectCellClass(): string {
         <!-- Per-column filter row. -->
         <tr :if="filterable()" class="border-stone-200/70 border-t dark:border-neutral-700">
           <td :if="selectable()" class="pl-6 pr-2 py-2"></td>
-          <td :for="(column, index) in visibleColumns()" :class="edgePadding(index) + ' py-2'">
+          <td :for="(column, index) in visibleColumns()" :key="column.key" :class="edgePadding(index) + ' py-2'">
             <select
               :if="column.filterable && column.filterOptions"
               :aria-label="'Filter by ' + column.label"
@@ -984,7 +984,7 @@ function selectCellClass(): string {
               class="pl-2 pr-7 py-1 w-full text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none appearance-none cursor-pointer"
             >
               <option value="">All</option>
-              <option :for="option in column.filterOptions" :value="option">{{ option }}</option>
+              <option :for="option in column.filterOptions" :key="option" :value="option">{{ option }}</option>
             </select>
             <input
               :else-if="column.filterable"
@@ -1002,15 +1002,15 @@ function selectCellClass(): string {
       </thead>
 
       <tbody :if="loading() && visibleRows().length === 0" data-dashboard-skeleton aria-hidden="true" class="divide-stone-100 divide-y dark:divide-neutral-700">
-        <tr :for="skeletonRow in skeletonRows()">
+        <tr :for="skeletonRow in skeletonRows()" :key="skeletonRow">
           <td :if="selectable()" class="pl-6 pr-2 w-12" :class="compact() ? 'py-2' : 'py-3.5'"><span data-dashboard-bone class="h-4 w-4"></span></td>
-          <td :for="(column, columnIndex) in visibleColumns()" :class="cellClass(column, columnIndex)"><span data-dashboard-bone class="h-3.5" :style="'width: ' + skeletonSize(skeletonRow, columnIndex)"></span></td>
+          <td :for="(column, columnIndex) in visibleColumns()" :key="column.key" :class="cellClass(column, columnIndex)"><span data-dashboard-bone class="h-3.5" :style="'width: ' + skeletonSize(skeletonRow, columnIndex)"></span></td>
           <td :if="$slots.actions" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'"></td>
           <td :else-if="hasRowActions()" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'"></td>
         </tr>
       </tbody>
       <tbody :else :class="bodyClass()" :aria-busy="loading() ? 'true' : null">
-        <tr :for="(row, rowIndex) in visibleRows()" :class="rowClass(rowIndex)" :data-row-id="String(row[rowKey()])">
+        <tr :for="(row, rowIndex) in visibleRows()" :key="row[rowKey()]" :class="rowClass(rowIndex)" :data-row-id="String(row[rowKey()])">
             <td :if="selectable()" :class="selectCellClass()">
               <input
                 type="checkbox"
@@ -1021,7 +1021,7 @@ function selectCellClass(): string {
               />
             </td>
 
-            <td :for="(column, columnIndex) in visibleColumns()" :class="cellClass(column, columnIndex)">
+            <td :for="(column, columnIndex) in visibleColumns()" :key="column.key" :class="cellClass(column, columnIndex)">
               {{-- No `$slots` here: it only resolves standalone, so the
                    compound condition this used to carry made every slotted
                    cell render nothing. The slot's own fallback covers the
@@ -1045,7 +1045,7 @@ function selectCellClass(): string {
             </td>
             <td :else-if="hasRowActions()" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'">
               <div class="flex gap-1 justify-end">
-                <span :for="action in rowActions()" class="contents">
+                <span :for="action in rowActions()" :key="action.action" class="contents">
                   <Button
                     :if="showsRowAction(row, action)"
                     variant="ghost"
@@ -1102,7 +1102,7 @@ function selectCellClass(): string {
           @change="changePageSize($event)"
           class="pl-2 pr-7 py-1 text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none appearance-none cursor-pointer"
         >
-          <option :for="option in effectivePageSizeOptions()" :value="String(option)">{{ option }} / page</option>
+          <option :for="option in effectivePageSizeOptions()" :key="option" :value="String(option)">{{ option }} / page</option>
         </select>
       </label>
     </div>

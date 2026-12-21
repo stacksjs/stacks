@@ -30,7 +30,7 @@ export default new Action({
   // what they typed kept (stacksjs/stacks#3311). A field of spaces is missing.
   validations,
 
-  async handle(request: any) {
+  async handle(request) {
     const address: Record<string, string> = {}
     for (const [field, { rule, message }] of Object.entries(validations)) {
       const input = request.get(field)

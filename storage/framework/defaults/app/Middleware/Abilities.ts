@@ -1,5 +1,11 @@
+import process from 'node:process'
 import { HttpError } from '@stacksjs/error-handling'
 import { Middleware } from '@stacksjs/router'
+
+function isDevelopmentEnv(): boolean {
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
+  return env === 'development'
+}
 
 /**
  * Token Abilities Middleware
@@ -50,7 +56,10 @@ export default new Middleware({
     // Check if token has ALL required abilities
     for (const ability of requiredAbilities) {
       if (!tokenAbilities.includes(ability.trim())) {
-        throw new HttpError(403, `Missing required ability: ${ability.trim()}`)
+        const message = isDevelopmentEnv()
+          ? `Missing required ability: ${ability.trim()}`
+          : 'Forbidden.'
+        throw new HttpError(403, message)
       }
     }
   },

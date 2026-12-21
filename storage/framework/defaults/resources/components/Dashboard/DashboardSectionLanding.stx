@@ -36,7 +36,7 @@ const primary = derived(() => landing().primary)
     </div>
 
     <nav :if="landing().featured.length > 0" class="dashboard-section-features" aria-label="Featured pages">
-      <a :for="page in landing().featured" :href="page.href" data-stx-link class="dashboard-section-row" data-dashboard-destination>
+      <a :for="page in landing().featured" :key="page.id" :href="page.href" data-stx-link class="dashboard-section-row" data-dashboard-destination>
         <span class="dashboard-section-row-icon" aria-hidden="true"><span :class="page.icon"></span></span>
         <span class="dashboard-section-row-copy">
           <strong :text="page.label"></strong>
@@ -49,9 +49,9 @@ const primary = derived(() => landing().primary)
   </div>
 
   <div :if="landing().groups.length > 0" class="dashboard-section-panels">
-    <section :for="group in landing().groups" class="dashboard-section-panel">
+    <section :for="group in landing().groups" :key="group.title" class="dashboard-section-panel">
       <h2 data-dashboard-ink :text="group.title"></h2>
-      <a :for="page in group.first" :href="page.href" data-stx-link class="dashboard-section-row" data-dashboard-destination>
+      <a :for="page in group.first" :key="page.id" :href="page.href" data-stx-link class="dashboard-section-row" data-dashboard-destination>
         <span class="dashboard-section-row-icon" aria-hidden="true"><span :class="page.icon"></span></span>
         <span class="dashboard-section-row-copy">
           <strong :text="page.label"></strong>
@@ -61,7 +61,7 @@ const primary = derived(() => landing().primary)
       </a>
       <details :if="group.more.length > 0" class="dashboard-section-more">
         <summary :text="'Show ' + group.more.length + ' more'"></summary>
-        <a :for="page in group.more" :href="page.href" data-stx-link class="dashboard-section-row" data-dashboard-destination>
+        <a :for="page in group.more" :key="page.id" :href="page.href" data-stx-link class="dashboard-section-row" data-dashboard-destination>
           <span class="dashboard-section-row-icon" aria-hidden="true"><span :class="page.icon"></span></span>
           <span class="dashboard-section-row-copy"><strong :text="page.label"></strong></span>
           <span class="dashboard-section-chevron i-f7-chevron-right" aria-hidden="true"></span>

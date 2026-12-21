@@ -382,7 +382,16 @@ export class CircuitBreakerRegistry {
 
 const defaultRegistry = new CircuitBreakerRegistry()
 
-export const CircuitBreaker = {
+export interface CircuitBreakerFacade {
+  create: typeof createCircuitBreaker
+  registry: CircuitBreakerRegistry
+  for: (name: string, options?: Omit<CircuitBreakerOptions, 'name'>) => CircuitBreakerInstance
+  get: (name: string) => CircuitBreakerInstance | undefined
+  resetAll: () => void
+  clear: () => void
+}
+
+export const CircuitBreaker: CircuitBreakerFacade = {
   create: createCircuitBreaker,
   registry: defaultRegistry,
   for(name: string, options?: Omit<CircuitBreakerOptions, 'name'>): CircuitBreakerInstance {

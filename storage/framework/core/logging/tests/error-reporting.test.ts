@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import { reporters } from '@stacksjs/error-handling/reporters'
 import {
   log,
   normalizeError,
@@ -97,12 +98,22 @@ describe('report() policy (stacksjs/stacks#1933)', () => {
   const realError = log.error
   const realDebug = log.debug
 
+  const restore: Array<() => void> = []
+
   afterEach(() => {
+    while (restore.length > 0)
+      restore.pop()?.()
     log.error = realError
     log.debug = realDebug
   })
 
   function spy() {
+    // The log spies alone do not isolate report() from the database reporter.
+    for (const configured of reporters()) {
+      const deliver = configured.report
+      configured.report = () => {}
+      restore.push(() => { configured.report = deliver })
+    }
     const calls: { level: 'error' | 'debug', args: unknown[] }[] = []
     log.error = (async (...args: unknown[]) => { calls.push({ level: 'error', args }) }) as typeof log.error
     log.debug = (async (...args: unknown[]) => { calls.push({ level: 'debug', args }) }) as typeof log.debug

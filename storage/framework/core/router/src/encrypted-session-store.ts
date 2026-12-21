@@ -95,6 +95,8 @@ export interface EncryptedSessionStoreOptions {
  * replacement for any of the built-in stores.
  */
 export class EncryptedSessionStore implements SessionStore<SessionData> {
+  private warnedDecryptFailure = false
+
   constructor(
     private readonly inner: SessionStore<SessionData>,
     private readonly opts: EncryptedSessionStoreOptions = {},
@@ -208,8 +210,16 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
         }
         return parsed
       }
-      catch {
-        // Decrypt or parse failed — treat as missing session.
+      catch (err) {
+        // Decrypt or parse failed — treat as missing session, but warn once per
+        // store instance so a misconfigured or rotated APP_KEY is surfaced to operators.
+        if (!this.warnedDecryptFailure) {
+          this.warnedDecryptFailure = true
+          const detail = err instanceof Error ? err.message : String(err)
+          void import('@stacksjs/logging/runtime')
+            .then(({ log }) => log.warn(`[session] EncryptedSessionStore failed to decrypt a session envelope (corrupted payload or APP_KEY mismatch): ${detail}`))
+            .catch(() => {})
+        }
         return null
       }
     }

@@ -2,7 +2,7 @@
   "name": "@stacksjs/email",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.883",
+  "version": "0.75.884",
   "description": "The Stacks Email integration. Painlessly create & manage your inboxes, templates, and send emails.",
   "author": "Chris Breuer",
   "contributors": [
@@ -71,7 +71,7 @@
     "@stacksjs/path": "workspace:*",
     "@stacksjs/storage": "workspace:*",
     "@stacksjs/strings": "workspace:*",
-    "@stacksjs/stx": "^0.2.1040",
+    "@stacksjs/stx": "^0.2.1053",
     "@stacksjs/ts-cloud": "^0.16.188",
     "@stacksjs/utils": "workspace:*"
   },

@@ -1,5 +1,92 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.883...v0.75.884)
+
+## ✨ Features
+
+- **router,actions**: infer required Stacks request macros in Middleware and Action handlers ([d82cc49](https://github.com/stacksjs/stacks/commit/d82cc49)) _(by Chris Breuer)_
+- **mobile**: carry localized permission purpose strings to Craft ([78d890b](https://github.com/stacksjs/stacks/commit/78d890b)) _(by Chris)_
+- **lint**: bump pickier to 0.4.0 and enable route hygiene and statement padding rules ([15161fc](https://github.com/stacksjs/stacks/commit/15161fc)) _(by Chris Breuer)_
+- **router,types**: infer full Stacks request macros without manual type annotations ([7f650ef](https://github.com/stacksjs/stacks/commit/7f650ef)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **throttle**: type the middleware on the Stacks request it receives ([a741db9](https://github.com/stacksjs/stacks/commit/a741db9)) _(by Chris Breuer)_
+- **storefront**: let AcceptOrderOfferAction's notice and next infer from handle ([5be8220](https://github.com/stacksjs/stacks/commit/5be8220)) _(by Chris Breuer)_
+- **dashboard**: resolve the chart asset to its published types in package apps ([cb196ca](https://github.com/stacksjs/stacks/commit/cb196ca)) _(by Chris)_ ([#3733](https://github.com/stacksjs/stacks/issues/3733))
+- **dashboard**: narrow pagination items and report metrics before use ([778476b](https://github.com/stacksjs/stacks/commit/778476b)) _(by Chris)_ ([#3733](https://github.com/stacksjs/stacks/issues/3733))
+- **server**: redirects keep the visitor's language prefix ([15267c5](https://github.com/stacksjs/stacks/commit/15267c5)) _(by Chris Breuer)_
+- **dashboard**: keep focus and actions on the same record after refresh ([fea439b](https://github.com/stacksjs/stacks/commit/fea439b)) _(by Chris)_ ([#3723](https://github.com/stacksjs/stacks/issues/3723))
+- **env**: stop offering the stacksjs.com box's database secret to every app ([30b0c19](https://github.com/stacksjs/stacks/commit/30b0c19)) _(by Chris Breuer)_
+- **dashboard**: keep recent orders and accounts distinct across refreshes ([3b32652](https://github.com/stacksjs/stacks/commit/3b32652)) _(by Chris Breuer)_ ([#3723](https://github.com/stacksjs/stacks/issues/3723), [stacksjs/tipami#366](https://github.com/stacksjs/tipami/issues/366))
+- **android**: inspect icon choices in native screen bindings ([51871ab](https://github.com/stacksjs/stacks/commit/51871ab)) _(by Chris Breuer)_ ([stacksjs/tipami#369](https://github.com/stacksjs/tipami/issues/369))
+- **docs**: say why a story stopped, in the log and on its page ([5686723](https://github.com/stacksjs/stacks/commit/5686723)) _(by Chris Breuer)_
+- **database**: create a replacement index before dropping the old one ([ceffaf5](https://github.com/stacksjs/stacks/commit/ceffaf5)) _(by Chris Breuer)_
+- **commerce**: preserve MySQL timestamps when grouping dashboard errors ([36a6263](https://github.com/stacksjs/stacks/commit/36a6263)) _(by Chris Breuer)_
+- **dashboard**: filter every sidebar row sharing a restricted route ([d45e022](https://github.com/stacksjs/stacks/commit/d45e022)) _(by Chris Breuer)_ ([#3722](https://github.com/stacksjs/stacks/issues/3722))
+- **ai**: price o3-pro, o1-pro and o1-mini at their own rates ([2093255](https://github.com/stacksjs/stacks/commit/2093255)) _(by Chris Breuer)_
+- **http**: send nested form values in bracket notation ([0df693b](https://github.com/stacksjs/stacks/commit/0df693b)) _(by Chris Breuer)_
+- **settings**: count string setting limits in characters ([2390c2c](https://github.com/stacksjs/stacks/commit/2390c2c)) _(by Chris Breuer)_
+- **logging**: keep Discord alerts with blank context fields from being dropped ([b00dfbd](https://github.com/stacksjs/stacks/commit/b00dfbd)) _(by Chris Breuer)_
+- **maps**: measure polygons across the antimeridian correctly ([33727b7](https://github.com/stacksjs/stacks/commit/33727b7)) _(by Chris Breuer)_
+- **charts**: start pie and doughnut charts at 12 o'clock ([1d449bd](https://github.com/stacksjs/stacks/commit/1d449bd)) _(by Chris Breuer)_
+- **security**: write numbers into safe CSV exports as numbers ([f3954be](https://github.com/stacksjs/stacks/commit/f3954be)) _(by Chris Breuer)_
+- **security**: mask licence plates that have no separator ([afd6c9e](https://github.com/stacksjs/stacks/commit/afd6c9e)) _(by Chris Breuer)_
+- **security**: keep feature gate rollouts monotonic and off flags off ([52a7ce3](https://github.com/stacksjs/stacks/commit/52a7ce3)) _(by Chris Breuer)_
+- **hq**: read a zoneless time as UTC when picking its metering period ([ec00f80](https://github.com/stacksjs/stacks/commit/ec00f80)) _(by Chris Breuer)_
+- **commerce**: read a product's release start as UTC ([d8673b4](https://github.com/stacksjs/stacks/commit/d8673b4)) _(by Chris Breuer)_
+- **cms**: read zoneless text as UTC in formatDate ([d9b9091](https://github.com/stacksjs/stacks/commit/d9b9091)) _(by Chris Breuer)_
+- **orm**: read zoneless text as UTC in formatDate ([5960d8f](https://github.com/stacksjs/stacks/commit/5960d8f)) _(by Chris Breuer)_
+- **commerce**: show auction bids with all their cents ([be51971](https://github.com/stacksjs/stacks/commit/be51971)) _(by Chris Breuer)_
+- **commerce**: stop auction emails saying a lot closes on Invalid Date ([8645cea](https://github.com/stacksjs/stacks/commit/8645cea)) _(by Chris Breuer)_
+- **strings**: pluralize virus as viruses ([95eb7c0](https://github.com/stacksjs/stacks/commit/95eb7c0)) _(by Chris Breuer)_
+- **chat**: keep Slack template blocks inside Block Kit limits ([8375cbf](https://github.com/stacksjs/stacks/commit/8375cbf)) _(by Chris Breuer)_
+- **notifications**: never split an emoji in the email preheader ([44a96fd](https://github.com/stacksjs/stacks/commit/44a96fd)) _(by Chris Breuer)_
+- **chat**: never split an emoji in the Teams card summary ([cd837d5](https://github.com/stacksjs/stacks/commit/cd837d5)) _(by Chris Breuer)_
+- **utils**: drop the minus sign from numbers that round to zero ([651459e](https://github.com/stacksjs/stacks/commit/651459e)) _(by Chris Breuer)_
+- **utils**: show 999,999 bytes as 1 MB, not 1,000 KB ([4951135](https://github.com/stacksjs/stacks/commit/4951135)) _(by Chris Breuer)_
+- **i18n**: read ar_SA as right-to-left ([f43f67e](https://github.com/stacksjs/stacks/commit/f43f67e)) _(by Chris Breuer)_
+- **utils**: pick English ordinal suffixes by English rules in every locale ([bb1e000](https://github.com/stacksjs/stacks/commit/bb1e000)) _(by Chris Breuer)_
+- **strings**: keep the rest of the string in Stringable.explode's last part ([e588d2a](https://github.com/stacksjs/stacks/commit/e588d2a)) _(by Chris Breuer)_
+- **push**: send a zero FCM TTL and pass every TTL to iOS ([2e2d3c7](https://github.com/stacksjs/stacks/commit/2e2d3c7)) _(by Chris Breuer)_
+- **push**: cap Web Push plaintext at the 3993 bytes RFC 8291 allows ([fef786a](https://github.com/stacksjs/stacks/commit/fef786a)) _(by Chris Breuer)_
+- **cron**: treat a stepped star day field as unrestricted, as Vixie cron does ([33ce8d2](https://github.com/stacksjs/stacks/commit/33ce8d2)) _(by Chris Breuer)_
+- **storage**: let UploadedFile.hashName take a new extension on each call ([9400311](https://github.com/stacksjs/stacks/commit/9400311)) _(by Chris Breuer)_
+- **storage**: give the memory disk the same public URLs as real disks ([92a6ab0](https://github.com/stacksjs/stacks/commit/92a6ab0)) _(by Chris Breuer)_
+- **storage**: percent-encode the SFTP public URL path ([35383f8](https://github.com/stacksjs/stacks/commit/35383f8)) _(by Chris Breuer)_ ([#1](https://github.com/stacksjs/stacks/issues/1))
+- **storage**: name webp, avif, csv and other common upload types ([d7f2d4b](https://github.com/stacksjs/stacks/commit/d7f2d4b)) _(by Chris Breuer)_
+- **image**: keep the real blurred LQIP instead of the gray fallback ([1b0807b](https://github.com/stacksjs/stacks/commit/1b0807b)) _(by Chris Breuer)_
+- **cms**: select the counts the comment dashboard queries read ([e15168a](https://github.com/stacksjs/stacks/commit/e15168a)) _(by Chris Breuer)_
+- **commerce**: read error timestamps as UTC on the errors dashboard ([772a851](https://github.com/stacksjs/stacks/commit/772a851)) _(by Chris Breuer)_
+- **payments**: scale ISK and UGX invoice amounts as Stripe writes them ([121b766](https://github.com/stacksjs/stacks/commit/121b766)) _(by Chris Breuer)_
+- **socials**: count a Mastodon content warning against the character limit ([b53c3c0](https://github.com/stacksjs/stacks/commit/b53c3c0)) _(by Chris Breuer)_
+- **socials**: count a bare domain at full length on Mastodon ([f8596c8](https://github.com/stacksjs/stacks/commit/f8596c8)) _(by Chris Breuer)_
+
+## ♻️ Code Refactoring
+
+- **storefront,buddy**: drop redundant request: any in Storefront Actions and point doctor to buddy lint:fix ([5d7ea45](https://github.com/stacksjs/stacks/commit/5d7ea45)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: point the marketing references' contents at their headings ([2d6bccf](https://github.com/stacksjs/stacks/commit/2d6bccf)) _(by Chris Breuer)_
+- refresh database skill evidence after index replacement tests ([477e368](https://github.com/stacksjs/stacks/commit/477e368)) _(by Chris Breuer)_
+- refresh the native skill catalog for the new test files ([1505f31](https://github.com/stacksjs/stacks/commit/1505f31)) _(by Chris Breuer)_
+- refresh the native skill catalog for the new test files ([b704099](https://github.com/stacksjs/stacks/commit/b704099)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **testing**: verify the published reportable error predicate ([82e5868](https://github.com/stacksjs/stacks/commit/82e5868)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **lint**: bump pickier to 0.4.1 ([62dfdeb](https://github.com/stacksjs/stacks/commit/62dfdeb)) _(by Chris Breuer)_
+- sync Pantry with the Pickier ranges in actions and lint ([004443c](https://github.com/stacksjs/stacks/commit/004443c)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.882...v0.75.883)
 
 ## ✨ Features

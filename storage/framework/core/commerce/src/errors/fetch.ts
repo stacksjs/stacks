@@ -12,12 +12,6 @@ function errorTimestamp(value: unknown): Date {
   return parseSqlDateTime(value) ?? new Date(Number.NaN)
 }
 
-/** `created_at` as UTC ISO text, whatever form the driver returned it in. */
-function timestampText(value: unknown): string {
-  const date = errorTimestamp(value)
-  return Number.isNaN(date.getTime()) ? String(value ?? '') : date.toISOString()
-}
-
 export type ErrorResolution = 'unresolved' | 'resolved' | 'ignored'
 
 export interface ErrorRecord {
@@ -145,8 +139,9 @@ export async function fetchGrouped(): Promise<GroupedError[]> {
     type: String(row.type ?? ''),
     message: String(row.message ?? ''),
     resolution: decodeLegacyResolution(row),
-    // MySQL hands back a Date: read it as one, not as the text String() makes of it.
-    created_at: timestampText(row.created_at),
+    // MySQL can return a Date. Stringifying it first turns the instant
+    // into a local wall time and drops its fractional seconds.
+    created_at: errorTimestamp(row.created_at),
   }))
 
   // Group errors by type + message combination
@@ -158,7 +153,7 @@ export async function fetchGrouped(): Promise<GroupedError[]> {
 
   for (const error of errors) {
     const key = `${error.type}:${error.message}`
-    const errorDate = errorTimestamp(error.created_at)
+    const errorDate = error.created_at
 
     if (!groupMap.has(key)) {
       groupMap.set(key, {
@@ -354,7 +349,7 @@ export async function fetchGroupedPage(query: ErrorGroupQuery): Promise<GroupedE
   }
 }
 
-type GroupingRow = Pick<ErrorRecord, 'id' | 'type' | 'message' | 'resolution' | 'created_at'>
+type GroupingRow = Pick<ErrorRecord, 'id' | 'type' | 'message' | 'resolution'> & { created_at: Date }
 
 /** How many ids one `IN` list carries, well under every driver's bound-parameter limit. */
 const STACK_BATCH = 500

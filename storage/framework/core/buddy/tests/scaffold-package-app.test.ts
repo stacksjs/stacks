@@ -396,6 +396,15 @@ describe('running storage/framework from installed packages (stacksjs/stacks#368
     expect(create).toContain('prunePackagedFrameworkFiles(path)')
   })
 
+  test('the dashboard chart URL resolves to the package bundled by the asset server', () => {
+    const server = readFileSync(join(REPO, 'storage/framework/core/actions/src/dashboard-assets.ts'), 'utf8')
+    const raw = readFileSync(join(REPO, 'storage/framework/tsconfig.package-app.json'), 'utf8')
+    const { paths } = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, '')).compilerOptions
+    expect(server).toContain("'/__deps/charts.js'")
+    expect(server).toContain("Bun.resolveSync('@stacksjs/charts', import.meta.dir)")
+    expect(paths['/__deps/charts.js']).toEqual(['${configDir}/node_modules/@stacksjs/charts'])
+  })
+
   test('tsconfig.package-app.json lists every static framework declaration in files so exclude never drops them', () => {
     const { readdirSync } = require('node:fs') as typeof import('node:fs')
     const generated = new Set(['server-auto-imports.d.ts', 'browser-auto-imports.d.ts'])

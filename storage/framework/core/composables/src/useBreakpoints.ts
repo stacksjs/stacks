@@ -116,7 +116,7 @@ export const breakpointsBootstrap = {
 } as const
 
 /** Alias for breakpointsBootstrap */
-export const breakpointsBootstrapV5 = breakpointsBootstrap
+export const breakpointsBootstrapV5: typeof breakpointsBootstrap = breakpointsBootstrap
 
 /**
  * Ant Design breakpoints.

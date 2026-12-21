@@ -13,7 +13,7 @@ export default new Action({
   method: 'POST',
   next: (result: { order_id: number, key: string }) => `/orders/${result.order_id}?key=${encodeURIComponent(result.key)}`,
 
-  async handle(request: any) {
+  async handle(request) {
     const key = String(request.get('key') ?? '')
     const order = await orderForKey(request.get('order_id'), key)
     if (!order)

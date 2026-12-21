@@ -208,7 +208,7 @@ function add(panel: ModelRelatedPanel): void {
 </script>
 
 <div class="flex flex-col gap-6" data-related-panels>
-  <div :for="panel in panels()" class="min-w-0" data-related-panel>
+  <div :for="panel in panels()" :key="panel.slug" class="min-w-0" data-related-panel>
     <Card padding="none">
       <div class="flex flex-wrap gap-3 items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
         <div class="flex gap-3 items-baseline min-w-0">

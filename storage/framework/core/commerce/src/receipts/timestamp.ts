@@ -1,5 +1,9 @@
 import { formatDate } from '@stacksjs/orm'
 
+export type ReceiptWriteData<Data> = {
+  [Key in keyof Data]: Key extends 'timestamp' ? Data[Key] | number | Date : Data[Key]
+}
+
 export function receiptTimestamp(value: unknown): string {
   try {
     if (typeof value === 'number')

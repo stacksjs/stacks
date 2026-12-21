@@ -2,7 +2,7 @@
  * Security events (stacksjs/stacks#3608).
  *
  * Sign-ins and failed sign-ins, sign-outs, password resets and changes, MFA
- * turned on or off, roles and permissions granted or revoked, tokens and API
+ * turned on or off, sign-in providers connected or disconnected, roles and permissions granted or revoked, tokens and API
  * keys created or revoked, and accounts disabled or enabled
  * (stacksjs/stacks#3605) are dispatched as events where they happen, so
  * an app's own listeners hear them. The listener registered here records each
@@ -29,7 +29,7 @@ import { getCurrentRequest, getTraceId } from '@stacksjs/router/request-context'
 import { clientAddress } from '@stacksjs/router/security-settings'
 
 /** The events recorded in `security_events`. */
-export const SECURITY_EVENTS = Object.freeze([
+export const SECURITY_EVENTS: readonly [
   'user:logged-in',
   'user:login-failed',
   'user:logged-out',
@@ -41,6 +41,34 @@ export const SECURITY_EVENTS = Object.freeze([
   'user:recovery-codes-regenerated',
   'user:passkey-added',
   'user:passkey-removed',
+  'user:social-linked',
+  'user:social-unlinked',
+  'user:role-assigned',
+  'user:role-removed',
+  'user:permission-granted',
+  'user:permission-revoked',
+  'role:permission-granted',
+  'role:permission-revoked',
+  'user:token-created',
+  'user:token-revoked',
+  'api-key:created',
+  'api-key:revoked',
+  'user:disabled',
+  'user:enabled',
+] = Object.freeze([
+  'user:logged-in',
+  'user:login-failed',
+  'user:logged-out',
+  'user:password-reset',
+  'user:password-changed',
+  'user:email-changed',
+  'user:two-factor-enabled',
+  'user:two-factor-disabled',
+  'user:recovery-codes-regenerated',
+  'user:passkey-added',
+  'user:passkey-removed',
+  'user:social-linked',
+  'user:social-unlinked',
   'user:role-assigned',
   'user:role-removed',
   'user:permission-granted',

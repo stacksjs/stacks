@@ -1,7 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import process from 'node:process'
 import type { PageAuditEvent } from '../src/browser'
-import { auditPage, Cdp, click, duplicateRequests, findChrome, formatPageAudit, installBasicAuth, launch, loadDuplicates, matchesUrlPattern, navigate, pageAuditClean, pausedRequestMatches, quietLiveReload, splitPageLoads, waitFor } from '../src/browser'
+import { auditPage, Cdp, click, duplicateRequests, findChrome, formatPageAudit, installBasicAuth, isReportable, launch, loadDuplicates, matchesUrlPattern, navigate, pageAuditClean, pausedRequestMatches, quietLiveReload, reportable, splitPageLoads, waitFor } from '../src/browser'
+
+test('only explicitly marked errors can be included in public browser reports', () => {
+  const error = new TypeError('no matching button')
+  for (const value of [null, undefined, 'page text', { message: 'page text' }, error])
+    expect(isReportable(value)).toBe(false)
+
+  expect(reportable(error)).toBe(error)
+  expect(isReportable(error)).toBe(true)
+  expect(isReportable(new Error(error.message))).toBe(false)
+})
 
 /** A socket double: records what the session sends and lets the test speak for Chrome. */
 class FakeSocket extends EventTarget {

@@ -29,7 +29,7 @@ function iconClass(action: ModelCustomAction): string {
 </script>
 
 <div class="flex gap-1 items-center justify-end">
-  <span :for="action in actions()" class="contents">
+  <span :for="action in actions()" :key="action.name" class="contents">
     <Button
       variant="ghost"
       size="sm"

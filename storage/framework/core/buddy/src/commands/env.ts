@@ -216,6 +216,7 @@ export function env(buddy: CLI): void {
 
       if (result.success) {
         console.log(result.output)
+        if (result.notice) console.error(result.notice)
         process.exit(ExitCode.Success)
       }
       else {
@@ -246,6 +247,7 @@ export function env(buddy: CLI): void {
 
       if (result.success) {
         console.log(result.output)
+        if (result.notice) console.error(result.notice)
         process.exit(ExitCode.Success)
       }
       else {

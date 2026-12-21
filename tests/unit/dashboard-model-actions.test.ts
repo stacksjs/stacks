@@ -338,7 +338,7 @@ describe('the pages', () => {
     const components = 'storage/framework/defaults/resources/components/Dashboard/Models'
     const page = readFileSync(`${components}/ModelRecordDetail.stx`, 'utf8')
     expect(page).toContain('const actions = derived(() => record()?.actions ?? [])')
-    expect(page).toContain('<span :for="action in actions()" class="contents">')
+    expect(page).toContain('<span :for="action in actions()" :key="action.name" class="contents">')
     expect(page).toContain('<Button variant="outline" :disabled="running() !== \'\'" @click="startAction(action)">')
     expect(page).toContain('const result = await runModelAction(slug(), recordId(), action.name, input)')
     expect(page).toContain(':description="confirmingAction()?.confirm || \'\'"')
@@ -352,7 +352,7 @@ describe('the pages', () => {
     // The loop is on a wrapper: on the button itself, inside a component
     // drawn once per row, the icon's class came out empty.
     const row = readFileSync(`${components}/ModelRecordActions.stx`, 'utf8')
-    expect(row).toContain('<span :for="action in actions()" class="contents">')
+    expect(row).toContain('<span :for="action in actions()" :key="action.name" class="contents">')
     expect(row).not.toMatch(/<Button\s+:for=/)
     expect(row).toContain(':title="action.label"')
     expect(row).toContain('<span aria-hidden="true" :class="iconClass(action)"></span>')

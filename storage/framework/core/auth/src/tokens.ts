@@ -743,7 +743,7 @@ export async function currentAccessToken(): Promise<AccessToken | null> {
  * import { token } from '@stacksjs/auth'
  * const t = await token()
  */
-export const token = currentAccessToken
+export const token: typeof currentAccessToken = currentAccessToken
 
 // ============================================================================
 // SCOPE CHECKING FUNCTIONS

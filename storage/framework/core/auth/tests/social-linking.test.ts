@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { listen, off } from '@stacksjs/events'
 import { resolveSocialSignIn, SocialSignInRefusedError } from '../src/socials'
 
 /**
@@ -78,6 +79,25 @@ describe('resolveSocialSignIn', () => {
 
     expect(result).toEqual({ userId: 3, createdUser: false, linked: true })
     expect(state.links[0]).toMatchObject({ userId: 3, provider: 'github', providerUserId: '99' })
+  })
+
+  it('announces a link it made without being asked, and no other', async () => {
+    const heard: unknown[] = []
+    const onLinked = (payload: unknown): void => { heard.push(payload) }
+    listen('user:social-linked', onLinked as never)
+    try {
+      const state: FakeState = { links: [], users: [{ id: 3, email: 'ada@example.com' }] }
+      await resolveSocialSignIn('github', githubIdentity, storeWith(state))
+      expect(heard).toEqual([{ id: 3, email: 'ada@example.com', provider: 'github', providerEmail: 'ada@example.com', automatic: true }])
+
+      // Signing in through the link it made, and a new account's own first link, are no news to anyone.
+      await resolveSocialSignIn('github', githubIdentity, storeWith(state))
+      await resolveSocialSignIn('github', { ...githubIdentity, id: '100', email: 'new@example.com' }, storeWith({ links: [], users: [] }))
+      expect(heard).toHaveLength(1)
+    }
+    finally {
+      off('user:social-linked', onLinked as never)
+    }
   })
 
   it('REFUSES to link an unverified provider email onto an existing account', async () => {

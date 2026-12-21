@@ -40,7 +40,7 @@ export class GoogleProvider extends AbstractProvider implements ProviderInterfac
   /** Google's published id_token signing keys. */
   protected certsUrl = 'https://www.googleapis.com/oauth2/v3/certs'
   /** Google issues its id_tokens under both spellings. */
-  protected issuers = ['https://accounts.google.com', 'accounts.google.com']
+  protected issuers: string[] = ['https://accounts.google.com', 'accounts.google.com']
 
   private getConfig() {
     // Instance values (constructor args or set*() calls) win over the

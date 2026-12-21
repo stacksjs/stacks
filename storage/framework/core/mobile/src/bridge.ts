@@ -142,7 +142,7 @@ export function nativeFunctionNow(path: string): ((...args: any[]) => unknown) |
  * first. Null in a browser, on a shell that predates the API, or when the
  * bridge did not come within `timeoutMs`.
  */
-export async function nativeFunction(path: string, timeoutMs = BRIDGE_WAIT_MS): Promise<((...args: any[]) => unknown) | null> {
+export async function nativeFunction(path: string, timeoutMs: number = BRIDGE_WAIT_MS): Promise<((...args: any[]) => unknown) | null> {
   const now = nativeFunctionNow(path)
   if (now || !bridgePending()) return now
   await whenBridgeReady(timeoutMs)
@@ -190,7 +190,7 @@ export async function callNative<T>(
  * rather than wrapped at import: a bundler drops an object literal nobody
  * imports, and could not drop a call made at module scope once minified.
  */
-export async function afterBridge<T>(run: () => T | Promise<T>, timeoutMs = BRIDGE_WAIT_MS): Promise<T> {
+export async function afterBridge<T>(run: () => T | Promise<T>, timeoutMs: number = BRIDGE_WAIT_MS): Promise<T> {
   if (bridgePending()) await whenBridgeReady(timeoutMs)
   return run()
 }
@@ -200,7 +200,7 @@ export async function afterBridge<T>(run: () => T | Promise<T>, timeoutMs = BRID
  * there or in a browser, otherwise when it arrives. The returned function
  * unsubscribes either way, including before the subscription was made.
  */
-export function subscribeWhenReady(subscribe: () => (() => void) | void, timeoutMs = BRIDGE_WAIT_MS): () => void {
+export function subscribeWhenReady(subscribe: () => (() => void) | void, timeoutMs: number = BRIDGE_WAIT_MS): () => void {
   let stop: (() => void) | void
   let cancelled = false
   const current = craftHost()

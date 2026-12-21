@@ -20,7 +20,7 @@ export default new Action({
   description: 'Return the current cart for the caller cookie.',
   method: 'GET',
 
-  async handle(request: any) {
+  async handle(request) {
     // Verify HMAC; tampered cookies behave the same as no cookie at
     // all — return an empty cart shell instead of looking up the
     // forged token. Legacy unsigned tokens parse through.

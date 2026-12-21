@@ -11,6 +11,7 @@
 
 import type { SocialIdentity } from './socials'
 import { db, sqlDateTime } from '@stacksjs/database/runtime'
+import { announceSecurityEvent } from './security-events'
 
 export interface LinkedSocialAccount {
   id: number
@@ -71,6 +72,7 @@ export async function linkSocialAccount(userId: number, provider: string, identi
       .where('provider_user_id', '=', providerUserId)
       .select(['id'])
       .executeTakeFirstOrThrow() as { id: number }
+    announceSecurityEvent('user:social-linked', { id: userId, email: await accountEmail(userId), provider, providerEmail: email, automatic: false })
     return { id: Number(row.id), provider, email, linkedAt: created }
   })
 }
@@ -89,8 +91,15 @@ export async function unlinkSocialAccount(userId: number, id: number): Promise<L
     if (accounts.length === 1 && !await hasOtherWayIn(userId))
       throw new SocialAccountError(`Disconnecting ${account.provider} would leave no way to sign in. Verify your email address or add a passkey first.`, 'last-sign-in-method')
     await db.deleteFrom('social_accounts').where('id', '=', id).where('user_id', '=', userId).execute()
+    announceSecurityEvent('user:social-unlinked', { id: userId, email: await accountEmail(userId), provider: account.provider, providerEmail: account.email, automatic: false })
     return account
   })
+}
+
+/** The account's own address, for the security event: the provider's may differ. */
+async function accountEmail(userId: number): Promise<string> {
+  const user = await db.selectFrom('users').where('id', '=', userId).select(['email']).executeTakeFirst() as { email?: unknown } | undefined
+  return typeof user?.email === 'string' ? user.email : ''
 }
 
 async function hasOtherWayIn(userId: number): Promise<boolean> {

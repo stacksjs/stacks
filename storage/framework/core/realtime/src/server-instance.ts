@@ -7,7 +7,7 @@ import { recordBroadcast } from './replay-buffer'
 import { getWsAuthenticator } from './ws'
 
 /** Hardened production-safe WebSocket defaults applied by `createServer()`. */
-export const DEFAULT_WS_MAX_PAYLOAD_LENGTH = 1024 * 1024 // 1 MiB
+export const DEFAULT_WS_MAX_PAYLOAD_LENGTH: number = 1024 * 1024 // 1 MiB
 export const DEFAULT_WS_IDLE_TIMEOUT = 120 // seconds
 export const DEFAULT_WS_SEND_PINGS = true
 export const DEFAULT_WS_RATE_LIMIT: Readonly<RateLimitConfig> = Object.freeze({ max: 60, window: 10_000 })

@@ -61,14 +61,49 @@ type ResolveBody<TModel, TValidations> =
       : Record<string, any>
 
 /**
+ * Runtime-guaranteed request macros attached by Stacks's `enhanceRequest()`
+ * (`stacksRequestPrototype`). Marked required on `InferRequest` so Actions
+ * calling `request.getJsonBody()`, `request.expectsJson()`, `request.can()`,
+ * `request.authorize()`, `request.tokenCan()`, etc. never need `?.` or `: any`,
+ * while keeping `RequestInstance` itself lenient for partial unit-test mocks.
+ */
+type RequiredActionRequestMacroKeys =
+  | 'getJsonBody'
+  | 'mergeIfMissing'
+  | 'whenMissing'
+  | 'isNotFilled'
+  | 'anyFilled'
+  | 'expectsJson'
+  | 'wantsJson'
+  | 'accepts'
+  | 'ajax'
+  | 'is'
+  | 'routeIs'
+  | 'fullUrlWithQuery'
+  | 'fullUrlWithoutQuery'
+  | 'hasValidSignature'
+  | 'userToken'
+  | 'tokenCan'
+  | 'tokenCant'
+  | 'can'
+  | 'cannot'
+  | 'authorize'
+  | 'getModel'
+
+type WithRequiredActionMacros<TReq> = Omit<TReq, RequiredActionRequestMacroKeys> & {
+  [K in RequiredActionRequestMacroKeys & keyof TReq]-?: NonNullable<TReq[K]>
+}
+
+/**
  * Build the request type passed to the action's `handle()`. Combines
  * the body resolution above with path-extracted params from `TPath`
  * (stacksjs/stacks#1851 Phase 2a).
  */
-type InferRequest<TModel, TValidations, TPath extends string> =
+type InferRequest<TModel, TValidations, TPath extends string> = WithRequiredActionMacros<
   TPath extends ''
     ? RequestInstance<ResolveBody<TModel, TValidations>>
     : RequestInstance<ResolveBody<TModel, TValidations>, ExtractParams<TPath>>
+>
 
 /** One documented answer: a sentence, and optionally the shape of the body. */
 export interface ActionResponse {
@@ -271,9 +306,11 @@ interface ActionOptions<
    * goes back to the form's page instead. Answer null for that too.
    *
    * When `handle` reads its request without a type written on it, declare
-   * `handle` before `notice` and `next`: TypeScript works out what it returns
-   * in the order the object is written, and a function after it is then
-   * told that.
+   * `handle` before `notice` and `next`, and write no type on their `result`:
+   * TypeScript works out what `handle` returns in the order the object is
+   * written, and a function after it is then told that. A type written on
+   * `result` is read before `handle` is, so it becomes the result type, and
+   * `handle`'s real answer (a `refuse()` included) is checked against it.
    */
   next?: string | ((
     result: Accomplished<TResult>,

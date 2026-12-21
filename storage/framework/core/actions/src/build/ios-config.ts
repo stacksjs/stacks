@@ -52,6 +52,7 @@ export interface CraftIosConfig {
   splashImagePathDark?: string
   privacy?: IosMobileConfig['privacy']
   usageDescriptions?: Record<string, string>
+  localizedUsageDescriptions?: Record<string, Record<string, string>>
   orientations?: IosMobileConfig['orientations']
   deviceFamilies?: IosMobileConfig['deviceFamilies']
   nativeGate?: IosMobileConfig['nativeGate']
@@ -121,7 +122,7 @@ const CAPABILITY_KEYS = {
   media: 'enableMedia',
   metal: 'enableMetal',
   widgets: 'enableWidgets',
-} as const satisfies Partial<Record<keyof MobileCapabilities, `enable${string}`>>
+} as const
 
 export { CAPABILITY_KEYS as IOS_CAPABILITY_KEYS }
 
@@ -155,7 +156,7 @@ export const CRAFT_CAPABILITY_FLOORS = {
   scheduledWorkouts: '0.0.163',
   // Tagged in Craft at 0.0.427; 0.0.435 is the first release published with it.
   shakeGesture: '0.0.435',
-} as const satisfies Partial<Record<keyof typeof CAPABILITY_KEYS, string>>
+} as const
 
 export interface UnsupportedCraftCapability {
   capability: keyof typeof CRAFT_CAPABILITY_FLOORS
@@ -342,6 +343,7 @@ export function toCraftIosConfig(config: IosMobileConfig, nativeSensorCapabiliti
     appIconPath: config.appIcon,
     privacy: config.privacy,
     usageDescriptions: config.usageDescriptions,
+    localizedUsageDescriptions: config.localizedUsageDescriptions,
     healthKitBackgroundTypes: config.healthKitBackgroundTypes,
     healthKitBackgroundFrequency: config.healthKitBackgroundFrequency,
     orientations: config.orientations,

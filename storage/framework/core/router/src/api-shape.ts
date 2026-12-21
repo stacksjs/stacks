@@ -19,7 +19,46 @@
  * a valid header), and the subtype stops at the parameters - `.+` used to run
  * on into them, so `application/x; a=b+json` counted as JSON.
  */
-export const JSON_CONTENT_TYPE = /^\s*application\/(?:json|[^\s;]+\+json)\s*(?:;|$)/i
+export const JSON_CONTENT_TYPE: RegExp = /^\s*application\/(?:json|[^\s;]+\+json)\s*(?:;|$)/i
+
+/**
+ * Parse the RFC 9110 quality (`q=`) weight for an exact media type (or
+ * structured `+json` suffix when matching `application/json`) in an `Accept`
+ * header. Returns `-1` when the media type is not explicitly listed, `0` when
+ * explicitly excluded (`q=0`), or `(0, 1]` otherwise.
+ */
+export function acceptMediaQuality(accept: string, mediaType: string): number {
+  if (!accept)
+    return -1
+  const target = mediaType.toLowerCase()
+  const matchJsonSuffix = target === 'application/json'
+  let best = -1
+
+  for (const part of accept.split(',')) {
+    const [rawType = '', ...params] = part.trim().toLowerCase().split(';')
+    const type = rawType.trim()
+    if (!type)
+      continue
+    const exactMatch = type === target
+    const suffixMatch = matchJsonSuffix && type.startsWith('application/') && type.endsWith('+json')
+    if (!exactMatch && !suffixMatch)
+      continue
+
+    let q = 1
+    for (const param of params) {
+      const trimmed = param.trim()
+      if (trimmed.startsWith('q=')) {
+        const parsed = Number(trimmed.slice(2).trim())
+        q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
+        break
+      }
+    }
+    if (q > best)
+      best = q
+  }
+
+  return best
+}
 
 /**
  * Returns true when responses to this request should default to JSON.
@@ -30,17 +69,14 @@ export const JSON_CONTENT_TYPE = /^\s*application\/(?:json|[^\s;]+\+json)\s*(?:;
  *      JSON, the framework reciprocates.
  *   2. `Sec-Fetch-Dest: document` — explicit top-level browser navigation;
  *      negative signal that takes priority over any `Accept: *\/*` fallback.
- *   3. `Accept` contains `text/html` — explicit HTML opt-in (the header
- *      browsers send for nav: `text/html,application/xhtml+xml,…`).
+ *   3. `Accept` quality negotiation (RFC 9110):
+ *      - Explicit `text/html` with `q > 0` selects HTML unless an explicit
+ *        JSON media type (`application/json`, `application/problem+json`,
+ *        `application/*+json`) has a strictly higher quality weight.
+ *      - `text/html;q=0` explicitly excludes HTML → JSON.
  *   4. Otherwise → JSON. This covers `Accept: *\/*` (browser `fetch()`
  *      default), `Accept: application/json`, curl's default, and API
  *      clients that omit the header entirely.
- *
- * The previous logic in `createErrorResponse` required `Accept:
- * application/json` *explicitly*, which leaked the dev HTML error page
- * into every `fetch()` call (because fetch defaults to `Accept: *\/*`,
- * not `application/json`). This predicate fixes that asymmetry by making
- * JSON the default unless the client explicitly opts into HTML.
  */
 export function isApiRequest(req: Request | { headers: Headers }): boolean {
   const headers = req.headers
@@ -54,7 +90,15 @@ export function isApiRequest(req: Request | { headers: Headers }): boolean {
   if (headers.get('sec-fetch-dest') === 'document') return false
 
   const accept = headers.get('accept') || ''
-  if (accept.includes('text/html')) return false
+  if (accept) {
+    const htmlQ = acceptMediaQuality(accept, 'text/html')
+    if (htmlQ > 0) {
+      const jsonQ = acceptMediaQuality(accept, 'application/json')
+      if (jsonQ > htmlQ)
+        return true
+      return false
+    }
+  }
 
   // No HTML signal anywhere — assume the caller wants JSON. Covers:
   //   - `Accept: */*`            (browser fetch default, curl default)

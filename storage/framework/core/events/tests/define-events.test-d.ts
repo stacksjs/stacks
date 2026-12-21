@@ -112,4 +112,53 @@ export const several = defineListener({
   },
 })
 
+// Team membership events carry typed payloads (stacksjs/stacks#3730).
+export const teamRemovedListener = defineListener({
+  listensTo: 'team:member-removed',
+  handle: (payload) => {
+    const teamId: number = payload.teamId
+    const userId: number = payload.userId
+    const removedBy: number | null = payload.removedBy
+    const left: boolean = payload.left
+    void teamId
+    void userId
+    void removedBy
+    void left
+  },
+})
+
+export const teamRoleListener = defineListener({
+  listensTo: 'team:member-role-changed',
+  handle: (payload) => {
+    const from: string = payload.from
+    const to: string = payload.to
+    const changedBy: number | null = payload.changedBy
+    void from
+    void to
+    void changedBy
+  },
+})
+
+export const teamInviteAcceptedListener = defineListener({
+  listensTo: 'team:invitation-accepted',
+  handle: (payload) => {
+    const invitationId: number = payload.invitationId
+    const email: string = payload.email
+    const invitedBy: number | null = payload.invitedBy
+    void invitationId
+    void email
+    void invitedBy
+  },
+})
+
+export const teamOwnershipListener = defineListener({
+  listensTo: 'team:ownership-transferred',
+  handle: (payload) => {
+    const from: number = payload.from
+    const to: number = payload.to
+    void from
+    void to
+  },
+})
+
 export const ok = true

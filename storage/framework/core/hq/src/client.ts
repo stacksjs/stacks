@@ -115,6 +115,12 @@ export interface LogReader {
 export interface IssueQuery {
   /** e.g. `unresolved`, `resolved`. Omit for every status. */
   status?: string
+  /** Filter by a single `key:value` tag (e.g. `'team:42'`) or multiple tags. */
+  tag?: string | string[]
+  /** Only return issues seen since this ISO timestamp or date. */
+  since?: string
+  /** Maximum number of issues to return. */
+  limit?: number
 }
 
 export interface Issue {
@@ -814,6 +820,20 @@ export function createHqClient(options: HqClientOptions): HqClient {
         const params = new URLSearchParams()
         if (query.status)
           params.set('status', query.status)
+        if (Array.isArray(query.tag)) {
+          for (const entry of query.tag) {
+            const trimmed = entry.trim()
+            if (trimmed)
+              params.append('tag', trimmed)
+          }
+        }
+        else if (typeof query.tag === 'string' && query.tag.trim()) {
+          params.set('tag', query.tag.trim())
+        }
+        if (query.since)
+          params.set('since', query.since)
+        if (query.limit !== undefined)
+          params.set('limit', String(query.limit))
         return read('bughq', config => project(config, '/issues', params), body => isRow(body) ? all(body.issues, toIssue) : null)
       },
     },

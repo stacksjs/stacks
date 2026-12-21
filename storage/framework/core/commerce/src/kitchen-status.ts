@@ -20,7 +20,7 @@ export interface EffectiveKitchenTiming {
 /**
  * Whether a kitchen is currently paused for new orders.
  */
-export function isKitchenPaused(pausedUntilIso: string | null | undefined, now = new Date()): boolean {
+export function isKitchenPaused(pausedUntilIso: string | null | undefined, now: Date = new Date()): boolean {
   if (!pausedUntilIso)
     return false
   const until = Date.parse(pausedUntilIso)
@@ -64,7 +64,7 @@ export function evaluateKitchenTiming(
 /**
  * Compute an ISO timestamp for a merchant pause button (15m, 30m, 60m, etc.).
  */
-export function pauseUntilForMinutes(minutes: number, now = new Date()): string {
+export function pauseUntilForMinutes(minutes: number, now: Date = new Date()): string {
   const clamped = Math.max(1, Math.min(24 * 60, Math.round(minutes)))
   return new Date(now.getTime() + clamped * 60_000).toISOString()
 }

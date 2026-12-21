@@ -940,6 +940,20 @@ export interface UserSecurityEvent {
 }
 
 /**
+ * A sign-in provider was connected to the account, or disconnected from it.
+ * `automatic` is a link made at sign-in because the provider's verified
+ * address matched the account's: the account holder did not ask for it, so
+ * an app tells them. `providerEmail` is the address the provider gave.
+ */
+export interface UserSocialAccountEvent {
+  id: number | string
+  email: string
+  provider: string
+  providerEmail: string | null
+  automatic: boolean
+}
+
+/**
  * The account's email address changed, after the new address confirmed it.
  * `email` is the new address; the previous one has already been told.
  */
@@ -1058,6 +1072,8 @@ export interface AuthEvents {
   'user:recovery-codes-regenerated': UserSecurityEvent
   'user:passkey-added': UserSecurityEvent
   'user:passkey-removed': UserSecurityEvent
+  'user:social-linked': UserSocialAccountEvent
+  'user:social-unlinked': UserSocialAccountEvent
   'user:login-failed': UserLoginFailedEvent
   'user:role-assigned': UserRoleEvent
   'user:role-removed': UserRoleEvent
@@ -1079,6 +1095,47 @@ export interface MailSuppressedEvent {
   provider: string
 }
 
+/** A team invitation accepted by its recipient (stacksjs/stacks#3730). */
+export interface TeamInvitationAcceptedEvent {
+  teamId: number
+  invitationId: number
+  userId: number
+  email: string
+  role: string
+  invitedBy: number | null
+}
+
+/** A team member's role changed by a team manager or admin (stacksjs/stacks#3730). */
+export interface TeamMemberRoleChangedEvent {
+  teamId: number
+  userId: number
+  from: string
+  to: string
+  changedBy: number | null
+}
+
+/** A team member was removed (`left: false`) or left voluntarily (`left: true`) (stacksjs/stacks#3730). */
+export interface TeamMemberRemovedEvent {
+  teamId: number
+  userId: number
+  removedBy: number | null
+  left: boolean
+}
+
+/** Team ownership was transferred from one member to another (stacksjs/stacks#3730). */
+export interface TeamOwnershipTransferredEvent {
+  teamId: number
+  from: number
+  to: number
+}
+
+export interface TeamEvents {
+  'team:invitation-accepted': TeamInvitationAcceptedEvent
+  'team:member-role-changed': TeamMemberRoleChangedEvent
+  'team:member-removed': TeamMemberRemovedEvent
+  'team:ownership-transferred': TeamOwnershipTransferredEvent
+}
+
 /**
  * Application-wide event types, in precedence order.
  *
@@ -1098,7 +1155,7 @@ export interface MailSuppressedEvent {
  * a dispatch that had nothing to do. Declare an application's own events on
  * `AppEvents` and the typo becomes a compile error.
  */
-export type StacksEvents = AppEvents & AuthEvents & { 'mail:suppressed': MailSuppressedEvent }
+export type StacksEvents = AppEvents & AuthEvents & TeamEvents & { 'mail:suppressed': MailSuppressedEvent }
 
 /**
  * Every event name this application can dispatch or listen for.

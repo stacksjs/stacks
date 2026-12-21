@@ -68,3 +68,35 @@ test('a token with no scopes array fails closed', async () => {
   expect(await requestWith(broken).tokenCan!('posts:read')).toBe(false)
   expect(await status(() => Abilities.handle(requestWith(broken, 'posts:read')))).toBe(403)
 })
+
+test('Abilities middleware omits internal scope names in production 403 messages', async () => {
+  const savedEnv = process.env.APP_ENV
+  try {
+    process.env.APP_ENV = 'production'
+    let prodMessage = ''
+    try {
+      await Abilities.handle(requestWith(row(['posts:read']), 'billing:refund'))
+    }
+    catch (err) {
+      prodMessage = (err as Error).message
+    }
+    expect(prodMessage).toBe('Forbidden.')
+    expect(prodMessage).not.toContain('billing:refund')
+
+    process.env.APP_ENV = 'development'
+    let devMessage = ''
+    try {
+      await Abilities.handle(requestWith(row(['posts:read']), 'billing:refund'))
+    }
+    catch (err) {
+      devMessage = (err as Error).message
+    }
+    expect(devMessage).toContain('billing:refund')
+  }
+  finally {
+    if (savedEnv === undefined)
+      delete process.env.APP_ENV
+    else
+      process.env.APP_ENV = savedEnv
+  }
+})

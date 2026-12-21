@@ -58,7 +58,7 @@ function toggle(): void {
   </button>
 
   <ul :if="isOpen()" :id="listId" class="space-y-1">
-    <li :for="element in elements()">
+    <li :for="element in elements()" :key="element.to">
       <StxLink :to="element.to" class="block px-2 py-1.5 text-neutral-600 text-sm dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 rounded-md" @click="setOpen(false)">
         {{ element.label }}
       </StxLink>

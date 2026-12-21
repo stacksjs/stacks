@@ -36,6 +36,34 @@ import { shouldInterruptSchedule } from './interrupt'
 import { emitScheduleHeartbeat, recordScheduledTaskObservability, runInScheduledTaskScopes } from './observability'
 
 /**
+ * Report the exit of a detached background scheduled task (`runInBackground()`).
+ * Non-zero exits are routed through `report()` so they reach `Exceptions` and
+ * BugHQ/error reporters instead of only writing a CLI error line.
+ */
+export function reportBackgroundTaskExit(
+  taskName: string,
+  pid: number | undefined,
+  code: number | null,
+  signal: NodeJS.Signals | null,
+): void {
+  if (code !== 0 && code !== null) {
+    const message = `Background task ${taskName} (pid: ${pid ?? 'unknown'}) exited with code ${code}`
+    report(new Error(message), {
+      label: `[scheduler] background task ${taskName} (pid: ${pid ?? 'unknown'}) exited with code ${code}`,
+      reportClientErrors: true,
+      context: {
+        task: taskName,
+        ...(pid !== undefined ? { pid } : {}),
+        exitCode: code,
+      },
+    })
+  }
+  else if (signal) {
+    log.warn(`[scheduler] background task ${taskName} (pid: ${pid}) terminated by signal ${signal}`)
+  }
+}
+
+/**
  * Send a failed scheduled task to the error reporters (BugHQ and any other
  * registered reporter) through the logging `report()` chokepoint, which also
  * writes the error log line. A `withErrorHandler()` callback still runs; it is
@@ -1477,10 +1505,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         // Crash visibility (stacksjs/stacks#1877 S-2): `.unref()` hands the
         // child to the OS, so its exit is the only signal there is.
         child.on('exit', (code, signal) => {
-          if (code !== 0 && code !== null)
-            log.error(`[scheduler] background task ${taskName} (pid: ${child.pid}) exited with code ${code}`)
-          else if (signal)
-            log.warn(`[scheduler] background task ${taskName} (pid: ${child.pid}) terminated by signal ${signal}`)
+          reportBackgroundTaskExit(taskName, child.pid, code, signal)
         })
         // Wait only for launch. A spawn error rejects the caller.
         await once(child, 'spawn')
@@ -2344,7 +2369,7 @@ export interface ScheduledTaskRunResult {
  * Snapshot all currently registered scheduled tasks (for CLI `buddy schedule:list`
  * and `buddy schedule:test`).
  */
-export function listScheduledTasks() {
+export function listScheduledTasks(): ReturnType<typeof Schedule.listJobs> {
   return Schedule.listJobs()
 }
 

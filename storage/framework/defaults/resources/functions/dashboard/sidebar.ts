@@ -5,7 +5,7 @@
  * native STX Sidebar component. Markup, icons, disclosure state, and
  * persistence stay inside the component instead of being serialized as HTML.
  */
-import type { DashboardProviderOptions } from '@stacksjs/types'
+import type { DashboardConfig, DashboardProviderOptions } from '@stacksjs/types'
 import type { ResolvedDashboardToggles } from './toggles'
 import { scopedRequestSnapshot } from '@stacksjs/config'
 import { t } from '@stacksjs/i18n'
@@ -563,12 +563,21 @@ function mapAppNavItem(item: AppNavItem, locale: string | undefined, fallbackId:
  * per section, with all toggle and model logic applied.
  */
 export function buildNavSections(
-  discoveredModels: DiscoveredModel[] = [],
+  models: DiscoveredModel[] = [],
   toggles: DashboardSectionToggles = DEFAULT_TOGGLES,
   appNav: AppNavSection[] = [],
+  modelRoles: string[] = [],
 ): Array<[string, string, NavItem[]]> {
   const sections: Array<[string, string, NavItem[]]> = []
   const locale = scopedRequestSnapshot()?.locale ?? undefined
+
+  // Discovered rows in every section open the same /models route group.
+  // Keep explicit model restrictions and leave the shared manifest untouched.
+  const discoveredModels = modelRoles.length
+    ? models.map(model => model.dashboard?.roles?.length
+        ? model
+        : { ...model, dashboard: { ...model.dashboard, roles: modelRoles } })
+    : models
 
   // Application sections come first. An app that declares its own pages is
   // saying those are the product; the framework's operational surfaces
@@ -716,6 +725,7 @@ export function buildNavSections(
       to: dataRows.allModels ? '/models' : '',
       icon: 'table',
       text: 'All Models',
+      ...(modelRoles.length ? { roles: modelRoles } : {}),
       ...(groupedModelChildren.length ? { children: groupedModelChildren, expanded: false } : {}),
     })
   }
@@ -1058,7 +1068,7 @@ export function resolveDashboardIcon(icon: string): string {
 }
 
 /**
- * Read app-declared sections straight from `config/dashboard.ts`.
+ * Read app-declared sections and route access straight from `config/dashboard.ts`.
  *
  * The manifest is the primary source, but it is written by the dashboard dev
  * command - so an app running a published framework older than the `nav` key
@@ -1069,28 +1079,23 @@ export function resolveDashboardIcon(icon: string): string {
  * `require` rather than `import`: this module is called synchronously from STX
  * server-script context, and Bun transpiles the TS config on the way in.
  */
-function loadAppNavFromConfig(configPath = resolve(process.cwd(), 'config/dashboard.ts')): AppNavSection[] {
+function loadSidebarConfig(configPath = resolve(process.cwd(), 'config/dashboard.ts')): DashboardConfig | undefined {
   if (!existsSync(configPath))
-    return []
+    return undefined
 
-  let config: unknown
   try {
     const requireFrom = createRequire(import.meta.url)
     const resolved = requireFrom.resolve(configPath)
     delete requireFrom.cache[resolved]
     const loaded = requireFrom(resolved) as { default?: unknown }
-    config = loaded?.default ?? loaded
+    return (loaded?.default ?? loaded) as DashboardConfig
   }
   catch {
     // An unreadable config is the dashboard's problem elsewhere, not the
     // sidebar's: fall back to the framework sections rather than blanking the
     // whole navigation.
-    return []
+    return undefined
   }
-
-  // Validation deliberately outside the catch - a malformed `nav` is an
-  // authoring mistake and should say so, not silently render nothing.
-  return normalizeManifestNav((config as { nav?: unknown } | undefined)?.nav)
 }
 
 function translateDashboardLabel(fallback: string, key: string, locale: string | undefined): string {
@@ -1107,9 +1112,11 @@ function translateDashboardLabel(fallback: string, key: string, locale: string |
 
 export function buildWebSidebarSections(): WebSidebarSection[] {
   const manifest = loadDiscoveredManifest()
-  const appNav = manifest.hasNav ? manifest.nav : (manifest.nav.length > 0 ? manifest.nav : loadAppNavFromConfig())
+  const dashboard = loadSidebarConfig()
+  const appNav = manifest.hasNav || manifest.nav.length ? manifest.nav : normalizeManifestNav(dashboard?.nav)
   const { sections: toggles, schemaModels, ...capabilities } = readDashboardPageAvailability()
-  const sections = filterSchemaNavSections(buildNavSections(manifest.models, toggles, appNav), schemaModels, capabilities, toggles)
+  const nav = buildNavSections(manifest.models, toggles, appNav, dashboard?.access?.['/models'])
+  const sections = filterSchemaNavSections(nav, schemaModels, capabilities, toggles)
   const locale = scopedRequestSnapshot()?.locale ?? undefined
 
   const webItem = (item: NavItem): WebSidebarItem => {

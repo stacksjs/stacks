@@ -56,13 +56,20 @@ export type PageCspOption = boolean | 'report-only' | {
   stampHtmlNonces?: boolean
 }
 
+interface CspWidening {
+  added: Record<string, readonly string[]>
+  applies: (pathname: string) => boolean
+}
+
 interface ResolvedPageCsp {
   reportOnly: boolean
   directives: CspDirectives
   reportUri?: string
   stampHtmlNonces: boolean
-  /** `directives` with a framework feature's sources added, on the paths it applies to (`allowCspSources`). */
-  widened?: { directives: CspDirectives, applies: (pathname: string) => boolean }
+  /** Framework features' added sources, composed per path (`allowCspSources`). */
+  widenings?: CspWidening[]
+  /** Cached merged directives keyed by the active widening indices for a path. */
+  widenedCache?: Map<string, CspDirectives>
 }
 
 /** Sources a framework feature needs a page policy to allow, by directive. */
@@ -196,7 +203,59 @@ export function allowCspSources(rules: ViewSecurityRules, sources: CspSources | 
 
   if (Object.keys(added).length === 0)
     return rules
-  return { ...rules, csp: { ...csp, widened: { directives: { ...csp.directives, ...added }, applies: options.applies ?? (() => true) } } }
+  const nextWidening: CspWidening = {
+    added,
+    applies: options.applies ?? (() => true),
+  }
+  return {
+    ...rules,
+    csp: {
+      ...csp,
+      widenings: [...(csp.widenings ?? []), nextWidening],
+      widenedCache: new Map(),
+    },
+  }
+}
+
+function resolveDirectivesForPath(csp: ResolvedPageCsp, pathname: string): CspDirectives {
+  const widenings = csp.widenings
+  if (!widenings || widenings.length === 0)
+    return csp.directives
+
+  const active: CspWidening[] = []
+  let cacheKey = ''
+  for (let i = 0; i < widenings.length; i++) {
+    const widening = widenings[i]!
+    if (widening.applies(pathname)) {
+      active.push(widening)
+      cacheKey += cacheKey ? `,${i}` : `${i}`
+    }
+  }
+  if (active.length === 0)
+    return csp.directives
+
+  const cached = csp.widenedCache?.get(cacheKey)
+  if (cached)
+    return cached
+
+  const merged: CspDirectives = { ...csp.directives }
+  for (const widening of active) {
+    for (const [name, sources] of Object.entries(widening.added)) {
+      const existing = merged[name]
+      if (!existing) {
+        merged[name] = [...sources]
+        continue
+      }
+      const next = [...existing]
+      for (const source of sources) {
+        if (!next.includes(source))
+          next.push(source)
+      }
+      merged[name] = next
+    }
+  }
+  csp.widenedCache?.set(cacheKey, merged)
+  return merged
 }
 
 /**
@@ -339,7 +398,7 @@ function withPageCsp(response: Response, csp: ResolvedPageCsp, embeddable: boole
         .transform(response)
     : response
   const headers = new Headers(baseResponse.headers)
-  const directives = csp.widened?.applies(pathname) ? csp.widened.directives : csp.directives
+  const directives = resolveDirectivesForPath(csp, pathname)
   headers.set(header, pageContentSecurityPolicy(directives, nonce, embeddable, csp.reportUri))
   if (nonce)
     headers.set('Cache-Control', 'private, no-store')

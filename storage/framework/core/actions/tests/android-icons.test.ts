@@ -85,6 +85,18 @@ describe('Android icon table', () => {
     expect(findMissingAndroidSymbols(compiled, table)).toEqual(['bolt.slash'])
   })
 
+  it('checks literal outcomes of native bindings without treating lookups or conditions as icons', () => {
+    const source = `screen([
+      { props: { symbol: "questionmark.square.dashed" }, bindings: { symbol: "item.symbol" } },
+      { bindings: { class: "ui.icon", symbol: "kind === 'pickup' ? 'bag' : ready ? 'bike' : item.symbol" } },
+      { "bindings": { "symbol": "current || 'circle'" } },
+      { bindings: { symbol: "lookup('category')" } },
+      { symbol: "person.2" }
+    ])`
+    const table = { viewBox: 24, strokeWidth: 2, icons: { bag: '<path/>' } }
+    expect(findMissingAndroidSymbols(source, table)).toEqual(['bike', 'circle', 'person.2', 'questionmark.square.dashed'])
+  })
+
   it('checks both native bundle layouts, including the shared runtime and app files', () => {
     const dir = app({})
     const bundle = join(dir, 'native-screens.js')

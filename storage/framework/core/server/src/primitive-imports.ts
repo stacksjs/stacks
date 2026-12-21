@@ -7,7 +7,7 @@ export type PrimitiveModule = readonly [module: string, names: readonly string[]
  * generator so globals such as `db` have the same behavior in Bun and in the
  * TypeScript language service.
  */
-export const primitiveModules = [
+export const primitiveModules: readonly PrimitiveModule[] = [
   ['@stacksjs/path', ['path']],
   ['@stacksjs/error-handling', ['HttpError', 'handleError', 'Exceptions', 'rescue']],
   ['@stacksjs/logging', ['log']],
@@ -42,9 +42,9 @@ export const primitiveModules = [
   ['@stacksjs/debugbar', ['Pulse']],
   ['@stacksjs/strings', ['Str']],
   ['@stacksjs/datetime', ['DateTime', 'now', 'CarbonPeriod', 'CarbonInterval']],
-] as const satisfies readonly PrimitiveModule[]
+]
 
-export function primitiveAutoImportEntries() {
+export function primitiveAutoImportEntries(): Array<{ from: string, name: string, as: string }> {
   return primitiveModules.flatMap(([from, names]) =>
     names.map(name => ({ from, name, as: name })),
   )

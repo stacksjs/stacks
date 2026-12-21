@@ -43,6 +43,14 @@ import { Middleware } from '@stacksjs/router'
  * In the form, `createHoneypot()` from `functions/honeypot` supplies the two
  * fields; `components/Dashboard/Auth/Register.stx` is the worked example.
  */
+const HONEYPOT_FORM_REFUSAL = Symbol.for('stacks.formRefusal')
+
+function formRefusalError(status: number, message: string): HttpError {
+  const err = new HttpError(status, message)
+  Object.defineProperty(err, HONEYPOT_FORM_REFUSAL, { value: { message, status } })
+  return err
+}
+
 export default new Middleware({
   name: 'honeypot',
   priority: 2,
@@ -58,12 +66,14 @@ export default new Middleware({
     // The same sentence for the trap and the missing fields, the one a
     // refused registration already answers with: a bot learns nothing about
     // which check it failed. The others tell a person exactly what to fix.
+    // Tagged with `FORM_REFUSAL` so browser HTML form submissions redirect
+    // back with `formError` + `old` instead of stranding the user on a dead-end page.
     if (signal === 'honeypot' || signal === 'missing_fields')
-      throw new HttpError(422, 'This could not be completed. Please check your details and try again.')
+      throw formRefusalError(422, 'This could not be completed. Please check your details and try again.')
     if (signal === 'link_in_name')
-      throw new HttpError(422, 'A name can\u2019t contain a link. Please enter just your name.')
+      throw formRefusalError(422, 'A name can\u2019t contain a link. Please enter just your name.')
     if (signal === 'too_fast')
-      throw new HttpError(429, 'That was submitted too quickly. Please wait a moment and try again.')
+      throw formRefusalError(429, 'That was submitted too quickly. Please wait a moment and try again.')
   },
 })
 

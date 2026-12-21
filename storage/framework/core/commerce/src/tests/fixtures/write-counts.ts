@@ -238,7 +238,10 @@ try {
         is_active: true, parent_category_id: parentId, created_at: sqlDateTime(), updated_at: sqlDateTime(),
       } as never).execute()
       const rows = await db.selectFrom('categories').selectAll().execute() as Array<{ id: number }>
-      return Number(rows[rows.length - 1].id)
+      const category = rows.at(-1)
+      if (!category)
+        throw new Error('Category fixture was not inserted')
+      return Number(category.id)
     }
 
     const id = await seedCategory('parent', null)

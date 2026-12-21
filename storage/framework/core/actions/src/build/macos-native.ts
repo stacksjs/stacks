@@ -29,14 +29,59 @@ interface CraftMacosBuilder {
   buildMacOSNative: (options: { outdir: string, nativeBundle: string, minimumSystemVersion: string, webkit?: boolean, updater?: boolean, maps?: boolean, audio?: boolean, media?: boolean, notifications?: boolean }) => Promise<{ executable: string, bundle: string }>
 }
 
+/** Environment variable naming a standalone desktop config directory (e.g. a sample inside a project repo). */
+export const DESKTOP_ROOT_ENV = 'STACKS_DESKTOP_ROOT'
+
+/**
+ * The desktop app root to build from: `STACKS_DESKTOP_ROOT` when a command
+ * targeted a standalone `config/desktop.ts` directory (via `--project`,
+ * `--config`, or `--root`), otherwise the enclosing Stacks project root.
+ */
+export function resolveDesktopBuildRoot(
+  fallbackRoot: string = projectPath(),
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const configured = env[DESKTOP_ROOT_ENV]?.trim()
+  return configured ? resolve(fallbackRoot, configured) : fallbackRoot
+}
+
+/**
+ * Read the fallback package version for a desktop app: the app directory's own
+ * `package.json` first, then the enclosing project's when the app directory
+ * holds only `config/desktop.ts` and its screens.
+ */
+export function readDesktopPackageVersion(root: string, fallbackRoot: string = projectPath()): string | undefined {
+  for (const dir of root === fallbackRoot ? [root] : [root, fallbackRoot]) {
+    const manifest = join(dir, 'package.json')
+    if (!existsSync(manifest)) continue
+    try {
+      const parsed = JSON.parse(readFileSync(manifest, 'utf8')) as { version?: unknown }
+      if (typeof parsed.version === 'string' && parsed.version.trim())
+        return parsed.version.trim()
+    }
+    catch {}
+  }
+  return undefined
+}
+
 /** The file an entry URL names: the Craft source in a checkout, or the published `dist` module. */
-function entryFile(entry: string, root: string): string | null {
-  try {
-    return entry.startsWith('file:') ? new URL(entry).pathname : Bun.resolveSync(entry, root)
+function entryFile(entry: string, root: string, fallbackRoot?: string): string | null {
+  if (entry.startsWith('file:')) {
+    try {
+      return new URL(entry).pathname
+    }
+    catch {
+      return null
+    }
   }
-  catch {
-    return null
+  const roots = fallbackRoot && fallbackRoot !== root ? [root, fallbackRoot] : [root]
+  for (const candidate of roots) {
+    try {
+      return Bun.resolveSync(entry, candidate)
+    }
+    catch {}
   }
+  return null
 }
 
 /**
@@ -97,19 +142,21 @@ type CompileNativeBundle = (options: {
 }) => Promise<{ outFile?: string, diagnostics?: Array<{ level?: string, message: string, file?: string }> }>
 
 /** `CRAFT_MACOS_SRC` (a Craft checkout's packages/macos/src/index.ts) or the copy of craft-native the desktop package resolves. */
-function craftMacosEntry(root: string): string {
+export function craftMacosEntry(root: string, fallbackRoot?: string): string {
   if (process.env.CRAFT_MACOS_SRC) return pathToFileURL(process.env.CRAFT_MACOS_SRC).href
-  try {
-    const desktop = Bun.resolveSync('@stacksjs/desktop-build/package.json', root)
-    return pathToFileURL(Bun.resolveSync('craft-native/macos', dirname(desktop))).href
+  const roots = fallbackRoot && fallbackRoot !== root ? [root, fallbackRoot] : [root]
+  for (const candidate of roots) {
+    try {
+      const desktop = Bun.resolveSync('@stacksjs/desktop-build/package.json', candidate)
+      return pathToFileURL(Bun.resolveSync('craft-native/macos', dirname(desktop))).href
+    }
+    catch {}
   }
-  catch {
-    return 'craft-native/macos'
-  }
+  return 'craft-native/macos'
 }
 
 /** What the host binary depends on, so a rebuilt screen reuses it and a new Craft does not. */
-function hostKey(entry: string, root: string, minimumSystemVersion: string, webkit = false, updater = false, maps = false, audio = false, media = false, notifications = false): string {
+function hostKey(entry: string, root: string, minimumSystemVersion: string, webkit = false, updater = false, maps = false, audio = false, media = false, notifications = false, fallbackRoot?: string): string {
   const hash = createHash('sha256')
   hash.update(`minimumSystemVersion:${minimumSystemVersion}`)
   // A host with WebKit linked is a different binary from one without, and so are updater, MapKit, AVFoundation, AVKit, and UserNotifications.
@@ -121,6 +168,7 @@ function hostKey(entry: string, root: string, minimumSystemVersion: string, webk
   if (notifications) hash.update('notifications')
   const path = entry.startsWith('file:') ? new URL(entry).pathname : entry
   const version = craftBuilderVersion(entry, root)?.version
+    ?? (fallbackRoot && fallbackRoot !== root ? craftBuilderVersion(entry, fallbackRoot)?.version : undefined)
   hash.update(version ?? 'unversioned')
   if (process.env.CRAFT_MACOS_SRC || !version) {
     const templates = join(dirname(path), '../templates')
@@ -168,7 +216,8 @@ export interface PrepareMacosNativeOptions {
 export async function prepareMacosNative(config: ResolvedMacosDesktop, options: PrepareMacosNativeOptions = {}): Promise<PreparedMacosNative> {
   if (options.signal?.aborted)
     throw new Error('Native macOS build cancelled before start')
-  const root = options.root ?? projectPath()
+  const hostRoot = projectPath()
+  const root = options.root ?? resolveDesktopBuildRoot(hostRoot)
   const errors = validateMacosDesktop(config)
   if (errors.length) throw new Error(`config/desktop.ts macos is not buildable:\n${errors.map(error => `  - ${error}`).join('\n')}`)
   if (process.platform !== 'darwin') throw new Error('The native macOS app builds on macOS')
@@ -203,41 +252,41 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
     throw new Error('Native macOS build cancelled before host build')
 
   // 2. The host: Craft's AppKit renderer, built once per Craft revision.
-  const entry = craftMacosEntry(root)
+  const entry = craftMacosEntry(root, hostRoot)
   const webkit = config.webkit === true
   if (webkit) {
-    const file = entryFile(entry, root)
+    const file = entryFile(entry, root, hostRoot)
     if (!file || !existsSync(file) || !craftSupportsWebkit(readFileSync(file, 'utf8')))
       throw new Error(`macos.webkit needs a Craft whose buildMacOSNative links WebKit, and ${file ?? entry} does not. Upgrade craft-native, or point CRAFT_MACOS_SRC at a Craft checkout that has it.`)
   }
   const maps = config.maps === true
   if (maps) {
-    const file = entryFile(entry, root)
+    const file = entryFile(entry, root, hostRoot)
     if (!file || !existsSync(file) || !craftSupportsMaps(readFileSync(file, 'utf8')))
       throw new Error(`macos.maps needs a Craft whose buildMacOSNative links MapKit, and ${file ?? entry} does not. Upgrade craft-native, or point CRAFT_MACOS_SRC at a Craft checkout that has it.`)
   }
   const audio = config.audio === true
   if (audio) {
-    const file = entryFile(entry, root)
+    const file = entryFile(entry, root, hostRoot)
     if (!file || !existsSync(file) || !craftSupportsAudio(readFileSync(file, 'utf8')))
       throw new Error(`macos.audio needs a Craft whose buildMacOSNative links AVFoundation, and ${file ?? entry} does not. Upgrade craft-native, or point CRAFT_MACOS_SRC at a Craft checkout that has it.`)
   }
   const media = config.media === true
   if (media) {
-    const file = entryFile(entry, root)
+    const file = entryFile(entry, root, hostRoot)
     if (!file || !existsSync(file) || !craftSupportsMedia(readFileSync(file, 'utf8')))
       throw new Error(`macos.media needs a Craft whose buildMacOSNative links AVKit, and ${file ?? entry} does not. Upgrade craft-native, or point CRAFT_MACOS_SRC at a Craft checkout that has it.`)
   }
   const notifications = config.notifications === true
   if (notifications) {
-    const file = entryFile(entry, root)
+    const file = entryFile(entry, root, hostRoot)
     if (!file || !existsSync(file) || !craftSupportsNotifications(readFileSync(file, 'utf8')))
       throw new Error(`macos.notifications needs a Craft whose buildMacOSNative links UserNotifications, and ${file ?? entry} does not. Upgrade craft-native, or point CRAFT_MACOS_SRC at a Craft checkout that has it.`)
   }
   // The updater is compiled in only where the app may replace itself: never for the Mac App Store.
   let updater = macosSelfUpdates(config, options.distribution)
   if (updater) {
-    const file = entryFile(entry, root)
+    const file = entryFile(entry, root, hostRoot)
     if (!file || !existsSync(file) || !craftSupportsUpdater(readFileSync(file, 'utf8'))) {
       const reason = `macos.updates needs a Craft whose buildMacOSNative compiles the updater, and ${file ?? entry} does not. Upgrade craft-native, or point CRAFT_MACOS_SRC at a Craft checkout that has it.`
       // A release that could never update itself is refused; a development run goes on without it.
@@ -247,7 +296,7 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
     }
   }
   const { minimumSystemVersion } = config
-  const key = hostKey(entry, root, minimumSystemVersion, webkit, updater, maps, audio, media, notifications)
+  const key = hostKey(entry, root, minimumSystemVersion, webkit, updater, maps, audio, media, notifications, hostRoot)
   const hostDirectory = storagePath(`framework/desktop/host/${key}`)
   const host = join(hostDirectory, 'craft-native-macos')
   if (!existsSync(host)) {

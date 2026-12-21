@@ -1,5 +1,6 @@
 import {
   createErrorHandler,
+  HTTP_ERRORS,
   renderProductionErrorPage,
 } from './error-page'
 import type {
@@ -7,16 +8,111 @@ import type {
   RequestContext,
   RoutingContext,
 } from './error-page'
+import { createProblemDetailsResponse } from './exceptions'
 import { HttpError, resolveErrorStatus } from './http-error'
 
 export { HttpError } from './http-error'
 
+const ERROR_RESPONSE_HEADERS: Readonly<Record<string, string>> = {
+  'Cache-Control': 'private, no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+}
+
+function readAcceptHeader(request?: Request | RequestContext): string {
+  if (!request)
+    return ''
+  if (request instanceof Request)
+    return request.headers.get('accept') ?? ''
+  const headers = request.headers
+  if (!headers)
+    return ''
+  if (typeof (headers as unknown as Headers).get === 'function')
+    return (headers as unknown as Headers).get('accept') ?? ''
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === 'accept' && typeof v === 'string')
+      return v
+  }
+  return ''
+}
+
+function negotiateExplicitAcceptFormat(request?: Request | RequestContext): 'problem' | 'json' | 'html' {
+  const accept = readAcceptHeader(request)
+  if (!accept)
+    return 'html'
+
+  let bestProblemQ = -1
+  let bestJsonQ = -1
+  let bestHtmlQ = -1
+
+  for (const part of accept.split(',')) {
+    const [rawType = '', ...params] = part.trim().toLowerCase().split(';')
+    const type = rawType.trim()
+    if (!type)
+      continue
+    let q = 1
+    for (const param of params) {
+      const trimmed = param.trim()
+      if (trimmed.startsWith('q=')) {
+        const parsed = Number(trimmed.slice(2).trim())
+        q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
+        break
+      }
+    }
+
+    if (type === 'application/problem+json') {
+      if (q > bestProblemQ) bestProblemQ = q
+      if (q > bestJsonQ) bestJsonQ = q
+    }
+    else if (type === 'application/json' || (type.startsWith('application/') && type.endsWith('+json'))) {
+      if (q > bestJsonQ) bestJsonQ = q
+    }
+    else if (type === 'text/html') {
+      if (q > bestHtmlQ) bestHtmlQ = q
+    }
+  }
+
+  if (bestProblemQ > 0 && bestProblemQ >= bestHtmlQ && bestProblemQ >= bestJsonQ)
+    return 'problem'
+  if (bestJsonQ > 0 && bestJsonQ >= bestHtmlQ)
+    return 'json'
+  return 'html'
+}
+
+function withErrorHeaders(response: Response): Response {
+  const headers = new Headers(response.headers)
+  for (const [k, v] of Object.entries(ERROR_RESPONSE_HEADERS)) {
+    if (!headers.has(k))
+      headers.set(k, v)
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
+function extractRequestPathname(request?: Request | RequestContext): string | undefined {
+  const url = request?.url
+  if (!url)
+    return undefined
+  try {
+    return new URL(url).pathname
+  }
+  catch {
+    return url
+  }
+}
+
 /**
- * HTTP error handler with Ignition-style error pages
+ * HTTP error handler with Ignition-style error pages and RFC 9110
+ * content negotiation (`application/problem+json`, `application/json`, `text/html`).
  */
 export class HttpErrorHandler {
   private handler = createErrorHandler()
   private isDevelopment: boolean
+  private rawRequest?: Request | RequestContext
 
   constructor(options?: {
     isDevelopment?: boolean
@@ -46,6 +142,7 @@ export class HttpErrorHandler {
    * Set request context
    */
   setRequest(request: Request | RequestContext): this {
+    this.rawRequest = request
     this.handler.setRequest(request)
     return this
   }
@@ -67,18 +164,64 @@ export class HttpErrorHandler {
   }
 
   /**
-   * Handle an error and return an HTML response
+   * Handle an error and return a content-negotiated HTTP response
    */
   async handle(error: Error, status?: number): Promise<Response> {
     const safeStatus = resolveErrorStatus(error, status)
+    const format = negotiateExplicitAcceptFormat(this.rawRequest)
+
+    if (format === 'problem') {
+      const rawReq = this.rawRequest instanceof Request ? this.rawRequest : undefined
+      const problemRes = createProblemDetailsResponse(error, rawReq, {
+        status: safeStatus,
+        includeDetail: this.isDevelopment || safeStatus < 500,
+        instance: rawReq ? undefined : extractRequestPathname(this.rawRequest),
+      })
+      return withErrorHeaders(problemRes)
+    }
+
+    if (format === 'json') {
+      const httpInfo = (HTTP_ERRORS as Record<number, { title: string } | undefined>)[safeStatus]
+      const title = httpInfo?.title
+        ?? (error instanceof HttpError && error.name ? error.name : (safeStatus >= 400 && safeStatus < 500 ? 'Client Error' : 'Server Error'))
+      const exposeMessage = this.isDevelopment || safeStatus < 500
+      const message = exposeMessage
+        ? (error.message || title)
+        : 'An unexpected error occurred.'
+      const errFields = error as Error & { details?: unknown, errors?: unknown }
+      const details = exposeMessage
+        ? (errFields.details !== undefined
+            ? errFields.details
+            : (errFields.errors !== undefined ? { errors: errFields.errors } : undefined))
+        : undefined
+      const body: Record<string, unknown> = {
+        error: title,
+        message,
+        status: safeStatus,
+        timestamp: new Date().toISOString(),
+        ...(details !== undefined ? { details } : {}),
+        ...(this.isDevelopment && error.stack ? { debug: { stack: error.stack } } : {}),
+      }
+      return new Response(JSON.stringify(body), {
+        status: safeStatus,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          ...ERROR_RESPONSE_HEADERS,
+        },
+      })
+    }
+
     if (this.isDevelopment) {
-      return this.handler.handleError(error, safeStatus)
+      return withErrorHeaders(await this.handler.handleError(error, safeStatus))
     }
 
     // Production: show simple error page without details
     return new Response(renderProductionErrorPage(safeStatus), {
       status: safeStatus,
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        ...ERROR_RESPONSE_HEADERS,
+      },
     })
   }
 

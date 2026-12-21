@@ -6,7 +6,7 @@ export { prepareCompletedArtifactDirectorySync } from './prepared-completed-arti
 export type { CompletedArtifactIdentity, PreparedCompletedArtifactDirectory, PreparedCompletedArtifactFile, PreparedCompletedArtifactReceipt } from './prepared-completed-artifact-directory'
 
 export interface CompletedArtifactEntry { path: string, contents: string | Uint8Array }
-export const completedArtifactLimits = Object.freeze({ files: 1024, bytes: 128 * 1024 * 1024, manifestBytes: 16 * 1024 * 1024, depth: 4 })
+export const completedArtifactLimits: Readonly<{ files: number, bytes: number, manifestBytes: number, depth: number }> = Object.freeze({ files: 1024, bytes: 128 * 1024 * 1024, manifestBytes: 16 * 1024 * 1024, depth: 4 })
 /**
  * Publish a new private local artifact after syncing its files and directory entries.
  * Parents must be operator controlled. Requires hard links and directory fsync;

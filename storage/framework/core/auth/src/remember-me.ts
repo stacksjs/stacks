@@ -8,7 +8,7 @@ import { rememberMeAllowed } from './session-policy'
 export const REMEMBER_COOKIE_NAME = 'stacks_remember'
 
 /** Default lifetime for remember-me tokens (30 days, in seconds). */
-export const DEFAULT_REMEMBER_MAX_AGE = 30 * 24 * 60 * 60
+export const DEFAULT_REMEMBER_MAX_AGE: number = 30 * 24 * 60 * 60
 
 export interface RememberTokenRecord {
   selector: string

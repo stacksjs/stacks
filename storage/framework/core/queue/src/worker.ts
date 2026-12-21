@@ -10,7 +10,7 @@ import { resolveQueueDriver } from './driver'
 
 import type { Result } from '@stacksjs/error-handling'
 import { err, ok } from '@stacksjs/error-handling'
-import { isTracingExporterEnabled, log, parseTraceparent, report, runWithTraceContext, withSpan } from '@stacksjs/logging'
+import { isScrubbingEnabled, isTracingExporterEnabled, log, parseTraceparent, report, runWithTraceContext, scrubValue, withSpan } from '@stacksjs/logging'
 import process from 'node:process'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { UniqueLockClaim } from './unique-lock'
@@ -55,12 +55,11 @@ function installWorkerCrashHandlers(): void {
   workerCrashHandlersInstalled = true
 
   process.on('unhandledRejection', (reason, _promise) => {
-    const detail = reason instanceof Error ? (reason.stack || reason.message) : String(reason)
-    log.error(`Unhandled Rejection: ${detail}`)
+    report(reason, { label: '[Queue] Unhandled Rejection', reportClientErrors: true })
   })
 
   process.on('uncaughtException', (error) => {
-    log.error(`Uncaught Exception: ${error.stack || error.message}`)
+    report(error, { label: '[Queue] Uncaught Exception', reportClientErrors: true })
   })
 }
 
@@ -1075,7 +1074,7 @@ async function processJob(job: any): Promise<void> {
             persisted = await moveToDeadLetter({
               queue: job.queue,
               payload: job.payload,
-              exception: jobError.stack || jobError.message,
+              exception: redactJobException(jobError),
             }, 'repeat-failure', 2)
             if (persisted)
               log.info(`[Queue] Job ${jobId} re-failed after retry - moved to dead_letter_jobs`)
@@ -1302,11 +1301,21 @@ function reportFailedJob(error: Error, failure: FailedJobReport): void {
   })
 }
 
+/**
+ * Redact inline secrets (Bearer tokens, DSN credentials, API keys, PEM blocks,
+ * sensitive query params) before persisting an exception stack/message into
+ * `failed_jobs` or `dead_letter_jobs`.
+ */
+export function redactJobException(error: Error): string {
+  const raw = error.stack || error.message || String(error)
+  return isScrubbingEnabled() ? scrubValue(raw) : raw
+}
+
 async function moveToFailedJobs(job: any, error: Error, metrics: FailedJobMetrics): Promise<boolean> {
   try {
     const failedAt = new Date().toISOString().slice(0, 19).replace('T', ' ')
     const uuid = crypto.randomUUID()
-    const exception = error.stack || error.message
+    const exception = redactJobException(error)
 
     return await runQueueWrite(async (runner) => {
       await runner

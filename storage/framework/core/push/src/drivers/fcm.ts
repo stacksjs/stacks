@@ -598,7 +598,16 @@ export async function unsubscribeFromTopic(tokens: string[], topic: string): Pro
 }
 
 export { send as Send }
-export default {
+const fcmDriver: {
+  send: typeof send
+  sendMulticast: typeof sendMulticast
+  sendToTopic: typeof sendToTopic
+  subscribeToTopic: typeof subscribeToTopic
+  unsubscribeFromTopic: typeof unsubscribeFromTopic
+  configure: typeof configure
+  resolveConfig: typeof resolveConfig
+  isConfigured: typeof isConfigured
+} = {
   send,
   sendMulticast,
   sendToTopic,
@@ -608,3 +617,5 @@ export default {
   resolveConfig,
   isConfigured,
 }
+
+export default fcmDriver

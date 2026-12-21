@@ -26,7 +26,7 @@ describe('Print Device Module', () => {
 
   describe('store', () => {
     it('should create multiple print devices with bulk store', async () => {
-      const devices = [
+      const devices: Parameters<typeof bulkStore>[0] = [
         {
           name: 'Printer 1',
           mac_address: '00:11:22:33:44:55',
@@ -119,7 +119,7 @@ describe('Print Device Module', () => {
   describe('export', () => {
     it('should export print devices to CSV format', async () => {
       // Create a test device
-      const deviceData = {
+      const deviceData: Parameters<typeof store>[0] = {
         name: 'Main Printer',
         mac_address: '00:11:22:33:44:55',
         location: 'Office 101',
@@ -138,7 +138,7 @@ describe('Print Device Module', () => {
 
     it('should export print devices to Excel format', async () => {
       // Create a test device
-      const deviceData = {
+      const deviceData: Parameters<typeof store>[0] = {
         name: 'Main Printer',
         mac_address: '00:11:22:33:44:55',
         location: 'Office 101',

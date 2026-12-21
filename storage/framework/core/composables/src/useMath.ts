@@ -65,7 +65,7 @@ export function logicOr(...args: MaybeRef<boolean>[]): Ref<boolean> {
   return computed(() => args.some(a => unref(a)))
 }
 
-export const or = logicOr
+export const or: typeof logicOr = logicOr
 
 export function and(...args: MaybeRef<boolean>[]): Ref<boolean> {
   return computed(() => args.every(a => unref(a)))

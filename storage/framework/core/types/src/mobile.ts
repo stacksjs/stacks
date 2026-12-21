@@ -451,6 +451,13 @@ export interface IosMobileConfig {
    * Each replaces the generic sentence Craft writes for that key.
    */
   usageDescriptions?: Record<string, string>
+  /**
+   * The purpose strings in other languages, by language code and Info.plist
+   * key, e.g. `{ de: { NSCameraUsageDescription: 'Zeigt dem Kurier deine Tür.' } }`.
+   * Craft writes each as `<language>.lproj/InfoPlist.strings`, so the
+   * permission prompt follows the phone's language.
+   */
+  localizedUsageDescriptions?: Record<string, Record<string, string>>
   orientations?: MobileOrientation[]
   deviceFamilies?: IosDeviceFamily[]
   healthKitBackgroundTypes?: Array<'steps' | 'heartRate' | 'restingHeartRate' | 'heartRateVariability' | 'activeEnergy' | 'distance' | 'bodyMass' | 'sleep' | 'workouts'>

@@ -3235,6 +3235,168 @@ export function referencesUndefinedType(statement: string, dangling: string[]): 
   return dangling.some(name => statement.includes(`"${name}"`))
 }
 
+const BUILTIN_POSTGRES_TYPES = new Set([
+  'bigint', 'bigserial', 'bit', 'bool', 'boolean', 'box', 'bytea',
+  'char', 'character', 'character varying', 'cidr', 'circle', 'citext',
+  'date', 'decimal', 'double precision', 'float4', 'float8',
+  'inet', 'int', 'int2', 'int4', 'int8', 'integer', 'interval',
+  'json', 'jsonb', 'line', 'lseg', 'macaddr', 'macaddr8', 'money',
+  'numeric', 'oid', 'path', 'pg_lsn', 'point', 'polygon', 'real',
+  'serial', 'serial2', 'serial4', 'serial8', 'smallint', 'smallserial',
+  'text', 'time', 'timestamp', 'timestamptz', 'timetz', 'tsquery', 'tsvector',
+  'txid_snapshot', 'uuid', 'varbit', 'varchar', 'xml',
+])
+
+const TABLE_CONSTRAINT_HEAD_RE = /^\s*(?:PRIMARY\s+KEY|FOREIGN\s+KEY|UNIQUE|CHECK|CONSTRAINT|KEY|INDEX)\b/i
+
+function splitTopLevelSqlList(body: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let inSingleQuote = false
+  let current = ''
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]!
+    if (ch === '\'') {
+      current += ch
+      if (inSingleQuote && body[i + 1] === '\'') {
+        current += '\''
+        i++
+      }
+      else {
+        inSingleQuote = !inSingleQuote
+      }
+      continue
+    }
+    if (!inSingleQuote) {
+      if (ch === '(')
+        depth++
+      else if (ch === ')')
+        depth = Math.max(0, depth - 1)
+      else if (ch === ',' && depth === 0) {
+        parts.push(current)
+        current = ''
+        continue
+      }
+    }
+    current += ch
+  }
+  parts.push(current)
+  return parts
+}
+
+/**
+ * Custom Postgres enum type names referenced by column definitions or ALTERs
+ * (`CREATE TABLE ... ("col" "my_enum")`, `ADD COLUMN "col" "my_enum"`,
+ * `ALTER COLUMN "col" TYPE "my_enum"`), lowercased.
+ *
+ * Built-in Postgres types are unquoted (and excluded even if quoted), so only
+ * user/enum types are returned (stacksjs/stacks#3715).
+ */
+export function enumTypesReferencedBy(statements: readonly string[]): Set<string> {
+  const referenced = new Set<string>()
+  const record = (raw: string | undefined): void => {
+    const lower = raw?.trim().toLowerCase()
+    if (lower && !BUILTIN_POSTGRES_TYPES.has(lower))
+      referenced.add(lower)
+  }
+
+  for (const statement of statements) {
+    for (const match of statement.matchAll(/\bTYPE\s+(?:"[^"]+"\.)?"([^"]+)"/gi))
+      record(match[1])
+
+    for (const match of statement.matchAll(/\bADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?"[^"]+"\s+(?:"[^"]+"\.)?"([^"]+)"/gi))
+      record(match[1])
+
+    const createBody = statement.match(/^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["'`]?\w+["'`]?\.)?["'`]?\w+["'`]?\s*\(([\s\S]*)\)\s*;?\s*$/i)?.[1]
+    if (createBody) {
+      for (const rawPart of splitTopLevelSqlList(createBody)) {
+        const part = rawPart.trim()
+        if (!part || TABLE_CONSTRAINT_HEAD_RE.test(part))
+          continue
+        const colType = part.match(/^"[^"]+"\s+(?:"[^"]+"\.)?"([^"]+)"/)
+        if (colType?.[1])
+          record(colType[1])
+      }
+    }
+  }
+
+  return referenced
+}
+
+/**
+ * Guarantee that every Postgres migration written by `regenerateMigrationCorpus`
+ * only references enum types already created by a migration that sorts strictly
+ * before it (or earlier in the same file) (stacksjs/stacks#3715).
+ *
+ * When a preserved type migration sorts AFTER a written table migration (for
+ * example `1796875103816-create-map_themes-table.sql` before an older
+ * `1796875103817-create-database-types.sql`), prepends the idempotent guarded
+ * `CREATE TYPE` statement into the migration that needs it so a fresh Postgres
+ * database never fails with `type "<name>" does not exist`.
+ */
+export function ensurePostgresEnumTypesBeforeUse(input: {
+  stayingFiles: ReadonlyArray<{ name: string, definedTypes: ReadonlySet<string> }>
+  writtenGroups: Array<{ name: string, statements: string[] }>
+  availableTypeStatements: ReadonlyMap<string, string>
+  plan?: MigrationPlanLike
+}): string[] {
+  const prependedTypes: string[] = []
+  const timeline: Array<
+    | { kind: 'staying', name: string, definedTypes: ReadonlySet<string> }
+    | { kind: 'written', name: string, group: { name: string, statements: string[] } }
+  > = [
+    ...input.stayingFiles.map(file => ({ kind: 'staying' as const, name: file.name, definedTypes: file.definedTypes })),
+    ...input.writtenGroups.map(group => ({ kind: 'written' as const, name: group.name, group })),
+  ].sort((a, b) => a.name.localeCompare(b.name))
+
+  const definedBefore = new Set<string>()
+  for (const entry of timeline) {
+    if (entry.kind === 'staying') {
+      for (const typeName of entry.definedTypes)
+        definedBefore.add(typeName.toLowerCase())
+      continue
+    }
+
+    const ownBeforeUse = new Set<string>()
+    const missingForFile: string[] = []
+    for (const stmt of entry.group.statements) {
+      for (const created of enumTypesCreatedBy([stmt]))
+        ownBeforeUse.add(created.toLowerCase())
+      for (const used of enumTypesReferencedBy([stmt])) {
+        if (!definedBefore.has(used) && !ownBeforeUse.has(used) && !missingForFile.includes(used))
+          missingForFile.push(used)
+      }
+    }
+
+    if (missingForFile.length > 0) {
+      const toPrepend: string[] = []
+      for (const typeName of missingForFile) {
+        const direct = input.availableTypeStatements.get(typeName)
+        if (direct) {
+          toPrepend.push(direct)
+          definedBefore.add(typeName)
+          prependedTypes.push(typeName)
+        }
+        else {
+          const fallback = createMissingEnumTypes([typeName], input.plan)
+          if (fallback.statements.length > 0) {
+            toPrepend.push(...fallback.statements)
+            definedBefore.add(typeName)
+            prependedTypes.push(typeName)
+          }
+        }
+      }
+      if (toPrepend.length > 0)
+        entry.group.statements = [...toPrepend, ...entry.group.statements]
+    }
+
+    for (const created of enumTypesCreatedBy(entry.group.statements))
+      definedBefore.add(created.toLowerCase())
+  }
+
+  return prependedTypes
+}
+
 export function findDanglingTypeReferences(statements: string[]): string[] {
   const defined = new Set<string>()
   const referenced = new Set<string>()
@@ -4246,10 +4408,24 @@ export async function regenerateMigrationCorpus(options: {
       const emitted = new Set(createdTablesOf(statements).map(table => table.toLowerCase()))
       unrebuildable = [...corpusTables].filter(table => !emitted.has(table)).sort()
 
+      const keptTableStatements = groups.flatMap(group =>
+        group.statements.filter((statement) => {
+          const table = statementTable(statement)
+          return table ? corpusTables.has(table.toLowerCase()) : false
+        }),
+      )
+      const neededEnumTypes = enumTypesReferencedBy(keptTableStatements)
+
       groups = groups
         .map(group => ({
           ...group,
           statements: group.statements.filter((statement) => {
+            if (group.label === 'create-database-extensions')
+              return dialect === 'postgres'
+            if (group.label === 'create-database-types' || group.label === 'add-enum-values') {
+              const declared = describeMigrationContent(statement).types
+              return declared.some(typeName => neededEnumTypes.has(typeName))
+            }
             const table = statementTable(statement)
             return table ? corpusTables.has(table.toLowerCase()) : false
           }),
@@ -4339,7 +4515,7 @@ export async function regenerateMigrationCorpus(options: {
       !markerDeletable.includes(file)
       || seedFiles.has(file)
       || (outOfScopeByTable.has(file) && !namesNoTable.has(file)))
-    const emittedTypes = enumTypesCreatedBy(statements)
+    const emittedTypes = enumTypesCreatedBy(groups.flatMap(group => group.statements))
     const keptIndexes = new Set(certainlyKept.flatMap(file => contentOf(file).createdIndexes))
     const obsolete = new Map<string, 'types' | 'drop-index' | 'data'>()
     for (const file of namesNoTable) {
@@ -4458,6 +4634,44 @@ export async function regenerateMigrationCorpus(options: {
       from: file,
       to: `${String(ordinals[writableGroups.length + index]!).padStart(10, '0')}-${file.replace(/^\d+[-_]/, '')}`,
     }))
+
+    // Postgres table migrations (and rooted catch-up ALTERs) cannot reference
+    // an enum type whose CREATE TYPE only exists in a migration that sorts
+    // after them (stacksjs/stacks#3715). Ensure every written migration has
+    // its enum types defined beforehand.
+    if (dialect === 'postgres') {
+      const availableTypeStatements = new Map<string, string>()
+      for (const stmt of statements) {
+        for (const created of enumTypesCreatedBy([stmt])) {
+          if (!availableTypeStatements.has(created))
+            availableTypeStatements.set(created, stmt)
+        }
+      }
+      const stayingFiles = staying
+        .filter(file => file.endsWith('.sql'))
+        .map((file) => {
+          let definedTypes = new Set<string>()
+          try {
+            definedTypes = enumTypesCreatedBy(sqlStatementsOf(readFileSync(join(dir, file), 'utf8')))
+          }
+          catch { /* unreadable file defines no provable types */ }
+          return { name: file, definedTypes }
+        })
+      const writtenEntries = writableGroups.map((group, index) => ({
+        name: files[index]!.name,
+        statements: group.statements,
+      }))
+      ensurePostgresEnumTypesBeforeUse({
+        stayingFiles,
+        writtenGroups: writtenEntries,
+        availableTypeStatements,
+        plan: plan as MigrationPlanLike,
+      })
+      writtenEntries.forEach((entry, index) => {
+        writableGroups[index]!.statements = entry.statements
+        files[index]!.statements = entry.statements.length
+      })
+    }
 
     const corpus: RegeneratedCorpus = {
       dialect,
@@ -5025,6 +5239,117 @@ function normalizeCreateStatements(sqlStatements: string[]): string[] {
   ]
 }
 
+const INDEX_DROP_RE = /^\s*DROP\s+INDEX\s+(IF\s+EXISTS\s+)?(?:["`]?\w+["`]?\.)?["`]?(\w+)["`]?(?:\s+ON\s+["`]?(\w+)["`]?)?/i
+const INDEX_CREATE_RE = /^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)["`]?\s+ON\s+["`]?(\w+)["`]?/i
+const COLUMN_CHANGE_RE = /^\s*ALTER\s+TABLE\s+["`]?(\w+)["`]?\s+(?:DROP|MODIFY|ALTER|CHANGE|RENAME)\s+(?:COLUMN\s+)?["`]?(\w+)["`]?/i
+
+/**
+ * Move each dropped index behind the index that replaces it.
+ *
+ * The diff emits a table's index drops before anything else on that table, so
+ * a model that swaps one index for another drops the old one first. On MySQL
+ * that fails whenever a foreign key is using the old index - "Cannot drop
+ * index ...: needed in a foreign key constraint" - and the run stops halfway,
+ * with whatever earlier files did already applied. Creating the replacement
+ * first gives the foreign key another index to use. On every other dialect the
+ * order costs nothing but a moment with both indexes in place.
+ *
+ * A drop stays where the diff put it when moving it would be wrong:
+ *
+ * - the batch creates an index of the same name, which is a redefinition and
+ *   has to free the name first;
+ * - the batch drops, renames or changes a column the index covers, which the
+ *   drop has to precede. When the plan does not say which columns those are,
+ *   any column change on the table keeps it in place;
+ * - nothing in the batch creates an index on its table (or, where the drop
+ *   does not name its table, on any table), so there is nothing to wait for.
+ *
+ * Returns the reordered statements and, for each moved drop, the label of the
+ * file it gets.
+ */
+export function withIndexDropsAfterReplacements(statements: string[], previousPlan?: MigrationPlan): { statements: string[], deferredDrops: Map<string, string> } {
+  const deferredDrops = new Map<string, string>()
+  const createdNames = new Set<string>()
+  const lastCreateOnTable = new Map<string, number>()
+  let lastCreate = -1
+  const changedColumns = new Map<string, Set<string>>()
+
+  statements.forEach((raw, position) => {
+    for (const statement of sqlStatementsOf(raw)) {
+      const create = INDEX_CREATE_RE.exec(statement)
+
+      if (create?.[1] && create[2]) {
+        createdNames.add(create[1].toLowerCase())
+        lastCreateOnTable.set(create[2].toLowerCase(), position)
+        lastCreate = position
+        continue
+      }
+
+      const change = COLUMN_CHANGE_RE.exec(statement)
+
+      if (change?.[1] && change[2] && !/^(?:INDEX|KEY|CONSTRAINT|FOREIGN|PRIMARY|UNIQUE|CHECK)$/i.test(change[2])) {
+        const table = change[1].toLowerCase()
+        const columns = changedColumns.get(table) ?? new Set<string>()
+        columns.add(change[2].toLowerCase())
+        changedColumns.set(table, columns)
+      }
+    }
+  })
+
+  if (lastCreate < 0)
+    return { statements, deferredDrops }
+
+  // The plan's indexes by name, as declared and as the driver qualifies them.
+  const planned = new Map<string, { table: string, columns: string[] }>()
+
+  for (const table of previousPlan?.tables ?? []) {
+    for (const index of table.indexes ?? []) {
+      const entry = { table: table.table.toLowerCase(), columns: (index.columns ?? []).map(column => String(column).toLowerCase()) }
+      planned.set(index.name.toLowerCase(), entry)
+      planned.set(`${table.table}_${index.name}`.toLowerCase(), entry)
+    }
+  }
+
+  const after = new Map<number, string[]>()
+  const kept: Array<string | undefined> = [...statements]
+
+  statements.forEach((raw, position) => {
+    const parts = sqlStatementsOf(raw)
+    const drop = parts.length === 1 ? INDEX_DROP_RE.exec(parts[0]!) : null
+    const name = drop?.[2]?.toLowerCase()
+    if (!drop || !name || createdNames.has(name))
+      return
+
+    const known = planned.get(name)
+    const table = drop[3]?.toLowerCase() ?? known?.table
+    const target = table ? lastCreateOnTable.get(table) : (drop[1] ? lastCreate : undefined)
+    if (target === undefined || target < position)
+      return
+
+    if (table) {
+      const changed = changedColumns.get(table)
+      if (changed && (!known || known.columns.some(column => changed.has(column))))
+        return
+    }
+
+    kept[position] = undefined
+    after.set(target, [...(after.get(target) ?? []), raw])
+    deferredDrops.set(raw, table ? `drop-${name}-index-in-${table}` : `drop-${name}-index`)
+  })
+
+  if (deferredDrops.size === 0)
+    return { statements, deferredDrops }
+
+  const reordered: string[] = []
+  kept.forEach((raw, position) => {
+    if (raw !== undefined)
+      reordered.push(raw)
+    reordered.push(...(after.get(position) ?? []))
+  })
+
+  return { statements: reordered, deferredDrops }
+}
+
 /**
  * Group generated SQL by the migration filename style the runner already
  * uses for hand-written files: `create-<table>-table`,
@@ -5036,7 +5361,10 @@ export function groupGeneratedStatements(sqlStatements: string[], previousPlan?:
   // A dry-run diff returns a comment when the schema has not changed. Extension
   // prerequisites can still reach the writer on that run; the comment must not
   // become an empty auto-misc migration after the prerequisite is deduplicated.
-  const normalizedStatements = normalizeCreateStatements(sqlStatements.filter(statement => sqlStatementsOf(statement).length > 0))
+  const { statements: normalizedStatements, deferredDrops } = withIndexDropsAfterReplacements(
+    normalizeCreateStatements(sqlStatements.filter(statement => sqlStatementsOf(statement).length > 0)),
+    previousPlan,
+  )
   const groups = new Map<string, string[]>()
   const push = (label: string, stmt: string): void => {
     const list = groups.get(label) ?? []
@@ -5070,10 +5398,20 @@ export function groupGeneratedStatements(sqlStatements: string[], previousPlan?:
     if (create) { push(`create-${create[1]}-table`, stmt); continue }
 
     // PostgreSQL enum types must exist before any CREATE TABLE that names
-    // them. Keep all generated types in a dedicated prerequisite migration;
-    // the priority sort below guarantees it receives the first migration
-    // number even though bun-query-builder emits type statements last.
-    const createType = stmt.match(/^\s*CREATE\s+TYPE\s+/i)
+    // them. Keep all generated types (bare or `DO $stacks$ BEGIN CREATE TYPE`)
+    // in a dedicated prerequisite migration; the priority sort below guarantees
+    // it receives the first migration number even though bun-query-builder
+    // emits type statements last.
+    const createType = /^\s*CREATE\s+TYPE\s+/i.test(stmt)
+      || (/\bCREATE\s+TYPE\b/i.test(stmt) && (() => {
+        const described = describeMigrationContent(stmt)
+        return !described.other
+          && described.types.length > 0
+          && described.droppedTypes.length === 0
+          && described.droppedIndexes.length === 0
+          && described.dataTables.length === 0
+          && described.seedTables.length === 0
+      })())
     if (createType) { push('create-database-types', stmt); continue }
 
     // A label added to an existing enum type (bun-query-builder's
@@ -5115,6 +5453,11 @@ export function groupGeneratedStatements(sqlStatements: string[], previousPlan?:
 
     const drop = stmt.match(/^\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?["`]?(\w+)["`]?/i)
     if (drop) { push(`drop-${drop[1]}-table`, stmt); continue }
+
+    // A drop moved behind its replacement needs a file of its own: in the
+    // catch-all it would run wherever that file's first statement put it.
+    const deferred = deferredDrops.get(raw)
+    if (deferred) { push(deferred, stmt); continue }
 
     push('auto-misc', stmt)
   }

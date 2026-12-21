@@ -4,7 +4,7 @@ This 17-section rubric is the source of truth for Section 3 ("Current State") of
 
 ## Contents
 - [How to score](#how-to-score)
-- [The 17 sections (scored 0-5 each)](#the-17-sections-scored-05-each)
+- [The 17 sections (scored 0-5 each)](#the-17-sections-scored-0-5-each)
 - [How to compute the total + read the shape](#how-to-compute-the-total--read-the-shape)
 - [Common shapes](#common-shapes)
 - [When scores are subjective](#when-scores-are-subjective)

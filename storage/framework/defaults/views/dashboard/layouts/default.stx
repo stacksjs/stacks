@@ -560,17 +560,15 @@ function sidebarPanes(): HTMLElement[] {
 function applyRoleFilter() {
   const roleList = auth.roles()
   const localViewer = auth.isLocalViewer()
-  const entries = Object.entries(sidebarRoles)
-  if (!entries.length) return
+  const requirements = new Map(Object.entries(sidebarRoles))
+  if (!requirements.size) return
   for (const pane of sidebarPanes()) {
-    const rowsById = new Map<string, HTMLElement>()
+    // A pinned shortcut and its generated model row share the route ID.
+    // Check each occurrence so neither copy survives a role change.
     for (const row of pane.querySelectorAll<HTMLElement>('[data-sidebar-row][data-item-id]')) {
       const id = row.dataset.itemId
-      if (id) rowsById.set(id, row)
-    }
-    for (const [itemId, required] of entries) {
-      const row = rowsById.get(itemId)
-      if (!row) continue
+      const required = id && requirements.get(id)
+      if (!required) continue
       // Only server-confirmed local dev viewers bypass role filtering; hosted
       // viewers (signed out or signed in) are filtered strictly by role
       // membership. CSS `display: none` keeps the DOM intact for SPA nav, so a
@@ -1005,13 +1003,13 @@ onDestroy(() => {
   @close="shortcutsHelpOpen.set(false)"
 >
   <div class="flex flex-col gap-5">
-    <section :for="group in shortcutGroups" class="flex flex-col gap-2">
+    <section :for="group in shortcutGroups" :key="group.title" class="flex flex-col gap-2">
       <h3 class="font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">{{ group.title }}</h3>
       <div class="divide-neutral-100 divide-y dark:divide-neutral-800">
-        <div :for="item in group.items" class="flex gap-4 items-center justify-between py-2">
+        <div :for="item in group.items" :key="item.keys.join('+')" class="flex gap-4 items-center justify-between py-2">
           <span class="text-neutral-700 text-sm dark:text-neutral-200">{{ item.description }}</span>
           <span class="flex gap-1 items-center shrink-0">
-            <kbd :for="key in item.keys" class="px-1.5 py-0.5 font-mono text-neutral-700 text-xs dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">{{ key }}</kbd>
+            <kbd :for="key in item.keys" :key="key" class="px-1.5 py-0.5 font-mono text-neutral-700 text-xs dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">{{ key }}</kbd>
           </span>
         </div>
       </div>
