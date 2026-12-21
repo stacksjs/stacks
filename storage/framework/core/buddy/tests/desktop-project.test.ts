@@ -161,6 +161,24 @@ describe('standalone desktop config directory targeting (stacksjs/stacks#3714)',
     expect(resolveDesktopConfigTarget(join(repo, 'examples/native/missing'), repo)).toMatchObject({ error: expect.stringContaining('does not exist') })
     expect(resolveDesktopConfigTarget(join(repo, 'examples'), repo)).toMatchObject({ error: expect.stringContaining('has no config/desktop.ts') })
 
+    for (const flag of ['--root', '--config']) {
+      const plan = planInvocation({
+        args: ['build', 'desktop', flag, 'address-form'],
+        cwd: join(repo, 'examples/native'),
+        main: ownCli,
+        execArgv: [],
+        builtInCommands,
+      })
+      expect(plan).toEqual({
+        kind: 'handoff',
+        root: repo,
+        command: [process.execPath, ownCli, 'build', 'desktop'],
+        desktopRoot: sample,
+      })
+      if (plan.kind === 'handoff')
+        expect(resolveDesktopCommandRoot(undefined, repo, { [DESKTOP_ROOT_ENV]: plan.desktopRoot })).toEqual({ root: sample, explicit: true })
+    }
+
     // Relative --config from a subdirectory resolves against the caller's cwd before handing off to repo root.
     expect(planInvocation({
       args: ['dev:desktop', '--native', '--config', 'address-form/config/desktop.ts'],
