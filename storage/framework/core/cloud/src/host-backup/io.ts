@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
-import { closeSync, createReadStream, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
+import { closeSync, createReadStream, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { parseEnv } from 'node:util'
@@ -77,8 +77,58 @@ interface CommandOptions {
   env?: Record<string, string | undefined>
 }
 
+/** How much of a failed command's error output is kept for its diagnosis. */
+const STDERR_TAIL_BYTES = 8192
+
+/**
+ * A command that exited unsuccessfully. `stderr` is the end of its error
+ * output, so a caller can tell one failure from another (a Restic lock
+ * conflict from a wrong password) instead of only an exit code.
+ */
+export class CommandError extends Error {
+  constructor(message: string, readonly stderr: string) {
+    super(message)
+    this.name = 'CommandError'
+  }
+}
+
+// Drains the stream so a chatty command never blocks on a full pipe, and
+// keeps only its end, where a failing command states why.
+async function tail(stream: ReadableStream<Uint8Array>): Promise<string> {
+  let kept = new Uint8Array(0)
+
+  for await (const chunk of stream) {
+    const joined = new Uint8Array(kept.length + chunk.length)
+    joined.set(kept)
+    joined.set(chunk, kept.length)
+    kept = joined.length > STDERR_TAIL_BYTES ? joined.slice(joined.length - STDERR_TAIL_BYTES) : joined
+  }
+
+  return new TextDecoder().decode(kept)
+}
+
+function fileTail(path: string): string {
+  const descriptor = openSync(path, 'r')
+  try {
+    const size = fstatSync(descriptor).size
+    const length = Math.min(size, STDERR_TAIL_BYTES)
+    const buffer = Buffer.alloc(length)
+    readSync(descriptor, buffer, 0, length, size - length)
+    return buffer.toString('utf8')
+  }
+  finally {
+    closeSync(descriptor)
+  }
+}
+
+function lastLine(text: string): string {
+  const line = text.split('\n').map(item => item.trim()).filter(Boolean).at(-1) ?? ''
+  return line.length > 300 ? `${line.slice(0, 300)}...` : line
+}
+
 export async function command(args: string[], options: CommandOptions = {}): Promise<string> {
   const output = options.output ? openSync(options.output, 'w', 0o600) : undefined
+  const errorsInOutput = options.logErrorsToOutput === true && output !== undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
   let escalation: ReturnType<typeof setTimeout> | undefined
   let timedOut = false
@@ -87,7 +137,7 @@ export async function command(args: string[], options: CommandOptions = {}): Pro
     const child = Bun.spawn(args, {
       stdin: options.input ? Bun.file(options.input) : 'ignore',
       stdout: output ?? (options.discardOutput ? 'ignore' : 'pipe'),
-      stderr: options.logErrorsToOutput && output !== undefined ? output : 'ignore',
+      stderr: errorsInOutput ? output : 'pipe',
       env: options.env,
       timeout: options.interruptOnTimeout ? 0 : timeout,
       killSignal: 'SIGKILL',
@@ -99,14 +149,21 @@ export async function command(args: string[], options: CommandOptions = {}): Pro
         escalation = setTimeout(() => child.kill('SIGKILL'), 30_000)
       }, timeout)
     }
-    const [stdout, code] = await Promise.all([
+    const [stdout, piped, code] = await Promise.all([
       child.stdout && typeof child.stdout !== 'number' ? new Response(child.stdout).text() : '',
+      child.stderr && typeof child.stderr !== 'number' ? tail(child.stderr) : '',
       child.exited,
     ])
+    const name = basename(args[0] ?? 'command')
     if (timedOut)
-      throw new Error(`${basename(args[0] ?? 'command')} timed out`)
-    if (code !== 0 || child.signalCode)
-      throw new Error(`${basename(args[0] ?? 'command')} failed (${child.signalCode || `exit ${code}`})`)
+      throw new Error(`${name} timed out`)
+
+    if (code !== 0 || child.signalCode) {
+      const stderr = errorsInOutput ? fileTail(options.output!) : piped
+      const reason = lastLine(stderr)
+      throw new CommandError(`${name} failed (${child.signalCode || `exit ${code}`})${reason ? `: ${reason}` : ''}`, stderr)
+    }
+
     return stdout
   }
   finally {

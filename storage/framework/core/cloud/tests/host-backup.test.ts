@@ -1,7 +1,7 @@
 import type { BackupInventory } from '../src/host-backup/inventory'
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import { copyFileSync, mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runHostBackup } from '../src/host-backup/backup'
@@ -192,5 +192,77 @@ test('checks both Restic repositories and advances only the provider that passed
     expect(attempted).toEqual([1])
     expect(readJson(state)).toMatchObject({ checks: { aws: { partition: 7, timestamp: 1 }, hetzner: { partition: 1 } } })
     await expect(runHostBackup(inventory, state, { checkProvider: 'other' }, archives)).rejects.toThrow('Unknown Restic provider')
+  })
+})
+
+// A stand-in `restic` that behaves like a repository holding a lock: every
+// operation but `unlock` fails while it is there, and `unlock` removes it
+// only when no live holder is marked, as Restic leaves a lock it keeps.
+function fakeRestic(root: string): { config: string, state: string, calls: () => string[] } {
+  const bin = join(root, 'bin')
+  const state = join(root, 'state')
+  mkdirSync(bin)
+  mkdirSync(state)
+  writeFileSync(join(bin, 'restic'), `#!/bin/sh
+printf '%s\\n' "$*" >> "$FAKE_RESTIC_STATE/calls"
+case " $* " in
+  *" unlock "*) [ -f "$FAKE_RESTIC_STATE/live" ] || rm -f "$FAKE_RESTIC_STATE/lock"; exit 0 ;;
+esac
+if [ -f "$FAKE_RESTIC_STATE/lock" ]; then
+  echo "unable to create lock in backend: repository is already locked by PID 3651452 on fixture by root (UID 0, GID 0)" >&2
+  echo "lock was created at 2026-12-18 02:07:39 (76h17m26s ago)" >&2
+  echo "the \\\`unlock\\\` command can be used to remove stale locks" >&2
+  exit 1
+fi
+if [ -f "$FAKE_RESTIC_STATE/password" ]; then
+  echo "Fatal: wrong password or no key found" >&2
+  exit 1
+fi
+case " $* " in *" snapshots "*) echo '[]' ;; *" check "*) echo "no errors were found" ;; esac
+exit 0
+`, { mode: 0o700 })
+  const config = join(root, 'restic.env')
+  writeFileSync(config, `RESTIC_REPOSITORY=${join(root, 'repository')}\nRESTIC_PASSWORD=fixture-only\nFAKE_RESTIC_STATE=${state}\nPATH=${bin}:${process.env.PATH}\n`, { mode: 0o600 })
+  const calls = () => readFileSync(join(state, 'calls'), 'utf8').trim().split('\n').map(line => line.replace('--retry-lock 5m ', ''))
+  return { config, state, calls }
+}
+
+test('removes a stale Restic lock and retries the operation it blocked', async () => {
+  await withScratch(join(tmpdir(), 'host-restic-lock-'), async (root) => {
+    const { config, state, calls } = fakeRestic(root)
+    writeFileSync(join(state, 'lock'), '')
+    const archive = new ResticArchive(config, 'hetzner')
+
+    expect(await archive.snapshots()).toEqual([])
+    expect(calls()).toEqual(['snapshots --json', 'unlock', 'snapshots --json'])
+
+    writeFileSync(join(state, 'lock'), '')
+    const log = join(root, 'check.log')
+    await archive.checkPackPartition(6, log)
+    expect(calls().slice(3)).toEqual(['--verbose check --read-data-subset=6/7', 'unlock', '--verbose check --read-data-subset=6/7'])
+    expect(readFileSync(log, 'utf8')).toContain('no errors were found')
+  })
+})
+
+test('keeps a lock Restic does not judge stale and names its holder', async () => {
+  await withScratch(join(tmpdir(), 'host-restic-live-'), async (root) => {
+    const { config, state, calls } = fakeRestic(root)
+    writeFileSync(join(state, 'lock'), '')
+    writeFileSync(join(state, 'live'), '')
+
+    const failure = new ResticArchive(config, 'hetzner').run('check')
+    await expect(failure).rejects.toThrow('hetzner: the repository is locked by a process Restic does not consider stale (unable to create lock in backend: repository is already locked by PID 3651452 on fixture by root (UID 0, GID 0))')
+    expect(calls()).toEqual(['check', 'unlock', 'check'])
+  })
+})
+
+test('reports why Restic failed and leaves locks alone for any other failure', async () => {
+  await withScratch(join(tmpdir(), 'host-restic-fatal-'), async (root) => {
+    const { config, state, calls } = fakeRestic(root)
+    writeFileSync(join(state, 'password'), '')
+
+    await expect(new ResticArchive(config, 'aws').run('check')).rejects.toThrow('restic failed (exit 1): Fatal: wrong password or no key found')
+    await expect(new ResticArchive(config, 'aws').checkPackPartition(1, join(root, 'check.log'))).rejects.toThrow('restic failed (exit 1): Fatal: wrong password or no key found')
+    expect(calls()).toEqual(['check', '--verbose check --read-data-subset=1/7'])
   })
 })
