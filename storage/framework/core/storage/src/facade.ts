@@ -904,7 +904,7 @@ class StorageManager {
 // Exports
 // =============================================================================
 
-export const Storage = new StorageManager()
+export const Storage: StorageManager = new StorageManager()
 export { FakeStorageDisk, StorageManager }
 
 export type {
