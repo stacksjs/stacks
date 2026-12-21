@@ -38,7 +38,7 @@ import {
   windowsRuntimeCompanions,
 } from '@stacksjs/desktop-build'
 import { projectPath } from '@stacksjs/path'
-import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, appSchemaDump } from './macos-native'
+import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, appSchemaDump, readDesktopPackageVersion, resolveDesktopBuildRoot } from './macos-native'
 
 /**
  * `buddy build:desktop` for a project whose `config/desktop.ts` declares a
@@ -59,10 +59,10 @@ import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, ap
  */
 process.exitCode = 1
 
-const root = projectPath()
-const pkg = existsSync(join(root, 'package.json')) ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string } : {}
-const config = await loadWebviewDesktop(root, pkg.version)
-if (!config) throw new Error('config/desktop.ts has no webview section.')
+const hostRoot = projectPath()
+const root = resolveDesktopBuildRoot(hostRoot)
+const config = await loadWebviewDesktop(root, readDesktopPackageVersion(root, hostRoot))
+if (!config) throw new Error(`${root !== hostRoot ? `${root}/` : ''}config/desktop.ts has no webview section.`)
 const problems = validateWebviewDesktop(config)
 if (problems.length) throw new Error(`config/desktop.ts cannot build:\n${problems.map(problem => `  - ${problem}`).join('\n')}`)
 
@@ -110,7 +110,7 @@ async function runtimeFor(target: DesktopTargetName): Promise<string> {
       missing = error
     }
   }
-  const version = installedCraftVersion(root)
+  const version = installedCraftVersion(root) ?? (root !== hostRoot ? installedCraftVersion(hostRoot) : undefined)
   if (process.env.DESKTOP_RUNTIME_FETCH === '0' || !version || !craftRuntimeAsset(target)) {
     if (missing) throw missing
     // Says what to configure when there is nothing to fetch, or nothing to fetch with.
@@ -122,7 +122,7 @@ async function runtimeFor(target: DesktopTargetName): Promise<string> {
     target,
     version,
     profile: 'webview',
-    directory: join(root, 'storage/framework/desktop/runtimes', target),
+    directory: join(hostRoot, 'storage/framework/desktop/runtimes', target),
     onFetch: (url) => { void log.info(`Fetching ${url}`) },
   })
   if (fetched.fetched) await log.info(`Craft ${fetched.version} runtime for ${target}: ${relative(root, fetched.binary)}`)
