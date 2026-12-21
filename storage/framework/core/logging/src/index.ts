@@ -46,6 +46,10 @@ import {
   setScrubPathPrefixes,
 } from './scrub'
 
+import {
+  forwardRecordToErrorReporters,
+  markReportedRecord,
+} from './transports'
 import { currentTraceContext, flushTraces } from './tracing'
 export {
   buildOtlpTracePayload,
@@ -110,12 +114,14 @@ export type { LogProcessor, ScrubOptions, ScrubPattern, ScrubSettings } from './
 // The fields models register: every attribute declared `encrypted: true` (#3612).
 export { addScrubFields, clearScrubFields, getScrubFields, isScrubField } from './sensitive-fields'
 export {
+  createBugHqTransport,
   createDiscordTransport,
   createSlackTransport,
   createWebhookTransport,
 } from './transports'
 export type {
   AlertFetch,
+  BugHqTransportOptions,
   DiscordTransportOptions,
   SlackTransportOptions,
   WebhookTransportOptions,
@@ -266,10 +272,27 @@ interface BufferedLogEntry {
   args: unknown[]
   context: LogContext | undefined
   timestamp: string
+  fromReport: boolean
+  reportedToErrorReporters: boolean
   deliveredTo: Set<LogTransport>
 }
 let _configSettled = false
+let _reportErrors = false
+let _insideReport = 0
 const _preConfigBuffer: BufferedLogEntry[] = []
+
+/**
+ * Enable or disable forwarding `log.error(...)` calls carrying an `Error` to
+ * the configured error reporters (stacksjs/stacks#3728).
+ */
+export function setReportErrors(enabled: boolean): void {
+  _reportErrors = enabled
+}
+
+/** Whether `log.error(...)` forwarding to error reporters is currently enabled. */
+export function isReportErrorsEnabled(): boolean {
+  return _reportErrors
+}
 
 /**
  * Severity ranking for a transport's own `level` filter.
@@ -362,6 +385,8 @@ function deliverToTransports(
     if (!processed)
       return
     record = scrubRecord(processed)
+    if (entry.fromReport)
+      markReportedRecord(record)
   }
   catch {
     // Building the record must never take a log call down with it.
@@ -384,33 +409,63 @@ function deliverToTransports(
   }
 }
 
+function reportEntryToErrorReporters(entry: Omit<BufferedLogEntry, 'deliveredTo'>): void {
+  try {
+    const rawRecord: LogRecord = {
+      level: entry.level,
+      message: entry.message,
+      args: entry.args,
+      context: entry.context,
+      timestamp: entry.timestamp,
+    }
+    const processed = runProcessors(rawRecord)
+    if (!processed)
+      return
+    forwardRecordToErrorReporters(processed)
+  }
+  catch {
+    // Reporting a logged error must never take the log call down with it.
+  }
+}
+
 function dispatch(
   level: LogLevel,
   message: string,
   args: unknown[],
   contextOverride?: { value: LogContext | undefined },
+  options?: { skipErrorReport?: boolean },
 ): void {
+  const fromReport = _insideReport > 0 || options?.skipErrorReport === true
+  const shouldReport = _reportErrors && level === 'error' && !fromReport
   const shouldBuffer = !_configSettled
-  if (_transports.length === 0 && !shouldBuffer) return
+  if (_transports.length === 0 && !shouldReport && !shouldBuffer) return
 
   const context = contextOverride ? contextOverride.value : getLogContext()
   const timestamp = new Date().toISOString()
+  const entry: BufferedLogEntry = {
+    level,
+    message,
+    args,
+    context,
+    timestamp,
+    fromReport,
+    reportedToErrorReporters: false,
+    deliveredTo: new Set(_transports),
+  }
+
+  if (shouldReport) {
+    reportEntryToErrorReporters(entry)
+    entry.reportedToErrorReporters = true
+  }
 
   if (shouldBuffer) {
     if (_preConfigBuffer.length >= MAX_PRE_CONFIG_RECORDS)
       _preConfigBuffer.shift()
-    _preConfigBuffer.push({
-      level,
-      message,
-      args,
-      context,
-      timestamp,
-      deliveredTo: new Set(_transports),
-    })
+    _preConfigBuffer.push(entry)
   }
 
   if (_transports.length > 0)
-    deliverToTransports({ level, message, args, context, timestamp }, _transports)
+    deliverToTransports(entry, _transports)
 }
 
 // Request context propagation for structured logging, and the transport
@@ -733,6 +788,7 @@ interface LoggingConfigSection {
   writeToFile?: boolean
   logsPath?: string
   retentionDays?: number
+  reportErrors?: boolean
   transports?: unknown
   scrub?: { enabled?: unknown, keys?: unknown, pathPrefixes?: unknown }
 }
@@ -904,6 +960,24 @@ function applyDeclaredScrubbing(logging: LoggingConfigSection | null): void {
 }
 
 /**
+ * Apply `reportErrors` from `config/logging.ts`, replaying any buffered
+ * boot-time error records once enabled (after scrubbing rules are applied).
+ */
+function applyDeclaredErrorReporting(logging: LoggingConfigSection | null): void {
+  if (typeof logging?.reportErrors !== 'boolean')
+    return
+  _reportErrors = logging.reportErrors
+  if (!_reportErrors || _preConfigBuffer.length === 0)
+    return
+  for (const entry of _preConfigBuffer) {
+    if (entry.level !== 'error' || entry.fromReport || entry.reportedToErrorReporters)
+      continue
+    reportEntryToErrorReporters(entry)
+    entry.reportedToErrorReporters = true
+  }
+}
+
+/**
  * Apply `config/logging.ts` once it has actually loaded.
  *
  * Started by `initLogger` and deliberately never awaited by it - see the note
@@ -927,6 +1001,7 @@ function applyConfigWhenReady(): void {
     // Apply scrubbing before attaching declared transports so replayed boot-time
     // records are scrubbed with the app's declared rules as well.
     applyDeclaredScrubbing(logging)
+    applyDeclaredErrorReporting(logging)
     attachDeclaredTransports(logging)
     _configSettled = true
     _preConfigBuffer.length = 0
@@ -1004,6 +1079,7 @@ async function initLogger(): Promise<void> {
     // race described above - so `applyConfigWhenReady()` below revisits it.
     const logging = await readLoggingConfigNow()
     applyDeclaredScrubbing(logging)
+    applyDeclaredErrorReporting(logging)
     attachDeclaredTransports(logging)
     if (logging?.level)
       _configLevel = parseLogLevel(logging.level)
@@ -1193,6 +1269,8 @@ export interface Log {
   addScrubKeys: (...keys: ScrubPattern[]) => void
   /** Enable or disable global sensitive-key scrubbing. */
   setScrubbing: (enabled: boolean) => void
+  /** Enable or disable forwarding error-level logs carrying an Error to error reporters. */
+  setReportErrors: (enabled: boolean) => void
   /** Register a global structured log processor invoked before delivery. */
   addProcessor: (fn: LogProcessor) => () => void
   /** Remove all registered global log processors. */
@@ -1382,7 +1460,15 @@ export const log: Log = {
     }
 
     // Pass scrubbed arguments so transports never receive raw secrets.
-    dispatch('error', line, legacyOptions ? [scrubbedMessage] : [scrubbedMessage, scrubbedError, safeCtx].filter(a => a !== undefined))
+    // Skip error-reporter forwarding on the legacy `shouldExit` path because
+    // `handleError()` below already reports the failure.
+    dispatch(
+      'error',
+      line,
+      legacyOptions ? [scrubbedMessage] : [scrubbedMessage, scrubbedError, safeCtx].filter(a => a !== undefined),
+      undefined,
+      legacyOptions?.shouldExit ? { skipErrorReport: true } : undefined,
+    )
     await writeLine('error', line, logger => logger.error(line))
 
     // Legacy fatal path: only exit when explicitly asked.
@@ -1535,6 +1621,7 @@ export const log: Log = {
 
   addScrubKeys,
   setScrubbing,
+  setReportErrors,
   addProcessor,
   clearProcessors,
   registerChannel,
@@ -1661,11 +1748,23 @@ export function report(error: unknown, options: ReportOptions = {}): void {
 
   // The reporter is sent what the log line carries: the ambient context (trace
   // id, shared and request context) under the caller's, so a BugHQ event can be
-  // joined to its logs. It leaves the process, so it is scrubbed whenever log
-  // lines are (stacksjs/stacks#3656).
+  // joined to its logs. It leaves the process, so both the Error and its
+  // context are scrubbed whenever log lines are (stacksjs/stacks#3656, #3728).
+  const shouldScrub = isScrubbingEnabled()
+  const scrubbedError = shouldScrub ? scrubValue(error) : error
   const captured = { ...getLogContext(), ...context, ...(options.label ? { label: options.label } : {}) }
-  captureError(error, isScrubbingEnabled() ? scrubValue(captured) : captured)
-  track(log.error(message, error, context))
+  captureError(
+    scrubbedError,
+    shouldScrub ? scrubValue(captured) : captured,
+    error instanceof Error && scrubbedError !== error ? { source: error } : undefined,
+  )
+  _insideReport++
+  try {
+    track(log.error(message, error, context))
+  }
+  finally {
+    _insideReport--
+  }
 }
 
 /**

@@ -200,6 +200,26 @@ export function isSensitiveKey(key: string, extraKeys?: readonly ScrubPattern[])
 
 const MAX_SCRUB_DEPTH = 16
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const scrubbedErrorOriginals = new WeakMap<Error, Error>()
+
+/**
+ * Recover the original Error instance behind one or more scrubbed clones.
+ *
+ * Used so error-reporter deduplication still recognizes an Error as the same
+ * failure after scrubbing has cloned it to redact secrets.
+ */
+export function originalErrorOf(error: Error): Error {
+  let current = error
+  let depth = 0
+  while (depth < MAX_SCRUB_DEPTH) {
+    const parent = scrubbedErrorOriginals.get(current)
+    if (!parent || parent === current)
+      break
+    current = parent
+    depth++
+  }
+  return current
+}
 
 const INLINE_SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp, replace: string }> = [
   // PEM private key blocks (multi-line or dotenv-escaped `\n` single-line)
@@ -287,6 +307,7 @@ function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions, de
       : scrubInner(val, seen, options, depth + 1)
   }
 
+  scrubbedErrorOriginals.set(cloned, err)
   return cloned
 }
 
