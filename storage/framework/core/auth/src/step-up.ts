@@ -53,7 +53,7 @@ export function evaluateStepUpRequirement(
   action: string,
   session: StepUpSessionContext,
   policy: StepUpPolicy,
-  now = new Date(),
+  now: Date = new Date(),
 ): StepUpDecision {
   const maxAgeSeconds = Math.max(30, Math.floor(policy.maxAgeSeconds ?? 300))
   const allowedFactors: StepUpFactor[] = policy.allowedFactors && policy.allowedFactors.length > 0
