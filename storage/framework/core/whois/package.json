@@ -2,7 +2,7 @@
   "name": "@stacksjs/whois",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.885",
+  "version": "0.75.886",
   "description": "Easily get whois info.",
   "author": "Chris Breuer",
   "contributors": [

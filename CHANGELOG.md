@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.885...v0.75.886)
+
+## ✨ Features
+
+- **setup**: keep a database engine a pantry service group names ([b918d5a](https://github.com/stacksjs/stacks/commit/b918d5a)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.884...v0.75.885)
 
 ## ✨ Features
