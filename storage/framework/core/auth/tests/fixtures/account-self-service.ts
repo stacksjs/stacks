@@ -29,6 +29,10 @@ initializeDbConfig({ app: { env: 'test' }, database: {
 } })
 const { ensureFrameworkAuthTables } = await import('../helpers/auth-schema')
 const auth = await import('../../src/index')
+const { listen } = await import('@stacksjs/events')
+const heard: Array<[string, Record<string, unknown>]> = []
+for (const event of ['user:social-linked', 'user:social-unlinked'] as const)
+  listen(event, ((payload: Record<string, unknown>) => { heard.push([event, payload]) }) as never)
 
 const failures: string[] = []
 async function check(name: string, run: () => Promise<void>) {
@@ -110,6 +114,8 @@ try {
     await rejects(auth.linkSocialAccount(1, 'github', { id: '42' } as never), 'already-linked')
     await rejects(auth.linkSocialAccount(2, 'github', { id: '42' } as never), 'linked-elsewhere')
     assert.deepEqual(await auth.socialAccounts(2), [])
+    // One announcement, for the link made; none for the two refused.
+    assert.deepEqual(heard.splice(0), [['user:social-linked', { id: 1, email: await emailOf(1), provider: 'github', providerEmail: 'ada@github.invalid', automatic: false }]])
   })
 
   await check('the only way back in cannot be disconnected; with a verified address it can', async () => {
@@ -120,6 +126,7 @@ try {
     await db.updateTable('users').set({ email_verified_at: '2030-01-01 00:00:00' } as never).where('id', '=', 1).execute()
     assert.equal((await auth.unlinkSocialAccount(1, account!.id)).provider, 'github')
     assert.deepEqual(await auth.socialAccounts(1), [])
+    assert.deepEqual(heard.splice(0), [['user:social-unlinked', { id: 1, email: await emailOf(1), provider: 'github', providerEmail: 'ada@github.invalid', automatic: false }]])
   })
 }
 finally {

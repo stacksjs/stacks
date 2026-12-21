@@ -940,6 +940,20 @@ export interface UserSecurityEvent {
 }
 
 /**
+ * A sign-in provider was connected to the account, or disconnected from it.
+ * `automatic` is a link made at sign-in because the provider's verified
+ * address matched the account's: the account holder did not ask for it, so
+ * an app tells them. `providerEmail` is the address the provider gave.
+ */
+export interface UserSocialAccountEvent {
+  id: number | string
+  email: string
+  provider: string
+  providerEmail: string | null
+  automatic: boolean
+}
+
+/**
  * The account's email address changed, after the new address confirmed it.
  * `email` is the new address; the previous one has already been told.
  */
@@ -1058,6 +1072,8 @@ export interface AuthEvents {
   'user:recovery-codes-regenerated': UserSecurityEvent
   'user:passkey-added': UserSecurityEvent
   'user:passkey-removed': UserSecurityEvent
+  'user:social-linked': UserSocialAccountEvent
+  'user:social-unlinked': UserSocialAccountEvent
   'user:login-failed': UserLoginFailedEvent
   'user:role-assigned': UserRoleEvent
   'user:role-removed': UserRoleEvent
