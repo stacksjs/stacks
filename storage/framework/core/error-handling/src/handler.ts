@@ -113,7 +113,7 @@ export class ErrorHandler {
     }
   }
 
-  static writeErrorToConsole(err: string | Error | unknown, shouldExit = this.shouldExitProcess): void {
+  static writeErrorToConsole(err: string | Error | unknown, shouldExit: boolean = this.shouldExitProcess): void {
     let errorString: string
 
     if (err instanceof Error) {
@@ -177,7 +177,7 @@ export async function writeToLogFile(message: string, options?: WriteOptions): P
  * context object serialises to `{}`. Context is the only record of what
  * actually went wrong once the process is gone, so unwrap them by hand.
  */
-export function serializableContext(value: unknown, seen = new Set<unknown>()): unknown {
+export function serializableContext(value: unknown, seen: Set<unknown> = new Set<unknown>()): unknown {
   if (typeof value === 'bigint')
     return `${value}n`
 

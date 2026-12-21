@@ -92,7 +92,7 @@ export function redactSensitiveUrl(rawUrl: string): string {
   }
 }
 
-export function redactSensitiveData(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
+export function redactSensitiveData(value: unknown, depth = 0, seen: WeakSet<object> = new WeakSet<object>()): unknown {
   if (typeof value === 'bigint')
     return `${value}n`
   if (depth > 8 || value === null || typeof value !== 'object')
