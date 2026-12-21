@@ -529,32 +529,154 @@ function escapeHtml(value: string): string {
 }
 
 /**
- * Create a maintenance mode response
+ * Whether an incoming request during maintenance/coming-soon mode expects a
+ * structured JSON (or RFC 9457 Problem Details) response rather than HTML or a
+ * holding-page redirect.
  */
-export function maintenanceResponse(payload: MaintenancePayload): Response {
-  return siteModeResponse(payload)
+function maintenanceResponseFormat(req?: Request): 'html' | 'json' | 'problem' {
+  if (!req)
+    return 'html'
+
+  const accept = (req.headers.get('accept') || '').toLowerCase()
+  let bestJsonQ = -1
+  let bestProblemQ = -1
+  let bestHtmlQ = -1
+  if (accept) {
+    for (const part of accept.split(',')) {
+      const [rawType = '', ...params] = part.trim().split(';')
+      const type = rawType.trim()
+      if (!type)
+        continue
+      let q = 1
+      for (const param of params) {
+        const trimmed = param.trim()
+        if (trimmed.startsWith('q=')) {
+          const parsed = Number(trimmed.slice(2).trim())
+          q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
+          break
+        }
+      }
+      if (type === 'application/problem+json') {
+        if (q > bestProblemQ)
+          bestProblemQ = q
+        if (q > bestJsonQ)
+          bestJsonQ = q
+      }
+      else if (type === 'application/json' || (type.startsWith('application/') && type.endsWith('+json'))) {
+        if (q > bestJsonQ)
+          bestJsonQ = q
+      }
+      else if (type === 'text/html') {
+        if (q > bestHtmlQ)
+          bestHtmlQ = q
+      }
+    }
+  }
+
+  if (bestProblemQ > 0 && bestProblemQ >= bestHtmlQ)
+    return 'problem'
+  if (bestJsonQ > 0 && bestJsonQ >= bestHtmlQ)
+    return 'json'
+  if (bestHtmlQ > 0 && bestHtmlQ > bestJsonQ)
+    return 'html'
+
+  const contentType = (req.headers.get('content-type') || '').toLowerCase()
+  if (contentType.includes('application/json') || contentType.includes('+json'))
+    return 'json'
+
+  if ((req.headers.get('x-requested-with') || '').toLowerCase() === 'xmlhttprequest')
+    return 'json'
+
+  try {
+    const pathname = new URL(req.url).pathname
+    if (pathname === '/api' || pathname.startsWith('/api/'))
+      return 'json'
+  }
+  catch {
+    // Ignore malformed URLs and fall back to HTML.
+  }
+
+  return 'html'
 }
 
-export function siteModeResponse(payload: MaintenancePayload): Response {
-  const headers: Record<string, string> = {
-    'Content-Type': 'text/html; charset=utf-8',
+/**
+ * Create a maintenance mode response
+ */
+export function maintenanceResponse(payload: MaintenancePayload, req?: Request): Response {
+  return siteModeResponse(payload, req)
+}
+
+export function siteModeResponse(payload: MaintenancePayload, req?: Request): Response {
+  const format = maintenanceResponseFormat(req)
+  const mode = payload.mode ?? 'maintenance'
+  const defaults = defaultsForMode(mode)
+  const message = payload.message || defaults.message || 'Service Unavailable'
+  const baseHeaders: Record<string, string> = {
+    'Cache-Control': 'private, no-store',
   }
 
   if (payload.retry) {
-    headers['Retry-After'] = String(payload.retry)
+    baseHeaders['Retry-After'] = String(payload.retry)
   }
 
-  // Handle redirect
+  if (format === 'json' || format === 'problem') {
+    const status = payload.status && payload.status >= 400 ? payload.status : 503
+    if (format === 'problem') {
+      let instance: string | undefined
+      try {
+        instance = req ? new URL(req.url).pathname : undefined
+      }
+      catch {
+        instance = undefined
+      }
+      return new Response(JSON.stringify({
+        type: `https://stacksjs.com/docs/errors/${status}`,
+        title: 'Service Unavailable',
+        status,
+        detail: message,
+        ...(instance ? { instance } : {}),
+        ...(payload.retry ? { retryAfter: payload.retry } : {}),
+      }), {
+        status,
+        headers: {
+          ...baseHeaders,
+          'Content-Type': 'application/problem+json; charset=utf-8',
+        },
+      })
+    }
+
+    return new Response(JSON.stringify({
+      error: 'Service Unavailable',
+      message,
+      status,
+      timestamp: new Date().toISOString(),
+      ...(payload.retry ? { details: { mode, retryAfter: payload.retry } } : { details: { mode } }),
+    }), {
+      status,
+      headers: {
+        ...baseHeaders,
+        'Content-Type': 'application/json',
+      },
+    })
+  }
+
+  // Handle redirect (HTML navigations only)
   if (payload.redirect) {
     return new Response(null, {
       status: 302,
-      headers: { Location: payload.redirect },
+      headers: {
+        ...baseHeaders,
+        Location: payload.redirect,
+      },
     })
   }
 
   return new Response(maintenanceHtml(payload), {
-    status: payload.status || (payload.mode === 'coming-soon' ? 200 : 503),
-    headers,
+    status: payload.status || (mode === 'coming-soon' ? 200 : 503),
+    headers: {
+      ...baseHeaders,
+      'Content-Type': 'text/html; charset=utf-8',
+    },
   })
 }
 
@@ -847,5 +969,5 @@ function applyMaintenanceGate(req: Request, payload: MaintenancePayload | null):
   if (hasCookie || ipAllowed)
     return null
 
-  return siteModeResponse(payload)
+  return siteModeResponse(payload, req)
 }

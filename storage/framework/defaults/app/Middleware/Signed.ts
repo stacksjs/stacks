@@ -1,3 +1,4 @@
+import { HttpError } from '@stacksjs/error-handling/http-error'
 import { Middleware, verifySignedUrl } from '@stacksjs/router'
 
 /**
@@ -12,12 +13,10 @@ import { Middleware, verifySignedUrl } from '@stacksjs/router'
  *   - `410 Gone`         — expired (link existed but is no longer valid)
  *   - `401 Unauthorized` — missing signature or tampered URL
  *
- * The two cases are split so callers can distinguish "your link timed
- * out, request a new one" from "this URL didn't come from us" in their
- * frontend UX.
- *
- * Priority `5` so this runs ahead of auth (which defaults to 10) — a
- * URL with a bad signature shouldn't get as far as the auth chain.
+ * Throws `HttpError` so browser clicks on expired/tampered links receive a
+ * proper HTML error page (or `Exceptions.renderable()` page) while API
+ * clients receive the standard JSON / Problem Details error envelope with
+ * `details.code`.
  */
 export default new Middleware({
   name: 'Signed',
@@ -26,7 +25,11 @@ export default new Middleware({
   async handle(request) {
     const result = verifySignedUrl(request.url)
     if (result.valid) return
-    const status = result.reason === 'expired' ? 410 : 401
-    throw Response.json({ error: result.reason }, { status })
+    const isExpired = result.reason === 'expired'
+    const status = isExpired ? 410 : 401
+    const message = isExpired
+      ? 'This signed link has expired.'
+      : 'This signed link is invalid or missing a signature.'
+    throw new HttpError(status, message, { code: result.reason })
   },
 })

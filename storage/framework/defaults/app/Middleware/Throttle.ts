@@ -1,6 +1,8 @@
 import type { Request as StacksRequest, StacksRequestMarkers } from '@stacksjs/router'
 import { config } from '@stacksjs/config'
-import { clientAddress, createRateLimitMiddleware, Middleware, parseBearerToken, parseThrottleString, scaledLimit, sharedRateLimitStorage } from '@stacksjs/router'
+import { HttpError } from '@stacksjs/error-handling/http-error'
+import { applySecurityHeaders, clientAddress, createRateLimitMiddleware, isApiRequest, Middleware, parseBearerToken, parseThrottleString, scaledLimit, sharedRateLimitStorage } from '@stacksjs/router'
+import { wantsProblemJson } from '@stacksjs/router/error-body'
 
 // Cache for rate limiters to avoid creating new instances for each request
 const limiterCache = new Map<string, ReturnType<typeof createRateLimitMiddleware>>()
@@ -57,6 +59,7 @@ function throttleKey(request: ThrottleKeySource): string {
 type ThrottleKeySource = Request & Pick<StacksRequestMarkers, '_apiKey' | '_authenticatedUser'>
 
 const RESOLVED_KEY = Symbol.for('stacks.throttle.resolvedKey')
+const FORM_REFUSAL_KEY = Symbol.for('stacks.formRefusal')
 
 /** A limit as a named limiter answers it. `per` is a unit or a number of seconds. */
 export interface ThrottleLimit {
@@ -302,43 +305,52 @@ export default new Middleware({
 
     // A 429 short-circuits the request
     if (result instanceof Response && result.status === 429) {
-      // Transform the response to match stacks format
       const retryAfter = result.headers.get('Retry-After') || '60'
+      const rateHeaders: Record<string, string> = {
+        'X-RateLimit-Limit': result.headers.get('X-RateLimit-Limit') || '',
+        'X-RateLimit-Remaining': result.headers.get('X-RateLimit-Remaining') || '0',
+        'X-RateLimit-Reset': result.headers.get('X-RateLimit-Reset') || '',
+        'Retry-After': retryAfter,
+        'Cache-Control': 'private, no-store',
+        ...standardHeaders(result.headers),
+      }
+      const message = `Too many requests. Please try again in ${retryAfter} seconds.`
 
       if (named?.refusal) {
-        const headers: Record<string, string> = {
-          'X-RateLimit-Limit': result.headers.get('X-RateLimit-Limit') || '',
-          'X-RateLimit-Remaining': result.headers.get('X-RateLimit-Remaining') || '0',
-          'X-RateLimit-Reset': result.headers.get('X-RateLimit-Reset') || '',
-          'Retry-After': retryAfter,
-          ...standardHeaders(result.headers),
-        }
-        const own = await named.refusal({ retryAfter: Number.parseInt(retryAfter, 10), limit: Number(headers['X-RateLimit-Limit']) || 0, headers }, request)
-        for (const [name, value] of Object.entries(headers)) {
+        const own = await named.refusal({ retryAfter: Number.parseInt(retryAfter, 10), limit: Number(rateHeaders['X-RateLimit-Limit']) || 0, headers: rateHeaders }, request)
+        for (const [name, value] of Object.entries(rateHeaders)) {
           if (value !== '' && !own.headers.has(name)) own.headers.set(name, value)
         }
+        applySecurityHeaders(own.headers)
         throw own
       }
 
+      // Browser HTML navigations, HTML form POSTs, and RFC 9457 Problem Details
+      // callers go through the standard negotiated error/form-refusal path so
+      // HTML forms redirect back with `formError` + `old` and browsers never see raw JSON.
+      const rawRequest = request as unknown as Request
+      if (!isApiRequest(rawRequest) || wantsProblemJson(rawRequest.headers)) {
+        const refusal = Object.assign(
+          new HttpError(429, message, { retryAfter: Number.parseInt(retryAfter, 10) }),
+          { headers: rateHeaders },
+        )
+        Object.defineProperty(refusal, FORM_REFUSAL_KEY, { value: { message, status: 429 } })
+        throw refusal
+      }
+
+      const headers = new Headers({
+        'Content-Type': 'application/json',
+        ...rateHeaders,
+      })
+      applySecurityHeaders(headers)
+
       throw new Response(JSON.stringify({
         success: false,
-        message: `Too many requests. Please try again in ${retryAfter} seconds.`,
+        message,
         retryAfter: Number.parseInt(retryAfter, 10),
       }), {
         status: 429,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-RateLimit-Limit': result.headers.get('X-RateLimit-Limit') || '',
-          'X-RateLimit-Remaining': result.headers.get('X-RateLimit-Remaining') || '0',
-          'X-RateLimit-Reset': result.headers.get('X-RateLimit-Reset') || '',
-          'Retry-After': retryAfter,
-          ...standardHeaders(result.headers),
-          // CORS headers (if any) are applied by the router's post-response
-          // CORS wrapper using the configured policy — hardcoding
-          // `Access-Control-Allow-Origin: *` here leaked the rate-limit
-          // body cross-origin even when the configured policy was
-          // restrictive. See stacksjs/stacks#1859 R-3.
-        },
+        headers,
       })
     }
 

@@ -242,6 +242,32 @@ describe('server maintenance', () => {
     const resp = maintenanceResponse({ time: Date.now(), redirect: '/coming-soon' })
     expect(resp.status).toBe(302)
     expect(resp.headers.get('Location')).toBe('/coming-soon')
+    expect(resp.headers.get('Cache-Control')).toBe('private, no-store')
+  })
+
+  test('siteModeResponse negotiates JSON and RFC 9457 Problem Details for API requests without redirecting', async () => {
+    const { siteModeResponse } = await import('../src/maintenance')
+    const payload = { mode: 'coming-soon' as const, time: Date.now(), redirect: '/coming-soon', retry: 120 }
+
+    const apiResp = siteModeResponse(payload, new Request('http://localhost/api/orders', {
+      headers: { Accept: 'application/json' },
+    }))
+    expect(apiResp.status).toBe(503)
+    expect(apiResp.headers.get('Content-Type')).toBe('application/json')
+    expect(apiResp.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(apiResp.headers.get('Retry-After')).toBe('120')
+    const apiBody = await apiResp.json()
+    expect(apiBody.error).toBe('Service Unavailable')
+    expect(apiBody.status).toBe(503)
+
+    const problemResp = siteModeResponse(payload, new Request('http://localhost/api/orders', {
+      headers: { Accept: 'application/problem+json' },
+    }))
+    expect(problemResp.status).toBe(503)
+    expect(problemResp.headers.get('Content-Type')).toContain('application/problem+json')
+    const problemBody = await problemResp.json()
+    expect(problemBody.title).toBe('Service Unavailable')
+    expect(problemBody.status).toBe(503)
   })
 
   test('maintenanceResponse includes Retry-After header', async () => {
