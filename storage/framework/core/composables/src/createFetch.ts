@@ -1,3 +1,4 @@
+import type { FetchBuilder } from './useFetch'
 import { useFetch } from './useFetch'
 
 export interface CreateFetchOptions {
@@ -16,12 +17,12 @@ export interface CreateFetchOptions {
  * const { data, error } = await useMyFetch('/users').get().json()
  * ```
  */
-export function createFetch(config: CreateFetchOptions = {}) {
+export function createFetch(config: CreateFetchOptions = {}): <T = unknown>(url: string, requestOptions?: RequestInit) => FetchBuilder<T> {
   const { baseUrl = '', options } = config
 
   // Generic preserved at the call site: `useMyFetch<Post[]>('/posts')`
   // threads `Post[]` through to `data.value` (stacksjs/stacks#1924).
-  return function <T = unknown>(url: string, requestOptions?: RequestInit) {
+  return function <T = unknown>(url: string, requestOptions?: RequestInit): FetchBuilder<T> {
     const fullUrl = baseUrl ? `${baseUrl.replace(/\/$/, '')}/${url.replace(/^\//, '')}` : url
     const mergedOptions: RequestInit | undefined = options || requestOptions
       ? {

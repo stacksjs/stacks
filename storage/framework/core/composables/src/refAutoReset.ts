@@ -25,4 +25,4 @@ export function refAutoReset<T>(defaultValue: T, afterMs: number = 1000): Ref<T>
 }
 
 /** Alias for refAutoReset */
-export const autoResetRef = refAutoReset
+export const autoResetRef: typeof refAutoReset = refAutoReset
