@@ -478,5 +478,12 @@ export async function sendCard(
 }
 
 export { TeamsDriver as Driver }
-export const driver = new TeamsDriver()
-export default { send, sendWebhook, sendCard, configure, TeamsDriver }
+export const driver: TeamsDriver = new TeamsDriver()
+const teamsDriver: {
+  send: typeof send
+  sendWebhook: typeof sendWebhook
+  sendCard: typeof sendCard
+  configure: typeof configure
+  TeamsDriver: typeof TeamsDriver
+} = { send, sendWebhook, sendCard, configure, TeamsDriver }
+export default teamsDriver
