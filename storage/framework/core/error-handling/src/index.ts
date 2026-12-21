@@ -1,3 +1,4 @@
+export * from './browser-bughq'
 export * from './bughq'
 export * from './exceptions'
 export * from './handler'

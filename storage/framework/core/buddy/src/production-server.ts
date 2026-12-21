@@ -441,6 +441,20 @@ export async function startProductionServer(options?: { port?: string | number, 
           what: 'the analytics tag injectHead adds',
         })
       }
+      const monitoringConfig = (config as { monitoring?: import('@stacksjs/types').MonitoringConfig }).monitoring
+      const browserBugHqMod = monitoringConfig?.browser?.bughq
+        ? await import('@stacksjs/error-handling/browser-bughq')
+        : null
+      if (embeddableRules.csp && browserBugHqMod && monitoringConfig) {
+        embeddableRules = allowCspSources(
+          embeddableRules,
+          browserBugHqMod.browserMonitoringCspSources(monitoringConfig, { onWarning: message => log.warn(message) }),
+          {
+            applies: pathname => browserBugHqMod.injectsBrowserMonitoringHead(monitoringConfig, pathname),
+            what: 'the browser BugHQ error-reporting script',
+          },
+        )
+      }
       if (embeddableRules.paths.length > 0 || embeddableRules.prefixes.length > 0)
         log.info(`Frameable by other origins: ${[...embeddableRules.paths, ...embeddableRules.prefixes].join(' ')}`)
 
@@ -592,6 +606,16 @@ export async function startProductionServer(options?: { port?: string | number, 
               return gated
 
             const url = new URL(req.url)
+
+            // Never serve JavaScript/CSS source maps publicly in production (stacksjs/stacks#3727).
+            if (url.pathname.toLowerCase().endsWith('.map'))
+              return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } })
+
+            if (browserBugHqMod) {
+              const monitoringScript = browserBugHqMod.handleBrowserBugHqScriptRequest(req, monitoringConfig)
+              if (monitoringScript)
+                return monitoringScript
+            }
 
             // One URL per page (a redirect host, a trailing slash), before the
             // declared redirects. Identical placement to the dev views server.
@@ -750,6 +774,10 @@ export async function startProductionServer(options?: { port?: string | number, 
           if ((config as { analytics?: { injectHead?: boolean } }).analytics?.injectHead) {
             const { injectAnalyticsHead } = await import('@stacksjs/analytics')
             current = await injectAnalyticsHead(req, current, (config as { analytics?: import('@stacksjs/types').AnalyticsConfig }).analytics, { onWarning: message => log.warn(message) }) ?? current
+          }
+
+          if (browserBugHqMod) {
+            current = await browserBugHqMod.injectBrowserMonitoringHead(req, current, monitoringConfig, { onWarning: message => log.warn(message) }) ?? current
           }
 
           // Stamp the selected response, including CMS replacements and errors.

@@ -141,6 +141,20 @@ async function startDefaultServer() {
       what: 'the analytics tag injectHead adds',
     })
   }
+  const monitoringConfig = (config as { monitoring?: import('@stacksjs/types').MonitoringConfig }).monitoring
+  const browserBugHqMod = monitoringConfig?.browser?.bughq
+    ? await import('@stacksjs/error-handling/browser-bughq')
+    : null
+  if (embeddableRules.csp && browserBugHqMod && monitoringConfig) {
+    embeddableRules = allowCspSources(
+      embeddableRules,
+      browserBugHqMod.browserMonitoringCspSources(monitoringConfig, { onWarning: message => log.warn(message) }),
+      {
+        applies: pathname => browserBugHqMod.injectsBrowserMonitoringHead(monitoringConfig, pathname),
+        what: 'the browser BugHQ error-reporting script',
+      },
+    )
+  }
 
   // Announce the rules only when the app has widened them. A route that
   // definitely exists returning 404 is very hard to diagnose when the rule
@@ -326,6 +340,12 @@ async function startDefaultServer() {
         if (gated)
           return gated
 
+        if (browserBugHqMod) {
+          const monitoringScript = browserBugHqMod.handleBrowserBugHqScriptRequest(req, monitoringConfig)
+          if (monitoringScript)
+            return monitoringScript
+        }
+
         // One URL per page (a redirect host, a trailing slash), before the
         // declared redirects. Same position as in `buddy serve`.
         const canonical = resolveCanonicalUrl(req, canonicalRules)
@@ -488,6 +508,10 @@ async function startDefaultServer() {
       if ((config as { analytics?: { injectHead?: boolean } }).analytics?.injectHead) {
         const { injectAnalyticsHead } = await import('@stacksjs/analytics')
         current = await injectAnalyticsHead(req, current, (config as { analytics?: import('@stacksjs/types').AnalyticsConfig }).analytics, { onWarning: message => log.warn(message) }) ?? current
+      }
+
+      if (browserBugHqMod) {
+        current = await browserBugHqMod.injectBrowserMonitoringHead(req, current, monitoringConfig, { onWarning: message => log.warn(message) }) ?? current
       }
 
       // Apply headers to the response the browser will actually receive.
