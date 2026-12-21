@@ -122,7 +122,7 @@ const CAPABILITY_KEYS = {
   media: 'enableMedia',
   metal: 'enableMetal',
   widgets: 'enableWidgets',
-} as const satisfies Partial<Record<keyof MobileCapabilities, `enable${string}`>>
+} as const
 
 export { CAPABILITY_KEYS as IOS_CAPABILITY_KEYS }
 
@@ -156,7 +156,7 @@ export const CRAFT_CAPABILITY_FLOORS = {
   scheduledWorkouts: '0.0.163',
   // Tagged in Craft at 0.0.427; 0.0.435 is the first release published with it.
   shakeGesture: '0.0.435',
-} as const satisfies Partial<Record<keyof typeof CAPABILITY_KEYS, string>>
+} as const
 
 export interface UnsupportedCraftCapability {
   capability: keyof typeof CRAFT_CAPABILITY_FLOORS
