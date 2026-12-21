@@ -25,6 +25,7 @@ import {
   swapPrices,
   updateQuantity,
 } from './seats'
+import { syncStripeSubscription } from './subscription-sync'
 import { endTrial, extendTrial } from './trials'
 
 export interface SubscriptionManager {
@@ -247,9 +248,25 @@ export const manageSubscription: SubscriptionManager = (() => {
       idempotencyKey: stacksIdempotencyKey('subscription.cancel', subscriptionId),
     })
 
-    await updateStoredSubscription(subscriptionId)
+    await storeChange(updatedSubscription, () => updateStoredSubscription(subscriptionId))
 
     return updatedSubscription
+  }
+
+  /**
+   * Store a change this app made at Stripe the way a webhook stores one:
+   * through `syncStripeSubscription`, so the row is written from Stripe's answer
+   * and every `onSubscriptionSynced` handler hears it. Written to the row
+   * directly instead, the change reached no handler, and Stripe's own webhook
+   * for it then found the row already up to date and reported nothing: an app
+   * never heard of a cancellation its own user made. `fallback` writes the row
+   * as before for a subscription the sync cannot attach to anyone.
+   */
+  async function storeChange(subscription: Stripe.Subscription, fallback: () => Promise<void>): Promise<void> {
+    const synced = await syncStripeSubscription(subscription, { refetch: false })
+    if (!synced)
+      await fallback()
+    invalidateEntitlements()
   }
 
   async function cancelAtPeriodEnd(subscriptionId: string): Promise<Stripe.Response<Stripe.Subscription>> {
@@ -261,10 +278,11 @@ export const manageSubscription: SubscriptionManager = (() => {
       idempotencyKey: freshIdempotencyKey('subscription.cancel_at_period_end', subscriptionId),
     })
 
-    const endsAt = stripeTimestamp(subscriptionPeriodEnd(subscription))
-    if (endsAt)
-      await db.updateTable('subscriptions').set({ ends_at: endsAt }).where('provider_id', '=', subscriptionId).executeTakeFirst()
-    invalidateEntitlements()
+    await storeChange(subscription, async () => {
+      const endsAt = stripeTimestamp(subscriptionPeriodEnd(subscription))
+      if (endsAt)
+        await db.updateTable('subscriptions').set({ ends_at: endsAt }).where('provider_id', '=', subscriptionId).executeTakeFirst()
+    })
 
     return subscription
   }
@@ -274,8 +292,9 @@ export const manageSubscription: SubscriptionManager = (() => {
       idempotencyKey: freshIdempotencyKey('subscription.resume', subscriptionId),
     })
 
-    await db.updateTable('subscriptions').set({ ends_at: null }).where('provider_id', '=', subscriptionId).executeTakeFirst()
-    invalidateEntitlements()
+    await storeChange(subscription, async () => {
+      await db.updateTable('subscriptions').set({ ends_at: null }).where('provider_id', '=', subscriptionId).executeTakeFirst()
+    })
 
     return subscription
   }
