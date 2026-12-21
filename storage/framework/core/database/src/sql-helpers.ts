@@ -213,6 +213,13 @@ export function parseSqlDateTime(value: unknown): Date | null {
     .replace(/^(\d{4}-\d{2}-\d{2})\s+/, '$1T')
     .replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s+([+-]\d{2}(?::?\d{2})?)$/i, '$1$2')
     .replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([+-]\d{2})$/i, '$1$2:00')
+  // Text that is not a SQL or ISO date-time, such as what `String(date)`
+  // gives (`Sun Dec 20 2026 06:46:24 GMT-0800 (...)`), names its own zone:
+  // a `Z` appended to it read the local clock time as UTC.
+  if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i.test(normalized)) {
+    const parsed = new Date(trimmed)
+    return Number.isNaN(parsed.getTime()) ? null : parsed
+  }
   // No `Z` and no `±HH:MM` / `±HHMM` offset means the value is UTC by
   // convention, so say so explicitly rather than letting JS assume local.
   if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized))
