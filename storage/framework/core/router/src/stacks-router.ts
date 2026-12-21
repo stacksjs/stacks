@@ -267,6 +267,26 @@ function loadSecurityHeadersModule(): SecurityHeadersModule {
   return cachedSecurityHeadersModule
 }
 
+function ensureSecurityHeaders(res: Response): Response {
+  const { applySecurityHeaders } = loadSecurityHeadersModule()
+  try {
+    applySecurityHeaders(res.headers)
+    return res
+  }
+  catch {
+    const headers = new Headers(res.headers)
+    applySecurityHeaders(headers)
+    const cloned = new Response(res.body, {
+      status: res.status,
+      statusText: res.statusText,
+      headers,
+    })
+    if ((res as unknown as Record<symbol, unknown>)[ENRICHED_NOT_FOUND_RESPONSE] === true)
+      (cloned as unknown as Record<symbol, unknown>)[ENRICHED_NOT_FOUND_RESPONSE] = true
+    return cloned
+  }
+}
+
 function setRuntimeComplianceProfileLazy(profile: unknown): void {
   pendingComplianceProfile = profile
   if (cachedSecurityHeadersModule)
@@ -5262,10 +5282,13 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
               res = await fallbackRouteHandler(enhanced)
             }
             else if (res.status === 404 || res.status === 405) {
+              const isMethodNotAllowed = res.status === 405
               const isUnmatched404 = res.status === 404 ? await isUnmatchedRouteResponse(res, req) : false
               const custom = await renderRouterRefusalResponse(res, req, { isUnmatched404 })
               if (custom)
                 res = custom
+              if (isMethodNotAllowed || isUnmatched404)
+                res = ensureSecurityHeaders(res)
             }
 
             responseStatus = res.status
