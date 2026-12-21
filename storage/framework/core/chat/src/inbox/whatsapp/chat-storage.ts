@@ -15,10 +15,10 @@ import { appleDateToUnixMs } from '../imessage/chat-db'
  * reader only confirms it landed (`ZARCHIVED`).
  */
 
-export const DEFAULT_WHATSAPP_CONTAINER = join(homedir(), 'Library', 'Group Containers', 'group.net.whatsapp.WhatsApp.shared')
-export const DEFAULT_WHATSAPP_DB = join(DEFAULT_WHATSAPP_CONTAINER, 'ChatStorage.sqlite')
+export const DEFAULT_WHATSAPP_CONTAINER: string = join(homedir(), 'Library', 'Group Containers', 'group.net.whatsapp.WhatsApp.shared')
+export const DEFAULT_WHATSAPP_DB: string = join(DEFAULT_WHATSAPP_CONTAINER, 'ChatStorage.sqlite')
 /** Media paths in the database are relative to this. */
-export const DEFAULT_WHATSAPP_MEDIA_ROOT = join(DEFAULT_WHATSAPP_CONTAINER, 'Message')
+export const DEFAULT_WHATSAPP_MEDIA_ROOT: string = join(DEFAULT_WHATSAPP_CONTAINER, 'Message')
 
 /** `ZWACHATSESSION.ZSESSIONTYPE`. Broadcast lists (2) and status updates (3) are not conversations. */
 export const SESSION_DIRECT = 0

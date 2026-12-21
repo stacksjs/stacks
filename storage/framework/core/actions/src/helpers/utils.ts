@@ -270,7 +270,13 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
       // e.g., /path/to/app/Actions/SomeAction.ts -> SomeAction
       const relativePath = resolvedFile.slice(basePrefix.length).replace(/\\/g, '/').replace(/\.(ts|js)$/, '')
 
-      if (relativePath === action || relativePath.endsWith(`/${action}`)) {
+      // A built-in action is overridden only by the file at its own path
+      // (`app/Actions/release.ts` for `release`). Matching it by suffix would
+      // hand `buddy release` to any `app/Actions/<Domain>/release.ts`, a
+      // module that was never written as that command.
+      const isOverride = relativePath === action || (!coreActionNames.has(action) && relativePath.endsWith(`/${action}`))
+
+      if (isOverride) {
         // Direct filename match - import and execute immediately
         log.debug(`[action] Resolved: ${action} → ${resolvedFile}`)
         const imported = await import(resolvedFile)

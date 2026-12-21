@@ -36,4 +36,4 @@ export function watchIgnorable<T>(
 }
 
 /** Alias for watchIgnorable */
-export const ignorableWatch = watchIgnorable
+export const ignorableWatch: typeof watchIgnorable = watchIgnorable

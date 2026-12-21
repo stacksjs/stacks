@@ -619,9 +619,9 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
           await AuthMiddleware.handle(req)
           expect((req._authenticatedUser as any)?.id).toBe(55)
           expect((await Auth.user() as any)?.email).toBe('remembered@example.test')
-          const rotatedHeader = (req as any)._responseHeaders?.['Set-Cookie'] as string | undefined
-          expect(rotatedHeader).toBeTruthy()
-          expect(decodeURIComponent(rotatedHeader!)).toContain(`${REMEMBER_COOKIE_NAME}=55|`)
+          const rotated = (req as any)._responseHeaders?.['Set-Cookie']
+          expect(rotated).toEqual([expect.any(String)])
+          expect(decodeURIComponent(rotated[0])).toContain(`${REMEMBER_COOKIE_NAME}=55|`)
           // Old selector must have been consumed (rotated)
           expect(store.findBySelector(created.selector)).toBeNull()
           expect(store.size).toBe(1)
@@ -633,7 +633,9 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
         })
         await runWithRequest(replayReq, async () => {
           await expect(AuthMiddleware.handle(replayReq)).rejects.toMatchObject({ status: 401 })
-          expect((replayReq as any)._responseHeaders?.['Set-Cookie']).toContain(`${REMEMBER_COOKIE_NAME}=; Path=/; Max-Age=0`)
+          expect((replayReq as any)._responseHeaders?.['Set-Cookie']).toEqual([
+            expect.stringContaining(`${REMEMBER_COOKIE_NAME}=; Path=/; Max-Age=0`),
+          ])
         })
 
         // Also verify DatabaseRememberTokenStore works seamlessly against our migrated remember_tokens table

@@ -16,7 +16,7 @@ import { normalizeHandle } from './handles'
  * means handles are shown as numbers.
  */
 
-export const DEFAULT_ADDRESS_BOOK_DIR = join(homedir(), 'Library', 'Application Support', 'AddressBook')
+export const DEFAULT_ADDRESS_BOOK_DIR: string = join(homedir(), 'Library', 'Application Support', 'AddressBook')
 
 export interface ContactCard {
   name: string

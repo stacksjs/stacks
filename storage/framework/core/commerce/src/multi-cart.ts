@@ -64,7 +64,7 @@ export interface SummarizeCartsOptions {
   maxAgeMs?: number
 }
 
-export const DEFAULT_CART_MAX_AGE_MS = 24 * 60 * 60 * 1000
+export const DEFAULT_CART_MAX_AGE_MS: number = 24 * 60 * 60 * 1000
 
 /** Summarize, prune, and sort active multi-merchant carts from newest to oldest. */
 export function summarizeMerchantCarts(

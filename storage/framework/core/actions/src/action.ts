@@ -306,9 +306,11 @@ interface ActionOptions<
    * goes back to the form's page instead. Answer null for that too.
    *
    * When `handle` reads its request without a type written on it, declare
-   * `handle` before `notice` and `next`: TypeScript works out what it returns
-   * in the order the object is written, and a function after it is then
-   * told that.
+   * `handle` before `notice` and `next`, and write no type on their `result`:
+   * TypeScript works out what `handle` returns in the order the object is
+   * written, and a function after it is then told that. A type written on
+   * `result` is read before `handle` is, so it becomes the result type, and
+   * `handle`'s real answer (a `refuse()` included) is checked against it.
    */
   next?: string | ((
     result: Accomplished<TResult>,

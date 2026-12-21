@@ -395,5 +395,12 @@ export async function sendEmbed(
 }
 
 export { DiscordDriver as Driver }
-export const driver = new DiscordDriver()
-export default { send, sendWebhook, sendEmbed, configure, DiscordDriver }
+export const driver: DiscordDriver = new DiscordDriver()
+const discordDriver: {
+  send: typeof send
+  sendWebhook: typeof sendWebhook
+  sendEmbed: typeof sendEmbed
+  configure: typeof configure
+  DiscordDriver: typeof DiscordDriver
+} = { send, sendWebhook, sendEmbed, configure, DiscordDriver }
+export default discordDriver

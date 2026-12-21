@@ -35,6 +35,8 @@ const effectivePage = derived(() => Math.min(Math.max(1, currentPage()), totalPa
 const rangeStart = derived(() => totalItems() === 0 ? 0 : (effectivePage() - 1) * itemsPerPage() + 1)
 const rangeEnd = derived(() => Math.min(effectivePage() * itemsPerPage(), totalItems()))
 
+type PageItem = number | 'ellipsis-start' | 'ellipsis-end'
+
 const visiblePages = derived(() => {
   const total = totalPages()
   const current = effectivePage()
@@ -42,7 +44,7 @@ const visiblePages = derived(() => {
   if (total <= maximum)
     return Array.from({ length: total }, (_, index) => index + 1)
 
-  const pages: Array<number | 'ellipsis-start' | 'ellipsis-end'> = [1]
+  const pages: PageItem[] = [1]
   const windowSize = Math.max(1, maximum - 2)
   let start = Math.max(2, current - Math.floor(windowSize / 2))
   let end = Math.min(total - 1, start + windowSize - 1)
@@ -58,8 +60,8 @@ const visiblePages = derived(() => {
   return pages
 })
 
-function goToPage(page: number): void {
-  if (page < 1 || page > totalPages() || page === effectivePage())
+function goToPage(page: PageItem): void {
+  if (typeof page !== 'number' || page < 1 || page > totalPages() || page === effectivePage())
     return
   emit('page', page)
 }

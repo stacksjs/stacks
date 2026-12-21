@@ -94,7 +94,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
   readonly provider: 'threads' = 'threads'
   characterLimit = 500
   /** Images attached per post. Threads' own ceiling; an app may lower it. */
-  maxImages = THREADS_MAX_IMAGES
+  maxImages: number = THREADS_MAX_IMAGES
   /**
    * How long to wait for Threads to finish a media container before giving
    * up on the post. Meta suggests polling until `status` is `FINISHED`.

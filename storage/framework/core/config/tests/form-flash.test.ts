@@ -157,4 +157,25 @@ describe('the cookie', () => {
     expect(out.headers.get('set-cookie')).toBe(expiredFormFlashCookie(false))
     expect(await out.text()).toBe('<p>hi</p>')
   })
+
+  it('respects custom keys registered via Exceptions.dontFlash()', async () => {
+    const { Exceptions } = await import('@stacksjs/error-handling/exceptions')
+    Exceptions.reset()
+    try {
+      Exceptions.dontFlash(['bank_routing', 'taxId', 'billing.account_number'])
+      const kept = flashableInput({
+        email: 'ada@example.com',
+        bank_routing: '021000021',
+        bankRouting: '021000021',
+        tax_id: '12-3456789',
+        'payment.bank_routing': '021000021',
+        'billing.account_number': '999999',
+      })
+      expect(kept).toEqual({ email: 'ada@example.com' })
+    }
+    finally {
+      Exceptions.reset()
+    }
+    expect(flashableInput({ bank_routing: '021000021' })).toEqual({ bank_routing: '021000021' })
+  })
 })

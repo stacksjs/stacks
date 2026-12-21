@@ -48,7 +48,7 @@ export const DEFAULT_DELIVERY_FEE_SCHEDULE: DeliveryFeeSchedule = {
   priorityFeeCents: 299,
 }
 
-export const DEFAULT_PRIORITY_FEE_CENTS = DEFAULT_DELIVERY_FEE_SCHEDULE.priorityFeeCents
+export const DEFAULT_PRIORITY_FEE_CENTS: number = DEFAULT_DELIVERY_FEE_SCHEDULE.priorityFeeCents
 
 export interface MarketplacePricingInput {
   lines: PricedLine[]

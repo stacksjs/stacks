@@ -9,13 +9,14 @@
  * model imports needed here.
  */
 
+import type { LoginResponse, RegisterResponse, UserData } from '../types/dashboard'
 import type { StacksBrowserConfig } from '../types/globals'
 import { BrowserQueryError, configureBrowser, getBrowserConfig } from 'bun-query-builder/browser'
 import { CSRF_COOKIE_NAME, readCsrfToken } from './csrf'
 import { usesBrowserBearer } from './browser-session'
 import { browserBearerForOrigin, useAuth } from './useAuth'
 
-export function browserQuerySession(baseUrl: string) {
+export function browserQuerySession(baseUrl: string): { getToken: () => string | null, headers: Record<string, string> } {
   const headers: Record<string, string> = usesBrowserBearer(baseUrl) ? {} : {
     get [CSRF_COOKIE_NAME]() { return readCsrfToken() ?? '' },
   }
@@ -82,9 +83,18 @@ export function initApi(options?: {
   })
 }
 
+export interface BrowserAuthClient {
+  login: (credentials: { email: string, password: string }) => Promise<LoginResponse>
+  register: (data: { name: string, email: string, password: string }) => Promise<RegisterResponse>
+  logout: () => Promise<void>
+  user: () => Promise<UserData | null>
+  check: () => Promise<boolean>
+  getToken: () => Promise<string | null>
+}
+
 /** Browser model clients use the same state and session transport as `useAuth`. */
-export const browserAuth = {
-  async login(credentials: { email: string, password: string }) {
+export const browserAuth: BrowserAuthClient = {
+  async login(credentials: { email: string, password: string }): Promise<LoginResponse> {
     const result = await useAuth().login(credentials)
     if (!('token' in result)) {
       if ('requires_two_factor' in result)
@@ -93,19 +103,19 @@ export const browserAuth = {
     }
     return result
   },
-  async register(data: { name: string, email: string, password: string }) {
+  async register(data: { name: string, email: string, password: string }): Promise<RegisterResponse> {
     const result = await useAuth().register(data)
     if (!('token' in result))
       throw new BrowserQueryError(result.message || 'Registration failed', 422)
     return result
   },
-  logout: () => useAuth().logout(),
-  user: () => useAuth().fetchAuthUser(),
-  check: () => useAuth().checkAuthentication(),
-  getToken: async () => (await getBrowserConfig().getToken?.()) ?? null,
+  logout: (): Promise<void> => useAuth().logout(),
+  user: (): Promise<UserData | null> => useAuth().fetchAuthUser(),
+  check: (): Promise<boolean> => useAuth().checkAuthentication(),
+  getToken: async (): Promise<string | null> => (await getBrowserConfig().getToken?.()) ?? null,
 }
 
-export const auth = browserAuth
+export const auth: BrowserAuthClient = browserAuth
 
 /**
  * Helper to format area size for display

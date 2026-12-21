@@ -70,7 +70,7 @@ export class MemoizedCache implements CacheDriver {
   private readonly entries: Map<string, MemoEntry>
   private readonly maxEntries: number
 
-  constructor(store: MemoizableStore, backingMap?: Map<string, MemoEntry>, maxEntries = DEFAULT_MAX_MEMO_ENTRIES) {
+  constructor(store: MemoizableStore, backingMap?: Map<string, MemoEntry>, maxEntries: number = DEFAULT_MAX_MEMO_ENTRIES) {
     this.store = store
     this.entries = backingMap ?? getScopedMemoMap(store)
     this.maxEntries = Number.isFinite(maxEntries) && maxEntries > 0 ? Math.floor(maxEntries) : DEFAULT_MAX_MEMO_ENTRIES

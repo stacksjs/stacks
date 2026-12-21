@@ -291,4 +291,12 @@ export async function sendBatch(messages: ExpoPushMessage[], chunkSize = 100): P
 }
 
 export { send as Send }
-export default { send, sendBatch, getReceipts, isExpoPushToken, configure }
+const expoDriver: {
+  send: typeof send
+  sendBatch: typeof sendBatch
+  getReceipts: typeof getReceipts
+  isExpoPushToken: typeof isExpoPushToken
+  configure: typeof configure
+} = { send, sendBatch, getReceipts, isExpoPushToken, configure }
+
+export default expoDriver

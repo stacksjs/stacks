@@ -26,7 +26,7 @@ export const RESERVED_NATIVE_ASSET_NAMES: ReadonlySet<string> = new Set([
 ])
 
 /** Private keys, keystores, and local env files must never be bundled into native apps. */
-export const FORBIDDEN_NATIVE_ASSET_PATTERN = /(?:^|\/)(?:\.env(?:\.keys(?:\.[^/]+)?|\.local|\.[^/]+\.local)?|id_(?:rsa|dsa|ecdsa|ed25519))$|\.(?:p8|p12|pfx|jks|keystore)$/i
+export const FORBIDDEN_NATIVE_ASSET_PATTERN: RegExp = /(?:^|\/)(?:\.env(?:\.keys(?:\.[^/]+)?|\.local|\.[^/]+\.local)?|id_(?:rsa|dsa|ecdsa|ed25519))$|\.(?:p8|p12|pfx|jks|keystore)$/i
 
 export interface NativeAssetEntry {
   /** POSIX path relative to the target's native asset root (`sprites/knight.png`). */

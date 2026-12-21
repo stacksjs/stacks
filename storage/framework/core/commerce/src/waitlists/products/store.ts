@@ -1,11 +1,11 @@
 import type { ModelRow, NewModelData, WaitlistProduct } from '@stacksjs/orm'
 type WaitlistProductJsonResponse = ModelRow<typeof WaitlistProduct>
-type NewWaitlistProduct = NewModelData<typeof WaitlistProduct>
+type NewWaitlistProduct = WaitlistProductWriteData<NewModelData<typeof WaitlistProduct>>
 import { randomUUIDv7 } from 'bun'
 import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../../utils/model-row'
 import { mutationCount } from '../../utils/mutation-count'
-import { productWaitlistWriteData } from './write-data'
+import { type WaitlistProductWriteData, productWaitlistWriteData } from './write-data'
 
 /**
  * Create a new waitlist product entry

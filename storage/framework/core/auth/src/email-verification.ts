@@ -342,10 +342,17 @@ export async function resendVerificationEmail(user: { id: number, email: string,
   return outcome.result
 }
 
+export interface EmailVerificationFacade {
+  isVerified: typeof isEmailVerified
+  send: typeof sendVerificationEmail
+  verify: typeof verifyEmail
+  resend: typeof resendVerificationEmail
+}
+
 /**
  * Email verification facade
  */
-export const EmailVerification = {
+export const EmailVerification: EmailVerificationFacade = {
   isVerified: isEmailVerified,
   send: sendVerificationEmail,
   verify: verifyEmail,

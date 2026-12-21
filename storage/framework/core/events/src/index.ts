@@ -1079,6 +1079,47 @@ export interface MailSuppressedEvent {
   provider: string
 }
 
+/** A team invitation accepted by its recipient (stacksjs/stacks#3730). */
+export interface TeamInvitationAcceptedEvent {
+  teamId: number
+  invitationId: number
+  userId: number
+  email: string
+  role: string
+  invitedBy: number | null
+}
+
+/** A team member's role changed by a team manager or admin (stacksjs/stacks#3730). */
+export interface TeamMemberRoleChangedEvent {
+  teamId: number
+  userId: number
+  from: string
+  to: string
+  changedBy: number | null
+}
+
+/** A team member was removed (`left: false`) or left voluntarily (`left: true`) (stacksjs/stacks#3730). */
+export interface TeamMemberRemovedEvent {
+  teamId: number
+  userId: number
+  removedBy: number | null
+  left: boolean
+}
+
+/** Team ownership was transferred from one member to another (stacksjs/stacks#3730). */
+export interface TeamOwnershipTransferredEvent {
+  teamId: number
+  from: number
+  to: number
+}
+
+export interface TeamEvents {
+  'team:invitation-accepted': TeamInvitationAcceptedEvent
+  'team:member-role-changed': TeamMemberRoleChangedEvent
+  'team:member-removed': TeamMemberRemovedEvent
+  'team:ownership-transferred': TeamOwnershipTransferredEvent
+}
+
 /**
  * Application-wide event types, in precedence order.
  *
@@ -1098,7 +1139,7 @@ export interface MailSuppressedEvent {
  * a dispatch that had nothing to do. Declare an application's own events on
  * `AppEvents` and the typo becomes a compile error.
  */
-export type StacksEvents = AppEvents & AuthEvents & { 'mail:suppressed': MailSuppressedEvent }
+export type StacksEvents = AppEvents & AuthEvents & TeamEvents & { 'mail:suppressed': MailSuppressedEvent }
 
 /**
  * Every event name this application can dispatch or listen for.

@@ -23,9 +23,9 @@ export type ResendOutcome = 'accepted' | 'invalid' | 'limited'
 
 export const RESEND_LIMITS = {
   /** Per client IP, counted before anything else, so junk costs the sender too. */
-  ip: { max: 10, windowSeconds: 60 * 60 },
+  ip: { max: 10, windowSeconds: 3600 },
   /** Per address, found or not, so the answer cannot be probed through the limit either. */
-  email: { max: 3, windowSeconds: 60 * 60 },
+  email: { max: 3, windowSeconds: 3600 },
 } as const
 
 export type ResendBucket = keyof typeof RESEND_LIMITS

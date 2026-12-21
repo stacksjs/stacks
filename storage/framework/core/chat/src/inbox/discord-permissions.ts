@@ -5,8 +5,8 @@
  * then the member's roles together, then the member themselves.
  */
 
-export const VIEW_CHANNEL = 1n << 10n
-export const READ_MESSAGE_HISTORY = 1n << 16n
+export const VIEW_CHANNEL: bigint = 1n << 10n
+export const READ_MESSAGE_HISTORY: bigint = 1n << 16n
 const ADMINISTRATOR = 1n << 3n
 
 export interface RoleLike { id: string, permissions: string | number }

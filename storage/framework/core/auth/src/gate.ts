@@ -784,10 +784,35 @@ export function flush(): void {
   state.afterCallbacks = []
 }
 
+export interface GateFacade {
+  define: typeof define
+  policy: typeof policy
+  before: typeof before
+  after: typeof after
+  allows: typeof allows
+  allowsFor: typeof allowsFor
+  denies: typeof denies
+  can: typeof can
+  cannot: typeof cannot
+  any: typeof any
+  all: typeof all
+  none: typeof none
+  authorize: typeof authorize
+  inspect: typeof inspect
+  inspectFor: typeof inspectFor
+  has: typeof has
+  hasPolicy: typeof hasPolicy
+  abilities: typeof abilities
+  getPolicyFor: typeof getPolicyFor
+  flush: typeof flush
+  AuthorizationResponse: typeof AuthorizationResponse
+  AuthorizationException: typeof AuthorizationException
+}
+
 /**
  * Gate facade for convenient access
  */
-export const Gate = {
+export const Gate: GateFacade = {
   define,
   policy,
   before,

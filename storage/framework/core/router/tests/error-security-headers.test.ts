@@ -3,6 +3,7 @@ import process from 'node:process'
 import { config } from '@stacksjs/config'
 import { createErrorResponse, createMiddlewareErrorResponse, createNotFoundResponse, createValidationErrorResponse } from '../src/error-handler'
 import { __resetSecurityHeadersCache } from '../src/security-headers'
+import { createStacksRouter } from '../src/stacks-router'
 
 const envKeys = ['APP_ENV', 'NODE_ENV', 'STACKS_SECURITY_HEADERS_DISABLE', 'STACKS_CSP', 'STACKS_CSP_REPORT_ONLY'] as const
 let saved: Record<string, string | undefined>
@@ -97,4 +98,91 @@ test('the security opt-out applies to error factories too', async () => {
       expect(response.headers.has(name)).toBe(false)
     await response.text()
   }
+})
+
+test('router 405 and unmatched 404 responses carry security headers across handleRequest and serve (stacksjs/stacks#3724)', async () => {
+  const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+  router.post('/only-post', () => ({ ok: true }))
+
+  const direct405 = await router.handleRequest(new Request('http://localhost/only-post'))
+  expect(direct405.status).toBe(405)
+  expect(direct405.headers.get('allow')).toBe('POST')
+  expect(direct405.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(direct405.headers.get('x-frame-options')).toBe('SAMEORIGIN')
+  expect(direct405.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
+  expect(direct405.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains')
+  expect(direct405.headers.get('content-security-policy')).toBe("default-src 'self'")
+
+  const direct404 = await router.handleRequest(new Request('http://localhost/missing'))
+  expect(direct404.status).toBe(404)
+  expect(direct404.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(direct404.headers.get('x-frame-options')).toBe('SAMEORIGIN')
+  expect(direct404.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
+  expect(direct404.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains')
+  expect(direct404.headers.get('content-security-policy')).toBe("default-src 'self'")
+
+  for (const nativeRoutes of [false, true]) {
+    const served = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+    served.post('/only-post', () => ({ ok: true }))
+    const server = await served.serve({ hostname: '127.0.0.1', port: 0, nativeRoutes })
+    try {
+      const res405 = await fetch(`http://127.0.0.1:${server.port}/only-post`)
+      expect(res405.status).toBe(405)
+      expect(res405.headers.get('allow')).toBe('POST')
+      expect(res405.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(res405.headers.get('x-frame-options')).toBe('SAMEORIGIN')
+      expect(res405.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
+      expect(res405.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains')
+      expect(res405.headers.get('content-security-policy')).toBe("default-src 'self'")
+      await res405.text()
+
+      const res404 = await fetch(`http://127.0.0.1:${server.port}/missing`)
+      expect(res404.status).toBe(404)
+      expect(res404.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(res404.headers.get('x-frame-options')).toBe('SAMEORIGIN')
+      expect(res404.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
+      await res404.text()
+    }
+    finally {
+      server.stop(true)
+    }
+  }
+})
+
+test('router 405 respects global middleware header overrides, compliance API CSP, and opt-out (stacksjs/stacks#3724)', async () => {
+  const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+  router.use(async (_req, next) => {
+    const res = await next()
+    res.headers.set('X-Frame-Options', 'DENY')
+    return res
+  })
+  router.post('/only-post', () => ({ ok: true }))
+
+  const savedProfile = config.compliance.profile
+  try {
+    config.compliance.profile = 'hipaa'
+    delete process.env.STACKS_CSP
+    __resetSecurityHeadersCache()
+
+    const compliance405 = await router.handleRequest(new Request('http://localhost/only-post'))
+    expect(compliance405.status).toBe(405)
+    expect(compliance405.headers.get('x-frame-options')).toBe('DENY')
+    expect(compliance405.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(compliance405.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
+    expect(compliance405.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'")
+  }
+  finally {
+    config.compliance.profile = savedProfile
+    __resetSecurityHeadersCache()
+  }
+
+  process.env.STACKS_SECURITY_HEADERS_DISABLE = 'true'
+  __resetSecurityHeadersCache()
+  const plainRouter = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+  plainRouter.post('/only-post', () => ({ ok: true }))
+  const disabled405 = await plainRouter.handleRequest(new Request('http://localhost/only-post'))
+  expect(disabled405.status).toBe(405)
+  expect(disabled405.headers.has('x-content-type-options')).toBe(false)
+  expect(disabled405.headers.has('x-frame-options')).toBe(false)
+  expect(disabled405.headers.has('referrer-policy')).toBe(false)
 })

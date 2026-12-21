@@ -142,6 +142,30 @@ describe('dashboard sidebar data', () => {
     expect(dataItems([]).some(row => row.id === 'models')).toBe(false)
   })
 
+  it('inherits the models route roles for discovered links across dashboard sections', () => {
+    const manifest = parseDiscoveredManifest(JSON.stringify({
+      sections: DEFAULT_TOGGLES,
+      models: [
+        { id: 'courier', name: 'Courier', category: 'userland', dashboard: { highlight: true } },
+        { id: 'partner', name: 'Partner', category: 'userland' },
+        { id: 'settlement', name: 'Settlement', category: 'commerce' },
+        { id: 'restricted', name: 'Restricted', category: 'data', dashboard: { roles: ['admin'] } },
+      ],
+    }))
+    const roles = ['admin', 'manager']
+    const sections = buildNavSections(manifest.models, DEFAULT_TOGGLES, [], roles)
+    const data = sections.find(([id]) => id === 'data')![2]
+    const models = data.find(item => item.id === 'models')!
+    expect(models.roles).toEqual(roles)
+    expect(data.find(item => item.to === '/models/courier')?.roles).toEqual(roles)
+    expect(models.children?.find(item => item.to === '/models/partner')?.roles).toEqual(roles)
+    expect(models.children?.find(item => item.to === '/models/restricted')?.roles).toEqual(['admin'])
+    const commerce = sections.find(([id]) => id === 'commerce')![2]
+    expect(commerce.find(item => item.to === '/models/settlement')?.roles).toEqual(roles)
+    expect(data.find(item => item.to === '/data/users')?.roles).toBeUndefined()
+    expect(manifest.models.find(model => model.id === 'partner')?.dashboard?.roles).toBeUndefined()
+  })
+
   it('retains role gates on nested model rows', () => {
     expect(webSidebarRoleMap([{ id: 'data', label: 'Data', items: [{ id: 'models', label: 'All Models', icon: '', iconColor: '', children: [{ id: 'models-private', label: 'Restricted', icon: '', iconColor: '', roles: ['admin'] }] }] }]))
       .toEqual({ 'models-private': ['admin'] })

@@ -215,7 +215,7 @@ export function resetConfiguration(): void {
     evictPooledSession(key)
 }
 
-export function buildProviderToken(teamId: string, keyId: string, privateKey: string, now = Math.floor(Date.now() / 1000)): string {
+export function buildProviderToken(teamId: string, keyId: string, privateKey: string, now: number = Math.floor(Date.now() / 1000)): string {
   const header = Buffer.from(JSON.stringify({ alg: 'ES256', kid: keyId })).toString('base64url')
   const claims = Buffer.from(JSON.stringify({ iss: teamId, iat: now })).toString('base64url')
   const unsigned = `${header}.${claims}`
@@ -302,7 +302,7 @@ function seconds(value: Date | number): number {
   return Math.floor(at)
 }
 
-export function buildLiveActivityPayload(update: APNSLiveActivityUpdate, now = Math.floor(Date.now() / 1000)): string {
+export function buildLiveActivityPayload(update: APNSLiveActivityUpdate, now: number = Math.floor(Date.now() / 1000)): string {
   if (update.event !== 'update' && update.event !== 'end')
     throw new Error('A Live Activity push is an update or an end')
   if (!update.contentState || typeof update.contentState !== 'object' || Array.isArray(update.contentState))

@@ -109,7 +109,7 @@ export function isSharedCachePolicy(policy: CachePolicy): boolean {
 }
 
 /** The `Cache-Control` value a policy produces. */
-export function cacheControlValue(policy: CachePolicy, shared = isSharedCachePolicy(policy)): string {
+export function cacheControlValue(policy: CachePolicy, shared: boolean = isSharedCachePolicy(policy)): string {
   if (policy.noStore)
     return 'no-store'
   const parts: string[] = [shared ? 'public' : 'private']

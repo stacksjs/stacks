@@ -144,6 +144,19 @@ describe('the endpoints', () => {
     expect(alias.status).toBe(503)
   })
 
+  it('answers with the security headers every action\'s JSON carries, and is never cached (#3724)', async () => {
+    const router = createStacksRouter()
+    router.health()
+    for (const path of ['/api/health', '/api/health/ready', '/api/health/live']) {
+      const res = await router.handleRequest(new Request(`http://localhost${path}`))
+      expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff')
+      expect(res.headers.get('X-Frame-Options')).toBe('SAMEORIGIN')
+      expect(res.headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin')
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(res.headers.get('Content-Type')).toContain('application/json')
+    }
+  })
+
   it('liveness touches no dependency', () => {
     expect(livenessReport(() => 42)).toMatchObject({ status: 'ok', timestamp: 42 })
   })

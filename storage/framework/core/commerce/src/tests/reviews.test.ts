@@ -22,7 +22,7 @@ describe('Product Review Module', () => {
       const productId = 2
 
       // Create first review
-      const request1 = {
+      const request1: Parameters<typeof store>[0] = {
         product_id: productId,
         customer_id: 1,
         rating: 5,
@@ -34,7 +34,7 @@ describe('Product Review Module', () => {
       await store(request1)
 
       // Create second review
-      const request2 = {
+      const request2: Parameters<typeof store>[0] = {
         product_id: productId,
         customer_id: 2,
         rating: 4,
@@ -50,8 +50,8 @@ describe('Product Review Module', () => {
 
       expect(result).toBeDefined()
       expect(result.length).toBe(2)
-      expect(result[0].product_id).toBe(productId)
-      expect(result[1].product_id).toBe(productId)
+      expect(result[0]?.product_id).toBe(productId)
+      expect(result[1]?.product_id).toBe(productId)
     })
 
     it('should fetch reviews by user ID', async () => {
@@ -59,7 +59,7 @@ describe('Product Review Module', () => {
       const customerId = 3
 
       // Create first review
-      const request1 = {
+      const request1: Parameters<typeof store>[0] = {
         product_id: 1,
         customer_id: customerId,
         rating: 5,
@@ -69,7 +69,7 @@ describe('Product Review Module', () => {
       await store(request1)
 
       // Create second review
-      const request2 = {
+      const request2: Parameters<typeof store>[0] = {
         product_id: 2,
         customer_id: customerId,
         rating: 3,
@@ -83,15 +83,15 @@ describe('Product Review Module', () => {
 
       expect(result).toBeDefined()
       expect(result.length).toBe(2)
-      expect(result[0].customer_id).toBe(customerId)
-      expect(result[1].customer_id).toBe(customerId)
+      expect(result[0]?.customer_id).toBe(customerId)
+      expect(result[1]?.customer_id).toBe(customerId)
     })
 
     it('should fetch approved reviews for a product', async () => {
       const productId = 3
 
       // Create approved review
-      const request1 = {
+      const request1: Parameters<typeof store>[0] = {
         product_id: productId,
         customer_id: 1,
         rating: 5,
@@ -103,7 +103,7 @@ describe('Product Review Module', () => {
       await store(request1)
 
       // Create unapproved review
-      const request2 = {
+      const request2: Parameters<typeof store>[0] = {
         product_id: productId,
         customer_id: 2,
         rating: 2,
@@ -119,15 +119,15 @@ describe('Product Review Module', () => {
 
       expect(result).toBeDefined()
       expect(result.length).toBe(1)
-      expect(Boolean(result[0].is_approved)).toBe(true)
-      expect(result[0].title).toBe('Approved review')
+      expect(Boolean(result[0]?.is_approved)).toBe(true)
+      expect(result[0]?.title).toBe('Approved review')
     })
 
     it('should fetch most helpful reviews', async () => {
       const productId = 5
 
       // Create review with many helpful votes
-      const request1 = {
+      const request1: Parameters<typeof store>[0] = {
         product_id: productId,
         customer_id: 1,
         rating: 5,
@@ -140,7 +140,7 @@ describe('Product Review Module', () => {
       await store(request1)
 
       // Create review with fewer helpful votes
-      const request2 = {
+      const request2: Parameters<typeof store>[0] = {
         product_id: productId,
         customer_id: 2,
         rating: 4,
@@ -157,8 +157,8 @@ describe('Product Review Module', () => {
 
       expect(helpfulReviews).toBeDefined()
       expect(helpfulReviews.length).toBe(2)
-      expect(helpfulReviews[0].helpful_votes).toBe(10)
-      expect(helpfulReviews[1].helpful_votes).toBe(5)
+      expect(helpfulReviews[0]?.helpful_votes).toBe(10)
+      expect(helpfulReviews[1]?.helpful_votes).toBe(5)
     })
   })
 

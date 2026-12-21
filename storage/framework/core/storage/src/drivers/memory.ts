@@ -1,9 +1,10 @@
 import type { StorageDriver } from '@stacksjs/types'
+import type { InMemoryStorageAdapter } from '../adapters/memory'
 import { createMemoryStorage } from '../adapters/memory'
 
 const adapter = createMemoryStorage()
 
-export const memoryStorage = adapter
+export const memoryStorage: InMemoryStorageAdapter = adapter
 
 export const memory: StorageDriver = {
   async write(path: string, contents: any): Promise<void> {

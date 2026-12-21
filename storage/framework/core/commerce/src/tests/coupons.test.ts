@@ -31,7 +31,7 @@ describe('Coupon Module', () => {
         const code = `COUPON-ALL-${i}-${Date.now()}`
         codes.push(code)
 
-        const couponData = {
+        const couponData: Parameters<typeof store>[0] = {
           code,
           discount_type: 'percentage',
           discount_value: 10 + i,
@@ -64,7 +64,7 @@ describe('Coupon Module', () => {
       futureDate.setMonth(today.getMonth() + 1)
 
       const activeCode = `COUPON-ACTIVE-${Date.now()}`
-      const activeData = {
+      const activeData: Parameters<typeof store>[0] = {
         code: activeCode,
         discount_type: 'percentage',
         discount_value: 20,
@@ -78,7 +78,7 @@ describe('Coupon Module', () => {
 
       // Create an inactive coupon (same date range but is_active = false)
       const inactiveCode = `COUPON-INACTIVE-${Date.now()}`
-      const inactiveData = {
+      const inactiveData: Parameters<typeof store>[0] = {
         code: inactiveCode,
         discount_type: 'percentage',
         discount_value: 20,

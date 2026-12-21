@@ -26,8 +26,8 @@ async function run(): Promise<void> {
     throw new Error(`expected shape count ${expectedShapeCount}, got ${getQueryShapeCounts().get(shape)}`)
 
   const response = await createErrorResponse(new Error('expected first failure'), request)
-  const body = await response.json() as { details?: { queries?: Array<{ query?: string }> } }
-  if (body.details?.queries?.length !== 6)
+  const body = await response.json() as { debug?: { queries?: Array<{ query?: string }> } }
+  if (body.debug?.queries?.length !== 6)
     throw new Error('the first error did not receive its preceding query context')
 }
 

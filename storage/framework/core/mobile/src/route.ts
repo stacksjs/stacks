@@ -28,7 +28,7 @@ export const HEART_RATE_MATCH_MS = 5000
  * about once a second, and neither waits for the other. A fix with no reading
  * near it (the strap off, or not worn yet) keeps none.
  */
-export function attachHeartRate<T extends RouteFix>(fixes: readonly T[], samples: readonly HeartRateSample[], maxGapMs = HEART_RATE_MATCH_MS): T[] {
+export function attachHeartRate<T extends RouteFix>(fixes: readonly T[], samples: readonly HeartRateSample[], maxGapMs: number = HEART_RATE_MATCH_MS): T[] {
   if (!Number.isFinite(maxGapMs) || maxGapMs < 0) return fixes.slice()
   const readings = samples
     .filter(sample => Number.isFinite(sample.timestamp) && Number.isFinite(sample.bpm) && sample.bpm > 0)

@@ -132,3 +132,22 @@ test('a reporter detaching itself cannot skip the next reporter', () => {
   captureError(new Error('second'))
   expect(received.map(event => event.error.message)).toEqual(['first', 'second'])
 })
+
+test('deduplicates a scrubbed clone and its original error in either order', () => {
+  const reports: ErrorReport[] = []
+  attach(reports)
+
+  const originalFirst = new Error('Bearer secret-1')
+  const scrubbedAfter = new Error('Bearer [REDACTED]')
+  captureError(originalFirst)
+  captureError(scrubbedAfter, undefined, { source: originalFirst })
+
+  const originalSecond = new Error('Bearer secret-2')
+  const scrubbedFirst = new Error('Bearer [REDACTED]')
+  captureError(scrubbedFirst, undefined, { source: originalSecond })
+  captureError(originalSecond)
+
+  expect(reports).toHaveLength(2)
+  expect(reports[0]?.error).toBe(originalFirst)
+  expect(reports[1]?.error).toBe(scrubbedFirst)
+})

@@ -387,7 +387,12 @@ export async function resolveRouteModel(
 
     return { bound: true, model }
   }
-  catch {
-    return { bound: true, model: undefined }
+  catch (error) {
+    const failed: RouteModelResolution = { bound: true, model: undefined }
+    // Attach the underlying lookup error non-enumerably so callers can report
+    // infrastructure outages (and return 503 outside `can:` gates) without
+    // changing the `{ bound: true, model: undefined }` fail-closed shape.
+    Object.defineProperty(failed, 'error', { value: error, enumerable: false })
+    return failed
   }
 }

@@ -285,8 +285,36 @@ export async function clearPasswordConfirmation(
 
 function expectsJsonResponse(request: Request): boolean {
   const accept = (request.headers.get('accept') || '').toLowerCase()
-  if (accept.includes('application/json') || accept.includes('+json')) {
-    return true
+  if (accept) {
+    let bestJsonQ = -1
+    let bestHtmlQ = -1
+    for (const part of accept.split(',')) {
+      const [rawType = '', ...params] = part.trim().split(';')
+      const type = rawType.trim()
+      if (!type)
+        continue
+      let q = 1
+      for (const param of params) {
+        const trimmed = param.trim()
+        if (trimmed.startsWith('q=')) {
+          const parsed = Number(trimmed.slice(2).trim())
+          q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
+          break
+        }
+      }
+      if (type === 'application/json' || (type.startsWith('application/') && type.endsWith('+json'))) {
+        if (q > bestJsonQ)
+          bestJsonQ = q
+      }
+      else if (type === 'text/html') {
+        if (q > bestHtmlQ)
+          bestHtmlQ = q
+      }
+    }
+    if (bestJsonQ > 0 && bestJsonQ >= bestHtmlQ)
+      return true
+    if (bestHtmlQ > 0 && bestHtmlQ > bestJsonQ)
+      return false
   }
 
   const xRequestedWith = (request.headers.get('x-requested-with') || '').toLowerCase()

@@ -58,7 +58,7 @@ describe('mapShopwareProduct', () => {
   it('keeps a category whose name has no Latin letters', () => {
     // It slugged to "" and was skipped as nameless, so a Japanese store
     // imported without its categories.
-    const japanese = { ...shirt!, categories: [{ translated: { name: '日本茶' }, name: '日本茶', apiAlias: 'category' }] } as ShopwareProductPayload
+    const japanese: ShopwareProductPayload = { ...shirt!, categories: [{ translated: { name: '日本茶' }, name: '日本茶' }] }
     expect(mapShopwareProduct(japanese, { ...context, children }).product.categories).toEqual([{ name: '日本茶', slug: '日本茶' }])
   })
 

@@ -599,7 +599,27 @@ export function getConfig(): Partial<SmsOptions> {
 // SMS Facade Object
 // =============================================================================
 
-export const SMS = {
+export const SMS: {
+  init: typeof init
+  configure: typeof configure
+  isEnabled: typeof isEnabled
+  getConfig: typeof getConfig
+  send: typeof send
+  sendSms: typeof sendSms
+  sendBulk: typeof sendBulk
+  sendTemplate: typeof sendTemplate
+  getStatus: typeof getStatus
+  getBalance: typeof getBalance
+  verifyNumber: typeof verifyNumber
+  startVerification: typeof startVerification
+  checkVerification: typeof checkVerification
+  cancelVerification: typeof cancelVerification
+  formatE164: typeof formatE164
+  isValidPhoneNumber: typeof isValidPhoneNumber
+  sms: typeof sms
+  getDriver: typeof getDriver
+  getVerificationDriver: typeof getVerificationDriver
+} = {
   // Initialization
   init,
   configure,

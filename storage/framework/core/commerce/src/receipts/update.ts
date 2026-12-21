@@ -3,9 +3,10 @@ import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { fetchById } from './fetch'
-import { receiptTimestamp } from './timestamp'
+import { type ReceiptWriteData, receiptTimestamp } from './timestamp'
+
 type ReceiptJsonResponse = ModelRow<typeof Receipt>
-type ReceiptUpdate = UpdateModelData<typeof Receipt>
+type ReceiptUpdate = ReceiptWriteData<UpdateModelData<typeof Receipt>>
 
 /**
  * Update a receipt
@@ -19,9 +20,10 @@ export async function update(id: number, data: ReceiptUpdate): Promise<ReceiptJs
     if (!id)
       throw new Error('Receipt ID is required for update')
 
+    const { timestamp, ...fields } = data
     const updateData = {
-      ...data,
-      ...(data.timestamp === undefined ? {} : { timestamp: receiptTimestamp(data.timestamp) }),
+      ...fields,
+      ...(timestamp === undefined ? {} : { timestamp: receiptTimestamp(timestamp) }),
       updated_at: formatDate(new Date()),
     }
     await db
