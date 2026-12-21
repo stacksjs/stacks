@@ -183,7 +183,7 @@ export interface StacksRequestMarkers {
    * (`X-Request-ID`, `Server-Timing`) win a collision, because correlation is
    * this layer's to state.
    */
-  _responseHeaders?: Record<string, string>
+  _responseHeaders?: Record<string, string | string[]>
 
   /**
    * Callbacks to run once the response is known.

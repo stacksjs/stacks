@@ -1924,8 +1924,19 @@ function applyRequestedResponseHeaders(req: EnhancedRequest, headers: Headers): 
   if (!requested || typeof requested !== 'object')
     return
   for (const [name, value] of Object.entries(requested as Record<string, unknown>)) {
-    if (typeof value === 'string')
-      headers.set(name, value)
+    const isSetCookie = name.toLowerCase() === 'set-cookie'
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        if (typeof entry === 'string')
+          headers.append(name, entry)
+      }
+    }
+    else if (typeof value === 'string') {
+      if (isSetCookie)
+        headers.append(name, value)
+      else
+        headers.set(name, value)
+    }
   }
 }
 
@@ -2878,8 +2889,10 @@ function createMiddlewareHandler(
           try {
             const text = await response.clone().text()
             const parsed = JSON.parse(text)
-            // JSON-RPC has its own wire envelope; correlation belongs in headers.
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.jsonrpc !== '2.0') {
+            // JSON-RPC has its own wire envelope; RFC 9457 Problem Details already carries `requestId`.
+            const hasRequestId = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+              && (typeof parsed.requestId === 'string' || typeof parsed.request_id === 'string')
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.jsonrpc !== '2.0' && !hasRequestId) {
               const newHeaders = new Headers(response.headers)
               newHeaders.delete('content-length')
               setHeaders(newHeaders)
