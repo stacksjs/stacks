@@ -356,7 +356,7 @@ export default new Middleware({
 
     // Within the limit: ask the router to put the budget on the real response.
     if (result instanceof Response) {
-      const headers: Record<string, string> = { ...request._responseHeaders }
+      const headers: Record<string, string | string[]> = { ...request._responseHeaders }
       for (const name of RATE_LIMIT_HEADERS) {
         const value = result.headers.get(name)
         if (value !== null)

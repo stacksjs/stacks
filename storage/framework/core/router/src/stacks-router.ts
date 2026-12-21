@@ -2944,14 +2944,20 @@ function createMiddlewareHandler(
           try {
             const text = await response.clone().text()
             const parsed = JSON.parse(text)
-            // JSON-RPC has its own wire envelope; RFC 9457 Problem Details already carries `requestId`.
-            const hasRequestId = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-              && (typeof parsed.requestId === 'string' || typeof parsed.request_id === 'string')
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.jsonrpc !== '2.0' && !hasRequestId) {
+            // JSON-RPC owns its envelope. Refresh the correlation ID on replays
+            // while preserving the spelling used by Problem Details.
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.jsonrpc !== '2.0') {
+              if (typeof parsed.requestId === 'string' || errorMediaType === 'application/problem+json') {
+                parsed.requestId = reqId
+                delete parsed.request_id
+              }
+              else {
+                parsed.request_id = reqId
+              }
               const newHeaders = new Headers(response.headers)
               newHeaders.delete('content-length')
               setHeaders(newHeaders)
-              response = new Response(JSON.stringify({ ...parsed, request_id: reqId }), {
+              response = new Response(JSON.stringify(parsed), {
                 status: response.status,
                 statusText: response.statusText,
                 headers: newHeaders,

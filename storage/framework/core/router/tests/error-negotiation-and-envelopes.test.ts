@@ -87,8 +87,21 @@ describe('error negotiation, envelope consistency, and Set-Cookie preservation',
     expect(res.headers.get('content-type')).toContain('application/problem+json')
     const body = await res.json()
     expect(body.code).toBe('duplicate_order')
-    expect(typeof body.requestId).toBe('string')
+    expect(body.requestId).toBe(res.headers.get('X-Request-ID'))
     expect(body.request_id).toBeUndefined()
+  })
+
+  it('refreshes a previous Problem Details request ID without adding a second spelling', async () => {
+    const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+    router.get('/previous-problem', () => Response.json({ title: 'Conflict', requestId: 'previous' }, {
+      status: 409,
+      headers: { 'Content-Type': 'application/problem+json' },
+    }))
+    const response = await router.handleRequest(new Request('http://localhost/previous-problem'))
+    const requestId = response.headers.get('X-Request-ID')
+    expect(requestId).toBeTruthy()
+    expect(requestId).not.toBe('previous')
+    expect(await response.json()).toEqual({ title: 'Conflict', requestId })
   })
 
   it('appends middleware Set-Cookie headers instead of overwriting existing response cookies', async () => {

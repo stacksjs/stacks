@@ -44,8 +44,8 @@ describe('router exception reporting and renderable safety', () => {
     const res = await router.handleRequest(new Request('http://localhost/explode-action', {
       headers: { Accept: 'application/json' },
     }))
-    await new Promise(resolve => setTimeout(resolve, 25))
 
+    await log.flush()
     expect(res.status).toBe(500)
     expect(errorLogs).toHaveLength(1)
     expect(events).toHaveLength(1)
@@ -69,8 +69,8 @@ describe('router exception reporting and renderable safety', () => {
     const res = await router.handleRequest(new Request('http://localhost/mw-boom', {
       headers: { Accept: 'application/json' },
     }))
-    await new Promise(resolve => setTimeout(resolve, 25))
 
+    await log.flush()
     expect(res.status).toBe(500)
     expect(errorLogs).toHaveLength(1)
     expect(events).toHaveLength(1)
