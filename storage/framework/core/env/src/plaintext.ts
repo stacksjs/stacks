@@ -1,5 +1,6 @@
-import { isEncryptedValue } from './encrypted-value'
 import { isValidPublicKey } from './crypto'
+import { isEncryptedValue } from './encrypted-value'
+import { isPureVariableReference } from './variable-reference'
 
 // Re-exported so `@stacksjs/env` keeps the same public surface.
 export { isEncryptedValue }
@@ -72,9 +73,6 @@ export const SECRET_NAME_PATTERN: RegExp
  */
 const PUBLIC_METADATA_PATTERN = /^DOTENV_PUBLIC_KEY/
 
-/** A value that refers to another variable rather than holding one. */
-const EXPANSION_PATTERN = /^\$\{[^}]+\}$/
-
 export type PlaintextReason = 'plaintext-secret' | 'plaintext-value' | 'invalid-public-key' | 'private-key-material'
 
 export interface PlaintextFinding {
@@ -127,7 +125,7 @@ export function plaintextSecrets(
       continue
     if (PUBLIC_METADATA_PATTERN.test(key))
       continue
-    if (EXPANSION_PATTERN.test(value.trim()))
+    if (isPureVariableReference(value.trim()))
       continue
 
     const looksSecret = SECRET_NAME_PATTERN.test(key)
