@@ -1,5 +1,16 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.887...v0.75.888)
+
+## 🔧 Chores
+
+- **deps**: record desktop and sanitizer 0.2.1062 in pantry.lock ([774ee47](https://github.com/stacksjs/stacks/commit/774ee47)) _(by Chris Breuer)_
+- **deps**: move @stacksjs/desktop and @stacksjs/sanitizer to 0.2.1062 ([61df863](https://github.com/stacksjs/stacks/commit/61df863)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.886...v0.75.887)
 
 ## 🐛 Bug Fixes
