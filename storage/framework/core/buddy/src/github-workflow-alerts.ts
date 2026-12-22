@@ -42,7 +42,7 @@ exports.handler = async (event) => {
 }
 `
 
-export function validateWorkflowTokenExpiry(expiresOn: string, now = new Date()): Date {
+export function validateWorkflowTokenExpiry(expiresOn: string, now: Date = new Date()): Date {
   const date = new Date(`${expiresOn}T18:00:00.000Z`)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresOn) || !Number.isFinite(+date) || date.toISOString().slice(0, 10) !== expiresOn)
     throw new Error('Specify the token expiry date as YYYY-MM-DD')
@@ -85,7 +85,7 @@ function workflowExpiryReminders(name: string, expiresOn: string, now: Date) {
   }
 }
 
-export function rearmWorkflowAlertsTemplate(templateBody: string, name: string, expiresOn: string, now = new Date()): string {
+export function rearmWorkflowAlertsTemplate(templateBody: string, name: string, expiresOn: string, now: Date = new Date()): string {
   const template = JSON.parse(templateBody)
   if (template.Description !== templateDescription || !template.Resources?.ScheduleGroup || !template.Resources?.ScheduleRole || !template.Resources?.Mailer || !template.Outputs?.ExpiresOn)
     throw new Error('The existing CloudFormation template is not a Buddy GitHub workflow alert stack')
@@ -101,7 +101,7 @@ export function rearmWorkflowAlertsTemplate(templateBody: string, name: string, 
   return JSON.stringify(template)
 }
 
-export function workflowAlertsTemplate(options: GitHubWorkflowAlerts, now = new Date()): string {
+export function workflowAlertsTemplate(options: GitHubWorkflowAlerts, now: Date = new Date()): string {
   const { name, expiresOn, from, to, heartbeatMinutes = 40 } = options
   validateWorkflowScheduleName(name)
   if (![from, to].every(address => /^[\w.!#$%&'*+/=?^_\x60{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(address)))

@@ -24,7 +24,7 @@ const defaultClient: ClientFactory = async (region) => {
   return new DynamoDBClient(region)
 }
 
-export async function mailUserClient(settings?: MailboxUserBackend, factory: ClientFactory = defaultClient) {
+export async function mailUserClient(settings?: MailboxUserBackend, factory: ClientFactory = defaultClient): Promise<{ client: MailUserClient, table: string }> {
   const { table, region } = resolveMailUserBackend(settings)
   return { client: await factory(region), table }
 }

@@ -351,7 +351,7 @@ const commandRegistry: Record<string, CommandLoader> = {
 }
 
 // Commands that are commonly used together (for batch loading optimization)
-const commandGroups = {
+const commandGroups: Record<'minimal' | 'development' | 'database' | 'scaffolding' | 'deployment' | 'info', string[]> = {
   'minimal': ['version', 'help'],
   'development': ['dev', 'build', 'test', 'lint'],
   'database': ['migrate', 'seed', 'fresh'],

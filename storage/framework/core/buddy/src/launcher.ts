@@ -54,7 +54,7 @@ export function isMachineCommand(command: string | undefined): boolean {
  * `tests/launcher.test.ts` reads the command sources and fails when this list
  * and they disagree.
  */
-export const SHORT_P_IS_NOT_PROJECT = ['build', 'make', 'preview', 'serve', 'serve:api', 'share']
+export const SHORT_P_IS_NOT_PROJECT: string[] = ['build', 'make', 'preview', 'serve', 'serve:api', 'share']
 
 export interface ProjectSelector {
   /** What was typed after the flag. */

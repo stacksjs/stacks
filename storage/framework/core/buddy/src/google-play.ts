@@ -209,7 +209,7 @@ export function googlePlayCredentials(env: Record<string, string | undefined> = 
  */
 export async function googlePlayServiceAccountJwt(
   credentials: GooglePlayServiceAccountCredentials,
-  nowSeconds = Math.floor(Date.now() / 1000),
+  nowSeconds: number = Math.floor(Date.now() / 1000),
 ): Promise<string> {
   const der = Buffer.from(
     credentials.privateKey.replace(/-----BEGIN [^-]+-----|-----END [^-]+-----|\s+/g, ''),
@@ -433,7 +433,7 @@ export class GooglePlayPublisher {
     token: string,
     private fetchImpl: typeof fetch = fetch,
     private tokenProvider?: () => Promise<{ token: string, renewAt: number }>,
-    renewAt = Number.POSITIVE_INFINITY,
+    renewAt: number = Number.POSITIVE_INFINITY,
     private now: () => number = Date.now,
   ) {
     this.token = token
