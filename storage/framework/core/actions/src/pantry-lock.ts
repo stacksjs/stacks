@@ -13,6 +13,8 @@
  * declared Pantry installer; this validator never rewrites its selected pins.
  * Current workspace declarations also come from Bun's freshly generated lock,
  * so a self-consistent but stale Pantry workspace cannot pass validation.
+ * A single-package app's lock records no workspaces at all, only its system
+ * packages, so there the declarations have nothing to be compared against.
  */
 
 /** The manifest fields whose ranges a lockfile is expected to honour. */
@@ -118,6 +120,32 @@ function systemBlockProblems(root: Record<string, unknown> | undefined, baseline
 }
 
 /**
+ * Whether a lockfile describes a Pantry workspace graph at all.
+ *
+ * Pantry records workspaces only for a workspace install. A single-package
+ * project installs its deps file as a standalone project, and that lock holds
+ * system packages alone, so there are no workspace declarations in it for a
+ * release bump to leave stale. Bun's lock still lists a root workspace for the
+ * same project, which is why the comparison below has to ask Pantry's lock,
+ * not Bun's, whether there is anything to compare.
+ *
+ * The committed lock counts too: a workspace lock that comes back with no
+ * workspaces dropped them, and that must still be refused.
+ */
+function recordsWorkspaces(lock: string | null): boolean {
+  if (!lock)
+    return false
+
+  try {
+    const workspaces = (JSON.parse(lock) as PantryLock).workspaces
+    return !!workspaces && Object.keys(workspaces).length > 0
+  }
+  catch {
+    return false
+  }
+}
+
+/**
  * Why this lockfile must not be committed, or an empty list when it is sound.
  *
  * Returns messages rather than throwing so the caller can report every problem
@@ -141,7 +169,7 @@ export function pantryLockViolations(
   const workspaces = parsed.workspaces ?? {}
   const resolved = resolvedVersions(parsed.packages ?? {})
 
-  if (declarations) {
+  if (declarations && (Object.keys(workspaces).length > 0 || recordsWorkspaces(baseline))) {
     for (const [workspacePath, current] of Object.entries(declarations)) {
       const recorded = workspaces[workspacePath]
       const label = workspacePath || 'the workspace root'

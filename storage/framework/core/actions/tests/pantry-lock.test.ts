@@ -174,6 +174,30 @@ describe('pantryLockViolations', () => {
     expect(pantryLockViolations(lockOf(neverHadOne), lockOf(neverHadOne))).toEqual([])
   })
 
+  it('accepts a standalone project lock, which records no workspaces to compare', () => {
+    // A single-package app installs its deps.yaml as a standalone project, and
+    // Pantry writes that lock with system packages only. Bun's lock still has
+    // a root workspace, but there is no Pantry workspace graph for a release
+    // bump to leave stale (tipami's v1.0.0-rc.1 was refused on exactly this).
+    const standalone = lockOf({
+      version: '1.0',
+      packages: { 'bun.sh@1.4.5': { name: 'bun.sh', version: '1.4.5', resolved: 'registry:bun.sh@1.4.5' } },
+    })
+    const bunDeclarations = { '': { name: 'tipami', dependencies: { stacks: '^0.75.886' } } }
+
+    expect(pantryLockViolations(standalone, standalone, bunDeclarations)).toEqual([])
+  })
+
+  it('still refuses a lock that dropped the workspaces its committed lock recorded', () => {
+    const dropped = lockOf({ version: '1.0', packages: sound.packages })
+
+    expect(pantryLockViolations(dropped, committed, clone().workspaces)).toEqual([
+      'the workspace root: current workspace is missing from pantry.lock',
+      'storage/framework/core/mobile: current workspace is missing from pantry.lock',
+      'the root "system" block was dropped (it pinned bun.sh, curl.se, git-scm.org, sqlite.org), so CI would have no toolchain to provision',
+    ])
+  })
+
   it('reports unparseable JSON instead of throwing', () => {
     const problems = pantryLockViolations('{ this is not json', committed)
     expect(problems).toHaveLength(1)
