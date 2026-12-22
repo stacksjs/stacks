@@ -5,8 +5,22 @@ import { createConnection, createServer } from 'node:net'
 const MAX_WAITING_SOCKETS = 256
 const WAITING_SOCKET_TIMEOUT_MS = 15_000
 
-export function createServeRelay(host: string, port: number, onActivity?: () => void) {
-  let current: ReturnType<typeof createTarget> | undefined
+export interface ServeRelayTarget {
+  connect: (client: Socket, id: number) => void
+  onMessage: (message: unknown) => void
+  close: () => void
+  drain: (timeoutMs: number) => Promise<void>
+}
+
+export interface ServeRelay {
+  listening: Promise<number>
+  createTarget: (port: number, send: (message: unknown) => boolean) => ServeRelayTarget
+  promote: (target: ServeRelayTarget) => void
+  stop: () => void
+}
+
+export function createServeRelay(host: string, port: number, onActivity?: () => void): ServeRelay {
+  let current: ServeRelayTarget | undefined
   let sequence = 0
   // The port opens before the first worker can answer, so a port that is
   // already taken fails at once. A connection that arrives in between waits
@@ -48,11 +62,11 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
     })
   })
 
-  function createTarget(port: number, send: (message: unknown) => boolean) {
+  function createTarget(port: number, send: (message: unknown) => boolean): ServeRelayTarget {
     const connections = new Map<number, { close: () => void, accept: () => void }>()
     let drained: (() => void) | undefined
     return {
-      connect(client: Socket, id: number) {
+      connect(client: Socket, id: number): void {
         const { remoteAddress: address, remotePort: portOfPeer } = client
         if (!address || !portOfPeer) {
           client.destroy()
@@ -97,16 +111,16 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
             close()
         })
       },
-      onMessage(message: unknown) {
+      onMessage(message: unknown): void {
         if (message && typeof message === 'object' && 'type' in message && message.type === 'stacks:serve-peer-ready'
           && 'id' in message && typeof message.id === 'number')
           connections.get(message.id)?.accept()
       },
-      close() {
+      close(): void {
         for (const connection of connections.values())
           connection.close()
       },
-      async drain(timeoutMs: number) {
+      async drain(timeoutMs: number): Promise<void> {
         if (!connections.size)
           return
         const { promise, resolve } = Promise.withResolvers<void>()
@@ -126,7 +140,7 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
   return {
     listening,
     createTarget,
-    promote(target: ReturnType<typeof createTarget>) {
+    promote(target: ServeRelayTarget): void {
       current = target
       for (const [client, entry] of waiting) {
         clearTimeout(entry.timer)
@@ -136,7 +150,7 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
           target.connect(client, ++sequence)
       }
     },
-    stop() {
+    stop(): void {
       current = undefined
       for (const [client, entry] of waiting) {
         clearTimeout(entry.timer)

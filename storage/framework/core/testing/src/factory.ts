@@ -688,11 +688,20 @@ export function factory<T extends object = RowAttributes>(modelName: string): Fa
   return new FactoryBuilder<T, false>(modelName)
 }
 
+export interface FactoryFacade {
+  define: typeof defineFactory
+  state: typeof defineFactoryState
+  for: typeof factory
+  make: typeof factory
+  clear: typeof clearFactoryDefinitions
+  reset: typeof clearFactoryDefinitions
+}
+
 /**
  * Static facade for registering custom test factories and states alongside ORM
  * model definitions.
  */
-export const Factory = {
+export const Factory: FactoryFacade = {
   define: defineFactory,
   state: defineFactoryState,
   for: factory,

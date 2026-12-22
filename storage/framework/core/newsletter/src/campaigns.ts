@@ -965,7 +965,23 @@ export async function campaignStats(campaignId: number): Promise<CampaignStats> 
   }
 }
 
-export const campaigns = {
+export interface CampaignsFacade {
+  create: (input: CreateCampaignInput) => Promise<CampaignRow>
+  find: (id: number) => Promise<CampaignRow | undefined>
+  update: (id: number, patch: Partial<CreateCampaignInput>) => Promise<CampaignRow | undefined>
+  recipients: (
+    id: number,
+    options?: ResolveCampaignRecipientsOptions,
+  ) => Promise<Array<CampaignRecipient & { variant?: ResolvedCampaignVariant }>>
+  sendNow: (id: number, options?: SendCampaignOptions) => Promise<{ ok: boolean, campaignId: number }>
+  schedule: (id: number, scheduledAt: Date | string, options?: SendCampaignOptions) => Promise<{ ok: boolean, campaignId: number, scheduledAt: string }>
+  pause: typeof pauseCampaign
+  resume: typeof resumeCampaign
+  stats: typeof campaignStats
+  cancel: (id: number) => Promise<CampaignRow | undefined>
+}
+
+export const campaigns: CampaignsFacade = {
   async create(input: CreateCampaignInput): Promise<CampaignRow> {
     const emailListId = await resolveListId(input)
     const data = campaignCreateData(input, emailListId)
