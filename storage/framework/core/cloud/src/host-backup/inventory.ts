@@ -26,8 +26,8 @@ export interface BackupInventory {
   legacy_external_databases?: Array<{ project: string, env_file: string, reason: string }>
 }
 
-export const postgresCommand = ['runuser', '-u', 'postgres', '--']
-export const psql = [...postgresCommand, '/usr/local/bin/psql', '-v', 'ON_ERROR_STOP=1', '-Atc']
+export const postgresCommand: string[] = ['runuser', '-u', 'postgres', '--']
+export const psql: string[] = [...postgresCommand, '/usr/local/bin/psql', '-v', 'ON_ERROR_STOP=1', '-Atc']
 
 export function databaseName(name: string): string {
   if (!/^[a-z0-9_]+$/i.test(name) || !/[a-z0-9]/i.test(name))

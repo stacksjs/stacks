@@ -138,7 +138,7 @@ export function managedSites(webRoot: string): Array<{ site: string, project: st
   return sites.sort((a, b) => a.site.localeCompare(b.site))
 }
 
-export function releaseCandidates(site: string, references: ReadonlySet<string>, now = Date.now()): string[] {
+export function releaseCandidates(site: string, references: ReadonlySet<string>, now: number = Date.now()): string[] {
   site = realpathSync(site)
   const releases = join(site, 'releases')
   const current = join(site, 'current')

@@ -1,6 +1,6 @@
 import type { BackupStatus } from './backup'
 
-export const recoveryPointSeconds = 15 * 60
+export const recoveryPointSeconds: number = 15 * 60
 
 export function staleRecoveryProviders(status: BackupStatus, project: string, providers: readonly string[], now: number): string[] {
   return providers.filter((provider) => {

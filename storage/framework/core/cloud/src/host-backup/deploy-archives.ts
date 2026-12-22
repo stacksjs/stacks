@@ -34,7 +34,7 @@ function backupFile(path: string): BackupFile | undefined {
   }
 }
 
-export function cleanupStaging(directory: string, references: ReadonlySet<string>, apply: boolean, now = Date.now()): void {
+export function cleanupStaging(directory: string, references: ReadonlySet<string>, apply: boolean, now: number = Date.now()): void {
   const marker = join(directory, stagingMarker)
   if (!lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()
     || !lstatSync(marker, { throwIfNoEntry: false })?.isFile()
@@ -58,7 +58,7 @@ export function cleanupStaging(directory: string, references: ReadonlySet<string
   }
 }
 
-export function cleanupRestoreChecks(directory: string, references: ReadonlySet<string>, apply: boolean, now = Date.now()): void {
+export function cleanupRestoreChecks(directory: string, references: ReadonlySet<string>, apply: boolean, now: number = Date.now()): void {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (!entry.name.startsWith('.restore-check-') || !entry.isDirectory())
       continue
@@ -74,7 +74,7 @@ export function cleanupRestoreChecks(directory: string, references: ReadonlySet<
   }
 }
 
-export function deploymentBackups(directory: string, references: ReadonlySet<string>, now = Date.now()): { uploads: BackupFile[], removals: BackupFile[] } {
+export function deploymentBackups(directory: string, references: ReadonlySet<string>, now: number = Date.now()): { uploads: BackupFile[], removals: BackupFile[] } {
   const groups = new Map<string, BackupFile[]>()
   for (const name of readdirSync(directory).sort().reverse()) {
     const match = backupName.exec(name)

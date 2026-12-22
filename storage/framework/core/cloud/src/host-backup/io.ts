@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { parseEnv } from 'node:util'
 
-export const GiB = 1024 ** 3
+export const GiB: number = 1024 ** 3
 
 export function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, 'utf8'))
