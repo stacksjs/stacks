@@ -875,7 +875,7 @@ async function unvendorCore(path: string, options: NewOptions, withBun: boolean)
  * development until someone ran `buddy setup`. `buddy setup` regenerates the
  * same file from the same config, so they stay one source.
  */
-export async function generatePantryDeps(path: string) {
+export async function generatePantryDeps(path: string): Promise<void> {
   try {
     if (await optimizePantryDeps(path, { preferYaml: true }) && existsSync(resolve(path, 'deps.yaml')))
       rmSync(resolve(path, 'deps.yml'), { force: true })

@@ -17,7 +17,7 @@ export function isInterruptedWorkflowRead(error: unknown): boolean {
 }
 
 /** The installed CLI owns interactive authentication; CI supplies a scoped key. */
-export function projectWorkflowClient(config: WorkflowConfig) {
+export function projectWorkflowClient(config: WorkflowConfig): ReturnType<typeof reviewOsWorkflows> {
   if (process.env.REVIEWOS_TOKEN) return reviewOsWorkflows({ origin: config.origin, repository: config.repository, token: process.env.REVIEWOS_TOKEN })
   const instance = config.origin.replace(/\/$/, '')
   return reviewOsWorkflows({ origin: config.origin, repository: config.repository, fetch: async (input, init) => {

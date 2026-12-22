@@ -453,7 +453,7 @@ export function applyAppChangelogTemplate(root: string, identity: AppIdentity): 
 }
 
 /** The registry line a new app's `bunfig.toml` carries. */
-export const APP_REGISTRY_LINE = `registry = "${PANTRY_NPM_REGISTRY}/"`
+export const APP_REGISTRY_LINE: string = `registry = "${PANTRY_NPM_REGISTRY}/"`
 
 /** The framework's scope, pinned to Pantry in a new app's install config. */
 export const FRAMEWORK_SCOPE = '@stacksjs'

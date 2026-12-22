@@ -132,7 +132,7 @@ export function chooseInstaller(cwd: string, requested?: UnvendorInstaller): str
  * `buddy new` the same tolerance: eight minutes of waiting in all, past the
  * seven that window lasted.
  */
-export const INSTALL_RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 90_000, 120_000, 180_000]
+export const INSTALL_RETRY_DELAYS_MS: number[] = [15_000, 30_000, 60_000, 90_000, 120_000, 180_000]
 
 /**
  * Run an install, retrying a failure after each of `delaysMs`.
