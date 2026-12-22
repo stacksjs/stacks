@@ -133,6 +133,17 @@ export interface HealthCheckConfig {
   maxJobAgeCritical?: number
   maxErrorRateWarning?: number
   maxErrorRateCritical?: number
+  /**
+   * How far back a failed job still counts, in hours (default 24; 0 counts
+   * every row). `failed_jobs` keeps its history until it is pruned, so
+   * without a window one bad week reports an unhealthy queue forever.
+   */
+  failedWindowHours?: number
+  /**
+   * Failures needed before the error rate is judged (default 5). An idle
+   * queue holding one failed job has a 100% error rate and nothing wrong.
+   */
+  minFailedForErrorRate?: number
   queues?: string[]
 }
 
@@ -145,6 +156,8 @@ const defaultConfig: HealthCheckConfig = {
   maxJobAgeCritical: 86400,
   maxErrorRateWarning: 0.1,
   maxErrorRateCritical: 0.5,
+  failedWindowHours: 24,
+  minFailedForErrorRate: 5,
 }
 
 /**
@@ -161,7 +174,11 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
     // Project only the columns health checks need instead of pulling full job
     // payloads and stack traces into memory.
     const jobs = await db.selectFrom('jobs').select(['queue', 'reserved_at', 'available_at', 'created_at'] as never).execute() as unknown as QueuedJobRow[]
-    const failedJobs = await db.selectFrom('failed_jobs').select(['queue'] as never).execute() as unknown as QueuedJobRow[]
+    const failedQuery = db.selectFrom('failed_jobs').select(['queue'] as never)
+    const failedSince = failedJobCutoff(cfg.failedWindowHours, now.getTime())
+    const failedJobs = await (failedSince
+      ? failedQuery.where('failed_at' as never, '>=', failedSince as never)
+      : failedQuery).execute() as unknown as QueuedJobRow[]
 
     // Group jobs by queue
     const queueMap = new Map<string, { pending: number; processing: number; delayed: number; oldestAge?: number }>()
@@ -319,7 +336,8 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
       overallStatus = 'degraded'
     }
 
-    if (errorRate >= cfg.maxErrorRateCritical!) {
+    const judgeErrorRate = totalFailed >= cfg.minFailedForErrorRate!
+    if (judgeErrorRate && errorRate >= cfg.maxErrorRateCritical!) {
       overallStatus = 'unhealthy'
       alerts.push({
         level: 'critical',
@@ -327,7 +345,7 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
         timestamp: now.toISOString(),
       })
     }
-    else if (errorRate >= cfg.maxErrorRateWarning!) {
+    else if (judgeErrorRate && errorRate >= cfg.maxErrorRateWarning!) {
       if (overallStatus === 'healthy') overallStatus = 'degraded'
       alerts.push({
         level: 'warning',
@@ -440,4 +458,14 @@ export function utcSeconds(value: string): number {
   const text = String(value).trim()
   const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)
   return Math.floor(new Date(zoned ? text : `${text.replace(' ', 'T')}Z`).getTime() / 1000)
+}
+
+/**
+ * The oldest `failed_at` the health check still counts, in the zoneless UTC
+ * form the worker stores it in; `null` when every row counts.
+ */
+export function failedJobCutoff(hours: number | undefined, nowMs: number = Date.now()): string | null {
+  if (!hours || !Number.isFinite(hours) || hours <= 0)
+    return null
+  return new Date(nowMs - hours * 3_600_000).toISOString().slice(0, 19).replace('T', ' ')
 }

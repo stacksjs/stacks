@@ -242,6 +242,7 @@ export {
 export {
   checkQueueHealth,
   createHealthCheckHandler,
+  failedJobCutoff,
   isQueueHealthy,
   queuedJobState,
   type HealthAlert,

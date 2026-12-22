@@ -441,6 +441,11 @@ if (!await isQueueHealthy()) {
 }
 ```
 
+Failed jobs count for 24 hours, because `failed_jobs` keeps its history until
+you prune it. Pass `failedWindowHours` to change that (`0` counts every row).
+The error rate is judged once five jobs have failed in that window; change it
+with `minFailedForErrorRate`.
+
 ## Testing Jobs
 
 ```typescript
