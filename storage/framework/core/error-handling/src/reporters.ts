@@ -1,5 +1,8 @@
 import type { ErrorReport, ErrorReportContext, ErrorReporter } from '@stacksjs/types'
 import process from 'node:process'
+import { errorTags, setErrorTag } from './context'
+
+export { errorTags, setErrorTag }
 
 const registered: ErrorReporter[] = []
 const reported = new WeakSet<Error>()
@@ -90,7 +93,9 @@ export function captureError(
   reported.add(error)
   if (source !== undefined)
     reported.add(source)
-  const event: ErrorReport = { error, ...(context ? { context } : {}) }
+  const tags = errorTags()
+  const withTags = tags ? { ...context, tags: { ...tags, ...context?.tags } } : context
+  const event: ErrorReport = { error, ...(withTags ? { context: withTags } : {}) }
 
   // A reporter may register or detach callbacks while handling the event.
   for (const reporter of [...registered]) {

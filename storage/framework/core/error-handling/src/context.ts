@@ -161,3 +161,31 @@ export const errorContext = {
     state.user = null
   },
 }
+
+const TAG_KEY = /^[\w.-]{1,64}$/
+
+/**
+ * Label whatever is reported while the current request is served, for
+ * example `setErrorTag('team', String(team.id))` in middleware, so a reporter
+ * can filter one account's errors. Tags stay with that request: a concurrent
+ * one never sees them. Outside a request or `errorContext.run()` scope this
+ * does nothing and returns false.
+ *
+ * Keys are 1-64 word characters, dots or dashes; values are cut to 200
+ * characters. Never put a secret or personal data in a tag.
+ */
+export function setErrorTag(key: string, value: string | number | boolean): boolean {
+  if (!TAG_KEY.test(key))
+    return false
+  const state = getActiveState(true)
+  if (!state)
+    return false
+  state.tags.set(key, String(value).slice(0, 200))
+  return true
+}
+
+/** The tags set on the current request or error-context scope, if any. */
+export function errorTags(): Record<string, string> | undefined {
+  const tags = errorContext.getTags()
+  return Object.keys(tags).length > 0 ? tags : undefined
+}

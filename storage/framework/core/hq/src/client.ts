@@ -115,10 +115,15 @@ export interface LogReader {
 export interface IssueQuery {
   /** e.g. `unresolved`, `resolved`. Omit for every status. */
   status?: string
-  /** Filter by a single `key:value` tag (e.g. `'team:42'`) or multiple tags. */
-  tag?: string | string[]
+  /**
+   * Filter by a `key:value` tag string, multiple tag strings, or an object
+   * `{ key: 'team', value: 42 }` matching `setErrorTag('team', 42)`.
+   */
+  tag?: string | string[] | { key: string, value: string | number }
   /** Only return issues seen since this ISO timestamp or date. */
   since?: string
+  /** With `tag`: the window of events, in days (BugHQ takes 1 to 90, 14 by default). */
+  sinceDays?: number
   /** Maximum number of issues to return. */
   limit?: number
 }
@@ -133,6 +138,9 @@ export interface Issue {
   count: number
   firstSeen: string | null
   lastSeen: string | null
+  /** With a `tag` query: how many of the issue's events in the window carried the tag, and the latest. */
+  tagCount?: number
+  tagLastSeen?: string | null
 }
 
 export interface IssueReader {
@@ -317,6 +325,7 @@ function toIssue(value: unknown): Issue | null {
     count: Number(value.count ?? 0) || 0,
     firstSeen: text(value.first_seen),
     lastSeen: text(value.last_seen),
+    ...(value.tag_count == null ? {} : { tagCount: Number(value.tag_count) || 0, tagLastSeen: text(value.tag_last_seen) }),
   }
 }
 
@@ -820,18 +829,31 @@ export function createHqClient(options: HqClientOptions): HqClient {
         const params = new URLSearchParams()
         if (query.status)
           params.set('status', query.status)
+        let hasTag = false
         if (Array.isArray(query.tag)) {
           for (const entry of query.tag) {
             const trimmed = entry.trim()
-            if (trimmed)
+            if (trimmed) {
               params.append('tag', trimmed)
+              hasTag = true
+            }
           }
         }
         else if (typeof query.tag === 'string' && query.tag.trim()) {
           params.set('tag', query.tag.trim())
+          hasTag = true
+        }
+        else if (query.tag && typeof query.tag === 'object') {
+          const key = query.tag.key.trim()
+          if (key) {
+            params.set('tag', `${key}:${query.tag.value}`)
+            hasTag = true
+          }
         }
         if (query.since)
           params.set('since', query.since)
+        else if (hasTag && query.sinceDays !== undefined)
+          params.set('since', `${Math.round(query.sinceDays)}d`)
         if (query.limit !== undefined)
           params.set('limit', String(query.limit))
         return read('bughq', config => project(config, '/issues', params), body => isRow(body) ? all(body.issues, toIssue) : null)

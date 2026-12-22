@@ -161,6 +161,19 @@ describe('readers', () => {
     expect(calls[1]!.url).toBe('https://bughq.test/api/projects/p%201/issues?tag=team%3A42&tag=env%3Aprod')
   })
 
+  test('issues.list supports object event tag with sinceDays and tagCount/tagLastSeen (#3716, #3717)', async () => {
+    const { fetch, calls } = respond({ issues: [{ id: 'i2', title: 'RangeError', status: 'unresolved', count: 40, last_seen: '2026-03-04', tag_count: '3', tag_last_seen: '2026-03-03' }] })
+    const result = await createHqClient({ services, fetch }).issues.list({ tag: { key: 'team', value: 42 }, sinceDays: 30 })
+    expect(calls[0]!.url).toBe('https://bughq.test/api/projects/p%201/issues?tag=team%3A42&since=30d')
+    expect(result).toMatchObject({ ok: true, data: [{ id: 'i2', count: 40, tagCount: 3, tagLastSeen: '2026-03-03' }] })
+
+    const plain = respond({ issues: [{ id: 'i3', title: 'Error', status: 'unresolved', count: 1 }] })
+    const untagged = await createHqClient({ services, fetch: plain.fetch }).issues.list({ sinceDays: 30 })
+    expect(plain.calls[0]!.url).toBe('https://bughq.test/api/projects/p%201/issues')
+    expect(untagged).toMatchObject({ ok: true, data: [{ id: 'i3' }] })
+    expect(untagged.ok && untagged.data[0]!.tagCount).toBeUndefined()
+  })
+
   test('a project reader without a project, or a refused key, is unavailable', async () => {
     const noProject = createHqClient({ services: { loghq: { url: 'https://loghq.test', readKey: 'k' } }, ...respond({ logs: [] }) })
     expect(await noProject.logs.list()).toMatchObject({ ok: false, reason: 'not_configured' })
