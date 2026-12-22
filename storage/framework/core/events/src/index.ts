@@ -1102,7 +1102,19 @@ export interface TeamInvitationAcceptedEvent {
   userId: number
   email: string
   role: string
+  /** Who sent the invitation, when it was recorded. */
   invitedBy: number | null
+}
+
+/** A manager changed a member's role or status. A side that did not change is `null` (stacksjs/stacks#3730). */
+export interface TeamMemberUpdatedEvent {
+  teamId: number
+  memberId: number
+  userId: number
+  role: { from: string, to: string } | null
+  status: { from: string, to: string } | null
+  /** The manager who made the change, when the request was signed in. */
+  by: number | null
 }
 
 /** A team member's role changed by a team manager or admin (stacksjs/stacks#3730). */
@@ -1118,7 +1130,10 @@ export interface TeamMemberRoleChangedEvent {
 export interface TeamMemberRemovedEvent {
   teamId: number
   userId: number
+  role: string
   removedBy: number | null
+  /** Alias for `removedBy`: the manager who removed them, or the member who left. */
+  by: number | null
   left: boolean
 }
 
@@ -1127,10 +1142,13 @@ export interface TeamOwnershipTransferredEvent {
   teamId: number
   from: number
   to: number
+  /** The role the previous owner has now. */
+  previousOwnerRole: string
 }
 
 export interface TeamEvents {
   'team:invitation-accepted': TeamInvitationAcceptedEvent
+  'team:member-updated': TeamMemberUpdatedEvent
   'team:member-role-changed': TeamMemberRoleChangedEvent
   'team:member-removed': TeamMemberRemovedEvent
   'team:ownership-transferred': TeamOwnershipTransferredEvent

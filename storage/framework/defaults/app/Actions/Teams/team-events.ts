@@ -10,11 +10,19 @@ export type TeamEventName = keyof TeamEvents
  * Dispatch a team membership event after the surrounding database transaction
  * commits (and not at all if the transaction rolls back), mirroring
  * `announceSecurityEvent` (stacksjs/stacks#3730). Outside a transaction the
- * event is dispatched immediately.
+ * event is dispatched immediately. A listener that throws is logged without
+ * altering the action's answer because the membership has already committed.
  */
 export function announceTeamEvent<K extends TeamEventName>(event: K, payload: StacksEvents[K]): void {
   const send = (): void => {
-    dispatch(event, payload)
+    try {
+      const sent = dispatch(event, payload) as unknown
+      if (sent instanceof Promise)
+        sent.catch(error => console.warn(`[teams] A ${event} listener failed:`, error))
+    }
+    catch (error) {
+      console.warn(`[teams] A ${event} listener failed:`, error)
+    }
   }
   if (!enqueueAfterCommit(send))
     send()
@@ -36,4 +44,9 @@ export async function resolveTeamEventActorId(request: RequestInstance): Promise
     return null
   const id = Number(raw)
   return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
+/** Alias for `resolveTeamEventActorId` (stacksjs/stacks#3730). */
+export function teamActorId(request: RequestInstance): Promise<number | null> {
+  return resolveTeamEventActorId(request)
 }

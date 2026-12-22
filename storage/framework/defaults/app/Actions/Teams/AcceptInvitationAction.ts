@@ -131,16 +131,18 @@ export default new Action({
         const saved = await lockRow(trx, 'team_invitations', { id: Number(invitation.id), team_id: teamId })
         if (saved?.status !== 'accepted' || Number(saved.accepted_by_user_id) !== userId || saved.pending_key != null)
           throw new TeamStateConflictError('The invitation could not be marked accepted. Try again.')
-        const rawInvitedBy = invitation.invited_by_user_id
-        const parsedInvitedBy = rawInvitedBy !== null && rawInvitedBy !== undefined ? Number(rawInvitedBy) : Number.NaN
-        announceTeamEvent('team:invitation-accepted', {
-          teamId,
-          invitationId: Number(invitation.id),
-          userId,
-          email: invitedEmail,
-          role: String(invitation.role),
-          invitedBy: Number.isSafeInteger(parsedInvitedBy) && parsedInvitedBy > 0 ? parsedInvitedBy : null,
-        })
+        if (!existing) {
+          const rawInvitedBy = invitation.invited_by_user_id
+          const parsedInvitedBy = rawInvitedBy !== null && rawInvitedBy !== undefined ? Number(rawInvitedBy) : Number.NaN
+          announceTeamEvent('team:invitation-accepted', {
+            teamId,
+            invitationId: Number(invitation.id),
+            userId,
+            email: invitedEmail,
+            role: String(invitation.role),
+            invitedBy: Number.isSafeInteger(parsedInvitedBy) && parsedInvitedBy > 0 ? parsedInvitedBy : null,
+          })
+        }
         return { alreadyMember: Boolean(existing) }
       })
     }

@@ -98,6 +98,7 @@ export default new Action({
           teamId,
           from: requesterId,
           to: targetUserId,
+          previousOwnerRole,
         })
         return previousOwnerRole
       })

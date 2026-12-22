@@ -118,12 +118,34 @@ export const teamRemovedListener = defineListener({
   handle: (payload) => {
     const teamId: number = payload.teamId
     const userId: number = payload.userId
+    const role: string = payload.role
     const removedBy: number | null = payload.removedBy
+    const by: number | null = payload.by
     const left: boolean = payload.left
     void teamId
     void userId
+    void role
     void removedBy
+    void by
     void left
+  },
+})
+
+export const teamMemberUpdatedListener = defineListener({
+  listensTo: 'team:member-updated',
+  handle: (payload) => {
+    const teamId: number = payload.teamId
+    const memberId: number = payload.memberId
+    const userId: number = payload.userId
+    const role: { from: string, to: string } | null = payload.role
+    const status: { from: string, to: string } | null = payload.status
+    const by: number | null = payload.by
+    void teamId
+    void memberId
+    void userId
+    void role
+    void status
+    void by
   },
 })
 
@@ -156,8 +178,10 @@ export const teamOwnershipListener = defineListener({
   handle: (payload) => {
     const from: number = payload.from
     const to: number = payload.to
+    const previousOwnerRole: string = payload.previousOwnerRole
     void from
     void to
+    void previousOwnerRole
   },
 })
 
