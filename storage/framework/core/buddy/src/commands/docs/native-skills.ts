@@ -57,7 +57,7 @@ function localSource(projectRoot: string, entry: string, specifier: string): str
   return resolved
 }
 
-export function nativePackageCatalog(projectRoot = root): PackageEntry[] {
+export function nativePackageCatalog(projectRoot: string = root): PackageEntry[] {
   const scanner = new Bun.Transpiler({ loader: 'ts' })
   return readdirSync(join(projectRoot, core)).filter(slug => existsSync(join(projectRoot, core, slug, 'package.json')))
     .sort().map((slug) => {
@@ -94,7 +94,7 @@ function sourceLink(path: string, label = path): string {
   return `[${label}](https://github.com/stacksjs/stacks/blob/main/${path})`
 }
 
-export function renderNativeCatalog(projectRoot = root): string {
+export function renderNativeCatalog(projectRoot: string = root): string {
   const packages = nativePackageCatalog(projectRoot)
   return [
     '# Native Stacks package catalog',

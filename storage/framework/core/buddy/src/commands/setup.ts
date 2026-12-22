@@ -320,7 +320,7 @@ async function attemptPantryInstalled(cwd: string): Promise<{ ok: true, bin: str
   return { ok: false, error: new Error(toolchain.message) }
 }
 
-export async function ensurePantryInstalled(cwd = p.projectPath()): Promise<string> {
+export async function ensurePantryInstalled(cwd: string = p.projectPath()): Promise<string> {
   const result = await attemptPantryInstalled(cwd)
   if (!result.ok) {
     await reportPantryFailure(result.error)

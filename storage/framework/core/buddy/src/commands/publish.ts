@@ -491,7 +491,7 @@ async function publishStx(kind: StxResourceKind, name: string, force: boolean): 
  * Recurses, so a dependency's own siblings come too, and refuses to write
  * outside the project root.
  */
-export async function carryRelativeImports(sourcePath: string, targetPath: string, seen = new Set<string>(), projectRoot: string = process.cwd()): Promise<string[]> {
+export async function carryRelativeImports(sourcePath: string, targetPath: string, seen: Set<string> = new Set<string>(), projectRoot: string = process.cwd()): Promise<string[]> {
   if (seen.has(sourcePath))
     return []
   seen.add(sourcePath)

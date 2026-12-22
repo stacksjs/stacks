@@ -249,7 +249,7 @@ function validateModelsExist(): { valid: boolean, error?: string } {
  * and only then discover it has nothing to rebuild them with.
  */
 export function validateMigrationDialect(
-  cwd = process.cwd(),
+  cwd: string = process.cwd(),
   options: { driver?: string, only?: readonly string[] } = {},
 ): { valid: boolean, error?: string } {
   // `driver` is passed explicitly by the deploy preflight, which has to audit

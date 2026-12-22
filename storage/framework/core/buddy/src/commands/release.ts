@@ -1366,8 +1366,8 @@ export function release(buddy: CLI): void {
 
 export function resolveGitHubActionsUrl(
   remoteUrl?: string,
-  repository = process.env.GITHUB_REPOSITORY,
-  serverUrl = process.env.GITHUB_SERVER_URL ?? 'https://github.com',
+  repository: string | undefined = process.env.GITHUB_REPOSITORY,
+  serverUrl: string = process.env.GITHUB_SERVER_URL ?? 'https://github.com',
 ): string {
   const repo = repository?.trim() || remoteUrl?.trim().match(/github\.com[/:]([^/\s]+\/[^/\s]+?)(?:\.git)?$/)?.[1]
   return repo ? `${serverUrl.replace(/\/$/, '')}/${repo}/actions` : 'https://github.com/stacksjs/stacks/actions'
