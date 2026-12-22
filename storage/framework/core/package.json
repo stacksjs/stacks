@@ -349,7 +349,7 @@
     "@stacksjs/database": "0.75.888",
     "@stacksjs/debugbar": "0.75.888",
     "@stacksjs/defaults": "0.75.888",
-    "@stacksjs/desktop": "^0.2.1062",
+    "@stacksjs/desktop": "^0.2.1067",
     "@stacksjs/dns": "0.75.888",
     "@stacksjs/email": "0.75.888",
     "@stacksjs/enums": "0.75.888",
