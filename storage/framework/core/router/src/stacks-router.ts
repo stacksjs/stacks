@@ -2945,9 +2945,12 @@ function createMiddlewareHandler(
             const text = await response.clone().text()
             const parsed = JSON.parse(text)
             // JSON-RPC owns its envelope. Refresh the correlation ID on replays
-            // while preserving the spelling used by Problem Details.
+            // under the name the body already uses: an app that documents
+            // `request_id` in its Problem Details keeps it. Problem Details
+            // that name neither get `requestId`.
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.jsonrpc !== '2.0') {
-              if (typeof parsed.requestId === 'string' || errorMediaType === 'application/problem+json') {
+              const usesSnakeCase = typeof parsed.request_id === 'string' && typeof parsed.requestId !== 'string'
+              if (!usesSnakeCase && (typeof parsed.requestId === 'string' || errorMediaType === 'application/problem+json')) {
                 parsed.requestId = reqId
                 delete parsed.request_id
               }

@@ -104,6 +104,22 @@ describe('error negotiation, envelope consistency, and Set-Cookie preservation',
     expect(await response.json()).toEqual({ title: 'Conflict', requestId })
   })
 
+  it('keeps the `request_id` spelling of an app that documents it in its Problem Details', async () => {
+    const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+    const problem = (body: Record<string, unknown>) => Response.json(body, { status: 400, headers: { 'Content-Type': 'application/problem+json' } })
+    router.get('/snake-problem', () => problem({ title: 'Invalid parameter', request_id: 'previous' }))
+    router.get('/bare-problem', () => problem({ title: 'Invalid parameter' }))
+
+    const snake = await router.handleRequest(new Request('http://localhost/snake-problem'))
+    const snakeId = snake.headers.get('X-Request-ID')
+    expect(snakeId).toBeTruthy()
+    expect(snakeId).not.toBe('previous')
+    expect(await snake.json()).toEqual({ title: 'Invalid parameter', request_id: snakeId })
+
+    const bare = await router.handleRequest(new Request('http://localhost/bare-problem'))
+    expect(await bare.json()).toEqual({ title: 'Invalid parameter', requestId: bare.headers.get('X-Request-ID') })
+  })
+
   it('appends middleware Set-Cookie headers instead of overwriting existing response cookies', async () => {
     const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
     provideMiddleware({
