@@ -57,6 +57,6 @@ describe('@stacksjs/desktop-build hq-client & plist', () => {
     const darks = entries.map(([, pair]) => pair.dark)
     expect(new Set(lights).size).toBe(entries.length)
     expect(new Set(darks).size).toBe(entries.length)
-    expect(getHqDefaultThemes('bughq')).toEqual({ light: 'terracotta-noon', dark: 'oxblood-library' })
+    expect(getHqDefaultThemes('bughq')).toEqual({ light: 'ivory-gallery', dark: 'oxblood-library' })
   })
 })

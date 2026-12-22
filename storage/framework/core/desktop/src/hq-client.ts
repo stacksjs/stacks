@@ -176,7 +176,7 @@ export interface HqDefaultThemePair {
  * `@stacksjs/stx/native/desktop` while opening with its own recognizable pair.
  */
 export const HQ_DEFAULT_THEMES: Readonly<Record<HqProductId, HqDefaultThemePair>> = {
-  bughq: { light: 'terracotta-noon', dark: 'oxblood-library' },
+  bughq: { light: 'ivory-gallery', dark: 'oxblood-library' },
   analyticshq: { light: 'porcelain-morning', dark: 'abyssal-trench' },
   loghq: { light: 'newsprint-fog', dark: 'midnight-tundra' },
   statushq: { light: 'orchard-breeze', dark: 'moss-cathedral' },
@@ -188,7 +188,7 @@ export const HQ_DEFAULT_THEMES: Readonly<Record<HqProductId, HqDefaultThemePair>
   projectshq: { light: 'merino-light', dark: 'ink-meridian' },
   mapshq: { light: 'glacier-mint', dark: 'basalt-shore' },
   reportshq: { light: 'sunlit-parchment', dark: 'saffron-nightfall' },
-  'hq.training': { light: 'ivory-gallery', dark: 'merino-dark' },
+  'hq.training': { light: 'terracotta-noon', dark: 'merino-dark' },
 } as const
 
 export function getHqDefaultThemes(product: HqProductId): HqDefaultThemePair {
