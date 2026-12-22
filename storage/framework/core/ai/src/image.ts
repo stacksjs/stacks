@@ -659,7 +659,15 @@ export async function analyzeImages(
 // Exports
 // ============================================================================
 
-export const image = {
+export interface AIImageFacade {
+  generate: typeof generateImage
+  edit: typeof editImage
+  variation: typeof createImageVariation
+  analyze: typeof analyzeImage
+  analyzeMultiple: typeof analyzeImages
+}
+
+export const image: AIImageFacade = {
   generate: generateImage,
   edit: editImage,
   variation: createImageVariation,

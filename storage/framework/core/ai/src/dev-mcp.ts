@@ -623,7 +623,7 @@ function redactInlineStringSecret(value: string): string {
 }
 
 /** Recursively redact sensitive keys and credential-shaped strings from config objects. */
-export function redactConfigSecrets(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
+export function redactConfigSecrets(value: unknown, depth = 0, seen: WeakSet<object> = new WeakSet<object>()): unknown {
   if (value === null || value === undefined)
     return value
   if (typeof value === 'string')

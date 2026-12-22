@@ -631,11 +631,41 @@ export async function* browse(
   } while (cursor)
 }
 
+export interface AlgoliaRestClient {
+  configure: typeof configure
+  search: typeof search
+  multiSearch: typeof multiSearch
+  saveObject: typeof saveObject
+  saveObjects: typeof saveObjects
+  partialUpdateObject: typeof partialUpdateObject
+  deleteObject: typeof deleteObject
+  deleteObjects: typeof deleteObjects
+  deleteBy: typeof deleteBy
+  getObject: typeof getObject
+  getObjects: typeof getObjects
+  clearObjects: typeof clearObjects
+  getSettings: typeof getSettings
+  setSettings: typeof setSettings
+  listIndices: typeof listIndices
+  copyIndex: typeof copyIndex
+  moveIndex: typeof moveIndex
+  deleteIndex: typeof deleteIndex
+  indexExists: typeof indexExists
+  waitTask: typeof waitTask
+  saveSynonym: typeof saveSynonym
+  searchSynonyms: typeof searchSynonyms
+  clearSynonyms: typeof clearSynonyms
+  saveRule: typeof saveRule
+  searchRules: typeof searchRules
+  clearRules: typeof clearRules
+  browse: typeof browse
+}
+
 /**
  * The raw REST wrappers, in Algolia's own terms. The driver is the default
  * export.
  */
-export const algolia = {
+export const algolia: AlgoliaRestClient = {
   configure,
   search,
   multiSearch,

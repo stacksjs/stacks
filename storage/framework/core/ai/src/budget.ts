@@ -415,7 +415,7 @@ export class BudgetGuard {
    * reservations and an optional upcoming estimate). Throws
    * {@link AIBudgetExceededError} if over limit.
    */
-  check(tenantId = this.defaultTenant, estimate?: { costUsd?: number, tokens?: number }): void {
+  check(tenantId: string = this.defaultTenant, estimate?: { costUsd?: number, tokens?: number }): void {
     const snap = this.getActiveSnapshot(tenantId)
     const reserved = this.getReservedTotals(tenantId)
     const estCost = nonNegativeFinite(estimate?.costUsd)
@@ -449,7 +449,7 @@ export class BudgetGuard {
    * callers cannot bypass limits before actual usage is recorded. Always call
    * `reservation.release()` (or `guard.release(reservation)`) in a `finally` block.
    */
-  reserve(tenantId = this.defaultTenant, estimate: { costUsd?: number, tokens?: number } = {}): BudgetReservation {
+  reserve(tenantId: string = this.defaultTenant, estimate: { costUsd?: number, tokens?: number } = {}): BudgetReservation {
     this.check(tenantId, estimate)
     const costUsd = nonNegativeFinite(estimate.costUsd)
     const tokens = nonNegativeFinite(estimate.tokens)
@@ -537,12 +537,12 @@ export class BudgetGuard {
   }
 
   /** Return current window usage snapshot for a tenant. */
-  usage(tenantId = this.defaultTenant): BudgetUsageSnapshot {
+  usage(tenantId: string = this.defaultTenant): BudgetUsageSnapshot {
     return { ...this.getActiveSnapshot(tenantId) }
   }
 
   /** Return remaining cost & token allowance for a tenant (`null` when unlimited). */
-  remaining(tenantId = this.defaultTenant): BudgetRemaining {
+  remaining(tenantId: string = this.defaultTenant): BudgetRemaining {
     const snap = this.getActiveSnapshot(tenantId)
     const reserved = this.getReservedTotals(tenantId)
     return {
