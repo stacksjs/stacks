@@ -67,10 +67,10 @@ export function isTelemetryEnabled(overridePath?: string): boolean {
 }
 
 export const telemetry = {
-  async enable(overridePath?: string) {
+  async enable(overridePath?: string): Promise<TelemetryState> {
     return setTelemetryEnabled(true, overridePath)
   },
-  async disable(overridePath?: string) {
+  async disable(overridePath?: string): Promise<TelemetryState> {
     return setTelemetryEnabled(false, overridePath)
   },
   async status(overridePath?: string): Promise<TelemetryStatusReport> {

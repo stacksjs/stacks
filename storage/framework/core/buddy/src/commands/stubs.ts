@@ -285,7 +285,7 @@ export interface PublishStubsResult {
   skipped: string[]
 }
 
-export function resolveStubOutputDir(cwd = process.cwd(), outputDir?: string): string {
+export function resolveStubOutputDir(cwd: string = process.cwd(), outputDir?: string): string {
   const rawOutput = outputDir?.trim() || 'stubs'
   return isAbsolute(rawOutput) ? rawOutput : resolve(cwd, rawOutput)
 }
@@ -349,7 +349,7 @@ export function publishStubs(options: PublishStubsOptions = {}): PublishStubsRes
 export function renderStubTemplate(
   stubName: StubName,
   vars: Record<string, string>,
-  cwd = process.cwd(),
+  cwd: string = process.cwd(),
 ): { content: string, usedCustomStub: boolean } {
   const customPath = join(cwd, 'stubs', `${stubName}.stub`)
   const usedCustomStub = existsSync(customPath)

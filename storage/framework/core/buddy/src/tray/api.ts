@@ -16,7 +16,24 @@ interface TrayServices {
   pantry: ReturnType<typeof createTrayPantry>
 }
 
-export function traySnapshot(status: DaemonStatus | null, projects: RegisteredProject[]) {
+export interface TrayProjectSnapshot {
+  id: string
+  name: string
+  path: string
+  pending: number
+  issue: string
+  dashboard: DaemonStatus['dashboards'][number]['state'] | 'stopped'
+}
+
+export interface TraySnapshot {
+  online: boolean
+  watched: number
+  running: boolean
+  failed: number
+  projects: TrayProjectSnapshot[]
+}
+
+export function traySnapshot(status: DaemonStatus | null, projects: RegisteredProject[]): TraySnapshot {
   const approvals = new Map(status?.generation?.approvals?.map(({ path, files }) => [path, files]))
   const failures = new Map(status?.generation?.failures?.map(({ path, error }) => [path, error]))
   const dashboards = new Map(status?.dashboards.map(({ path, state }) => [path, state]))

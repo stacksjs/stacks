@@ -4,7 +4,23 @@ import { PantryDesktopClient, PantryDesktopError } from 'ts-pantry/desktop'
 
 const credential = { service: 'com.stacksjs.buddy.tray', name: 'Pantry Desktop' }
 
-export function createTrayPantry() {
+export type TrayPantryPackage = Awaited<ReturnType<PantryDesktopClient['installed']>>[number]
+export type TrayPantryJob = Pick<Awaited<ReturnType<PantryDesktopClient['jobs']>>[number], 'id' | 'domain' | 'status' | 'operation' | 'error'>
+export type TrayPantryStatus =
+  | { state: 'pair' }
+  | { state: 'ready', packages: TrayPantryPackage[], jobs: TrayPantryJob[], removal: boolean }
+  | { state: 'offline', issue: string }
+
+export interface TrayPantry {
+  status: () => Promise<TrayPantryStatus>
+  catalog: (query: string) => Array<{ domain: string, name: string }>
+  jobs: () => Promise<TrayPantryJob[]>
+  pair: (code: string) => Promise<void>
+  change: (operation: 'install' | 'uninstall', domain: string, requestId: string) => Promise<TrayPantryJob>
+  disconnect: () => Promise<void>
+}
+
+export function createTrayPantry(): TrayPantry {
   let connection: Promise<string | null> | undefined
   let search: ReturnType<typeof createPackageCatalogSearch> | undefined
   const client = (token?: string) => new PantryDesktopClient({

@@ -1,6 +1,7 @@
+import type { CpuInfo } from 'node:os'
 import { cpus, freemem, totalmem } from 'node:os'
 
-export function createCpuSampler(read = cpus) {
+export function createCpuSampler(read: () => CpuInfo[] = cpus): () => number | null {
   const totals = () => read().reduce(({ idle, total }, { times }) => ({
     idle: idle + times.idle,
     total: total + times.user + times.nice + times.sys + times.idle + times.irq,
@@ -28,7 +29,7 @@ export function activeMemoryBytes(stats: string): number | undefined {
   return Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : undefined
 }
 
-export function createSystemSampler() {
+export function createSystemSampler(): () => Promise<{ cpu: number | null, memory: { used: number, total: number, raw: boolean } }> {
   const sampleCpu = createCpuSampler()
   return async () => {
     const cpu = sampleCpu()
