@@ -34,6 +34,11 @@ const delivered = new Set<string>([
   'storage/framework/core/buddy/src/cli.ts:134',
 ])
 
+/** Whether a file declares its own `log` object, with or without a type annotation. */
+function definesOwnLog(source: string): boolean {
+  return /^\s*const log(?:: [^=]*(?:=>[^=]*)*)? = \{/m.test(source)
+}
+
 function offenders(dir: string, found: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry)
@@ -54,7 +59,7 @@ function offenders(dir: string, found: string[] = []): string[] {
      * server.ts). Those are synchronous, so they never race the exit and an
      * `await` on them would only imply an async contract they do not have.
      */
-    if (/^\s*const log = \{/m.test(source))
+    if (definesOwnLog(source))
       continue
 
     const lines = source.split('\n')
@@ -111,6 +116,15 @@ function offenders(dir: string, found: string[] = []): string[] {
 }
 
 describe('log.error before process.exit', () => {
+  it('knows a log object of the file\'s own from the framework\'s logger', () => {
+    expect(definesOwnLog('const log = {\n')).toBe(true)
+    expect(definesOwnLog('const log: { info: (message: string) => void, error: (message: string) => void } = {\n')).toBe(true)
+    expect(definesOwnLog('const log: {\n  info: (message: string) => void\n} = {\n')).toBe(true)
+    expect(definesOwnLog('const log = createLogger()\n')).toBe(false)
+    expect(definesOwnLog('const logs: string[] = []\nconst options = {\n')).toBe(false)
+    expect(definesOwnLog('const log: Logger = createLogger()\nconst options = {\n')).toBe(false)
+  })
+
   it('is awaited, so the message survives the exit', () => {
     /*
      * The app trees too, not just the framework. `app/Commands/Inspire.ts` had
