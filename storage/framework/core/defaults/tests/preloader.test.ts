@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
-import { isProtectedGlobal } from '../../../defaults/resources/plugins/preloader'
+import { belongsToThisProject, findStacksScopeDirs, isProtectedGlobal } from '../../../defaults/resources/plugins/preloader'
 
 const tempDirs: string[] = []
 
@@ -267,4 +267,109 @@ describe('auto-imports leave host globals alone', () => {
     const line = stdout.trim().split('\n').filter(l => l.startsWith('{')).at(-1)!
     expect(JSON.parse(line)).toEqual({ workerIsWeb: true, reportErrorIsNative: true, autoImported: true })
   }, 60_000)
+})
+
+describe('packaged preloader scope resolution (stacksjs/stacks#3740)', () => {
+  it('checks every ancestor node_modules/@stacksjs directory when defaults has nested @stacksjs deps', async () => {
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'stacks-preloader-nested-unit-'))
+    tempDirs.push(tempDir)
+
+    const pluginsDir = resolve(tempDir, 'node_modules/@stacksjs/defaults/resources/plugins')
+    const nestedScope = resolve(tempDir, 'node_modules/@stacksjs/defaults/node_modules/@stacksjs')
+    const rootScope = resolve(tempDir, 'node_modules/@stacksjs')
+    await mkdir(pluginsDir, { recursive: true })
+    await mkdir(resolve(nestedScope, 'sanitizer'), { recursive: true })
+    await mkdir(resolve(rootScope, 'database'), { recursive: true })
+    await mkdir(resolve(rootScope, 'router'), { recursive: true })
+
+    expect(await findStacksScopeDirs(pluginsDir)).toEqual([nestedScope, rootScope])
+    expect(await belongsToThisProject('@stacksjs/sanitizer', pluginsDir)).toBeTrue()
+    expect(await belongsToThisProject('@stacksjs/database', pluginsDir)).toBeTrue()
+    expect(await belongsToThisProject('@stacksjs/router', pluginsDir)).toBeTrue()
+    expect(await belongsToThisProject('@stacksjs/not-installed', pluginsDir)).toBeFalse()
+  })
+
+  it('still loads hoisted framework globals when @stacksjs/defaults has a nested node_modules/@stacksjs package', async () => {
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'stacks-preloader-nested-e2e-'))
+    tempDirs.push(tempDir)
+
+    const pluginsSrc = resolve(import.meta.dir, '../../../defaults/resources/plugins')
+    const pluginsDest = resolve(tempDir, 'node_modules/@stacksjs/defaults/resources/plugins')
+    await mkdir(pluginsDest, { recursive: true })
+    for (const file of (await readdir(pluginsSrc)).filter(f => f.endsWith('.ts')))
+      await Bun.write(resolve(pluginsDest, file), Bun.file(resolve(pluginsSrc, file)))
+
+    // Nested @stacksjs dependency under @stacksjs/defaults — the exact layout from #3740.
+    const nestedSanitizer = resolve(tempDir, 'node_modules/@stacksjs/defaults/node_modules/@stacksjs/sanitizer')
+    await mkdir(nestedSanitizer, { recursive: true })
+    await Bun.write(resolve(nestedSanitizer, 'package.json'), JSON.stringify({ name: '@stacksjs/sanitizer', version: '0.0.0' }))
+
+    // Hoisted framework packages in the project's top-level node_modules/@stacksjs/.
+    const writeStub = async (name: string, code: string) => {
+      const dir = resolve(tempDir, 'node_modules/@stacksjs', name)
+      await mkdir(dir, { recursive: true })
+      await Bun.write(resolve(dir, 'package.json'), JSON.stringify({ name: `@stacksjs/${name}`, version: '0.0.0', module: 'index.js', main: 'index.js' }))
+      await Bun.write(resolve(dir, 'index.js'), code)
+    }
+
+    await writeStub('env', 'export function autoLoadEnv() {}\n')
+    await writeStub('path', `
+      import { resolve } from 'node:path'
+      export function applyRuntimeDirectoryEnv() {}
+      export function linkPackagedDefaults() {}
+      export const resourcesPath = (p = '') => resolve(${JSON.stringify(tempDir)}, 'resources', p)
+      export const userModelsPath = () => resolve(${JSON.stringify(tempDir)}, 'app/Models')
+      export const defaultsPath = (p = '') => resolve(${JSON.stringify(tempDir)}, 'storage/framework/defaults', p)
+      export const userJobsPath = () => resolve(${JSON.stringify(tempDir)}, 'app/Jobs')
+      export const userControllersPath = () => resolve(${JSON.stringify(tempDir)}, 'app/Controllers')
+    `)
+    await writeStub('database', 'export const db = { marker: "hoisted-db" }\n')
+    await writeStub('router', 'export const route = { marker: "hoisted-route" }\n')
+
+    const probe = resolve(tempDir, 'probe.ts')
+    await Bun.write(probe, `
+      console.log(JSON.stringify({
+        db: (globalThis as any).db?.marker ?? null,
+        route: (globalThis as any).route?.marker ?? null,
+      }))
+    `)
+
+    const preloadPath = resolve(pluginsDest, 'preloader.ts')
+    const baseEnv = {
+      PATH: process.env.PATH ?? '',
+      HOME: tempDir,
+      BUN_INSTALL_CACHE_DIR: resolve(tempDir, 'bun-cache'),
+    }
+
+    const normal = Bun.spawn([process.execPath, '--no-install', '--no-env-file', '--preload', preloadPath, probe], {
+      cwd: tempDir,
+      env: baseEnv,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [normalOut, normalErr, normalCode] = await Promise.all([
+      new Response(normal.stdout).text(),
+      new Response(normal.stderr).text(),
+      normal.exited,
+    ])
+    expect(normalCode, normalErr).toBe(0)
+    expect(normalErr).toBe('')
+    expect(JSON.parse(normalOut.trim())).toEqual({ db: 'hoisted-db', route: 'hoisted-route' })
+
+    // Opt-in debug flag logs skipped packages to stderr without corrupting stdout.
+    const debug = Bun.spawn([process.execPath, '--no-install', '--no-env-file', '--preload', preloadPath, probe], {
+      cwd: tempDir,
+      env: { ...baseEnv, STACKS_PRELOADER_DEBUG: '1' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [debugOut, debugErr, debugCode] = await Promise.all([
+      new Response(debug.stdout).text(),
+      new Response(debug.stderr).text(),
+      debug.exited,
+    ])
+    expect(debugCode, debugErr).toBe(0)
+    expect(JSON.parse(debugOut.trim())).toEqual({ db: 'hoisted-db', route: 'hoisted-route' })
+    expect(debugErr).toContain('[stacks:preloader] skipping @stacksjs/orm: not found in ancestor scope dirs')
+  })
 })
