@@ -91,7 +91,19 @@ export default new Action({
 
         await syncTeamMemberCount(teamId, trx)
         before = { userId: Number(member.user_id), role: String(member.role), status: String(member.status) }
-        if (before.role !== role) {
+        const roleChanged = before.role !== role
+        const statusChanged = before.status !== status
+        if (roleChanged || statusChanged) {
+          announceTeamEvent('team:member-updated', {
+            teamId,
+            memberId,
+            userId: before.userId,
+            role: roleChanged ? { from: before.role, to: role } : null,
+            status: statusChanged ? { from: before.status, to: status } : null,
+            by: changedBy,
+          })
+        }
+        if (roleChanged) {
           announceTeamEvent('team:member-role-changed', {
             teamId,
             userId: before.userId,

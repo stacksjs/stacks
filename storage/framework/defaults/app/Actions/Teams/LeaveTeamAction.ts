@@ -72,7 +72,9 @@ export default new Action({
         announceTeamEvent('team:member-removed', {
           teamId,
           userId,
+          role: String(member.role),
           removedBy: userId,
+          by: userId,
           left: true,
         })
         return null
