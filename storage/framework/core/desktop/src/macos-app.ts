@@ -1,6 +1,7 @@
 import type { DesktopConfig, DesktopUpdatesConfig, MacosAgentConfig, MacosDesktopConfig, MacosPermissions } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { plistValue, renderUserlandPlistEntries, xmlEscape } from './index'
 import { desktopUpdatesProblems } from './update-signing'
@@ -40,6 +41,25 @@ export interface ResolvedMacosDesktop extends Omit<MacosDesktopConfig, 'agent'> 
   sandbox: boolean
   /** The executable's name inside `Contents/MacOS`: the app's name, as it shows in prompts and Activity Monitor. */
   executable: string
+}
+
+/**
+ * The directory a desktop build reads `config/desktop.ts` and its screens from:
+ * `STACKS_DESKTOP_ROOT` (`buddy dev:desktop --root <dir>`), resolved against
+ * the project, else the project itself. A sample app inside a project is such
+ * a directory: its own config and screens, the project's packages.
+ */
+export function desktopRoot(projectRoot: string, env: Record<string, string | undefined> = process.env): string {
+  const chosen = env.STACKS_DESKTOP_ROOT?.trim()
+  return chosen ? resolve(projectRoot, chosen) : projectRoot
+}
+
+/** `dir` resolved against the project for `--root`, or why it cannot be one. */
+export function checkDesktopRoot(dir: string, projectRoot: string): { root: string } | { error: string } {
+  const root = resolve(projectRoot, dir)
+  if (!existsSync(join(root, 'config/desktop.ts')))
+    return { error: `${root} has no config/desktop.ts. --root names a directory that declares a desktop app, such as a sample inside this project.` }
+  return { root }
 }
 
 /** `config/desktop.ts` of a project, or null when it has none or no `macos` section. */
