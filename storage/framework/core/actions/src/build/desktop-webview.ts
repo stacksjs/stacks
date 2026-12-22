@@ -38,7 +38,7 @@ import {
   windowsRuntimeCompanions,
 } from '@stacksjs/desktop-build'
 import { projectPath } from '@stacksjs/path'
-import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, appSchemaDump, readDesktopPackageVersion, resolveDesktopBuildRoot } from './macos-native'
+import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, appSchemaDump, loadDesktopEnv, readDesktopPackageVersion, resolveDesktopBuildRoot } from './macos-native'
 
 /**
  * `buddy build:desktop` for a project whose `config/desktop.ts` declares a
@@ -61,6 +61,7 @@ process.exitCode = 1
 
 const hostRoot = projectPath()
 const root = resolveDesktopBuildRoot(hostRoot)
+loadDesktopEnv(root, hostRoot)
 const config = await loadWebviewDesktop(root, readDesktopPackageVersion(root, hostRoot))
 if (!config) throw new Error(`${root !== hostRoot ? `${root}/` : ''}config/desktop.ts has no webview section.`)
 const problems = validateWebviewDesktop(config)

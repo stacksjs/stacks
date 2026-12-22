@@ -10,6 +10,7 @@ import { log } from '@stacksjs/cli'
 import { appConfigFileNames, userConfigFileNames } from '@stacksjs/config/sources'
 import { schemaDumpMigrations } from '@stacksjs/database/compiled-migrations'
 import { AGENT_MANIFEST, agentHostArguments, compareVersions, desktopLauncherCompileArgs, macosOutputDirectory, macosScreens, macosSelfUpdates, renderAgentEntry, validateMacosDesktop } from '@stacksjs/desktop-build'
+import { activeEnvName, environmentFiles, loadEnv } from '@stacksjs/env'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { craftBuilderVersion } from './craft-entry'
 
@@ -43,6 +44,21 @@ export function resolveDesktopBuildRoot(
 ): string {
   const configured = env[DESKTOP_ROOT_ENV]?.trim()
   return configured ? resolve(fallbackRoot, configured) : fallbackRoot
+}
+
+/**
+ * Load a standalone desktop directory's own env files, so a sample run with
+ * `--root` is configured by the `.env` beside it: its `config/desktop.ts` reads
+ * them, and its screens read `import.meta.env.STX_PUBLIC_*`. They come after
+ * the enclosing project's, which this process already holds, so the directory's
+ * value wins over the project's and a shell export wins over both.
+ */
+export function loadDesktopEnv(root: string, fallbackRoot: string = projectPath()): void {
+  if (resolve(root) === resolve(fallbackRoot)) return
+  const name = activeEnvName()
+  const files = (dir: string): string[] => environmentFiles(name, dir).map(file => join(dir, file))
+  const own = files(root)
+  if (own.length) loadEnv({ path: [...files(fallbackRoot), ...own], env: name, cwd: fallbackRoot, quiet: true })
 }
 
 /**

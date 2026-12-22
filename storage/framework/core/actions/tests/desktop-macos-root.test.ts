@@ -7,6 +7,7 @@ import { loadMacosDesktop } from '@stacksjs/desktop-build'
 import {
   craftMacosEntry,
   DESKTOP_ROOT_ENV,
+  loadDesktopEnv,
   prepareMacosNative,
   readDesktopPackageVersion,
   resolveDesktopBuildRoot,
@@ -148,6 +149,27 @@ export async function buildMacOSNative(options: { outdir: string }) {
       else process.env[DESKTOP_ROOT_ENV] = previousDesktopRoot
       if (previousCraftSrc === undefined) delete process.env.CRAFT_MACOS_SRC
       else process.env.CRAFT_MACOS_SRC = previousCraftSrc
+    }
+  })
+
+  test('loads the env files beside a standalone config over the enclosing project, never over the shell', () => {
+    const names = ['STX_PUBLIC_SAMPLE_KEY', 'SAMPLE_SHARED', 'SAMPLE_SHELL', 'SAMPLE_PROJECT_ONLY']
+    const repo = makeTempDir('stacks-desktop-env-')
+    const sample = join(repo, 'examples/native/address-form')
+    mkdirSync(sample, { recursive: true })
+    writeFileSync(join(repo, '.env'), 'SAMPLE_SHARED=project\nSAMPLE_SHELL=project\nSAMPLE_PROJECT_ONLY=project\n')
+    writeFileSync(join(sample, '.env'), 'STX_PUBLIC_SAMPLE_KEY=from-sample\nSAMPLE_SHARED=sample\nSAMPLE_SHELL=sample\n')
+    try {
+      // What a command holds by now: the project's own file, and one shell export.
+      Object.assign(process.env, { SAMPLE_SHARED: 'project', SAMPLE_PROJECT_ONLY: 'project', SAMPLE_SHELL: 'shell' })
+      loadDesktopEnv(repo, repo)
+      expect(process.env.STX_PUBLIC_SAMPLE_KEY).toBeUndefined()
+
+      loadDesktopEnv(sample, repo)
+      expect(names.map(name => process.env[name])).toEqual(['from-sample', 'sample', 'shell', 'project'])
+    }
+    finally {
+      for (const name of names) delete process.env[name]
     }
   })
 })
