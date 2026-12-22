@@ -327,4 +327,11 @@ export function streamChat(messages: AIMessage[], options: ChatCompletionOptions
   return streamText(streamChatEvents(messages, options))
 }
 
-export const bedrock = { configure, chat, streamChat, streamChatEvents }
+export interface BedrockFacade {
+  configure: typeof configure
+  chat: typeof chat
+  streamChat: typeof streamChat
+  streamChatEvents: typeof streamChatEvents
+}
+
+export const bedrock: BedrockFacade = { configure, chat, streamChat, streamChatEvents }

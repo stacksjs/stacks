@@ -509,7 +509,17 @@ export const anthropicDriver: { create: typeof createAnthropicDriver } = {
   create: createAnthropicDriver,
 }
 
-export const anthropic = {
+export interface AnthropicFacade {
+  configure: typeof configure
+  chat: typeof chat
+  streamChat: typeof streamChat
+  streamChatEvents: typeof streamChatEvents
+  prompt: typeof prompt
+  estimateTokens: typeof estimateTokens
+  createDriver: typeof createAnthropicDriver
+}
+
+export const anthropic: AnthropicFacade = {
   configure,
   chat,
   streamChat,

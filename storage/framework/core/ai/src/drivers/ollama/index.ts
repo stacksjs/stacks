@@ -620,7 +620,22 @@ export const ollamaDriver: { create: typeof createOllamaDriver } = {
   create: createOllamaDriver,
 }
 
-export const ollama = {
+export interface OllamaFacade {
+  configure: typeof configure
+  chat: typeof chat
+  streamChat: typeof streamChat
+  streamChatEvents: typeof streamChatEvents
+  generate: typeof generate
+  embed: typeof embed
+  listModels: typeof listModels
+  pullModel: typeof pullModel
+  deleteModel: typeof deleteModel
+  showModel: typeof showModel
+  isRunning: typeof isRunning
+  createDriver: typeof createOllamaDriver
+}
+
+export const ollama: OllamaFacade = {
   configure,
   chat,
   streamChat,

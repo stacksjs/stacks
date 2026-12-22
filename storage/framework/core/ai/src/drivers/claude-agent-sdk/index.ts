@@ -363,8 +363,16 @@ export function clearSession(): void {
   sdkState.lastSessionId = undefined
 }
 
+export interface ClaudeAgentSDKFacade {
+  createDriver: typeof createClaudeAgentSDKDriver
+  processStreaming: typeof processStreaming
+  resumeSession: typeof resumeSession
+  getLastSessionId: typeof getLastSessionId
+  clearSession: typeof clearSession
+}
+
 // Export the driver creator and utilities
-export const claudeAgentSDK = {
+export const claudeAgentSDK: ClaudeAgentSDKFacade = {
   createDriver: createClaudeAgentSDKDriver,
   processStreaming,
   resumeSession,
