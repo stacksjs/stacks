@@ -155,11 +155,24 @@ export function triggerDiscardedAttributeViolation(model: any, modelName: string
   throw new MassAssignmentDiscardError(modelName, attributes)
 }
 
+export interface ModelStrictModeFacade {
+  readonly shouldBeStrict: typeof shouldBeStrict
+  readonly preventLazyLoading: typeof preventLazyLoading
+  readonly preventsLazyLoading: typeof preventsLazyLoading
+  readonly preventAccessingMissingAttributes: typeof preventAccessingMissingAttributes
+  readonly preventsAccessingMissingAttributes: typeof preventsAccessingMissingAttributes
+  readonly preventSilentlyDiscardingAttributes: typeof preventSilentlyDiscardingAttributes
+  readonly preventsSilentlyDiscardingAttributes: typeof preventsSilentlyDiscardingAttributes
+  readonly handleLazyLoadingViolationUsing: typeof handleLazyLoadingViolationUsing
+  readonly handleMissingAttributeViolationUsing: typeof handleMissingAttributeViolationUsing
+  readonly handleDiscardedAttributeViolationUsing: typeof handleDiscardedAttributeViolationUsing
+}
+
 /**
  * Laravel-style global `Model` strict-mode facade (`Model.shouldBeStrict(...)`,
  * `Model.preventLazyLoading(...)`, etc.).
  */
-export const Model = {
+export const Model: ModelStrictModeFacade = {
   shouldBeStrict,
   preventLazyLoading,
   preventsLazyLoading,
@@ -170,4 +183,4 @@ export const Model = {
   handleLazyLoadingViolationUsing,
   handleMissingAttributeViolationUsing,
   handleDiscardedAttributeViolationUsing,
-} as const
+}

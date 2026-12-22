@@ -5,14 +5,22 @@ import { snakeCase } from '@stacksjs/strings'
 import { quoteSqlIdent } from './relations-runtime'
 
 export type PivotId = string | number | bigint
-type PivotValues = Readonly<Record<string, unknown>>
-type PivotIds = PivotId | readonly PivotId[]
+export type PivotValues = Readonly<Record<string, unknown>>
+export type PivotIds = PivotId | readonly PivotId[]
 export type PivotRecords = PivotId | ReadonlyArray<PivotId | (PivotValues & { id: PivotId })> | Readonly<Record<string, PivotValues>>
 
-interface PivotChanges {
+export interface PivotChanges {
   attached: PivotId[]
   detached: PivotId[]
   updated: PivotId[]
+}
+
+export interface PivotWrites {
+  attach: (ids: PivotRecords, extra?: PivotValues) => number
+  detach: (ids?: PivotIds | null) => number
+  sync: (ids: PivotRecords) => PivotChanges
+  syncWithoutDetaching: (ids: PivotRecords) => PivotChanges
+  toggle: (ids: PivotIds) => { attached: PivotId[], detached: PivotId[] }
 }
 
 interface PivotRecord {
@@ -51,7 +59,7 @@ function pivotRecords(input: PivotRecords, extra?: PivotValues): Map<string, Piv
   return rows
 }
 
-export function createPivotWrites(parentTable: string, id: unknown, relation: ResolvedOrmRelation, invalidate: () => void) {
+export function createPivotWrites(parentTable: string, id: unknown, relation: ResolvedOrmRelation, invalidate: () => void): PivotWrites {
   const dialect = getDatabaseDialect()
   const sql = sqlHelpers(dialect)
   const quote = (field: string) => quoteSqlIdent(field, dialect)
@@ -135,5 +143,3 @@ export function createPivotWrites(parentTable: string, id: unknown, relation: Re
     }),
   }
 }
-
-export type PivotWrites = ReturnType<typeof createPivotWrites>

@@ -454,7 +454,7 @@ export function stripHidden<T extends Record<string, unknown> | null | undefined
  * Members of the read allowlist (sort/filter) alongside the model's own
  * attribute names.
  */
-export const SYSTEM_COLUMNS = ['id', 'uuid', 'created_at', 'updated_at', 'deleted_at']
+export const SYSTEM_COLUMNS = ['id', 'uuid', 'created_at', 'updated_at', 'deleted_at'] as const
 
 /**
  * Build the read-path column allowlist for a model: a map from BOTH the

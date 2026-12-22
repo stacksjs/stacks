@@ -8,6 +8,7 @@ import type {
   ClientConfirmation,
   CreatePaymentOptions,
   Customer,
+  ManagePaymentMethod,
   ManageTransaction,
   Money,
   PaymentDriver,
@@ -194,7 +195,7 @@ export function createBillableMethods(_tableName: string) {
     },
 
     /** The local `payment_methods` row marked default, which Stripe card setup maintains. */
-    async defaultPaymentMethod(model: any) {
+    async defaultPaymentMethod(model: any): ReturnType<ManagePaymentMethod['retrieveDefaultPaymentMethod']> {
       const { managePaymentMethod } = await loadOptionalPackage('@stacksjs/payments')
       return await managePaymentMethod.retrieveDefaultPaymentMethod(model)
     },
@@ -247,7 +248,7 @@ export function createBillableMethods(_tableName: string) {
       return await manageInvoice.list(model)
     },
 
-    async transactionHistory(model: any) {
+    async transactionHistory(model: any): ReturnType<ManageTransaction['list']> {
       const { manageTransaction } = await loadOptionalPackage('@stacksjs/payments')
       return await manageTransaction.list(model)
     },
