@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.886...v0.75.887)
+
+## 🐛 Bug Fixes
+
+- **release**: accept a single-package app's pantry.lock ([a91ffcf](https://github.com/stacksjs/stacks/commit/a91ffcf)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: bump @stacksjs/stx, @stacksjs/components, and bun-plugin-stx to 0.2.1062 ([3423154](https://github.com/stacksjs/stacks/commit/3423154)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.885...v0.75.886)
 
 ## ✨ Features

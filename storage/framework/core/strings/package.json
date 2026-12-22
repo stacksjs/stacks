@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/strings",
   "type": "module",
-  "version": "0.75.886",
+  "version": "0.75.887",
   "description": "The Stacks string utilities.",
   "author": "Chris Breuer",
   "contributors": [
