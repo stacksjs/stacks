@@ -11,7 +11,7 @@ import { isPlatformHost, requestHost, resolveSiteByHost, sitesOptions } from './
  * route groups that serve tenant traffic. With `config.sites.strict`, an
  * unknown host 404s here; platform hosts always pass with a null site.
  */
-export default new Middleware({
+const siteResolverMiddleware: Middleware = new Middleware({
   name: 'SiteResolver',
   priority: 1,
 
@@ -44,3 +44,5 @@ export default new Middleware({
       throw new SiteNotResolvedError()
   },
 })
+
+export default siteResolverMiddleware

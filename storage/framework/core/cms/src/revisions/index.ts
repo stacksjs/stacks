@@ -346,7 +346,7 @@ export async function listPostRevisions(postId: number, limit = 50): Promise<Pos
 }
 
 /** Alias matching `fetchRevisions` naming for posts. */
-export const fetchPostRevisions = listPostRevisions
+export const fetchPostRevisions: typeof listPostRevisions = listPostRevisions
 
 /**
  * Restore a post to a previous revision. Snapshots the current post first so

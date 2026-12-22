@@ -301,4 +301,4 @@ export function createHealthRegistry(options?: HealthRegistryOptions): HealthReg
 }
 
 /** Global default health check registry. */
-export const Health = new HealthRegistry()
+export const Health: HealthRegistry = new HealthRegistry()

@@ -207,7 +207,7 @@ export function extractWhoisReferral(rawData: string): string | null {
  * @param timeoutMs Fetch timeout in milliseconds (default: 10000)
  * @returns WhoIs server which hosts the information for the domains of the TLD
  */
-export async function findWhoIsServer(tld: string, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Promise<string> {
+export async function findWhoIsServer(tld: string, timeoutMs: number = DEFAULT_FETCH_TIMEOUT_MS): Promise<string> {
   const normalizedTld = tld.trim().toLowerCase()
   if (!normalizedTld)
     return ''
