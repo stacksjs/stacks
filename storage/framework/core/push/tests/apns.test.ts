@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import { generateKeyPairSync, verify } from 'node:crypto'
 import http2 from 'node:http2'
 import { buildPayload, buildProviderToken, configure, resetConfiguration, send } from '../src/drivers/apns'
+import { isDeadPushToken } from '../src/index'
 
 const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
 const privateKey = keys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
@@ -24,6 +25,37 @@ describe('native Apple push', () => {
   it('requires actual Apple tokens and credentials', async () => {
     expect((await send('firebase-token', { body: 'Hello' })).success).toBe(false)
     expect((await send([], { body: 'Hello' })).success).toBe(false)
+  })
+  it('answers a token Apple could never deliver to as dead, so it can be retired', async () => {
+    const result = await send('firebase-token', { body: 'Hello' })
+    expect(result.data?.results).toEqual([{ success: false, status: 400, reason: 'BadDeviceToken' }])
+    expect(isDeadPushToken(result)).toBe(true)
+  })
+  it('hands Apple a token of any whole-byte length and reports its verdict', async () => {
+    // An Apple silicon simulator registers with 80 bytes. Refusing it here
+    // gave no reason back, and the caller retried it for weeks.
+    const paths: string[] = []
+    const server = http2.createServer()
+    server.on('stream', (stream, headers) => {
+      paths.push(String(headers[':path']))
+      stream.respond({ ':status': 400 })
+      stream.end(JSON.stringify({ reason: 'BadDeviceToken' }))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as { port: number }).port
+    const connect = http2.connect
+    const mock = spyOn(http2, 'connect').mockImplementation(() => connect(`http://127.0.0.1:${port}`))
+    configure({ teamId: 'TEAM123456', keyId: 'KEY1234567', privateKey, topic: 'training.hq.app' })
+    try {
+      const simulator = 'd'.repeat(160)
+      const result = await send(simulator, { body: 'Hello' })
+      expect(paths).toEqual([`/3/device/${simulator}`])
+      expect(result.data?.results).toMatchObject([{ success: false, status: 400, reason: 'BadDeviceToken' }])
+      // Half a byte is not a token, and never leaves this machine.
+      await send('d'.repeat(65), { body: 'Hello' })
+      expect(paths).toHaveLength(1)
+    }
+    finally { mock.mockRestore(); await new Promise<void>(resolve => server.close(() => resolve())) }
   })
   it('sends the native HTTP/2 request and reports Apple rejection instead of a false success', async () => {
     const requests: Record<string, unknown>[] = []

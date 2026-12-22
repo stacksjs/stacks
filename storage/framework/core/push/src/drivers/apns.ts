@@ -636,11 +636,19 @@ export async function isConfigured(credentials: APNSConfig = {}): Promise<boolea
 }
 
 /**
+ * Whole bytes of hex, and no fixed length: Apple says not to hardcode one. A
+ * phone's token is 32 bytes today, an Apple silicon simulator's is 80.
+ */
+function isDeviceToken(token: unknown): token is string {
+  return typeof token === 'string' && token.length % 2 === 0 && /^[a-f\d]{64,512}$/i.test(token)
+}
+
+/**
  * Apple device tokens come from the native bridge, independently of Firebase.
  */
 export async function send(to: string | string[], message: APNSMessage, credentials: APNSConfig = {}): Promise<PushResult<{ results: APNSDeliveryResult[] }>> {
   const tokens = Array.isArray(to) ? to : [to]
-  const isValid = (token: string) => typeof token === 'string' && /^[a-f\d]{64}$/i.test(token)
+  const isValid = isDeviceToken
   const validIndices: number[] = []
   const validTokens: string[] = []
   tokens.forEach((token, i) => {
@@ -649,8 +657,10 @@ export async function send(to: string | string[], message: APNSMessage, credenti
       validTokens.push(token)
     }
   })
+  // Nothing Apple could deliver to. Answer per token as Apple would, so a
+  // caller that retires dead registrations retires these instead of retrying.
   if (!validTokens.length)
-    return { success: false, provider: 'apns', message: 'A valid Apple device token is required' }
+    return { success: false, provider: 'apns', message: 'A valid Apple device token is required', data: { results: tokens.map(() => ({ success: false, status: 400, reason: 'BadDeviceToken' })) } }
   const { teamId, keyId, privateKey, topic, sandbox } = await resolveConfig(credentials)
   if (!teamId || !keyId || !privateKey || !topic)
     return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
@@ -699,7 +709,7 @@ const LIVE_ACTIVITY_TOPIC = '.push-type.liveactivity'
  */
 export async function sendLiveActivity(to: string | string[], update: APNSLiveActivityUpdate, credentials: APNSConfig = {}): Promise<PushResult<{ results: APNSDeliveryResult[] }>> {
   const tokens = Array.isArray(to) ? to : [to]
-  const isValid = (token: string) => typeof token === 'string' && token.length % 2 === 0 && /^[a-f\d]{64,512}$/i.test(token)
+  const isValid = isDeviceToken
   const validIndices: number[] = []
   const validTokens: string[] = []
   tokens.forEach((token, i) => {
