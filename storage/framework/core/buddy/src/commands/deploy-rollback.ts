@@ -40,7 +40,7 @@ export const ROLLBACK_FLAGS_SINCE = '0.16.34'
 /**
  * Resolve the app's direct ts-cloud dependency before Buddy's own dependency.
  */
-export function resolveProjectTsCloudModule(projectRoot = process.cwd()): string | undefined {
+export function resolveProjectTsCloudModule(projectRoot: string = process.cwd()): string | undefined {
   const manifestPath = join(projectRoot, 'node_modules', '@stacksjs', 'ts-cloud', 'package.json')
   if (!existsSync(manifestPath))
     return undefined
@@ -81,7 +81,7 @@ export function versionAtLeast(a: string, b: string): boolean {
   return true
 }
 
-export function resolveTsCloudCliPath(tsCloudEntry?: string, projectRoot = p.projectPath()): string {
+export function resolveTsCloudCliPath(tsCloudEntry?: string, projectRoot: string = p.projectPath()): string {
   const projectModule = tsCloudEntry ? undefined : resolveProjectTsCloudModule(projectRoot)
   if (projectModule) {
     const projectCli = resolve(dirname(projectModule), 'bin/cli.js')

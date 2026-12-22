@@ -39,8 +39,8 @@ export interface SimulatorDevice {
 export function resolveMobileDevUrl(
   platform: 'ios' | 'android',
   explicitUrl?: string,
-  port = Number(process.env.PORT) || 3000,
-  envUrl = process.env.MOBILE_URL,
+  port: number = Number(process.env.PORT) || 3000,
+  envUrl: string | undefined = process.env.MOBILE_URL,
 ): string {
   const override = explicitUrl?.trim() || envUrl?.trim()
   if (override)

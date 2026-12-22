@@ -340,7 +340,7 @@ function walkMarkdown(dir: string): string[] {
   return files
 }
 
-export function checkDocsLinks(docsRoot = docsDir, repoRoot = dirname(docsRoot)): BrokenDocLink[] {
+export function checkDocsLinks(docsRoot: string = docsDir, repoRoot: string = dirname(docsRoot)): BrokenDocLink[] {
   const broken: BrokenDocLink[] = []
   const repoSlug = detectGitHubRepoSlug(repoRoot) ?? (looksLikeFrameworkRepo(repoRoot) ? 'stacksjs/stacks' : null)
 
@@ -471,7 +471,7 @@ function remember(byPage: Map<string, AnchoredLink[]>, page: string, link: Ancho
  * included. Only the pages some anchored link points at are rendered, once
  * each, which keeps the whole tree under a second.
  */
-export async function checkDocsAnchors(docsRoot = docsDir, repoRoot = dirname(docsRoot)): Promise<BrokenDocLink[]> {
+export async function checkDocsAnchors(docsRoot: string = docsDir, repoRoot: string = dirname(docsRoot)): Promise<BrokenDocLink[]> {
   const byPage = new Map<string, AnchoredLink[]>()
   for (const file of walkMarkdown(docsRoot)) {
     for (const { target, line } of extractLinks(readFileSync(file, 'utf8'))) {
@@ -526,7 +526,7 @@ export function navigationLinks(config: unknown): string[] {
  * A config that exists and does not load is reported rather than skipped: a
  * check that silently did not run reads exactly like one that passed.
  */
-export async function checkSidebarLinks(docsRoot = docsDir, repoRoot = dirname(docsRoot)): Promise<BrokenDocLink[]> {
+export async function checkSidebarLinks(docsRoot: string = docsDir, repoRoot: string = dirname(docsRoot)): Promise<BrokenDocLink[]> {
   const configPath = resolve(repoRoot, 'config/docs.ts')
   if (!existsSync(configPath))
     return []

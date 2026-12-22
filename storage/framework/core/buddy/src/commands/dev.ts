@@ -353,7 +353,7 @@ export function developmentUrl(baseUrl: string, entryPath: string): string {
   return new URL(normalized, `${baseUrl.replace(/\/$/, '')}/`).toString()
 }
 
-export function developmentBrowserCommand(url: string, platform = process.platform): string[] {
+export function developmentBrowserCommand(url: string, platform: NodeJS.Platform = process.platform): string[] {
   let parsed: URL
   try {
     parsed = new URL(url)

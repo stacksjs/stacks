@@ -52,7 +52,13 @@ import type { BoxRemote } from './deploy-box-pipeline'
 import { awsBoxDeployProblem, awsCredentialSource, awsSameBoxMailMessage, driverBoxRemote, resolveDeploymentMode, resolveDeployPipeline, sshBoxRemote, usesBoxPipeline } from './deploy-box-pipeline'
 
 // Use console.log for clean output without timestamps
-const log = {
+const log: {
+  info: (...args: any[]) => void
+  success: (...args: any[]) => void
+  warn: (...args: any[]) => void
+  error: (...args: any[]) => void
+  debug: (...args: any[]) => void
+} = {
   info: (...args: any[]) => console.log('ℹ', ...args),
   success: (...args: any[]) => console.log('✓', ...args),
   warn: (...args: any[]) => console.log('⚠', ...args),
@@ -2596,7 +2602,7 @@ interface AttachedComputeBox {
 export function resolvePersistedAttachTargetBox(
   tsCloudConfig: any,
   environment: string,
-  cwd = process.cwd(),
+  cwd: string = process.cwd(),
 ): AttachedComputeBox | null {
   const owner = tsCloudConfig.cloud?.attachTo
   if (!owner)
@@ -3966,7 +3972,7 @@ export interface MailTenantResult {
  * would register the framework's own default domain for every application that
  * does not provide `config/email.ts`.
  */
-export function hasExplicitEmailConfig(projectRoot = p.projectPath()): boolean {
+export function hasExplicitEmailConfig(projectRoot: string = p.projectPath()): boolean {
   return existsSync(join(projectRoot, 'config', 'email.ts'))
 }
 
