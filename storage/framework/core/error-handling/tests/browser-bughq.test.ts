@@ -270,7 +270,15 @@ describe('generated browser runtime behavior (#3727)', () => {
         },
         replaceState() {},
       }
+      const meta = (name, content) => ({ getAttribute: attr => attr === 'name' ? name : attr === 'content' ? content : null })
+      let pageMeta = [
+        meta('monitoring:tag:team', '42'),
+        meta('monitoring:tag:surface', 'dashboard'),
+        meta('monitoring:tag:route', '/spoofed'),
+        meta('monitoring:tag:empty', ''),
+      ]
       globalThis.document = {
+        querySelectorAll: selector => selector === 'meta[name^="monitoring:tag:"]' ? pageMeta : [],
         title: 'Checkout',
         referrer: 'https://mapshq.example/login?token=ref_secret',
         addEventListener: (type, fn) => add(listeners.document, type, fn),
@@ -314,6 +322,7 @@ describe('generated browser runtime behavior (#3727)', () => {
 
       // 4. SPA navigation updates the route tag, then unhandled rejection fires.
       globalThis.history.pushState({}, '', '/orders/99?api_key=leak')
+      pageMeta = [meta('monitoring:tag:team', '43')]
       emit(listeners.window, 'unhandledrejection', { reason: new TypeError('Cannot read map layer') })
 
       await globalThis.__stacksBugHqClient.flush(1000)
@@ -337,7 +346,9 @@ describe('generated browser runtime behavior (#3727)', () => {
     expect(first.key).toBe('pub_live_key')
     expect(first.release).toBe('sha-abcdef1234')
     expect(first.environment).toBe('production')
-    expect(first.tags).toMatchObject({ surface: 'web', route: '/checkout' })
+    // The page's own meta tags join the configured ones, but never replace the route.
+    expect(first.tags).toMatchObject({ team: '42', surface: 'dashboard', route: '/checkout' })
+    expect(first.tags).not.toHaveProperty('empty')
     expect(first.message).not.toContain('my_jwt_secret_12345')
     expect(first.url).not.toContain('secret_in_url')
     expect(first.contexts?.page?.referrer).not.toContain('ref_secret')
@@ -351,7 +362,8 @@ describe('generated browser runtime behavior (#3727)', () => {
 
     const second = posted[1]!.body
     expect(second.type).toBe('TypeError')
-    expect(second.tags?.route).toBe('/orders/99')
+    // Read per event: the next page belongs to another team and sets no surface.
+    expect(second.tags).toMatchObject({ team: '43', surface: 'web', route: '/orders/99' })
     expect(second.url).not.toContain('api_key=leak')
   })
 })

@@ -459,6 +459,10 @@ const compiledModuleCache = new Map<string, Uint8Array<ArrayBuffer>>()
  * Render the self-contained deferred browser ES module served at
  * `/_stacks/monitoring/bughq.js`, bundling `@bughq/sdk` with Stacks' noise
  * filters, key/form scrubbing, release tagging, and dynamic route tagging.
+ *
+ * A page adds tags of its own with `<meta name="monitoring:tag:<name>" content="…">`,
+ * for example the signed-in team. They override the configured `tags`; `route`
+ * is always the page's path.
  */
 export function renderBrowserBugHqModule(resolved: ResolvedBrowserBugHqConfig): string {
   const { body, bindings, exportClause } = loadBugHqSdkEsm()
@@ -537,6 +541,23 @@ export function renderBrowserBugHqModule(resolved: ResolvedBrowserBugHqConfig): 
       return out
     }
 
+    const TAG_META_PREFIX = 'monitoring:tag:'
+    // Read when an event is sent, not once at load: a client-side navigation
+    // changes the page, and with it whom the page was rendered for.
+    const pageTags = () => {
+      const tags = {}
+      try {
+        if (!g.document || typeof g.document.querySelectorAll !== 'function') return tags
+        for (const el of g.document.querySelectorAll('meta[name^="' + TAG_META_PREFIX + '"]')) {
+          const name = (el.getAttribute('name') || '').slice(TAG_META_PREFIX.length).trim()
+          const content = (el.getAttribute('content') || '').trim()
+          if (name && name !== 'route' && content) tags[name] = content
+        }
+      }
+      catch {}
+      return tags
+    }
+
     const scriptEl = g.document && typeof g.document.querySelector === 'function'
       ? g.document.querySelector('script[data-stacks-monitoring="bughq"]')
       : null
@@ -586,7 +607,7 @@ export function renderBrowserBugHqModule(resolved: ResolvedBrowserBugHqConfig): 
         if (typeof next.stack === 'string') next.stack = ${scrubValueFn}(next.stack)
         if (typeof next.url === 'string') next.url = ${maskUrlFn}(next.url)
         if (next.extra && typeof next.extra === 'object') next.extra = scrubDeep(next.extra)
-        if (next.tags && typeof next.tags === 'object') next.tags = scrubDeep(next.tags)
+        next.tags = scrubDeep({ ...(next.tags || {}), ...pageTags() })
         if (next.user && typeof next.user === 'object') next.user = scrubDeep(next.user)
         if (next.contexts && typeof next.contexts === 'object') {
           const contexts = scrubDeep(next.contexts)

@@ -134,7 +134,11 @@ export interface BrowserBugHqMonitoringOptions {
     maxEvents?: number
     maxAgeHours?: number
   }
-  /** Static tags attached to every browser event (the page route is always attached as `route`). */
+  /**
+   * Static tags attached to every browser event (the page route is always
+   * attached as `route`). A page adds its own, such as the signed-in team,
+   * with `<meta name="monitoring:tag:team" content="42">`.
+   */
   tags?: Record<string, string>
   /**
    * Upload JavaScript source maps to BugHQ during `buddy deploy` when
