@@ -394,3 +394,62 @@ describe('managing the team\'s people', () => {
     expect(JSON.parse(rows[0]!.changes!)).toEqual({ owner: { from: OWNER, to: DEV } })
   })
 })
+
+describe('membership events (stacksjs/stacks#3730)', () => {
+  function on(userId: number | undefined, params: Record<string, number>, body: Record<string, unknown> = {}): any {
+    return { ...request(userId, TEAM, body), getParam: (name: string) => (name in params ? String(params[name]) : undefined) }
+  }
+
+  async function memberId(userId: number): Promise<number> {
+    const [row] = await db.unsafe(`SELECT id FROM team_members WHERE team_id = ${TEAM} AND user_id = ${userId}`).execute() as unknown as Array<{ id: number }>
+    return row!.id
+  }
+
+  /** Run `act` and answer what each team event carried, in order. */
+  async function heard(act: () => Promise<unknown>): Promise<Array<[string, unknown]>> {
+    const { listen, off } = await import('@stacksjs/events')
+    const names = ['team:invitation-accepted', 'team:member-updated', 'team:member-removed', 'team:ownership-transferred'] as const
+    const got: Array<[string, unknown]> = []
+    const hears = names.map(name => [name, (event: unknown) => { got.push([name, event]) }] as const)
+    for (const [name, hear] of hears)
+      listen(name, hear as never)
+
+    try {
+      await act()
+    }
+    finally {
+      for (const [name, hear] of hears)
+        off(name, hear as never)
+    }
+
+    return got
+  }
+
+  test('a role change names the member, both roles and the manager', async () => {
+    const member = await memberId(DEV)
+    expect(await heard(() => UpdateTeamMemberAction.handle(on(OWNER, { id: TEAM, memberId: member }, { role: 'admin' })))).toEqual([
+      ['team:member-updated', { teamId: TEAM, memberId: member, userId: DEV, role: { from: 'developer', to: 'admin' }, status: null, by: OWNER }],
+    ])
+  })
+
+  test('saving a member unchanged, or a refused change, announces nothing', async () => {
+    const member = await memberId(DEV)
+    expect(await heard(() => UpdateTeamMemberAction.handle(on(OWNER, { id: TEAM, memberId: member }, { role: 'developer' })))).toEqual([])
+    expect(await heard(() => UpdateTeamMemberAction.handle(on(VIEWER, { id: TEAM, memberId: member }, { role: 'admin' })))).toEqual([])
+  })
+
+  test('a removal and a departure each say who went and how', async () => {
+    expect(await heard(async () => RemoveTeamMemberAction.handle(on(OWNER, { id: TEAM, memberId: await memberId(VIEWER) })))).toEqual([
+      ['team:member-removed', { teamId: TEAM, userId: VIEWER, role: 'viewer', removedBy: OWNER, left: false, by: OWNER }],
+    ])
+    expect(await heard(() => LeaveTeamAction.handle(request(DEV, TEAM)))).toEqual([
+      ['team:member-removed', { teamId: TEAM, userId: DEV, role: 'developer', removedBy: DEV, left: true, by: DEV }],
+    ])
+  })
+
+  test('a transfer names the old owner, the new one and the role the old one keeps', async () => {
+    expect(await heard(() => TransferTeamOwnershipAction.handle(request(OWNER, TEAM, { user_id: DEV, password: 'correct horse battery' })))).toEqual([
+      ['team:ownership-transferred', { teamId: TEAM, from: OWNER, to: DEV, previousOwnerRole: 'admin' }],
+    ])
+  })
+})

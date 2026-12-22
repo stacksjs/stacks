@@ -345,8 +345,22 @@ describe('joining and leaving teams', () => {
     finally {
       await db.unsafe('DROP TRIGGER skip_join').execute()
     }
-    expect((await accept()).body).toEqual({ accepted: true, teamId: 2, alreadyMember: false })
+
+    const { listen, off } = await import('@stacksjs/events')
+    const heard: unknown[] = []
+    const hear = (event: unknown): void => { heard.push(event) }
+    listen('team:invitation-accepted', hear)
+
+    try {
+      expect((await accept()).body).toEqual({ accepted: true, teamId: 2, alreadyMember: false })
+    }
+    finally {
+      off('team:invitation-accepted', hear)
+    }
+
     expect(await count('SELECT member_count AS n FROM teams WHERE id = 2')).toBe(2)
+    // Announced once, after the join committed; the refused attempts above announced nothing.
+    expect(heard).toEqual([expect.objectContaining({ teamId: 2, userId: OWNER, email: 'owner@example.com' })])
   })
 
   test('a suspended membership is not reported as an active join', async () => {

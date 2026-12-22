@@ -45,6 +45,7 @@ const unsubscribers: Array<() => void> = []
 function subscribeAll(): void {
   const events = [
     'team:invitation-accepted',
+    'team:member-updated',
     'team:member-role-changed',
     'team:member-removed',
     'team:ownership-transferred',
@@ -169,13 +170,44 @@ describe('team membership events (stacksjs/stacks#3730)', () => {
     ])
   })
 
-  test('UpdateTeamMemberAction dispatches team:member-role-changed only when role changes', async () => {
+  test('AcceptInvitationAction does not dispatch team:invitation-accepted when already an active member', async () => {
+    const rawToken = 'reaccept-token-123'
+    const expiresAt = new Date(Date.now() + 3600_000).toISOString().slice(0, 19).replace('T', ' ')
+    await db.unsafe(
+      `INSERT INTO team_invitations (id, team_id, email, role, token_hash, pending_key, invited_by_user_id, status, expires_at)
+       VALUES (78, ${TEAM}, 'member@example.com', 'admin', '${hashInvitationToken(rawToken)}', '${TEAM}:member@example.com', ${OWNER}, 'pending', '${expiresAt}')`,
+    ).execute()
+
+    const authSpy = spyOn(await import('@stacksjs/auth'), 'resolveAuthenticatedUser').mockResolvedValue({ id: MEMBER } as never)
+    let res
+    try {
+      res = await AcceptInvitationAction.handle(makeRequest(MEMBER, { token: rawToken }))
+    }
+    finally {
+      authSpy.mockRestore()
+    }
+    expect(res).toEqual({ accepted: true, alreadyMember: true, teamId: TEAM })
+    expect(captured).toEqual([])
+  })
+
+  test('UpdateTeamMemberAction dispatches team:member-updated and team:member-role-changed appropriately', async () => {
     // Role change: member -> admin
     const res = await UpdateTeamMemberAction.handle(
       makeRequest(OWNER, { id: String(TEAM), memberId: '30' }, { role: 'admin' }),
     )
     expect(res).toEqual({ member: { id: 30, role: 'admin', status: 'active' } })
     expect(captured).toEqual([
+      {
+        event: 'team:member-updated',
+        payload: {
+          teamId: TEAM,
+          memberId: 30,
+          userId: MEMBER,
+          role: { from: 'member', to: 'admin' },
+          status: null,
+          by: OWNER,
+        },
+      },
       {
         event: 'team:member-role-changed',
         payload: {
@@ -188,7 +220,26 @@ describe('team membership events (stacksjs/stacks#3730)', () => {
       },
     ])
 
-    // Saving the same role or changing only status must NOT dispatch role-changed
+    // Changing only status dispatches team:member-updated (not team:member-role-changed)
+    captured = []
+    await UpdateTeamMemberAction.handle(
+      makeRequest(OWNER, { id: String(TEAM), memberId: '30' }, { role: 'admin', status: 'suspended' }),
+    )
+    expect(captured).toEqual([
+      {
+        event: 'team:member-updated',
+        payload: {
+          teamId: TEAM,
+          memberId: 30,
+          userId: MEMBER,
+          role: null,
+          status: { from: 'active', to: 'suspended' },
+          by: OWNER,
+        },
+      },
+    ])
+
+    // Saving unchanged role and status announces nothing
     captured = []
     await UpdateTeamMemberAction.handle(
       makeRequest(OWNER, { id: String(TEAM), memberId: '30' }, { role: 'admin', status: 'suspended' }),
@@ -207,7 +258,9 @@ describe('team membership events (stacksjs/stacks#3730)', () => {
         payload: {
           teamId: TEAM,
           userId: MEMBER,
+          role: 'member',
           removedBy: ADMIN,
+          by: ADMIN,
           left: false,
         },
       },
@@ -223,7 +276,9 @@ describe('team membership events (stacksjs/stacks#3730)', () => {
         payload: {
           teamId: TEAM,
           userId: MEMBER,
+          role: 'member',
           removedBy: MEMBER,
+          by: MEMBER,
           left: true,
         },
       },
@@ -242,9 +297,30 @@ describe('team membership events (stacksjs/stacks#3730)', () => {
           teamId: TEAM,
           from: OWNER,
           to: ADMIN,
+          previousOwnerRole: 'admin',
         },
       },
     ])
+  })
+
+  test('a throwing listener is logged and does not break the committed action', async () => {
+    const errorSpy = spyOn(console, 'error').mockImplementation(() => {})
+    const warnSpy = spyOn(console, 'warn').mockImplementation(() => {})
+    const boom = () => {
+      throw new Error('listener boom')
+    }
+    listen('team:member-removed', boom as never)
+    unsubscribers.push(() => off('team:member-removed', boom as never))
+    try {
+      const res = await LeaveTeamAction.handle(makeRequest(MEMBER, { id: String(TEAM) }))
+      expect((res as Response).status).toBe(200)
+      expect(errorSpy.mock.calls.length + warnSpy.mock.calls.length).toBeGreaterThanOrEqual(1)
+      expect(captured).toHaveLength(1)
+    }
+    finally {
+      errorSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
   })
 
   test('does not dispatch team events when a surrounding transaction rolls back', async () => {
@@ -265,10 +341,10 @@ describe('team membership events (stacksjs/stacks#3730)', () => {
     const listener = defineListener({
       listensTo: 'team:member-removed',
       handle: (payload) => {
-        const summary = `${payload.teamId}:${payload.userId}:${payload.left}`
-        expect(summary).toBe('1:3:false')
+        const summary = `${payload.teamId}:${payload.userId}:${payload.role}:${payload.left}`
+        expect(summary).toBe('1:3:member:false')
       },
     })
-    listener.handle({ teamId: 1, userId: 3, removedBy: 2, left: false }, 'team:member-removed')
+    listener.handle({ teamId: 1, userId: 3, role: 'member', removedBy: 2, by: 2, left: false }, 'team:member-removed')
   })
 })

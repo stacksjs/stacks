@@ -100,7 +100,7 @@ export default new Action({
           .executeTakeFirst()
 
         if (changedRows(claim) !== 1)
-          return null
+          throw new TeamStateConflictError('This invitation is no longer available.')
 
         const existing = await lockRow(trx, 'team_members', { team_id: teamId, user_id: userId })
         if (existing && existing.status !== 'active')
