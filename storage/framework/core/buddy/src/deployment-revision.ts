@@ -124,7 +124,7 @@ export interface DeploymentRevisionCheck {
  * reaches more directly; that only lists the older commit as newer, which
  * refuses a deploy rather than shipping backwards.
  */
-export async function assertCurrentDeploymentRevision(revision: AutomatedDeploymentRevision | undefined, cwd = process.cwd()): Promise<DeploymentRevisionCheck | undefined> {
+export async function assertCurrentDeploymentRevision(revision: AutomatedDeploymentRevision | undefined, cwd: string = process.cwd()): Promise<DeploymentRevisionCheck | undefined> {
   if (!revision)
     return undefined
   const git = async (operation: string, args: string[], options: { allowFailure?: boolean, timeoutSeconds?: number } = {}): Promise<string | null> => {

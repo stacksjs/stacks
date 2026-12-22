@@ -1,7 +1,7 @@
 import { APP_RELEASE_FILE, isCommitSha } from '@stacksjs/env/app-release'
 
 /** The checkout wins when the CI event ref differs from the files being shipped. */
-export function resolveAppRelease(root: string, fallback = process.env.GITHUB_SHA): string | undefined {
+export function resolveAppRelease(root: string, fallback: string | undefined = process.env.GITHUB_SHA): string | undefined {
   try {
     const result = Bun.spawnSync(['git', 'rev-parse', '--verify', 'HEAD^{commit}'], { cwd: root, stderr: 'ignore' })
     const sha = result.stdout?.toString().trim()

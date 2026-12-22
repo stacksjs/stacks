@@ -51,7 +51,15 @@ export function generationRevision(root: string): string | undefined {
   }
 }
 
-export function generatedChanges(root: string, tasks: GenerationTask[], includeIgnored = false) {
+export function generatedChanges(
+  root: string,
+  tasks: GenerationTask[],
+  includeIgnored = false,
+): {
+  read: () => Map<string, string>
+  eligible: (file: string, status: string) => boolean
+  writable: Set<string>
+} {
   const files = [
     ...(tasks.includes('imports') ? importFiles : []),
     ...(tasks.includes('types') ? typeFiles : []),

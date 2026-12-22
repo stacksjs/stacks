@@ -35,7 +35,7 @@ const FRAME_HEAD_BYTES = 5
 const TAG_BYTES = 16
 
 /** The most plaintext one frame carries. */
-export const BACKUP_FRAME_BYTES = 64 * 1024
+export const BACKUP_FRAME_BYTES: number = 64 * 1024
 
 /** What an encrypted dump's name ends with. */
 export const ENCRYPTED_BACKUP_SUFFIX = '.enc'

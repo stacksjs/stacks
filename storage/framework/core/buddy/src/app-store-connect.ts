@@ -90,7 +90,7 @@ export interface AppStoreConnectCredentials {
  * `AuthKey_<key id>.p8`, in their order. A key a Mac already keeps there needs
  * no copy in the project: the key id and issuer id are enough.
  */
-export function appStoreConnectKeyLocations(keyId: string, env: Record<string, string | undefined> = process.env, cwd = process.cwd()): string[] {
+export function appStoreConnectKeyLocations(keyId: string, env: Record<string, string | undefined> = process.env, cwd: string = process.cwd()): string[] {
   const home = env.HOME || homedir()
   const file = `AuthKey_${keyId}.p8`
   return [
@@ -118,7 +118,7 @@ const APP_STORE_CREDENTIAL_KEYS = [
  * `APP_STORE_CONNECT_PRIVATE_KEY_PATH` / `APP_STORE_CONNECT_API_KEY_PATH`,
  * else one of Apple's standard locations. Null when the key is only given as contents.
  */
-export function appStoreConnectKeyPath(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): string | null {
+export function appStoreConnectKeyPath(env: Record<string, string | undefined> = process.env, cwd: string = process.cwd()): string | null {
   const keyPath = env.APP_STORE_CONNECT_PRIVATE_KEY_PATH?.trim() || env.APP_STORE_CONNECT_API_KEY_PATH?.trim()
   if (keyPath)
     return existsSync(keyPath) ? keyPath : null
@@ -139,7 +139,7 @@ export function appStoreConnectKeyPath(env: Record<string, string | undefined> =
  * `release:ios`, `release:desktop`, and `desktop:apple`. Fails loudly when
  * any credential variable still holds undecrypted dotenvx ciphertext.
  */
-export function appStoreConnectCredentials(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): AppStoreConnectCredentials | null {
+export function appStoreConnectCredentials(env: Record<string, string | undefined> = process.env, cwd: string = process.cwd()): AppStoreConnectCredentials | null {
   assertNoUndecryptedEnvValues(env, APP_STORE_CREDENTIAL_KEYS, { context: 'App Store Connect' })
 
   const keyId = env.APP_STORE_CONNECT_KEY_ID?.trim() || env.APP_STORE_CONNECT_API_KEY_ID?.trim()
@@ -168,7 +168,7 @@ function base64url(bytes: Uint8Array | string): string {
  * A token for the API: an ES256 JWT, valid for 20 minutes (Apple's limit),
  * signed with the key's private half.
  */
-export async function appStoreConnectToken(credentials: AppStoreConnectCredentials, now = Date.now()): Promise<string> {
+export async function appStoreConnectToken(credentials: AppStoreConnectCredentials, now: number = Date.now()): Promise<string> {
   const pem = credentials.privateKey.replace(/-----(BEGIN|END) PRIVATE KEY-----/g, '').replace(/\s+/g, '')
   const key = await crypto.subtle.importKey('pkcs8', Buffer.from(pem, 'base64'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
   const iat = Math.floor(now / 1000)
