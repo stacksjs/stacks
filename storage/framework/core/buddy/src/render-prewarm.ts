@@ -43,7 +43,7 @@ export interface PrewarmTarget {
  * documents are kept as their path: a sitemap names the public address and
  * this server is what answers it behind the gateway.
  */
-export function sitemapTargets(xml: string, limit = RENDER_CACHE_LIMIT): PrewarmTarget[] {
+export function sitemapTargets(xml: string, limit: number = RENDER_CACHE_LIMIT): PrewarmTarget[] {
   const seen = new Set<string>()
   const targets: PrewarmTarget[] = []
   for (const match of xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
@@ -161,13 +161,19 @@ export async function prewarmFromSitemap(options: PrewarmOptions): Promise<Prewa
   return { warmed, failed, total: targets.length, ms: Math.round(performance.now() - started) }
 }
 
-interface RenderListener {
+export interface RenderListener {
   fetch: (request: Request) => Response | Promise<Response>
 }
 
-interface PrewarmOnListenOptions extends Omit<PrewarmOptions, 'fetch' | 'token'> {
+export interface PrewarmOnListenOptions extends Omit<PrewarmOptions, 'fetch' | 'token'> {
   waitMs?: number
   fetch?: PrewarmOptions['fetch']
+}
+
+export interface PrewarmOnListenHandle {
+  acceptProbe: (request: Request, server?: RenderListener) => Response | undefined
+  isRequest: (request: Request) => boolean
+  result: Promise<PrewarmResult | undefined>
 }
 
 /**
@@ -175,7 +181,7 @@ interface PrewarmOnListenOptions extends Omit<PrewarmOptions, 'fetch' | 'token'>
  * to the same port with SO_REUSEPORT. Only our worker can claim the private
  * probe, and dispatch through its listener stays in that process.
  */
-export function prewarmOnListen(options: PrewarmOnListenOptions) {
+export function prewarmOnListen(options: PrewarmOnListenOptions): PrewarmOnListenHandle {
   const token = crypto.randomUUID()
   const isRequest = (request: Request) => request.headers.get(PREWARM_HEADER) === token
   let listener: RenderListener | undefined

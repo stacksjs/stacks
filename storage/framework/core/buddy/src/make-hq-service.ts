@@ -53,7 +53,7 @@ export interface MakeHqServiceResult {
   registeredRoutes: boolean
 }
 
-export const HQ_SERVICE_NAME = /^[a-z][a-z0-9]{1,30}$/
+export const HQ_SERVICE_NAME: RegExp = /^[a-z][a-z0-9]{1,30}$/
 
 /** The migration's name after its timestamp; a corpus holding one is not given another. */
 export const HQ_MIGRATION_SUFFIX = '-create-hq-service-tables.sql'

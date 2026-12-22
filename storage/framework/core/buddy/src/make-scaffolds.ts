@@ -380,7 +380,7 @@ export function scaffoldCast(rawName: string, options: ScaffoldBaseOptions = {})
   return writeScaffoldFile(targetPath, content, className, usedCustomStub, options)
 }
 
-export function relativeScaffoldPath(filePath: string, cwd = process.cwd()): string {
+export function relativeScaffoldPath(filePath: string, cwd: string = process.cwd()): string {
   const normalizedCwd = resolve(cwd)
   const prefix = `${normalizedCwd}${join('/', '')}`
   return filePath.startsWith(prefix) ? filePath.slice(prefix.length) : filePath

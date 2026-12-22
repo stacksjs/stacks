@@ -23,7 +23,7 @@
 export const ISOLATED_RUNTIME_FLAGS = ['--config=/dev/null', '--no-install', '--no-env-file'] as const
 
 /** `env -S` splits the line into arguments, on macOS and on Linux alike. */
-export const CLI_SHEBANG = `#!/usr/bin/env -S bun ${ISOLATED_RUNTIME_FLAGS.join(' ')}`
+export const CLI_SHEBANG: string = `#!/usr/bin/env -S bun ${ISOLATED_RUNTIME_FLAGS.join(' ')}`
 
 /** Whether this process was started the way the executable starts it. */
 export function isIsolatedRuntime(execArgv: readonly string[]): boolean {

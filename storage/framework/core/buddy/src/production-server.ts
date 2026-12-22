@@ -46,7 +46,7 @@ installRequestScope()
  * stx itself reads it, but an app-root-relative path is accepted too so either
  * spelling resolves.
  */
-export function resolveUserPartialsPath(cwd = process.cwd(), configuredDir?: string): string | undefined {
+export function resolveUserPartialsPath(cwd: string = process.cwd(), configuredDir?: string): string | undefined {
   if (configuredDir) {
     const configured = [
       join(cwd, 'resources', configuredDir),
@@ -107,7 +107,7 @@ export function handleProductionLiveness(req: Request): Response | null {
  * Read `partialsDir` off the app's stx config. Failure is non-fatal: without
  * it {@link resolveUserPartialsPath} falls back to the conventions.
  */
-export async function loadStxPartialsDir(cwd = process.cwd()): Promise<string | undefined> {
+export async function loadStxPartialsDir(cwd: string = process.cwd()): Promise<string | undefined> {
   /*
    * Either filename, because stx itself accepts either.
    *
