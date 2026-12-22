@@ -2,7 +2,7 @@
 import { execSync, log, parseOptions } from '@stacksjs/cli'
 import { path as p } from '@stacksjs/path'
 import { isValidVersion, versionBump } from '@stacksjs/bumpx'
-import { describeGitHubRelease, publishGitHubRelease } from './github-release'
+import { describeGitHubRelease, publishVersionRelease } from './github-release'
 import { pantryLockViolations } from './pantry-lock'
 import { resolvePantryToolchain } from './pantry-toolchain'
 import { assertReleaseAvailable, readReleaseRefs, releasePushTarget } from './release-push-target'
@@ -648,7 +648,7 @@ if (pushTarget && startingRef) {
 // buddy binaries to it), so creating it here would race that workflow.
 if (!isFrameworkRelease && options?.skipGithubRelease !== true) {
   const tag = `v${nextVersion}`
-  const result = await publishGitHubRelease({ cwd: p.projectPath(), tag, ref: isDryRun ? 'HEAD' : undefined, dryRun: isDryRun })
+  const result = await publishVersionRelease({ cwd: p.projectPath(), version: nextVersion, ref: isDryRun ? 'HEAD' : undefined, dryRun: isDryRun })
   if (isDryRun && result.draft)
     log.info(`Would create the GitHub release ${tag}:\n\n${result.draft.body}`)
   else if (result.status === 'failed')

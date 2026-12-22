@@ -326,6 +326,26 @@ export async function publishGitHubRelease(options: PublishGitHubReleaseOptions)
   }
 }
 
+/**
+ * Whether a version, or a `v`-prefixed tag, is a semver prerelease
+ * (`1.0.0-rc.1`). Build metadata (`1.0.0+5`) is not a prerelease, and neither
+ * is a calendar version, which is plain `major.minor.patch`.
+ */
+export function isPrereleaseVersion(version: string): boolean {
+  return /^v?\d+\.\d+\.\d+-/.test(version)
+}
+
+/**
+ * Create the GitHub release `buddy release --bump` leaves behind for an app's
+ * new version, tagged `v<version>`. A prerelease version (`1.0.0-rc.1`) is
+ * published as a GitHub prerelease, so a release candidate never takes the
+ * Latest badge from the newest stable release.
+ */
+export function publishVersionRelease(options: Omit<PublishGitHubReleaseOptions, 'tag' | 'prerelease'> & { version: string }): ReturnType<typeof publishGitHubRelease> {
+  const { version, ...rest } = options
+  return publishGitHubRelease({ ...rest, tag: `v${version}`, prerelease: isPrereleaseVersion(version) })
+}
+
 /** One line for the release log, with the retry command when it failed. */
 export function describeGitHubRelease(tag: string, result: GitHubReleaseResult): string {
   switch (result.status) {

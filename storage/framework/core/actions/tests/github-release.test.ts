@@ -6,10 +6,12 @@ import {
   createGitHubRelease,
   describeGitHubRelease,
   fitReleaseBody,
+  isPrereleaseVersion,
   MAX_RELEASE_BODY,
   parseGitHubRemote,
   previousTag,
   publishGitHubRelease,
+  publishVersionRelease,
   resolveGitHubToken,
 } from '../src/github-release'
 
@@ -183,5 +185,40 @@ describe('publishGitHubRelease', () => {
     }) as unknown as typeof globalThis.fetch
     const failed = await publishGitHubRelease({ cwd: repo, tag: 'v1.0.0-build.2', env: { GITHUB_TOKEN: 't' }, fetch: broken })
     expect(failed).toEqual({ status: 'failed', reason: 'offline' })
+  })
+
+  it('publishes a prerelease version as a GitHub prerelease, so it never becomes Latest', async () => {
+    const posted: Record<string, unknown>[] = []
+    const fetch = (async (_url: string, init?: RequestInit) => {
+      if (!init?.method)
+        return new Response('', { status: 404 })
+      posted.push(JSON.parse(init.body as string))
+      return Response.json({ html_url: 'https://github.com/stacksjs/release-test/releases/tag/x' }, { status: 201 })
+    }) as typeof globalThis.fetch
+
+    const candidate = await publishVersionRelease({ cwd: repo, version: '1.0.0-rc.1', env: { GITHUB_TOKEN: 't' }, fetch })
+    expect(candidate.status).toBe('created')
+    expect(posted[0]).toMatchObject({ tag_name: 'v1.0.0-rc.1', prerelease: true })
+
+    const stable = await publishVersionRelease({ cwd: repo, version: '1.0.0', env: { GITHUB_TOKEN: 't' }, fetch })
+    expect(stable.status).toBe('created')
+    expect(posted[1]).toMatchObject({ tag_name: 'v1.0.0', prerelease: false })
+
+    const preview = await publishVersionRelease({ cwd: repo, version: '1.1.0-beta.2', ref: 'HEAD', dryRun: true })
+    expect(preview.draft).toMatchObject({ tag: 'v1.1.0-beta.2', prerelease: true })
+  })
+})
+
+describe('isPrereleaseVersion', () => {
+  it('reads the semver prerelease part, with or without the tag prefix', () => {
+    expect(isPrereleaseVersion('1.0.0-rc.1')).toBe(true)
+    expect(isPrereleaseVersion('v2.3.4-beta')).toBe(true)
+    expect(isPrereleaseVersion('1.0.0')).toBe(false)
+    expect(isPrereleaseVersion('v2026.12.3')).toBe(false)
+  })
+
+  it('does not count build metadata as a prerelease', () => {
+    expect(isPrereleaseVersion('1.0.0+20261222')).toBe(false)
+    expect(isPrereleaseVersion('1.0.0-rc.1+5')).toBe(true)
   })
 })

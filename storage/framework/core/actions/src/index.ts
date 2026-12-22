@@ -53,7 +53,7 @@ export * from './library'
 export { formatProject, lintFix, lintProject } from './lint/lint'
 // Release helpers the release commands call in-process: the GitHub release a
 // pushed tag gets, and the Pantry-managed tools behind `build:ios`.
-export { describeGitHubRelease, parseGitHubRemote, publishGitHubRelease } from './github-release'
+export { describeGitHubRelease, isPrereleaseVersion, parseGitHubRemote, publishGitHubRelease, publishVersionRelease } from './github-release'
 export type { GitHubReleaseResult, PublishGitHubReleaseOptions } from './github-release'
 export { validateReleaseEvidencePlan, verifyReleaseEvidence } from './release-evidence'
 export { reviewOsWorkflows } from './reviewos-workflows'
