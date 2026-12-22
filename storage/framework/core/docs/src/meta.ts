@@ -8,11 +8,11 @@
 /* CDN fonts and styles */
 export const googleapis = 'https://fonts.googleapis.com'
 export const gstatic = 'https://fonts.gstatic.com'
-export const font = `${googleapis}/css2?family=Readex+Pro:wght@200;400;600&display=swap`
+export const font: string = `${googleapis}/css2?family=Readex+Pro:wght@200;400;600&display=swap`
 
 /* BunPress head */
 export const ogUrl = 'https://stacksjs.com/'
-export const ogImage = `${ogUrl}og.png`
+export const ogImage: string = `${ogUrl}og.png`
 
 /* GitHub and social links */
 export const github = 'https://github.com/stacksjs/stacks'
@@ -22,12 +22,12 @@ export const discord = 'https://chat.stacksjs.com'
 export const twitter = 'https://twitter.com/stacksjs'
 
 /* Avatar/Image/Sponsors servers */
-export const preconnectLinks = [googleapis, gstatic]
-export const preconnectHomeLinks = [googleapis, gstatic]
+export const preconnectLinks: string[] = [googleapis, gstatic]
+export const preconnectHomeLinks: string[] = [googleapis, gstatic]
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /* PWA runtime caching urlPattern regular expressions */
-export const pwaFontsRegex = new RegExp(`^${escapeRegex(googleapis)}/.*`, 'i')
-export const pwaFontStylesRegex = new RegExp(`^${escapeRegex(gstatic)}/.*`, 'i')
-export const githubusercontentRegex = /^https:\/\/((i\.ibb\.co)|((raw|user-images)\.githubusercontent\.com))\/.*/i
+export const pwaFontsRegex: RegExp = new RegExp(`^${escapeRegex(googleapis)}/.*`, 'i')
+export const pwaFontStylesRegex: RegExp = new RegExp(`^${escapeRegex(gstatic)}/.*`, 'i')
+export const githubusercontentRegex: RegExp = /^https:\/\/((i\.ibb\.co)|((raw|user-images)\.githubusercontent\.com))\/.*/i

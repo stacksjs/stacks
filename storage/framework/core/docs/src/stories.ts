@@ -129,7 +129,11 @@ function asset(root: string, value: StoryArtifact): string {
 }
 
 /** Join verified story recordings in inventory order and give each story an MP4 chapter. */
-export async function assembleStoryFilm(manifests: readonly string[], destination: string, projectRoot = process.cwd()) {
+export async function assembleStoryFilm(
+  manifests: readonly string[],
+  destination: string,
+  projectRoot: string = process.cwd(),
+): Promise<{ output: string, seconds: number, chapters: Array<{ title: string, start: number, end: number }> }> {
   if (!manifests.length || !destination.endsWith('.mp4')) throw new Error('Expected story manifests and an MP4 destination')
   const reports = await Promise.all(manifests.map(async file => {
     const report = JSON.parse(await readFile(file, 'utf8')) as StoryReport

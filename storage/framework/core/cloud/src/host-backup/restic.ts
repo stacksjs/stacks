@@ -19,7 +19,7 @@ export class ResticArchive {
   readonly repository: string
   private readonly env: Record<string, string | undefined>
 
-  constructor(config: string, readonly provider: string, requireS3Credentials = false, private readonly policy = { lock: '5m', timeoutMs: 6 * 3_600_000 }) {
+  constructor(config: string, readonly provider: string, requireS3Credentials = false, private readonly policy: { lock: string, timeoutMs: number } = { lock: '5m', timeoutMs: 6 * 3_600_000 }) {
     const env = { ...process.env }
     for (const key of Object.keys(env)) {
       if (key.startsWith('RESTIC_') || key.startsWith('AWS_'))

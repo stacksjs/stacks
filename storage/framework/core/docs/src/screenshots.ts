@@ -51,8 +51,10 @@ export function inferScreenshotDevice(viewport: Pick<ScreenshotViewport, 'name' 
   return 'desktop'
 }
 
+export type DeviceViewportKey = 'desktop' | 'laptop' | 'tablet' | 'mobile' | 'desktopDark' | 'tabletDark' | 'mobileDark'
+
 /** Standard viewport presets covering desktop, laptop, tablet, mobile, and dark-mode captures. */
-export const deviceViewports = {
+export const deviceViewports: Readonly<Record<DeviceViewportKey, Readonly<ScreenshotViewport>>> = {
   desktop: { name: 'desktop', label: 'Desktop', device: 'desktop', width: 1440, height: 900, colorScheme: 'light' },
   laptop: { name: 'laptop', label: 'Laptop', device: 'laptop', width: 1280, height: 800, colorScheme: 'light' },
   tablet: { name: 'tablet', label: 'Tablet', device: 'tablet', width: 820, height: 1180, colorScheme: 'light', mobile: true },
@@ -60,7 +62,7 @@ export const deviceViewports = {
   desktopDark: { name: 'desktop-dark', label: 'Desktop (Dark)', device: 'desktop', width: 1440, height: 900, colorScheme: 'dark' },
   tabletDark: { name: 'tablet-dark', label: 'Tablet (Dark)', device: 'tablet', width: 820, height: 1180, colorScheme: 'dark', mobile: true },
   mobileDark: { name: 'mobile-dark', label: 'Mobile (Dark)', device: 'mobile', width: 390, height: 844, colorScheme: 'dark', mobile: true },
-} as const satisfies Record<string, ScreenshotViewport>
+}
 
 /** Convenience helper returning a multi-device viewport matrix for full responsive coverage. */
 export function allDeviceViewports(options: { includeDark?: boolean, includeLaptop?: boolean, includeTabletDark?: boolean } = {}): ScreenshotViewport[] {
@@ -195,7 +197,7 @@ const hash = (bytes: string | Uint8Array): string => createHash('sha256').update
 const safeName = (value: string): boolean => /^[a-z0-9][a-z0-9._-]*$/i.test(value) && !value.endsWith('.') && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(value)
 const cleanPath = (value: string): string => { const url = new URL(value); return url.origin + url.pathname }
 
-export async function validateScreenshotConfig(config: ScreenshotConfig, root = process.cwd()): Promise<void> {
+export async function validateScreenshotConfig(config: ScreenshotConfig, root: string = process.cwd()): Promise<void> {
   const base = new URL(config.baseUrl)
   if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash)
     throw new Error('baseUrl must be an http(s) URL without credentials, query or fragment')
