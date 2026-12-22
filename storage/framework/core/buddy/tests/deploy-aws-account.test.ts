@@ -42,6 +42,6 @@ describe('withAwsCredentials', () => {
 describe('the account step of an SSH deploy', () => {
   it('waits for the cutover when DNS is held, so a new server does not take the alarms early', () => {
     const source = readFileSync(join(import.meta.dir, '../src/commands/deploy.ts'), 'utf8')
-    expect(source).toContain("if (ok && provider === 'ssh' && !holdPublicTls)\n    await reconcileAwsAccountForDeploy(tsCloudConfig, environment, ip, log)")
+    expect(source).toContain("if (ok && provider === 'ssh' && !holdPublicTls && args.execution !== 'preview')\n    await reconcileAwsAccountForDeploy(tsCloudConfig, environment, ip, log)")
   })
 })

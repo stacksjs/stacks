@@ -58,7 +58,7 @@ describe('the webhook models', () => {
     const index = readFileSync(join(import.meta.dir, '..', 'src', 'index.ts'), 'utf8')
     for (const name of ['OutboundWebhookEndpoint', 'OutboundWebhookDelivery']) {
       expect(index).toContain(`['${name}', [''], 'dashboard']`)
-      expect(index).toContain(`export const ${name} = lazyModel`)
+      expect(index).toMatch(new RegExp(`export const ${name}(?::[^=]+)? = lazyModel`))
     }
   })
 
