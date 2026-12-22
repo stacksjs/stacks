@@ -25,6 +25,7 @@ import { getErrorMessage } from '@stacksjs/utils'
 import { withDeployNotification } from '../deploy-notify'
 import { loadDeploymentEnvironment } from '../deploy-environment'
 import { applyAppReleaseMetadata, resolveAppRelease } from '../deploy-app-release'
+import type { DeploymentIdentity } from '../deploy-identity'
 import { deploymentIdentityConfig, withDeploymentIdentity } from '../deploy-identity'
 import type { DeploymentRevisionCheck } from '../deployment-revision'
 import { assertCurrentDeploymentRevision, assertNotBehindLiveRelease, automatedDeploymentRevision, liveReleasesCommand, SupersededDeploymentError } from '../deployment-revision'
@@ -42,7 +43,7 @@ import { findUnbackedManagedServices, hasOffsiteBackupDestination, unbackedDataM
 import { applySecurityWaf } from '../waf-config'
 import { applyDeploymentDomainOverride, createDeploymentPreview, deploymentPreviewJsonPrefix, formatDeploymentPreview, resolveDeploymentEnvironment } from './deploy-preview'
 import { rpxCertificateRenewalScript } from './deploy-cert-renewal'
-import { buildPreviewTeardownScript, derivePreviewConfig, previewDomain, previewPort, previewTarget } from './preview-deploy'
+import { buildPreviewTeardownScript, previewDomain, previewHasSymlinkPaths, previewTarget, runPreviewDeploy } from './preview-deploy'
 import type { FleetRollingDeployPlan, SshFleetTarget, SshTarget } from './deploy-ssh-target'
 import { deployTargetLabel, dnsHeld, dnsPublishingAllowed, executeFleetRollingDeploy, hetznerTarget, isSshPipelineProvider, lanUrls, mergeSshStatePin, planFleetRollingDeploy, remoteExecOptions, resolveSshFleetTargets, resolveSshTarget, sshCliArgs, sshStatePin, toSshTarget, verifyCutoverHealthWithRollback } from './deploy-ssh-target'
 
@@ -1624,7 +1625,12 @@ export function declaresScheduledWork(schedulerFile: string): boolean {
  * that wants the scheduler somewhere else has said so, and one that has turned
  * it off has said that too.
  */
-export function applyScheduledWork(sites: Record<string, any>, schedulerFile: string, frameworkSchedulesWork = false): Record<string, any> {
+export function applyScheduledWork(sites: Record<string, any>, schedulerFile: string, frameworkSchedulesWork = false, execution: DeploymentExecution = 'application'): Record<string, any> {
+  // Preflight already refused effective scheduled work. Keep native inference
+  // off throughout preview execution, including if the source file changes.
+  if (execution === 'preview')
+    return Object.fromEntries(Object.entries(sites).map(([name, site]) => [name, site ? { ...site, scheduler: false } : site]))
+
   if (Object.values(sites).some(site => site?.scheduler !== undefined))
     return sites
 
@@ -2221,11 +2227,11 @@ export function applyEnvironmentToSites(sites: Record<string, TsCloudSite | null
  *
  * The app is served directly on the server's public IP (no domain required).
  */
-async function deployOverSsh(tsCloudConfig: any, deployEnv: string, options: DeployOptions, holdPublicTls: boolean, envFile?: string): Promise<void> {
-  return withDeploymentIdentity(process.env.DEPLOY_SSH_KEY, identity => deployOverSshWithIdentity(deploymentIdentityConfig(tsCloudConfig, identity), deployEnv, options, holdPublicTls, envFile))
+async function deployOverSsh(tsCloudConfig: any, deployEnv: string, options: DeployOptions, holdPublicTls: boolean, envFile?: string, execution: DeploymentExecution = 'application'): Promise<void> {
+  return withDeploymentIdentity(process.env.DEPLOY_SSH_KEY, identity => deployOverSshWithIdentity(deploymentIdentityConfig(tsCloudConfig, identity), deployEnv, options, holdPublicTls, envFile, execution))
 }
 
-async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, options: DeployOptions, holdPublicTls: boolean, envFile?: string): Promise<void> {
+async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, options: DeployOptions, holdPublicTls: boolean, envFile?: string, execution: DeploymentExecution = 'application'): Promise<void> {
   const verbose = options.verbose === true
   const environment = (deployEnv === 'prod' ? 'production' : deployEnv) as 'production' | 'staging' | 'development'
   const provider = resolveProvider(tsCloudConfig)
@@ -2238,7 +2244,8 @@ async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, 
 
   // Native providers bypass the AWS action, which otherwise owns this gate.
   // A rejected application hook must stop before any provider or host writes.
-  await runBeforeDeployHook(p.projectPath(), { environment, region: tsCloudConfig.project?.region || 'us-east-1' })
+  if (execution !== 'preview')
+    await runBeforeDeployHook(p.projectPath(), { environment, region: tsCloudConfig.project?.region || 'us-east-1' })
 
   const persistedAttachBox = resolvePersistedAttachTargetBox(tsCloudConfig, environment)
   let sshTarget: SshTarget | undefined
@@ -2388,6 +2395,7 @@ async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, 
         },
         deployTarget: async (target) => {
           await runSshDeploy({
+            execution,
             tsCloudConfig: scopeConfigForHost(target),
             environment,
             verbose,
@@ -2411,6 +2419,7 @@ async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, 
     }
     else {
       await runSshDeploy({
+        execution,
         tsCloudConfig,
         environment,
         verbose,
@@ -2841,7 +2850,11 @@ async function assertNotBehindLiveBox(slug: string | undefined, remote: BoxRemot
  * what the AWS server path used to skip in favour of a stub API
  * (stacksjs/stacks#3579).
  */
+/** Internal execution intent, never inferred from app config or the base environment. */
+export type DeploymentExecution = 'application' | 'preview'
+
 export async function shipBoxRelease<Config extends TsCloudConfig>(args: {
+  execution?: DeploymentExecution
   deployAllComputeSites: (options: any) => Promise<boolean>
   driver: unknown
   tsCloudConfig: Config
@@ -2868,7 +2881,7 @@ export async function shipBoxRelease<Config extends TsCloudConfig>(args: {
     // Full deploys let ts-cloud reconcile the one-dashboard-per-server
     // invariant. A narrowed --site deployment must not add or remove dashboard
     // state because it intentionally touches one application site only.
-    managementDashboard: !onlySite,
+    managementDashboard: args.execution !== 'preview' && !onlySite,
     // The rpx gateway is ALWAYS regenerated from the full site model, never the
     // narrowed single-site `deployConfig`, so a `--site` deploy can never drop the
     // other sites' routes (the production-incident guard). Use the environment-
@@ -2889,7 +2902,9 @@ export async function shipBoxRelease<Config extends TsCloudConfig>(args: {
   return { ok, deployConfig, rpxConfig }
 }
 
-async function runSshDeploy(args: {
+export async function runSshDeploy(args: {
+  /** Preflight-validated previews cannot infer or reconcile ancillary app services. */
+  execution?: DeploymentExecution
   tsCloudConfig: any
   environment: 'production' | 'staging' | 'development'
   /** Read site env from this file only (a preview's `.env.preview`). */
@@ -2898,7 +2913,7 @@ async function runSshDeploy(args: {
   docker: boolean
   createCloudDriver: any
   deployAllComputeSites: any
-  holdPublicTls: boolean
+  holdPublicTls?: boolean
   renewRpxCertificates?: TsCloudDeployApi['renewRpxCertificates']
   ensureManagementDashboard?: (config: any, options: any) => any
   resolveSiteKind: (site: any) => DeploymentSiteKind
@@ -2917,7 +2932,7 @@ async function runSshDeploy(args: {
   /** Where to connect for the ssh provider; absent for hetzner, which resolves an IP. */
   sshTarget?: SshTarget
 }): Promise<void> {
-  const { tsCloudConfig, environment, verbose, docker, createCloudDriver, deployAllComputeSites, holdPublicTls, renewRpxCertificates, ensureManagementDashboard, resolveSiteKind, shipsARelease, onlySite, persistedAttachBox, provider, sshTarget } = args
+  const { tsCloudConfig, environment, verbose, docker, createCloudDriver, deployAllComputeSites, holdPublicTls = false, renewRpxCertificates, ensureManagementDashboard, resolveSiteKind, shipsARelease, onlySite, persistedAttachBox, provider, sshTarget } = args
 
   const startTime = performance.now()
   const targetLabel = deployTargetLabel(provider, sshTarget?.profile)
@@ -2969,7 +2984,7 @@ async function runSshDeploy(args: {
   // and best-effort: a UI-resolution hiccup or an older ts-cloud without the
   // export never blocks the app deploy. Set TS_CLOUD_UI_DISABLE=1 to opt out.
   try {
-    if (shouldInjectManagementDashboard(tsCloudConfig) && typeof ensureManagementDashboard === 'function') {
+    if (args.execution !== 'preview' && shouldInjectManagementDashboard(tsCloudConfig) && typeof ensureManagementDashboard === 'function') {
       ensureManagementDashboard(tsCloudConfig, {
         cwd: process.cwd(),
         logger: { info: (m: string) => log.info(m), warn: (m: string) => log.warn(m) },
@@ -3385,7 +3400,7 @@ async function runSshDeploy(args: {
   // exist) rather than inside ts-cloud itself.
   // Before the environment is read: a mailbox password generated later, by
   // the mail step, would be on the mail server and not in this release.
-  if (!holdPublicTls)
+  if (!holdPublicTls && args.execution !== 'preview')
     await ensureMailboxPasswords(log, args.envFile ?? (environment === 'staging' ? '.env.staging' : '.env.production'))
   const resolvedDeployEnv = await resolveDeployEnvValues(environment, tsCloudConfig, args.envFile)
   // The credentials the deploy itself runs on stay here: applied to this
@@ -3422,6 +3437,7 @@ async function runSshDeploy(args: {
         ),
         p.projectPath('app/Scheduler.ts'),
         backupPolicy.schedule || backupPolicy.restoreTest,
+        args.execution,
       ),
       backupsDir,
     ),
@@ -3430,7 +3446,9 @@ async function runSshDeploy(args: {
 
   // With the other preventable refusals: a release whose pre-migration dump
   // would refuse to run is refused here, before anything is uploaded.
-  const backupProblems = deployBackupProblems(backupPolicy, (stacksConfig as { database?: unknown }).database, resolvedDeployEnv, environment)
+  const backupProblems = args.execution === 'preview'
+    ? []
+    : deployBackupProblems(backupPolicy, (stacksConfig as { database?: unknown }).database, resolvedDeployEnv, environment)
   if (backupProblems.length) {
     for (const problem of backupProblems)
       log.error(problem)
@@ -3510,6 +3528,7 @@ async function runSshDeploy(args: {
     success: (m: string) => log.success(m),
   }
   const { ok, deployConfig, rpxConfig } = await shipBoxRelease({
+    execution: args.execution,
     deployAllComputeSites,
     driver,
     tsCloudConfig,
@@ -3601,17 +3620,22 @@ async function runSshDeploy(args: {
     }
   }
 
+  // A preview publishes only its own site DNS/TLS above. App-wide ancillary
+  // policy can come from independently loaded config (especially email), so
+  // checked cloud config alone cannot constrain these reconcilers.
+  const reconcileAncillaries = ok && dnsAllowed && args.execution !== 'preview'
+
   // Reconcile the app's declared DNS records (config/dns.ts) beyond the apex/www
   // A records above — e.g. verification TXT, extra CNAMEs. Strictly additive:
   // only creates declared records that are missing (and never a private IP),
   // never deletes or overwrites. Best-effort, same as the reconcilers around it.
-  if (ok && dnsAllowed)
+  if (reconcileAncillaries)
     await reconcileConfigDns(onlySite ? { [onlySite]: sites[onlySite] } : sites, tsCloudConfig, log)
 
   // An app connected to CommsHQ sends from its own domain once the domain's
   // DNS says it may. The records are published here, each deploy, until
   // CommsHQ has seen them; after that this is one request and nothing else.
-  if (ok && dnsAllowed)
+  if (reconcileAncillaries)
     await reconcileCommsHqSendingDomain(resolvedDeployEnv, tsCloudConfig, log)
 
   // Put the frontends behind Cloudflare's edge, and bust the cache.
@@ -3626,7 +3650,7 @@ async function runSshDeploy(args: {
   // This is also where a release becomes visible: HTML is cached at the edge,
   // so without the purge at the tail of this step a deploy would ship new
   // assets that nobody is served until the TTL lapses.
-  if (ok && dnsAllowed)
+  if (reconcileAncillaries)
     await reconcileCloudflareCdnForDeploy(tsCloudConfig, ip, ipv6, log)
 
   // Object storage the app declares on Cloudflare R2 (config/cloud.ts
@@ -3635,14 +3659,14 @@ async function runSshDeploy(args: {
   // creates its DNS record, so this is the DNS step for a bucket-served host
   // like tiles.example.com. After the CDN step for the same reason that step is
   // after TLS: nothing here should race the box's own records.
-  if (ok && dnsAllowed)
+  if (reconcileAncillaries)
     await reconcileR2ForDeploy(tsCloudConfig, log)
 
   // Cloudflare Workers the app declares (config/cloud.ts
   // `infrastructure.workers`): bundled from their entry, uploaded with their
   // bindings, and put on their custom domains, which bring their own DNS
   // records. After R2 because a Worker's bucket bindings must already exist.
-  if (ok && dnsAllowed)
+  if (reconcileAncillaries)
     await reconcileWorkersForDeploy(tsCloudConfig, log)
 
   // The AWS account side of an app that owns no box (config/cloud.ts
@@ -3651,16 +3675,16 @@ async function runSshDeploy(args: {
   // driver does this itself while provisioning the box it owns. A held deploy
   // (--hold-dns) brings a new server up before its cutover: the alarms move to
   // it with the cutover, not before, so the account waits for that deploy.
-  if (ok && provider === 'ssh' && !holdPublicTls)
+  if (ok && provider === 'ssh' && !holdPublicTls && args.execution !== 'preview')
     await reconcileAwsAccountForDeploy(tsCloudConfig, environment, ip, log)
-  else if (ok && provider === 'ssh')
+  else if (ok && provider === 'ssh' && args.execution !== 'preview')
     log.info('AWS account: held with DNS; the deploy that cuts over converges the buckets, budgets and alarms.')
 
   // Reconcile this app's mail routing onto the (shared) mail server from
   // config/email.ts: register its local domain and provision its auto-forward
   // rules (forwards.json + compiled RFC 5228 Sieve). Idempotent, merge-based and best-effort — it never
   // removes another tenant's domains/forwards and never fails the release.
-  if (ok && dnsAllowed && hasExplicitEmailConfig() && stacksConfig.email?.server?.enabled !== false) {
+  if (reconcileAncillaries && mailProvisioningEnabled(stacksConfig.email, hasExplicitEmailConfig())) {
     const mailOwner = mailServerOwnerFromConfig(stacksConfig.email)
     let mailIp: string | undefined = ip
     if (!mailOwner && provider === 'aws') {
@@ -3713,10 +3737,10 @@ async function runSshDeploy(args: {
   // that are now live. Only for an app connected to it, only for production
   // (a preview's address is not the one being watched), and never the reason
   // a deploy fails.
-  if (ok && environment === 'production' && !onlySite)
+  if (ok && environment === 'production' && !onlySite && args.execution !== 'preview')
     await syncRoutesAfterDeploy(resolvedDeployEnv, log)
 
-  if (ok)
+  if (ok && args.execution !== 'preview')
     await uploadBrowserSourceMapsAfterDeploy(resolvedDeployEnv, log)
 
   if (ok && dnsAllowed && publishedDns[0]) {
@@ -3974,6 +3998,14 @@ export async function loadDeploymentMailConfig(environment: string): Promise<Ema
 function deploymentMailDomain(config: Pick<EmailConfig, 'domain' | 'from'> | undefined): string | undefined {
   const address = config?.from?.address
   return config?.domain || (typeof address === 'string' && address.includes('@') ? address.split('@')[1] : undefined)
+}
+
+/** The effective native tenant policy, shared by preflight and provisioning. */
+export function mailProvisioningEnabled(config: any, explicit: boolean): boolean {
+  return explicit && config?.server?.enabled !== false && Boolean(
+    deploymentMailDomain(config)
+    || (config?.forwards && typeof config.forwards === 'object' && Object.keys(config.forwards).length > 0),
+  )
 }
 
 export function mailServerOwnerFromConfig(config: { server?: { attachTo?: unknown } } | null | undefined): string | undefined {
@@ -4412,21 +4444,14 @@ export function mailDomainOwner(out: string): string | undefined {
  * DKIM public key), or null when there is nothing to reconcile / it failed.
  */
 export async function provisionMailTenant(ip: string, logger: typeof log, options: { projectSlug?: string } = {}): Promise<MailTenantResult | null> {
-  if (!hasExplicitEmailConfig())
+  const cfg: any = stacksConfig.email || {}
+  // The same effective native policy is checked before preview publication.
+  if (!mailProvisioningEnabled(cfg, hasExplicitEmailConfig()))
     return null
 
   // Which project this reconcile speaks for. The server compares it with the
   // domain's owner and refuses another project's domain (step 0 below).
   const projectSlug = mailProjectSlug(options.projectSlug ?? (await loadTsCloudConfig(process.env.APP_ENV || 'production').catch(() => undefined))?.project?.slug)
-
-  const cfg: any = stacksConfig.email || {}
-  // Mail explicitly disabled for this app (config/email.ts `server.enabled:
-  // false`): skip the shared-mail tenant reconcile entirely — no local-domain
-  // registration, DKIM key, mailboxes, or mail DNS. Without this gate the
-  // reconcile keyed off `cfg.domain`/`from.address` alone, so an app with no
-  // mail intent still mutated the SHARED mail server + its own MX records.
-  if (cfg.server?.enabled === false)
-    return null
 
   const domain = deploymentMailDomain(cfg)
   const declaredForwards: Record<string, string[]> = (cfg.forwards && typeof cfg.forwards === 'object') ? cfg.forwards : {}
@@ -6362,26 +6387,38 @@ export async function reconcileHetznerDns(sites: Record<string, any>, ip: string
  */
 export async function runPreviewCommand(name: string, options: { base?: string, verbose?: boolean }, action: 'deploy' | 'remove'): Promise<void> {
   const base = resolveDeploymentEnvironment({ option: options.base }) as 'production' | 'staging' | 'development'
-  if (action === 'deploy')
-    await assertPublicationAllowed({ cwd: p.projectPath(), channel: 'preview' })
 
-  // A preview's secrets are `.env.preview`'s alone. Loaded before the config
-  // is evaluated, so config/cloud.ts sees them, and never layered over the
-  // base environment's file: a pull request must not reach production data.
+  // Read the selected file completely before the explicit preview config
+  // reload. Shared CLI startup can already have evaluated app config, and
+  // ambient variables remain: strict provenance needs a separate boundary.
   const envFile = '.env.preview'
   if (action === 'deploy' && !existsSync(p.projectPath(envFile))) {
     log.error(`Previews read their secrets from ${envFile} only, and this project has none.`)
     log.info(`Create it with its own database, mail and API credentials (never production's): buddy env:set --file ${envFile} APP_KEY ...`)
     process.exit(ExitCode.FatalError)
   }
-  await loadDeploymentEnvironment('preview', { projectRoot: p.projectPath(), file: envFile })
+  let previewEnv: Record<string, string> = {}
+  if (action === 'deploy') {
+    previewEnv = await resolveDeployEnvValues(base, undefined, envFile)
+    Object.assign(process.env, previewEnv)
+    await runPreviewOnBox(name, options, action, base, envFile, previewEnv)
+    return
+  }
 
-  // The port lookup and the removal reach the box before, or without, the
-  // deploy itself, so the deploy key is an identity for the whole command.
-  await withDeploymentIdentity(process.env.DEPLOY_SSH_KEY, () => runPreviewOnBox(name, options, action, base, envFile))
+  await loadDeploymentEnvironment('preview', { projectRoot: p.projectPath(), file: envFile })
+  // Removal reaches the box directly, so the deploy key is an identity for it.
+  await withDeploymentIdentity(process.env.DEPLOY_SSH_KEY, identity => runPreviewOnBox(name, options, action, base, envFile, previewEnv, identity))
 }
 
-async function runPreviewOnBox(name: string, options: { verbose?: boolean }, action: 'deploy' | 'remove', base: 'production' | 'staging' | 'development', envFile: string): Promise<void> {
+async function runPreviewOnBox(
+  name: string,
+  options: { verbose?: boolean },
+  action: 'deploy' | 'remove',
+  base: 'production' | 'staging' | 'development',
+  envFile: string,
+  previewEnv: Record<string, string>,
+  identity?: DeploymentIdentity,
+): Promise<void> {
   const appConfig = await loadTsCloudConfig(base)
   if (!appConfig) {
     log.error('Previews need config/cloud.ts.')
@@ -6393,42 +6430,73 @@ async function runPreviewOnBox(name: string, options: { verbose?: boolean }, act
     process.exit(ExitCode.FatalError)
   }
 
-  let target: ReturnType<typeof previewTarget>
-  try {
-    target = previewTarget(appConfig, name, previewDomain(appConfig, process.env))
-  }
-  catch (error) {
-    log.error(getErrorMessage(error))
-    process.exit(ExitCode.InvalidArgument)
-  }
-
-  // The box: the operator's host for `ssh`, the owner's labelled server for Hetzner.
-  const sshTarget = provider === 'ssh' ? resolveSshTarget(appConfig) : null
-  const lookup = provider === 'ssh' ? null : await resolveAttachTargetBox(target.owner, base, appConfig)
-  const host = sshTarget?.host ?? lookup?.box?.publicIp
-  if (!host) {
-    log.error(provider === 'ssh' ? 'No SSH host configured for this project.' : describeAttachLookupFailure(target.owner, base, lookup?.failure))
-    process.exit(ExitCode.FatalError)
-  }
-  const remoteTarget: SshTarget = sshTarget ? { ...sshTarget, host } : hetznerTarget(host)
-  const { sshExecOrThrow } = await import('@stacksjs/ts-cloud')
-  const runRemote = (script: string): Promise<string> => {
-    const encoded = Buffer.from(script).toString('base64')
-    const privileged = remoteTarget.user === 'root' ? 'bash' : 'sudo -n bash'
-    return sshExecOrThrow(host, `echo ${encoded} | base64 -d | ${privileged}`, remoteExecOptions(remoteTarget, 15))
+  // Discovery is inside the guarded callback too: invalid configuration must
+  // stop before publication scripts, host access, builds, state pins or deploy.
+  const discoverRemote = async (target: ReturnType<typeof previewTarget>, remoteIdentity?: DeploymentIdentity) => {
+    const configWithIdentity = deploymentIdentityConfig(appConfig, remoteIdentity)
+    const sshTarget = provider === 'ssh' ? resolveSshTarget(configWithIdentity) : null
+    const lookup = provider === 'ssh' ? null : await resolveAttachTargetBox(target.owner, base, configWithIdentity)
+    const host = sshTarget?.host ?? lookup?.box?.publicIp
+    if (!host)
+      throw new Error(provider === 'ssh' ? 'No SSH host configured for this project.' : describeAttachLookupFailure(target.owner, base, lookup?.failure))
+    const remoteTarget: SshTarget = sshTarget ? { ...sshTarget, host } : hetznerTarget(host)
+    const { sshExecOrThrow } = await import('@stacksjs/ts-cloud')
+    const runRemote = (script: string): Promise<string> => {
+      const encoded = Buffer.from(script).toString('base64')
+      const privileged = remoteTarget.user === 'root' ? 'bash' : 'sudo -n bash'
+      return sshExecOrThrow(host, `echo ${encoded} | base64 -d | ${privileged}`, remoteExecOptions(remoteTarget, 15))
+    }
+    return { host, runRemote }
   }
 
   if (action === 'remove') {
-    await removePreview(target, base, runRemote)
+    let target: ReturnType<typeof previewTarget>
+    try {
+      target = previewTarget(appConfig, name, previewDomain(appConfig, process.env))
+    }
+    catch (error) {
+      log.error(getErrorMessage(error))
+      process.exit(ExitCode.InvalidArgument)
+    }
+    const remote = await discoverRemote(target, identity)
+    await removePreview(target, base, remote.runRemote)
     return
   }
 
-  const { buildHostSitePortsScript, occupiedHostPorts, parseHostSiteFragments } = await import('@stacksjs/ts-cloud')
-  const owners = occupiedHostPorts(parseHostSiteFragments(await runRemote(buildHostSitePortsScript())))
-  const port = previewPort(owners, target.slug, Number(appConfig.sites?.[target.site]?.port) || 3000)
-  log.info(`Deploying preview ${target.slug} to ${target.url} (port ${port} on ${host})`)
-
-  await deployOverSsh(derivePreviewConfig(appConfig, target, port), base, { verbose: options.verbose === true, yes: true } as DeployOptions, dnsHeld(), envFile)
+  // Validate exactly the merge used by the deployment pipeline. In particular,
+  // a hardcoded site.env DB identity wins over .env.preview and must be refused.
+  const explicitEmail = hasExplicitEmailConfig()
+  const previewMailConfig = explicitEmail ? await loadDeploymentMailConfig('preview') : undefined
+  const config = { ...appConfig, sites: applyScheduledWork(mergeSiteDeployEnv(appConfig.sites ?? {}, previewEnv), p.projectPath('app/Scheduler.ts')) }
+  const hasDeployHooks = ['.ts', '.js', '.mts', '.mjs', '.cts', '.cjs'].some(extension => existsSync(p.projectPath(`cloud/deploy-script${extension}`)))
+  let discoveredHost = ''
+  const target = await runPreviewDeploy({
+    config,
+    name,
+    domain: previewDomain(appConfig, process.env),
+    context: {
+      hasDeployHooks,
+      hasMailProvisioning: mailProvisioningEnabled(previewMailConfig ?? stacksConfig.email, explicitEmail),
+      hasSymlinkPaths: previewHasSymlinkPaths(config, p.projectPath()),
+      requiresApiRuntime: Boolean(apiDeploymentProblem(config.sites, existsSync(p.projectPath('routes/api.ts')))),
+    },
+  }, {
+    async discoverPorts(preview) {
+      // Publication policies may execute application scripts, so they belong
+      // after preflight, along with all other effects.
+      await assertPublicationAllowed({ cwd: p.projectPath(), channel: 'preview' })
+      return withDeploymentIdentity(process.env.DEPLOY_SSH_KEY, async (deployIdentity) => {
+        const remote = await discoverRemote(preview, deployIdentity)
+        discoveredHost = remote.host
+        const { buildHostSitePortsScript, occupiedHostPorts, parseHostSiteFragments } = await import('@stacksjs/ts-cloud')
+        return occupiedHostPorts(parseHostSiteFragments(await remote.runRemote(buildHostSitePortsScript())))
+      })
+    },
+    async deploy(derived, preview, port) {
+      log.info(`Deploying preview ${preview.slug} to ${preview.url} (port ${port} on ${discoveredHost})`)
+      await deployOverSsh(derived, base, { verbose: options.verbose === true, yes: true } as DeployOptions, dnsHeld(), envFile, 'preview')
+    },
+  })
 
   log.success(`Preview deployed: ${target.url}`)
   // For the workflow that comments the URL on the pull request.
