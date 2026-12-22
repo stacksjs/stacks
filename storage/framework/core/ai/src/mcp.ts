@@ -933,7 +933,14 @@ export async function connectHTTP(
 // Exports
 // ============================================================================
 
-export const mcp = {
+export interface AIMcpFacade {
+  MCPClient: typeof MCPClient
+  MCPManager: typeof MCPManager
+  connectStdio: typeof connectStdio
+  connectHTTP: typeof connectHTTP
+}
+
+export const mcp: AIMcpFacade = {
   MCPClient,
   MCPManager,
   connectStdio,

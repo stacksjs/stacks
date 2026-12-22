@@ -444,7 +444,7 @@ export function orderedEmbeddings(rows: Array<{ index?: number, embedding: numbe
  */
 export async function embed(
   input: string | string[],
-  model = DEFAULT_EMBEDDING_MODEL,
+  model: string = DEFAULT_EMBEDDING_MODEL,
 ): Promise<number[] | number[][]> {
   const config = getConfig()
 
@@ -603,7 +603,19 @@ export const openaiDriver: { create: typeof createOpenAIDriver } = {
   create: createOpenAIDriver,
 }
 
-export const openai = {
+export interface OpenAIFacade {
+  configure: typeof configure
+  chat: typeof chat
+  streamChat: typeof streamChat
+  streamChatEvents: typeof streamChatEvents
+  embed: typeof embed
+  generateImage: typeof generateImage
+  transcribe: typeof transcribe
+  textToSpeech: typeof textToSpeech
+  createDriver: typeof createOpenAIDriver
+}
+
+export const openai: OpenAIFacade = {
   configure,
   chat,
   streamChat,

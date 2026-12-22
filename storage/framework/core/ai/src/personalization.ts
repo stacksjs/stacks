@@ -489,7 +489,17 @@ async function callProvider(
 // Exports
 // ============================================================================
 
-export const personalization = {
+export interface AIPersonalizationFacade {
+  analyzeSentiment: typeof analyzeSentiment
+  classifyText: typeof classifyText
+  summarize: typeof summarize
+  recommend: typeof recommend
+  createProfile: typeof createProfile
+  recordInteraction: typeof recordInteraction
+  extractUserInterests: typeof extractUserInterests
+}
+
+export const personalization: AIPersonalizationFacade = {
   analyzeSentiment,
   classifyText,
   summarize,

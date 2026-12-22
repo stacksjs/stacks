@@ -770,7 +770,18 @@ export async function indexText(
 // Exports
 // ============================================================================
 
-export const search = {
+export interface AISearchFacade {
+  createEmbedding: typeof createEmbedding
+  cosineSimilarity: typeof cosineSimilarity
+  dotProduct: typeof dotProduct
+  euclideanDistance: typeof euclideanDistance
+  VectorIndex: typeof VectorIndex
+  rag: typeof rag
+  chunkText: typeof chunkText
+  indexText: typeof indexText
+}
+
+export const search: AISearchFacade = {
   createEmbedding,
   cosineSimilarity,
   dotProduct,
