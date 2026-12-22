@@ -491,7 +491,27 @@ export function getCustomer(event: Stripe.Event): Stripe.Customer | null {
   return null
 }
 
-export const manageWebhook = {
+export interface ManageWebhook {
+  onWebhookEvent: typeof onWebhookEvent
+  registerWebhookHandlers: typeof registerWebhookHandlers
+  constructEvent: typeof constructEvent
+  constructEventAsync: typeof constructEventAsync
+  handleWebhookEvent: typeof handleWebhookEvent
+  processWebhook: typeof processWebhook
+  onPaymentIntent: typeof onPaymentIntent
+  onSubscription: typeof onSubscription
+  onInvoice: typeof onInvoice
+  onCheckout: typeof onCheckout
+  onCharge: typeof onCharge
+  getPaymentIntent: typeof getPaymentIntent
+  getSubscription: typeof getSubscription
+  getInvoice: typeof getInvoice
+  getCheckoutSession: typeof getCheckoutSession
+  getCharge: typeof getCharge
+  getCustomer: typeof getCustomer
+}
+
+export const manageWebhook: ManageWebhook = {
   onWebhookEvent,
   registerWebhookHandlers,
   constructEvent,

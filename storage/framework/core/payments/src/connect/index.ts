@@ -45,10 +45,69 @@ import { manageDestinationSubscription } from './subscription'
 import { manageTransfer } from './transfer'
 import { manageConnectWebhook } from './webhook'
 
+export interface ConnectFacade {
+  createAccount: typeof manageConnectedAccount.createConnectedAccount
+  createTestAccount: typeof manageConnectedAccount.createTestConnectedAccount
+  onboardingLink: typeof manageConnectedAccount.accountOnboardingLink
+  accountStatus: typeof manageConnectedAccount.accountStatus
+  retrieveAccount: typeof manageConnectedAccount.retrieveConnectedAccount
+  destinationCharge: typeof manageDestinationCharge.destinationCharge
+  applicationFeeFor: typeof manageDestinationCharge.applicationFeeFor
+  feeCents: typeof destinationFeeCents
+  feePercent: typeof destinationFeePercent
+  paymentIntentParams: typeof destinationPaymentIntentParams
+  checkoutPaymentData: typeof destinationCheckoutPaymentData
+  checkoutSubscriptionData: typeof destinationCheckoutSubscriptionData
+  subscriptionParams: typeof destinationSubscriptionParams
+  lineItemsTotal: typeof checkoutLineItemsTotal
+  splitFee: typeof splitFee
+  asAccount: typeof asAccount
+  customer: typeof connectedCustomer
+  directCheckout: typeof directCheckout
+  directChargeFinancials: typeof directChargeFinancials
+  directChargeFeeAmounts: typeof directChargeFeeAmounts
+  prepareDirectInvoiceFee: typeof prepareDirectInvoiceFee
+  collectDirectInvoice: typeof collectDirectInvoice
+  ensureDirectInvoicePrice: typeof ensureDirectInvoicePrice
+  directInvoicePurchaseMetadata: typeof directInvoicePurchaseMetadata
+  completeDirectInvoicePurchase: typeof completeDirectInvoicePurchase
+  creditDirectInvoiceRefund: typeof creditDirectInvoiceRefund
+  directInvoiceTaxFinancials: typeof directInvoiceTaxFinancials
+  directPaymentIntentParams: typeof directPaymentIntentParams
+  directCheckoutPaymentData: typeof directCheckoutPaymentData
+  directCheckoutSubscriptionData: typeof directCheckoutSubscriptionData
+  directSubscriptionParams: typeof directSubscriptionParams
+  directSubscriptionCheckout: typeof manageDirectSubscription.checkout
+  refund: typeof connectRefund
+  refundParams: typeof connectRefundParams
+  isDestinationCharge: typeof isDestinationCharge
+  subscriptionCheckout: typeof manageDestinationSubscription.checkout
+  subscriptionFeePercent: typeof manageDestinationSubscription.feePercentFor
+  subscriptionDestination: typeof manageDestinationSubscription.destinationOf
+  createTransfer: typeof manageTransfer.createTransfer
+  reverseTransfer: typeof manageTransfer.reverseTransfer
+  listTransfers: typeof manageTransfer.listTransfers
+  retrieveTransfer: typeof manageTransfer.retrieveTransfer
+  listPayouts: typeof managePayout.listPayouts
+  retrievePayout: typeof managePayout.retrievePayout
+  accountBalance: typeof managePayout.accountBalance
+  onAccount: typeof manageConnectWebhook.onAccount
+  onPayout: typeof manageConnectWebhook.onPayout
+  getAccount: typeof manageConnectWebhook.getAccount
+  getPayout: typeof manageConnectWebhook.getPayout
+  getConnectedAccountId: typeof manageConnectWebhook.getConnectedAccountId
+  account: typeof manageConnectedAccount
+  charge: typeof manageDestinationCharge
+  subscription: typeof manageDestinationSubscription
+  directSubscription: typeof manageDirectSubscription
+  transfer: typeof manageTransfer
+  payout: typeof managePayout
+}
+
 /**
  * Grouped Connect surface, reached as `Payment.connect.*`.
  */
-export const connect = {
+export const connect: ConnectFacade = {
   // Accounts
   createAccount: manageConnectedAccount.createConnectedAccount,
   createTestAccount: manageConnectedAccount.createTestConnectedAccount,

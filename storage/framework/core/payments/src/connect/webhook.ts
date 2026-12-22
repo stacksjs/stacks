@@ -68,7 +68,15 @@ export function getPayout(event: Stripe.Event): Stripe.Payout | null {
   return null
 }
 
-export const manageConnectWebhook = {
+export interface ManageConnectWebhook {
+  onAccount: typeof onAccount
+  onPayout: typeof onPayout
+  getAccount: typeof getAccount
+  getPayout: typeof getPayout
+  getConnectedAccountId: typeof getConnectedAccountId
+}
+
+export const manageConnectWebhook: ManageConnectWebhook = {
   onAccount,
   onPayout,
   getAccount,

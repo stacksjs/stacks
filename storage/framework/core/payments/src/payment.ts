@@ -445,7 +445,59 @@ export async function billingPortal(
 // Payment Facade Object
 // =============================================================================
 
-export const Payment = {
+export interface PaymentFacade {
+  driver: typeof paymentDriver
+  charge: typeof charge
+  createPayment: typeof createPayment
+  refund: typeof refund
+  checkout: typeof checkout
+  subscriptionCheckout: typeof subscriptionCheckout
+  subscribe: typeof subscribe
+  cancelSubscription: typeof cancelSubscription
+  subscriptions: typeof subscriptions
+  hasActiveSubscription: typeof hasActiveSubscription
+  changeSubscription: typeof changeSubscription
+  getOrCreateCustomer: typeof getOrCreateCustomer
+  updateCustomer: typeof updateCustomer
+  deleteCustomer: typeof deleteCustomer
+  paymentMethods: typeof paymentMethods
+  addPaymentMethod: typeof addPaymentMethod
+  setDefaultPaymentMethod: typeof setDefaultPaymentMethod
+  removePaymentMethod: typeof removePaymentMethod
+  createSetupIntent: typeof createSetupIntent
+  getInvoices: typeof getInvoices
+  createInvoice: typeof createInvoice
+  payInvoice: typeof payInvoice
+  createProduct: typeof createProduct
+  getPrice: typeof getPrice
+  listProducts: typeof listProducts
+  billingPortal: typeof billingPortal
+  createCoupon: typeof createCoupon
+  createPromoCode: typeof createPromoCode
+  validatePromoCode: typeof validatePromoCode
+  formatAmount: typeof formatAmount
+  minorUnitExponent: typeof minorUnitExponent
+  toCents: typeof toCents
+  toDollars: typeof toDollars
+  webhook: typeof manageWebhook
+  onPaymentIntent: typeof onPaymentIntent
+  onSubscription: typeof onSubscription
+  onInvoice: typeof onInvoice
+  onCheckout: typeof onCheckout
+  onCharge: typeof onCharge
+  processWebhook: typeof processWebhook
+  connect: typeof connect
+  stripe: typeof stripe
+  customer: typeof manageCustomer
+  subscription: typeof manageSubscription
+  invoice: typeof manageInvoice
+  paymentMethod: typeof managePaymentMethod
+  product: typeof manageProduct
+  price: typeof managePriceExtended
+  coupon: typeof manageCoupon
+}
+
+export const Payment: PaymentFacade = {
   /**
    * The driver `config.payment.driver` selects - Stripe or Adyen - for what
    * the functions below do not cover (webhooks: `verifyWebhook`,
