@@ -149,7 +149,7 @@ export function adyenSignature(item: NotificationItem, hmacKey: string): string 
 
 export class AdyenDriver implements PaymentDriver {
   readonly name = 'adyen'
-  readonly capabilities = CAPABILITIES
+  readonly capabilities: ReadonlySet<PaymentOperation> = CAPABILITIES
   private readonly config: AdyenConfig
   private readonly fetch: typeof fetch
 

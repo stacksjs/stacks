@@ -227,7 +227,7 @@ interface PaddleCustomer {
 
 export class PaddleDriver implements PaymentDriver {
   readonly name = 'paddle'
-  readonly capabilities = CAPABILITIES
+  readonly capabilities: ReadonlySet<PaymentOperation> = CAPABILITIES
   private readonly config: PaddleConfig
   private readonly fetch: typeof fetch
   private readonly now: () => number

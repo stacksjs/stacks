@@ -236,7 +236,7 @@ export interface StripeDriverOptions {
 
 export class StripeDriver implements PaymentDriver {
   readonly name = 'stripe'
-  readonly capabilities = CAPABILITIES
+  readonly capabilities: ReadonlySet<PaymentOperation> = CAPABILITIES
   private readonly ops: StripeOperations
   private readonly webhookSecret?: string
   private readonly webhookTolerance?: number

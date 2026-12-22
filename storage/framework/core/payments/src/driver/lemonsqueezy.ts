@@ -167,7 +167,7 @@ export function lemonSqueezySignature(payload: string, secret: string): string {
 
 export class LemonSqueezyDriver implements PaymentDriver {
   readonly name = 'lemonsqueezy'
-  readonly capabilities = CAPABILITIES
+  readonly capabilities: ReadonlySet<PaymentOperation> = CAPABILITIES
   private readonly config: LemonSqueezyConfig
   private readonly fetch: typeof fetch
   private storeCurrency: Promise<string> | undefined
