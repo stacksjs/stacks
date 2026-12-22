@@ -1,5 +1,65 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.888...v0.75.889)
+
+## ✨ Features
+
+- **desktop**: upgrade BugHQ default light theme to ivory-gallery ([e750bad](https://github.com/stacksjs/stacks/commit/e750bad)) _(by Chris Breuer)_
+- **desktop**: load the env files beside a standalone desktop config ([0091258](https://github.com/stacksjs/stacks/commit/0091258)) _(by Chris Breuer)_
+- **monitoring**: let a page tag its browser errors with meta tags ([0ac7db0](https://github.com/stacksjs/stacks/commit/0ac7db0)) _(by Chris Breuer)_ ([#3741](https://github.com/stacksjs/stacks/issues/3741))
+- **teams**: dispatch team:member-updated and full removal payloads ([210549a](https://github.com/stacksjs/stacks/commit/210549a)) _(by Chris)_
+- **events,teams**: unify TeamEvents types and safe post-commit dispatch ([cf52203](https://github.com/stacksjs/stacks/commit/cf52203)) _(by Chris)_
+- **desktop**: export desktopRoot and checkDesktopRoot helpers and refresh native skill catalog ([e661718](https://github.com/stacksjs/stacks/commit/e661718)) _(by Chris)_
+- **error-handling,hq**: support setErrorTag, errorTags, sinceDays, and tagged issue counts ([e61c34b](https://github.com/stacksjs/stacks/commit/e61c34b)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **push**: accept Apple tokens of any length and answer undeliverable ones as dead ([eb78769](https://github.com/stacksjs/stacks/commit/eb78769)) _(by Chris)_
+- **queue**: judge health on recent failures, not the whole failed_jobs history ([18e19ec](https://github.com/stacksjs/stacks/commit/18e19ec)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in buddy stubs, telemetry and tray ([f0d554f](https://github.com/stacksjs/stacks/commit/f0d554f)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in buddy docs, migrate, publish, release and setup ([16c434c](https://github.com/stacksjs/stacks/commit/16c434c)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in buddy deploy, dev and docs commands ([5c6abfc](https://github.com/stacksjs/stacks/commit/5c6abfc)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in buddy scaffolding, version and create helpers ([3236820](https://github.com/stacksjs/stacks/commit/3236820)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in buddy server and scaffold helpers ([766f305](https://github.com/stacksjs/stacks/commit/766f305)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in buddy launcher, alerts and mail helpers ([4e0636c](https://github.com/stacksjs/stacks/commit/4e0636c)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in buddy release and generation helpers ([f501bfe](https://github.com/stacksjs/stacks/commit/f501bfe)) _(by Chris)_
+- **router**: keep an app's request_id spelling in its Problem Details ([c226391](https://github.com/stacksjs/stacks/commit/c226391)) _(by Chris Breuer)_
+- **types**: add isolatedDeclarations annotations in ai openai and facades ([03e6885](https://github.com/stacksjs/stacks/commit/03e6885)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in ai drivers ([0687ceb](https://github.com/stacksjs/stacks/commit/0687ceb)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in search-engine and ai helpers ([6793521](https://github.com/stacksjs/stacks/commit/6793521)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in cloud restic and docs ([e8ab964](https://github.com/stacksjs/stacks/commit/e8ab964)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in cloud host-backup ([5acfa03](https://github.com/stacksjs/stacks/commit/5acfa03)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in newsletter, testing and cli ([c7835ce](https://github.com/stacksjs/stacks/commit/c7835ce)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in cms, health, sites and whois ([b4eaa94](https://github.com/stacksjs/stacks/commit/b4eaa94)) _(by Chris)_
+- **preloader**: walk all ancestor node_modules/@stacksjs scope dirs ([1adfea3](https://github.com/stacksjs/stacks/commit/1adfea3)) _(by Chris)_ ([#3740](https://github.com/stacksjs/stacks/issues/3740))
+- **buddy**: refuse unsafe inherited preview deployment state ([fd80900](https://github.com/stacksjs/stacks/commit/fd80900)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in orm ([adb3f66](https://github.com/stacksjs/stacks/commit/adb3f66)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in payments facades ([876bdf9](https://github.com/stacksjs/stacks/commit/876bdf9)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in payments drivers ([4cdd3f6](https://github.com/stacksjs/stacks/commit/4cdd3f6)) _(by Chris)_
+- **release**: publish a prerelease version as a GitHub prerelease ([1d1fd99](https://github.com/stacksjs/stacks/commit/1d1fd99)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **deploy**: document preview preflight guards and constraints ([a6aa1d8](https://github.com/stacksjs/stacks/commit/a6aa1d8)) _(by Chris)_
+
+## ✅ Tests
+
+- **buddy**: recognise a command's own log object when it has a type annotation ([70d93c9](https://github.com/stacksjs/stacks/commit/70d93c9)) _(by Chris Breuer)_
+- **orm,buddy**: update source-contract assertions for isolatedDeclarations and preview guards ([451c8d0](https://github.com/stacksjs/stacks/commit/451c8d0)) _(by Chris)_
+- **buddy**: verify preview preflight and native preview execution guards ([38f3f97](https://github.com/stacksjs/stacks/commit/38f3f97)) _(by Chris)_
+- **teams**: cover unified membership events and roll back partial invite claims ([ae20c2e](https://github.com/stacksjs/stacks/commit/ae20c2e)) _(by Chris)_
+
+## 🔧 Chores
+
+- **deps**: move every package to the stx 0.2.1067 cohort ([e23494e](https://github.com/stacksjs/stacks/commit/e23494e)) _(by Chris Breuer)_
+- **deps**: lock stx 0.2.1067 ([41927ad](https://github.com/stacksjs/stacks/commit/41927ad)) _(by Chris Breuer)_
+- **deps**: bump stx, components, and bun-plugin-stx to 0.2.1067 ([86a49df](https://github.com/stacksjs/stacks/commit/86a49df)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.887...v0.75.888)
 
 ## 🔧 Chores
