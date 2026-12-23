@@ -180,6 +180,7 @@ The facade auto-configures these disks from `config/filesystems.ts`:
 - **`local`** -- `driver: 'local'`, root: `<project>/storage/app`, visibility: from config (default `'private'`)
 - **`public`** -- `driver: 'local'`, root: `<project>/public`, url: the application origin, visibility: `'public'`
 - **`s3`** -- only added if `s3.bucket` is configured in filesystems config
+- **any name under `disks`** -- a disk of the app's own, with its own bucket, region, endpoint and credentials
 
 ## StorageAdapter Interface
 

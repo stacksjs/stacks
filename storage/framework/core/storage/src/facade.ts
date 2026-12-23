@@ -29,6 +29,7 @@ import { S3StorageAdapter } from './adapters/s3'
 import { SftpStorageAdapter } from './adapters/sftp'
 import { FakeStorageDisk } from './fake'
 import { mimeFromExtension } from './mime-from-extension'
+import { namedDisks } from './named-disks'
 import { parseDiskPath } from './path-sanitize'
 import type { MalwareScanResult, MalwareSurface } from '@stacksjs/malware'
 import { assertClean, quarantineRoot } from '@stacksjs/malware'
@@ -121,6 +122,9 @@ function buildConfig(): FilesystemConfig {
         : undefined,
     }
   }
+
+  // The app's own disks last, so one it names `s3` or `public` is the one it gets.
+  Object.assign(config.disks, namedDisks(filesystems.disks, { root: rootDir, visibility: filesystems.defaultVisibility }))
 
   return config
 }

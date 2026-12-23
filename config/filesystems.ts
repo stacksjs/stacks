@@ -60,6 +60,14 @@ export default {
   },
 
   /**
+   * More disks, by name: a second bucket, or one in another region than `s3`.
+   * `Storage.disk('backups')` and `disk://backups` then reach it.
+   */
+  // disks: {
+  //   backups: { driver: 's3', bucket: 'my-backups', region: 'eu-central-1' },
+  // },
+
+  /**
    * Public URL configuration
    */
   publicUrl: {

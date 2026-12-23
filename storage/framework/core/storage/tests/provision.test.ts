@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, mock } from 'bun:test'
-import { ensureBucket } from '../src/provision'
+import { ensureBucket, ensureConfiguredBuckets } from '../src/provision'
 
 // `mock.module` is process-wide and bun runs a directory in one process, so the
 // real module goes back afterwards. Left stubbed, a later file such as
@@ -175,5 +175,37 @@ describe('ensureBucket on another provider', () => {
     stubTsCloud({ bucketExists: async () => false, createBucket: async () => {}, ...noPolicyCalls })
 
     expect((await ensureBucket('example-archive')).status).toBe('created')
+  })
+})
+
+describe('ensureConfiguredBuckets', () => {
+  it('makes each bucket where its own disk looks for it, once', async () => {
+    const { filesystems } = await import('@stacksjs/config')
+    const config = filesystems as import('@stacksjs/types').FilesystemsConfig
+    const before = { s3: config.s3, disks: config.disks }
+    const asked: Record<string, unknown>[] = []
+    mock.module('@stacksjs/ts-cloud', () => ({
+      createObjectStorageClient: (options: Record<string, unknown>) => {
+        asked.push(options)
+        return { bucketExists: async () => true }
+      },
+      resolveObjectStorage: (options: { region?: string }) => ({ provider: 'aws', region: options.region ?? 'us-east-1', publicBaseUrl: (b: string) => b }),
+    }))
+    try {
+      config.s3 = { bucket: 'uploads', region: 'us-west-2' }
+      config.disks = {
+        backups: { driver: 's3', bucket: 'backups', region: 'eu-central-1', credentials: { key: 'k', secret: 's' } },
+        again: { driver: 's3', bucket: 'uploads', region: 'us-west-2' },
+        minio: { driver: 's3', bucket: 'local', endpoint: 'https://minio.example.com/' },
+        exports: { driver: 'local', root: 'exports' },
+      }
+      const results = await ensureConfiguredBuckets()
+      expect(results.map(r => [r.bucket, r.region])).toEqual([['uploads', 'us-west-2'], ['backups', 'eu-central-1'], ['local', 'us-east-1']])
+      expect(asked[1]).toEqual({ region: 'eu-central-1', credentials: { accessKeyId: 'k', secretAccessKey: 's' } })
+      expect(asked[2]).toEqual({ endpoint: 'minio.example.com' })
+    }
+    finally {
+      Object.assign(config, before)
+    }
   })
 })

@@ -1,4 +1,5 @@
 import type { ObjectStorageProvider } from '@stacksjs/ts-cloud'
+import type { FilesystemsS3Disk } from '@stacksjs/types'
 
 /**
  * Bucket provisioning.
@@ -110,6 +111,19 @@ export async function ensureBucket(bucket: string, options: ProvisionOptions = {
   return { ...base, status: 'created' }
 }
 
+type ConfiguredBucket = Pick<FilesystemsS3Disk, 'bucket' | 'region' | 'endpoint' | 'credentials'>
+
+/** How a configured disk's bucket is reached. The provider takes an endpoint as a host, and a disk writes a URL. */
+function bucketOptions({ region, endpoint, credentials }: ConfiguredBucket): ProvisionOptions {
+  return {
+    ...(region ? { region } : {}),
+    ...(endpoint ? { endpoint: endpoint.replace(/^https?:\/\//, '').replace(/\/+$/, '') } : {}),
+    ...(credentials
+      ? { credentials: 'key' in credentials ? { accessKeyId: credentials.key, secretAccessKey: credentials.secret } : credentials }
+      : {}),
+  }
+}
+
 /**
  * Ensure every bucket the app's filesystem config names.
  *
@@ -120,23 +134,25 @@ export async function ensureBucket(bucket: string, options: ProvisionOptions = {
 export async function ensureConfiguredBuckets(options: ProvisionOptions = {}): Promise<ProvisionResult[]> {
   const { filesystems } = await import('@stacksjs/config')
 
-  const names = new Set<string>()
-
-  if (filesystems?.s3?.bucket)
-    names.add(filesystems.s3.bucket)
-
-  for (const disk of Object.values((filesystems as { disks?: Record<string, unknown> } | undefined)?.disks ?? {})) {
-    const candidate = (disk as { driver?: string, bucket?: string })
-    if (candidate?.driver === 's3' && candidate.bucket)
-      names.add(candidate.bucket)
+  // By bucket, so one that several disks share is made once. Each is made where
+  // its own disk looks for it: a bucket in another region is a redirect, not a
+  // bucket (stacksjs/stacks#3743).
+  const buckets = new Map<string, ProvisionOptions>()
+  const add = (disk: ConfiguredBucket): void => {
+    if (disk.bucket && !buckets.has(disk.bucket))
+      buckets.set(disk.bucket, { ...bucketOptions(disk), ...options })
   }
 
-  if (names.size === 0)
-    return []
+  if (filesystems?.s3)
+    add(filesystems.s3)
+  for (const disk of Object.values(filesystems?.disks ?? {})) {
+    if (disk?.driver === 's3')
+      add(disk)
+  }
 
   const results: ProvisionResult[] = []
-  for (const name of names)
-    results.push(await ensureBucket(name, options))
+  for (const [bucket, reach] of buckets)
+    results.push(await ensureBucket(bucket, reach))
 
   return results
 }

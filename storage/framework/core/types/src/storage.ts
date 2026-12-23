@@ -86,7 +86,8 @@ export interface StorageOptions {
    * @default 'local'
    * @see https://stacksjs.com/docs/storage
    */
-  driver: 'local' | 'public' | 's3' | 'gcs' | 'sftp' | 'azure'
+  // eslint-disable-next-line ts/no-empty-object-type
+  driver: 'local' | 'public' | 's3' | 'gcs' | 'sftp' | 'azure' | (string & {})
 
   /**
    * **Root Directory**
@@ -140,6 +141,25 @@ export interface StorageOptions {
      */
     usePathStyleEndpoint?: boolean
   }
+
+  /**
+   * **Named Disks**
+   *
+   * Disks of your own, each `Storage.disk(name)`. Use them for a second bucket,
+   * or for one in another region than `s3`:
+   *
+   * @example
+   * ```ts
+   * disks: {
+   *   backups: { driver: 's3', bucket: 'my-backups', region: 'eu-central-1' },
+   *   media: r2Disk('media', accountId),
+   * }
+   * ```
+   *
+   * A disk with no `credentials` uses the ambient ones, as `s3` does. A
+   * relative `root` of a local disk is resolved against `root` above.
+   */
+  disks?: Record<string, FilesystemsDisk | undefined>
 
   /**
    * **Google Cloud Storage Configuration**
@@ -231,6 +251,45 @@ export interface StorageOptions {
    */
   defaultVisibility?: Visibility
 }
+
+/** A named S3 disk, or one on any service that speaks the S3 API. */
+export interface FilesystemsS3Disk {
+  driver: 's3'
+  bucket: string
+  /** @default 'us-east-1' */
+  region?: string
+  /** Key prefix for every object on the disk */
+  prefix?: string
+  /** Custom endpoint, for an S3-compatible service */
+  endpoint?: string
+  /** Path-style addressing (`host/bucket/key`), which Hetzner and MinIO need. Off by default. */
+  usePathStyleEndpoint?: boolean
+  /** Public base URL */
+  url?: string
+  visibility?: Visibility
+  /** Default: the ambient AWS credentials. The `key`/`secret` form is what `r2Disk()` and the other helpers write. */
+  credentials?: { accessKeyId: string, secretAccessKey: string } | { key: string, secret: string }
+}
+
+/** A named directory on this machine. */
+export interface FilesystemsLocalDisk {
+  driver: 'local'
+  /** Relative to the `root` of the filesystem configuration */
+  root: string
+  /** Public base URL */
+  url?: string
+  visibility?: Visibility
+}
+
+/** A named disk on Azure, Google Cloud Storage or SFTP, with the options of `azure`, `gcs` or `sftp`. */
+export type FilesystemsOtherDisk = { visibility?: Visibility } & (
+  | ({ driver: 'azure' } & NonNullable<StorageOptions['azure']>)
+  | ({ driver: 'gcs' } & NonNullable<StorageOptions['gcs']>)
+  | ({ driver: 'sftp' } & NonNullable<StorageOptions['sftp']>)
+)
+
+/** One entry of `disks` in config/filesystems.ts. */
+export type FilesystemsDisk = FilesystemsS3Disk | FilesystemsLocalDisk | FilesystemsOtherDisk
 
 export type StorageConfig = Partial<StorageOptions>
 

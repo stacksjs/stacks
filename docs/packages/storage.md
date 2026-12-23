@@ -75,7 +75,7 @@ By default, three disks are configured:
 - `s3`: Amazon S3 or a compatible service - only registered when
   `AWS_S3_BUCKET` is set
 
-`local` is the default. Add your own by merging into `disks` from
+`local` is the default. Add your own under `disks` in
 `config/filesystems.ts`, then augment the `KnownDisks` interface so
 `Storage.disk('…')` autocompletes it.
 
@@ -376,6 +376,29 @@ export default {
   },
 }
 ```
+
+### More than one bucket
+
+`s3` describes one bucket. Name the others under `disks`, each with its own
+region, endpoint and credentials:
+
+```typescript
+// config/filesystems.ts
+export default {
+  s3: { bucket: 'my-uploads', region: 'us-west-2' },
+  disks: {
+    backups: { driver: 's3', bucket: 'my-backups', region: 'us-east-1' },
+    exports: { driver: 'local', root: 'storage/exports' },
+  },
+}
+
+await Storage.disk('backups').put('today.sql.gz', dump)
+```
+
+A named disk works wherever a disk name does, such as the `disk://backups`
+destination of `buddy db:backup`. One without `credentials` uses the ambient AWS
+credentials. Set `usePathStyleEndpoint: true` for a service that needs the bucket
+in the path, such as MinIO.
 
 ### Provider presets
 
