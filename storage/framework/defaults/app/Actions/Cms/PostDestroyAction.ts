@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { hasAnyRole } from '@stacksjs/auth'
 import { posts } from '@stacksjs/cms'
 import { response } from '@stacksjs/router'
+import { wrotePost } from './post-owner'
 
 const EDITOR_ROLES = ['admin', 'superadmin', 'super-admin', 'owner', 'moderator', 'editor']
 
@@ -22,10 +23,7 @@ export default new Action({
     if (!existing)
       return response.json({ error: 'Post not found' }, 404)
 
-    const rec = existing as unknown as Record<string, unknown>
-    const ownerId = rec.user_id ?? rec.author_id
-    const isOwner = ownerId !== undefined && ownerId !== null && Number(ownerId) === Number(user.id)
-    if (!isOwner && !(await hasAnyRole(user, EDITOR_ROLES)))
+    if (!(await wrotePost(existing, user)) && !(await hasAnyRole(user, EDITOR_ROLES)))
       return response.json({ error: 'Forbidden' }, 403)
 
     await posts.destroy(id)

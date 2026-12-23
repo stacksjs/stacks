@@ -14,7 +14,7 @@ interface AuthorData {
   email: string
 }
 /**
- * Find an existing author by name or email, or create a new one if not found
+ * Find an existing author by email, or create a new one if not found
  *
  * @param data The author data to find or create
  * @returns The found or created author record
@@ -22,11 +22,11 @@ interface AuthorData {
 export async function findOrCreate(data: AuthorData): Promise<AuthorJsonResponse> {
   const db = await getDb()
   try {
-    // First, try to find an existing author by email or name
+    // By email only. Two people can share a name, and matching on it gave the
+    // second one the first one's author record, and their posts with it.
     const existingAuthor = await db
       .selectFrom(cmsTableRef('authors'))
       .where('email', '=', data.email)
-      .orWhere('name', '=', data.name)
       .selectAll()
       .executeTakeFirst()
 
@@ -99,7 +99,7 @@ export async function findOrCreate(data: AuthorData): Promise<AuthorJsonResponse
 }
 
 /**
- * Find or create an author by name or email
+ * Find or create an author by email
  *
  * @param data The author data to find or create
  * @returns The found or created author record
@@ -107,11 +107,11 @@ export async function findOrCreate(data: AuthorData): Promise<AuthorJsonResponse
 export async function store(data: NewAuthor): Promise<AuthorJsonResponse> {
   const db = await getDb()
   try {
-    // First, try to find an existing author by email or name
+    // By email only. Two people can share a name, and matching on it gave the
+    // second one the first one's author record, and their posts with it.
     const existingAuthor = await db
       .selectFrom(cmsTableRef('authors'))
       .where('email', '=', data.email)
-      .orWhere('name', '=', data.name)
       .selectAll()
       .executeTakeFirst()
 

@@ -5,6 +5,7 @@ import { formatDate } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { storedBoolean } from '@stacksjs/validation/input'
 import { postInput } from './post-input'
+import { wrotePost } from './post-owner'
 
 const EDITOR_ROLES = ['admin', 'superadmin', 'super-admin', 'owner', 'moderator', 'editor']
 
@@ -31,10 +32,7 @@ export default new Action({
     if (!existing)
       return response.json({ error: 'Post not found' }, 404)
 
-    const rec = existing as unknown as Record<string, unknown>
-    const ownerId = rec.user_id ?? rec.author_id
-    const isOwner = ownerId !== undefined && ownerId !== null && Number(ownerId) === Number(user.id)
-    if (!isOwner && !(await hasAnyRole(user, EDITOR_ROLES)))
+    if (!(await wrotePost(existing, user)) && !(await hasAnyRole(user, EDITOR_ROLES)))
       return response.json({ error: 'Forbidden' }, 403)
 
     const input = postInput(request, false)

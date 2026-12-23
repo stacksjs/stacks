@@ -85,6 +85,8 @@ describe('actions write only the fields the request sent', () => {
       content TEXT, status TEXT, poster TEXT, views INTEGER DEFAULT 0, published_at TEXT,
       created_at TEXT, updated_at TEXT
     )`)
+    await run(`CREATE TABLE authors (id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, email TEXT)`)
+    await run(`INSERT INTO authors VALUES (4, 1, 'Ana', 'ana@example.com')`)
     await run(`CREATE TABLE categorizables (
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, slug TEXT, description TEXT,
       categorizable_type TEXT, is_active INTEGER DEFAULT 1, created_at TEXT, updated_at TEXT
@@ -164,7 +166,7 @@ describe('actions write only the fields the request sent', () => {
 
   it('changes only the post fields an edit sends', async () => {
     await run(`INSERT INTO posts (author_id, title, excerpt, content, status, poster)
-      VALUES (1, 'Spring menu', 'What is new', 'The long version', 'draft', 'https://example.com/p.png')`)
+      VALUES (4, 'Spring menu', 'What is new', 'The long version', 'draft', 'https://example.com/p.png')`)
     const { id } = await one(`SELECT id FROM posts WHERE title = 'Spring menu'`)
 
     await PostUpdateAction.handle(request({ id: String(id) }, { status: 'published' }, 1))
