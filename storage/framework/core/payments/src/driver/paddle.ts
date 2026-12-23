@@ -801,6 +801,7 @@ export class PaddleDriver implements PaymentDriver {
         id: settled ? `adjustment:${adjustment.id}:${adjustment.status}` : notification.event_id,
         type: settled ? (adjustment.status === 'approved' ? 'refund.succeeded' : 'refund.failed') : 'unknown',
         reference: adjustment.transaction_id ?? null,
+        ...(settled ? { refundId: adjustment.id } : {}),
         amount: adjustment.totals?.total !== undefined && currency ? { amount: Number(adjustment.totals.total), currency: currency.toLowerCase() } : null,
         reason: adjustment.status === 'rejected' ? adjustment.reason ?? null : null,
       }

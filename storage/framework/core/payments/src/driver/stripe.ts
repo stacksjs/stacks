@@ -428,6 +428,8 @@ export class StripeDriver implements PaymentDriver {
       merchantReference: object.client_reference_id ?? object.metadata?.reference ?? null,
       amount,
       ...(refundedTotal ? { refundedTotal } : {}),
+      // `charge.refunded` is about the charge and does not say which refund.
+      ...(event.type === 'refund.failed' && typeof object.id === 'string' ? { refundId: object.id } : {}),
       reason,
       raw: event,
     }]

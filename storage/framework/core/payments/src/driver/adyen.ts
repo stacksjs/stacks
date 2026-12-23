@@ -487,6 +487,8 @@ export class AdyenDriver implements PaymentDriver {
         reference,
         reason: item.reason || null,
         merchantReference: item.merchantReference ?? null,
+        // A refund's notification carries the pspReference `/refunds` answered with.
+        ...(pair?.[0] === 'refund.succeeded' || pair?.[0] === 'refund.failed' ? { refundId: item.pspReference ?? null } : {}),
         amount: item.amount?.value !== undefined && item.amount.currency
           ? { amount: Number(item.amount.value), currency: item.amount.currency.toLowerCase() }
           : null,

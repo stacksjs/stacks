@@ -3,6 +3,7 @@ type PaymentJsonResponse = ModelRow<typeof Payment>
 type NewPayment = NewModelData<typeof Payment>
 import { randomUUIDv7 } from 'bun'
 import { db } from '@stacksjs/database/runtime'
+import { catchUpPaymentEvents } from '../orders/unmatched-events'
 import { asModelRow } from '../utils/model-row'
 import { HttpError } from '@stacksjs/error-handling'
 import { isUniqueViolation } from '@stacksjs/orm'
@@ -38,7 +39,10 @@ export async function store(data: NewPayment): Promise<PaymentJsonResponse | und
       .selectAll()
       .executeTakeFirst()
 
-    return asModelRow<PaymentJsonResponse>(row, true)
+    // The provider may have confirmed this payment before it was stored.
+    const transactionId = (row as Record<string, unknown> | undefined)?.transaction_id as string | null | undefined
+    const current = await catchUpPaymentEvents(transactionId) > 0 ? await db.selectFrom('payments').where('uuid', '=', uuid).selectAll().executeTakeFirst() : row
+    return asModelRow<PaymentJsonResponse>(current ?? row, true)
   }
   catch (error) {
     if (error instanceof HttpError)

@@ -10,6 +10,7 @@
  * - `outbox_messages`     (transactional outbox relay table)
  * - `inventory_holds`     (commerce stock reservation holds with 64-bit timestamps)
  * - `refunds`             (commerce refunds with UNIQUE idempotency_key)
+ * - `unmatched_payment_events` (payment webhooks that arrived before their payment row)
  * - `app_settings`        (tenant-aware runtime settings)
  * - `cache_entries`       (SQL database cache driver entries)
  * - `feature_flags`       (`@stacksjs/feature-flags` database driver values)
@@ -31,6 +32,7 @@ export type FrameworkFeatureTable
     | 'outbox_messages'
     | 'inventory_holds'
     | 'refunds'
+    | 'unmatched_payment_events'
     | 'app_settings'
     | 'cache_entries'
     | 'feature_flags'
@@ -45,6 +47,7 @@ export const FRAMEWORK_FEATURE_TABLES: readonly FrameworkFeatureTable[] = [
   'outbox_messages',
   'inventory_holds',
   'refunds',
+  'unmatched_payment_events',
   'app_settings',
   'cache_entries',
   'feature_flags',
@@ -161,9 +164,28 @@ export function refundsTableSql(sql: SqlHelpers): string {
     provider_refund_id VARCHAR(255),
     idempotency_key VARCHAR(255),
     status VARCHAR(32) NOT NULL DEFAULT 'succeeded',
+    restocked_items TEXT,
+    order_status_before VARCHAR(32),
     created_at ${datetime} DEFAULT ${utcNow},
     updated_at ${nullableTimestamp},
     UNIQUE (idempotency_key)
+  )`
+}
+
+/**
+ * `unmatched_payment_events`: verified payment webhooks whose payment row did
+ * not exist yet. Commerce applies them once the payment is stored.
+ */
+export function unmatchedPaymentEventsTableSql(sql: SqlHelpers): string {
+  const { pkColumn, datetime, utcNow } = sql
+  return `CREATE TABLE IF NOT EXISTS unmatched_payment_events (
+    ${pkColumn},
+    provider VARCHAR(64) NOT NULL,
+    event_id VARCHAR(255) NOT NULL,
+    reference VARCHAR(255) NOT NULL,
+    payload TEXT NOT NULL,
+    created_at ${datetime} DEFAULT ${utcNow},
+    UNIQUE (provider, event_id)
   )`
 }
 
@@ -277,6 +299,10 @@ export const FEATURE_TABLE_INDEXES: readonly FeatureTableIndex[] = [
     sql: 'CREATE INDEX IF NOT EXISTS idx_refunds_order_id ON refunds (order_id)',
   },
   {
+    table: 'unmatched_payment_events',
+    sql: 'CREATE INDEX IF NOT EXISTS idx_unmatched_payment_events_reference ON unmatched_payment_events (reference)',
+  },
+  {
     table: 'cache_entries',
     sql: 'CREATE INDEX IF NOT EXISTS idx_cache_entries_expires_at ON cache_entries (expires_at)',
   },
@@ -299,11 +325,31 @@ const TABLE_DDL_BUILDERS: Record<FrameworkFeatureTable, (sql: SqlHelpers) => str
   outbox_messages: outboxMessagesTableSql,
   inventory_holds: inventoryHoldsTableSql,
   refunds: refundsTableSql,
+  unmatched_payment_events: unmatchedPaymentEventsTableSql,
   app_settings: appSettingsTableSql,
   cache_entries: cacheEntriesTableSql,
   feature_flags: featureFlagsTableSql,
   queue_workers: queueWorkersTableSql,
   dashboard_preferences: dashboardPreferencesTableSql,
+}
+
+/**
+ * Columns a feature table gained after it first shipped. `CREATE TABLE IF NOT
+ * EXISTS` never adds them to a copy made earlier, so migrate does. Nullable
+ * only: existing rows have no value for them.
+ */
+const FEATURE_TABLE_ADDED_COLUMNS: Partial<Record<FrameworkFeatureTable, ReadonlyArray<{ name: string, type: string }>>> = {
+  refunds: [
+    { name: 'restocked_items', type: 'TEXT' },
+    { name: 'order_status_before', type: 'VARCHAR(32)' },
+  ],
+}
+
+async function addMissingColumns(table: FrameworkFeatureTable): Promise<void> {
+  for (const column of FEATURE_TABLE_ADDED_COLUMNS[table] ?? []) {
+    if (!(await tableHasColumn(table, column.name)))
+      await db.unsafe(`ALTER TABLE ${table} ADD COLUMN ${column.name} ${column.type}`).execute()
+  }
 }
 
 export interface MigrateFrameworkFeatureTablesOptions {
@@ -358,6 +404,7 @@ async function foreignColumns(table: FrameworkFeatureTable): Promise<string[]> {
 const FEATURE_TABLE_OWNERS: Partial<Record<FrameworkFeatureTable, 'commerce' | 'queue' | 'dashboard'>> = {
   inventory_holds: 'commerce',
   refunds: 'commerce',
+  unmatched_payment_events: 'commerce',
   queue_workers: 'queue',
   dashboard_preferences: 'dashboard',
 }
@@ -411,6 +458,7 @@ export async function migrateFrameworkFeatureTables(
       }
       if (options.verbose) log.info(`Creating ${table} table...`)
       await db.unsafe(builder(sql)).execute()
+      await addMissingColumns(table)
       migrated.push(table)
     }
 

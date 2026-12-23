@@ -159,6 +159,15 @@ enforces `refund_amount + amount <= amount` in the WHERE clause, so operators
 cannot over-refund a payment by racing each other. It flips the status to
 `refunded` or `partiallyRefunded` depending on where the total lands.
 
+`commerce.orders.refundOrder({ orderId, amountCents?, paymentId?, idempotencyKey?,
+restockItems?, refundPayment })` refunds through the gateway. It spreads the
+amount over every payment on the order (an accepted upsell is a second one),
+calling `refundPayment` once per payment. A gateway that answers `pending`
+leaves the statuses alone until its webhook; `result.pending` says so. If one
+payment's refund goes through and the next fails it throws
+`RefundIncompleteError`; call again with the same key to refund the rest.
+Units already restocked are never restocked again.
+
 ## Discounts
 
 `commerce.discounts` prices a basket with a pure engine
@@ -308,7 +317,8 @@ Commerce takes payments through `@stacksjs/payments`, on whichever provider `con
 import { Payment } from '@stacksjs/payments'
 await Payment.charge(customer, { amount: order.totalAmount, currency: 'usd' }, paymentMethodId, { reference: `order-${order.id}` })
 ```
-The provider's webhook reaches orders through `POST /webhooks/payments` (see `stacks-payments`).
+The provider's webhook reaches orders through `POST /webhooks/payments` (see `stacks-payments`). An event for a payment not stored yet waits in
+`unmatched_payment_events` and is applied when it is.
 
 ## Dashboard Routes
 Commerce dashboard pages use `/commerce/*` on the dashboard server, for example

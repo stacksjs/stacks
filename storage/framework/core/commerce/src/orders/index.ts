@@ -45,8 +45,10 @@ export {
   emitOrderCreated,
   emitOrderDelivered,
   emitOrderPaid,
+  emitOrderPaymentNeedsRefund,
   emitOrderPartiallyRefunded,
   emitOrderRefunded,
+  emitOrderRefundFailed,
   emitOrderShipped,
   InvalidOrderTransitionError,
 } from './events'
@@ -60,10 +62,11 @@ export {
 export type { UpdateOrderOptions } from './update'
 
 // Full & partial order refund orchestration.
-export { refundOrder, REFUNDS_SCHEMA_SQL } from './refund'
+export { RefundIncompleteError, refundOrder, REFUNDS_SCHEMA_SQL } from './refund'
 export type {
   RefundOrderInput,
   RefundOrderResult,
+  RefundPart,
   RefundPaymentContext,
   RefundPaymentResponse,
   RefundRestockItem,
@@ -91,9 +94,13 @@ export {
   handleCommercePaymentEvent,
   handlePaymentFailed,
   handlePaymentSucceeded,
+  handleRefundFailed,
   handleRefundSucceeded,
   receivePaymentWebhook,
 } from './webhook'
+
+// Payment events that arrived before their payment was stored.
+export { applyAllUnmatchedPaymentEvents, applyUnmatchedPaymentEvents } from './unmatched-events'
 
 // Server-side cart-to-order total recompute (stacksjs/stacks#1879 Co-13).
 // Apps pre-flight the cart through this before placeOrder to detect

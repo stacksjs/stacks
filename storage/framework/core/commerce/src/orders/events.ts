@@ -113,6 +113,19 @@ export async function emitOrderPaid(order: Record<string, unknown>, payment?: Re
   await emitOrderEvent('order:paid', { order, payment })
 }
 
+/**
+ * Emit `order:payment_needs_refund` when a provider took money for an order
+ * that is cancelled and cannot be opened again.
+ */
+export async function emitOrderPaymentNeedsRefund(order: Record<string, unknown>, reason: string): Promise<void> {
+  await emitOrderEvent('order:payment_needs_refund', { order, reason })
+}
+
+/** Emit `order:refund_failed` when the provider turned down a refund it had accepted. */
+export async function emitOrderRefundFailed(order: Record<string, unknown>, amount: number, reason: string): Promise<void> {
+  await emitOrderEvent('order:refund_failed', { order, amount, reason })
+}
+
 /** Emit `order:shipped` after fulfillment marks the order shipped. */
 export async function emitOrderShipped(order: Record<string, unknown>): Promise<void> {
   await emitOrderEvent('order:shipped', { order })

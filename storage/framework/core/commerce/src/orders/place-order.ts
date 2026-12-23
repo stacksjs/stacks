@@ -41,6 +41,7 @@ import { randomUUIDv7 } from 'bun'
 import { db, lockRows } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
+import { catchUpPaymentEvents } from './unmatched-events'
 import { emitOrderCreated, emitOrderPaid } from './events'
 import { adjustInventoryOnConnection } from '../utils/inventory-adjustment'
 
@@ -332,6 +333,14 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         result.order as unknown as Record<string, unknown>,
         result.payment as unknown as Record<string, unknown>,
       )
+    }
+
+    // The provider's webhook may have beaten this commit.
+    const transactionId = (input.payment as { transaction_id?: string | null } | undefined)?.transaction_id
+    if (transactionId && await catchUpPaymentEvents(transactionId) > 0) {
+      const order = asModelRow<OrderJsonResponse>(await db.selectFrom('orders').where('id', '=', Number(result.order.id)).selectAll().executeTakeFirst(), true)
+      const payment = asModelRow<PaymentJsonResponse>(await db.selectFrom('payments').where('transaction_id', '=', transactionId).selectAll().executeTakeFirst(), true)
+      return { ok: true, order: order ?? result.order, items: result.items, payment: payment ?? result.payment, replayed: false }
     }
 
     return { ok: true, order: result.order, items: result.items, payment: result.payment, replayed: false }

@@ -240,6 +240,12 @@ export interface PaymentEvent {
    * nothing. `amount` is null then: one refund's size is not in the event.
    */
   refundedTotal?: Money
+  /**
+   * For a refund, the provider's id for the refund itself: what `refund()`
+   * answered as `id`. It tells a refund this app asked for from one made in
+   * the provider's dashboard. Left out when the event does not name it.
+   */
+  refundId?: string | null
   /** Why a payment or refund failed, in the provider's words. */
   reason: string | null
   raw: unknown

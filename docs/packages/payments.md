@@ -124,8 +124,11 @@ route.post('/webhooks/payments', async (request) => {
 ```
 
 - `payment.succeeded` marks the payment succeeded and moves a pending order to PROCESSING.
-- `payment.failed` marks the payment failed, records the provider's reason in `failure_reason` and cancels a pending order.
-- `refund.succeeded` adds the refund to `refund_amount`. A payment refunded in full becomes `refunded` and its order REFUNDED; a partial refund leaves it `partiallyRefunded` and the order where it was.
+- `payment.failed` marks the payment failed, records the provider's reason in `failure_reason` and cancels a pending order, putting its stock back. If a later attempt on the same payment succeeds, the order is reopened and its stock taken again. When that stock is gone by then, the order stays cancelled with the payment recorded and `order:payment_needs_refund` is emitted.
+- `refund.succeeded` settles the refund `orders.refundOrder()` recorded, or records one made in the provider's dashboard. Each refund is counted once. When everything paid on the order is refunded the order is REFUNDED; a partial refund leaves the payment `partiallyRefunded`.
+- `refund.failed` takes the amount off `refund_amount` again, returns the order to the status it had, and emits `order:refund_failed`.
+
+An event can arrive before checkout has stored its payment. It is kept in `unmatched_payment_events` and applied as soon as the payment is stored. `orders.applyAllUnmatchedPaymentEvents()` applies any left over, for an app that inserts payments itself.
 
 A refund event's `amount` is that one refund, never a running total. Each `(provider, id)` is recorded in `payment_webhook_events` in the same transaction as the update, so a provider's retry does nothing.
 

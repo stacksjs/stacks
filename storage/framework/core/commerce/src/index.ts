@@ -295,10 +295,11 @@ export type {
 } from './inventory-holds'
 export { InvalidOrderTransitionError } from './orders/events'
 export type { OrderStatus } from './orders/events'
-export { refundOrder, REFUNDS_SCHEMA_SQL } from './orders/refund'
+export { RefundIncompleteError, refundOrder, REFUNDS_SCHEMA_SQL } from './orders/refund'
 export type {
   RefundOrderInput,
   RefundOrderResult,
+  RefundPart,
   RefundPaymentContext,
   RefundPaymentResponse,
   RefundRestockItem,
