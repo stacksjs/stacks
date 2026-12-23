@@ -1,9 +1,10 @@
 import type { CLI, HqServicesConfig } from '@stacksjs/types'
 import type { HqCliDeps } from '../hq'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { defineCommand } from '@stacksjs/cli'
+import { writeEnvFileEntries } from '../env-entries'
 import { HQ_SERVICE_NAMES, hqEnvFile, resolveHqServices, runHqConnect, runHqRouteSync, runHqStatus, runSupportDoctor } from '../hq'
 import { buildHqDeepLink, findInstalledDesktopApp, HQ_DESKTOP_APPS, HQ_DESKTOP_SERVICES, hqDesktopRegistryPath, isHqDesktopService, recordHqDesktopProfile, syncProjectHqProfiles } from '../hq-desktop'
 import { runSupportVerification } from '../support-verification'
@@ -60,36 +61,10 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 /**
  * Write entries to the app's `.env`, or to `.env.<environment>` when one is
- * named, and only there.
- *
- * A file that already encrypts its values gets these encrypted too; a plain
- * file stays plain, because encrypting one value would start a keypair the
- * rest of the file does not use. Nothing here prints: `setEnv` answers a
- * summary that names the key, and it is dropped rather than shown.
- *
- * An environment's file that does not exist yet is the one exception: it is
- * created encrypted. `.env` is ignored by git and `.env.production` is not, so
- * a new one written plain would be a file of keys waiting to be committed.
+ * named, and only there (see `writeEnvFileEntries` for what is encrypted).
  */
 export async function writeEnvEntries(entries: Record<string, string>, directory: string, environment?: string): Promise<void> {
-  const { envHasCiphertext, setEnv } = await import('@stacksjs/env')
-  const name = environment ? hqEnvFile(environment) : '.env'
-  const file = join(directory, name)
-  const exists = existsSync(file)
-  const content = exists ? readFileSync(file, 'utf8') : ''
-  const deployed = name !== '.env'
-  const plain = deployed && !exists ? false : !envHasCiphertext(content)
-
-  for (const [key, value] of Object.entries(entries)) {
-    const result = setEnv(key, value, { cwd: directory, plain, ...(deployed ? { file: name } : {}) })
-    if (!result.success)
-      throw new Error(result.error ?? `could not set ${key}`)
-    // The running process reads the new value too, so a later step in the
-    // same command does not see the old one. Only from `.env`: another
-    // environment's file is not this process's environment.
-    if (!deployed)
-      process.env[key] = value
-  }
+  await writeEnvFileEntries(entries, directory, environment ? hqEnvFile(environment) : '.env')
 }
 
 function deps(signal?: AbortSignal, root?: string): HqCliDeps {
