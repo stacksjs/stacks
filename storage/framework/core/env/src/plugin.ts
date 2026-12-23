@@ -323,9 +323,7 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
           process.env.__STACKS_ENV_SKIP_WARNED__ = process.env.__STACKS_ENV_SKIP_WARNED__
             ? `${process.env.__STACKS_ENV_SKIP_WARNED__}|${warnKey}`
             : warnKey
-          const preview = skippedEncrypted.slice(0, 5).join(', ')
-          const rest = skippedEncrypted.length > 5 ? `, … +${skippedEncrypted.length - 5} more` : ''
-          console.warn(`[env] warning: skipped ${skippedEncrypted.length} encrypted value(s) in ${envPath} (${reason}; existing plaintext or defaults apply): ${preview}${rest}`)
+          console.warn(`[env] warning: skipped ${skippedEncrypted.length} encrypted value(s) in ${envPath} (${reason}; existing plaintext or defaults apply)${namedKeys(skippedEncrypted)}`)
         }
       }
 
@@ -448,9 +446,18 @@ function scrubForeignCiphertext(privateKey: string | undefined): void {
     return
   for (const key of fresh)
     reportedForeignCiphertext.add(key)
-  const preview = fresh.slice(0, 5).join(', ')
-  const rest = fresh.length > 5 ? `, … +${fresh.length - 5} more` : ''
-  console.warn(`[env] warning: unset ${fresh.length} encrypted value(s) no loaded env file could decrypt (Bun preloads .env.<NODE_ENV> on its own): ${preview}${rest}`)
+  console.warn(`[env] warning: unset ${fresh.length} encrypted value(s) no loaded env file could decrypt (Bun preloads .env.<NODE_ENV> on its own)${namedKeys(fresh)}`)
+}
+
+/**
+ * The keys a warning is about. A long list means the whole file is unreadable,
+ * and then the first five names say nothing the count did not: they go to a
+ * person at a terminal, not into every piped command's output.
+ */
+function namedKeys(keys: readonly string[]): string {
+  if (keys.length <= 5)
+    return `: ${keys.join(', ')}`
+  return process.stderr.isTTY ? `: ${keys.slice(0, 5).join(', ')}, … +${keys.length - 5} more` : ''
 }
 
 /**
