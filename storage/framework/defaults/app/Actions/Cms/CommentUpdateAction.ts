@@ -1,10 +1,12 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { hasAnyRole } from '@stacksjs/auth'
-import { comments } from '@stacksjs/cms'
+import { comments, VALID_COMMENT_STATUSES } from '@stacksjs/cms'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 
-const ALLOWED_STATUSES = new Set(['pending', 'approved', 'spam', 'trash'])
+// 'trash' is what the dashboard calls hiding a comment. It is stored as
+// 'rejected', the one status that means that.
+const ALLOWED_STATUSES = new Set<string>([...VALID_COMMENT_STATUSES, 'trash'])
 
 export default new Action({
   name: 'Comment Update',
@@ -56,7 +58,7 @@ export default new Action({
         return response.json({ error: 'Only moderators can change comment status.' }, 403)
       if (typeof status !== 'string' || !ALLOWED_STATUSES.has(status))
         return response.json({ error: 'Invalid comment status.' }, 422)
-      data.status = status
+      data.status = status === 'trash' ? 'rejected' : status
     }
 
     const model = await comments.update(id, data as any)

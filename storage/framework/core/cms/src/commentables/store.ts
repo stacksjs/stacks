@@ -1,3 +1,4 @@
+import { assertValidCommentStatus, moderationDates } from './statuses'
 import type { CommentablesTable } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { sqlDateTime } from '../dates'
@@ -99,14 +100,7 @@ export interface UpdateCommentInput {
   status?: string
 }
 
-export const VALID_COMMENT_STATUSES = ['pending', 'approved', 'rejected', 'spam'] as const
-export type CommentStatus = (typeof VALID_COMMENT_STATUSES)[number]
-
-function assertValidCommentStatus(status: unknown): CommentStatus {
-  if (typeof status !== 'string' || !(VALID_COMMENT_STATUSES as readonly string[]).includes(status))
-    throw new Error(`Invalid comment status: ${String(status)}. Allowed: ${VALID_COMMENT_STATUSES.join(', ')}`)
-  return status as CommentStatus
-}
+export { type CommentStatus, VALID_COMMENT_STATUSES } from './statuses'
 
 async function assertParentBelongsToTarget(
   db: any,
@@ -192,8 +186,10 @@ export async function updateComment(
     updates.title = input.title
   if (input.body !== undefined)
     updates.body = input.body
-  if (input.status !== undefined)
-    updates.status = assertValidCommentStatus(input.status)
+  if (input.status !== undefined) {
+    const status = assertValidCommentStatus(input.status)
+    Object.assign(updates, { status, ...moderationDates(status) })
+  }
 
   await db
     .updateTable(cmsTableRef('commentables'))
@@ -211,7 +207,7 @@ export async function approveComment(id: number): Promise<CommentablesTable> {
     .updateTable(cmsTableRef('commentables'))
     .set({
       status: 'approved',
-      approved_at: now as unknown as number,
+      ...moderationDates('approved'),
       updated_at: now,
     })
     .where('id', '=', id)
@@ -227,7 +223,7 @@ export async function rejectComment(id: number): Promise<CommentablesTable> {
     .updateTable(cmsTableRef('commentables'))
     .set({
       status: 'rejected',
-      rejected_at: now as unknown as number,
+      ...moderationDates('rejected'),
       updated_at: now,
     })
     .where('id', '=', id)

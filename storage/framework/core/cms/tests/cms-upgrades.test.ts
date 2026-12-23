@@ -42,6 +42,7 @@ import {
   storeEntityRevision,
   storePostRevision,
   storeRevision,
+  VALID_COMMENT_STATUSES,
   verifyPreviewToken,
 } from '../src/index'
 import { getDb } from '../src/database'
@@ -111,8 +112,8 @@ beforeAll(async () => {
       commentables_id INTEGER NOT NULL,
       commentables_type VARCHAR(255) NOT NULL,
       is_active BOOLEAN NOT NULL DEFAULT 1,
-      approved_at TIMESTAMP,
-      rejected_at TIMESTAMP,
+      approved_at BIGINT,
+      rejected_at BIGINT,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP
     )
@@ -278,25 +279,38 @@ describe('CMS static asset extension guard (public/fallback.ts)', () => {
 })
 
 describe('CMS comments timestamps, threading & onBeforeComment hook', () => {
-  it('stores SQL datetime strings for approved_at and rejected_at instead of integer ms', async () => {
+  // The trait's columns are BIGINT epoch milliseconds (database/src/trait-tables.ts);
+  // a date string was refused by Postgres and read as NaN elsewhere.
+  it('stores approved_at and rejected_at as epoch milliseconds, one at a time', async () => {
     const created = await comments.createComment({
       title: 'Great post',
       body: 'Really enjoyed reading this.',
       commentables_id: 1,
       commentables_type: 'posts',
     })
+    const id = Number(created.id)
 
-    const approved = await comments.approveComment(Number(created.id))
+    const approved = await comments.approveComment(id)
     expect(approved.status).toBe('approved')
-    expect(typeof approved.approved_at).toBe('string')
-    expect(String(approved.approved_at)).toMatch(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/)
-    expect(approved.approved_at).toBe(approved.updated_at)
+    expect(Math.abs(Number(approved.approved_at) - Date.now())).toBeLessThan(60_000)
+    expect(approved.rejected_at).toBeNull()
 
-    const rejected = await comments.rejectComment(Number(created.id))
+    const rejected = await comments.rejectComment(id)
     expect(rejected.status).toBe('rejected')
-    expect(typeof rejected.rejected_at).toBe('string')
-    expect(String(rejected.rejected_at)).toMatch(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/)
-    expect(rejected.rejected_at).toBe(rejected.updated_at)
+    expect(Math.abs(Number(rejected.rejected_at) - Date.now())).toBeLessThan(60_000)
+    expect(rejected.approved_at).toBeNull()
+  })
+
+  it('updates a comment to every status it can be created with, and no other', async () => {
+    const created = await comments.createComment({ title: 'Buy now', body: 'Cheap', commentables_id: 1, commentables_type: 'posts' })
+    const id = Number(created.id)
+    for (const status of VALID_COMMENT_STATUSES) {
+      const updated = await comments.update(id, { status })
+      expect(updated?.status).toBe(status)
+      expect(Boolean(updated?.approved_at)).toBe(status === 'approved')
+      expect(Boolean(updated?.rejected_at)).toBe(status === 'rejected' || status === 'spam')
+    }
+    expect(comments.update(id, { status: 'trash' })).rejects.toThrow('Invalid comment status')
   })
 
   it('persists threaded replies with parentId and assembles nested trees with buildCommentTree', async () => {

@@ -2,6 +2,7 @@ import type { CommentablesTable } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { formatDate } from '../dates'
 import { cmsTableRef } from '../tables'
+import { assertValidCommentStatus, moderationDates } from './statuses'
 
 interface CommentUpdate {
   title?: string
@@ -33,10 +34,7 @@ export async function update(id: number, data: CommentUpdate): Promise<Commentab
       throw new Error('Comment body cannot be empty')
     }
 
-    const validStatuses = ['pending', 'approved', 'rejected']
-    if (data.status !== undefined && !validStatuses.includes(data.status)) {
-      throw new Error(`Invalid comment status: ${data.status}`)
-    }
+    const status = data.status === undefined ? undefined : assertValidCommentStatus(data.status)
 
     // Only include fields that are explicitly provided
     const commentData: Record<string, unknown> = {
@@ -45,7 +43,7 @@ export async function update(id: number, data: CommentUpdate): Promise<Commentab
 
     if (data.title !== undefined) commentData.title = data.title
     if (data.body !== undefined) commentData.body = data.body
-    if (data.status !== undefined) commentData.status = data.status
+    if (status !== undefined) Object.assign(commentData, { status, ...moderationDates(status) })
     if (data.commentables_id !== undefined) commentData.commentables_id = data.commentables_id
     if (data.commentables_type !== undefined) commentData.commentables_type = data.commentables_type
     if (data.approved_at !== undefined) commentData.approved_at = data.approved_at

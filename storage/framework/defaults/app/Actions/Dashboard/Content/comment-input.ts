@@ -79,7 +79,7 @@ export function dashboardStatusForCommentable(value: unknown): CommentStatus {
   const status = str(value).toLowerCase()
   if (status === 'approved')
     return 'approved'
-  if (status === 'rejected')
+  if (status === 'rejected' || status === 'spam')
     return 'spam'
 
   return 'pending'

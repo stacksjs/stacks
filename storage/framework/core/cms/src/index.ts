@@ -55,6 +55,7 @@ export { allBlocks, defineBlock, getBlock, parseStoredBlocks, registerBlocks, va
 export type { CmsBlockType } from './blocks/registry'
 export type { BlockDefinition, BlockError, PageBlock, ValidateBlocksResult } from './blocks/types'
 export { buildCommentTree, onBeforeComment } from './commentables/store'
+export { VALID_COMMENT_STATUSES } from './commentables/statuses'
 export type {
   BeforeCommentContext,
   BeforeCommentDecision,

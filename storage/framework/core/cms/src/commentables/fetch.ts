@@ -1,5 +1,6 @@
 import { getDatabaseRuntime, getDb } from '../database'
 import { formatDate, sqlDateTime } from '../dates'
+import type { CommentStatus } from './statuses'
 import { cmsTable, cmsTableRef } from '../tables'
 
 export interface Commentable {
@@ -20,7 +21,7 @@ export interface Commentable {
   updated_at?: string | null
 }
 
-export type CommentStatus = 'approved' | 'pending' | 'spam'
+export type { CommentStatus } from './statuses'
 
 export async function fetchComments(options: {
   status?: Commentable['status']
