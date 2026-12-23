@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 
@@ -166,3 +166,94 @@ test('upgrade:binary previews without root, and still refuses to install without
     expect(install.stdout + install.stderr).toContain('sudo, or as root')
   }
 })
+
+// Real `upgrade/dependencies.ts` stage regressions through the compiled CLI (#3279).
+// Uses owned executable stubs on PATH so no real package tree or user tool can ever be mutated.
+async function runRealDependencyStage(
+  args: string[],
+  options: { installer: 'bun' | 'pantry', exitCode: number },
+) {
+  const app = mkdtempSync(join(root, 'real-deps-stage-'))
+  const stageDir = join(app, 'storage/framework/core/actions/src/upgrade')
+  const stubBin = join(app, 'owned-bin')
+  const toolLog = join(app, 'tool-invocations.log')
+  const realDepsPath = join(import.meta.dir, '../../actions/src/upgrade/dependencies.ts')
+  mkdirSync(stageDir, { recursive: true })
+  mkdirSync(stubBin, { recursive: true })
+  writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'real-deps-fixture', private: true }))
+  if (options.installer === 'pantry')
+    writeFileSync(join(app, 'pantry.lock'), '{}\n')
+
+  // Real dependencies.ts executes directly; sibling stages record execution without touching real tools.
+  writeFileSync(join(stageDir, 'dependencies.ts'), `await import(${JSON.stringify(realDepsPath)})\n`)
+  for (const stage of stages.filter(s => s !== 'dependencies')) {
+    writeFileSync(join(stageDir, `${stage}.ts`), `
+import { appendFileSync } from 'node:fs'
+appendFileSync('observations.jsonl', JSON.stringify({ stage: ${JSON.stringify(stage)}, cwd: process.cwd() }) + '\\n')
+process.exit(0)
+`)
+  }
+
+  // Owned `bun` shim forwards non-`update` invocations (launching action scripts) to real Bun,
+  // and intercepts `bun update` strictly inside the fixture boundary.
+  const bunShim = join(stubBin, 'bun')
+  writeFileSync(bunShim, `#!/bin/sh
+if [ "$1" = "update" ]; then
+  printf 'bun|%s|%s\\n' "$(pwd)" "$*" >> ${JSON.stringify(toolLog)}
+  exit ${options.installer === 'bun' ? options.exitCode : 99}
+fi
+exec ${JSON.stringify(process.execPath)} "$@"
+`)
+  chmodSync(bunShim, 0o755)
+
+  const pantryShim = join(stubBin, 'pantry')
+  writeFileSync(pantryShim, `#!/bin/sh
+printf 'pantry|%s|%s\\n' "$(pwd)" "$*" >> ${JSON.stringify(toolLog)}
+exit ${options.installer === 'pantry' ? options.exitCode : 99}
+`)
+  chmodSync(pantryShim, 0o755)
+
+  const env = {
+    ...process.env,
+    HOME: join(app, 'empty-home'),
+    PATH: `${stubBin}${delimiter}${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ''}`,
+  }
+
+  try {
+    const result = await run([binary, ...args], app, env)
+    const invocations = existsSync(toolLog)
+      ? readFileSync(toolLog, 'utf8').trim().split('\n').filter(Boolean)
+      : []
+    const observations = existsSync(join(app, 'observations.jsonl'))
+      ? readFileSync(join(app, 'observations.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as { stage: string, cwd: string })
+      : []
+    return { ...result, app: realpathSync(app), invocations, observations }
+  }
+  finally {
+    rmSync(app, { recursive: true, force: true })
+  }
+}
+
+for (const installer of ['bun', 'pantry'] as const) {
+  test(`real upgrade:dependencies executes exact ${installer} update in project cwd (#3279)`, async () => {
+    const ok = await runRealDependencyStage(['upgrade:dependencies'], { installer, exitCode: 0 })
+    expect(ok.code, ok.stdout + ok.stderr).toBe(0)
+    expect(ok.invocations).toEqual([`${installer}|${ok.app}|update`])
+    expect(ok.stdout + ok.stderr).not.toContain('While running buddy upgrade:dependencies, there was an issue')
+  })
+
+  test(`real upgrade:dependencies fails cleanly on ${installer} exit 17 without reporting success (#3279)`, async () => {
+    const failed = await runRealDependencyStage(['upgrade:dependencies'], { installer, exitCode: 17 })
+    expect(failed.code).not.toBe(0)
+    expect(failed.invocations).toEqual([`${installer}|${failed.app}|update`])
+    expect(failed.stdout + failed.stderr).not.toContain('Dependencies upgraded.')
+  })
+
+  test(`real upgrade:all stops after failing ${installer} dependency stage without running later stages (#3279)`, async () => {
+    const failedAll = await runRealDependencyStage(['upgrade:all'], { installer, exitCode: 17 })
+    expect(failedAll.code).not.toBe(0)
+    expect(failedAll.invocations).toEqual([`${installer}|${failedAll.app}|update`])
+    expect(failedAll.observations.map(o => o.stage)).toEqual(['framework'])
+    expect(failedAll.stdout + failedAll.stderr).not.toContain('All upgrades complete.')
+  })
+}

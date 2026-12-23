@@ -1,6 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 import process from 'node:process'
+import { detectDependencyInstaller, resolvePantryExecutable, type DependencyInstaller } from './framework-hooks'
+
+export type { DependencyInstaller } from './framework-hooks'
 
 export type BunPinKind = 'bun-version' | 'package-json-engine' | 'dockerfile-arg'
 
@@ -11,12 +15,38 @@ export interface BunPinChange {
   readonly to: string
 }
 
-export type DependencyInstaller = 'pantry' | 'bun'
-
 export interface DependencyUpgradePlan {
   readonly installer: DependencyInstaller
   readonly command: readonly [string, ...string[]]
   readonly reason: string
+}
+
+export interface ResolveDependencyUpgradeOptions {
+  readonly bunExecutable?: string
+  readonly pantryExecutable?: string
+  readonly env?: Record<string, string | undefined>
+  readonly exists?: (path: string) => boolean
+  readonly which?: (bin: string, pathEnv: string) => string | null
+}
+
+export interface DependencyUpgradeTargetOptions {
+  readonly cwd?: string
+  readonly project?: string | boolean
+}
+
+export interface DependencyUpgradeResult {
+  readonly exitCode: number
+  readonly plan: DependencyUpgradePlan
+  readonly message?: string
+}
+
+export interface RunDependencyUpgradeOptions extends ResolveDependencyUpgradeOptions {
+  readonly dryRun?: boolean
+  readonly plan?: DependencyUpgradePlan
+  readonly spawn?: (
+    cmd: string[],
+    options: { cwd: string, stdio: ['inherit', 'inherit', 'inherit'] },
+  ) => { readonly exitCode: number | null, readonly signalCode?: string | null }
 }
 
 export interface ResolveBunReleaseOptions {
@@ -242,19 +272,130 @@ export function applyBunPinChanges(
 }
 
 /**
- * Resolve the owning dependency installer command for a project directory.
+ * Resolve the target project directory for `upgrade:dependencies`, preserving
+ * explicit `--cwd` and `--project` boundaries (relative or absolute) without
+ * applying a relative path more than once.
  */
-export function resolveDependencyUpgradePlan(projectRoot: string): DependencyUpgradePlan {
-  if (existsSync(join(projectRoot, 'pantry.lock'))) {
+export function resolveDependencyUpgradeTarget(
+  options: DependencyUpgradeTargetOptions,
+  fallbackRoot: string = process.cwd(),
+): string {
+  const baseRoot = options.cwd && String(options.cwd).trim()
+    ? resolve(String(options.cwd).trim())
+    : resolve(fallbackRoot)
+
+  if (typeof options.project === 'string' && options.project.trim())
+    return resolve(baseRoot, options.project.trim())
+
+  return baseRoot
+}
+
+/**
+ * Resolve the owning dependency installer command for a project directory,
+ * reusing `detectDependencyInstaller` and `resolvePantryExecutable` from
+ * `framework-hooks.ts`.
+ */
+export function resolveDependencyUpgradePlan(
+  projectRoot: string,
+  options: ResolveDependencyUpgradeOptions = {},
+): DependencyUpgradePlan {
+  const exists = options.exists ?? existsSync
+  const env = options.env ?? process.env
+  const which = options.which ?? ((bin: string, pathEnv: string) => Bun.which(bin, { PATH: pathEnv }))
+  const installer = detectDependencyInstaller(exists(join(projectRoot, 'pantry.lock')))
+
+  if (installer === 'pantry') {
+    let executable: string
+    if (options.pantryExecutable) {
+      executable = options.pantryExecutable
+    }
+    else if (env.PANTRY_BIN && exists(env.PANTRY_BIN)) {
+      executable = env.PANTRY_BIN
+    }
+    else if (exists(join(projectRoot, 'pantry', '.bin', 'pantry'))) {
+      executable = join(projectRoot, 'pantry', '.bin', 'pantry')
+    }
+    else if (which('pantry', env.PATH ?? '')) {
+      executable = 'pantry'
+    }
+    else {
+      const home = env.HOME || homedir()
+      executable = resolvePantryExecutable([
+        join(home, '.local', 'bin', 'pantry'),
+        env.XDG_DATA_HOME ? join(env.XDG_DATA_HOME, 'pantry', 'global', 'bin', 'pantry') : '',
+        join(home, '.local', 'share', 'pantry', 'global', 'bin', 'pantry'),
+      ], exists)
+    }
+
     return {
       installer: 'pantry',
-      command: ['pantry', 'update'],
+      command: [executable, 'update'],
       reason: 'Detected pantry.lock in project root',
     }
   }
+
   return {
     installer: 'bun',
-    command: ['bun', 'update'],
+    command: [options.bunExecutable ?? 'bun', 'update'],
     reason: 'Using Bun workspace dependency updater',
+  }
+}
+
+/**
+ * Execute (or preview) the native dependency-upgrade operation for a project
+ * directory, propagating real nonzero exit codes and spawn errors explicitly.
+ */
+export function runDependencyUpgrade(
+  projectRoot: string,
+  options: RunDependencyUpgradeOptions = {},
+): DependencyUpgradeResult {
+  const exists = options.exists ?? existsSync
+  const plan = options.plan ?? resolveDependencyUpgradePlan(projectRoot, options)
+
+  if (!exists(projectRoot)) {
+    return {
+      exitCode: 1,
+      plan,
+      message: `Target project directory does not exist: ${projectRoot}`,
+    }
+  }
+
+  if (options.dryRun) {
+    return {
+      exitCode: 0,
+      plan,
+      message: `DRY RUN: Would run \`${plan.command.join(' ')}\` in ${projectRoot} (${plan.reason}). No changes were made.`,
+    }
+  }
+
+  const spawn = options.spawn ?? ((cmd, spawnOptions) => Bun.spawnSync(cmd, spawnOptions))
+  try {
+    const proc = spawn([...plan.command], {
+      cwd: projectRoot,
+      stdio: ['inherit', 'inherit', 'inherit'],
+    })
+
+    if (proc.exitCode === 0 && !proc.signalCode) {
+      return { exitCode: 0, plan }
+    }
+
+    const exitCode = typeof proc.exitCode === 'number' && proc.exitCode > 0 ? proc.exitCode : 1
+    const detail = proc.signalCode
+      ? `terminated by signal ${proc.signalCode}`
+      : `exited with code ${exitCode}`
+
+    return {
+      exitCode,
+      plan,
+      message: `Dependency upgrade command \`${plan.command.join(' ')}\` failed (${detail}).`,
+    }
+  }
+  catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    return {
+      exitCode: 1,
+      plan,
+      message: `Failed to launch dependency upgrade command \`${plan.command.join(' ')}\`: ${detail}`,
+    }
   }
 }

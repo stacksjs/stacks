@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import process from 'node:process'
 import {
   applyBunPinChanges,
   parseExactBunVersion,
   planBunPinChanges,
   resolveDependencyUpgradePlan,
+  resolveDependencyUpgradeTarget,
   resolveLatestStableBunVersion,
+  runDependencyUpgrade,
   verifyBunLockfile,
 } from '../src/upgrade/bun-pins'
 
@@ -128,10 +130,72 @@ describe('upgrade:bun and upgrade:dependencies edge cases', () => {
     })
 
     writeFileSync(join(dir, 'pantry.lock'), 'lockfileVersion = 1\n', 'utf-8')
-    expect(resolveDependencyUpgradePlan(dir)).toMatchObject({
+    expect(resolveDependencyUpgradePlan(dir, { which: () => '/stub/pantry' })).toMatchObject({
       installer: 'pantry',
       command: ['pantry', 'update'],
     })
+
+    // Project-local pantry/.bin/pantry takes precedence over PATH/HOME
+    const localPantry = join(dir, 'pantry', '.bin', 'pantry')
+    mkdirSync(join(dir, 'pantry', '.bin'), { recursive: true })
+    writeFileSync(localPantry, '#!/bin/sh\nexit 0\n', 'utf-8')
+    expect(resolveDependencyUpgradePlan(dir, { which: () => '/stub/pantry' })).toMatchObject({
+      installer: 'pantry',
+      command: [localPantry, 'update'],
+    })
+
+    // Falls back to HOME/.local/bin/pantry when PATH has no pantry binary
+    const fallbackHome = join(dir, 'home')
+    const homePantry = join(fallbackHome, '.local', 'bin', 'pantry')
+    mkdirSync(join(fallbackHome, '.local', 'bin'), { recursive: true })
+    writeFileSync(homePantry, '#!/bin/sh\nexit 0\n', 'utf-8')
+    rmSync(localPantry, { force: true })
+    expect(resolveDependencyUpgradePlan(dir, {
+      env: { HOME: fallbackHome, PATH: '' },
+      which: () => null,
+    })).toMatchObject({
+      installer: 'pantry',
+      command: [homePantry, 'update'],
+    })
+  })
+
+  test('resolveDependencyUpgradeTarget and runDependencyUpgrade preserve cwd/project boundaries and propagate errors (#3279)', () => {
+    dir = mkdtempSync(join(tmpdir(), 'stacks-deps-target-'))
+    const subApp = join(dir, 'apps/web')
+    mkdirSync(subApp, { recursive: true })
+
+    expect(resolveDependencyUpgradeTarget({ cwd: dir }, '/ignored')).toBe(dir)
+    expect(resolveDependencyUpgradeTarget({ cwd: dir, project: 'apps/web' }, '/ignored')).toBe(subApp)
+    expect(resolveDependencyUpgradeTarget({ cwd: dir, project: subApp }, '/ignored')).toBe(subApp)
+    expect(resolveDependencyUpgradeTarget({ cwd: dir, project: false }, '/ignored')).toBe(dir)
+
+    // Missing target directory fails explicitly without spawning any command
+    let spawned = false
+    const missing = runDependencyUpgrade(join(dir, 'does-not-exist'), {
+      spawn: () => {
+        spawned = true
+        return { exitCode: 0 }
+      },
+    })
+    expect(missing.exitCode).toBe(1)
+    expect(missing.message).toContain('does not exist')
+    expect(spawned).toBe(false)
+
+    // Spawn exception (e.g. ENOENT) fails explicitly instead of crashing
+    const spawnErr = runDependencyUpgrade(subApp, {
+      spawn: () => {
+        throw new Error('ENOENT: pantry not found')
+      },
+    })
+    expect(spawnErr.exitCode).toBe(1)
+    expect(spawnErr.message).toContain('ENOENT: pantry not found')
+
+    // Real nonzero exit code (17) is preserved rather than flattened to 0 or 1
+    const nonzero = runDependencyUpgrade(subApp, {
+      spawn: () => ({ exitCode: 17 }),
+    })
+    expect(nonzero.exitCode).toBe(17)
+    expect(nonzero.message).toContain('exited with code 17')
   })
 
   test('resolveLatestStableBunVersion parses authenticated release metadata and rejects prereleases (#3517)', async () => {
@@ -217,17 +281,61 @@ describe('upgrade:bun and upgrade:dependencies edge cases', () => {
     expect(depsDry.exitCode).toBe(0)
     expect(depsDry.stdout.toString()).toContain('bun update')
 
-    // Dependencies live run propagates non-zero installer failures instead of reporting success
+    // Dependencies live run propagates exact exit code 17 and records exact command/cwd (#3279)
     const stubBin = join(dir, 'stub-bin')
     mkdirSync(stubBin, { recursive: true })
-    const failingBun = join(stubBin, 'bun')
-    writeFileSync(failingBun, '#!/bin/sh\nexit 17\n', 'utf-8')
-    chmodSync(failingBun, 0o755)
+    const logPath = join(dir, 'deps-invocations.log')
+    const writeStub = (name: string, code: number): void => {
+      const target = join(stubBin, name)
+      writeFileSync(
+        target,
+        `#!/bin/sh\nprintf '%s|%s|%s\\n' "${name}" "$(pwd)" "$*" >> ${JSON.stringify(logPath)}\nexit ${code}\n`,
+        'utf-8',
+      )
+      chmodSync(target, 0o755)
+    }
+
+    // 1. Bun project failure propagates exact exit code 17 without reporting success
+    writeStub('bun', 17)
+    writeStub('pantry', 99)
     const depsFail = Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', depsAction, '--cwd', dir], {
       env: { ...process.env, PATH: `${stubBin}:${process.env.PATH ?? ''}` },
       stdout: 'pipe',
       stderr: 'pipe',
     })
-    expect(depsFail.exitCode).not.toBe(0)
+    expect(depsFail.exitCode).toBe(17)
+    expect(depsFail.stderr.toString()).toContain('bun update')
+
+    // 2. Bun project with --project subpath runs in exact subpath with exact `update` argv
+    const subProject = join(dir, 'sub-app')
+    mkdirSync(subProject, { recursive: true })
+    writeStub('bun', 0)
+    const relCwd = relative(process.cwd(), dir)
+    const depsSubOk = Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', depsAction, '--cwd', relCwd, '--project', 'sub-app'], {
+      env: { ...process.env, PATH: `${stubBin}:${process.env.PATH ?? ''}` },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(depsSubOk.exitCode, depsSubOk.stderr.toString()).toBe(0)
+
+    // 3. Pantry project (pantry.lock) runs `pantry update` (never `bun`) and propagates exit 17
+    const pantryProject = join(dir, 'pantry-app')
+    mkdirSync(pantryProject, { recursive: true })
+    writeFileSync(join(pantryProject, 'pantry.lock'), '{}\n', 'utf-8')
+    writeStub('pantry', 17)
+    const pantryFail = Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', depsAction, '--cwd', pantryProject], {
+      env: { ...process.env, PATH: `${stubBin}:${process.env.PATH ?? ''}` },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(pantryFail.exitCode).toBe(17)
+    expect(pantryFail.stderr.toString()).toContain('pantry update')
+
+    const lines = readFileSync(logPath, 'utf-8').trim().split('\n')
+    expect(lines).toEqual([
+      `bun|${realpathSync(dir)}|update`,
+      `bun|${realpathSync(subProject)}|update`,
+      `pantry|${realpathSync(pantryProject)}|update`,
+    ])
   })
 })

@@ -2,24 +2,25 @@ import process from 'node:process'
 import { parseOptions, print } from '@stacksjs/cli'
 import { projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
-import { resolveDependencyUpgradePlan } from './bun-pins'
+import { resolveDependencyUpgradeTarget, runDependencyUpgrade } from './bun-pins'
 
 interface DependencyUpgradeCliOptions {
   readonly dryRun?: boolean
   readonly cwd?: string
+  readonly project?: string | boolean
 }
 
 const options = parseOptions() as DependencyUpgradeCliOptions
-const root = options.cwd ? String(options.cwd) : projectPath()
-const plan = resolveDependencyUpgradePlan(root)
+const root = resolveDependencyUpgradeTarget(options, projectPath())
+const result = runDependencyUpgrade(root, { dryRun: Boolean(options.dryRun) })
 
-if (options.dryRun) {
-  print(`DRY RUN: Would run \`${plan.command.join(' ')}\` in ${root} (${plan.reason}). No changes were made.`)
-  process.exit(ExitCode.Success)
+if (result.exitCode !== 0) {
+  if (result.message)
+    process.stderr.write(`${result.message}\n`)
+  process.exit(result.exitCode)
 }
 
-const proc = Bun.spawnSync([...plan.command], {
-  cwd: root,
-  stdio: ['inherit', 'inherit', 'inherit'],
-})
-process.exit(proc.exitCode === 0 ? ExitCode.Success : ExitCode.FatalError)
+if (result.message)
+  print(result.message)
+
+process.exit(ExitCode.Success)
