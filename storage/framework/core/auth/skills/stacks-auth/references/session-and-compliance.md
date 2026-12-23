@@ -14,6 +14,7 @@ Deep reference for `stacks-auth`. Load when configuring or modifying automatic l
 - [Security events](#security-events)
 - [Durable database browser sessions](#durable-database-browser-sessions)
 - [Two-factor secrets at rest (two-factor.ts)](#two-factor-secrets-at-rest-two-factorts)
+- [Lower-level session helpers](#lower-level-session-helpers)
 
 ## Automatic logoff (session-policy.ts)
 
@@ -112,3 +113,13 @@ headers.append('Set-Cookie', browserSessionCookie(session))
 - `openTwoFactorSecret(stored)` before `verifyTOTP` (legacy plaintext passes through; undecryptable sealed values throw).
 - `getTwoFactorState(userId)` returns the opened secret and throws if undecryptable.
 - Plaintext secrets reseal on next valid code, and `buddy migrate` seals remaining rows (`sealTwoFactorSecrets()`). Tests enabling 2FA must supply `APP_KEY` / `config.app.key`.
+
+## Lower-level session helpers
+
+All from `@stacksjs/auth`. Prefer `Auth` and the shipped actions; use these when a custom action needs one step of them.
+
+- `confirmUserPassword(userId, password)` returns whether it is the user's current password: the re-check before a sensitive change (ownership transfer, account deletion). It is `false` for an account with no password (social or passkey only), so offer those another factor.
+- `sessionLogin(email, password, { ip?, userAgent?, previousSession? }?)` checks the credentials with the per-email lockout and returns `{ user, sessionId }`.
+- `tryAuthenticateRequest(req)` returns the user or `null` without refusing the request, for a public route that shows more to a signed-in visitor.
+- `authCookieForBrowserSession(token, expiresIn)` serializes the browser cookie from the issued token's lifetime in seconds. Do not build that cookie by hand: a cookie that outlives its token looks signed in and is not.
+- `AUTH_USERNAME_FIELD` and `AUTH_PASSWORD_FIELD` (or `config/auth.ts` `username` / `password`) rename the credential fields.
