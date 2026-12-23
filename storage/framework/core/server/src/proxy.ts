@@ -13,6 +13,7 @@ import { isApiRequest } from '@stacksjs/router/api-shape'
 import { wantsProblemJson } from '@stacksjs/router/error-body'
 import { skipRequestCapture } from '@stacksjs/router/request-capture'
 import { clientAddress, trustedProxies } from '@stacksjs/router/security-settings'
+import { isDeployedEnvironment } from './deployed-environment'
 
 /** The prefix that is always API-bound, with or without configuration. */
 export const DEFAULT_API_PREFIX = '/api/'
@@ -635,10 +636,7 @@ export function resolveApiBase(configuredPort?: number, env: NodeJS.ProcessEnv =
   if (Number.isInteger(explicitPort) && explicitPort >= 1 && explicitPort <= 65_535)
     return `http://127.0.0.1:${explicitPort}`
 
-  const deployed = ['production', 'staging', 'development']
-    .includes((env.APP_ENV || '').toLowerCase())
-
-  if (deployed)
+  if (isDeployedEnvironment(env.APP_ENV ?? ''))
     return null
 
   return `http://127.0.0.1:${configuredPort || 3008}`

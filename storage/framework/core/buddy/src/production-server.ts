@@ -230,7 +230,7 @@ export async function startProductionServer(options?: { port?: string | number, 
   const { ensureDiscoveredPackages } = await import('@stacksjs/actions')
   await ensureDiscoveredPackages()
 
-  const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, loadRouteRedirects, resolveApiBase, resolveApiProxyRules, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirectRules, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
+  const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isDeployedEnvironment, loadRouteRedirects, resolveApiBase, resolveApiProxyRules, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirectRules, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
   // The one copy of this. It used to be duplicated here verbatim — the shared
   // module was extracted precisely so the dev and production servers could not
   // drift, and then this half kept its own.
@@ -496,13 +496,12 @@ export async function startProductionServer(options?: { port?: string | number, 
         // SO_REUSEPORT (stx >= 0.2.81): lets the next release's instance
         // bind the same port while this one still serves — the overlap
         // ts-cloud's zero-downtime cutover needs. Enabled for every *deployed*
-        // environment (production, staging, development), since each runs via
+        // environment, whatever its name, since each runs via
         // the same templated systemd unit + health-gate handoff where the new
         // release must bind the port before the old one is stopped. Off for
         // direct local entrypoints. Buddy-owned workers also opt in so their
         // replacement can listen before the old worker drains.
-        reusePort: !relay && (Boolean(readinessToken) || ['production', 'staging', 'development']
-          .includes((process.env.APP_ENV || '').toLowerCase())),
+        reusePort: !relay && (Boolean(readinessToken) || isDeployedEnvironment()),
         // The APP's components, with the framework's behind them.
         //
         // This was `join(defaultsResources, 'components')` — the framework

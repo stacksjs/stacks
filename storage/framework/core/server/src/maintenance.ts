@@ -20,6 +20,7 @@ import * as p from '@stacksjs/path'
 import { clientAddress } from '@stacksjs/router/security-settings'
 import { existsSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { isDeveloperEnvironment } from './deployed-environment'
 
 export type SiteMode = 'maintenance' | 'coming-soon'
 
@@ -962,8 +963,7 @@ function applyMaintenanceGate(req: Request, payload: MaintenancePayload | null):
 
   const cookies = parseCookieHeader(req.headers.get('cookie'))
   const hasCookie = !!payload.secret && hasValidBypassCookie(cookies, payload.secret, mode)
-  const appEnv = (process.env.APP_ENV || process.env.NODE_ENV || '').toLowerCase()
-  const trustLocalhost = !['production', 'prod', 'live', 'staging', 'stage'].includes(appEnv)
+  const trustLocalhost = isDeveloperEnvironment()
   const ipAllowed = isAllowedIp(clientIp(req, trustLocalhost), payload.allowed, trustLocalhost)
 
   if (hasCookie || ipAllowed)

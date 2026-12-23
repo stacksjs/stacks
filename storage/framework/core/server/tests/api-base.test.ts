@@ -11,7 +11,7 @@ import { resolveApiBase } from '../src/proxy'
  * tenant this app's session cookies and login POSTs.
  */
 describe('resolveApiBase', () => {
-  const deployedEnvs = ['production', 'staging', 'development']
+  const deployedEnvs = ['production', 'staging', 'development', 'stage', 'qa', 'preview']
 
   it('prefers an explicit API_URL over everything else', () => {
     const base = resolveApiBase(3008, {

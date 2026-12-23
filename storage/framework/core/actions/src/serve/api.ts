@@ -117,7 +117,7 @@ reportStripeAvailability()
 // Safe to call unconditionally. It is idempotent, it collects failures and
 // warns rather than throwing, and it puts a per-package timeout on every import
 // so one slow module cannot hold up a boot.
-const { autoImportsAreStale, ensureUpLivenessRoute, generateAutoImportFiles, injectGlobalAutoImports, installProcessLifecycle, registerServerPulseQueryBridge, resolveServerTimeouts, warnShadowedSecurityDefaults } = await import('@stacksjs/server')
+const { autoImportsAreStale, ensureUpLivenessRoute, generateAutoImportFiles, injectGlobalAutoImports, installProcessLifecycle, isDeployedEnvironment, registerServerPulseQueryBridge, resolveServerTimeouts, warnShadowedSecurityDefaults } = await import('@stacksjs/server')
 
 // Rebuild the barrels when the installed package set moved since they were
 // written (stacksjs/stacks#2445).
@@ -208,10 +208,10 @@ await registerServerPulseQueryBridge()
 // Start server. `reusePort` (SO_REUSEPORT, Linux) lets a new release's
 // instance bind the same port while the old one still serves — the
 // overlap ts-cloud's zero-downtime cutover relies on. Enabled for every
-// *deployed* environment (production, staging, development), each of which
-// cuts over via the same templated systemd unit. Buddy-owned workers also
+// *deployed* environment, whatever its name, each of which cuts over via the
+// same templated systemd unit. Buddy-owned workers also
 // opt in for Software Update restarts.
-const isDeployed = ['production', 'staging', 'development'].includes((process.env.APP_ENV || '').toLowerCase())
+const isDeployed = isDeployedEnvironment()
 const isManaged = process.env.STACKS_SERVE_WORKER === '1' && typeof process.send === 'function'
 const timeouts = resolveServerTimeouts(config.server)
 const server = await route.serve({

@@ -107,7 +107,7 @@ function readCookie(header: string | null, name: string): string | undefined {
  * server — this used to be a second copy of the reasoning, which is how the
  * two drift.
  */
-const { applyViewSecurityHeaders, buildStxRequestContext, installProcessLifecycle, isApiBoundRequest, proxyToBackend, resolveApiBase, resolveApiProxyRules, resolveServerTimeouts, resolveViewSecurityRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
+const { applyViewSecurityHeaders, buildStxRequestContext, installProcessLifecycle, isApiBoundRequest, isDeployedEnvironment, isDeveloperEnvironment, proxyToBackend, resolveApiBase, resolveApiProxyRules, resolveServerTimeouts, resolveViewSecurityRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
 const { serverRequestBodyOptions } = await import('@stacksjs/server/request-body')
 const apiBase = resolveApiBase(config.ports?.api)
 
@@ -135,7 +135,7 @@ const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
 )
 
 const isProduction = (process.env.NODE_ENV || '').toLowerCase() === 'production'
-  || ['production', 'prod', 'staging'].includes((process.env.APP_ENV || '').toLowerCase())
+  || (isDeployedEnvironment() && !isDeveloperEnvironment())
 const reusePort = process.env.DASHBOARD_REUSE_PORT === 'true'
   || process.env.PORT_REUSE === 'true'
   || (process.env.DASHBOARD_REUSE_PORT !== 'false' && process.env.PORT_REUSE !== 'false' && isProduction)
