@@ -34,8 +34,34 @@ export async function browserAutoImportSurface(): Promise<BrowserAutoImportSurfa
   }
 }
 
-function names(values: readonly string[]): string {
-  return [...new Set(values)].sort().map(name => `\`${name}\``).join(', ') || '(none)'
+/** Longest line of names. Agents grep this file, and a match returns the whole line. */
+const LINE_LIMIT = 160
+
+/**
+ * `values` over as many lines as they need, every one of them wrapped in
+ * `prefix` and `suffix`. One row used to hold every helper of a source, up to
+ * 7 KB, so looking up a single name returned the whole list; and a plain
+ * wrapped line would no longer say where its names come from.
+ */
+function nameLines(values: readonly string[], prefix = '', suffix = ''): string[] {
+  const names = [...new Set(values)].sort().map(name => `\`${name}\``)
+  if (!names.length)
+    return [`${prefix}(none)${suffix}`]
+
+  const lines: string[] = []
+  let line = ''
+
+  for (const name of names) {
+    if (line && prefix.length + line.length + name.length + 2 + suffix.length > LINE_LIMIT) {
+      lines.push(line)
+      line = name
+    }
+    else {
+      line = line ? `${line}, ${name}` : name
+    }
+  }
+
+  return [...lines, line].map(text => `${prefix}${text}${suffix}`)
 }
 
 /** Compact, deterministic reference read on demand by the bundled AI skills. */
@@ -47,7 +73,8 @@ export function renderAutoImportReference(server: readonly AutoImportGroup[], br
     '',
     'Use these names without imports in the context listed below. This project reference',
     'is refreshed by buddy generate, buddy generate:types and buddy generate:auto-imports.',
-    'Read only the relevant section; package exports outside these lists need imports.',
+    'Search it for the name you need, `rg -w <name> RUNTIME.md`, rather than reading',
+    'it whole: each match names the source. Package exports it does not list need imports.',
     '',
     '## Server after Stacks boot',
     '',
@@ -60,7 +87,7 @@ export function renderAutoImportReference(server: readonly AutoImportGroup[], br
     '',
     '| Runtime source | Names available without imports |',
     '| --- | --- |',
-    ...server.filter(group => group.names.length).map(group => `| ${group.source} | ${names(group.names)} |`),
+    ...server.filter(group => group.names.length).flatMap(group => nameLines(group.names, `| ${group.source} | `, ' |')),
     '',
     'Platform globals keep their built-in meaning. Import colliding app exports explicitly.',
     '',
@@ -80,18 +107,18 @@ export function renderAutoImportReference(server: readonly AutoImportGroup[], br
     lines.push(
       '### Runtime and compiler bindings',
       '',
-      names(browser.runtime.filter(name => !macros.has(name))),
+      ...nameLines(browser.runtime.filter(name => !macros.has(name))),
       '',
       '### Compiler macros',
       '',
-      names(browser.macros),
+      ...nameLines(browser.macros),
       '',
       '### Demand-delivered calls',
       '',
       'The installed STX compiler emits these helpers when it detects an authored call.',
       'Call them directly in the client script; do not assume an unused helper exists on window.',
       '',
-      names(browser.demand.filter(name => !runtime.has(name))),
+      ...nameLines(browser.demand.filter(name => !runtime.has(name))),
       '',
     )
   }

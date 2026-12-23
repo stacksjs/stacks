@@ -39,6 +39,16 @@ describe('AI auto-import reference', () => {
     expect(text).toContain('| app | `alpha`, `zeta` |')
   })
 
+  it('answers a search for one name with one short line that says where it comes from', () => {
+    const names = Array.from({ length: 200 }, (_, index) => `helper${String(index).padStart(3, '0')}`)
+    const lines = renderAutoImportReference([{ source: '`app.ts`', names }]).split('\n')
+    const matches = lines.filter(line => line.includes('`helper142`'))
+    expect(matches).toHaveLength(1)
+    expect(matches[0]).toStartWith('| `app.ts` | ')
+    expect(lines.filter(line => line.length > 200)).toEqual([])
+    expect(listed(lines.join('\n')).filter(name => name.startsWith('helper'))).toEqual(names)
+  })
+
   const previousCwd = process.cwd()
   let scratch: string | undefined
   afterEach(() => {
