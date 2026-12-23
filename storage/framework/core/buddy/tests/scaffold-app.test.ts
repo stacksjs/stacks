@@ -119,9 +119,17 @@ describe('the app package.json', () => {
       expect(pkg).not.toHaveProperty(key)
   })
 
+  test('leaves out the checks of the framework repository itself', () => {
+    expect(pkg.scripts).not.toHaveProperty('check:push')
+    expect(pkg.scripts).not.toHaveProperty('prepare')
+    expect(pkg['git-hooks']).not.toHaveProperty('pre-push')
+    expect(pkg['git-hooks']).toHaveProperty('pre-commit')
+  })
+
   test('keeps what the app runs on, in its original order', () => {
     const original = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'))
-    expect(pkg.scripts).toEqual(original.scripts)
+    const { prepare: _prepare, 'check:push': _checkPush, ...scripts } = original.scripts
+    expect(pkg.scripts).toEqual(scripts)
     expect(pkg.dependencies).toEqual(original.dependencies)
     expect(pkg.engines).toEqual(original.engines)
     expect(Object.keys(pkg).slice(0, 2)).toEqual(Object.keys(original).slice(0, 2))

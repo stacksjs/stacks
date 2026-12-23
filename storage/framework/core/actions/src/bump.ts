@@ -15,6 +15,10 @@ import { loadChangelogConfig } from './changelog-config'
 
 const options = parseOptions() as { dryRun?: boolean, bump?: string, preid?: string, verbose?: boolean, skipGithubRelease?: boolean } | undefined
 
+// The release has its own checks, which ran before this. The git hooks are for
+// commits made by hand, and one stopping here would leave the bump half done.
+process.env.SKIP_BUN_GIT_HOOKS = '1'
+
 const rawBump = options?.bump?.toString()
 const isDryRun = options?.dryRun === true
 const isVerbose = (options as { verbose?: boolean })?.verbose === true

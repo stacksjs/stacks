@@ -391,6 +391,16 @@ export function applyAppPackageTemplate(root: string, identity: AppIdentity): st
     }
   }
 
+  // These check the framework repository's own generated files and lockfiles.
+  const scripts = pkg.scripts as Record<string, string> | undefined
+  const hooks = pkg['git-hooks'] as Record<string, unknown> | undefined
+  for (const [group, name] of [[scripts, 'prepare'], [scripts, 'check:push'], [hooks, 'pre-push']] as const) {
+    if (group && name in group) {
+      delete group[name]
+      changed.push(name)
+    }
+  }
+
   writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
   return changed
 }

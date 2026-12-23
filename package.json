@@ -92,6 +92,8 @@
     "docs:links:check": "./buddy docs:links --check",
     "docs:snippets": "./buddy docs:snippets",
     "docs:snippets:check": "./buddy docs:snippets --check",
+    "prepare": "test -n \"$CI\" || bun-git-hooks || true",
+    "check:push": "bun run deps:lockfile:check && bun .github/scripts/check-pantry-lock.ts && bun run docs:native-skills:check && bun run docs:agent-counts:check",
     "deps:lockfile:check": "bun .github/scripts/check-lockfile-version.ts && bun test ./storage/framework/core/buddy/tests/lockfile-matches-manifests.test.ts",
     "bud": "./buddy",
     "docs:agent-counts": "./buddy docs:agent-counts",
@@ -117,7 +119,8 @@
         "*.{js,ts,stx,json,yaml,yml,md}": "bun x --bun pickier lint --fix"
       }
     },
-    "commit-msg": "bun x gitlint --edit \"$1\""
+    "commit-msg": "bun x gitlint --edit \"$1\"",
+    "pre-push": "bun run check:push"
   },
   "devDependencies": {
     "@actions/expressions": "0.3.61",

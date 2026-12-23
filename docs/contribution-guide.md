@@ -27,4 +27,6 @@ bun run typecheck        # framework internals
 bun run typecheck:app    # app/, config/, resources/, routes/
 ```
 
+Installing the dependencies also installs the git hooks declared in `package.json`: staged files are linted before a commit, and a push first checks that the lockfiles and generated docs match the source (`bun run check:push`, about two seconds). Set `SKIP_BUN_GIT_HOOKS=1` to go past them once.
+
 Use a small conventional commit and explain the root cause, behavior change, and verification in the pull request. Do not commit generated secrets, local databases, or unrelated formatting changes.
