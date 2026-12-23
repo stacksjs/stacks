@@ -18,7 +18,7 @@ Sources: Grammarly (2025), Microsoft 365 Life Hacks (2025), GPTHuman (2025), Wal
 
 ## Em Dashes: The Primary AI Tell
 
-**The em dash (-) has become one of the most reliable markers of AI-generated content.**
+**The em dash (U+2014) has become one of the most reliable markers of AI-generated content.**
 
 Em dashes are longer than hyphens (-) and are used for emphasis, interruptions, or parenthetical information. While they have legitimate uses in writing, AI models drastically overuse them.
 
