@@ -56,7 +56,9 @@ git commit -F message.txt -- path/one path/two   # commits only these paths
 
 Name the paths when another agent or a person may be working in the same
 checkout. `git add -A` sweeps their edits into your commit. For anything longer
-than one edit, take a worktree: `git worktree add ../app-fix -b fix/x origin/main`.
+than one edit, take a worktree: `git worktree add ../app-fix -b fix/x origin/main`,
+then `bun install --frozen-lockfile` in it. Until then imports fail with `Cannot
+find package` or `preload not found`, which says nothing about your change.
 
 A push refused as non-fast-forward means main moved: `git fetch origin && git
 rebase origin/main`, rerun the checks your change touches, push again. Never
