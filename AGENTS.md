@@ -33,6 +33,9 @@ relevant `SKILL.md` before non-trivial work rather than guessing an API.
   coauthor trailers. Branch before editing on the default branch, integrate
   current `origin/main`, and use a normal fast-forward push. Never force-push.
 
+### Shell
+- Quote globs meant for the program (`grep -r x --include='*.ts' .`): unquoted, zsh stops the whole command with `no matches found`. Never name a shell variable `path` in zsh; it is `$PATH`.
+
 ### Requirements
 - Bun >= 1.3.0, SQLite >= 3.47.2. TypeScript throughout.
 

@@ -43,6 +43,8 @@ These are lookups. Do not load a catalog, a lock file, or a model snapshot whole
   visitor reads.
 - **A framework bug is fixed in the framework** (`stacks-upstream`), not worked
   around here.
+- **Quote globs for the program** (`--include='*.ts'`): zsh, the macOS default, stops the whole
+  command at an unquoted one. Never name a shell variable `path` there; it is `$PATH`.
 - Conventional commit messages (`fix:`, `feat:`, `chore:`), header at most 72 characters.
 - Only commit or push when asked.
 
