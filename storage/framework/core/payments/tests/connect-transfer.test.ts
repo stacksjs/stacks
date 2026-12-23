@@ -1,7 +1,15 @@
-import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test'
+import { afterAll, afterEach, describe, expect, it, mock, spyOn } from 'bun:test'
+import { config, overridesReady } from '@stacksjs/config'
 import { stripe } from '../src/drivers/stripe'
 import { manageTransfer } from '../src/connect/transfer'
 
+// The client is built from the configured key, so this brings its own rather
+// than depend on which config had loaded, or on the machine having one.
+await overridesReady
+const services = config.services as { stripe?: { secretKey?: string } }
+const stripeBefore = services.stripe
+services.stripe = { ...stripeBefore, secretKey: 'sk_test_connect_transfer' }
+afterAll(() => { services.stripe = stripeBefore })
 afterEach(() => mock.restore())
 
 describe('Connect payout retry identity', () => {

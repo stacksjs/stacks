@@ -4,8 +4,11 @@
  */
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { config } from '@stacksjs/config'
+import { config, overridesReady } from '@stacksjs/config'
 import { DEFAULT_USAGE_METERS, isUsageMeter, usageMeters } from '../src/usage-meters'
+
+// The app's config replaces whole sections once it has loaded.
+await overridesReady
 
 const saas = config.saas as unknown as { meters?: string[], plans: Array<{ limits?: Record<string, number | null> }> }
 const originalPlans = saas.plans

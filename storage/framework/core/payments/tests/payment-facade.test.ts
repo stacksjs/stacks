@@ -1,6 +1,6 @@
 import type { PaymentDriver } from '../src/driver'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { config } from '@stacksjs/config'
+import { config, overridesReady } from '@stacksjs/config'
 import { PaymentUnsupportedError, registerPaymentDriver } from '../src/driver'
 import * as index from '../src/index'
 import {
@@ -36,6 +36,9 @@ import {
   updateCustomer,
   validatePromoCode,
 } from '../src/payment'
+
+// The app's config replaces whole sections once it has loaded.
+await overridesReady
 
 /**
  * The Payment facade (stacksjs/stacks#665). Its provider-neutral half goes

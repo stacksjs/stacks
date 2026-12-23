@@ -1,7 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { configureDiscord, configureSlack, configureTeams } from '@stacksjs/chat'
-import { config } from '@stacksjs/config'
+import { config, overridesReady } from '@stacksjs/config'
 import { notify } from '../src/index'
+
+// The app's config replaces whole sections once it has loaded.
+await overridesReady
 
 /**
  * stacksjs/stacks#3101. The framework's CI failure notifier, runner-pressure

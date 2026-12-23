@@ -12,8 +12,11 @@
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { Action } from '@stacksjs/actions'
-import { config, createRequestContext, FORM_FLASH_COOKIE, openFormFlash } from '@stacksjs/config'
+import { config, createRequestContext, FORM_FLASH_COOKIE, openFormFlash, overridesReady } from '@stacksjs/config'
 import { clearMiddlewareCache, createStacksRouter } from '../src/stacks-router'
+
+// The app's config replaces whole sections once it has loaded.
+await overridesReady
 
 const KEY = 'base64:csrf-form-refusal-test-key'
 const TOKEN = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'

@@ -12,12 +12,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, setSystemTime } f
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { configureOrm, getDatabase } from 'bun-query-builder'
-import { config } from '@stacksjs/config'
+import { config, overridesReady } from '@stacksjs/config'
 import { acquireDbConfigLock } from '@stacksjs/database'
 import { registerErrorReporter } from '@stacksjs/error-handling'
 import { EncryptedAttributeError } from '../src'
 import { defineModel } from '../src/define-model'
 import { _clearEncryptedKeyCache } from '../src/utils/encrypted'
+
+// The app's config replaces whole sections once it has loaded.
+await overridesReady
 
 const KEY_A = `base64:${Buffer.from('decrypt-failure-test-key-a-32byt').toString('base64')}`
 const KEY_B = `base64:${Buffer.from('decrypt-failure-test-key-b-32byt').toString('base64')}`

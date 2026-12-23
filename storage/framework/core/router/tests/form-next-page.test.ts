@@ -12,8 +12,11 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { Action } from '@stacksjs/actions'
-import { config, FORM_FLASH_COOKIE, openFormFlash } from '@stacksjs/config'
+import { config, FORM_FLASH_COOKIE, openFormFlash, overridesReady } from '@stacksjs/config'
 import { createStacksRouter, refuse } from '../src'
+
+// The app's config replaces whole sections once it has loaded.
+await overridesReady
 
 const KEY = 'base64:form-next-page-test-key'
 const app = config.app as { key?: string }
