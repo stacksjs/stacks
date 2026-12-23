@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { defaults } from '../../config/src/defaults'
 import { USER_CONFIG_FILES } from '../../config/src/sources'
-import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEAD_SCAFFOLD_FILES, DEFAULTS_ONLY_CONFIG, ENV_DEFAULTS_ONLY_CONFIG, installMinimalSchemaMigration, MINIMAL_BOILERPLATE_FILES, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, MINIMAL_GITHUB_FILES, MINIMAL_INITIAL_MIGRATION_FILE, MINIMAL_OPTIONAL_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../src/scaffold-app'
+import { APP_PUBLISH_RULE } from '../src/agents-guidance'
+import { APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEAD_SCAFFOLD_FILES, DEFAULTS_ONLY_CONFIG, ENV_DEFAULTS_ONLY_CONFIG, installMinimalSchemaMigration, MINIMAL_BOILERPLATE_FILES, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, MINIMAL_GITHUB_FILES, MINIMAL_INITIAL_MIGRATION_FILE, MINIMAL_OPTIONAL_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../src/scaffold-app'
 
 const REPO = join(import.meta.dir, '../../../../..')
 const CREATE_COMMAND = join(import.meta.dir, '../src/commands/create.ts')
@@ -461,6 +462,15 @@ describe('the app AGENTS.md', () => {
       // Only that rule: the rest of the guidance is the app's too.
       expect(original.length - agents.length).toBeLessThan(400)
       expect(agents).toContain('### Requirements')
+      expect(applyAppAgentsTemplate(app)).toBe(false)
+
+      // The download carries the app starter, and then the app gets that whole.
+      const starter = join('storage/framework/defaults/ai', 'AGENTS.md')
+      mkdirSync(join(app, 'storage/framework/defaults/ai'), { recursive: true })
+      copyFileSync(join(REPO, starter), join(app, starter))
+      expect(applyAppAgentsTemplate(app)).toBe(true)
+      expect(readFileSync(join(app, 'AGENTS.md'), 'utf8')).toBe(readFileSync(join(REPO, starter), 'utf8'))
+      expect(readFileSync(join(app, 'AGENTS.md'), 'utf8')).toContain(APP_PUBLISH_RULE)
       expect(applyAppAgentsTemplate(app)).toBe(false)
     }
     finally {

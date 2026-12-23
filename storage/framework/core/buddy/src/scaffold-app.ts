@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PANTRY_NPM_REGISTRY } from '@stacksjs/actions/framework-registry'
+import { APP_PUBLISH_RULE, FRAMEWORK_PUBLISH_RULE } from './agents-guidance'
 
 /** The names a new app goes by, all derived from the directory `buddy new` created. */
 export interface AppIdentity {
@@ -421,23 +422,27 @@ export function removeFrameworkLicense(root: string): boolean {
 }
 
 /**
- * The framework repository's AGENTS.md tells agents to publish "to
- * `origin/main` as Chris (`chris@stacksjs.com`), without coauthor trailers".
- * Right for the framework, and every app inherited it: an agent working on
- * somebody else's app committed under the framework author's name. Replaced
- * with the rule the `buddy setup:ai` starter already gives; the rest of the
- * file is the same guidance in both. Returns whether it changed the file.
+ * Give the app the starter `AGENTS.md` instead of the framework repository's.
+ *
+ * The download carries the framework's own, which is about working on Stacks:
+ * it tells agents to publish "to `origin/main` as Chris", to run the
+ * framework's docs checks, and to test `storage/framework/core`. Every app
+ * inherited it, along with its size, in every agent session. The starter
+ * `buddy setup:ai` writes is about building an app.
+ *
+ * A download without the starter keeps the file and loses only the publishing
+ * rule. Returns whether it changed the file.
  */
-const FRAMEWORK_PUBLISH_RULE = /^- Publish completed work to [\s\S]*?(?=\n\n|\n- |\n#)/m
-export const APP_PUBLISH_RULE = '- Only commit or push when asked.'
-
 export function applyAppAgentsTemplate(root: string): boolean {
   const file = join(root, 'AGENTS.md')
   if (!existsSync(file))
     return false
 
   const raw = readFileSync(file, 'utf8')
-  const next = raw.replace(FRAMEWORK_PUBLISH_RULE, APP_PUBLISH_RULE)
+  const starter = join(root, 'storage/framework/defaults/ai/AGENTS.md')
+  const next = existsSync(starter)
+    ? readFileSync(starter, 'utf8')
+    : raw.replace(FRAMEWORK_PUBLISH_RULE, APP_PUBLISH_RULE)
   if (next === raw)
     return false
 

@@ -3,6 +3,8 @@ import process from 'node:process'
 import { dim, green, log, yellow } from '@stacksjs/cli'
 import { frameworkPath, join, projectPath, relative } from '@stacksjs/path'
 import { listSkills, resolveSkillPath, skillSources } from '@stacksjs/skills'
+import { AGENTS_BYTE_LIMIT, isShippedAgentsGuidance } from '../agents-guidance'
+import { looksLikeFrameworkRepo } from './docs/framework-repo'
 
 /**
  * `buddy setup:ai` - wires a project up for an AI coding agent.
@@ -106,6 +108,41 @@ function materializeFile(source: string, path: string, options: SetupAiOptions):
   mkdirSync(join(path, '..'), { recursive: true })
   cpSync(source, path, { recursive: true, force: true })
 
+  return true
+}
+
+/** The Stacks repository itself, not an app that still vendors the framework's core. */
+function isFrameworkRepository(root: string): boolean {
+  if (!looksLikeFrameworkRepo(root))
+    return false
+  try {
+    return JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name === 'stacks'
+  }
+  catch {
+    return true
+  }
+}
+
+/**
+ * Replaces an `AGENTS.md` nobody edited with the current starter.
+ *
+ * Only a file that is, word for word, a version the framework shipped (see
+ * `agents-guidance.ts`). The framework repository is left out: its own
+ * `AGENTS.md` is where half of those versions come from. Returns whether the
+ * file was replaced.
+ */
+export function refreshAgentsGuidance(agents: string, defaults: string): boolean {
+  const template = join(defaults, 'AGENTS.md')
+  const history = join(defaults, 'agents-md-history.txt')
+  if (!existsSync(agents) || !existsSync(template) || !existsSync(history) || isFrameworkRepository(join(agents, '..')))
+    return false
+
+  const current = readFileSync(agents, 'utf8')
+  const next = readFileSync(template, 'utf8')
+  if (current === next || !isShippedAgentsGuidance(current, readFileSync(history, 'utf8')))
+    return false
+
+  writeFileSync(agents, next, 'utf8')
   return true
 }
 
@@ -230,9 +267,17 @@ export function setupAiProvider(provider: AiProvider, options: SetupAiOptions = 
   // Seeded only when it is missing - never with `--force`. It is authored,
   // committed content that a team edits over months; the template here is a
   // starting point, not something a setup command gets to overwrite. `--force`
-  // is for the generated per-agent files below.
+  // is for the generated per-agent files below. The one exception is a copy
+  // nobody has edited, which holds no work to lose and goes stale for good.
   const agents = projectPath('AGENTS.md')
-  record(agents, materializeFile(join(defaults, 'AGENTS.md'), agents, { ...options, force: false }))
+  if (refreshAgentsGuidance(agents, defaults))
+    created.push('AGENTS.md (replaced an unedited older version)')
+  else
+    record(agents, materializeFile(join(defaults, 'AGENTS.md'), agents, { ...options, force: false }))
+
+  const size = existsSync(agents) ? readFileSync(agents).byteLength : 0
+  if (size > AGENTS_BYTE_LIMIT)
+    log.warn(`AGENTS.md is ${Math.round(size / 1024)} KB. Every agent session loads it, and Codex reads only the first ${AGENTS_BYTE_LIMIT / 1024} KB. Move detail into app/Skills/<name>/SKILL.md.`)
 
   // `.agents/skills` is shared by every agent that follows the Agent Skills
   // convention, so one installer serves them all.

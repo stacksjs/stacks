@@ -582,13 +582,12 @@ function applyAppRegistry(path: string) {
 }
 
 /**
- * Take the framework maintainers' publishing rule out of the app's AGENTS.md.
- * See `applyAppAgentsTemplate` in `../scaffold-app`.
+ * Replace the framework repository's AGENTS.md with the app starter. See `applyAppAgentsTemplate` in `../scaffold-app`.
  */
 function applyAppAgents(path: string) {
   try {
     if (applyAppAgentsTemplate(path))
-      log.success('AGENTS.md no longer tells agents to publish as the framework\'s author')
+      log.success('AGENTS.md describes building this app')
   }
   catch (error) {
     log.warn(`Could not update AGENTS.md: ${error instanceof Error ? error.message : String(error)}`)

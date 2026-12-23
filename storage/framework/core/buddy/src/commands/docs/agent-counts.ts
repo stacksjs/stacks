@@ -34,6 +34,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
+import { AGENTS_HISTORY_FILE, extendAgentsHistory } from '../../agents-guidance'
 import { assertFrameworkRepo } from './framework-repo'
 
 const root = new URL('../../../../../../../', import.meta.url).pathname
@@ -301,6 +302,18 @@ function write(): number {
   return rewritten
 }
 
+/**
+ * The history file with the current `AGENTS.md` and app starter recorded, or
+ * null when it has both. `buddy setup:ai` recognizes an unedited copy in an app
+ * by it, so a version that ships without being recorded can never be refreshed.
+ */
+function pendingAgentsHistory(): string | null {
+  return extendAgentsHistory(
+    readFileSync(abs(join('storage/framework', AGENTS_HISTORY_FILE)), 'utf-8'),
+    [AGENTS, 'storage/framework/defaults/ai/AGENTS.md'].map(file => readFileSync(abs(file), 'utf-8')),
+  )
+}
+
 export async function run(): Promise<void> {
   // This tool writes into the framework repository. See framework-repo.ts:
   // run from an application it would edit another project's files.
@@ -308,6 +321,11 @@ export async function run(): Promise<void> {
 
   if (process.argv.includes('--write')) {
     const rewritten = write()
+    const history = pendingAgentsHistory()
+    if (history !== null) {
+      writeFileSync(abs(join('storage/framework', AGENTS_HISTORY_FILE)), history, 'utf-8')
+      console.log('✓ recorded this version of AGENTS.md in its history')
+    }
     console.log(rewritten === 0
       ? '✓ agent-facing counts were already current'
       : `✓ updated ${rewritten} count(s); run \`buddy setup:ai\` to refresh the installed copies`)
@@ -315,6 +333,14 @@ export async function run(): Promise<void> {
   }
 
   const { drift, checked } = inspect()
+
+  if (pendingAgentsHistory() !== null) {
+    console.error(`AGENTS.md or the app starter changed and is not in storage/framework/${AGENTS_HISTORY_FILE}. Run ./buddy docs:agent-counts.`)
+    if (process.argv.includes('--check'))
+      process.exitCode = 1
+    if (drift.length === 0)
+      return
+  }
 
   if (drift.length === 0) {
     console.log(`✓ agent-facing counts are current (${checked} checked)`)
