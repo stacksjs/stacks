@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { EnhancedRequest } from '@stacksjs/bun-router'
 import csrf, { createCsrfCookie, validateCsrfRequest } from '../../../defaults/app/Middleware/Csrf'
+import { isValidCsrfRequest } from '../src/csrf'
 import { clearMiddlewareCache, createStacksRouter } from '../src/stacks-router'
 
 const token = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
@@ -18,6 +19,14 @@ describe('native CSRF request enforcement', () => {
     { label: 'form token', headers: { cookie: `X-CSRF-Token=${token}` }, body: { _token: token }, status: 200 },
     { label: 'legacy token', headers: { cookie: `csrf-token=${token}` }, body: { csrf_token: token }, status: 200 },
     { label: 'bearer exemption', headers: { authorization: 'Bearer test-credential' }, body: {}, status: 200 },
+    { label: 'bearer beside the CSRF cookie the framework planted', headers: { authorization: 'Bearer test-credential', cookie: `X-CSRF-Token=${token}` }, body: {}, status: 200 },
+    { label: 'bearer beside cookies that sign nobody in', headers: { authorization: 'Bearer test-credential', cookie: `theme=dark; X-CSRF-Token=${token}; locale=de` }, body: {}, status: 200 },
+    { label: 'bearer beside an auth cookie', headers: { authorization: 'Bearer test-credential', cookie: 'auth-token=stolen' }, body: {}, status: 403 },
+    { label: 'bearer beside a session', headers: { authorization: 'Bearer test-credential', cookie: 'theme=dark; session_id=abc' }, body: {}, status: 403 },
+    { label: 'bearer beside a prefixed session', headers: { authorization: 'Bearer test-credential', cookie: '__Host-session_id=abc' }, body: {}, status: 403 },
+    { label: 'bearer beside a remember-me cookie', headers: { authorization: 'Bearer test-credential', cookie: 'stacks_remember=abc' }, body: {}, status: 403 },
+    { label: 'bearer beside a session with the matching token', headers: { 'authorization': 'Bearer test-credential', 'cookie': `session_id=abc; X-CSRF-Token=${token}`, 'x-csrf-token': token }, body: {}, status: 200 },
+    { label: 'malformed bearer beside the CSRF cookie', headers: { authorization: 'Bearer ', cookie: `X-CSRF-Token=${token}` }, body: {}, status: 403 },
     { label: 'missing pair', headers: {}, body: {}, status: 403 },
     { label: 'missing cookie', headers: { 'x-csrf-token': token }, body: {}, status: 403 },
     { label: 'missing submission', headers: { cookie: `X-CSRF-Token=${token}` }, body: {}, status: 403 },
@@ -218,6 +227,32 @@ describe('CSRF Secure cookie flag behind TLS-terminating gateway (#3527)', () =>
         delete process.env.FRONTEND_APP_URL
       else
         process.env.FRONTEND_APP_URL = prevFrontendUrl
+    }
+  })
+})
+
+describe('the cookie names CSRF treats as credentials', () => {
+  test('are the ones the auth package reads', async () => {
+    const { authCookieName } = await import('../../auth/src/cookie')
+    const { REMEMBER_COOKIE_NAME } = await import('../../auth/src/remember-me')
+    for (const name of [authCookieName(), REMEMBER_COOKIE_NAME]) {
+      const headers = { authorization: 'Bearer test-credential', cookie: `${name}=abc` }
+      expect(isValidCsrfRequest(new Request('http://localhost/x', { method: 'POST', headers }))).toBe(false)
+    }
+  })
+
+  test('include the name an app gave its auth cookie', async () => {
+    const { config } = await import('@stacksjs/config/runtime') as unknown as { config: { auth: { cookie?: { name?: string } } } }
+    const before = config.auth.cookie
+    const headers = { authorization: 'Bearer test-credential', cookie: 'my_app_login=abc' }
+    const request = () => new Request('http://localhost/x', { method: 'POST', headers })
+    expect(isValidCsrfRequest(request())).toBe(true)
+    try {
+      config.auth.cookie = { ...before, name: 'my_app_login' }
+      expect(isValidCsrfRequest(request())).toBe(false)
+    }
+    finally {
+      config.auth.cookie = before
     }
   })
 })
