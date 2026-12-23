@@ -138,3 +138,12 @@ describe('the framework\'s own tables', () => {
     expect(true).toBe(true)
   })
 })
+
+describe('a cursor page', () => {
+  test('names the cursor back as well as the one on', () => {
+    type Meta = ReturnType<FluentChain<{ id: number }>['cursorPaginate']>['meta']
+    assertType<Same<Meta, { perPage: number, nextCursor: string | number | null, prevCursor: string | number | null }>>(true)
+
+    expect(true).toBe(true)
+  })
+})

@@ -1906,7 +1906,7 @@ export interface BaseFluentChain<
   eachById: <R extends void | Promise<void> = void>(size: number, column?: keyof TTableRow & string, handler?: (row: TRow) => R) => R
   paginate: (perPage: number, page?: number, opts?: { tx?: { unsafe: (sql: string, params?: unknown[]) => unknown } }) => { data: TRow[], meta: { perPage: number, page: number, total: number, lastPage: number } }
   simplePaginate: (perPage: number, page?: number) => { data: TRow[], meta: { perPage: number, page: number, hasMore: boolean } }
-  cursorPaginate: (perPage: number, cursor?: string | number, column?: ChainColumn<TTableRow>, direction?: 'asc' | 'desc') => { data: TRow[], meta: { perPage: number, nextCursor: string | number | null } }
+  cursorPaginate: (perPage: number, cursor?: string | number, column?: ChainColumn<TTableRow>, direction?: 'asc' | 'desc') => { data: TRow[], meta: { perPage: number, nextCursor: string | number | null, prevCursor: string | number | null } }
   explain: () => Record<string, unknown>[]
   raw: () => unknown[][]
   toParams: () => unknown[]
