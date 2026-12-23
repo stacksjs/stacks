@@ -1,10 +1,9 @@
 import type { MakeOptions } from '@stacksjs/types'
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
 import { log } from '@stacksjs/logging'
 import * as p from '@stacksjs/path'
 import { get, writeFile } from '@stacksjs/storage'
 import { parseScaffoldName, resolveScaffoldPath } from './scaffold-utils'
+import { isDryRunActive, writeScaffold } from './scaffold-write'
 
 export interface MakeCommandOptions extends MakeOptions {
   /**
@@ -44,8 +43,9 @@ export async function makeCommand(options: MakeCommandOptions): Promise<boolean>
   const signature = options.signature || toKebabCase(commandName)
 
   try {
-    mkdirSync(dirname(filePath), { recursive: true })
-    await writeFile(filePath, content)
+    await writeScaffold(filePath, content, { force: options.force })
+    if (isDryRunActive())
+      return true
     log.success(`Created command: ${filePath}`)
 
     // The registry is optional - the file is live either way. It is only
@@ -58,7 +58,7 @@ export async function makeCommand(options: MakeCommandOptions): Promise<boolean>
     return true
   }
   catch (error) {
-    log.error(`Failed to create command: ${(error as Error).message}`)
+    await log.error(`Failed to create command: ${(error as Error).message}`)
     return false
   }
 }
@@ -85,7 +85,7 @@ function generateCommandContent(name: string, options: MakeCommandOptions): stri
  */
 export default defineCommand({
   name: '${signature}',
-  description: '${description}',
+  description: '${description.replace(/[\\']/g, '\\$&')}',
   options: {
     '--verbose': { description: 'Enable verbose output', default: false },
     // Add more options here. Their types flow into \`handle\`:
@@ -144,7 +144,7 @@ async function registerCommand(name: string, signature: string): Promise<void> {
 
     await writeFile(commandsPath, content.replace(
       pattern.match,
-      `${pattern.open}${updatedCommands}${pattern.close}`,
+      () => `${pattern.open}${updatedCommands}${pattern.close}`,
     ))
 
     log.success(`Registered command '${signature}' in Commands.ts`)
@@ -153,15 +153,6 @@ async function registerCommand(name: string, signature: string): Promise<void> {
     // No registry is the normal case: commands are discovered from disk.
     log.info(`Command '${signature}' is live without a registry entry.`)
   }
-}
-
-/**
- * Convert string to PascalCase
- */
-function toPascalCase(str: string): string {
-  return str
-    .replace(/[-_](.)/g, (_, char) => char.toUpperCase())
-    .replace(/^(.)/, (_, char) => char.toUpperCase())
 }
 
 /**

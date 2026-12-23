@@ -127,6 +127,7 @@ export {
   resolveScaffoldPath,
   validateDomainName,
 } from './scaffold-utils'
+export { ScaffoldExistsError } from './scaffold-write'
 export type { ParsedScaffoldName, ParseScaffoldNameOptions } from './scaffold-utils'
 export { generateProjectKeys } from './key-generate'
 export type { GenerateProjectKeysOptions, GenerateProjectKeysResult } from './key-generate'

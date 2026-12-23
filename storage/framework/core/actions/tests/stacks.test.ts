@@ -630,3 +630,48 @@ describe('Stack Extensions', () => {
     })
   })
 })
+
+describe('what a stack install must not destroy', () => {
+  const lockPath = p.projectPath('storage/framework/stacks.lock.json')
+
+  it('refuses a conflict strategy it does not know, and keeps the file', async () => {
+    createTestStack('test-zz-typo', 'zz-typo', { 'app/ZzTypo.ts': 'from the stack' })
+    createExistingProjectFile('app/ZzTypo.ts', 'mine')
+
+    expect(await installStack({ name: 'zz-typo', conflict: 'bakcup' as 'backup' })).toBeNull()
+    expect(readFileSync(p.projectPath('app/ZzTypo.ts'), 'utf8')).toBe('mine')
+  })
+
+  it('leaves a lock file it cannot read alone', async () => {
+    createTestStack('test-zz-lock', 'zz-lock', { 'app/ZzLock.ts': 'from the stack' })
+    trackProjectFile('app/ZzLock.ts')
+    const before = existsSync(lockPath) ? readFileSync(lockPath, 'utf8') : undefined
+    try {
+      for (const broken of ['{ "stacks": { "a', '{}']) {
+        mkdirSync(dirname(lockPath), { recursive: true })
+        writeFileSync(lockPath, broken)
+        expect(await installStack({ name: 'zz-lock' })).toBeNull()
+        expect(await uninstallStack({ name: 'zz-lock' })).toBe(false)
+        await expect(listStacks()).rejects.toThrow('nothing was changed')
+        expect(readFileSync(lockPath, 'utf8')).toBe(broken)
+      }
+      expect(existsSync(p.projectPath('app/ZzLock.ts'))).toBe(false)
+    }
+    finally {
+      if (before === undefined)
+        rmSync(lockPath, { force: true })
+      else
+        writeFileSync(lockPath, before)
+    }
+  })
+
+  it('still has the original file to restore after a reinstall with backup', async () => {
+    createTestStack('test-zz-backup', 'zz-backup', { 'app/ZzBackup.ts': 'from the stack' })
+    createExistingProjectFile('app/ZzBackup.ts', 'mine')
+
+    await installStack({ name: 'zz-backup', conflict: 'backup' })
+    await installStack({ name: 'zz-backup', conflict: 'backup', force: true })
+    expect(await uninstallStack({ name: 'zz-backup' })).toBe(true)
+    expect(readFileSync(p.projectPath('app/ZzBackup.ts'), 'utf8')).toBe('mine')
+  })
+})

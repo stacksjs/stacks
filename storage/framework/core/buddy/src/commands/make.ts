@@ -7,7 +7,6 @@ import {
   createModel,
   createNotification,
   createPage,
-  invoke,
   makeAction,
   makeCertificate,
   makeCommand,
@@ -45,6 +44,131 @@ import {
   scaffoldSeeder,
   scaffoldTest,
 } from '../make-scaffolds'
+
+/** Run a generator; when it fails, say why in one line and exit non-zero. */
+async function orFail<T>(kind: string, generate: () => T | Promise<T>): Promise<T> {
+  try {
+    const result = await generate()
+    // Some generators report the problem themselves and answer `false`.
+    if (result === false)
+      process.exit(ExitCode.FatalError)
+    return result
+  }
+  catch (error) {
+    await log.flush()
+    console.error(`Could not create the ${kind}: ${error instanceof Error ? error.message : String(error)}`)
+    process.exit(ExitCode.FatalError)
+  }
+}
+
+/** What `buddy make <kind>` can generate. */
+const MAKE_KINDS = new Set(['action', 'cast', 'certificate', 'channel', 'command', 'component', 'controller', 'database', 'enum', 'event', 'exception', 'factory', 'function', 'job', 'language', 'listener', 'mail', 'middleware', 'migration', 'model', 'notification', 'observer', 'page', 'policy', 'queue-table', 'resource', 'rule', 'seeder', 'stack', 'test'])
+
+/** Generate one file or set of files. Answers `false`, throws or exits when it fails. */
+async function makeKind(kind: string, givenName: string | undefined, options: MakeOptions): Promise<unknown> {
+  if (!MAKE_KINDS.has(kind))
+    throw new Error(`unknown kind. Valid kinds: ${[...MAKE_KINDS].join(', ')}`)
+  if (!givenName && kind !== 'certificate' && kind !== 'queue-table')
+    throw new Error(`a name is required: \`buddy make ${kind} <Name>\``)
+
+  const name = givenName ?? ''
+  const target = { ...options, name }
+  const write = { dryRun: Boolean(options.dryRun || options['dry-run']), force: Boolean(options.force) }
+
+  const reportScaffold = (label: string, result: ReturnType<typeof scaffoldEvent>): void => {
+    const rel = relativeScaffoldPath(result.path)
+    if (!result.written) {
+      log.info(`[dry-run] Would create ${label}: ${rel}`)
+      process.stdout.write(`${result.content}\n`)
+    }
+    else {
+      log.success(`Created ${label}: ${rel}${result.usedCustomStub ? ' (custom stub)' : ''}`)
+    }
+  }
+
+  switch (kind) {
+    case 'action':
+      return makeAction(target)
+    case 'certificate':
+      return makeCertificate()
+    case 'command':
+      return makeCommand(target)
+    case 'component':
+      return makeComponent(target)
+    case 'database':
+      return makeDatabase(target)
+    case 'function':
+      return makeFunction(target)
+    case 'job':
+      return makeJob(target)
+    case 'language':
+      return makeLanguage(target)
+    case 'mail':
+      return makeMail(target)
+    case 'migration':
+      return createMigration(target)
+    case 'middleware':
+      return createMiddleware(target)
+    case 'model':
+      return createModel(target)
+    case 'page':
+      return createPage(target)
+    case 'notification':
+      return createNotification(target)
+    case 'policy':
+      // Shaped explicitly rather than passing the whole options bag.
+      // `model` is a BOOLEAN flag on MakeOptions (`buddy make --model`,
+      // "also make a model") and a STRING on these two (`--model Post`,
+      // "the model this policy is for"). The two cannot be the same
+      // value, and `options` let one be handed over as the other.
+      return makePolicy({
+        name: target.name,
+        force: options.force,
+        model: typeof options.model === 'string' ? options.model : undefined,
+        register: options.register,
+      })
+    case 'resource':
+      return makeResource({
+        name: target.name,
+        force: options.force,
+        model: typeof options.model === 'string' ? options.model : undefined,
+      })
+    case 'queue-table':
+      return makeQueueTable()
+    case 'stack':
+      return makeStack(target)
+    case 'factory':
+      return createFactory(target)
+    case 'event':
+      return reportScaffold('event', scaffoldEvent(name, write))
+    case 'listener':
+      return reportScaffold('listener', scaffoldListener(name, write))
+    case 'seeder':
+      return reportScaffold('seeder', scaffoldSeeder(name, write))
+    case 'test':
+      return reportScaffold('test', scaffoldTest(name, write))
+    case 'controller':
+      return reportScaffold('controller', scaffoldController(name, write))
+    case 'observer':
+      return reportScaffold('observer', scaffoldObserver(name, {
+        model: typeof options.model === 'string' ? options.model : undefined,
+        ...write,
+      }))
+    case 'rule':
+      return reportScaffold('rule', scaffoldRule(name, write))
+    case 'channel':
+      return reportScaffold('channel', scaffoldChannel(name, write))
+    case 'exception':
+      return reportScaffold('exception', scaffoldException(name, write))
+    case 'enum':
+      return reportScaffold('enum', scaffoldEnum(name, write))
+    case 'cast':
+      return reportScaffold('cast', scaffoldCast(name, write))
+  }
+}
+
+/** The kinds `buddy make` also takes as a flag: `buddy make --component Card`. */
+const FLAG_KINDS = ['action', 'component', 'database', 'factory', 'function', 'language', 'middleware', 'migration', 'model', 'notification', 'page', 'stack'] as const
 
 export function make(buddy: CLI): void {
   const descriptions = {
@@ -94,15 +218,32 @@ export function make(buddy: CLI): void {
     .option('--dry-run', 'Preview the files that would be generated without writing', { default: false })
     .option('--with-validation', 'Include a validation rules block in the generated stub', { default: false })
     .option('--with-auth', 'Include auth-aware boilerplate in the generated stub', { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (make: string | undefined, options: MakeOptions) => {
       log.debug('Running `buddy make` ...', options)
 
-      const name = buddy.args[0]
+      const asked = options as Record<string, unknown>
+      const named = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value.trim() : undefined
+      const kinds: Array<{ kind: string, name: string | undefined }> = []
 
-      if (!name) {
-        console.error('You need to specify a name. Read more about the documentation here.')
-        process.exit(ExitCode.FatalError)
+      // `buddy make <kind> <Name>`. A first word that is no kind is the name for
+      // the flags beside it: `buddy make Card --component --page`.
+      const flagged = FLAG_KINDS.filter(kind => asked[kind] !== undefined && asked[kind] !== false)
+      if (make && (MAKE_KINDS.has(make) || flagged.length === 0)) {
+        kinds.push({ kind: make, name: buddy.args[1] ?? named(options.name) })
+      }
+      else {
+        for (const kind of flagged)
+          kinds.push({ kind, name: named(asked[kind]) ?? make ?? named(options.name) })
+        if (asked.queueTable)
+          kinds.push({ kind: 'queue-table', name: undefined })
+      }
+
+      if (kinds.length === 0) {
+        console.error('Say what to make: `buddy make <kind> <Name>`, or `buddy make --component Card`.')
+        console.error(`Kinds: ${[...MAKE_KINDS].join(', ')}`)
+        process.exit(ExitCode.InvalidArgument)
       }
 
       // Flip the global dry-run gate before any scaffolder runs. Reset
@@ -110,199 +251,11 @@ export function make(buddy: CLI): void {
       // (rare, but possible inside tests) don't leak state.
       setDryRun(Boolean(options.dryRun || options['dry-run']))
 
-      if (make) {
-        const subcommandsWithoutName = new Set(['certificate', 'queue-table'])
-        const explicitName = buddy.args[1] ?? (typeof options.name === 'string' && options.name.trim() ? options.name.trim() : undefined)
-        const isDryRun = Boolean(options.dryRun || options['dry-run'])
+      for (const { kind, name } of kinds)
+        await orFail(kind, () => makeKind(kind, name, options))
 
-        const reportScaffold = (kind: string, result: ReturnType<typeof scaffoldEvent>): void => {
-          const rel = relativeScaffoldPath(result.path)
-          if (!result.written) {
-            log.info(`[dry-run] Would create ${kind}: ${rel}`)
-            process.stdout.write(`${result.content}\n`)
-          }
-          else {
-            log.success(`Created ${kind}: ${rel}${result.usedCustomStub ? ' (custom stub)' : ''}`)
-          }
-        }
-
-        const requireSubcommandName = (): string => {
-          if (!explicitName) {
-            console.error(`A name is required for \`buddy make ${make} <Name>\`.`)
-            process.exit(ExitCode.InvalidArgument)
-          }
-          return explicitName
-        }
-
-        if (!subcommandsWithoutName.has(make))
-          options.name = explicitName
-
-        switch (make) {
-          case 'action':
-            requireSubcommandName()
-            await makeAction(options)
-            break
-          case 'certificate':
-            await makeCertificate()
-            break
-          case 'command':
-            requireSubcommandName()
-            await makeCommand(options)
-            break
-          case 'component':
-            requireSubcommandName()
-            await makeComponent(options)
-            break
-          case 'database':
-            requireSubcommandName()
-            makeDatabase(options)
-            break
-          case 'function':
-            requireSubcommandName()
-            await makeFunction(options)
-            break
-          case 'job':
-            requireSubcommandName()
-            await makeJob(options)
-            break
-          case 'language':
-            requireSubcommandName()
-            await makeLanguage(options)
-            break
-          case 'mail':
-            requireSubcommandName()
-            await makeMail(options)
-            break
-          case 'migration':
-            requireSubcommandName()
-            await createMigration(options)
-            break
-          case 'middleware':
-            requireSubcommandName()
-            await createMiddleware(options)
-            break
-          case 'model':
-            requireSubcommandName()
-            await createModel(options)
-            break
-          case 'page':
-            requireSubcommandName()
-            await createPage(options)
-            break
-          case 'notification':
-            requireSubcommandName()
-            await createNotification(options)
-            break
-          case 'policy':
-            requireSubcommandName()
-            // Shaped explicitly rather than passing the whole options bag.
-            // `model` is a BOOLEAN flag on MakeOptions (`buddy make --model`,
-            // "also make a model") and a STRING on these two (`--model Post`,
-            // "the model this policy is for"). The two cannot be the same
-            // value, and `options` let one be handed over as the other.
-            await makePolicy({
-              name: options.name,
-              model: typeof options.model === 'string' ? options.model : undefined,
-              register: options.register,
-            })
-            break
-          case 'resource':
-            requireSubcommandName()
-            await makeResource({
-              name: options.name,
-              model: typeof options.model === 'string' ? options.model : undefined,
-            })
-            break
-          case 'queue-table':
-            await makeQueueTable()
-            break
-          case 'stack':
-            requireSubcommandName()
-            await makeStack(options)
-            break
-          case 'factory':
-            requireSubcommandName()
-            await createFactory(options)
-            break
-          case 'event':
-            reportScaffold('event', scaffoldEvent(requireSubcommandName(), { dryRun: isDryRun }))
-            break
-          case 'listener':
-            reportScaffold('listener', scaffoldListener(requireSubcommandName(), { dryRun: isDryRun }))
-            break
-          case 'seeder':
-            reportScaffold('seeder', scaffoldSeeder(requireSubcommandName(), { dryRun: isDryRun }))
-            break
-          case 'test':
-            reportScaffold('test', scaffoldTest(requireSubcommandName(), { dryRun: isDryRun }))
-            break
-          case 'controller':
-            reportScaffold('controller', scaffoldController(requireSubcommandName(), { dryRun: isDryRun }))
-            break
-          case 'observer':
-            reportScaffold('observer', scaffoldObserver(requireSubcommandName(), {
-              model: typeof options.model === 'string' ? options.model : undefined,
-              dryRun: isDryRun,
-            }))
-            break
-          case 'rule':
-            reportScaffold('rule', scaffoldRule(requireSubcommandName(), { dryRun: isDryRun }))
-            break
-          case 'channel':
-            reportScaffold('channel', scaffoldChannel(requireSubcommandName(), { dryRun: isDryRun }))
-            break
-          case 'exception':
-            reportScaffold('exception', scaffoldException(requireSubcommandName(), { dryRun: isDryRun }))
-            break
-          case 'enum':
-            reportScaffold('enum', scaffoldEnum(requireSubcommandName(), { dryRun: isDryRun }))
-            break
-          case 'cast':
-            reportScaffold('cast', scaffoldCast(requireSubcommandName(), { dryRun: isDryRun }))
-            break
-          default: {
-            // console.error (sync) rather than log.error (async-buffered):
-            // the message must reach stderr before process.exit fires.
-            console.error(`Unknown make subcommand: ${make}`)
-            console.error('Valid subcommands: action, cast, certificate, channel, command, component, controller, database, enum, event, exception, factory, function, job, language, listener, mail, middleware, migration, model, notification, observer, page, policy, queue-table, resource, rule, seeder, stack, test')
-            process.exit(ExitCode.InvalidArgument)
-          }
-        }
-
-        setDryRun(false)
-        await log.flush()
-        process.exit(ExitCode.Success)
-      }
-
-      // TODO: uncomment this when prompt is ready
-      // if (hasNoOptions(options)) {
-      //   let answers = await prompt.require()
-      //     .multiselect(descriptions.select, {
-      //       options: [
-      //         { label: 'Page', value: 'page' },
-      //         { label: 'Function', value: 'function' },
-      //         { label: 'Component', value: 'component' },
-      //         { label: 'Notification', value: 'notification' },
-      //         { label: 'Language', value: 'language' },
-      //         { label: 'Database', value: 'database' },
-      //         { label: 'Migration', value: 'migration' },
-      //         { label: 'Factory', value: 'factory' },
-      //         { label: 'Stack', value: 'stack' },
-      //       ],
-      //     })
-      //
-      //   if (answers !== null)
-      //     process.exit(ExitCode.InvalidArgument)
-      //
-      //   if (isString(answers))
-      //     answers = [answers]
-      //
-      //   // creates an object out of array and sets answers to true
-      //   options = answers.reduce((a: any, v: any) => ({ ...a, [v]: true }), {})
-      // }
-
-      await invoke(options)
-
+      setDryRun(false)
+      await log.flush()
       process.exit(ExitCode.Success)
     })
 
@@ -313,6 +266,7 @@ export function make(buddy: CLI): void {
     .option('--dry-run', 'Preview the file without writing', { default: false })
     .option('--with-validation', 'Generate a stub that calls validate()', { default: false })
     .option('--with-auth', 'Generate a stub that requires an authenticated user', { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.info('Running `buddy make:action` ...')
@@ -354,6 +308,7 @@ export function make(buddy: CLI): void {
     .option('--ts', 'Generate a TypeScript Schema builder migration instead of SQL', { default: false })
     .option('--sql', 'Generate a raw SQL migration even when database.migrationsFormat is "ts"', { default: false })
     .option('--dry-run', 'Preview the generated files without writing', { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy scaffold:crud Post --fields=title:string,body:text,published:boolean')
     .action(async (name: string, options: MakeOptions & { fields?: string }) => {
@@ -381,6 +336,7 @@ export function make(buddy: CLI): void {
     .option('-d, --description [description]', 'The command description', { default: false })
     .option('--register', 'Also add an entry to app/Commands.ts (optional - commands are auto-discovered)', { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy make:command SendEmails')
     .example('buddy make:command SendEmails --signature=send-emails')
@@ -420,6 +376,7 @@ export function make(buddy: CLI): void {
     .command('make:component [name]', descriptions.component)
     .option('-n, --name [name]', descriptions.name, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.debug('Running `buddy make:component` ...', options)
@@ -461,6 +418,7 @@ export function make(buddy: CLI): void {
     .command('make:factory [name]', descriptions.factory)
     .option('-n, --name [name]', descriptions.name, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.debug('Running `buddy make:factory` ...', options)
@@ -473,13 +431,14 @@ export function make(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
-      await createFactory(options)
+      await orFail('factory', () => createFactory(options))
     })
 
   buddy
     .command('make:function [name]', descriptions.function)
     .option('-n, --name [name]', descriptions.name, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.debug('Running `buddy make:function` ...', options)
@@ -499,6 +458,7 @@ export function make(buddy: CLI): void {
     .command('make:lang [name]', descriptions.language)
     .option('-n, --name [name]', descriptions.name, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.debug('Running `buddy make:lang` ...', options)
@@ -537,13 +497,14 @@ export function make(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
-      await createMigration(options)
+      await orFail('migration', () => createMigration(options))
     })
 
   buddy
     .command('make:model [name]', descriptions.model)
     .option('-n, --name [name]', descriptions.name, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.debug('Running `buddy make:model` ...', options)
@@ -556,7 +517,7 @@ export function make(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
-      await createModel(options)
+      await orFail('model', () => createModel(options))
     })
 
   buddy
@@ -716,6 +677,7 @@ export function make(buddy: CLI): void {
     .option('-c, --chat', 'Is it a chat notification?', { default: false })
     .option('-s, --sms', 'Is it a SMS notification?', { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.debug('Running `buddy make:notification` ...', options)
@@ -754,6 +716,7 @@ export function make(buddy: CLI): void {
     .option('-m, --model [model]', 'The model this policy is for', { default: false })
     .option('--no-register', 'Do not register in Gates.ts')
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy make:policy PostPolicy')
     .example('buddy make:policy CommentPolicy --model=Comment')
@@ -795,6 +758,7 @@ export function make(buddy: CLI): void {
     .option('-m, --model [model]', 'The model this resource is for', { default: false })
     .option('-c, --collection', 'Create a collection resource', { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy make:resource UserResource')
     .example('buddy make:resource PostResource --model=Post')
@@ -863,6 +827,7 @@ export function make(buddy: CLI): void {
     .command('make:view [name]', descriptions.page)
     .option('-n, --name [name]', descriptions.name, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.debug('Running `buddy make:view` ...', options)
@@ -886,6 +851,7 @@ export function make(buddy: CLI): void {
     .command('make:middleware [name]', descriptions.middleware)
     .option('-n, --name [name]', descriptions.name, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.debug('Running `buddy make:middleware` ...', options)
@@ -904,7 +870,7 @@ export function make(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
-      await createMiddleware(options)
+      await orFail('middleware', () => createMiddleware(options))
 
       await outro(`Created your ${italic(name)} middleware.`, { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
@@ -914,6 +880,7 @@ export function make(buddy: CLI): void {
     .command('make:page [name]', descriptions.page)
     .option('-n, --name [name]', descriptions.name, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.debug('Running `buddy make:page` ...', options)
@@ -932,7 +899,7 @@ export function make(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
-      await createPage(options)
+      await orFail('page', () => createPage(options))
 
       await outro(`Created your ${italic(name)} page.`, { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
@@ -946,6 +913,7 @@ export function make(buddy: CLI): void {
     .option('-t, --tries [tries]', 'Number of retry attempts', { default: 3 })
     .option('-b, --backoff [backoff]', 'Backoff delay in seconds', { default: 3 })
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--force', 'Overwrite the files your app already has', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name: string, options: MakeOptions) => {
       log.debug('Running `buddy make:job` ...', options)

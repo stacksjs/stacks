@@ -165,6 +165,14 @@ export function renderStubTemplate(
   return { content: rendered, usedCustomStub: true }
 }
 
+/** The `{{placeholder}}` names a published stub uses; empty when none is published. */
+export function stubPlaceholders(stubName: string, cwd?: string): Set<string> {
+  const customPath = join(cwd ?? projectPath(), 'stubs', `${stubName}.stub`)
+  if (!existsSync(customPath))
+    return new Set()
+  return new Set([...readFileSync(customPath, 'utf8').matchAll(/\{\{(\w+)\}\}/g)].map(match => match[1]!))
+}
+
 /**
  * Validate a hostname / domain before passing it to an external command like `tlsx`.
  */

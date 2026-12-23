@@ -47,12 +47,12 @@ export function stacks(buddy: CLI): void {
         verbose: options.verbose,
       })
 
-      if (!result && !options.dryRun) {
+      if (!result) {
         await outro('Failed to install stack', { startTime: perf, useSeconds: true, type: 'error' })
         process.exit(ExitCode.FatalError)
       }
 
-      await outro(`Stack ${italic(name)} installed.`, { startTime: perf, useSeconds: true })
+      await outro(options.dryRun ? 'Dry run complete. No project files were changed.' : `Stack ${italic(name)} installed.`, { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
     })
 
@@ -97,7 +97,10 @@ export function stacks(buddy: CLI): void {
       const perf = await intro('buddy stack:list')
 
       const { listStacks } = await import('@stacksjs/actions')
-      const entries = await listStacks(options.project)
+      const entries = await listStacks(options.project).catch(async (error: Error) => {
+        await log.error(error.message)
+        process.exit(ExitCode.FatalError)
+      })
 
       if (entries.length === 0) {
         log.info('No stacks found. Install one with: buddy add <name>')

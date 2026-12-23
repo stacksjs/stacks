@@ -1,9 +1,7 @@
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
 import { log } from '@stacksjs/logging'
 import * as p from '@stacksjs/path'
-import { writeFile } from '@stacksjs/storage'
 import { parseScaffoldName, resolveScaffoldPath } from './scaffold-utils'
+import { isDryRunActive, writeScaffold } from './scaffold-write'
 
 export interface MakeResourceOptions {
   name?: string
@@ -46,13 +44,14 @@ export async function makeResource(options: MakeResourceOptions): Promise<boolea
   const filePath = resolveScaffoldPath(resourcesDir, relativeFile)
 
   try {
-    mkdirSync(dirname(filePath), { recursive: true })
-    await writeFile(filePath, content)
+    await writeScaffold(filePath, content, { force: options.force })
+    if (isDryRunActive())
+      return true
     log.success(`Created resource: ${filePath}`)
     return true
   }
   catch (error) {
-    log.error(`Failed to create resource: ${(error as Error).message}`)
+    await log.error(`Failed to create resource: ${(error as Error).message}`)
     return false
   }
 }

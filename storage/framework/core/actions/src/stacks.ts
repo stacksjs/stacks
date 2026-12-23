@@ -9,6 +9,8 @@ import { copyFile, createFolder, deleteFile, deleteEmptyFolders, doesFolderExist
 
 const STACK_DIRS: StackDirectory[] = ['app', 'config', 'database', 'resources', 'routes', 'public', 'locales', 'docs']
 
+const CONFLICT_STRATEGIES: ConflictStrategy[] = ['skip', 'overwrite', 'backup']
+
 function stackLockPath(projectRoot: string): string {
   return join(projectRoot, 'storage', 'framework', 'stacks.lock.json')
 }
@@ -17,24 +19,25 @@ function stackBackupPath(projectRoot: string, stackName: string): string {
   return join(projectRoot, 'storage', 'framework', 'stacks', 'backups', stackName)
 }
 
+/**
+ * The lock is the only record of which files a stack added. One that cannot be
+ * read is an error, never an empty lock: the next write would replace it, and
+ * every installed stack could then no longer be uninstalled.
+ */
 async function readStackLock(projectRoot: string): Promise<StackLock> {
   const lockPath = stackLockPath(projectRoot)
+  if (!fs.existsSync(lockPath))
+    return { version: 1, generatedAt: new Date().toISOString(), stacks: {} }
 
+  let lock: StackLock | undefined
   try {
-    if (fs.existsSync(lockPath)) {
-      const content = await Bun.file(lockPath).text()
-      return JSON.parse(content) as StackLock
-    }
+    lock = JSON.parse(await Bun.file(lockPath).text()) as StackLock
   }
-  catch {
-    // Lock file doesn't exist or is corrupt, start fresh
-  }
+  catch { /* reported below */ }
 
-  return {
-    version: 1,
-    generatedAt: new Date().toISOString(),
-    stacks: {},
-  }
+  if (!lock?.stacks || typeof lock.stacks !== 'object' || Array.isArray(lock.stacks))
+    throw new Error(`Could not read ${lockPath}. It records which files your stacks added, so nothing was changed. Restore it from version control, or delete it to forget the installed stacks.`)
+  return lock
 }
 
 async function writeStackLock(projectRoot: string, lock: StackLock): Promise<void> {
@@ -129,7 +132,13 @@ function collectFiles(dir: string, baseDir: string): string[] {
 
 export async function installStack(options: StackInstallOptions): Promise<StackManifestEntry | null> {
   const { name, force = false, dryRun = false, verbose = false } = options
-  const conflict: ConflictStrategy = force ? 'overwrite' : (options.conflict ?? 'skip')
+  const requested = options.conflict ?? 'skip'
+  if (!CONFLICT_STRATEGIES.includes(requested)) {
+    log.error(`Unknown conflict strategy "${requested}". Use ${CONFLICT_STRATEGIES.join(', ')}.`)
+    return null
+  }
+  // `--force --conflict backup` replaces the files and still keeps the old ones.
+  const conflict: ConflictStrategy = force && requested !== 'backup' ? 'overwrite' : requested
   const projectRoot = resolveProjectRoot(options.project)
 
   log.info(`Installing stack "${name}"...`)
@@ -145,8 +154,10 @@ export async function installStack(options: StackInstallOptions): Promise<StackM
     return null
   }
 
+  let lock: StackLock
   let checkout: Awaited<ReturnType<typeof checkoutRegistryStack>>
   try {
+    lock = await readStackLock(projectRoot)
     checkout = await checkoutRegistryStack(registryEntry.github)
   }
   catch (error) {
@@ -173,7 +184,6 @@ export async function installStack(options: StackInstallOptions): Promise<StackM
       return null
     }
 
-    const lock = await readStackLock(projectRoot)
     const packageName = pkg.name || registryEntry.package || name
     if (lock.stacks[packageName] && !force) {
       log.warn(`Stack "${meta.name}" is already installed. Use --force to reinstall.`)
@@ -241,6 +251,10 @@ export async function installStack(options: StackInstallOptions): Promise<StackM
           case 'backup': {
             const backupDir = stackBackupPath(projectRoot, meta.name)
             const backupDest = join(backupDir, relPath)
+            // Reinstalling finds the stack's own file here. The backup already
+            // holds the one it replaced, which is the one worth keeping.
+            if (fs.existsSync(backupDest) && lock.stacks[packageName]?.checksums?.[relPath] === fileChecksum(dest))
+              break
             const backupDestDir = dirname(backupDest)
             if (!fs.existsSync(backupDestDir))
               await createFolder(backupDestDir)
@@ -303,7 +317,14 @@ export async function uninstallStack(options: StackUninstallOptions): Promise<bo
 
   log.info(`Uninstalling stack "${name}"...`)
 
-  const lock = await readStackLock(projectRoot)
+  let lock: StackLock
+  try {
+    lock = await readStackLock(projectRoot)
+  }
+  catch (error) {
+    log.error(error instanceof Error ? error.message : String(error))
+    return false
+  }
 
   // Find the stack entry by name or package name
   let entryKey: string | null = null

@@ -301,7 +301,7 @@ buddy make:database analytics
 buddy make:lang <locale>
 ```
 
-Creates a new language/translation file.
+Creates a translation file in `locales/`, which the app loads at boot.
 
 ### Options
 

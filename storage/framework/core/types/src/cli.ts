@@ -375,6 +375,8 @@ export type LintOptions = {
 
 export type MakeStringOption = 'name' | 'chat' | 'sms' | 'env' | 'create' | 'table'
 export type MakeBooleanOption =
+  /** Overwrite the files that are already there. */
+  | 'force'
   /** The kebab spelling the parser also supplies, read alongside `dryRun`. */
   | 'dry-run'
   /** `make:policy --register`, which adds the policy to app/Gates.ts. */

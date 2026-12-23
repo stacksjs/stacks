@@ -1,9 +1,8 @@
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
 import { log } from '@stacksjs/logging'
 import * as p from '@stacksjs/path'
 import { get, writeFile } from '@stacksjs/storage'
 import { parseScaffoldName, renderStubTemplate, resolveScaffoldPath } from './scaffold-utils'
+import { isDryRunActive, writeScaffold } from './scaffold-write'
 
 export interface MakePolicyOptions {
   name?: string
@@ -50,8 +49,9 @@ export async function makePolicy(options: MakePolicyOptions): Promise<boolean> {
   const filePath = resolveScaffoldPath(policiesDir, `${parsed.relativeStem}.ts`)
 
   try {
-    mkdirSync(dirname(filePath), { recursive: true })
-    await writeFile(filePath, content)
+    await writeScaffold(filePath, content, { force: options.force })
+    if (isDryRunActive())
+      return true
     log.success(`Created policy: ${filePath}`)
 
     // Register in Gates.ts if requested
@@ -62,7 +62,7 @@ export async function makePolicy(options: MakePolicyOptions): Promise<boolean> {
     return true
   }
   catch (error) {
-    log.error(`Failed to create policy: ${(error as Error).message}`)
+    await log.error(`Failed to create policy: ${(error as Error).message}`)
     return false
   }
 }
@@ -228,7 +228,11 @@ async function registerPolicy(modelName: string, policyName: string): Promise<vo
     if (result.status === 'added') {
       await writeFile(gatesPath, result.updated)
       log.success(`Registered policy '${policyName}' for '${modelName}' in Gates.ts`)
+      return
     }
+
+    log.warn(`Policy '${policyName}' is not registered: app/Gates.ts has no \`policies\` list to add it to.`)
+    log.info(`Add \`policies: { '${modelName}': '${policyName}' }\` to the gates in app/Gates.ts.`)
   }
   catch (error) {
     log.warn(`Could not register policy in Gates.ts: ${(error as Error).message}`)

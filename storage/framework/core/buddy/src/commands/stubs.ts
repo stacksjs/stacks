@@ -67,9 +67,9 @@ export default new Action({
 export default new Job({
   name: '{{Name}}',
   description: '{{Name}} background job',
-  queue: 'default',
-  tries: 3,
-  backoff: 3,
+  queue: '{{queue}}',
+  tries: {{tries}},
+  backoff: {{backoff}},
 
   async handle(payload: Record<string, unknown>) {
     return payload
@@ -410,6 +410,8 @@ export function stubs(buddy: CLI): void {
         log.success(`Published ${result.published.length} stub template(s) into ${result.outputDir}`)
         if (result.skipped.length > 0)
           log.info(`Skipped ${result.skipped.length} existing stub(s). Pass --force to overwrite.`)
+        if (result.outputDir !== resolveStubOutputDir())
+          log.warn('The generators read stubs/ in your project. Move the templates there for them to take effect.')
 
         await outro('Stubs published successfully', { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)

@@ -1,10 +1,8 @@
 import type { MakeOptions } from '@stacksjs/types'
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
 import { log } from '@stacksjs/logging'
 import * as p from '@stacksjs/path'
-import { writeFile } from '@stacksjs/storage'
-import { parseScaffoldName, renderStubTemplate, resolveScaffoldPath } from './scaffold-utils'
+import { parseScaffoldName, renderStubTemplate, resolveScaffoldPath, stubPlaceholders } from './scaffold-utils'
+import { isDryRunActive, writeScaffold } from './scaffold-write'
 
 interface MakeJobOptions extends MakeOptions {
   class?: boolean
@@ -32,14 +30,22 @@ export async function makeJob(options: MakeOptions): Promise<boolean> {
   // Determine job type
   const isClassBased = jobOptions.class ?? false
 
-  // Honor published custom stub (`stubs/job.stub`) when present
-  const customStub = renderStubTemplate('job', {
-    Name: jobName,
-    name: jobName,
+  const values = {
     queue: String(jobOptions.queue ?? 'default'),
     tries: String(jobOptions.tries ?? 3),
     backoff: String(jobOptions.backoff ?? 3),
-  })
+  }
+
+  // A published stub (`stubs/job.stub`) replaces the function-based job. It has
+  // no class variant, so `--class` still gets one.
+  const customStub = isClassBased ? null : renderStubTemplate('job', { Name: jobName, name: jobName, ...values })
+  if (customStub) {
+    for (const [option, standard] of Object.entries({ queue: 'default', tries: '3', backoff: '3' })) {
+      const value = values[option as keyof typeof values]
+      if (value !== standard && !stubPlaceholders('job').has(option))
+        log.warn(`--${option} ${value} has no effect: stubs/job.stub has no {{${option}}} placeholder.`)
+    }
+  }
 
   // Generate job content
   const content = customStub
@@ -52,13 +58,14 @@ export async function makeJob(options: MakeOptions): Promise<boolean> {
   const filePath = resolveScaffoldPath(p.userJobsPath(), `${parsed.relativeStem}.ts`)
 
   try {
-    mkdirSync(dirname(filePath), { recursive: true })
-    await writeFile(filePath, content)
+    await writeScaffold(filePath, content, { force: options.force })
+    if (isDryRunActive())
+      return true
     log.success(`Created job: ${filePath}`)
     return true
   }
   catch (error) {
-    log.error(`Failed to create job: ${(error as Error).message}`)
+    await log.error(`Failed to create job: ${(error as Error).message}`)
     return false
   }
 }

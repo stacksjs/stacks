@@ -1,13 +1,11 @@
 import type { MakeOptions } from '@stacksjs/types'
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
 import process from 'node:process'
 import { italic } from '@stacksjs/cli'
 import { log } from '@stacksjs/logging'
 import { path as p } from '@stacksjs/path'
-import { writeTextFile } from '@stacksjs/storage'
-import { isDryRunActive, resolveMigrationFormat } from './make'
+import { resolveMigrationFormat } from './make'
 import { parseScaffoldName, pluralizeWord, resolveScaffoldPath } from './scaffold-utils'
+import { assertScaffoldable, isDryRunActive, writeScaffold } from './scaffold-write'
 
 /**
  * Field declaration for CRUD scaffolding. Examples:
@@ -17,7 +15,7 @@ import { parseScaffoldName, pluralizeWord, resolveScaffoldPath } from './scaffol
  */
 export interface CrudField {
   name: string
-  type: 'string' | 'text' | 'number' | 'boolean' | 'date' | 'json'
+  type: 'string' | 'text' | 'number' | 'decimal' | 'boolean' | 'date' | 'json'
 }
 
 const TYPE_ALIASES: Record<string, CrudField['type']> = {
@@ -30,24 +28,47 @@ const TYPE_ALIASES: Record<string, CrudField['type']> = {
   integer: 'number',
   number: 'number',
   num: 'number',
+  bigint: 'number',
+  decimal: 'decimal',
+  numeric: 'decimal',
+  float: 'decimal',
+  double: 'decimal',
+  real: 'decimal',
   bool: 'boolean',
   boolean: 'boolean',
   date: 'date',
   datetime: 'date',
+  timestamp: 'date',
   json: 'json',
 }
 
+/** Columns every generated table already has. */
+const RESERVED_FIELDS = new Set(['id', 'created_at', 'updated_at'])
+
+/**
+ * Read `--fields`. Anything it cannot use is an error that names it: a field
+ * left out or given another type is easy to miss among seven new files.
+ */
 export function parseFields(input: string | undefined): CrudField[] {
   if (!input) return []
-  const parts = input.split(',').map(p => p.trim()).filter(Boolean)
   const out: CrudField[] = []
-  for (const part of parts) {
-    const [rawName, rawType = 'string'] = part.split(':')
-    const name = rawName?.trim()
-    if (!name || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue
-    const type = TYPE_ALIASES[rawType.trim().toLowerCase()] ?? 'string'
-    out.push({ name, type })
+  const problems: string[] = []
+  for (const part of input.split(',').map(p => p.trim()).filter(Boolean)) {
+    const [rawName = '', rawType = 'string', ...extra] = part.split(':').map(p => p.trim())
+    const type = TYPE_ALIASES[rawType.toLowerCase()]
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(rawName))
+      problems.push(`"${part}" does not start with a usable name (letters, digits and _)`)
+    else if (extra.length > 0 || !Object.hasOwn(TYPE_ALIASES, rawType.toLowerCase()) || !type)
+      problems.push(`"${part}" has an unknown type; use one of ${Object.keys(TYPE_ALIASES).join(', ')}`)
+    else if (RESERVED_FIELDS.has(rawName.toLowerCase()))
+      problems.push(`"${rawName}" is added to every table already`)
+    else if (out.some(field => field.name.toLowerCase() === rawName.toLowerCase()))
+      problems.push(`"${rawName}" is listed twice`)
+    else
+      out.push({ name: rawName, type })
   }
+  if (problems.length > 0)
+    throw new Error(`Invalid --fields: ${problems.join('; ')}.`)
   return out
 }
 
@@ -75,6 +96,8 @@ function attributeBlock(fields: CrudField[]): string {
       const t = f.type
       const rule = t === 'number'
         ? 'schema.number()'
+        : t === 'decimal'
+          ? 'schema.decimal()'
         : t === 'boolean'
           ? 'schema.boolean()'
           : t === 'date'
@@ -82,7 +105,7 @@ function attributeBlock(fields: CrudField[]): string {
             : t === 'json'
               ? 'schema.object({})'
               : 'schema.string()'
-      const dbType = t === 'number' ? 'number' : t === 'boolean' ? 'boolean' : t === 'date' ? 'date' : t === 'json' ? 'json' : 'string'
+      const dbType = t === 'number' || t === 'decimal' ? 'number' : t === 'boolean' ? 'boolean' : t === 'date' ? 'date' : t === 'json' ? 'json' : 'string'
       return `    ${f.name}: { type: '${dbType}', fillable: true, validation: { rule: ${rule} } },`
     })
     .join('\n')
@@ -108,6 +131,8 @@ function sqlColumnDef(field: CrudField, dialect: CrudSqlDialect): string {
   switch (field.type) {
     case 'number':
       return `  ${col} INTEGER`
+    case 'decimal':
+      return `  ${col} DECIMAL(10, 2)`
     case 'boolean':
       return dialect === 'sqlite'
         ? `  ${col} INTEGER NOT NULL DEFAULT 0`
@@ -177,6 +202,9 @@ export function buildCrudMigrationTs(name: string, fields: CrudField[]): string 
     switch (field.type) {
       case 'number':
         lines.push(`    table.integer('${field.name}').nullable()`)
+        break
+      case 'decimal':
+        lines.push(`    table.decimal('${field.name}', 10, 2).nullable()`)
         break
       case 'boolean':
         lines.push(`    table.boolean('${field.name}').default(false)`)
@@ -308,17 +336,6 @@ function migrationStub(name: string, fields: CrudField[]): string {
   return buildCrudMigrationSql(name, fields)
 }
 
-async function writeFile(path: string, contents: string): Promise<void> {
-  if (isDryRunActive()) {
-    const lines = contents.split('\n')
-    log.info(`[dry-run] would write ${path} (${lines.length} lines)`)
-    process.stdout.write(`${lines.slice(0, 60).map(l => `  ${l}`).join('\n')}\n\n`)
-    return
-  }
-  mkdirSync(dirname(path), { recursive: true })
-  await writeTextFile({ path, data: contents })
-}
-
 /**
  * Generate a complete CRUD stack for a resource:
  *   - app/Models/<Model>.ts        (defineModel definition)
@@ -340,29 +357,31 @@ export async function scaffoldCrud(name: string, options: MakeOptions & { fields
   const fields = parseFields(options.fields)
   log.info(`Scaffolding CRUD for ${italic(Model)} (${fields.length || 'no'} fields)`)
 
-  const modelRel = parsed.relDir ? `${parsed.relDir}/${Model}.ts` : `${Model}.ts`
-  // Model
-  await writeFile(resolveScaffoldPath(p.userModelsPath(), modelRel), modelStub(Model, fields))
-
-  // Dialect-aware migration honoring `config.database.migrationsFormat` (or --ts / --sql)
-  const ts = Date.now().toString()
+  const inDir = (file: string): string => parsed.relDir ? `${parsed.relDir}/${file}` : file
   const tableSlug = pluralize(snakeCase(Model)).replace(/_/g, '-')
+  // Dialect-aware migration honoring `config.database.migrationsFormat` (or --ts / --sql)
   const format = await resolveMigrationFormat(options)
-  if (format === 'ts') {
-    const migrationName = `${ts}-create-${tableSlug}-table.ts`
-    await writeFile(resolveScaffoldPath(p.userMigrationsPath(), migrationName), buildCrudMigrationTs(Model, fields))
-  }
-  else {
-    const migrationName = `${ts}-create-${tableSlug}-table.sql`
-    await writeFile(resolveScaffoldPath(p.userMigrationsPath(), migrationName), migrationStub(Model, fields))
-  }
 
-  // Actions (5 standard CRUD endpoints)
-  for (const kind of ['Index', 'Show', 'Store', 'Update', 'Destroy'] as const) {
-    const actionRel = parsed.relDir ? `${parsed.relDir}/${Model}${kind}Action.ts` : `${Model}${kind}Action.ts`
-    await writeFile(resolveScaffoldPath(p.userActionsPath(), actionRel), actionStub(Model, kind, fields))
-  }
+  const files: Array<{ path: string, contents: string }> = [
+    { path: resolveScaffoldPath(p.userModelsPath(), inDir(`${Model}.ts`)), contents: modelStub(Model, fields) },
+    // Actions (5 standard CRUD endpoints)
+    ...(['Index', 'Show', 'Store', 'Update', 'Destroy'] as const).map(kind => ({
+      path: resolveScaffoldPath(p.userActionsPath(), inDir(`${Model}${kind}Action.ts`)),
+      contents: actionStub(Model, kind, fields),
+    })),
+  ]
+  // All or nothing: stopping at the third file would leave half a resource.
+  assertScaffoldable(files.map(file => file.path), options)
 
+  files.push({
+    path: resolveScaffoldPath(p.userMigrationsPath(), `${Date.now()}-create-${tableSlug}-table.${format}`),
+    contents: format === 'ts' ? buildCrudMigrationTs(Model, fields) : migrationStub(Model, fields),
+  })
+  for (const file of files)
+    await writeScaffold(file.path, file.contents, options)
+
+  if (isDryRunActive())
+    return
   log.success(`CRUD scaffold complete: model + migration + 5 actions for ${Model}`)
   // `generate:types` first: the five actions above are brand new, and
   // `route.resource()` checks its base against the actions this app has. Until
