@@ -1,5 +1,132 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.892...v0.76.0)
+
+## ✨ Features
+
+- **buddy**: protect an environment by its short name ([730aebf](https://github.com/stacksjs/stacks/commit/730aebf)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deploy**: accept stage, dev and prod in config/cloud.ts ([9c3edd5](https://github.com/stacksjs/stacks/commit/9c3edd5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **env**: find an environment's file under either spelling ([04423f0](https://github.com/stacksjs/stacks/commit/04423f0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **changelog**: link authors to their GitHub profiles ([44b7abc](https://github.com/stacksjs/stacks/commit/44b7abc)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **lint**: print a compact report when output is piped ([77ec06d](https://github.com/stacksjs/stacks/commit/77ec06d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **scaffold**: verify committed pantry.lock with frozen install in CI ([196d649](https://github.com/stacksjs/stacks/commit/196d649)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3062](https://github.com/stacksjs/stacks/issues/3062))
+- **setup**: refresh an app's AGENTS.md when nobody edited it ([a00b7db](https://github.com/stacksjs/stacks/commit/a00b7db)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **seo**: keep environments other than production out of search ([28414ee](https://github.com/stacksjs/stacks/commit/28414ee)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: add buddy protect and buddy protect:link ([8a3130b](https://github.com/stacksjs/stacks/commit/8a3130b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deploy**: carry an environment's password to every site it publishes ([d2d21d8](https://github.com/stacksjs/stacks/commit/d2d21d8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: tell other packages when an environment needs a password ([33d2f58](https://github.com/stacksjs/stacks/commit/33d2f58)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **config**: declare the APP_ACCESS_* settings ([5bcde72](https://github.com/stacksjs/stacks/commit/5bcde72)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dev**: honour the environment password in the dev servers ([7989080](https://github.com/stacksjs/stacks/commit/7989080)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **serve**: ask for the environment's password on pages and files ([cd87536](https://github.com/stacksjs/stacks/commit/cd87536)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: put a password in front of any environment ([93d781c](https://github.com/stacksjs/stacks/commit/93d781c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: describe password protection for an environment ([0600b73](https://github.com/stacksjs/stacks/commit/0600b73)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **hq**: check each route on the host that serves it ([0fa8b5a](https://github.com/stacksjs/stacks/commit/0fa8b5a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([hqorgs/mapshq#232](https://github.com/hqorgs/mapshq/issues/232))
+- **cloud**: declare the env package it imports ([dfcfd3c](https://github.com/stacksjs/stacks/commit/dfcfd3c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: report a failed install as a message, not a source dump ([5f854a9](https://github.com/stacksjs/stacks/commit/5f854a9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **path**: do not take the unbuilt defaults wrapper for an install ([fb13123](https://github.com/stacksjs/stacks/commit/fb13123)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: let a failed test or typecheck speak for itself ([ac18561](https://github.com/stacksjs/stacks/commit/ac18561)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **env**: keep the load banner out of piped output ([5281014](https://github.com/stacksjs/stacks/commit/5281014)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: correct the seam rule and test commands in stacks-tdd ([27841fb](https://github.com/stacksjs/stacks/commit/27841fb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: stop telling agents to import the global cache ([1336d27](https://github.com/stacksjs/stacks/commit/1336d27)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: ban the em-dash again, not the hyphen ([eb33408](https://github.com/stacksjs/stacks/commit/eb33408)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deploy**: refuse an environment declared by its short name ([469e0ea](https://github.com/stacksjs/stacks/commit/469e0ea)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **config**: accept any environment name a project declares ([b878805](https://github.com/stacksjs/stacks/commit/b878805)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **email**: send real mail under the short environment names ([9c62cd6](https://github.com/stacksjs/stacks/commit/9c62cd6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **env**: accept the short staging name and the test environments ([1fedc9d](https://github.com/stacksjs/stacks/commit/1fedc9d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **middleware**: know staging as stage too ([ebae128](https://github.com/stacksjs/stacks/commit/ebae128)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **server**: treat any named environment as a deployed one ([a8716fe](https://github.com/stacksjs/stacks/commit/a8716fe)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deploy**: stop other environments deploying as production ([b9067c5](https://github.com/stacksjs/stacks/commit/b9067c5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **server**: let the reset page check its token on a protected API ([5087716](https://github.com/stacksjs/stacks/commit/5087716)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ⚡ Performance Improvements
+
+- **buddy**: use compact table and list formatting when piped ([ec174f0](https://github.com/stacksjs/stacks/commit/ec174f0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: list routes one per line when piped ([d23a3d7](https://github.com/stacksjs/stacks/commit/d23a3d7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **env**: leave the key names out of a piped warning ([c580d2c](https://github.com/stacksjs/stacks/commit/c580d2c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **events**: log the listener count only in a terminal ([ef7b5a6](https://github.com/stacksjs/stacks/commit/ef7b5a6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: drop package names the skill name already gives ([b21acb5](https://github.com/stacksjs/stacks/commit/b21acb5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: load the stx implementation rules on demand ([130538f](https://github.com/stacksjs/stacks/commit/130538f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: load the design pre-flight and redesign guide on demand ([a7001a9](https://github.com/stacksjs/stacks/commit/a7001a9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auto-imports**: answer a name lookup with one short line ([8103a64](https://github.com/stacksjs/stacks/commit/8103a64)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: make the package catalog searchable and stable ([196301d](https://github.com/stacksjs/stacks/commit/196301d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: load crypto only for a protected environment ([06fd3a6](https://github.com/stacksjs/stacks/commit/06fd3a6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ♻️ Code Refactoring
+
+- **buddy**: share the encrypted env file writer ([d20f2a4](https://github.com/stacksjs/stacks/commit/d20f2a4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **skills**: regenerate the native skill catalog ([907d28a](https://github.com/stacksjs/stacks/commit/907d28a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **development**: preserve dashboard skill contract phrasing ([5ff2347](https://github.com/stacksjs/stacks/commit/5ff2347)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: add contents TOCs to oversized reference files ([3957ff0](https://github.com/stacksjs/stacks/commit/3957ff0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **design**: tighten image-to-code, imagegen, brandkit skills ([7147a99](https://github.com/stacksjs/stacks/commit/7147a99)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: disclose strings, datetime, whois, arrays, objects refs ([101ff50](https://github.com/stacksjs/stacks/commit/101ff50)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cms**: disclose cms, compliance, socials, i18n, and feature refs ([9c48284](https://github.com/stacksjs/stacks/commit/9c48284)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: disclose buddy, development, storage, and payments refs ([8cc9abb](https://github.com/stacksjs/stacks/commit/8cc9abb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: disclose orm, validation, middleware, and env references ([bb0fd09](https://github.com/stacksjs/stacks/commit/bb0fd09)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **notifications**: disclose push, sms, email, and notification refs ([9d1dd2a](https://github.com/stacksjs/stacks/commit/9d1dd2a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deploy**: explain the short environment names ([27387ed](https://github.com/stacksjs/stacks/commit/27387ed)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **changelog**: describe author profiles ([10743ea](https://github.com/stacksjs/stacks/commit/10743ea)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: describe the lint --verbose flag ([626849a](https://github.com/stacksjs/stacks/commit/626849a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: warn about unquoted globs where every agent reads it ([673b147](https://github.com/stacksjs/stacks/commit/673b147)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **git**: install dependencies in a new worktree ([6257384](https://github.com/stacksjs/stacks/commit/6257384)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: name the APIs agents still had to search for ([a90d41b](https://github.com/stacksjs/stacks/commit/a90d41b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: stop saying CI enforces zero lint warnings ([608e3e4](https://github.com/stacksjs/stacks/commit/608e3e4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: explain when AGENTS.md is refreshed ([1d3312b](https://github.com/stacksjs/stacks/commit/1d3312b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **composables**: name the browser composables agents look for ([b5c02e9](https://github.com/stacksjs/stacks/commit/b5c02e9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **testing**: document findChrome and waitFor ([68e860a](https://github.com/stacksjs/stacks/commit/68e860a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **forms**: document multi-step forms and saved drafts ([5c7512d](https://github.com/stacksjs/stacks/commit/5c7512d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **notifications**: document operator alerts ([40b6f84](https://github.com/stacksjs/stacks/commit/40b6f84)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **mobile**: document permission prompt text and translations ([e527f7d](https://github.com/stacksjs/stacks/commit/e527f7d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **realtime**: document connection authorization and client IPs ([2d23af1](https://github.com/stacksjs/stacks/commit/2d23af1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: document CSRF, rate limit and content helpers ([b6a3536](https://github.com/stacksjs/stacks/commit/b6a3536)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: show how to run one job directly ([5523fd8](https://github.com/stacksjs/stacks/commit/5523fd8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: document the lower-level session helpers ([32dd6e6](https://github.com/stacksjs/stacks/commit/32dd6e6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **server**: explain the render cache and what keys it ([0053001](https://github.com/stacksjs/stacks/commit/0053001)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **migrations**: query the model snapshot instead of printing it ([deb2f38](https://github.com/stacksjs/stacks/commit/deb2f38)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **shell**: list the command traps agents keep hitting ([d03fc89](https://github.com/stacksjs/stacks/commit/d03fc89)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **git**: cover hook limits, worktrees and watching Actions ([2eae447](https://github.com/stacksjs/stacks/commit/2eae447)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: document row locks, the outbox and query logging ([a144e11](https://github.com/stacksjs/stacks/commit/a144e11)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: trim repeated steps from stacks-review and stacks-flow ([2932c92](https://github.com/stacksjs/stacks/commit/2932c92)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: teach agents about protected environments ([c84f3bb](https://github.com/stacksjs/stacks/commit/c84f3bb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **security**: explain password protected environments ([3e48584](https://github.com/stacksjs/stacks/commit/3e48584)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **agents**: tighten AGENTS.md below prompt truncation ceiling ([d4f8939](https://github.com/stacksjs/stacks/commit/d4f8939)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **native**: disclose idiom cheat sheet to keep stacks-native lean ([af468f9](https://github.com/stacksjs/stacks/commit/af468f9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **core**: disclose commerce/queue/scheduler/realtime/api references ([5cf23b2](https://github.com/stacksjs/stacks/commit/5cf23b2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cloud**: disclose deploy/cloud/security/mobile/hq references ([e51bda4](https://github.com/stacksjs/stacks/commit/e51bda4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: add session-mined gotchas and disclose stacks-build ([af1fcdb](https://github.com/stacksjs/stacks/commit/af1fcdb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **server**: disclose dashboard/router/actions/server references ([89e3727](https://github.com/stacksjs/stacks/commit/89e3727)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: disclose driver/schema refs and add migration traps ([562f5aa](https://github.com/stacksjs/stacks/commit/562f5aa)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **testing**: disclose browser/isolated refs and add Bun test traps ([c28343c](https://github.com/stacksjs/stacks/commit/c28343c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: disclose compliance/session reference and add CSRF gotchas ([94199c6](https://github.com/stacksjs/stacks/commit/94199c6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **stx**: disclose STX traps reference and add ts-css gotchas ([f34b976](https://github.com/stacksjs/stacks/commit/f34b976)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: tighten model-invoked descriptions for prompt budget ([894d742](https://github.com/stacksjs/stacks/commit/894d742)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **skills**: hold core package skill entrypoints under 12 KB ([80a77ad](https://github.com/stacksjs/stacks/commit/80a77ad)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **env**: build what the built entries import ([9b92498](https://github.com/stacksjs/stacks/commit/9b92498)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: pass in a fresh git worktree ([d417914](https://github.com/stacksjs/stacks/commit/d417914)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **config**: use a value that cannot be an environment name ([449eac2](https://github.com/stacksjs/stacks/commit/449eac2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: hold skills to a context budget ([31c8e09](https://github.com/stacksjs/stacks/commit/31c8e09)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: pin dashboard facts instead of their wording ([85e95ef](https://github.com/stacksjs/stacks/commit/85e95ef)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 💚 Continuous Integration
+
+- **defaults**: bump scaffolded Pantry action to v0.11.237 ([6d5632a](https://github.com/stacksjs/stacks/commit/6d5632a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3062](https://github.com/stacksjs/stacks/issues/3062), [pantry-pm/pantry#287](https://github.com/pantry-pm/pantry/issues/287))
+
+## 🔧 Chores
+
+- **deps**: take logsmith 0.2.17 for author profiles ([e31b96b](https://github.com/stacksjs/stacks/commit/e31b96b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.891...v0.75.892)
 
 ## 🐛 Bug Fixes
