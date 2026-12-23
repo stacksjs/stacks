@@ -33,52 +33,46 @@ interface GitOptions {
 }
 ```
 
-### Hooks
-```typescript
-hooks: {
-  'pre-commit': 'lint-staged'
-}
+### Commit types and scopes
+
+Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`,
+`chore`, `revert`. Scopes are listed in `config/git.ts`; a scope is optional and
+a custom one is allowed. `config/commit.ts` (cz-git) feeds the interactive
+`buddy commit` prompt.
+
+## What the hooks reject
+
+`pre-commit` lints staged files. `commit-msg` runs gitlint and refuses a message
+whose **header is over 72 characters**, whose **body has a line over 100**, or
+that has trailing whitespace. (`maxHeaderLength: Infinity` in `config/commit.ts`
+only governs the prompt.) A refused commit leaves everything staged: fix the
+message and commit again, never `--no-verify`.
+
+Write the message to a file so wrapping survives the shell:
+
+```bash
+git commit -F message.txt -- path/one path/two   # commits only these paths
 ```
 
-### Commit Types
+Name the paths when another agent or a person may be working in the same
+checkout. `git add -A` sweeps their edits into your commit. For anything longer
+than one edit, take a worktree: `git worktree add ../app-fix -b fix/x origin/main`.
 
-| Value | Emoji | Description |
-|-------|-------|-------------|
-| feat | ✨ | A new feature |
-| fix | 🐛 | A bug fix |
-| docs | 📝 | Documentation only changes |
-| style | 💄 | Changes that don't affect meaning |
-| refactor | ♻️ | Code change without fix or feature |
-| perf | ⚡️ | Performance improvement |
-| test | ✅ | Adding/adjusting tests |
-| build | 📦️ | Build system or dependencies |
-| ci | 🎡 | CI configuration changes |
-| chore | 🔨 | Other changes not affecting src/test |
-| revert | ⏪️ | Reverts previous commit |
+A push refused as non-fast-forward means main moved: `git fetch origin && git
+rebase origin/main`, rerun the checks your change touches, push again. Never
+force-push.
 
-### Commit Scopes
+## Watching GitHub Actions without hitting the rate limit
 
-`ci`, `deps`, `dx`, `release`, `docs`, `test`, `core`, `actions`, `arrays`, `auth`, `build`, `cache`, `cli`, `cloud`, `collections`, `config`, `database`, `datetime`, `errors`, `git`, `lint`, `modules`, `notifications`, `objects`, `path`, `realtime`, `router`, `buddy`, `security`, `server`, `storage`, `strings`, `tests`, `types`, `ui`, `utils`
+The API allows 5,000 requests an hour for the whole account, shared by every
+agent on it. A tight `gh run view` loop spends that quickly, and then every `gh`
+call fails for the rest of the hour.
 
-## Commit Configuration (config/commit.ts)
-
-Based on `cz-git` UserConfig:
-
-```typescript
-{
-  rules: { 'scope-enum': [2, 'always', [...scopes]] },
-  prompt: {
-    useEmoji: false,
-    allowCustomScopes: true,
-    allowEmptyScopes: true,
-    allowBreakingChanges: ['feat', 'fix'],
-    breaklineNumber: 100,
-    breaklineChar: '|',
-    issuePrefixs: [{ value: 'closed', name: 'closed: ISSUES has been processed' }],
-    maxHeaderLength: Infinity,
-    maxSubjectLength: Infinity,
-  }
-}
+```bash
+gh run list --commit "$(git rev-parse HEAD)" --json databaseId,name,status,conclusion
+gh run watch <id> --exit-status --interval 60    # one blocking call, not a loop
+gh run view <id> --log-failed | tail -80         # only once it has failed
+gh api rate_limit --jq .resources.core           # free, and says when it resets
 ```
 
 ## Git Utilities
@@ -133,48 +127,10 @@ buddy changelog --dry-run       # Preview without writing
 buddy changelog -p [project]
 ```
 
-## GitHub API Types
+## GitHub API types
 
-### GitHubCommit
-```typescript
-interface GitHubCommit {
-  sha: string
-  commit: {
-    author: { name: string, email: string, date: string }
-    committer: { name: string, email: string, date: string }
-    message: string
-    verification: { verified: boolean, reason: string }
-  }
-  url: string, html_url: string
-  author: { login: string, id: number, avatar_url: string }
-}
-```
-
-### WorkflowRun
-```typescript
-interface WorkflowRun {
-  id: number, name: string, head_branch: string, head_sha: string
-  run_number: number, event: string, status: string, conclusion: string
-  workflow_id: number, created_at: string, updated_at: string
-  actor: { login: string, id: number }
-  run_attempt: number, run_started_at: string
-  jobs_url: string, logs_url: string, artifacts_url: string
-  head_commit: { id: string, message: string, timestamp: string }
-}
-```
-
-## Package Dependencies
-
-```json
-{
-  "name": "@stacksjs/git",
-  "devDependencies": {
-    "@stacksjs/gitlint": "^0.1.5",
-    "@stacksjs/gitit": "^0.2.5",
-    "bun-git-hooks": "^0.3.1"
-  }
-}
-```
+`GitHubCommit` and `WorkflowRun` (REST field names) are declared in
+`storage/framework/types/git.ts`.
 
 ## Resolving a merge or rebase conflict
 
