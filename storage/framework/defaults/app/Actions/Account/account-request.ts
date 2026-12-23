@@ -16,9 +16,15 @@ export async function accountHolder(request: RequestInstance, what: string): Pro
   return { id: Number(user.id), email: String(user.email ?? ''), name: user.name ? String(user.name) : null }
 }
 
-/** The credential this request signed in with: the browser session cookie, else the bearer token. */
+/**
+ * The credential this request signed in with: the browser session cookie, else
+ * the sign-in cookie (a page signed in with an access token carries only that
+ * one, and its sessions list marked no entry as this browser), else the bearer
+ * token.
+ */
 export function requestCredential(request: RequestInstance): string {
   const cookie = authCookieToken(request as unknown as Request, { name: 'session_id' })
+    ?? authCookieToken(request as unknown as Request)
   if (cookie)
     return cookie
   const header = request.headers.get('authorization') ?? ''
