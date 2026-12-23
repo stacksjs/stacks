@@ -266,9 +266,11 @@
       },
       "peerDependencies": {
         "@stacksjs/router": "workspace:*",
+        "@stacksjs/validation": "workspace:*",
       },
       "optionalPeers": [
         "@stacksjs/router",
+        "@stacksjs/validation",
       ],
     },
     "storage/framework/core/arrays": {

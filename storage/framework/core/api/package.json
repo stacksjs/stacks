@@ -72,10 +72,14 @@
     "better-dx": "^0.2.42"
   },
   "peerDependencies": {
-    "@stacksjs/router": "workspace:*"
+    "@stacksjs/router": "workspace:*",
+    "@stacksjs/validation": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@stacksjs/router": {
+      "optional": true
+    },
+    "@stacksjs/validation": {
       "optional": true
     }
   }

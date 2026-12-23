@@ -271,9 +271,10 @@
         "better-dx": "^0.2.42"
       },
       "peerDependencies": {
-        "@stacksjs/router": "workspace:*"
+        "@stacksjs/router": "workspace:*",
+        "@stacksjs/validation": "workspace:*"
       },
-      "optionalPeers": ["@stacksjs/router"]
+      "optionalPeers": ["@stacksjs/router", "@stacksjs/validation"]
     },
     "storage/framework/core/arrays": {
       "name": "@stacksjs/arrays",
