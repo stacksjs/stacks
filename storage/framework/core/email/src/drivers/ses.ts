@@ -4,7 +4,7 @@ import type { TemplateOptions } from '../template'
 import { config } from '@stacksjs/config'
 import { templateByName } from '../template'
 import { signDkim } from '../dkim'
-import { buildMimeMessage } from '../mime'
+import { buildMimeMessage, encodeAddressHeader } from '../mime'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
 
@@ -80,14 +80,14 @@ export class SESDriver extends BaseEmailDriver {
         throw new Error('Email must have either HTML or text content')
       }
 
-      const fromAddress = this.formatSourceAddress({
+      const fromAddress = encodeAddressHeader(this.formatSourceAddress({
         address: message.from?.address || config.email.from?.address || '',
         name: message.from?.name || config.email.from?.name,
-      })
-      const toAddresses = this.formatAddresses(message.to)
-      const ccAddresses = this.formatAddresses(message.cc)
-      const bccAddresses = this.formatAddresses(message.bcc)
-      const replyToAddresses = message.replyTo ? this.formatAddressList(message.replyTo) : []
+      }))
+      const toAddresses = this.formatAddresses(message.to).map(encodeAddressHeader)
+      const ccAddresses = this.formatAddresses(message.cc).map(encodeAddressHeader)
+      const bccAddresses = this.formatAddresses(message.bcc).map(encodeAddressHeader)
+      const replyToAddresses = message.replyTo ? this.formatAddressList(message.replyTo).map(encodeAddressHeader) : []
       const customHeaders = filterStringHeaders(message.headers)
       const hasAttachments = !!(message.attachments && message.attachments.length > 0)
       const hasCustomHeaders = !!customHeaders

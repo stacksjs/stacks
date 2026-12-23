@@ -47,6 +47,10 @@ export function encodeRfc2047Folded(value: string): string {
   assertHeaderValue(value, 'encoded header')
   // eslint-disable-next-line no-control-regex
   if (/^[\x00-\x7F]*$/.test(value)) return value
+  return encodedWords(value).join('\r\n ')
+}
+
+function encodedWords(value: string): string[] {
   const words: string[] = []
   let chunk = ''
   for (const char of value) {
@@ -57,15 +61,64 @@ export function encodeRfc2047Folded(value: string): string {
     chunk += char
   }
   if (chunk) words.push(chunk)
-  return words.map(word => `=?UTF-8?B?${Buffer.from(word, 'utf-8').toString('base64')}?=`).join('\r\n ')
+  return words.map(word => `=?UTF-8?B?${Buffer.from(word, 'utf-8').toString('base64')}?=`)
 }
 
-export interface MimeAttachment extends EmailAttachment {
-  /** Content-ID for inline (CID) image/asset embeds (RFC 2387). */
-  cid?: string
-  /** Explicit MIME disposition; defaults to `'inline'` when `cid` is set, otherwise `'attachment'`. */
-  disposition?: 'attachment' | 'inline'
+/**
+ * An address header (`"Müller, José" <j@example.com>, b@example.com`) with its
+ * non-ASCII display names encoded. Subjects were encoded and names were not, so
+ * `José` went out as raw UTF-8, which relays mangle or refuse.
+ *
+ * Only names are touched: an encoded word is not allowed inside the quotes of
+ * a quoted name, nor in the address itself.
+ */
+export function encodeAddressHeader(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  if (/^[\x00-\x7F]*$/.test(value)) return value
+  return splitAddresses(value).map((entry) => {
+    const match = entry.match(/^(.*\S)\s*(<[^<>]*>)$/)
+    // eslint-disable-next-line no-control-regex
+    if (!match || /^[\x00-\x7F]*$/.test(match[1]!)) return entry
+    const name = match[1]!.replace(/^"([\s\S]*)"$/, (_, quoted: string) => quoted.replace(/\\(.)/g, '$1'))
+    return `${encodedWords(name).join(' ')} ${match[2]}`
+  }).join(', ')
 }
+
+/** Split an address list on the commas that are not inside a quoted name. */
+function splitAddresses(value: string): string[] {
+  const entries: string[] = []
+  let entry = ''
+  let quoted = false
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i]!
+    if (quoted && char === '\\') {
+      entry += char + (value[++i] ?? '')
+      continue
+    }
+    if (char === '"')
+      quoted = !quoted
+    if (char === ',' && !quoted) {
+      entries.push(entry.trim())
+      entry = ''
+      continue
+    }
+    entry += char
+  }
+  entries.push(entry.trim())
+  return entries.filter(Boolean)
+}
+
+/** An inline attachment's Content-ID, without the `cid:` or angle brackets it may be written with. */
+export function attachmentContentId(attachment: EmailAttachment): string {
+  return (attachment.cid || attachment.filename).replace(/^cid:/i, '').replace(/^<|>$/g, '')
+}
+
+/** Whether an attachment is shown in the body (`<img src="cid:logo">`) rather than listed. */
+export function isInlineAttachment(attachment: EmailAttachment): boolean {
+  return Boolean(attachment.cid) || attachment.disposition === 'inline'
+}
+
+export type MimeAttachment = EmailAttachment
 
 export interface MimeMessageOptions {
   from: string
@@ -132,16 +185,16 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
   }
   const lines: string[] = []
   const allAttachments = attachments ?? []
-  const inlineAttachments = allAttachments.filter(att => Boolean(att.cid) || att.disposition === 'inline')
-  const regularAttachments = allAttachments.filter(att => !att.cid && att.disposition !== 'inline')
+  const inlineAttachments = allAttachments.filter(isInlineAttachment)
+  const regularAttachments = allAttachments.filter(att => !isInlineAttachment(att))
   const hasInline = inlineAttachments.length > 0
   const hasRegular = regularAttachments.length > 0
   const boundary = `----=_Part_${Date.now()}_${randomBytes(16).toString('hex')}`
 
-  lines.push(`From: ${from}`)
-  lines.push(`To: ${to}`)
-  if (cc) lines.push(`Cc: ${cc}`)
-  if (replyTo) lines.push(`Reply-To: ${replyTo}`)
+  lines.push(`From: ${encodeAddressHeader(from)}`)
+  lines.push(`To: ${encodeAddressHeader(to)}`)
+  if (cc) lines.push(`Cc: ${encodeAddressHeader(cc)}`)
+  if (replyTo) lines.push(`Reply-To: ${encodeAddressHeader(replyTo)}`)
   lines.push(`Subject: ${encodeRfc2047Folded(subject)}`)
   lines.push('MIME-Version: 1.0')
   lines.push(`Date: ${new Date().toUTCString()}`)
@@ -354,7 +407,7 @@ function pushInlinePart(lines: string[], attachment: MimeAttachment): void {
   assertHeaderValue(attachment.filename, 'inline attachment filename')
   if (attachment.contentType)
     assertHeaderValue(attachment.contentType, 'inline attachment content type')
-  const rawCid = (attachment.cid || attachment.filename).replace(/^cid:/i, '').replace(/^<|>$/g, '')
+  const rawCid = attachmentContentId(attachment)
   assertHeaderValue(rawCid, 'inline attachment content-id')
   if (/[\s<>]/.test(rawCid))
     throw new Error('Email inline attachment content-id contains forbidden characters')

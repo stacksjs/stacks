@@ -6,6 +6,7 @@ import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
 import { attachmentBase64 } from '../attachment-content'
+import { attachmentContentId, isInlineAttachment } from '../mime'
 
 export class SendGridDriver extends BaseEmailDriver {
   public name = 'sendgrid'
@@ -103,7 +104,9 @@ export class SendGridDriver extends BaseEmailDriver {
             filename: attachment.filename,
             content: attachmentBase64(attachment),
             type: attachment.contentType,
-            disposition: 'attachment',
+            ...(isInlineAttachment(attachment)
+              ? { disposition: 'inline', content_id: attachmentContentId(attachment) }
+              : { disposition: 'attachment' }),
           })),
         }),
       }

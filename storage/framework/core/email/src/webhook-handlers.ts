@@ -254,7 +254,10 @@ function classifyPostmarkEvent(msg: PostmarkWebhookPayload): EmailEventClassific
 // =============================================================================
 
 interface SesNotificationPayload {
-  notificationType: 'Bounce' | 'Complaint' | 'Delivery' | string
+  /** Set on messages from an identity's feedback notifications. */
+  notificationType?: 'Bounce' | 'Complaint' | 'Delivery' | string
+  /** Set instead when a configuration set publishes its events to SNS. */
+  eventType?: 'Bounce' | 'Complaint' | 'Delivery' | string
   bounce?: {
     bounceType: 'Permanent' | 'Transient' | 'Undetermined'
     bouncedRecipients: Array<{ emailAddress: string, diagnosticCode?: string }>
@@ -354,6 +357,7 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
   try { innerMessage = JSON.parse(snsMessage.Message) }
   catch { return badRequest('invalid-inner-json') }
 
+  const kind = innerMessage.notificationType ?? innerMessage.eventType
   const sesDedupKey = resolveDedupKey('ses', snsMessage.MessageId, rawBody)
   const fresh = await recordWebhookEventOrSkip('ses', sesDedupKey)
   if (!fresh) return OK_DUPLICATE
@@ -363,7 +367,7 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
   // unpack the SES envelope themselves.
   const dispatched: EmailEventClassification[] = []
   try {
-    if (innerMessage.notificationType === 'Bounce' && innerMessage.bounce && Array.isArray(innerMessage.bounce.bouncedRecipients)) {
+    if (kind === 'Bounce' && innerMessage.bounce && Array.isArray(innerMessage.bounce.bouncedRecipients)) {
       const classification: EmailEventClassification = innerMessage.bounce.bounceType === 'Permanent' ? 'bounce-hard' : 'bounce-soft'
       for (const r of innerMessage.bounce.bouncedRecipients) {
         if (!r?.emailAddress) continue
@@ -376,7 +380,7 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
         dispatched.push(classification)
       }
     }
-    else if (innerMessage.notificationType === 'Complaint' && innerMessage.complaint && Array.isArray(innerMessage.complaint.complainedRecipients)) {
+    else if (kind === 'Complaint' && innerMessage.complaint && Array.isArray(innerMessage.complaint.complainedRecipients)) {
       for (const r of innerMessage.complaint.complainedRecipients) {
         if (!r?.emailAddress) continue
         await dispatchClassifiedEvent('complaint', {
@@ -388,7 +392,7 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
         dispatched.push('complaint')
       }
     }
-    else if (innerMessage.notificationType === 'Delivery' && innerMessage.delivery && Array.isArray(innerMessage.delivery.recipients)) {
+    else if (kind === 'Delivery' && innerMessage.delivery && Array.isArray(innerMessage.delivery.recipients)) {
       for (const r of innerMessage.delivery.recipients) {
         if (typeof r !== 'string' || !r) continue
         await dispatchClassifiedEvent('delivered', { email: r, provider: 'ses', raw: innerMessage })

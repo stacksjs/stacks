@@ -6,6 +6,7 @@ import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
 import { attachmentBase64 } from '../attachment-content'
+import { attachmentContentId, isInlineAttachment } from '../mime'
 
 /** Mailtrap's Email Sending API: real delivery, no inbox in the path. */
 export const MAILTRAP_SENDING_URL = 'https://send.api.mailtrap.io/api/send'
@@ -110,6 +111,7 @@ export class MailtrapDriver extends BaseEmailDriver {
             filename: attachment.filename,
             content: attachmentBase64(attachment),
             type: attachment.contentType || 'application/octet-stream',
+            ...(isInlineAttachment(attachment) && { disposition: 'inline', content_id: attachmentContentId(attachment) }),
           })),
         }),
       }

@@ -127,6 +127,27 @@ describe('Wave 2 Email & Webhook Hardening (#48, #54, #55, #59, #60)', () => {
     expect(oversizedRes).toEqual({ ok: false, reason: 'cert-fetch-failed' })
   })
 
+  it('reads the events a configuration set publishes, which name themselves `eventType`', async () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString()
+    const TopicArn = 'arn:aws:sns:us-east-1:123456789012:ses-events'
+    const events: Array<[Record<string, unknown>, string | undefined]> = [
+      [{ eventType: 'Bounce', bounce: { bounceType: 'Permanent', bouncedRecipients: [{ emailAddress: 'gone@example.test' }] } }, 'bounce-hard'],
+      [{ eventType: 'Complaint', complaint: { complainedRecipients: [{ emailAddress: 'cross@example.test' }] } }, 'complaint'],
+      [{ eventType: 'Delivery', delivery: { recipients: ['ok@example.test'] } }, 'delivered'],
+      [{ notificationType: 'Delivery', delivery: { recipients: ['ok@example.test'] } }, 'delivered'],
+      [{ eventType: 'Open', open: {} }, undefined],
+    ]
+    for (const [event, classification] of events) {
+      const message = { Type: 'Notification', MessageId: crypto.randomUUID(), TopicArn, Message: JSON.stringify(event), Timestamp: new Date().toISOString(), SigningCertURL: 'https://sns.us-east-1.amazonaws.com/SimpleNotificationService-test.pem' }
+      const canonical = `${['Message', message.Message, 'MessageId', message.MessageId, 'Timestamp', message.Timestamp, 'TopicArn', TopicArn, 'Type', message.Type].join('\n')}\n`
+      const Signature = createSign('RSA-SHA256').update(canonical, 'utf8').sign(privateKey, 'base64')
+      const result = await handleSesWebhook(JSON.stringify({ ...message, SignatureVersion: '2', Signature }), { expectedTopicArn: TopicArn, fetchCert: async () => pubPem })
+      expect(result).toMatchObject({ status: 200, body: { ok: true, processed: classification !== undefined } })
+      expect(result.body.classification as string | undefined).toBe(classification)
+    }
+  })
+
   it('#55: distinct ID-less Postmark payloads produce distinct hash-based dedup keys, and failed SNS SubscribeURL returns 502', async () => {
     const p1 = JSON.stringify({ RecordType: 'Delivery', Email: 'one@example.test' })
     const p2 = JSON.stringify({ RecordType: 'Delivery', Email: 'two@example.test' })

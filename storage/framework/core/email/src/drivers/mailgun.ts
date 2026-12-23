@@ -7,6 +7,7 @@ import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
 import { attachmentBytes } from '../attachment-content'
+import { attachmentContentId, isInlineAttachment } from '../mime'
 
 interface MailgunResponse {
   id: string
@@ -117,7 +118,12 @@ export class MailgunDriver extends BaseEmailDriver {
         message.attachments.forEach((attachment) => {
           const content = new Uint8Array(attachmentBytes(attachment))
 
-          formData.append('attachment', new Blob([content], { type: attachment.contentType }), attachment.filename)
+          const file = new Blob([content], { type: attachment.contentType })
+          // Mailgun matches `cid:` to an inline file by its name.
+          if (isInlineAttachment(attachment))
+            formData.append('inline', file, attachmentContentId(attachment))
+          else
+            formData.append('attachment', file, attachment.filename)
         })
       }
 

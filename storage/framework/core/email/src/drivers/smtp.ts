@@ -138,8 +138,9 @@ export class SMTPDriver extends BaseEmailDriver {
       username,
       password,
       allowInsecureAuth,
-      // Map 'tls' to 'starttls' for port 587 (STARTTLS), 'ssl' for port 465 (implicit TLS)
-      encryption: (rawEncryption === 'tls' ? 'starttls' : rawEncryption || null) as 'tls' | 'ssl' | 'starttls' | null,
+      // 'tls' means STARTTLS, except on 465: that port speaks TLS from the first
+      // byte, and a plain-text greeting there is waited for until it times out.
+      encryption: (rawEncryption === 'tls' ? (Number(port) === 465 ? 'ssl' : 'starttls') : rawEncryption || null) as 'tls' | 'ssl' | 'starttls' | null,
     }
   }
 

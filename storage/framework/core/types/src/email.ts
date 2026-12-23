@@ -688,6 +688,10 @@ export interface EmailAttachment {
   content: string | Uint8Array
   contentType?: string
   encoding?: 'base64' | 'binary' | 'hex' | 'utf8'
+  /** Content-ID of an image the HTML shows with `<img src="cid:...">`. */
+  cid?: string
+  /** Defaults to `'inline'` when `cid` is set, otherwise `'attachment'`. */
+  disposition?: 'attachment' | 'inline'
 }
 // Helper functions for all drivers
 
