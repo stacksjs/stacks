@@ -59,6 +59,16 @@ NotifyResult entries. Provider acceptance is not a final delivery receipt.
 or any failed channel, and accepts only a non-empty list of successes. Use it
 when a queued worker must retry partial fan-out instead of marking it sent.
 
+## Operator alerts
+
+`sendAlert({ title, detail?, fields?, state?, source?, url? })` tells the team, not a customer: it mails `config/notification.ts` `alerts.email` and posts to `alerts.discord.webhookUrl`, and only logs a warning when neither is set. It returns `{ mailed, posted, errors }`. For a scheduled task, attach the ready-made hook:
+
+~~~ts
+import { alertOnFailure } from '@stacksjs/notifications'
+
+schedule.command('buddy report:send').dailyAt('02:30').onFailure(alertOnFailure('Nightly report'))
+~~~
+
 ## Preferences and delivery tracking
 
 When userId exists, `notify` filters disabled channels using
