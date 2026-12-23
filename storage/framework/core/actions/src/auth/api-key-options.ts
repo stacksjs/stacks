@@ -55,7 +55,7 @@ function expiry(value: string | undefined, now: Date): Date | null {
   return date
 }
 
-export function parseMakeApiKeyArgs(args: readonly string[], now = new Date()): MakeApiKeyArgs {
+export function parseMakeApiKeyArgs(args: readonly string[], now: Date = new Date()): MakeApiKeyArgs {
   const owner = option(args, 'owner', 'o')
   const match = owner?.match(/^([A-Za-z][\w-]*):(\S+)$/)
   if (!match)

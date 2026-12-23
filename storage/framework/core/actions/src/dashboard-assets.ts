@@ -8,7 +8,7 @@ import { dashboardAppIconPath } from './dashboard-app-icon'
 
 // The dashboard's layouts share <main>. The app's UI router may target a
 // different container or disable client navigation entirely.
-export const dashboardRenderOptions = { router: { container: 'main' } } satisfies Pick<ServeOptions, 'router'>
+export const dashboardRenderOptions: Pick<ServeOptions, 'router'> = { router: { container: 'main' } }
 
 interface CachedAsset {
   body: string

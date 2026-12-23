@@ -57,7 +57,7 @@ export class ApprovalNotifications {
   constructor(
     private log: (message: string) => void,
     private notify: Notify | undefined = process.platform === 'darwin' ? notifyMac : undefined,
-    private retryDelay = (attempts: number) => Math.min(300_000, 5_000 * 4 ** (attempts - 1)),
+    private retryDelay: (attempts: number) => number = (attempts: number) => Math.min(300_000, 5_000 * 4 ** (attempts - 1)),
   ) {}
 
   start(): void {

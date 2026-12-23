@@ -40,7 +40,7 @@ export function dashboardLogFile(projectId: string): string {
 export const DASHBOARD_PORT_BASE = 3900
 
 /** A dashboard the daemon started stops itself after this long unused. */
-export const DASHBOARD_IDLE_EXIT_MS = 15 * 60 * 1000
+export const DASHBOARD_IDLE_EXIT_MS: number = 15 * 60 * 1000
 
 /** The daemon stops itself after this long with nothing to look after. */
-export const DAEMON_IDLE_EXIT_MS = 30 * 60 * 1000
+export const DAEMON_IDLE_EXIT_MS: number = 30 * 60 * 1000
