@@ -921,7 +921,9 @@ export async function ensureDeployEnvIsSet(cwd: string, environment: string): Pr
   if (['development', 'dev', 'local', 'test'].includes(environment))
     return
 
-  const fileName = `.env.${environment}`
+  // Not a second file beside `.env.stage`: the empty one would be read instead.
+  const { environmentFileName } = await import('@stacksjs/env')
+  const fileName = environmentFileName(environment, cwd)
   const filePath = join(cwd, fileName)
   const created = !existsSync(filePath)
 

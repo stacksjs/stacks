@@ -32,13 +32,14 @@ export interface DeploymentEnvironmentSource {
  * key it came with.
  */
 export async function loadDeploymentEnvironment(environment: string, source: DeploymentEnvironmentSource): Promise<boolean> {
-  const file = source.file ?? envFileForEnvironment(environment)
+  const file = source.file ?? envFileForEnvironment(environment, source.projectRoot)
   if (!existsSync(join(source.projectRoot, file)))
     return false
 
   const before = { accessKeyId: process.env.AWS_ACCESS_KEY_ID, sessionToken: process.env.AWS_SESSION_TOKEN }
   const { loadEnv } = await import('@stacksjs/env')
-  loadEnv({ path: file, env: environment, keysFile: '.env.keys', overload: true, quiet: true, cwd: source.projectRoot })
+  // The key is named after the file, which may be spelled the other way.
+  loadEnv({ path: file, env: source.file ? environment : file.slice('.env.'.length), keysFile: '.env.keys', overload: true, quiet: true, cwd: source.projectRoot })
   if (before.sessionToken && process.env.AWS_SESSION_TOKEN === before.sessionToken && process.env.AWS_ACCESS_KEY_ID !== before.accessKeyId)
     delete process.env.AWS_SESSION_TOKEN
   return true

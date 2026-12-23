@@ -4,6 +4,7 @@
  */
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
+import { withDeployedEnvironmentNames } from '@stacksjs/env/environment-names'
 import { path } from '@stacksjs/path'
 import { getErrorMessage } from '@stacksjs/utils'
 import type { CloudConfig } from '@stacksjs/ts-cloud'
@@ -13,7 +14,7 @@ import { CLOUDFORMATION_INLINE_TEMPLATE_BYTES, ensureTemplateBucket, templateBuc
 async function getCloudConfig(): Promise<CloudConfig | null> {
   try {
     const cloudConfig = await import(path.projectPath('config/cloud'))
-    return cloudConfig.tsCloud || null
+    return withDeployedEnvironmentNames(cloudConfig.tsCloud) || null
   }
   catch {
     return null

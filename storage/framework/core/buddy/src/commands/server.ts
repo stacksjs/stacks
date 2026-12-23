@@ -6,6 +6,7 @@ import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { intro, onUnknownSubcommand, outro, prompts } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
+import { deployedEnvironmentName } from '../declared-environments'
 import { mergeSshStatePin, resolveSshTarget, sshCliArgs, sshStatePin, type SshTarget } from './deploy-ssh-target'
 import {
   describeDisk,
@@ -587,6 +588,7 @@ export function server(buddy: CLI): void {
     .action(async (options: any) => {
       const perf = await intro('buddy server:first-boot')
       const api = await loadSshApi()
+      options.env = await deployedEnvironmentName(options.env)
       const { config } = await loadSshProject(options.env)
 
       const keyPath = options.sshKey || join(homedir(), '.ssh', 'id_ed25519.pub')
@@ -670,6 +672,7 @@ export function server(buddy: CLI): void {
     .action(async (host: string | undefined, options: any) => {
       const perf = options.json ? undefined : await intro('buddy server:doctor')
       const api = await loadSshApi()
+      options.env = await deployedEnvironmentName(options.env)
       const { config, target } = await loadSshProject(options.env)
 
       let host_ = host
@@ -699,6 +702,7 @@ export function server(buddy: CLI): void {
     .action(async (host: string | undefined, options: any) => {
       const perf = await intro('buddy server:setup')
       const api = await loadSshApi()
+      options.env = await deployedEnvironmentName(options.env)
       const { config, target } = await loadSshProject(options.env)
 
       let host_ = host
@@ -778,6 +782,7 @@ export function server(buddy: CLI): void {
     .action(async (host: string | undefined, options: any) => {
       const asJson = options.json === true
       const perf = asJson ? undefined : await intro('buddy server:trust')
+      options.env = await deployedEnvironmentName(options.env)
       const { target } = await loadSshProject(options.env)
 
       let host_ = host

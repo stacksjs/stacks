@@ -99,11 +99,20 @@ describe('naming the environment a deploy is for', () => {
     expect(resolveDeploymentEnvironment({ positional: 'qa' })).toBe('qa')
   })
 
+  it('keeps the server of a project that declares stage', () => {
+    const short = { ...config, environments: { production: {}, stage: { domainPrefix: 'stage' } } } as any
+    for (const typed of ['stage', 'staging']) {
+      const environment = resolveDeploymentEnvironment({ positional: typed }, Object.keys(short.environments))
+      // The server and the stack are named after this.
+      expect(environment).toBe('stage')
+      expect(undeclaredEnvironmentProblem(short, environment)).toBeUndefined()
+      expect((applyEnvironmentToSites(config.sites, environment, short) as any).main).toMatchObject({ domain: 'stage.app.test', env: { APP_ENV: 'stage' } })
+    }
+  })
+
   it('refuses one that would take production\'s addresses', () => {
     expect(undeclaredEnvironmentProblem(config, 'qa')).toContain('app.test')
     expect(undeclaredEnvironmentProblem(config, 'staging')).toBeUndefined()
-    // Declared under the short name, which nothing downstream looks up.
-    expect(undeclaredEnvironmentProblem({ ...config, environments: { stage: { domainPrefix: 'staging' } } }, 'staging')).toContain('Rename it to \'staging\'')
     expect(undeclaredEnvironmentProblem(config, 'production')).toBeUndefined()
     expect(undeclaredEnvironmentProblem(config, 'qa', 'qa.app.test')).toBeUndefined()
     expect(undeclaredEnvironmentProblem({ sites: config.sites } as any, 'qa')).toBeUndefined()

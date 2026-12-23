@@ -778,7 +778,8 @@ export function mailCommands(buddy: CLI): void {
       // reporting success and advising you to set the very variables it had
       // just ignored. Load the target environment's decrypted secrets first,
       // exactly as `buddy deploy` does, so the two paths provision alike.
-      const environment = resolveProvisionEnvironment(options.env, process.env.APP_ENV)
+      const named = resolveProvisionEnvironment(options.env, process.env.APP_ENV)
+      const environment = named && await (await import('../declared-environments')).deployedEnvironmentName(named)
       if (!environment) {
         await log.error(
           'mail:provision will not guess an environment. It provisions onto a shared mail server, '

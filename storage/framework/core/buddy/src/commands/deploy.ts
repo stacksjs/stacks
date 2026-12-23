@@ -43,6 +43,8 @@ import { resolveBackupKey } from '../backup-encryption'
 import { backupPolicyProblems, resolveBackupDestination, resolveBackupPolicy } from '../database-backup'
 import { findUnbackedManagedServices, hasOffsiteBackupDestination, unbackedDataMessage } from '../unbacked-data'
 import { applySecurityWaf } from '../waf-config'
+import { declaredEnvironments } from '../declared-environments'
+import { environmentFileName, withDeployedEnvironmentNames } from '@stacksjs/env/environment-names'
 import { applyDeploymentDomainOverride, createDeploymentPreview, deploymentPreviewJsonPrefix, formatDeploymentPreview, resolveDeploymentEnvironment, undeclaredEnvironmentProblem } from './deploy-preview'
 import { rpxCertificateRenewalScript } from './deploy-cert-renewal'
 import { buildPreviewTeardownScript, previewDomain, previewHasSymlinkPaths, previewTarget, runPreviewDeploy } from './preview-deploy'
@@ -623,7 +625,9 @@ export async function loadTsCloudConfig(envName?: string): Promise<TsCloudConfig
     const hostOverlay = resolvePrivateCloudOverlay({ cwd: p.projectPath() })
     for (const warning of hostOverlay.warnings)
       log.warn(warning)
-    const withOverlay = mod.tsCloud ? applyPrivateCloudOverlay(mod.tsCloud, hostOverlay.overlay) : mod.tsCloud
+    const withOverlay = mod.tsCloud
+      ? applyPrivateCloudOverlay(withDeployedEnvironmentNames(mod.tsCloud), withDeployedEnvironmentNames(hostOverlay.overlay))
+      : mod.tsCloud
     // `security.waf` drives the deploy target's firewall; an explicit compute.waf still wins.
     const applied = applySecurityWaf(withOverlay, securityConfig?.waf, resolveProvider(withOverlay))
     for (const warning of applied.warnings)
@@ -1119,9 +1123,8 @@ done`,
  * whatever the developer runs locally.
  */
 function deployEnvFile(environment: string): string {
-  return environment === 'development' && !existsSync(p.projectPath('.env.development'))
-    ? '.env'
-    : envFileForEnvironment(environment)
+  const file = envFileForEnvironment(environment, p.projectPath())
+  return environment === 'development' && !existsSync(p.projectPath(file)) ? '.env' : file
 }
 
 export async function resolveDeployEnvValues(
@@ -5599,7 +5602,7 @@ export async function reconcileMailDns(res: MailTenantResult, ip: string, logger
    * nameservers actually belong to. `buddy doctor` reports the same thing
    * without a deploy ("Mail DNS provider").
    */
-  const envFile = envFileForEnvironment(process.env.APP_ENV || 'production')
+  const envFile = envFileForEnvironment(process.env.APP_ENV || 'production', p.projectPath())
   const byHand = async (reason: string, knownProvider?: string): Promise<void> => {
     const ns = knownProvider ? { nameservers: [] as string[] } : await resolveZoneNameservers(domain).catch(() => ({ nameservers: [] as string[] }))
     const provider = knownProvider ?? dnsProviderNameFromNameservers(ns.nameservers)
@@ -6422,7 +6425,7 @@ export async function reconcileHetznerDns(sites: Record<string, any>, ip: string
  * port, deploys through the ordinary attach path, and undoes it on removal.
  */
 export async function runPreviewCommand(name: string, options: { base?: string, verbose?: boolean }, action: 'deploy' | 'remove'): Promise<void> {
-  const base = resolveDeploymentEnvironment({ option: options.base }) as 'production' | 'staging' | 'development'
+  const base = resolveDeploymentEnvironment({ option: options.base }, await declaredEnvironments()) as 'production' | 'staging' | 'development'
 
   // Read the selected file completely before the explicit preview config
   // reload. Shared CLI startup can already have evaluated app config, and
@@ -6773,13 +6776,13 @@ function refuseUndeclaredEnvironment(config: TsCloudConfig, environment: string,
   process.exit(ExitCode.InvalidArgument)
 }
 
-export function runDeployAction(envArg: string | undefined, options: DeployOptions): Promise<void> {
+export async function runDeployAction(envArg: string | undefined, options: DeployOptions): Promise<void> {
   const environment = resolveDeploymentEnvironment({
     positional: envArg,
     option: (options as unknown as { env?: string }).env,
     staging: options.staging,
     development: options.dev,
-  })
+  }, await declaredEnvironments())
   return deployToEnvironment(environment, options)
 }
 
@@ -7173,7 +7176,7 @@ function loadAwsCredentialsFromEnv(): { accessKeyId?: string, secretAccessKey?: 
 
   // Try environment-specific file first (e.g., .env.staging, .env.production)
   const envFiles = [
-    p.projectPath(`.env.${environment}`),
+    p.projectPath(environmentFileName(environment, p.projectPath())),
     p.projectPath('.env'),
   ]
 
@@ -7251,7 +7254,7 @@ async function checkIfAwsIsBootstrapped(options?: DeployOptions) {
         }
         hasCredentials = true
         const environment = process.env.APP_ENV || process.env.NODE_ENV || 'production'
-        log.success(`Using AWS credentials from .env.${environment}`)
+        log.success(`Using AWS credentials from ${environmentFileName(environment, p.projectPath())}`)
       }
     }
 

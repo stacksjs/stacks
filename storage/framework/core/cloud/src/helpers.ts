@@ -15,6 +15,7 @@ import {
   SSMClient,
 } from '@stacksjs/ts-cloud'
 import { config } from '@stacksjs/config'
+import { declaredEnvironmentName, withDeployedEnvironmentNames } from '@stacksjs/env/environment-names'
 import { err, handleError, ok } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { path as p } from '@stacksjs/path'
@@ -46,7 +47,7 @@ export async function loadCloudStackConfig(): Promise<CloudStackConfig> {
     return {}
 
   const mod = await import(file)
-  return (mod.tsCloud ?? {}) as CloudStackConfig
+  return withDeployedEnvironmentNames((mod.tsCloud ?? {}) as CloudStackConfig)
 }
 
 /**
@@ -82,7 +83,7 @@ export async function stacksCloudName(cloud?: CloudStackConfig): Promise<string>
  */
 export async function stacksCloudRegion(cloud?: CloudStackConfig, environment: string = cloudEnvironment()): Promise<string> {
   const { project, environments } = cloud ?? await loadCloudStackConfig()
-  return process.env.AWS_REGION || environments?.[environment]?.region || project?.region || 'us-east-1'
+  return process.env.AWS_REGION || environments?.[declaredEnvironmentName(environment, Object.keys(environments))]?.region || project?.region || 'us-east-1'
 }
 
 /**

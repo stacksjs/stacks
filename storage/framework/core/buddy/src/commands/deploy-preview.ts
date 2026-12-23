@@ -1,5 +1,5 @@
 import { configDnsDomains, desiredDnsRecords, dnsRecordSkipReason } from '@stacksjs/dns'
-import { normalizeEnvironmentName } from '@stacksjs/env/integrations'
+import { declaredEnvironmentName } from '@stacksjs/env/environment-names'
 import type { DnsConfig } from '@stacksjs/types'
 import type { TsCloudConfig } from './deploy'
 import { resolveDeploymentMode, resolveDeployPipeline } from './deploy-box-pipeline'
@@ -55,15 +55,15 @@ export interface ResolveDeploymentEnvironmentOptions {
 }
 
 /**
- * The environment a deploy command names. `prod`, `stage` and `dev` are the
- * long names: the config and the env files are looked up by those, and a
- * spelling neither knew was deployed as production.
+ * The environment a deploy command names, by the name it is deployed under.
+ * `declared` are the ones config/cloud.ts has: a project that writes `stage`
+ * is reached by `staging` too, and the reverse.
  */
-export function resolveDeploymentEnvironment(options: ResolveDeploymentEnvironmentOptions): string {
+export function resolveDeploymentEnvironment(options: ResolveDeploymentEnvironmentOptions, declared: readonly string[] = []): string {
   const requested = options.positional
     || options.option
     || (options.staging ? 'staging' : options.development ? 'development' : 'production')
-  return normalizeEnvironmentName(requested) ?? requested
+  return declaredEnvironmentName(requested, declared)
 }
 
 /**
@@ -80,11 +80,6 @@ export function undeclaredEnvironmentProblem(config: DeploymentPreviewConfig | u
   const domains = [...new Set(Object.values(config?.sites ?? {}).flatMap(site => strings(site?.domain)))]
   if (domains.length === 0)
     return undefined
-  // Everything downstream looks the environment up by its long name, so a
-  // short key is as good as none.
-  const short = declared.find(name => normalizeEnvironmentName(name) === environment)
-  if (short)
-    return `config/cloud.ts declares '${short}', which is read as '${environment}'. Rename it to '${environment}' under \`environments\`, and .env.${short} to .env.${environment}. As it is, this would deploy to production's addresses: ${domains.join(', ')}.`
   return `config/cloud.ts declares no '${environment}' environment (it has: ${declared.join(', ')}), so this would deploy to production's addresses: ${domains.join(', ')}. `
     + `Declare it under \`environments\`, for example ${environment}: { type: '${environment}', domainPrefix: '${environment}' }, or name an address with --domain.`
 }

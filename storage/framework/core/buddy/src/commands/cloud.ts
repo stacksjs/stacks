@@ -7,6 +7,8 @@ import process from 'node:process'
 import { intro, italic, log, onUnknownSubcommand, outro, prompts, runCommand, text, underline } from '@stacksjs/cli'
 import { path as p } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
+import { withDeployedEnvironmentNames } from '@stacksjs/env/environment-names'
+import { deployedEnvironmentName } from '../declared-environments'
 import { resultFailed } from '../result'
 import { cdnPurgeRequest, confirmDeletion, runCleanupSteps, useAwsCredentials } from '../cloud-operations'
 import { isSshPipelineProvider, sshFleetFromConfigAndState } from './deploy-ssh-target'
@@ -748,9 +750,10 @@ async function runCloudDiff(): Promise<string | undefined> {
       import('@stacksjs/ts-cloud'),
       import('@stacksjs/cloud'),
     ])
-    const { tsCloud: cloudConfig } = await import(p.projectPath('config/cloud'))
+    const { tsCloud } = await import(p.projectPath('config/cloud'))
+    const cloudConfig = withDeployedEnvironmentNames(tsCloud)
 
-    const environment = cloudEnvironment() as 'production' | 'staging' | 'development'
+    const environment = await deployedEnvironmentName(cloudEnvironment()) as 'production' | 'staging' | 'development'
     const template = new InfrastructureGenerator({ config: withComplianceDefaults(cloudConfig), environment }).generate().toJSON()
     const result = await diffStackTemplate(template, { config: cloudConfig })
 
@@ -785,9 +788,9 @@ export function cloud(buddy: CLI): void {
       try {
         const { createCloudDriver } = await import('@stacksjs/ts-cloud')
         const { loadTsCloudConfig } = await import('./deploy')
-        const config = await loadTsCloudConfig(options.env)
+        const environment = await deployedEnvironmentName(options.env || 'production') as EnvironmentType
+        const config = await loadTsCloudConfig(environment)
         if (!config?.project?.slug) throw new Error('config/cloud.ts must declare tsCloud.project.slug')
-        const environment = (options.env || 'production') as EnvironmentType
         const nativeConfig = config as NativeCloudConfig
         const driver = createCloudDriver({ config: nativeConfig })
         if (!driver.applyComputeChanges) throw new Error('This cloud provider does not support configured compute changes')
@@ -1308,7 +1311,7 @@ export function cloud(buddy: CLI): void {
       const { formatInventory, probeHostRoutes } = await import('@stacksjs/ts-cloud')
       const { loadTsCloudConfig } = await import('./deploy')
 
-      const environment = String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production')
+      const environment = await deployedEnvironmentName(String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production'))
       const tsCloudConfig = await loadTsCloudConfig(options.env ? environment : undefined)
       const slug = tsCloudConfig?.project?.slug || 'app'
       await assertFleetProvider(tsCloudConfig, 'cloud:sites')
@@ -1380,7 +1383,7 @@ export function cloud(buddy: CLI): void {
       }
 
       const { loadTsCloudConfig } = await import('./deploy')
-      const environment = String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production')
+      const environment = await deployedEnvironmentName(String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production'))
       const tsCloudConfig = await loadTsCloudConfig(options.env ? environment : undefined)
       const inventory = await cloud.listDeployedSites({
         config: tsCloudConfig,
@@ -1434,7 +1437,7 @@ export function cloud(buddy: CLI): void {
       if (!options.server)
         return await refuse('Which server? Pass --server <name|owner-slug>. `buddy cloud:sites` lists them.')
 
-      const environment = String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production')
+      const environment = await deployedEnvironmentName(String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production'))
       const tsCloudConfig = await loadTsCloudConfig(options.env ? environment : undefined)
       const slug = tsCloudConfig?.project?.slug || 'app'
       await assertFleetProvider(tsCloudConfig, 'cloud:attach')
@@ -1535,7 +1538,7 @@ export function cloud(buddy: CLI): void {
         return await refuse(error instanceof Error ? error.message : String(error))
       }
 
-      const environment = String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production')
+      const environment = await deployedEnvironmentName(String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production'))
       const tsCloudConfig = await loadTsCloudConfig(options.env ? environment : undefined)
       await assertFleetProvider(tsCloudConfig, 'cloud:rename')
 
@@ -1626,7 +1629,7 @@ export function cloud(buddy: CLI): void {
       } = await import('@stacksjs/ts-cloud')
       const { loadTsCloudConfig } = await import('./deploy')
 
-      const environment = String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production')
+      const environment = await deployedEnvironmentName(String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production'))
       const tsCloudConfig = await loadTsCloudConfig(options.env ? environment : undefined)
       await assertFleetProvider(tsCloudConfig, 'cloud:destroy')
 
@@ -1753,7 +1756,7 @@ export function cloud(buddy: CLI): void {
       if (!options.to)
         return await refuse('Move it where? Pass --to <name|owner-slug>. `buddy cloud:sites` lists them.')
 
-      const environment = String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production')
+      const environment = await deployedEnvironmentName(String(options.env || process.env.APP_ENV || process.env.NODE_ENV || 'production'))
       const tsCloudConfig = await loadTsCloudConfig(options.env ? environment : undefined)
       const slug = String(tsCloudConfig?.project?.slug || 'app')
       await assertFleetProvider(tsCloudConfig, 'cloud:move')

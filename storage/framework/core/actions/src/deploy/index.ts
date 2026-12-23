@@ -257,12 +257,11 @@ if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
   const environment = process.env.APP_ENV || process.env.NODE_ENV || 'production'
 
   // Try environment-specific file first (e.g., .env.staging, .env.production)
+  const { decryptEnvValue, environmentFileName } = await import('@stacksjs/env')
   const envFiles = [
-    p.projectPath(`.env.${environment}`),
+    p.projectPath(environmentFileName(environment, p.projectPath())),
     p.projectPath('.env'),
   ]
-
-  const { decryptEnvValue } = await import('@stacksjs/env')
 
   for (const envPath of envFiles) {
     if (existsSync(envPath)) {

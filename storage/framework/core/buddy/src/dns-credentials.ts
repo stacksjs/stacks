@@ -10,6 +10,8 @@
  * Nothing here ever returns or prints a value, only whether a key is set.
  */
 
+import { environmentFileName } from '@stacksjs/env/environment-names'
+
 export type DnsProviderName = 'porkbun' | 'cloudflare' | 'route53' | 'godaddy'
 
 /**
@@ -41,8 +43,8 @@ export function isKnownDnsProvider(provider: unknown): provider is DnsProviderNa
 }
 
 /** The env file a deploy to `environment` loads: `.env.production` for production. */
-export function envFileForEnvironment(environment = 'production'): string {
-  return `.env.${environment || 'production'}`
+export function envFileForEnvironment(environment = 'production', directory?: string): string {
+  return environmentFileName(environment || 'production', directory)
 }
 
 /**

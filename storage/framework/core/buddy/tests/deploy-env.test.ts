@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encryptedEnvFileNames } from '../src/commands/deploy'
@@ -48,6 +48,16 @@ describe('ensureDeployEnvIsSet', () => {
 
     expect(readFileSync(join(cwd, '.env.production'), 'utf-8')).toContain('DOTENV_PUBLIC_KEY_PRODUCTION')
     expect(readFileSync(join(cwd, '.env.keys'), 'utf-8')).toContain('DOTENV_PRIVATE_KEY_PRODUCTION')
+  })
+
+  it('leaves an environment that has its file under the short name with one file', async () => {
+    const cwd = project()
+    writeFileSync(join(cwd, '.env.stage'), 'APP_NAME=x\n')
+
+    await ensureDeployEnvIsSet(cwd, 'staging')
+
+    expect(isEnvFileEncrypted(readFileSync(join(cwd, '.env.stage'), 'utf-8'))).toBe(true)
+    expect(existsSync(join(cwd, '.env.staging'))).toBe(false)
   })
 
   it('creates it empty, copying nothing out of .env', async () => {

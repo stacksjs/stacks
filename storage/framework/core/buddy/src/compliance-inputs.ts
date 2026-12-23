@@ -343,11 +343,14 @@ async function gatherCloudComplianceInputs(
 
   try {
     const mod = await import(file) as { tsCloud?: Record<string, any> }
-    const raw = mod.tsCloud
+    const { declaredEnvironmentName, withDeployedEnvironmentNames } = await import('@stacksjs/env/environment-names')
+    const raw = withDeployedEnvironmentNames(mod.tsCloud)
     if (!raw || typeof raw !== 'object')
       return { environment, synthesisError: 'config/cloud.ts does not export `tsCloud`.' }
 
-    const cloudConfig = raw.environments?.[environment]
+    // As the project declares it: `stage` is deployed, and named, as `stage`.
+    const name = declaredEnvironmentName(environment, Object.keys(raw.environments ?? {})) as typeof environment
+    const cloudConfig = raw.environments?.[name]
       ? raw
       : { ...raw, environments: { ...raw.environments, [environment]: { type: environment } } }
 
@@ -355,7 +358,7 @@ async function gatherCloudComplianceInputs(
       import('@stacksjs/ts-cloud'),
       import('@stacksjs/cloud'),
     ])
-    const generator = new InfrastructureGenerator({ config: withComplianceDefaults(cloudConfig as any), environment })
+    const generator = new InfrastructureGenerator({ config: withComplianceDefaults(cloudConfig as any), environment: name })
     const template = JSON.parse(generator.generate().toJSON()) as Record<string, unknown>
     return { environment, template }
   }
