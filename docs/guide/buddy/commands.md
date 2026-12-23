@@ -3392,7 +3392,7 @@ Format your project codebase
 | `-w`, `--write` | Write changes to files | boolean, optional | `false` |
 | `-c`, `--check` | Check formatting without making changes | boolean, optional | `false` |
 | `--no-ignore` | Bypass default and configured ignore patterns | boolean, optional, negated | `true` |
-| `--verbose` | Enable verbose output | boolean, optional | `false` |
+| `--verbose` | Show every finding with its source, also when piped | boolean, optional | `false` |
 
 Examples:
 
@@ -3413,7 +3413,7 @@ Check formatting without making changes
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--no-ignore` | Bypass default and configured ignore patterns | boolean, optional, negated | `true` |
-| `--verbose` | Enable verbose output | boolean, optional | `false` |
+| `--verbose` | Show every finding with its source, also when piped | boolean, optional | `false` |
 
 Examples:
 
@@ -4263,7 +4263,7 @@ Lint your project codebase
 | `--stx` | Run the stx conformance checks instead of code style | boolean, optional | `false` |
 | `--max-warnings` | Fail when warnings exceed this count | value, required | - |
 | `--no-ignore` | Bypass default and configured ignore patterns (e.g. *.test.ts) | boolean, optional, negated | `true` |
-| `--verbose` | Enable verbose output | boolean, optional | `false` |
+| `--verbose` | Show every finding with its source, also when piped | boolean, optional | `false` |
 
 Examples:
 
@@ -4285,7 +4285,7 @@ Fix lint errors in your project codebase
 | --- | --- | --- | --- |
 | `--max-warnings` | Fail when warnings exceed this count | value, required | - |
 | `--no-ignore` | Bypass default and configured ignore patterns (e.g. *.test.ts) | boolean, optional, negated | `true` |
-| `--verbose` | Enable verbose output | boolean, optional | `false` |
+| `--verbose` | Show every finding with its source, also when piped | boolean, optional | `false` |
 
 Examples:
 
