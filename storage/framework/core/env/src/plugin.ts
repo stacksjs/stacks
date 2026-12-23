@@ -373,10 +373,17 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
       // was actually applied, not the parsed count — the old message said
       // "loaded 64 variables" even when it had injected none of them, which
       // is precisely what hid the decryption failure above.
-      if (!quiet && !process.env.__ENV_LOADED__) {
+      //
+      // A person at a terminal gets it every time. Piped output (a script, CI,
+      // a coding agent) gets it only when it says something: nothing applied.
+      // Otherwise it is one more line in every command's output for the reader
+      // to filter out.
+      const total = Object.keys(parsed).length
+      const worthSaying = process.stderr.isTTY || (applied === 0 && total > 0)
+      if (!quiet && worthSaying && !process.env.__ENV_LOADED__) {
         // Environment diagnostics belong on stderr so commands with a
         // machine-readable stdout contract can be piped and parsed safely.
-        console.error(`[env] loaded ${applied}/${Object.keys(parsed).length} variables from ${envPath}`)
+        console.error(`[env] loaded ${applied}/${total} variables from ${envPath}`)
         process.env.__ENV_LOADED__ = '1'
       }
     }
