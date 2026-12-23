@@ -106,7 +106,11 @@ async function resolveDashboardWindowTitle(): Promise<string> {
 }
 
 /** The supervisor owns the native window so its webviews survive worker swaps. */
-export async function openDashboardNativeWindow(url: string, verbose: boolean, signal?: AbortSignal) {
+export async function openDashboardNativeWindow(
+  url: string,
+  verbose: boolean,
+  signal?: AbortSignal,
+): Promise<Bun.Subprocess<'inherit' | 'ignore', 'inherit' | 'ignore', 'inherit'> | undefined> {
   if (signal?.aborted)
     return undefined
   if (process.env.STACKS_NO_NATIVE === '1') {

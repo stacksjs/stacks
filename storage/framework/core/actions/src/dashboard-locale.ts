@@ -4,8 +4,13 @@ import { ensureLocalesLoaded } from '@stacksjs/i18n'
 
 const localeCookie = 'stacks_dashboard_locale'
 
+export type DashboardLocaleResolver = (request: Request) => Response | {
+  locale: string
+  responseHeaders: { 'Content-Language': string, Vary: string }
+}
+
 /** Enable language negotiation on the dashboard's unprefixed page URLs. */
-export async function prepareDashboardLocale(options: DashboardOptions['i18n']) {
+export async function prepareDashboardLocale(options: DashboardOptions['i18n']): Promise<DashboardLocaleResolver | undefined> {
   if (!options?.locales.length)
     return undefined
 

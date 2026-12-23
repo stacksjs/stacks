@@ -94,7 +94,13 @@ function response(data: object, status = 200): Response {
   })
 }
 
-export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions) {
+export interface DashboardSoftwareUpdateRoutes {
+  '/__buddy/software-update': (request: Request) => Promise<Response>
+  '/__buddy/software-update/install': (request: Request) => Promise<Response>
+  '/__buddy/software-update/restart': (request: Request) => Promise<Response>
+}
+
+export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions): DashboardSoftwareUpdateRoutes {
   const resolveRelease = options.resolveRelease ?? latestRelease
   const stateFile = stacksHome('buddy/software-update/status.sqlite')
   const checkedBySource: Partial<Record<Source, { at: number, version: string | null }>> = {}

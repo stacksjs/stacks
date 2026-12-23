@@ -42,7 +42,7 @@ function fileTitle(name: string): string {
   return name.split(/[-_.]/).map(part => acronyms.has(part) ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1)).join(' ')
 }
 
-export function listConfigFiles(directory: string) {
+export function listConfigFiles(directory: string): Array<{ name: string, title: string }> {
   if (!lstatSync(directory, { throwIfNoEntry: false })?.isDirectory())
     return []
 
