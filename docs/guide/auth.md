@@ -308,6 +308,7 @@ built before someone can sign in:
 | `/register` | Create an account, with the same social buttons |
 | `/forgot-password` | Request a reset link |
 | `/password/reset/{token}` | Where that emailed link lands. Change the address with `config.auth.passwordReset.url` |
+| `/confirm-password` | Asks a signed-in person for their password again, then returns to the page that needed it. See [asking for the password again](#ask-for-the-password-again) |
 | `/auth/magic/{token}` | Where a magic link lands. It posts the token rather than consuming it on GET, because mail scanners prefetch links |
 
 `GET /login` renders the page while `POST /login` reaches the API, because the
@@ -361,6 +362,25 @@ route.get('/account', 'Actions/AccountAction').middleware('auth')
 ```
 
 The available aliases include `auth`, `guest`, `abilities`, `role`, `permission`, `verified`, and `throttle`.
+
+## Ask for the password again
+
+Put `password.confirm` after `auth` on a route that should need more than an
+open session, such as billing or API keys:
+
+```ts
+route.get('/settings/keys', 'Actions/KeysAction').middleware('auth').middleware('password.confirm')
+```
+
+A browser is sent to `/confirm-password` and back to the page it asked for. An
+API client gets `423`, sends `POST /confirm-password` `{ password }`, and
+repeats its request. The confirmation lasts three hours
+(`auth.passwordConfirmTimeout`, in seconds; `password.confirm:600` sets it for
+one route) and covers only the session or token that made it, so confirming on
+one device does not open the page on another.
+
+Confirmations are kept in the memory of the process. An app that runs several
+passes a shared store to `setPasswordConfirmationStore()`.
 
 ## Verify email addresses
 

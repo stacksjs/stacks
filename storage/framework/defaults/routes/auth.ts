@@ -194,6 +194,9 @@ route.group({ prefix: '/password' }, () => {
   route.post('/verify-token', 'Actions/Password/VerifyResetTokenAction').rateLimit(10, 'minute')
 })
 
+// Where `password.confirm` sends a signed-in person to type their password again.
+route.post('/confirm-password', 'Actions/Password/ConfirmPasswordAction').middleware('auth').rateLimit(5, 'minute')
+
 // Discoverable passkeys: canonical JSON ceremonies, independent concurrent browser attempts.
 // Public flows carry a one-use ceremony capability; enrollment and removal also require auth/CSRF.
 route.post('/auth/passkeys/authentication/options', 'Actions/Auth/PasskeyAuthenticationOptionsAction').skipCsrf().rateLimit(10, 'minute')

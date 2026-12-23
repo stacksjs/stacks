@@ -116,7 +116,7 @@ describe('createPasswordConfirmMiddleware', () => {
 
     const res = await defaultMw(htmlReq, () => new Response('billing'))
     expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe('/confirm-password')
+    expect(res.headers.get('location')).toBe('/confirm-password?redirect=%2Fbilling%2Fcancel')
 
     const customMw = createPasswordConfirmMiddleware({
       redirectTo: '/auth/verify-password',
@@ -124,7 +124,7 @@ describe('createPasswordConfirmMiddleware', () => {
     })
     const res2 = await customMw(htmlReq, () => new Response('billing'))
     expect(res2.status).toBe(302)
-    expect(res2.headers.get('location')).toBe('/auth/verify-password')
+    expect(res2.headers.get('location')).toBe('/auth/verify-password?redirect=%2Fbilling%2Fcancel')
   })
 
   test('allows request through when password was confirmed within timeout, then blocks after expiry', async () => {

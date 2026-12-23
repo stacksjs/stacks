@@ -414,7 +414,7 @@ describe('Password confirmation TTL, expiry, LRU eviction, and middleware edge c
       () => new Response('allowed'),
     )
     expect(htmlRes.status).toBe(302)
-    expect(htmlRes.headers.get('location')).toBe('/auth/confirm')
+    expect(htmlRes.headers.get('location')).toBe('/auth/confirm?redirect=%2Fsettings%2Fdanger')
     expect(htmlRes.headers.get('cache-control')).toBe('no-store')
 
     // Confirmed request passes through to handler

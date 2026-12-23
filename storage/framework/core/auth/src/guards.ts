@@ -18,6 +18,7 @@ import {
   getDefaultRememberTokenStore,
   REMEMBER_COOKIE_NAME,
   revokeRememberTokens,
+  REMEMBER_ROTATION_GRACE_SECONDS,
   verifyRememberCookie,
 } from './remember-me'
 import { rememberMeAllowed } from './session-policy'
@@ -166,7 +167,7 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser> implements AuthGuard<T
     const cookieName = this.options.rememberCookieName ?? REMEMBER_COOKIE_NAME
     const rememberCookie = extractRememberCookie(req, cookieName)
     if (rememberCookie) {
-      const result = await verifyRememberCookie(rememberCookie, this.rememberStore(), { cookieName })
+      const result = await verifyRememberCookie(rememberCookie, this.rememberStore(), { cookieName, graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS })
       if (result.valid && result.userId !== undefined) {
         const rememberedUser = await this.options.provider.retrieveById(result.userId)
         if (rememberedUser) {

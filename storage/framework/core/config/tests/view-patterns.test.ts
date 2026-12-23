@@ -128,7 +128,7 @@ const ALL_BUNDLES = new Set(['auth', 'dashboard', 'delivery', 'email', 'forms', 
 const NO_BUNDLES = new Set<string>()
 
 // `two-factor` is the second-factor setup page (stacksjs/stacks#3601).
-const AUTH_PAGES = ['login.stx', 'register.stx', 'forgot-password.stx', 'reset-password.stx', 'password', 'auth', 'two-factor']
+const AUTH_PAGES = ['login.stx', 'register.stx', 'forgot-password.stx', 'reset-password.stx', 'confirm-password.stx', 'password', 'auth', 'two-factor']
 // The pages whose routes live in `defaults/routes/dashboard.ts`: the
 // `/dashboard` stub, and the feedback form, which posts to
 // `/api/feedback/{token}` from that file.

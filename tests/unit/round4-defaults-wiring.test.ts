@@ -1,6 +1,6 @@
 import type { EnhancedRequest } from '@stacksjs/bun-router'
 import { Database } from 'bun:sqlite'
-import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn, setSystemTime } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -622,12 +622,23 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
           const rotated = (req as any)._responseHeaders?.['Set-Cookie']
           expect(rotated).toEqual([expect.any(String)])
           expect(decodeURIComponent(rotated[0])).toContain(`${REMEMBER_COOKIE_NAME}=55|`)
-          // Old selector must have been consumed (rotated)
-          expect(store.findBySelector(created.selector)).toBeNull()
-          expect(store.size).toBe(1)
+          // The old token is replaced, and ends shortly.
+          expect(store.findBySelector(created.selector)?.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 30_000)
         })
 
-        // Replaying the old cookie now fails with 401 and clears the cookie
+        // A request the page sent alongside the first still carries the old
+        // cookie. It is signed in, and leaves the new cookie alone.
+        const siblingReq = makeEnhancedRequest('https://app.example.test/dashboard', {
+          headers: { cookie: created.cookie },
+        })
+        await runWithRequest(siblingReq, async () => {
+          await AuthMiddleware.handle(siblingReq)
+          expect((siblingReq._authenticatedUser as any)?.id).toBe(55)
+          expect((siblingReq as any)._responseHeaders?.['Set-Cookie']).toBeUndefined()
+        })
+
+        // Replayed later, the old cookie fails with 401 and is cleared
+        setSystemTime(new Date(Date.now() + 31_000))
         const replayReq = makeEnhancedRequest('https://app.example.test/dashboard', {
           headers: { cookie: created.cookie },
         })
@@ -637,6 +648,7 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
             expect.stringContaining(`${REMEMBER_COOKIE_NAME}=; Path=/; Max-Age=0`),
           ])
         })
+        setSystemTime()
 
         // Also verify DatabaseRememberTokenStore works seamlessly against our migrated remember_tokens table
         const dbStore = new DatabaseRememberTokenStore()
@@ -648,10 +660,11 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
         await runWithRequest(dbReq, async () => {
           await AuthMiddleware.handle(dbReq)
           expect((dbReq._authenticatedUser as any)?.id).toBe(55)
-          expect(await dbStore.findBySelector(dbToken.selector)).toBeNull()
+          expect((await dbStore.findBySelector(dbToken.selector))?.lastUsedAt).toBeInstanceOf(Date)
         })
       }
       finally {
+        setSystemTime()
         setDefaultRememberTokenStore(previousStore)
       }
     })

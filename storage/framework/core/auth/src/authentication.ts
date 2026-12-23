@@ -36,7 +36,7 @@ import { authenticatedImpersonationService, clearRequestImpersonation, resolveRe
 import type { AuthGuard, AuthGuardFactory } from './guards'
 import { StatefulAuthGuard } from './guards'
 import type { RememberTokenStore } from './remember-me'
-import { extractRememberCookie, getDefaultRememberTokenStore, revokeRememberTokens, setDefaultRememberTokenStore, verifyRememberCookie } from './remember-me'
+import { extractRememberCookie, getDefaultRememberTokenStore, REMEMBER_ROTATION_GRACE_SECONDS, revokeRememberTokens, setDefaultRememberTokenStore, verifyRememberCookie } from './remember-me'
 
 /**
  * The signed-in user on a request is the User model row this class resolves
@@ -877,7 +877,7 @@ export class Auth {
     if (!bearerToken && !impersonating && currentRequest) {
       const rememberCookie = extractRememberCookie(currentRequest)
       if (rememberCookie) {
-        const verified = await verifyRememberCookie(rememberCookie, this.getRememberTokenStore())
+        const verified = await verifyRememberCookie(rememberCookie, this.getRememberTokenStore(), { graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS })
         if (verified.valid && verified.userId !== undefined) {
           const numericId = Number(verified.userId)
           user = Number.isFinite(numericId) ? (await this.findUserById(numericId)) ?? undefined : undefined

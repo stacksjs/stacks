@@ -28,6 +28,7 @@ describe('auth card semantic theme roles (stacksjs/stacks#3653)', () => {
     ['ForgotPasswordDashboard', '<ForgotPasswordDashboard></ForgotPasswordDashboard>'],
     ['ResetPasswordDashboard', '<ResetPasswordDashboard></ResetPasswordDashboard>'],
     ['TwoFactorLogin', '<TwoFactorLogin></TwoFactorLogin>'],
+    ['ConfirmPassword', '<ConfirmPassword></ConfirmPassword>'],
   ])('%s exposes data-stx-auth-card, surface role and theme role variables with defaults', async (_name, markup) => {
     const html = await renderRaw(markup)
     expect(html).toContain('data-stx-auth-card')

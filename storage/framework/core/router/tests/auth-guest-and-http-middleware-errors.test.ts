@@ -5,6 +5,7 @@ import {
   getDefaultRememberTokenStore,
   MemoryRememberTokenStore,
   setDefaultRememberTokenStore,
+  verifyRememberCookie,
 } from '@stacksjs/auth/remember-me'
 import { createHttpErrorHandler, errorMiddleware, HttpError, renderHttpError } from '../../error-handling/src/http'
 import GuestMiddleware from '../../../defaults/app/Middleware/Guest'
@@ -90,6 +91,8 @@ describe('Guest middleware, http-middleware factories, and HttpErrorHandler nego
     expect(thrown).toBeInstanceOf(Response)
     expect((thrown as Response).status).toBe(302)
     expect((thrown as Response).headers.get('location')).toBe('/')
+    // Looking at a guest page used to spend the token, signing the visitor out.
+    expect((await verifyRememberCookie(created.cookie, store, { rotate: false })).valid).toBe(true)
   })
 
   it('createTrustHostsMiddleware negotiates JSON envelope, RFC 9457 Problem Details, and HTML with security headers', async () => {

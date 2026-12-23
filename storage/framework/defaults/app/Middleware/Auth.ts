@@ -6,6 +6,7 @@ import {
   extractRememberCookie,
   getDefaultRememberTokenStore,
   REMEMBER_COOKIE_NAME,
+  REMEMBER_ROTATION_GRACE_SECONDS,
   verifyRememberCookie,
 } from '@stacksjs/auth/remember-me'
 import { sessionUser } from '@stacksjs/auth/session-auth'
@@ -65,7 +66,7 @@ async function authenticateViaRememberMe(request: any): Promise<boolean> {
     return false
 
   const store = getDefaultRememberTokenStore()
-  const verified = await verifyRememberCookie(rawRememberCookie, store, { rotate: true })
+  const verified = await verifyRememberCookie(rawRememberCookie, store, { graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS })
   if (!verified.valid || verified.userId === undefined) {
     setResponseCookie(request, clearRememberCookie())
     throw new HttpError(401, 'Unauthorized. Invalid or expired remember token.')

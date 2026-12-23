@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto'
 import { config } from '@stacksjs/config'
+import { getCurrentRequest } from '@stacksjs/router'
 import { verifyHash } from '@stacksjs/security'
 import { Auth } from './authentication'
 import { authCookieToken } from './cookie'
@@ -31,7 +33,11 @@ export interface ConfirmPasswordUser {
 }
 
 export interface ConfirmPasswordOptions {
-  /** Explicit identifier (user ID or session ID) to store confirmation under. Defaults to `user.id`. */
+  /**
+   * Explicit identifier to store the confirmation under. Defaults to the session
+   * or token of the request being handled, which is what the middleware checks,
+   * and to `user.id` outside a request.
+   */
   key?: string | number
   /** Confirmation window in seconds. Defaults to 10800 (3 hours). */
   timeoutSeconds?: number
@@ -196,6 +202,35 @@ function normalizeConfirmationKey(key: string | number): string {
 }
 
 /**
+ * The key a request's confirmation is kept under: the user together with the
+ * session or token the request signed in with.
+ *
+ * Keyed by the user alone, one confirmation covered every session the account
+ * had, so typing the password on one device opened the protected pages to
+ * whoever held another. It also outlived the session: signing out and in again,
+ * or resetting a password because somebody knew it, left it standing. A session
+ * that ended takes its key with it.
+ *
+ * The user id alone when the request carries no credential of its own.
+ */
+export function passwordConfirmationKey(request: { headers: Headers } | null | undefined, userId: string | number): string {
+  const id = normalizeConfirmationKey(userId)
+  if (typeof request?.headers?.get !== 'function')
+    return id
+  const authorization = request.headers.get('authorization') ?? ''
+  const credential = (/^bearer\s+/i.test(authorization) ? authorization.replace(/^bearer\s+/i, '').trim() : '')
+    || authCookieToken(request)
+    || authCookieToken(request, { name: 'session_id' })
+  return credential ? `${id}:${createHash('sha256').update(credential).digest('hex')}` : id
+}
+
+/** `key` as given, and as {@link confirmPassword} stores it by default inside a request. */
+function lookupKeys(key: string): string[] {
+  const scoped = passwordConfirmationKey(getCurrentRequest(), key)
+  return scoped === key ? [key] : [scoped, key]
+}
+
+/**
  * Verify a user's current password and, if valid, record the `password_confirmed_at`
  * timestamp in the confirmation store.
  *
@@ -214,7 +249,7 @@ export async function confirmPassword(
     return false
   }
 
-  const rawKey = options.key ?? user.id
+  const rawKey = options.key ?? (user.id === undefined || user.id === null || String(user.id).trim() === '' ? undefined : passwordConfirmationKey(getCurrentRequest(), user.id))
   if (rawKey === undefined || rawKey === null || String(rawKey).trim() === '') {
     throw new Error('confirmPassword() requires a user id or explicit options.key')
   }
@@ -238,7 +273,12 @@ export async function getPasswordConfirmedAt(
   const key = normalizeConfirmationKey(userIdOrSessionId)
   if (!key) return null
   const store = options.store ?? defaultStore
-  return await store.get(key, options.now?.())
+  for (const candidate of lookupKeys(key)) {
+    const confirmedAt = await store.get(candidate, options.now?.())
+    if (confirmedAt !== null)
+      return confirmedAt
+  }
+  return null
 }
 
 /**
@@ -255,19 +295,16 @@ export async function hasConfirmedPassword(
 
   const store = options.store ?? defaultStore
   const nowMs = (options.now ?? Date.now)()
-  const confirmedAt = await store.get(key, options.now ? nowMs : undefined)
-  if (confirmedAt === null) {
-    return false
-  }
-
   const windowMs = configuredTimeoutSeconds(timeoutSeconds) * 1000
-
-  if (!Number.isFinite(windowMs) || windowMs <= 0 || nowMs - confirmedAt > windowMs) {
-    await store.delete(key)
-    return false
+  for (const candidate of lookupKeys(key)) {
+    const confirmedAt = await store.get(candidate, options.now ? nowMs : undefined)
+    if (confirmedAt === null)
+      continue
+    if (Number.isFinite(windowMs) && windowMs > 0 && nowMs - confirmedAt <= windowMs)
+      return true
+    await store.delete(candidate)
   }
-
-  return true
+  return false
 }
 
 /**
@@ -280,7 +317,22 @@ export async function clearPasswordConfirmation(
   const key = normalizeConfirmationKey(userIdOrSessionId)
   if (!key) return
   const store = options.store ?? defaultStore
-  await store.delete(key)
+  for (const candidate of lookupKeys(key))
+    await store.delete(candidate)
+}
+
+/**
+ * Record that this request's user just proved their password by other means,
+ * such as {@link confirmUserPassword} with its attempt limit.
+ */
+export async function recordPasswordConfirmation(
+  request: { headers: Headers },
+  userId: string | number,
+  options: Pick<ConfirmPasswordOptions, 'timeoutSeconds' | 'store' | 'now'> = {},
+): Promise<{ expiresIn: number }> {
+  const expiresIn = configuredTimeoutSeconds(options.timeoutSeconds)
+  await (options.store ?? defaultStore).set(passwordConfirmationKey(request, userId), (options.now ?? Date.now)(), expiresIn)
+  return { expiresIn }
 }
 
 function expectsJsonResponse(request: Request): boolean {
@@ -340,10 +392,23 @@ function expectsJsonResponse(request: Request): boolean {
   return false
 }
 
+/** Only a GET can be returned to: repeating anything else would need its body. */
+function withReturn(redirectTo: string, request: Request): string {
+  if (request.method !== 'GET' || !redirectTo.startsWith('/') || /[?&]redirect=/.test(redirectTo))
+    return redirectTo
+  try {
+    const { pathname, search } = new URL(request.url)
+    return `${redirectTo}${redirectTo.includes('?') ? '&' : '?'}redirect=${encodeURIComponent(pathname + search)}`
+  }
+  catch {
+    return redirectTo
+  }
+}
+
 async function resolveDefaultConfirmationKey(request: Request): Promise<string | number | null> {
   const user = await authenticatedUser(request)
   if (user?.id !== undefined && user.id !== null) {
-    return user.id
+    return passwordConfirmationKey(request, user.id)
   }
 
   const sessionCookie = authCookieToken(request, { name: 'session_id' })
@@ -354,7 +419,7 @@ async function resolveDefaultConfirmationKey(request: Request): Promise<string |
   try {
     const authUserId = await Auth.id()
     if (authUserId !== undefined) {
-      return authUserId
+      return passwordConfirmationKey(request, authUserId)
     }
   }
   catch {
@@ -369,7 +434,8 @@ async function resolveDefaultConfirmationKey(request: Request): Promise<string |
  *
  * Returns `423 Locked` with `{ message: 'Password confirmation required.' }` for
  * API/JSON requests, or a `302` redirect to `redirectTo` (default `/confirm-password`)
- * for HTML requests when confirmation is missing or expired.
+ * for HTML requests when confirmation is missing or expired. A page that was
+ * asked for is named in `?redirect=`, for the confirmation page to go back to.
  */
 export function createPasswordConfirmMiddleware(
   options: PasswordConfirmMiddlewareOptions = {},
@@ -407,7 +473,7 @@ export function createPasswordConfirmMiddleware(
     return new Response(null, {
       status: 302,
       headers: {
-        'Location': redirectTo,
+        'Location': withReturn(redirectTo, request),
         'Cache-Control': 'no-store',
       },
     })

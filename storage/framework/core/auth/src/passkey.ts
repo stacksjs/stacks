@@ -6,8 +6,11 @@
 
 import type { VerifiedRegistrationResponse } from '@stacksjs/ts-auth'
 import { Buffer } from 'node:buffer'
+import { createHmac, randomBytes } from 'node:crypto'
+import process from 'node:process'
 import type { Insertable } from '@stacksjs/database/runtime'
 
+import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { User } from '@stacksjs/orm'
 
@@ -102,6 +105,23 @@ export function passkeyDescriptors(
     transports: parseTransports(passkey.transports),
   }))
 }
+
+/**
+ * A credential descriptor for an address with no passkey to offer, or no
+ * account at all.
+ *
+ * Asking for sign-in options is open to anyone, so an answer that differs
+ * between "no such user", "no passkey" and "has a passkey" tells a stranger who
+ * has an account. The id is derived from the address with the app key, so
+ * asking twice gives the same answer, as a real account does.
+ */
+export function decoyPasskeyDescriptors(email: string): PublicKeyCredentialDescriptorJSON[] {
+  const key = process.env.APP_KEY || config.app?.key || PROCESS_DECOY_KEY
+  const id = createHmac('sha256', key).update(`passkey-decoy:${email.trim().toLowerCase()}`).digest('base64url')
+  return [{ id, type: 'public-key', transports: ['internal', 'hybrid'] }]
+}
+
+const PROCESS_DECOY_KEY = randomBytes(32).toString('hex')
 
 /** `transports` is stored as a JSON array string; anything else means unknown. */
 function parseTransports(stored: string | undefined): PublicKeyCredentialDescriptorJSON['transports'] {

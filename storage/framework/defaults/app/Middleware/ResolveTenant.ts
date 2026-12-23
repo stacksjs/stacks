@@ -1,5 +1,6 @@
 import type { EnhancedRequest, MiddlewareHandler } from '@stacksjs/bun-router'
 import type { TenantId } from '@stacksjs/orm'
+import { resolveMembershipForUser, tenantNamesForUser } from '@stacksjs/auth'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { HttpError } from '@stacksjs/error-handling'
 import { Tenancy } from '@stacksjs/orm'
@@ -135,8 +136,13 @@ function isPlatformSuperadmin(user: Record<string, unknown>): boolean {
  *        (explicitly opted-in internal gateway trust).
  *      If an authenticated user supplies a mismatched `X-Tenant-ID`, throws `403`.
  *   3. Host subdomain (`acme.example.com` / `acme.localhost`), verified against
- *      the authenticated user's tenants when the user is tenant-scoped.
- *   4. Authenticated user's `tenant_id`, `current_team_id`, or `team_id`.
+ *      the authenticated user's tenants.
+ *   4. Authenticated user's `tenant_id`, `current_team_id`, or `team_id`, else
+ *      the team they are working in.
+ *
+ * A user's tenants are what the user row names plus the teams they are an
+ * active member of. The default `users` table names none, so reading only the
+ * row let any signed-in user act in any tenant by its subdomain.
  */
 export async function resolveTenantId(request: any): Promise<TenantId | null> {
   // Resolve authenticated user first so client-supplied headers/subdomains
@@ -159,6 +165,17 @@ export async function resolveTenantId(request: any): Promise<TenantId | null> {
   const trustedHeader = request?._trustedTenantHeader === true || process.env.TRUST_TENANT_HEADER === 'true'
   const userTenants = user ? collectUserTenantIds(user) : new Set<string>()
   const superadmin = user ? isPlatformSuperadmin(user) : false
+  const userId = typeof user?.id === 'number' || typeof user?.id === 'string' ? user.id : null
+
+  /** Whether the user belongs to `tenant`; null when the app records no tenants to check it against. */
+  const belongsTo = async (tenant: TenantId): Promise<boolean | null> => {
+    if (userTenants.has(String(tenant)))
+      return true
+    const teams = userId === null ? null : await tenantNamesForUser(userId)
+    if (teams)
+      return teams.has(String(tenant))
+    return userTenants.size > 0 ? false : null
+  }
 
   // 1. Explicit X-Tenant-ID header (verified against authenticated membership)
   const headerTenant = normalizeTenantValue(readHeader(request, 'x-tenant-id'))
@@ -166,7 +183,7 @@ export async function resolveTenantId(request: any): Promise<TenantId | null> {
     if (trustedHeader || superadmin)
       return headerTenant
     if (user) {
-      if (userTenants.has(String(headerTenant)))
+      if (await belongsTo(headerTenant))
         return headerTenant
       throw new HttpError(403, 'Forbidden: X-Tenant-ID does not match authenticated user tenant.')
     }
@@ -176,7 +193,7 @@ export async function resolveTenantId(request: any): Promise<TenantId | null> {
   // 2. Subdomain
   const subdomainTenant = extractSubdomainTenant(request)
   if (subdomainTenant !== null) {
-    if (user && !superadmin && !trustedHeader && userTenants.size > 0 && !userTenants.has(String(subdomainTenant)))
+    if (user && !superadmin && !trustedHeader && await belongsTo(subdomainTenant) === false)
       throw new HttpError(403, 'Forbidden: tenant subdomain does not match authenticated user tenant.')
     return subdomainTenant
   }
@@ -188,6 +205,8 @@ export async function resolveTenantId(request: any): Promise<TenantId | null> {
     )
     if (fromUser !== null)
       return fromUser
+    if (userId !== null && await tenantNamesForUser(userId))
+      return (await resolveMembershipForUser(userId, request))?.teamId ?? null
   }
 
   return null

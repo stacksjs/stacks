@@ -49,6 +49,7 @@ const AUTH_PAGE_ENDPOINTS: Record<string, Array<{ route: string, component: stri
   'login.stx': [{ route: 'POST /login', component: '../../../../functions/auth.ts', call: 'authMutatingFetch(\'/login\'' }],
   'register.stx': [{ route: 'POST /register', component: '../../../../functions/auth.ts', call: 'authMutatingFetch(\'/register\'' }],
   'forgot-password.stx': [{ route: 'POST /password/forgot', component: 'ForgotPasswordDashboard.stx', call: '\'/password/forgot\'' }],
+  'confirm-password.stx': [{ route: 'POST /confirm-password', component: 'ConfirmPassword.stx', call: '\'/confirm-password\'' }],
   'password/reset/[token].stx': [
     { route: 'POST /password/verify-token', component: 'ResetPasswordDashboard.stx', call: '\'/password/verify-token\'' },
     { route: 'POST /password/reset', component: 'ResetPasswordDashboard.stx', call: '\'/password/reset\'' },

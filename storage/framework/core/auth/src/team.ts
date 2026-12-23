@@ -1,5 +1,5 @@
 import { config } from '@stacksjs/config'
-import { db } from '@stacksjs/database/runtime'
+import { db, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
 import type { GateUser } from './gate'
 import { Auth } from './authentication'
 import { sessionUser } from './session-auth'
@@ -190,6 +190,25 @@ export async function resolveMembershipForUser(userId: number | string, request:
 export async function membershipInTeam(userId: number | string, teamId: number): Promise<TeamMembershipResult | null> {
   const member = (await activeMemberships(userId)).find(m => Number(m.team_id) === teamId)
   return member ? { teamId, role: member.role ?? '' } : null
+}
+
+/**
+ * Every name a tenant the user belongs to can go by: the ids of the teams they
+ * are an active member of, and those teams' slugs in an app that gives them
+ * one. Null in an app with no `team_members` table, where nothing here can say.
+ */
+export async function tenantNamesForUser(userId: number | string): Promise<Set<string> | null> {
+  if (!await tableExists('team_members'))
+    return null
+  const ids = (await activeMemberships(userId)).map(member => member.team_id)
+  const names = new Set(ids.map(String))
+  if (ids.length > 0 && await tableHasColumn('teams', 'slug')) {
+    const teams = await db.selectFrom('teams').where('id', 'in', ids).select(['slug' as 'name']).execute() as unknown as Array<{ slug?: unknown }>
+    for (const { slug } of teams) {
+      if (typeof slug === 'string' && slug) names.add(slug.toLowerCase())
+    }
+  }
+  return names
 }
 
 /** The user's active memberships, roles kept null when absent. */

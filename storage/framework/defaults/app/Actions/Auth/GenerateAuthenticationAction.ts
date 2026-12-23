@@ -1,6 +1,7 @@
 import type { PublicKeyCredentialRequestOptionsJSON } from '@stacksjs/auth'
 import { Action } from '@stacksjs/actions/runtime'
 import {
+  decoyPasskeyDescriptors,
   findAuthUserByEmail,
   generateAuthenticationOptions,
   getUserPasskeys,
@@ -22,11 +23,9 @@ export default new Action({
 
     const user = await findAuthUserByEmail(email)
 
-    if (!user) {
-      return Response.json({ error: 'User not found' }, { status: 404 })
-    }
-
-    const userPasskeys = await getUserPasskeys(user.id as number)
+    // One answer whether or not the address has an account or a passkey.
+    // The sign-in itself then fails the same way for each.
+    const userPasskeys = user ? await getUserPasskeys(user.id as number) : []
 
     // Use configured app URL for rpID instead of hardcoded localhost
     const appUrl = config.app?.url || 'localhost'
@@ -36,7 +35,7 @@ export default new Action({
       rpID,
       // `passkeyDescriptors` explains the JSON-vs-ArrayBuffer boundary; since
       // ts-auth 0.4.4 the descriptor type accepts the base64url id directly.
-      allowCredentials: passkeyDescriptors(userPasskeys),
+      allowCredentials: userPasskeys.length > 0 ? passkeyDescriptors(userPasskeys) : decoyPasskeyDescriptors(email),
     }) as unknown as PublicKeyCredentialRequestOptionsJSON
 
     // Persist the challenge server-side so `VerifyAuthenticationAction`
@@ -44,7 +43,8 @@ export default new Action({
     // The previous round-trip-through-the-client pattern let an
     // attacker who captured an assertion replay it as long as they
     // also captured the challenge. See stacksjs/stacks#1866.
-    await storeWebAuthnChallenge(user.id as number, options.challenge, 'authentication')
+    if (user && userPasskeys.length > 0)
+      await storeWebAuthnChallenge(user.id as number, options.challenge, 'authentication')
 
     return options
   },

@@ -110,6 +110,13 @@ export const AUTH_DEFAULT_MESSAGES = {
     submit: 'Send reset link',
     submitting: 'Sending...',
   },
+  confirmPassword: {
+    title: 'Confirm your password',
+    subtitle: 'Enter your password again to continue',
+    submit: 'Continue',
+    submitting: 'Checking...',
+    failed: 'Could not confirm your password. Please try again.',
+  },
   resetPassword: {
     title: 'Choose a new password',
     subtitle: 'Set the password you will use to sign in',

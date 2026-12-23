@@ -34,6 +34,13 @@ export interface RememberTokenStore {
    * `false` if a concurrent request already consumed it.
    */
   consumeBySelector?: (selector: string, validatorHash: string) => Promise<boolean> | boolean
+  /**
+   * Atomically mark a record as replaced: stamp `lastUsedAt` and bring
+   * `expiresAt` forward to `expiresAt`, unless it is stamped already. Returns
+   * `true` iff this caller did it. Lets the requests a page sent together with
+   * one cookie all count, while only one of them rotates it.
+   */
+  retireBySelector?: (selector: string, validatorHash: string, retiredAt: Date, expiresAt: Date) => Promise<boolean> | boolean
 }
 
 export interface CreateRememberTokenOptions {
@@ -73,8 +80,14 @@ export interface CreatedRememberToken {
 export interface VerifyRememberCookieOptions {
   /** Cookie name expected if a `name=value` or `Cookie` header is passed. */
   cookieName?: string
-  /** Rotate the token automatically on successful verification. Defaults to `true`. */
+  /** Replace the token on successful verification. Defaults to `true`. `false` only looks: the token stays good. */
   rotate?: boolean
+  /**
+   * How long a replaced token still signs its holder in, without being rotated
+   * again. Defaults to `0`: it works once. {@link REMEMBER_ROTATION_GRACE_SECONDS}
+   * is what authenticating a request uses.
+   */
+  graceSeconds?: number
   /** Revoke all remember tokens for the user if a valid selector presents a wrong validator (theft signal). Defaults to `true`. */
   revokeAllOnMismatch?: boolean
   /** Lifetime in seconds for the rotated token. Defaults to remaining TTL or 30 days. */
@@ -117,6 +130,14 @@ export interface ParsedRememberCookie {
   selector: string
   validator: string
 }
+
+/**
+ * A browser sends every request of a page with the cookie it has at that
+ * moment. The first one back replaces it, and the others arrive with a token
+ * that no longer exists: they were answered 401 with the cookie cleared, which
+ * signed the person out.
+ */
+export const REMEMBER_ROTATION_GRACE_SECONDS = 30
 
 /** Default maximum number of remember-me token records retained in {@link MemoryRememberTokenStore}. */
 export const DEFAULT_MAX_REMEMBER_TOKEN_ENTRIES = 10_000
@@ -220,6 +241,14 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
     return this.records.delete(selector)
   }
 
+  retireBySelector(selector: string, validatorHash: string, retiredAt: Date, expiresAt: Date): boolean {
+    const existing = this.records.get(selector)
+    if (!existing || existing.lastUsedAt || !timingSafeHexEqual(existing.validatorHash, validatorHash))
+      return false
+    this.records.set(selector, { ...existing, lastUsedAt: retiredAt, expiresAt })
+    return true
+  }
+
   deleteAllForUser(userId: number | string): void {
     const target = String(userId)
     for (const [selector, record] of this.records) {
@@ -245,7 +274,7 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
         this.records.delete(selector)
         continue
       }
-      if (String(record.userId) === target)
+      if (String(record.userId) === target && !record.lastUsedAt)
         out.push({ ...record })
     }
     return out
@@ -356,6 +385,24 @@ export class DatabaseRememberTokenStore implements RememberTokenStore {
       .where('validator_hash', '=', validatorHash)
       .execute()
     return mutationCount(result) === 1
+  }
+
+  async retireBySelector(selector: string, validatorHash: string, retiredAt: Date, expiresAt: Date): Promise<boolean> {
+    const result = await db.updateTable(this.tableName)
+      .set({ last_used_at: sqlDateTime(retiredAt), expires_at: sqlDateTime(expiresAt) })
+      .where('selector', '=', selector)
+      .where('validator_hash', '=', validatorHash)
+      .whereNull('last_used_at')
+      .execute()
+    if (mutationCount(result) !== 1)
+      return false
+    // Every rotation leaves one of these behind, and only its own holder would
+    // ever ask for it again.
+    await db.deleteFrom(this.tableName)
+      .whereNotNull('last_used_at')
+      .where('expires_at', '<', sqlDateTime(retiredAt))
+      .execute()
+    return true
   }
 
   async deleteAllForUser(userId: number | string): Promise<void> {
@@ -640,8 +687,21 @@ export async function verifyRememberCookie(
     return { valid: false, reason: 'mismatch' }
   }
 
+  if (options.rotate === false || record.lastUsedAt)
+    return { valid: true, userId: record.userId }
+
+  const graceSeconds = Math.max(0, options.graceSeconds ?? 0)
+  if (graceSeconds > 0 && typeof store.retireBySelector === 'function') {
+    const graceEnds = new Date(Math.min(record.expiresAt.getTime(), now + graceSeconds * 1000))
+    if (!await store.retireBySelector(parsed.selector, record.validatorHash, new Date(now), graceEnds)) {
+      // Another request got here first. Unless the token was revoked instead,
+      // this one is signed in by it and leaves the new cookie to that one.
+      const current = await store.findBySelector(parsed.selector)
+      return current ? { valid: true, userId: current.userId } : { valid: false, reason: 'not_found' }
+    }
+  }
   // Atomically consume the old token so concurrent replays cannot both succeed.
-  if (typeof store.consumeBySelector === 'function') {
+  else if (typeof store.consumeBySelector === 'function') {
     const consumed = await store.consumeBySelector(parsed.selector, record.validatorHash)
     if (!consumed)
       return { valid: false, reason: 'not_found' }
@@ -650,21 +710,17 @@ export async function verifyRememberCookie(
     await store.deleteBySelector(parsed.selector)
   }
 
-  const rotate = options.rotate !== false
-  let rotated: CreatedRememberToken | undefined
-  if (rotate) {
-    const remainingSeconds = Math.max(1, Math.ceil((record.expiresAt.getTime() - now) / 1000))
-    rotated = await createRememberToken(record.userId, {
-      store,
-      cookieName: options.cookieName,
-      maxAge: options.maxAge ?? remainingSeconds,
-      path: options.path,
-      domain: options.domain,
-      secure: options.secure,
-      sameSite: options.sameSite,
-      now,
-    })
-  }
+  const remainingSeconds = Math.max(1, Math.ceil((record.expiresAt.getTime() - now) / 1000))
+  const rotated = await createRememberToken(record.userId, {
+    store,
+    cookieName: options.cookieName,
+    maxAge: options.maxAge ?? remainingSeconds,
+    path: options.path,
+    domain: options.domain,
+    secure: options.secure,
+    sameSite: options.sameSite,
+    now,
+  })
 
   return {
     valid: true,

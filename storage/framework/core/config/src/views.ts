@@ -24,7 +24,8 @@ export type DefaultViewsSetting = boolean | string[]
  *
  * `auth` - every page posts to `defaults/routes/auth.ts`: `/login` to
  * `POST /login`, `/register` to `POST /register`, `/forgot-password` to
- * `POST /password/forgot`, `/password/reset/{token}` to `POST /password/reset`,
+ * `POST /password/forgot`, `/confirm-password` to `POST /confirm-password`,
+ * `/password/reset/{token}` to `POST /password/reset`,
  * `/auth/magic/{token}` to `POST /auth/magic-link/consume`, and
  * `/two-factor/setup` to `POST /generate-two-factor-secret` and
  * `POST /enable-two-factor`.
@@ -42,7 +43,7 @@ export type DefaultViewsSetting = boolean | string[]
  * on `/login` whose form posts into a 404 is worse than an app answering 404.
  */
 export const DEFAULT_VIEW_ROUTE_BUNDLES: Readonly<Record<string, readonly string[]>> = {
-  auth: ['login.stx', 'register.stx', 'forgot-password.stx', 'reset-password.stx', 'password', 'auth', 'two-factor'],
+  auth: ['login.stx', 'register.stx', 'forgot-password.stx', 'reset-password.stx', 'confirm-password.stx', 'password', 'auth', 'two-factor'],
   dashboard: ['dashboard', 'feedback'],
   storefront: ['cart.stx', 'checkout', 'orders'],
 }
