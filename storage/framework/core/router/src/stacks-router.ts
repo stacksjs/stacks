@@ -19,6 +19,7 @@ import type { Middleware } from './middleware'
 // (stacksjs/stacks#1863 T-3).
 import type { RequiredStacksRequestMacros } from './request-augmentation'
 import './request-augmentation'
+import { passwordProtection } from './password-protection'
 import { recordPeerSocketSource } from './peer-socket-store'
 import process from 'node:process'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -5398,7 +5399,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
   //   5. `route.fallback(handler)` dispatch on unmatched routes
   //   6. Optional non-blocking `Pulse` request & exception telemetry (skipped before URL parsing when disabled)
   const rawHandleRequest = bunRouter.handleRequest.bind(bunRouter)
-  bunRouter.handleRequest = async (req: Request): Promise<Response> => {
+  const handleRequestInScopes = async (req: Request): Promise<Response> => {
     const scopeRunner = composedScopeRunner !== undefined
       ? composedScopeRunner
       : await resolveComposedScopeRunner()
@@ -5563,6 +5564,18 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     }
 
     return scopeRunner ? scopeRunner(executeMaybeTraced) : executeMaybeTraced()
+  }
+
+  // The password of a protected environment comes before all of it: a refused
+  // request opens no scope, runs no middleware and reaches no route.
+  bunRouter.handleRequest = (req: Request): Promise<Response> => {
+    const protection = passwordProtection()
+    if (!protection)
+      return handleRequestInScopes(req)
+    const refused = protection.onRequest(req)
+    return refused
+      ? Promise.resolve(refused)
+      : handleRequestInScopes(req).then(res => protection.onResponse(req, res))
   }
 
   // Helper to register a route with group middleware, domain, and controller applied
@@ -6208,8 +6221,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       const appEnv = (process.env.APP_ENV ?? '').toLowerCase()
       const production = appEnv === 'production' || process.env.NODE_ENV === 'production'
       const callerSuppliedRoutes = Object.prototype.hasOwnProperty.call(options, 'routes')
-      const nativeRoutes = options.nativeRoutes
-        ?? (production && !callerSuppliedRoutes && shouldUseNativeRoutesByDefault(bunRouter.routes))
+      // Native routes are answered before `handleRequest`, where the password
+      // is checked, so a protected environment does without them.
+      const nativeRoutes = passwordProtection()
+        ? false
+        : options.nativeRoutes
+          ?? (production && !callerSuppliedRoutes && shouldUseNativeRoutesByDefault(bunRouter.routes))
 
       if ((options as unknown as { tls?: unknown }).tls)
         secureNativeRouteRouters.add(bunRouter)
