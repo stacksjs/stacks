@@ -547,6 +547,7 @@
       "version": "0.75.892",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
+        "@stacksjs/env": "workspace:*",
         "@stacksjs/error-handling": "workspace:*",
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/path": "workspace:*",
@@ -557,7 +558,6 @@
       "devDependencies": {
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/dns": "workspace:*",
-        "@stacksjs/env": "workspace:*",
         "@stacksjs/router": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/utils": "workspace:*",
