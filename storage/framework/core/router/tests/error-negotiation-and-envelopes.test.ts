@@ -158,6 +158,6 @@ describe('error negotiation, envelope consistency, and Set-Cookie preservation',
       () => new Response('ok'),
     )
     expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe('/confirm-password')
+    expect(res.headers.get('location')).toBe('/confirm-password?redirect=%2Fsettings%2Fbilling')
   })
 })

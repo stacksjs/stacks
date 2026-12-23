@@ -451,7 +451,7 @@ describe('setup.ts YAML quoting, --linker hoisted & make.ts umbrella command fix
     expect(setupSrc).toContain("[bin, 'install', '--linker', 'hoisted']")
 
     const makeSrc = readFileSync(join(import.meta.dir, '../src/commands/make.ts'), 'utf-8')
-    expect(makeSrc).toContain('requireSubcommandName')
+    expect(makeSrc).toContain('a name is required')
     expect(makeSrc).toContain('reportScaffold')
     expect(makeSrc).not.toContain('options.name = buddy.args[1] ?? make')
   })

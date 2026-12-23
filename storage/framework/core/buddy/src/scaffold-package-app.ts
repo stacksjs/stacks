@@ -104,6 +104,9 @@ const FRAMEWORK_ONLY_SCRIPTS = [
   /^docs:/,
   /^declarations:check$/,
   /^deps:lockfile:check$/,
+  // The framework's own pre-push checks, and the script that installs its hooks.
+  /^check:push$/,
+  /^prepare$/,
 ]
 
 /** Scripts an app gets in place of the framework's versions. */
