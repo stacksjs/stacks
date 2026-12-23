@@ -1,6 +1,7 @@
 import type { CLI } from '@stacksjs/types'
 import process from 'node:process'
 import { defineCommand, prompts } from '@stacksjs/cli'
+import { declaredEnvironments } from '../declared-environments'
 import { writeEnvFileEntries } from '../env-entries'
 import { accessPasswordProblem, createAccessLink, generateAccessPassword, linkLifetime, listEnvironmentProtection, protectedEnvironmentName, protectionEnvFile } from '../protect'
 
@@ -17,11 +18,11 @@ function fail(message: string): never {
   process.exit(1)
 }
 
-function requestedEnvironment(args: readonly unknown[], option: unknown): string | undefined {
+async function requestedEnvironment(args: readonly unknown[], option: unknown): Promise<string | undefined> {
   const given = args.flat().find(value => typeof value === 'string') ?? option
   if (given === undefined || given === '')
     return undefined
-  const environment = protectedEnvironmentName(given)
+  const environment = protectedEnvironmentName(given, await declaredEnvironments())
   if (!environment)
     fail(`'${String(given)}' is not an environment name.`)
   return environment
@@ -75,7 +76,7 @@ const protectEnvironment = defineCommand({
   ],
   handle: async (options, ...args) => {
     const flags = options as { off?: boolean, stdin?: boolean, username?: string, env?: string }
-    const environment = requestedEnvironment(args, flags.env)
+    const environment = await requestedEnvironment(args, flags.env)
     const { directory, required } = await project()
 
     if (!environment) {
@@ -95,7 +96,7 @@ const protectEnvironment = defineCommand({
 
     try {
       if (flags.off) {
-        const current = listEnvironmentProtection(directory, required).find(entry => entry.environment === environment)
+        const current = listEnvironmentProtection(directory, required).find(entry => entry.file === file)
         if (!current?.hasPassword) {
           console.log(`${environment} has no password in ${file}.`)
           process.exit(0)
@@ -135,7 +136,7 @@ const shareLink = defineCommand({
   examples: ['buddy protect:link staging', 'buddy protect:link staging --expires 12h --path /pricing'],
   handle: async (options, ...args) => {
     const flags = options as { expires?: string, path?: string, url?: string, env?: string }
-    const environment = requestedEnvironment(args, flags.env)
+    const environment = await requestedEnvironment(args, flags.env)
     if (!environment)
       fail('Name the environment, for example: buddy protect:link staging')
     const { directory } = await project()

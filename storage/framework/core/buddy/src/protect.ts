@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getEnv } from '@stacksjs/env/cli'
+import { declaredEnvironmentName } from '@stacksjs/env/environment-names'
 import { normalizeEnvironmentName } from '@stacksjs/env/integrations'
 import { ACCESS_QUERY, createAccessToken } from '@stacksjs/router/password-protection'
 import { protectionRequired } from './deploy-protection'
@@ -11,16 +12,15 @@ const PASSWORD_KEY = 'APP_ACCESS_PASSWORD'
 const MIN_PASSWORD_LENGTH = 8
 const MAX_LINK_SECONDS = 365 * 24 * 60 * 60
 
-/** The environment a command was given, under its long name. */
-export function protectedEnvironmentName(value: unknown): string | undefined {
-  return typeof value === 'string' ? normalizeEnvironmentName(value) : undefined
+/** The environment a command was given, by the name it is deployed under. */
+export function protectedEnvironmentName(value: unknown, declared: readonly string[] = []): string | undefined {
+  return typeof value === 'string' && normalizeEnvironmentName(value) ? declaredEnvironmentName(value, declared) : undefined
 }
 
 /** The env file that environment's servers read their settings from. */
 export function protectionEnvFile(environment: string, directory: string): string {
-  if (environment === 'local' || (environment === 'development' && !existsSync(join(directory, '.env.development'))))
-    return '.env'
-  return envFileForEnvironment(environment)
+  const file = envFileForEnvironment(environment, directory)
+  return environment === 'local' || (environment === 'development' && !existsSync(join(directory, file))) ? '.env' : file
 }
 
 /**
@@ -69,9 +69,9 @@ export function listEnvironmentProtection(directory: string, required?: Paramete
   const names = readdirSync(directory)
     .map(name => /^\.env\.([\w-]+)$/.exec(name)?.[1])
     .filter((name): name is string => name !== undefined && !['example', 'keys', 'local', 'vault'].includes(name))
-  const order = ['production', 'staging', 'preview', 'development']
+  const order = ['production', 'prod', 'staging', 'stage', 'preview', 'development', 'dev']
   const rank = (name: string): number => order.includes(name) ? order.indexOf(name) : order.length
-  if (!names.includes('development') && existsSync(join(directory, '.env')))
+  if (!names.includes('development') && !names.includes('dev') && existsSync(join(directory, '.env')))
     names.push('development')
 
   return names

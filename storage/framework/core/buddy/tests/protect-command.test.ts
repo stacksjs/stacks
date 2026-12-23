@@ -39,6 +39,20 @@ describe('buddy protect', () => {
     expect(protectionEnvFile('development', directory)).toBe('.env.development')
   })
 
+  it('finds an environment whose file has the short name', async () => {
+    writeFileSync(join(directory, '.env'), 'APP_NAME=x\n')
+    writeFileSync(join(directory, '.env.dev'), 'APP_NAME=x\n')
+    writeFileSync(join(directory, '.env.stage'), 'APP_NAME=x\n')
+    expect(protectionEnvFile('development', directory)).toBe('.env.dev')
+    const file = protectionEnvFile('staging', directory)
+    expect(file).toBe('.env.stage')
+    await writeEnvFileEntries({ APP_ACCESS_PASSWORD: 'correct-horse' }, directory, file)
+    expect(listEnvironmentProtection(directory, ['staging'])).toEqual([
+      { environment: 'stage', file: '.env.stage', hasPassword: true, required: true },
+      { environment: 'dev', file: '.env.dev', hasPassword: false, required: false },
+    ])
+  })
+
   it('never leaves the password readable in a new environment file', async () => {
     await writeEnvFileEntries({ APP_ACCESS_PASSWORD: 'correct-horse' }, directory, '.env.staging')
     expect(readFileSync(join(directory, '.env.staging'), 'utf8')).not.toContain('correct-horse')
