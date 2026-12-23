@@ -83,9 +83,9 @@ jobs:
           persist-credentials: true
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@9c333d8b5e4bc8d5945c2e08f61d5b647944f674 # v0.11.237
         with:
-          version: '0.11.231'
+          version: '0.11.237'
           install: 'false'
 
       - name: Install Dependencies
