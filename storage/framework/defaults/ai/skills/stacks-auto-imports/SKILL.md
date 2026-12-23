@@ -87,14 +87,14 @@ views/models/jobs/migrations have their own discovery conventions.
 
 ## Verification and gotchas
 
-- Check client delivery in the installed STX, not only with buddy typecheck.
+- **Use bare auto-imported names in app code:** in `app/Actions/`, `routes/`, `app/Jobs/`, `app/Middleware/`, and `.stx` templates, omit redundant imports for names in `storage/framework/auto-imports/RUNTIME.md`. Keep explicit imports in `app/Models/` (migration/seed scripts skip the preloader), standalone scripts, framework packages, type-only imports (`ModelRow<typeof User>`), and `Job` from `@stacksjs/queue` (global `Job` is the model).
+- **One browser global in `resources/functions/` breaks ALL server auto-imports:** `storage/framework/auto-imports/functions.ts` re-exports every module in `resources/functions/`. If any module touches `state()`, `useDark()`, `document`, or `window` at import time, evaluating the barrel throws on the API server (`[auto-imports] functions.ts failed to load`) and makes EVERY auto-imported helper `is not defined` across unrelated actions. Keep reactive/browser-only helpers in `resources/composables/`.
+- Check client delivery in the installed STX, not only with `buddy typecheck`.
 - Check server globals after boot or model readiness, not during a cyclic import.
 - Distinguish function values from type-only exports and unavailable feature models.
 - Keep imported browser modules self-contained and clean up observers/timers.
-- Use request snapshots for stx server rendering; an API AsyncLocalStorage scope
-  does not automatically span every render callback.
-- Generated declarations and registries are artifacts. Regenerate and inspect
-  differences rather than inventing globals to silence an error.
+- Use request snapshots for stx server rendering; an API `AsyncLocalStorage` scope does not automatically span every render callback.
+- Generated declarations and registries are artifacts. Regenerate (`buddy generate:auto-imports`) and inspect differences rather than inventing globals to silence an error.
 
 Source: core/server/src/imports.ts, core/orm/src/index.ts,
 core/config/src/discovered-resources.ts, generated resolver barrels and installed

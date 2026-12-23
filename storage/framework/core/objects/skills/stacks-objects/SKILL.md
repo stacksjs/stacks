@@ -216,7 +216,7 @@ use native length semantics on the copy and reject invalid lengths. Choose `obje
 argument order; `objectMap`'s `(key, value)` is not a universal convention.
 Retained evidence: `core/objects/tests/transform.test.ts`.
 
-## Mutation and typing gotchas
+## Gotchas
 - `deepMerge` **mutates the target object** -- it does not create a new object. The return value is the same reference as `target`.
 - `clearUndefined` **mutates the input object** -- it deletes properties in place.
 - `objectPick` creates a NEW object -- original is not affected.

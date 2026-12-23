@@ -87,11 +87,13 @@ No framework upgrade enables this integration or sends customer data by itself.
 `buddy support:doctor` checks usage, bounded summaries and, when native UI is
 enabled, the approved exact app origin and published versioned widget manifest.
 It creates no customer probe or conversation. `support:sync-docs` sends only
-explicitly selected Markdown files (one to twenty, at most100KB each), defaults
+explicitly selected Markdown files (one to twenty, at most 100KB each), defaults
 to internal drafts, and supports `--dry-run`, `--public`, `--publish` and `--locale`.
 Manual edits conflict instead of being overwritten. `support:import intercom`
 accepts a selected private JSON bundle, `--dry-run` for a server rollback rehearsal,
-and `--resume` / `--status` for counts-only migration control. ## Gotchas
+and `--resume` / `--status` for counts-only migration control.
+
+## Gotchas
 
 - `SUPPORTHQ_KEY` and `SUPPORTHQ_READ_KEY` are server-only secrets; never pass them to the browser or embed a customer `sessionToken` as an HTML attribute (set it as an element property).
 - Always supply a stable `idempotencyKey` on `track`, `conversations.create`, and `conversations.reply`; the client never auto-retries writes.

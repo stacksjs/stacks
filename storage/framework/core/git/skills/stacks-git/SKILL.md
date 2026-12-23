@@ -222,6 +222,9 @@ the Stacks adaptation rules in `stacks-flow` (`ENGINEERING.md`).
 - **`buddy commit` runs `npm run commit`** - delegates to commitizen/cz-git flow
 - **Scopes dynamically extended** - component and function names merged into scopes at runtime
 - **Breaking changes only for feat/fix** - `allowBreakingChanges: ['feat', 'fix']`
-- **No max header length** - `maxHeaderLength: Infinity`
+- **No max header length in cz-git, but gitlint enforces <= 72 chars on commit headers** - keep conventional commit titles concise (`type(scope): summary`, single scope without commas).
+- **Never run bare `git stash` / `git stash pop` in a shared checkout** - popping when nothing was stashed applies another session's old stash onto your tree. Use `git pull --rebase --autostash` or an isolated git worktree (`git worktree add`).
+- **Never squash with `git reset --soft origin/main`** unless `HEAD`'s parent is `origin/main` (otherwise it silently reverts commits already on `main`).
+- **Stage explicit paths in shared checkouts** - inspect `git diff` per file before staging so another live session's in-flight edits are never swept into your commit.
 - **Git hooks config re-exports** - `git-hooks.config.ts` just re-exports from `config/git.ts`
 - **GitHub REST API client** - use `stacks-github` (`@stacksjs/github`) for org CI dashboards, workflow failure alerts, runner pressure detection, and programmatic multi-file PRs

@@ -157,3 +157,11 @@ must be finite non-negative numbers. Invalid options reject before invoking
 work. Retry runs once plus the allowed retries, preserving the final error.
 Backoff/jitter delays saturate at the platform timer maximum (2147483647 ms),
 including numeric overflow. Large delays never fall through to one-ms timers.
+
+## Gotchas
+
+- **`getToken()` is empty for HttpOnly cookie sessions:** use `authFetch()` (sends credentials + `X-CSRF-Token` on writes) and `fetchAuthUser()` instead of reading `localStorage.token`.
+- **403 never signs a user out:** only a verified 401 on `/api/me` clears the session and fires `onSessionExpired`; show a forbidden state on 403.
+- **`initApi()` does not configure the legacy `Fetch` facade:** prefer `authFetch()` or STX `useFetch`/`useMutation` for cookie + CSRF flows.
+- **`loadBrowserModels()` is synchronous over bundled definitions:** it does not scan `app/Models/` over HTTP, and only models declaring `traits.useApi.uri` register.
+- **Always call `dispose()` on `createModelViewer()`** during component teardown to release GPU buffers, and keep STL URLs same-origin.

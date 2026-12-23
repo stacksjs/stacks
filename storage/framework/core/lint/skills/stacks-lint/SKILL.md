@@ -71,6 +71,8 @@ export default {
 
 ## Gotchas
 
+- **CI gates on `--max-warnings 0`:** including ts-css class-order warnings in `.stx` files. Run `./buddy lint --max-warnings 0 <changed-files>` before pushing.
+- **`/* ... */` block comments inside function bodies:** some Pickier versions falsely flag function parameters as `no-unused-vars` after a `/* */` block comment inside the body; use `//` comments inside functions and reserve `/* */` for docblocks.
 - `config/code-style.ts` replaced `config/lint.ts`. Even `--minimal` apps keep `config/code-style.ts` so `./buddy lint` passes out of the box.
 - Running `./buddy lint:fix` with no path arguments reformats unrelated `resources/` and `docs/` files; pass explicit paths when fixing a scoped diff.
 - `--stx` grades the whole project against `config/code-style.ts` baselines and refuses explicit file paths.
