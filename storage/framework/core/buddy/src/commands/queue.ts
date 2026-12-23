@@ -275,7 +275,7 @@ export function queue(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
-      const message = options.all ? 'Retried all failed jobs' : `Retried failed job ${id}`
+      const message = options.all ? `Retried all failed jobs${options.queue ? ` of the "${options.queue}" queue` : ''}` : `Retried failed job ${id}`
       await outro(message, {
         startTime: perf,
         useSeconds: true,
@@ -284,7 +284,7 @@ export function queue(buddy: CLI): void {
     })
 
   buddy
-    .command('queue:clear', 'Clear all jobs from the queue')
+    .command('queue:clear', 'Clear the waiting jobs of every queue, or of one with --queue')
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('-q, --queue [queue]', descriptions.queue, { default: false })
     .option('--force', descriptions.force, { default: false })
@@ -304,8 +304,8 @@ export function queue(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
-      const queueName = options.queue || 'default'
-      await outro(`Cleared all jobs from the "${queueName}" queue`, {
+      // Without --queue it clears them all; it used to say it cleared "default".
+      await outro(options.queue ? `Cleared all jobs from the "${options.queue}" queue` : 'Cleared all jobs from every queue', {
         startTime: perf,
         useSeconds: true,
       })

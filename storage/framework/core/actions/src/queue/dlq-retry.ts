@@ -1,6 +1,7 @@
 import { queueActionOptions } from './options'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
+import { jobRowId } from './job-id'
 import { retryDeadLetterJob } from '@stacksjs/queue'
 
 const options = queueActionOptions()
@@ -9,13 +10,13 @@ if (!idArg) {
   await log.error('Usage: buddy queue:dlq --retry --id=<id>')
   process.exit(1)
 }
-const id = Number.parseInt(idArg, 10)
-if (Number.isNaN(id)) {
-  await log.error('Invalid id provided')
-  process.exit(1)
-}
 
 try {
+  const id = await jobRowId('dead_letter_jobs', idArg)
+  if (id === undefined) {
+    await log.error(`No dead-letter job has the ID ${idArg}`)
+    process.exit(1)
+  }
   const ok = await retryDeadLetterJob(id)
   if (!ok) {
     await log.error(`Dead-letter job ${id} not found (or DLQ table missing)`)

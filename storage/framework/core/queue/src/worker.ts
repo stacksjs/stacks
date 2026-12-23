@@ -1872,20 +1872,21 @@ export async function stopProcessor(options: { graceMs?: number } = {}): Promise
 }
 
 /**
- * Retry all failed jobs
+ * Retry all failed jobs, or those of one queue, and answer how many there were.
  */
-export async function executeFailedJobs(): Promise<void> {
+export async function executeFailedJobs(queue?: string): Promise<number> {
   const { db } = await import('@stacksjs/database/runtime')
-  const failedJobs = await db
-    .selectFrom('failed_jobs')
-    .selectAll()
-    .execute()
+  let query = db.selectFrom('failed_jobs').selectAll()
+  if (queue)
+    query = query.where('queue', '=', queue)
+  const failedJobs = await query.execute()
 
   // `failed_jobs` is typed from the migration corpus (stacksjs/stacks#2409).
   // Only `id` is read, and it is coerced for the driver's integer width.
   for (const failedJob of failedJobs as Array<Record<string, unknown>>) {
     await retryFailedJob(Number(failedJob.id))
   }
+  return failedJobs.length
 }
 
 /**

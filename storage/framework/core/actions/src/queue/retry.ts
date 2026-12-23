@@ -1,6 +1,7 @@
 import { queueActionOptions } from './options'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
+import { jobRowId } from './job-id'
 import { executeFailedJobs, retryFailedJob } from '@stacksjs/queue'
 
 const options = queueActionOptions()
@@ -10,15 +11,16 @@ const all = options.all === 'true'
 
 try {
   if (all) {
-    log.info('Retrying all failed jobs...')
-    await executeFailedJobs()
-    log.success('All failed jobs have been queued for retry')
+    const which = options.queue ? `failed jobs of the "${options.queue}" queue` : 'failed jobs'
+    log.info(`Retrying all ${which}...`)
+    const count = await executeFailedJobs(options.queue)
+    log.success(`Queued ${count} ${which} for retry`)
   }
   else if (jobId) {
-    const id = Number.parseInt(jobId, 10)
+    const id = await jobRowId('failed_jobs', jobId)
 
-    if (Number.isNaN(id)) {
-      await log.error('Invalid job ID provided')
+    if (id === undefined) {
+      await log.error(`No failed job has the ID ${jobId}`)
       process.exit(1)
     }
 

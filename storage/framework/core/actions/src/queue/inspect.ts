@@ -2,19 +2,49 @@ import { queueActionOptions } from './options'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
 import { db } from '@stacksjs/database'
+import { jobRowId } from './job-id'
 
 const options = queueActionOptions()
 const jobId = options.id
 const failedFlag = options.failed === 'true'
 
-interface QueuePayload {
-  path: string
-  name: string
-  maxTries: number
-  timeOut: number | null
-  timeOutAt: Date | null
-  params: any
-  classPayload: string
+/** The envelope every dispatch stores: see `JobEnvelope` in `@stacksjs/queue`. */
+interface StoredEnvelope {
+  jobName?: string
+  payload?: unknown
+  encrypted?: boolean
+  dispatchedAt?: string
+  options?: { tries?: number, timeout?: number, backoff?: number | number[] }
+}
+
+function printPayload(raw: string): void {
+  let envelope: StoredEnvelope
+  try {
+    envelope = JSON.parse(raw) as StoredEnvelope
+  }
+  catch {
+    console.log(`│ Raw: ${raw.substring(0, 58).padEnd(58)} │`)
+    return
+  }
+
+  const { tries, timeout, backoff } = envelope.options ?? {}
+  console.log(`│ Name:       ${(envelope.jobName ?? 'N/A').padEnd(50)} │`)
+  console.log(`│ Dispatched: ${(envelope.dispatchedAt ?? 'N/A').padEnd(50)} │`)
+  console.log(`│ Tries:      ${String(tries ?? 'default').padEnd(50)} │`)
+  console.log(`│ Timeout:    ${(timeout === undefined ? 'default' : `${timeout}s`).padEnd(50)} │`)
+  if (backoff !== undefined)
+    console.log(`│ Backoff:    ${JSON.stringify(backoff).substring(0, 50).padEnd(50)} │`)
+  if (envelope.encrypted) {
+    console.log(`│ ${'Parameters: encrypted'.padEnd(62)} │`)
+    return
+  }
+
+  console.log(`│ ${'Parameters:'.padEnd(62)} │`)
+  const lines = (JSON.stringify(envelope.payload ?? null, null, 2)).split('\n')
+  for (const line of lines.slice(0, 15))
+    console.log(`│   ${line.substring(0, 60).padEnd(60)} │`)
+  if (lines.length > 15)
+    console.log(`${`│   ... (${lines.length - 15} more lines)`.padEnd(64)} │`)
 }
 
 interface JobRecord {
@@ -46,10 +76,10 @@ try {
     process.exit(1)
   }
 
-  const id = Number.parseInt(jobId, 10)
+  const id = await jobRowId(failedFlag ? 'failed_jobs' : 'jobs', jobId)
 
-  if (Number.isNaN(id)) {
-    await log.error('Invalid job ID provided')
+  if (id === undefined) {
+    await log.error(`No ${failedFlag ? 'failed ' : ''}job has the ID ${jobId}`)
     process.exit(1)
   }
 
@@ -90,25 +120,7 @@ try {
     console.log('├────────────────────────────────────────────────────────────────┤')
 
     if (job.payload) {
-      try {
-        const payload = JSON.parse(job.payload) as QueuePayload
-        console.log(`│ Name:       ${payload.name.padEnd(52)} │`)
-        console.log(`│ Path:       ${payload.path.padEnd(52)} │`)
-        console.log(`│ Max Tries:  ${String(payload.maxTries).padEnd(52)} │`)
-        console.log('│ Parameters:                                                    │')
-
-        const paramsJson = JSON.stringify(payload.params, null, 2)
-        const paramLines = paramsJson.split('\n')
-        for (const line of paramLines.slice(0, 15)) {
-          console.log(`│   ${line.substring(0, 60).padEnd(60)} │`)
-        }
-        if (paramLines.length > 15) {
-          console.log(`│   ... (${paramLines.length - 15} more lines)`.padEnd(64) + ' │')
-        }
-      }
-      catch {
-        console.log(`│ Raw: ${job.payload.substring(0, 58).padEnd(58)} │`)
-      }
+      printPayload(job.payload)
     }
     else {
       console.log('│ (No payload)                                                   │')
@@ -117,7 +129,7 @@ try {
     console.log('└────────────────────────────────────────────────────────────────┘')
 
     console.log('\nActions:')
-    console.log(`  Retry this job: buddy queue:retry --id=${id}`)
+    console.log(`  Retry this job: buddy queue:retry ${id}`)
     console.log(`  Delete this job: buddy queue:flush --id=${id}`)
   }
   else {
@@ -171,44 +183,7 @@ try {
     console.log('├────────────────────────────────────────────────────────────────┤')
 
     if (job.payload) {
-      try {
-        const payload = JSON.parse(job.payload) as QueuePayload
-        console.log(`│ Name:       ${payload.name.padEnd(52)} │`)
-        console.log(`│ Path:       ${payload.path.padEnd(52)} │`)
-        console.log(`│ Max Tries:  ${String(payload.maxTries).padEnd(52)} │`)
-        console.log(`│ Timeout:    ${String(payload.timeOut || 'N/A').padEnd(52)} │`)
-        console.log('│ Parameters:                                                    │')
-
-        const paramsJson = JSON.stringify(payload.params, null, 2)
-        const paramLines = paramsJson.split('\n')
-        for (const line of paramLines.slice(0, 15)) {
-          console.log(`│   ${line.substring(0, 60).padEnd(60)} │`)
-        }
-        if (paramLines.length > 15) {
-          console.log(`│   ... (${paramLines.length - 15} more lines)`.padEnd(64) + ' │')
-        }
-
-        // Show job configuration if available
-        if (payload.classPayload) {
-          try {
-            const classConfig = JSON.parse(payload.classPayload) as Record<string, any>
-            console.log('├────────────────────────────────────────────────────────────────┤')
-            console.log('│ Job Configuration:                                             │')
-            console.log('├────────────────────────────────────────────────────────────────┤')
-            console.log(`│ Tries:      ${String(classConfig.tries || 3).padEnd(52)} │`)
-            console.log(`│ Timeout:    ${String(classConfig.timeout || 60).padEnd(52)} │`)
-            if (classConfig.backoff) {
-              console.log(`│ Backoff:    ${String(JSON.stringify(classConfig.backoff)).substring(0, 52).padEnd(52)} │`)
-            }
-          }
-          catch {
-            // Ignore parse errors for class payload
-          }
-        }
-      }
-      catch {
-        console.log(`│ Raw: ${job.payload.substring(0, 58).padEnd(58)} │`)
-      }
+      printPayload(job.payload)
     }
     else {
       console.log('│ (No payload)                                                   │')

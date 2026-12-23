@@ -9,7 +9,7 @@ const force = options.force === 'true'
 
 try {
   if (!force) {
-    log.warn('This will delete all jobs from the queue. Use --force to confirm.')
+    log.warn(`This will delete all jobs from ${queueName ? `the "${queueName}" queue` : 'every queue'}. Use --force to confirm.`)
     await log.flush()
     process.exit(1)
   }
@@ -20,7 +20,7 @@ try {
   const result = await query.executeTakeFirst()
   const deletedCount = Number(result.numDeletedRows ?? 0)
 
-  log.success(`Cleared ${deletedCount} job(s)`)
+  log.success(`Cleared ${deletedCount} job(s) from ${queueName ? `the "${queueName}" queue` : 'every queue'}`)
   await log.flush()
   process.exit(0)
 }
