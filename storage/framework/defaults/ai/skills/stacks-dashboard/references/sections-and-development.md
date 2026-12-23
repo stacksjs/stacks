@@ -35,7 +35,7 @@ Dashboard views mount at the dashboard server root (never prefix links with `/da
 `buddy dev:admin` enables STX dependency-aware HTML caching (`renderCache: true`, `renderCacheVary: 'source'`, prewarming off so serving threads never stall) and `renderCachePersist: true` in `storage/framework/stx/render-cache/` (auto-disabled in relay mode or non-default locale).
 
 - Keep project/framework `resources/functions`, `config/`, and `storage/framework/runtime/dashboard/` in `watchDirs` so composable/config/sidebar edits invalidate cached renders.
-- Never put request-specific data (cookies, user identity, query params) in a source-cached static dashboard view unless you set `const __stx_skip_cache = true` in `<script server>`.
+- Never put request-specific data (cookies, user identity, query params) in a source-cached static dashboard view unless you set `const __stx_skip_cache = true` in `<script server>`. Dynamic file routes are never cached.
 
 ## Runtime shell, themes, Craft settings, and responsive breakpoints
 
@@ -55,4 +55,4 @@ bun storage/framework/defaults/ai/skills/stacks-dashboard/scripts/audit.ts --bas
 bun storage/framework/defaults/ai/skills/stacks-browse/scripts/browse.ts crawl http://localhost:3002/ --max 500 --settle 350 --summary
 ```
 
-The HTTP audit checks every page as full HTML + `X-STX-Router` fragment and every GET dashboard API; the browser crawl verifies hydration, console errors, failed subrequests, and horizontal overflow.
+The HTTP audit checks every page as full HTML and as an `X-STX-Router` fragment, and every GET dashboard API, including an error payload behind a 200. The browser crawl verifies hydration, console errors, failed subrequests, and horizontal overflow. Neither covers the other, so run both. Pages nothing links to (optional or parameterized) need repeated `--path` flags on the crawl.

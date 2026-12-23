@@ -50,7 +50,7 @@ After dashboard changes, run the live HTTP audit + browser crawl documented in [
 
 ## Dashboard API Client
 
-Always use `dashboardApi()` for every dashboard network call (views, components, composables, stores) - never raw `fetch()`. It attaches the bearer token, same-origin credentials, JSON serialization, double-submit `X-CSRF-Token` header on mutations, and normalized errors. Pass `auth: false` only for intentionally public routes (such as `POST /password/forgot`); CSRF stays enabled. For custom dev handlers outside the router, call `validateDevCsrfRequest()`.
+Always use `dashboardApi()` for every dashboard network call (views, components, composables, stores) - never raw `fetch()`. It attaches the bearer token, same-origin credentials, JSON serialization, double-submit `X-CSRF-Token` header on mutations, and normalized errors. Pass `auth: false` only for intentionally public routes (such as `POST /password/forgot`); CSRF stays enabled. A dev handler outside the router must call `validateDevCsrfRequest()` before reading or mutating state.
 
 ## Gotchas
 
