@@ -93,20 +93,20 @@ describe('scheduler overlap guard (#1984)', () => {
     const sched = src('scheduler.ts')
 
     it('asks the queue, not the in-memory flag', () => {
-      expect(sched).toContain('await hasUnfinishedRun(name)')
+      expect(sched).toContain('await hasUnfinishedRun(name,')
     })
 
     it('gates both the global and the per-job flag on that same check', () => {
       expect(sched).toMatch(
         /const overlapGuarded = schedulerState\.config\.preventOverlapping \|\| state\.job\.config\.withoutOverlapping/,
       )
-      expect(sched).toContain('if (overlapGuarded && await hasUnfinishedRun(name))')
+      expect(sched).toContain('if (overlapGuarded && await hasUnfinishedRun(name,')
     })
 
     it('only queries when a guard is actually enabled', () => {
       // The default path must not pay a query per job per minute.
       const guard = sched.slice(sched.indexOf('const overlapGuarded'))
-      expect(guard.indexOf('overlapGuarded &&')).toBeLessThan(guard.indexOf('hasUnfinishedRun(name)'))
+      expect(guard.indexOf('overlapGuarded &&')).toBeLessThan(guard.indexOf('hasUnfinishedRun(name,'))
     })
   })
 })

@@ -16,6 +16,7 @@
  */
 
 import { db, lockRow, sqliteWriteOptions, mutationCount } from '@stacksjs/database/runtime'
+import { deliverPayload, payloadForRetry, storedConnection } from './delivery'
 import { isMissingTableError } from './missing-table'
 
 export type DeadLetterReason = 'repeat-failure' | 'poison-detected' | 'circuit-broken' | 'manual'
@@ -133,10 +134,8 @@ export async function listDeadLetterJobs(filter: ListDeadLetterFilter = {}): Pro
 }
 
 /**
- * Pull a DLQ row back into the active `jobs` queue. Resets
- * `attempts` to 0 and `reserved_at` to null so the worker picks
- * it up on the next poll cycle. The original DLQ row is deleted
- * after the re-enqueue.
+ * Pull a DLQ row back onto the connection the job came from, with its
+ * attempts reset. The DLQ row is deleted with the re-enqueue.
  *
  * Returns `true` when the job was found + re-enqueued, `false`
  * when the id didn't exist OR the DLQ table is missing.
@@ -146,16 +145,10 @@ export async function retryDeadLetterJob(id: number): Promise<boolean> {
     return await db.transaction(async (tx) => {
       const row = await lockRow(tx, 'dead_letter_jobs', { id }) as unknown as DeadLetterRecord | undefined
       if (!row) return false
-      const nowSec = Math.floor(Date.now() / 1000)
-      await tx.insertInto('jobs').values({
-        queue: row.queue,
-        payload: row.payload,
-        attempts: 0,
-        reserved_at: null,
-        available_at: nowSec,
-        created_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
-      }).execute()
+      const payload = payloadForRetry(row.payload, false)
       await tx.deleteFrom('dead_letter_jobs').where('id', '=', id).execute()
+      // Last: if the queue refuses the job, the row stays where it was.
+      await deliverPayload(storedConnection(row.connection, row.payload), row.queue, payload, { runner: tx })
       return true
     }, sqliteWriteOptions())
   }

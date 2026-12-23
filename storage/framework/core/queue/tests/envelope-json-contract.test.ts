@@ -616,13 +616,12 @@ describe('no dispatch path in @stacksjs/queue hand-stringifies an envelope (#228
   it('every jobs.payload writer uses the envelope guard or requeues a stored payload', () => {
     const writers = files.filter(f => f.text.includes('insertInto(\'jobs\')')).map(f => f.name).sort()
 
-    // `worker.ts` (operator retry of a failed job) and `dead-letter.ts` (DLQ
-    // retry) re-enqueue a string read back OUT of the database — `JSON.parse`
-    // produced it, so it can hold neither a BigInt nor a cycle, and there is
-    // nothing for the guard to catch. Any other name appearing here is a new
+    // `delivery.ts` takes a payload that is already a string: one the guard
+    // serialized, or one an operator retry read back out of the database, which
+    // can hold neither a BigInt nor a cycle. Any other name appearing here is a new
     // dispatch path that must use it. The scheduler's transactional writer
     // uses the same guarded builder as storeJob.
-    expect(writers).toEqual(['action.ts', 'chain.ts', 'dead-letter.ts', 'job.ts', 'scheduler-persistence.ts', 'utils.ts', 'worker.ts'])
+    expect(writers).toEqual(['action.ts', 'delivery.ts', 'job.ts', 'scheduler-persistence.ts'])
     expect(files.find(f => f.name === 'scheduler-persistence.ts')?.text).toContain('buildScheduledJobRow(jobName, options)')
   })
 })

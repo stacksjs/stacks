@@ -13,13 +13,16 @@ import type { Job } from './action'
 import type { QueueDriver } from './driver'
 import type { ChainEnvelopeState, JobEnvelope, SerializableChainStep } from './envelope'
 import type { JobName, JobPayload } from './job'
+import { log } from '@stacksjs/logging'
+import { deliverPayload } from './delivery'
 import { resolveQueueDriver, waitForSyncDelay } from './driver'
 import {
-  assertEnvelopeSerializable,
   captureContextSnapshot,
   createEnvelope,
   encryptEnvelopePayload,
+  openChainState,
   runWithContextSnapshot,
+  sealChainState,
   serializeEnvelope,
 } from './envelope'
 import { emitQueueEvent, hasQueueEventListeners } from './events'
@@ -164,72 +167,77 @@ function normalizeChainItem(item: ChainableJob): NormalizedChainInput {
   throw new Error('[queue/chain] Unsupported item passed to Bus.chain(...)')
 }
 
+/**
+ * A step given by name runs with the job file's own queue and encryption.
+ * (Its tries, timeout and backoff are read from the file by the worker.)
+ */
+async function withDeclaredOptions(step: NormalizedChainInput): Promise<NormalizedChainInput> {
+  if (step.jobInstance)
+    return step
+  const { jobDefaults } = await import('./job')
+  const declared = await jobDefaults(step.jobName)
+  return {
+    ...step,
+    options: {
+      ...step.options,
+      queue: step.options?.queue ?? declared.queue,
+      encrypted: step.options?.encrypted ?? declared.encrypted,
+    },
+  }
+}
+
+/** The envelope as it is stored: its payload, and any later step's, encrypted when asked. */
+async function wireChainEnvelope(envelope: JobEnvelope): Promise<JobEnvelope> {
+  const sealed = await sealChainState(envelope)
+  return sealed.encrypted ? encryptEnvelopePayload(sealed) : sealed
+}
+
+/** Pauses before each further attempt at queueing a chain's next step. */
+const CHAIN_DISPATCH_RETRY_MS = [100, 500, 2000]
+
+/**
+ * Queue the next step of a chain whose current step has already finished.
+ *
+ * That step is gone from the queue by now, so nothing would ever try again: a
+ * dispatch that failed once used to end the chain with a warning in the log.
+ * It is retried, and if the queue stays unreachable the step is recorded in
+ * `failed_jobs`, where `buddy queue:retry` picks the chain up again.
+ */
+async function dispatchNextStep(envelope: JobEnvelope, driver: QueueDriver, queueName: string, delay?: number): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await dispatchChainEnvelope(envelope, driver, queueName, delay)
+    }
+    catch (cause) {
+      const pause = CHAIN_DISPATCH_RETRY_MS[attempt]
+      if (pause !== undefined) {
+        await new Promise(resolve => setTimeout(resolve, pause))
+        continue
+      }
+      const error = cause instanceof Error ? cause : new Error(String(cause))
+      const { moveToFailedJobs } = await import('./worker')
+      const payload = serializeEnvelope(await wireChainEnvelope(envelope))
+      const kept = await moveToFailedJobs(
+        { queue: queueName, payload, connection: driver },
+        error,
+        { attempts: 0, maxAttempts: envelope.options?.tries ?? 1, durationMs: 0 },
+      )
+      if (!kept)
+        throw error
+      await log.error(`[queue/chain] Could not queue "${envelope.jobName}", the next step of chain ${envelope.chain?.chainId}. It is in failed_jobs; run \`buddy queue:retry\` to continue the chain.`, error)
+      return
+    }
+  }
+}
+
 async function dispatchChainEnvelope(
   envelope: JobEnvelope,
   driver: QueueDriver,
   queueName: string,
   delay?: number,
 ): Promise<void> {
-  const wireEnvelope = envelope.encrypted
-    ? await encryptEnvelopePayload(envelope)
-    : envelope
-
-  if (driver === 'memory') {
-    const payloadJson = serializeEnvelope(wireEnvelope)
-    const { getMemoryQueue } = await import('./drivers/memory')
-    getMemoryQueue(queueName).push(payloadJson, {
-      queue: queueName,
-      delay,
-      maxTries: wireEnvelope.options?.tries,
-      timeout: wireEnvelope.options?.timeout,
-      backoff: wireEnvelope.options?.backoff,
-    })
-  }
-  else if (driver === 'database') {
-    const payloadJson = serializeEnvelope(wireEnvelope)
-    const now = Math.floor(Date.now() / 1000)
-    const availableAt = delay && delay > 0 ? now + delay : now
-    const { db } = await import('@stacksjs/database/runtime')
-    await db
-      .insertInto('jobs')
-      .values({
-        queue: queueName,
-        payload: payloadJson,
-        attempts: 0,
-        reserved_at: null,
-        available_at: availableAt,
-        created_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
-      })
-      .execute()
-  }
-  else if (driver === 'redis') {
-    assertEnvelopeSerializable(wireEnvelope)
-    const { sharedRedisQueue } = await import('./drivers/redis')
-    const { queue: queueConfig } = await import('@stacksjs/config')
-    const redisConfig = queueConfig?.connections?.redis
-    if (!redisConfig) {
-      throw new Error('Redis queue connection is not configured. Check config/queue.ts')
-    }
-    const q = sharedRedisQueue(queueName, redisConfig as Parameters<typeof sharedRedisQueue>[1])
-    await q.add(wireEnvelope, {
-      delay,
-      maxTries: wireEnvelope.options?.tries,
-      timeout: wireEnvelope.options?.timeout,
-      backoff: wireEnvelope.options?.backoff,
-    })
-  }
-  else if (driver === 'sqs') {
-    const payloadJson = serializeEnvelope(wireEnvelope)
-    const { getConfiguredSqsQueue } = await import('./drivers/sqs')
-    const sqs = await getConfiguredSqsQueue(queueName)
-    await sqs.sendMessage(payloadJson, {
-      queue: queueName,
-      delaySeconds: delay,
-    })
-  }
-  else {
-    throw new Error(`[queue/chain] Unsupported queue driver "${driver}" for async chain dispatch`)
-  }
+  const wireEnvelope = await wireChainEnvelope(envelope)
+  await deliverPayload(driver, queueName, serializeEnvelope(wireEnvelope), { delay })
 
   if (hasQueueEventListeners('job:added')) {
     await emitQueueEvent('job:added', {
@@ -246,8 +254,8 @@ async function dispatchChainEnvelope(
  * chain state, context snapshot, and traceId) or cleans up when done.
  */
 export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<boolean> {
-  const chain = completedEnvelope.chain
-  if (!chain) return false
+  if (!completedEnvelope.chain) return false
+  const chain = await openChainState(completedEnvelope.chain)
 
   if (!chain.remaining || chain.remaining.length === 0) {
     cleanupChainResources(chain.chainId, chain.totalSteps)
@@ -311,7 +319,13 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
     return true
   }
 
-  await dispatchChainEnvelope(nextEnvelope, driver, targetQueue, nextStep.options?.delay)
+  try {
+    await dispatchNextStep(nextEnvelope, driver, targetQueue, nextStep.options?.delay)
+  }
+  catch (error) {
+    await failJobChain(nextChainState, error instanceof Error ? error : new Error(String(error)))
+    throw error
+  }
   return true
 }
 
@@ -320,8 +334,9 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
  * Stops the chain (never dispatching remaining steps) and invokes any
  * registered `.catch(err)` callbacks (and persistent `catchJob` if configured).
  */
-export async function failJobChain(chain: ChainEnvelopeState | undefined, error: Error): Promise<void> {
-  if (!chain) return
+export async function failJobChain(state: ChainEnvelopeState | undefined, error: Error): Promise<void> {
+  if (!state) return
+  const chain = await openChainState(state)
 
   const handlers = getChainCallbackStore().get(chain.chainId) ?? []
   cleanupChainResources(chain.chainId, chain.totalSteps)
@@ -421,7 +436,7 @@ export class ChainBuilder {
    */
   async dispatch(): Promise<DispatchedChainResult> {
     const chainId = crypto.randomUUID()
-    const normalized = this.items.map(normalizeChainItem)
+    const normalized = await Promise.all(this.items.map(async item => withDeclaredOptions(normalizeChainItem(item))))
 
     // Testing fake mode
     const { isFaked, getFakeQueue } = await import('./testing')

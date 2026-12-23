@@ -437,14 +437,12 @@ class JobBuilder {
       // A quarantined job that lands in the DLQ keeps its claimed key — it WAS
       // handled, so a re-dispatch under the same key should still skip.
       if (await isQuarantined(this.name, this.payload)) {
-        const envelope = createEnvelope(this.name, this.payload, {
-          queue: this.options.queue,
-          timeout: this.options.timeout,
-          tries: this.options.tries,
-          backoff: this.options.backoff,
-          lease: this.options.lease,
-        }, await currentTraceId(), this.options.context)
+        // The same envelope a dispatch writes, so an `encrypted` job is not
+        // stored in clear text just because it was quarantined.
+        const envelope = await this.buildEnvelope()
+        delete (envelope as JobEnvelope & { _uniqueLock?: UniqueLockClaim })._uniqueLock
         const moved = await moveToDeadLetter({
+          connection: this.options.connection ? resolveQueueDriver(this.options.connection) : getQueueDriver(),
           queue: this.options.queue || 'default',
           payload: serializeEnvelope(envelope),
           exception: `quarantined: ${this.name}`,

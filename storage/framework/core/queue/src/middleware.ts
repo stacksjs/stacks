@@ -16,10 +16,20 @@ import type { LockStore } from '@stacksjs/cache'
 export class JobReleasedError extends Error {
   readonly delaySeconds: number
   readonly isJobRelease = true
+  /**
+   * Whether the handler ran before the release. A job that was only held back
+   * (rate limit, overlap) has not used one of its tries; one whose handler ran
+   * has.
+   */
+  readonly handlerRan: boolean
+  /** What the handler threw, when a middleware turned that into a release. */
+  override readonly cause?: unknown
 
-  constructor(delaySeconds = 0, message?: string) {
+  constructor(delaySeconds = 0, message?: string, outcome: { handlerRan?: boolean, cause?: unknown } = {}) {
     super(message ?? `Job released back to queue (delay=${delaySeconds}s)`)
     this.name = 'JobReleasedError'
+    this.handlerRan = outcome.handlerRan ?? false
+    this.cause = outcome.cause
     this.delaySeconds = Math.max(0, Number.isFinite(delaySeconds) ? delaySeconds : 0)
   }
 }
@@ -155,6 +165,7 @@ export async function runJobMiddleware(
 
   const ctx = createMiddlewareContext(init)
   let executed = false
+  let handlerError: unknown
 
   const invoke = async (index: number): Promise<void> => {
     if (ctx.skipped || ctx.released || ctx.failed)
@@ -162,7 +173,11 @@ export async function runJobMiddleware(
 
     if (index >= middlewares.length) {
       executed = true
-      await handler()
+      try { await handler() }
+      catch (error) {
+        handlerError = error
+        throw error
+      }
       return
     }
 
@@ -178,7 +193,7 @@ export async function runJobMiddleware(
   }
 
   if (ctx.released && init.throwOnRelease !== false) {
-    throw new JobReleasedError(ctx.releaseDelay)
+    throw new JobReleasedError(ctx.releaseDelay, undefined, { handlerRan: executed, cause: handlerError })
   }
 
   return {

@@ -99,6 +99,11 @@ export interface ChainEnvelopeState {
   connection?: string
   remaining: SerializableChainStep[]
   catchJob?: { jobName: string, payload?: unknown }
+  /**
+   * `remaining` and `catchJob` as one ciphertext, present when any step of the
+   * chain is encrypted. Read a chain through {@link openChainState}.
+   */
+  sealed?: string
 }
 
 export interface JobEnvelopeExtra {
@@ -248,6 +253,37 @@ export async function encryptEnvelopePayload(envelope: JobEnvelope): Promise<Job
     payload: ciphertext,
     encrypted: true,
   }
+}
+
+/**
+ * Encrypt the steps a chain still has to run.
+ *
+ * They travel inside the envelope of the step before them. Only that step's
+ * own `payload` was encrypted, so a job marked `encrypted` sat in the queue in
+ * clear text for as long as the jobs ahead of it took.
+ */
+export async function sealChainState(envelope: JobEnvelope): Promise<JobEnvelope> {
+  const chain = envelope.chain
+  if (!chain || chain.sealed || (chain.remaining.length === 0 && !chain.catchJob))
+    return envelope
+  if (!envelope.encrypted && !chain.remaining.some(step => step.options?.encrypted))
+    return envelope
+  assertEnvelopeSerializable(envelope)
+  const { encrypt } = await import('@stacksjs/security')
+  const { remaining, catchJob, ...open } = chain
+  return {
+    ...envelope,
+    chain: { ...open, remaining: [], sealed: await encrypt(JSON.stringify({ remaining, catchJob })) },
+  }
+}
+
+/** The chain with its remaining steps readable again. */
+export async function openChainState(chain: ChainEnvelopeState): Promise<ChainEnvelopeState> {
+  if (!chain.sealed)
+    return chain
+  const { decrypt } = await import('@stacksjs/security')
+  const { sealed, ...open } = chain
+  return { ...open, ...JSON.parse(await decrypt(sealed)) as Pick<ChainEnvelopeState, 'remaining' | 'catchJob'> }
 }
 
 /**

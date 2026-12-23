@@ -24,6 +24,8 @@ export interface MemoryQueueItem extends InlineJobOwner {
   payload: string
   middleware?: JobMiddleware[]
   attempts: number
+  /** Claims that ended with the job held back by its middleware, unrun. */
+  releases: number
   maxTries?: number
   timeout?: number
   backoff?: number | number[]
@@ -119,6 +121,7 @@ export class MemoryQueue {
       middleware: options.middleware?.slice(),
       ownedInlineJobKey: options.ownedInlineJobKey,
       attempts: 0,
+      releases: 0,
       maxTries: options.maxTries,
       timeout: options.timeout,
       backoff: options.backoff,
@@ -190,12 +193,15 @@ export class MemoryQueue {
 
   /**
    * Release a reserved job back onto the queue, optionally delayed by `delaySeconds`.
+   * `heldBack` marks a job that never ran, so the claim is not one of its tries.
    */
-  release(id: string, delaySeconds = 0, now: number = Date.now()): boolean {
+  release(id: string, delaySeconds = 0, now: number = Date.now(), options: { heldBack?: boolean } = {}): boolean {
     const item = this.store.items.get(String(id))
     if (!item) return false
     const delayMs = Number.isFinite(delaySeconds) && delaySeconds > 0 ? delaySeconds * 1000 : 0
     item.reservedAt = null
+    if (options.heldBack)
+      item.releases += 1
     item.availableAt = now + delayMs
     return true
   }

@@ -46,11 +46,5 @@ describe('scheduler timezone-aware cron parts (#1984)', () => {
   })
 })
 
-describe('DB driver processes the reserved batch concurrently (#1984)', () => {
-  const worker = readFileSync(resolve(__dirname, '../src/worker.ts'), 'utf-8')
-  it('uses Promise.all over the reserved jobs, not a sequential await loop', () => {
-    expect(worker).toContain('await Promise.all(jobs.map(async (job) =>')
-    // the old sequential shape is gone
-    expect(worker).not.toContain('for (const job of jobs) {')
-  })
-})
+// Running claimed jobs side by side is covered by job-slots.test.ts and by
+// worker-recovery.test.ts against a real queue.

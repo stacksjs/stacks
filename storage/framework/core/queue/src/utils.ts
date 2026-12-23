@@ -80,32 +80,12 @@ export function buildScheduledJobRow(name: string, options: QueueOption): Schedu
   }
 }
 
+/** Queue a job by name on the connection this app runs on. */
 export async function storeJob(name: string, options: QueueOption): Promise<void> {
   const row = buildScheduledJobRow(name, options)
-  const { resolveQueueDriver } = await import('./driver')
-  const driver = resolveQueueDriver()
-
-  if (driver === 'redis') {
-    const { queue: queueConfig } = await import('@stacksjs/config')
-    const redisConfig = queueConfig?.connections?.redis
-    if (!redisConfig)
-      throw new Error('[queue] Redis queue connection is not configured')
-    const { sharedRedisQueue } = await import('./drivers/redis')
-    const redisQueue = sharedRedisQueue(row.queue, redisConfig as Parameters<typeof sharedRedisQueue>[1])
-    await redisQueue.add(JSON.parse(row.payload), {
-      delay: options.delay,
-      maxTries: options.maxTries ?? 3,
-      queue: row.queue,
-    })
-    return
-  }
-
-  const { db } = await import('@stacksjs/database/runtime')
-
-  await db
-    .insertInto('jobs')
-    .values(row)
-    .execute()
+  const [{ resolveQueueDriver }, { deliverPayload }] = await Promise.all([import('./driver'), import('./delivery')])
+  // Tries, timeout and backoff are in the envelope, where delivery reads them.
+  await deliverPayload(resolveQueueDriver(), row.queue, row.payload, { delay: options.delay })
 }
 
 function generateUnixTimestamp(secondsToAdd: number): number {

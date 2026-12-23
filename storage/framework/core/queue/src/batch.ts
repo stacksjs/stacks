@@ -361,7 +361,18 @@ export class PendingBatch {
         }
       }
       else {
-        await targetJob.dispatch(jobPayload)
+        try {
+          await targetJob.dispatch(jobPayload)
+        }
+        catch (error) {
+          // The record counts every member, so without the missing ones the
+          // batch would wait forever. The caller gets the error and no batch
+          // to work with: cancel it, so members already queued do not run
+          // beside the ones a second attempt dispatches.
+          await new DispatchedBatch(batchId).cancel()
+            .catch(cancelError => log.error(`[Batch] Could not cancel partly dispatched batch ${batchId}:`, cancelError))
+          throw error
+        }
       }
     }
 
@@ -458,7 +469,7 @@ export class DispatchedBatch {
    */
   async finished(): Promise<boolean> {
     const record = await this.fresh()
-    return record?.finished_at !== null
+    return record?.finished_at != null
   }
 
   /**
@@ -466,7 +477,7 @@ export class DispatchedBatch {
    */
   async cancelled(): Promise<boolean> {
     const record = await this.fresh()
-    return record?.cancelled_at !== null
+    return record?.cancelled_at != null
   }
 
   /**
@@ -561,7 +572,17 @@ export class DispatchedBatch {
         ? Object.assign(Object.create(Object.getPrototypeOf(job)), job, { queue: options.queue })
         : job
 
-      await targetJob.dispatch(jobPayload)
+      try {
+        await targetJob.dispatch(jobPayload)
+      }
+      catch (error) {
+        // These were already counted as pending. Record the ones that never
+        // reached the queue as failed, so the batch can still finish.
+        const cause = error instanceof Error ? error : new Error(String(error))
+        for (let missing = i; missing < batchableJobs.length; missing++)
+          await recordBatchJobFailure(this.id, `${this.id}:${record.total_jobs + missing}`, cause)
+        throw error
+      }
     }
 
     log.info(`[Batch] Added ${batchableJobs.length} jobs to batch ${this.id}`)
@@ -1712,6 +1733,8 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
  * Check if a batch has been cancelled (used by worker to skip jobs)
  */
 export async function isBatchCancelled(batchId: string): Promise<boolean> {
+  // A record that is gone (pruned, or its store unreachable) says nothing about
+  // the jobs. Reading it as "cancelled" made workers drop them unrun.
   const record = await getBatchRecord(batchId)
-  return record?.cancelled_at !== null
+  return record?.cancelled_at != null
 }

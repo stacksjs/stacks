@@ -389,7 +389,7 @@ async function checkScheduledJobs(): Promise<void> {
       //
       // Only asked when a guard is on, so the default path adds no query.
       const overlapGuarded = schedulerState.config.preventOverlapping || state.job.config.withoutOverlapping
-      if (overlapGuarded && await hasUnfinishedRun(name)) {
+      if (overlapGuarded && await hasUnfinishedRun(name, state.job.config.queue || 'default')) {
         log.debug(`Skipping ${name}: previous execution still running`)
         continue
       }

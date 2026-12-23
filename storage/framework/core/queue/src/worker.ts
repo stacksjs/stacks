@@ -23,6 +23,8 @@ import { JobPermanentFailError, JobReleasedError } from './middleware'
 import { updatedRowCount } from './utils'
 import { captureProcessLeaseOwner, processLeaseOwnerStatus } from './process-owner'
 import { getReservationTtlSec, readJobLeaseSec } from './lease'
+import { JobSlots, rotate } from './job-slots'
+import { deliverPayload, payloadForRetry, storedConnection } from './delivery'
 import { recordJobObservability, runInJobScopes } from './observability'
 import type { QueueRestartOptions } from './restart'
 import { shouldWorkerRestart } from './restart'
@@ -145,6 +147,27 @@ async function claimPayload(payload: string): Promise<string> {
   catch { return payload }
 }
 
+
+/**
+ * How many times past its `tries` a job is started again because its worker
+ * died under it. A crash says nothing about the job, so it is recovered even
+ * with `tries: 1`, but a job that takes its worker down every time has to stop.
+ */
+const MAX_CRASH_RECOVERIES = 3
+
+/** Thrown for a job whose workers never got to report how it went. */
+class JobAttemptsExhaustedError extends Error {
+  readonly nonRetryable = true
+
+  constructor(jobName: string, attempts: number) {
+    super(`${jobName} was started ${attempts} time(s) and never finished: its worker stopped or was killed each time. Not starting it again.`)
+    this.name = 'JobAttemptsExhaustedError'
+  }
+}
+
+function toError(value: unknown): Error {
+  return value instanceof Error ? value : new Error(String(value))
+}
 
 /**
  * Track a job promise so {@link stopProcessor} can await it. The
@@ -531,6 +554,9 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
   let lastSweep = Date.now()
   const sweepIntervalMs = getSweepIntervalMs()
 
+  const slots = new JobSlots(concurrency, error => log.error('[queue] Unexpected error processing a job:', error))
+  let nextQueue = 0
+
   // Run an initial sweep before the polling loop starts. Without this
   // the first sweep is one full interval away — long enough for a
   // restarted worker to leave a previous crash's reservations idle.
@@ -567,8 +593,8 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
         lastSweep = now
       }
 
-      for (const queueName of queues) {
-        if (!workerRunning) break
+      for (const { queue: queueName, next } of rotate(queues, nextQueue)) {
+        if (!workerRunning || slots.free === 0) break
         // Circuit-breaker gate (stacksjs/stacks#1885). When a queue
         // is paused (auto-trip or manual `queue:pause`), skip its
         // job claim entirely until the cooldown expires. The breaker
@@ -582,26 +608,31 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
         // The circuit-breaker read may have yielded to shutdown. Do not begin
         // a fresh claim after the drain has already inspected its pending work.
         if (!workerRunning) break
-        const processed = await trackInFlight(processDatabaseBatch(queueName, concurrency), inFlightDatabaseBatches)
-        processedJobs ||= processed
+        const started = await trackInFlight(startDatabaseJobs(queueName, slots), inFlightDatabaseBatches)
+        if (started) {
+          processedJobs = true
+          nextQueue = next
+        }
       }
 
-      // Poll only when no queue had runnable work. A nonempty bounded batch
-      // yields to the other named queues, then immediately refills its slots.
-      if (workerRunning && !processedJobs) await sleep(pollIntervalMs)
+      // Poll only when no queue had runnable work. A queue that did yields to
+      // the others, and a slot is refilled as soon as its job finishes.
+      if (workerRunning && !processedJobs) await slots.idle(pollIntervalMs)
     }
     catch {
       // Should never reach here, but keep the loop running
       await sleep(3000)
     }
   }
+
+  await slots.drain()
 }
 
-/** Keep reservation completion and its handlers in one shutdown obligation. */
-async function processDatabaseBatch(queueName: string, concurrency: number): Promise<boolean> {
+/** Claim a job for every free slot and start it. Returns whether any was claimed. */
+async function startDatabaseJobs(queueName: string, slots: JobSlots): Promise<boolean> {
   let jobs: any[] = []
   try {
-    jobs = await fetchPendingJobs(queueName, concurrency)
+    jobs = await fetchPendingJobs(queueName, slots.free)
   }
   catch (error) {
     // Reported, not swallowed. This `catch` used to be bare, and it hid a
@@ -623,23 +654,14 @@ async function processDatabaseBatch(queueName: string, concurrency: number): Pro
     return false
   }
 
-  // Process the reserved batch CONCURRENTLY (stacksjs/stacks#1984).
-  // Previously this awaited each job in a for-loop, so `--concurrency=N`
-  // reserved N jobs but ran them one at a time — the flag delivered no
-  // parallelism, and if the worker died mid-batch the reserved-but-
-  // unstarted jobs sat `reserved_at` (a burned attempt each) until the
-  // sweep. Running them together starts every reserved job at once.
-  // Default `concurrency=1` → a single-element batch, so the common case
-  // is unchanged. processJob catches internally, but guard anyway.
-  await Promise.all(jobs.map(async (job) => {
-    try {
+  // Every reserved job starts at once (stacksjs/stacks#1984): one left waiting
+  // would hold a reservation, and a used attempt, without running.
+  for (const job of jobs) {
+    slots.start(async () => {
       log.info(`Processing job ${job.id} from queue "${queueName}"`)
       await trackInFlight(processJob(job))
-    }
-    catch {
-      log.error(`Unexpected error processing job ${job.id}`)
-    }
-  }))
+    })
+  }
   return jobs.length > 0
 }
 
@@ -872,6 +894,9 @@ async function processJob(job: any): Promise<void> {
     // Continue processing if batch check fails
   }
 
+  // Claims that only held the job back (rate limit, overlap) used none of its tries.
+  const releases = Math.max(0, Number(parsedEnvelopeObj?._queueReleases) || 0)
+
   let jobError: Error | null = null
   let completedEnvelope: JobEnvelope | undefined
 
@@ -889,6 +914,12 @@ async function processJob(job: any): Promise<void> {
     const payload = parsedEnvelopeObj ?? JSON.parse(job.payload || '{}')
     const timeoutSec = readJobTimeoutSec(payload) ?? declared.timeout
     const maxTries = payload.options?.tries || declared.tries || 1
+    // Every way a job ends takes its row off the queue or gives it another try
+    // on purpose, so one that comes back with none left was cut off mid-run.
+    // Without this check it ran, and killed its worker, forever.
+    const priorAttempts = Number(job.attempts || 0) - releases
+    if (priorAttempts >= Number(maxTries) + MAX_CRASH_RECOVERIES)
+      throw new JobAttemptsExhaustedError(parsedJobName || `Job ${jobId}`, priorAttempts)
     const run = () => runningLease.run(lease, () => executeJobPayload(payload, {
       attempt: (job.attempts || 0) + 1,
       maxTries,
@@ -912,11 +943,22 @@ async function processJob(job: any): Promise<void> {
     await lease.stop()
   }
 
+  // ThrottlesExceptions turns what the handler threw into a release. That is a
+  // delay, not a pardon: say what went wrong, and fail the job once it has used
+  // its tries.
+  if (jobError instanceof JobReleasedError && jobError.cause !== undefined) {
+    log.warn(`[Queue] Job ${jobId} threw and was released by its middleware:`, jobError.cause)
+    if (Number(job.attempts || 0) - releases + 1 >= (parsedEnvelopeObj?.options?.tries || declared.tries || 1))
+      jobError = toError(jobError.cause)
+  }
+
   // Handle middleware-requested release (WithoutOverlapping / RateLimited / ThrottlesExceptions)
   if (jobError instanceof JobReleasedError) {
     log.info(`[Queue] Job ${jobId} released by middleware for ${jobError.delaySeconds}s`)
     try {
-      await releaseJob(jobId, jobError.delaySeconds, job.reserved_at)
+      await releaseJob(jobId, jobError.delaySeconds, job.reserved_at, jobError.handlerRan || !parsedEnvelopeObj
+        ? undefined
+        : JSON.stringify({ ...parsedEnvelopeObj, _queueReleases: releases + 1 }))
     }
     catch {
       log.info(`[Queue] Failed to release job ${jobId}`)
@@ -1026,7 +1068,7 @@ async function processJob(job: any): Promise<void> {
     // Get max attempts from job payload options, default to 1 (no retries)
     const parsedPayload: Record<string, any> = parsedEnvelopeObj ?? {}
     const maxAttempts = parsedPayload.options?.tries || declared.tries || 1
-    const currentAttempts = (job.attempts || 0) + 1
+    const currentAttempts = Number(job.attempts || 0) + 1 - releases
     const nonRetryable = isNonRetryableError(jobError)
 
     if (nonRetryable || currentAttempts >= maxAttempts) {
@@ -1227,7 +1269,7 @@ async function deleteJob(jobId: number, claimedAt?: number | null): Promise<numb
 /**
  * Release a job for retry, fenced on the caller's reservation timestamp.
  */
-async function releaseJob(jobId: number, delaySeconds: number = 30, claimedAt?: number | null): Promise<void> {
+async function releaseJob(jobId: number, delaySeconds: number = 30, claimedAt?: number | null, payload?: string): Promise<void> {
   const retryAt = Math.floor(Date.now() / 1000) + delaySeconds
   log.debug(`Releasing job ${jobId} for retry at ${retryAt}`)
 
@@ -1235,7 +1277,7 @@ async function releaseJob(jobId: number, delaySeconds: number = 30, claimedAt?: 
     await runQueueWrite(async (runner) => {
       let query = runner
         .updateTable('jobs')
-        .set({ reserved_at: null, available_at: retryAt })
+        .set({ reserved_at: null, available_at: retryAt, ...(payload === undefined ? {} : { payload }) })
         .where('id', '=', jobId)
       if (claimedAt != null)
         query = query.where('reserved_at', '=', claimedAt)
@@ -1311,7 +1353,7 @@ export function redactJobException(error: Error): string {
   return isScrubbingEnabled() ? scrubValue(raw) : raw
 }
 
-async function moveToFailedJobs(job: any, error: Error, metrics: FailedJobMetrics): Promise<boolean> {
+export async function moveToFailedJobs(job: any, error: Error, metrics: FailedJobMetrics): Promise<boolean> {
   try {
     const failedAt = new Date().toISOString().slice(0, 19).replace('T', ' ')
     const uuid = crypto.randomUUID()
@@ -1322,7 +1364,7 @@ async function moveToFailedJobs(job: any, error: Error, metrics: FailedJobMetric
         .insertInto('failed_jobs')
         .values({
           uuid,
-          connection: 'database',
+          connection: job.connection ?? 'database',
           queue: job.queue,
           payload: job.payload,
           exception,
@@ -1339,6 +1381,32 @@ async function moveToFailedJobs(job: any, error: Error, metrics: FailedJobMetric
     log.error('Failed to log failed job:', insertError)
     return false
   }
+}
+
+/**
+ * Record a job that Redis or SQS has given up on, where `queue:failed` and
+ * `queue:retry` look for it. One that had already been retried from there goes
+ * to the dead-letter table instead, as it does on the database connection.
+ */
+async function recordExhaustedJob(
+  job: { connection: 'redis' | 'sqs', queue: string, payload: string },
+  error: Error,
+  metrics: FailedJobMetrics,
+): Promise<boolean> {
+  let retried = false
+  try { retried = JSON.parse(job.payload)?._retriedFromFailed === true }
+  catch { /* recorded as it is */ }
+  if (retried) {
+    try {
+      const { moveToDeadLetter } = await import('./dead-letter')
+      if (await moveToDeadLetter({ ...job, exception: redactJobException(error) }, 'repeat-failure', 2))
+        return true
+    }
+    catch (cause) {
+      log.warn('[queue] Could not write to dead_letter_jobs, using failed_jobs:', cause)
+    }
+  }
+  return moveToFailedJobs(job, error, metrics)
 }
 
 /**
@@ -1608,9 +1676,12 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
 
       log.info(`[Queue] Redis job ${bunJob.id} completed`)
     }
-    catch (e) {
+    catch (caught) {
+      const e = caught instanceof JobReleasedError && caught.cause !== undefined ? toError(caught.cause) : caught
       // Middleware-requested release (WithoutOverlapping / RateLimited / ThrottlesExceptions):
       // reschedule with delay without counting as a failure, cancelling batches, or breaking chains.
+      // A release that hides a handler error is that error: bun-queue counts the
+      // attempt, and the throttle holds the next one back if it is still open.
       if (e instanceof JobReleasedError) {
         const delayMs = Math.max(0, Math.round(e.delaySeconds * 1000))
         log.info(`[Queue] Redis job ${bunJob.id} released by middleware for ${e.delaySeconds}s`)
@@ -1677,6 +1748,15 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
           maxAttempts: Number(bunJob.opts?.attempts ?? 1),
           traceId: data.traceId,
         })
+        await recordExhaustedJob(
+          { connection: 'redis', queue: queueName, payload: typeof bunJob.data === 'string' ? bunJob.data : JSON.stringify(bunJob.data ?? {}) },
+          errObj,
+          {
+            attempts: Number(bunJob.attemptsMade ?? 0) + 1,
+            maxAttempts: Number(bunJob.opts?.attempts ?? 1),
+            durationMs: failureDurationMs,
+          },
+        )
       }
       if (heldLock && finalAttempt)
         await releaseLock()
@@ -1688,15 +1768,6 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       }
       if (isNonRetryableError(e)) {
         log.info(`[Queue] Redis job ${bunJob.id} hit a non-retryable error - skipping retry`)
-        await moveToFailedJobs(
-          { queue: queueName, payload: typeof bunJob.data === 'string' ? bunJob.data : JSON.stringify(bunJob.data ?? {}) },
-          errObj,
-          {
-            attempts: Number(bunJob.attemptsMade ?? 0) + 1,
-            maxAttempts: Number(bunJob.opts?.attempts ?? 1),
-            durationMs: Date.now() - startTime,
-          },
-        ).catch(() => {})
         return // resolve without throw → bun-queue skips remaining retries
       }
       throw e // Let bun-queue handle retries
@@ -1756,10 +1827,15 @@ export async function stopProcessor(options: { graceMs?: number } = {}): Promise
   const graceMs = options.graceMs ?? 10_000
   workerRunning = false
 
-  const pending = new Set([...inFlightDatabaseBatches, ...inFlightJobs])
-  if (pending.size > 0 && graceMs > 0) {
+  if (inFlightJobs.size + inFlightDatabaseBatches.size > 0 && graceMs > 0) {
     log.info(`[queue] Draining database reservations and in-flight jobs (grace ${graceMs}ms)`)
-    const drain = Promise.allSettled([...pending])
+    // A claim that commits after the stop signal still starts its jobs, so look
+    // again after each round instead of waiting for one snapshot.
+    let expired = false
+    const drain = (async () => {
+      while (!expired && inFlightJobs.size + inFlightDatabaseBatches.size > 0)
+        await Promise.allSettled([...inFlightDatabaseBatches, ...inFlightJobs])
+    })()
     let graceTimer: ReturnType<typeof setTimeout> | undefined
     const timeout = new Promise<'timeout'>((resolve) => {
       graceTimer = setTimeout(() => resolve('timeout'), graceMs)
@@ -1774,6 +1850,7 @@ export async function stopProcessor(options: { graceMs?: number } = {}): Promise
       }
     }
     finally {
+      expired = true
       if (graceTimer !== undefined)
         clearTimeout(graceTimer)
     }
@@ -1814,9 +1891,6 @@ export async function executeFailedJobs(): Promise<void> {
  * Retry a specific failed job
  */
 export async function retryFailedJob(id: number): Promise<void> {
-  const now = Math.floor(Date.now() / 1000)
-  const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ')
-
   const { db, lockRow, sqliteWriteOptions } = await import('@stacksjs/database/runtime')
 
   await db.transaction(async (tx) => {
@@ -1832,34 +1906,22 @@ export async function retryFailedJob(id: number): Promise<void> {
     // verbatim (no marker — same as before).
     // The typed failed_jobs row stores the serialized payload as a JSON string.
     const storedPayload = typeof failedJob.payload === 'string' ? failedJob.payload : ''
-    let payloadToRequeue: string = storedPayload
-    try {
-      const env = JSON.parse(storedPayload || '{}')
-      env._retriedFromFailed = true
-      payloadToRequeue = JSON.stringify(env)
-    }
-    catch {
-      // unparseable payload — re-queue as-is
-    }
 
-    // Re-queue the job and remove from failed_jobs atomically inside the transaction
-    // so concurrent retry calls cannot double-enqueue the same failed job.
-    await tx
-      .insertInto('jobs')
-      .values({
-        queue: String(failedJob.queue ?? 'default'),
-        payload: payloadToRequeue,
-        attempts: 0,
-        reserved_at: null,
-        available_at: now,
-        created_at: createdAt,
-      })
-      .execute()
-
+    // The row lock keeps concurrent retries from queueing the job twice.
     await tx
       .deleteFrom('failed_jobs')
       .where('id', '=', id)
       .execute()
+
+    // Last, and on the connection the job ran on: a Redis or SQS worker never
+    // reads the `jobs` table. If the queue refuses it, the transaction rolls
+    // back and the failed job is still there.
+    await deliverPayload(
+      storedConnection(failedJob.connection, storedPayload),
+      String(failedJob.queue ?? 'default'),
+      payloadForRetry(storedPayload, true),
+      { runner: tx },
+    )
   }, sqliteWriteOptions())
 
   log.info(`Failed job ${id} has been re-queued`)
@@ -1976,8 +2038,13 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
   }
   catch (e) {
     const durationMs = Date.now() - startTime
-    if (e instanceof JobReleasedError) {
-      mem.release(item.id, e.delaySeconds)
+    const maxTries = item.maxTries ?? parsedEnvelope?.options?.tries ?? 1
+    const throttled = e instanceof JobReleasedError && e.cause !== undefined
+    if (throttled)
+      log.warn(`[queue/memory] Job ${item.id} threw and was released by its middleware:`, e.cause)
+    const usedTries = item.attempts - item.releases
+    if (e instanceof JobReleasedError && !(throttled && usedTries >= maxTries)) {
+      mem.release(item.id, e.delaySeconds, Date.now(), { heldBack: !e.handlerRan })
       await recordJobObservability({
         name: parsedEnvelope?.jobName || `job:${item.id}`,
         queue: queueName,
@@ -1990,7 +2057,7 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
       })
     }
     else {
-      const errObj = e instanceof Error ? e : new Error(String(e))
+      const errObj = toError(throttled ? e.cause : e)
       await emitQueueEvent('job:failed', {
         jobId: item.id,
         queueName,
@@ -2010,8 +2077,7 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
         startedAt: startTime,
       })
 
-      const maxTries = item.maxTries ?? parsedEnvelope?.options?.tries ?? 1
-      if (isNonRetryableError(errObj) || item.attempts >= maxTries) {
+      if (isNonRetryableError(errObj) || usedTries >= maxTries) {
         reportFailedJob(errObj, {
           job: parsedEnvelope?.jobName,
           jobId: item.id,
@@ -2068,22 +2134,27 @@ export async function drainMemoryQueue(queueName = 'default', maxJobs = 1000): P
  */
 async function processJobsFromMemory(queues: string[], concurrency: number, pollIntervalMs = 50): Promise<void> {
   log.info(`Listening for Memory jobs on queues: ${queues.join(', ')}...`)
+  const { getMemoryQueue } = await import('./drivers/memory')
+  const mem = getMemoryQueue()
+  const slots = new JobSlots(concurrency, error => log.error('[queue/memory] Unexpected error processing a job:', error))
+  let nextQueue = 0
   while (workerRunning) {
     if (await checkRestartSignal()) break
     let anyProcessed = false
-    for (const q of queues) {
-      if (!workerRunning) break
-      const tasks: Array<Promise<boolean>> = []
-      for (let i = 0; i < concurrency; i++) {
-        tasks.push(trackInFlight(processNextMemoryJob(q)))
+    for (const { queue: q, next } of rotate(queues, nextQueue)) {
+      if (!workerRunning || slots.free === 0) break
+      const ready = Math.min(slots.free, mem.readySize(q))
+      for (let i = 0; i < ready; i++)
+        slots.start(() => trackInFlight(processNextMemoryJob(q)))
+      if (ready > 0) {
+        anyProcessed = true
+        nextQueue = next
       }
-      const results = await Promise.all(tasks)
-      if (results.some(Boolean)) anyProcessed = true
     }
-    if (workerRunning && !anyProcessed) {
-      await sleep(pollIntervalMs)
-    }
+    if (workerRunning && !anyProcessed)
+      await slots.idle(pollIntervalMs)
   }
+  await slots.drain()
 }
 
 /**
@@ -2102,24 +2173,27 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
   }
 
   log.info(`Listening for SQS jobs on queues: ${queues.join(', ')}...`)
+  const slots = new JobSlots(concurrency, error => log.error('[queue/sqs] Unexpected error processing a message:', error))
+  let nextQueue = 0
 
   while (workerRunning) {
     if (await checkRestartSignal()) break
     let anyProcessed = false
-    for (const q of queues) {
-      if (!workerRunning) break
+    for (const { queue: q, next } of rotate(queues, nextQueue)) {
+      if (!workerRunning || slots.free === 0) break
       try {
         const sqs = await getSqsClient(q)
         const receiveVisibilitySec = Math.min(43_200, Math.max(30, Math.floor(getReservationTtlSec())))
         const messages = await sqs.receiveMessage({
           queue: q,
-          maxNumberOfMessages: Math.min(Math.max(concurrency, 1), 10),
+          maxNumberOfMessages: Math.min(slots.free, 10),
           visibilityTimeout: receiveVisibilitySec,
         })
         if (messages.length === 0) continue
         anyProcessed = true
+        nextQueue = next
 
-        await Promise.all(messages.map(msg => trackInFlight((async () => {
+        for (const msg of messages) slots.start(() => trackInFlight((async () => {
           activeJobCount++
           const startTime = Date.now()
           let parsedEnvelope: JobEnvelope | undefined
@@ -2217,7 +2291,13 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
               await advanceJobChain(completed)
             }
           }
-          catch (e) {
+          catch (caught) {
+            const attempts = Number(msg.attributes?.ApproximateReceiveCount ?? 1)
+            const maxTries = parsedEnvelope?.options?.tries ?? declared.tries ?? 1
+            const throttled = caught instanceof JobReleasedError && caught.cause !== undefined
+            if (throttled)
+              log.warn(`[queue/sqs] Message ${msg.messageId} threw and was released by its middleware:`, caught.cause)
+            const e = throttled && attempts >= maxTries ? toError(caught.cause) : caught
             // A failed delete can be redelivered. Never turn it (or a failure
             // after acknowledgment) into a second terminal outcome.
             if (acknowledging) throw e
@@ -2236,9 +2316,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
               })
             }
             else {
-              const errObj = e instanceof Error ? e : new Error(String(e))
-              const attempts = Number(msg.attributes?.ApproximateReceiveCount ?? 1)
-              const maxTries = parsedEnvelope?.options?.tries ?? declared.tries ?? 1
+              const errObj = toError(e)
               await recordJobObservability({
                 name: parsedEnvelope?.jobName || `sqs:${msg.messageId}`,
                 queue: q,
@@ -2260,8 +2338,8 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                   maxAttempts: maxTries,
                   traceId: parsedEnvelope?.traceId,
                 })
-                const persisted = await moveToFailedJobs(
-                  { queue: q, payload: msg.body },
+                const persisted = await recordExhaustedJob(
+                  { connection: 'sqs', queue: q, payload: msg.body },
                   errObj,
                   { attempts, maxAttempts: maxTries, durationMs },
                 ).catch(() => false)
@@ -2293,17 +2371,17 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             clearInterval(visibilityTimer)
             activeJobCount--
           }
-        })())))
+        })()))
       }
       catch (err) {
         log.error(`[queue/sqs] Poll error on queue "${q}":`, err)
         await sleep(1000)
       }
     }
-    if (workerRunning && !anyProcessed) {
-      await sleep(pollIntervalMs)
-    }
+    if (workerRunning && !anyProcessed)
+      await slots.idle(pollIntervalMs)
   }
+  await slots.drain()
 }
 
 /**

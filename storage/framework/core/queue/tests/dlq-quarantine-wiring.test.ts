@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { payloadForRetry } from '../src/delivery'
 
 // stacksjs/stacks#1984 — the dead-letter queue and quarantine features were
 // fully implemented but had ZERO runtime callers, so repeat-failing jobs
@@ -35,7 +36,8 @@ describe('DLQ + quarantine wiring (#1984)', () => {
     const worker = src('worker.ts')
 
     it('retryFailedJob marks the re-queued payload', () => {
-      expect(worker).toContain('env._retriedFromFailed = true')
+      expect(worker).toContain('payloadForRetry(storedPayload, true)')
+      expect(JSON.parse(payloadForRetry('{"jobName":"A"}', true))._retriedFromFailed).toBe(true)
     })
 
     it('terminal failure routes a marked job to the DLQ (repeat-failure), else falls back to failed_jobs', () => {

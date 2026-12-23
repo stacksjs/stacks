@@ -93,7 +93,10 @@ export async function persistLastRun(jobName: string, when: Date): Promise<void>
 export async function storeScheduledRun(jobName: string, when: Date, options: Parameters<typeof storeJob>[1]): Promise<boolean> {
   const { resolveQueueDriver } = await import('./driver')
   const driver = resolveQueueDriver()
-  if (driver === 'redis') {
+  // Only the SQL queue can commit its row and the marker together. Elsewhere the
+  // minute is claimed first, and given back if the dispatch fails.
+  if (driver === 'redis' || driver === 'sqs' || driver === 'memory') {
+    let previousRun: string | undefined
     if (await ensureTable()) {
       const { db, lockRow } = await import('@stacksjs/database/runtime')
       const claimed = await db.transaction(async (tx) => {
@@ -101,13 +104,24 @@ export async function storeScheduledRun(jobName: string, when: Date, options: Pa
         const previous = await lockRow(tx, 'scheduled_job_runs', { job_name: jobName })
         if (previous && Math.floor(new Date(String(previous.last_run_at)).getTime() / 60_000) === Math.floor(when.getTime() / 60_000))
           return false
+        previousRun = String(previous?.last_run_at ?? '')
         await tx.updateTable('scheduled_job_runs').set({ last_run_at: when.toISOString() }).where('job_name', '=', jobName).execute()
         return true
       }, sqliteWriteOptions())
       if (!claimed)
         return false
     }
-    await storeJob(jobName, options)
+    try {
+      await storeJob(jobName, options)
+    }
+    catch (error) {
+      if (previousRun !== undefined) {
+        const { db } = await import('@stacksjs/database/runtime')
+        await db.updateTable('scheduled_job_runs').set({ last_run_at: previousRun })
+          .where('job_name', '=', jobName).where('last_run_at', '=', when.toISOString()).execute()
+      }
+      throw error
+    }
     return true
   }
 
@@ -153,14 +167,56 @@ export async function storeScheduledRun(jobName: string, when: Date, options: Pa
  * false, which degrades to the previous always-dispatch behaviour rather than
  * wedging the scheduler shut.
  */
+let warnedAboutSqsOverlap = false
+
+function payloadNames(payload: unknown, jobName: string): boolean {
+  try {
+    const envelope = typeof payload === 'string' ? JSON.parse(payload) : payload
+    return (envelope as { jobName?: unknown } | null)?.jobName === jobName
+  }
+  catch { return false }
+}
+
+async function redisHoldsJob(jobName: string, queueName: string): Promise<boolean> {
+  const { queue: queueConfig } = await import('@stacksjs/config')
+  const redisConfig = queueConfig?.connections?.redis
+  if (!redisConfig)
+    return false
+  const { sharedRedisQueue } = await import('./drivers/redis')
+  const queue = sharedRedisQueue(queueName, redisConfig as Parameters<typeof sharedRedisQueue>[1])
+  for (const status of ['active', 'waiting', 'delayed'] as const) {
+    const jobs = await queue.getJobs(status)
+    if (jobs.some(job => payloadNames(job.data, jobName)))
+      return true
+  }
+  return false
+}
+
 /** The LIKE pattern {@link hasUnfinishedRun} matches a job's queue row with. */
 export function overlapPayloadPattern(jobName: string): string {
   const escaped = jobName.replace(/[\\%_]/g, character => `\\${character}`)
   return `%"jobName":"${escaped}"%`
 }
 
-export async function hasUnfinishedRun(jobName: string): Promise<boolean> {
+export async function hasUnfinishedRun(jobName: string, queueName = 'default'): Promise<boolean> {
   try {
+    const { resolveQueueDriver } = await import('./driver')
+    const driver = resolveQueueDriver()
+    if (driver === 'redis')
+      return await redisHoldsJob(jobName, queueName)
+    if (driver === 'memory') {
+      const { getMemoryQueue } = await import('./drivers/memory')
+      return getMemoryQueue(queueName).all().some(item => payloadNames(item.payload, jobName))
+    }
+    if (driver === 'sqs') {
+      // SQS cannot be asked which messages it holds.
+      if (!warnedAboutSqsOverlap) {
+        warnedAboutSqsOverlap = true
+        log.warn(`[scheduler] SQS cannot report unfinished jobs, so ${jobName} may overlap itself. Use the WithoutOverlapping job middleware instead.`)
+      }
+      return false
+    }
+
     const { db, getDatabaseDialect, sqlHelpers } = await import('@stacksjs/database/runtime')
     // The LIKE and its ESCAPE are portable; the placeholder is not. Postgres
     // has no `?` parameter, so this bound nothing there (stacksjs/stacks#2846).
