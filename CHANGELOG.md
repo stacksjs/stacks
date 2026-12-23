@@ -1,5 +1,7 @@
 # Stacks Changelog
 
+## v0.76.1
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.892...v0.76.0)
 
 ## ✨ Features
