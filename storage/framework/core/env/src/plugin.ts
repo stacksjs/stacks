@@ -8,7 +8,8 @@ import { existsSync } from 'node:fs'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadAppRelease } from './app-release'
-import { decryptValue, getPrivateKey } from './crypto'
+import { decryptValue, environmentKey, getPrivateKey } from './crypto'
+import { environmentFileName } from './environment-names'
 import { parse } from './parser'
 import { isEncryptedValue } from './encrypted-value'
 import { plaintextEnv } from './plaintext-env'
@@ -109,7 +110,7 @@ function keyFromKeysFile(envName: string | undefined, cwd: string, keysFile = '.
   try {
     const { parsed } = parse(readFileSync(keysPath, 'utf-8'))
     if (envName) {
-      const specific = parsed[`DOTENV_PRIVATE_KEY_${envName.toUpperCase()}`]
+      const specific = environmentKey(parsed, envName)
       if (specific)
         return specific
     }
@@ -252,8 +253,7 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
         const { parsed } = parse(keysContent)
 
         if (envName) {
-          const keyName = `DOTENV_PRIVATE_KEY_${envName.toUpperCase()}`
-          privateKey = parsed[keyName] || parsed.DOTENV_PRIVATE_KEY
+          privateKey = environmentKey(parsed, envName) || parsed.DOTENV_PRIVATE_KEY
         }
         else {
           privateKey = parsed.DOTENV_PRIVATE_KEY
@@ -505,7 +505,8 @@ export function autoLoadEnv(options: Omit<EnvPluginOptions, 'path'> = {}): { loa
 /**
  * The env files {@link autoLoadEnv} reads for an environment, least specific
  * first: `.env`, `.env.local`, `.env.<env>`, `.env.<env>.local`, each only if
- * it exists in `cwd`.
+ * it exists in `cwd`. `.env.stage` stands in for a missing `.env.staging`, and
+ * the same for `dev` and `prod`.
  *
  * A later file's value replaces an earlier one's (loadEnv preserves what was
  * set before the call, and lets later files in the list override earlier
@@ -519,7 +520,8 @@ export function autoLoadEnv(options: Omit<EnvPluginOptions, 'path'> = {}): { loa
  */
 export function environmentFiles(env: string, cwd: string = process.cwd()): string[] {
   const files: string[] = []
-  for (const file of ['.env', '.env.local', `.env.${env}`, `.env.${env}.local`]) {
+  const own = environmentFileName(env, cwd)
+  for (const file of ['.env', '.env.local', own, `${own}.local`]) {
     if (!files.includes(file) && existsSync(resolve(cwd, file)))
       files.push(file)
   }

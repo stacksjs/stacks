@@ -421,7 +421,8 @@ enums exports: Action, NpmScript
 ## @stacksjs/env
 
 env skill: `stacks-env`
-env modules: cli, credential-scan, crypto, deployment, integrations, numeric-keys, parser, plaintext, plugin, runtime, tenants, types, utils, withheld
+env modules: cli, credential-scan, crypto, deployment, environment-names, integrations, numeric-keys, parser, plaintext, plugin, runtime, tenants, types, utils
+env modules: withheld
 
 ## @stacksjs/error-handling
 

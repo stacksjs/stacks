@@ -6,6 +6,7 @@
  * ciphertext created by the pre-RFC hash-derived construction.
  */
 
+import { otherEnvironmentSpelling } from './environment-names'
 import {
   createCipheriv,
   createDecipheriv,
@@ -233,5 +234,14 @@ export function parseEnvFromKey(keyName: string): string {
 }
 
 export function getPrivateKey(env: string = ''): string | undefined {
-  return env ? process.env[`DOTENV_PRIVATE_KEY_${env.toUpperCase()}`] : process.env.DOTENV_PRIVATE_KEY
+  return env ? environmentKey(process.env, env) : process.env.DOTENV_PRIVATE_KEY
+}
+
+/**
+ * An environment's own private key among `values`. `.env.stage` is encrypted
+ * under `DOTENV_PRIVATE_KEY_STAGE`, and staging may be what it was asked for as.
+ */
+export function environmentKey(values: Record<string, string | undefined>, env: string): string | undefined {
+  const other = otherEnvironmentSpelling(env.toLowerCase())
+  return values[`DOTENV_PRIVATE_KEY_${env.toUpperCase()}`] || (other && values[`DOTENV_PRIVATE_KEY_${other.toUpperCase()}`]) || undefined
 }

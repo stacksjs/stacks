@@ -7,6 +7,7 @@ import { chmodSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { basename, dirname, resolve } from 'node:path'
 import { decryptValue, encryptValue, generateKeypair, publicKeyMatchesPrivateKey } from './crypto'
 import { isEncryptedValue } from './encrypted-value'
+import { environmentFileName } from './environment-names'
 import { splitEnvLines } from './env-lines'
 import { inlineCommentIndex } from './inline-comment'
 import { parse } from './parser'
@@ -102,8 +103,11 @@ function writePrivateKeys(path: string, content: string | Buffer): void {
  * `--file` still wins when given, since it names a path outright. `development`
  * (and an unset environment) keeps the plain `.env` convention, and returns the
  * empty string so callers fall through to their own defaults unchanged.
+ *
+ * `stage` and `staging` reach the same file, whichever of the two exists: a
+ * deploy reads that one, so a value set in the other would never arrive.
  */
-export function resolveEnvFile(file?: string, environment?: string): string {
+export function resolveEnvFile(file?: string, environment?: string, directory: string = process.cwd()): string {
   if (file)
     return file
 
@@ -116,7 +120,7 @@ export function resolveEnvFile(file?: string, environment?: string): string {
   if (!/^[\w.-]+$/.test(name))
     return ''
 
-  return `.env.${name}`
+  return environmentFileName(name, directory)
 }
 
 /**
