@@ -2,7 +2,7 @@ import process from 'node:process'
 import { config, overridesReady } from '@stacksjs/config'
 import { db, ensureDatabaseConfigLoaded, mutationCount, tableHasColumn } from '@stacksjs/database/runtime'
 import { collectEncryptedAttributes, reencryptAttribute } from '@stacksjs/orm'
-import { loadModelRegistry } from '@stacksjs/orm/model-registry'
+import { loadEveryModel } from '@stacksjs/orm/model-registry'
 import { path } from '@stacksjs/path'
 import { decrypt, encrypt, getPreviousAppKeys, isSealed, SEALED_PREFIX } from '@stacksjs/security'
 import { snakeCase } from '@stacksjs/strings'
@@ -30,14 +30,10 @@ const BUILTIN_TARGETS: Target[] = [
 ]
 
 async function encryptedTargets(): Promise<Target[]> {
-  let unreadable = 0
-  const models = await loadModelRegistry({
+  const models = await loadEveryModel({
     defaultsRoot: path.frameworkPath('defaults/app/Models'),
     userRoot: path.userModelsPath(),
-    onImportError: () => { unreadable++ },
   })
-  if (unreadable)
-    throw new Error(`Could not inspect ${unreadable} model definition(s). No data was changed.`)
 
   const targets = new Map(BUILTIN_TARGETS.map(target => [`${target.table}.${target.column}`, target]))
   for (const definition of Object.values(models)) {

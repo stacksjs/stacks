@@ -191,11 +191,11 @@ async function backup(config: Loose, root: string, now: Date): Promise<Complianc
 
 /** Every enabled model, with app definitions taking precedence as they do at boot. */
 async function loadComplianceModels(root: string): Promise<Loose[]> {
-  const { loadModelRegistry } = await import('@stacksjs/orm/model-registry')
+  const { loadEveryModel } = await import('@stacksjs/orm/model-registry')
   const { frameworkModelFeature } = await import('@stacksjs/orm')
   const { feature } = await import('@stacksjs/config')
   const { path } = await import('@stacksjs/path')
-  const models = await loadModelRegistry({ defaultsRoot: path.defaultsPath('app/Models'), userRoot: join(root, 'app/Models') })
+  const models = await loadEveryModel({ defaultsRoot: path.defaultsPath('app/Models'), userRoot: join(root, 'app/Models') })
 
   return Object.values(models)
     .filter((model: Loose) => {

@@ -90,6 +90,22 @@ export async function loadModelRegistry(options: ModelRegistryOptions): Promise<
 }
 
 /**
+ * {@link loadModelRegistry} for work that is wrong when a model is missing:
+ * erasing a person's data, rotating a key, or stating what an app protects.
+ * Throws, naming the files, when a definition cannot be loaded.
+ */
+export async function loadEveryModel(options: Omit<ModelRegistryOptions, 'onImportError'>): Promise<Record<string, any>> {
+  const failures: string[] = []
+  const models = await loadModelRegistry({
+    ...options,
+    onImportError: (file, error) => failures.push(`${file}: ${error instanceof Error ? error.message : String(error)}`),
+  })
+  if (failures.length > 0)
+    throw new Error(`Could not load ${failures.length} model definition(s), so nothing was done:\n${failures.join('\n')}`)
+  return models
+}
+
+/**
  * Which models publish the REST API their `useApi` trait describes
  * ({@link ModelApiSelection}).
  *
