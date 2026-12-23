@@ -72,7 +72,7 @@ export interface TableOptions {
 
 export interface FormatTableOptions {
   /** Border style. Defaults to `'unicode'`. */
-  border?: 'unicode' | 'ascii' | 'minimal' | 'none'
+  border?: 'unicode' | 'ascii' | 'minimal' | 'none' | 'compact'
   /** Per-column alignment. Defaults to `'left'`. */
   align?: Array<'left' | 'right' | 'center'>
   /** Horizontal cell padding in spaces. Defaults to `1`. */
@@ -182,6 +182,10 @@ export function formatTable(
   const padding = Number.isFinite(rawPadding) ? Math.max(0, Math.floor(rawPadding)) : 1
   const padStr = ' '.repeat(padding)
   const alignments = options.align ?? []
+
+  // For a reader that is not a person: columns are told apart, not lined up.
+  if (border === 'compact')
+    return [...(headers.length > 0 ? [normalizedHeaders] : []), ...normalizedRows].map(row => row.join('  ').trimEnd()).join('\n')
 
   if (border === 'none' || border === 'minimal') {
     const lines: string[] = []

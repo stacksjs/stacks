@@ -215,6 +215,7 @@ describe('table, formatTable, and progress', () => {
       ],
     )
     expect(unicode).toContain('┌')
+    expect(formatTable(['Name', 'Role'], [['Ada', 'admin'], ['Grace', '']], { border: 'compact' })).toBe('Name  Role\nAda  admin\nGrace')
     expect(unicode).toContain('│ Name')
     expect(unicode).toContain('Database')
     expect(unicode).toContain('└')

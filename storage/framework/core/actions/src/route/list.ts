@@ -168,6 +168,8 @@ async function listRoutes(filters: RouteListFilters): Promise<{ isErr?: boolean,
       r.name ? cyan(r.name) : dim('-'),
       r.middleware || dim('-'),
     ]),
+    // The box is three quarters padding: 112 KB for this repository's routes.
+    { border: process.stdout.isTTY ? 'unicode' : 'compact' },
   )
 
   write('')
