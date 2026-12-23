@@ -71,6 +71,8 @@ describe('environment predicates', () => {
     expect(isProduction()).toBe(true)
     as('testing')
     expect(isTesting()).toBe(true)
+    as('stage')
+    expect(isStaging()).toBe(true)
   })
 
   it('is mutually exclusive across the real environments', () => {

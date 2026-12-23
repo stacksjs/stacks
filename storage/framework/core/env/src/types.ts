@@ -6,7 +6,7 @@ interface EnumObject {
 }
 
 export const envEnum: EnumObject = {
-  APP_ENV: ['local', 'dev', 'development', 'staging', 'prod', 'production'],
+  APP_ENV: ['local', 'dev', 'development', 'staging', 'stage', 'prod', 'production', 'test', 'testing'],
   DB_CONNECTION: ['mysql', 'sqlite', 'postgres', 'singlestore', 'vitess', 'turso', 'libsql', 'dynamodb'],
   DB_MIGRATE_FRESH: ['allow', 'confirm', 'disabled'],
   // MAIL_MAILER lists the drivers `@stacksjs/email` actually ships

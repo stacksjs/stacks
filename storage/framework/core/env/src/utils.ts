@@ -63,7 +63,8 @@ export function isDevelopment(): boolean {
 
 /** Running as `staging`. */
 export function isStaging(): boolean {
-  return appEnv() === 'staging'
+  const name = appEnv()
+  return name === 'staging' || name === 'stage'
 }
 
 /** Running as `production`. */
