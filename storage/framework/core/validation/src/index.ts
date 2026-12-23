@@ -53,6 +53,7 @@ export type {
 export * from '@stacksjs/ts-validation'
 
 // Export local validation helpers
+export * from './custom-validator'
 export * from './db-rules'
 export * from './form-request'
 export * from './guards'
@@ -61,6 +62,7 @@ export * from './messages'
 export * from './password'
 export * from './reporter'
 export * from './validator'
+export * from './validator-resolver'
 
 // Type guard utilities
 export function isString(value: unknown): value is string {
