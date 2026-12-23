@@ -328,15 +328,15 @@ cron modules: parser, types
 
 database skill: `stacks-database`
 database exports: Column, Database, EntityQueryBuilder, Table, WEBHOOK_TABLES, __flushAfterCommitNow, __pendingAfterCommitCount, addColumnSafely
-database exports: auditForeignKeys, auditSchemaDrift, auditUniqueIndexes, backfillInBatches, buildKey, classifyDeclaredFKs, comparableIndexKey, createDatabase
-database exports: createDynamo, createMysqlDatabase, createPostgresDatabase, createQueryBuilder, createSqliteDatabase, createTursoDatabase
-database exports: defaultListMemberships, describeIgnoreRule, detectDriver, driverDefaults, dynamo, enqueueAfterCommit, enqueueAfterTransaction
-database exports: ensureNotificationForeignKeys, ensureUserRolesScopeKey, findFkOrphans, findIgnoredMigrations, fkKey, formatIgnoredMigrations
-database exports: formatSchemaDrift, frameworkRouteAdmission, generateKeyPattern, getConfigFromEnv, getConnectionString, getDeclaredFKs, getDeclaredUniques
-database exports: getLiveFKs, getLiveTables, getLiveUniqueIndexes, isInTransaction, logQuery, marshall, matchedRows, mergeWithDefaults, migrateNewsletterTables
-database exports: migrateNotificationTables, migrateRbacTables, migrateWebhookTables, mutationCount, parseKeyPattern, postgresIndexStatement
-database exports: readCommittedTransactionOptions, renameColumnSafely, runInTransactionScope, sealTwoFactorSecrets, setConfig, setQueryTracker
-database exports: sqliteWriteOptions, trackIgnoredGeneratedMigrations, trackIgnoredSchemaDump, unmarshall, validateDriverConfig
+database exports: assumeRouteTables, auditForeignKeys, auditSchemaDrift, auditUniqueIndexes, backfillInBatches, buildKey, classifyDeclaredFKs
+database exports: comparableIndexKey, createDatabase, createDynamo, createMysqlDatabase, createPostgresDatabase, createQueryBuilder, createSqliteDatabase
+database exports: createTursoDatabase, defaultListMemberships, describeIgnoreRule, detectDriver, driverDefaults, dynamo, enqueueAfterCommit
+database exports: enqueueAfterTransaction, ensureNotificationForeignKeys, ensureUserRolesScopeKey, findFkOrphans, findIgnoredMigrations, fkKey
+database exports: formatIgnoredMigrations, formatSchemaDrift, frameworkRouteAdmission, generateKeyPattern, getConfigFromEnv, getConnectionString, getDeclaredFKs
+database exports: getDeclaredUniques, getLiveFKs, getLiveTables, getLiveUniqueIndexes, isInTransaction, logQuery, marshall, matchedRows, mergeWithDefaults
+database exports: migrateNewsletterTables, migrateNotificationTables, migrateRbacTables, migrateWebhookTables, migratedTables, mutationCount, parseKeyPattern
+database exports: postgresIndexStatement, readCommittedTransactionOptions, renameColumnSafely, runInTransactionScope, sealTwoFactorSecrets, setConfig
+database exports: setQueryTracker, sqliteWriteOptions, trackIgnoredGeneratedMigrations, trackIgnoredSchemaDump, unmarshall, validateDriverConfig
 database modules: affected-rows, audit-chain, auth-tables, billable-columns, blueprint, column, custom/index, database, datetime-columns, ddl-constraints
 database modules: defaults, destructive-commands, dialect, driver-config, drivers/dynamodb, drivers/index, ensure-database, erd, errors, feature-tables
 database modules: fk-audit, framework-renames, framework-route-admission, hand-written-migrations, held-back-changes, ignored-migrations, index-shape
