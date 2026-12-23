@@ -1,5 +1,16 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.889...v0.75.890)
+
+## 🐛 Bug Fixes
+
+- **router**: keep the CSRF bearer exemption beside cookies that sign nobody in (#3742) ([22d30cc](https://github.com/stacksjs/stacks/commit/22d30cc)) _(by Chris)_ ([#3742](https://github.com/stacksjs/stacks/issues/3742))
+- **types**: a cursor page names its previous cursor ([48bac9e](https://github.com/stacksjs/stacks/commit/48bac9e)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.888...v0.75.889)
 
 ## ✨ Features
