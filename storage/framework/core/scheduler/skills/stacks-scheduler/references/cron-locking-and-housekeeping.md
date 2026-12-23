@@ -1,0 +1,45 @@
+# Scheduler Timing, Cron Parser, Locking, and Framework Housekeeping
+
+Deep reference for `stacks-scheduler`. Load when checking full timing/configuration methods, `@stacksjs/cron` parsing/OS registration, `Every` enum values, `onOneServer` advisory locks & `scheduler_claims`, `runInBackground`, `runMissed`, or built-in framework housekeeping tasks.
+
+## Table of Contents
+
+- [Timing methods, axis composition, and configuration](#timing-methods-axis-composition-and-configuration)
+- [Overlap prevention, `onOneServer()`, and `runInBackground()`](#overlap-prevention-ononeserver-and-runinbackground)
+- [Cron parser (`@stacksjs/cron`) and `Every` enum](#cron-parser-stacksjscron-and-every-enum)
+- [Framework housekeeping (`runScheduler()` & `maintenance.ts`)](#framework-housekeeping-runscheduler--maintenancets)
+- [Catch-up (`runMissed`), notifications, and CLI controls](#catch-up-runmissed-notifications-and-cli-controls)
+
+## Timing methods, axis composition, and configuration
+
+- **Cadence methods:** `everySecond()` (uses `setInterval(1000)`, not cron), `everyMinute()`, `everyTwoMinutes()`, `everyFiveMinutes()`, `everyTenMinutes()`, `everyThirtyMinutes()`, `everyHour()`/`hourly()`, `everyDay()`/`daily()`, `dailyAt(time)`, `weekly()`, `monthly()`, `yearly()`/`annually()`, `weekdays()`, `onDays([1,3,5])`, `at('14:30')`, `cron(expr)` (5-field, or restricted 6-field sub-minute intervals dividing 60 / leading `0` seconds).
+- **Two independent axes:** time-of-day (`at`, `hourly`, `every*Minutes`) and day-of-period (`daily`, `weekly`, `monthly`, `yearly`, `weekdays`, `onDays`) compose in any order (`.at('09:00').onDays([2])` === `.onDays([2]).at('09:00')`). Same-axis calls keep the last; `cron()` replaces both.
+- **Configuration chain:** `setTimeZone(tz)`, `withErrorHandler(fn)`, `withMaxRuns(n)`, `withProtection(cb?)`, `withName(name)`, `withContext(ctx)`, `withInterval(sec)`, `between(start, stop)`, `withoutOverlapping(expiresMin?)`, `allowOverlapping()`, `onOneServer()`, `runInBackground()`, `onQueue(name)`, `sendOutputTo(path)`, `appendOutputTo(path)`.
+- **Inspection & shutdown:** `schedule.lastRuns()` (reads `storage/framework/runtime/scheduler-history.json`), `Schedule.listJobs()`, `Schedule.runNow(name, { inProcess? })`, `setEnabled`/`isEnabled`/`isScheduled`, `listLocks()`, `schedule.gracefulShutdown({ timeoutMs = 30_000 })`, `schedule.stopOnSignals()`.
+
+## Overlap prevention, `onOneServer()`, and `runInBackground()`
+
+- **In-process:** overlapping ticks skip and log by default (`allowOverlapping()` opts out).
+- **`withoutOverlapping()`:** local atomic file lock under `storage/framework/locks/` (`{ flag: 'wx' }`, not NFS-safe) with stale-lock expiry.
+- **`onOneServer()`:** adds a PostgreSQL/MySQL advisory lock (`scheduler-lock.ts`) AND claims `(task, slot)` in `scheduler_claims` (unique key, auto-created, pruned after 1 day) so only one host runs each cron slot. SQLite/Turso fall back to local file locks with a warning. Use identical task names across hosts.
+- **`runInBackground()`:** spawns detached `buddy schedule:run-one <name> --in-process` (unref'd); requires a task name (callbacks must call `.withName()`).
+
+## Cron parser (`@stacksjs/cron`) and `Every` enum
+
+- `parse(expr, relativeDate?, { tz? })` from `@stacksjs/cron` parses 5-field cron in UTC or IANA `tz` (does NOT use `Bun.cron.parse()`, which uses local time). Returns `null` on impossible dates (e.g. Feb 30); throws on invalid syntax. Helpers: `sendAt(expr)` and `timeout(expr)` (returns `-1` when no upcoming run).
+- **OS cron:** `register(path, schedule, title)` / `remove(title)` via native `Bun.cron` (script exports `scheduled(controller)`).
+- **`Every` enum (`@stacksjs/types`):** `Every.Second`..`Every.ThirtySeconds` (6-field), `Every.Minute`, `TwoMinutes`, `FiveMinutes`, `TenMinutes`, `FifteenMinutes`, `ThirtyMinutes`, `Hour`, `HalfHour`, `Day`, `Week`, `Weekday`, `Weekend`, `Month`, `Year`.
+
+## Framework housekeeping (`runScheduler()` & `maintenance.ts`)
+
+`runScheduler()` loads `app/Scheduler.ts` first, then `app/Jobs/*.ts` with `rate` (skipping jobs already scheduled explicitly), then adds framework housekeeping unless overridden by the app:
+
+- `auth/prune` daily 03:15 (disable via `config/auth.ts` `pruneTokens: false`).
+- `gdpr/prune` daily 03:30 (model `traits.gdpr.retention` + `logging.{activity,request}RetentionDays`; no-op without profile or retention).
+- `buddy db:backup` daily 02:30 and `buddy db:restore-test` monthly 05:00 when `database.backups.{schedule,restoreTest}` is enabled (defaults on under compliance profiles in deployed envs only).
+
+## Catch-up (`runMissed`), notifications, and CLI controls
+
+- `runMissed({ since, max? })` replays missed slots synchronously through active locks, `between()`, pause state, and `onOneServer()` slot claims.
+- `schedule.notification(recipient, payload, channels?, options?)` schedules multi-channel notify fan-out (fails if any channel fails).
+- CLI: `buddy schedule:run`, `schedule:list`, `schedule:status`, `schedule:run-one <name>`, `schedule:enable`, `schedule:disable`. `buddy dev` runs `schedule:run` automatically when `app/Scheduler.ts` or `app/Jobs/` exists (`--no-schedule` or `STACKS_DEV_SCHEDULE=0` disables).
