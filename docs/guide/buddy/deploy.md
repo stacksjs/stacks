@@ -154,9 +154,18 @@ buddy deploy staging
 buddy deploy production
 ```
 
-`prod`, `stage` and `dev` are read as `production`, `staging` and `development`. Any other name works
-once `config/cloud.ts` declares it under `environments`, and reads its own `.env.<name>`. An
-environment the config does not declare is refused, because it would deploy to production's addresses.
+The short names `prod`, `stage` and `dev` work too: on the command line, under `environments` in
+`config/cloud.ts`, and as an env file such as `.env.stage`. When both files exist, the one spelled
+like the environment is read.
+
+- `prod` and `dev` are deployed as `production` and `development`.
+- `stage` stays `stage` when that is what the config declares, and `buddy deploy staging` reaches it as
+  well. Servers are named after the environment, so changing the spelling in the config later creates
+  a new server.
+
+Any other name works once `config/cloud.ts` declares it under `environments`, and reads its own
+`.env.<name>`. An environment the config does not declare is refused, because it would deploy to
+production's addresses.
 
 ```ts
 environments: {

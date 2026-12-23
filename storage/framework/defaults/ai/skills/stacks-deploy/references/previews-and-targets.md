@@ -23,8 +23,10 @@ Automated production deploys on GitHub Actions and ReviewOS verify the full comm
 
 ## Environments and passwords
 
-- `stage`, `dev` and `prod` are read as their long names, which is how `environments` must spell them.
-  Any other name reads its own `.env.<name>`.
+- `stage`, `dev` and `prod` work in commands, as `environments` keys and as `.env.<short>`. `dev` and
+  `prod` deploy under their long names; a declared `stage` stays `stage`, because servers are named after
+  the environment. Never respell a deployed one. Any other name reads its own `.env.<name>`.
+- Resolve a name with `deployedEnvironmentName()` and its file with `environmentFileName()`, never by hand.
 - A site that declares `APP_ENV: 'production'` runs as the environment it is deployed to.
 - `buddy protect <environment>` adds a password. Stacks servers ask for it themselves; static, PHP and
   proxied sites get it as gateway `auth`. A bucket site or a serverless AWS deploy is refused, since
