@@ -272,7 +272,7 @@ export { rateLimit, rateLimitStatus, clearRateLimit, resetRateLimiters, getLimit
 // reads `config.security.trustedProxies`.
 export { CacheRateLimitStorage, cacheRedisConnection, clientAddress, fallbackStorage, rateLimitScale, resetSharedRateLimitStorage, scaledLimit, sharedRateLimitStorage, trustedProxies, useRateLimitStorage } from './security-settings'
 // The password in front of a whole environment (`buddy protect`)
-export { ACCESS_COOKIE, ACCESS_HEADER, ACCESS_QUERY, accessHeaders, createAccessToken, matchesAccessPath, passwordProtection, resetPasswordProtection, withPasswordProtection } from './password-protection'
+export { ACCESS_COOKIE, ACCESS_HEADER, ACCESS_QUERY, accessHeaders, createAccessToken, matchesAccessPath, passwordProtection, requiresPasswordProtection, resetPasswordProtection, withPasswordProtection } from './password-protection'
 export type { PasswordProtection } from './password-protection'
 // `registerPeerSource` here shadows bun-router's with one that also records
 // the socket's port, for `peerSocket` (the web application firewall's REMOTE_PORT).

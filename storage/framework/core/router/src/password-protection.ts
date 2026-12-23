@@ -103,18 +103,17 @@ function digestEqual(a: string, b: string): boolean {
 }
 
 function environmentName(): string {
-  const name = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
-  return canonicalName(name)
+  return canonicalName(process.env.APP_ENV || process.env.NODE_ENV || '')
 }
 
-function canonicalName(name: string): string {
-  if (name === 'prod')
-    return 'production'
-  if (name === 'stage')
-    return 'staging'
-  if (name === 'dev')
-    return 'development'
-  return name
+/**
+ * `normalizeEnvironmentName` from `@stacksjs/env`, repeated here because that
+ * package brings its loader and CLI, which a served app has no use for.
+ */
+function canonicalName(value: string): string {
+  const name = value.trim().toLowerCase()
+  const aliases: Record<string, string> = { prod: 'production', stage: 'staging', dev: 'development' }
+  return Object.hasOwn(aliases, name) ? aliases[name]! : name
 }
 
 function list(fromConfig: readonly string[] | undefined, fromEnv: string | undefined): string[] {
@@ -149,10 +148,10 @@ export function matchesAccessPath(path: string, entries: readonly string[]): boo
 }
 
 /** The key session cookies and links are signed with. A new password or APP_KEY ends every one of them. */
-function signingKey(password: string): Buffer {
+function signingKey(password: string, appKey: string = process.env.APP_KEY ?? ''): Buffer {
   // Stretched, because a cookie is something a visitor holds: without APP_KEY
   // in the mix a fast hash would let them test guesses at the password offline.
-  return scryptSync(password, `stacks-access:${process.env.APP_KEY ?? ''}`, 32)
+  return scryptSync(password, `stacks-access:${appKey}`, 32)
 }
 
 function sign(key: Buffer, kind: string, expires: number): string {
@@ -336,10 +335,14 @@ function configuredPassword(options: PasswordProtectionSettings): string {
   return String(process.env.APP_ACCESS_PASSWORD || options.password || '').trim()
 }
 
-function isRequired(options: PasswordProtectionSettings): boolean {
-  if (Array.isArray(options.required))
-    return options.required.some(name => canonicalName(String(name).trim().toLowerCase()) === environmentName())
-  return options.required === true
+/**
+ * Whether `security.passwordProtection.required` covers an environment.
+ * `stage` and `staging` are one name here, as they are everywhere else.
+ */
+export function requiresPasswordProtection(required: boolean | readonly string[] | undefined, environment: string): boolean {
+  if (Array.isArray(required))
+    return required.some(name => canonicalName(String(name)) === canonicalName(environment))
+  return required === true
 }
 
 function isCiphertext(value: string): boolean {
@@ -359,7 +362,7 @@ function hasUnreadablePassword(password: string): boolean {
 function createPasswordProtection(options: PasswordProtectionSettings): PasswordProtection | undefined {
   const password = configuredPassword(options)
   const unreadable = hasUnreadablePassword(password)
-  if (!password && !unreadable && !isRequired(options))
+  if (!password && !unreadable && !requiresPasswordProtection(options.required, environmentName()))
     return undefined
 
   const problem = unreadable
@@ -579,13 +582,13 @@ export function resetPasswordProtection(): void {
  * (`?_access=<token>`) or the `X-Stacks-Access` header. Changing the password
  * or APP_KEY ends every token at once.
  */
-export function createAccessToken(options: { expiresIn: number, password?: string }): string {
+export function createAccessToken(options: { expiresIn: number, password?: string, appKey?: string }): string {
   if (!Number.isFinite(options.expiresIn) || options.expiresIn <= 0)
     throw new RangeError('[access] expiresIn is a positive number of seconds.')
   const password = (options.password ?? configuredPassword(settings())).trim()
   if (!password || isCiphertext(password))
     throw new Error('[access] No usable APP_ACCESS_PASSWORD to sign with.')
-  return sign(signingKey(password), 'link', Math.floor(Date.now() / 1000 + options.expiresIn))
+  return sign(signingKey(password, options.appKey), 'link', Math.floor(Date.now() / 1000 + options.expiresIn))
 }
 
 let internalToken: { value: string, renewAt: number } | undefined
