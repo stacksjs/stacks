@@ -4186,6 +4186,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
   const searchConfig = resolveSearchConfig(definition.traits?.useSearch, definition)
   if (searchConfig) {
     const indexName = searchConfig.index ?? definition.table ?? snakeCase(`${definition.name}s`)
+    describeSearchSource(indexName, definition, searchConfig)
 
     // Model.search(query, params?) — full-text search returning a
     // builder so callers can chain `.get()`, `.paginate(n)`,
@@ -4397,6 +4398,30 @@ function hiddenAttributeNames(definition: BQBModelDefinition | undefined): Set<s
   }
 
   return hidden
+}
+
+/**
+ * Say which table an index stands for and what of it a search may show.
+ *
+ * The other engines only ever hold the document that was sent to them. The
+ * `database` driver searches the table itself, so without this it would show
+ * hidden columns, deleted rows and undeclared fields, and look for a table
+ * named after the index. Kept on `globalThis` because the search engine is an
+ * optional package that is loaded later, or never.
+ */
+function describeSearchSource(indexName: string, definition: BQBModelDefinition, search: SearchableTraitConfig): void {
+  const key = Symbol.for('stacks.search.sources')
+  const slots = globalThis as unknown as Record<symbol, Map<string, unknown> | undefined>
+  const sources = slots[key] ??= new Map()
+  const traits = definition.traits as Record<string, unknown> | undefined
+  sources.set(indexName, {
+    table: definition.table ?? snakeCase(`${definition.name}s`),
+    fields: declaredSearchFields(search).map(field => snakeCase(field)),
+    hidden: [...search.hidden ?? [], ...search.sensitive ?? []],
+    // With `useSearch: { softDelete: true }` deleted rows stay in the index and
+    // `Model.search()` filters them. Otherwise deleting a row takes it out.
+    excludesTrashed: Boolean(traits?.useSoftDeletes || traits?.softDeletable) && !search.softDelete,
+  })
 }
 
 /** The four field lists a `useSearch` object declares, plus cross-table paths. */

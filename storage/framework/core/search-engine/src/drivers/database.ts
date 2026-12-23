@@ -113,8 +113,39 @@ function nextTask(indexUid: string, type = 'documentAdditionOrUpdate'): Enqueued
   }
 }
 
+/** What a model with `useSearch` says about its index (`@stacksjs/orm` records it). */
+interface SearchSource {
+  table: string
+  /** Columns the model's search document may carry; empty for all but `hidden`. */
+  fields: string[]
+  hidden: string[]
+  /** Soft-deleted rows are not part of the index. */
+  excludesTrashed: boolean
+}
+
+function searchSource(index: string): SearchSource | undefined {
+  const sources = (globalThis as unknown as Record<symbol, Map<string, SearchSource> | undefined>)[Symbol.for('stacks.search.sources')]
+  // An alias points at a table; that table's own model says what may be shown.
+  return sources?.get(index) ?? sources?.get(tableAliases.get(index) ?? index)
+}
+
+/** The spelling the table uses: models declare `createdAt`, tables have `created_at`. */
+function toColumn(field: string): string {
+  return field.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
+}
+
+/** The columns a result may show, or `null` when no model describes the index. */
+async function visibleColumns(source: SearchSource | undefined, table: string): Promise<string[] | null> {
+  if (!source)
+    return null
+  const hidden = new Set(source.hidden)
+  const declared = new Set(['id', ...source.fields])
+  const columns = await introspectNonSensitiveColumns(table)
+  return columns.filter(column => !hidden.has(column) && (source.fields.length === 0 || declared.has(column)))
+}
+
 function resolveTable(index: string): string {
-  const name = tableAliases.get(index) ?? index
+  const name = tableAliases.get(index) ?? searchSource(index)?.table ?? index
   assertSafeIdent(name, 'table')
   return name
 }
@@ -349,10 +380,12 @@ function buildFilterSql(
   params: unknown[],
   dialect: string = getDatabaseDialect(),
   allowedFields?: Set<string>,
+  source?: SearchSource,
 ): string | null {
   if (filter == null) return null
 
-  const pushClause = (field: string, op: string, value: unknown): string => {
+  const pushClause = (declared: string, op: string, value: unknown): string => {
+    const field = source ? toColumn(declared) : declared
     if (field === '__soft_deleted') {
       const isDeleted = value === true || value === 1 || value === 'true' || value === '1'
       const deletedAtCol = quoteDatabaseSearchIdent('deleted_at', dialect)
@@ -360,7 +393,9 @@ function buildFilterSql(
     }
     assertSafeField('database', field)
     assertSafeIdent(field, 'filter column')
-    if (allowedFields && !allowedFields.has(field))
+    if (source?.hidden.includes(field))
+      throw new Error(`[search/database] Refusing filter on hidden column "${field}"`)
+    if (allowedFields && !allowedFields.has(field) && !allowedFields.has(declared))
       throw new Error(`[search/database] Field "${field}" is not filterable`)
     if (!allowedFields && isSensitiveColumn(field))
       throw new Error(`[search/database] Refusing filter on sensitive column "${field}"`)
@@ -597,7 +632,11 @@ const databaseDriver: SearchEngineDriver = {
     const table = resolveTable(index)
     const quotedTable = quoteDatabaseSearchIdent(table, dialect)
     const settings = indexSettings.get(index)
+    const source = searchSource(index)
+    const visible = await visibleColumns(source, table)
     const whereClauses: string[] = []
+    if (source?.excludesTrashed)
+      whereClauses.push(`${quoteDatabaseSearchIdent('deleted_at', dialect)} IS NULL`)
     const sqlParams: unknown[] = []
 
     const configuredSearchable = Array.isArray(settings?.searchableAttributes) && settings.searchableAttributes.length > 0 && !settings.searchableAttributes.includes('*')
@@ -630,13 +669,25 @@ const databaseDriver: SearchEngineDriver = {
         columns = await introspectTextColumns(table)
       }
 
+      if (visible) {
+        // The names a model declares, as columns. One with no column of its own
+        // (a denormalized relation path) cannot be matched in this table.
+        const searchable = new Set([...visible, ...(source?.fields ?? [])])
+        const existing = new Set(await introspectNonSensitiveColumns(table))
+        columns = columns.map(toColumn).filter(col => searchable.has(col) && existing.has(col) && !source!.hidden.includes(col))
+      }
+
       const validColumns = columns
         .filter((col) => {
           if (!SAFE_SQL_IDENT.test(col)) return false
-          if (configuredSearchable) return configuredSearchable.has(col)
+          if (configuredSearchable) return visible ? [...configuredSearchable].some(name => toColumn(name) === col) : configuredSearchable.has(col)
           return !isSensitiveColumn(col)
         })
         .slice(0, MAX_SEARCH_COLUMNS)
+      if (validColumns.length === 0 && visible) {
+        // Nothing to look in is no match, not every row.
+        whereClauses.push('1 = 0')
+      }
       if (validColumns.length > 0) {
         const textType = dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess' ? 'CHAR' : 'TEXT'
         for (const token of tokens) {
@@ -650,7 +701,7 @@ const databaseDriver: SearchEngineDriver = {
       }
     }
 
-    const filterSql = buildFilterSql(resolved.filter, sqlParams, dialect, configuredFilterable)
+    const filterSql = buildFilterSql(resolved.filter, sqlParams, dialect, configuredFilterable, source)
     if (filterSql) whereClauses.push(`(${filterSql})`)
 
     const whereSql = whereClauses.length > 0 ? ` WHERE ${whereClauses.join(' AND ')}` : ''
@@ -659,10 +710,13 @@ const databaseDriver: SearchEngineDriver = {
       .flatMap(rule => rule.split(',').map(s => s.trim()).filter(Boolean))
     const orderParts: string[] = []
     for (const rule of sortList) {
-      const [col, dir] = rule.split(':').map(s => s.trim())
-      if (!col) continue
+      const [declared, dir] = rule.split(':').map(s => s.trim())
+      if (!declared) continue
+      const col = source ? toColumn(declared) : declared
       assertSafeIdent(col, 'sort column')
-      if (configuredSortable && !configuredSortable.has(col))
+      if (source?.hidden.includes(col))
+        throw new Error(`[search/database] Refusing sort on hidden column "${col}"`)
+      if (configuredSortable && !configuredSortable.has(col) && !configuredSortable.has(declared))
         throw new Error(`[search/database] Field "${col}" is not sortable`)
       if (!configuredSortable && isSensitiveColumn(col))
         throw new Error(`[search/database] Refusing sort on sensitive column "${col}"`)
@@ -674,15 +728,17 @@ const databaseDriver: SearchEngineDriver = {
     let explicitDisplayed: Set<string> | undefined
     let selectSql = '*'
     if (Array.isArray(displayed) && displayed.length > 0 && !displayed.includes('*')) {
-      const safeCols = displayed.filter(c => SAFE_SQL_IDENT.test(c))
+      const safeCols = displayed
+        .map(c => visible ? toColumn(c) : c)
+        .filter(c => SAFE_SQL_IDENT.test(c) && (!visible || visible.includes(c)))
       if (safeCols.length > 0) {
         if (!safeCols.includes('id')) safeCols.unshift('id')
         explicitDisplayed = new Set(safeCols)
         selectSql = safeCols.map(c => quoteDatabaseSearchIdent(c, dialect)).join(', ')
       }
     }
-    else {
-      const safeTableCols = await introspectNonSensitiveColumns(table)
+    if (selectSql === '*') {
+      const safeTableCols = visible ?? await introspectNonSensitiveColumns(table)
       if (safeTableCols.length > 0)
         selectSql = safeTableCols.map(c => quoteDatabaseSearchIdent(c, dialect)).join(', ')
     }
@@ -794,13 +850,17 @@ const databaseDriver: SearchEngineDriver = {
   async getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
     const dialect = getDatabaseDialect()
     const table = resolveTable(indexName)
+    const source = searchSource(indexName)
+    const columns = await visibleColumns(source, table) ?? await introspectNonSensitiveColumns(table)
+    const selectSql = columns.length > 0 ? columns.map(c => quoteDatabaseSearchIdent(c, dialect)).join(', ') : '*'
+    const liveSql = source?.excludesTrashed ? ` AND ${quoteDatabaseSearchIdent('deleted_at', dialect)} IS NULL` : ''
     const rows = await runSql(
-      `SELECT * FROM ${quoteDatabaseSearchIdent(table, dialect)} WHERE ${quoteDatabaseSearchIdent('id', dialect)} = ? LIMIT 1`,
+      `SELECT ${selectSql} FROM ${quoteDatabaseSearchIdent(table, dialect)} WHERE ${quoteDatabaseSearchIdent('id', dialect)} = ?${liveSql} LIMIT 1`,
       [id],
     )
     if (!rows[0])
       throw new Error(`[search/database] Document "${String(id)}" not found in "${table}"`)
-    return rows[0] as T
+    return stripSensitiveRowColumns(rows[0]) as T
   },
 
   deleteDocument: async (indexName: string) => nextTask(indexName, 'documentDeletion'),
