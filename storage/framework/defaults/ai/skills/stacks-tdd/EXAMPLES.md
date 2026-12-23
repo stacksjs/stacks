@@ -89,7 +89,7 @@ Stand in at **system boundaries** only:
 Do not stand in for:
 
 - Your own actions, models, jobs or listeners.
-- The database. Use `setupDatabase()` and `refreshDatabase()`.
+- The database. Use `bootTestEnvironment()` and `refreshDatabase()`.
 - The cache. Use the `memory` driver.
 - Anything under `@stacksjs/*` that you control.
 

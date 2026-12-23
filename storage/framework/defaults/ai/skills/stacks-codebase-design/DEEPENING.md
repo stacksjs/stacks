@@ -21,8 +21,8 @@ modules and test through the new interface directly. No adapter needed.
 Dependencies with a local test stand-in. In Stacks this is the common case and
 the framework already provides the stand-ins:
 
-- The database. `setupDatabase()` / `refreshDatabase()` from `@stacksjs/testing`
-  give you a real SQLite instance at `database/stacks_testing.sqlite`.
+- The database. `bootTestEnvironment()` / `refreshDatabase()` from
+  `@stacksjs/testing` give each run a real SQLite file of its own.
 - The cache. The `memory` driver stands in for `redis`.
 - The queue. `fake()` / `restore()` from `@stacksjs/queue` stand in for a real
   worker.
