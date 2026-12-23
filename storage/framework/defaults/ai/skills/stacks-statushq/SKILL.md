@@ -33,6 +33,8 @@ statushq: {
 
 `buddy hq:connect statushq` writes `STATUSHQ_KEY` and `STATUSHQ_READ_KEY` to `.env` and immediately sends your app's route manifest to `POST /api/v1/routes/sync`. Every `buddy deploy` re-syncs routes automatically once the release is live.
 
+What is synced describes production, not this machine. An API with its own domain in `config/cloud.ts` (a site started with `serve/api`) is asked there for the routes the views server does not forward, and framework routes whose tables production's migrations never create are left out. Check with `./buddy hq:sync --dry-run`.
+
 That re-sync and the heartbeats below run with the deployed app's environment, which is `.env.production` and never `.env`. Connect with `--env production` so the keys are written there too (encrypted when that file encrypts its values):
 
 ```bash

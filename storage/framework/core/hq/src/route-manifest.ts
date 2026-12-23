@@ -36,7 +36,10 @@ export type RouteCheckKind = 'page' | 'public' | 'guard' | 'validation'
 export type ExpectedStatus = string
 
 export interface RouteCheck {
-  /** `GET /api/posts`. Stable across syncs: it is what a check is matched by. */
+  /**
+   * `GET /api/posts`, or `GET https://api.example.com/posts` on a host of its
+   * own. Stable across syncs: it is what a check is matched by.
+   */
   id: string
   method: string
   path: string
@@ -46,6 +49,12 @@ export interface RouteCheck {
   send?: 'empty-json'
   /** The route's name, where it has one. */
   name?: string
+  /**
+   * The origin that serves it, where that is not the app's own address: an API
+   * with a domain of its own (`https://api.example.com`). A monitor asks here
+   * instead.
+   */
+  baseUrl?: string
 }
 
 export interface SkippedRoute {
@@ -85,6 +94,12 @@ export interface ManifestRoute {
   validation?: 'required' | 'optional'
   monitor?: RouteMonitorOption
 }
+
+/**
+ * Where a route is served: `undefined` for the app's own address, or the
+ * origin of the host that serves it instead.
+ */
+export type RouteHost = (method: string, path: string) => string | undefined
 
 const UNSAFE_TO_REPEAT = /(?:^|[/_.-])(?:logout|signout|sign-out|unsubscribe|callback|oauth|sso|export|download|stream|events|sse|ws|socket)(?:$|[/_.-])/i
 const WEBHOOK = /webhook/i
@@ -148,9 +163,10 @@ function classify(route: ManifestRoute, method: string, path: string): { check: 
  * The checks for an app's routes and pages, and what was left out and why.
  *
  * `pages` are the app's own static pages (the ones a sitemap lists), each
- * asked for with a plain GET.
+ * asked for with a plain GET. `hostOf` names the host of a route the app's own
+ * address does not serve.
  */
-export function buildRouteManifest(routes: readonly ManifestRoute[], pages: readonly string[] = []): RouteManifest {
+export function buildRouteManifest(routes: readonly ManifestRoute[], pages: readonly string[] = [], hostOf: RouteHost = () => undefined): RouteManifest {
   const checks = new Map<string, RouteCheck>()
   const skipped: SkippedRoute[] = []
 
@@ -176,7 +192,10 @@ export function buildRouteManifest(routes: readonly ManifestRoute[], pages: read
     }
 
     const override = route.monitor || undefined
-    const path = override?.path ?? route.path
+    // The root of a group is registered as `/v1/`, and a views server answers
+    // that with a redirect to `/v1`. Asking for the address it settles on
+    // checks the route and not the redirect.
+    const path = override?.path ?? (route.path.length > 1 ? route.path.replace(/\/+$/, '') || '/' : route.path)
     if (!path.startsWith('/')) {
       skip('its path does not start with a slash')
       continue
@@ -187,19 +206,23 @@ export function buildRouteManifest(routes: readonly ManifestRoute[], pages: read
     }
 
     const outcome = classify(route, method, path)
+    const host = hostOf(method, path)
+    const served = host ? { baseUrl: host } : {}
+    // The host is part of the id, so a page and a route that share a path on
+    // two hosts are two checks.
+    const id = `${method} ${host ?? ''}${path}`
     const expect = override?.expect ? expectation(override.expect) : undefined
 
     if ('skip' in outcome) {
       // A route that says what to expect has taken the decision on itself,
       // but only for a request that changes nothing.
       if (expect?.length && method === 'GET')
-        checks.set(`GET ${path}`, { id: `GET ${path}`, method, path, kind: 'public', expect, ...(route.name ? { name: route.name } : {}) })
+        checks.set(id, { id, method, path, kind: 'public', expect, ...(route.name ? { name: route.name } : {}), ...served })
       else
         skip(outcome.skip)
       continue
     }
 
-    const id = `${method} ${path}`
     // A page and a route at one address are one check: the route's wins, as it
     // knows more about what should answer there.
     checks.set(id, {
@@ -209,6 +232,7 @@ export function buildRouteManifest(routes: readonly ManifestRoute[], pages: read
       ...outcome.check,
       ...(expect?.length ? { expect } : {}),
       ...(route.name ? { name: route.name } : {}),
+      ...served,
     })
   }
 

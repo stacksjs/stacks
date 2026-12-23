@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { frameworkRouteAdmission } from '../src/framework-route-admission'
+import { assumeRouteTables, frameworkRouteAdmission, migratedTables } from '../src/framework-route-admission'
 import { excludedFrameworkModels } from '../src/model-sources'
 
 /**
@@ -121,5 +121,29 @@ describe('frameworkRouteAdmission', () => {
     // so that is the missing table the refusal reports.
     expect(admit('Actions/SubscriberEmailAction')).toContain('SubscriberEmail (table "subscriber_emails" does not exist)')
     expect(admit('Actions/HealthAction')).toBeUndefined()
+  })
+})
+
+describe('the routes of an app deployed somewhere else', () => {
+  it('reads the tables its migrations leave behind, in order', async () => {
+    const dir = mkdtempSync(join(scratch, 'migrations-'))
+    writeFileSync(join(dir, '0001.sql'), 'CREATE TABLE IF NOT EXISTS "users" (id int);\nCREATE TABLE "old_things" (id int); -- CREATE TABLE commented (id int)')
+    writeFileSync(join(dir, '0002.sql'), 'CREATE TABLE "_users_new" (id int);\nDROP TABLE "users";\nALTER TABLE "_users_new" RENAME TO "users";')
+    writeFileSync(join(dir, '0003.sql'), 'DROP TABLE IF EXISTS old_things;\nCREATE TABLE public.Posts (id int);\n-- down\nDROP TABLE posts;')
+    expect([...await migratedTables('postgres', dir)].sort()).toEqual(['posts', 'users'])
+    expect((await migratedTables('postgres', join(dir, 'missing'))).size).toBe(0)
+  })
+
+  it('judges by the assumed tables instead of the connected database', async () => {
+    const actions = { Subscribe: `import { Subscriber } from '@stacksjs/orm'\nexport default { handle: () => Subscriber.all() }\n` }
+    try {
+      assumeRouteTables(new Set(['users']))
+      expect((await frameworkRouteAdmission(fixture(actions)))!('Actions/Subscribe')).toContain('subscribers')
+      assumeRouteTables(new Set(['users', 'subscribers', 'errors']))
+      expect(await frameworkRouteAdmission(fixture(actions))).toBeUndefined()
+    }
+    finally {
+      assumeRouteTables(undefined)
+    }
   })
 })

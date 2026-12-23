@@ -125,3 +125,41 @@ describe('the app as it is deployed', () => {
     expect(productionRouteContext(undefined).baseUrl).toBe('')
   })
 })
+
+describe('an API on a domain of its own', () => {
+  const main = { start: 'bun node_modules/@stacksjs/buddy/dist/serve-entry.js', port: 3000, domain: 'example.com' }
+  const api = { start: 'bun --smol node_modules/@stacksjs/actions/dist/serve/api.js', port: 3008, domain: 'api.example.com' }
+
+  it('is found next to the app, with the database production runs on', async () => {
+    const { productionRouteContext } = await import('../src/hq-routes')
+    expect(productionRouteContext({ sites: { main, api } }, { DB_CONNECTION: 'postgres' })).toEqual({
+      baseUrl: 'https://example.com',
+      env: {},
+      apiUrl: 'https://api.example.com',
+      connection: 'postgres',
+    })
+  })
+
+  it('takes the database from the variables production is given', async () => {
+    const { productionRouteContext } = await import('../src/hq-routes')
+    const cloud = { sites: { main }, environments: { production: { variables: { DB_CONNECTION: 'postgres' } } } }
+    expect(productionRouteContext(cloud).connection).toBe('postgres')
+    expect(productionRouteContext(cloud, { DB_CONNECTION: 'mysql' }).connection).toBe('mysql')
+  })
+
+  it('is not made up for an app that has none, or serves both from one domain', async () => {
+    const { productionRouteContext } = await import('../src/hq-routes')
+    expect(productionRouteContext({ sites: { main } }).apiUrl).toBeUndefined()
+    expect(productionRouteContext({ sites: { main, api: { ...api, domain: 'example.com' } } }).apiUrl).toBeUndefined()
+    expect(productionRouteContext({ sites: { api } }).apiUrl).toBeUndefined()
+  })
+
+  it('serves only what the views server does not forward', async () => {
+    const { routeHost } = await import('../src/hq-routes')
+    const host = await routeHost('https://api.example.com')
+    expect(host('GET', '/api/things')).toBeUndefined()
+    expect(host('POST', '/things')).toBeUndefined()
+    expect(host('GET', '/things')).toBe('https://api.example.com')
+    expect((await routeHost(undefined))('GET', '/things')).toBeUndefined()
+  })
+})

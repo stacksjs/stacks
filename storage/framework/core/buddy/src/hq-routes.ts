@@ -12,7 +12,7 @@
  * `buddy generate:openapi` does.
  */
 
-import type { ManifestRoute, RouteManifest } from '@stacksjs/hq/route-manifest'
+import type { ManifestRoute, RouteHost, RouteManifest } from '@stacksjs/hq/route-manifest'
 import { buildRouteManifest, summarizeRouteManifest } from '@stacksjs/hq/route-manifest'
 
 export const ROUTE_SYNC_PATH = '/api/v1/routes/sync'
@@ -149,6 +149,18 @@ export function validationOf(validations: Record<string, { rule: { validate: (va
 /** What decides which routes production serves, and where. */
 const ROUTE_ENV_KEYS = ['APP_URL', 'STACKS_DEFAULT_ROUTES', 'STACKS_MODEL_APIS', 'APP_ENV'] as const
 
+/** The entry point of the API process, as a site's `start` names it. */
+const API_ENTRY = /\bserve\/api(?:\.[jt]s)?\b/
+
+export interface ProductionRouteContext {
+  baseUrl: string
+  env: Record<string, string>
+  /** The API's own address, where it is deployed on a domain apart from the app's. */
+  apiUrl?: string
+  /** The database production runs on, whose migrations say which tables it has. */
+  connection?: string
+}
+
 /**
  * The address and route settings of the app as it is DEPLOYED, which is the
  * app StatusHQ will be asking.
@@ -158,33 +170,50 @@ const ROUTE_ENV_KEYS = ['APP_URL', 'STACKS_DEFAULT_ROUTES', 'STACKS_MODEL_APIS',
  * default routes where production may turn them off. Sent as they stand, the
  * address is one StatusHQ rightly refuses, and the list is full of routes
  * production answers 404 for. So what the deployed site is given wins: the
- * deploy's own environment, then the `env` of the site in config/cloud.ts
- * that runs the app, then its domain.
+ * `env` of the site in config/cloud.ts that runs the app, then the deploy's own
+ * environment, then the variables config/cloud.ts gives production, then the
+ * site's domain.
  */
 export function productionRouteContext(
-  cloud: { sites?: Record<string, { start?: unknown, port?: unknown, domain?: unknown, env?: Record<string, unknown> } | undefined> } | undefined,
+  cloud: {
+    sites?: Record<string, { start?: unknown, port?: unknown, domain?: unknown, env?: Record<string, unknown> } | undefined>
+    environments?: { production?: { variables?: Record<string, unknown> } }
+  } | undefined,
   deployEnv: Record<string, string | undefined> = {},
   fallbackUrl = '',
-): { baseUrl: string, env: Record<string, string> } {
+): ProductionRouteContext {
   const sites = Object.values(cloud?.sites ?? {}).filter(Boolean) as Array<{ start?: unknown, port?: unknown, domain?: unknown, env?: Record<string, unknown> }>
   // The site with a domain that runs a process is the app. A redirect or a
   // static site is not what serves the routes.
   const app = sites.find(site => (site.start || site.port) && site.domain) ?? sites.find(site => site.start || site.port)
 
+  const variables = cloud?.environments?.production?.variables
+  const setting = (key: string): unknown => app?.env?.[key] ?? deployEnv[key] ?? variables?.[key]
+
   const env: Record<string, string> = {}
   for (const key of ROUTE_ENV_KEYS) {
-    const value = app?.env?.[key] ?? deployEnv[key]
+    const value = setting(key)
     if (typeof value === 'string' && value)
       env[key] = value
   }
 
   const domain = typeof app?.domain === 'string' ? app.domain : ''
   const baseUrl = env.APP_URL || (domain ? `https://${domain}` : '') || fallbackUrl
-  return { baseUrl: /^https?:\/\//.test(baseUrl) || !baseUrl ? baseUrl : `https://${baseUrl}`, env }
+
+  // The API process, where it has a domain of its own next to the app's.
+  const api = sites.find(site => site !== app && typeof site.start === 'string' && API_ENTRY.test(site.start) && typeof site.domain === 'string' && site.domain && site.domain !== domain)
+  const connection = setting('DB_CONNECTION')
+
+  return {
+    baseUrl: /^https?:\/\//.test(baseUrl) || !baseUrl ? baseUrl : `https://${baseUrl}`,
+    env,
+    ...(api ? { apiUrl: `https://${api.domain}` } : {}),
+    ...(typeof connection === 'string' && connection ? { connection } : {}),
+  }
 }
 
 /** Reads config/cloud.ts for {@link productionRouteContext}. An app without one has no deployed site to speak of. */
-export async function readProductionRouteContext(deployEnv: Record<string, string | undefined> = {}): Promise<{ baseUrl: string, env: Record<string, string> }> {
+export async function readProductionRouteContext(deployEnv: Record<string, string | undefined> = {}): Promise<ProductionRouteContext> {
   const { config } = await import('@stacksjs/config')
   const fallback = String((config as { app?: { url?: unknown } }).app?.url ?? '')
   try {
@@ -225,13 +254,32 @@ export async function existingRouteFiles<T extends Record<string, unknown>>(regi
 }
 
 /**
+ * Which host serves a route, for an app whose API has a domain of its own.
+ *
+ * The app's address answers for what its views server forwards: `/api/**`, the
+ * mutating verbs and whatever `proxy` in config/server.ts adds. A route outside
+ * those is registered all the same, and only the API's domain serves it, so
+ * asked for at the app's address it is a 404 that says nothing about the route.
+ * The rule is the server's own, so the two cannot disagree.
+ */
+export async function routeHost(apiUrl: string | undefined): Promise<RouteHost> {
+  if (!apiUrl)
+    return () => undefined
+  const { config } = await import('@stacksjs/config')
+  const { isApiBoundPath, resolveApiProxyRules } = await import('@stacksjs/server')
+  const { projectPath } = await import('@stacksjs/path')
+  const rules = resolveApiProxyRules((config as { server?: { proxy?: Parameters<typeof resolveApiProxyRules>[0] } }).server?.proxy, { viewsDir: projectPath('resources/views') })
+  return (method, path) => isApiBoundPath(method, path, rules) ? undefined : apiUrl
+}
+
+/**
  * The app's routes and pages, as a manifest.
  *
  * Loads the routes the way the server does, without serving. A route whose
  * action cannot be loaded is still listed: it is read as unvalidated, which
  * leaves a writing route out rather than guessing.
  */
-export async function collectRouteManifest(env: Record<string, string> = {}): Promise<RouteManifest> {
+export async function collectRouteManifest(env: Record<string, string> = {}, deployed: Pick<ProductionRouteContext, 'apiUrl' | 'connection'> = {}): Promise<RouteManifest> {
   // Which routes register is decided by the environment at load time, so the
   // deployed site's settings are put in place first. This runs in a CLI
   // process that lists the routes and exits.
@@ -239,6 +287,13 @@ export async function collectRouteManifest(env: Record<string, string> = {}): Pr
   for (const [key, value] of Object.entries(env)) {
     if (key !== 'APP_URL')
       process.env[key] = value
+  }
+  // Framework routes are left out where the database has no table for them.
+  // Production's tables are the ones its migrations create, which are not the
+  // ones this machine's database happens to have.
+  if (deployed.connection) {
+    const { assumeRouteTables, migratedTables } = await import('@stacksjs/database')
+    assumeRouteTables(await migratedTables(deployed.connection))
   }
   const router = await import('@stacksjs/router')
   await router.loadRoutes(await existingRouteFiles(await router.appRouteRegistry()))
@@ -292,5 +347,5 @@ export async function collectRouteManifest(env: Record<string, string> = {}): Pr
     // An app with no views, or a page scan that cannot run, still has routes.
   }
 
-  return buildRouteManifest(routes, pages)
+  return buildRouteManifest(routes, pages, await routeHost(deployed.apiUrl))
 }

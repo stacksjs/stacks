@@ -242,7 +242,7 @@ function connectCommand(supportOnly = false) {
 async function routeSyncInput(): Promise<{ baseUrl: string, manifest: Awaited<ReturnType<typeof import('../hq-routes').collectRouteManifest>> }> {
   const { collectRouteManifest, readProductionRouteContext } = await import('../hq-routes')
   const context = await readProductionRouteContext()
-  return { baseUrl: context.baseUrl, manifest: await collectRouteManifest(context.env) }
+  return { baseUrl: context.baseUrl, manifest: await collectRouteManifest(context.env, context) }
 }
 
 const sync = defineCommand({

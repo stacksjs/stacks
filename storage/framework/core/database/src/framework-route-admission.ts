@@ -1,10 +1,12 @@
 import type { ModelSource } from './model-sources'
-import { existsSync, readFileSync } from 'node:fs'
-import { isAbsolute, relative, sep } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { loadRegisteredActionResolver } from '@stacksjs/path/module-resolution'
 import { path } from '@stacksjs/path'
 import { getLiveTables } from './fk-audit'
+import { resolveMigrationDirectory } from './migration-path'
 import { declaredTableName, excludedFrameworkModels } from './model-sources'
+import { extractUpSql } from './rollback'
 
 /**
  * Model names never installed as server globals, because they would shadow a
@@ -20,6 +22,59 @@ const LIVE_TABLES_TIMEOUT_MS = 3000
 interface MissingModel {
   name: string
   table: string
+}
+
+let assumedTables: Set<string> | undefined
+
+/**
+ * Decide which framework routes register from these tables instead of the
+ * connected database's.
+ *
+ * For listing the routes of an app deployed somewhere else: the machine doing
+ * the listing has a database of its own, and its tables say nothing about
+ * production's. An empty or missing set goes back to reading the database.
+ */
+export function assumeRouteTables(tables: Set<string> | undefined): void {
+  assumedTables = tables && tables.size > 0 ? tables : undefined
+}
+
+/**
+ * The tables an app's migrations leave behind for a database, lowercased.
+ *
+ * Read in order, so a table that is dropped is gone and one rebuilt through a
+ * temporary name keeps its own.
+ */
+export async function migratedTables(connection: string, from?: string): Promise<Set<string>> {
+  const directory = from ?? resolveMigrationDirectory(connection, { cwd: path.projectPath() })
+  const tables = new Set<string>()
+  if (!existsSync(directory))
+    return tables
+
+  const name = '(?:[`"\']?\\w+[`"\']?\\.)?[`"\']?(\\w+)[`"\']?'
+  const statement = new RegExp(
+    `\\bCREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?${name}`
+    + `|\\bDROP\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?${name}`
+    + `|\\bALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?${name}\\s+RENAME\\s+TO\\s+${name}`,
+    'gi',
+  )
+  for (const file of readdirSync(directory).filter(entry => entry.endsWith('.sql')).sort()) {
+    const sql = extractUpSql(readFileSync(join(directory, file), 'utf8'))
+      .replace(/--[^\n]*/g, ' ')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    for (const [, created, dropped, renamed, to] of sql.matchAll(statement)) {
+      if (created) {
+        tables.add(created.toLowerCase())
+      }
+      else if (dropped) {
+        tables.delete(dropped.toLowerCase())
+      }
+      else if (renamed && to) {
+        tables.delete(renamed.toLowerCase())
+        tables.add(to.toLowerCase())
+      }
+    }
+  }
+  return tables
 }
 
 /**
@@ -53,7 +108,8 @@ export async function frameworkRouteAdmission(options: {
   if (excluded.length === 0)
     return undefined
 
-  const live = await withTimeout((options.liveTables ?? getLiveTables)(), LIVE_TABLES_TIMEOUT_MS).catch(() => undefined)
+  const readTables = options.liveTables ?? (assumedTables ? async () => assumedTables! : getLiveTables)
+  const live = await withTimeout(readTables(), LIVE_TABLES_TIMEOUT_MS).catch(() => undefined)
   if (!live || live.size === 0)
     return undefined
 

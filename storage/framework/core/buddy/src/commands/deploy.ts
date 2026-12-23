@@ -6197,7 +6197,7 @@ export async function syncRoutesAfterDeploy(deployEnv: Record<string, string>, l
     await runHqRouteSync(
       { ...services, statushq: { ...services.statushq, url: deployEnv.STATUSHQ_URL || services.statushq?.url || 'https://statushq.org' } } as never,
       { name: String(deployEnv.APP_NAME || config.app?.name || 'app') },
-      { baseUrl, manifest: await collectRouteManifest(context.env) },
+      { baseUrl, manifest: await collectRouteManifest(context.env, context) },
       { fetch: (input, init) => fetch(input, init), print: line => logger.info(line) },
       key,
     )

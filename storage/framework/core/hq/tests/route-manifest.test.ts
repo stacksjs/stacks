@@ -123,3 +123,25 @@ describe('the manifest as a whole', () => {
     expect(statusMatches(['401', '403'], 400)).toBe(false)
   })
 })
+
+describe('a route served by another host', () => {
+  const apiOnly = (method: string, path: string): string | undefined => method === 'GET' && !path.startsWith('/api/') ? 'https://api.example.com' : undefined
+
+  test('carries the host, and leaves the page at the same path alone', () => {
+    const { checks } = buildRouteManifest([
+      { method: 'GET', path: '/api/me', middleware: ['auth'] },
+      { method: 'GET', path: '/login' },
+      { method: 'GET', path: '/teams', middleware: ['auth'] },
+    ], ['/login'], apiOnly)
+    expect(checks.map(check => [check.id, check.kind, check.baseUrl])).toEqual([
+      ['GET /api/me', 'guard', undefined],
+      ['GET /login', 'page', undefined],
+      ['GET https://api.example.com/login', 'public', 'https://api.example.com'],
+      ['GET https://api.example.com/teams', 'guard', 'https://api.example.com'],
+    ])
+  })
+
+  test('the root of a group is asked for without its trailing slash', () => {
+    expect(buildRouteManifest([{ method: 'GET', path: '/v1/' }, { method: 'GET', path: '/' }]).checks.map(check => check.path)).toEqual(['/', '/v1'])
+  })
+})
