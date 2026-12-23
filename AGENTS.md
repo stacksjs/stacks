@@ -194,4 +194,4 @@ Never emit an em-dash (`—`) or a separator en-dash (`–`) in any user-visible
 - Typecheck: `./buddy typecheck` (app) or `bun run typecheck` (framework internals, TypeScript 7).
 - Tests: `./buddy test` (app `tests/`) AND `bun test ./storage/framework/core/<package>/tests` (one package at a time when editing `storage/framework/core/<package>/`).
 - Docs/skills/config/buddy changes: run every `docs:*:check` script in `package.json`.
-- UI work: pass the pre-flight check in `stacks-design-taste`.
+- UI work: pass every box in `stacks-design-taste/references/preflight.md` (load only that file for the check).

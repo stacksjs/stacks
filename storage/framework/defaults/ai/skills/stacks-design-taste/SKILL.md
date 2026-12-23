@@ -171,11 +171,8 @@ Before importing ANY 3rd-party library, check `package.json`. Most of what you n
 * In script: read `useMediaQuery('(prefers-reduced-motion: reduce)')` and skip the effect when it is true.
 * Infinite loops, parallax, scroll-driven pins, and magnetic pointer effects MUST collapse to static / instant under reduced motion.
 
-### 6.C Dark Mode (mandatory for any consumer-facing page)
-* Design for **both modes from the start**. Never ship light-only or dark-only without explicit user instruction.
-* Use the ts-css `dark:` variant (`bg-white dark:bg-zinc-950`, `text-gray-900 dark:text-gray-100`) OR CSS variables for tokens. Pick one strategy per project.
-* **Do not prescribe specific dark-mode colors here.** The brief decides. Maintain visual hierarchy, brand identity, and WCAG AA contrast (AAA for body) across both modes.
-* Respect `prefers-color-scheme: dark`. Default to system preference unless the brand insists on one mode. Runtime toggle via `useColorMode()` / `useDark()`.
+### 6.C Dark Mode
+Mandatory for any consumer-facing page. Section 8 has the rules.
 
 ### 6.D Core Web Vitals Targets
 * **LCP** < 2.5s. Preload the hero image; do not lazy-load above-the-fold assets.
@@ -201,7 +198,7 @@ Dual-mode by default. Never assume light-only unless the brief is print-emulatin
 
 ### 8.B Do Not Prescribe Specific Colors Here
 The brief and brand decide. This skill enforces only:
-* **Contrast** - WCAG AA minimum for body text, AAA target for hero copy.
+* **Contrast** - WCAG AA minimum everywhere, AAA target for hero copy.
 * **Hierarchy parity** - visual hierarchy that works in light must work in dark. If a CTA pops in light, it pops in dark.
 * **Brand fidelity** - primary brand color stays recognisable. Don't desaturate the brand into a dark mode.
 * **No pure `#000000` and no pure `#ffffff`** - use off-black (zinc-950, near-black warm gray) and off-white. Pure values kill depth.
@@ -216,53 +213,7 @@ View the page in both modes during development. Do not ship a page you have only
 
 ## 11. REDESIGN PROTOCOL
 
-This skill handles **greenfield builds AND redesigns**. Misclassifying the mode is the single biggest source of bad redesign output. For a full redesign audit workflow see [stacks-redesign](../stacks-redesign).
-
-### 11.A Detect the Mode (first action)
-* **Greenfield** - no existing site, or full overhaul approved. Dial baseline from Section 1.
-* **Redesign - Preserve** - modernise without breaking the brand. Audit first, extract brand tokens, evolve gradually.
-* **Redesign - Overhaul** - new visual language on top of existing content. Treat as greenfield for visuals; preserve content and IA.
-
-If ambiguous, ask **once**: *"Should this redesign preserve the existing brand, or are we starting visually from scratch?"*
-
-### 11.B Audit Before Touching
-Document the current state before proposing changes:
-* **Brand tokens** - primary / accent colors, type stack, logo treatment, radii.
-* **Information architecture** - page tree, primary nav, key conversion paths.
-* **Content blocks** - what exists, what's doing work, what's filler.
-* **Patterns to preserve** - signature interactions, recognisable hero, copy voice.
-* **Patterns to retire** - AI-slop tells, broken layouts, dead links, generic stock imagery, perf traps.
-* **Dial reading of the existing site** - infer current `DESIGN_VARIANCE` / `MOTION_INTENSITY` / `VISUAL_DENSITY`. That's your starting point, not the baseline.
-* **SEO baseline** - current ranking pages, meta titles (`@seo` / `@meta` / `useSeoMeta`), structured data, OG cards. **SEO migration is the #1 redesign risk.**
-
-### 11.C Preservation Rules
-* **Do not change information architecture** unless asked. Keep route slugs, anchor IDs, primary nav labels stable for SEO and muscle memory.
-* **Extract brand colors before applying Section 4.2.** A brand that is already purple stays purple - apply the LILA RULE's override.
-* **Preserve copy voice** unless asked for a rewrite. Visual modernisation is not a content rewrite.
-* **Honor existing accessibility wins.** Do not regress focus states, alt text, keyboard nav, contrast.
-* **Respect existing analytics events.** Do not rename buttons, form fields, section IDs that downstream tracking depends on.
-
-### 11.D Modernisation Levers (priority order)
-Apply in order, stop when the brief is satisfied:
-1. **Typography refresh** - biggest visual lift per unit of risk.
-2. **Spacing & rhythm** - increase section padding, fix vertical rhythm.
-3. **Color recalibration** - desaturate, unify neutrals, keep brand accent.
-4. **Motion layer** - add `MOTION_INTENSITY`-appropriate micro-interactions (Section 5) to existing components.
-5. **Hero & key-section recomposition** - restructure top-of-funnel using Section 10 vocabulary.
-6. **Full block replacement** - only when the existing block is unsalvageable.
-
-### 11.E Decision Tree: Targeted Evolution vs Full Redesign
-* IA, content, and SEO sound -> **targeted evolution** (Levers 1-4). ~70% of value at ~40% of risk.
-* Visual debt is structural (broken IA, no design system, broken mobile) -> **full redesign** with strict content preservation.
-* Brand itself is changing -> **greenfield**.
-
-### 11.F What Never Changes Silently
-Never modify without explicit user approval:
-* URL structure / route slugs.
-* Primary nav labels.
-* Form field names or order (breaks analytics + autofill).
-* Brand logo or wordmark.
-* Existing legal / consent / cookie copy.
+When the surface already exists, read [references/redesign.md](references/redesign.md) before touching it: detect preserve vs overhaul, audit first, and know what never changes silently (URLs, nav labels, form field names, logo, legal copy). `stacks-redesign` has the full audit workflow.
 
 ---
 
@@ -291,88 +242,18 @@ If the brief is one of the above, **say so explicitly**, point to the right skil
 
 ## 14. FINAL PRE-FLIGHT CHECK
 
-Run this matrix before outputting code. This is the last filter.
-
-**THIS IS NOT OPTIONAL. Run every box. If any box fails, the output is not done.**
-
-- [ ] **Brief inference** declared (Section 0.B one-liner)?
-- [ ] **Dial values** explicit and reasoned from the brief, not silently using baseline?
-- [ ] **Foundation** is the Stacks stack (Stacks UI + ts-css + Iconify), no `npm install` of an external design system or icon package?
-- [ ] **Redesign mode** detected and audit performed (if applicable, Section 11)?
-- [ ] **ZERO em-dashes (U+2014) anywhere on the page.** Headlines, eyebrows, pills, body, quotes, attribution, captions, buttons, alt text. Zero. (Section 9.G - non-negotiable.)
-- [ ] **No `var`, no bare `document.*` / `window.*`** in any stx `<script>` block?
-- [ ] **Page Theme Lock**: ONE theme (light, dark, or auto) for the whole page, no section flips mid-page (Section 4.11)?
-- [ ] **Color Consistency Lock**: one accent color used identically across all sections (Section 4.2)?
-- [ ] **Shape Consistency Lock**: one corner-radius system applied consistently (Section 4.4)?
-- [ ] **Button Contrast Check**: every CTA text readable against its background (no white-on-white, WCAG AA 4.5:1)?
-- [ ] **CTA Button Wrap**: no CTA label wraps to 2+ lines at desktop?
-- [ ] **Form Contrast Check**: inputs, placeholders, focus rings, labels all pass WCAG AA against the section background?
-- [ ] **Serif discipline**: if a serif is used, it is NOT Fraunces or Instrument_Serif (or it is, with explicit brand justification)? Different serif from your previous project?
-- [ ] **Premium-consumer palette check**: if the brief is premium-consumer, the palette is NOT the AI-default beige+brass+oxblood+espresso family? Different family from your previous premium-consumer project?
-- [ ] **Italic descender clearance**: every italic word with `y g j p q` has `leading-[1.1]` min + `pb-1` reserve?
-- [ ] **Hero fits the viewport**: headline <= 2 lines, subtext <= 20 words AND <= 4 lines, CTA visible without scroll, font scale planned around image?
-- [ ] **Hero top padding**: max `pt-24` at desktop, hero content does not float halfway down?
-- [ ] **Hero stack discipline**: max 4 text elements? No tiny tagline below CTAs, no trust micro-strip in hero?
-- [ ] **EYEBROW COUNT (mechanical)**: count `uppercase tracking` micro-labels above section headlines across all components. Count <= ceil(sectionCount / 3)? Hero counts as 1.
-- [ ] **Split-Header Ban**: no "left big headline + right small explainer paragraph" section header (vertical stack instead)?
-- [ ] **Zigzag Alternation Cap**: no 3+ consecutive sections with the same image+text-split layout?
-- [ ] **No Duplicate CTA Intent**: no two CTAs with the same intent on the page?
-- [ ] **Logo wall = logo only**: no industry / category labels printed below logos?
-- [ ] **Bento Background Diversity**: at least 2-3 bento cells have real visual variation, not all white-on-white text cards?
-- [ ] **"Used by / Trusted by" logo wall** lives UNDER the hero, uses REAL SVG logos (Simple Icons / Iconify brand collections) or generated SVG marks, NOT plain text wordmarks?
-- [ ] **Copy Self-Audit**: every visible string re-read, no grammatically-broken or AI-hallucinated phrases shipped?
-- [ ] **Motion motivated**: every animation justified in one sentence (hierarchy / storytelling / feedback / state transition)?
-- [ ] **Marquee max-one-per-page**: no two horizontal marquees on the same page?
-- [ ] **Navigation on ONE line** at desktop, height <= 80px?
-- [ ] **Section-Layout-Repetition** check: no two sections share the same layout family (at least 4 different families across 8 sections)?
-- [ ] **Bento has rhythm AND exact cell count** (N items -> N cells, no empty cells)?
-- [ ] **Long lists use the right UI component** (not default `<ul>` with `divide-y` for > 5 items)?
-- [ ] **Real images used** (gen-tool first, then Picsum-seed, then explicit placeholder slots) - NO div-based fake screenshots, NO hand-rolled decorative SVGs, NO pure-text minimalism?
-- [ ] **Images have explicit `width`/`height`** (reserve space, avoid CLS)?
-- [ ] **No pills/labels overlaid on images**?
-- [ ] **No photo-credit captions as decoration**?
-- [ ] **No version footers** (`v1.4.2`, `Build 0048`) on marketing pages?
-- [ ] **No micro-meta-sentences** under eyebrows?
-- [ ] **No decoration text strip at hero bottom** (`BRAND. MOTION. SPATIAL.`)?
-- [ ] **No floating top-right sub-text** in section headings?
-- [ ] **No scoring/progress bars with filled background tracks** as comparison visuals?
-- [ ] **No locale / city-name / time / weather strips** unless the brief is genuinely globally-distributed or place-focused?
-- [ ] **No scroll cues** (`Scroll`, `scroll to explore`)?
-- [ ] **No version labels in hero** (V0.6, BETA, INVITE-ONLY) unless the brief is a launch?
-- [ ] **No section-numbering eyebrows** (`00 / INDEX`, `001 . Capabilities`)?
-- [ ] **No decorative dots** (zero by default, only for real semantic state)?
-- [ ] **No `border-t` + `border-b` on every row** of long lists / spec tables?
-- [ ] **Content density** sane: no 20-row data tables, no fake-precise specs without justification, <= 25-word sub-paragraphs by default?
-- [ ] **Quotes <= 3 lines** of body, attribution clean (no em-dash)?
-- [ ] **Motion claimed = motion shown**: if `MOTION_INTENSITY > 4`, page actually animates?
-- [ ] **Sticky-stack / horizontal-pan** implemented per Section 5.A / 5.B (`position: sticky; top: 0` pin + CSS `view()` / `scroll()` timeline, reduced-motion gated)?
-- [ ] **No `window.addEventListener('scroll')`**, no per-frame signal-state scroll math - using `useIntersectionObserver` / CSS scroll-driven animations only (Section 5.E)?
-- [ ] **Pointer / magnetic** effects drive a CSS custom property from `useMouse()` in its subscription callback, never per-frame signal state (Section 5.D)?
-- [ ] **Reduced motion** gated for everything `MOTION_INTENSITY > 3` (CSS media block AND/OR `useMediaQuery('(prefers-reduced-motion: reduce)')`)?
-- [ ] **Dark mode** tokens defined and tested in both modes (ts-css `dark:` or CSS vars + `useColorMode()`)?
-- [ ] **Mobile collapse** explicit (`w-full`, `px-4`, `max-w-7xl mx-auto`) for high-variance layouts?
-- [ ] **Viewport stability**: `min-h-[100dvh]`, never `h-screen`?
-- [ ] **Observer / effect cleanup** relied on (composables handle teardown; do not leave dangling `useEventListener`)?
-- [ ] **Empty / loading / error** states provided?
-- [ ] **Cards omitted** in favor of spacing where possible?
-- [ ] **Icons** from Iconify `i-*` classes only (hugeicons default), no hand-rolled SVG paths, no icon npm packages?
-- [ ] **Interactive logic isolated** in `<script client>`, data/secrets in `<script server>`?
-- [ ] **No AI Tells** from Section 9 (Inter as default, AI-purple, three-equal cards, Jane Doe, Acme, "Quietly in use at")?
-- [ ] **Core Web Vitals** plausibly hit (LCP < 2.5s, INP < 200ms, CLS < 0.1)?
-- [ ] **One system** per project (the Stacks stack, no mixed external frameworks)?
-
-If a single checkbox cannot be honestly ticked, the page is not done. Fix it before delivering.
+Not optional. When the UI is built, read [references/preflight.md](references/preflight.md) and run every box. If one cannot be honestly ticked, the page is not done.
 
 ---
 
-# APPENDIX - Stacks Foundation & Approximations
-
 ## Disclosed References
 
-Load these reference files only when the task touches their scope:
+Load each only when the task reaches it. Section numbers are stable across files:
 
-- [Design Engineering Directives and Motion Recipes](references/directives-and-motion.md) - Detailed bias-correction directives, context-aware CSS/composable motion recipes, and dial definitions (4. DESIGN ENGINEERING DIRECTIVES (Bias Correction), 5. CONTEXT-AWARE PROACTIVITY (Motion in Stacks), 7. DIAL DEFINITIONS (Technical Reference)).
-- [AI Tells Catalogue, Reference Vocabulary, and Appendices](references/ai-tells-and-appendices.md) - Forbidden AI tells, pattern vocabulary, Stacks foundation note, and pure CSS glassmorphism appendix (9. AI TELLS (Forbidden Patterns), 10. REFERENCE VOCABULARY (Pattern Names the Agent Should Know), Appendix A - Stacks foundation note, Appendix B - Glassmorphism: honest web approximation (pure CSS)).
+- [Pre-Flight Check](references/preflight.md) - Section 14. Load at the end of every UI task.
+- [Redesign Protocol](references/redesign.md) - Section 11. Load when the surface already exists.
+- [Directives and Motion Recipes](references/directives-and-motion.md) - Sections 4, 5, 7. Load the part you are building: typography, color, layout and hero rules, motion skeletons, dial definitions.
+- [AI Tells and Pattern Vocabulary](references/ai-tells-and-appendices.md) - Sections 9, 10 and the glassmorphism appendix. Load when choosing patterns or writing visible copy.
 
 ## Aesthetic Presets and Image Generation Siblings
 

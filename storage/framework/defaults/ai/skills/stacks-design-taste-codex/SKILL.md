@@ -276,7 +276,7 @@ Only output the UI code after this verification is complete.
 
 ## 9. FINAL PRE-FLIGHT CHECK
 
-Run the flagship's **FINAL PRE-FLIGHT CHECK (Section 14) in full** - it is binding here and not restated. This variant ADDS the following strict gates on top. If any box fails, the output is not done.
+Run the flagship's [FINAL PRE-FLIGHT CHECK](../stacks-design-taste/references/preflight.md) **in full** - it is binding here and not restated. This variant ADDS the following strict gates on top. If any box fails, the output is not done.
 
 - [ ] **`<design_plan>` block output** (Section 8) before any code, with all 5 verifications?
 - [ ] **Variance computed in a `<script server>` seed**, not a mental coin-flip, and the template branches on it (`@if / @elseif / @else` or `:class`)?
