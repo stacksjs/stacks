@@ -120,7 +120,7 @@ describe('isolating a test run', () => {
     `], {
       env: {
         ...process.env,
-        APP_ENV: 'invalid-isolation-environment',
+        APP_ENV: 'not an environment',
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: originalPath,
         SKIP_CONFIG_VALIDATION: 'false',

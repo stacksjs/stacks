@@ -71,9 +71,9 @@ test('explicit configuration supplied before and during loading survives repeate
 })
 
 test('init propagates native configuration validation failure instead of silently using defaults', async () => {
-  const result = await consumer(undefined, 'await init()', `export default { env: 'invalid-application-environment' }`)
+  const result = await consumer(undefined, 'await init()', `export default { env: 'not an environment' }`)
   expect(result.code).not.toBe(0)
   expect(result.stderr).toContain('configuration issue(s) detected at boot')
-  expect(result.stderr).toContain('app.env: expected one of')
+  expect(result.stderr).toContain('app.env: expected an environment name')
   expect(result.stdout).toBe('')
 })
