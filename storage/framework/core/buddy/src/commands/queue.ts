@@ -834,8 +834,9 @@ export function queue(buddy: CLI): void {
             String(b.failedJobs),
             b.createdAt ?? '-',
           ])
+          const border = process.stdout.isTTY ? 'unicode' : 'compact'
           process.stdout.write(`${bold('Job Batches')} ${dim(`(${batches.length})`)}\n`)
-          process.stdout.write(`${formatTable(['ID', 'Name', 'Status', 'Progress', 'Failed', 'Created'], rows)}\n`)
+          process.stdout.write(`${formatTable(['ID', 'Name', 'Status', 'Progress', 'Failed', 'Created'], rows, { border })}\n`)
         }
 
         await outro(`Listed ${batches.length} job batch(es)`, { startTime: perf, useSeconds: true })

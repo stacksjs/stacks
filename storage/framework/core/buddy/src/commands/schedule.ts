@@ -222,8 +222,9 @@ export function schedule(buddy: CLI): void {
             last,
           ]
         })
+        const border = process.stdout.isTTY ? 'unicode' : 'compact'
         process.stdout.write(`\n${bold('Scheduled Tasks')} ${dim(`(${jobs.length})`)}\n`)
-        process.stdout.write(`${formatTable(['NAME', 'PATTERN', 'STATUS', 'TIMEZONE', 'NEXT RUN (UTC)', 'LAST RUN (UTC)'], rows)}\n\n`)
+        process.stdout.write(`${formatTable(['NAME', 'PATTERN', 'STATUS', 'TIMEZONE', 'NEXT RUN (UTC)', 'LAST RUN (UTC)'], rows, { border })}\n\n`)
         await Schedule.gracefulShutdown()
         process.exit(ExitCode.Success)
       }

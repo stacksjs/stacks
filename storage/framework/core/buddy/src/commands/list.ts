@@ -136,10 +136,14 @@ export function list(buddy: CLI): void {
           groups.get(group)!.push(cmd)
         }
 
+        const isTTY = Boolean(process.stdout.isTTY)
+
         // Display grouped commands
-        console.log('')
-        console.log(bold(green('Available Commands:')))
-        console.log('')
+        if (isTTY) {
+          console.log('')
+          console.log(bold(green('Available Commands:')))
+          console.log('')
+        }
 
         // Sort groups alphabetically, but keep General and Development first
         const sortedGroups = Array.from(groups.entries()).sort((a, b) => {
@@ -162,35 +166,44 @@ export function list(buddy: CLI): void {
           cmds.sort((a, b) => canonicalCommandName(a).localeCompare(canonicalCommandName(b)))
 
           for (const cmd of cmds) {
-            const name = canonicalCommandName(cmd).padEnd(nameWidth)
+            const rawName = canonicalCommandName(cmd)
+            const name = isTTY ? rawName.padEnd(nameWidth) : rawName
             const desc = cmd.description || ''
-            console.log(`  ${green(name)} ${dim(desc)}`)
+            console.log(isTTY ? `  ${green(name)} ${dim(desc)}` : `${rawName}  ${desc}`.trimEnd())
           }
 
-          console.log('')
+          if (isTTY)
+            console.log('')
         }
       }
       else {
+        const isTTY = Boolean(process.stdout.isTTY)
+
         // Display flat list
-        console.log('')
-        console.log(bold(green('Available Commands:')))
-        console.log('')
+        if (isTTY) {
+          console.log('')
+          console.log(bold(green('Available Commands:')))
+          console.log('')
+        }
 
         // Sort commands alphabetically
         filteredCommands.sort((a, b) => canonicalCommandName(a).localeCompare(canonicalCommandName(b)))
         const nameWidth = Math.max(22, ...filteredCommands.map(cmd => canonicalCommandName(cmd).length + 2))
 
         for (const cmd of filteredCommands) {
-          const name = canonicalCommandName(cmd).padEnd(nameWidth)
+          const rawName = canonicalCommandName(cmd)
+          const name = isTTY ? rawName.padEnd(nameWidth) : rawName
           const desc = cmd.description || ''
-          console.log(`  ${green(name)} ${dim(desc)}`)
+          console.log(isTTY ? `  ${green(name)} ${dim(desc)}` : `${rawName}  ${desc}`.trimEnd())
         }
 
-        console.log('')
+        if (isTTY)
+          console.log('')
       }
 
       console.log(dim(`Total: ${filteredCommands.length} commands`))
-      console.log('')
+      if (process.stdout.isTTY)
+        console.log('')
     })
 
   onUnknownSubcommand(buddy, "list")

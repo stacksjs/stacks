@@ -201,7 +201,8 @@ export function formatEventList(entries: EventListenerEntry[]): string {
     ]
   })
 
-  return `${bold('Application Event Listeners')} ${dim(`(${entries.length})`)}\n${formatTable(['Event', 'Listener', 'Mode', 'Source', 'File'], rows)}\n`
+  const border = process.stdout.isTTY ? 'unicode' : 'compact'
+  return `${bold('Application Event Listeners')} ${dim(`(${entries.length})`)}\n${formatTable(['Event', 'Listener', 'Mode', 'Source', 'File'], rows, { border })}\n`
 }
 
 export function events(buddy: CLI): void {

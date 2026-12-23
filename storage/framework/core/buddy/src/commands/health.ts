@@ -64,7 +64,8 @@ export function formatHealthReport(report: HealthReport): string {
   if (rows.length === 0)
     return `${header}\nNo health checks matched.`
 
-  return `${header}\n\n${formatTable(['Check', 'Status', 'Message', 'Duration'], rows)}`
+  const border = process.stdout.isTTY ? 'unicode' : 'compact'
+  return `${header}\n\n${formatTable(['Check', 'Status', 'Message', 'Duration'], rows, { border })}`
 }
 
 export function health(buddy: CLI): void {

@@ -85,8 +85,9 @@ export function mcp(buddy: CLI): void {
               tool.title ?? '-',
               tool.description ?? '',
             ])
+            const border = process.stdout.isTTY ? 'unicode' : 'compact'
             process.stdout.write(`${bold('Stacks Dev MCP Tools')} ${dim(`(${tools.length} registered)`)}\n\n`)
-            process.stdout.write(`${formatTable(['Tool', 'Title', 'Description'], rows)}\n`)
+            process.stdout.write(`${formatTable(['Tool', 'Title', 'Description'], rows, { border })}\n`)
           }
           process.exit(ExitCode.Success)
         }

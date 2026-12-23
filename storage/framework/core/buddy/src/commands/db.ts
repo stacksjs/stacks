@@ -648,6 +648,7 @@ export function db(buddy: CLI): void {
           process.exit(ExitCode.Success)
         }
 
+        const border = process.stdout.isTTY ? 'unicode' : 'compact'
         const summary = formatTable(
           ['Property', 'Value'],
           [
@@ -658,6 +659,7 @@ export function db(buddy: CLI): void {
             ['Total Size', formatBytes(info.sizeBytes)],
             ['Destructive Commands', info.destructiveCommandsProhibited ? yellow('prohibited') : green('allowed')],
           ],
+          { border },
         )
         process.stdout.write(`${bold('Database Overview')}\n${summary}\n`)
 
@@ -669,7 +671,7 @@ export function db(buddy: CLI): void {
               ? [cyan(t.name), t.rows !== null ? String(t.rows) : '-', formatBytes(t.sizeBytes)]
               : [cyan(t.name), formatBytes(t.sizeBytes)],
           )
-          process.stdout.write(`${formatTable(headers, rows)}\n`)
+          process.stdout.write(`${formatTable(headers, rows, { border })}\n`)
         }
         else {
           process.stdout.write(`\n${dim('No tables found.')}\n`)
@@ -702,6 +704,7 @@ export function db(buddy: CLI): void {
 
         process.stdout.write(`${bold(`Table: ${info.table}`)} ${dim(`(${info.driver} · ${info.rowCount} row${info.rowCount === 1 ? '' : 's'})`)}\n\n`)
 
+        const border = process.stdout.isTTY ? 'unicode' : 'compact'
         process.stdout.write(`${bold('Columns')}\n`)
         process.stdout.write(`${formatTable(
           ['Name', 'Type', 'Nullable', 'Default', 'Primary Key'],
@@ -712,6 +715,7 @@ export function db(buddy: CLI): void {
             c.default ?? '-',
             c.primaryKey ? green('PK') : '-',
           ]),
+          { border },
         )}\n`)
 
         if (info.indexes.length > 0) {
@@ -724,6 +728,7 @@ export function db(buddy: CLI): void {
               idx.unique ? 'yes' : 'no',
               idx.primary ? 'yes' : 'no',
             ]),
+            { border },
           )}\n`)
         }
 
@@ -737,6 +742,7 @@ export function db(buddy: CLI): void {
               fk.onUpdate,
               fk.onDelete,
             ]),
+            { border },
           )}\n`)
         }
 
@@ -781,7 +787,8 @@ export function db(buddy: CLI): void {
             `${entry.latencyMs}ms`,
             entry.message,
           ])
-          process.stdout.write(`${formatTable(['Connection', 'Driver', 'Status', 'Connections', 'Latency', 'Message'], rows)}\n`)
+          const border = process.stdout.isTTY ? 'unicode' : 'compact'
+          process.stdout.write(`${formatTable(['Connection', 'Driver', 'Status', 'Connections', 'Latency', 'Message'], rows, { border })}\n`)
         }
 
         process.exit(report.healthy ? ExitCode.Success : ExitCode.FatalError)

@@ -352,6 +352,20 @@ export default {
     expect(formatted).toContain('SYNC')
     expect(formatted).toContain('SendWelcomeEmail')
     expect(formatted).toContain('AuditLogger')
+
+    const originalIsTTY = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY')
+    try {
+      Object.defineProperty(process.stdout, 'isTTY', { value: false, configurable: true })
+      const piped = formatEventList(all)
+      expect(piped).toContain('SendWelcomeEmail')
+      expect(piped).not.toContain('┌')
+    }
+    finally {
+      if (originalIsTTY)
+        Object.defineProperty(process.stdout, 'isTTY', originalIsTTY)
+      else
+        delete (process.stdout as { isTTY?: boolean }).isTTY
+    }
   })
 })
 

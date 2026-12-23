@@ -211,7 +211,8 @@ export function formatConfigDisplay(result: ConfigShowResult): string {
   }
 
   const rows = flattenEntries(result.value).map(([k, v]) => [cyan(k), v])
-  return `${bold(heading)} ${dim('(')}${sourceBadge}${dim(')')}\n${formatTable(['Key', 'Value'], rows)}\n`
+  const border = process.stdout.isTTY ? 'unicode' : 'compact'
+  return `${bold(heading)} ${dim('(')}${sourceBadge}${dim(')')}\n${formatTable(['Key', 'Value'], rows, { border })}\n`
 }
 
 export interface PublishableConfigEntry {
@@ -465,7 +466,8 @@ export function configCli(buddy: CLI): void {
           entry.file,
           entry.published ? green('published') : dim('framework default'),
         ])
-        process.stdout.write(`${bold('Publishable configuration files')}\n${formatTable(['Name', 'File', 'Status'], rows)}\n`)
+        const border = process.stdout.isTTY ? 'unicode' : 'compact'
+        process.stdout.write(`${bold('Publishable configuration files')}\n${formatTable(['Name', 'File', 'Status'], rows, { border })}\n`)
         if (!options.list)
           await log.info('Run `./buddy config:publish <name>` (or `--all`) to copy a config file into `config/`.')
         process.exit(ExitCode.Success)
