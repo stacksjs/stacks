@@ -61,6 +61,8 @@ setReplayBuffer({ channels: ['orders.*'], maxPerChannel: 100, ttlMs: 5 * 60_000 
 ```
 
 - `/stats` and `/metrics` are off unless `endpoints: { stats: true, metrics: true, token }` is configured.
+- `setWsAuthenticator` runs first; an `authorizeConnection(req, user)` in the `createServer()` config runs after it.
+- Use `resolveTrustedClientIp(req, socketIp, trustedProxies?)` for a socket's address: it honors `X-Forwarded-For` only from a proxy in `config.security.trustedProxies`.
 - Per-channel authorization uses `Broadcast.channel('private-orders.{id}', (socket, params) => ...)`.
 
 ## Gotchas
