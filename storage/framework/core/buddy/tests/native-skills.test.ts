@@ -84,4 +84,21 @@ describe('native skill discovery coverage', () => {
     expect(drivers).toContain('## storage: azure\n\nStatus: **partial**')
     expect(drivers).toContain('not a live container round trip')
   })
+
+  it('stacks-native agrees with the runtime registry about what needs an import', () => {
+    const skill = readFileSync(join(skillRoot, 'stacks-native/SKILL.md'), 'utf8')
+    const runtime = readFileSync(join(root, 'storage/framework/auto-imports/RUNTIME.md'), 'utf8')
+    const server = runtime.slice(runtime.indexOf('## Server after Stacks boot'), runtime.indexOf('## STX client scripts'))
+    const names = (text: string) => [...text.matchAll(/`([A-Za-z]+)`/g)].map(match => match[1]!)
+    const line = (label: string) => skill.split('\n').find(entry => entry.includes(label))!
+
+    const bare = names(line('**Server globals').split('plus `resources')[0]!)
+    expect(bare.length).toBeGreaterThan(20)
+    expect(bare.filter(name => !names(server).includes(name))).toEqual([])
+
+    // `Job` is a global model, and the queue's `Job` is the import being asked for.
+    const imported = names(line('**Always import explicitly').split('`Job` from')[0]!)
+    expect(imported.length).toBeGreaterThan(5)
+    expect(imported.filter(name => names(server).includes(name))).toEqual([])
+  })
 })

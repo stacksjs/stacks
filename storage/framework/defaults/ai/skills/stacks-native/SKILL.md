@@ -15,7 +15,7 @@ Stacks ships native APIs for nearly everything an app needs. Start here to pick 
 - [Idiom Cheat Sheet](references/idiom-cheatsheet.md) - verified snippets for Models, Queries, Migrations, Actions, Routes, Auth, Jobs, Scheduler, Events, Mail/Messaging, STX Frontend, CLI, Tests, and Deploy.
 - [Platform Services, Domains, and Utilities](references/platform-and-domains.md) - idiomatic calls for cache, storage, search, malware, maps, AI, desktop, mobile, commerce, payments, CMS, newsletter, i18n, and utilities.
 - [End-to-End Recipes](RECIPES.md) - vertical tracer bullets from model to migration to protected CRUD to test.
-- [Package Catalog](CATALOG.md) - maps every core package to its skill, entrypoint, and tests (search/browse one section; do not load the whole file).
+- [Package Catalog](CATALOG.md) - every core package's skill, exports, and modules, one searchable line at a time. Never load it whole: `rg -w lockRow CATALOG.md` finds who exports a name, `rg "^queue " CATALOG.md` lists one package.
 - [Driver Capabilities](CAPABILITIES.md) - records which drivers are supported, partial, or experimental.
 
 ## Ten Rules
@@ -29,15 +29,15 @@ Stacks ships native APIs for nearly everything an app needs. Start here to pick 
 7. **Model calls join `transaction()` on SQLite, Postgres, and MySQL** (via `AsyncLocalStorage`). Use `tx` for raw query-builder writes and on Turso/libSQL.
 8. **Check silent failure paths.** `mail.send`, `notify`, and `dispatch` resolve on failure (use `sendOrFail` / `dispatchAndCollect` or inspect `result.success`), and every `log.*` is async (`await log.flush()` or `log.fatal()` before `process.exit`).
 9. **A config type is not driver support.** Check [CAPABILITIES.md](CAPABILITIES.md) before promising a provider.
-10. **Prove it.** Run `./buddy lint`, `./buddy test`, and `./buddy typecheck`. UI work must pass the `stacks-design-taste` pre-flight check.
+10. **Prove it.** Run `./buddy lint`, `./buddy test`, and `./buddy typecheck`. UI work must pass `stacks-design-taste/references/preflight.md`.
 
 ## Auto-Imports Boundary
 
-Read `storage/framework/auto-imports/RUNTIME.md` (refresh with `./buddy generate:auto-imports`) before adding imports in app code:
+Before adding an import in app code, run `rg -w <name> storage/framework/auto-imports/RUNTIME.md`: a match under "Server" or "STX client scripts" means use it bare there (refresh with `./buddy generate:auto-imports`). The common ones:
 
-- **Server globals (after boot):** all models & jobs; `Action`, `route`, `response`, `request`, `Middleware`, `url`, `schema`, `db`, `sql`, `log`, `config`, `path`, `HttpError`, `Auth`, `dispatch`, `listen`, `mail`, `template`, `notify`, `emit`, `emitToUser`, `createChannel`, `schedule`, `Feature`, `collect`, `t`, `setLocale`, `makeHash`, `verifyHash`, `defineModel`; plus `resources/functions/` exports.
+- **Server globals (after boot):** all models & jobs; `Action`, `route`, `response`, `request`, `Middleware`, `url`, `schema`, `db`, `sql`, `log`, `config`, `path`, `HttpError`, `Auth`, `dispatch`, `listen`, `mail`, `template`, `notify`, `emit`, `emitToUser`, `createChannel`, `schedule`, `cache`, `Bus`, `Http`, `Health`, `Feature`, `collect`, `Str`, `t`, `setLocale`, `makeHash`, `verifyHash`, `defineModel`; plus `resources/functions/` exports.
 - **`<script client>` globals:** `state`, `derived`, `effect`, `watch`, `onMount`, `onDestroy`, `navigate`, `toast`, `useFetch`, `useQuery`, `useMutation`, `useColorMode`, `useDark`, `keptState`, `cachedQuery`, `clearServerData`, macros; demand-inline `useForm`, `useCompletion`, `useScroll`, `useIntersectionObserver`, `useMouse`, `useParallax`.
-- **Always import explicitly:** `cache`, `env`, `Storage`, `transaction`, `job`, `validate`, `defineEvents`, `defineGates`, `defineCommand`, `Job` from `@stacksjs/queue` (global `Job` is the model), `Error`/`Request` models, and `import type` names.
+- **Always import explicitly:** `env`, `Storage`, `transaction`, `job`, `validate`, `defineEvents`, `defineGates`, `defineCommand`, `Job` from `@stacksjs/queue` (global `Job` is the model), `Error`/`Request` models, and `import type` names.
 - **Tests get globals via `tests/setup.ts`** awaiting `bootTestEnvironment()` from `@stacksjs/testing` (upgrade legacy `setupTestEnvironment()` calls).
 
 ## Common Anti-Patterns to Avoid
