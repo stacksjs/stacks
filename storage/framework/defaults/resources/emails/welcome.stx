@@ -11,14 +11,14 @@ const year = props.year || new Date().getFullYear()
 
 <EmailLayout
   title="{{ subject }}"
-  preheader="Your {{ appName }} account is ready — here's how to get started."
+  preheader="Your {{ appName }} account is ready. Here's how to get started."
   brand="{{ appName }}"
   brandUrl="{{ appUrl }}"
   accent="{{ primaryColor }}"
 >
   <EmailText size="heading">Welcome to {{ appName }}!</EmailText>
   <EmailText>Hi {{ userName }},</EmailText>
-  <EmailText>Thank you for signing up — we're excited to have you on board. Your account is ready to go.</EmailText>
+  <EmailText>Thank you for signing up. We're excited to have you on board. Your account is ready to go.</EmailText>
 
   @if(appUrl)
   <EmailButton href="{{ appUrl }}" bg="{{ primaryColor }}">Get Started</EmailButton>
@@ -33,7 +33,7 @@ const year = props.year || new Date().getFullYear()
     <li style="margin-bottom:0;">Check out our documentation</li>
   </ul>
 
-  <EmailText size="sm" spacing="0">If you have any questions, reach out to support — we're here to help.</EmailText>
+  <EmailText size="sm" spacing="0">If you have any questions, reach out to support. We're here to help.</EmailText>
 
   <template #footer>
     <tr>

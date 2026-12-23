@@ -1,6 +1,6 @@
 @extends('layouts/storefront')
 
-@section('title', 'Checkout — Contact')
+@section('title', 'Checkout - Contact')
 
 <script server>
 // The columns the line query selects.

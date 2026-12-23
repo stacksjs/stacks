@@ -181,7 +181,7 @@ const related = useCase
             <div class="rise signup-panel">
               <div class="section-head" style="margin-bottom: 0">
                 <h2 id="start-heading" class="section-title">Start building with Stacks.</h2>
-                <p class="section-copy">Everything on this page arrives in one install — no plugins or tiers required.</p>
+                <p class="section-copy">Everything on this page arrives in one install. No plugins or tiers required.</p>
               </div>
               <div class="signup-actions">
                 <button type="button" class="command-line copy-trigger" data-copy="panx buddy new my-app" aria-label="Copy command: panx buddy new my-app">

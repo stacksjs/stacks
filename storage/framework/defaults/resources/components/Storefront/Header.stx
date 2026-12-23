@@ -41,7 +41,7 @@ function closeMobileNav(): void {
       data-stx-link
       data-stx-exact-active-class="!text-stone-900"
       class="flex gap-2 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 group"
-      aria-label="{{ brandName }} — home"
+      aria-label="{{ brandName }}, home"
     >
       <span class="inline-flex items-center justify-center h-9 w-9 font-bold text-sm text-stone-50 bg-stone-900 rounded-full transition-transform group-hover:scale-105">{{ brandMark }}</span>
       <span class="font-bold text-xl tracking-tight">{{ brandName }}</span>

@@ -7,7 +7,7 @@ const performanceStats = [
 
 const features = [
   'All-in-one TypeScript framework',
-  'Built on Bun—the fastest JavaScript runtime',
+  'Built on Bun, the fastest JavaScript runtime',
   'Elegant ORM with type-safe queries',
   'STX component system',
   'Zero-config deployment to AWS',

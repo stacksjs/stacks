@@ -32,6 +32,9 @@ buddy make:stack        # Create a new stack project
 buddy make:view         # Create a new page/view
 ```
 
+A maker never replaces a file you already have: it stops and names the file.
+Add `--force` to overwrite it.
+
 ## Create Component
 
 ```bash
