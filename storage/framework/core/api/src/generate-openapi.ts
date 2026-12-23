@@ -480,8 +480,111 @@ export function generateSchemaExample(schema: SchemaObject, depth = 0): unknown 
  * the same object the validator runs, so they cannot describe a field the
  * action no longer takes.
  */
+function extractInlineValidatorEntry(def: unknown): { rule?: unknown, description?: unknown, example?: unknown } {
+  if (!def || typeof def !== 'object')
+    return {}
+  if ((def as { __isStacksValidator?: unknown }).__isStacksValidator === true) {
+    const validator = def as { rule?: unknown, description?: unknown, example?: unknown }
+    return {
+      rule: resolveInlineSyncRule(validator.rule),
+      description: validator.description,
+      example: validator.example,
+    }
+  }
+  const entry = def as { rule?: unknown, validator?: unknown, validators?: unknown[], description?: unknown, example?: unknown }
+  if (entry.rule !== undefined)
+    return entry
+  const candidate = entry.validator ?? (Array.isArray(entry.validators) ? entry.validators[0] : undefined)
+  if (candidate && typeof candidate === 'object' && (candidate as { __isStacksValidator?: unknown }).__isStacksValidator === true) {
+    const validator = candidate as { rule?: unknown, description?: unknown, example?: unknown }
+    return {
+      rule: resolveInlineSyncRule(validator.rule),
+      description: entry.description ?? validator.description,
+      example: entry.example ?? validator.example,
+    }
+  }
+  return entry
+}
+
+function resolveInlineSyncRule(rule: unknown): unknown {
+  if (typeof rule !== 'function')
+    return rule
+  try {
+    // eslint-disable-next-line ts/no-require-imports
+    const { schema } = require('@stacksjs/validation/schema') as { schema: unknown }
+    return (rule as (s: unknown) => unknown)(schema)
+  }
+  catch {
+    return undefined
+  }
+}
+
+/**
+ * Resolve named/array custom validator references in an action's `validations`
+ * object into `{ rule, description, example }` entries for OpenAPI generation.
+ */
+export async function resolveValidationsForOpenApi(
+  validations: Record<string, unknown>,
+  resolverOptions?: import('@stacksjs/validation/validator-resolver').ValidatorResolveOptions,
+): Promise<Record<string, unknown>> {
+  const entries = Object.entries(validations)
+  const needsResolution = entries.some(([, def]) => {
+    if (typeof def === 'string' || Array.isArray(def))
+      return true
+    if (def && typeof def === 'object') {
+      const obj = def as { __isStacksValidator?: unknown, rule?: unknown, validator?: unknown, validators?: unknown }
+      if (obj.__isStacksValidator === true)
+        return true
+      if (obj.rule === undefined && (obj.validator !== undefined || Array.isArray(obj.validators)))
+        return true
+    }
+    return false
+  })
+  if (!needsResolution)
+    return validations
+
+  const [{ resolveFieldCustomValidators }, { resolveValidatorSyncRule }] = await Promise.all([
+    import('@stacksjs/validation/validator-resolver'),
+    import('@stacksjs/validation/custom-validator'),
+  ])
+
+  const resolved: Record<string, unknown> = {}
+  for (const [field, def] of entries) {
+    if (def && typeof def === 'object' && !Array.isArray(def) && (def as { __isStacksValidator?: unknown }).__isStacksValidator !== true && (def as { rule?: unknown }).rule !== undefined) {
+      resolved[field] = def
+      continue
+    }
+    try {
+      const calls = await resolveFieldCustomValidators(def as never, resolverOptions)
+      const firstWithRule = calls.find(c => resolveValidatorSyncRule(c.validator) !== undefined) ?? calls[0]
+      const rule = firstWithRule ? resolveValidatorSyncRule(firstWithRule.validator) : undefined
+      const base = def && typeof def === 'object' && !Array.isArray(def) && (def as { __isStacksValidator?: unknown }).__isStacksValidator !== true
+        ? def as { description?: unknown, example?: unknown }
+        : {}
+      resolved[field] = {
+        ...(rule ? { rule } : {}),
+        ...(base.description !== undefined
+          ? { description: base.description }
+          : firstWithRule?.validator.description !== undefined
+            ? { description: firstWithRule.validator.description }
+            : {}),
+        ...(base.example !== undefined
+          ? { example: base.example }
+          : firstWithRule?.validator.example !== undefined
+            ? { example: firstWithRule.validator.example }
+            : {}),
+      }
+    }
+    catch {
+      // Unresolvable validator during spec generation degrades to default string schema rather than breaking OpenAPI output.
+      resolved[field] = def
+    }
+  }
+  return resolved
+}
+
 export function validationFieldSchema(def: unknown): SchemaObject {
-  const entry = (def && typeof def === 'object' ? def : {}) as { rule?: unknown, description?: unknown, example?: unknown }
+  const entry = extractInlineValidatorEntry(def)
   const schema = ruleToSchema(entry.rule) as SchemaObject
   if (typeof entry.description === 'string' && entry.description.trim())
     schema.description = entry.description.trim()
@@ -500,7 +603,7 @@ export function validationQueryParameters(validations: Record<string, unknown>, 
   const parameters: NonNullable<OpenApiOperationObject['parameters']> = []
   for (const [field, def] of Object.entries(validations)) {
     if (skip.has(field)) continue
-    const rule = (def as { rule?: unknown })?.rule
+    const rule = extractInlineValidatorEntry(def).rule
     const { description, example, ...schema } = validationFieldSchema(def)
     parameters.push({
       name: field,
@@ -516,7 +619,7 @@ export function validationQueryParameters(validations: Record<string, unknown>, 
 
 export function buildRequestBody(validations: Record<string, unknown>): NonNullable<OpenApiOperationObject['requestBody']> {
   const fields = Object.entries(validations).map(([field, def]) => {
-    const rule = (def as { rule?: unknown })?.rule
+    const rule = extractInlineValidatorEntry(def).rule
     return {
       field,
       schema: validationFieldSchema(def),
@@ -1067,6 +1170,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     }
 
     if (validations && Object.keys(validations).length > 0) {
+      const resolvedValidations = await resolveValidationsForOpenApi(validations)
       const documentDeleteBody = (action as { documentDeleteBody?: boolean })?.documentDeleteBody === true
       if (method === 'get' || method === 'head' || (method === 'delete' && !documentDeleteBody)) {
         /*
@@ -1081,10 +1185,10 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
          * appears in both is the same value, and declaring it twice makes the
          * document invalid.
          */
-        op.parameters?.push(...validationQueryParameters(validations, paramNames))
+        op.parameters?.push(...validationQueryParameters(resolvedValidations, paramNames))
       }
       else {
-        op.requestBody = buildRequestBody(validations)
+        op.requestBody = buildRequestBody(resolvedValidations)
       }
     }
 

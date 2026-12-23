@@ -3584,8 +3584,20 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
   return loadActionRuntimeModule().wrapAction(action, handlerKey)
 }
 
-export function validateActionInput(req: EnhancedRequest, validations: ActionValidations): Promise<ValidationResult> {
-  return loadActionValidationModule().validateActionInput(req, validations)
+export function validateActionInput(
+  req: EnhancedRequest,
+  validations: ActionValidations,
+  options?: { resolverOptions?: import('@stacksjs/validation/validator-resolver').ValidatorResolveOptions },
+): Promise<ValidationResult> {
+  return loadActionValidationModule().validateActionInput(req, validations, options)
+}
+
+export function validateActionPayload(
+  data: Record<string, unknown>,
+  validations: ActionValidations,
+  options?: import('./action-validation').ActionPayloadValidationOptions,
+): Promise<import('./action-validation').ActionPayloadValidationResult> {
+  return loadActionValidationModule().validateActionPayload(data, validations, options)
 }
 
 function newInput(): Record<string, unknown> {
@@ -4154,10 +4166,32 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
 
     const entries = Object.entries(selectedRules)
     let normalized: Record<string, any> = selectedRules
+    let hasCustomValidators = false
+    const actionValMod = loadActionValidationModule()
     for (let index = 0; index < entries.length; index++) {
       const [field, definition] = entries[index]!
-      if (typeof definition === 'string') {
+      if (typeof definition === 'string' && definition.includes('|')) {
         throw new TypeError(`String validation rules are not supported for "${field}". Use schema validators.`)
+      }
+
+      if (actionValMod.entryHasCustomValidators(definition)) {
+        hasCustomValidators = true
+        const message = messages[field]
+        if (message && definition && typeof definition === 'object' && !Array.isArray(definition) && !(definition as { __isStacksValidator?: unknown }).__isStacksValidator) {
+          if (normalized === selectedRules)
+            normalized = Object.fromEntries(entries.slice(0, index))
+          normalized[field] = { ...definition, message }
+          continue
+        }
+        if (message && (typeof definition === 'string' || Array.isArray(definition) || (definition as { __isStacksValidator?: unknown })?.__isStacksValidator === true)) {
+          if (normalized === selectedRules)
+            normalized = Object.fromEntries(entries.slice(0, index))
+          normalized[field] = { validator: definition, message }
+          continue
+        }
+        if (normalized !== selectedRules)
+          normalized[field] = definition
+        continue
       }
 
       if (definition && typeof definition === 'object' && 'rule' in definition) {
@@ -4177,6 +4211,15 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
 
       if (normalized !== selectedRules)
         normalized[field] = definition
+    }
+
+    if (hasCustomValidators) {
+      const result = await actionValMod.validateActionInput(this as unknown as EnhancedRequest, normalized)
+      if (!result.valid) {
+        const { HttpError } = await import('@stacksjs/error-handling/http-error')
+        throw new HttpError(422, 'Validation failed', { errors: result.errors })
+      }
+      return (this)._validatedInput ?? {}
     }
 
     const { validate } = requestValidationModule ??= await import('@stacksjs/validation/request-validator')

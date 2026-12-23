@@ -6,8 +6,10 @@
  * skips parsing ~25 KB of validator compilation and coercion code.
  */
 
-import type { ActionValidations, ValidationResult } from '@stacksjs/actions'
+import type { ActionValidationRuleObject, ActionValidations, ValidationResult } from '@stacksjs/actions'
 import type { EnhancedRequest } from '@stacksjs/bun-router/runtime'
+import type { CustomValidatorContext, RequestInstance } from '@stacksjs/types'
+import type { ResolvedCustomValidatorCall, ValidatorResolveOptions } from '@stacksjs/validation/validator-resolver'
 import './request-augmentation'
 
 export interface CompiledFastValidator {
@@ -27,6 +29,44 @@ export type CompiledActionValidationEntries = ActionValidationEntry[] & {
   hasConditionals?: boolean
   hasProtoKey?: boolean
   allFastAccept?: boolean
+  hasCustomValidators?: boolean
+}
+
+export function entryRule(validation: ActionValidations[string]): { validate: (value: any) => any } | undefined {
+  if (
+    validation
+    && typeof validation === 'object'
+    && !Array.isArray(validation)
+    && (validation as { __isStacksValidator?: unknown }).__isStacksValidator !== true
+  ) {
+    const rule = (validation as ActionValidationRuleObject).rule
+    return rule && typeof rule.validate === 'function' ? rule : undefined
+  }
+  return undefined
+}
+
+export function entryMessage(validation: ActionValidations[string]): string | Record<string, string> | undefined {
+  if (
+    validation
+    && typeof validation === 'object'
+    && !Array.isArray(validation)
+    && (validation as { __isStacksValidator?: unknown }).__isStacksValidator !== true
+  ) {
+    return (validation as ActionValidationRuleObject).message
+  }
+  return undefined
+}
+
+export function entryHasCustomValidators(validation: ActionValidations[string]): boolean {
+  if (typeof validation === 'string' || Array.isArray(validation))
+    return true
+  if (validation && typeof validation === 'object') {
+    if ((validation as { __isStacksValidator?: unknown }).__isStacksValidator === true)
+      return true
+    const obj = validation as ActionValidationRuleObject
+    return obj.validator !== undefined || (Array.isArray(obj.validators) && obj.validators.length > 0)
+  }
+  return false
 }
 
 const EMPTY_VALIDATION_ERRORS = Object.freeze({}) as Record<string, string[]>
@@ -163,26 +203,35 @@ export function compileFastValidator(rule: unknown): CompiledFastValidator | und
 
 /** Cache route entries; predicates run through validate exactly once, including failures. */
 export function compileActionValidationEntries(validations: ActionValidations): CompiledActionValidationEntries {
-  const entries = Object.entries(validations).map(([field, validation]) => [
-    field,
-    validation,
-    undefined,
-    compileFastValidator(validation.rule),
-  ] as ActionValidationEntry) as CompiledActionValidationEntries
+  const entries = Object.entries(validations).map(([field, validation]) => {
+    const hasCustom = entryHasCustomValidators(validation)
+    const rule = entryRule(validation)
+    return [
+      field,
+      validation,
+      undefined,
+      hasCustom ? undefined : compileFastValidator(rule),
+    ] as ActionValidationEntry
+  }) as CompiledActionValidationEntries
   let hasConditionals = false
   let hasProtoKey = false
+  let hasCustomValidators = false
   let allFastAccept = entries.length > 0
   for (let i = 0; i < entries.length; i++) {
     const [field, validation, , fast] = entries[i]!
     if (field === '__proto__')
       hasProtoKey = true
-    if ((validation.rule as { __conditionals?: unknown[] }).__conditionals?.length)
+    if (entryHasCustomValidators(validation))
+      hasCustomValidators = true
+    const rule = entryRule(validation)
+    if ((rule as { __conditionals?: unknown[] } | undefined)?.__conditionals?.length)
       hasConditionals = true
     if (!fast)
       allFastAccept = false
   }
   entries.hasConditionals = hasConditionals
   entries.hasProtoKey = hasProtoKey
+  entries.hasCustomValidators = hasCustomValidators
   entries.allFastAccept = allFastAccept
   return entries
 }
@@ -236,7 +285,7 @@ export function validateActionInputSync(
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i]!
       const field = entry[0]
-      const rule = entry[1].rule as unknown as InspectableValidatorRule
+      const rule = entryRule(entry[1]) as unknown as InspectableValidatorRule
       const fast = entry[3]!
       if (rule.rules?.length !== fast.ruleCount || rule.isRequired !== fast.isRequired) {
         allPassed = false
@@ -267,7 +316,13 @@ export function validateActionInputSync(
     const value = directJsonBody
       ? (Object.hasOwn(directJsonBody, field) ? directJsonBody[field] : undefined)
       : input[field]
-    let rule = validation.rule
+    let rule = entryRule(validation)
+    if (!rule) {
+      if (value !== undefined)
+        validated[field] = value
+      continue
+    }
+    const message = entryMessage(validation)
     const fast = entry[3]
     if (fast) {
       const inspectable = rule as unknown as InspectableValidatorRule
@@ -283,7 +338,7 @@ export function validateActionInputSync(
       if ((compiledEntries === undefined || compiledEntries.hasConditionals) && (rule as { __conditionals?: unknown[] }).__conditionals?.length)
         // eslint-disable-next-line ts/no-require-imports
         rule = (require('@stacksjs/validation/conditional') as typeof import('@stacksjs/validation/conditional')).applyConditionals(rule, input)
-      result = validation.message && typeof validation.message === 'object'
+      result = message && typeof message === 'object'
         ? validationMessages().validateRule(rule, value) as typeof result
         : rule.validate(value)
     }
@@ -298,15 +353,15 @@ export function validateActionInputSync(
 
       const reported = Array.isArray(result.errors) ? result.errors : Object.values(result.errors ?? {}).flat()
       if (reported.length > 0) {
-        if (validation.message && typeof validation.message === 'object')
-          fieldErrors.push(...validationMessages().fieldErrorMessages(rule, value, reported, validation.message, field, decorate))
-        else if (validation.message)
-          fieldErrors.push(validation.message)
+        if (message && typeof message === 'object')
+          fieldErrors.push(...validationMessages().fieldErrorMessages(rule, value, reported, message, field, decorate))
+        else if (message)
+          fieldErrors.push(message)
         else
           reported.forEach(err => fieldErrors.push(decorate(err.message)))
       }
       else {
-        fieldErrors.push(validation.message ? (typeof validation.message === 'string' ? validation.message : `${label} is invalid`) : `${label} is invalid`)
+        fieldErrors.push(message ? (typeof message === 'string' ? message : `${label} is invalid`) : `${label} is invalid`)
       }
 
       ;(errors ??= Object.create(null))[field] = fieldErrors
@@ -329,38 +384,349 @@ export function validateActionInputSync(
   }
 }
 
-export async function validateActionInput(req: EnhancedRequest, validations: ActionValidations): Promise<ValidationResult> {
-  const syncResult = validateActionInputSync(req, validations)
+function isValidationThrowError(err: unknown): boolean {
+  const status = (err as { status?: unknown, statusCode?: unknown } | null)?.status
+    ?? (err as { statusCode?: unknown } | null)?.statusCode
+  return status === 422 || (err instanceof Error && err.name === 'ValidationError')
+}
+
+function runSyncRuleCheck(
+  field: string,
+  ruleInput: { validate: (value: any) => any },
+  value: unknown,
+  input: Record<string, unknown>,
+  message: string | Record<string, string> | undefined,
+  fallbackMessage?: string,
+): { valid: boolean, errors: string[], hasValue: boolean, value: unknown } {
+  let rule = ruleInput
+  let result: { valid: boolean, errors?: Array<{ message: string }> | Record<string, Array<{ message: string }>>, value?: unknown } | undefined
+  try {
+    if ((rule as { __conditionals?: unknown[] }).__conditionals?.length)
+      // eslint-disable-next-line ts/no-require-imports
+      rule = (require('@stacksjs/validation/conditional') as typeof import('@stacksjs/validation/conditional')).applyConditionals(rule, input)
+    result = message && typeof message === 'object'
+      ? validationMessages().validateRule(rule, value) as typeof result
+      : rule.validate(value)
+  }
+  catch {
+    result = { valid: false, errors: [{ message: `${field} validation failed` }] }
+  }
+
+  if (result && !result.valid) {
+    const { label, decorate } = createValidationFieldLabel(field)
+    const fieldErrors: string[] = []
+    const reported = Array.isArray(result.errors) ? result.errors : Object.values(result.errors ?? {}).flat()
+    if (reported.length > 0) {
+      if (message && typeof message === 'object')
+        fieldErrors.push(...validationMessages().fieldErrorMessages(rule, value, reported, message, field, decorate))
+      else if (typeof message === 'string')
+        fieldErrors.push(message)
+      else if (fallbackMessage)
+        fieldErrors.push(fallbackMessage)
+      else
+        reported.forEach(err => fieldErrors.push(decorate(err.message)))
+    }
+    else {
+      fieldErrors.push(typeof message === 'string' ? message : (fallbackMessage ?? `${label} is invalid`))
+    }
+    return { valid: false, errors: fieldErrors, hasValue: false, value: undefined }
+  }
+
+  return {
+    valid: true,
+    errors: [],
+    hasValue: Boolean(result && Object.hasOwn(result, 'value')),
+    value: result && Object.hasOwn(result, 'value') ? result.value : value,
+  }
+}
+
+export interface ActionPayloadValidationOptions {
+  /** Optional HTTP request passed through to custom validator context (`request?: RequestInstance`). */
+  request?: RequestInstance
+  /** Restrict validation to these fields (used by Precognition). */
+  onlyFields?: readonly string[]
+  /** Override validator resolution directories (used by isolated tests). */
+  resolverOptions?: ValidatorResolveOptions
+}
+
+export interface ActionPayloadValidationResult extends ValidationResult {
+  validated: Record<string, unknown>
+}
+
+interface ResolvedFieldPlan {
+  field: string
+  validation: ActionValidations[string]
+  outerRule?: { validate: (value: any) => any, isRequired?: boolean, name?: string }
+  outerMessage?: string | Record<string, string>
+  customCalls: Array<ResolvedCustomValidatorCall & {
+    syncRule?: { validate: (value: any) => any, isRequired?: boolean, name?: string }
+  }>
+}
+
+async function resolveValidationPlans(
+  validations: ActionValidations,
+  options?: { onlyFields?: readonly string[], resolverOptions?: ValidatorResolveOptions },
+): Promise<ResolvedFieldPlan[]> {
+  const only = options?.onlyFields && options.onlyFields.length > 0
+    ? new Set(options.onlyFields)
+    : null
+  const entries = Object.entries(validations).filter(([field]) => !only || only.has(field))
+  const hasAnyCustom = entries.some(([, v]) => entryHasCustomValidators(v))
+  const customMod = hasAnyCustom ? await import('@stacksjs/validation/custom-validator') : undefined
+  const resolverMod = hasAnyCustom ? await import('@stacksjs/validation/validator-resolver') : undefined
+
+  const plans: ResolvedFieldPlan[] = []
+  for (const [field, validation] of entries) {
+    const outerRule = entryRule(validation) as { validate: (value: any) => any, isRequired?: boolean, name?: string } | undefined
+    const outerMessage = entryMessage(validation)
+    const rawCalls = resolverMod && entryHasCustomValidators(validation)
+      ? await resolverMod.resolveFieldCustomValidators(validation, options?.resolverOptions)
+      : []
+    const customCalls = rawCalls.map(call => ({
+      ...call,
+      syncRule: customMod!.resolveValidatorSyncRule(call.validator),
+    }))
+    plans.push({ field, validation, outerRule, outerMessage, customCalls })
+  }
+  return plans
+}
+
+async function executeValidationPlans(
+  plans: ResolvedFieldPlan[],
+  rawInput: Record<string, unknown>,
+  request?: RequestInstance,
+): Promise<ActionPayloadValidationResult> {
+  const validated = newInput()
+  let syncErrors: Record<string, string[]> | undefined
+
+  // Phase 1: run ALL synchronous schema rules (including each custom validator's
+  // optional `rule`) before invoking any async `validate()` / `transform()` hook.
+  for (const plan of plans) {
+    const { field, outerRule, outerMessage, customCalls } = plan
+    const value = Object.hasOwn(rawInput, field) ? rawInput[field] : undefined
+
+    if (outerRule) {
+      const check = runSyncRuleCheck(field, outerRule, value, rawInput, outerMessage)
+      if (!check.valid) {
+        ;(syncErrors ??= Object.create(null))[field] = check.errors
+        continue
+      }
+      if (value !== undefined)
+        validated[field] = check.hasValue ? check.value : value
+    }
+
+    if (customCalls.length > 0) {
+      const outerOptionalOmitted = outerRule !== undefined && outerRule.isRequired !== true && value === undefined
+      for (const call of customCalls) {
+        if (outerOptionalOmitted && !call.validator.runWhenEmpty)
+          continue
+        if (!call.syncRule) {
+          if (value !== undefined && !outerRule && !Object.hasOwn(validated, field))
+            validated[field] = value
+          continue
+        }
+        if (value === undefined && !call.validator.runWhenEmpty && call.syncRule.isRequired !== true)
+          continue
+
+        const check = runSyncRuleCheck(field, call.syncRule, value, rawInput, outerMessage, call.validator.message)
+        if (!check.valid) {
+          ;(syncErrors ??= Object.create(null))[field] = check.errors
+          break
+        }
+        if (value !== undefined && !outerRule && !Object.hasOwn(validated, field))
+          validated[field] = check.hasValue ? check.value : value
+      }
+    }
+  }
+
+  if (syncErrors)
+    return { valid: false, errors: syncErrors, validated: {} }
+
+  // Phase 2: run optional explicit `transform()`, custom validator `validate()`,
+  // and any `rule.validateAsync()` across all fields, collecting every failing field.
+  const currentData = assignInput(newInput(), rawInput)
+  let asyncErrors: Record<string, string[]> | undefined
+
+  for (const plan of plans) {
+    const { field, outerRule, outerMessage, customCalls } = plan
+    const outerOptionalOmitted = outerRule !== undefined && outerRule.isRequired !== true && currentData[field] === undefined
+    let fieldFailed = false
+
+    for (const call of customCalls) {
+      let value = Object.hasOwn(currentData, field) ? currentData[field] : undefined
+      if ((value === undefined || outerOptionalOmitted) && !call.validator.runWhenEmpty)
+        continue
+
+      const ctx: CustomValidatorContext = {
+        field,
+        data: currentData,
+        request,
+        args: call.args,
+      }
+
+      if (typeof call.validator.transform === 'function') {
+        value = await call.validator.transform(value, ctx)
+        currentData[field] = value
+        validated[field] = value
+      }
+
+      let outcome: unknown
+      try {
+        outcome = await call.validator.validate(value, ctx)
+      }
+      catch (err) {
+        if (!isValidationThrowError(err))
+          throw err
+        outcome = err instanceof Error && err.message ? err.message : `${field} validation failed`
+      }
+
+      if (outcome === true || outcome === undefined)
+        continue
+
+      const { decorate } = createValidationFieldLabel(field)
+      let messages: string[]
+      if (typeof outerMessage === 'string') {
+        messages = [outerMessage]
+      }
+      else if (typeof outcome === 'string') {
+        messages = [outcome]
+      }
+      else if (Array.isArray(outcome)) {
+        const filtered = outcome.filter((item): item is string => typeof item === 'string' && item.length > 0)
+        if (filtered.length === 0)
+          continue
+        messages = filtered
+      }
+      else {
+        messages = [call.validator.message ?? decorate('is invalid')]
+      }
+
+      ;(asyncErrors ??= Object.create(null))[field] = messages
+      fieldFailed = true
+      break
+    }
+
+    if (!fieldFailed && typeof (outerRule as { validateAsync?: unknown } | undefined)?.validateAsync === 'function') {
+      const asyncRule = outerRule as unknown as { validateAsync: (value: unknown, column?: string) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
+      let result: { valid: boolean, errors?: Array<{ message: string }> }
+      try {
+        result = await asyncRule.validateAsync(currentData[field], columnForField(field))
+      }
+      catch (err) {
+        if (!isValidationThrowError(err))
+          throw err
+        result = { valid: false, errors: [{ message: err instanceof Error && err.message ? err.message : `${field} validation failed` }] }
+      }
+      if (!result.valid) {
+        const { decorate } = createValidationFieldLabel(field)
+        const messages = typeof outerMessage === 'string'
+          ? [outerMessage]
+          : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
+        ;(asyncErrors ??= Object.create(null))[field] = messages
+      }
+    }
+  }
+
+  if (asyncErrors)
+    return { valid: false, errors: asyncErrors, validated: {} }
+
+  return { valid: true, errors: {}, validated }
+}
+
+/**
+ * Validate a plain payload object against `ActionValidations` (sync-first, then
+ * async custom validators and `validateAsync` rules). Works without an HTTP
+ * request (e.g. `invocation: 'event'` actions).
+ */
+export async function validateActionPayload(
+  data: Record<string, unknown>,
+  validations: ActionValidations,
+  options?: ActionPayloadValidationOptions,
+): Promise<ActionPayloadValidationResult> {
+  const plans = await resolveValidationPlans(validations, {
+    onlyFields: options?.onlyFields,
+    resolverOptions: options?.resolverOptions,
+  })
+  return executeValidationPlans(plans, data, options?.request)
+}
+
+/**
+ * Full async action validation pipeline for requests whose `ActionValidations`
+ * include custom `app/Validators/*` references.
+ */
+export async function validateActionInputWithCustomValidators(
+  req: EnhancedRequest,
+  validations: ActionValidations,
+  options?: {
+    onlyFields?: readonly string[]
+    mayHaveRouteParams?: boolean
+    requestHasQuery?: boolean
+    resolverOptions?: ValidatorResolveOptions
+  },
+): Promise<ValidationResult> {
+  const plans = await resolveValidationPlans(validations, {
+    onlyFields: options?.onlyFields,
+    resolverOptions: options?.resolverOptions,
+  })
+  const coercionEntries: ActionValidationEntry[] = plans.map((plan) => {
+    const effectiveRule = plan.outerRule ?? plan.customCalls.find(c => c.syncRule)?.syncRule
+    return [plan.field, effectiveRule ? { rule: effectiveRule } : plan.validation] as ActionValidationEntry
+  })
+  const input = getRequestInput(
+    req,
+    coercionEntries,
+    options?.mayHaveRouteParams ?? true,
+    options?.requestHasQuery ?? req.url.includes('?'),
+  )
+  const result = await executeValidationPlans(plans, input, req as unknown as RequestInstance)
+  if (!result.valid) {
+    delete (req as EnhancedRequest & { _validatedInput?: Record<string, unknown> })._validatedInput
+    return { valid: false, errors: result.errors }
+  }
+  ;(req as EnhancedRequest & { _validatedInput?: Record<string, unknown> })._validatedInput = result.validated
+  return { valid: true, errors: {} }
+}
+
+export async function validateActionInput(
+  req: EnhancedRequest,
+  validations: ActionValidations,
+  options?: { resolverOptions?: ValidatorResolveOptions },
+): Promise<ValidationResult> {
+  const compiledEntries = compileActionValidationEntries(validations)
+  if (compiledEntries.hasCustomValidators) {
+    return validateActionInputWithCustomValidators(req, validations, {
+      resolverOptions: options?.resolverOptions,
+    })
+  }
+
+  const syncResult = validateActionInputSync(req, validations, compiledEntries)
   if (!syncResult.valid)
     return syncResult
 
   const asyncEntries = Object.entries(validations).filter(([, validation]) =>
-    typeof (validation.rule as { validateAsync?: unknown })?.validateAsync === 'function',
+    typeof (entryRule(validation) as { validateAsync?: unknown } | undefined)?.validateAsync === 'function',
   )
   if (asyncEntries.length === 0)
     return syncResult
 
-  const compiledEntries = compileActionValidationEntries(validations)
   const input = getRequestInput(req, compiledEntries, true, req.url.includes('?'))
   let errors: Record<string, string[]> | undefined
   for (const [field, validation] of asyncEntries) {
-    const rule = validation.rule as unknown as { validateAsync: (value: unknown, column?: string) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
+    const rule = entryRule(validation) as unknown as { validateAsync: (value: unknown, column?: string) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
+    const message = entryMessage(validation)
     let result: { valid: boolean, errors?: Array<{ message: string }> }
     try {
       result = await rule.validateAsync(input[field], columnForField(field))
     }
     catch (err) {
-      const status = (err as { status?: unknown, statusCode?: unknown } | null)?.status
-        ?? (err as { statusCode?: unknown } | null)?.statusCode
-      const isValidationThrow = status === 422 || (err instanceof Error && err.name === 'ValidationError')
-      if (!isValidationThrow)
+      if (!isValidationThrowError(err))
         throw err
       result = { valid: false, errors: [{ message: err instanceof Error && err.message ? err.message : `${field} validation failed` }] }
     }
     if (result.valid) continue
     const { decorate } = createValidationFieldLabel(field)
-    const messages = typeof validation.message === 'string'
-      ? [validation.message]
+    const messages = typeof message === 'string'
+      ? [message]
       : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
     ;(errors ??= Object.create(null))[field] = messages
   }
@@ -387,7 +753,7 @@ export function modelValidationRules(model: any): ActionValidations | undefined 
   const rules: ActionValidations = {}
   for (const [field, attribute] of Object.entries(model.attributes)) {
     const validation = (attribute as { validation?: ActionValidations[string] } | null | undefined)?.validation
-    if (validation?.rule)
+    if (validation && (entryRule(validation) || entryHasCustomValidators(validation)))
       rules[field] = validation
   }
   return Object.keys(rules).length > 0 ? rules : undefined
@@ -474,7 +840,7 @@ export function getRequestInput(
       const value = input[field]
       if (typeof value !== 'string') continue
 
-      const validatorName = (validation.rule as { name?: string })?.name
+      const validatorName = (entryRule(validation) as { name?: string } | undefined)?.name
       if (validatorName === 'number') {
         const trimmed = value.trim()
         if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)) {

@@ -611,14 +611,15 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
   const actionValidationEntries: CompiledActionValidationEntries | undefined = action.validations
     ? validationMod!.compileActionValidationEntries(action.validations)
     : undefined
+  const hasCustomValidators = actionValidationEntries?.hasCustomValidators === true
   const asyncValidationEntries: ActionValidationEntry[] = actionValidationEntries?.filter(
-    ([, validation]) => typeof (validation.rule as { validateAsync?: unknown })?.validateAsync === 'function',
+    ([, validation]) => typeof (validationMod!.entryRule(validation) as { validateAsync?: unknown } | undefined)?.validateAsync === 'function',
   ) ?? []
   const routeSeparator = handlerKey.indexOf(':')
   const actionMayHaveRouteParams = routeSeparator === -1
     || handlerKey.indexOf('{', routeSeparator + 1) !== -1
 
-  const prepareRequest = (req: EnhancedRequest): Response | { precognitionAsyncOnly: string[] } | undefined => {
+  const prepareRequest = (req: EnhancedRequest): Response | { precognitionAsyncOnly: string[] } | { precognitionCustomOnly: string[] } | undefined => {
     const precognitionHeader = req.headers.get('Precognition')
     const requestHasQuery = req.url.includes('?')
     const precognition = precognitionHeader === null && !requestHasQuery
@@ -627,6 +628,9 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     if (precognition) {
       if (!action.validations)
         return precognitionSuccess()
+
+      if (hasCustomValidators)
+        return { precognitionCustomOnly: precognition.only }
 
       const rules = precognition.only.length > 0
         ? Object.fromEntries(
@@ -649,7 +653,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
       return precognitionSuccess()
     }
 
-    if (action.validations) {
+    if (action.validations && !hasCustomValidators) {
       const validationResult = validationMod!.validateActionInputSync(req, action.validations, actionValidationEntries, actionMayHaveRouteParams, true, requestHasQuery)
       if (!validationResult.valid)
         return validationRefusal(req, validationResult.errors, action.validationResponse)
@@ -675,7 +679,8 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     let errors: Record<string, string[]> | undefined
     for (const entry of entries) {
       const [field, validation] = entry
-      const rule = validation.rule as unknown as { validateAsync: (value: unknown, column?: string) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
+      const rule = valMod.entryRule(validation) as unknown as { validateAsync: (value: unknown, column?: string) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
+      const message = valMod.entryMessage(validation)
       let result: { valid: boolean, errors?: Array<{ message: string }> }
       try {
         result = await rule.validateAsync(input[field], valMod.columnForField(field))
@@ -690,8 +695,8 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
       }
       if (result.valid) continue
       const { decorate } = entry[2] ??= valMod.createValidationFieldLabel(field)
-      const messages = typeof validation.message === 'string'
-        ? [validation.message]
+      const messages = typeof message === 'string'
+        ? [message]
         : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
       ;(errors ??= Object.create(null))[field] = messages
     }
@@ -700,7 +705,22 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     return errors ? validationRefusal(req, errors, action.validationResponse) : undefined
   }
 
-  if (typeof action.authorize !== 'function' && typeof action.before !== 'function' && asyncValidationEntries.length === 0) {
+  const runCustomValidations = async (
+    req: EnhancedRequest,
+    options?: { onlyFields?: string[], precognition?: boolean },
+  ): Promise<Response | undefined> => {
+    const valMod = validationMod ?? loadActionValidationModule()
+    const result = await valMod.validateActionInputWithCustomValidators(req, action.validations!, {
+      onlyFields: options?.onlyFields,
+      mayHaveRouteParams: actionMayHaveRouteParams,
+      requestHasQuery: req.url.includes('?'),
+    })
+    if (options?.precognition)
+      return result.valid ? precognitionSuccess() : validationFailureResponse(result.errors)
+    return result.valid ? undefined : validationRefusal(req, result.errors, action.validationResponse)
+  }
+
+  if (typeof action.authorize !== 'function' && typeof action.before !== 'function' && !hasCustomValidators && asyncValidationEntries.length === 0) {
     return (req: EnhancedRequest) => {
       if (actionSkipsCsrf)
         req._skipCsrf = true
@@ -730,10 +750,17 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     const earlyResponse = prepareRequest(req)
     if (earlyResponse instanceof Response)
       return earlyResponse
+    if (earlyResponse && 'precognitionCustomOnly' in earlyResponse)
+      return (await runCustomValidations(req, { onlyFields: earlyResponse.precognitionCustomOnly, precognition: true }))!
     if (earlyResponse && 'precognitionAsyncOnly' in earlyResponse)
       return (await runAsyncValidations(req, { onlyFields: earlyResponse.precognitionAsyncOnly, precognition: true }))!
 
-    if (asyncValidationEntries.length > 0) {
+    if (hasCustomValidators) {
+      const refusal = await runCustomValidations(req)
+      if (refusal)
+        return refusal
+    }
+    else if (asyncValidationEntries.length > 0) {
       const refusal = await runAsyncValidations(req)
       if (refusal)
         return refusal
