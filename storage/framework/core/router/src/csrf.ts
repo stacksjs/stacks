@@ -1,7 +1,11 @@
 import process from 'node:process'
 
 const CONFIG_OVERRIDES_KEY = Symbol.for('@stacksjs/config:overrides')
-let cachedConfigRuntime: { config?: { app?: { url?: string } } } | undefined
+interface CsrfConfig {
+  app?: { url?: string }
+  auth?: { cookie?: { name?: string }, defaultTokenName?: string }
+}
+let cachedConfigRuntime: { config?: CsrfConfig } | undefined
 let runtimeAppUrl: string | undefined
 
 /**
@@ -12,13 +16,17 @@ export function setRuntimeCsrfAppUrl(url: unknown): void {
   runtimeAppUrl = typeof url === 'string' ? url : undefined
 }
 
+function loadedConfig(): CsrfConfig | undefined {
+  if ((globalThis as Record<symbol, unknown>)[CONFIG_OVERRIDES_KEY] === undefined)
+    return undefined
+  // eslint-disable-next-line ts/no-require-imports
+  cachedConfigRuntime ??= require('@stacksjs/config/runtime') as { config?: CsrfConfig }
+  return cachedConfigRuntime.config ?? {}
+}
+
 function readConfiguredAppUrl(): string {
-  if ((globalThis as Record<symbol, unknown>)[CONFIG_OVERRIDES_KEY] !== undefined) {
-    // eslint-disable-next-line ts/no-require-imports
-    cachedConfigRuntime ??= require('@stacksjs/config/runtime') as { config?: { app?: { url?: string } } }
-    return cachedConfigRuntime.config?.app?.url ?? ''
-  }
-  return runtimeAppUrl ?? ''
+  const config = loadedConfig()
+  return config ? config.app?.url ?? '' : runtimeAppUrl ?? ''
 }
 
 export const CSRF_COOKIE_NAME = 'X-CSRF-Token'
@@ -77,15 +85,38 @@ function hasValidBearerToken(req: Request): boolean {
   return header !== null && BEARER_TOKEN_RE.test(header.trim())
 }
 
-function hasCookieHeader(req: Request): boolean {
-  const cookie = req.headers.get('cookie')
-  return cookie !== null && cookie.trim().length > 0
+/**
+ * Cookies the framework signs a request in with: the auth cookie, the session
+ * and remember-me. `@stacksjs/auth` owns the names; they are repeated here so
+ * the router's startup graph does not load it.
+ */
+const CREDENTIAL_COOKIE_NAMES: readonly string[] = ['auth-token', 'session_id', 'stacks_remember']
+
+/**
+ * Whether the request carries a cookie that could sign it in by itself.
+ *
+ * Only such a cookie makes a request forgeable. The CSRF cookie this module
+ * plants, a theme or a locale identifies nobody, and every browser and native
+ * client that signs in with a bearer token sends them.
+ */
+function hasCredentialCookie(req: Request): boolean {
+  const header = req.headers.get('cookie')
+  if (!header) return false
+  const auth = loadedConfig()?.auth
+  const configured = [auth?.cookie?.name, auth?.defaultTokenName]
+  for (const pair of header.split(';')) {
+    const eq = pair.indexOf('=')
+    const name = (eq === -1 ? pair : pair.slice(0, eq)).trim().replace(/^__(?:Host|Secure)-/i, '').toLowerCase()
+    if (name && (CREDENTIAL_COOKIE_NAMES.includes(name) || configured.some(cookie => typeof cookie === 'string' && cookie.replace(/^__(?:Host|Secure)-/i, '').toLowerCase() === name)))
+      return true
+  }
+  return false
 }
 
 /**
  * Check whether an incoming request satisfies the framework's native
- * double-submit CSRF contract (safe method, explicit skip, non-cookie Bearer
- * API exemption, or matching header/body + cookie token).
+ * double-submit CSRF contract (safe method, explicit skip, a Bearer token with
+ * no credential cookie beside it, or matching header/body + cookie token).
  */
 export function isValidCsrfRequest(request: Request & { _skipCsrf?: boolean, jsonBody?: unknown, formBody?: unknown }): boolean {
   const method = request.method
@@ -96,7 +127,7 @@ export function isValidCsrfRequest(request: Request & { _skipCsrf?: boolean, jso
     return true
 
   const headerToken = request.headers.get(CSRF_HEADER_NAME)
-  const bearerOnly = !hasCookieHeader(request) && hasValidBearerToken(request)
+  const bearerOnly = hasValidBearerToken(request) && !hasCredentialCookie(request)
   if (!headerToken && bearerOnly)
     return true
 
@@ -114,9 +145,9 @@ export function isValidCsrfRequest(request: Request & { _skipCsrf?: boolean, jso
       return true
   }
 
-  // Preserve bearer precedence ONLY for pure non-cookie Bearer API clients.
-  // Cookie-bearing requests must satisfy double-submit CSRF even if an
-  // unverified Authorization: Bearer header is attached.
+  // Bearer precedence holds ONLY when the token is the sole credential. A
+  // request that also carries an auth, session or remember-me cookie must
+  // satisfy double-submit CSRF, since the token here is not yet verified.
   if (headerToken && bearerOnly)
     return true
 
