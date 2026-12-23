@@ -1,5 +1,5 @@
 import type { LogRecord, LogTransport } from '@stacksjs/types'
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import {
   clearChannels,
   clearProcessors,
@@ -344,6 +344,40 @@ describe('built-in alert transports (Slack, Discord, Webhook)', () => {
     const blank = JSON.parse(calls[1]!.init!.body as string) as Record<string, any>
     for (const field of blank.embeds[0].fields)
       expect(field.name.trim() && field.value.trim()).toBeTruthy()
+  })
+
+  it('says on stderr, once and without the URL, that alerts are not arriving', async () => {
+    const write = spyOn(process.stderr, 'write').mockImplementation(() => true)
+    try {
+      const url = 'https://hooks.slack.test/services/T/B/SECRET'
+      const slack = createSlackTransport({ webhookUrl: url, fetch: async () => new Response('no_service', { status: 404 }) })
+      const webhook = createWebhookTransport({ url, fetch: async () => { throw new TypeError(`cannot reach ${url}`) } })
+      for (const [name, transport] of [['revoked', slack], ['unreachable', webhook]] as const) {
+        log.registerChannel(name, { transport })
+        for (let i = 0; i < 3; i++) await log.channel(name).error('database down')
+        await log.channel(name).flush()
+      }
+      const lines = write.mock.calls.map(call => String(call[0])).filter(line => line.startsWith('[logging]'))
+      expect(lines).toHaveLength(2)
+      expect(lines[0]).toContain('slack alert could not be delivered: it answered 404')
+      expect(lines[1]).toContain('webhook alert could not be delivered: TypeError')
+      expect(lines.join('')).not.toContain('SECRET')
+    }
+    finally {
+      write.mockRestore()
+    }
+  })
+
+  it('keeps a Discord embed inside the 6000 characters Discord accepts', async () => {
+    let body: any
+    const discord = createDiscordTransport({ webhookUrl: 'https://discord.test/x', fetch: async (_, init) => { body = JSON.parse(String(init?.body)); return new Response(null, { status: 204 }) } })
+    log.registerChannel('big', { transport: discord })
+    await log.channel('big').error('m'.repeat(5000), Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`field${i}`, 'v'.repeat(900)])))
+    await log.channel('big').flush()
+    const [embed] = body.embeds
+    const size = [embed.title, embed.description, ...(embed.fields ?? []).flatMap((field: any) => [field.name, field.value])].join('').length
+    expect(size).toBeLessThanOrEqual(6000)
+    for (const field of embed.fields ?? []) expect(field.value.length).toBeGreaterThan(0)
   })
 
   it('createWebhookTransport sends custom method & headers, scrubs context, and survives fetch rejection', async () => {

@@ -64,6 +64,86 @@ function safeSerializeArgs(args: unknown[]): unknown[] {
   })
 }
 
+const MAX_INFLIGHT_ALERTS = 32
+const FAILURE_NOTICE_INTERVAL_MS = 60_000
+
+/**
+ * Sends alerts without holding up the caller, and says on stderr when they do
+ * not arrive. A revoked webhook answers 404 forever, and that used to look
+ * exactly like having no errors.
+ *
+ * At most one line a minute, and never through the logger: a failed alert that
+ * logged an error would send another alert. The webhook URL is a credential, so
+ * it is not in the line.
+ */
+function alertDelivery(name: string, options: { fetch?: AlertFetch, timeoutMs?: number }): {
+  send: (url: string, init: RequestInit) => void
+  flush: () => Promise<void>
+} {
+  const post: AlertFetch = options.fetch ?? ((input, init) => fetch(input, init))
+  const inflight = new Set<Promise<void>>()
+  let lost = 0
+  let lastNotice = Number.NEGATIVE_INFINITY
+
+  const failed = (reason: string): void => {
+    lost++
+    const now = Date.now()
+    if (now - lastNotice < FAILURE_NOTICE_INTERVAL_MS)
+      return
+    lastNotice = now
+    const line = `[logging] ${lost} ${name} alert${lost === 1 ? '' : 's'} could not be delivered: ${reason}`
+    lost = 0
+    if (typeof process !== 'undefined' && process.stderr)
+      process.stderr.write(`${line}\n`)
+  }
+
+  return {
+    send(url, init) {
+      if (inflight.size >= MAX_INFLIGHT_ALERTS) {
+        failed(`${MAX_INFLIGHT_ALERTS} are already waiting to be sent`)
+        return
+      }
+      const task = Promise.resolve()
+        .then(() => post(url, { ...init, signal: AbortSignal.timeout(options.timeoutMs ?? 5000) }))
+        .then(async (res) => {
+          if (res && res.ok === false)
+            failed(`it answered ${res.status}`)
+          await (res as Response | undefined)?.body?.cancel?.().catch(() => {})
+        })
+        .catch((error: unknown) => {
+          failed(error instanceof Error ? error.name : 'the request failed')
+        })
+        .finally(() => {
+          inflight.delete(task)
+        })
+      inflight.add(task)
+    },
+    async flush() {
+      if (inflight.size > 0)
+        await Promise.allSettled([...inflight])
+    },
+  }
+}
+
+/** Discord refuses the whole message when an embed's text adds up to more than this. */
+const DISCORD_EMBED_LIMIT = 6000
+
+/** `fields` cut to fit in `budget` characters, each with an even share of what is left. */
+function fieldsWithin<T extends { name: string, value: string }>(fields: T[], budget: number): T[] {
+  const kept: T[] = []
+  let left = budget
+  for (const [index, field] of fields.entries()) {
+    const share = Math.floor(left / (fields.length - index))
+    if (share < 2)
+      break
+    const name = field.name.slice(0, share - 1)
+    const value = field.value.slice(0, share - name.length)
+    kept.push({ ...field, name, value })
+    left -= name.length + value.length
+  }
+  return kept
+}
+
 export interface SlackTransportOptions {
   webhookUrl: string
   channel?: string
@@ -81,18 +161,15 @@ export interface SlackTransportOptions {
  * Create a non-blocking Slack Incoming Webhook alert transport.
  * Scrubs sensitive context before sending and gates on `level` (default `'error'`).
  */
-const MAX_INFLIGHT_ALERTS = 32
-
 export function createSlackTransport(options: SlackTransportOptions): LogTransport {
   const minLevel: LogLevel = options.level ?? 'error'
-  const send: AlertFetch = options.fetch ?? ((input, init) => fetch(input, init))
-  const inflight = new Set<Promise<void>>()
+  const delivery = alertDelivery('slack', options)
 
   const transport: LogTransport = {
     name: 'slack',
     level: minLevel,
     log(rawRecord: LogRecord): void {
-      if (!options.webhookUrl || !shouldSend(rawRecord.level, minLevel) || inflight.size >= MAX_INFLIGHT_ALERTS)
+      if (!options.webhookUrl || !shouldSend(rawRecord.level, minLevel))
         return
 
       const record = scrubRecord(rawRecord, true)
@@ -120,30 +197,13 @@ export function createSlackTransport(options: SlackTransportOptions): LogTranspo
         ],
       }
 
-      const timeoutMs = options.timeoutMs ?? 5000
-      const task = Promise.resolve()
-        .then(() => send(options.webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(timeoutMs),
-        }))
-        .then(async (res) => {
-          await (res as Response | undefined)?.body?.cancel?.().catch(() => {})
-        })
-        .catch(() => {
-          // Alert transport failures must never interrupt application execution.
-        })
-        .finally(() => {
-          inflight.delete(task)
-        })
-
-      inflight.add(task)
+      delivery.send(options.webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
     },
-    async flush(): Promise<void> {
-      if (inflight.size > 0)
-        await Promise.allSettled([...inflight])
-    },
+    flush: delivery.flush,
   }
 
   return transport
@@ -167,14 +227,13 @@ export interface DiscordTransportOptions {
  */
 export function createDiscordTransport(options: DiscordTransportOptions): LogTransport {
   const minLevel: LogLevel = options.level ?? 'error'
-  const send: AlertFetch = options.fetch ?? ((input, init) => fetch(input, init))
-  const inflight = new Set<Promise<void>>()
+  const delivery = alertDelivery('discord', options)
 
   const transport: LogTransport = {
     name: 'discord',
     level: minLevel,
     log(rawRecord: LogRecord): void {
-      if (!options.webhookUrl || !shouldSend(rawRecord.level, minLevel) || inflight.size >= MAX_INFLIGHT_ALERTS)
+      if (!options.webhookUrl || !shouldSend(rawRecord.level, minLevel))
         return
 
       const record = scrubRecord(rawRecord, true)
@@ -189,44 +248,31 @@ export function createDiscordTransport(options: DiscordTransportOptions): LogTra
           }))
         : []
 
+      const title = `[${record.level.toUpperCase()}] Log Alert`
+      const description = record.message.slice(0, 4096)
+      const shown = fieldsWithin(fields, DISCORD_EMBED_LIMIT - title.length - description.length)
+
       const payload: Record<string, unknown> = {
         ...(options.username ? { username: options.username } : {}),
         ...(options.avatarUrl ? { avatar_url: options.avatarUrl } : {}),
         embeds: [
           {
-            title: `[${record.level.toUpperCase()}] Log Alert`,
-            description: record.message.slice(0, 4096),
+            title,
+            description,
             color: discordColor(record.level),
             timestamp: record.timestamp,
-            ...(fields.length > 0 ? { fields } : {}),
+            ...(shown.length > 0 ? { fields: shown } : {}),
           },
         ],
       }
 
-      const timeoutMs = options.timeoutMs ?? 5000
-      const task = Promise.resolve()
-        .then(() => send(options.webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(timeoutMs),
-        }))
-        .then(async (res) => {
-          await (res as Response | undefined)?.body?.cancel?.().catch(() => {})
-        })
-        .catch(() => {
-          // Alert transport failures must never interrupt application execution.
-        })
-        .finally(() => {
-          inflight.delete(task)
-        })
-
-      inflight.add(task)
+      delivery.send(options.webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
     },
-    async flush(): Promise<void> {
-      if (inflight.size > 0)
-        await Promise.allSettled([...inflight])
-    },
+    flush: delivery.flush,
   }
 
   return transport
@@ -252,14 +298,13 @@ export interface WebhookTransportOptions {
 export function createWebhookTransport(options: WebhookTransportOptions): LogTransport {
   const minLevel: LogLevel = options.level ?? 'error'
   const method = (options.method ?? 'POST').toUpperCase()
-  const send: AlertFetch = options.fetch ?? ((input, init) => fetch(input, init))
-  const inflight = new Set<Promise<void>>()
+  const delivery = alertDelivery('webhook', options)
 
   const transport: LogTransport = {
     name: 'webhook',
     level: minLevel,
     log(rawRecord: LogRecord): void {
-      if (!options.url || !shouldSend(rawRecord.level, minLevel) || inflight.size >= MAX_INFLIGHT_ALERTS)
+      if (!options.url || !shouldSend(rawRecord.level, minLevel))
         return
 
       const record = scrubRecord(rawRecord, true)
@@ -271,33 +316,16 @@ export function createWebhookTransport(options: WebhookTransportOptions): LogTra
         args: safeSerializeArgs(record.args),
       }
 
-      const timeoutMs = options.timeoutMs ?? 5000
-      const task = Promise.resolve()
-        .then(() => send(options.url, {
-          method,
-          headers: {
-            'Content-Type': 'application/json',
-            ...(options.headers ?? {}),
-          },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(timeoutMs),
-        }))
-        .then(async (res) => {
-          await (res as Response | undefined)?.body?.cancel?.().catch(() => {})
-        })
-        .catch(() => {
-          // Alert transport failures must never interrupt application execution.
-        })
-        .finally(() => {
-          inflight.delete(task)
-        })
-
-      inflight.add(task)
+      delivery.send(options.url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options.headers ?? {}),
+        },
+        body: JSON.stringify(payload),
+      })
     },
-    async flush(): Promise<void> {
-      if (inflight.size > 0)
-        await Promise.allSettled([...inflight])
-    },
+    flush: delivery.flush,
   }
 
   return transport

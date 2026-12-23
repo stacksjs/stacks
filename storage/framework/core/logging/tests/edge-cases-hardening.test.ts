@@ -162,7 +162,9 @@ describe('@stacksjs/logging hardening edge cases', () => {
     const embed = (discordCalls[0]!.embeds as Array<{ description: string, fields: Array<{ value: string }> }>)[0]!
     expect(embed.description.length).toBe(4096)
     expect(embed.fields.length).toBe(25)
-    expect(embed.fields[0]!.value.length).toBe(1024)
+    // Every field is there, cut so the whole embed stays inside Discord's 6000.
+    expect(embed.fields.every(field => field.value.length > 50)).toBe(true)
+    expect(JSON.stringify(embed.fields.map(field => field.value)).length + embed.description.length).toBeLessThanOrEqual(6000)
 
     // Webhook swallows fetch rejection and handles empty URL safely
     const failingWebhook = createWebhookTransport({
