@@ -2,6 +2,7 @@ import { queueActionOptions } from './options'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
 import { db } from '@stacksjs/database'
+import { isMissingTable } from '@stacksjs/queue'
 
 /**
  * `buddy queue:list` — flat-row listing of pending jobs across all
@@ -76,8 +77,7 @@ try {
 }
 catch (error) {
   // Same fresh-project guard as queue:failed.
-  const message = error instanceof Error ? error.message : String(error)
-  if (/no such table:\s*jobs\b/i.test(message)) {
+  if (isMissingTable(error, ['jobs'])) {
     process.stdout.write('Queue tables are not set up yet.\n')
     process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
     process.exit(0)

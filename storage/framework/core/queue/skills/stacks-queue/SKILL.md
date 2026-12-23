@@ -382,9 +382,16 @@ Use `core/config/src/capabilities.ts` as the driver evidence source. Sync is
 inline and not durable. Database has a retained embedded SQLite worker contract;
 other SQL providers require separate queue evidence. Redis has a versioned core
 persistence contract, not a guarantee for every horizontal-scaling/distributed-
-lock option exposed by bun-queue. SQS, memory and beanstalkd are reserved and
-unsupported: dispatch fails loudly. Provisioning an SQS resource during cloud
-deployment does not implement this package's SQS dispatch driver.
+lock option exposed by bun-queue. SQS dispatches and works jobs, and records
+one that keeps killing its worker as failed; its tests replace the AWS endpoint.
+Memory lives in one process and is refused in production. Beanstalkd is
+reserved: dispatch fails loudly.
+
+`RateLimited` and `ThrottlesExceptions` count in the app's cache, so they hold
+across workers when `config/cache.ts` names a shared driver (Redis or a
+database) and per process with the memory driver. Pass `store` to count in
+another cache. `queue:work` takes `--connection`, `--max-jobs`, `--max-time` and
+`--memory`; a worker that reaches a limit exits with code 0 to be replaced.
 
 All public imports use `@stacksjs/queue`. The old bun-queue subpath does not
 have a complete published runtime entry. `Job` is Stacks' file-based Job;

@@ -66,6 +66,24 @@ process.on('SIGINT', () => { void gracefulShutdown('SIGINT') })
 const queue = options.queue
 const concurrency = Number(options.concurrency) || 1
 
+/** A limit from the command line: a whole number, 0 or absent for none. */
+function limitOption(name: 'maxJobs' | 'maxTime' | 'memory', flag: string): number | undefined {
+  const value = options[name]
+  if (value === undefined)
+    return undefined
+  if (!/^\d+$/.test(value)) {
+    process.stderr.write(`${flag} takes a whole number, got "${value}"\n`)
+    process.exit(1)
+  }
+  return Number(value)
+}
+
+const limits = {
+  maxJobs: limitOption('maxJobs', '--max-jobs'),
+  maxMemoryMb: limitOption('memory', '--memory'),
+  maxTimeSeconds: limitOption('maxTime', '--max-time'),
+}
+
 // Jobs are application code, and a job that saves a model or dispatches an
 // event needs the application's listeners in THIS process - the worker, not
 // whichever process queued the job. Same boot as the HTTP server and the
@@ -76,6 +94,8 @@ log.info(`Starting queue worker with ${concurrency} concurrent worker(s)...`)
 
 const result = await startProcessor(queue, {
   concurrency,
+  connection: options.connection,
+  ...limits,
 })
 
 if (result.isErr) {
@@ -83,7 +103,12 @@ if (result.isErr) {
   process.exit(1)
 }
 
-log.success('Queue worker started successfully!')
-
-// Keep the process running forever
-await new Promise(() => {})
+// The processor returns once it has stopped taking jobs and those it had are
+// done. On a signal the handler above ends the process. Otherwise the worker
+// stopped itself, for `queue:restart` or a limit, and has to exit: whatever
+// supervises it starts a fresh one only when it does.
+if (shuttingDown)
+  await new Promise(() => {})
+await stopProcessor({ graceMs: SHUTDOWN_GRACE_MS })
+await log.flush()
+process.exit(0)

@@ -305,4 +305,24 @@ describe('DatabaseWorkflowStore (SQLite persistence)', () => {
     expect(status?.status).toBe('completed')
     expect(status?.steps.length).toBe(4)
   })
+
+  test('signals that arrive together are all kept', async () => {
+    for (const store of [new MemoryWorkflowStore(), new DatabaseWorkflowStore()]) {
+      const names = Array.from({ length: 8 }, (_, i) => `approval-${i}`)
+      const flow = defineWorkflow<undefined, string[]>({
+        name: 'gather-approvals',
+        async handle(ctx) {
+          const answers: string[] = []
+          for (const name of names)
+            answers.push(await ctx.waitForSignal<string>(name))
+          return answers
+        },
+      })
+      const started = await Workflow.start(flow, undefined, { store })
+      await Promise.all(names.map(name => Workflow.signal(started.id, name, `${name}:yes`, { store })))
+      const done = await Workflow.resume(started.id, flow, { store })
+      expect(done.status).toBe('completed')
+      expect(done.output).toEqual(names.map(name => `${name}:yes`))
+    }
+  })
 })

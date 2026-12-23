@@ -70,3 +70,31 @@ describe('scaling down around busy workers', () => {
     await supervisor.terminate({ force: true })
   })
 })
+
+test('a worker that exits cleanly is replaced on the next tick, not counted as a crash', async () => {
+  const exits: Array<(code: number | null) => void> = []
+  const events: string[] = []
+  const supervisor = new QueueSupervisor({
+    queues: ['mail'],
+    minProcesses: 1,
+    maxProcesses: 1,
+    sleepMs: 0,
+    crashBackoffMs: 60_000,
+    getQueueMetrics: async () => [{ queue: 'mail', pending: 0, waitTimeSeconds: 0, active: 0 }],
+    onEvent: event => events.push(event.type),
+    spawnWorker: (ctx: SpawnWorkerContext): SupervisedWorkerHandle => ({
+      id: ctx.id,
+      queue: ctx.queue,
+      stop: () => {},
+      onExit: callback => exits.push(callback),
+    }),
+  })
+  await supervisor.start()
+  exits[0]!(0)
+  expect(supervisor.status().totalProcesses).toBe(0)
+  await supervisor.tick()
+  expect(supervisor.status().totalProcesses).toBe(1)
+  expect(supervisor.status().stats).toMatchObject({ crashed: 0, recycled: 1 })
+  expect(events).not.toContain('worker:crashed')
+  await supervisor.terminate({ force: true })
+})

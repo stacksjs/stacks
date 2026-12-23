@@ -124,7 +124,7 @@ export interface QueueSupervisorOptions {
   jobsPerProcess?: number
   /** Recycle a worker after processing this many jobs (0 = unlimited, default: 0). */
   maxJobs?: number
-  /** Recycle a worker when memory exceeds this many MB (0 = unlimited, default: 128). */
+  /** Recycle a worker when memory exceeds this many MB (0 = unlimited, default: 512). An idle worker starts at around 250.. */
   maxMemoryMb?: number
   /** Recycle a worker after running for this many seconds (0 = unlimited, default: 0). */
   maxTimeSeconds?: number
@@ -520,7 +520,7 @@ async function reportedStats(workerId: string, spawnedAt: number): Promise<Super
   // The newest first, and none left behind by an earlier supervisor of the same name.
   const snapshot = (await snapshotCache.read).find(entry => entry.supervisorWorkerId === workerId && entry.heartbeatAt >= spawnedAt)
   return snapshot
-    ? { activeJobs: snapshot.activeJobs, jobsProcessed: snapshot.metrics.completed + snapshot.metrics.failed }
+    ? { activeJobs: snapshot.activeJobs, memoryMb: snapshot.memoryMb, jobsProcessed: snapshot.metrics.completed + snapshot.metrics.failed }
     : {}
 }
 
@@ -668,7 +668,7 @@ export class QueueSupervisor {
     this.targetWaitTimeSeconds = Math.max(1, options.targetWaitTimeSeconds ?? 30)
     this.jobsPerProcess = Math.max(1, options.jobsPerProcess ?? 10)
     this.maxJobs = Math.max(0, Math.floor(options.maxJobs ?? 0))
-    this.maxMemoryMb = Math.max(0, Number(options.maxMemoryMb ?? 128))
+    this.maxMemoryMb = Math.max(0, Number(options.maxMemoryMb ?? 512))
     this.maxTimeSeconds = Math.max(0, Number(options.maxTimeSeconds ?? 0))
     this.sleepMs = Math.max(0, Math.floor(options.sleepMs ?? 1000))
     this.crashBackoffMs = Math.max(0, Math.floor(options.crashBackoffMs ?? 500))
@@ -747,6 +747,17 @@ export class QueueSupervisor {
       return
 
     this.workers.delete(entry.id)
+
+    // A clean exit is a worker that reached one of its limits or was told to
+    // restart: replace it on the next tick, with no crash to back off from.
+    if (code === 0) {
+      this.stats.recycled++
+      this.emit('worker:recycled', { queue: entry.queue, workerId: entry.id, reason: 'exited' })
+      if (this.state === 'running')
+        this.pendingCrashRestarts.push({ queue: entry.queue, readyAt: this.now(), attempt: 0 })
+      return
+    }
+
     this.stats.crashed++
 
     const uptimeMs = this.now() - entry.startedAt

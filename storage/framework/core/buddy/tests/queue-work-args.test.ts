@@ -224,6 +224,48 @@ describe('buddy queue:work --queue argument forwarding (#3531)', () => {
     }
   }, 60000)
 
+  // What `QueueSupervisor` starts, with every limit it can set. The command
+  // refused these flags, so no supervised worker ever got as far as a job.
+  it('takes a connection and limits, and exits by itself once it reaches one', async () => {
+    const markerPath = join(tmpdir(), `stacks-limits-marker-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`)
+    const { root, dbPath } = createQueueFixtureProject(markerPath)
+    const sqlite = new Database(dbPath)
+    sqlite.run(`INSERT INTO jobs (queue, payload, attempts, available_at) SELECT queue, replace(payload, 'rf_3531', 'rf_second'), 0, available_at FROM jobs WHERE queue = 'delivery-refunds'`)
+    sqlite.close()
+    const child = Bun.spawn([process.execPath, '--conditions=development', cliEntry, 'queue:work', '--queue=delivery-refunds', '--connection=database', '--max-jobs=1', '--memory=4096', '--max-time=20'], {
+      cwd: root,
+      env: {
+        ...process.env,
+        APP_ENV: 'test',
+        APP_KEY: 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+        DB_CONNECTION: 'sqlite',
+        DB_DATABASE_PATH: dbPath,
+        // Not the connection asked for: without the flag it would find no jobs.
+        QUEUE_DRIVER: 'memory',
+        NODE_PATH: join(repoRoot, 'node_modules'),
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    try {
+      const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+      expect(code, `${stdout}\n${stderr}`).toBe(0)
+      expect(readFileSync(markerPath, 'utf8').trim()).toBe('rf_3531')
+      const verifyDb = new Database(dbPath)
+      const remaining = verifyDb.query('SELECT reserved_at FROM jobs WHERE queue = ?').all('delivery-refunds') as Array<{ reserved_at: number | null }>
+      verifyDb.close()
+      expect(remaining).toEqual([{ reserved_at: null }])
+    }
+    finally {
+      if (child.exitCode === null) {
+        child.kill('SIGKILL')
+        await child.exited
+      }
+      rmSync(markerPath, { force: true })
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 30000)
+
   it('detects missing queue table errors across SQLite, PostgreSQL, and MySQL', () => {
     expect(isMissingQueueTableError(new Error('SQLiteError: no such table: job_batches'))).toBe(true)
     expect(isMissingQueueTableError(new Error('SQLiteError: no such table: failed_jobs'))).toBe(true)

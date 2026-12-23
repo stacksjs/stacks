@@ -80,6 +80,7 @@ export {
   WithoutOverlappingMiddlewareImpl,
 } from './middleware'
 export type {
+  CounterStore,
   ErrorConstructor,
   ErrorMatcher,
   JobMiddleware,
@@ -364,6 +365,7 @@ export type {
   SqsSendMessageResult,
 } from './drivers/sqs'
 
+export { isMissingTable } from './missing-table'
 export { resolveQueueDriver } from './driver'
 export type { QueueDriver } from './driver'
 

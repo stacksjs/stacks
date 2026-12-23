@@ -2,7 +2,7 @@ import { queueActionOptions } from './options'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
 import { db } from '@stacksjs/database'
-import { describeReservation } from '@stacksjs/queue'
+import { describeReservation, isMissingTable } from '@stacksjs/queue'
 
 const options = queueActionOptions()
 const queueName = options.queue
@@ -121,8 +121,7 @@ catch (error) {
   // SQLite error here meant `queue:status` exited 1 with a confusing stack
   // trace on every fresh project. Detect the missing-table case and point
   // the user at the right command instead.
-  const message = error instanceof Error ? error.message : String(error)
-  if (/no such table:\s*(?:jobs|failed_jobs)\b/i.test(message)) {
+  if (isMissingTable(error, ['jobs', 'failed_jobs'])) {
     // log.* is buffered through the project logger and may not flush before
     // process.exit() in a non-TTY subprocess (the buddy runner pipes stdout).
     // Use direct stdout writes so the user always sees the actionable

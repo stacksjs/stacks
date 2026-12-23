@@ -1,6 +1,7 @@
 import { persistWorkerSnapshot, pruneWorkerSnapshots } from './worker-monitor'
 import { batchMembershipId } from './batch-payload'
 import { resolveQueueDriver } from './driver'
+import { forgetMessageHolds, messageHolds, recordMessageHold } from './message-holds'
 /**
  * Queue Worker Functions
  *
@@ -73,6 +74,43 @@ let workerRunning = false
 let workerId = ''
 let workerStartedAtMs = 0
 let workerRestartDetected = false
+/** The connection this worker was told to serve, when that is not the app's default. */
+let workerConnection: string | undefined
+
+/** When a worker stops by itself, so its supervisor starts a fresh one. `0` or unset is no limit. */
+export interface WorkerLimits {
+  /** Stop after starting this many jobs. */
+  maxJobs?: number
+  /** Stop once the process uses more than this many MB, after at least one job. */
+  maxMemoryMb?: number
+  /** Stop after this many seconds. */
+  maxTimeSeconds?: number
+}
+
+let workerLimits: WorkerLimits = {}
+let workerJobsStarted = 0
+
+function remainingWorkerJobs(): number {
+  return workerLimits.maxJobs ? Math.max(0, workerLimits.maxJobs - workerJobsStarted) : Number.POSITIVE_INFINITY
+}
+
+function processMemoryMb(): number {
+  return Math.round(process.memoryUsage.rss() / 1024 / 1024)
+}
+
+/** Which limit this worker has reached, if any. */
+function reachedWorkerLimit(): string | undefined {
+  const { maxJobs, maxMemoryMb, maxTimeSeconds } = workerLimits
+  if (maxJobs && workerJobsStarted >= maxJobs)
+    return `it has started ${workerJobsStarted} of ${maxJobs} job(s)`
+  // Not before the first job: a limit below what the worker needs to start
+  // would otherwise stop every replacement too, without a job getting done.
+  if (maxMemoryMb && workerJobsStarted > 0 && processMemoryMb() > maxMemoryMb)
+    return `it uses ${processMemoryMb()} of ${maxMemoryMb} MB`
+  if (maxTimeSeconds && Date.now() - workerStartedAtMs >= maxTimeSeconds * 1000)
+    return `it has run for its ${maxTimeSeconds} second(s)`
+  return undefined
+}
 let activeRestartOptions: QueueRestartOptions | undefined
 
 async function checkRestartSignal(): Promise<boolean> {
@@ -82,6 +120,12 @@ async function checkRestartSignal(): Promise<boolean> {
     workerRestartDetected = true
     workerRunning = false
     log.info('[queue] Restart signal detected; stopping worker cleanly for reload')
+    return true
+  }
+  const limit = reachedWorkerLimit()
+  if (limit) {
+    workerRunning = false
+    log.info(`[queue] Stopping this worker because ${limit}`)
     return true
   }
   return false
@@ -175,6 +219,8 @@ function toError(value: unknown): Error {
  * outcome) so the set stays bounded.
  */
 function trackInFlight<T>(promise: Promise<T>, pending = inFlightJobs): Promise<T> {
+  if (pending === inFlightJobs)
+    workerJobsStarted++
   pending.add(promise)
   promise.then(() => pending.delete(promise), () => pending.delete(promise))
   return promise
@@ -380,7 +426,7 @@ function readRetryAfterSec(e: unknown): number | undefined {
  * Get the queue driver from environment
  */
 function getQueueDriver(): string {
-  return resolveQueueDriver()
+  return resolveQueueDriver(workerConnection)
 }
 
 async function monitorWorker(id: string): Promise<() => Promise<void>> {
@@ -394,6 +440,7 @@ async function monitorWorker(id: string): Promise<() => Promise<void>> {
     const metrics = getGlobalMetrics().getMetrics()
     writing = persistWorkerSnapshot({ worker: { ...worker }, heartbeatAt: Date.now(), activeJobs: getActiveJobCount(),
       ...(process.env.STACKS_SUPERVISOR_WORKER_ID ? { supervisorWorkerId: process.env.STACKS_SUPERVISOR_WORKER_ID } : {}),
+      memoryMb: processMemoryMb(),
       metrics: { completed: worker.processedCount, failed: worker.failedCount, throughputPerMinute: metrics.throughputPerMinute, averageDuration: metrics.averageDuration } })
       .catch((error) => {
         if (warned) return
@@ -424,7 +471,9 @@ export async function startProcessor(
     restartOptions?: QueueRestartOptions
     exitOnRestart?: boolean
     pollIntervalMs?: number
-  } = {},
+    /** The connection to take jobs from: database, redis, sqs or memory. Defaults to the app's. */
+    connection?: string
+  } & WorkerLimits = {},
 ): Promise<Result<undefined, Error>> {
   let stopMonitor: (() => Promise<void>) | undefined
   let monitoredId: string | undefined
@@ -438,7 +487,10 @@ export async function startProcessor(
     workerRestartDetected = false
     activeRestartOptions = options.restartOptions
     workerId = `worker-${process.pid}-${workerStartedAtMs}`
+    workerLimits = { maxJobs: options.maxJobs, maxMemoryMb: options.maxMemoryMb, maxTimeSeconds: options.maxTimeSeconds }
+    workerJobsStarted = 0
     const concurrency = options.concurrency || 1
+    workerConnection = options.connection
     const queueDriver = getQueueDriver()
 
     const { getWorkerTracker, getGlobalMetrics } = await import('./events')
@@ -555,7 +607,7 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
   let lastSweep = Date.now()
   const sweepIntervalMs = getSweepIntervalMs()
 
-  const slots = new JobSlots(concurrency, error => log.error('[queue] Unexpected error processing a job:', error))
+  const slots = new JobSlots(concurrency, error => log.error('[queue] Unexpected error processing a job:', error), remainingWorkerJobs)
   let nextQueue = 0
 
   // Run an initial sweep before the polling loop starts. Without this
@@ -2138,7 +2190,7 @@ async function processJobsFromMemory(queues: string[], concurrency: number, poll
   log.info(`Listening for Memory jobs on queues: ${queues.join(', ')}...`)
   const { getMemoryQueue } = await import('./drivers/memory')
   const mem = getMemoryQueue()
-  const slots = new JobSlots(concurrency, error => log.error('[queue/memory] Unexpected error processing a job:', error))
+  const slots = new JobSlots(concurrency, error => log.error('[queue/memory] Unexpected error processing a job:', error), remainingWorkerJobs)
   let nextQueue = 0
   while (workerRunning) {
     if (await checkRestartSignal()) break
@@ -2175,7 +2227,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
   }
 
   log.info(`Listening for SQS jobs on queues: ${queues.join(', ')}...`)
-  const slots = new JobSlots(concurrency, error => log.error('[queue/sqs] Unexpected error processing a message:', error))
+  const slots = new JobSlots(concurrency, error => log.error('[queue/sqs] Unexpected error processing a message:', error), remainingWorkerJobs)
   let nextQueue = 0
 
   while (workerRunning) {
@@ -2247,8 +2299,16 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
           const acknowledge = async (): Promise<void> => {
             acknowledging = true
             await sqs.deleteMessage(msg.receiptHandle, q)
+            if (holds)
+              await forgetMessageHolds(msg.messageId).catch(error => log.warn(`[queue/sqs] Could not forget the holds of message ${msg.messageId}: ${String(error)}`))
             await releaseProcessedLock()
           }
+          // SQS counts every receive. One that ended with the job held back (rate
+          // limit, overlap) used none of its tries, so those come off the count.
+          const received = Math.max(1, Number(msg.attributes?.ApproximateReceiveCount) || 1)
+          const holds = received > 1 ? await messageHolds(msg.messageId) : 0
+          const attempts = Math.max(1, received - (holds ?? 0))
+          const maxTries = Number(parsedEnvelope?.options?.tries ?? declared.tries ?? 1)
           try {
             if (parsedEnvelope?.encrypted)
               parsedEnvelope = await decryptEnvelopePayload(parsedEnvelope)
@@ -2261,8 +2321,14 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
               }
             }
 
-            const attempts = Number(msg.attributes?.ApproximateReceiveCount ?? 1)
-            const maxTries = parsedEnvelope?.options?.tries ?? declared.tries ?? 1
+            // Every way a job ends deletes its message or puts it back with a delay
+            // on purpose, so one that comes back with no tries left was cut off
+            // mid-run. Without this it ran, and killed its worker, until SQS
+            // expired it or the queue's own redrive policy, if it has one, took it.
+            // Not judged when the holds are unknown: the count would accuse a job
+            // that a rate limit held back.
+            if (holds !== undefined && attempts - 1 >= maxTries + MAX_CRASH_RECOVERIES)
+              throw new JobAttemptsExhaustedError(parsedEnvelope?.jobName || `SQS message ${msg.messageId}`, attempts - 1)
             const timeoutSec = readJobTimeoutSec(parsedEnvelope) ?? declared.timeout
             const runSqsJob = () => runningLease.run({ heartbeat: extendVisibility }, () => executeJobPayload(parsedEnvelope ?? msg.body, {
               attempt: attempts,
@@ -2294,8 +2360,6 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             }
           }
           catch (caught) {
-            const attempts = Number(msg.attributes?.ApproximateReceiveCount ?? 1)
-            const maxTries = parsedEnvelope?.options?.tries ?? declared.tries ?? 1
             const throttled = caught instanceof JobReleasedError && caught.cause !== undefined
             if (throttled)
               log.warn(`[queue/sqs] Message ${msg.messageId} threw and was released by its middleware:`, caught.cause)
@@ -2305,6 +2369,8 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             if (acknowledging) throw e
             const durationMs = Date.now() - startTime
             if (e instanceof JobReleasedError) {
+              if (!e.handlerRan)
+                await recordMessageHold(msg.messageId).catch(error => log.warn(`[queue/sqs] Could not record that message ${msg.messageId} was held back, so this counts as one of its tries:`, error))
               await sqs.changeMessageVisibility(msg.receiptHandle, e.delaySeconds, q).catch(() => {})
               await recordJobObservability({
                 name: parsedEnvelope?.jobName || `sqs:${msg.messageId}`,
@@ -2312,7 +2378,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                 connection: 'sqs',
                 status: 'released',
                 durationMs,
-                attempts: Number(msg.attributes?.ApproximateReceiveCount ?? 1),
+                attempts,
                 payload: parsedEnvelope?.payload,
                 startedAt: startTime,
               })

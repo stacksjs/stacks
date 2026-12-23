@@ -1,7 +1,7 @@
 import { queueActionOptions } from './options'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
-import { listDeadLetterJobs } from '@stacksjs/queue'
+import { isMissingTable, listDeadLetterJobs } from '@stacksjs/queue'
 
 /**
  * `buddy queue:dlq` — list dead-letter rows
@@ -43,8 +43,7 @@ try {
   process.exit(0)
 }
 catch (error) {
-  const message = error instanceof Error ? error.message : String(error)
-  if (/no such table:\s*dead_letter_jobs\b/i.test(message)) {
+  if (isMissingTable(error, ['dead_letter_jobs'])) {
     process.stdout.write('Dead-letter queue table is not set up yet.\n')
     process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
     process.exit(0)

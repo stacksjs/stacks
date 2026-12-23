@@ -2,6 +2,7 @@ import { queueActionOptions } from './options'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
 import { db } from '@stacksjs/database'
+import { isMissingTable } from '@stacksjs/queue'
 
 const options = queueActionOptions()
 const queueName = options.queue
@@ -70,8 +71,7 @@ catch (error) {
   // Surface a helpful prompt when the queue tables haven't been created yet,
   // matching queue:status behaviour. Without this, fresh projects see an
   // SQLite error stack instead of an actionable next step.
-  const message = error instanceof Error ? error.message : String(error)
-  if (/no such table:\s*(?:jobs|failed_jobs)\b/i.test(message)) {
+  if (isMissingTable(error, ['jobs', 'failed_jobs'])) {
     process.stdout.write('Queue tables are not set up yet.\n')
     process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
     process.exit(0)

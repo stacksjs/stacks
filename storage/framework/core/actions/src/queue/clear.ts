@@ -2,6 +2,7 @@ import { queueActionOptions } from './options'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
 import { db } from '@stacksjs/database'
+import { isMissingTable } from '@stacksjs/queue'
 
 const options = queueActionOptions()
 const queueName = options.queue
@@ -25,8 +26,7 @@ try {
   process.exit(0)
 }
 catch (error) {
-  const message = error instanceof Error ? error.message : String(error)
-  if (/no such table:\s*jobs\b|relation\s+["'`]?(?:[\w.]+\.)?jobs["'`]?\s+does not exist|table\s+["'`]?(?:[\w.]+\.)?jobs["'`]?\s+doesn't exist/i.test(message)) {
+  if (isMissingTable(error, ['jobs'])) {
     process.stdout.write('Queue tables are not set up yet.\n')
     process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
     process.exit(0)

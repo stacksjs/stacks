@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createRedisCache } from '@stacksjs/cache'
 import { RedisQueue } from '../src/drivers/redis'
+import { RateLimited, runJobMiddleware } from '../src/middleware'
 
 const redisUrl = process.env.REDIS_URL || 'redis://127.0.0.1:6379/0'
 const queue = new RedisQueue<{ contract: string }>(`stacks-protocol-${process.pid}`, {
@@ -66,6 +68,27 @@ describe('Redis queue contract', () => {
     finally {
       await worker.empty()
       await worker.close()
+    }
+  }, 15_000)
+
+  test('two workers counting in one Redis share a rate limit', async () => {
+    const prefix = `stacks-rate-${process.pid}-${Date.now()}`
+    const stores = [createRedisCache({ url: redisUrl, prefix }), createRedisCache({ url: redisUrl, prefix })]
+    let ran = 0
+    try {
+      await Promise.allSettled(stores.flatMap((store) => {
+        const limit = RateLimited('mail-api', { maxAttempts: 5, decaySeconds: 60, store })
+        return Array.from({ length: 10 }, () => runJobMiddleware(
+          [limit],
+          { jobName: 'Mail', payload: {}, attempt: 1, maxTries: 1, queue: 'default' },
+          () => { ran++ },
+        ))
+      }))
+      expect(ran).toBe(5)
+    }
+    finally {
+      await stores[0]!.del(await stores[0]!.keys('mail-api*'))
+      await Promise.all(stores.map(store => store.close()))
     }
   }, 15_000)
 })

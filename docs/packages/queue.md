@@ -218,7 +218,7 @@ The worker renews a leased job every third of its own lease, and the sweep judge
 
 On the Redis driver the same applies through bun-queue: the worker heartbeats each running job, a job is stalled once it goes `stalledThreshold` milliseconds (`config/queue.ts`, default 30 seconds) or its own `lease` without one, and `heartbeat()` renews it from inside a handler.
 
-The SQS driver is not implemented yet (`QUEUE_DRIVER` accepts `database`, `redis` and `sync`); when it is, a lease will map to extending the message's visibility timeout.
+On the SQS driver a lease extends the message's visibility timeout. A message that keeps coming back because its worker died mid-run is given three recoveries beyond the job's own tries, as on the database driver, and is then recorded in `failed_jobs` and deleted. Times a rate limit or overlap lock held it back do not count.
 
 ## Queue Workers
 
@@ -234,12 +234,16 @@ buddy queue:work --queue=emails
 # Multiple queues with priority
 buddy queue:work --queue=high,default,low
 
-# Limit number of jobs
-buddy queue:work --max-jobs=100
+# Take jobs from another connection than the app's default
+buddy queue:work --connection=redis
 
-# Stop after idle
-buddy queue:work --stop-when-empty
+# Stop by itself after 100 jobs, after an hour, or above 512 MB
+buddy queue:work --max-jobs=100
+buddy queue:work --max-time=3600
+buddy queue:work --memory=512
 ```
+
+A worker that reaches a limit, or sees `buddy queue:restart`, finishes the jobs it has and exits with code 0, so run it under something that starts it again: a process manager, or the queue supervisor, which sets these limits itself. The memory limit is checked after the first job, and an idle worker already needs around 250 MB.
 
 ### Programmatic Workers
 

@@ -52,9 +52,12 @@ describe('Wave 3 queue hardening', () => {
   })
 
   it('bounds RateLimited middleware map growth under high key cardinality (#108)', async () => {
+    const unavailable = async (): Promise<never> => { throw new Error('cache unavailable') }
     const mw = RateLimited(ctx => String((ctx.payload as { id: number }).id), {
       maxAttempts: 5,
       decaySeconds: 60,
+      // Counters are only kept here while the cache is unavailable.
+      store: { get: unavailable, add: unavailable, increment: unavailable },
     })
     for (let i = 0; i < 10_050; i++) {
       await runJobMiddleware(
@@ -64,7 +67,7 @@ describe('Wave 3 queue hardening', () => {
       )
     }
     const store = (globalThis as unknown as Record<symbol, Map<string, unknown>>)[
-      Symbol.for('stacks.queue.middleware.rateCounters')
+      Symbol.for('stacks.queue.middleware.counters')
     ]
     expect(store.size).toBeLessThanOrEqual(10_000)
   })

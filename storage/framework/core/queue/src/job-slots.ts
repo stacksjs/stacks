@@ -8,10 +8,15 @@
 export class JobSlots {
   private readonly running = new Set<Promise<void>>()
 
-  constructor(private readonly size: number, private readonly onError: (error: unknown) => void) {}
+  /** `remaining` is how many more jobs the worker may start at all, when it has a limit. */
+  constructor(
+    private readonly size: number,
+    private readonly onError: (error: unknown) => void,
+    private readonly remaining: () => number = () => Number.POSITIVE_INFINITY,
+  ) {}
 
   get free(): number {
-    return Math.max(0, this.size - this.running.size)
+    return Math.max(0, Math.min(this.size - this.running.size, this.remaining()))
   }
 
   start(task: () => Promise<unknown>): void {
@@ -21,7 +26,7 @@ export class JobSlots {
 
   /** Wait until a running job finishes, or `ms` at the longest when a slot is already free. */
   async idle(ms: number): Promise<void> {
-    if (this.free === 0) {
+    if (this.free === 0 && this.running.size > 0) {
       await Promise.race(this.running)
       return
     }

@@ -3,6 +3,7 @@ import process from 'node:process'
 import { lazyRunAction as runAction } from '../lazy-action'
 import { bold, cyan, dim, formatTable, green, intro, log, onUnknownSubcommand, outro, red, yellow } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
+import { isMissingTable } from '@stacksjs/queue/missing-table'
 import { ExitCode } from '@stacksjs/types'
 import { resultFailed } from '../result'
 
@@ -140,10 +141,7 @@ export async function runQueueBatchCancel(
 }
 
 export function isMissingQueueTableError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error ?? '')
-  return /no such table:\s*(?:jobs|failed_jobs|job_batches|dead_letter_jobs)\b/i.test(message)
-    || /relation\s+["'`]?(?:[\w.]+\.)?(?:jobs|failed_jobs|job_batches|dead_letter_jobs)["'`]?\s+does not exist/i.test(message)
-    || /table\s+["'`]?(?:[\w.]+\.)?(?:jobs|failed_jobs|job_batches|dead_letter_jobs)["'`]?\s+doesn't exist/i.test(message)
+  return isMissingTable(error, ['jobs', 'failed_jobs', 'job_batches', 'dead_letter_jobs'])
 }
 
 function writeMissingQueueTableHint(): void {
@@ -159,7 +157,7 @@ export function queue(buddy: CLI): void {
     id: 'Job or batch ID',
     all: 'Apply to all items',
     force: 'Force the operation without confirmation',
-    connection: 'Queue connection to use',
+    connection: 'Connection to take jobs from: database, redis, sqs or memory',
     concurrency: 'Number of concurrent workers',
   }
 
@@ -169,6 +167,9 @@ export function queue(buddy: CLI): void {
     .option('-q, --queue [queue]', descriptions.queue, { default: false })
     .option('-c, --connection [connection]', descriptions.connection, { default: false })
     .option('--concurrency [concurrency]', descriptions.concurrency, { default: '1' })
+    .option('--max-jobs [count]', 'Stop after starting this many jobs', { default: false })
+    .option('--max-time [seconds]', 'Stop after this many seconds', { default: false })
+    .option('--memory [megabytes]', 'Stop once the worker uses more memory than this', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: CliQueueOptions & { concurrency?: string }) => {
       log.debug('Running `buddy queue:work` ...', options)

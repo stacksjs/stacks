@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { createTableIfMissing } from './create-table'
 
 /**
  * Unique jobs (stacksjs/stacks#3571): a lock taken at dispatch that keeps a
@@ -91,7 +92,7 @@ async function prepareLockTable({ db, tableHasColumn }: typeof import('@stacksjs
   // A duplicate-column error aborts a PostgreSQL transaction even when caught.
   if (await tableHasColumn(TABLE, 'owner'))
     return
-  await db.unsafe(`CREATE TABLE IF NOT EXISTS ${TABLE} (lock_key VARCHAR(255) PRIMARY KEY, expires_at BIGINT NOT NULL, owner VARCHAR(64))`).execute()
+  await createTableIfMissing(db, `CREATE TABLE IF NOT EXISTS ${TABLE} (lock_key VARCHAR(255) PRIMARY KEY, expires_at BIGINT NOT NULL, owner VARCHAR(64))`)
   if (await tableHasColumn(TABLE, 'owner'))
     return
   // Backfill tables created before owner fencing. Another worker may race us.

@@ -47,6 +47,21 @@ export function isMissingTableError(err: unknown): boolean {
 }
 
 /**
+ * Whether an error says one of these tables is missing, whatever the database.
+ *
+ * Commands use it to tell a project that has not migrated the queue yet from a
+ * real failure. It has to name the table: "does not exist" is also what
+ * Postgres says about a column or a function, and that is a bug to report.
+ */
+export function isMissingTable(error: unknown, tables: readonly string[]): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  const names = tables.join('|')
+  return new RegExp(`no such table:\\s*(?:\\w+\\.)?(?:${names})\\b`, 'i').test(message) // SQLite
+    || new RegExp(`relation\\s+["'\`]?(?:[\\w.]+\\.)?(?:${names})["'\`]?\\s+does not exist`, 'i').test(message) // Postgres
+    || new RegExp(`table\\s+["'\`]?(?:[\\w.-]+\\.)?(?:${names})["'\`]?\\s+(?:doesn't|does not) exist`, 'i').test(message) // MySQL, SingleStore
+}
+
+/**
  * The error a dispatch throws when the queue's own table is not there.
  *
  * A database's "relation \"jobs\" does not exist" is true and useless: it

@@ -12,6 +12,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { log } from '@stacksjs/logging'
+import { createTableIfMissing } from './create-table'
 
 export type WorkflowStatus =
   | 'pending'
@@ -74,6 +75,16 @@ export interface WorkflowStore {
   createExecution: (execution: WorkflowExecution) => Promise<void>
   getExecution: (id: string) => Promise<WorkflowExecution | null>
   updateExecution: (id: string, patch: Partial<WorkflowExecution>) => Promise<void>
+  /**
+   * Add one signal to those already recorded, as one atomic step, so two
+   * signals arriving together are both kept. Resolves false when there is no
+   * such execution.
+   *
+   * Optional so a store written before it existed keeps working; without it
+   * `Workflow.signal()` reads the signals and writes them all back, and two at
+   * once can lose one.
+   */
+  addSignal?: (id: string, name: string, payload: unknown, now: number) => Promise<boolean>
   listDueSleeping: (now?: number) => Promise<WorkflowExecution[]>
   /**
    * Everything that can go on without anyone asking: sleepers that are due,
@@ -261,6 +272,13 @@ export class MemoryWorkflowStore implements WorkflowStore {
     this.executions.set(id, cloneJson({ ...existing, ...patch }))
   }
 
+  async addSignal(id: string, name: string, payload: unknown, now: number): Promise<boolean> {
+    const existing = this.executions.get(id)
+    if (!existing) return false
+    this.executions.set(id, { ...existing, signals: { ...existing.signals, [name]: cloneJson(payload ?? null) }, updatedAt: now })
+    return true
+  }
+
   async listDueSleeping(now: number = Date.now()): Promise<WorkflowExecution[]> {
     const due: WorkflowExecution[] = []
     for (const exec of this.executions.values()) {
@@ -345,7 +363,7 @@ export class DatabaseWorkflowStore implements WorkflowStore {
     const sql = sqlHelpers(dialect)
     const bigInt = sql.bigInteger
 
-    await db.unsafe(`
+    await createTableIfMissing(db, `
       CREATE TABLE IF NOT EXISTS ${this.executionsTable} (
         id VARCHAR(128) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
@@ -363,9 +381,9 @@ export class DatabaseWorkflowStore implements WorkflowStore {
         updated_at ${bigInt} NOT NULL,
         completed_at ${bigInt}
       )
-    `).execute()
+    `)
 
-    await db.unsafe(`
+    await createTableIfMissing(db, `
       CREATE TABLE IF NOT EXISTS ${this.stepsTable} (
         workflow_id VARCHAR(128) NOT NULL,
         step_name VARCHAR(255) NOT NULL,
@@ -379,7 +397,7 @@ export class DatabaseWorkflowStore implements WorkflowStore {
         completed_at ${bigInt},
         PRIMARY KEY (workflow_id, step_name)
       )
-    `).execute()
+    `)
 
     this.ensured = true
   }
@@ -490,6 +508,24 @@ export class DatabaseWorkflowStore implements WorkflowStore {
       .set(values as never)
       .where('id', '=', id)
       .execute()
+  }
+
+  async addSignal(id: string, name: string, payload: unknown, now: number): Promise<boolean> {
+    await this.ensureTables()
+    const { db, lockRow, sqliteWriteOptions } = await import('@stacksjs/database/runtime')
+    // The row stays locked from the read to the write: signals share one
+    // column, so whoever writes has to have read what the other wrote.
+    return await db.transaction(async (tx) => {
+      const row = await lockRow(tx, this.executionsTable, { id })
+      if (!row) return false
+      const { signals } = this.deserializeExecution(row as Record<string, unknown>)
+      await tx
+        .updateTable(this.executionsTable)
+        .set({ signals: JSON.stringify({ ...signals, [name]: payload ?? null }), updated_at: now } as never)
+        .where('id', '=', id)
+        .execute()
+      return true
+    }, sqliteWriteOptions())
   }
 
   async listDueSleeping(now: number = Date.now()): Promise<WorkflowExecution[]> {
@@ -1051,16 +1087,20 @@ export const Workflow = {
     opts: WorkflowSignalOptions = {},
   ): Promise<WorkflowExecution> {
     const store = resolveStore(opts)
-    const exec = await store.getExecution(workflowId)
-    if (!exec) {
-      throw new Error(`[queue/workflow] Execution "${workflowId}" not found`)
+    const at = resolveNow(opts.now)
+    if (store.addSignal) {
+      if (!await store.addSignal(workflowId, signalName, payload, at))
+        throw new Error(`[queue/workflow] Execution "${workflowId}" not found`)
     }
-
-    const updatedSignals = { ...(exec.signals ?? {}), [signalName]: payload ?? null }
-    await store.updateExecution(workflowId, {
-      signals: updatedSignals,
-      updatedAt: resolveNow(opts.now),
-    })
+    else {
+      const exec = await store.getExecution(workflowId)
+      if (!exec)
+        throw new Error(`[queue/workflow] Execution "${workflowId}" not found`)
+      await store.updateExecution(workflowId, {
+        signals: { ...(exec.signals ?? {}), [signalName]: payload ?? null },
+        updatedAt: at,
+      })
+    }
 
     if (opts.workflow) {
       return await runWorkflowExecution(workflowId, opts.workflow, store, opts)

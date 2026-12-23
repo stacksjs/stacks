@@ -7,6 +7,7 @@
  */
 
 import type { LockStore } from '@stacksjs/cache'
+import { log } from '@stacksjs/logging'
 
 /**
  * Thrown internally when a middleware calls `job.release(delaySeconds)`.
@@ -221,8 +222,7 @@ interface CounterWindow {
 }
 
 const FALLBACK_LOCKS_KEY = Symbol.for('stacks.queue.middleware.locks')
-const RATE_COUNTERS_KEY = Symbol.for('stacks.queue.middleware.rateCounters')
-const THROTTLE_COUNTERS_KEY = Symbol.for('stacks.queue.middleware.throttleCounters')
+const FALLBACK_COUNTERS_KEY = Symbol.for('stacks.queue.middleware.counters')
 const MAX_MIDDLEWARE_MAP_ENTRIES = 10_000
 
 function evictExpiredAndBound<T>(map: Map<string, T>, now: number, isExpired: (entry: T, now: number) => boolean): void {
@@ -245,23 +245,114 @@ function getFallbackLocks(): Map<string, FallbackLockEntry> {
   return g[FALLBACK_LOCKS_KEY] ??= new Map()
 }
 
-function getRateCounters(): Map<string, CounterWindow> {
+function getFallbackCounters(): Map<string, CounterWindow> {
   const g = globalThis as unknown as Record<symbol, Map<string, CounterWindow> | undefined>
-  return g[RATE_COUNTERS_KEY] ??= new Map()
-}
-
-function getThrottleCounters(): Map<string, CounterWindow> {
-  const g = globalThis as unknown as Record<symbol, Map<string, CounterWindow> | undefined>
-  return g[THROTTLE_COUNTERS_KEY] ??= new Map()
+  return g[FALLBACK_COUNTERS_KEY] ??= new Map()
 }
 
 /**
- * Clear in-memory lock and rate/throttle counters (for tests).
+ * Clear the in-process locks and counters (for tests). Those kept in the cache
+ * are the cache's: flush it to clear them.
  */
 export function resetMiddlewareStores(): void {
   getFallbackLocks().clear()
-  getRateCounters().clear()
-  getThrottleCounters().clear()
+  getFallbackCounters().clear()
+}
+
+/** What a rate limit needs from the cache it counts in. `cache` and every driver have it. */
+export interface CounterStore {
+  get: <T>(key: string) => Promise<T | undefined>
+  add: <T>(key: string, value: T, ttl?: number) => Promise<boolean>
+  increment: (key: string, amount?: number) => Promise<number>
+}
+
+let warnedAboutLocalCounters = false
+
+/** Count in this process when the cache cannot be reached, rather than not limit at all. */
+function countLocally(error: unknown): void {
+  if (warnedAboutLocalCounters)
+    return
+  warnedAboutLocalCounters = true
+  log.warn('[queue/middleware] The cache is unavailable, so job rate limits are counted per process until it is back:', error)
+}
+
+/**
+ * Counts hits in a window that opens with the first one, in the app's cache, so
+ * every worker counts together. `config/cache.ts` decides how far that reaches:
+ * a Redis or database cache is shared by all of them, a memory cache is not.
+ *
+ * Each window has an id and its own counter, both made with the cache's atomic
+ * `add`. A counter outlives its window, so no worker can bring one back
+ * without an expiry by adding to it just as it goes, which would hold jobs
+ * back for good.
+ */
+class WindowCounter {
+  constructor(private readonly store?: CounterStore) {}
+
+  private async cache(): Promise<CounterStore> {
+    return this.store ?? (await import('@stacksjs/cache')).cache
+  }
+
+  private localWindow(key: string, now: number): CounterWindow | undefined {
+    const entry = getFallbackCounters().get(key)
+    return entry && entry.resetAt > now ? entry : undefined
+  }
+
+  private counterKey(key: string, openedAt: string): string {
+    return `${key}:window:${openedAt}`
+  }
+
+  private resetAt(openedAt: string, seconds: number): number {
+    return Number(openedAt.split('-')[0]) + seconds * 1000
+  }
+
+  /** The window that is open now, without counting a hit. */
+  async peek(key: string, seconds: number): Promise<CounterWindow | undefined> {
+    try {
+      const cache = await this.cache()
+      const openedAt = await cache.get<string>(key)
+      if (openedAt === undefined)
+        return undefined
+      return { count: Number(await cache.get<number>(this.counterKey(key, openedAt)) ?? 0), resetAt: this.resetAt(openedAt, seconds) }
+    }
+    catch (error) {
+      countLocally(error)
+      return this.localWindow(key, Date.now())
+    }
+  }
+
+  /** Count a hit, opening a window when none is. */
+  async hit(key: string, seconds: number): Promise<CounterWindow> {
+    try {
+      const cache = await this.cache()
+      const id = `${Date.now()}-${crypto.randomUUID()}`
+      // Whoever adds the id opened the window. The others read it, and one that
+      // reads nothing met the window closing, so the next id opens another.
+      const openedAt = await cache.add(key, id, seconds)
+        ? id
+        : await cache.get<string>(key) ?? (await cache.add(key, id, seconds) ? id : await cache.get<string>(key) ?? id)
+      const counter = this.counterKey(key, openedAt)
+      const count = await cache.add(counter, 1, seconds * 2) ? 1 : await cache.increment(counter)
+      return { count, resetAt: this.resetAt(openedAt, seconds) }
+    }
+    catch (error) {
+      countLocally(error)
+      const now = Date.now()
+      const counters = getFallbackCounters()
+      let entry = this.localWindow(key, now)
+      if (!entry) {
+        evictExpiredAndBound(counters, now, (e, ts) => e.resetAt <= ts)
+        entry = { count: 0, resetAt: now + seconds * 1000 }
+        counters.set(key, entry)
+      }
+      entry.count += 1
+      return entry
+    }
+  }
+}
+
+function secondsUntil(time: number): number {
+  return Math.max(1, Math.ceil((time - Date.now()) / 1000))
 }
 
 function resolveKey(key: KeyResolver, ctx: JobMiddlewareContext): string {
@@ -399,6 +490,8 @@ export interface RateLimitedOptions {
   releaseAfter?: number
   /** If true, skip rate-limited jobs instead of releasing them back to the queue. */
   dontRelease?: boolean
+  /** Cache to count in (defaults to the app's own, so every worker counts together). */
+  store?: CounterStore
 }
 
 export class RateLimitedMiddlewareImpl implements JobMiddlewareObject {
@@ -407,8 +500,10 @@ export class RateLimitedMiddlewareImpl implements JobMiddlewareObject {
   private readonly decaySeconds: number
   private _releaseAfter?: number
   private _dontRelease: boolean
+  private readonly counter: WindowCounter
 
   constructor(key: KeyResolver, options: RateLimitedOptions) {
+    this.counter = new WindowCounter(options.store)
     this.key = key
     this.maxAttempts = Number.isFinite(options.maxAttempts) ? Math.max(1, options.maxAttempts) : 1
     this.decaySeconds = Number.isFinite(options.decaySeconds) ? Math.max(1, options.decaySeconds) : 1
@@ -428,29 +523,20 @@ export class RateLimitedMiddlewareImpl implements JobMiddlewareObject {
 
   async handle(ctx: JobMiddlewareContext, next: () => Promise<void> | void): Promise<void> {
     const resolvedKey = `stacks:queue:rate:${resolveKey(this.key, ctx)}`
-    const counters = getRateCounters()
-    const now = Date.now()
-    const windowMs = this.decaySeconds * 1000
+    // A job held back is not a hit: the window is only read once it is full.
+    const open = await this.counter.peek(resolvedKey, this.decaySeconds)
+    const full = open !== undefined && open.count >= this.maxAttempts
+    const window = full ? open : await this.counter.hit(resolvedKey, this.decaySeconds)
 
-    let entry = counters.get(resolvedKey)
-    if (!entry || entry.resetAt <= now) {
-      if (!entry)
-        evictExpiredAndBound(counters, now, (e, ts) => e.resetAt <= ts)
-      entry = { count: 0, resetAt: now + windowMs }
-      counters.set(resolvedKey, entry)
-    }
-
-    if (entry.count >= this.maxAttempts) {
+    if (full || window.count > this.maxAttempts) {
       if (this._dontRelease) {
         ctx.skip()
         return
       }
-      const remainingSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000))
-      ctx.release(this._releaseAfter ?? remainingSec)
+      ctx.release(this._releaseAfter ?? secondsUntil(window.resetAt))
       return
     }
 
-    entry.count += 1
     await next()
   }
 }
@@ -480,6 +566,8 @@ export interface ThrottlesExceptionsOptions {
   when?: (error: unknown) => boolean
   /** Custom throttle bucket key (defaults to job name). */
   by?: KeyResolver
+  /** Cache to count in (defaults to the app's own, so every worker counts together). */
+  store?: CounterStore
 }
 
 export class ThrottlesExceptionsMiddlewareImpl implements JobMiddlewareObject {
@@ -488,6 +576,7 @@ export class ThrottlesExceptionsMiddlewareImpl implements JobMiddlewareObject {
   private _backoff?: number | ((attempt: number) => number)
   private _when?: (error: unknown) => boolean
   private _by?: KeyResolver
+  private readonly counter: WindowCounter
 
   constructor(maxAttempts: number, decaySeconds: number, options: ThrottlesExceptionsOptions = {}) {
     this.maxAttempts = Number.isFinite(maxAttempts) ? Math.max(1, maxAttempts) : 1
@@ -495,6 +584,7 @@ export class ThrottlesExceptionsMiddlewareImpl implements JobMiddlewareObject {
     this._backoff = options.backoff
     this._when = options.when
     this._by = options.by
+    this.counter = new WindowCounter(options.store)
   }
 
   backoff(delay: number | ((attempt: number) => number)): this {
@@ -514,20 +604,11 @@ export class ThrottlesExceptionsMiddlewareImpl implements JobMiddlewareObject {
 
   async handle(ctx: JobMiddlewareContext, next: () => Promise<void> | void): Promise<void> {
     const bucketKey = `stacks:queue:throttle:${this._by ? resolveKey(this._by, ctx) : ctx.jobName}`
-    const counters = getThrottleCounters()
-    const now = Date.now()
-    const windowMs = this.decaySeconds * 1000
 
-    let entry = counters.get(bucketKey)
-    if (entry && entry.resetAt <= now) {
-      counters.delete(bucketKey)
-      entry = undefined
-    }
-
-    // Circuit already tripped for this window: release immediately without hitting handler
-    if (entry && entry.count >= this.maxAttempts) {
-      const remainingSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000))
-      ctx.release(remainingSec)
+    // Circuit already tripped for this window: release without hitting the handler
+    const open = await this.counter.peek(bucketKey, this.decaySeconds)
+    if (open && open.count >= this.maxAttempts) {
+      ctx.release(secondsUntil(open.resetAt))
       return
     }
 
@@ -539,19 +620,9 @@ export class ThrottlesExceptionsMiddlewareImpl implements JobMiddlewareObject {
         throw error
       }
 
-      const hitNow = Date.now()
-      let current = counters.get(bucketKey)
-      if (!current || current.resetAt <= hitNow) {
-        if (!current)
-          evictExpiredAndBound(counters, hitNow, (e, ts) => e.resetAt <= ts)
-        current = { count: 0, resetAt: hitNow + windowMs }
-        counters.set(bucketKey, current)
-      }
-      current.count += 1
-
-      if (current.count >= this.maxAttempts) {
-        const remainingSec = Math.max(1, Math.ceil((current.resetAt - hitNow) / 1000))
-        ctx.release(remainingSec)
+      const window = await this.counter.hit(bucketKey, this.decaySeconds)
+      if (window.count >= this.maxAttempts) {
+        ctx.release(secondsUntil(window.resetAt))
         return
       }
 

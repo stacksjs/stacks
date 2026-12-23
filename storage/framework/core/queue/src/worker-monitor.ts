@@ -5,6 +5,8 @@ export interface WorkerSnapshot {
   worker: TrackedWorker
   heartbeatAt: number
   activeJobs: number
+  /** Resident memory of the worker's process. Absent from workers of an older release. */
+  memoryMb?: number
   /** The id a `QueueSupervisor` gave this worker, when one started it. */
   supervisorWorkerId?: string
   metrics: {

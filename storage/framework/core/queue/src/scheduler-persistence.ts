@@ -20,6 +20,7 @@ import type { UnsafeRowsResult } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
 import { buildScheduledJobRow, storeJob } from './utils'
 import { seedStateRow } from './state-row'
+import { createTableIfMissing } from './create-table'
 
 let ensured = false
 
@@ -35,11 +36,12 @@ async function ensureTable(): Promise<boolean> {
     // `VARCHAR(255) PRIMARY KEY` is the framework's portable PK pattern across
     // sqlite / mysql / postgres. The DDL needs no dialect-specific bits; the
     // placeholders in the queries below do, and used not to have them (#2846).
-    await db.unsafe(
+    await createTableIfMissing(
+      db,
       'CREATE TABLE IF NOT EXISTS scheduled_job_runs ('
       + 'job_name VARCHAR(255) PRIMARY KEY, '
       + 'last_run_at VARCHAR(64) NOT NULL)',
-    ).execute()
+    )
     ensured = true
     return true
   }
