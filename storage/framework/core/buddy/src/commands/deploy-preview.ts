@@ -1,4 +1,5 @@
 import { configDnsDomains, desiredDnsRecords, dnsRecordSkipReason } from '@stacksjs/dns'
+import { normalizeEnvironmentName } from '@stacksjs/env/integrations'
 import type { DnsConfig } from '@stacksjs/types'
 import type { TsCloudConfig } from './deploy'
 import { resolveDeploymentMode, resolveDeployPipeline } from './deploy-box-pipeline'
@@ -53,11 +54,34 @@ export interface ResolveDeploymentEnvironmentOptions {
   development?: boolean
 }
 
+/**
+ * The environment a deploy command names. `prod`, `stage` and `dev` are the
+ * long names: the config and the env files are looked up by those, and a
+ * spelling neither knew was deployed as production.
+ */
 export function resolveDeploymentEnvironment(options: ResolveDeploymentEnvironmentOptions): string {
   const requested = options.positional
     || options.option
     || (options.staging ? 'staging' : options.development ? 'development' : 'production')
-  return requested === 'prod' ? 'production' : requested === 'dev' ? 'development' : requested
+  return normalizeEnvironmentName(requested) ?? requested
+}
+
+/**
+ * Why `environment` cannot be deployed, or undefined when it can.
+ *
+ * Only a declared environment has a `domainPrefix`. One the config does not
+ * name keeps every production hostname, so deploying it replaced production
+ * with that environment's build and credentials.
+ */
+export function undeclaredEnvironmentProblem(config: DeploymentPreviewConfig | undefined, environment: string, domain?: string): string | undefined {
+  const declared = Object.keys(config?.environments ?? {})
+  if (environment === 'production' || domain || declared.length === 0 || declared.some(name => normalizeEnvironmentName(name) === environment))
+    return undefined
+  const domains = [...new Set(Object.values(config?.sites ?? {}).flatMap(site => strings(site?.domain)))]
+  if (domains.length === 0)
+    return undefined
+  return `config/cloud.ts declares no '${environment}' environment (it has: ${declared.join(', ')}), so this would deploy to production's addresses: ${domains.join(', ')}. `
+    + `Declare it under \`environments\`, for example ${environment}: { type: '${environment}', domainPrefix: '${environment}' }, or name an address with --domain.`
 }
 
 export function applyDeploymentDomainOverride<T extends DeploymentPreviewConfig>(config: T, domain?: unknown): T {

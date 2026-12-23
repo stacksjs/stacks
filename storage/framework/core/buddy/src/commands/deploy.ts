@@ -43,7 +43,7 @@ import { resolveBackupKey } from '../backup-encryption'
 import { backupPolicyProblems, resolveBackupDestination, resolveBackupPolicy } from '../database-backup'
 import { findUnbackedManagedServices, hasOffsiteBackupDestination, unbackedDataMessage } from '../unbacked-data'
 import { applySecurityWaf } from '../waf-config'
-import { applyDeploymentDomainOverride, createDeploymentPreview, deploymentPreviewJsonPrefix, formatDeploymentPreview, resolveDeploymentEnvironment } from './deploy-preview'
+import { applyDeploymentDomainOverride, createDeploymentPreview, deploymentPreviewJsonPrefix, formatDeploymentPreview, resolveDeploymentEnvironment, undeclaredEnvironmentProblem } from './deploy-preview'
 import { rpxCertificateRenewalScript } from './deploy-cert-renewal'
 import { buildPreviewTeardownScript, previewDomain, previewHasSymlinkPaths, previewTarget, runPreviewDeploy } from './preview-deploy'
 import type { FleetRollingDeployPlan, SshFleetTarget, SshTarget } from './deploy-ssh-target'
@@ -184,7 +184,7 @@ async function findPantryMailBinary(): Promise<string | null> {
 
 async function ensureDeployPrerequisites(verbose = false, environment = 'production', envFile?: string): Promise<void> {
   if (envFile) {
-    const values = await resolveDeployEnvValues(environment as 'production', undefined, envFile)
+    const values = await resolveDeployEnvValues(environment, undefined, envFile)
     if (!values.APP_KEY?.trim()) throw new Error('The selected deployment environment requires APP_KEY')
     return
   }
@@ -1113,7 +1113,7 @@ done`,
 }
 
 export async function resolveDeployEnvValues(
-  environment: 'production' | 'staging' | 'development',
+  environment: string,
   tsCloudConfig?: { project?: { slug?: string } },
   /**
    * Read this file and nothing else. A preview deploys against its base
@@ -1122,13 +1122,11 @@ export async function resolveDeployEnvValues(
    */
   fileOverride?: string,
 ): Promise<Record<string, string>> {
-  const fileName = fileOverride ?? (environment === 'production'
-    ? '.env.production'
-    : environment === 'staging'
-      ? '.env.staging'
-      : existsSync(p.projectPath('.env.development'))
-        ? '.env.development'
-        : '.env')
+  // Any other environment reads its own file. It used to read development's,
+  // so a `qa` release went out with whatever the developer runs locally.
+  const fileName = fileOverride ?? (environment === 'development' && !existsSync(p.projectPath('.env.development'))
+    ? '.env'
+    : envFileForEnvironment(environment))
   const filePath = p.projectPath(fileName)
   if (!existsSync(filePath))
     return {}
@@ -2169,6 +2167,20 @@ export interface TsCloudConfig {
 
 
 /**
+ * Run each site as the environment it is deployed to.
+ *
+ * A site's own `env` wins over the environment's file, and every scaffolded
+ * site declares `APP_ENV: 'production'` there. Staging therefore ran as
+ * production: real mail and payments, and no check that asks which
+ * environment it is in ever saw `staging`. `NODE_ENV` is left alone, because
+ * it selects optimised builds and a staging release wants those too.
+ */
+function nameSitesEnvironment(sites: Record<string, TsCloudSite | null | undefined>, environment: string): Record<string, TsCloudSite | null | undefined> {
+  return Object.fromEntries(Object.entries(sites).map(([name, site]) =>
+    [name, site?.env?.APP_ENV === 'production' ? { ...site, env: { ...site.env, APP_ENV: environment } } : site]))
+}
+
+/**
  * Make the site model environment-aware. For a non-production environment that
  * declares a `domainPrefix` (staging → `staging`, development → `dev`), every
  * site's public domain becomes `<prefix>.<domain>`, and URL values that point at
@@ -2178,8 +2190,11 @@ export interface TsCloudConfig {
  * bare `user@host` (e.g. mail identities) is left alone. Production is untouched.
  */
 export function applyEnvironmentToSites(sites: Record<string, TsCloudSite | null | undefined>, environment: string, config: TsCloudConfig): Record<string, TsCloudSite | null | undefined> {
+  if (environment === 'production')
+    return sites
+  sites = nameSitesEnvironment(sites, environment)
   const prefix: string | undefined = config?.environments?.[environment]?.domainPrefix
-  if (!prefix || environment === 'production')
+  if (!prefix)
     return sites
 
   // Every site's public host(s), longest-first so a redirect/URL that points at
@@ -3390,7 +3405,7 @@ export async function runSshDeploy(args: {
   // Before the environment is read: a mailbox password generated later, by
   // the mail step, would be on the mail server and not in this release.
   if (!holdPublicTls && args.execution !== 'preview')
-    await ensureMailboxPasswords(log, args.envFile ?? (environment === 'staging' ? '.env.staging' : '.env.production'))
+    await ensureMailboxPasswords(log, args.envFile ?? envFileForEnvironment(environment))
   const resolvedDeployEnv = await resolveDeployEnvValues(environment, tsCloudConfig, args.envFile)
   // The credentials the deploy itself runs on stay here: applied to this
   // process further down, never written to a site's .env on the box.
@@ -6742,6 +6757,14 @@ export function deploy(buddy: CLI): void {
   onUnknownSubcommand(buddy, 'deploy')
 }
 
+function refuseUndeclaredEnvironment(config: TsCloudConfig, environment: string, domain?: string): void {
+  const problem = undeclaredEnvironmentProblem(config, environment, domain)
+  if (!problem)
+    return
+  log.error(problem)
+  process.exit(ExitCode.InvalidArgument)
+}
+
 export function runDeployAction(envArg: string | undefined, options: DeployOptions): Promise<void> {
   const environment = resolveDeploymentEnvironment({
     positional: envArg,
@@ -6766,7 +6789,7 @@ const deployToEnvironment = withDeployNotification(
       const deployEnv = deployEnvName
       const selectedEnvFile = explicitDeploymentEnvFile(p.projectPath(), options.envFile)
       if (selectedEnvFile) {
-        const values = await resolveDeployEnvValues(deployEnvName as 'production', undefined, selectedEnvFile)
+        const values = await resolveDeployEnvValues(deployEnvName, undefined, selectedEnvFile)
         for (const [key, value] of Object.entries(values)) process.env[key] = value
       }
       if (holdDnsFlag)
@@ -6797,6 +6820,7 @@ const deployToEnvironment = withDeployNotification(
         if (holdDnsFlag)
           process.env.STACKS_DEPLOY_HOLD_DNS = '1'
         const tsCloudConfig = deploymentRetirements(await loadTsCloudConfig(deployEnvName) ?? {}, options.retireDomains)
+        refuseUndeclaredEnvironment(tsCloudConfig, deployEnvName, options.domain)
         const provider = resolveProvider(tsCloudConfig)
         validateDeploymentProviderInputs(provider, { envFile: selectedEnvFile, retireDomains: options.retireDomains, mode: resolveDeploymentMode(tsCloudConfig) })
         const holdDns = holdDnsFlag || dnsHeld()
@@ -6883,6 +6907,7 @@ const deployToEnvironment = withDeployNotification(
       if (holdDnsFlag)
         process.env.STACKS_DEPLOY_HOLD_DNS = '1'
       const tsCloudConfig = deploymentRetirements(await loadTsCloudConfig(deployEnvName) ?? {}, options.retireDomains)
+      refuseUndeclaredEnvironment(tsCloudConfig, deployEnvName, options.domain)
       validateDeploymentProviderInputs(resolveProvider(tsCloudConfig), { envFile: selectedEnvFile, retireDomains: options.retireDomains, mode: resolveDeploymentMode(tsCloudConfig) })
       const holdPublicTls = holdDnsFlag || dnsHeld()
       // Fly.io runs an image on Machines: no box, no SSH, no CloudFormation.

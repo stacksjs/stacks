@@ -13,6 +13,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { applyEnvironmentToSites } from '../src/commands/deploy'
+import { resolveDeploymentEnvironment, undeclaredEnvironmentProblem } from '../src/commands/deploy-preview'
 
 const helper = join(import.meta.dir, '../src/deploy-environment.ts')
 const KEYS = ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'APP_NAME'] as const
@@ -83,4 +85,34 @@ describe('loadDeploymentEnvironment', () => {
     const { env } = load('sandbox', { ...shell, AWS_SESSION_TOKEN: 'shell-token' })
     expect(env).toMatchObject({ AWS_ACCESS_KEY_ID: FILE_KEY_ID, AWS_SECRET_ACCESS_KEY: 'file-secret', AWS_SESSION_TOKEN: 'file-token' })
   }, 30_000)
+})
+
+describe('naming the environment a deploy is for', () => {
+  const config = {
+    environments: { production: {}, staging: { domainPrefix: 'staging' } },
+    sites: { main: { domain: 'app.test', env: { APP_ENV: 'production', NODE_ENV: 'production' } } },
+  } as any
+
+  it('reads the short names as the environments they mean', () => {
+    expect(resolveDeploymentEnvironment({ positional: 'stage' })).toBe('staging')
+    expect(resolveDeploymentEnvironment({ option: 'Dev' })).toBe('development')
+    expect(resolveDeploymentEnvironment({ positional: 'qa' })).toBe('qa')
+  })
+
+  it('refuses one that would take production\'s addresses', () => {
+    expect(undeclaredEnvironmentProblem(config, 'qa')).toContain('app.test')
+    expect(undeclaredEnvironmentProblem(config, 'staging')).toBeUndefined()
+    expect(undeclaredEnvironmentProblem(config, 'production')).toBeUndefined()
+    expect(undeclaredEnvironmentProblem(config, 'qa', 'qa.app.test')).toBeUndefined()
+    expect(undeclaredEnvironmentProblem({ sites: config.sites } as any, 'qa')).toBeUndefined()
+  })
+
+  it('runs a staging release as staging', () => {
+    const { main } = applyEnvironmentToSites(config.sites, 'staging', config) as any
+    expect(main.env).toEqual({ APP_ENV: 'staging', NODE_ENV: 'production' })
+    expect(main.domain).toBe('staging.app.test')
+    expect((applyEnvironmentToSites(config.sites, 'production', config) as any).main.env.APP_ENV).toBe('production')
+    // With no prefix of its own too, and never over a name the site chose.
+    expect((applyEnvironmentToSites({ a: { env: { APP_ENV: 'demo' } }, b: config.sites.main } as any, 'qa', {} as any) as any)).toMatchObject({ a: { env: { APP_ENV: 'demo' } }, b: { env: { APP_ENV: 'qa' } } })
+  })
 })
