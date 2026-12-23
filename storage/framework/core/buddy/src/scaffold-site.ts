@@ -73,7 +73,7 @@ export const SITE_ONLY_PATHS: readonly string[] = [
   'public/assets/fonts/nps',
   'public/assets/fonts/geist',
   'public/assets/images',
-  'resources/assets/images/bg-img.png',
+  'resources/assets/images/bg-img.jpg',
   'resources/assets/images/marketing-park-camp.svg',
   'resources/assets/images/marketing-park-geyser.svg',
   'resources/assets/images/marketing-park-lighthouse.svg',
