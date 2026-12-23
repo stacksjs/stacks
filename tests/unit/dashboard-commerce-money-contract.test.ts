@@ -235,10 +235,23 @@ describe('storefront money', () => {
 
   test('the place-order action charges with the same rule the pages show, in the cart currency', () => {
     const action = readFileSync(join(defaultsDir, 'app/Actions/Storefront/PlaceOrderAction.ts'), 'utf8')
-    expect(action).toContain('priceStorefront(lines, rules, currency, new Date(), codes)')
-    expect(action).toMatch(/total_amount: priced\.total,\s+discount_amount: priced\.discount,\s+currency,/)
+    expect(action).toContain('priceStorefront(lines, rules, currency, new Date(), codes, await storefrontTaxRates(db))')
+    expect(action).toMatch(/total_amount: priced\.total,\s+discount_amount: priced\.discount,\s+tax_amount: priced\.tax,\s+currency,/)
     for (const page of ['cart.stx', 'checkout/contact.stx', 'checkout/shipping.stx', 'checkout/payment.stx'])
       expect(readFileSync(join(viewsDir, page), 'utf8')).toContain('storefrontCartSummaryAsync(db, row.id, currency)')
+  })
+
+  test('tax is charged on the discounted goods, added to the total, and shown only when there is any', () => {
+    const line = { id: 1, productId: 1, quantity: 1, unitPrice: 4500 }
+    const twenty: DiscountRule = { id: 'twenty', title: '20% off', effect: { type: 'percentage', percent: 20 } }
+    // 9.5% of $36.00, not of $45.00 nor of the $5 shipping.
+    const priced = priceStorefront([line], [twenty], 'USD', new Date(), [], [{ rate: '9.5' }])
+    expect(priced).toMatchObject({ discount: 900, shipping: 500, tax: 342, total: 4442 })
+    expect(pricedSummary(priced, 'USD').taxLabel).toBe(formatCurrency(342, 'USD'))
+
+    const untaxed = priceStorefront([line], [twenty], 'USD')
+    expect(untaxed).toMatchObject({ tax: 0, total: 4100 })
+    expect(pricedSummary(untaxed, 'USD').taxLabel).toBe('')
   })
 
   test('automatic discounts price the cart, and shipping follows the discounted subtotal', () => {

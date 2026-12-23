@@ -77,9 +77,10 @@ const items = found.items
 // (app/Actions/Storefront/_shipping.ts), in minor units, so the running
 // totals on every checkout step match what gets charged.
 const subtotal = items.reduce((s: number, i: StorefrontLineItem) => s + i.lineTotal, 0)
-const summary = found.summary ?? { ...storefrontSummary(subtotal, storefrontCurrency(cart?.currency)), discountLabel: '', discountTitle: '' }
+const summary = found.summary ?? { ...storefrontSummary(subtotal, storefrontCurrency(cart?.currency)), discountLabel: '', discountTitle: '', taxLabel: '' }
 const discountLabel = summary.discountLabel
 const discountTitle = summary.discountTitle
+const taxLabel = summary.taxLabel
 const subtotalLabel = summary.subtotalLabel
 const shippingLabel = summary.shippingLabel
 const totalLabel = summary.totalLabel
@@ -183,6 +184,7 @@ const formError = requestContext.formError()
           :items="items"
           subtotalLabel="{{ subtotalLabel }}"
           shippingLabel="{{ shippingLabel }}"
+          taxLabel="{{ taxLabel }}"
           totalLabel="{{ totalLabel }}"
           freeShippingNote="{{ freeShippingNote }}"
           discountLabel="{{ discountLabel }}"

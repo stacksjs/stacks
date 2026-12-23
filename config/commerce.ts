@@ -23,7 +23,7 @@ export default {
   /** Default storefront currency (ISO 4217). */
   currency: 'USD',
 
-  /** Default tax rate applied when a product/region rule doesn't override. */
+  /** Storefront tax as a percentage (9.5 is 9.5%), used when no active tax rate is marked default. */
   defaultTaxRate: 0,
 
   /**

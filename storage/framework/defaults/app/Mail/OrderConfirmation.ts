@@ -22,6 +22,8 @@ export interface OrderConfirmationOptions {
   /** What the discount was ("BUY 4, GET 4 FREE"). */
   discountTitle?: string
   shipping: number
+  /** The row is left out when 0. */
+  tax?: number
   total: number
   shippingAddress?: string
   /** Absolute URL the receipt CTA should link to (e.g. `/orders/123?key=...`). */
@@ -64,6 +66,7 @@ export async function sendOrderConfirmation(options: OrderConfirmationOptions): 
       shippingLabel: formatCurrency(options.shipping, currency),
       discountLabel: options.discount ? `-${formatCurrency(options.discount, currency)}` : '',
       discountTitle: options.discountTitle || '',
+      taxLabel: options.tax ? formatCurrency(options.tax, currency) : '',
       totalLabel: formatCurrency(options.total, currency),
       shippingAddress: options.shippingAddress || '',
       appName,

@@ -18,7 +18,7 @@
 
 import type { ApplyDiscountsInput, AppliedDiscount, DiscountResult, DiscountRule, DiscountTarget, VolumeTier } from './engine'
 import type { CouponRow, DiscountRow } from './rules'
-import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { formatDate } from '@stacksjs/orm'
 import { applyDiscounts } from './engine'
@@ -51,24 +51,40 @@ export async function fetchRules(options: FetchRulesOptions = {}): Promise<Disco
   }
 
   if (codes.length) {
-    const wanted = new Set(codes.map(c => c.toUpperCase()))
-    // Codes compare case-insensitively, which a plain `IN` does not do on every
-    // dialect, so the candidates are narrowed in SQL and matched here.
-    const coded = await q.selectFrom('discounts').where('code', 'is not', null).selectAll().execute() as DiscountRow[]
-    for (const row of coded) {
-      if (row.code && wanted.has(row.code.toUpperCase()))
-        rules.push(ruleFromDiscount(row))
-    }
+    for (const row of await fetchByCode<DiscountRow>('discounts', codes))
+      rules.push(ruleFromDiscount(row))
     if (options.includeCoupons !== false) {
-      const coupons = await q.selectFrom('coupons').selectAll().execute() as CouponRow[]
-      for (const row of coupons) {
-        if (row.code && wanted.has(row.code.toUpperCase()) && !rules.some(r => r.code?.toUpperCase() === row.code.toUpperCase()))
+      for (const row of await fetchByCode<CouponRow>('coupons', codes)) {
+        if (row.code && !rules.some(r => r.code?.toUpperCase() === row.code.toUpperCase()))
           rules.push(ruleFromCoupon(row))
       }
     }
   }
 
   return rules
+}
+
+/**
+ * The rows of `table` whose code is one of `codes`, whatever its case.
+ *
+ * Asked of the database. Every code a store ever issued used to be read and
+ * compared here, on each cart page and each checkout.
+ */
+export async function fetchByCode<Row extends { code?: string | null }>(table: 'discounts' | 'coupons', codes: readonly string[], conn: any = db): Promise<Row[]> {
+  const typed = [...new Set(codes.map(code => String(code).trim()).filter(Boolean))]
+  if (typed.length === 0)
+    return []
+  const wanted = new Set(typed.map(code => code.toUpperCase()))
+  // SQLite's UPPER() leaves accented letters alone, so a code is also looked
+  // for as it was typed and in capitals.
+  const exact = [...new Set([...typed, ...wanted])]
+  const { param } = sqlHelpers(getDatabaseDialect())
+  const list = (count: number, from: number) => Array.from({ length: count }, (_, index) => param(from + index)).join(', ')
+  const rows = await conn.unsafe(
+    `SELECT * FROM ${table} WHERE UPPER(code) IN (${list(wanted.size, 1)}) OR code IN (${list(exact.length, wanted.size + 1)})`,
+    [...wanted, ...exact],
+  ).execute() as Row[]
+  return rows.filter(row => row.code && wanted.has(row.code.toUpperCase()))
 }
 
 export interface PriceInput extends Omit<ApplyDiscountsInput, 'rules'> {

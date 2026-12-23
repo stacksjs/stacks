@@ -12,6 +12,7 @@ const subtotalLabel = props.subtotalLabel || ''
 const shippingLabel = props.shippingLabel || ''
 const discountLabel = props.discountLabel || ''
 const discountTitle = props.discountTitle || ''
+const taxLabel = props.taxLabel || ''
 const totalLabel = props.totalLabel || ''
 const shippingAddress = props.shippingAddress || ''
 const year = props.year || new Date().getFullYear()
@@ -58,6 +59,12 @@ const year = props.year || new Date().getFullYear()
       <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;">Shipping</td>
       <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;text-align:right;white-space:nowrap;">{{ shippingLabel }}</td>
     </tr>
+    @if (taxLabel)
+    <tr>
+      <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;">Tax</td>
+      <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;text-align:right;white-space:nowrap;">{{ taxLabel }}</td>
+    </tr>
+    @endif
     <tr>
       <td class="email-summary-total" style="padding:12px 0 0;color:#18181b;font-size:16px;font-weight:600;">Total</td>
       <td class="email-summary-total" style="padding:12px 0 0;color:#18181b;font-size:16px;font-weight:600;text-align:right;white-space:nowrap;">{{ totalLabel }}</td>

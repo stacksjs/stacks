@@ -1,7 +1,10 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { upsells } from '@stacksjs/commerce'
+import { breakdownFor } from '@stacksjs/commerce/sales-tax'
+import { db } from '@stacksjs/database/runtime'
 import { refuse } from '@stacksjs/router'
 import { orderForKey } from '../../Storefront/OrderKey'
+import { storefrontTaxRates } from '../../Storefront/StorefrontPricing'
 import { storefrontUpsellCharger } from '../../Storefront/UpsellCharge'
 
 /**
@@ -27,6 +30,8 @@ export default new Action({
     if (!order)
       return refuse('We could not find that order.', { status: 404 })
 
+    // An order that was taxed has its additions taxed; the page says so.
+    const taxRates = Number(order.tax_amount) > 0 ? await storefrontTaxRates(db) : []
     const variant = request.get('variant_id')
     const result = await upsells.acceptOffer({
       orderId: Number(order.id),
@@ -35,6 +40,7 @@ export default new Action({
       variantId: variant == null || variant === '' ? null : Number(variant),
       quantity: Number(request.get('quantity')),
       charge: await storefrontUpsellCharger(order),
+      taxFor: amount => breakdownFor(amount, taxRates).tax,
     })
 
     if (result.ok)

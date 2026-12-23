@@ -12,7 +12,7 @@ import { readCartCookie } from '../../Storefront/CartCookie'
 import { refreshCartTotals } from '../../Storefront/CartItems'
 import { DISCOUNT_CODE_MESSAGES } from '../../Storefront/DiscountCodeMessages'
 import { storefrontCurrency } from '../../Storefront/StorefrontMoney'
-import { priceStorefront } from '../../Storefront/StorefrontPricing'
+import { priceStorefront, storefrontTaxRates } from '../../Storefront/StorefrontPricing'
 
 class CartChanged extends Error {}
 class DiscountUnavailable extends Error {}
@@ -157,7 +157,7 @@ export default new Action({
       // An app that has not migrated the discounts table yet sells at full price.
       console.warn(`[PlaceOrderAction] automatic discounts unavailable: ${error instanceof Error ? error.message : String(error)}`)
     }
-    const priced = priceStorefront(lines, rules, currency, new Date(), codes)
+    const priced = priceStorefront(lines, rules, currency, new Date(), codes, await storefrontTaxRates(db))
 
     // The code was good when it was applied; it can have expired or run out
     // since. Say so and take it off, rather than charge a price the shopper
@@ -202,6 +202,7 @@ export default new Action({
         order_type: 'shipping',
         total_amount: priced.total,
         discount_amount: priced.discount,
+        tax_amount: priced.tax,
         currency,
         delivery_fee: priced.shipping,
         delivery_address: fullAddress,
@@ -305,6 +306,7 @@ export default new Action({
         discount: priced.discount,
         discountTitle,
         shipping: priced.shipping,
+        tax: priced.tax,
         total: priced.total,
         shippingAddress: fullAddress,
         orderUrl: `${baseUrl}/orders/${order.id}?key=${encodeURIComponent(key)}`,
@@ -322,6 +324,7 @@ export default new Action({
       subtotal: priced.subtotal,
       discount: priced.discount,
       shipping: priced.shipping,
+      tax: priced.tax,
     }
   },
 })

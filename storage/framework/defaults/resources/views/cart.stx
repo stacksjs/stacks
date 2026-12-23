@@ -96,9 +96,10 @@ const subtotal = items.reduce((sum: number, i: StorefrontLineItem) => sum + i.li
 // Pre-format every amount so the OrderSummary component template doesn't
 // have to format a defineProps local — STX's SSR pass doesn't reliably
 // expose those locals, so callers do the formatting.
-const summary = found.summary ?? { ...storefrontSummary(subtotal, storefrontCurrency(cart?.currency)), discountLabel: '', discountTitle: '' }
+const summary = found.summary ?? { ...storefrontSummary(subtotal, storefrontCurrency(cart?.currency)), discountLabel: '', discountTitle: '', taxLabel: '' }
 const discountLabel = summary.discountLabel
 const discountTitle = summary.discountTitle
+const taxLabel = summary.taxLabel
 const subtotalLabel = summary.subtotalLabel
 const shippingLabel = summary.shippingLabel
 const totalLabel = summary.totalLabel
@@ -193,6 +194,7 @@ const codeValue = requestContext.old('code', '')
           <OrderSummary
             subtotalLabel="{{ subtotalLabel }}"
             shippingLabel="{{ shippingLabel }}"
+            taxLabel="{{ taxLabel }}"
             totalLabel="{{ totalLabel }}"
             freeShippingNote="{{ freeShippingNote }}"
             discountLabel="{{ discountLabel }}"

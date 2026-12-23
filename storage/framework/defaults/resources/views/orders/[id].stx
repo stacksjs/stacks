@@ -184,7 +184,7 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
               @if (offer.message)
                 <p class="mt-1 text-sm text-stone-700">{{ offer.message }}</p>
               @endif
-              <p class="mt-1 text-stone-500 text-xs">Only on this page, until {{ offer.expiresLabel }}. Charged to the payment method you just used.</p>
+              <p class="mt-1 text-stone-500 text-xs">Only on this page, until {{ offer.expiresLabel }}. Charged to the payment method you just used{{ taxLabel ? ', plus tax' : '' }}.</p>
             </div>
           </div>
 

@@ -102,9 +102,27 @@ try {
   await run(CheckoutContact, { email: 'ada@example.test' })
   await run(CheckoutShipping, { shipping_name: 'Ada Lovelace', shipping_address: '12 Analytical Way', shipping_city: 'London', shipping_state: 'LDN', shipping_zip: 'N1 9GU' })
 
+  // Two active rates, one of them the default: only that one is charged, and
+  // the page the shopper last saw says the same total as the order.
+  const { storefrontCartSummaryAsync, storefrontTaxRates } = await import('../../../storage/framework/defaults/app/Storefront/StorefrontPricing')
+  assert.deepEqual(await storefrontTaxRates(db), [], `${dialect}: no tax until the store sets one`)
+  for (const [name, rate, isDefault] of [['Elsewhere', 20, false], ['Sales tax', 9.5, true]] as const)
+    await db.insertInto('tax_rates').values({ name, rate, type: 'Sales Tax', country: 'US', region: 'North America', status: 'active', is_default: isDefault, uuid: crypto.randomUUID() } as never).execute()
+  await db.insertInto('discounts').values({ uuid: crypto.randomUUID(), title: 'Welcome', code: 'Welcome10', type: 'percentage', value: 10, usage_count: 0, is_active: true } as never).execute()
+  await db.insertInto('discounts').values({ uuid: crypto.randomUUID(), title: 'Somebody else', code: 'OTHER', type: 'percentage', value: 50, usage_count: 0, is_active: true } as never).execute()
+  const { discounts } = await import('@stacksjs/commerce')
+  assert.deepEqual((await discounts.fetchRules({ codes: ['welcome10'] })).map(rule => rule.code), ['Welcome10'], `${dialect}: a code is found whatever its case`)
+  await db.updateTable('carts').set({ discount_code: 'Welcome10' } as never).where('id', '=', added.cart_id).execute()
+  const shown = await storefrontCartSummaryAsync(db, added.cart_id, 'USD')
+
   const placed = await run(PlaceOrder, {})
+  // 3 x $125.00 less 10% is $337.50, and 9.5% of that is $32.06.
+  assert.equal(placed.tax, 3206, `${dialect}: the default rate, on the discounted goods`)
+  assert.equal(placed.total, 33750 + 3206)
+  assert.equal(shown?.total, placed.total, `${dialect}: the page showed what was charged`)
   const order = await one('orders', 'id', placed.order_id)
   assert.equal(Number(order.total_amount), placed.total, `${dialect}: the order's total`)
+  assert.equal(Number(order.tax_amount), 3206, `${dialect}: the order records its tax`)
   assert.equal(Number((await one('order_items', 'order_id', order.id)).quantity), 3, `${dialect}: the order line`)
   assert.equal(Number((await one('products', 'slug', 'trail-runner')).inventory_count), 7, `${dialect}: stock is taken`)
   assert.equal((await one('customers', 'email', 'ada@example.test')).name, 'Ada Lovelace', `${dialect}: the customer`)

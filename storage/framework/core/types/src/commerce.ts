@@ -50,7 +50,10 @@ export interface CommerceOptions {
   env?: string[]
   /** Default storefront currency (ISO 4217), e.g. `'USD'`. */
   currency?: string
-  /** Default tax rate applied when no product/region rule overrides. */
+  /**
+   * Storefront tax, as a percentage (`9.5` is 9.5%), charged when no active
+   * `tax_rates` row is marked default. 0 charges none.
+   */
   defaultTaxRate?: number
   /**
    * Benefit auctions: lots, proxy bidding, anti-sniping, pledges and
