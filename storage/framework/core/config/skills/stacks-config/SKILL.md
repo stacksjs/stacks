@@ -136,7 +136,10 @@ Default view selection uses `resolveViewPatterns` and the exported bundle
 metadata. Request-local configuration context lives in `request-context.ts`:
 `useRequestEvent()` reads the scoped request snapshot, while entrypoints
 install scopes. Request context must be established per request; globals or
-cached snapshots cannot represent concurrent users.
+cached snapshots cannot represent concurrent users. A custom view server calls
+`enterRequestScope(request)` as the first statement of stx's `onRequest` hook:
+after an `await` it reaches no script. `runWithViewRequestScopes()` in
+`@stacksjs/server` wraps a render with that request's cache and feature flags.
 
 ## Configuration paths
 

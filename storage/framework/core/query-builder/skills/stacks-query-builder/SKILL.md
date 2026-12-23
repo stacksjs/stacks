@@ -50,6 +50,10 @@ await db.insertInto('users')
   .values({ name: 'Alice', email: 'alice@example.com' })
   .execute()
 
+// Insert what is new, skip rows that hit a unique key. Returns the number inserted.
+// A model does it too, with its casts and defaults: `await User.insertOrIgnore(rows)`
+db.insertOrIgnore('users', rows)
+
 // Update
 await db.updateTable('users')
   .set({ active: false })
