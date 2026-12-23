@@ -230,7 +230,7 @@ export async function startProductionServer(options?: { port?: string | number, 
   const { ensureDiscoveredPackages } = await import('@stacksjs/actions')
   await ensureDiscoveredPackages()
 
-  const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isDeployedEnvironment, loadRouteRedirects, resolveApiBase, resolveApiProxyRules, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirectRules, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
+  const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isDeployedEnvironment, loadRouteRedirects, resolveApiBase, resolveApiProxyRules, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirectRules, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress, withIndexingRule } = await import('@stacksjs/server')
   // The one copy of this. It used to be duplicated here verbatim — the shared
   // module was extracted precisely so the dev and production servers could not
   // drift, and then this half kept its own.
@@ -407,6 +407,7 @@ export async function startProductionServer(options?: { port?: string | number, 
       // deploy, which restarts this process; the TTL is for
       // `seo.sitemap.entries()`, which may read rows that change without one.
       const { createSiteSeoHandler, describeSeoAtBoot } = await import('@stacksjs/actions/seo')
+      const headerRules = withIndexingRule(config.server?.headers, config.app?.seo?.index)
       const seoOptions = { root: process.cwd(), seo: config.app?.seo, appUrl: config.app?.url }
       const siteSeo = createSiteSeoHandler({ ...seoOptions, cacheTtlMs: 10 * 60 * 1000 })
       for (const note of await describeSeoAtBoot(seoOptions).catch(() => []))
@@ -801,7 +802,7 @@ export async function startProductionServer(options?: { port?: string | number, 
 
           // Stamp the selected response, including CMS replacements and errors.
           const securityResponse = applyViewSecurityHeaders(req, current, embeddableRules)
-          const secured = applyResponseHeaders(req, securityResponse ?? current, config.server?.headers)
+          const secured = applyResponseHeaders(req, securityResponse ?? current, headerRules)
             ?? securityResponse ?? (current === response ? undefined : current)
           if (!safeMethod) {
             finishRequestCapture(req, secured ?? response)

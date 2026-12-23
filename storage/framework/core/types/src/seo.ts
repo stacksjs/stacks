@@ -35,6 +35,15 @@ export interface SeoOptions {
    */
   handwritten?: 'prefer' | 'replace'
 
+  /**
+   * Whether search engines may list this environment's pages. When they may
+   * not, every response says `X-Robots-Tag: noindex, nofollow`.
+   *
+   * Defaults to production only, so a staging site does not compete with the
+   * real one. A password protected environment is never listed.
+   */
+  index?: boolean
+
   /** `/sitemap.xml`, or `false` to not serve one. */
   sitemap?: false | SeoSitemapOptions
 
