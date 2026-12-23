@@ -69,7 +69,7 @@
     "@stacksjs/logging": "workspace:*",
     "@stacksjs/path": "workspace:*",
     "@stacksjs/storage": "workspace:*",
-    "@stacksjs/ts-cloud": "^0.16.188"
+    "@stacksjs/ts-cloud": "^0.17.5"
   },
   "devDependencies": {
     "@stacksjs/strings": "workspace:*",

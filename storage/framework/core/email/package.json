@@ -72,7 +72,7 @@
     "@stacksjs/storage": "workspace:*",
     "@stacksjs/strings": "workspace:*",
     "@stacksjs/stx": "^0.2.1067",
-    "@stacksjs/ts-cloud": "^0.16.188",
+    "@stacksjs/ts-cloud": "^0.17.5",
     "@stacksjs/utils": "workspace:*"
   },
   "devDependencies": {
