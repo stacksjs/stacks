@@ -991,8 +991,11 @@ export async function copyFeatureMigrations(
   }
 
   const defaults = options.defaultsRoot ?? packagedDefaultsRoot(root)
-  if (!defaults)
-    throw new Error(`@stacksjs/defaults is not installed, so there are no ${feature} migrations to copy. Install the project's dependencies first.`)
+  if (!defaults) {
+    throw new Error(existsSync(join(root, 'node_modules/@stacksjs/defaults/build.ts'))
+      ? `This framework checkout has not built @stacksjs/defaults, so there are no ${feature} migrations to copy. Run \`bun build.ts\` in storage/framework/core/defaults first.`
+      : `@stacksjs/defaults is not installed, so there are no ${feature} migrations to copy. Install the project's dependencies first.`)
+  }
 
   const source = join(defaults, 'project/database/migrations')
   const sourceFiles = readdirSync(source).filter(file => migrationOwnerInDir(source, file) === feature).sort()
@@ -1373,7 +1376,7 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
         process.exit(ExitCode.Success)
       }
       catch (err) {
-        console.error(`✗ Failed to install ${feature}:`, err)
+        console.error(`✗ Failed to install ${feature}:`, err instanceof Error ? err.message : err)
         process.exit(ExitCode.FatalError)
       }
     })
@@ -1435,7 +1438,7 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
         process.exit(ExitCode.Success)
       }
       catch (err) {
-        console.error(`✗ Failed to uninstall ${feature}:`, err)
+        console.error(`✗ Failed to uninstall ${feature}:`, err instanceof Error ? err.message : err)
         process.exit(ExitCode.FatalError)
       }
     })
@@ -1528,7 +1531,7 @@ function registerStatus(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
       catch (err) {
-        console.error('✗ Failed to read feature status:', err)
+        console.error('✗ Failed to read feature status:', err instanceof Error ? err.message : err)
         process.exit(ExitCode.FatalError)
       }
     })

@@ -327,7 +327,7 @@ export function make(buddy: CLI): void {
         await scaffoldCrud(name, options)
       }
       catch (err) {
-        console.error('scaffold:crud failed:', err)
+        console.error('scaffold:crud failed:', err instanceof Error ? err.message : err)
         process.exit(ExitCode.FatalError)
       }
     })
