@@ -14,7 +14,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 Load only when your task touches that area:
 
-- [Drivers, Seeders, Locks, and Temporal Values](references/drivers-and-seeders.md) - model factories & `Seeder` classes, Turso/libSQL, driver conformance, `sqlDateTime`/`parseSqlDate`, Postgres UTC & `preparedStatements: false`, `lockRows`, `claimRowLease`, DynamoDB, and validator type guards.
+- [Drivers, Seeders, Locks, and Temporal Values](references/drivers-and-seeders.md) - model factories & `Seeder` classes, Turso/libSQL, driver conformance, `sqlDateTime`/`parseSqlDate`, Postgres UTC & `preparedStatements: false`, `lockRow`/`lockRows`, `sqliteWriteOptions`, `claimRowLease`, `Outbox`, `resolvedDatabaseConfig`, DynamoDB, and validator type guards.
 - [Audit hash chains](AUDIT-CHAINS.md) - hash-chained audit tables (append, verify, export, prune).
 - [TLS to the database server](TLS.md) - `DB_SSL` and compliance TLS policy.
 - [Database backups](BACKUPS.md) - `buddy db:backup`, encryption, offsite copies, and restore tests.
@@ -84,6 +84,7 @@ const h = sqlHelpers('sqlite') // isPostgres, isMysql, isSqlite, now, boolTrue, 
 
 - **Sync throws, never `.catch()`:** calling `.catch()` on a synchronous `db.*` or `Model.*` return throws `TypeError: catch is not a function`; wrap in `try`/`catch`.
 - **Default `.env` vs shipped config:** shipped `config/database.ts` defaults to `sqlite`, while some scaffolded `.env` templates point `DB_CONNECTION=postgres`; set `DB_CONNECTION=sqlite` + `DB_DATABASE_PATH=database/stacks.sqlite` for zero-server local dev.
+- **Read, then write needs a lock:** call `lockRow(tx, ...)` before deciding on a row another request can change (stock, balances, one-time codes); see the reference.
 - **SQLite WAL/SHM sidecars:** when copying or replacing a `.sqlite` file, always remove its `-wal` and `-shm` sidecar files too or SQLite replays stale state over your copy.
 - **Never point tests at your dev SQLite file:** dev DBs often hold real local data; `bootTestEnvironment()` isolates tests to a temp SQLite file (see `stacks-testing`).
 - **`resetDatabase()` drops ALL tables** (including auth/jobs); `freshSeed()` truncates via `deleteFrom()`. Dev only.
