@@ -62,6 +62,11 @@ response.view('<h1>Hi</h1>')            // HTML (there is no response.html())
 
 Error factories: `createErrorResponse`, `createMiddlewareErrorResponse`, `createValidationErrorResponse`, `createNotFoundResponse` (shape: `{ error, message, status, timestamp, details? }`).
 
+- **HTML or JSON:** `wantsHtml(req)` from `@stacksjs/router` reads `Accept` weights, for an action that redirects a form post but answers an API client with JSON.
+- **CSRF outside the router:** the router seeds and checks the double-submit cookie itself. For a handler it does not own, use `generateCsrfToken()`, `createCsrfCookie()` and `csrfCookieToken(req)` from `@stacksjs/router`.
+- **Rate limits in tests:** `resetRateLimiters()` after changing limits or storage, or a limiter from an earlier test keeps counting. `useRateLimitStorage(storage | null)` swaps the store.
+- **Named routes:** `listNamedRoutes()` and `routeParams('orders.show')` list names and placeholders.
+
 ## Default API route families and health probes
 
 Inspect mounted routes with `buddy route:list`. Available bundles (selected by `app/Routes.ts`, `STACKS_DEFAULT_ROUTES`, and feature gates):
