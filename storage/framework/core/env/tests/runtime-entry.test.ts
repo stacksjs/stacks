@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -41,7 +41,7 @@ function childResult(fixture: string, args: string[] = []): Record<string, unkno
     },
   })
 
-  expect(child.exitCode).toBe(0)
+  expect(child.exitCode, child.stderr.toString()).toBe(0)
   const lines = child.stdout.toString().trim().split('\n')
   return JSON.parse(lines.at(-1)!) as Record<string, unknown>
 }
@@ -83,11 +83,14 @@ describe('env runtime entry', () => {
   })
 
   test('built public entries share runtime and plugin state', () => {
-    const build = Bun.spawnSync([process.execPath, 'run', 'build'], {
-      cwd: packageRoot,
-      env: process.env,
-    })
-    expect(build.exitCode).toBe(0)
+    // The built entries import @stacksjs/path by its built entry, which a fresh
+    // clone or git worktree does not have yet.
+    const pathRoot = resolve(packageRoot, '../path')
+
+    for (const cwd of existsSync(join(pathRoot, 'dist/project.js')) ? [packageRoot] : [pathRoot, packageRoot]) {
+      const build = Bun.spawnSync([process.execPath, 'run', 'build'], { cwd, env: process.env })
+      expect(build.exitCode, build.stderr.toString()).toBe(0)
+    }
 
     const rootEntry = join(packageRoot, 'dist/index.js')
     const runtimeEntry = join(packageRoot, 'dist/runtime.js')
