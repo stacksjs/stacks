@@ -30,6 +30,7 @@ const REGISTRIES = [
   { file: 'listeners', exportName: 'listeners' },
   { file: 'policies', exportName: 'policies' },
   { file: 'middleware', exportName: 'middleware' },
+  { file: 'validators', exportName: 'validators' },
   { file: 'emails', exportName: 'emails' },
 ] as const
 
@@ -106,10 +107,14 @@ describe('the generated name registries', () => {
   it('reaches the framework defaults, not just the application', async () => {
     const middleware = await load('middleware', 'middleware')
     const policies = await load('policies', 'policies')
+    const validators = await load('validators', 'validators')
 
-    // Both ship with Stacks and neither exists in this app's own directories.
+    // All three ship with Stacks and none exist in this app's own directories.
     expect(middleware.Signed).toBeDefined()
     expect(policies.PostPolicy).toBeDefined()
+    expect(validators.Unique).toBeDefined()
+    expect(validators.Exists).toBeDefined()
+    expect(validators.UniqueEmail).toBeDefined()
   })
 
   it('email templates prefer .stx over .html, as the resolver does', async () => {

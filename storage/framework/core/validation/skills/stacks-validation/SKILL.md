@@ -344,5 +344,5 @@ Execution semantics:
   and augments `StacksValidatorTypeRegistry` in `storage/framework/types/registries.d.ts`
   so `Action.validations` rejects unknown validator names at compile time and
   preserves `request.getValidated()` / OpenAPI inference.
-- **Non-HTTP actions:** `validateActionPayload(validations, data)` from
+- **Non-HTTP actions:** `validateActionPayload(data, validations)` from
   `@stacksjs/router` runs the same two-phase pipeline with `ctx.request === undefined`.

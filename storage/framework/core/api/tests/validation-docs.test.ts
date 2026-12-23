@@ -7,7 +7,8 @@
 // `message`, now reach the query parameter and the body property.
 
 import { describe, expect, it } from 'bun:test'
-import { buildRequestBody, validationFieldSchema, validationQueryParameters } from '../src/generate-openapi'
+import { defineValidator } from '@stacksjs/validation'
+import { buildRequestBody, resolveValidationsForOpenApi, validationFieldSchema, validationQueryParameters } from '../src/generate-openapi'
 
 const rule = (extra: Record<string, unknown> = {}) => ({ name: 'string', rules: [{ name: 'max', params: { max: 64 } }], validate: () => ({ valid: true }), ...extra })
 
@@ -54,5 +55,43 @@ describe('validation documentation', () => {
 
     expect(schema.schema.properties.name).toEqual({ type: 'string', maxLength: 64, description: 'The key\'s label in the dashboard.', example: 'Checkout' })
     expect(schema.example).toEqual({ name: 'Checkout' })
+  })
+
+  it('extracts OpenAPI schemas and required flags from named and inline custom validators', async () => {
+    const inlineValidator = defineValidator({
+      name: 'DisplayCode',
+      rule: s => s.string().min(4).required(),
+      description: 'Short organization code.',
+      example: 'ACME',
+      validate: () => true,
+    })
+
+    const resolved = await resolveValidationsForOpenApi({
+      email: 'UniqueEmail',
+      code: inlineValidator,
+      slug: { rule: rule(), validator: 'Unique:posts,slug', description: 'Unique slug.', example: 'hello-world' },
+    })
+
+    const body = buildRequestBody(resolved)
+    const content = body.content['application/json'] as {
+      schema: { properties: Record<string, Record<string, unknown>>, required?: string[] }
+      example?: Record<string, unknown>
+    }
+
+    expect(content.schema.properties.email).toEqual({ type: 'string', format: 'email' })
+    expect(content.schema.properties.code).toEqual({
+      type: 'string',
+      minLength: 4,
+      description: 'Short organization code.',
+      example: 'ACME',
+    })
+    expect(content.schema.properties.slug).toEqual({
+      type: 'string',
+      maxLength: 64,
+      description: 'Unique slug.',
+      example: 'hello-world',
+    })
+    expect(content.schema.required).toEqual(['email', 'code'])
+    expect(content.example).toEqual({ email: 'user@example.com', code: 'ACME', slug: 'hello-world' })
   })
 })

@@ -32,6 +32,7 @@ import {
   scaffoldRule,
   scaffoldSeeder,
   scaffoldTest,
+  scaffoldValidator,
 } from '../src/make-scaffolds'
 
 const tempDirs: string[] = []
@@ -78,6 +79,7 @@ describe('Wave C lazy command registry wiring', () => {
     'make:controller',
     'make:observer',
     'make:rule',
+    'make:validator',
     'make:channel',
     'make:exception',
     'make:enum',
@@ -493,6 +495,12 @@ describe('stub:publish and all 11 make:* scaffolding generators', () => {
     expect(rule.path).toEndWith('app/Rules/ValidCoupon.ts')
     expect(rule.content).toContain('passes(')
     expect(rule.content).toContain('validate(')
+
+    const validator = scaffoldValidator('Auth/UniqueUserEmail', { cwd: dir })
+    expect(validator.path).toEndWith('app/Validators/Auth/UniqueUserEmail.ts')
+    expect(validator.content).toContain('defineValidator')
+    expect(validator.content).toContain('name: \'UniqueUserEmail\'')
+    expect(validator.content).toContain('async validate(')
 
     const channel = scaffoldChannel('OrderChannel', { cwd: dir })
     expect(channel.path).toEndWith('app/Broadcasting/OrderChannel.ts')
