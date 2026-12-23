@@ -53,7 +53,7 @@ export function resolveDefaultMailDriver(input: {
   // Connected, and running where mail should really go out. Elsewhere the
   // configured default stands, which for an app is the log driver: a
   // developer's machine must not send real mail because a key is in `.env`.
-  if (input.commshqKey && ['production', 'staging'].includes(String(input.environment || '')))
+  if (input.commshqKey && ['production', 'prod', 'staging', 'stage'].includes(String(input.environment || '')))
     return 'commshq'
   return input.configured || 'ses'
 }

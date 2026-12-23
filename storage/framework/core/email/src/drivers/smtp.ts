@@ -28,7 +28,7 @@ export function ownMailHost(
   email: { domain?: unknown, server?: { enabled?: unknown, subdomain?: unknown } } | null | undefined,
   environment: string | undefined = process.env.APP_ENV,
 ): string | undefined {
-  if (!['production', 'staging'].includes(String(environment || '')))
+  if (!['production', 'prod', 'staging', 'stage'].includes(String(environment || '')))
     return undefined
   if (email?.server?.enabled !== true)
     return undefined

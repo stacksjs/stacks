@@ -118,6 +118,8 @@ describe('the mail host of an app that runs its own mail', () => {
     const { ownMailHost } = await import('../src/drivers/smtp')
     expect(ownMailHost({ domain: 'votescape.org', server: { enabled: true } }, 'production')).toBe('mail.votescape.org')
     expect(ownMailHost({ domain: 'Votescape.org', server: { enabled: true, subdomain: 'smtp' } }, 'staging')).toBe('smtp.votescape.org')
+    expect(ownMailHost({ domain: 'votescape.org', server: { enabled: true } }, 'prod')).toBe('mail.votescape.org')
+    expect(ownMailHost({ domain: 'votescape.org', server: { enabled: true } }, 'stage')).toBe('mail.votescape.org')
   })
 
   it('is nothing on a developer\'s machine, for an app without mail, or for a placeholder domain', async () => {
