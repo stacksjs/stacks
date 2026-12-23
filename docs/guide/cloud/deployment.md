@@ -91,7 +91,11 @@ buddy cloud:add --jump-box
 ```
 
 `buddy cloud:remove` and `buddy cloud:cleanup` are destructive and require confirmation unless
-`--yes` is supplied intentionally.
+`--yes` is supplied intentionally. `cloud:cleanup` exits with an error, and lists what is left, when
+any step fails.
+
+`buddy cloud:invalidate-cache --paths /blog,/pricing` drops only those paths. CloudFront also takes a
+`*` at the end of a path; Cloudflare takes exact paths.
 
 ## Hetzner Cloud (`provider: 'hetzner'`)
 

@@ -8,112 +8,8 @@ import { intro, italic, log, onUnknownSubcommand, outro, prompts, runCommand, te
 import { path as p } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import { resultFailed } from '../result'
+import { cdnPurgeRequest, confirmDeletion, runCleanupSteps, useAwsCredentials } from '../cloud-operations'
 import { isSshPipelineProvider, sshFleetFromConfigAndState } from './deploy-ssh-target'
-
-/**
- * Create a temporary IAM role to allow CloudFormation to delete a stuck stack
- * Uses raw AWS API calls since AWS SDK has dependency issues with Bun
- */
-async function createTemporaryCdkRole(roleName: string): Promise<void> {
-  // Import AWSClient for direct IAM API calls
-  const { AWSClient } = await import('@stacksjs/ts-cloud')
-  const client = new AWSClient()
-
-  // Trust policy that allows CloudFormation to assume this role
-  const trustPolicy = {
-    Version: '2012-10-17',
-    Statement: [
-      {
-        Effect: 'Allow',
-        Principal: {
-          Service: 'cloudformation.amazonaws.com',
-        },
-        Action: 'sts:AssumeRole',
-      },
-    ],
-  }
-
-  try {
-    // Check if role already exists
-    try {
-      const getRoleParams = new URLSearchParams({
-        Action: 'GetRole',
-        RoleName: roleName,
-        Version: '2010-05-08',
-      })
-
-      await client.request({
-        service: 'iam',
-        region: 'us-east-1', // IAM is global but needs us-east-1 for signing
-        method: 'POST',
-        path: '/',
-        body: getRoleParams.toString(),
-      })
-
-      log.debug(`Role ${roleName} already exists`)
-      return
-    }
-    catch (e: any) {
-      // Role doesn't exist - this is expected, continue to create it
-      if (!e.message?.includes('NoSuchEntity') && !e.message?.includes('cannot be found')) {
-        throw e
-      }
-    }
-
-    // Create the role
-    log.info('Creating temporary IAM role to enable stack deletion...')
-
-    const createRoleParams = new URLSearchParams({
-      Action: 'CreateRole',
-      RoleName: roleName,
-      AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
-      Description: 'Temporary role to allow CloudFormation to delete stuck stack',
-      Version: '2010-05-08',
-    })
-
-    await client.request({
-      service: 'iam',
-      region: 'us-east-1',
-      method: 'POST',
-      path: '/',
-      body: createRoleParams.toString(),
-    })
-
-    log.success('Created IAM role')
-
-    // Attach AdministratorAccess policy to ensure it can delete any resources
-    log.info('Attaching permissions...')
-
-    const attachPolicyParams = new URLSearchParams({
-      Action: 'AttachRolePolicy',
-      RoleName: roleName,
-      PolicyArn: 'arn:aws:iam::aws:policy/AdministratorAccess',
-      Version: '2010-05-08',
-    })
-
-    await client.request({
-      service: 'iam',
-      region: 'us-east-1',
-      method: 'POST',
-      path: '/',
-      body: attachPolicyParams.toString(),
-    })
-
-    log.success('IAM role ready for stack deletion')
-
-    // Wait a few seconds for IAM to propagate
-    log.info('Waiting for IAM role to propagate...')
-    await new Promise(resolve => setTimeout(resolve, 10000))
-  }
-  catch (error: any) {
-    if (error.message?.includes('EntityAlreadyExists')) {
-      log.debug('Role already exists')
-    }
-    else {
-      throw error
-    }
-  }
-}
 
 /**
  * Delete the temporary IAM role after stack deletion
@@ -448,10 +344,14 @@ export async function destroyEffects(tsCloudConfig: any, current: any): Promise<
     try {
       return Boolean(await client.getServer(serverId))
     }
-    catch {
+    catch (error) {
       // A server that is already gone answers 404, which is this step being
-      // satisfied rather than the plan failing.
-      return false
+      // satisfied. Any other failure (an expired token, a rate limit, no
+      // network) says nothing about the server: reading it as gone would
+      // forget one that is still running and still billed.
+      if ((error as { status?: number })?.status === 404)
+        return false
+      throw error
     }
   }
   effects.deleteProvider = async () => {
@@ -1023,62 +923,7 @@ export function cloud(buddy: CLI): void {
       }
 
       if (options.invalidateCache) {
-        const { purgeCdn, resolveCdnPurger } = await import('@stacksjs/cloud')
-        const purger = await resolveCdnPurger()
-        const isCloudflare = purger?.name === 'cloudflare'
-
-        // `prompts` is an object of prompt functions, not the callable the npm
-        // package of that name exports - calling it threw "prompts is not a
-        // function" at every one of these interactive paths. Behind
-        // `(prompts)(...)`, nothing said so.
-        const confirm = await confirmInvalidation(
-          options,
-          'buddy cloud --invalidate-cache --yes',
-          isCloudflare
-            ? 'Would you like to invalidate the CDN (Cloudflare) cache?'
-            : 'Would you like to invalidate the CDN (CloudFront) cache?',
-        )
-
-        if (!confirm) {
-          await outro('Exited', { startTime, useSeconds: true })
-          process.exit(ExitCode.Success)
-        }
-
-        if (isCloudflare) {
-          log.info('Invalidating the Cloudflare edge cache...')
-          const result = await purgeCdn({ everything: true })
-          if (!result.ok) {
-            const firstError = result.results.find(entry => !entry.ok)?.error || 'Cloudflare cache purge failed'
-            await log.error(`Failed to invalidate Cloudflare cache: ${firstError}`)
-            process.exit(ExitCode.FatalError)
-          }
-          log.success('Cloudflare edge cache purged')
-          await outro('Cloudflare cache invalidation complete', { startTime, useSeconds: true })
-          process.exit(ExitCode.Success)
-        }
-
-        log.info('Invalidating the CloudFront cache...')
-
-        // Use ts-cloud CloudFront client instead of AWS SDK
-        const [{ AWSCloudFrontClient }, { getCloudFrontDistributionId }] = await Promise.all([
-          import('@stacksjs/ts-cloud'),
-          import('@stacksjs/cloud'),
-        ])
-        const cloudfront = new AWSCloudFrontClient()
-        const distributionId = await getCloudFrontDistributionId()
-
-        try {
-          const invalidationId = await cloudfront.invalidateAll(distributionId)
-          log.success(`Invalidation created: ${invalidationId}`)
-          log.info(`Status: pending`)
-        }
-        catch (err: any) {
-          await log.error(`Failed to invalidate CloudFront cache: ${err.message}`)
-          process.exit(ExitCode.FatalError)
-        }
-
-        await outro('CloudFront cache invalidation submitted', { startTime, useSeconds: true })
-        process.exit(ExitCode.Success)
+        await invalidateCdn(options, 'buddy cloud --invalidate-cache --yes', startTime)
       }
 
       if (options.diff) {
@@ -1189,73 +1034,22 @@ export function cloud(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
 
-      // Safety guard (stacksjs/stacks#2002): this command deletes real cloud
-      // infrastructure and previously did so with no confirmation at all,
-      // leaving the declared `--yes` flag inert. Now `--yes` is the explicit
-      // bypass; without it, a non-interactive shell (CI, piped stdin) refuses
-      // to run instead of hanging on a prompt no one can answer, and an
-      // interactive shell must confirm before any AWS call is made.
-      const { hasTTY, isCI } = await import('@stacksjs/env')
-      if (!options.yes && (isCI || !hasTTY || !process.stdin.isTTY)) {
-        log.syncError(`Refusing to remove the "${environment}" cloud infrastructure from a non-interactive shell without confirmation.`)
-        log.syncError(`   ➡️  Re-run with \`--yes\` to confirm (e.g. in CI): \`buddy cloud:remove --yes\``)
-        await outro('cloud:remove cancelled.', { startTime, useSeconds: true, type: 'warning' })
-        await log.flush()
-        process.exit(ExitCode.FatalError)
-      }
-
-      // Typed confirmation for a full infrastructure teardown, mirroring the
-      // `migrate:fresh` guard: no accidental keystroke may delete production.
-      // Only `--yes` skips this.
-      if (!options.yes) {
-        log.warning(`This will permanently delete the "${environment}" cloud infrastructure (compute, storage, CDN, and DNS managed by Stacks). This cannot be undone.`)
-        const typed = await text({ message: `Type the environment name "${environment}" to confirm (blank to cancel):` })
-        if (typed.trim() !== environment) {
-          await outro('cloud:remove cancelled - confirmation did not match.', { startTime, useSeconds: true })
-          process.exit(ExitCode.Success)
-        }
-      }
+      // Safety guard (stacksjs/stacks#2002): this deletes real infrastructure,
+      // so it takes `--yes` or a typed confirmation before any AWS call.
+      await requireDeletionConsent('cloud:remove', environment, `the "${environment}" cloud infrastructure (compute, storage, CDN, and DNS managed by Stacks)`, options, startTime)
 
       console.log('')
       console.log('Removing cloud infrastructure...')
       console.log(`   ${italic('This typically takes 2-5 minutes.')}`)
       console.log('')
 
-      // Load AWS credentials from environment-specific .env file if not already set
-      if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-        const { existsSync, readFileSync } = await import('node:fs')
-        const { projectPath } = await import('@stacksjs/path')
-
-        // Try environment-specific file first (e.g., .env.staging, .env.production)
-        const envFiles = [
-          projectPath(`.env.${environment}`),
-          projectPath('.env'),
-        ]
-
-        for (const envPath of envFiles) {
-          if (existsSync(envPath)) {
-            const envContent = readFileSync(envPath, 'utf-8')
-            const lines = envContent.split('\n')
-
-            for (const line of lines) {
-              const trimmed = line.trim()
-              if (trimmed.startsWith('#') || !trimmed.includes('='))
-                continue
-
-              const [key, ...valueParts] = trimmed.split('=')
-              const value = valueParts.join('=').replace(/^["']|["']$/g, '')
-
-              if (key === 'AWS_ACCESS_KEY_ID' || key === 'AWS_SECRET_ACCESS_KEY' || key === 'AWS_REGION' || key === 'AWS_ACCOUNT_ID') {
-                process.env[key] = value
-              }
-            }
-            break // Stop after loading the first existing file
-          }
-        }
+      try {
+        await useAwsCredentials(environment, { cwd: p.projectPath() })
       }
-
-      // Use static credentials from environment-specific .env file
-      delete process.env.AWS_PROFILE
+      catch (error) {
+        await outro('cloud:remove cancelled.', { startTime, useSeconds: true }, error as Error)
+        process.exit(ExitCode.FatalError)
+      }
 
       // Use the new undeployStack function with CDK-style status updates
       try {
@@ -1363,19 +1157,25 @@ export function cloud(buddy: CLI): void {
   buddy
     .command('cloud:cleanup', descriptions.cleanUp)
     .alias('cloud:clean-up')
+    .option('-y, --yes', 'Skip the confirmation prompt', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: CloudCliOptions) => {
       log.debug('Running `buddy cloud:cleanup` ...', options)
 
       const startTime = await intro('buddy cloud:cleanup')
 
-      // Unset AWS_PROFILE to force AWS SDK to use static credentials from .env.production
-      delete process.env.AWS_PROFILE
+      const environment = process.env.APP_ENV || process.env.NODE_ENV || 'production'
+      await requireDeletionConsent('cloud:cleanup', environment, `what the "${environment}" cloud left behind (S3 buckets with their files, functions, logs, stored parameters, networks and IAM users)`, options, startTime)
+
+      try {
+        await useAwsCredentials(environment, { cwd: p.projectPath() })
+      }
+      catch (error) {
+        await outro('cloud:cleanup cancelled.', { startTime, useSeconds: true }, error as Error)
+        process.exit(ExitCode.FatalError)
+      }
 
       log.info(`Cleaning up your cloud resources will take a while to complete. Please be patient.`)
-
-      // sleep for 2 seconds to get the user to read the message
-      await new Promise(resolve => setTimeout(resolve, 2000))
 
       const {
         deleteCdkRemnants,
@@ -1390,47 +1190,25 @@ export function cloud(buddy: CLI): void {
 
       // No jump-box step: the jump box is a resource of the stack, so
       // CloudFormation deletes it with the stack and nothing of it is retained.
-      const cleanupSteps: { label: string; fn: () => Promise<unknown>; ignoreErrors?: string[] }[] = [
+      const failures = await runCleanupSteps([
         { label: 'retained S3 buckets', fn: deleteStacksBuckets },
         { label: 'retained Lambda functions', fn: deleteStacksFunctions, ignoreErrors: ['No stacks functions found'] },
         { label: 'remaining Stacks logs', fn: deleteLogGroups },
         { label: 'stored parameters', fn: deleteParameterStore },
+        // A VPC cannot go while it still has subnets.
+        { label: 'subnets', fn: deleteSubnets },
         { label: 'VPCs', fn: deleteVpcs },
-        { label: 'Subnets', fn: deleteSubnets },
         { label: 'CDK remnants', fn: deleteCdkRemnants },
         { label: 'IAM users', fn: deleteIamUsers },
-      ]
+      ], log)
 
-      const errors: { label: string; error: string }[] = []
-
-      for (const step of cleanupSteps) {
-        log.info(`Removing any ${step.label}...`)
-        try {
-          const result = await step.fn()
-          if (isResultError(result)) {
-            const errMsg = getResultError(result)
-            if (!step.ignoreErrors?.includes(errMsg)) {
-              log.warn(`${step.label} cleanup issue: ${errMsg}`)
-              errors.push({ label: step.label, error: errMsg })
-            }
-          }
-          else {
-            const value = getResultValue(result)
-            if (value) log.info(String(value))
-          }
-        }
-        catch (e: any) {
-          const errMsg = e.message || 'AWS SDK error'
-          log.warn(`${step.label} cleanup skipped: ${errMsg}`)
-          errors.push({ label: step.label, error: errMsg })
-        }
-      }
-
-      if (errors.length > 0) {
-        log.warn(`Cleanup completed with ${errors.length} issue(s):`)
-        for (const { label, error } of errors) {
+      if (failures.length > 0) {
+        log.warn(`${failures.length} cleanup step(s) failed, so some AWS resources may remain:`)
+        for (const { label, error } of failures)
           log.warn(`  - ${label}: ${error}`)
-        }
+        await outro('The cleanup did not finish. Fix the issues above and run it again.', { startTime, useSeconds: true, type: 'error' })
+        await log.flush()
+        process.exit(ExitCode.FatalError)
       }
 
       await outro('AWS resources have been removed', {
@@ -1451,80 +1229,7 @@ export function cloud(buddy: CLI): void {
 
       const startTime = await intro('buddy cloud:invalidate-cache')
 
-      const { getCloudFrontDistributionId, purgeCdn, resolveCdnPurger } = await import('@stacksjs/cloud')
-      const purger = await resolveCdnPurger()
-      const isCloudflare = purger?.name === 'cloudflare'
-
-      // `prompts` is an object of prompt functions, not the callable the npm
-      // package of that name exports - calling it threw "prompts is not a
-      // function" at every one of these interactive paths. Behind
-      // `(prompts)(...)`, nothing said so.
-      const confirm = await confirmInvalidation(
-        options,
-        'buddy cloud:invalidate-cache --yes',
-        isCloudflare
-          ? 'Would you like to invalidate the Cloudflare cache?'
-          : 'Would you like to invalidate the CloudFront cache?',
-      )
-
-      if (!confirm) {
-        await outro('Exited', { startTime, useSeconds: true })
-        process.exit(ExitCode.Success)
-      }
-
-      if (isCloudflare) {
-        log.info('Invalidating the Cloudflare edge cache...')
-        const rawPaths = options.paths ? String(options.paths).split(',').map(part => part.trim()).filter(Boolean) : []
-        const urls = rawPaths.filter(entry => /^https?:\/\//i.test(entry))
-        const result = await purgeCdn(urls.length > 0 ? { urls } : { everything: true })
-        if (!result.ok) {
-          const firstError = result.results.find(entry => !entry.ok)?.error || 'Cloudflare cache purge failed'
-          await outro(
-            'While invalidating the Cloudflare cache, there was an issue',
-            { startTime, useSeconds: true },
-            firstError,
-          )
-          process.exit(ExitCode.FatalError)
-        }
-        await outro('Cloudflare cache invalidation complete', { startTime, useSeconds: true })
-        process.exit(ExitCode.Success)
-      }
-
-      log.info('Invalidating the CloudFront cache...')
-      const distributionId = await getCloudFrontDistributionId()
-      if (!distributionId) {
-        await outro(
-          'Could not resolve CloudFront distribution ID',
-          { startTime, useSeconds: true },
-          'Ensure your cloud stack is deployed before invalidating cache.',
-        )
-        process.exit(ExitCode.FatalError)
-      }
-
-      const paths = options.paths ? String(options.paths) : '/*'
-      const result = await runCommand(
-        `aws cloudfront create-invalidation --distribution-id ${distributionId} --paths ${paths}`,
-        {
-          ...options,
-          cwd: p.projectPath(),
-          stdin: 'pipe',
-          // The invalidation JSON stays out of the terminal, as it did when
-          // stdout silently followed stdin; the outro reports the result.
-          stdout: 'pipe',
-        },
-      )
-
-      if (isResultError(result)) {
-        await outro(
-          'While running the cloud command, there was an issue',
-          { startTime, useSeconds: true },
-          getResultError(result),
-        )
-        process.exit(ExitCode.FatalError)
-      }
-
-      await outro('Exited', { startTime, useSeconds: true })
-      process.exit(ExitCode.Success)
+      await invalidateCdn(options, 'buddy cloud:invalidate-cache --yes', startTime)
     })
 
   buddy
@@ -2189,6 +1894,73 @@ export function cloud(buddy: CLI): void {
     })
 
   onUnknownSubcommand(buddy, "cloud")
+}
+
+/**
+ * Stop the command unless its deletion was asked for with `--yes` or by typing
+ * the environment's name. A non-interactive shell (CI, piped stdin) refuses
+ * rather than hanging on a prompt no one can answer.
+ */
+async function requireDeletionConsent(command: string, environment: string, what: string, options: { yes?: boolean }, startTime: number): Promise<void> {
+  const { hasTTY, isCI } = await import('@stacksjs/env')
+  const answer = await confirmDeletion({
+    command,
+    environment,
+    what,
+    yes: options.yes,
+    interactive: !isCI && Boolean(hasTTY) && Boolean(process.stdin.isTTY),
+    ask: message => text({ message }),
+    warn: message => log.warning(message),
+  })
+  if (answer === 'confirmed')
+    return
+  await outro(answer === 'refused' ? `${command} cancelled.` : `${command} cancelled - confirmation did not match.`, { startTime, useSeconds: true, type: 'warning' })
+  await log.flush()
+  process.exit(answer === 'refused' ? ExitCode.FatalError : ExitCode.Success)
+}
+
+/** Purge the project's CDN: what `--paths` names, or everything. Ends the process. */
+async function invalidateCdn(options: { yes?: boolean, paths?: unknown }, retry: string, startTime: number): Promise<never> {
+  const { cloudfrontPurger, getCloudFrontDistributionId, resolveCdnPurger } = await import('@stacksjs/cloud')
+  let purger = await resolveCdnPurger()
+  const label = purger?.name === 'cloudflare' ? 'Cloudflare' : 'CloudFront'
+
+  let request: ReturnType<typeof cdnPurgeRequest>
+  try {
+    request = cdnPurgeRequest(options.paths, purger?.name ?? 'cloudfront', process.env.APP_URL)
+  }
+  catch (error) {
+    await outro('Nothing was invalidated', { startTime, useSeconds: true }, error as Error)
+    process.exit(ExitCode.FatalError)
+  }
+
+  const what = request.everything ? `the whole ${label} cache` : `${[...request.urls ?? [], ...request.prefixes ?? []].join(', ')} in the ${label} cache`
+  // `prompts` is an object of prompt functions, not the callable the npm
+  // package of that name exports, so this goes through `confirmInvalidation`.
+  if (!await confirmInvalidation(options, retry, `Would you like to invalidate ${what}?`)) {
+    await outro('Exited', { startTime, useSeconds: true })
+    process.exit(ExitCode.Success)
+  }
+
+  if (!purger) {
+    // No CDN in config/cloud.ts: the one the deployed stack made, if any.
+    const distributionId = await getCloudFrontDistributionId()
+    if (!distributionId) {
+      await outro('Could not resolve CloudFront distribution ID', { startTime, useSeconds: true }, 'Ensure your cloud stack is deployed before invalidating cache.')
+      process.exit(ExitCode.FatalError)
+    }
+    const { CloudFrontClient } = await import('@stacksjs/ts-cloud')
+    purger = cloudfrontPurger({ client: new CloudFrontClient(), distributionId })
+  }
+
+  log.info(`Invalidating ${what}...`)
+  const failed = (await purger.purge(request)).find(result => !result.ok)
+  if (failed) {
+    await outro(`While invalidating the ${label} cache, there was an issue`, { startTime, useSeconds: true }, failed.error || `${label} refused the invalidation`)
+    process.exit(ExitCode.FatalError)
+  }
+  await outro(`${label} cache invalidation submitted`, { startTime, useSeconds: true })
+  process.exit(ExitCode.Success)
 }
 
 /**

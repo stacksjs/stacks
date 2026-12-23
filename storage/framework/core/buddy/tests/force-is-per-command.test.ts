@@ -91,7 +91,7 @@ describe('--force', () => {
     // domains:purchase registered (and billed) the domain before its only
     // prompt. deploy:rollback was on that list too, but it never asks: it
     // runs unattended after a failed deploy, so it has nothing to skip.
-    const confirming = ['domains:purchase', 'domains:remove', 'gdpr:erase', 'cloud:remove', 'cloud', 'cloud:invalidate-cache', 'server:flash']
+    const confirming = ['domains:purchase', 'domains:remove', 'gdpr:erase', 'cloud:remove', 'cloud:cleanup', 'cloud', 'cloud:invalidate-cache', 'server:flash']
     const spans = new Map<string, string>()
     for (const file of sources()) {
       const clean = withoutComments(readFileSync(file, 'utf8'))

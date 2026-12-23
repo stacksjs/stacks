@@ -123,4 +123,22 @@ describe('destroyEffects', () => {
 
     expect(effects.clearPin).toBeUndefined()
   })
+
+  it('reads only a 404 as gone; any other failure stops the plan', async () => {
+    const originalFetch = globalThis.fetch
+    const answer = (status: number) => {
+      globalThis.fetch = (async () => Response.json({ error: { code: 'x', message: 'x' } }, { status })) as unknown as typeof fetch
+    }
+    process.env.HCLOUD_TOKEN = 'test-token'
+    const effects = await destroyEffects(hetzner, server)
+    try {
+      answer(404)
+      expect(await effects.providerExists()).toBe(false)
+      answer(401)
+      await expect(effects.providerExists()).rejects.toThrow()
+    }
+    finally {
+      globalThis.fetch = originalFetch
+    }
+  })
 })
