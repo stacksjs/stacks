@@ -2,15 +2,16 @@ import { Action } from '@stacksjs/actions/runtime'
 import { customers } from '@stacksjs/commerce'
 
 import { response } from '@stacksjs/router'
-import { sliceCommercePage } from './commerce-action'
+import { resolveIndexPagination } from './commerce-action'
 
 export default new Action({
   name: 'Customer Index',
   description: 'Customer Index ORM Action',
   method: 'GET',
   async handle(request: RequestInstance) {
-    const results = await customers.fetchAll()
+    const { perPage, offset } = resolveIndexPagination(request)
+    const results = await customers.fetchAll(perPage, offset)
 
-    return response.json(sliceCommercePage(request, results))
+    return response.json(results)
   },
 })

@@ -2,16 +2,14 @@ import type { RowOf } from '@stacksjs/database/runtime'
 import type { CategoryStats } from '../../types'
 import { db } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
+import { pageOfRows } from '../../utils/page'
 type CategoryJsonResponse = RowOf<'categories'>
 
 /**
  * Fetch all categories from the database
  */
-export async function fetchAll(): Promise<CategoryJsonResponse[]> {
-  const categories = await db
-    .selectFrom('categories')
-    .selectAll()
-    .execute()
+export async function fetchAll(limit?: number, offset?: number): Promise<CategoryJsonResponse[]> {
+  const categories = await pageOfRows(db.selectFrom('categories').selectAll(), limit, offset).execute()
 
   return categories
 }

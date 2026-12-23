@@ -2,6 +2,7 @@ import type { ModelRow, Product } from '@stacksjs/orm'
 type ProductJsonResponse = ModelRow<typeof Product>
 import { db, sql } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../../utils/model-row'
+import { pageOfRows } from '../../utils/page'
 
 /**
  * Fetch a product item by ID
@@ -46,9 +47,9 @@ export async function fetchById(id: number): Promise<ProductJsonResponse | undef
 /**
  * Fetch all product items with their manufacturers and categories
  */
-export async function fetchAll(): Promise<ProductJsonResponse[]> {
+export async function fetchAll(limit?: number, offset?: number): Promise<ProductJsonResponse[]> {
   // Fetch all products
-  const models = await db.selectFrom('products').selectAll().execute()
+  const models = await pageOfRows(db.selectFrom('products').selectAll(), limit, offset).execute()
 
   // Get deduplicated IDs of manufacturers and categories; skip queries when empty
   // to avoid full-table scans on manufacturers/categories.

@@ -135,6 +135,19 @@ try {
   assert.equal(Boolean(review.is_verified_purchase), true, `${dialect}: a verified purchase`)
   assert.equal(Boolean(review.is_approved), false, `${dialect}: awaiting moderation`)
 
+  // Every catalog and content list asks the database for its page.
+  await db.insertInto('products').values({ name: 'Road Racer', slug: 'road-racer', price: 9900, is_available: true, inventory_count: 1, preparation_time: 1, uuid: crypto.randomUUID() } as never).execute()
+  const actions = join(import.meta.dir, '../../../storage/framework/defaults/app/Actions')
+  const lists = ['Commerce/Coupon', 'Commerce/Customer', 'Commerce/GiftCard', 'Commerce/Payment', 'Commerce/PrintDevice', 'Commerce/Receipt', 'Commerce/Review', 'Commerce/TaxRate', 'Commerce/WaitlistProduct', 'Commerce/WaitlistRestaurant', 'Commerce/Product/Manufacturer', 'Commerce/Product/ProductCategory', 'Commerce/Product/ProductUnit', 'Commerce/Product/ProductVariant', 'Commerce/Product/Product', 'Cms/Post', 'Cms/Page']
+  for (const list of lists) {
+    const { default: action } = await import(join(actions, `${list}IndexAction.ts`))
+    const rows = await run(action, { perPage: 1 })
+    assert(Array.isArray(rows) && rows.length <= 1, `${dialect}: ${list} answers one page`)
+  }
+  const { default: ProductIndex } = await import(join(actions, 'Commerce/Product/ProductIndexAction.ts'))
+  const pages = await Promise.all([1, 2, 3].map(page => run(ProductIndex, { perPage: 1, page })))
+  assert.deepEqual(pages.map(rows => rows.map((row: any) => row.slug)), [['trail-runner'], ['road-racer'], []], `${dialect}: pages in order, with nothing repeated`)
+
   console.log(`storefront flow OK on ${dialect}`)
 }
 finally { resetDatabaseConnection() }

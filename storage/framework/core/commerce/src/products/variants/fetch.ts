@@ -2,6 +2,7 @@ import type { ModelRow, ProductVariant } from '@stacksjs/orm'
 type ProductVariantJsonResponse = ModelRow<typeof ProductVariant>
 import { db } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../../utils/model-row'
+import { pageOfRows } from '../../utils/page'
 
 /**
  * Fetch a product variant by ID
@@ -19,6 +20,6 @@ export async function fetchById(id: number): Promise<ProductVariantJsonResponse 
 /**
  * Fetch all product variants
  */
-export async function fetchAll(): Promise<ProductVariantJsonResponse[]> {
-  return asModelRows<ProductVariantJsonResponse>(await db.selectFrom('product_variants').selectAll().execute())
+export async function fetchAll(limit?: number, offset?: number): Promise<ProductVariantJsonResponse[]> {
+  return asModelRows<ProductVariantJsonResponse>(await pageOfRows(db.selectFrom('product_variants').selectAll(), limit, offset).execute())
 }

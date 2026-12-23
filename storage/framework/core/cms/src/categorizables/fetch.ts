@@ -1,6 +1,7 @@
 import type { CategorizableTable } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { slugify } from 'ts-slug'
+import { pageOfRows } from '../page'
 
 /**
  * Fetch a category by ID
@@ -18,9 +19,9 @@ export async function fetchById(id: number): Promise<CategorizableTable | undefi
 /**
  * Fetch all categories
  */
-export async function fetchAll(): Promise<CategorizableTable[]> {
+export async function fetchAll(limit?: number, offset?: number): Promise<CategorizableTable[]> {
   const db = await getDb()
-  return await db.selectFrom('categorizables').selectAll().execute() as unknown as CategorizableTable[]
+  return await pageOfRows(db.selectFrom('categorizables').selectAll(), limit, offset).execute() as unknown as CategorizableTable[]
 }
 
 /**

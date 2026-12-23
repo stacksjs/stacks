@@ -2,6 +2,7 @@ import type { RowOf } from '@stacksjs/database/runtime'
 type PageJsonResponse = RowOf<'pages'>
 import { getDb } from '../database'
 import { cmsTableRef } from '../tables'
+import { pageOfRows } from '../page'
 
 /**
  * Fetch a page by ID
@@ -18,9 +19,12 @@ export async function fetchById(id: number): Promise<PageJsonResponse | undefine
 /**
  * Fetch all pages
  */
-export async function fetchAll(): Promise<PageJsonResponse[]> {
+export async function fetchAll(limit?: number, offset?: number, filter: { siteId?: number } = {}): Promise<PageJsonResponse[]> {
   const db = await getDb()
-  return await db.selectFrom(cmsTableRef('pages')).selectAll().execute()
+  let query = db.selectFrom(cmsTableRef('pages')).selectAll()
+  if (filter.siteId !== undefined)
+    query = query.where('site_id', '=', filter.siteId)
+  return await pageOfRows(query, limit, offset).execute()
 }
 
 /**

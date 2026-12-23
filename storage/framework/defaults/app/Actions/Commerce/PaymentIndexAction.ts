@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { payments } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
-import { sliceCommercePage } from './commerce-action'
+import { resolveIndexPagination } from './commerce-action'
 
 export default new Action({
   name: 'Payment Index',
@@ -9,8 +9,9 @@ export default new Action({
   method: 'GET',
 
   async handle(request: RequestInstance) {
-    const results = await payments.fetchAll()
+    const { perPage, offset } = resolveIndexPagination(request)
+    const results = await payments.fetchAll(perPage, offset)
 
-    return response.json(sliceCommercePage(request, results))
+    return response.json(results)
   },
 })

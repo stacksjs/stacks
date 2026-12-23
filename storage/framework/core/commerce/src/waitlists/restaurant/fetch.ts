@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { utcDayKey, utcHourOf } from '../time-buckets'
+import { pageOfRows } from '../../utils/page'
 type WaitlistRestaurantJsonResponse = ModelRow<typeof WaitlistRestaurant>
 
 /**
@@ -21,8 +22,8 @@ export async function fetchById(id: number): Promise<WaitlistRestaurantJsonRespo
 /**
  * Fetch all restaurant waitlist entries
  */
-export async function fetchAll(): Promise<WaitlistRestaurantJsonResponse[]> {
-  return asModelRows<WaitlistRestaurantJsonResponse>(await db.selectFrom('waitlist_restaurants').selectAll().execute())
+export async function fetchAll(limit?: number, offset?: number): Promise<WaitlistRestaurantJsonResponse[]> {
+  return asModelRows<WaitlistRestaurantJsonResponse>(await pageOfRows(db.selectFrom('waitlist_restaurants').selectAll(), limit, offset).execute())
 }
 
 /**

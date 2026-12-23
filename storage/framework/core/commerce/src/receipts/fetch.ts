@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { aggregateStats } from '../utils/typed-stats'
+import { pageOfRows } from '../utils/page'
 type ReceiptJsonResponse = ModelRow<typeof Receipt>
 
 function dateBoundary(value: Date | number): string {
@@ -46,8 +47,8 @@ export async function fetchById(id: number): Promise<ReceiptJsonResponse | undef
 /**
  * Fetch all print logs
  */
-export async function fetchAll(): Promise<ReceiptJsonResponse[]> {
-  return asModelRows<ReceiptJsonResponse>(await db.selectFrom('receipts').selectAll().execute())
+export async function fetchAll(limit?: number, offset?: number): Promise<ReceiptJsonResponse[]> {
+  return asModelRows<ReceiptJsonResponse>(await pageOfRows(db.selectFrom('receipts').selectAll(), limit, offset).execute())
 }
 
 /**

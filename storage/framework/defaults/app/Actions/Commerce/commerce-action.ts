@@ -239,21 +239,6 @@ export function resolveIndexPagination(
   }
 }
 
-/**
- * Bound and paginate an index result list while preserving the existing array
- * response shape. Caps `perPage` at 100 and defaults to a safe 100-row cap.
- */
-export function sliceCommercePage<T>(
-  request: Partial<RequestInstance> | undefined | null,
-  rows: T[],
-  defaultPerPage = DEFAULT_INDEX_LIMIT,
-): T[] {
-  if (!Array.isArray(rows))
-    return rows
-  const { perPage, offset } = resolveIndexPagination(request, defaultPerPage)
-  return rows.slice(offset, offset + perPage)
-}
-
 /** Only recordRefund can update the refund amount and corresponding status together. */
 export function commercePaymentError(request: RequestInstance): Response | undefined {
   const status = request.get('status')

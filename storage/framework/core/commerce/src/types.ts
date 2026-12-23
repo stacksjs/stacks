@@ -251,6 +251,7 @@ export interface CategoryStats {
  * Options for fetching product manufacturers
  */
 export interface FetchManufacturersOptions {
+  offset?: number
   country?: string
   featured?: boolean
   search?: string

@@ -4,6 +4,7 @@ import { db, sql } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { extractDate, formatDate } from '@stacksjs/orm'
 import { camelCase } from '@stacksjs/strings'
+import { pageOfRows } from '../utils/page'
 type CouponJsonResponse = ModelRow<typeof Coupon>
 
 /**
@@ -40,11 +41,8 @@ function processCouponData(coupon: CouponJsonResponse): CouponJsonResponse {
 /**
  * Fetch all coupons from the database
  */
-export async function fetchAll(): Promise<CouponJsonResponse[]> {
-  const coupons = await db
-    .selectFrom('coupons')
-    .selectAll()
-    .execute()
+export async function fetchAll(limit?: number, offset?: number): Promise<CouponJsonResponse[]> {
+  const coupons = await pageOfRows(db.selectFrom('coupons').selectAll(), limit, offset).execute()
 
   return asModelRows<CouponJsonResponse>(coupons).map(processCouponData)
 }

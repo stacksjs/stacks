@@ -535,10 +535,11 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
       }
     })
 
-    it('awaits tax.fetchAll() in TaxRateIndexAction and bounds pagination via sliceCommercePage', async () => {
+    it('awaits tax.fetchAll() in TaxRateIndexAction and asks for one page of at most 100 rows', async () => {
       const TaxRateIndexAction = (await import('../../storage/framework/defaults/app/Actions/Commerce/TaxRateIndexAction')).default
       const rows = Array.from({ length: 150 }, (_, i) => ({ id: i + 1, name: `Tax ${i + 1}` }))
-      const fetchSpy = spyOn(commerceModule.tax, 'fetchAll').mockResolvedValue(rows as any)
+      const fetchSpy = spyOn(commerceModule.tax, 'fetchAll')
+        .mockImplementation(async (limit = rows.length, offset = 0) => rows.slice(offset, offset + limit) as any)
       try {
         const defaultRes = await TaxRateIndexAction.handle(makeMockRequest())
         const defaultJson = await defaultRes.json() as unknown[]

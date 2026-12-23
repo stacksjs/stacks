@@ -2,6 +2,7 @@ import type { ModelRow, Payment } from '@stacksjs/orm'
 import { db, parseSqlDateTime } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
+import { pageOfRows } from '../utils/page'
 type PaymentJsonResponse = ModelRow<typeof Payment>
 
 /**
@@ -31,11 +32,8 @@ export interface PaymentStats {
   }
 }
 
-export async function fetchAll(): Promise<PaymentJsonResponse[]> {
-  const rows = await db
-    .selectFrom('payments')
-    .selectAll()
-    .execute()
+export async function fetchAll(limit?: number, offset?: number): Promise<PaymentJsonResponse[]> {
+  const rows = await pageOfRows(db.selectFrom('payments').selectAll(), limit, offset).execute()
 
   return asModelRows<PaymentJsonResponse>(rows)
 }

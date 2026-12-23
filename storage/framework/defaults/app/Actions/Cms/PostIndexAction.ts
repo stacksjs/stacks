@@ -1,15 +1,16 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { posts } from '@stacksjs/cms'
 import { response } from '@stacksjs/router'
-import { sliceCommercePage } from '../Commerce/commerce-action'
+import { resolveIndexPagination } from '../Commerce/commerce-action'
 
 export default new Action({
   name: 'Post Index',
   description: 'Post Index ORM Action',
   method: 'GET',
   async handle(request: RequestInstance) {
-    const results = await posts.fetchAll()
+    const { perPage, offset } = resolveIndexPagination(request)
+    const results = await posts.fetchAll(perPage, offset)
 
-    return response.json(sliceCommercePage(request, results))
+    return response.json(results)
   },
 })

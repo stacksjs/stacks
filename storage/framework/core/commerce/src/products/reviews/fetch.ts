@@ -2,6 +2,7 @@ import type { ModelRow, Review } from '@stacksjs/orm'
 type ReviewJsonResponse = ModelRow<typeof Review>
 import { db } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../../utils/model-row'
+import { pageOfRows } from '../../utils/page'
 
 /**
  * Fetch a product review by ID
@@ -17,8 +18,8 @@ export async function fetchById(id: number): Promise<ReviewJsonResponse | undefi
 /**
  * Fetch all product reviews
  */
-export async function fetchAll(): Promise<ReviewJsonResponse[]> {
-  return asModelRows<ReviewJsonResponse>(await db.selectFrom('reviews').selectAll().execute())
+export async function fetchAll(limit?: number, offset?: number): Promise<ReviewJsonResponse[]> {
+  return asModelRows<ReviewJsonResponse>(await pageOfRows(db.selectFrom('reviews').selectAll(), limit, offset).execute())
 }
 
 /**

@@ -4,16 +4,14 @@ import { db, sql } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { aggregateStats } from '../utils/typed-stats'
+import { pageOfRows } from '../utils/page'
 type GiftCardJsonResponse = ModelRow<typeof GiftCard>
 
 /**
  * Fetch all gift cards from the database
  */
-export async function fetchAll(): Promise<GiftCardJsonResponse[]> {
-  const giftCards = await db
-    .selectFrom('gift_cards')
-    .selectAll()
-    .execute()
+export async function fetchAll(limit?: number, offset?: number): Promise<GiftCardJsonResponse[]> {
+  const giftCards = await pageOfRows(db.selectFrom('gift_cards').selectAll(), limit, offset).execute()
 
   return asModelRows<GiftCardJsonResponse>(giftCards)
 }

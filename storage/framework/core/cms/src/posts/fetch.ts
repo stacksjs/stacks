@@ -2,6 +2,7 @@ import type { RowOf } from '@stacksjs/database/runtime'
 type PostJsonResponse = RowOf<'posts'>
 import { getDb } from '../database'
 import { cmsTableRef } from '../tables'
+import { pageOfRows } from '../page'
 
 /**
  * A row read from `posts`, as the post its type says it is.
@@ -38,9 +39,9 @@ export async function fetchById(id: number): Promise<PostJsonResponse | undefine
 /**
  * Fetch all posts
  */
-export async function fetchAll(): Promise<PostJsonResponse[]> {
+export async function fetchAll(limit?: number, offset?: number): Promise<PostJsonResponse[]> {
   const db = await getDb()
-  return asPosts(await db.selectFrom(cmsTableRef('posts')).selectAll().execute())
+  return asPosts(await pageOfRows(db.selectFrom(cmsTableRef('posts')).selectAll(), limit, offset).execute())
 }
 
 /**

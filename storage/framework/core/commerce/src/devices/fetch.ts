@@ -3,6 +3,7 @@ type PrintDeviceJsonResponse = ModelRow<typeof PrintDevice>
 type ReceiptJsonResponse = ModelRow<typeof Receipt>
 import { db } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../utils/model-row'
+import { pageOfRows } from '../utils/page'
 
 /**
  * Fetch a print device by ID
@@ -20,8 +21,8 @@ export async function fetchById(id: number): Promise<PrintDeviceJsonResponse | u
 /**
  * Fetch all print devices
  */
-export async function fetchAll(): Promise<PrintDeviceJsonResponse[]> {
-  return asModelRows<PrintDeviceJsonResponse>(await db.selectFrom('print_devices').selectAll().execute())
+export async function fetchAll(limit?: number, offset?: number): Promise<PrintDeviceJsonResponse[]> {
+  return asModelRows<PrintDeviceJsonResponse>(await pageOfRows(db.selectFrom('print_devices').selectAll(), limit, offset).execute())
 }
 
 /**

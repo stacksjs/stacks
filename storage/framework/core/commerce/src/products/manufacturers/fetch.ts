@@ -120,6 +120,10 @@ export async function fetchWithProductCount(options: FetchManufacturersOptions =
     .groupBy('m.id')
     .orderBy('m.id', 'asc')
 
-  // Return all manufacturers
+  if (options.limit !== undefined && options.limit > 0)
+    query = query.limit(options.limit)
+  if (options.offset !== undefined && options.offset > 0)
+    query = query.offset(options.offset)
+
   return query.execute() as unknown as ManufacturerJsonResponse[]
 }

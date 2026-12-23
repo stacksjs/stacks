@@ -1,15 +1,16 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { devices } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
-import { sliceCommercePage } from './commerce-action'
+import { resolveIndexPagination } from './commerce-action'
 
 export default new Action({
   name: 'PrintDevice Index',
   description: 'PrintDevice Index ORM Action',
   method: 'GET',
   async handle(request: RequestInstance) {
-    const results = await devices.fetchAll()
+    const { perPage, offset } = resolveIndexPagination(request)
+    const results = await devices.fetchAll(perPage, offset)
 
-    return response.json(sliceCommercePage(request, results))
+    return response.json(results)
   },
 })
