@@ -28,7 +28,7 @@
 import { EventEmitter } from 'node:events'
 import { SQL } from 'bun'
 import { escapeLike, likePattern } from '../sql-like'
-import { assertCachePrefix, ensureLongKeyColumn, storedKey } from './long-keys'
+import { assertCachePrefix, ensureLongKeyColumn, storedKey } from '../long-keys'
 
 export interface SingleStoreCacheOptions {
   /** SingleStore host (MySQL wire protocol). @default '127.0.0.1' */

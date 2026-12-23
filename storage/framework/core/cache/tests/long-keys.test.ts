@@ -2,7 +2,7 @@ import { SQL } from 'bun'
 import { describe, expect, test } from 'bun:test'
 import { disposablePostgresUrl, withDisposableDatabase } from '@stacksjs/testing/disposable-database'
 import { DatabaseCacheStore, SingleStoreCacheStore } from '../src'
-import { storedKey } from '../src/drivers/long-keys'
+import { storedKey } from '../src/long-keys'
 
 const long = `report:${'x'.repeat(300)}`
 

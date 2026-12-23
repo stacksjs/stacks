@@ -9,7 +9,7 @@
 
 import { EventEmitter } from 'node:events'
 import { escapeLike, likePattern, sqliteGlobPattern } from '../sql-like'
-import { assertCachePrefix, ensureLongKeyColumn, missingLongKeyColumn, storedKey } from './long-keys'
+import { assertCachePrefix, ensureLongKeyColumn, missingLongKeyColumn, storedKey } from '../long-keys'
 
 export type DatabaseCacheDialect = 'sqlite' | 'postgres' | 'mysql'
 
