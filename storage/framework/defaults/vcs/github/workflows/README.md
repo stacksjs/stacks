@@ -4,6 +4,7 @@ This folder contains the following GitHub Actions:
 
 - [CI][CI] - all CI jobs for the project
   - lints the code
+  - verifies a committed `pantry.lock` with `pantry install --frozen-lockfile --ignore-scripts` (skipped when the app has no `pantry.lock`)
   - `typecheck`s the code
   - runs the test suite
   - runs `buddy security:scan`, failing on high or critical findings

@@ -48,6 +48,13 @@ jobs:
         # not in the deploy that installs from it.
         run: bun install --frozen-lockfile
 
+      - name: Check Pantry Lockfile
+        if: hashFiles('pantry.lock') != ''
+        # Frozen: when the app opts into a committed pantry.lock, verify it
+        # still describes its declared system dependencies without mutating it.
+        # Apps without a committed pantry.lock skip this step.
+        run: pantry install --frozen-lockfile --ignore-scripts
+
       - name: Lint
         run: bun buddy lint
 

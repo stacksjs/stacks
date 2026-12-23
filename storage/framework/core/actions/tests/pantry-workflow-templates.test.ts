@@ -48,4 +48,11 @@ describe('Pantry pins in the app workflow templates', () => {
     const drift = steps.filter(s => s.tag && s.tag !== s.version)
     expect(drift.map(s => `${s.file} (${s.job}): ref tagged v${s.tag}, version ${s.version}`)).toEqual([])
   })
+
+  it('pins Pantry >= 0.11.234 in ci.yml so cross-platform pantry.lock checks succeed', () => {
+    const ciSteps = steps.filter(s => s.file === 'ci.yml')
+    expect(ciSteps.length).toBeGreaterThan(0)
+    const tooOld = ciSteps.filter(s => !Bun.semver.satisfies(s.version, '>=0.11.234'))
+    expect(tooOld.map(s => `${s.file} (${s.job}): ${s.version}`)).toEqual([])
+  })
 })
