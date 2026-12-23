@@ -37,6 +37,7 @@ splash: {
 
 Enable only capabilities the app uses (Craft emits entitlements and iOS privacy strings):
 
+- **Permission prompts in the app's words:** `ios.usageDescriptions: { NSCameraUsageDescription: '...' }` replaces Craft's generic sentence (App Review rejects vague ones). Translate with `ios.localizedUsageDescriptions: { de: { NSCameraUsageDescription: '...' } }`, which becomes `de.lproj/InfoPlist.strings`.
 - `ios.capabilities.notificationAttachments` (Craft >= 0.0.464, requires `pushNotifications: true`): generates `<AppName>NotificationService.appex` (`<bundleId>.notificationservice`, needs its own profile or automatic signing).
 - `capabilities.shakeGesture` (Craft >= 0.0.435): emits Craft `shake` event with `force` in g.
 - `capabilities.wallet`: `craft.wallet.add({ data | url })` (`.pkpass` on iOS, Google Wallet URL on Android; `has()` not yet supported on iOS).
