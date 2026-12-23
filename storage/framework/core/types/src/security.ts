@@ -167,8 +167,53 @@ export interface WafSecurityOptions {
   allowedMethods?: string[]
 }
 
+/**
+ * A password in front of everything a deployment serves: pages, public files
+ * and the API, in any environment, production included.
+ *
+ * Setting `APP_ACCESS_PASSWORD` in that environment's `.env.<name>` file is all
+ * it takes (`buddy protect staging`). These options tune it.
+ */
+export interface PasswordProtectionOptions {
+  /**
+   * The password. Leave this unset and use `APP_ACCESS_PASSWORD`, which wins
+   * over it: each environment has its own env file, encrypted at rest, while
+   * this file is committed.
+   */
+  password?: string
+  /** The username HTTP Basic must send. Unset accepts any. `APP_ACCESS_USERNAME` wins over it. */
+  username?: string
+  /**
+   * Refuse to serve without a password: `true` for every environment, or the
+   * names of the ones that must have it, e.g. `['staging', 'development']`.
+   * Such an environment answers 503, and `buddy deploy` stops, until
+   * `APP_ACCESS_PASSWORD` is set.
+   */
+  required?: boolean | readonly string[]
+  /** Seconds a visitor stays in after giving the password. @default 604800 (7 days) */
+  lifetime?: number
+  /**
+   * Paths reachable without the password: exact, or everything under one
+   * written with a trailing `/*`. For callers that cannot give it, such as
+   * your own webhooks. Adds to `APP_ACCESS_ALLOW` (comma-separated).
+   */
+  allow?: readonly string[]
+  /** Addresses or CIDR ranges let in without the password. Adds to `APP_ACCESS_ALLOW_IPS`. */
+  allowIps?: readonly string[]
+  /** A line shown on the password page. */
+  message?: string
+  /**
+   * The cookie's `Domain`, e.g. `staging.example.com`, when pages on one
+   * subdomain call the API on another. Unset keeps the cookie to one host.
+   */
+  cookieDomain?: string
+}
+
 export interface SecurityOptions {
   driver: 'aws'
+
+  /** A password in front of the whole app. On wherever `APP_ACCESS_PASSWORD` is set. */
+  passwordProtection?: PasswordProtectionOptions
 
   firewall: FirewallOptions
 

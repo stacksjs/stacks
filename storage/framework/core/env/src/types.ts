@@ -139,6 +139,11 @@ export interface FrameworkEnv {
   APP_MAINTENANCE_SECRET: string | undefined
   APP_COMING_SOON: boolean | undefined
   APP_COMING_SOON_SECRET: string | undefined
+  APP_ACCESS_PASSWORD: string | undefined
+  APP_ACCESS_USERNAME: string | undefined
+  APP_ACCESS_ALLOW: string | undefined
+  APP_ACCESS_ALLOW_IPS: string | undefined
+  APP_ACCESS_COOKIE_DOMAIN: string | undefined
   APP_ROOT: string | undefined
   DEBUG: boolean | undefined
 
