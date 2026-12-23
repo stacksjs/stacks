@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.891...v0.75.892)
+
+## 🐛 Bug Fixes
+
+- **deploy**: never pack the release archive into itself ([2973b57](https://github.com/stacksjs/stacks/commit/2973b57)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.890...v0.75.891)
 
 ## ✨ Features

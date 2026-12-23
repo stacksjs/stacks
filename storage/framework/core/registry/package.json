@@ -2,7 +2,7 @@
   "name": "@stacksjs/registry",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.891",
+  "version": "0.75.892",
   "description": "The Stacks Registry.",
   "author": "Chris Breuer",
   "contributors": [
