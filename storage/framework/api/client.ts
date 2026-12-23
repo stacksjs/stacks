@@ -4890,6 +4890,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /confirm-password
+   */
+  postConfirmPassword(input: { body: { "password": string } }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/confirm-password", input ?? {}, [], {"required":true,"content":["application/json"]}, "application/json", [], options)
+  },
+
+  /**
    * GET /dashboard/activity
    */
   getDashboardActivity2(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
