@@ -12,6 +12,7 @@
  *     cache_key   VARCHAR(255) NOT NULL,
  *     value       LONGTEXT NOT NULL,        -- JSON-serialized
  *     expires_at  BIGINT NULL,              -- epoch ms; NULL = never expires
+ *     long_key    TEXT NULL,                -- the key, when over 255 characters
  *     PRIMARY KEY (cache_key)
  *   )
  *
@@ -27,6 +28,7 @@
 import { EventEmitter } from 'node:events'
 import { SQL } from 'bun'
 import { escapeLike, likePattern } from '../sql-like'
+import { assertCachePrefix, ensureLongKeyColumn, storedKey } from './long-keys'
 
 export interface SingleStoreCacheOptions {
   /** SingleStore host (MySQL wire protocol). @default '127.0.0.1' */
@@ -74,6 +76,7 @@ export class SingleStoreCacheStore extends EventEmitter {
   private readonly prefix: string
   private readonly stdTTL: number
   private ready: Promise<void> | null = null
+  private longKeys = false
 
   private hits = 0
   private misses = 0
@@ -93,6 +96,7 @@ export class SingleStoreCacheStore extends EventEmitter {
     this.table = table
     this.qualified = quoteIdent(table)
     this.prefix = options.prefix ?? ''
+    assertCachePrefix(this.prefix)
     this.stdTTL = options.stdTTL ?? 0
 
     const user = encodeURIComponent(username)
@@ -110,10 +114,20 @@ export class SingleStoreCacheStore extends EventEmitter {
         + ` cache_key VARCHAR(255) NOT NULL,`
         + ` value LONGTEXT NOT NULL,`
         + ` expires_at BIGINT NULL,`
+        + ` long_key TEXT NULL,`
         + ` PRIMARY KEY (cache_key),`
         + ` KEY idx_expires_at (expires_at)`
         + ` )`,
-      ).then(() => undefined).catch((error) => {
+      ).then(async () => {
+        this.longKeys = await ensureLongKeyColumn({
+          run: (sql, params) => this.sql.unsafe(sql, params as any[]),
+          rows: result => Array.isArray(result) ? result : [],
+          dialect: 'mysql',
+          table: this.table,
+          qualified: this.qualified,
+          alter: true,
+        })
+      }).catch((error) => {
         this.ready = null
         throw error
       })
@@ -121,8 +135,23 @@ export class SingleStoreCacheStore extends EventEmitter {
     await this.ready
   }
 
+  /** The key as its row has it. */
   private k(key: string): string {
+    return storedKey(this.fullKey(key)).stored
+  }
+
+  private fullKey(key: string): string {
     return this.prefix ? `${this.prefix}:${key}` : key
+  }
+
+  /** `INSERT` for one entry, up to its `VALUES`, with the parameters it takes. */
+  private insertion(verb: string, key: string, serialized: string, expiresAt: number | null): { sql: string, params: unknown[] } {
+    const { stored, long } = storedKey(this.fullKey(key))
+    const params: unknown[] = long === undefined ? [stored, serialized, expiresAt] : [stored, serialized, expiresAt, long]
+    return {
+      sql: `${verb} INTO ${this.qualified} (cache_key, value, expires_at${long === undefined ? '' : ', long_key'}) VALUES (${params.map(() => '?').join(', ')})`,
+      params,
+    }
   }
 
   private nowMs(): number {
@@ -227,10 +256,10 @@ export class SingleStoreCacheStore extends EventEmitter {
     }
     const serialized = JSON.stringify(value)
     const expiresAt = this.expiryFor(ttl)
+    const insertion = this.insertion('INSERT', key, serialized, expiresAt)
     await this.sql.unsafe(
-      `INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
-      + ` ON DUPLICATE KEY UPDATE value = VALUES(value), expires_at = VALUES(expires_at)`,
-      [this.k(key), serialized, expiresAt],
+      `${insertion.sql} ON DUPLICATE KEY UPDATE value = VALUES(value), expires_at = VALUES(expires_at)`,
+      insertion.params,
     )
     return true
   }
@@ -302,8 +331,9 @@ export class SingleStoreCacheStore extends EventEmitter {
     // Translate a glob-ish `*` pattern into SQL LIKE, escaping LIKE wildcards
     // (`%`, `_`, `\`) in both the prefix and pattern so only `*` acts as wildcard.
     const like = `${this.prefix ? `${escapeLike(this.prefix)}:` : ''}${pattern === undefined ? '%' : likePattern(pattern)}`
+    const column = this.longKeys ? 'COALESCE(long_key, cache_key)' : 'cache_key'
     const rows = await this.sql.unsafe(
-      `SELECT cache_key FROM ${this.qualified} WHERE cache_key LIKE ? AND (expires_at IS NULL OR expires_at > ?)`,
+      `SELECT ${column} AS cache_key FROM ${this.qualified} WHERE ${column} LIKE ? AND (expires_at IS NULL OR expires_at > ?)`,
       [like, this.nowMs()],
     ) as Array<{ cache_key: string }>
     const strip = this.prefix ? this.prefix.length + 1 : 0
@@ -369,10 +399,8 @@ export class SingleStoreCacheStore extends EventEmitter {
       `DELETE FROM ${this.qualified} WHERE cache_key = ? AND expires_at IS NOT NULL AND expires_at <= ?`,
       [this.k(key), this.nowMs()],
     )
-    const result = await this.sql.unsafe(
-      `INSERT IGNORE INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`,
-      [this.k(key), JSON.stringify(value), this.expiryFor(ttl)],
-    ) as { affectedRows?: number }
+    const insertion = this.insertion('INSERT IGNORE', key, JSON.stringify(value), this.expiryFor(ttl))
+    const result = await this.sql.unsafe(insertion.sql, insertion.params) as { affectedRows?: number }
     return (result.affectedRows ?? 0) > 0
   }
 
@@ -426,10 +454,8 @@ export class SingleStoreCacheStore extends EventEmitter {
     const runStep = async (runner: { unsafe: (q: string, p?: unknown[]) => Promise<unknown> }): Promise<number> => {
       const now = this.nowMs()
       const defaultExpiry = this.expiryFor(undefined)
-      const inserted = await runner.unsafe(
-        `INSERT IGNORE INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`,
-        [fullKey, JSON.stringify(amount), defaultExpiry],
-      ) as { affectedRows?: number, changes?: number }
+      const cold = this.insertion('INSERT IGNORE', key, JSON.stringify(amount), defaultExpiry)
+      const inserted = await runner.unsafe(cold.sql, cold.params) as { affectedRows?: number, changes?: number }
       if (Number(inserted?.affectedRows ?? inserted?.changes ?? 0) > 0)
         return amount
 
@@ -439,10 +465,11 @@ export class SingleStoreCacheStore extends EventEmitter {
       ) as Array<{ value: string, expires_at: number | null }>
       const current = existing[0]
       if (!current || (current.expires_at != null && current.expires_at <= now)) {
+        const insertion = this.insertion('INSERT', key, JSON.stringify(amount), defaultExpiry)
         await runner.unsafe(
-          `INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
+          insertion.sql
           + ` ON DUPLICATE KEY UPDATE value = VALUES(value), expires_at = VALUES(expires_at)`,
-          [fullKey, JSON.stringify(amount), defaultExpiry],
+          insertion.params,
         )
         return amount
       }
@@ -476,11 +503,12 @@ export class SingleStoreCacheStore extends EventEmitter {
         throw new TypeError(`Cannot increment cache key "${key}": its value is not an integer`)
     }
     const expired = `(expires_at IS NOT NULL AND expires_at <= ${Number(now)})`
+    const insertion = this.insertion('INSERT', key, JSON.stringify(amount), this.expiryFor(undefined))
     await this.sql.unsafe(
-      `INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
+      insertion.sql
       + ` ON DUPLICATE KEY UPDATE value = IF(${expired}, VALUES(value), CAST(CAST(value AS SIGNED) + ? AS CHAR)),`
       + ` expires_at = IF(${expired}, VALUES(expires_at), expires_at)`,
-      [fullKey, JSON.stringify(amount), this.expiryFor(undefined), amount],
+      [...insertion.params, amount],
     )
     const rows = await this.sql.unsafe(`SELECT value FROM ${this.qualified} WHERE cache_key = ? LIMIT 1`, [fullKey]) as Array<{ value: string }>
     const next = Number(rows[0]?.value)

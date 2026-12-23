@@ -138,7 +138,7 @@ describe('DatabaseCacheStore (SQL database cache driver)', () => {
     await store.keys('User*')
     await store.flush()
     expect(sql.some(q => q.includes('COLLATE utf8mb4_bin'))).toBe(true)
-    expect(sql.some(q => q.startsWith('SELECT cache_key') && q.includes('BINARY cache_key LIKE'))).toBe(true)
+    expect(sql.some(q => q.includes('BINARY COALESCE(long_key, cache_key) LIKE'))).toBe(true)
     expect(sql.some(q => q.startsWith('DELETE FROM `my_cache` WHERE BINARY cache_key LIKE'))).toBe(true)
   })
 })

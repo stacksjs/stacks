@@ -9,6 +9,7 @@
 
 import { EventEmitter } from 'node:events'
 import { escapeLike, likePattern, sqliteGlobPattern } from '../sql-like'
+import { assertCachePrefix, ensureLongKeyColumn, missingLongKeyColumn, storedKey } from './long-keys'
 
 export type DatabaseCacheDialect = 'sqlite' | 'postgres' | 'mysql'
 
@@ -30,6 +31,14 @@ export interface DatabaseCacheOptions {
   stdTTL?: number
   /** Automatically create the cache table on first use. @default true */
   autoCreate?: boolean
+}
+
+interface ReadyCacheTable {
+  db: DatabaseCacheClient
+  dialect: DatabaseCacheDialect
+  qualified: string
+  /** Whether the table can hold keys longer than its key column. */
+  longKeys: boolean
 }
 
 interface CacheStatsShape {
@@ -100,7 +109,7 @@ export class DatabaseCacheStore extends EventEmitter {
   private readonly autoCreate: boolean
   private providedDb?: DatabaseCacheClient
   private providedDialect?: DatabaseCacheDialect
-  private resolvedPromise: Promise<{ db: DatabaseCacheClient, dialect: DatabaseCacheDialect, qualified: string }> | null = null
+  private resolvedPromise: Promise<ReadyCacheTable> | null = null
 
   private hits = 0
   private misses = 0
@@ -116,7 +125,7 @@ export class DatabaseCacheStore extends EventEmitter {
     this.providedDialect = options.dialect ? normalizeDialect(options.dialect) : undefined
   }
 
-  private async ensureReady(): Promise<{ db: DatabaseCacheClient, dialect: DatabaseCacheDialect, qualified: string }> {
+  private async ensureReady(): Promise<ReadyCacheTable> {
     if (!this.resolvedPromise) {
       this.resolvedPromise = (async () => {
         let client = this.providedDb
@@ -137,22 +146,44 @@ export class DatabaseCacheStore extends EventEmitter {
           }
         }
 
+        if (dialect !== 'sqlite')
+          assertCachePrefix(this.prefix)
         const qualified = quoteIdent(this.tableName, dialect)
 
+        const cacheClient = client
         if (this.autoCreate) {
           const idxName = quoteIdent(`idx_${this.tableName}_expires_at`, dialect)
           const ddl = dialect === 'mysql'
-            ? `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, value LONGTEXT NOT NULL, expires_at BIGINT NULL, PRIMARY KEY (cache_key), INDEX ${idxName} (expires_at))`
+            ? `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, value LONGTEXT NOT NULL, expires_at BIGINT NULL, long_key TEXT NULL, PRIMARY KEY (cache_key), INDEX ${idxName} (expires_at))`
             : dialect === 'postgres'
-              ? `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key VARCHAR(255) PRIMARY KEY, value TEXT NOT NULL, expires_at BIGINT NULL)`
+              ? `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key VARCHAR(255) PRIMARY KEY, value TEXT NOT NULL, expires_at BIGINT NULL, long_key TEXT NULL)`
               : `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NULL)`
-          await client.unsafe(ddl)
+          const create = async (sql: string): Promise<void> => {
+            try { await cacheClient.unsafe(sql) }
+            catch {
+              // Postgres can fail an IF NOT EXISTS when another process creates
+              // the same thing at that moment. By now it exists, unless the
+              // failure is a real one, which this reports.
+              await cacheClient.unsafe(sql)
+            }
+          }
+          await create(ddl)
           if (dialect !== 'mysql') {
-            await client.unsafe(`CREATE INDEX IF NOT EXISTS ${idxName} ON ${qualified} (expires_at)`)
+            await create(`CREATE INDEX IF NOT EXISTS ${idxName} ON ${qualified} (expires_at)`)
           }
         }
 
-        return { db: client, dialect, qualified }
+        // SQLite's key column is TEXT, so every key fits in it.
+        const longKeys = dialect !== 'sqlite' && await ensureLongKeyColumn({
+          run: (sql, params) => cacheClient.unsafe(sql, params),
+          rows: extractRows,
+          dialect,
+          table: this.tableName,
+          qualified,
+          alter: this.autoCreate,
+        })
+
+        return { db: client, dialect, qualified, longKeys }
       })().catch((error) => {
         this.resolvedPromise = null
         throw error
@@ -164,6 +195,28 @@ export class DatabaseCacheStore extends EventEmitter {
 
   private k(key: string): string {
     return this.prefix ? `${this.prefix}:${key}` : key
+  }
+
+  /** The key as its row has it. */
+  private stored(key: string, dialect: DatabaseCacheDialect): string {
+    return dialect === 'sqlite' ? this.k(key) : storedKey(this.k(key)).stored
+  }
+
+  /** `INSERT` for one entry, up to its `VALUES`, with the parameters it takes. */
+  private insertion(table: ReadyCacheTable, verb: string, key: string, serialized: string, expiresAt: number | null): { sql: string, params: unknown[] } {
+    const { stored, long } = table.dialect === 'sqlite' ? { stored: this.k(key) } as ReturnType<typeof storedKey> : storedKey(this.k(key))
+    if (long !== undefined && !table.longKeys)
+      throw missingLongKeyColumn(this.tableName)
+    const params: unknown[] = long === undefined ? [stored, serialized, expiresAt] : [stored, serialized, expiresAt, long]
+    return {
+      sql: `${verb} INTO ${table.qualified} (cache_key, value, expires_at${long === undefined ? '' : ', long_key'}) VALUES (${this.placeholders(table.dialect, params.length)})`,
+      params,
+    }
+  }
+
+  /** The whole key of a row, for matching and listing. */
+  private keyColumn(table: ReadyCacheTable): string {
+    return table.longKeys ? 'COALESCE(long_key, cache_key)' : 'cache_key'
   }
 
   private expiryFor(ttl?: number): number | null {
@@ -180,7 +233,7 @@ export class DatabaseCacheStore extends EventEmitter {
 
   async get<T>(key: string): Promise<T | undefined> {
     const { db, dialect, qualified } = await this.ensureReady()
-    const fullKey = this.k(key)
+    const fullKey = this.stored(key, dialect)
     const rows = extractRows<{ value: string, expires_at: number | null }>(
       await db.unsafe(
         `SELECT value, expires_at FROM ${qualified} WHERE cache_key = ${this.ph(dialect, 1)} LIMIT 1`,
@@ -212,7 +265,7 @@ export class DatabaseCacheStore extends EventEmitter {
     const { db, dialect, qualified } = await this.ensureReady()
     const now = Date.now()
     const uniqueKeys = [...new Set(keys)]
-    const prefixed = uniqueKeys.map(k => this.k(k))
+    const prefixed = uniqueKeys.map(k => this.stored(k, dialect))
     const byPrefixed = new Map<string, { value: string, expires_at: number | null }>()
 
     const CHUNK = 500
@@ -230,13 +283,13 @@ export class DatabaseCacheStore extends EventEmitter {
 
     const expired: string[] = []
     for (const key of keys) {
-      const row = byPrefixed.get(this.k(key))
+      const row = byPrefixed.get(this.stored(key, dialect))
       if (!row) {
         this.misses++
         continue
       }
       if (row.expires_at != null && Number(row.expires_at) <= now) {
-        expired.push(this.k(key))
+        expired.push(this.stored(key, dialect))
         this.misses++
         continue
       }
@@ -263,37 +316,25 @@ export class DatabaseCacheStore extends EventEmitter {
     return out
   }
 
-  private async upsert(
-    client: DatabaseCacheClient,
-    dialect: DatabaseCacheDialect,
-    qualified: string,
-    fullKey: string,
-    serialized: string,
-    expiresAt: number | null,
-  ): Promise<void> {
-    if (dialect === 'mysql') {
-      await client.unsafe(
-        `INSERT INTO ${qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
-        + ` ON DUPLICATE KEY UPDATE value = VALUES(value), expires_at = VALUES(expires_at)`,
-        [fullKey, serialized, expiresAt],
-      )
-      return
-    }
+  private async upsert(client: DatabaseCacheClient, table: ReadyCacheTable, key: string, serialized: string, expiresAt: number | null): Promise<void> {
+    const { sql, params } = this.insertion(table, 'INSERT', key, serialized, expiresAt)
     await client.unsafe(
-      `INSERT INTO ${qualified} (cache_key, value, expires_at) VALUES (${this.ph(dialect, 1)}, ${this.ph(dialect, 2)}, ${this.ph(dialect, 3)})`
-      + ` ON CONFLICT(cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at`,
-      [fullKey, serialized, expiresAt],
+      table.dialect === 'mysql'
+        ? `${sql} ON DUPLICATE KEY UPDATE value = VALUES(value), expires_at = VALUES(expires_at)`
+        : `${sql} ON CONFLICT(cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at`,
+      params,
     )
   }
 
   async set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
-    const { db, dialect, qualified } = await this.ensureReady()
-    const fullKey = this.k(key)
+    const table = await this.ensureReady()
+    const { db, dialect, qualified } = table
+    const fullKey = this.stored(key, dialect)
     if (value === undefined) {
       await db.unsafe(`DELETE FROM ${qualified} WHERE cache_key = ${this.ph(dialect, 1)}`, [fullKey])
       return true
     }
-    await this.upsert(db, dialect, qualified, fullKey, JSON.stringify(value), this.expiryFor(ttl))
+    await this.upsert(db, table, key, JSON.stringify(value), this.expiryFor(ttl))
     return true
   }
 
@@ -302,15 +343,16 @@ export class DatabaseCacheStore extends EventEmitter {
     for (const entry of entries)
       this.expiryFor(entry.ttl)
 
-    const { db, dialect, qualified } = await this.ensureReady()
+    const table = await this.ensureReady()
+    const { db, dialect, qualified } = table
     const run = async (client: DatabaseCacheClient): Promise<void> => {
       for (const entry of entries) {
-        const fullKey = this.k(entry.key)
+        const fullKey = this.stored(entry.key, dialect)
         if (entry.value === undefined) {
           await client.unsafe(`DELETE FROM ${qualified} WHERE cache_key = ${this.ph(dialect, 1)}`, [fullKey])
         }
         else {
-          await this.upsert(client, dialect, qualified, fullKey, JSON.stringify(entry.value), this.expiryFor(entry.ttl))
+          await this.upsert(client, table, entry.key, JSON.stringify(entry.value), this.expiryFor(entry.ttl))
         }
       }
     }
@@ -334,7 +376,7 @@ export class DatabaseCacheStore extends EventEmitter {
       const slice = list.slice(i, i + CHUNK)
       const res = await db.unsafe(
         `DELETE FROM ${qualified} WHERE cache_key IN (${this.placeholders(dialect, slice.length)})`,
-        slice.map(k => this.k(k)),
+        slice.map(k => this.stored(k, dialect)),
       )
       total += affectedCount(res)
     }
@@ -375,7 +417,9 @@ export class DatabaseCacheStore extends EventEmitter {
   }
 
   async keys(pattern?: string): Promise<string[]> {
-    const { db, dialect, qualified } = await this.ensureReady()
+    const table = await this.ensureReady()
+    const { db, dialect, qualified } = table
+    const column = this.keyColumn(table)
     const now = Date.now()
     const prefix = this.prefix ? `${this.prefix}:` : ''
     let rows: Array<{ cache_key: string }>
@@ -392,8 +436,8 @@ export class DatabaseCacheStore extends EventEmitter {
     else {
       const like = `${this.prefix ? `${escapeLike(this.prefix)}:` : ''}${pattern === undefined ? '%' : likePattern(pattern)}`
       const sql = dialect === 'postgres'
-        ? `SELECT cache_key FROM ${qualified} WHERE cache_key LIKE $1 ESCAPE '\\' AND (expires_at IS NULL OR expires_at > $2)`
-        : `SELECT cache_key FROM ${qualified} WHERE BINARY cache_key LIKE ? ESCAPE '\\\\' AND (expires_at IS NULL OR expires_at > ?)`
+        ? `SELECT ${column} AS cache_key FROM ${qualified} WHERE ${column} LIKE $1 ESCAPE '\\' AND (expires_at IS NULL OR expires_at > $2)`
+        : `SELECT ${column} AS cache_key FROM ${qualified} WHERE BINARY ${column} LIKE ? ESCAPE '\\\\' AND (expires_at IS NULL OR expires_at > ?)`
       rows = extractRows<{ cache_key: string }>(await db.unsafe(sql, [like, now]))
     }
 
@@ -403,7 +447,7 @@ export class DatabaseCacheStore extends EventEmitter {
 
   async getTtl(key: string): Promise<number | undefined> {
     const { db, dialect, qualified } = await this.ensureReady()
-    const fullKey = this.k(key)
+    const fullKey = this.stored(key, dialect)
     const rows = extractRows<{ expires_at: number | null }>(
       await db.unsafe(
         `SELECT expires_at FROM ${qualified} WHERE cache_key = ${this.ph(dialect, 1)} LIMIT 1`,
@@ -428,7 +472,7 @@ export class DatabaseCacheStore extends EventEmitter {
     const { db, dialect, qualified } = await this.ensureReady()
     const now = Date.now()
     const expiresAt = this.expiryFor(ttl)
-    const fullKey = this.k(key)
+    const fullKey = this.stored(key, dialect)
     const res = await db.unsafe(
       `UPDATE ${qualified} SET expires_at = ${this.ph(dialect, 1)} WHERE cache_key = ${this.ph(dialect, 2)} AND (expires_at IS NULL OR expires_at > ${this.ph(dialect, 3)})`,
       [expiresAt, fullKey, now],
@@ -455,29 +499,31 @@ export class DatabaseCacheStore extends EventEmitter {
   async add<T>(key: string, value: T, ttl?: number): Promise<boolean> {
     if (value === undefined)
       return false
-    const { db, dialect, qualified } = await this.ensureReady()
-    const fullKey = this.k(key)
+    const table = await this.ensureReady()
+    const { db, dialect, qualified } = table
+    const fullKey = this.stored(key, dialect)
     const serialized = JSON.stringify(value)
     const expiresAt = this.expiryFor(ttl)
     const now = Date.now()
 
+    const insertion = this.insertion(table, dialect === 'mysql' ? 'INSERT IGNORE' : 'INSERT', key, serialized, expiresAt)
     if (dialect === 'mysql') {
       await db.unsafe(
         `DELETE FROM ${qualified} WHERE cache_key = ? AND expires_at IS NOT NULL AND expires_at <= ?`,
         [fullKey, now],
       )
       const res = await db.unsafe(
-        `INSERT IGNORE INTO ${qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`,
-        [fullKey, serialized, expiresAt],
+        insertion.sql,
+        insertion.params,
       )
       return affectedCount(res) > 0
     }
 
     const res = await db.unsafe(
-      `INSERT INTO ${qualified} (cache_key, value, expires_at) VALUES (${this.ph(dialect, 1)}, ${this.ph(dialect, 2)}, ${this.ph(dialect, 3)})`
+      insertion.sql
       + ` ON CONFLICT(cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at`
-      + ` WHERE ${qualified}.expires_at IS NOT NULL AND ${qualified}.expires_at <= ${this.ph(dialect, 4)}`,
-      [fullKey, serialized, expiresAt, now],
+      + ` WHERE ${qualified}.expires_at IS NOT NULL AND ${qualified}.expires_at <= ${this.ph(dialect, insertion.params.length + 1)}`,
+      [...insertion.params, now],
     )
     return affectedCount(res) > 0
   }
@@ -490,7 +536,7 @@ export class DatabaseCacheStore extends EventEmitter {
     const { db, dialect, qualified } = await this.ensureReady()
     const res = await db.unsafe(
       `DELETE FROM ${qualified} WHERE cache_key = ${this.ph(dialect, 1)} AND value = ${this.ph(dialect, 2)} AND (expires_at IS NULL OR expires_at > ${this.ph(dialect, 3)})`,
-      [this.k(key), JSON.stringify(expectedOwner), Date.now()],
+      [this.stored(key, dialect), JSON.stringify(expectedOwner), Date.now()],
     )
     return affectedCount(res) > 0
   }
@@ -504,8 +550,9 @@ export class DatabaseCacheStore extends EventEmitter {
     if (!Number.isSafeInteger(amount))
       throw new TypeError(`Cannot increment cache key "${key}" by ${amount}: not an integer`)
 
-    const { db, dialect, qualified } = await this.ensureReady()
-    const fullKey = this.k(key)
+    const table = await this.ensureReady()
+    const { db, dialect, qualified } = table
+    const fullKey = this.stored(key, dialect)
 
     const step = async (client: DatabaseCacheClient): Promise<number> => {
       const now = Date.now()
@@ -513,10 +560,8 @@ export class DatabaseCacheStore extends EventEmitter {
 
       // Cold-key atomic insert-if-absent eliminates lost updates when two concurrent
       // callers both see no row before taking a row lock on Postgres/MySQL.
-      const insertSql = dialect === 'mysql'
-        ? `INSERT IGNORE INTO ${qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
-        : `INSERT INTO ${qualified} (cache_key, value, expires_at) VALUES (${this.ph(dialect, 1)}, ${this.ph(dialect, 2)}, ${this.ph(dialect, 3)}) ON CONFLICT(cache_key) DO NOTHING`
-      const inserted = await client.unsafe(insertSql, [fullKey, JSON.stringify(amount), defaultExpiry])
+      const insertion = this.insertion(table, dialect === 'mysql' ? 'INSERT IGNORE' : 'INSERT', key, JSON.stringify(amount), defaultExpiry)
+      const inserted = await client.unsafe(dialect === 'mysql' ? insertion.sql : `${insertion.sql} ON CONFLICT(cache_key) DO NOTHING`, insertion.params)
       if (affectedCount(inserted) > 0)
         return amount
 
@@ -530,7 +575,7 @@ export class DatabaseCacheStore extends EventEmitter {
       )
       const row = rows[0]
       if (!row || (row.expires_at != null && Number(row.expires_at) <= now)) {
-        await this.upsert(client, dialect, qualified, fullKey, JSON.stringify(amount), defaultExpiry)
+        await this.upsert(client, table, key, JSON.stringify(amount), defaultExpiry)
         return amount
       }
       const current = JSON.parse(row.value) as unknown
@@ -561,7 +606,7 @@ export class DatabaseCacheStore extends EventEmitter {
 
   async take<T>(key: string): Promise<T | undefined> {
     const { db, dialect, qualified } = await this.ensureReady()
-    const fullKey = this.k(key)
+    const fullKey = this.stored(key, dialect)
     const now = Date.now()
 
     if (dialect === 'sqlite' || dialect === 'postgres') {
