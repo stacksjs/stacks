@@ -83,6 +83,10 @@ Read stacks-sites, stacks-storage, stacks-payments and stacks-notifications for
 their actual boundaries. Test hidden/conditional fields, upload ownership,
 duplicate or invalid payments, and a different site's form identifier.
 
+## Multi-step forms and drafts
+
+A form with `steps` is a wizard. `activeFormSteps(form, values)` returns the steps visible for the answers so far, and `validateFormStep(form, stepIndex, values)` checks one. To let someone finish later, `saveFormDraft(store, { formUuid, stepIndex, values, resumeToken?, ttlMs? })` returns `{ draftId, token, expiresAt }`; send the signed token in the link, then `resumeFormDraft(store, token)` returns `{ ok: true, draft }` or `{ ok: false, reason: 'invalid' | 'expired' | 'form_mismatch' | 'not_found' }`. `InMemoryFormDraftStore` loses drafts on restart: implement `FormDraftStore` (`save`, `get`, `delete`) over a table or the cache in production.
+
 ## Gotchas
 
 - Re-provisioning via `createForm` replaces the entire field document rather than merging removed fields.
