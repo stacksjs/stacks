@@ -1,6 +1,6 @@
 ---
 name: stacks-ai
-description: Use for AI - Anthropic/OpenAI/Ollama/Bedrock drivers, embeddings, RAG, vision, audio, MCP. Covers @stacksjs/ai.
+description: Use for AI - Anthropic/OpenAI/Ollama/Bedrock drivers, embeddings, RAG, vision, audio, MCP.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

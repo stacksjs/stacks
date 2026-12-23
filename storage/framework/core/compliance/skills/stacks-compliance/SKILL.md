@@ -1,6 +1,6 @@
 ---
 name: stacks-compliance
-description: Use for SOC 2/HIPAA readiness - buddy compliance:check, evidence bundles, config/compliance.ts. Covers @stacksjs/compliance.
+description: Use for SOC 2/HIPAA readiness - buddy compliance:check, evidence bundles, config/compliance.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

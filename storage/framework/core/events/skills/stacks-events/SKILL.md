@@ -1,6 +1,6 @@
 ---
 name: stacks-events
-description: Use for events/listeners - dispatch, app/Events.ts, app/Listeners/, model events, wildcards. Covers @stacksjs/events.
+description: Use for events/listeners - dispatch, app/Events.ts, app/Listeners/, model events, wildcards.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

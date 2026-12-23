@@ -1,6 +1,6 @@
 ---
 name: stacks-cli
-description: Use for building CLI commands - defineCommand, flags, tables, prompts, app/Commands/. Covers @stacksjs/cli.
+description: Use for building CLI commands - defineCommand, flags, tables, prompts, app/Commands/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

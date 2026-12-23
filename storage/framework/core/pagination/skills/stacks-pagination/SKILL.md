@@ -1,6 +1,6 @@
 ---
 name: stacks-pagination
-description: Use for offset, simple, and cursor database pagination, pagination links, and UI controls. Covers @stacksjs/pagination.
+description: Use for offset, simple, and cursor database pagination, pagination links, and UI controls.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

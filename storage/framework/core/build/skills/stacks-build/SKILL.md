@@ -1,6 +1,6 @@
 ---
 name: stacks-build
-description: Use for building component libs, CLI binaries, Docker images, docs, core packages. Covers @stacksjs/build.
+description: Use for building component libs, CLI binaries, Docker images, docs, core packages.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

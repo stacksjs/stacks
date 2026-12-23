@@ -1,6 +1,6 @@
 ---
 name: stacks-features
-description: Use when installing/disabling optional Stacks bundles, checking model/migration/view gates. Covers @stacksjs/features.
+description: Use when installing/disabling optional Stacks bundles, checking model/migration/view gates.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

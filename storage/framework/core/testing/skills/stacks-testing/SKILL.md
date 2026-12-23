@@ -1,6 +1,6 @@
 ---
 name: stacks-testing
-description: Use for tests - disposable SQLite/Postgres DBs, isolated runs, CDP browser audits, feature tests. Covers @stacksjs/testing.
+description: Use for tests - disposable SQLite/Postgres DBs, isolated runs, CDP browser audits, feature tests.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

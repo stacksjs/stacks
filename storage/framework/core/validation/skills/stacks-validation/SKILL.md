@@ -1,6 +1,6 @@
 ---
 name: stacks-validation
-description: Use for runtime type guards, numeric checks, model schema builder, and request validation. Covers @stacksjs/validation.
+description: Use for runtime type guards, numeric checks, model schema builder, and request validation.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

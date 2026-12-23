@@ -1,6 +1,6 @@
 ---
 name: stacks-maps
-description: Use for geocoding, address typeahead, reverse geocoding, delivery verification. Covers @stacksjs/maps.
+description: Use for geocoding, address typeahead, reverse geocoding, delivery verification.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

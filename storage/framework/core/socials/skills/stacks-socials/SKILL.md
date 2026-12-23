@@ -1,6 +1,6 @@
 ---
 name: stacks-socials
-description: Use for social sign-in (Apple/OAuth/PKCE/2FA) and social publishing drivers. Covers @stacksjs/socials.
+description: Use for social sign-in (Apple/OAuth/PKCE/2FA) and social publishing drivers.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

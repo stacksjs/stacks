@@ -1,6 +1,6 @@
 ---
 name: stacks-debugbar
-description: Use for dev request inspection - queries, timeline, custom collectors, Sign-in-as. Covers @stacksjs/debugbar.
+description: Use for dev request inspection - queries, timeline, custom collectors, Sign-in-as.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

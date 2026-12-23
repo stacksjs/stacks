@@ -1,6 +1,6 @@
 ---
 name: stacks-chat
-description: Use for chat messaging and inbox drivers - Slack, Discord, Teams bots/webhooks, iMessage/WhatsApp. Covers @stacksjs/chat.
+description: Use for chat messaging and inbox drivers - Slack, Discord, Teams bots/webhooks, iMessage/WhatsApp.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

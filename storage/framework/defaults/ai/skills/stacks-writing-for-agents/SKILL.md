@@ -44,10 +44,15 @@ body:
   need to explain what a queue is.
 
 The bundled skills follow one shape, and yours should too: `Use when <situation>
-- <branch>, <branch>, <branch>. Covers <package> and <config file>.` The
-trailing `Covers` clause is doing pointer work, not decoration: it is how an
-agent holding a package name (`@stacksjs/cache`) or a path (`config/queue.ts`)
-finds the skill that owns it.
+- <branch>, <branch>, <branch>. Covers <config file or path>.` The trailing
+`Covers` clause is for an agent holding a path (`config/queue.ts`) or a package
+the name does not give away. `stacks-cache` already says `@stacksjs/cache`, so
+leave that out.
+
+Harnesses cap the whole listing: Claude Code stops at about 30,000 characters,
+counting every skill the developer has installed, and drops the rest without a
+word. Bundled descriptions share a 14,000-character budget that
+`core/skills/tests/budget.test.ts` enforces.
 
 ## The two loads
 
@@ -204,8 +209,8 @@ positive target so attention lands on what to do.
 
 - Every line changes behaviour versus the default.
 - Every meaning lives in exactly one place.
-- The description front-loads the trigger, stays concise (<= 220 chars for
-  model-invoked skills), carries the `Covers` clause, and parses as valid YAML.
+- The description front-loads the trigger, stays under 140 characters for a
+  model-invoked skill, names the paths it covers, and parses as valid YAML.
 - Any skill setting `disable-model-invocation: true` also ships
   `agents/openai.yaml` with `policy: allow_implicit_invocation: false` for
   OpenAI Codex parity.

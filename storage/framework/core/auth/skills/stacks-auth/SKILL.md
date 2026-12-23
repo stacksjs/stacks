@@ -1,6 +1,6 @@
 ---
 name: stacks-auth
-description: Use for authn/z - passkeys, 2FA, RBAC, gates, policies, sessions, tokens, CSRF, resets. Covers @stacksjs/auth, config/auth.ts.
+description: Use for authn/z - passkeys, 2FA, RBAC, gates, policies, sessions, tokens, CSRF, resets. Covers config/auth.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-feature-flags
-description: Use for per-user/team rollouts, persisted flags, experiments, weighted variants. Covers @stacksjs/feature-flags.
+description: Use for per-user/team rollouts, persisted flags, experiments, weighted variants.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

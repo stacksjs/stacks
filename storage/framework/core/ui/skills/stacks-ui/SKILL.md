@@ -1,6 +1,6 @@
 ---
 name: stacks-ui
-description: Use for UI components, web fonts, pagination controls, a11y, and stx component plugin primitives. Covers @stacksjs/ui.
+description: Use for UI components, web fonts, pagination controls, a11y, and stx component plugin primitives.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

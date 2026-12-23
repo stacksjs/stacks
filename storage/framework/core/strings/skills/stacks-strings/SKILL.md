@@ -1,6 +1,6 @@
 ---
 name: stacks-strings
-description: Use for string helpers - case conversion, pluralization, email/URL/UUID checks, random/template helpers, Str facade. Covers @stacksjs/strings.
+description: Use for string helpers - case conversion, pluralization, email/URL/UUID checks, random/template helpers, Str facade.
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript

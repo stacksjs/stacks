@@ -1,6 +1,6 @@
 ---
 name: stacks-cloud
-description: Use for cloud infra - AWS (EC2/Lambda/CDK/Route53/S3/SES), Hetzner, SSH/rpx/systemd. Covers @stacksjs/cloud.
+description: Use for cloud infra - AWS (EC2/Lambda/CDK/Route53/S3/SES), Hetzner, SSH/rpx/systemd.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, AWS / Hetzner / any 64-bit Debian or Ubuntu host over SSH
 allowed-tools: Read Edit Write Bash Grep Glob

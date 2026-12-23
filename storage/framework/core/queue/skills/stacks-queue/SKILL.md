@@ -1,6 +1,6 @@
 ---
 name: stacks-queue
-description: Use for background jobs/queues - app/Jobs/, dispatch, workers, batches, failed jobs, Redis/DB. Covers @stacksjs/queue.
+description: Use for background jobs/queues - app/Jobs/, dispatch, workers, batches, failed jobs, Redis/DB.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

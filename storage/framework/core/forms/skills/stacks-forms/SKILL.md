@@ -1,6 +1,6 @@
 ---
 name: stacks-forms
-description: Use for persisted forms, conditional fields, uploads, payments, CSV export. Covers @stacksjs/forms.
+description: Use for persisted forms, conditional fields, uploads, payments, CSV export.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

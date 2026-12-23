@@ -1,6 +1,6 @@
 ---
 name: stacks-ts-css
-description: Use for ts-css styling - utilities, dark/responsive variants, tokens, shortcuts, safelists. Covers @stacksjs/ts-css.
+description: Use for ts-css styling - utilities, dark/responsive variants, tokens, shortcuts, safelists.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

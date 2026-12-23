@@ -1,6 +1,6 @@
 ---
 name: stacks-push
-description: Use for push notifications - Expo Push, FCM v1, APNs, Live Activities, batch/multicast, topics, and receipts. Covers @stacksjs/push.
+description: Use for push notifications - Expo Push, FCM v1, APNs, Live Activities, batch/multicast, topics, and receipts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

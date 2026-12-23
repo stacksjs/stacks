@@ -1,6 +1,6 @@
 ---
 name: stacks-email
-description: Use for email delivery, app/Mail/ Mailables, stx templates, SES/SendGrid/Mailgun/SMTP, inbound MIME. Covers @stacksjs/email.
+description: Use for email delivery, app/Mail/ Mailables, stx templates, SES/SendGrid/Mailgun/SMTP, inbound MIME.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-sms
-description: Use for SMS delivery, SmsBuilder, templates, OTP/2FA, E.164, Twilio/Vonage. Covers @stacksjs/sms.
+description: Use for SMS delivery, SmsBuilder, templates, OTP/2FA, E.164, Twilio/Vonage.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

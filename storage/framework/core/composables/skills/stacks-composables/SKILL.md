@@ -1,6 +1,6 @@
 ---
 name: stacks-composables
-description: Use for stx reactive composables - signals, queries, forms, motion, eager vs demand delivery. Covers @stacksjs/composables.
+description: Use for stx reactive composables - signals, queries, forms, motion, eager vs demand delivery.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

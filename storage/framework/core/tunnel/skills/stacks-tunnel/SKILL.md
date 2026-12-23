@@ -1,6 +1,6 @@
 ---
 name: stacks-tunnel
-description: Use for local/cloud webhook tunnels, AWS EC2 custom tunnels, tunnel callbacks, and buddy share. Covers @stacksjs/tunnel.
+description: Use for local/cloud webhook tunnels, AWS EC2 custom tunnels, tunnel callbacks, and buddy share.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

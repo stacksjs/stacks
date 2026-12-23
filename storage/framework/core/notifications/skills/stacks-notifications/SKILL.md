@@ -1,6 +1,6 @@
 ---
 name: stacks-notifications
-description: Use for multi-channel notifications (email, SMS, push, chat, database) and factories. Covers @stacksjs/notifications.
+description: Use for multi-channel notifications (email, SMS, push, chat, database) and factories.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

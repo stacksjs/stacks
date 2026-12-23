@@ -1,6 +1,6 @@
 ---
 name: stacks-whois
-description: Use for WHOIS domain queries, batch lookups, TLD discovery, parsing, and SOCKS proxy support. Covers @stacksjs/whois.
+description: Use for WHOIS domain queries, batch lookups, TLD discovery, parsing, and SOCKS proxy support.
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript

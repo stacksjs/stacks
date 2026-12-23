@@ -1,6 +1,6 @@
 ---
 name: stacks-cron
-description: Use for cron expression parsing, OS-level cron registration, and low-level schedules. Covers @stacksjs/cron. See stacks-scheduler for app schedules.
+description: Use for cron expression parsing, OS-level cron registration, and low-level schedules. See stacks-scheduler for app schedules.
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript

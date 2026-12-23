@@ -1,6 +1,6 @@
 ---
 name: stacks-cache
-description: Use for caching - memory/Redis drivers, cache-aside (getOrSet), TTLs, and cache stats. Covers @stacksjs/cache and config/cache.ts.
+description: Use for caching - memory/Redis drivers, cache-aside (getOrSet), TTLs, and cache stats. Covers config/cache.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

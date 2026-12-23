@@ -1,6 +1,6 @@
 ---
 name: stacks-cms
-description: Use for CMS posts, authors, block pages, revisions, menus, redirects, scheduled publishing, and RSS/JSON feeds. Covers @stacksjs/cms.
+description: Use for CMS posts, authors, block pages, revisions, menus, redirects, scheduled publishing, and RSS/JSON feeds.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

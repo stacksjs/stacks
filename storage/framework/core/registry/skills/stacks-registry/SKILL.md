@@ -1,6 +1,6 @@
 ---
 name: stacks-registry
-description: Use for framework extension metadata, package discovery, and the extension registry. Covers @stacksjs/registry.
+description: Use for framework extension metadata, package discovery, and the extension registry.
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript

@@ -1,6 +1,6 @@
 ---
 name: stacks-repl
-description: Use for interactive TypeScript REPL and tinker sessions. Covers @stacksjs/repl and @stacksjs/tinker.
+description: Use for interactive TypeScript REPL and tinker sessions. Covers @stacksjs/tinker.
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript

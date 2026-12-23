@@ -1,6 +1,6 @@
 ---
 name: stacks-api
-description: Use for API endpoints, HTTP fetcher client, API resources, middleware, and OpenAPI generation. Covers @stacksjs/api and stacks-api.
+description: Use for API endpoints, HTTP fetcher client, API resources, middleware, and OpenAPI generation. Covers stacks-api.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

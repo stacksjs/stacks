@@ -1,6 +1,6 @@
 ---
 name: stacks-scheduler
-description: Use for scheduled tasks, recurring jobs, cron expressions, OS cron. Covers @stacksjs/scheduler, app/Scheduler.ts.
+description: Use for scheduled tasks, recurring jobs, cron expressions, OS cron. Covers app/Scheduler.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-docs
-description: Use for BunPress docs - authoring, auditing, building, generated refs, links, SEO. Covers @stacksjs/docs, config/docs.ts.
+description: Use for BunPress docs - authoring, auditing, building, generated refs, links, SEO. Covers config/docs.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

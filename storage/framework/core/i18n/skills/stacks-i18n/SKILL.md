@@ -1,6 +1,6 @@
 ---
 name: stacks-i18n
-description: Use for translations, locale switching, pluralization, and date/number/currency formatting. Covers @stacksjs/i18n and locales/.
+description: Use for translations, locale switching, pluralization, and date/number/currency formatting. Covers locales/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

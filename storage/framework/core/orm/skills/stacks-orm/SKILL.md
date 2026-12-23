@@ -1,6 +1,6 @@
 ---
 name: stacks-orm
-description: Use for querying/writing models, transactions, relations, ModelRow types across 119 built-in models. Covers @stacksjs/orm.
+description: Use for querying/writing models, transactions, relations, ModelRow types across 119 built-in models.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

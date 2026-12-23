@@ -1,6 +1,6 @@
 ---
 name: stacks-newsletter
-description: Use for subscriber lists, opt-in/unsubscribe, campaigns, scheduled delivery, variants, and idempotency. Covers @stacksjs/newsletter.
+description: Use for subscriber lists, opt-in/unsubscribe, campaigns, scheduled delivery, variants, and idempotency.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

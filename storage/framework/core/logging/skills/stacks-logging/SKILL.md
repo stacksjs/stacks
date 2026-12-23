@@ -1,6 +1,6 @@
 ---
 name: stacks-logging
-description: Use for logging - log facade, flush/fatal, dump/dd, redaction, file/LogHQ sinks. Covers @stacksjs/logging.
+description: Use for logging - log facade, flush/fatal, dump/dd, redaction, file/LogHQ sinks.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

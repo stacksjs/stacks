@@ -1,6 +1,6 @@
 ---
 name: stacks-alias
-description: Use when debugging source aliases, package/subpath resolution, or checkout vs published imports. Covers @stacksjs/alias.
+description: Use when debugging source aliases, package/subpath resolution, or checkout vs published imports.
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript

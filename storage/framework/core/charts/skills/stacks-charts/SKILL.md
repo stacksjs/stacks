@@ -1,6 +1,6 @@
 ---
 name: stacks-charts
-description: Use for native dashboard charts, scales, tooltips, and canvas lifecycle. Covers @stacksjs/charts.
+description: Use for native dashboard charts, scales, tooltips, and canvas lifecycle.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

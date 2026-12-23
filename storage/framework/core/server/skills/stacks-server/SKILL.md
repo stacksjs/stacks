@@ -1,6 +1,6 @@
 ---
 name: stacks-server
-description: Use for dev/prod HTTP server lifecycle, worker readiness, maintenance, Docker. Covers @stacksjs/server.
+description: Use for dev/prod HTTP server lifecycle, worker readiness, maintenance, Docker.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

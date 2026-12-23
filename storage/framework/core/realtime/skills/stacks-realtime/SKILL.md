@@ -1,6 +1,6 @@
 ---
 name: stacks-realtime
-description: Use for WebSockets, public/private/presence channels, SQL replay, Redis hints, broadcasting. Covers @stacksjs/realtime.
+description: Use for WebSockets, public/private/presence channels, SQL replay, Redis hints, broadcasting.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

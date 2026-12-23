@@ -1,6 +1,6 @@
 ---
 name: stacks-arrays
-description: Use for array and statistics helpers - average, median, percentile, unique, flatten, partition, sample, Arr facade. Covers @stacksjs/arrays.
+description: Use for array and statistics helpers - average, median, percentile, unique, flatten, partition, sample, Arr facade.
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript

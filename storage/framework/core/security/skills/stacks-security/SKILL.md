@@ -1,6 +1,6 @@
 ---
 name: stacks-security
-description: Use for password hashing, app keys, AES/sealed secrets, firewall/IP rules, WAF, GDPR. Covers @stacksjs/security.
+description: Use for password hashing, app keys, AES/sealed secrets, firewall/IP rules, WAF, GDPR.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

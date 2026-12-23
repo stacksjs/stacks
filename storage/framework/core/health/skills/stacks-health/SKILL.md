@@ -1,6 +1,6 @@
 ---
 name: stacks-health
-description: Use for health checks, service monitoring, and diagnostic endpoints. Covers @stacksjs/health.
+description: Use for health checks, service monitoring, and diagnostic endpoints.
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript

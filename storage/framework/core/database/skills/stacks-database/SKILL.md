@@ -1,6 +1,6 @@
 ---
 name: stacks-database
-description: Use for DB connections, sync/typed SQL, seeding, SQLite/Turso/MySQL/Postgres/DynamoDB. Covers @stacksjs/database.
+description: Use for DB connections, sync/typed SQL, seeding, SQLite/Turso/MySQL/Postgres/DynamoDB.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob

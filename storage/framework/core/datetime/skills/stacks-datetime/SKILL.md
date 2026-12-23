@@ -1,6 +1,6 @@
 ---
 name: stacks-datetime
-description: Use for dates and times - Carbon-like DateTime arithmetic/formatting, DST wall-clock zones, and YYYY-MM-DD calendar dates/ISO weeks. Covers @stacksjs/datetime.
+description: Use for dates and times - Carbon-like DateTime arithmetic/formatting, DST wall-clock zones, and YYYY-MM-DD calendar dates/ISO weeks.
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
