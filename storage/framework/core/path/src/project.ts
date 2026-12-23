@@ -266,10 +266,21 @@ export function isInstalledDefaultsRoot(path: string): boolean {
 export function localDefaultsRoot(projectRoot: string): string | null {
   for (const dir of ['node_modules', 'pantry']) {
     const candidate = join(projectRoot, dir, '@stacksjs', 'defaults')
-    if (existsSync(join(candidate, 'package.json')))
+    if (existsSync(join(candidate, 'package.json')) && !isUnbuiltDefaults(candidate))
       return candidate
   }
   return null
+}
+
+/**
+ * Whether this is the framework repository's publish wrapper before its build
+ * copied the defaults in. A fresh clone or git worktree links it into
+ * `node_modules` as an install with nothing inside, and taking that for the
+ * defaults made every model "not found". The published package has no
+ * `build.ts`.
+ */
+function isUnbuiltDefaults(candidate: string): boolean {
+  return !existsSync(join(candidate, 'app')) && existsSync(join(candidate, 'build.ts'))
 }
 
 /**

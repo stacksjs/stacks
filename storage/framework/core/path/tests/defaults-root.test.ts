@@ -2,6 +2,7 @@ import { expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { localDefaultsRoot } from '../src/project'
 
 /**
  * A new app no longer vendors `storage/framework/defaults`: the same files are
@@ -43,6 +44,28 @@ function resolveIn(cwd: string): Record<string, unknown> {
 
   return JSON.parse(result.stdout.toString())
 }
+
+it('does not take the framework repository\'s unbuilt wrapper for an install', () => {
+  // What a fresh clone or git worktree has: a manifest, the build script and
+  // no defaults. The source tree next to it is the answer.
+  const root = project(true)
+  try {
+    const pkg = join(root, 'node_modules/@stacksjs/defaults')
+    rmSync(join(pkg, 'app'), { recursive: true })
+    writeFileSync(join(pkg, 'build.ts'), '')
+    expect(resolveIn(root)).toMatchObject({
+      models: join(root, 'storage/framework/defaults/app/Models'),
+      root: join(root, 'storage/framework/defaults'),
+    })
+    expect(localDefaultsRoot(root)).toBeNull()
+
+    mkdirSync(join(pkg, 'app'))
+    expect(localDefaultsRoot(root)).toBe(pkg)
+  }
+  finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 it('resolves the defaults tree from the installed package when the app does not vendor it', () => {
   const root = project(false)
