@@ -71,6 +71,25 @@ export default new Action({
 })
 ```
 
+`validations` also accepts named custom validators from `app/Validators/` (or
+defaults under `storage/framework/defaults/app/Validators/`) and aliases from
+`app/Validators.ts`:
+
+```ts
+validations: {
+  email: 'UniqueEmail',                                // bare / nested name or alias
+  slug: 'Unique:publications,slug',                    // parameterized string (or ['Unique', 'publications', 'slug'])
+  handle: ['ValidHandle', 'ReservedWord'],             // ordered list of validators
+  username: { rule: schema.string().min(3), validator: 'Unique:users,username' },
+}
+```
+
+All synchronous schema rules run before any custom `validate()` hooks; failing
+fields are collected and answered through the standard refusal path (JSON 422,
+HTML form 303 flash redirect, Precognition 422, or `validationResponse`). See
+`stacks-validation` for `defineValidator()`, `defineValidators()`, `transform()`,
+`buddy make:validator`, and DB uniqueness guarantees.
+
 `authorize` can return true, false, or an exact Response; false short-circuits
 with 403. `before` can prepare context or return a Response early. Both run
 after declared validation. Directly registered actions and action strings use

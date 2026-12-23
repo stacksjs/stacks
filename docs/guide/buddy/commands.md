@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **472 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **473 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -60,7 +60,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `link` | 1 |
 | `lint` | 1 |
 | `mail` | 13 |
-| `make` | 34 |
+| `make` | 35 |
 | `marketing` | 2 |
 | `migrate` | 10 |
 | `model` | 2 |
@@ -5235,6 +5235,26 @@ Examples:
 ```bash
 buddy make:test CheckoutFlow
 buddy make:test PriceCalculator --unit
+```
+
+### `make:validator`
+
+Create a new custom validator in app/Validators/
+
+- Usage: `$ buddy make:validator <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--force` | Overwrite an existing validator file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:validator UniqueUserEmail
 ```
 
 ### `make:view`

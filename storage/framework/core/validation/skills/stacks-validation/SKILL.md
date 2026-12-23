@@ -290,3 +290,59 @@ spelling, including camel-case definitions.
 
 `positiveIdOrNull(value)` is the nullable adapter for optional identifiers and
 record serializers; it uses the same safe-integer and type rules as parsePositiveId.
+
+## Custom validators (`app/Validators/`)
+
+Reusable domain validators live in `app/Validators/<Name>.ts` (override model:
+`app/Validators/` wins over `storage/framework/defaults/app/Validators/`) and can
+be referenced directly by name in `Action.validations`. Scaffold one with
+`./buddy make:validator <Name>` and optionally register short aliases in
+`app/Validators.ts` with `defineValidators(...)` (which merges over
+`storage/framework/defaults/app/Validators.ts`).
+
+```ts
+// app/Validators/UniqueUserEmail.ts
+import { defineValidator, Rule } from '@stacksjs/validation'
+
+export default defineValidator({
+  name: 'UniqueUserEmail',
+  rule: schema => schema.string().email().required(),
+  transform: value => value.trim().toLowerCase(),
+
+  async validate(value, { request }) {
+    const rule = Rule.unique('users', 'email')
+    const currentUser = typeof request?.user === 'function' ? await request.user() : request?.user
+    if (currentUser && typeof currentUser === 'object' && 'id' in currentUser && currentUser.id != null)
+      rule.ignore(currentUser.id)
+    const result = await rule.validateAsync(value, 'email')
+    return result.valid ? true : 'An account with this email already exists.'
+  },
+})
+```
+
+Built-in default validators: `Unique` (`'Unique:table,column[,self|auth|param:<key>|<id>][,idColumn]'`
+or `['Unique', 'table', 'column']`), `Exists` (`'Exists:table,column'` or
+`['Exists', 'table', 'column']`), and `UniqueEmail` (aliased as `unique`, `exists`,
+`unique-email`).
+
+Execution semantics:
+- **Sync-first, async-second:** all synchronous `schema` rules (including each
+  custom validator's optional `rule`) run across all fields before any custom
+  `validate()` or `transform()` runs.
+- **PATCH / partial updates:** when a field is `undefined` / omitted, custom
+  `validate()` is skipped unless the field is required or the validator sets
+  `runWhenEmpty: true`.
+- **Check-only by default:** return `true` or `void` to pass, or `string`,
+  `string[]`, or `false` to fail. Use `transform(value, ctx)` explicitly when
+  normalizing values into `request.getValidated()` / `request.safe()`.
+- **Operational vs validation errors:** uncaught DB/network/runtime errors thrown
+  inside `validate()` propagate as operational failures (500), never 422.
+- **Database integrity:** async DB validators (`Unique`, `Exists`, `UniqueEmail`)
+  provide boundary/UX feedback before `handle()` runs and do **not** replace
+  durable `UNIQUE` indexes, foreign keys, or transactional checks at write time.
+- **Type safety:** `buddy generate` writes `storage/framework/auto-imports/validators.ts`
+  and augments `StacksValidatorTypeRegistry` in `storage/framework/types/registries.d.ts`
+  so `Action.validations` rejects unknown validator names at compile time and
+  preserves `request.getValidated()` / OpenAPI inference.
+- **Non-HTTP actions:** `validateActionPayload(validations, data)` from
+  `@stacksjs/router` runs the same two-phase pipeline with `ctx.request === undefined`.
