@@ -6505,8 +6505,11 @@ Start processing jobs on the queue
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `-q`, `--queue` | Specify queue name | value, optional | `false` |
-| `-c`, `--connection` | Queue connection to use | value, optional | `false` |
+| `-c`, `--connection` | Connection to take jobs from: database, redis, sqs or memory | value, optional | `false` |
 | `--concurrency` | Number of concurrent workers | value, optional | `"1"` |
+| `--max-jobs` | Stop after starting this many jobs | value, optional | `false` |
+| `--max-time` | Stop after this many seconds | value, optional | `false` |
+| `--memory` | Stop once the worker uses more memory than this | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `realtime:install`
