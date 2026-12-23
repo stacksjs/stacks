@@ -1,15 +1,15 @@
 import type { AgentBundleFiles, DesktopAgentManifest, MacosAgentBundle, MacosDistribution, ResolvedMacosDesktop } from '@stacksjs/desktop-build'
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { log } from '@stacksjs/cli'
 import { appConfigFileNames, userConfigFileNames } from '@stacksjs/config/sources'
 import { schemaDumpMigrations } from '@stacksjs/database/compiled-migrations'
-import { AGENT_MANIFEST, agentHostArguments, compareVersions, desktopLauncherCompileArgs, macosOutputDirectory, macosScreens, macosSelfUpdates, renderAgentEntry, validateMacosDesktop } from '@stacksjs/desktop-build'
+import { AGENT_MANIFEST, agentHostArguments, bundleForHomeApp, compareVersions, compressHomeAppBundleZstd, desktopLauncherCompileArgs, HOME_APP_VERSION, macosOutputDirectory, macosScreens, macosSelfUpdates, renderAgentEntry, resolveHomeAppRuntime, resolveSlimZigJs, validateMacosDesktop } from '@stacksjs/desktop-build'
 import { activeEnvName, environmentFiles, loadEnv } from '@stacksjs/env'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { craftBuilderVersion } from './craft-entry'
@@ -27,7 +27,20 @@ import { craftBuilderVersion } from './craft-entry'
  */
 
 interface CraftMacosBuilder {
-  buildMacOSNative: (options: { outdir: string, nativeBundle: string, minimumSystemVersion: string, webkit?: boolean, updater?: boolean, maps?: boolean, audio?: boolean, media?: boolean, notifications?: boolean }) => Promise<{ executable: string, bundle: string }>
+  buildMacOSNative: (options: {
+    outdir: string
+    nativeBundle: string
+    minimumSystemVersion: string
+    webkit?: boolean
+    updater?: boolean
+    maps?: boolean
+    audio?: boolean
+    media?: boolean
+    notifications?: boolean
+    zigJS?: { source: string, library: string }
+    zig?: string
+  }) => Promise<{ executable: string, bundle: string }>
+  resolveZig?: () => Promise<string>
 }
 
 /** Environment variable naming a standalone desktop config directory (e.g. a sample inside a project repo). */
@@ -172,7 +185,7 @@ export function craftMacosEntry(root: string, fallbackRoot?: string): string {
 }
 
 /** What the host binary depends on, so a rebuilt screen reuses it and a new Craft does not. */
-function hostKey(entry: string, root: string, minimumSystemVersion: string, webkit = false, updater = false, maps = false, audio = false, media = false, notifications = false, fallbackRoot?: string): string {
+function hostKey(entry: string, root: string, minimumSystemVersion: string, webkit = false, updater = false, maps = false, audio = false, media = false, notifications = false, fallbackRoot?: string, slimZigJsLib?: string): string {
   const hash = createHash('sha256')
   hash.update(`minimumSystemVersion:${minimumSystemVersion}`)
   // A host with WebKit linked is a different binary from one without, and so are updater, MapKit, AVFoundation, AVKit, and UserNotifications.
@@ -182,6 +195,12 @@ function hostKey(entry: string, root: string, minimumSystemVersion: string, webk
   if (audio) hash.update('audio')
   if (media) hash.update('media')
   if (notifications) hash.update('notifications')
+  if (slimZigJsLib && existsSync(slimZigJsLib)) {
+    hash.update('zig-js-slim')
+    const stat = statSync(slimZigJsLib)
+    hash.update(String(stat.size))
+    hash.update(String(Math.floor(stat.mtimeMs)))
+  }
   const path = entry.startsWith('file:') ? new URL(entry).pathname : entry
   const version = craftBuilderVersion(entry, root)?.version
     ?? (fallbackRoot && fallbackRoot !== root ? craftBuilderVersion(entry, fallbackRoot)?.version : undefined)
@@ -312,14 +331,22 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
     }
   }
   const { minimumSystemVersion } = config
-  const key = hostKey(entry, root, minimumSystemVersion, webkit, updater, maps, audio, media, notifications, hostRoot)
+  const slimZigJs = resolveSlimZigJs(minimumSystemVersion)
+  const key = hostKey(entry, root, minimumSystemVersion, webkit, updater, maps, audio, media, notifications, hostRoot, slimZigJs?.library)
   const hostDirectory = storagePath(`framework/desktop/host/${key}`)
   const host = join(hostDirectory, 'craft-native-macos')
+  const sharedHostDir = join(homedir(), '.cache/stacks/desktop-host', key)
+  const sharedHost = join(sharedHostDir, 'craft-native-macos')
+  if (!existsSync(host) && existsSync(sharedHost)) {
+    mkdirSync(hostDirectory, { recursive: true })
+    copyFileSync(sharedHost, host)
+  }
   if (!existsSync(host)) {
-    const parts = [webkit && 'WebKit', maps && 'MapKit', audio && 'AVFoundation', media && 'AVKit', notifications && 'UserNotifications', updater && 'the updater'].filter(Boolean)
+    const parts = [slimZigJs && 'slim zig-js', webkit && 'WebKit', maps && 'MapKit', audio && 'AVFoundation', media && 'AVKit', notifications && 'UserNotifications', updater && 'the updater'].filter(Boolean)
     await log.info(`Building the AppKit host${parts.length ? ` with ${parts.join(' and ')}` : ''} (first build for this Craft; the toolchain installs through Pantry)`)
     const builder = await import(entry) as CraftMacosBuilder
     mkdirSync(hostDirectory, { recursive: true })
+    const zigPath = slimZigJs ? (process.env.CRAFT_ZIG || (builder.resolveZig ? await builder.resolveZig() : undefined)) : undefined
     await builder.buildMacOSNative({
       outdir: hostDirectory,
       nativeBundle,
@@ -330,7 +357,15 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
       ...(media ? { media: true } : {}),
       ...(notifications ? { notifications: true } : {}),
       ...(updater ? { updater: true } : {}),
+      ...(slimZigJs ? { zigJS: slimZigJs, ...(zigPath ? { zig: zigPath } : {}) } : {}),
     })
+    if (existsSync(host)) {
+      try {
+        mkdirSync(sharedHostDir, { recursive: true })
+        copyFileSync(host, sharedHost)
+      }
+      catch {}
+    }
   }
   const buildVersion = Bun.spawnSync(['xcrun', 'vtool', '-show-build', host], { stdout: 'pipe', stderr: 'pipe' })
   const targetProblem = macosHostMinimumVersionProblem(buildVersion.exitCode === 0 ? buildVersion.stdout.toString() : '', minimumSystemVersion)
@@ -656,9 +691,62 @@ export async function appMigrationFiles(root: string, run?: MigrateRunner): Prom
 export async function prepareMacosAgent(config: ResolvedMacosDesktop, prepared: PreparedMacosNative, _distribution: MacosDistribution): Promise<MacosAgentBundle> {
   if (!config.agent) throw new Error('config/desktop.ts has no macos.agent')
   const work = join(prepared.output, '.build')
+  const agentEntry = macosAgentEntry(prepared.root, config)
+  const manifest = {
+    appName: config.appName,
+    bundleId: config.bundleId,
+    version: config.version,
+    hostArguments: agentHostArguments(config),
+    ...(config.agent.port ? { port: config.agent.port } : {}),
+    ...(config.agent.staticDir ? { staticDir: resolve(prepared.root, config.agent.staticDir) } : {}),
+    ...agentResources(config, prepared.root),
+    appRoutes: false,
+  }
+
+  // Standalone `appRoutes: false` agents run on Home's ~5.3 MB native `home-app`
+  // runtime + zstd-compressed sibling bundle instead of a ~95 MB compiled Bun binary.
+  const useHomeApp = config.agent.appRoutes === false
+    && process.env.DESKTOP_AGENT_RUNTIME !== 'bun'
+    && process.platform === 'darwin'
+    && process.arch === 'arm64'
+    && Boolean(agentEntry)
+
+  if (useHomeApp && agentEntry) {
+    const launcher = await resolveHomeAppRuntime('darwin-arm64', { root: prepared.root })
+    const launcherModule = Bun.resolveSync('@stacksjs/desktop-build/agent-launcher', prepared.root)
+    const homeEntry = join(work, 'agent-home-entry.ts')
+    writeFileSync(homeEntry, [
+      '// Generated by Stacks desktop-macos (Home standalone agent, zero Bun).',
+      `import process from 'node:process'`,
+      `import { findAgentManifest, readAgentManifest, runDesktopAgentApp } from ${JSON.stringify(launcherModule)}`,
+      `import nativeAgentHandler from ${JSON.stringify(agentEntry)}`,
+      '',
+      'const file = findAgentManifest()',
+      'if (!file) {',
+      `  console.error('No desktop-agent.json beside this executable, and STACKS_DESKTOP_AGENT_MANIFEST is not set.')`,
+      '  process.exit(1)',
+      '}',
+      'const manifest = readAgentManifest(file)',
+      'process.exit(await runDesktopAgentApp({',
+      '  manifest,',
+      '  handler: () => Promise.resolve(nativeAgentHandler),',
+      '}))',
+      '',
+    ].join('\n'))
+    const virtualExe = join(prepared.output, `${config.appName}.app`, 'Contents', 'MacOS', config.executable)
+    const bundleJs = await bundleForHomeApp(homeEntry, virtualExe, { root: prepared.root, minify: true })
+    const launcherBundleZst = compressHomeAppBundleZstd(bundleJs)
+    return {
+      launcher,
+      launcherBundleZst,
+      runtime: 'home-app',
+      homeAppVersion: HOME_APP_VERSION,
+      manifest,
+    }
+  }
+
   const entry = join(work, 'agent-entry.ts')
   const routes = config.agent.appRoutes === false ? [] : await macosAgentRouteFiles(prepared.root)
-  const agentEntry = macosAgentEntry(prepared.root, config)
   const actions = macosAgentActionFiles(prepared.root, [...routes.map(route => route.file), ...(agentEntry ? [agentEntry] : [])])
   const middleware = config.agent.appRoutes === false ? {} : macosAgentMiddlewareFiles(prepared.root)
   writeFileSync(entry, renderAgentEntry({ agentEntry, routes, actions, middleware }))
@@ -668,16 +756,8 @@ export async function prepareMacosAgent(config: ResolvedMacosDesktop, prepared: 
     throw new Error(`Compiling the agent launcher failed:\n${compile.stderr.toString().trim() || compile.stdout.toString().trim()}`)
   return {
     launcher,
-    manifest: {
-      appName: config.appName,
-      bundleId: config.bundleId,
-      version: config.version,
-      hostArguments: agentHostArguments(config),
-      ...(config.agent.port ? { port: config.agent.port } : {}),
-      ...(config.agent.staticDir ? { staticDir: resolve(prepared.root, config.agent.staticDir) } : {}),
-      ...agentResources(config, prepared.root),
-      appRoutes: false,
-    },
+    runtime: 'bun',
+    manifest,
   }
 }
 

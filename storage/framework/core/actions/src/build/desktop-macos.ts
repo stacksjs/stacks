@@ -104,6 +104,8 @@ const record: MacosBuildRecord = {
   url: config.agent || !config.url ? null : config.url,
   ...(config.standalone ? { standalone: true } : {}),
   agent: Boolean(config.agent),
+  ...(agent?.runtime ? { runtime: agent.runtime } : {}),
+  ...(agent?.homeAppVersion ? { homeAppVersion: agent.homeAppVersion } : {}),
   webkit: config.webkit === true,
   ...(config.audio ? { audio: true } : {}),
   ...(config.media ? { media: true } : {}),

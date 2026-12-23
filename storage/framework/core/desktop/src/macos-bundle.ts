@@ -4,14 +4,21 @@ import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { AGENT_MANIFEST } from './agent-launcher'
+import { buildOptimizedIcns } from './home-app'
 import { ICONSET_SIZES, RESERVED_RESOURCES, renderHostConfig, renderMacosEntitlements, renderMacosHostEntitlements, renderMacosInfoPlist, renderPrivacyManifest } from './macos-app'
 
 /** The AppKit host's name inside `Contents/MacOS` when an agent launcher is the executable. */
 export const AGENT_HOST_EXECUTABLE = 'craft-runtime'
 
 export interface MacosAgentBundle {
-  /** The compiled agent launcher (a Bun executable), which becomes the app's executable. */
+  /** The compiled agent launcher (a Home or Bun executable), which becomes the app's executable. */
   launcher: string
+  /** Optional zstd-compressed sibling bundle (`Contents/Resources/launcher.bundle.js.zst`) for `home-app`. */
+  launcherBundleZst?: Uint8Array
+  /** Runtime used for the agent launcher (`home-app` or `bun`). */
+  runtime?: 'home-app' | 'bun'
+  /** Version of `home-app` when `runtime === 'home-app'`. */
+  homeAppVersion?: string
   /** What the launcher reads at start; `host`, `nativeBundle`, `staticDir` and `resources` are rewritten to the bundle's own copies. */
   manifest: Omit<DesktopAgentManifest, 'host' | 'nativeBundle'>
 }
@@ -128,8 +135,19 @@ function ensureBundleTreeReadable(target: string): void {
     chmodSync(target, (stat.mode & 0o111) !== 0 ? 0o755 : 0o644)
 }
 
-/** A `.icns` from a square PNG: the sizes `iconutil` wants, resized with `sips`. */
+/** A `.icns` from a square PNG: compact Retina PNG chunks by default, or `iconutil` when a custom runner is injected. */
 export function makeIcns(png: string, output: string, scratch: string, run: BundleCommand = runBundleCommand): void {
+  if (run === runBundleCommand) {
+    const iconScratch = join(scratch, 'icon-opt-scratch')
+    rmSync(iconScratch, { recursive: true, force: true })
+    try {
+      buildOptimizedIcns(png, output, iconScratch)
+      return
+    }
+    finally {
+      rmSync(iconScratch, { recursive: true, force: true })
+    }
+  }
   const iconset = join(scratch, 'AppIcon.iconset')
   rmSync(iconset, { recursive: true, force: true })
   mkdirSync(iconset, { recursive: true })
@@ -187,6 +205,11 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
       manifest.resources = Object.fromEntries(Object.keys(options.agent.manifest.resources).map(name => [name, name]))
     }
     writeFileSync(join(resources, AGENT_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`)
+    if (options.agent.launcherBundleZst) {
+      const bundlePath = join(resources, 'launcher.bundle.js.zst')
+      writeFileSync(bundlePath, options.agent.launcherBundleZst)
+      chmodSync(bundlePath, 0o644)
+    }
   }
   else {
     copyFileSync(options.host, join(macos, config.executable))
@@ -316,6 +339,8 @@ export interface MacosBuildRecord {
   url: string | null
   standalone?: boolean
   agent: boolean
+  runtime?: 'home-app' | 'bun'
+  homeAppVersion?: string
   webkit: boolean
   audio?: boolean
   media?: boolean
