@@ -72,6 +72,7 @@ Top-level `await Schema.create(...)` and `export default defineMigration(async (
 
 - **Never hand-write SQL migrations for model-owned tables:** update `app/Models/` and let `buddy generate:migrations` emit the diff.
 - **Always commit `storage/framework/database/model-snapshot.<dialect>.json` with your migration:** `buddy migrate` diffs against this snapshot, not the live DB. Reverting a noisy snapshot diff leaves a stale baseline that blocks every subsequent deploy with `[destructive]` drift. Verify with `./buddy migrate --diff` (`No pending schema changes`).
+- **Query the snapshot, never print it.** It is about 400 KB. One table: `jq '.plan.tables[] | select(.table == "users") | .columns[] | {name, type, isNullable}' storage/framework/database/model-snapshot.sqlite.json`.
 - **Never run `buddy migrate:regenerate` casually:** it wipes and renumbers the corpus and can drop or reorder custom/preserved tables; always diff every file before accepting.
 - **SQLite `ADD COLUMN ... NOT NULL` without a default** succeeds in CI (empty tables) and FAILS in production (populated tables). Always supply a default or make it nullable first.
 - **SQLite `ALTER TABLE ... RENAME TO`** rewrites other tables' `REFERENCES` clauses ONLY while `PRAGMA foreign_keys=ON`; with foreign keys off, it leaves dangling references silently.
