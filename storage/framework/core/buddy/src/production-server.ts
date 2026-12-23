@@ -236,7 +236,7 @@ export async function startProductionServer(options?: { port?: string | number, 
   // drift, and then this half kept its own.
   const { resolveDefaultsResources } = await import('@stacksjs/actions/dev/defaults-resources')
   const { stxPageAuthMiddleware } = await import('@stacksjs/auth')
-  const { enhanceRequest, loadMiddlewareHandlers, registerPeerSource } = await import('@stacksjs/router')
+  const { enhanceRequest, loadMiddlewareHandlers, passwordProtection, registerPeerSource, withPasswordProtection } = await import('@stacksjs/router')
   const pageMiddleware = await loadMiddlewareHandlers()
 
   // The request inspector, for `buddy serve` run on a development machine.
@@ -570,16 +570,39 @@ export async function startProductionServer(options?: { port?: string | number, 
             activeProductionServer ??= server as { stop?: () => unknown }
 
           if (readinessToken && req.method === 'HEAD' && req.headers.get(serveReadyHeader) === readinessToken
-            && new URL(req.url).pathname === serveReadyPath)
+            && new URL(req.url).pathname === serveReadyPath) {
+            passwordProtection()?.trust(req)
             return new Response(null, { status: 204, headers: { [serveReadyHeader]: readinessToken } })
+          }
 
           const liveness = handleProductionLiveness(req)
           if (liveness)
             return liveness
 
           const warmupProbe = prewarm?.acceptProbe(req, server)
-          if (warmupProbe)
+          if (warmupProbe) {
+            passwordProtection()?.trust(req)
             return warmupProbe
+          }
+
+          // The server names each request's socket peer, which is what
+          // `clientAddress()` - the maintenance allow-list, the peer appended
+          // when proxying to the API - starts from. Without it every
+          // forwarding header is believed, and a client that reaches this port
+          // directly writes its own.
+          if (server)
+            registerPeerSource(relay ? relay.wrap(server) : server)
+
+          // A password-protected environment, before anything can answer.
+          // The warm-up renders are this process's own.
+          const protection = passwordProtection()
+          if (protection && prewarm?.isRequest(req))
+            protection.trust(req)
+          else if (protection) {
+            const refused = protection.onRequest(req)
+            if (refused)
+              return refused
+          }
 
           // Before any `await`, as the request scope below. Answers
           // `/__debugbar/**` itself. Undefined in production.
@@ -591,13 +614,6 @@ export async function startProductionServer(options?: { port?: string | number, 
           // First, before any `await`: this request's scope for its
           // server scripts (see `installRequestScope()` above).
           const snapshot = enterRequestScope(req)
-          // The server names each request's socket peer, which is what
-          // `clientAddress()` - the maintenance allow-list, the peer appended
-          // when proxying to the API - starts from. Without it every
-          // forwarding header is believed, and a client that reaches this port
-          // directly writes its own.
-          if (server)
-            registerPeerSource(relay ? relay.wrap(server) : server)
 
           return await runWithViewRequestScopes(req, async () => {
             const { maintenanceGate, isApiBoundRequest: isApiBound, passwordResetPageGate, proxyErrorResponse, proxyToBackend, redirectLocalePrefix, resolveCanonicalUrl, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
@@ -747,7 +763,7 @@ export async function startProductionServer(options?: { port?: string | number, 
         // default-on CSRF middleware rejected the POST with 403 — sign-in was
         // impossible for anyone whose first request wasn't an API GET. The
         // token has to ride the HTML that carries the form.
-        onResponse: async (req: Request, response: Response) => {
+        onResponse: withPasswordProtection(async (req: Request, response: Response) => {
           // Every exit below goes through this, so the bar records the
           // headers the browser receives. A no-op without a debugbar. The bar
           // answers with a promise when it has to decompress a body to inject
@@ -827,7 +843,7 @@ export async function startProductionServer(options?: { port?: string | number, 
           const cached = applyDocumentCacheControl(req, finished ?? response, documentCacheControl)
           finishRequestCapture(req, cached ?? finished ?? response)
           return inspect(cached)
-        },
+        }),
       })
 
   log.success(`Production server listening on http://0.0.0.0:${port}`)

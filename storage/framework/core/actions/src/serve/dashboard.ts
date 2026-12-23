@@ -115,7 +115,7 @@ const apiBase = resolveApiBase(config.ports?.api)
 // stays reachable from here exactly as it is from the public site.
 const apiProxyRules = resolveApiProxyRules(config.server?.proxy)
 const { Auth, hasAnyRole, MFA_ENROLLMENT_PATH, mfaEnrollmentPending } = await import('@stacksjs/auth')
-const { registerPeerSource, resolveDashboardAccess } = await import('@stacksjs/router')
+const { passwordProtection, registerPeerSource, resolveDashboardAccess, withPasswordProtection } = await import('@stacksjs/router')
 const { serve } = await import('bun-plugin-stx/serve')
 
 const DEFAULT_DASHBOARD_STAFF_ROLES = ['admin', 'superadmin', 'super-admin', 'owner']
@@ -198,6 +198,15 @@ const server = await serve({
   // A page's ambient `ip`: the address trusted proxies vouch for.
   clientAddress: viewClientAddress,
   onRequest: async (req: Request, server?: Parameters<typeof registerPeerSource>[0]) => {
+    // Lets `clientAddress()` read the socket peer: the API this proxies to
+    // trusts the address appended here, so it must not come from a header.
+    registerPeerSource(server)
+
+    // A password-protected environment, before the sign-in page can answer.
+    const refused = passwordProtection()?.onRequest(req)
+    if (refused)
+      return refused
+
     // Before the first `await` of this hook: a scope entered after one
     // reaches no server script (see `enterRequestScope`), which is how the
     // page lost its negotiated locale. The locale handler enters a scope of
@@ -205,9 +214,6 @@ const server = await serve({
     enterRequestScope(req)
     const localized = dashboardLocale?.(req)
     return await runWithViewRequestScopes(req, async () => {
-      // Lets `clientAddress()` read the socket peer: the API this proxies to
-      // trusts the address appended here, so it must not come from a header.
-      registerPeerSource(server)
       const url = new URL(req.url)
 
       const decision = await decideDashboardAccess(
@@ -315,7 +321,7 @@ const server = await serve({
       })
     })
   },
-  onResponse: async (req: Request, res: Response) => {
+  onResponse: withPasswordProtection(async (req: Request, res: Response) => {
     const secured = applyViewSecurityHeaders(req, res, viewSecurityRules) ?? res
     const seeded = await seedCsrfPageResponse(req, secured) ?? secured
     const contentType = seeded.headers.get('content-type')?.toLowerCase() ?? ''
@@ -329,7 +335,7 @@ const server = await serve({
       })
     }
     return seeded
-  },
+  }),
 })
 
 installProcessLifecycle({
