@@ -43,6 +43,7 @@ import {
   scaffoldRule,
   scaffoldSeeder,
   scaffoldTest,
+  scaffoldValidator,
 } from '../make-scaffolds'
 
 /** Run a generator; when it fails, say why in one line and exit non-zero. */
@@ -62,7 +63,7 @@ async function orFail<T>(kind: string, generate: () => T | Promise<T>): Promise<
 }
 
 /** What `buddy make <kind>` can generate. */
-const MAKE_KINDS = new Set(['action', 'cast', 'certificate', 'channel', 'command', 'component', 'controller', 'database', 'enum', 'event', 'exception', 'factory', 'function', 'job', 'language', 'listener', 'mail', 'middleware', 'migration', 'model', 'notification', 'observer', 'page', 'policy', 'queue-table', 'resource', 'rule', 'seeder', 'stack', 'test'])
+const MAKE_KINDS = new Set(['action', 'cast', 'certificate', 'channel', 'command', 'component', 'controller', 'database', 'enum', 'event', 'exception', 'factory', 'function', 'job', 'language', 'listener', 'mail', 'middleware', 'migration', 'model', 'notification', 'observer', 'page', 'policy', 'queue-table', 'resource', 'rule', 'seeder', 'stack', 'test', 'validator'])
 
 /** Generate one file or set of files. Answers `false`, throws or exits when it fails. */
 async function makeKind(kind: string, givenName: string | undefined, options: MakeOptions): Promise<unknown> {
@@ -156,6 +157,8 @@ async function makeKind(kind: string, givenName: string | undefined, options: Ma
       }))
     case 'rule':
       return reportScaffold('rule', scaffoldRule(name, write))
+    case 'validator':
+      return reportScaffold('validator', scaffoldValidator(name, write))
     case 'channel':
       return reportScaffold('channel', scaffoldChannel(name, write))
     case 'exception':
@@ -1136,6 +1139,30 @@ export function make(buddy: CLI): void {
       }
       catch (error) {
         await log.error('Failed to create validation rule:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:validator <name>', 'Create a new custom validator in app/Validators/')
+    .option('--force', 'Overwrite an existing validator file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:validator UniqueUserEmail')
+    .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:validator')
+      try {
+        const result = scaffoldValidator(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created validator ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} validator.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create validator:', error)
         process.exit(ExitCode.FatalError)
       }
     })

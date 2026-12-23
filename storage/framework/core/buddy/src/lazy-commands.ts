@@ -204,6 +204,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   'make:controller': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },
   'make:observer': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },
   'make:rule': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },
+  'make:validator': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },
   'make:channel': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },
   'make:exception': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },
   'make:enum': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },

@@ -14,6 +14,7 @@ export const STUB_NAMES = [
   'policy',
   'observer',
   'rule',
+  'validator',
   'cast',
   'exception',
   'enum',
@@ -175,6 +176,25 @@ export class {{Name}} {
 }
 
 export default {{Name}}
+`,
+  validator: `import { defineValidator } from '@stacksjs/validation'
+
+export default defineValidator({
+  name: '{{Name}}',
+  rule: schema => schema.string().trim().min(1).required(),
+
+  async validate(value, { field, data, request, args }) {
+    void field
+    void data
+    void request
+    void args
+
+    if (!value)
+      return 'The {{name}} value is invalid.'
+
+    return true
+  },
+})
 `,
   cast: `import type { CastsAttributes } from '@stacksjs/orm'
 

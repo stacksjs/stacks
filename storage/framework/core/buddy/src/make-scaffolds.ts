@@ -298,6 +298,19 @@ export function scaffoldRule(rawName: string, options: ScaffoldBaseOptions = {})
   return writeScaffoldFile(targetPath, content, className, usedCustomStub, options)
 }
 
+export function scaffoldValidator(rawName: string, options: ScaffoldBaseOptions = {}): ScaffoldResult {
+  const cwd = options.cwd ?? process.cwd()
+  const { className, relDir, fileStem } = parseScaffoldName(rawName)
+
+  const { content, usedCustomStub } = renderStubTemplate('validator', {
+    Name: className,
+    name: className,
+  }, cwd)
+
+  const targetPath = resolve(cwd, 'app', 'Validators', relDir, `${fileStem}.ts`)
+  return writeScaffoldFile(targetPath, content, className, usedCustomStub, options)
+}
+
 export function scaffoldChannel(rawName: string, options: ScaffoldBaseOptions = {}): ScaffoldResult {
   const cwd = options.cwd ?? process.cwd()
   const { className, relDir, fileStem } = parseScaffoldName(rawName)
