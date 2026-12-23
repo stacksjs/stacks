@@ -96,7 +96,7 @@ export default defineModel({
       personal: true,
       order: 4,
       fillable: true,
-      validation: { rule: schema.number().min(-90).max(90) },
+      validation: { rule: schema.double().min(-90).max(90) },
       factory: faker => faker.location.latitude(),
     },
 
@@ -104,7 +104,7 @@ export default defineModel({
       personal: true,
       order: 5,
       fillable: true,
-      validation: { rule: schema.number().min(-180).max(180) },
+      validation: { rule: schema.double().min(-180).max(180) },
       factory: faker => faker.location.longitude(),
     },
 

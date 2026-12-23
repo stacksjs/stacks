@@ -52,17 +52,18 @@ export default defineModel({
       factory: faker => faker.commerce.productName(),
     },
 
+    /** Percent. A `double`: a `number` rule is an integer column, and 9.5 was charged as 10 on Postgres and MySQL. */
     rate: {
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(0).max(100),
+        rule: schema.double().required().min(0).max(100),
         message: {
           min: 'Rate must be greater than or equal to 0',
           max: 'Rate must be less than or equal to 100',
         },
       },
-      factory: faker => faker.number.int({ min: 0, max: 100 }),
+      factory: faker => faker.number.float({ min: 0, max: 25, fractionDigits: 2 }),
     },
 
     type: {

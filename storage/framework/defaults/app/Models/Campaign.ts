@@ -244,7 +244,7 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.number().min(0).max(100),
+        rule: schema.double().min(0).max(100),
       },
       factory: faker => faker.number.float({ min: 15, max: 45, fractionDigits: 1 }),
     },
@@ -253,7 +253,7 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.number().min(0).max(100),
+        rule: schema.double().min(0).max(100),
       },
       factory: faker => faker.number.float({ min: 2, max: 15, fractionDigits: 1 }),
     },
@@ -262,7 +262,7 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.number().min(0).max(100),
+        rule: schema.double().min(0).max(100),
       },
       factory: faker => faker.number.float({ min: 0.5, max: 8, fractionDigits: 1 }),
     },

@@ -69,9 +69,9 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.number().min(0).max(100),
+        rule: schema.double().min(0).max(100),
       },
-      factory: faker => faker.number.int({ min: 0, max: 20 }),
+      factory: faker => faker.number.float({ min: 0, max: 20, fractionDigits: 2 }),
     },
 
     taxAmount: {

@@ -3232,7 +3232,7 @@
           },
           {
             "name": "open_rate",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -3240,7 +3240,7 @@
           },
           {
             "name": "click_rate",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -3248,7 +3248,7 @@
           },
           {
             "name": "conversion_rate",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -5733,7 +5733,7 @@
           },
           {
             "name": "delivery_latitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -5741,7 +5741,7 @@
           },
           {
             "name": "delivery_longitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -5970,7 +5970,7 @@
           },
           {
             "name": "rate",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
@@ -8405,7 +8405,7 @@
           },
           {
             "name": "tax_rate",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -9577,7 +9577,7 @@
           },
           {
             "name": "latitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -9585,7 +9585,7 @@
           },
           {
             "name": "longitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -12817,7 +12817,7 @@
           },
           {
             "name": "latitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -12825,7 +12825,7 @@
           },
           {
             "name": "longitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -12917,7 +12917,7 @@
           },
           {
             "name": "latitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
@@ -12925,7 +12925,7 @@
           },
           {
             "name": "longitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
@@ -15664,7 +15664,7 @@
       }
     ]
   },
-  "hash": "45bd047e28e83f5cc9cbe7cf2cca13243a029dd3085fa58f6538ac6d81b6dd34",
+  "hash": "c74850ad0f4ca7072cb271a73ef1d2b8df350ed6c17f3ece93eca401664b218a",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-19T02:19:29.867Z"
+  "updatedAt": "2026-12-23T06:27:43.159Z"
 }
