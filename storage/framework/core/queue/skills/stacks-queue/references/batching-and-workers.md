@@ -6,6 +6,7 @@ Deep reference for `stacks-queue`. Load when using `Batch`/`jobBatch`, `discover
 
 - [Job batching (`Batch` & `jobBatch`)](#job-batching-batch--jobbatch)
 - [Job discovery and backoff config](#job-discovery-and-backoff-config)
+- [Running one job directly](#running-one-job-directly)
 - [Queue workers (database & Redis)](#queue-workers-database--redis)
 - [Queue-level scheduler and `config/queue.ts`](#queue-level-scheduler-and-configqueuets)
 
@@ -40,6 +41,12 @@ const b = await Batch.find(dispatched.id)
 - `discoverJobs()` scans `app/Jobs/**/*.{ts,js}` (skips `.test.`, `.spec.`, `index`). Helpers: `getJob(name)`, `getScheduledJobs()`, `getAllJobs()`, `executeJob(name, payload)`, singleton `jobRegistry`.
 - `BackoffConfig`: `{ strategy?: 'fixed' | 'exponential' | 'linear', initialDelay?, factor?, maxDelay?, jitter?: { enabled?, factor?, minDelay?, maxDelay? } }`.
 
+## Running one job directly
+
+- **In an app or script:** `await runJob('SendInvoice', { payload, context })` from `@stacksjs/queue` loads `app/Jobs/SendInvoice.ts` and runs it in-process with its middleware. A missing job throws.
+- **In a test:** `runTestJob(jobModule, data)` and `expectJobToFail(jobModule, data, /message/)` take the imported module, not a name.
+- `isBatchCancelled(batchId)` lets a long handler stop early; `moveToFailedJobs(job, error, metrics)` is the worker's own path, not something a handler calls.
+
 ## Queue workers (database & Redis)
 
 ```typescript
@@ -57,4 +64,5 @@ await stopProcessor()
 
 - Queue scheduler (`queue/src/scheduler.ts`): `startScheduler({ checkInterval: 60000, timezone: 'UTC', preventOverlapping: true })`, `stopScheduler()`, `getSchedulerStatus()`, `triggerJob(name)`.
 - `config/queue.ts`: `default` (`env.QUEUE_DRIVER || (prod ? 'database' : 'sync')`), `connections` (`sync`, `database` with `retryAfter: 90`, `redis` with `prefix: 'stacks:queue'`, `sqs`, `memory`), `failed`, `batching`, `worker: { concurrency: 5, shutdownTimeout: 30000 }`.
+- `redis` tuning keys: `distributedLock`, `stalledJobCheckInterval`, `maxStalledJobRetries`, `limiter` (with `QUEUE_RATE_LIMIT_ENABLED`), `metrics`, `defaultDeadLetterOptions`, `horizontalScaling` (`leaderElection`), and `defaultJobOptions`.
 - `RateLimited` and `ThrottlesExceptions` middleware share counters across workers when `config/cache.ts` uses Redis or database (per-process under memory cache).
