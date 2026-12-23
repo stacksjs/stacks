@@ -129,6 +129,10 @@ buddy changelog --dry-run       # Preview without writing
 buddy changelog -p [project]
 ```
 
+`config/changelog.ts` links authors to their GitHub profile: `authors: [{ name:
+'Jane Doe', github: 'janedoe', aliases: ['jane'] }]` prints one linked name for
+several, and `github: { resolveAuthors: true }` looks up everyone else.
+
 ## GitHub API types
 
 `GitHubCommit` and `WorkflowRun` (REST field names) are declared in

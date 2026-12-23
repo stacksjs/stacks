@@ -158,6 +158,25 @@ export default {
 Explicit command options take precedence. Existing projects can still use
 their Logsmith config file.
 
+### Author profiles
+
+Entries and the contributors list link to GitHub profiles. List people who
+commit under more than one name, and let GitHub place everyone else:
+
+```typescript
+export default {
+  repo: 'https://github.com/acme/example',
+  authors: [
+    { name: 'Jane Doe', github: 'janedoe', aliases: ['jane'] },
+  ],
+  github: { resolveAuthors: true },
+} satisfies LogsmithOptions
+```
+
+An alias is a commit author name or email address. For a private repository,
+set `GITHUB_TOKEN` so the lookup can read its commits. Someone GitHub cannot
+place keeps their plain name.
+
 ## Workflow Integration
 
 ### Before Releases
