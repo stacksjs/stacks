@@ -33,12 +33,15 @@ export function scaledLimit(max: number): number {
  * `config.security.trustedProxies`, or undefined for bun-router's default
  * (loopback, private and link-local networks). A non-array is ignored with
  * the default kept, rather than trusting everything or nothing by accident.
+ * `'*'` trusts every peer.
  */
 export function trustedProxies(): readonly string[] | undefined {
   const configured = (config.security as { trustedProxies?: unknown } | undefined)?.trustedProxies
   if (!Array.isArray(configured))
     return undefined
-  return configured.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+  return configured
+    .filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+    .flatMap(entry => entry.trim() === '*' ? ['0.0.0.0/0', '::/0'] : [entry.trim()])
 }
 
 /**

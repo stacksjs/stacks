@@ -15,6 +15,9 @@ beforeAll(() => {
       if (url.pathname === '/encoded')
         return new Response('encoded-body', { headers: { 'content-encoding': 'identity', 'x-upstream': 'yes' } })
 
+      if (url.pathname === '/gzipped' && req.headers.get('accept-encoding')?.includes('gzip'))
+        return new Response(Bun.gzipSync('page '.repeat(500)), { headers: { 'content-encoding': 'gzip', 'vary': 'Accept-Encoding' } })
+
       const body = req.method === 'GET' || req.method === 'HEAD' ? null : await req.text()
       return Response.json({
         method: req.method,
@@ -25,6 +28,8 @@ beforeAll(() => {
         forwardedHost: req.headers.get('x-forwarded-host'),
         forwardedProto: req.headers.get('x-forwarded-proto'),
         forwardedFor: req.headers.get('x-forwarded-for'),
+        cloudflareVisitor: req.headers.get('cf-connecting-ip'),
+        acceptEncoding: req.headers.get('accept-encoding'),
       })
     },
   })
@@ -156,11 +161,59 @@ describe('proxyToBackend', () => {
     expect(resp.headers.get('Location')).toBe('https://example.com/next')
   })
 
-  test('strips content-length and content-encoding from upstream responses', async () => {
+  test('believes the same proxies clientAddress() does', async () => {
+    const { registerPeerSource } = await import('@stacksjs/bun-router')
+    const { config } = await import('@stacksjs/config')
+    const { proxyToBackend } = await import('../src/proxy')
+    const peers = new WeakMap<Request, string>()
+    registerPeerSource({ requestIP: (req: Request) => peers.has(req) ? { address: peers.get(req)!, port: 1, family: 'IPv4' } : null } as never)
+    const from = async (peer: string) => {
+      const req = new Request('http://frontend.test/api/ping', { headers: { 'x-forwarded-for': '203.0.113.7', 'cf-connecting-ip': '203.0.113.7' } })
+      peers.set(req, peer)
+      return await (await proxyToBackend(req, base)).json() as any
+    }
+    const security = config.security as { trustedProxies?: string[] }
+    const configured = security.trustedProxies
+    try {
+      security.trustedProxies = undefined
+      // A load balancer on the private network, with nothing configured.
+      expect((await from('10.0.0.5')).forwardedFor).toBe('203.0.113.7, 10.0.0.5')
+      expect((await from('198.51.100.9')).forwardedFor).toBe('198.51.100.9')
+      expect((await from('198.51.100.9')).cloudflareVisitor).toBeNull()
+      // Cloudflare names the visitor, and is recognised by its own addresses.
+      expect((await from('104.16.0.1')).cloudflareVisitor).toBe('203.0.113.7')
+
+      security.trustedProxies = ['2001:db8::/32']
+      expect((await from('2001:db8::5')).forwardedFor).toContain('203.0.113.7')
+      expect((await from('2001:db9::5')).forwardedFor).not.toContain('203.0.113.7')
+      expect((await from('10.0.0.5')).forwardedFor).toBe('10.0.0.5')
+      expect((await from('127.0.0.1')).forwardedFor).toBe('203.0.113.7, 127.0.0.1')
+
+      security.trustedProxies = ['*']
+      expect((await from('198.51.100.9')).forwardedFor).toBe('203.0.113.7, 198.51.100.9')
+    }
+    finally {
+      security.trustedProxies = configured
+    }
+  })
+
+  test('passes a compressed response on compressed, and only to a client that asked', async () => {
+    const { proxyToBackend } = await import('../src/proxy')
+    const zipped = await proxyToBackend(new Request('http://frontend.test/gzipped', { headers: { 'accept-encoding': 'gzip' } }), base)
+    expect(zipped.headers.get('content-encoding')).toBe('gzip')
+    const bytes = new Uint8Array(await zipped.arrayBuffer())
+    expect(bytes.length).toBeLessThan(500)
+    expect(new TextDecoder().decode(Bun.gunzipSync(bytes))).toBe('page '.repeat(500))
+
+    const plain = await (await proxyToBackend(new Request('http://frontend.test/gzipped'), base)).json() as any
+    expect(plain.acceptEncoding).toBe('identity')
+  })
+
+  test('strips content-length and keeps the content-encoding the body still has', async () => {
     const { proxyToBackend } = await import('../src/proxy')
     const resp = await proxyToBackend(new Request('http://frontend.test/encoded'), base)
     expect(resp.headers.get('content-length')).toBeNull()
-    expect(resp.headers.get('content-encoding')).toBeNull()
+    expect(resp.headers.get('content-encoding')).toBe('identity')
     // Other upstream headers pass through untouched.
     expect(resp.headers.get('x-upstream')).toBe('yes')
     expect(await resp.text()).toBe('encoded-body')

@@ -7,7 +7,7 @@
 
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { peerAddress, registerPeerSource } from '@stacksjs/bun-router'
+import { addressInRanges, CLOUDFLARE_IP_RANGES, peerAddress, PRIVATE_NETWORK_RANGES, registerPeerSource } from '@stacksjs/bun-router'
 import { config } from '@stacksjs/config/runtime'
 import { isApiRequest } from '@stacksjs/router/api-shape'
 import { wantsProblemJson } from '@stacksjs/router/error-body'
@@ -398,51 +398,21 @@ function stripHopByHopHeaders(headers: Headers): void {
     headers.delete(name)
 }
 
-function isLoopbackPeer(peer: string | null): boolean {
-  if (!peer) return false
-  const clean = peer.replace(/^::ffff:/i, '').trim().toLowerCase()
-  return clean === '127.0.0.1' || clean === '::1' || clean.startsWith('127.')
-}
-
-function parseIpv4ToInt(ip: string): number | null {
-  const parts = ip.split('.')
-  if (parts.length !== 4) return null
-  let out = 0
-  for (const p of parts) {
-    if (!/^\d{1,3}$/.test(p)) return null
-    const n = Number(p)
-    if (n < 0 || n > 255) return null
-    out = ((out << 8) | n) >>> 0
-  }
-  return out
-}
-
-function peerMatchesTrustedEntry(peer: string, entry: string): boolean {
-  const trimmed = entry.trim().toLowerCase()
-  if (!trimmed) return false
-  if (trimmed === '*') return true
-  const cleanPeer = peer.replace(/^::ffff:/i, '').trim().toLowerCase()
-  if (trimmed === cleanPeer) return true
-  const slash = trimmed.indexOf('/')
-  if (slash === -1) return false
-  const net = trimmed.slice(0, slash)
-  const bits = Number(trimmed.slice(slash + 1))
-  const peerV4 = parseIpv4ToInt(cleanPeer)
-  const netV4 = parseIpv4ToInt(net)
-  if (peerV4 !== null && netV4 !== null && Number.isInteger(bits) && bits >= 0 && bits <= 32) {
-    const mask = bits === 0 ? 0 : (0xFFFFFFFF << (32 - bits)) >>> 0
-    return ((peerV4 & mask) >>> 0) === ((netV4 & mask) >>> 0)
-  }
-  return false
-}
-
+/**
+ * Whether the peer's forwarding headers are believed: the same proxies
+ * `clientAddress()` believes, and loopback always, since the gateway on this
+ * box is what an app that lists its load balancer still sits behind.
+ *
+ * This had its own matcher, which trusted only loopback when nothing was
+ * configured (the documented default is every private network, so behind a
+ * private load balancer each visitor became the balancer) and never matched an
+ * IPv6 range.
+ */
 function isTrustedProxyPeer(peer: string | null): boolean {
-  if (!peer) return false
-  if (isLoopbackPeer(peer)) return true
-  const configured = trustedProxies()
-  if (!configured || configured.length === 0) return false
-  return configured.some(entry => peerMatchesTrustedEntry(peer, entry))
+  return peer !== null && (addressInRanges(peer, LOOPBACK_RANGES) || addressInRanges(peer, trustedProxies() ?? PRIVATE_NETWORK_RANGES))
 }
+
+const LOOPBACK_RANGES = ['127.0.0.0/8', '::1']
 
 function escapeProxyHtml(value: string): string {
   return value
@@ -540,7 +510,7 @@ export async function proxyToBackend(
   fwd.delete('host')
   fwd.delete('content-length')
   // Name the hop this process saw. Trust client-supplied forwarding headers
-  // when the immediate peer is loopback OR listed in `config.security.trustedProxies`.
+  // when the immediate peer is a trusted proxy.
   const peer = peerAddress(peerOf)
   const trustedPeer = isTrustedProxyPeer(peer)
   if (peer) {
@@ -549,7 +519,10 @@ export async function proxyToBackend(
     if (!trustedPeer) {
       fwd.delete('x-real-ip')
       fwd.delete('forwarded')
-      fwd.delete('cf-connecting-ip')
+      // From Cloudflare itself this names the visitor, and `clientAddress()`
+      // reads it behind a Cloudflare hop without that being configured.
+      if (!addressInRanges(peer, CLOUDFLARE_IP_RANGES))
+        fwd.delete('cf-connecting-ip')
       fwd.delete('true-client-ip')
       fwd.delete('x-client-ip')
     }
@@ -566,6 +539,11 @@ export async function proxyToBackend(
     fwd.set('x-forwarded-host', incoming.host)
   if (!trustedPeer || !fwd.has('x-forwarded-proto'))
     fwd.set('x-forwarded-proto', incoming.protocol.replace(':', ''))
+
+  // The body goes back to the client as the backend encoded it, so ask for
+  // nothing the client did not. `fetch` would otherwise add its own list.
+  if (!fwd.has('accept-encoding'))
+    fwd.set('accept-encoding', 'identity')
 
   const body = req.method === 'GET' || req.method === 'HEAD'
     ? undefined
@@ -592,7 +570,8 @@ export async function proxyToBackend(
       body,
       redirect: 'manual',
       signal,
-    })
+      decompress: false,
+    } as BunFetchRequestInit)
   }
   catch (error) {
     if (timedOut && !peerOf.signal.aborted) {
@@ -612,15 +591,15 @@ export async function proxyToBackend(
   // the views process, but never count a successful forwarding hop twice.
   skipRequestCapture(peerOf)
 
-  // Re-emit the body without the upstream's content-length /
-  // content-encoding — the body we forward may be re-chunked, and
-  // letting the original headers through breaks the response.
+  // Re-emit the body without the upstream's content-length: it may be
+  // re-chunked. Its content-encoding stays, because the bytes are passed on as
+  // they came (`decompress: false`). They used to be decompressed here and sent
+  // on that way, so no proxied response was ever compressed.
   // Keep Content-Length on HEAD responses where there is no response body.
   const out = new Headers(upstream.headers)
   stripHopByHopHeaders(out)
   if (req.method !== 'HEAD')
     out.delete('content-length')
-  out.delete('content-encoding')
 
   return new Response(upstream.body, {
     status: upstream.status,

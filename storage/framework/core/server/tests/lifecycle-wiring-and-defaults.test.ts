@@ -398,6 +398,10 @@ describe('default middleware classes and aliases', () => {
     expect(trustedInfo.proto).toBe('https')
     expect(trustedInfo.host).toBe('app.example.com')
 
+    const overIpv6 = () => new Request('http://internal/api/test', { headers: { 'x-forwarded-for': '203.0.113.5', 'x-forwarded-proto': 'https' } })
+    expect(normalizeTrustedProxyHeaders(overIpv6(), { proxies: ['2001:db8::/32'], peerIp: '2001:db8::5' }).trusted).toBe(true)
+    expect(normalizeTrustedProxyHeaders(overIpv6(), { proxies: ['2001:db8::/32'], peerIp: '2001:db9::5' }).trusted).toBe(false)
+
     const spoofedReq = new Request('http://internal/api/test', {
       headers: {
         'x-forwarded-for': '1.2.3.4',
