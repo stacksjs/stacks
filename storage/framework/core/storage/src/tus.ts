@@ -85,6 +85,12 @@ export interface TusUpload {
   completed: boolean
   /** Destination key/path when finalized into S3 or a configured Storage disk. */
   storageKey?: string
+  /**
+   * `false` from creation until every byte has arrived, the file is in its
+   * storage disk and `onUploadComplete` has run. An upload that has all its
+   * bytes and is still `false` failed on the way, and is tried again.
+   */
+  settled?: boolean
 }
 
 export interface TusCreateInput {
@@ -110,6 +116,12 @@ export interface TusUploadStore {
   get: (id: string) => Promise<TusUpload | null>
   append: (id: string, offset: number, chunk: Uint8Array) => Promise<TusUpload>
   finalize?: (id: string) => Promise<TusUpload>
+  /**
+   * Record that the upload was stored and announced ({@link TusUpload.settled}).
+   * A store that starts uploads at `settled: false` must implement this. One
+   * without it is still retried after a failure, until the process restarts.
+   */
+  settle?: (id: string) => Promise<void>
   terminate: (id: string) => Promise<boolean>
   read?: (id: string) => Promise<Uint8Array | null>
   readStream?: (id: string) => Promise<ReadableStream<Uint8Array> | null>
@@ -253,6 +265,7 @@ export class MemoryTusUploadStore implements TusUploadStore {
       createdAt: input.createdAt,
       expiresAt: input.expiresAt,
       completed: input.length === 0,
+      settled: false,
     }
     this.uploads.set(input.id, { meta, chunks: [] })
     return { ...meta, metadata: { ...meta.metadata } }
@@ -288,6 +301,11 @@ export class MemoryTusUploadStore implements TusUploadStore {
     if (!entry) throw new TusStoreError(404, 'Upload not found')
     entry.meta.completed = true
     return { ...entry.meta, metadata: { ...entry.meta.metadata } }
+  }
+
+  async settle(id: string): Promise<void> {
+    const entry = this.uploads.get(id)
+    if (entry) entry.meta.settled = true
   }
 
   async terminate(id: string): Promise<boolean> {
@@ -366,6 +384,7 @@ export class LocalTusUploadStore implements TusUploadStore {
       createdAt: input.createdAt,
       expiresAt: input.expiresAt,
       completed: input.length === 0,
+      settled: false,
       storageKey: this.dataPath(input.id),
     }
     await Bun.write(this.dataPath(input.id), new Uint8Array(0))
@@ -420,6 +439,14 @@ export class LocalTusUploadStore implements TusUploadStore {
       upload.completed = true
       await this.writeMeta(upload)
       return { ...upload, metadata: { ...upload.metadata } }
+    })
+  }
+
+  async settle(id: string): Promise<void> {
+    assertSafeUploadId(id)
+    await runExclusive(this.locks, id, async () => {
+      const upload = await this.get(id)
+      if (upload) await this.writeMeta({ ...upload, settled: true })
     })
   }
 
@@ -597,6 +624,7 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
       createdAt: input.createdAt,
       expiresAt: input.expiresAt,
       completed: false,
+      settled: false,
       storageKey: key,
     }
 
@@ -702,6 +730,11 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
       state.meta.completed = true
       return { ...state.meta, metadata: { ...state.meta.metadata } }
     })
+  }
+
+  async settle(id: string): Promise<void> {
+    const state = this.uploads.get(id)
+    if (state) state.meta.settled = true
   }
 
   async terminate(id: string): Promise<boolean> {
@@ -837,6 +870,30 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
     return upload
   }
 
+  // Uploads whose completion failed here, with the copy that did reach storage,
+  // so that a retry does not store it a second time.
+  const unsettled = new Map<string, TusUpload | null>()
+
+  const needsSettling = (upload: TusUpload): boolean =>
+    upload.offset === upload.length && (upload.settled === false || unsettled.has(upload.id))
+
+  /** Hand a complete upload over: assemble it, store it, announce it. */
+  const settleUpload = async (id: string, request: Request, known: TusUpload): Promise<TusUpload> => {
+    let stored = unsettled.get(id) ?? null
+    unsettled.set(id, stored)
+    if (!stored) {
+      const finalized = typeof store.finalize === 'function' ? await store.finalize(id) : known
+      stored = await persistCompletedToStorage(finalized)
+      unsettled.set(id, stored)
+    }
+    if (options.onUploadComplete) {
+      await options.onUploadComplete(stored, { request, store })
+    }
+    await store.settle?.(id)
+    unsettled.delete(id)
+    return stored
+  }
+
   return async function handleTusRequest(request: Request): Promise<Response> {
     const rawMethod = request.method.toUpperCase()
     const override = rawMethod === 'POST' ? request.headers.get('X-HTTP-Method-Override')?.trim().toUpperCase() : undefined
@@ -907,12 +964,14 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
         })
 
         if (length === 0) {
-          if (typeof store.finalize === 'function') {
-            upload = await store.finalize(uploadId)
+          try {
+            upload = await settleUpload(uploadId, request, upload)
           }
-          upload = await persistCompletedToStorage(upload)
-          if (options.onUploadComplete) {
-            await options.onUploadComplete(upload, { request, store })
+          catch (error) {
+            // The client never learns this upload's address, so it starts over.
+            unsettled.delete(uploadId)
+            await store.terminate(uploadId).catch(() => {})
+            throw error
           }
         }
 
@@ -934,13 +993,25 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
 
       // HEAD <prefix>/<id>: query upload status
       if (method === 'HEAD') {
-        const upload = await store.get(id)
+        let upload = await store.get(id)
         if (!upload) {
           return new Response(null, { status: 404, headers: baseTusHeaders() })
         }
         if (now() > upload.expiresAt) {
           await store.terminate(id).catch(() => {})
+          unsettled.delete(id)
           return new Response(null, { status: 410, headers: baseTusHeaders() })
+        }
+        // A client that lost the answer to its last PATCH asks for the offset,
+        // and takes a full one to mean it is done. Finish first, or fail.
+        if (needsSettling(upload)) {
+          upload = await runExclusive(requestLocks, id, async () => {
+            const current = await store.get(id)
+            return current && needsSettling(current) ? await settleUpload(id, request, current) : current
+          })
+          if (!upload) {
+            return new Response(null, { status: 404, headers: baseTusHeaders() })
+          }
         }
         const headers = baseTusHeaders({
           'Upload-Offset': String(upload.offset),
@@ -1005,14 +1076,8 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
           const wasCompleted = existing.completed
           let updated = await store.append(id, requestOffset, chunk)
 
-          if (!wasCompleted && updated.offset === updated.length) {
-            if (typeof store.finalize === 'function') {
-              updated = await store.finalize(id)
-            }
-            updated = await persistCompletedToStorage(updated)
-            if (options.onUploadComplete) {
-              await options.onUploadComplete(updated, { request, store })
-            }
+          if (needsSettling(updated) || (!wasCompleted && updated.offset === updated.length)) {
+            updated = await settleUpload(id, request, updated)
           }
 
           return new Response(null, {
@@ -1029,6 +1094,7 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
       if (method === 'DELETE') {
         return await runExclusive(requestLocks, id, async () => {
           const removed = await store.terminate(id)
+          unsettled.delete(id)
           if (!removed) {
             return new Response('Upload not found', { status: 404, headers: baseTusHeaders() })
           }

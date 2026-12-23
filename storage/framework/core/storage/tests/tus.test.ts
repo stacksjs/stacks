@@ -408,4 +408,97 @@ describe('S3MultipartTusUploadStore', () => {
     await handler(new Request(loc, { method: 'PATCH', headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '12' }, body: 'ddd' }))
     expect(partSizes).toEqual([12, 3])
   })
+
+  describe('when handing the finished upload over fails', () => {
+    const tus = { 'Tus-Resumable': TUS_VERSION }
+    const patch = (url: string, body: string, offset = 0) => new Request(url, {
+      method: 'PATCH',
+      headers: { ...tus, 'Upload-Offset': String(offset), 'Content-Type': TUS_PATCH_CONTENT_TYPE },
+      body,
+    })
+    const create = async (handler: (request: Request) => Promise<Response>, length: number) =>
+      (await handler(new Request('http://localhost/uploads', { method: 'POST', headers: { ...tus, 'Upload-Length': String(length) } }))).headers.get('Location')!
+
+    function flaky(store: any, failures: { put?: number, complete?: number }) {
+      const log = { put: 0, complete: 0, stored: '' }
+      const handler = createTusHandler({
+        store,
+        storage: {
+          put: async (_key, content) => {
+            if (log.put++ < (failures.put ?? 0)) throw new Error('disk offline')
+            log.stored = new TextDecoder().decode(content as Uint8Array)
+          },
+        },
+        onUploadComplete: () => {
+          if (log.complete++ < (failures.complete ?? 0)) throw new Error('callback failed')
+        },
+      })
+      return { handler, log }
+    }
+
+    test('stores it when the client asks where it had got to', async () => {
+      const { handler, log } = flaky(new MemoryTusUploadStore(), { put: 2 })
+      const url = await create(handler, 5)
+      await expect(handler(patch(url, 'hello'))).rejects.toThrow('disk offline')
+      // Still offline: a full offset would tell the client it is done.
+      const head = () => handler(new Request(url, { method: 'HEAD', headers: tus }))
+      await expect(head()).rejects.toThrow('disk offline')
+      const done = await head()
+      expect([done.status, done.headers.get('Upload-Offset'), log.stored, log.complete]).toEqual([200, '5', 'hello', 1])
+      await head()
+      expect([log.put, log.complete]).toEqual([3, 1])
+    })
+
+    test('runs a failed callback again without storing the file twice', async () => {
+      const { handler, log } = flaky(new MemoryTusUploadStore(), { complete: 1 })
+      const url = await create(handler, 5)
+      await expect(handler(patch(url, 'hello'))).rejects.toThrow('callback failed')
+      expect((await handler(patch(url, '', 5))).status).toBe(204)
+      expect([log.put, log.complete]).toEqual([1, 2])
+    })
+
+    test('remembers across a restart that a local upload was never handed over', async () => {
+      const directory = mkdtempSync(join(tmpdir(), 'tus-settle-'))
+      try {
+        const first = flaky(new LocalTusUploadStore({ directory }), { put: 1 })
+        const url = await create(first.handler, 5)
+        await expect(first.handler(patch(url, 'hello'))).rejects.toThrow('disk offline')
+
+        const second = flaky(new LocalTusUploadStore({ directory }), {})
+        await second.handler(new Request(url, { method: 'HEAD', headers: tus }))
+        expect([second.log.stored, second.log.complete]).toEqual(['hello', 1])
+
+        const third = flaky(new LocalTusUploadStore({ directory }), {})
+        await third.handler(new Request(url, { method: 'HEAD', headers: tus }))
+        expect(third.log.complete).toBe(0)
+      }
+      finally {
+        rmSync(directory, { recursive: true, force: true })
+      }
+    })
+
+    test('retries for a store that knows nothing of settling', async () => {
+      const memory = new MemoryTusUploadStore()
+      const plain = (upload: any) => upload && { ...upload, settled: undefined }
+      const store = {
+        create: async (input: any) => plain(await memory.create(input)),
+        get: async (id: string) => plain(await memory.get(id)),
+        append: async (id: string, offset: number, chunk: Uint8Array) => plain(await memory.append(id, offset, chunk)),
+        terminate: (id: string) => memory.terminate(id),
+        read: (id: string) => memory.read(id),
+      }
+      const { handler, log } = flaky(store, { put: 1 })
+      const url = await create(handler, 5)
+      await expect(handler(patch(url, 'hello'))).rejects.toThrow('disk offline')
+      expect((await handler(patch(url, '', 5))).status).toBe(204)
+      expect([log.stored, log.complete]).toEqual(['hello', 1])
+    })
+
+    test('drops an empty upload whose creation failed', async () => {
+      const store = new MemoryTusUploadStore()
+      const handler = createTusHandler({ store, generateId: () => 'empty', onUploadComplete: () => { throw new Error('no') } })
+      await expect(create(handler, 0)).rejects.toThrow('no')
+      expect(await store.get('empty')).toBeNull()
+    })
+  })
 })
