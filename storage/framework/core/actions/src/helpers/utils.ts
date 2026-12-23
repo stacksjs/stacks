@@ -251,6 +251,7 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
   // Bun.Glob#scan rejects with ENOENT when `cwd` does not exist, and this call
   // site is not wrapped — an uncaught rejection kills the CLI. A project
   // without `app/Actions` simply has no user actions to match.
+  const unloadable: string[] = []
   if (!isLikelyCoreAction && existsSync(userActionsBase)) {
     // Only scan user actions if it's NOT likely a core action
     const glob = new Bun.Glob('**/*.{ts,js}')
@@ -292,17 +293,20 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
     // other module-level effects. Keep explicit filename overrides above and
     // reserve name-based discovery for application actions.
     for (const file of coreActionNames.has(action) ? [] : matchingFiles) {
+      let mod: ActionType
       try {
-        const a = await import(file)
-        const mod = a?.default ?? a
-        if (mod?.name === action && typeof mod.handle === 'function') {
-          log.debug(`[action] Resolved: ${action} → ${file}`)
-          return await mod.handle(undefined as unknown as Parameters<ActionType['handle']>[0]) as unknown as Result<Subprocess, CommandError>
-        }
+        const imported = await import(file)
+        mod = (imported?.default ?? imported) as ActionType
       }
-      // eslint-disable-next-line unused-imports/no-unused-vars
       catch (error) {
-        // handleError(error, { shouldExit: false })
+        // It may be the action asked for: its name is inside the file.
+        unloadable.push(`${file}: ${error instanceof Error ? error.message : String(error)}`)
+        continue
+      }
+      // Outside the `try`: what the action itself throws is not "not found".
+      if (mod?.name === action && typeof mod.handle === 'function') {
+        log.debug(`[action] Resolved: ${action} → ${file}`)
+        return await mod.handle(undefined as unknown as Parameters<ActionType['handle']>[0]) as unknown as Result<Subprocess, CommandError>
       }
     }
   }
@@ -323,7 +327,10 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
   // way, so we just pick the first existing candidate and hand it to `bun`.
   const path = await resolveActionFile(action, normalizedCwd)
   if (!path) {
-    return err(new Error(`Action '${action}' not found in storage/framework/core/actions/src or @stacksjs/actions`))
+    const broken = unloadable.length > 0
+      ? `. ${unloadable.length === 1 ? 'This file' : 'These files'} in app/Actions could not be loaded and may be it:\n${unloadable.join('\n')}`
+      : ''
+    return err(new Error(`Action '${action}' not found in app/Actions, storage/framework/core/actions/src or @stacksjs/actions${broken}`))
   }
   log.debug(`[action] Resolved: ${action} → ${path}`)
 

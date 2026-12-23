@@ -253,6 +253,13 @@ describe('dns sync deep edge cases', () => {
     expect(updateCalled).toBe(false)
     expect(callerNameservers).toEqual(snapshot)
 
+    // A refused update answers false, so domains:add can say what to do by hand.
+    expect(await updateNameservers(callerNameservers, 'example.com', {
+      getCurrentNameservers: async () => ['ns-old.registrar.net'],
+      updateDomainNameservers: async () => { throw new Error('AccessDenied') },
+      writeConfig: () => {},
+    })).toBe(false)
+
     let writtenNameservers: string[] = []
     const resultUpdated = await updateNameservers(callerNameservers, 'example.com.', {
       getCurrentNameservers: async () => ['ns-old.registrar.net'],

@@ -280,7 +280,13 @@ export async function getNameservers(domainName?: string): Promise<string[] | un
     return domainDetail?.Nameservers?.map((ns: any) => ns.Name) || []
   }
   catch (error) {
-    log.debug('Domain not registered via Route53 Domains:', error)
+    const reason = error instanceof Error ? error.message : String(error)
+    // AWS answers "Domain example.com not found" for one registered elsewhere.
+    // Anything else (no access, no network) means we do not know.
+    if (/not found/i.test(reason))
+      log.debug('Domain not registered via Route53 Domains:', error)
+    else
+      log.warn(`Could not read the nameservers of ${domainName} from Route53 Domains: ${reason}`)
     return []
   }
 }
@@ -383,7 +389,7 @@ export async function updateNameservers(
       return true
     }
     catch (error) {
-      log.debug('Failed to update nameservers via Route53 Domains:', error)
+      log.warn(`Could not set the nameservers of ${domainName} in Route53 Domains: ${error instanceof Error ? error.message : String(error)}`)
       writeConfig(normalizedHostedZoneNameservers)
       return false
     }

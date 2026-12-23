@@ -47,14 +47,16 @@ if (!nameServers || nameServers.length === 0) {
   process.exit(1)
 }
 
-await updateNameservers(nameServers, domain)
+const nameserversSet = await updateNameservers(nameServers, domain)
 
 const whoisResult = await whois(domain, true).catch(() => null)
 const registrar: string = String(whoisResult?.parsedData?.Registrar ?? 'domain registrar')
 
 // usually for Route53 registered domains, we don't need to update create a hosted zone as it's already
 // done for us. But in case it's not, we still need to ensure it's created before we can deploy
-if (registrar.includes('Amazon')) {
+// Only when AWS took the nameservers: it used to say "continue" after a refused
+// update, and the domain then never resolved.
+if (registrar.includes('Amazon') && nameserversSet) {
   if (options.deploy) {
     await runCommand('buddy deploy')
   }
