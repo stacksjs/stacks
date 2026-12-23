@@ -34,6 +34,18 @@ Load only when your task touches that area:
 - `config/server.ts`: set `maxRequestBodySize` (positive safe integer in bytes, including multipart framing); forwarded to API and views listeners (including proxied API requests).
 - `config({ type, host, port })` maps `ServerOptions.type` (`frontend`, `backend`, `api`, `admin`, `library`, `desktop`, `docs`, `email`, `inspect`, `system-tray`, `database`) to `@stacksjs/config` `ports.*` on `localhost` (unnamed fallback: `stacks.localhost:3000`).
 
+## Render Cache (`config/server.ts` `cache`)
+
+Off by default, because a page that depends on who asks must not reach the next visitor. Turn it on with `renders: true` and pick what a kept render is keyed by:
+
+| `renderVary` | One render per | Use for |
+|---|---|---|
+| `request` (default) | whole request, cookies and client address included | effectively per visitor |
+| `url` | view, host, path, query and locale | public pages rendered from data that changes with a deploy: marketing, a blog |
+| `source` | view file | data-free shells only: `trail/[id].stx` serves its first record's markup for every id |
+
+With `url`, a request carrying a sign-in, session, or any cookie but the CSRF one is rendered fresh and never kept, and a page opts out with `definePageMeta({ cache: false })`. `prewarm` (on for `url` and `source`) requests up to 512 sitemap pages as soon as the server listens, so the first visitor after a deploy does not wait; `prewarm: false` turns it off.
+
 ## Auto-Imports Boot (`core/server/src/imports.ts`)
 
 - `initiateImports()`: registers `bun-plugin-auto-imports` scanning user dirs before defaults (`app/Models`, `app/Jobs`, `app/Controllers`, `resources/functions`).
