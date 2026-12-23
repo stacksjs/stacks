@@ -23,7 +23,6 @@
  * that have a gateway.
  */
 
-import { createHmac, scryptSync, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
 import { addressInRanges } from '@stacksjs/bun-router'
 import { config } from '@stacksjs/config/runtime'
@@ -95,11 +94,18 @@ export interface PasswordProtection {
 
 type ResponseHook = (request: Request, response: Response) => Response | undefined | void | Promise<Response | undefined | void>
 
+let nativeCrypto: typeof import('node:crypto') | undefined
+
+/** Loaded with the first protected request: an app without a password never needs it. */
+function crypto(): typeof import('node:crypto') {
+  return nativeCrypto ??= process.getBuiltinModule('node:crypto') as typeof import('node:crypto')
+}
+
 function digestEqual(a: string, b: string): boolean {
   // Compared as digests, so neither the content nor the length of the
   // password is in the timing.
-  const digest = (value: string): Buffer => createHmac('sha256', 'stacks-access').update(value).digest()
-  return timingSafeEqual(digest(a), digest(b))
+  const digest = (value: string): Buffer => crypto().createHmac('sha256', 'stacks-access').update(value).digest()
+  return crypto().timingSafeEqual(digest(a), digest(b))
 }
 
 function environmentName(): string {
@@ -151,11 +157,11 @@ export function matchesAccessPath(path: string, entries: readonly string[]): boo
 function signingKey(password: string, appKey: string = process.env.APP_KEY ?? ''): Buffer {
   // Stretched, because a cookie is something a visitor holds: without APP_KEY
   // in the mix a fast hash would let them test guesses at the password offline.
-  return scryptSync(password, `stacks-access:${appKey}`, 32)
+  return crypto().scryptSync(password, `stacks-access:${appKey}`, 32)
 }
 
 function sign(key: Buffer, kind: string, expires: number): string {
-  return `${expires}.${createHmac('sha256', key).update(`${kind}:${expires}`).digest('base64url')}`
+  return `${expires}.${crypto().createHmac('sha256', key).update(`${kind}:${expires}`).digest('base64url')}`
 }
 
 /** When a token stops working, in epoch seconds, or 0 when it is not valid now. */
