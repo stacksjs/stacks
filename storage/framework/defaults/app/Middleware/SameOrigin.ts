@@ -43,7 +43,7 @@ function isLoopbackHost(hostname: string): boolean {
 
 function isProductionEnv(): boolean {
   const env = (process.env.APP_ENV ?? '').trim().toLowerCase()
-  return env === 'production' || env === 'prod' || env === 'staging'
+  return ['production', 'prod', 'live', 'staging', 'stage'].includes(env)
 }
 
 function parseConfiguredOrigin(raw: string): string | null {

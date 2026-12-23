@@ -7,7 +7,7 @@ export default new Middleware({
   priority: 1,
   async handle() {
     const currentEnv = (config.app.env ?? '').trim().toLowerCase()
-    const allowedEnvs = ['local', 'dev', 'development', 'staging', 'prod', 'production']
+    const allowedEnvs = ['local', 'dev', 'development', 'staging', 'stage', 'prod', 'production']
 
     if (!currentEnv || !allowedEnvs.includes(currentEnv)) {
       throw new HttpError(

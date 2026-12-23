@@ -9,7 +9,7 @@ export default new Middleware({
     const currentEnv = (config.app.env ?? '').trim().toLowerCase()
 
     // Only allow access in staging environment
-    if (currentEnv !== 'staging') {
+    if (currentEnv !== 'staging' && currentEnv !== 'stage') {
       throw new HttpError(
         403,
         'Access denied. This route is only available in staging environment.',
