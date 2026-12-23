@@ -393,6 +393,7 @@ async function monitorWorker(id: string): Promise<() => Promise<void>> {
     if (!worker) return Promise.resolve()
     const metrics = getGlobalMetrics().getMetrics()
     writing = persistWorkerSnapshot({ worker: { ...worker }, heartbeatAt: Date.now(), activeJobs: getActiveJobCount(),
+      ...(process.env.STACKS_SUPERVISOR_WORKER_ID ? { supervisorWorkerId: process.env.STACKS_SUPERVISOR_WORKER_ID } : {}),
       metrics: { completed: worker.processedCount, failed: worker.failedCount, throughputPerMinute: metrics.throughputPerMinute, averageDuration: metrics.averageDuration } })
       .catch((error) => {
         if (warned) return

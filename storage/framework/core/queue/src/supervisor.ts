@@ -17,6 +17,8 @@ import { log } from '@stacksjs/logging'
 import type { QueueRestartOptions } from './restart'
 import { getQueueRestartTimestamp, shouldWorkerRestart } from './restart'
 import { resolveQueueDriver } from './driver'
+import type { WorkerSnapshot } from './worker-monitor'
+import { readWorkerSnapshots } from './worker-monitor'
 
 export type SupervisorBalanceStrategy = 'auto' | 'simple' | 'false'
 
@@ -311,12 +313,16 @@ export function computeBalancedProcesses(
     const depthWorkers = m.pending > 0 ? Math.ceil(m.pending / jobsPerProcess) : 0
     const waitWorkers = m.waitTimeSeconds > 0 ? Math.ceil(m.waitTimeSeconds / targetWaitSec) : 0
     const base = baselinePerQueue[q]!
-    const neededTotal = Math.max(base, depthWorkers, waitWorkers)
+    // A worker with a job in hand is in use. Counting only what waits made a
+    // queue look idle the moment its last job was picked up, and the scale-down
+    // that followed stopped the workers running them.
+    const busyWorkers = Math.min(m.active, Math.max(0, Math.floor(config.currentProcesses?.[q] ?? m.active)))
+    const neededTotal = Math.max(base, depthWorkers, waitWorkers, busyWorkers)
     const extra = Math.max(0, neededTotal - base)
 
     // Weighted pressure combines backlog size and wait time urgency so congested
     // queues get proportionally larger shares when total demand exceeds maxProcesses.
-    const score = m.pending + (m.waitTimeSeconds * (jobsPerProcess / targetWaitSec) * 2)
+    const score = m.pending + busyWorkers + (m.waitTimeSeconds * (jobsPerProcess / targetWaitSec) * 2)
 
     extraDemand[q] = extra
     pressureScore[q] = extra > 0 ? Math.max(score, extra) : 0
@@ -423,15 +429,38 @@ async function defaultGetQueueMetrics(queues: string[]): Promise<QueueDepthMetri
       const { getMemoryQueue } = await import('./drivers/memory')
       const mem = getMemoryQueue()
       return queues.map((queue) => {
-        const pending = typeof (mem as { size?: (q?: string) => number }).size === 'function'
-          ? (mem as { size: (q?: string) => number }).size(queue)
-          : 0
-        return { queue, pending, waitTimeSeconds: 0, active: 0 }
+        return { queue, pending: mem.readySize(queue), waitTimeSeconds: 0, active: mem.reservedSize(queue) }
       })
     }
     catch {
       return queues.map(queue => ({ queue, pending: 0, waitTimeSeconds: 0, active: 0 }))
     }
+  }
+
+  if (driver === 'redis') {
+    const { queue: queueConfig } = await import('@stacksjs/config')
+    const redisConfig = queueConfig?.connections?.redis
+    if (!redisConfig)
+      throw new Error('Redis queue connection is not configured. Check config/queue.ts')
+    const { sharedRedisQueue } = await import('./drivers/redis')
+    return Promise.all(queues.map(async (queue) => {
+      const counts = await sharedRedisQueue(queue, redisConfig as Parameters<typeof sharedRedisQueue>[1]).getJobCounts()
+      return { queue, pending: Number(counts.waiting ?? 0), waitTimeSeconds: 0, active: Number(counts.active ?? 0) }
+    }))
+  }
+
+  if (driver === 'sqs') {
+    const { getConfiguredSqsQueue } = await import('./drivers/sqs')
+    return Promise.all(queues.map(async (queue) => {
+      const counts = await (await getConfiguredSqsQueue(queue))
+        .getQueueAttributes(['ApproximateNumberOfMessages', 'ApproximateNumberOfMessagesNotVisible'], queue)
+      return {
+        queue,
+        pending: Number(counts.ApproximateNumberOfMessages ?? 0),
+        waitTimeSeconds: 0,
+        active: Number(counts.ApproximateNumberOfMessagesNotVisible ?? 0),
+      }
+    }))
   }
 
   // Database driver (single SQL GROUP BY aggregate rather than loading all job rows into JS heap)
@@ -478,6 +507,23 @@ async function defaultGetQueueMetrics(queues: string[]): Promise<QueueDepthMetri
   }
 }
 
+/** `queue:work` drains for 10 seconds and gives its child 5 more. Killing it sooner cuts off a job that was finishing. */
+const WORKER_STOP_TIMEOUT_MS = 20_000
+
+let snapshotCache: { at: number, read: Promise<WorkerSnapshot[]> } | undefined
+
+/** What a spawned worker last reported about itself, so a busy one is not the one stopped. */
+async function reportedStats(workerId: string, spawnedAt: number): Promise<SupervisedWorkerStats> {
+  const now = Date.now()
+  if (!snapshotCache || now - snapshotCache.at > 2_000)
+    snapshotCache = { at: now, read: readWorkerSnapshots(now) }
+  // The newest first, and none left behind by an earlier supervisor of the same name.
+  const snapshot = (await snapshotCache.read).find(entry => entry.supervisorWorkerId === workerId && entry.heartbeatAt >= spawnedAt)
+  return snapshot
+    ? { activeJobs: snapshot.activeJobs, jobsProcessed: snapshot.metrics.completed + snapshot.metrics.failed }
+    : {}
+}
+
 /**
  * Default production worker spawner. Launches a `buddy queue:work` child process
  * bound to the assigned queue and wires graceful SIGTERM stop & exit callbacks.
@@ -502,6 +548,7 @@ function defaultSpawnWorker(ctx: SpawnWorkerContext): SupervisedWorkerHandle {
     },
   })
 
+  const spawnedAt = Date.now()
   const exitListeners: Array<(code: number | null, signal?: string | null) => void> = []
   let exited = false
   const notifyExit = (code: number | null, signal?: string | null): void => {
@@ -535,7 +582,7 @@ function defaultSpawnWorker(ctx: SpawnWorkerContext): SupervisedWorkerHandle {
           }
           catch { /* already dead */ }
           resolve()
-        }, 10_000)
+        }, WORKER_STOP_TIMEOUT_MS)
         child.once('exit', () => {
           clearTimeout(timer)
           resolve()
@@ -549,6 +596,7 @@ function defaultSpawnWorker(ctx: SpawnWorkerContext): SupervisedWorkerHandle {
         }
       })
     },
+    getStats: () => reportedStats(ctx.id, spawnedAt),
     kill: () => {
       if (!exited) {
         try {
@@ -823,7 +871,19 @@ export class QueueSupervisor {
       }
     }
 
-    const metrics = await this.getQueueMetricsFn(this.queues)
+    let metrics: QueueDepthMetric[]
+    try {
+      metrics = await this.getQueueMetricsFn(this.queues)
+    }
+    catch (error) {
+      // An unreadable queue is not an empty one: keep the workers there are.
+      log.warn(`[queue/supervisor] Could not read queue depth: ${error instanceof Error ? error.message : String(error)}`)
+      if (this.workers.size > 0) {
+        this.lastScaledAt = now
+        return { ...this.targetByQueue }
+      }
+      metrics = []
+    }
     const current = this.currentCountsByQueue()
     const isInitialScale = this.lastScaledAt === null
 

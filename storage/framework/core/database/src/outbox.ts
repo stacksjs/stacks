@@ -416,6 +416,9 @@ export const Outbox: OutboxService = {
         pgParams,
       )
       preClaimed = true
+      // RETURNING gives the rows in whatever order they were updated.
+      const position = (row: Record<string, unknown>): string => `${toIsoTimestamp(row.available_at as string)} ${toIsoTimestamp(row.created_at as string)}`
+      candidates.sort((a, b) => position(a) < position(b) ? -1 : position(a) > position(b) ? 1 : 0)
     }
     else {
       candidates = await execQuery(
@@ -439,6 +442,16 @@ export const Outbox: OutboxService = {
       let rowLeaseUntil = leaseUntilIso
       if (preClaimed) {
         attemptNumber = Number(row.attempts ?? 1)
+        // The batch was claimed under one lease and is delivered one at a time.
+        // Start each message on a full lease, and leave it alone if the wait
+        // was long enough for another relay to have taken it.
+        rowLeaseUntil = new Date(currentDate().getTime() + safeLeaseMs).toISOString()
+        const renewed = rowLeaseUntil === leaseUntilIso ? 1 : await execWrite(
+          dbHandle,
+          `UPDATE outbox_messages SET locked_until = ? WHERE id = ? AND status = 'processing' AND attempts = ? AND locked_until = ?`,
+          [rowLeaseUntil, row.id, attemptNumber, leaseUntilIso],
+        )
+        if (renewed === 0) continue
       }
       else {
         const claimNow = currentDate()

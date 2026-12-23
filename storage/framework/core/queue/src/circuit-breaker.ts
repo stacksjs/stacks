@@ -79,6 +79,9 @@ async function seedCircuitRow(tx: QueueStateConnection, queue: string, now: stri
 export async function isCircuitOpen(queue: string): Promise<boolean> {
   try {
     if (!await hasCircuitTable()) return false
+    // Workers ask on every poll, and a healthy queue needs no write lock to say so.
+    const current = await db.selectFrom('queue_circuit_state').select(['paused_at']).where('queue_name', '=', queue).executeTakeFirst()
+    if (!current?.paused_at) return false
     return await db.transaction(async (tx) => {
       const row = await lockRow(tx, 'queue_circuit_state', { queue_name: queue })
       if (!row?.paused_at) return false

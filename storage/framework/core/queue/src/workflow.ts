@@ -11,6 +11,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { log } from '@stacksjs/logging'
 
 export type WorkflowStatus =
   | 'pending'
@@ -74,6 +75,14 @@ export interface WorkflowStore {
   getExecution: (id: string) => Promise<WorkflowExecution | null>
   updateExecution: (id: string, patch: Partial<WorkflowExecution>) => Promise<void>
   listDueSleeping: (now?: number) => Promise<WorkflowExecution[]>
+  /**
+   * Everything that can go on without anyone asking: sleepers that are due,
+   * waiters whose signal arrived or whose deadline passed, and executions last
+   * touched before `staleBefore` by a process that has since stopped.
+   */
+  listResumable?: (now: number, staleBefore: number) => Promise<WorkflowExecution[]>
+  /** Take an execution to resume it. False when it changed since it was read, so one of two callers wins. */
+  claimExecution?: (execution: WorkflowExecution, now: number) => Promise<boolean>
   getStep: (workflowId: string, stepName: string) => Promise<WorkflowStepRecord | null>
   listSteps: (workflowId: string) => Promise<WorkflowStepRecord[]>
   saveStep: (step: WorkflowStepRecord) => Promise<void>
@@ -138,6 +147,11 @@ export interface WorkflowSignalOptions extends WorkflowRunOptions {
   workflow?: WorkflowDefinition<any, any>
 }
 
+export interface WorkflowResumeDueOptions extends WorkflowRunOptions {
+  /** How long an execution may go untouched while running before it counts as abandoned (default: 5 minutes). */
+  staleAfterMs?: number
+}
+
 export type WorkflowRegistry =
   | Map<string, WorkflowDefinition<any, any>>
   | Readonly<Record<string, WorkflowDefinition<any, any>>>
@@ -188,6 +202,31 @@ function resolveNow(now?: number | (() => number)): number {
   return Date.now()
 }
 
+const DEFAULT_STALE_AFTER_MS = 5 * 60_000
+const HEARTBEAT_MS = 30_000
+
+/** Whether an execution can go on now. The one rule both stores apply. */
+function isResumable(execution: WorkflowExecution, now: number, staleBefore: number): boolean {
+  switch (execution.status) {
+    case 'sleeping':
+      return execution.wakeAt !== null && execution.wakeAt <= now
+    case 'waiting':
+      return (execution.signalTimeoutAt !== null && execution.signalTimeoutAt <= now)
+        || (execution.waitingForSignal !== null && Object.hasOwn(execution.signals ?? {}, execution.waitingForSignal))
+    case 'pending':
+    case 'running':
+    case 'compensating':
+      return execution.updatedAt <= staleBefore
+    default:
+      return false
+  }
+}
+
+/** An execution that was being rolled back is still being rolled back once claimed. */
+function claimedStatus(status: WorkflowStatus): WorkflowStatus {
+  return status === 'compensating' ? 'compensating' : 'running'
+}
+
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
@@ -230,6 +269,21 @@ export class MemoryWorkflowStore implements WorkflowStore {
       }
     }
     return due.sort((a, b) => (a.wakeAt ?? 0) - (b.wakeAt ?? 0))
+  }
+
+  async listResumable(now: number, staleBefore: number): Promise<WorkflowExecution[]> {
+    return [...this.executions.values()]
+      .filter(execution => isResumable(execution, now, staleBefore))
+      .sort((a, b) => a.updatedAt - b.updatedAt)
+      .map(execution => cloneJson(execution))
+  }
+
+  async claimExecution(execution: WorkflowExecution, now: number): Promise<boolean> {
+    const current = this.executions.get(execution.id)
+    if (!current || current.status !== execution.status || current.updatedAt !== execution.updatedAt)
+      return false
+    this.executions.set(execution.id, { ...current, status: claimedStatus(current.status), updatedAt: now })
+    return true
   }
 
   async getStep(workflowId: string, stepName: string): Promise<WorkflowStepRecord | null> {
@@ -451,6 +505,38 @@ export class DatabaseWorkflowStore implements WorkflowStore {
     return (rows ?? []).map(r => this.deserializeExecution(r))
   }
 
+  async listResumable(now: number, staleBefore: number): Promise<WorkflowExecution[]> {
+    await this.ensureTables()
+    const { db } = await import('@stacksjs/database/runtime')
+    const from = () => db.selectFrom(this.executionsTable).selectAll()
+    const groups = [
+      from().where('status', '=', 'sleeping').where('wake_at', '<=', now).execute(),
+      from().where('status', '=', 'waiting').where('signal_timeout_at', '<=', now).execute(),
+      from().where('status', '=', 'waiting').where('signals', '!=', '{}').execute(),
+      from().where('status', 'in', ['pending', 'running', 'compensating']).where('updated_at', '<=', staleBefore).execute(),
+    ] as unknown as Array<Array<Record<string, unknown>>>
+
+    const found = new Map<string, WorkflowExecution>()
+    for (const row of (await Promise.all(groups)).flat()) {
+      const execution = this.deserializeExecution(row)
+      if (isResumable(execution, now, staleBefore))
+        found.set(execution.id, execution)
+    }
+    return [...found.values()].sort((a, b) => a.updatedAt - b.updatedAt)
+  }
+
+  async claimExecution(execution: WorkflowExecution, now: number): Promise<boolean> {
+    await this.ensureTables()
+    const { db, mutationCount } = await import('@stacksjs/database/runtime')
+    return mutationCount(await db
+      .updateTable(this.executionsTable)
+      .set({ status: claimedStatus(execution.status), updated_at: now } as never)
+      .where('id', '=', execution.id)
+      .where('status', '=', execution.status)
+      .where('updated_at', '=', execution.updatedAt)
+      .execute()) > 0
+  }
+
   async getStep(workflowId: string, stepName: string): Promise<WorkflowStepRecord | null> {
     await this.ensureTables()
     const { db } = await import('@stacksjs/database/runtime')
@@ -564,9 +650,17 @@ async function runWorkflowExecution<TInput, TOutput>(
     return execution
   }
 
-  // Transition to running.
+  // The process rolling this one back stopped before it was done. Its handler
+  // is replayed only to find the compensations still owed: no step runs, and
+  // the failure that started the rollback is thrown again where it happened.
+  const unwinding = execution.status === 'compensating'
+  const originalFailure = (): Error => Object.assign(
+    new Error(execution.error ?? 'Workflow failed'),
+    { name: execution.errorName ?? 'Error' },
+  )
+
   await store.updateExecution(workflowId, {
-    status: 'running',
+    status: claimedStatus(execution.status),
     wakeAt: null,
     waitingForSignal: null,
     signalTimeoutAt: null,
@@ -597,6 +691,11 @@ async function runWorkflowExecution<TInput, TOutput>(
           compensationStack.push({ stepName, result: cached, compensate: stepOpts.compensate })
         }
         return cached
+      }
+      if (unwinding) {
+        if (existing?.status === 'compensated')
+          return existing.output as T
+        throw originalFailure()
       }
 
       const maxAttempts = 1 + Math.max(0, Math.floor(stepOpts.retries ?? 0))
@@ -667,6 +766,7 @@ async function runWorkflowExecution<TInput, TOutput>(
       const key = stepName ?? `__sleep_${sleepCounter}`
       const existing = await store.getStep(workflowId, key)
       if (existing && existing.status === 'completed') return
+      if (unwinding) throw originalFailure()
 
       const currentNow = now()
       if (existing && existing.status === 'sleeping' && existing.wakeAt !== null) {
@@ -716,6 +816,7 @@ async function runWorkflowExecution<TInput, TOutput>(
       if (existing && existing.status === 'completed') {
         return existing.output as T
       }
+      if (unwinding) throw originalFailure()
 
       const currentNow = now()
       const latestExec = await store.getExecution(workflowId)
@@ -767,8 +868,16 @@ async function runWorkflowExecution<TInput, TOutput>(
     },
   }
 
+  // Shows a long step is still being worked on, so `resumeDue()` in another
+  // process leaves this execution alone.
+  const heartbeat = setInterval(() => {
+    void (async () => store.updateExecution(workflowId, { updatedAt: now() }))().catch(() => {})
+  }, HEARTBEAT_MS)
+  heartbeat.unref?.()
+
   try {
     const output = await wf.handle(ctx, execution.input)
+    if (unwinding) throw originalFailure()
     const finishedAt = now()
     await store.updateExecution(workflowId, {
       status: 'completed',
@@ -806,7 +915,7 @@ async function runWorkflowExecution<TInput, TOutput>(
     const errMsg = errorMessage(err)
     const errNm = errorName(err)
     const trace: WorkflowCompensationEntry[] = [...(execution.compensations ?? [])]
-    let compensationFailed = false
+    let compensationFailed = unwinding && trace.some(entry => entry.status === 'failed')
 
     if (compensationStack.length > 0) {
       await store.updateExecution(workflowId, {
@@ -836,10 +945,11 @@ async function runWorkflowExecution<TInput, TOutput>(
             at: now(),
           })
         }
+        await store.updateExecution(workflowId, { compensations: trace, updatedAt: now() })
       }
     }
 
-    const finalStatus: WorkflowStatus = compensationStack.length > 0 && !compensationFailed
+    const finalStatus: WorkflowStatus = (compensationStack.length > 0 || unwinding) && !compensationFailed
       ? 'compensated'
       : 'failed'
     const finishedAt = now()
@@ -861,6 +971,9 @@ async function runWorkflowExecution<TInput, TOutput>(
     }
 
     return (await store.getExecution(workflowId)) as WorkflowExecution<TInput, TOutput>
+  }
+  finally {
+    clearInterval(heartbeat)
   }
 }
 
@@ -943,7 +1056,7 @@ export const Workflow = {
       throw new Error(`[queue/workflow] Execution "${workflowId}" not found`)
     }
 
-    const updatedSignals = { ...(exec.signals ?? {}), [signalName]: payload }
+    const updatedSignals = { ...(exec.signals ?? {}), [signalName]: payload ?? null }
     await store.updateExecution(workflowId, {
       signals: updatedSignals,
       updatedAt: resolveNow(opts.now),
@@ -1006,7 +1119,7 @@ export const Workflow = {
 
     for (const exec of due) {
       const wf = lookupWorkflowInRegistry(registry, exec.name)
-      if (!wf) continue
+      if (!wf || store.claimExecution && !await store.claimExecution(exec, currentNow)) continue
       const updated = await runWorkflowExecution(exec.id, wf, store, {
         ...opts,
         store,
@@ -1015,6 +1128,46 @@ export const Workflow = {
       results.push(updated)
     }
 
+    return results
+  },
+
+  /**
+   * Resume everything that can go on: due sleepers, waiters whose signal
+   * arrived or timed out, and executions whose process stopped partway.
+   *
+   * Call it from the scheduler (the default `ResumeSleepingWorkflowsJob` does)
+   * with a store every process shares, such as `DatabaseWorkflowStore`. The
+   * default store lives in one process's memory and is lost with it.
+   *
+   * Finished steps are not run again. A step that was running when its process
+   * stopped is, so make steps safe to repeat.
+   */
+  async resumeDue(
+    registry: WorkflowRegistry,
+    opts: WorkflowResumeDueOptions = {},
+  ): Promise<WorkflowExecution[]> {
+    const store = resolveStore(opts)
+    if (!store.listResumable)
+      return await Workflow.resumeDueSleeping(registry, opts)
+
+    const currentNow = resolveNow(opts.now)
+    const staleAfterMs = opts.staleAfterMs ?? DEFAULT_STALE_AFTER_MS
+    if (!Number.isFinite(staleAfterMs) || staleAfterMs < 0)
+      throw new RangeError('[queue/workflow] staleAfterMs must be a non-negative number of milliseconds')
+
+    const results: WorkflowExecution[] = []
+    for (const exec of await store.listResumable(currentNow, currentNow - staleAfterMs)) {
+      const wf = lookupWorkflowInRegistry(registry, exec.name)
+      if (!wf || store.claimExecution && !await store.claimExecution(exec, currentNow)) continue
+      try {
+        results.push(await runWorkflowExecution(exec.id, wf, store, { ...opts, store }))
+      }
+      catch (error) {
+        if (opts.rethrow) throw error
+        // One broken execution must not keep the others from resuming.
+        log.error(`[queue/workflow] Could not resume "${exec.name}" (${exec.id})`, error as Error)
+      }
+    }
     return results
   },
 }

@@ -7,7 +7,7 @@ const defaultWorkflowRegistry = new Map<string, WorkflowDefinition<any, any>>()
 
 /**
  * Register a durable workflow definition so `ResumeSleepingWorkflowsJob` can
- * automatically resume sleeping executions when their `wakeAt` timer fires.
+ * automatically resume executions that are due, or whose process stopped.
  */
 export function registerScheduledWorkflow(workflow: WorkflowDefinition<any, any>): void {
   defaultWorkflowRegistry.set(workflow.name, workflow)
@@ -25,14 +25,15 @@ export interface ResumeSleepingWorkflowsJobPayload {
 }
 
 /**
- * Resume all durable workflows in `'sleeping'` status whose `wakeAt <= now`.
+ * Resume durable workflows whose sleep is over, whose signal arrived or timed
+ * out, or whose process stopped before they finished.
  *
  * Cleanly no-ops when the `workflow_executions` / `workflow_steps` tables have
  * not been migrated yet.
  */
 export default new Job({
   name: 'Workflows/ResumeSleepingWorkflowsJob',
-  description: 'Resume durable workflows whose sleep timers are due',
+  description: 'Resume durable workflows that are due or were interrupted',
   queue: 'default',
   tries: 2,
   backoff: [30],
@@ -40,12 +41,12 @@ export default new Job({
   async handle(payload?: ResumeSleepingWorkflowsJobPayload) {
     const registry = payload?.registry ?? defaultWorkflowRegistry
     try {
-      const resumed = await Workflow.resumeDueSleeping(registry, {
+      const resumed = await Workflow.resumeDue(registry, {
         ...(payload?.store ? { store: payload.store } : {}),
         ...(payload?.now !== undefined ? { now: payload.now } : {}),
       })
       if (resumed.length > 0)
-        log.info(`[workflows] resumed ${resumed.length} due sleeping workflow(s)`)
+        log.info(`[workflows] resumed ${resumed.length} workflow(s)`)
       return {
         resumed: resumed.length,
         executions: resumed,

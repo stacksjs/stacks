@@ -32,6 +32,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { frameworkPath } from '@stacksjs/path'
@@ -47,6 +48,36 @@ interface LockFileBody {
   acquiredAt: number
   monotonicStart: number
   holder: number
+  /** The machine and process start time behind `holder`, since a PID alone is reused. */
+  host?: string
+  processStartedAt?: number
+}
+
+const PROCESS_STARTED_AT = Math.round(performance.timeOrigin)
+
+/**
+ * Whether the process that wrote this lock is certainly gone.
+ *
+ * A task that was running when its process was killed never releases its lock,
+ * and used to be skipped as "still running" until the lock expired, a day
+ * later by default. Only a process on this machine can be asked about; for any
+ * other the expiry decides, as before.
+ */
+export function lockHolderIsGone(body: Partial<LockFileBody>): boolean {
+  const { holder, host, processStartedAt } = body
+  if (host !== hostname() || typeof holder !== 'number' || !Number.isSafeInteger(holder) || holder < 1)
+    return false
+  // Our own PID with another start time: a restarted container, where every
+  // process is PID 1.
+  if (holder === process.pid)
+    return typeof processStartedAt === 'number' && processStartedAt !== PROCESS_STARTED_AT
+  try {
+    process.kill(holder, 0)
+    return false
+  }
+  catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ESRCH'
+  }
 }
 
 const KEY_PREFIX = 'stacks_scheduler'
@@ -170,6 +201,8 @@ export async function acquireSchedulerLock(
     acquiredAt: Date.now(),
     monotonicStart: Math.round(performance.now()),
     holder: process.pid,
+    host: hostname(),
+    processStartedAt: PROCESS_STARTED_AT,
   }
 
   try {
@@ -186,7 +219,7 @@ export async function acquireSchedulerLock(
         throw new Error('Malformed lock file body')
       }
       const ageMs = safeLockAgeMs(body as LockFileBody)
-      if (ageMs >= expiryMs) {
+      if (ageMs >= expiryMs || lockHolderIsGone(body)) {
         stale = true
         staleToken = typeof body.token === 'string' ? body.token : undefined
       }
@@ -239,7 +272,7 @@ export async function acquireSchedulerLock(
       try {
         const moved = JSON.parse(readFileSync(reclaimFile, 'utf8')) as Partial<LockFileBody> | null
         if (moved && typeof moved === 'object' && typeof moved.acquiredAt === 'number' && Number.isFinite(moved.acquiredAt)) {
-          if (staleToken !== undefined && moved.token !== staleToken && safeLockAgeMs(moved as LockFileBody) < expiryMs) {
+          if (staleToken !== undefined && moved.token !== staleToken && !lockHolderIsGone(moved) && safeLockAgeMs(moved as LockFileBody) < expiryMs) {
             confirmedStale = false
           }
           else if (staleToken === undefined && safeLockAgeMs(moved as LockFileBody) < expiryMs) {

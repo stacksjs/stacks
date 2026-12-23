@@ -429,6 +429,7 @@ export type {
   WorkflowDefinition,
   WorkflowExecution,
   WorkflowRegistry,
+  WorkflowResumeDueOptions,
   WorkflowRunOptions,
   WorkflowSignalOptions,
   WorkflowStatus,

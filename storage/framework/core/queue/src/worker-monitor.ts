@@ -5,6 +5,8 @@ export interface WorkerSnapshot {
   worker: TrackedWorker
   heartbeatAt: number
   activeJobs: number
+  /** The id a `QueueSupervisor` gave this worker, when one started it. */
+  supervisorWorkerId?: string
   metrics: {
     completed: number
     failed: number
