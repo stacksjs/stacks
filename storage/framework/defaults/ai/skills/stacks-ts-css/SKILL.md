@@ -64,8 +64,8 @@ syntax alone does not establish support.
 
 - Preflight configuration uses `preflights` objects. A top-level boolean
   `preflight` is not the engine option; the base reset already ships.
-- Dark utilities require the appropriate root appearance state. Use
-  `useColorMode()` and STX `@appearanceBootstrap` for persisted pre-paint setup.
+- Dark utilities (`dark:`) are class-based (require the `dark` class on `<html>`), not `prefers-color-scheme` alone. A page using only media-query rules half-flips while `dark:` utilities stay light. Use `useColorMode()` and STX `@appearanceBootstrap` for pre-paint root class setup.
+- The generated utility sheet (`<link data-crosswind>`) injects LAST after linked stylesheets, so single-class utilities silently beat equal-specificity custom CSS (for example `.flex` beats `[hidden]`). Raise specificity or use `[hidden] { display: none !important; }`, and avoid custom class names that collide with utility names (such as `.invert`, which applies `filter: invert(100%)`).
 - Keep fonts and colors in application tokens/config; a utility does not
   download a font or introduce an icon dependency.
 - Use CSS transitions/keyframes and scroll-driven CSS for motion. Browser
