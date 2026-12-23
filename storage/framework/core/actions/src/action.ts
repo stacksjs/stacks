@@ -1,4 +1,6 @@
-import type { ExtractParams, InferValidations, JobOptions, RequestInstance } from '@stacksjs/types'
+import type { ActionValidationField, ActionValidationRuleObject, ActionValidatorRef, ExtractParams, InferValidations, JobOptions, RequestInstance } from '@stacksjs/types'
+
+export type { ActionValidationField, ActionValidationRuleObject, ActionValidatorRef }
 
 /**
  * Shape of `validations:` on an action. Each entry pairs a
@@ -18,18 +20,7 @@ import type { ExtractParams, InferValidations, JobOptions, RequestInstance } fro
  * `stacks-router.ts` would drift out of sync).
  */
 export interface ActionValidations {
-  [key: string]: {
-    rule: { validate: (value: any) => any }
-    message?: string | Record<string, string>
-    /**
-     * What the field means, for the generated OpenAPI document: the query
-     * parameter's or body property's `description`. The rule says what is
-     * accepted; this says what it is for.
-     */
-    description?: string
-    /** A value to show beside the field in the generated OpenAPI document. */
-    example?: unknown
-  }
+  [key: string]: ActionValidationField
 }
 
 /**

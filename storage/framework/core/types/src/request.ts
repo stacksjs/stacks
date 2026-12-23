@@ -1,4 +1,4 @@
-import type { Infer, IsRequired } from '@stacksjs/ts-validation'
+import type { ActionValidationField, InferValidationEntryValue, IsValidationEntryRequired } from './validators'
 import type { AccessToken, AuthToken } from './oauth'
 import type { MalwareDriverName, MalwareScanResult } from './malware'
 
@@ -322,9 +322,9 @@ export type Resolved<T> = T extends infer U ? { [K in keyof U]: U[K] } : never
  * Written as two mapped types rather than one with an optional modifier,
  * because `?` cannot be applied conditionally per key.
  */
-export type InferValidations<V extends Record<string, { rule: any }>> = Resolved<
-  & { [K in keyof V as IsRequired<V[K]['rule']> extends true ? K : never]: Infer<V[K]['rule']> }
-  & { [K in keyof V as IsRequired<V[K]['rule']> extends true ? never : K]?: Infer<V[K]['rule']> }
+export type InferValidations<V extends Record<string, any>> = Resolved<
+  & { [K in keyof V as IsValidationEntryRequired<V[K]> extends true ? K : never]: InferValidationEntryValue<V[K]> }
+  & { [K in keyof V as IsValidationEntryRequired<V[K]> extends true ? never : K]?: InferValidationEntryValue<V[K]> }
 >
 
 /**
@@ -354,10 +354,7 @@ export type TInput<
   ? TFields
   : Omit<TFields, keyof TParams> & TParams
 
-export type RequestValidationRules = Record<string, string | {
-  rule: { validate: (value: any) => any }
-  message?: string | Record<string, string>
-}>
+export type RequestValidationRules = Record<string, ActionValidationField>
 
 type InferInlineRuleValue<R> =
   R extends { test: (value: infer T) => boolean } ? T
