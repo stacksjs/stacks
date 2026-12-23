@@ -5,7 +5,7 @@ async function resolveCurrentUserId(request: unknown): Promise<string | number |
     return undefined
   const rawUser = (request as { user?: unknown }).user
   const resolved = typeof rawUser === 'function'
-    ? await (rawUser as () => unknown)()
+    ? await (rawUser as () => unknown).call(request)
     : rawUser
   if (resolved && typeof resolved === 'object' && 'id' in resolved) {
     const id = (resolved as { id?: unknown }).id
