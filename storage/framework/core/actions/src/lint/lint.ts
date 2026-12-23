@@ -1,10 +1,12 @@
-import type { LintScanCoverage } from 'pickier'
+import type { LintOptions, LintRunResult, LintScanCoverage } from 'pickier'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import { spawnSync } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { isIgnoredLocation, isLintableExtension, isLintablePath } from './files'
+import { compactLintReport } from './report'
 
 // Code-style actions, exported as plain functions so commands (`buddy lint`)
 // and the release pipeline import and call them directly. They drive pickier
@@ -98,6 +100,7 @@ function projectRelative(cwd: string, named: string): string | null {
   const rel = relative(cwd, resolve(cwd, named)).split('\\').join('/').replace(/\/+$/, '')
   if (rel === '..' || rel.startsWith('../'))
     return null
+
   return rel === '.' ? '' : rel
 }
 
@@ -115,6 +118,7 @@ function whyNotLintable(cwd: string, named: string, rel: string): string {
     return `Cannot lint ${named}: it holds no files buddy lint handles`
   if (!isLintableExtension(rel))
     return `Cannot lint ${named}: buddy lint handles .ts, .js, .stx, .json, .md, .yaml, .yml and .sql files`
+
   return `Cannot lint ${named}: it is not one of the project's files, so .gitignore excludes it`
 }
 
@@ -132,6 +136,11 @@ export interface LintProjectOptions {
   maxWarnings?: number
   noIgnore?: boolean
   paths?: readonly string[]
+  /**
+   * Draw every finding with its source around it. Defaults to whether stdout
+   * is a terminal; anything else gets {@link compactLintReport}.
+   */
+  verbose?: boolean
 }
 
 export interface LintProjectResult {
@@ -149,6 +158,7 @@ async function filterPickierIgnoredTargets(cwd: string, targetFiles: string[]): 
   const { createIgnoreMatcher, loadConfigFromPath } = await import('pickier')
   const prevCwd = process.cwd()
   let ignores: string[] = []
+
   try {
     if (cwd !== prevCwd)
       process.chdir(cwd)
@@ -159,6 +169,7 @@ async function filterPickierIgnoredTargets(cwd: string, targetFiles: string[]): 
     if (process.cwd() !== prevCwd)
       process.chdir(prevCwd)
   }
+
   const isIgnored = createIgnoreMatcher(ignores, cwd)
   return targetFiles.filter(file => !isIgnored(file))
 }
@@ -178,12 +189,14 @@ export async function lintProject(options: LintProjectOptions = {}): Promise<Lin
   const cwd = options.cwd ?? process.cwd()
   log.info(options.fix ? 'Ensuring Code Style...' : 'Checking Code Style...')
   const maxWarnings = options.maxWarnings ?? -1
+
   if (!Number.isInteger(maxWarnings) || maxWarnings < -1) {
     await log.error('maxWarnings must be an integer of -1 or greater')
     return { ok: false }
   }
 
   let files: string[]
+
   try {
     files = options.paths?.length ? selectLintableFiles(cwd, options.paths) : lintableFiles(cwd)
   }
@@ -191,6 +204,7 @@ export async function lintProject(options: LintProjectOptions = {}): Promise<Lin
     await log.error(error instanceof Error ? error.message : String(error))
     return { ok: false }
   }
+
   if (!files.length) {
     log.success('Linted: no lintable files')
     return { ok: true }
@@ -198,21 +212,29 @@ export async function lintProject(options: LintProjectOptions = {}): Promise<Lin
 
   const explicitScope = Boolean(options.paths?.length)
   let targetFiles = files.map(file => resolve(cwd, file))
+
   if (!explicitScope && !options.noIgnore) {
     targetFiles = await filterPickierIgnoredTargets(cwd, targetFiles)
+
     if (!targetFiles.length) {
       log.success('Linted: no lintable files')
       return { ok: true }
     }
   }
 
-  const { runLintResult } = await import('pickier')
-  const result = await runLintResult(targetFiles, {
+  const verbose = options.verbose ?? Boolean(process.stdout.isTTY)
+  const result = await runPickier(targetFiles, {
     maxWarnings,
     fix: options.fix,
     ...(options.noIgnore ? { noIgnore: true } : {}),
-  })
+  }, verbose)
   const { coverage } = result
+
+  if (!verbose && coverage.scanned > 0) {
+    // eslint-disable-next-line no-console
+    console.log(compactLintReport(result, cwd, { warningsFail: maxWarnings >= 0 && result.warnings > maxWarnings }))
+  }
+
   const formatTarget = (absPath: string) => relative(cwd, absPath).split('\\').join('/') || absPath
 
   if (explicitScope && coverage.scanned === 0) {
@@ -237,6 +259,25 @@ export async function lintProject(options: LintProjectOptions = {}): Promise<Lin
   return { ok, coverage }
 }
 
+/**
+ * Run pickier, with or without its own report. It always prints one unless the
+ * report goes to a file, so a quiet run sends that to a scratch file.
+ */
+async function runPickier(files: string[], options: LintOptions, print: boolean): Promise<LintRunResult> {
+  const { runLintResult } = await import('pickier')
+  if (print)
+    return runLintResult(files, options)
+
+  const scratch = mkdtempSync(join(tmpdir(), 'stacks-lint-'))
+
+  try {
+    return await runLintResult(files, { ...options, reporter: 'json', outputFile: join(scratch, 'report.json') })
+  }
+  finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
 /** Auto-fix the project's code style — `lintProject` with fixing enabled. */
 export function lintFix(options: Omit<LintProjectOptions, 'fix'> = {}): Promise<LintProjectResult> {
   return lintProject({ ...options, fix: true })
@@ -249,6 +290,7 @@ export function lintFix(options: Omit<LintProjectOptions, 'fix'> = {}): Promise<
 export async function formatProject(options: { cwd?: string, write?: boolean, check?: boolean, noIgnore?: boolean, paths?: readonly string[] } = {}): Promise<{ ok: boolean }> {
   const cwd = options.cwd ?? process.cwd()
   let files: string[]
+
   try {
     files = options.paths?.length ? selectLintableFiles(cwd, options.paths) : lintableFiles(cwd)
   }
@@ -256,6 +298,7 @@ export async function formatProject(options: { cwd?: string, write?: boolean, ch
     await log.error(error instanceof Error ? error.message : String(error))
     return { ok: false }
   }
+
   if (!files.length)
     return { ok: true }
 
@@ -266,6 +309,7 @@ export async function formatProject(options: { cwd?: string, write?: boolean, ch
     .map(file => resolve(cwd, file))
   if (!targetFiles.length)
     return { ok: true }
+
   if (!explicitScope && !options.noIgnore) {
     targetFiles = await filterPickierIgnoredTargets(cwd, targetFiles)
     if (!targetFiles.length)

@@ -14,7 +14,7 @@ import { ExitCode } from '@stacksjs/types'
 async function runStyleAction(
   entry: 'lintProject' | 'lintFix' | 'formatProject',
   label: string,
-  options?: { write?: boolean, check?: boolean, maxWarnings?: number, noIgnore?: boolean, paths?: readonly string[] },
+  options?: { write?: boolean, check?: boolean, maxWarnings?: number, noIgnore?: boolean, verbose?: boolean, paths?: readonly string[] },
 ): Promise<void> {
   const actions = await import('@stacksjs/actions')
   const { ok } = await actions[entry](options as never)
@@ -110,7 +110,7 @@ export function lint(buddy: CLI): void {
     formatCheck: 'Check formatting without making changes',
     project: 'Target a specific project',
     stx: 'Run the stx conformance checks instead of code style',
-    verbose: 'Enable verbose output',
+    verbose: 'Show every finding with its source, also when piped',
   }
 
   buddy
@@ -142,6 +142,7 @@ export function lint(buddy: CLI): void {
       await runStyleAction(options.fix ? 'lintFix' : 'lintProject', 'lint', {
         maxWarnings: budget === undefined ? undefined : Number(budget),
         ...(noIgnore ? { noIgnore: true } : {}),
+        ...(options.verbose ? { verbose: true } : {}),
         paths,
       })
 
@@ -166,6 +167,7 @@ export function lint(buddy: CLI): void {
       await runStyleAction('lintFix', 'lint:fix', {
         maxWarnings: budget === undefined ? undefined : Number(budget),
         ...(noIgnore ? { noIgnore: true } : {}),
+        ...(options.verbose ? { verbose: true } : {}),
         paths,
       })
 
