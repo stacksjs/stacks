@@ -1,6 +1,6 @@
 ---
 name: stacks-buddy
-description: Use for the buddy/bud/stacks CLI - commands, flags, make:* scaffolding, dev/build/deploy/mail/env/DNS commands, and custom commands. Covers @stacksjs/buddy.
+description: Use for buddy/bud/stacks CLI - commands, flags, make:* scaffolding, dev/build/deploy/env/mail. Covers @stacksjs/buddy.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

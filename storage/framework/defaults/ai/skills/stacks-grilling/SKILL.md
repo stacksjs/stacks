@@ -1,6 +1,6 @@
 ---
 name: stacks-grilling
-description: Use when stress-testing a plan, design, or decision before coding via relentless round-and-frontier questioning. Produces shared understanding, never code.
+description: Use when stress-testing a plan, design, or decision before coding via relentless questioning (never code).
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-desktop
-description: Use for desktop apps - Craft native windows, menu-bar apps, WKWebView, MapKit, launchers, notarization, auto-updates, App Store. Covers @stacksjs/desktop-build.
+description: Use for desktop apps - Craft windows, menu-bar, WKWebView, notarization, auto-updates. Covers @stacksjs/desktop-build.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

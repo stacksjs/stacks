@@ -1,6 +1,6 @@
 ---
 name: stacks-marketing
-description: Use for marketing strategy, copywriting, SEO/GEO, ads, email/SMS, CRO, pricing, onboarding, launches, analytics, social, PR, sales, retention, referrals, or revops. Routes 53 playbooks in CATALOG.md.
+description: Use for marketing strategy, copywriting, SEO/GEO, ads, email/SMS, CRO, pricing, launches, analytics. Routes 53 playbooks.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

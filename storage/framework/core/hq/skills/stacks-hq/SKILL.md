@@ -1,6 +1,6 @@
 ---
 name: stacks-hq
-description: Use for HQ services (AnalyticsHQ, BugHQ, CommsHQ, LogHQ), plan metering, X-HQ-Usage, buddy hq:connect/status. Covers @stacksjs/hq and config/services.ts.
+description: Use for HQ services (AnalyticsHQ, BugHQ, CommsHQ, LogHQ), metering, buddy hq:connect. Covers @stacksjs/hq.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

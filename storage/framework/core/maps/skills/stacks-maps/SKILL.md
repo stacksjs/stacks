@@ -1,6 +1,6 @@
 ---
 name: stacks-maps
-description: Use for geocoding, address typeahead, reverse geocoding, and delivery verification (MapsHQ, Nominatim, Photon). Covers @stacksjs/maps and config/maps.ts.
+description: Use for geocoding, address typeahead, reverse geocoding, delivery verification. Covers @stacksjs/maps.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

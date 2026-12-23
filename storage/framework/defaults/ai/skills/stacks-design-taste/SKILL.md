@@ -1,6 +1,6 @@
 ---
 name: stacks-design-taste
-description: Use for visually important Stacks UIs (landing pages, heroes, portfolios, brutalist/minimalist/soft/codex presets, brandkit/imagegen) in stx + ts-css.
+description: Use for visually important Stacks UIs (landing, hero, portfolio, soft/minimalist/brutalist presets) in stx + ts-css.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

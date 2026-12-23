@@ -1,6 +1,6 @@
 ---
 name: stacks-perfect-docs
-description: Use when restructuring or auditing a docs site - quick starts, Learn/Guides/Reference, learning-graph order, checked examples, export coverage, links, redirects.
+description: Use when restructuring/auditing a docs site - quick starts, Learn/Guides/Reference, checked examples, links.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

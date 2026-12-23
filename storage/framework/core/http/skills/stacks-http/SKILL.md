@@ -1,6 +1,6 @@
 ---
 name: stacks-http
-description: Use for HTTP status codes, bounded fetch, transfer diagnostics, outbound Httx requests, transport fakes, and retries/circuits. Covers @stacksjs/http and @stacksjs/httx.
+description: Use for HTTP status codes, bounded fetch, Httx outbound requests, transport fakes, retries. Covers @stacksjs/http.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

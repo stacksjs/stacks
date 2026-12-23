@@ -1,6 +1,6 @@
 ---
 name: stacks-dns
-description: Use for DNS management - Route53 hosted zones, domain records, nameservers, and DNS config. Covers @stacksjs/dns, @stacksjs/dnsx, and config/dns.ts.
+description: Use for DNS management - Route53 hosted zones, records, nameservers. Covers @stacksjs/dns, config/dns.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

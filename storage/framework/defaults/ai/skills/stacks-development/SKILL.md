@@ -1,6 +1,6 @@
 ---
 name: stacks-development
-description: Use for dev environment setup - dev server, HMR, reverse proxy, local SSL, IDE tooling, and dev CLI workflow. Covers @stacksjs/development.
+description: Use for dev setup - dev server, HMR, reverse proxy, local SSL, IDE tooling. Covers @stacksjs/development.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

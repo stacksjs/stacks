@@ -1,6 +1,6 @@
 ---
 name: stacks-payments
-description: Use for payment drivers, charges, subscriptions, checkout, Stripe billing/metered/Connect, webhooks, and Payment facade. Covers @stacksjs/payments and config/payment.ts.
+description: Use for payments - charges, subscriptions, checkout, Stripe Connect/metered, webhooks. Covers @stacksjs/payments.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-search-engine
-description: Use for full-text search with Meilisearch/Algolia, indexing, settings, and useSearch model trait. Covers @stacksjs/search-engine and config/search-engine.ts.
+description: Use for full-text search - Meilisearch/Algolia, indexing, settings, useSearch trait. Covers @stacksjs/search-engine.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

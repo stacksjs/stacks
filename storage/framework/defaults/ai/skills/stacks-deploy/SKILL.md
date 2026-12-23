@@ -1,6 +1,6 @@
 ---
 name: stacks-deploy
-description: Use for deploying Stacks apps - AWS, Hetzner, or SSH targets, build-to-deploy hooks, server vs serverless, previews, and rollback. Covers buddy deploy and config/cloud.ts.
+description: Use for deploying Stacks apps - AWS, Hetzner, SSH, deploy hooks, previews, rollback. Covers buddy deploy, config/cloud.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, AWS / Hetzner / any 64-bit Debian or Ubuntu host over SSH
 allowed-tools: Read Edit Write Bash Grep Glob

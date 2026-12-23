@@ -1,6 +1,6 @@
 ---
 name: stacks-mobile
-description: Use for native iOS/Android apps with Craft + stx - mobile config, device search, health, route recording, safe areas, haptics. Covers @stacksjs/mobile.
+description: Use for native iOS/Android apps with Craft + stx - mobile config, health, safe areas, haptics. Covers @stacksjs/mobile.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, Xcode for iOS project generation
 allowed-tools: Read Edit Write Bash Grep Glob

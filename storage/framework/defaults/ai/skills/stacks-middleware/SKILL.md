@@ -1,6 +1,6 @@
 ---
 name: stacks-middleware
-description: Use for HTTP middleware - defining classes, parameterized middleware, groups, and execution pipeline. Covers app/Middleware/ and app/Middleware.ts.
+description: Use for HTTP middleware - classes, parameterized middleware, groups, pipeline. Covers app/Middleware/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

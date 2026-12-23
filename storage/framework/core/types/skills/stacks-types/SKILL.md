@@ -1,6 +1,6 @@
 ---
 name: stacks-types
-description: Use for framework TypeScript definitions - model, request, env, event, billing, and auto-imported global types. Covers storage/framework/types/ and @stacksjs/types.
+description: Use for framework TypeScript types - model, request, env, event, billing, globals. Covers @stacksjs/types.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

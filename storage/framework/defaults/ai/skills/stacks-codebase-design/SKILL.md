@@ -1,6 +1,6 @@
 ---
 name: stacks-codebase-design
-description: Use when shaping module interfaces, choosing seams or traits vs helpers, or applying deep-module vocabulary (module, interface, depth, seam, adapter, leverage).
+description: Use when shaping module interfaces, seams, traits vs helpers, or deep-module boundaries.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

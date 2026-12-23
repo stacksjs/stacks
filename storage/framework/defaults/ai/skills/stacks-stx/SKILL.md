@@ -1,6 +1,6 @@
 ---
 name: stacks-stx
-description: Use for stx templates - syntax, components, directives, signals, SSR, streaming, hydration, and debugging. stx is the only templating system in Stacks.
+description: Use for stx templates - syntax, components, directives, signals, SSR, hydration, traps. Covers @stacksjs/stx.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-licensing
-description: Use for software licensing - issuing keys on payment webhooks, device activations, seats, revocations, Ed25519 offline tokens. Covers @stacksjs/commerce licensing.
+description: Use for software licensing - webhook keys, device activations, seats, Ed25519 tokens. Covers @stacksjs/commerce.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

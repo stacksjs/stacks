@@ -1,6 +1,6 @@
 ---
 name: stacks-router
-description: Use for routing, routes/ files, app/Routes.ts, HTTP methods, groups, middleware, model binding, request/response helpers, rate limits. Covers @stacksjs/router.
+description: Use for routing, routes/, app/Routes.ts, groups, middleware, model binding, redirects, rate limits. Covers @stacksjs/router.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

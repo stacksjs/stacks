@@ -1,6 +1,6 @@
 ---
 name: stacks-commerce
-description: Use for e-commerce - products, carts, orders, customers, coupons, discounts, upsells, gift cards, shipping, tax, waitlists, receipts. Covers @stacksjs/commerce.
+description: Use for e-commerce - products, carts, orders, coupons, discounts, upsells, shipping, tax. Covers @stacksjs/commerce.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

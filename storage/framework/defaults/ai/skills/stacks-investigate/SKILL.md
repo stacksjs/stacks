@@ -1,6 +1,6 @@
 ---
 name: stacks-investigate
-description: Use when debugging bugs, test failures, flakes, or slowness - build a tight red feedback loop before hypothesizing, find root cause, add regression test.
+description: Use when debugging bugs, test failures, flakes, or slowness - build a red repro loop first, find root cause.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

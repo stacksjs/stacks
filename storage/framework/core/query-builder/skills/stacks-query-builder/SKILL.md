@@ -1,6 +1,6 @@
 ---
 name: stacks-query-builder
-description: Use for fluent SQL query construction and query builder configuration. Covers @stacksjs/query-builder (bun-query-builder) and config/query-builder.ts.
+description: Use for fluent SQL queries and query-builder config. Covers @stacksjs/query-builder and config/query-builder.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob

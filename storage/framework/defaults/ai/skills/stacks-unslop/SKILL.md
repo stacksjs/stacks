@@ -1,6 +1,6 @@
 ---
 name: stacks-unslop
-description: Use for contextual prose audits, minimal sentence edits, and teach/mimic voice cards preserving exact facts. Covers docs/, content/, and Stacks copy.
+description: Use for contextual prose audits, minimal edits, and voice cards preserving exact facts. Covers docs/ and copy.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

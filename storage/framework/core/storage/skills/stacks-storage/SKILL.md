@@ -1,6 +1,6 @@
 ---
 name: stacks-storage
-description: Use for file storage - Storage facade, local/S3 disks, UploadedFile, checksums, MIME, signed URLs, zip/glob. Covers @stacksjs/storage and config/filesystems.ts.
+description: Use for file storage - Storage facade, local/S3 disks, uploads, MIME, signed URLs. Covers @stacksjs/storage.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

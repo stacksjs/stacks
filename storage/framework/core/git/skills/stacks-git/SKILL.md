@@ -1,6 +1,6 @@
 ---
 name: stacks-git
-description: Use for git conventions, bun-git-hooks, changelogs, commit types/scopes, GitHub API types, and conflict resolution. Covers @stacksjs/git, config/git.ts, config/commit.ts.
+description: Use for git conventions, hooks, changelogs, commit types, GitHub API, conflicts. Covers @stacksjs/git, config/git.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

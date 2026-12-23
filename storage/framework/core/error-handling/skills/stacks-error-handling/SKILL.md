@@ -1,6 +1,6 @@
 ---
 name: stacks-error-handling
-description: Use for Result (Ok/Err), handleError, dev/prod error pages, ModelNotFoundException, HTTP error mapping, and error logs. Covers @stacksjs/error-handling and config/errors.ts.
+description: Use for Result (Ok/Err), handleError, error pages, ModelNotFoundException, HTTP mapping. Covers @stacksjs/error-handling.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

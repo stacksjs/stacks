@@ -1,6 +1,6 @@
 ---
 name: stacks-plugins
-description: Use for Stacks preload chain and Bun plugins - env plugin, framework preloader, globalThis injection, and bun-plugin-stx. Covers bunfig.toml preload.
+description: Use for Stacks preload chain and Bun plugins - env plugin, preloader, globals, bun-plugin-stx. Covers bunfig.toml.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-browser
-description: Use for frontend auth/billing/API helpers - useAuth, Stripe card elements, browser API client, and browser model loading. Covers @stacksjs/browser.
+description: Use for frontend auth/billing/API helpers - useAuth, Stripe elements, browser API client. Covers @stacksjs/browser.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

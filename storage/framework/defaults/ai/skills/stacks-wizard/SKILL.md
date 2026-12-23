@@ -1,6 +1,6 @@
 ---
 name: stacks-wizard
-description: Use when human-in-the-loop setup is required (cloud creds, DNS/domain verification, CI secrets, cutovers) - generates an interactive bash wizard writing .env/secrets.
+description: Use when human-in-the-loop setup is needed (cloud creds, DNS, CI secrets, cutovers) - emits an interactive wizard.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, bash
 allowed-tools: Read Edit Write Bash Grep Glob

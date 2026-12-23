@@ -1,6 +1,6 @@
 ---
 name: stacks-tdd
-description: Use for red-green-refactor development in Stacks - vertical slices, public seam selection, bun test/@stacksjs/testing, and test anti-patterns.
+description: Use for red-green-refactor in Stacks - vertical slices, public seams, bun test/@stacksjs/testing, anti-patterns.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

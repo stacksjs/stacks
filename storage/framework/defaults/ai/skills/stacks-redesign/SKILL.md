@@ -1,6 +1,6 @@
 ---
 name: stacks-redesign
-description: Use when auditing and upgrading an existing Stacks UI - eliminating AI-slop and fixing layout, type, color, states, and copy in stx + ts-css.
+description: Use when auditing/upgrading an existing Stacks UI - eliminating AI-slop and fixing layout, type, color, copy.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

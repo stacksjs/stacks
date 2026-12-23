@@ -1,6 +1,6 @@
 ---
 name: stacks-analytics
-description: Use for web/product analytics - Fathom, Plausible, Google Analytics, self-hosted tracking scripts, and config. Covers @stacksjs/analytics and config/analytics.ts.
+description: Use for web/product analytics - Fathom, Plausible, GA, self-hosted tracking scripts. Covers @stacksjs/analytics.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

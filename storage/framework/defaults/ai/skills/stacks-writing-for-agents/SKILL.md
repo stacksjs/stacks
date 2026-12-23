@@ -1,6 +1,6 @@
 ---
 name: stacks-writing-for-agents
-description: Use when authoring or editing SKILL.md, AGENTS.md, or agent reference docs - context pointers, progressive disclosure, completion criteria, leading words, pruning.
+description: Use when authoring SKILL.md, AGENTS.md, or agent docs - context pointers, progressive disclosure, leading words, pruning.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

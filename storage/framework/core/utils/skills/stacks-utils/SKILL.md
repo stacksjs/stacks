@@ -1,6 +1,6 @@
 ---
 name: stacks-utils
-description: Use for utility helpers - arrays, collections, objects, strings, slugs, datetime, path, shell, enums, faker, calendar, whois, merge, YAML. Covers @stacksjs/utils.
+description: Use for utility helpers - arrays, collections, objects, strings, datetime, path, shell, YAML. Covers @stacksjs/utils.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

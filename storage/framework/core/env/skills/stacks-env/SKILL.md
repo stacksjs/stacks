@@ -1,6 +1,6 @@
 ---
 name: stacks-env
-description: Use for env vars - typed env proxy, auto-coercion, .env loading, X25519/AES-256-GCM encryption, and runtime/CI detection. Covers @stacksjs/env and config/env.ts.
+description: Use for env vars - typed proxy, auto-coercion, .env loading, X25519/AES encryption. Covers @stacksjs/env, config/env.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

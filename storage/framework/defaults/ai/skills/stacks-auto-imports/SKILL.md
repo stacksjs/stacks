@@ -1,6 +1,6 @@
 ---
 name: stacks-auto-imports
-description: Use before adding imports in app code - checking RUNTIME.md, browser/stx bindings, and server boot globals (119 models). Covers Stacks auto-imports.
+description: Use before adding imports in app code - RUNTIME.md, browser/stx bindings, server globals (119 models). Covers auto-imports.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

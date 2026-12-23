@@ -1,6 +1,6 @@
 ---
 name: stacks-dependencies
-description: Use for system/JS dependencies - Pantry, Bun workspaces, buddy-bot, and better-dx tooling rules. Covers config/deps.ts and package.json.
+description: Use for system/JS deps - Pantry, Bun workspaces, buddy-bot, better-dx rules. Covers config/deps.ts, package.json.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

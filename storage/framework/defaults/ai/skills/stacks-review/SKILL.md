@@ -1,6 +1,6 @@
 ---
 name: stacks-review
-description: Use when reviewing a PR, branch, or uncommitted diff on two separate axes - Standards (repo rules + Fowler smells) and Spec - plus test coverage audit.
+description: Use when reviewing a PR, branch, or diff on Standards (repo rules + smells), Spec, and test coverage.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

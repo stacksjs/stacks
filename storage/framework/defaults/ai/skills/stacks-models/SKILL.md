@@ -1,6 +1,6 @@
 ---
 name: stacks-models
-description: Use for defining/extending models - defineModel, extendModel, attributes, relationships, traits, ownership, and the 119 built-in framework models. Covers app/Models/.
+description: Use for models - defineModel, extendModel, attributes, relations, traits, ownership, the 119 built-in framework models. Covers app/Models/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob

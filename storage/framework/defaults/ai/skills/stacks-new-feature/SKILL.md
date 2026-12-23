@@ -1,6 +1,6 @@
 ---
 name: stacks-new-feature
-description: Use when building an end-to-end Stacks feature - vertical tracer bullets from model, migration, action, route, and test, plus expand-contract refactors.
+description: Use when building an end-to-end Stacks feature - vertical slice from model, migration, action, route, to test.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

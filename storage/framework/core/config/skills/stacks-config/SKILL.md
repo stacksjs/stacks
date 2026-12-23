@@ -1,6 +1,6 @@
 ---
 name: stacks-config
-description: Use for config/ files, bunfig.toml preload, tsconfig/tsgo, workspaces, .env, async overrides, driver capabilities, feature gates. Covers @stacksjs/config.
+description: Use for config/*.ts, async overrides, driver capabilities, feature gates, compliance profiles. Covers @stacksjs/config.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

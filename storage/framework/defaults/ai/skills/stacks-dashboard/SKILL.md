@@ -1,6 +1,6 @@
 ---
 name: stacks-dashboard
-description: Use for the Stacks admin dashboard - route views, model CRUD, analytics/commerce/CMS/jobs panels, and 485 built-in dashboard components. Covers storage/framework/defaults/.
+description: Use for Stacks admin dashboard - views, model CRUD, analytics/CMS/jobs panels, 485 built-in dashboard components. Covers defaults/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

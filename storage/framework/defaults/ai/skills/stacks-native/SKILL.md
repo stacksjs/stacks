@@ -1,6 +1,6 @@
 ---
 name: stacks-native
-description: Use first when planning or building any Stacks feature - idiomatic API cheat sheet, core package catalog, driver capabilities, and cross-package gotchas.
+description: Use first when building any Stacks feature - native API cheat sheet, package catalog, driver limits, gotchas.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

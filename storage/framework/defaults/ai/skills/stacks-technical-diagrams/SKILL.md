@@ -1,6 +1,6 @@
 ---
 name: stacks-technical-diagrams
-description: Use for architecture, workflow, sequence, data-flow, state, ERD, class, timeline, code-analysis, or explainer standalone HTML diagrams with SVG/WebM export.
+description: Use for standalone HTML diagrams (architecture, sequence, ERD, flow, state, timeline) with SVG/WebM export.
 license: Apache-2.0
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

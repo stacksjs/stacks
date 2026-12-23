@@ -1,6 +1,6 @@
 ---
 name: stacks-humanizer
-description: Use for broad editorial rewrites removing AI writing tells while preserving claims and author voice. Covers docs/, content/, and Stacks copy.
+description: Use for editorial rewrites removing AI writing tells while preserving claims and voice. Covers docs/ and copy.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

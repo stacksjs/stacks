@@ -1,6 +1,6 @@
 ---
 name: stacks-migrations
-description: Use for database migrations - generating from models, running, fresh/seed, status gates, and 274 built-in migration files. Covers database/migrations/.
+description: Use for migrations - model diffs, running, fresh/seed, status/align, 274 built-in migration files. Covers database/migrations/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob

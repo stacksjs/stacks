@@ -1,6 +1,6 @@
 ---
 name: stacks-browse
-description: Use for headless browser QA over Chrome DevTools Protocol with Bun (no Playwright/Puppeteer) - crawling, screenshots, responsive, console/network, a11y.
+description: Use for headless CDP browser QA with Bun (no Playwright) - crawl, screenshots, responsive, scenarios, console/a11y.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, a Chromium-family browser on the machine
 allowed-tools: Read Edit Write Bash Grep Glob
