@@ -16,6 +16,7 @@
  *     returns `null` so stx renders the reset-password form normally.
  */
 
+import { accessHeaders } from '@stacksjs/router/password-protection'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -149,6 +150,7 @@ async function verifyTokenViaApi(
       'Accept': 'application/json',
       'Cookie': `X-CSRF-Token=${csrf}`,
       'X-CSRF-Token': csrf,
+      ...accessHeaders(),
     },
     body: JSON.stringify({ token, email }),
     signal: AbortSignal.timeout(timeoutMs),
