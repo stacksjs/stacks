@@ -413,9 +413,13 @@ interface DiscoverOptions {
  * "[events] registered 39 listeners" landed ahead of that document and it
  * stopped parsing. A diagnostic belongs with the other diagnostics, which is
  * where `console.warn` and `console.error` already put the rest of this file's.
+ *
+ * Only a terminal gets it. Everything registering is the expected case, and in
+ * a pipe the line repeats under every command a script or coding agent runs.
  */
 function diagnostic(msg: string): void {
-  process.stderr.write(`${msg}\n`)
+  if (process.stderr.isTTY)
+    process.stderr.write(`${msg}\n`)
 }
 
 /**
