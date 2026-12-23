@@ -38,21 +38,4 @@ export type {
   ValidatorWithConditionals,
 } from './schema'
 
-export {
-  defineValidator,
-  defineValidators,
-  isCustomValidator,
-  parseValidatorSpecString,
-  resolveValidatorSyncRule,
-} from './custom-validator'
-export type {
-  CustomValidatorContext,
-  CustomValidatorDefinition,
-  CustomValidatorOutcome,
-  CustomValidatorRuleDefinition,
-  ParsedValidatorStringSpec,
-  SchemaInstance,
-  StacksValidator,
-} from './custom-validator'
-
 export * from '@stacksjs/ts-validation'

@@ -4167,11 +4167,15 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     const entries = Object.entries(selectedRules)
     let normalized: Record<string, any> = selectedRules
     let hasCustomValidators = false
+    let hasRawStringRule = false
     const actionValMod = loadActionValidationModule()
     for (let index = 0; index < entries.length; index++) {
       const [field, definition] = entries[index]!
-      if (typeof definition === 'string' && definition.includes('|')) {
-        throw new TypeError(`String validation rules are not supported for "${field}". Use schema validators.`)
+      if (typeof definition === 'string') {
+        if (definition.includes('|')) {
+          throw new TypeError(`String validation rules are not supported for "${field}". Use schema validators.`)
+        }
+        hasRawStringRule = true
       }
 
       if (actionValMod.entryHasCustomValidators(definition)) {
@@ -4214,7 +4218,16 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     }
 
     if (hasCustomValidators) {
-      const result = await actionValMod.validateActionInput(this as unknown as EnhancedRequest, normalized)
+      let result: { valid: boolean, errors: Record<string, string[]> }
+      try {
+        result = await actionValMod.validateActionInput(this as unknown as EnhancedRequest, normalized)
+      }
+      catch (error) {
+        if (hasRawStringRule && error instanceof Error && error.message.startsWith('[validation] Unknown custom validator ')) {
+          throw new TypeError(`String validation rules are not supported. ${error.message}`, { cause: error })
+        }
+        throw error
+      }
       if (!result.valid) {
         const { HttpError } = await import('@stacksjs/error-handling/http-error')
         throw new HttpError(422, 'Validation failed', { errors: result.errors })

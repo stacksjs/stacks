@@ -336,8 +336,7 @@ export function validateActionInputSync(
 
     try {
       if ((compiledEntries === undefined || compiledEntries.hasConditionals) && (rule as { __conditionals?: unknown[] }).__conditionals?.length)
-        // eslint-disable-next-line ts/no-require-imports
-        rule = (require('@stacksjs/validation/conditional') as typeof import('@stacksjs/validation/conditional')).applyConditionals(rule, input)
+        rule = applyConditionalRule(rule, input)
       result = message && typeof message === 'object'
         ? validationMessages().validateRule(rule, value) as typeof result
         : rule.validate(value)
@@ -384,6 +383,14 @@ export function validateActionInputSync(
   }
 }
 
+function applyConditionalRule<TRule>(
+  rule: TRule,
+  input: Record<string, unknown>,
+): TRule {
+  // eslint-disable-next-line ts/no-require-imports
+  return (require('@stacksjs/validation/conditional') as typeof import('@stacksjs/validation/conditional')).applyConditionals(rule as any, input) as TRule
+}
+
 function isValidationThrowError(err: unknown): boolean {
   const status = (err as { status?: unknown, statusCode?: unknown } | null)?.status
     ?? (err as { statusCode?: unknown } | null)?.statusCode
@@ -402,8 +409,7 @@ function runSyncRuleCheck(
   let result: { valid: boolean, errors?: Array<{ message: string }> | Record<string, Array<{ message: string }>>, value?: unknown } | undefined
   try {
     if ((rule as { __conditionals?: unknown[] }).__conditionals?.length)
-      // eslint-disable-next-line ts/no-require-imports
-      rule = (require('@stacksjs/validation/conditional') as typeof import('@stacksjs/validation/conditional')).applyConditionals(rule, input)
+      rule = applyConditionalRule(rule, input)
     result = message && typeof message === 'object'
       ? validationMessages().validateRule(rule, value) as typeof result
       : rule.validate(value)
@@ -472,8 +478,9 @@ async function resolveValidationPlans(
     : null
   const entries = Object.entries(validations).filter(([field]) => !only || only.has(field))
   const hasAnyCustom = entries.some(([, v]) => entryHasCustomValidators(v))
-  const customMod = hasAnyCustom ? await import('@stacksjs/validation/custom-validator') : undefined
-  const resolverMod = hasAnyCustom ? await import('@stacksjs/validation/validator-resolver') : undefined
+  const customMods = hasAnyCustom ? await (await import('./custom-validator-loader')).loadCustomValidatorModules() : undefined
+  const customMod = customMods?.custom
+  const resolverMod = customMods?.resolver
 
   const plans: ResolvedFieldPlan[] = []
   for (const [field, validation] of entries) {
