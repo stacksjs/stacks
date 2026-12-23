@@ -1,7 +1,7 @@
 import { parseArgv } from '@stacksjs/cli'
 
 /** Match Buddy's argv without coercing queue names, identities or filters. */
-export function queueActionOptions(argv = process.argv.slice(2)): Record<string, string> {
+export function queueActionOptions(argv: string[] = process.argv.slice(2)): Record<string, string> {
   const { options } = parseArgv(argv, { coerceValues: false })
   if (options.q !== undefined && options.queue === undefined)
     options.queue = options.q

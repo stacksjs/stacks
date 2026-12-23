@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import process from 'node:process'
 
-interface ReleasePushTarget { remote: string, ref: string }
+export interface ReleasePushTarget { remote: string, ref: string }
 
 /** Resolve the configured upstream and required source-CI branch before release writes. */
-export function releasePushTarget(cwd = process.cwd(), requiredBranch?: string): ReleasePushTarget {
+export function releasePushTarget(cwd: string = process.cwd(), requiredBranch?: string): ReleasePushTarget {
   const git = (args: string[], optional = false): string => {
     try {
       return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
@@ -32,7 +32,7 @@ export function releasePushTarget(cwd = process.cwd(), requiredBranch?: string):
 }
 
 /** Read the remote directly: a local tracking ref can lag or change from another worktree. */
-export function readReleaseRefs(cwd: string, target: ReleasePushTarget, version: string) {
+export function readReleaseRefs(cwd: string, target: ReleasePushTarget, version: string): { branch: string | undefined, tag: string | undefined, tagRef: string } {
   const tagRef = `refs/tags/v${version}`
   let output: string
   try {

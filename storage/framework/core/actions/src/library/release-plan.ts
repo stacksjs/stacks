@@ -7,7 +7,7 @@ import { isCalendarBump, nextCalendarVersion } from '../calendar-version'
 import { configuredLibrary, resolveLibraryPackages } from './packages'
 import { retainedArchivePublishCommand } from './release-registry'
 
-export const DEFAULT_LIBRARY_SOURCE_CI = {
+export const DEFAULT_LIBRARY_SOURCE_CI: { workflow: string, branch: string, requiredJobs: string[] } = {
   workflow: '.github/workflows/ci.yml', branch: 'main',
   requiredJobs: ['Lint', 'Typecheck', 'Security scan', 'Test'],
 }

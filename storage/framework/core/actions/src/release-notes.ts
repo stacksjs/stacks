@@ -36,10 +36,10 @@ export const XCODE_CLOUD_NOTES_LIMIT = 1000
 export const PLAY_NOTES_LIMIT = 500
 
 /** The commit types a tester notices, in the order bumpx's changelog lists them. */
-export const DEFAULT_NOTE_TYPES = ['feat', 'fix', 'perf', 'revert']
+export const DEFAULT_NOTE_TYPES: string[] = ['feat', 'fix', 'perf', 'revert']
 
 /** Scopes that never describe something a tester sees. */
-export const DEFAULT_EXCLUDED_SCOPES = ['release', 'ci', 'deps', 'deps-dev', 'test', 'tests', 'docs', 'lint']
+export const DEFAULT_EXCLUDED_SCOPES: string[] = ['release', 'ci', 'deps', 'deps-dev', 'test', 'tests', 'docs', 'lint']
 
 const SECTION_TITLES: Record<string, string> = {
   feat: 'Features',

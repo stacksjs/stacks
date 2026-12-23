@@ -25,10 +25,21 @@ import {
 import { detectDependencyInstaller, shouldRefreshPostSyncDependencies } from './framework-hooks'
 import { detectProjectAiProviders } from './package-project'
 
+export interface ResolvedFrameworkUpgrade {
+  channelFile: string
+  versionFile: string
+  currentChannel: 'stable' | 'canary'
+  corePkgPath: string
+  currentVersion: string | null
+  detectedLocal: string | null
+  usingLocal: boolean
+  ctx: UpgradeContext
+}
+
 // This reusable preview never executes project action bodies, installation,
 // compilation, or hooks. Remote inspection retains the native owned temporary
 // template staging below, always removed in finally; user destinations are read-only.
-export async function resolveFrameworkUpgrade(projectRoot: string, options: UpgradeOptions) {
+export async function resolveFrameworkUpgrade(projectRoot: string, options: UpgradeOptions): Promise<ResolvedFrameworkUpgrade> {
   const channelFile = join(projectRoot, '.stacks-channel')
   const versionFile = join(projectRoot, '.stacks-version')
   const currentChannel = readChannel(channelFile)
