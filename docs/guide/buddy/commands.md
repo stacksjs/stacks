@@ -956,6 +956,7 @@ Remove all resources that were retained during the cloud deletion
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `-y`, `--yes` | Skip the confirmation prompt | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `cloud:dashboard`
@@ -4580,6 +4581,7 @@ Scaffold models, actions, components, migrations, jobs, and other app files
 | `--dry-run` | Preview the files that would be generated without writing | boolean, optional | `false` |
 | `--with-validation` | Include a validation rules block in the generated stub | boolean, optional | `false` |
 | `--with-auth` | Include auth-aware boilerplate in the generated stub | boolean, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:action`
@@ -4598,6 +4600,7 @@ Create a new action
 | `--dry-run` | Preview the file without writing | boolean, optional | `false` |
 | `--with-validation` | Generate a stub that calls validate() | boolean, optional | `false` |
 | `--with-auth` | Generate a stub that requires an authenticated user | boolean, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:api-key`
@@ -4716,6 +4719,7 @@ Create a new CLI command
 | `-d`, `--description` | The command description | value, optional | `false` |
 | `--register` | Also add an entry to app/Commands.ts (optional - commands are auto-discovered) | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 Examples:
@@ -4738,6 +4742,7 @@ Create a new component
 | --- | --- | --- | --- |
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:controller`
@@ -4853,6 +4858,7 @@ Create a new factory
 | --- | --- | --- | --- |
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:function`
@@ -4868,6 +4874,7 @@ Create a new function
 | --- | --- | --- | --- |
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:hq-service`
@@ -4909,6 +4916,7 @@ Create a new job
 | `-t`, `--tries` | Number of retry attempts | value, optional | `3` |
 | `-b`, `--backoff` | Backoff delay in seconds | value, optional | `3` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:lang`
@@ -4924,6 +4932,7 @@ Create a new language
 | --- | --- | --- | --- |
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:listener`
@@ -4985,6 +4994,7 @@ Create a new middleware
 | --- | --- | --- | --- |
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:migration`
@@ -5027,6 +5037,7 @@ Create a new model
 | --- | --- | --- | --- |
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:notification`
@@ -5045,6 +5056,7 @@ Create a new notification
 | `-c`, `--chat` | Is it a chat notification? | boolean, optional | `false` |
 | `-s`, `--sms` | Is it a SMS notification? | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:observer`
@@ -5081,6 +5093,7 @@ Create a new page
 | --- | --- | --- | --- |
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `make:policy`
@@ -5098,6 +5111,7 @@ Create a new authorization policy
 | `-m`, `--model` | The model this policy is for | value, optional | `false` |
 | `--no-register` | Do not register in Gates.ts | boolean, optional, negated | `true` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 Examples:
@@ -5135,6 +5149,7 @@ Create a new API resource
 | `-m`, `--model` | The model this resource is for | value, optional | `false` |
 | `-c`, `--collection` | Create a collection resource | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 Examples:
@@ -5235,6 +5250,7 @@ Create a new page
 | --- | --- | --- | --- |
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `marketing:install`
@@ -6107,7 +6123,7 @@ buddy queue:batches --status processing --json
 
 ### `queue:clear`
 
-Clear all jobs from the queue
+Clear the waiting jobs of every queue, or of one with --queue
 
 - Usage: `$ buddy queue:clear`
 - Namespace: `queue`
@@ -6922,6 +6938,7 @@ Generate model, migration, and CRUD actions
 | `--ts` | Generate a TypeScript Schema builder migration instead of SQL | boolean, optional | `false` |
 | `--sql` | Generate a raw SQL migration even when database.migrationsFormat is "ts" | boolean, optional | `false` |
 | `--dry-run` | Preview the generated files without writing | boolean, optional | `false` |
+| `--force` | Overwrite the files your app already has | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 Examples:
