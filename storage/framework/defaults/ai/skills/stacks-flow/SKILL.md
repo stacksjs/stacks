@@ -58,6 +58,8 @@ has the ordered tree.
 
 ## On-ramps
 
+A starting situation that generates work, then merges onto the main flow.
+
 - **Incoming issues or external PRs need sorting** goes to
   **`/stacks-triage`**, which verifies the report and produces an agent-ready
   brief. Tickets created from an agreed spec are already ready and need no
@@ -65,9 +67,6 @@ has the ordered tree.
 - **A large effort still has unresolved decisions across sessions** goes to
   **`/stacks-wayfinder`**. Resolve decision tickets, then synthesize their
   answers through `stacks-to-spec` before implementing the result.
-
-A starting situation that generates work, then merges onto the main flow.
-
 - **Something is broken** goes to **`/stacks-investigate`**. It refuses to
   theorise until it has a **tight** feedback loop, one command that already goes
   red on *this* bug, then fixes with a regression test. When the real finding is

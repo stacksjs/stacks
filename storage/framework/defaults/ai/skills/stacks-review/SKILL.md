@@ -28,11 +28,6 @@ Matt Pocock's `code-review` skill (MIT), <https://github.com/mattpocock/skills>.
 
 ## 1. Pin the scope
 
-Resolve the requested ref with `git rev-parse` and confirm the selected diff is
-non-empty before starting either review axis. Capture the same diff command
-and commit list for both axes. Include `CODING_STANDARDS.md` and
-`CONTRIBUTING.md` when discovering the project's standards.
-
 1. If the user gives a PR number, branch, tag or commit, that is the fixed point.
    Diff with `git diff --merge-base <fixed-point>` plus untracked files
    (`git ls-files --others --exclude-standard`), and list the commits with
@@ -42,8 +37,8 @@ and commit list for both axes. Include `CODING_STANDARDS.md` and
 3. If there are no changes at all, ask what to review.
 
 Confirm the ref resolves (`git rev-parse <fixed-point>`) and the diff is
-non-empty before going further. A bad ref should fail here, not inside two
-parallel sub-agents.
+non-empty before going further, and use that same diff command and commit list
+for both axes. A bad ref should fail here, not inside two parallel passes.
 
 Read the changed files in full. A diff without its surrounding context produces
 confident nonsense.
@@ -64,28 +59,23 @@ reports "no spec available" and you review Standards only.
 
 ## 3. Run both axes
 
-Keep the Standards and Spec passes independent. When an invoked review uses
-subagents and the harness supports them, give each the same fixed diff and only
-its own relevant sources. Otherwise perform separate passes. Report findings
-under their own axes so a standards pass cannot hide a spec failure. A missing
-spec is reported explicitly rather than invented from the implementation.
-
-Both axes run as **parallel sub-agents** so they do not pollute each other's
-context, then this skill aggregates. Give each the diff command, the commit list,
-and its own brief.
+Keep the two passes independent. For a large diff, and when the harness supports
+sub-agents, run them in parallel and give each the diff command, the commit list,
+and only its own brief; a diff you can hold in one read needs two passes here,
+not two agents.
 
 ### Standards axis
 
 Sources, in order of authority:
 
-1. `AGENTS.md` at the repo root. It is the project's own rules and it **wins over
-   everything below**.
+1. `AGENTS.md` at the repo root, plus `CODING_STANDARDS.md` and `CONTRIBUTING.md`
+   when they exist. The project's own rules **win over everything below**.
 2. The relevant `stacks-*` skill for whatever the diff touches. A model change is
    reviewed against `stacks-models`, a route change against `stacks-router`.
 3. The smell baseline below, which applies even where nothing is documented.
 
-Skip anything tooling already enforces. `pickier` catches formatting and lint,
-`tsgo` catches types, so a finding that repeats them is noise.
+Skip anything tooling already enforces: a finding that repeats `./buddy lint` or
+`./buddy typecheck` is noise.
 
 #### Critical findings
 
@@ -113,7 +103,8 @@ errors and wrong error types. Logic errors in model definitions or migrations.
   nothing.
 - Breaking changes to a `@stacksjs/*` package's public exports, and relative type
   imports that escape the package, which degrade consumers to `any`.
-- Migrations that will not run on SQLite.
+- Migrations that will not run on SQLite, or on the dialect production uses.
+- A read, decide, write on a contended row with no `lockRow()` in a transaction.
 - Vanilla JS in an stx template (`var`, `document.*`, `window.*`), a hand-rolled
   SVG icon path, a new icon or animation dependency.
 - An em-dash in any user-visible string.
@@ -243,7 +234,6 @@ prevent.
 
 - Never say "consider" or "you might want to". It is a problem or it is not.
 - Every finding carries a concrete fix.
-- Do not flag what `pickier` or `tsgo` already catches.
 - Do not review generated files, lock files, `storage/framework/types/*.d.ts`, or
   anything under a `dist/`.
 - For monorepo changes, check cross-package impact. A change in
