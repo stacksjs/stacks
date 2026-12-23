@@ -58,4 +58,10 @@ describe('skill context budget', () => {
     const large = skills.filter(skill => Buffer.byteLength(skill.text) > 26 * 1024)
     expect(large.map(skill => `${skill.name}: ${Buffer.byteLength(skill.text)}`)).toEqual([])
   })
+
+  test('every core package skill entrypoint stays under 12 KB', () => {
+    const coreSkills = packages.flatMap(read)
+    const large = coreSkills.filter(skill => Buffer.byteLength(skill.text) > 12 * 1024)
+    expect(large.map(skill => `${skill.name}: ${Buffer.byteLength(skill.text)}`)).toEqual([])
+  })
 })
