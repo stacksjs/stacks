@@ -104,12 +104,14 @@ describe('Wave 3 search-engine hardening', () => {
   })
 
   it('#132: database driver blocks filtering/sorting on sensitive columns by default', async () => {
+    // A table no model owns. `users` answers "hidden column" instead once any
+    // earlier test in the process has loaded the User model, which hides it too.
     await expect(
-      databaseDriver.search('users', { q: '', filter: { password: 'secret' } }),
+      databaseDriver.search('unmodelled_people', { q: '', filter: { password: 'secret' } }),
     ).rejects.toThrow(/sensitive column/i)
 
     await expect(
-      databaseDriver.search('users', { q: '', sort: 'password:asc' }),
+      databaseDriver.search('unmodelled_people', { q: '', sort: 'password:asc' }),
     ).rejects.toThrow(/sensitive column/i)
   })
 
