@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { FEATURE_FILES, FEATURE_TABLES, migrationFeature } from '../src/commands/features'
+import { buildDefaultsPackage } from './fixtures/built-defaults'
 
 /**
  * `<feature>:install` activates a feature. It does not vendor it.
@@ -27,6 +28,8 @@ import { FEATURE_FILES, FEATURE_TABLES, migrationFeature } from '../src/commands
 
 const root = join(import.meta.dir, '../../../../..')
 const cli = join(root, 'storage/framework/core/buddy/src/cli.ts')
+
+beforeAll(buildDefaultsPackage)
 
 describe('<feature>:install does not copy the feature into userland', () => {
   let dir: string

@@ -355,7 +355,9 @@ describe('config files that only repeat the framework defaults', () => {
   })
 
   test('scaffold-only defaults configs match framework defaults too', async () => {
-    const identity = appIdentity(REPO)
+    // The defaults name the framework, and the checkout's directory may not: a
+    // git worktree is called after its branch.
+    const identity = appIdentity('stacks')
     const renderValues = (value: unknown): unknown => {
       if (typeof value === 'string') return renderTemplate(value, identity)
       if (Array.isArray(value)) return value.map(renderValues)

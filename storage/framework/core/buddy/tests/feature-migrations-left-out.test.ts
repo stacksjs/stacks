@@ -1,16 +1,19 @@
 import { Database } from 'bun:sqlite'
-import { afterEach, expect, it } from 'bun:test'
+import { afterEach, beforeAll, expect, it } from 'bun:test'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { squashStarterMigrations } from '../src/commands/create'
 import { deleteDisabledFeatureMigrations, FEATURE_NAMES, migrationFeature } from '../src/commands/features'
+import { buildDefaultsPackage } from './fixtures/built-defaults'
 
 // `buddy new` leaves out the migrations of every feature the app has off, while
 // the shared migrations still name those features' tables.
 
 const root = join(import.meta.dir, '../../../../..')
+
+beforeAll(buildDefaultsPackage)
 const cli = join(root, 'storage/framework/core/buddy/src/cli.ts')
 const projects: string[] = []
 
