@@ -42,7 +42,7 @@ export type CustomValidatorOutcome = boolean | void | string | readonly string[]
 /**
  * Runtime and compile-time contract produced by `defineValidator()`.
  */
-export interface CustomValidator<TValue = any, TRequired extends boolean = boolean> {
+export interface StacksValidator<TValue = any, TRequired extends boolean = boolean> {
   readonly __isStacksValidator: true
   readonly __valueType?: TValue
   readonly __isRequired?: TRequired
@@ -83,7 +83,7 @@ export type ValidatorStringRef = keyof RegisteredValidatorMap extends never
 
 export type ValidatorTupleRef = readonly [ValidatorName, string, ...string[]]
 
-export type ActionValidatorItem = ValidatorStringRef | CustomValidator<any, any>
+export type ActionValidatorItem = ValidatorStringRef | StacksValidator<any, any>
 
 export type ActionValidatorRef = ActionValidatorItem | ValidatorTupleRef
 
@@ -117,12 +117,12 @@ type LookupRegisteredValidator<S extends string> =
       ? RegisteredValidatorMap[BaseValidatorName<S>]
       : never
 
-/** Extract the inferred value type from a `CustomValidator` or registered validator reference. */
+/** Extract the inferred value type from a `StacksValidator` or registered validator reference. */
 export type InferCustomValidatorValue<V> =
-  V extends CustomValidator<infer TValue, any>
+  V extends StacksValidator<infer TValue, any>
     ? TValue
     : V extends string
-      ? LookupRegisteredValidator<V> extends CustomValidator<infer TValue, any>
+      ? LookupRegisteredValidator<V> extends StacksValidator<infer TValue, any>
         ? TValue
         : unknown
       : V extends readonly []
@@ -133,12 +133,12 @@ export type InferCustomValidatorValue<V> =
             ? InferCustomValidatorValue<Item>
             : unknown
 
-/** Determine whether a `CustomValidator` or registered validator reference requires the field to be present. */
+/** Determine whether a `StacksValidator` or registered validator reference requires the field to be present. */
 export type IsCustomValidatorRequired<V> =
-  V extends CustomValidator<any, infer TRequired>
+  V extends StacksValidator<any, infer TRequired>
     ? (boolean extends TRequired ? false : TRequired)
     : V extends string
-      ? LookupRegisteredValidator<V> extends CustomValidator<any, infer TRequired>
+      ? LookupRegisteredValidator<V> extends StacksValidator<any, infer TRequired>
         ? (boolean extends TRequired ? false : TRequired)
         : false
       : V extends readonly []

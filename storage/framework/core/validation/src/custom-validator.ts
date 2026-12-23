@@ -1,16 +1,16 @@
 import type { Infer, IsRequired, Validator } from '@stacksjs/ts-validation'
 import type {
-  CustomValidator,
   CustomValidatorContext,
   CustomValidatorOutcome,
+  StacksValidator,
   ValidatorClassName,
 } from '@stacksjs/types'
 import { schema } from './schema'
 
 export type {
-  CustomValidator,
   CustomValidatorContext,
   CustomValidatorOutcome,
+  StacksValidator,
 } from '@stacksjs/types'
 
 export type SchemaInstance = typeof schema
@@ -67,13 +67,13 @@ export interface CustomValidatorDefinition<TValue = unknown, TRequired extends b
  */
 export function defineValidator<TRule extends Validator<any>>(
   definition: CustomValidatorRuleDefinition<TRule>,
-): CustomValidator<Infer<TRule>, IsRequired<TRule>>
+): StacksValidator<Infer<TRule>, IsRequired<TRule>>
 export function defineValidator<TValue = unknown, TRequired extends boolean = true>(
   definition: CustomValidatorDefinition<TValue, TRequired>,
-): CustomValidator<TValue, TRequired>
+): StacksValidator<TValue, TRequired>
 export function defineValidator(
   definition: CustomValidatorDefinition<any, any> | CustomValidatorRuleDefinition<any>,
-): CustomValidator<any, any> {
+): StacksValidator<any, any> {
   if (!definition || typeof definition.validate !== 'function')
     throw new TypeError('[validation] defineValidator() requires a validate(value, ctx) function.')
 
@@ -93,7 +93,7 @@ export function defineValidators<const T extends Record<string, ValidatorClassNa
 }
 
 /** Runtime type guard for values created by `defineValidator()`. */
-export function isCustomValidator(value: unknown): value is CustomValidator<any, any> {
+export function isCustomValidator(value: unknown): value is StacksValidator<any, any> {
   return Boolean(
     value
     && typeof value === 'object'
@@ -106,7 +106,7 @@ export function isCustomValidator(value: unknown): value is CustomValidator<any,
  * Evaluate a custom validator's optional synchronous `rule` (accepting either a
  * prebuilt rule instance or a `(schema) => rule` factory).
  */
-export function resolveValidatorSyncRule(validator: CustomValidator<any, any>): { validate: (value: any) => any, isRequired?: boolean, name?: string } | undefined {
+export function resolveValidatorSyncRule(validator: StacksValidator<any, any>): { validate: (value: any) => any, isRequired?: boolean, name?: string } | undefined {
   if (!validator.rule)
     return undefined
   const resolved = typeof validator.rule === 'function'

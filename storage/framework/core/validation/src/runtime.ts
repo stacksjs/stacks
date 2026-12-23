@@ -46,13 +46,13 @@ export {
   resolveValidatorSyncRule,
 } from './custom-validator'
 export type {
-  CustomValidator,
   CustomValidatorContext,
   CustomValidatorDefinition,
   CustomValidatorOutcome,
   CustomValidatorRuleDefinition,
   ParsedValidatorStringSpec,
   SchemaInstance,
+  StacksValidator,
 } from './custom-validator'
 
 export * from '@stacksjs/ts-validation'

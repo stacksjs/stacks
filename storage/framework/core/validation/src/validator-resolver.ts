@@ -1,4 +1,4 @@
-import type { ActionValidationField, ActionValidationRuleObject, ActionValidatorRef, CustomValidator } from '@stacksjs/types'
+import type { ActionValidationField, ActionValidationRuleObject, ActionValidatorRef, StacksValidator } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { path as stacksPath, resolveModulePath } from '@stacksjs/path'
@@ -6,7 +6,7 @@ import { isCustomValidator, parseValidatorSpecString } from './custom-validator'
 
 export interface ResolvedCustomValidatorCall {
   readonly reference: string
-  readonly validator: CustomValidator<any, any>
+  readonly validator: StacksValidator<any, any>
   readonly args: readonly string[]
 }
 
@@ -17,18 +17,18 @@ export interface ValidatorResolveOptions {
   defaultsRoot?: string
 }
 
-const registeredValidators = new Map<string, CustomValidator<any, any>>()
+const registeredValidators = new Map<string, StacksValidator<any, any>>()
 const providedValidatorLoaders = new Map<string, () => Promise<{ default?: unknown }>>()
 
 let cachedAliasesPromise: Promise<Record<string, string>> | null = null
 let cachedRegistryPromise: Promise<Record<string, string> | null> | null = null
-const cachedLoadedValidators = new Map<string, CustomValidator<any, any> | null>()
+const cachedLoadedValidators = new Map<string, StacksValidator<any, any> | null>()
 
 /**
  * Programmatically register a custom validator by name (takes precedence over
  * disk discovery; useful for plugins and deterministic unit tests).
  */
-export function registerValidator(name: string, validator: CustomValidator<any, any>): void {
+export function registerValidator(name: string, validator: StacksValidator<any, any>): void {
   if (!isCustomValidator(validator))
     throw new TypeError(`[validation] registerValidator('${name}') requires a validator created with defineValidator().`)
   registeredValidators.set(name, validator)
@@ -42,7 +42,7 @@ export function unregisterValidator(name: string): boolean {
 }
 
 /** Retrieve a programmatically registered custom validator by exact name. */
-export function getRegisteredValidator(name: string): CustomValidator<any, any> | undefined {
+export function getRegisteredValidator(name: string): StacksValidator<any, any> | undefined {
   return registeredValidators.get(name)
 }
 
@@ -194,7 +194,7 @@ function scanValidatorFiles(dir: string): Map<string, string> {
   return files
 }
 
-async function loadValidatorFromFile(filePath: string, reference: string): Promise<CustomValidator<any, any>> {
+async function loadValidatorFromFile(filePath: string, reference: string): Promise<StacksValidator<any, any>> {
   const mod = await import(filePath) as { default?: unknown }
   const exported = mod.default
   if (!isCustomValidator(exported)) {
@@ -211,7 +211,7 @@ async function loadValidatorFromFile(filePath: string, reference: string): Promi
 export async function lookupCustomValidator(
   rawName: string,
   options?: ValidatorResolveOptions,
-): Promise<CustomValidator<any, any> | null> {
+): Promise<StacksValidator<any, any> | null> {
   const dirs = resolveDirs(options)
   const aliases = await getValidatorAliases(options)
   const aliased = Object.hasOwn(aliases, rawName) ? aliases[rawName]! : rawName
