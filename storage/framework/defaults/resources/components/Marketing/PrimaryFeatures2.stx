@@ -1,4 +1,4 @@
-<script>
+<script server>
 interface PrimaryFeatures2Props {
   backgroundImage?: string
   screenshotPayroll?: string
@@ -7,8 +7,9 @@ interface PrimaryFeatures2Props {
   tabOrientation?: string
 }
 
-// `features` defaults reference `screenshotPayroll`, which is bound earlier in
-// the same pattern — destructuring initializes left to right, so that is legal.
+// `features` defaults reference `screenshotPayroll`, bound earlier in the same
+// pattern. Only a `script server` can read that: in a plain script the whole
+// list rendered as nothing.
 const { backgroundImage = '/images/screenshots/background-features.jpg', screenshotPayroll = '/images/screenshots/payroll.webp', features = [
   {
     title: 'Payroll',
@@ -18,32 +19,37 @@ const { backgroundImage = '/images/screenshots/background-features.jpg', screens
   {
     title: 'Claim expenses',
     description: "All of your receipts organized into one place, as long as you don't mind typing in the data by hand.",
-    image: '',
+    image: '/images/screenshots/expenses.webp',
   },
   {
     title: 'VAT handling',
     description: "We only sell our software to companies who don't deal with VAT at all, so technically we do all the VAT stuff they need.",
-    image: '',
+    image: '/images/screenshots/vat-returns.webp',
   },
   {
     title: 'Reporting',
     description: 'Easily export your data into an Excel spreadsheet where you can do whatever the hell you want with it.',
-    image: '',
+    image: '/images/screenshots/reporting.webp',
   },
 ], selectedIndex = 0, tabOrientation = 'vertical' } = defineProps<PrimaryFeatures2Props>()
+</script>
+<script client>
+const selected = state(Number({{ selectedIndex }}))
 </script>
 <section
   id="features"
   aria-label="Features for running your books"
   class="overflow-hidden relative pb-28 pt-20 sm:py-32 bg-blue-600"
 >
-  <img
-    class="absolute left-1/2 top-1/2 max-w-none translate-x-[-44%] translate-y-[-42%]"
-    src="{{ backgroundImage }}"
-    alt=""
-    width="2245"
-    height="1636"
-  >
+  @if(backgroundImage)
+    <img
+      class="absolute left-1/2 top-1/2 max-w-none translate-x-[-44%] translate-y-[-42%]"
+      src="{{ backgroundImage }}"
+      alt=""
+      width="2245"
+      height="1636"
+    >
+  @endif
   <Container class="relative">
     <div class="md:mx-auto max-w-2xl xl:max-w-none md:text-center">
       <h2 class="font-display text-3xl text-white tracking-tight sm:text-4xl md:text-5xl">
@@ -59,15 +65,15 @@ const { backgroundImage = '/images/screenshots/background-features.jpg', screens
       <div class="flex overflow-x-auto sm:overflow-visible lg:col-span-5 -mx-4 pb-4 sm:mx-0 sm:pb-0">
         <div class="flex lg:block relative z-10 gap-x-4 lg:gap-x-0 lg:gap-y-1 px-4 sm:mx-auto sm:px-0 lg:mx-0 whitespace-nowrap lg:whitespace-normal">
           @foreach(features as feature)
-            <div class="group relative rounded-full px-4 py-1 lg:rounded-l-xl lg:rounded-r-none lg:p-6 {{ loop.index == selectedIndex ? 'bg-white lg:bg-white/10 lg:ring-1 lg:ring-inset lg:ring-white/10' : 'hover:bg-white/10 lg:hover:bg-white/5' }}">
+            <div class="group relative rounded-full px-4 py-1 lg:rounded-l-xl lg:rounded-r-none lg:p-6" :class="selected() === {{ loop.index }} ? 'bg-white lg:bg-white/10 lg:ring-1 lg:ring-inset lg:ring-white/10' : 'hover:bg-white/10 lg:hover:bg-white/5'">
               <h3>
-                <button class="font-display text-lg {{ loop.index == selectedIndex ? 'text-blue-600 lg:text-white' : 'text-blue-100 hover:text-white lg:text-white' }}" data-action="select-tab" data-index="{{ loop.index }}">
+                <button type="button" class="font-display text-lg" :class="selected() === {{ loop.index }} ? 'text-blue-600 lg:text-white' : 'text-blue-100 hover:text-white lg:text-white'" aria-pressed="{{ loop.index == selectedIndex ? 'true' : 'false' }}" :aria-pressed="selected() === {{ loop.index }} ? 'true' : 'false'" data-action="select-tab" data-index="{{ loop.index }}" @click="selected.set({{ loop.index }})">
                   <span class="absolute inset-0 rounded-full lg:rounded-l-xl lg:rounded-r-none"></span>
                   {{ feature.title }}
                 </button>
               </h3>
               @if(tabOrientation == 'vertical')
-                <p class="mt-2 hidden text-sm lg:block {{ loop.index == selectedIndex ? 'text-white' : 'text-blue-100 group-hover:text-white' }}">
+                <p class="mt-2 hidden text-sm lg:block" :class="selected() === {{ loop.index }} ? 'text-white' : 'text-blue-100 group-hover:text-white'">
                   {{ feature.description }}
                 </p>
               @endif
@@ -78,7 +84,7 @@ const { backgroundImage = '/images/screenshots/background-features.jpg', screens
 
       <div class="lg:col-span-7">
         @foreach(features as feature)
-          <div class="{{ loop.index != selectedIndex ? 'hidden' : '' }}">
+          <div data-feature-panel="{{ loop.index }}" @if(loop.index != selectedIndex) hidden @endif :hidden="selected() !== {{ loop.index }}">
             <div class="lg:hidden relative sm:px-6">
               <div class="absolute bottom-[-4.25rem] top-[-6.5rem] sm:inset-x-0 bg-white/10 ring-1 ring-inset ring-white/10 sm:rounded-t-xl -inset-x-4"></div>
               <p class="relative mx-auto max-w-2xl text-base text-white sm:text-center">
@@ -86,11 +92,11 @@ const { backgroundImage = '/images/screenshots/background-features.jpg', screens
               </p>
             </div>
 
-            <div class="overflow-hidden mt-10 lg:mt-0 w-[45rem] sm:w-auto lg:w-[67.8125rem] bg-slate-50 rounded-xl shadow-blue-900/20 shadow-xl">
-              @if(feature.image)
+            @if(feature.image)
+              <div class="overflow-hidden mt-10 lg:mt-0 w-[45rem] sm:w-auto lg:w-[67.8125rem] bg-slate-50 rounded-xl shadow-blue-900/20 shadow-xl">
                 <img class="w-full" src="{{ feature.image }}" alt="">
-              @endif
-            </div>
+              </div>
+            @endif
           </div>
         @endforeach
       </div>

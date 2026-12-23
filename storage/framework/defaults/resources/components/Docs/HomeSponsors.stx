@@ -6,7 +6,7 @@
 
 <p id="sponsor" class="mt-5 text-center">
   <a href="https://github.com/sponsors/chrisbbreuer">
-    <img src="https://cdn.jsdelivr.net/gh/stacksjs/sponsors/sponsorkit/sponsors.svg" class="m-auto">
+    <img src="https://cdn.jsdelivr.net/gh/stacksjs/sponsors/sponsorkit/sponsors.svg" alt="The sponsors of Stacks" class="m-auto">
   </a>
 </p>
 

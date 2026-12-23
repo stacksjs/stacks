@@ -1,19 +1,25 @@
 <script>
 interface ForumTopicListProps {
   title?: string
+  /** The order the topics are in now: `latest`, `popular` or `unanswered`. */
+  sort?: string
 }
 
-const { title = '' } = defineProps<ForumTopicListProps>()
+const { title = '', sort = 'latest' } = defineProps<ForumTopicListProps>()
 </script>
 <div class="mb-8">
   <div class="flex items-center justify-between px-4 py-3 bg-gray-100 rounded-t-md">
     <h2 class="font-bold text-lg">{{ title }}</h2>
     <div class="flex gap-2 items-center">
-      <select class="px-2 py-1 text-sm border rounded" name="sort" data-action="sort-topics">
-        <option value="latest">Sort by Latest</option>
-        <option value="popular">Sort by Popular</option>
-        <option value="unanswered">Sort by Unanswered</option>
-      </select>
+      <!-- The page renders the topics, so choosing an order asks it for `?sort=`, as the page links ask for `?page=`. -->
+      <form method="GET">
+        <select class="px-2 py-1 text-sm border rounded" name="sort" aria-label="Sort topics" data-action="sort-topics" @change="$event.target.form.requestSubmit()">
+          <option value="latest" @if(sort == 'latest') selected @endif>Sort by Latest</option>
+          <option value="popular" @if(sort == 'popular') selected @endif>Sort by Popular</option>
+          <option value="unanswered" @if(sort == 'unanswered') selected @endif>Sort by Unanswered</option>
+        </select>
+        <noscript><button type="submit" class="px-2 py-1 text-sm border rounded">Sort</button></noscript>
+      </form>
     </div>
   </div>
 

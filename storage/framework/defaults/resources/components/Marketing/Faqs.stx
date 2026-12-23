@@ -9,7 +9,7 @@ const { backgroundImage = '/images/background-faqs.jpg', faqs = [
   [
     {
       question: 'What is the goal of the Stacks framework?',
-      answer: 'The goal of the Stacks framework is to help you create and maintain frontends, backends, and clouds—without having to worry about the boilerplate. It is a rapid development framework, meeting all your full stack needs.',
+      answer: 'The goal of the Stacks framework is to help you create and maintain frontends, backends, and clouds without having to worry about the boilerplate. It is a rapid development framework, meeting all your full stack needs.',
     },
     {
       question: 'What does the Buddy toolkit do?',

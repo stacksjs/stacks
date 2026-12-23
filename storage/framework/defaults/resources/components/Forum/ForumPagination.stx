@@ -3,14 +3,18 @@ interface ForumPaginationProps {
   currentPage?: number
   totalPages?: number
   pages?: any[]
+  /** The topic order to keep from page to page. */
+  sort?: string
 }
 
-const { currentPage = 1, totalPages = 1, pages = [] } = defineProps<ForumPaginationProps>()
+const { currentPage = 1, totalPages = 1, pages = [], sort = '' } = defineProps<ForumPaginationProps>()
+
+const keepSort = sort ? `&sort=${encodeURIComponent(sort)}` : ''
 </script>
 <div class="flex items-center justify-center mt-8">
     <nav class="flex gap-1 items-center" aria-label="Pagination">
       <a
-        href="?page={{ currentPage > 1 ? currentPage - 1 : 1 }}"
+        href="?page={{ currentPage > 1 ? currentPage - 1 : 1 }}{{ keepSort }}"
         aria-label="Previous page"
         aria-disabled="{{ currentPage == 1 ? 'true' : 'false' }}"
         class="w-10 h-10 flex items-center justify-center rounded-md border hover:bg-gray-100 {{ currentPage == 1 ? 'opacity-50 pointer-events-none' : '' }}"
@@ -21,7 +25,7 @@ const { currentPage = 1, totalPages = 1, pages = [] } = defineProps<ForumPaginat
 
       @foreach(pages as page)
         <a
-          href="?page={{ page }}"
+          href="?page={{ page }}{{ keepSort }}"
           aria-current="{{ currentPage == page ? 'page' : 'false' }}"
           class="w-10 h-10 flex items-center justify-center rounded-md {{ currentPage == page ? 'bg-primary text-white' : 'border hover:bg-gray-100' }}"
           data-action="go-to-page"
@@ -32,7 +36,7 @@ const { currentPage = 1, totalPages = 1, pages = [] } = defineProps<ForumPaginat
       @endforeach
 
       <a
-        href="?page={{ currentPage < totalPages ? currentPage + 1 : totalPages }}"
+        href="?page={{ currentPage < totalPages ? currentPage + 1 : totalPages }}{{ keepSort }}"
         aria-label="Next page"
         aria-disabled="{{ currentPage == totalPages ? 'true' : 'false' }}"
         class="w-10 h-10 flex items-center justify-center rounded-md border hover:bg-gray-100 {{ currentPage == totalPages ? 'opacity-50 pointer-events-none' : '' }}"

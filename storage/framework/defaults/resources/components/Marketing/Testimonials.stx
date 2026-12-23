@@ -75,7 +75,7 @@ const { testimonials = [
         Enjoyed by businesses and highly recommended by devs across the globe.
       </h2>
       <p class="mt-4 text-lg text-slate-700 tracking-tight">
-        The goal of the framework is to help you create & maintain frontends, backends, and clouds—without having to worry about the boilerplate. Stacks is a rapid development framework, meeting all your full stack needs.
+        The goal of the framework is to help you create & maintain frontends, backends, and clouds without having to worry about the boilerplate. Stacks is a rapid development framework, meeting all your full stack needs.
       </p>
     </div>
     <ul

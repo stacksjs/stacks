@@ -280,10 +280,19 @@ function duplicateSelectedBlock(): void {
     duplicateBlock(id)
 }
 
+/** Enter or Space on the section itself, not on a link or button inside it. */
+function handleCanvasBlockKeydown(blockId: string, event: KeyboardEvent): void {
+  if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' '))
+    return
+  event.preventDefault()
+  selectedBlockId.set(blockId)
+  rightTab.set('block')
+}
+
 function blockWrapperClass(block: ClientBuilderBlock): string {
   const isSelected = selectedBlock()?.id === block.id
   return [
-    'group relative transition-all cursor-pointer',
+    'group relative transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset',
     isSelected
       ? 'ring-2 ring-blue-500 ring-inset'
       : 'hover:ring-1 hover:ring-blue-400/60 hover:ring-inset',
@@ -1059,10 +1068,11 @@ onMount(() => {
           <div class="flex gap-1.5 items-center min-w-0 w-full">
             <span aria-hidden="true" title="Drag to reorder section" class="shrink-0 h-3.5 w-3.5 opacity-45 group-hover:opacity-80 cursor-grab active:cursor-grabbing i-hugeicons-arrow-up-down"></span>
             <span aria-hidden="true" :class="'shrink-0 h-4 w-4 opacity-75 ' + blockIconFor(block.type)"></span>
-            <div class="flex-1 min-w-0">
-              <p class="font-semibold text-xs truncate">{{ blockLabelFor(block.type) }}</p>
-              <p class="text-[11px] truncate opacity-70">{{ blockSummaryLine(block) }}</p>
-            </div>
+            <!-- Its click reaches the row, which selects the section. A button, so the keyboard can do it too. -->
+            <button type="button" data-outline-select :aria-pressed="selectedBlock()?.id === block.id ? 'true' : 'false'" class="flex-1 min-w-0 text-left rounded cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+              <span class="block font-semibold text-xs truncate">{{ blockLabelFor(block.type) }}</span>
+              <span class="block text-[11px] truncate opacity-70">{{ blockSummaryLine(block) }}</span>
+            </button>
           </div>
 
           <div
@@ -1287,7 +1297,11 @@ onMount(() => {
               :key="block.id"
               :data-canvas-block="block.id"
               :class="blockWrapperClass(block)"
+              role="group"
+              tabindex="0"
+              :aria-label="blockLabelFor(block.type) + ' section, press Enter to edit'"
               @click="selectedBlockId.set(block.id); rightTab.set('block')"
+              @keydown="handleCanvasBlockKeydown(block.id, $event)"
             >
               <!-- Selected Block Floating Action Toolbar (top-center so it never collides with Navbar logo or CTAs) -->
               <div
