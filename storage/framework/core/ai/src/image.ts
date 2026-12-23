@@ -13,6 +13,8 @@ import { isAbsolute, relative, resolve } from 'node:path'
 import { storagePath } from '@stacksjs/path'
 import { fetchPublicUrl } from '@stacksjs/security'
 import { DEFAULT_ANTHROPIC_MODEL } from './models'
+import { fetchWithDeadline } from './utils/deadline'
+import { anthropicText, openaiLimits, samplingFor } from './utils/request-shape'
 
 // ============================================================================
 // Types
@@ -395,9 +397,8 @@ async function analyzeImageAnthropic(
     ],
   }]
 
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
+  const response = await fetchWithDeadline('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    signal: AbortSignal.timeout(60_000),
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': apiKey,
@@ -406,7 +407,7 @@ async function analyzeImageAnthropic(
     body: JSON.stringify({
       model,
       max_tokens: maxTokens,
-      temperature: options.temperature,
+      ...samplingFor(model, { temperature: options.temperature }, anthropicApiVersion()),
       messages,
     }),
   })
@@ -419,7 +420,7 @@ async function analyzeImageAnthropic(
   const responseData = (await response.json())
 
   return {
-    content: responseData.content?.[0]?.text ?? '',
+    content: anthropicText(responseData.content),
     model: responseData.model,
     provider: 'anthropic',
     usage: {
@@ -453,17 +454,15 @@ async function analyzeImageOpenAI(
     image_url: { url: `data:${mediaType};base64,${data}`, detail },
   }
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+  const response = await fetchWithDeadline('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
-    signal: AbortSignal.timeout(60_000),
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
       model,
-      max_tokens: maxTokens,
-      temperature: options.temperature,
+      ...openaiLimits(model, { maxTokens, temperature: options.temperature }),
       messages: [{
         role: 'user',
         content: [
@@ -566,10 +565,9 @@ export async function analyzeImages(
     }
     contentBlocks.push({ type: 'text', text: prompt })
 
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    const response = await fetchWithDeadline('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      signal: AbortSignal.timeout(60_000),
-      headers: {
+        headers: {
         'Content-Type': 'application/json',
         'x-api-key': apiKey,
         'anthropic-version': anthropicApiVersion(),
@@ -577,7 +575,7 @@ export async function analyzeImages(
       body: JSON.stringify({
         model,
         max_tokens: options.maxTokens || 4096,
-        temperature: options.temperature,
+        ...samplingFor(model, { temperature: options.temperature }, anthropicApiVersion()),
         messages: [{ role: 'user', content: contentBlocks }],
       }),
     })
@@ -589,7 +587,7 @@ export async function analyzeImages(
 
     const responseData = (await response.json())
     return {
-      content: responseData.content?.[0]?.text ?? '',
+      content: anthropicText(responseData.content),
       model: responseData.model,
       provider: 'anthropic',
       usage: {
@@ -618,17 +616,15 @@ export async function analyzeImages(
     }
     contentBlocks.push({ type: 'text', text: prompt })
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetchWithDeadline('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
-      signal: AbortSignal.timeout(60_000),
-      headers: {
+        headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
         model,
-        max_tokens: options.maxTokens || 4096,
-        temperature: options.temperature,
+        ...openaiLimits(model, { maxTokens: options.maxTokens || 4096, temperature: options.temperature }),
         messages: [{ role: 'user', content: contentBlocks }],
       }),
     })

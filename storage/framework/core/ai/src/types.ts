@@ -116,6 +116,13 @@ export interface ChatCompletionOptions {
   usageMetadata?: Record<string, unknown>
   /** Retries on 429 / 5xx for the HTTP drivers. Defaults to 3; latency-bound callers pass 0. */
   maxRetries?: number
+  /**
+   * Milliseconds to wait: for the whole answer (default ten minutes), or, when
+   * streaming, for each next part of it (default two minutes). `0` waits
+   * forever. Bedrock's SDK client has its own limits and ignores this.
+   */
+  timeoutMs?: number
+  /** Left out for models that refuse sampling settings (Claude since Opus 4.7, OpenAI's reasoning models). */
   temperature?: number
   topP?: number
   stop?: string | string[]

@@ -391,8 +391,38 @@ import { analyzeSentiment } from '@stacksjs/ai'
 const sentiment = await analyzeSentiment(
   'I absolutely love this product! It exceeded all my expectations.'
 )
-// Returns: { sentiment: 'positive', score: 0.95 }
+// Returns: { sentiment: 'positive', score: 0.95, confidence: 0.98 }
 ```
+
+`analyzeSentiment()`, `classifyText()`, `recommend()` and `extractUserInterests()`
+throw when the model gives no usable answer. They never fill one in.
+
+## Spending Limits
+
+```typescript
+import { createAIBudgetGuard, registerModelPricing } from '@stacksjs/ai'
+
+const budget = createAIBudgetGuard({ maxCostUsd: 5, windowMs: 24 * 60 * 60 * 1000 })
+
+budget.check(team.id) // throws AIBudgetExceededError once the team has spent $5
+await client.generate(messages, { usageMetadata: { tenantId: team.id } })
+```
+
+A model without a known price has an unknown cost, not a cost of zero. Once a
+tenant has used one, `check()` throws `AIUnpricedModelError` until you name the
+price. What was used before then is counted at that price:
+
+```typescript
+registerModelPricing('my-model', { inputPerMillion: 1.5, outputPerMillion: 6 })
+```
+
+Pass `unpricedModels: 'warn'` or `'allow'` to let such models through. Models run
+by Ollama are free and never count.
+
+## Time Limits
+
+A call may take ten minutes, and a streamed answer may pause for two. Set
+`timeoutMs` on a call to change either; `0` waits forever.
 
 ## Text-to-Speech and Speech-to-Text
 

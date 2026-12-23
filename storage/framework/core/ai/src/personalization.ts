@@ -5,9 +5,9 @@
  * user profiling, sentiment analysis, content classification, and summarization.
  */
 
-import type { AIResult } from './types'
-import { anthropicApiVersion } from './drivers/anthropic'
-import { DEFAULT_ANTHROPIC_MODEL } from './models'
+import type { AIProvider, AIResult, ConfiguredAIOptions } from './types'
+import { ai } from '@stacksjs/config'
+import { createAIClient } from './client'
 
 // ============================================================================
 // Types
@@ -88,7 +88,8 @@ export interface SummaryOptions {
 // ============================================================================
 
 /**
- * Analyze the sentiment of text using AI.
+ * Analyze the sentiment of text using AI. Throws when the model gives no
+ * usable answer, rather than reporting a sentiment it did not find.
  */
 export async function analyzeSentiment(
   text: string,
@@ -104,30 +105,26 @@ export async function analyzeSentiment(
     ? `\nAlso analyze sentiment for these specific aspects: ${aspects.join(', ')}`
     : ''
 
-  const systemPrompt = `You are a sentiment analysis expert. Analyze the sentiment of the given text and respond with ONLY valid JSON in this exact format:
-{
-  "sentiment": "positive" | "negative" | "neutral" | "mixed",
-  "score": <number from -1.0 to 1.0>,
-  "confidence": <number from 0.0 to 1.0>${aspects ? `,
-  "aspects": [{"aspect": "<name>", "sentiment": "positive" | "negative" | "neutral", "score": <number>}]` : ''}
-}${aspectInstruction}`
+  const systemPrompt = `You are a sentiment analysis expert. Analyze the sentiment of the given text: the overall sentiment, a score from -1.0 (negative) to 1.0 (positive), and your confidence from 0.0 to 1.0.${aspectInstruction}`
 
-  const result = await callProvider(provider, systemPrompt, text, options.model)
-
-  try {
-    return JSON.parse(result.content) as SentimentResult
-  }
-  catch {
-    // Fallback: extract sentiment from text response
-    const lower = result.content.toLowerCase()
-    const isPositive = lower.includes('positive')
-    const isNegative = lower.includes('negative')
-    return {
-      sentiment: isPositive && isNegative ? 'mixed' : isPositive ? 'positive' : isNegative ? 'negative' : 'neutral',
-      score: isPositive ? 0.5 : isNegative ? -0.5 : 0,
-      confidence: 0.5,
-    }
-  }
+  const { data } = await askForObject<SentimentResult>(provider, systemPrompt, text, objectSchema({
+    sentiment: { type: 'string', enum: ['positive', 'negative', 'neutral', 'mixed'] },
+    score: { type: 'number', minimum: -1, maximum: 1 },
+    confidence: CONFIDENCE,
+    ...(aspects
+      ? {
+          aspects: {
+            type: 'array',
+            items: objectSchema({
+              aspect: { type: 'string' },
+              sentiment: { type: 'string', enum: ['positive', 'negative', 'neutral'] },
+              score: { type: 'number', minimum: -1, maximum: 1 },
+            }),
+          },
+        }
+      : {}),
+  }), options.model)
+  return data
 }
 
 // ============================================================================
@@ -135,7 +132,8 @@ export async function analyzeSentiment(
 // ============================================================================
 
 /**
- * Classify text into one of the provided labels.
+ * Classify text into one of the provided labels. Throws when the model gives
+ * no usable answer, rather than picking a label for it.
  */
 export async function classifyText(
   text: string,
@@ -147,30 +145,20 @@ export async function classifyText(
   } = {},
 ): Promise<ClassificationResult> {
   const { provider = 'anthropic', multiLabel = false } = options
+  if (labels.length === 0)
+    throw new Error('classifyText() needs at least one label.')
 
   const systemPrompt = `You are a text classification expert. Classify the given text into ${multiLabel ? 'one or more of' : 'exactly one of'} these categories: ${labels.join(', ')}.
 
-Respond with ONLY valid JSON in this exact format:
-{
-  "label": "<primary label>",
-  "confidence": <number from 0.0 to 1.0>,
-  "allLabels": [{"label": "<label>", "confidence": <number>}]
-}
+Give the primary label and your confidence in it. Include ALL provided labels in allLabels with their confidence scores from 0.0 to 1.0, sorted by confidence descending.`
 
-Include ALL provided labels in allLabels with their confidence scores, sorted by confidence descending.`
-
-  const result = await callProvider(provider, systemPrompt, text, options.model)
-
-  try {
-    return JSON.parse(result.content) as ClassificationResult
-  }
-  catch {
-    return {
-      label: labels[0] ?? '',
-      confidence: 0.5,
-      allLabels: labels.map(l => ({ label: l, confidence: 1 / labels.length })),
-    }
-  }
+  const label = { type: 'string', enum: [...new Set(labels)] }
+  const { data } = await askForObject<ClassificationResult>(provider, systemPrompt, text, objectSchema({
+    label,
+    confidence: CONFIDENCE,
+    allLabels: { type: 'array', items: objectSchema({ label, confidence: CONFIDENCE }) },
+  }), options.model)
+  return data
 }
 
 // ============================================================================
@@ -221,7 +209,9 @@ async function summarize(
 // ============================================================================
 
 /**
- * Generate personalized content recommendations based on user profile and available items.
+ * Generate personalized content recommendations based on user profile and
+ * available items. Only items that were offered are returned. Throws when the
+ * model gives no usable answer; an empty list means it recommended nothing.
  */
 export async function recommend(
   profile: UserProfile,
@@ -235,32 +225,21 @@ export async function recommend(
     `ID: ${item.id} | Category: ${item.category || 'none'} | Tags: ${item.tags?.join(', ') || 'none'} | Content: ${item.content.slice(0, 200)}`,
   ).join('\n')
 
-  const systemPrompt = `You are a recommendation engine. Based on the user profile, recommend the most relevant items. Respond with ONLY valid JSON:
-{
-  "recommendations": [
-    {"itemId": "<id>", "score": <0.0-1.0>, "reason": "<brief reason>"}
-  ]
-}
-
-Return at most ${limit} recommendations, sorted by relevance score descending.`
+  const systemPrompt = `You are a recommendation engine. Based on the user profile, recommend the most relevant items, each with its ID, a relevance score from 0.0 to 1.0 and a brief reason. Return at most ${limit} recommendations, sorted by relevance score descending.`
 
   const prompt = `User Profile:\n${profileSummary}\n\nAvailable Items:\n${itemsList}`
-  const result = await callProvider(provider, systemPrompt, prompt, options.model)
+  const { data, result } = await askForObject<Pick<RecommendationResult, 'recommendations'>>(provider, systemPrompt, prompt, objectSchema({
+    recommendations: {
+      type: 'array',
+      items: objectSchema({ itemId: { type: 'string' }, score: CONFIDENCE, reason: { type: 'string' } }),
+    },
+  }), options.model)
 
-  try {
-    const parsed = JSON.parse(result.content) as { recommendations: Array<{ itemId: string; score: number; reason: string }> }
-    return {
-      recommendations: parsed.recommendations.slice(0, limit),
-      model: result.model,
-      provider: provider,
-    }
-  }
-  catch {
-    return {
-      recommendations: [],
-      model: result.model,
-      provider: provider,
-    }
+  const offered = new Set(items.map(item => item.id))
+  return {
+    recommendations: data.recommendations.filter(item => offered.has(item.itemId)).slice(0, limit),
+    model: result.model,
+    provider,
   }
 }
 
@@ -329,7 +308,9 @@ export function recordInteraction(profile: UserProfile, interaction: Interaction
 }
 
 /**
- * Extract keywords/topics from user interactions using AI.
+ * Extract keywords/topics from user interactions using AI. A profile with no
+ * known interactions answers with its segments; a model that gives no usable
+ * answer throws.
  */
 export async function extractUserInterests(
   profile: UserProfile,
@@ -348,141 +329,36 @@ export async function extractUserInterests(
     .map(item => item.content.slice(0, 200))
     .join('\n---\n')
 
-  const systemPrompt = `Extract the main interests/topics from the user's interaction history. Return ONLY a JSON array of strings, e.g. ["technology", "cooking", "travel"]. Maximum 10 interests.`
+  const systemPrompt = `Extract the main interests/topics from the user's interaction history, e.g. "technology", "cooking", "travel". Maximum 10 interests.`
 
-  const result = await callProvider(provider, systemPrompt, contentSample, options.model)
-
-  try {
-    return JSON.parse(result.content) as string[]
-  }
-  catch {
-    return profile.segments
-  }
+  const { data } = await askForObject<{ interests: string[] }>(provider, systemPrompt, contentSample, objectSchema({
+    interests: { type: 'array', items: { type: 'string' } },
+  }), options.model)
+  return data.interests.slice(0, 10)
 }
 
 // ============================================================================
 // Provider Helper
 // ============================================================================
 
-async function callProvider(
-  provider: string,
-  systemPrompt: string,
-  userMessage: string,
-  model?: string,
-): Promise<AIResult> {
-  if (provider === 'anthropic') {
-    const apiKey = process.env.ANTHROPIC_API_KEY
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY required.')
+const CONFIDENCE = { type: 'number', minimum: 0, maximum: 1 }
 
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      signal: AbortSignal.timeout(60_000),
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': anthropicApiVersion(),
-      },
-      body: JSON.stringify({
-        model: model || DEFAULT_ANTHROPIC_MODEL,
-        max_tokens: 4096,
-        system: systemPrompt,
-        messages: [{ role: 'user', content: userMessage }],
-      }),
-    })
+/** An object whose every property has to be there and no other may. */
+function objectSchema(properties: Record<string, unknown>): Record<string, unknown> {
+  return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false }
+}
 
-    if (!response.ok) {
-      const error = await response.text()
-      throw new Error(`Claude API error: ${error}`)
-    }
+/** The application's configured driver, so keys, usage reports and retries work as everywhere else. */
+function clientFor(provider: AIProvider): ReturnType<typeof createAIClient> {
+  return createAIClient((ai ?? {}) as ConfiguredAIOptions, provider)
+}
 
-    const data = (await response.json())
-    return {
-      content: data.content?.[0]?.text ?? '',
-      model: data.model,
-      usage: {
-        promptTokens: data.usage?.input_tokens || 0,
-        completionTokens: data.usage?.output_tokens || 0,
-        totalTokens: (data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0),
-      },
-      finishReason: data.stop_reason,
-    }
-  }
+function askForObject<T>(provider: AIProvider, system: string, content: string, schema: Record<string, unknown>, model?: string): Promise<{ data: T, result: AIResult }> {
+  return clientFor(provider).generateObject<T>([{ role: 'user', content }], schema, { system, maxTokens: 4096, ...(model ? { model } : {}) })
+}
 
-  if (provider === 'openai') {
-    const apiKey = process.env.OPENAI_API_KEY
-    if (!apiKey) throw new Error('OPENAI_API_KEY required.')
-
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      signal: AbortSignal.timeout(60_000),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: model || 'gpt-4o',
-        max_tokens: 4096,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userMessage },
-        ],
-      }),
-    })
-
-    if (!response.ok) {
-      const error = await response.text()
-      throw new Error(`OpenAI API error: ${error}`)
-    }
-
-    const data = (await response.json())
-    return {
-      content: data.choices?.[0]?.message?.content ?? '',
-      model: data.model,
-      usage: {
-        promptTokens: data.usage?.prompt_tokens || 0,
-        completionTokens: data.usage?.completion_tokens || 0,
-        totalTokens: data.usage?.total_tokens || 0,
-      },
-      finishReason: data.choices?.[0]?.finish_reason,
-    }
-  }
-
-  if (provider === 'ollama') {
-    const host = process.env.OLLAMA_HOST || 'http://localhost:11434'
-
-    const response = await fetch(`${host}/api/chat`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(60_000),
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: model || 'llama3.2',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userMessage },
-        ],
-        stream: false,
-      }),
-    })
-
-    if (!response.ok) {
-      const error = await response.text()
-      throw new Error(`Ollama API error: ${error}`)
-    }
-
-    const data = (await response.json())
-    return {
-      content: data.message.content,
-      model: data.model,
-      usage: {
-        promptTokens: data.prompt_eval_count || 0,
-        completionTokens: data.eval_count || 0,
-        totalTokens: (data.prompt_eval_count || 0) + (data.eval_count || 0),
-      },
-      finishReason: data.done_reason || 'stop',
-    }
-  }
-
-  throw new Error(`Provider not supported: ${provider}`)
+function callProvider(provider: AIProvider, system: string, content: string, model?: string): Promise<AIResult> {
+  return clientFor(provider).generate([{ role: 'user', content }], { system, maxTokens: 4096, ...(model ? { model } : {}) })
 }
 
 // ============================================================================

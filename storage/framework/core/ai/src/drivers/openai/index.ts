@@ -6,6 +6,7 @@
  */
 
 import type { AIDriver, AIDriverConfig, AIMessage, AIResult, AIStreamEvent, AIToolCall, ChatCompletionOptions, EmbeddingsResponse, OpenAIAPIResponse } from '../../types'
+import { openaiLimits } from '../../utils/request-shape'
 import { fetchWithRetry } from '../../utils/retry'
 import { sseJson, streamText } from '../../utils/stream'
 import { parseToolArguments, toChatCompletionMessages } from '../../utils/tools'
@@ -69,7 +70,7 @@ export function createOpenAIDriver(config: OpenAIDriverConfig): AIDriver {
         },
         body: JSON.stringify({
           model,
-          max_tokens: maxTokens,
+          ...openaiLimits(model, { maxTokens }),
           messages: [
             { role: 'system', content: systemPrompt },
             ...history,
@@ -103,7 +104,7 @@ export function createOpenAIDriver(config: OpenAIDriverConfig): AIDriver {
         },
         body: JSON.stringify({
           model,
-          max_tokens: maxTokens,
+          ...openaiLimits(model, { maxTokens }),
           stream: true,
           messages: [
             { role: 'system', content: systemPrompt },
@@ -111,7 +112,7 @@ export function createOpenAIDriver(config: OpenAIDriverConfig): AIDriver {
             { role: 'user', content: command },
           ],
         }),
-      })
+      }, { stream: true })
 
       if (!response.ok) {
         const error = await response.text()
@@ -190,9 +191,7 @@ function completionRequest(messages: AIMessage[], options: ChatCompletionOptions
   // (or use cross-driver helpers) get the right shape.
   const body: Record<string, unknown> = {
     model,
-    max_tokens: maxTokens,
-    temperature,
-    top_p: topP,
+    ...openaiLimits(model, { maxTokens, temperature, topP }),
     stop,
     messages: toChatCompletionMessages(messages, { argumentsAsString: true }),
   }
@@ -220,7 +219,7 @@ function completionRequest(messages: AIMessage[], options: ChatCompletionOptions
   return body
 }
 
-function postCompletion(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries'> & { driverConfig?: Partial<OpenAIDriverConfig> } = {}): Promise<Response> {
+function postCompletion(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries' | 'timeoutMs'> & { driverConfig?: Partial<OpenAIDriverConfig> } = {}): Promise<Response> {
   const config = { ...getConfig(), ...options.driverConfig }
   return fetchWithRetry(`${config.baseUrl || DEFAULT_BASE_URL}/chat/completions`, {
     method: 'POST',
@@ -230,7 +229,7 @@ function postCompletion(body: Record<string, unknown>, options: Pick<ChatComplet
     },
     body: JSON.stringify(body),
     ...(options.signal ? { signal: options.signal } : {}),
-  }, options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries })
+  }, { ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }), timeoutMs: options.timeoutMs, stream: body.stream === true })
 }
 
 /**
@@ -553,7 +552,11 @@ export async function transcribe(
     throw new Error(`OpenAI Whisper API error: ${error}`)
   }
 
-  return response.json()
+  // `text`, `srt` and `vtt` answer with the transcript itself, not with JSON.
+  const format = options.responseFormat ?? 'json'
+  return format === 'json' || format === 'verbose_json'
+    ? await response.json() as { text: string }
+    : { text: await response.text() }
 }
 
 /**

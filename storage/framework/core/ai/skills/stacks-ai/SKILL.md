@@ -100,8 +100,15 @@ messages.push(assistantTurn(result), toolResultsTurn(
   schema is sent closed (`additionalProperties: false`), and numeric and length
   limits are left out of what is sent; `generateObject()` still checks them.
 - Current Claude models (Opus 5.5, Sonnet 5.5) refuse a forced
-  `toolChoice` (`'required'` / `{ name }`) and a non-default `temperature` or
-  `topP` with a 400. The framework sets neither itself; leave them unset.
+  `toolChoice` (`'required'` / `{ name }`) with a 400; leave it unset. Models
+  that refuse `temperature` and `topP` (Claude since Opus 4.7, OpenAI's
+  reasoning models) are never sent them, so a value set for them has no effect.
+- `timeoutMs` limits a whole answer (default ten minutes), or, when streaming,
+  the silence between two parts (default two minutes). `0` waits forever.
+- `createAIBudgetGuard({ maxCostUsd })` stops a tenant with
+  `AIUnpricedModelError` once it used a model without a known price. Name the
+  price with `registerModelPricing()`, or pass `unpricedModels: 'warn'` or
+  `'allow'`. Ollama models are free and never count.
 - Ollama refuses `toolChoice: 'required'` / `{ name }`; it cannot force a call.
 - Streaming takes the same `tools`. `streamChat()` yields text and returns the
   full `AIResult` (with `toolCalls`) when it ends; `streamChatEvents()` yields
@@ -185,7 +192,8 @@ Load these reference files only when the task touches their scope:
 - The buddy assistant has git integration (commit, push, apply changes)
 - Claude Agent SDK wraps the Claude Code CLI for agentic workflows
 - A Bedrock id as `default` selects the Bedrock driver; it never reaches api.anthropic.com
-- Sentiment/classification use AI models - they're not rule-based
+- Sentiment/classification use AI models - they're not rule-based. They throw when the
+  model gives no usable answer, so handle the error rather than expect a neutral result
 
 ## Usage, retries and multimodal messages
 

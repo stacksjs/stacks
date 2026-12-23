@@ -6,6 +6,7 @@
  */
 
 import type { AIDriver, AIDriverConfig, AIMessage, AIResult, AIStreamEvent, AIToolCall, ChatCompletionOptions, OllamaAPIResponse } from '../../types'
+import { fetchWithDeadline } from '../../utils/deadline'
 import { ndjson, streamText } from '../../utils/stream'
 import { parseToolArguments, toOllamaMessages } from '../../utils/tools'
 import { recordUsage } from '../../utils/usage'
@@ -48,10 +49,9 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
     name: 'Ollama',
 
     async process(command: string, systemPrompt: string, history: AIMessage[]): Promise<string> {
-      const response = await fetch(`${host}/api/chat`, {
+      const response = await fetchWithDeadline(`${host}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(60_000),
         body: JSON.stringify({
           model,
           messages: [
@@ -73,10 +73,9 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
     },
 
     async *stream(command: string, systemPrompt: string, history: AIMessage[]): AsyncGenerator<string> {
-      const response = await fetch(`${host}/api/chat`, {
+      const response = await fetchWithDeadline(`${host}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(60_000),
         body: JSON.stringify({
           model,
           messages: [
@@ -86,7 +85,7 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
           ],
           stream: true,
         }),
-      })
+      }, { stream: true })
 
       if (!response.ok) {
         const error = await response.text()
@@ -108,10 +107,9 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
 
     async embed(input: string | string[]): Promise<number[] | number[][]> {
       const inputs = Array.isArray(input) ? input : [input]
-      const response = await fetch(`${host}/api/embed`, {
+      const response = await fetchWithDeadline(`${host}/api/embed`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(60_000),
         body: JSON.stringify({
           model: embeddingModel,
           input: inputs,
@@ -216,12 +214,12 @@ export async function chat(
 ): Promise<AIResult> {
   const config = { ...getConfig(), ...options.driverConfig }
   const startedAt = Date.now()
-  const response = await fetch(`${config.host}/api/chat`, {
+  const response = await fetchWithDeadline(`${config.host}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(chatRequest(messages, options, false)),
-    signal: options.signal ?? AbortSignal.timeout(60_000),
-  })
+    signal: options.signal,
+  }, { timeoutMs: options.timeoutMs })
 
   if (!response.ok) {
     const error = await response.text()
@@ -270,12 +268,12 @@ export async function* streamChatEvents(
   const config = { ...getConfig(), ...options.driverConfig }
   const startedAt = Date.now()
   const body = chatRequest(messages, options, true)
-  const response = await fetch(`${config.host}/api/chat`, {
+  const response = await fetchWithDeadline(`${config.host}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: options.signal ?? AbortSignal.timeout(60_000),
-  })
+    signal: options.signal,
+  }, { timeoutMs: options.timeoutMs, stream: true })
 
   if (!response.ok) {
     const error = await response.text()
@@ -367,10 +365,10 @@ export async function generate(
 ): Promise<AIResult> {
   const config = getConfig()
 
-  const response = await fetch(`${config.host}/api/generate`, {
+  const response = await fetchWithDeadline(`${config.host}/api/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    signal: options.signal ?? AbortSignal.timeout(60_000),
+    signal: options.signal,
     body: JSON.stringify({
       model: options.model || config.model,
       prompt,
@@ -413,10 +411,9 @@ export async function embed(
   const embeddingModel = model || config.embeddingModel
 
   const inputs = Array.isArray(input) ? input : [input]
-  const response = await fetch(`${config.host}/api/embed`, {
+  const response = await fetchWithDeadline(`${config.host}/api/embed`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(60_000),
     body: JSON.stringify({
       model: embeddingModel,
       input: inputs,

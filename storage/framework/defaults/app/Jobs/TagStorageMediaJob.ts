@@ -96,7 +96,8 @@ export default new Job({
       const { data } = await client.generateObject<{ tags: string[] }>(
         [{ role: 'user', content }],
         TAG_SCHEMA as unknown as Record<string, unknown>,
-        { maxTokens: 300, temperature: 0 },
+        // Room for a model that thinks before it answers; the tags need little.
+        { maxTokens: 2_000 },
       )
 
       const suggested = Array.isArray(data?.tags) ? data.tags.slice(0, limit) : []

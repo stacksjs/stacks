@@ -33,7 +33,6 @@ export default new Action({
         {
           system: buddySystemPrompt(),
           maxTokens: 1_200,
-          temperature: 0.2,
         },
       )
 

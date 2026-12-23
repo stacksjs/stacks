@@ -9,6 +9,7 @@ import type { AIResult, ConfiguredAIOptions } from './types'
 import { anthropicApiVersion } from './drivers/anthropic'
 import { orderedEmbeddings } from './drivers/openai'
 import { DEFAULT_ANTHROPIC_MODEL } from './models'
+import { anthropicText, openaiLimits, samplingFor } from './utils/request-shape'
 import { fetchWithRetry } from './utils/retry'
 import { recordUsage } from './utils/usage'
 
@@ -496,7 +497,7 @@ async function ragWithAnthropic(
 
   const response = await fetchWithRetry(`${baseUrl}/messages`, {
     method: 'POST',
-    signal: options.signal ?? AbortSignal.timeout(60_000),
+    signal: options.signal,
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': apiKey,
@@ -505,7 +506,7 @@ async function ragWithAnthropic(
     body: JSON.stringify({
       model,
       max_tokens: options.maxTokens || driver?.maxTokens || 4096,
-      temperature: options.temperature,
+      ...samplingFor(model, { temperature: options.temperature }, anthropicApiVersion(options.anthropicVersion || driver?.anthropicVersion)),
       system: systemPrompt,
       messages: [{ role: 'user', content: prompt }],
     }),
@@ -517,7 +518,7 @@ async function ragWithAnthropic(
   }
 
   const data = (await response.json()) as {
-    content?: Array<{ text?: string }>
+    content?: Array<{ type?: string, text?: string }>
     model?: string
     usage?: { input_tokens?: number, output_tokens?: number }
     stop_reason?: string
@@ -540,7 +541,7 @@ async function ragWithAnthropic(
   })
 
   return {
-    content: data.content?.[0]?.text ?? '',
+    content: anthropicText(data.content),
     model: resolvedModel,
     usage: {
       promptTokens,
@@ -569,15 +570,14 @@ async function ragWithOpenAI(
 
   const response = await fetchWithRetry(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    signal: options.signal ?? AbortSignal.timeout(60_000),
+    signal: options.signal,
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
       model,
-      max_tokens: options.maxTokens || driver?.maxTokens || 4096,
-      temperature: options.temperature,
+      ...openaiLimits(model, { maxTokens: options.maxTokens || driver?.maxTokens || 4096, temperature: options.temperature }),
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: prompt },
@@ -639,7 +639,7 @@ async function ragWithOllama(
 
   const response = await fetchWithRetry(`${host}/api/chat`, {
     method: 'POST',
-    signal: options.signal ?? AbortSignal.timeout(60_000),
+    signal: options.signal,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,

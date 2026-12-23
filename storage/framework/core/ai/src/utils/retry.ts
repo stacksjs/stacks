@@ -17,6 +17,8 @@
  * key, malformed request) that won't clear with more retries.
  */
 
+import { fetchWithDeadline } from './deadline'
+
 /**
  * Configurable retry policy. Defaults are tuned for the typical
  * "Anthropic returned 429, try again in 3s" case without being so
@@ -30,9 +32,15 @@ export interface RetryConfig {
   baseDelayMs?: number
   /** Cap on any single delay in ms. Default: 30s. */
   maxDelayMs?: number
+  /** See {@link DeadlineOptions}: ten minutes for a whole answer, per attempt. */
+  timeoutMs?: number
+  /** The answer is read as it arrives, so the limit is on silence, not on its length. */
+  stream?: boolean
 }
 
-const DEFAULT_RETRY: Required<RetryConfig> = {
+type BackoffConfig = Required<Pick<RetryConfig, 'maxRetries' | 'baseDelayMs' | 'maxDelayMs'>>
+
+const DEFAULT_RETRY: BackoffConfig = {
   maxRetries: 3,
   baseDelayMs: 500,
   maxDelayMs: 30_000,
@@ -52,33 +60,21 @@ export async function fetchWithRetry(
   config: RetryConfig = {},
 ): Promise<Response> {
   const rawCfg = { ...DEFAULT_RETRY, ...config }
-  const cfg: Required<RetryConfig> = {
+  const cfg: BackoffConfig = {
     maxRetries: Number.isFinite(rawCfg.maxRetries) ? Math.max(0, Math.floor(rawCfg.maxRetries)) : DEFAULT_RETRY.maxRetries,
     baseDelayMs: Number.isFinite(rawCfg.baseDelayMs) ? Math.max(0, rawCfg.baseDelayMs) : DEFAULT_RETRY.baseDelayMs,
     maxDelayMs: Number.isFinite(rawCfg.maxDelayMs) ? Math.max(0, rawCfg.maxDelayMs) : DEFAULT_RETRY.maxDelayMs,
   }
   let lastResponse: Response | undefined
 
-  const timeoutMs = typeof (config as { timeoutMs?: number }).timeoutMs === 'number'
-    ? (config as { timeoutMs?: number }).timeoutMs!
-    : 60_000
-
   const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
   for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
     callerSignal?.throwIfAborted()
-    let signal = callerSignal
-    if (timeoutMs > 0) {
-      const timerSignal = AbortSignal.timeout(timeoutMs)
-      signal = signal
-        ? (typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timerSignal]) : signal)
-        : timerSignal
-    }
-    const requestInit: RequestInit = signal ? { ...init, signal } : (init ?? {})
     // A fetch consumes a Request body. Keep the original for the final attempt.
     const request = input instanceof Request && input.body && init?.body == null && attempt < cfg.maxRetries
       ? input.clone()
       : input
-    lastResponse = await fetch(request, requestInit)
+    lastResponse = await fetchWithDeadline(request, init, { timeoutMs: config.timeoutMs, stream: config.stream })
 
     // 2xx — done.
     if (lastResponse.ok) return lastResponse
@@ -159,7 +155,7 @@ function parseRetryAfter(header: string | null): number | null {
  * herding traffic better when many clients retry the same upstream
  * after a brief outage.
  */
-function exponentialBackoff(attempt: number, cfg: Required<RetryConfig>): number {
+function exponentialBackoff(attempt: number, cfg: BackoffConfig): number {
   if (cfg.baseDelayMs === 0 || cfg.maxDelayMs === 0) return 0
   const cap = Math.min(cfg.baseDelayMs * 2 ** attempt, cfg.maxDelayMs)
   return Math.random() * cap

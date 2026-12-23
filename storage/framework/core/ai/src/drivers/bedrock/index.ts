@@ -11,6 +11,7 @@ import type { ConverseCommandInput, ConverseCommandOutput } from '@stacksjs/ts-c
 import type { AIMessage, AIMessageContent, AIResult, AIStreamEvent, AIToolCall, ChatCompletionOptions } from '../../types'
 import { anthropicJsonSchema } from '../anthropic'
 import { converse, converseStream } from '../../utils/client-bedrock-runtime'
+import { samplingFor } from '../../utils/request-shape'
 import { streamText } from '../../utils/stream'
 import { parseToolArguments } from '../../utils/tools'
 import { raceAbort } from '../../utils/abort'
@@ -182,8 +183,9 @@ function converseRequest(messages: AIMessage[], options: ChatCompletionOptions &
   const inferenceConfig: NonNullable<ConverseCommandInput['inferenceConfig']> = {}
   const maxTokens = options.maxTokens ?? config.maxTokens
   if (maxTokens !== undefined) inferenceConfig.maxTokens = maxTokens
-  if (options.temperature !== undefined) inferenceConfig.temperature = options.temperature
-  if (options.topP !== undefined) inferenceConfig.topP = options.topP
+  const { temperature, topP } = samplingFor(model, options)
+  if (temperature !== undefined) inferenceConfig.temperature = temperature
+  if (topP !== undefined) inferenceConfig.topP = topP
   if (options.stop !== undefined) inferenceConfig.stopSequences = Array.isArray(options.stop) ? options.stop : [options.stop]
 
   const system = options.responseFormat?.type === 'json_object'

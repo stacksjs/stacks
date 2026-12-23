@@ -26,21 +26,50 @@ export const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5-5'
 export const DEFAULT_ANTHROPIC_FAST_MODEL = 'claude-haiku-4-5'
 export const DEFAULT_BEDROCK_FAST_MODEL = 'global.anthropic.claude-haiku-4-5-20251001-v1:0'
 
+export interface ModelPricingRate {
+  /** USD per 1,000,000 input / prompt tokens. */
+  inputPerMillion: number
+  /** USD per 1,000,000 output / completion tokens. */
+  outputPerMillion: number
+  /** Rates for a whole request whose prompt is longer than `overTokens`, on models priced by length. */
+  longPrompt?: { overTokens: number, inputPerMillion: number, outputPerMillion: number }
+}
+
 /**
  * Built-in USD per-million-token pricing entries for first-party Anthropic
  * Claude models. Kept here alongside the default ids so every Claude model id
  * in `@stacksjs/ai` lives in one place.
+ *
+ * From https://platform.claude.com/docs/en/about-claude/pricing, 2026-12-22.
  */
-export const ANTHROPIC_MODEL_PRICING: Record<string, { inputPerMillion: number, outputPerMillion: number }> = {
-  [DEFAULT_ANTHROPIC_MODEL]: { inputPerMillion: 3, outputPerMillion: 15 },
-  [DEFAULT_ANTHROPIC_FAST_MODEL]: { inputPerMillion: 0.8, outputPerMillion: 4 },
-  'claude-opus-5-5': { inputPerMillion: 15, outputPerMillion: 75 },
-  'claude-opus-4-6': { inputPerMillion: 15, outputPerMillion: 75 },
-  'claude-sonnet-4-6': { inputPerMillion: 3, outputPerMillion: 15 },
-  'claude-opus-4-5': { inputPerMillion: 15, outputPerMillion: 75 },
-  'claude-sonnet-4-5': { inputPerMillion: 3, outputPerMillion: 15 },
+export const ANTHROPIC_MODEL_PRICING: Record<string, ModelPricingRate> = {
+  'claude-fable-5-2': { inputPerMillion: 8, outputPerMillion: 40 },
+  'claude-mythos-5-2': { inputPerMillion: 8, outputPerMillion: 40 },
+  'claude-fable-5-1': { inputPerMillion: 10, outputPerMillion: 50 },
+  'claude-mythos-5-1': { inputPerMillion: 10, outputPerMillion: 50 },
+  'claude-fable-5': { inputPerMillion: 10, outputPerMillion: 50 },
+  'claude-mythos-5': { inputPerMillion: 10, outputPerMillion: 50 },
+  'claude-opus-5-6': { inputPerMillion: 4, outputPerMillion: 20 },
+  'claude-opus-5-5': { inputPerMillion: 4, outputPerMillion: 20 },
+  'claude-opus-5': { inputPerMillion: 5, outputPerMillion: 25 },
+  'claude-opus-4-8': { inputPerMillion: 5, outputPerMillion: 25 },
+  'claude-opus-4-7': { inputPerMillion: 5, outputPerMillion: 25 },
+  'claude-opus-4-6': { inputPerMillion: 5, outputPerMillion: 25 },
+  'claude-opus-4-5': { inputPerMillion: 5, outputPerMillion: 25 },
+  'claude-opus-4-1': { inputPerMillion: 15, outputPerMillion: 75 },
   'claude-opus-4': { inputPerMillion: 15, outputPerMillion: 75 },
+  'claude-sonnet-5-6': { inputPerMillion: 2, outputPerMillion: 10 },
+  'claude-sonnet-5-5': { inputPerMillion: 2, outputPerMillion: 10 },
+  'claude-sonnet-5': { inputPerMillion: 2, outputPerMillion: 10 },
+  'claude-sonnet-4-6': { inputPerMillion: 3, outputPerMillion: 15 },
+  'claude-sonnet-4-5': { inputPerMillion: 3, outputPerMillion: 15 },
   'claude-sonnet-4': { inputPerMillion: 3, outputPerMillion: 15 },
+  'claude-haiku-5-5': {
+    inputPerMillion: 0.1,
+    outputPerMillion: 0.5,
+    longPrompt: { overTokens: 100_000, inputPerMillion: 0.5, outputPerMillion: 2.5 },
+  },
+  'claude-haiku-4-5': { inputPerMillion: 1, outputPerMillion: 5 },
   'claude-3-7-sonnet': { inputPerMillion: 3, outputPerMillion: 15 },
   'claude-3-5-sonnet': { inputPerMillion: 3, outputPerMillion: 15 },
   'claude-3-5-haiku': { inputPerMillion: 0.8, outputPerMillion: 4 },

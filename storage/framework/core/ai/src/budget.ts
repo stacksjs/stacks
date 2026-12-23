@@ -1,16 +1,13 @@
 /**
  * AI Model Pricing, Cost Calculation & Per-Tenant Budget Guard.
  */
+import type { ModelPricingRate } from './models'
 import type { UsageRecord } from './utils/usage'
+import process from 'node:process'
 import { ANTHROPIC_MODEL_PRICING } from './models'
 import { onUsage } from './utils/usage'
 
-export interface ModelPricingRate {
-  /** USD per 1,000,000 input / prompt tokens. */
-  inputPerMillion: number
-  /** USD per 1,000,000 output / completion tokens. */
-  outputPerMillion: number
-}
+export type { ModelPricingRate } from './models'
 
 /**
  * Built-in USD per-million-token pricing table for major Anthropic, OpenAI, and
@@ -21,6 +18,11 @@ export const MODEL_PRICING: Record<string, ModelPricingRate> = {
   ...ANTHROPIC_MODEL_PRICING,
 
   // OpenAI
+  'gpt-5': { inputPerMillion: 1.25, outputPerMillion: 10 },
+  'gpt-5-mini': { inputPerMillion: 0.25, outputPerMillion: 2 },
+  'gpt-5-nano': { inputPerMillion: 0.05, outputPerMillion: 0.4 },
+  'gpt-5.4-mini': { inputPerMillion: 0.75, outputPerMillion: 4.5 },
+  'gpt-5.4-nano': { inputPerMillion: 0.2, outputPerMillion: 1.25 },
   'gpt-4.1': { inputPerMillion: 2, outputPerMillion: 8 },
   'gpt-4.1-mini': { inputPerMillion: 0.4, outputPerMillion: 1.6 },
   'gpt-4.1-nano': { inputPerMillion: 0.1, outputPerMillion: 0.4 },
@@ -68,9 +70,13 @@ export function registerModelPricing(model: string, rates: ModelPricingRate): vo
   ) {
     throw new RangeError('Model pricing rates must be finite non-negative numbers')
   }
+  const long = rates.longPrompt
+  if (long && ![long.overTokens, long.inputPerMillion, long.outputPerMillion].every(value => Number.isFinite(value) && value >= 0))
+    throw new RangeError('Long-prompt pricing must be finite non-negative numbers')
   customPricing.set(model.trim().toLowerCase(), {
     inputPerMillion: rates.inputPerMillion,
     outputPerMillion: rates.outputPerMillion,
+    ...(long ? { longPrompt: { ...long } } : {}),
   })
 }
 
@@ -80,6 +86,13 @@ function normalizeModelLookup(model: string): string {
     .toLowerCase()
     .replace(/^(?:global|us|us-gov|eu|apac|jp|au|ca)\./, '')
 }
+
+/**
+ * What may follow a built-in name and still be the same model: a snapshot
+ * date, a Bedrock version, or an alias. Anything else names another model,
+ * and pricing `gpt-5-pro` as `gpt-5` would be a guess.
+ */
+const SAME_MODEL_SUFFIX = /^(?:[-@]\d{4,}.*|-v\d.*|:.*|-latest|-preview)$/
 
 /**
  * Look up pricing rates for a model id. Checks custom registrations first,
@@ -105,22 +118,17 @@ export function getModelPricing(model: string): ModelPricingRate | undefined {
   // Strip provider prefix (e.g. `anthropic.<model>-v1:0` -> `<model>-v1:0`)
   const withoutProvider = normalized.includes('.') ? normalized.slice(normalized.indexOf('.') + 1) : normalized
 
-  const allEntries: Array<[string, ModelPricingRate]> = [
-    ...customPricing.entries(),
-    ...Object.entries(MODEL_PRICING),
-  ]
-
   let bestMatch: { length: number, rate: ModelPricingRate } | undefined
-  for (const [key, rate] of allEntries) {
-    const matches = normalized === key
-      || normalized.startsWith(`${key}-`)
-      || normalized.startsWith(`${key}:`)
-      || withoutProvider === key
-      || withoutProvider.startsWith(`${key}-`)
-      || withoutProvider.startsWith(`${key}:`)
+  const consider = (key: string, rate: ModelPricingRate, accepts: (suffix: string) => boolean): void => {
+    const matches = [normalized, withoutProvider].some(name => name.startsWith(key) && accepts(name.slice(key.length)))
     if (matches && (!bestMatch || key.length > bestMatch.length))
       bestMatch = { length: key.length, rate }
   }
+  // A name the application registered covers everything under it.
+  for (const [key, rate] of customPricing)
+    consider(key, rate, suffix => suffix === '' || suffix.startsWith('-') || suffix.startsWith(':'))
+  for (const [key, rate] of Object.entries(MODEL_PRICING))
+    consider(key, rate, suffix => suffix === '' || SAME_MODEL_SUFFIX.test(suffix))
 
   return bestMatch?.rate
 }
@@ -137,7 +145,8 @@ function nonNegativeFinite(value: number | undefined): number {
 
 /**
  * Calculate USD cost for a model call from its token usage. Returns `0` when
- * the model has no known pricing entry (e.g. local Ollama models).
+ * the model has no known pricing entry (e.g. local Ollama models), so check
+ * {@link getModelPricing} first where an unknown price must not pass as free.
  */
 export function calculateCostUsd(model: string, usage: TokenUsageInput): number {
   const rates = getModelPricing(model)
@@ -151,8 +160,11 @@ export function calculateCostUsd(model: string, usage: TokenUsageInput): number 
   const effectivePrompt = promptTokens || Math.max(0, total - completionTokens)
   const effectiveCompletion = completionTokens || Math.max(0, total - effectivePrompt)
 
-  const cost = (effectivePrompt / 1_000_000) * rates.inputPerMillion
-    + (effectiveCompletion / 1_000_000) * rates.outputPerMillion
+  const { inputPerMillion, outputPerMillion } = rates.longPrompt && effectivePrompt > rates.longPrompt.overTokens
+    ? rates.longPrompt
+    : rates
+  const cost = (effectivePrompt / 1_000_000) * inputPerMillion
+    + (effectiveCompletion / 1_000_000) * outputPerMillion
   return Math.round(cost * 1e10) / 1e10
 }
 
@@ -174,6 +186,24 @@ export class AIBudgetExceededError extends Error {
   }
 }
 
+/** A cost limit cannot be kept, because a model that was used has no known price. */
+export class AIUnpricedModelError extends Error {
+  readonly tenantId: string
+  readonly models: string[]
+
+  constructor(params: { tenantId: string, models: string[] }) {
+    const names = params.models.map(model => `"${model}"`).join(', ')
+    super(
+      `The AI cost budget for "${params.tenantId}" cannot be enforced: ${names} has no known price. `
+      + `Call registerModelPricing('${params.models[0]}', { inputPerMillion, outputPerMillion }), `
+      + `or pass unpricedModels: 'allow' to leave such models out of the budget.`,
+    )
+    this.name = 'AIUnpricedModelError'
+    this.tenantId = params.tenantId
+    this.models = params.models
+  }
+}
+
 export interface BudgetUsageSnapshot {
   tenantId: string
   costUsd: number
@@ -182,6 +212,8 @@ export interface BudgetUsageSnapshot {
   totalTokens: number
   requests: number
   windowStartedAt: number
+  /** Tokens used on models without a known price, which `costUsd` leaves out until one is registered. */
+  unpriced?: Record<string, { promptTokens: number, completionTokens: number }>
 }
 
 export interface BudgetStore {
@@ -194,6 +226,13 @@ export interface BudgetStore {
 export interface AIBudgetGuardOptions {
   /** Maximum spend in USD per tenant per window. */
   maxCostUsd?: number
+  /**
+   * What a model without a known price does to a `maxCostUsd` budget. Its cost
+   * is unknown, not zero, so by default (`'error'`) the budget stops the tenant
+   * until `registerModelPricing()` names the price. `'warn'` logs it once and
+   * `'allow'` ignores it. Models run by Ollama are free and never count.
+   */
+  unpricedModels?: 'error' | 'warn' | 'allow'
   /** Maximum total tokens per tenant per window. */
   maxTokens?: number
   /** Sliding/fixed window duration in milliseconds. Omit for lifetime accumulation. */
@@ -223,6 +262,8 @@ export interface BudgetReservation {
 
 export interface BudgetRecordInput {
   tenantId?: string
+  /** Set to `'ollama'` for a model that runs locally and costs nothing. */
+  provider?: string
   model?: string
   costUsd?: number
   promptTokens?: number
@@ -238,6 +279,8 @@ export interface BudgetRemaining {
 export class BudgetGuard {
   private readonly maxCostUsd?: number
   private readonly maxTokens?: number
+  private readonly unpricedModels: 'error' | 'warn' | 'allow'
+  private readonly warnedModels = new Set<string>()
   private readonly windowMs?: number
   private readonly maxTenants: number
   private readonly store: BudgetStore
@@ -261,6 +304,7 @@ export class BudgetGuard {
 
     this.maxCostUsd = options.maxCostUsd
     this.maxTokens = options.maxTokens
+    this.unpricedModels = options.unpricedModels ?? 'error'
     this.windowMs = options.windowMs
     this.maxTenants = options.maxTenants !== undefined ? Math.floor(options.maxTenants) : 10_000
     this.defaultTenant = options.defaultTenant ?? 'default'
@@ -335,9 +379,46 @@ export class BudgetGuard {
           promptTokens: record.promptTokens,
           completionTokens: record.completionTokens,
           totalTokens: record.totalTokens,
+          unpricedModel: this.unpricedModel(record.model, record.provider),
         })
       })
     }
+  }
+
+  /** The model's name when a cost budget cannot price it. */
+  private unpricedModel(model: string | undefined, provider: string | undefined): string | undefined {
+    if (this.maxCostUsd === undefined || this.unpricedModels === 'allow' || !model || provider === 'ollama' || getModelPricing(model))
+      return undefined
+    if (this.unpricedModels === 'error')
+      return model
+    if (!this.warnedModels.has(model)) {
+      this.warnedModels.add(model)
+      process.emitWarning(`"${model}" has no known price, so the AI cost budget does not count it. Call registerModelPricing() to include it.`)
+    }
+    return undefined
+  }
+
+  private assertPriced(tenantId: string, snapshot: BudgetUsageSnapshot): void {
+    const models = Object.keys(snapshot.unpriced ?? {})
+    if (this.maxCostUsd !== undefined && this.unpricedModels === 'error' && models.length > 0)
+      throw new AIUnpricedModelError({ tenantId, models })
+  }
+
+  /** Add what was used before its price was registered. */
+  private settleUnpriced(snapshot: BudgetUsageSnapshot): BudgetUsageSnapshot {
+    const entries = Object.entries(snapshot.unpriced ?? {})
+    const priced = entries.filter(([model]) => getModelPricing(model))
+    if (priced.length === 0)
+      return snapshot
+    const { unpriced: _settled, ...rest } = snapshot
+    const waiting = entries.filter(([model]) => !getModelPricing(model))
+    const settled: BudgetUsageSnapshot = {
+      ...rest,
+      costUsd: Math.round((nonNegativeFinite(snapshot.costUsd) + priced.reduce((sum, [model, tokens]) => sum + calculateCostUsd(model, tokens), 0)) * 1e10) / 1e10,
+      ...(waiting.length > 0 ? { unpriced: Object.fromEntries(waiting) } : {}),
+    }
+    this.store.set(snapshot.tenantId, settled)
+    return settled
   }
 
   private getReservedTotals(tenantId: string): { costUsd: number, tokens: number } {
@@ -366,7 +447,7 @@ export class BudgetGuard {
       this.store.set(tenantId, fresh)
       return fresh
     }
-    return existing
+    return this.settleUnpriced(existing)
   }
 
   private applyUsage(entry: {
@@ -375,6 +456,7 @@ export class BudgetGuard {
     promptTokens: number
     completionTokens: number
     totalTokens: number
+    unpricedModel?: string
   }): BudgetUsageSnapshot {
     const current = this.getActiveSnapshot(entry.tenantId)
     const safeCost = nonNegativeFinite(entry.costUsd)
@@ -388,6 +470,16 @@ export class BudgetGuard {
     const baseTotal = nonNegativeFinite(current.totalTokens)
     const baseRequests = nonNegativeFinite(current.requests)
 
+    const unpriced = { ...current.unpriced }
+    if (entry.unpricedModel) {
+      const before = unpriced[entry.unpricedModel]
+      unpriced[entry.unpricedModel] = {
+        // A total with no split counts as input, as calculateCostUsd() does.
+        promptTokens: (before?.promptTokens ?? 0) + safeTotal - safeCompletion,
+        completionTokens: (before?.completionTokens ?? 0) + safeCompletion,
+      }
+    }
+
     const updated: BudgetUsageSnapshot = {
       tenantId: entry.tenantId,
       costUsd: Math.round((baseCost + safeCost) * 1e10) / 1e10,
@@ -396,6 +488,7 @@ export class BudgetGuard {
       totalTokens: baseTotal + safeTotal,
       requests: baseRequests + 1,
       windowStartedAt: current.windowStartedAt,
+      ...(Object.keys(unpriced).length > 0 ? { unpriced } : {}),
     }
     this.store.set(entry.tenantId, updated)
     return updated
@@ -413,10 +506,12 @@ export class BudgetGuard {
   /**
    * Assert that `tenantId` is within budget (accounting for active in-flight
    * reservations and an optional upcoming estimate). Throws
-   * {@link AIBudgetExceededError} if over limit.
+   * {@link AIBudgetExceededError} if over limit, and
+   * {@link AIUnpricedModelError} if a cost limit cannot be worked out.
    */
   check(tenantId: string = this.defaultTenant, estimate?: { costUsd?: number, tokens?: number }): void {
     const snap = this.getActiveSnapshot(tenantId)
+    this.assertPriced(tenantId, snap)
     const reserved = this.getReservedTotals(tenantId)
     const estCost = nonNegativeFinite(estimate?.costUsd)
     const estTokens = nonNegativeFinite(estimate?.tokens)
@@ -514,7 +609,9 @@ export class BudgetGuard {
       promptTokens,
       completionTokens,
       totalTokens,
+      unpricedModel: entry.costUsd === undefined ? this.unpricedModel(entry.model, entry.provider) : undefined,
     })
+    this.assertPriced(tenantId, updated)
 
     if (this.maxCostUsd !== undefined && updated.costUsd > this.maxCostUsd) {
       throw new AIBudgetExceededError({

@@ -1407,7 +1407,6 @@ export async function generatePageWithAI(
         {
           system: pageBuilderAISystemPrompt(),
           maxTokens: 2_400,
-          temperature: 0.4,
         },
       )
 

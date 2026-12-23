@@ -6,6 +6,7 @@
  */
 
 import type { AIDriver, AIDriverConfig, AIMessage, AIResult, AIStreamEvent, AIToolCall, ChatCompletionOptions, ClaudeAPIResponse, ClaudeStreamEvent } from '../../types'
+import { anthropicText, samplingFor } from '../../utils/request-shape'
 import { fetchWithRetry } from '../../utils/retry'
 import { sseJson, streamText } from '../../utils/stream'
 import { parseToolArguments } from '../../utils/tools'
@@ -100,11 +101,11 @@ export function createAnthropicDriver(config: AnthropicDriverConfig): AIDriver {
         throw new Error(`Claude API error: ${error}`)
       }
 
-      const data = (await response.json()) as ClaudeAPIResponse
-      if (!data.content || data.content.length === 0) {
-        throw new Error('Claude API returned empty content')
-      }
-      return data.content[0]!.text
+      const data = (await response.json()) as ClaudeAPIResponse & { stop_reason?: string }
+      const text = anthropicText(data.content)
+      if (!text)
+        throw new Error(`Claude API returned no text${data.stop_reason ? ` (stop reason: ${data.stop_reason})` : ''}`)
+      return text
     },
 
     async *stream(command: string, systemPrompt: string, history: AIMessage[]): AsyncGenerator<string> {
@@ -126,7 +127,7 @@ export function createAnthropicDriver(config: AnthropicDriverConfig): AIDriver {
           stream: true,
           messages: [...history, { role: 'user', content: command }],
         }),
-      })
+      }, { stream: true })
 
       if (!response.ok) {
         const error = await response.text()
@@ -180,12 +181,13 @@ function messagesRequest(
   //
   // `temperature` and `top_p` go out only when the caller set them:
   // undefined is dropped by JSON.stringify. Current models refuse
-  // non-default sampling values, so the framework never sets one itself.
+  // non-default sampling values, so `samplingFor` leaves them out there.
+  const sampling = samplingFor(model, { temperature, topP }, anthropicApiVersion(config.anthropicVersion))
   const body: Record<string, unknown> = {
     model,
     max_tokens: maxTokens,
-    temperature,
-    top_p: topP,
+    temperature: sampling.temperature,
+    top_p: sampling.topP,
     stop_sequences: stop ? (Array.isArray(stop) ? stop : [stop]) : undefined,
     system: responseFormat?.type === 'json_object' ? withJsonObjectInstruction(system) : system,
     messages: normalizeMessagesForProvider(messages, 'anthropic'),
@@ -212,7 +214,7 @@ function messagesRequest(
   return body
 }
 
-function postMessages(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries'> & { driverConfig?: Partial<AnthropicDriverConfig> } = {}): Promise<Response> {
+function postMessages(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries' | 'timeoutMs'> & { driverConfig?: Partial<AnthropicDriverConfig> } = {}): Promise<Response> {
   const config = { ...getConfig(), ...options.driverConfig }
   const baseUrl = (config.baseUrl || BASE_URL).replace(/\/$/, '')
   return fetchWithRetry(`${baseUrl}/messages`, {
@@ -224,7 +226,7 @@ function postMessages(body: Record<string, unknown>, options: Pick<ChatCompletio
     },
     body: JSON.stringify(body),
     ...(options.signal ? { signal: options.signal } : {}),
-  }, options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries })
+  }, { ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }), timeoutMs: options.timeoutMs, stream: body.stream === true })
 }
 
 /**
