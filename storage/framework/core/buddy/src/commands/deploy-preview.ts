@@ -75,11 +75,16 @@ export function resolveDeploymentEnvironment(options: ResolveDeploymentEnvironme
  */
 export function undeclaredEnvironmentProblem(config: DeploymentPreviewConfig | undefined, environment: string, domain?: string): string | undefined {
   const declared = Object.keys(config?.environments ?? {})
-  if (environment === 'production' || domain || declared.length === 0 || declared.some(name => normalizeEnvironmentName(name) === environment))
+  if (environment === 'production' || domain || declared.length === 0 || declared.includes(environment))
     return undefined
   const domains = [...new Set(Object.values(config?.sites ?? {}).flatMap(site => strings(site?.domain)))]
   if (domains.length === 0)
     return undefined
+  // Everything downstream looks the environment up by its long name, so a
+  // short key is as good as none.
+  const short = declared.find(name => normalizeEnvironmentName(name) === environment)
+  if (short)
+    return `config/cloud.ts declares '${short}', which is read as '${environment}'. Rename it to '${environment}' under \`environments\`, and .env.${short} to .env.${environment}. As it is, this would deploy to production's addresses: ${domains.join(', ')}.`
   return `config/cloud.ts declares no '${environment}' environment (it has: ${declared.join(', ')}), so this would deploy to production's addresses: ${domains.join(', ')}. `
     + `Declare it under \`environments\`, for example ${environment}: { type: '${environment}', domainPrefix: '${environment}' }, or name an address with --domain.`
 }

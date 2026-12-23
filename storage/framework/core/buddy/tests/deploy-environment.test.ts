@@ -102,6 +102,8 @@ describe('naming the environment a deploy is for', () => {
   it('refuses one that would take production\'s addresses', () => {
     expect(undeclaredEnvironmentProblem(config, 'qa')).toContain('app.test')
     expect(undeclaredEnvironmentProblem(config, 'staging')).toBeUndefined()
+    // Declared under the short name, which nothing downstream looks up.
+    expect(undeclaredEnvironmentProblem({ ...config, environments: { stage: { domainPrefix: 'staging' } } }, 'staging')).toContain('Rename it to \'staging\'')
     expect(undeclaredEnvironmentProblem(config, 'production')).toBeUndefined()
     expect(undeclaredEnvironmentProblem(config, 'qa', 'qa.app.test')).toBeUndefined()
     expect(undeclaredEnvironmentProblem({ sites: config.sites } as any, 'qa')).toBeUndefined()

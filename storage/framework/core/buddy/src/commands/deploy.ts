@@ -1112,6 +1112,18 @@ done`,
   process.exit(ExitCode.FatalError)
 }
 
+/**
+ * The file an environment is deployed with. Development keeps its settings in
+ * `.env` until the project gives it a file of its own. Every other name reads
+ * its own: `qa` used to read development's, so its release went out with
+ * whatever the developer runs locally.
+ */
+function deployEnvFile(environment: string): string {
+  return environment === 'development' && !existsSync(p.projectPath('.env.development'))
+    ? '.env'
+    : envFileForEnvironment(environment)
+}
+
 export async function resolveDeployEnvValues(
   environment: string,
   tsCloudConfig?: { project?: { slug?: string } },
@@ -1122,11 +1134,7 @@ export async function resolveDeployEnvValues(
    */
   fileOverride?: string,
 ): Promise<Record<string, string>> {
-  // Any other environment reads its own file. It used to read development's,
-  // so a `qa` release went out with whatever the developer runs locally.
-  const fileName = fileOverride ?? (environment === 'development' && !existsSync(p.projectPath('.env.development'))
-    ? '.env'
-    : envFileForEnvironment(environment))
+  const fileName = fileOverride ?? deployEnvFile(environment)
   const filePath = p.projectPath(fileName)
   if (!existsSync(filePath))
     return {}
@@ -3405,7 +3413,7 @@ export async function runSshDeploy(args: {
   // Before the environment is read: a mailbox password generated later, by
   // the mail step, would be on the mail server and not in this release.
   if (!holdPublicTls && args.execution !== 'preview')
-    await ensureMailboxPasswords(log, args.envFile ?? envFileForEnvironment(environment))
+    await ensureMailboxPasswords(log, args.envFile ?? deployEnvFile(environment))
   const resolvedDeployEnv = await resolveDeployEnvValues(environment, tsCloudConfig, args.envFile)
   // The credentials the deploy itself runs on stay here: applied to this
   // process further down, never written to a site's .env on the box.
