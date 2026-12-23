@@ -7,7 +7,7 @@ import { isGeneratedMigration } from '@stacksjs/database/generated-migration-mar
 
 const importFiles = [
   'RUNTIME.md', 'actions.ts', 'controllers.ts', 'emails.ts', 'functions.ts', 'globals.ts',
-  'index.ts', 'jobs.ts', 'listeners.ts', 'middleware.ts', 'models.ts', 'policies.ts', 'sources.json',
+  'index.ts', 'jobs.ts', 'listeners.ts', 'middleware.ts', 'models.ts', 'policies.ts', 'sources.json', 'validators.ts',
 ].map(file => `storage/framework/auto-imports/${file}`).concat([
   'storage/framework/types/browser-auto-imports.d.ts',
   'storage/framework/types/server-auto-imports.d.ts',

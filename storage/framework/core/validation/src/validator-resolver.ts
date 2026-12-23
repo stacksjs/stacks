@@ -304,7 +304,7 @@ export async function lookupCustomValidator(
  * inline `defineValidator()` instance) into one or more concrete validator calls.
  */
 export async function resolveValidatorRef(
-  ref: ActionValidatorRef | readonly ActionValidatorRef[],
+  ref: ActionValidatorRef | readonly ActionValidatorRef[] | string | readonly (ActionValidatorRef | string)[],
   options?: ValidatorResolveOptions,
 ): Promise<ResolvedCustomValidatorCall[]> {
   if (isCustomValidator(ref)) {
