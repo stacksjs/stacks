@@ -173,7 +173,7 @@
         "@stacksjs/i18n": "workspace:*",
         "@stacksjs/image": "workspace:*",
         "@stacksjs/logging": "workspace:*",
-        "@stacksjs/logsmith": "^0.2.11",
+        "@stacksjs/logsmith": "^0.2.17",
         "@stacksjs/mobile": "workspace:*",
         "@stacksjs/notifications": "workspace:*",
         "@stacksjs/orm": "workspace:*",
