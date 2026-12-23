@@ -40,6 +40,12 @@ export default {
   // hosts share that network, or [] when nothing sits in front of the app.
   // trustedProxies: ['10.0.0.0/8'],
 
+  // A password in front of everything an environment serves. It is on wherever
+  // APP_ACCESS_PASSWORD is set, production included: `buddy protect staging`
+  // writes one to .env.staging. Name the environments that must never be
+  // served without it, and a deploy of one stops until it has a password.
+  // passwordProtection: { required: ['staging', 'development'] },
+
   firewall: {
     enabled: true,
     countryCodes: ['RU', 'IR'],

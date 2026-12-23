@@ -297,6 +297,34 @@ const envSchema = defineEnv({
     default: '',
   },
 
+  // A password in front of everything this environment serves
+  // (`buddy protect`). Unset leaves it open.
+  APP_ACCESS_PASSWORD: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  APP_ACCESS_USERNAME: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  // Comma-separated paths and addresses that need no password.
+  APP_ACCESS_ALLOW: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  APP_ACCESS_ALLOW_IPS: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  APP_ACCESS_COOKIE_DOMAIN: {
+    validation: schema.string(),
+    default: '',
+  },
+
   DEBUG: {
     validation: schema.boolean(),
     default: false,
