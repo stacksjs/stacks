@@ -66,14 +66,14 @@ vague description is a skill that never runs.
 The bundled set follows one shape, and yours should too:
 
 ```
-Use when <situation> - <branch>, <branch>, <branch>. Covers <package> and <config file>.
+Use when <situation> - <branch>, <branch>, <branch>. Covers <config file or path>.
 ```
 
 - **Front-load the trigger.** The first few words do the work.
 - **One trigger per branch.** Synonyms that rename a single case are one branch
   written twice.
-- **Keep the `Covers` clause.** It is how an agent holding a package name or a
-  file path finds the skill that owns it.
+- **Keep the `Covers` clause for paths.** It is how an agent holding a file path
+  finds the skill that owns it. Leave out a package the skill name already gives.
 - **Cut identity the body already carries.** The description does not need to
   explain what a queue is.
 

@@ -148,8 +148,14 @@ Claude setup adds links for new skills and refreshes existing generated skill
 entries. Framework skills and project overrides under `app/Skills/` use the
 same resolution order as a manual setup. Generated files installed with
 `--copy` can be replaced by the forced refresh; keep authored skill changes in
-`app/Skills/`. Existing authored `AGENTS.md`, real `CLAUDE.md`, and
+`app/Skills/`. An edited `AGENTS.md`, a real `CLAUDE.md`, and
 `.claude/launch.json` are preserved by setup.
+
+An `AGENTS.md` nobody has edited is replaced with the current starter. Setup
+compares it with every version Stacks has shipped, ignoring only measured
+counts, blank lines, and the publishing rule `buddy new` swaps. One changed or
+deleted line makes it yours, and it is never replaced. Setup also warns when the
+file is over 32 KB, because Codex reads no further than that.
 
 A failed agent refresh fails the upgrade and reports the provider's repair
 command. To refresh a provider separately:

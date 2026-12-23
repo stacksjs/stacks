@@ -37,7 +37,9 @@ buddy setup:ai claude --copy
 Existing files are never clobbered. A hand-edited `CLAUDE.md` or a customized
 skill directory is left alone unless you pass `--force`. Symlinks are the
 exception: those are refreshed on every run, so a rename or an upgrade
-re-points them.
+re-points them. So is an `AGENTS.md` that is still word for word a version
+Stacks shipped, since it would otherwise describe the framework of the day the
+app was created.
 
 ### What gets committed
 
