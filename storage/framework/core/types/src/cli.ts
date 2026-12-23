@@ -105,6 +105,15 @@ export interface CliOptions {
   forwardSignals?: boolean
 
   /**
+   * The command explains its own failure, as a compiler or a test runner does.
+   * A non-zero exit is then an ordinary answer: it comes back as an `Err`
+   * without being printed again or recorded as an application error.
+   *
+   * @default false
+   */
+  childReportsFailure?: boolean
+
+  /**
    * **Throw On A Non-Zero Exit**
    *
    * `execSync` returns the child's stdout and, historically, nothing else: the

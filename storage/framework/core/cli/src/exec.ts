@@ -167,6 +167,18 @@ function commandInput(options?: CliOptions): SpawnOptions.Writable {
   return typeof input === 'string' ? Buffer.from(input) : input
 }
 
+/**
+ * A command that ran to the end and answered with a non-zero code, under
+ * `childReportsFailure`. One that never started or was killed is not this:
+ * nobody has explained that failure yet.
+ */
+export class CommandExitError extends Error {
+  constructor(command: string[], readonly exitCode: number) {
+    super(`Command exited with code ${exitCode}: ${command.join(' ')}`)
+    this.name = 'CommandExitError'
+  }
+}
+
 export async function exec(command: string | string[], options?: CliOptions): Promise<Result<Subprocess, Error>> {
   const cmd = Array.isArray(command) ? command : parseCommandArgs(command)
 
@@ -283,6 +295,9 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
   if (sig === 'SIGTERM' || sig === 'SIGINT' || sig === 'SIGKILL' || (proc.exitCode === null && exited !== ExitCode.Success)) {
     return err(new Error(`Command terminated by ${sig ?? 'signal'}: ${cmd.join(' ')}`))
   }
+
+  if (options?.childReportsFailure)
+    return err(new CommandExitError(cmd, exited))
 
   return err(handleError(`Failed to execute command: ${italic(cmd.join(' '))} in ${italic(cwd)}`, options))
 }

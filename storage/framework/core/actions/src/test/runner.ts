@@ -231,14 +231,17 @@ export async function runTestSuites(suites: string[], timeout?: number, paths?: 
       }
     }
 
+    // A killed run prints no summary, which reads like a truncated log.
+    if (proc.signalCode)
+      await log.error(`bun test was killed by ${proc.signalCode}${proc.signalCode === 'SIGKILL' ? ', most often because the machine ran out of memory. Run fewer files at once, or set BUDDY_TEST_BATCH_FILES' : ''}`)
+
     // Every batch runs even after one fails, because that is what a single
     // process did: a suite reports all of its failures, not the first.
     if (exitCode !== 0 && failure === 0)
       failure = exitCode ?? 1
   }
 
-  if (failure !== 0) {
-    await log.error('Tests failed')
+  // bun has printed what failed, and buddy closes with one line of its own.
+  if (failure !== 0)
     process.exit(failure)
-  }
 }

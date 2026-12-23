@@ -1,7 +1,7 @@
 import type { CLI, TestingOptions } from '@stacksjs/types'
 import process from 'node:process'
 import { runAction } from '@stacksjs/actions/run-action'
-import { bold, cyan, dim, formatTable, green, intro, log, onSignal, onUnknownSubcommand, outro, red } from '@stacksjs/cli'
+import { bold, CommandExitError, cyan, dim, formatTable, green, intro, log, onSignal, onUnknownSubcommand, outro, red } from '@stacksjs/cli'
 import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { Action } from '@stacksjs/enums'
 import { projectPath } from '@stacksjs/path'
@@ -29,6 +29,17 @@ function scopedTests(label: string, paths: string[] | undefined): string {
   if (!paths?.length)
     return label
   return `${label} for ${paths.length === 1 ? paths[0] : `${paths.length} paths`}`
+}
+
+/**
+ * Close a run that failed. The runner or compiler has printed what is wrong,
+ * so only a failure it could not have explained is added: it never started, or
+ * something killed it.
+ */
+async function reportFailure(label: string, result: { error?: unknown }, startTime: number | undefined): Promise<void> {
+  if (result.error && !(result.error instanceof CommandExitError))
+    await log.error(result.error instanceof Error ? result.error.message : String(result.error))
+  await outro(label, { startTime, useSeconds: true, type: 'error' })
 }
 
 export function test(buddy: CLI): void {
@@ -156,16 +167,13 @@ export function test(buddy: CLI): void {
       if (options.feature && options.unit) {
         const result = await runAction(Action.Test, {
           ...options,
+          childReportsFailure: true,
           cwd: projectPath(),
           env,
         })
 
         if (resultFailed(result)) {
-          await outro(
-            'While running `buddy test`, there was an issue',
-            { startTime: perf, useSeconds: true },
-            result.error,
-          )
+          await reportFailure('Tests failed', result, perf)
           process.exit(ExitCode.FatalError)
         }
       }
@@ -175,16 +183,13 @@ export function test(buddy: CLI): void {
 
         const result = await runAction(Action.TestFeature, {
           ...options,
+          childReportsFailure: true,
           cwd: projectPath(),
           env,
         })
 
         if (resultFailed(result)) {
-          await outro(
-            'While running `buddy test`, there was an issue',
-            { startTime: perf, useSeconds: true },
-            result.error,
-          )
+          await reportFailure('Tests failed', result, perf)
           process.exit(ExitCode.FatalError)
         }
       }
@@ -194,16 +199,13 @@ export function test(buddy: CLI): void {
 
         const result = await runAction(Action.TestUnit, {
           ...options,
+          childReportsFailure: true,
           cwd: projectPath(),
           env,
         })
 
         if (resultFailed(result)) {
-          await outro(
-            'While running `buddy test`, there was an issue',
-            { startTime: perf, useSeconds: true },
-            result.error,
-          )
+          await reportFailure('Tests failed', result, perf)
           process.exit(ExitCode.FatalError)
         }
       }
@@ -211,16 +213,13 @@ export function test(buddy: CLI): void {
       if (!options.feature && !options.unit) {
         const result = await runAction(Action.Test, {
           ...options,
+          childReportsFailure: true,
           cwd: projectPath(),
           env,
         })
 
         if (resultFailed(result)) {
-          await outro(
-            'While running `buddy test`, there was an issue',
-            { startTime: perf, useSeconds: true },
-            result.error,
-          )
+          await reportFailure('Tests failed', result, perf)
           process.exit(ExitCode.FatalError)
         }
       }
@@ -243,17 +242,14 @@ export function test(buddy: CLI): void {
       const perf = await intro('buddy test:unit')
       const result = await runAction(Action.TestUnit, {
         ...options,
+        childReportsFailure: true,
         verbose: true,
         cwd: projectPath(),
         env: testPathEnv(paths),
       })
 
       if (resultFailed(result)) {
-        await outro(
-          'While running `buddy test:unit`, there was an issue',
-          { startTime: perf, useSeconds: true },
-          result.error,
-        )
+        await reportFailure('Unit tests failed', result, perf)
         process.exit(ExitCode.FatalError)
       }
 
@@ -272,17 +268,14 @@ export function test(buddy: CLI): void {
       const perf = await intro('buddy test:feature')
       const result = await runAction(Action.TestFeature, {
         ...options,
+        childReportsFailure: true,
         verbose: true,
         cwd: projectPath(),
         env: testPathEnv(paths),
       })
 
       if (resultFailed(result)) {
-        await outro(
-          'While running `buddy test:feature`, there was an issue',
-          { startTime: perf, useSeconds: true },
-          result.error,
-        )
+        await reportFailure('Feature tests failed', result, perf)
         process.exit(ExitCode.FatalError)
       }
 
@@ -299,16 +292,13 @@ export function test(buddy: CLI): void {
       const perf = await intro('buddy test:ui')
       const result = await runAction(Action.TestUi, {
         ...options,
+        childReportsFailure: true,
         verbose: true,
         cwd: projectPath(),
       })
 
       if (resultFailed(result)) {
-        await outro(
-          'While running `buddy test:ui`, there was an issue',
-          { startTime: perf, useSeconds: true },
-          result.error,
-        )
+        await reportFailure('Browser tests failed', result, perf)
         process.exit(ExitCode.FatalError)
       }
 
@@ -326,16 +316,13 @@ export function test(buddy: CLI): void {
       const perf = await intro('buddy test:types')
       const result = await runAction(Action.Typecheck, {
         ...options,
+        childReportsFailure: true,
         verbose: true,
         cwd: projectPath(),
       })
 
       if (resultFailed(result)) {
-        await outro(
-          'While running `buddy test:types`, there was an issue',
-          { startTime: perf, useSeconds: true },
-          result.error,
-        )
+        await reportFailure('Typecheck failed', result, perf)
         process.exit(ExitCode.FatalError)
       }
 
