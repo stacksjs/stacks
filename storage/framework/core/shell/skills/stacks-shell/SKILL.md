@@ -61,3 +61,14 @@ await $`echo $HOME`
 - **For CLI output formatting, use `@stacksjs/cli`** - this package is for raw command execution
 - **Bun-specific** - the `$` operator is a Bun feature, not available in Node.js
 - **Used throughout the framework** - build actions, CLI commands, and dev server all use `$` for process execution
+
+## Running commands as an agent
+
+Failures that repeat across agent sessions in Stacks projects:
+
+- **`path` is `$PATH` in zsh.** `for path in ...` or `read path` empties the command search path, and every later command is `command not found`. Name it `file` or `p`.
+- **Quote globs meant for the program:** `grep -r x --include='*.md' .` and `rg -g '*.ts' x`. Unquoted, zsh stops with `no matches found` before the command runs.
+- **An unquoted variable is one word in zsh and den.** `bun test $FILES` passes a single argument. Use an array, `"${files[@]}"`.
+- **`bun test` paths start with `./`.** Without it the argument is a substring filter.
+- **Bound output before it is printed:** `rg -l`, `| head -50`, `sed -n '1,80p'`. Whole snapshots, lock files, and generated catalogs cost thousands of tokens and answer one line's question.
+- **`process.exit()` drops unflushed `log.*` lines.** Await `log.flush()` first.
