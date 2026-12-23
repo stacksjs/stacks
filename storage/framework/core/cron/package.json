@@ -2,7 +2,7 @@
   "name": "@stacksjs/cron",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.890",
+  "version": "0.75.891",
   "description": "The Stacks cron.",
   "author": "Chris Breuer",
   "contributors": [

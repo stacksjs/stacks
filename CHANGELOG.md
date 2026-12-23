@@ -1,5 +1,97 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.890...v0.75.891)
+
+## ✨ Features
+
+- **desktop**: build slim macOS apps with Home runtime and zig-js-slim ([e914142](https://github.com/stacksjs/stacks/commit/e914142)) _(by Chris Breuer)_
+- **buddy**: add make:validator command, stub, and scaffolder ([f6e03aa](https://github.com/stacksjs/stacks/commit/f6e03aa)) _(by Chris)_
+- **types**: augment StacksValidatorTypeRegistry from generated validators registry ([06e14d7](https://github.com/stacksjs/stacks/commit/06e14d7)) _(by Chris)_
+- **server,buddy**: generate auto-imports/validators.ts registry and track validator sources ([cd657bb](https://github.com/stacksjs/stacks/commit/cd657bb)) _(by Chris)_
+- **defaults**: add built-in Unique, Exists, UniqueEmail validators and default aliases ([5f827a7](https://github.com/stacksjs/stacks/commit/5f827a7)) _(by Chris)_
+- **router,api**: execute custom app/Validators in Action.validations and OpenAPI ([8c2a3c7](https://github.com/stacksjs/stacks/commit/8c2a3c7)) _(by Chris)_
+- **validation**: add defineValidator, defineValidators and app/Validators resolver ([49c1aff](https://github.com/stacksjs/stacks/commit/49c1aff)) _(by Chris)_
+- **types,actions**: support named custom validators in Action.validations and InferValidations ([a75ff19](https://github.com/stacksjs/stacks/commit/a75ff19)) _(by Chris)_
+- **storage**: name more than one disk in config/filesystems.ts ([12abe40](https://github.com/stacksjs/stacks/commit/12abe40)) _(by Chris Breuer)_ ([#3743](https://github.com/stacksjs/stacks/issues/3743))
+
+## 🐛 Bug Fixes
+
+- **upgrade**: harden dependency stage ownership, project/cwd resolution, and fail-fast regressions ([68aeebd](https://github.com/stacksjs/stacks/commit/68aeebd)) _(by Chris)_
+- **validation,router**: keep runtime/router import graphs lean and reject unknown string rules with TypeError ([c83ae13](https://github.com/stacksjs/stacks/commit/c83ae13)) _(by Chris)_
+- **api**: declare optional @stacksjs/validation peer dependency and update lockfiles ([cfbbf02](https://github.com/stacksjs/stacks/commit/cfbbf02)) _(by Chris)_
+- **types,validation**: name custom validator contract StacksValidator to avoid ts-validation clash ([a746c22](https://github.com/stacksjs/stacks/commit/a746c22)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in auth, notifications and server ([b6a701c](https://github.com/stacksjs/stacks/commit/b6a701c)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in actions queue, release and upgrade helpers ([e7a41fe](https://github.com/stacksjs/stacks/commit/e7a41fe)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in actions dev, relay and hosted library ([0e535c6](https://github.com/stacksjs/stacks/commit/0e535c6)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in actions dashboard modules ([34a27f0](https://github.com/stacksjs/stacks/commit/34a27f0)) _(by Chris)_
+- **types**: add isolatedDeclarations annotations in actions auth, daemon and dashboard assets ([eb81c8d](https://github.com/stacksjs/stacks/commit/eb81c8d)) _(by Chris)_
+- **commerce**: store tax rates and coordinates with their decimals ([c733479](https://github.com/stacksjs/stacks/commit/c733479)) _(by Chris Breuer)_
+- **cache**: keep the long-key helper out of the drivers folder ([115f8bf](https://github.com/stacksjs/stacks/commit/115f8bf)) _(by Chris Breuer)_
+- **queue**: share job rate limits, stop SQS crash loops, and let workers take a connection and limits ([ef832b4](https://github.com/stacksjs/stacks/commit/ef832b4)) _(by Chris Breuer)_
+- **orm**: stop a GDPR request or compliance bundle when a model cannot be loaded ([6e83b71](https://github.com/stacksjs/stacks/commit/6e83b71)) _(by Chris Breuer)_
+- **cache**: keep keys over 255 characters on Postgres, MySQL and SingleStore ([f390f6b](https://github.com/stacksjs/stacks/commit/f390f6b)) _(by Chris Breuer)_
+- **cli**: say why an app action could not be loaded and when AWS refuses the nameservers ([b2fef53](https://github.com/stacksjs/stacks/commit/b2fef53)) _(by Chris Breuer)_
+- **queue**: act on the job and the queue that were named ([a57ba2e](https://github.com/stacksjs/stacks/commit/a57ba2e)) _(by Chris Breuer)_
+- **ui**: make the forum buttons, feature tabs and page builder sections work ([8337959](https://github.com/stacksjs/stacks/commit/8337959)) _(by Chris Breuer)_
+- **core**: local file types, closed sockets, retried 404s, che plurals and mobile agents ([4de66a3](https://github.com/stacksjs/stacks/commit/4de66a3)) _(by Chris Breuer)_
+- **auth**: recognise the current browser in the sessions list ([1e34dee](https://github.com/stacksjs/stacks/commit/1e34dee)) _(by Chris Breuer)_
+- **logging**: say when alerts do not arrive and keep Discord embeds inside its limit ([c2564bb](https://github.com/stacksjs/stacks/commit/c2564bb)) _(by Chris Breuer)_
+- **env**: read and encrypt values that span several lines ([9468543](https://github.com/stacksjs/stacks/commit/9468543)) _(by Chris Breuer)_
+- **email**: read SES event messages, encode names, embed images and use TLS on port 465 ([e935316](https://github.com/stacksjs/stacks/commit/e935316)) _(by Chris Breuer)_
+- **i18n**: format underscore locales and keep a date with no time on its own day ([0f63c08](https://github.com/stacksjs/stacks/commit/0f63c08)) _(by Chris Breuer)_
+- **cms**: use one list of comment statuses and store moderation dates as epoch milliseconds ([cf8ba3f](https://github.com/stacksjs/stacks/commit/cf8ba3f)) _(by Chris Breuer)_
+- **validation**: check database rules against their field, and accept passwords when the breach service is down ([027f373](https://github.com/stacksjs/stacks/commit/027f373)) _(by Chris Breuer)_
+- **commerce**: charge the store's tax at checkout and look discount codes up in the database ([bd83eef](https://github.com/stacksjs/stacks/commit/bd83eef)) _(by Chris Breuer)_
+- **auth**: check team membership for tenants, keep remember-me sign-ins, scope password confirmation to a session, and stop passkey options naming accounts ([a7bc8eb](https://github.com/stacksjs/stacks/commit/a7bc8eb)) _(by Chris Breuer)_
+- **cms**: let authors edit their own posts, and nobody else's ([8bb879a](https://github.com/stacksjs/stacks/commit/8bb879a)) _(by Chris Breuer)_
+- **server**: trust the same proxies everywhere, IPv6 ranges included, and keep proxied responses compressed ([31fe60b](https://github.com/stacksjs/stacks/commit/31fe60b)) _(by Chris Breuer)_
+- **queue**: resume interrupted workflows, renew outbox leases, free locks of dead processes, and keep busy workers when scaling down ([98a7f0a](https://github.com/stacksjs/stacks/commit/98a7f0a)) _(by Chris Breuer)_
+- **queue**: retry jobs on the connection they came from, bound crash and throttle loops, and stop one slow job holding a worker ([c531adf](https://github.com/stacksjs/stacks/commit/c531adf)) _(by Chris Breuer)_
+- **make**: keep files that already exist, and fail loudly when a generator or stack install cannot finish ([228a887](https://github.com/stacksjs/stacks/commit/228a887)) _(by Chris Breuer)_
+- **cloud**: confirm cloud:cleanup, report what it left, and only act with usable credentials ([7c6ab2d](https://github.com/stacksjs/stacks/commit/7c6ab2d)) _(by Chris Breuer)_
+- **ai**: keep cost budgets honest, and stop cutting off, refusing and inventing answers ([3163090](https://github.com/stacksjs/stacks/commit/3163090)) _(by Chris Breuer)_
+- **search**: database search shows only what a model's index would hold ([5fd8b98](https://github.com/stacksjs/stacks/commit/5fd8b98)) _(by Chris Breuer)_
+- **orm**: let one of two conflicting state transitions through ([8f68ad4](https://github.com/stacksjs/stacks/commit/8f68ad4)) _(by Chris Breuer)_
+- **storage**: finish tus uploads whose hand-over to storage failed ([b6a0ce8](https://github.com/stacksjs/stacks/commit/b6a0ce8)) _(by Chris Breuer)_
+- **middleware**: let failed webhooks be retried and use the configured idempotency store ([0601e52](https://github.com/stacksjs/stacks/commit/0601e52)) _(by Chris Breuer)_
+- **commerce**: never charge an upsell twice, and charge the account that owns the card ([03029c5](https://github.com/stacksjs/stacks/commit/03029c5)) _(by Chris Breuer)_
+- **commerce**: count each refund once and recover payments that arrive out of order ([5f9ab0b](https://github.com/stacksjs/stacks/commit/5f9ab0b)) _(by Chris Breuer)_
+
+## ⚡ Performance Improvements
+
+- **assets**: serve the background as a 477 KB JPG instead of a 2.7 MB PNG ([6fd80a4](https://github.com/stacksjs/stacks/commit/6fd80a4)) _(by Chris Breuer)_
+- **api**: ask the database for one page of each commerce and content list ([6f53e59](https://github.com/stacksjs/stacks/commit/6f53e59)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **validation,actions,buddy**: document custom app/Validators and make:validator ([b1acb11](https://github.com/stacksjs/stacks/commit/b1acb11)) _(by Chris)_
+- refresh the command list and skill catalog ([afc63b3](https://github.com/stacksjs/stacks/commit/afc63b3)) _(by Chris Breuer)_
+- **api**: regenerate the OpenAPI spec and typed client ([ababf75](https://github.com/stacksjs/stacks/commit/ababf75)) _(by Chris Breuer)_
+- refresh the action counts in the actions skill ([af80c77](https://github.com/stacksjs/stacks/commit/af80c77)) _(by Chris Breuer)_
+- refresh the generated command list, catalog and counts ([bcc651b](https://github.com/stacksjs/stacks/commit/bcc651b)) _(by Chris Breuer)_
+- add the missing package READMEs, and take the em-dashes out of what people read ([4b3fb5a](https://github.com/stacksjs/stacks/commit/4b3fb5a)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **api,buddy,server**: cover custom validators in OpenAPI, CLI scaffolds, and registries ([00ecd51](https://github.com/stacksjs/stacks/commit/00ecd51)) _(by Chris)_
+- **validation,router,actions**: add custom validator unit, e2e, and type tests ([4663c0b](https://github.com/stacksjs/stacks/commit/4663c0b)) _(by Chris)_
+- **search**: name a table no model owns for the sensitive column check ([e92acae](https://github.com/stacksjs/stacks/commit/e92acae)) _(by Chris Breuer)_
+- wait for the app's config where a test reads or replaces it ([7c99295](https://github.com/stacksjs/stacks/commit/7c99295)) _(by Chris Breuer)_
+- **storefront**: check the tax row on every cart and checkout page in a browser ([4f50de4](https://github.com/stacksjs/stacks/commit/4f50de4)) _(by Chris Breuer)_
+- follow the new make guard, confirm-password return and app script list ([f17875c](https://github.com/stacksjs/stacks/commit/f17875c)) _(by Chris Breuer)_
+- **auth**: drive the confirm-password page in a browser ([d31a638](https://github.com/stacksjs/stacks/commit/d31a638)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: ts-cloud 0.17.5, for IPv6 cleanup on a server move and allowed servers ([57c746e](https://github.com/stacksjs/stacks/commit/57c746e)) _(by Chris Breuer)_
+- **deps**: bump hono to 4.13.28 in the routing benchmark ([cd7da66](https://github.com/stacksjs/stacks/commit/cd7da66)) _(by Chris Breuer)_
+- check lockfiles and generated docs before a push ([83a693b](https://github.com/stacksjs/stacks/commit/83a693b)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.889...v0.75.890)
 
 ## 🐛 Bug Fixes
