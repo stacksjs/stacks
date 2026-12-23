@@ -1,9 +1,14 @@
 import { dirname } from 'node:path'
 import process from 'node:process'
 
-export const devRuntimeSource = /\.(?:[cm]?[jt]s|[jt]sx|json)$/i
+export const devRuntimeSource: RegExp = /\.(?:[cm]?[jt]s|[jt]sx|json)$/i
 
-export function createWorkerHmrRetirement(messageType: 'stacks:dashboard-hmr-reconnect' | 'stacks:dev-hmr-reconnect') {
+export interface WorkerHmrRetirement {
+  signal: AbortSignal
+  trackServer: (listener: Pick<Bun.Server<unknown>, 'closeIdleConnections'> | undefined) => void
+}
+
+export function createWorkerHmrRetirement(messageType: 'stacks:dashboard-hmr-reconnect' | 'stacks:dev-hmr-reconnect'): WorkerHmrRetirement {
   const retirement = new AbortController()
   let server: Pick<Bun.Server<unknown>, 'closeIdleConnections'> | undefined
   process.on('message', (message) => {
@@ -16,7 +21,7 @@ export function createWorkerHmrRetirement(messageType: 'stacks:dashboard-hmr-rec
   })
   return {
     signal: retirement.signal,
-    trackServer(listener: Pick<Bun.Server<unknown>, 'closeIdleConnections'> | undefined) {
+    trackServer(listener: Pick<Bun.Server<unknown>, 'closeIdleConnections'> | undefined): void {
       server ??= listener
     },
   }

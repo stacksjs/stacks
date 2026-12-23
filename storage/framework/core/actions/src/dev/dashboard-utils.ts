@@ -62,14 +62,14 @@ export const iconMap: Record<string, string> = {
 }
 
 // Models excluded from sidebar (already have dedicated pages)
-export const excludeModels = new Set(['activity', 'request', 'error', 'failedjob'])
+export const excludeModels: Set<string> = new Set(['activity', 'request', 'error', 'failedjob'])
 
 function optedInToDashboard(dashboard: DashboardModelOptions | undefined): boolean {
   return dashboard?.enabled === true || dashboard?.highlight === true || typeof dashboard?.highlight === 'number'
 }
 
 // Models that have dedicated dashboard pages
-export const dedicatedPages = new Set(['user', 'team', 'subscriber', 'post', 'page', 'product', 'order', 'customer', 'payment', 'coupon', 'discount', 'post-purchase-offer', 'category', 'tag', 'comment', 'author', 'notification', 'job', 'campaign', 'review', 'gift-card'])
+export const dedicatedPages: Set<string> = new Set(['user', 'team', 'subscriber', 'post', 'page', 'product', 'order', 'customer', 'payment', 'coupon', 'discount', 'post-purchase-offer', 'category', 'tag', 'comment', 'author', 'notification', 'job', 'campaign', 'review', 'gift-card'])
 
 /**
  * Sidebar category each discovered model gets surfaced under.
@@ -578,12 +578,32 @@ function categoryRows(
     }))
 }
 
+export interface SidebarItem {
+  id: string
+  label: string
+  icon: string
+  url: string
+  roles?: string[]
+}
+
+export interface SidebarSection {
+  id: string
+  title: string
+  items: SidebarItem[]
+}
+
+export interface SidebarConfig {
+  sections: SidebarSection[]
+  minWidth: number
+  maxWidth: number
+}
+
 /** Build sidebar config for native sidebar navigation */
 export function buildSidebarConfig(
   baseRoute: string,
   discoveredModels: DiscoveredModel[],
   toggles: DashboardSectionToggles = {},
-) {
+): SidebarConfig {
   // Default every section on; the `?? true` lets the user turn one off
   // by setting it to `false` in `config/dashboard.ts`.
   const enabled = {
@@ -608,8 +628,7 @@ export function buildSidebarConfig(
   // when a model's `dashboard.roles` opts into role-gating
   // (stacksjs/stacks#1843). Pre-built static rows leave it undefined so
   // they remain visible to everyone.
-  interface SidebarItem { id: string, label: string, icon: string, url: string, roles?: string[] }
-  const sections: Array<{ id: string, title: string, items: SidebarItem[] }> = []
+  const sections: SidebarSection[] = []
 
   const homeItems = [
     { id: 'home', label: 'Dashboard', icon: 'house.fill', url: `${baseRoute}/` },

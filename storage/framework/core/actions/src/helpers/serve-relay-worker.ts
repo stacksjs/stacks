@@ -1,7 +1,11 @@
 import { isIP } from 'node:net'
 import process from 'node:process'
 
-interface SocketPeer { address: string, port?: number }
+export interface SocketPeer { address: string, port?: number }
+
+export interface ServeRelayWorker {
+  wrap: <T extends SocketPeer>(server: { requestIP: (request: Request) => T | null } | undefined) => { requestIP: (request: Request) => T | null } | undefined
+}
 
 export function serveRelayPort(worker: 'serve' | 'dashboard' = 'serve'): number | undefined {
   const port = Number(process.env.STACKS_SERVE_RELAY_PORT)
@@ -12,7 +16,7 @@ export function serveRelayPort(worker: 'serve' | 'dashboard' = 'serve'): number 
 }
 
 /** Peer data comes from the owning Buddy process, outside the public TCP stream. */
-export function installServeRelayWorker(drain: () => void) {
+export function installServeRelayWorker(drain: () => void): ServeRelayWorker {
   const peers = new Map<number, { id: number, address: string, port: number }>()
   process.on('message', (message) => {
     if (!message || typeof message !== 'object' || !('type' in message))
@@ -32,7 +36,7 @@ export function installServeRelayWorker(drain: () => void) {
     }
   })
   return {
-    wrap<T extends SocketPeer>(server: { requestIP: (request: Request) => T | null } | undefined) {
+    wrap<T extends SocketPeer>(server: { requestIP: (request: Request) => T | null } | undefined): { requestIP: (request: Request) => T | null } | undefined {
       if (!server)
         return undefined
       return {
@@ -50,7 +54,7 @@ export function installServeRelayWorker(drain: () => void) {
 // in the relay without wrapping their entrypoint or changing import.meta.main.
 const devRelayKey = Symbol.for('stacks.serve.devRelayWorker')
 const runtime = globalThis as typeof globalThis & { [devRelayKey]?: ReturnType<typeof installServeRelayWorker> }
-export const devRelayWorker = process.env.STACKS_DEV_RELAY_WORKER === '1' && typeof process.send === 'function'
+export const devRelayWorker: ServeRelayWorker | undefined = process.env.STACKS_DEV_RELAY_WORKER === '1' && typeof process.send === 'function'
   ? (runtime[devRelayKey] ??= installServeRelayWorker(() => process.exit(0)))
   : undefined
 if (devRelayWorker)

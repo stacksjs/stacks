@@ -136,7 +136,11 @@ async function verifyHostedFile(path: string, identity: { bytes: number, sha256:
 }
 
 /** Mount only retained immutable paths. Stable aliases use the ordinary public directory. */
-export async function createHostedLibraryHandler(root: string, storage: string, packages: readonly HostedPackage[]) {
+export async function createHostedLibraryHandler(
+  root: string,
+  storage: string,
+  packages: readonly HostedPackage[],
+): Promise<(request: Request, pathname: string) => Promise<Response | undefined>> {
   await mkdir(storage, { recursive: true })
   const shared = await realpath(storage)
   const mounts = new Map<string, string>()
