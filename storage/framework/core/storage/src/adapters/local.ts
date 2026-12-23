@@ -3,7 +3,7 @@ import type { DirectoryPage, DirectoryPageOptions } from '../types'
 import { Buffer } from 'node:buffer'
 import { createReadStream, lstatSync } from 'node:fs'
 import { access, chmod, constants, lstat, mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
-import { basename, join, relative } from 'node:path'
+import { join, relative } from 'node:path'
 import { Readable } from 'node:stream'
 import type {
   ChecksumOptions,
@@ -24,6 +24,7 @@ import type {
   Visibility,
 } from '../types'
 import { createDirectoryListing } from '../types'
+import { mimeFromExtension } from '../mime-from-extension'
 import { createSignedStorageToken } from '../signed-url'
 import { copyAtomically, moveRegularFile, publicUrlFor, removeDirectory, resolveStoragePath, signedUrlBase, writeAtomically, writeStreamToFile } from '../filesystem-common'
 
@@ -190,7 +191,7 @@ export class LocalStorageAdapter implements StorageAdapter {
       visibility: await this.visibility(path),
       size: stats.size,
       lastModified: stats.mtimeMs,
-      mimeType: stats.isFile() ? await this.detectMimeType(fullPath) : undefined,
+      mimeType: stats.isFile() ? mimeFromExtension(fullPath) : undefined,
     }
   }
 
@@ -382,34 +383,7 @@ export class LocalStorageAdapter implements StorageAdapter {
   }
 
   async mimeType(path: string, options: MimeTypeOptions = {}): Promise<string> {
-    const fullPath = this.resolvePath(path)
-    return await this.detectMimeType(fullPath)
-  }
-
-  private async detectMimeType(filePath: string): Promise<string> {
-    // Simple MIME type detection based on extension
-    const ext = basename(filePath).split('.').pop()?.toLowerCase()
-
-    const mimeTypes: Record<string, string> = {
-      txt: 'text/plain',
-      html: 'text/html',
-      css: 'text/css',
-      js: 'application/javascript',
-      json: 'application/json',
-      xml: 'application/xml',
-      pdf: 'application/pdf',
-      zip: 'application/zip',
-      jpg: 'image/jpeg',
-      jpeg: 'image/jpeg',
-      png: 'image/png',
-      gif: 'image/gif',
-      svg: 'image/svg+xml',
-      mp4: 'video/mp4',
-      mp3: 'audio/mpeg',
-      wav: 'audio/wav',
-    }
-
-    return mimeTypes[ext || ''] || 'application/octet-stream'
+    return mimeFromExtension(this.resolvePath(path))
   }
 
   async lastModified(path: string): Promise<number> {

@@ -111,17 +111,17 @@ export type AgentBrowser = 'edge' | 'opera' | 'firefox' | 'chrome' | 'safari' | 
 export function classifyAgent(userAgent: string): { device: AgentDevice, browser: AgentBrowser } {
   const agent = userAgent.toLowerCase()
 
-  const device: AgentDevice = /ipad|tablet/.test(agent)
+  const device: AgentDevice = /ipad|tablet|android(?!.*mobi)/.test(agent)
     ? 'tablet'
     : /mobi|iphone|android/.test(agent)
       ? 'mobile'
       : 'desktop'
 
-  const browser: AgentBrowser = agent.includes('edg/')
+  const browser: AgentBrowser = /\bedg(?:e|a|ios)?\//.test(agent)
     ? 'edge'
     : agent.includes('opr/') || agent.includes('opera')
       ? 'opera'
-      : agent.includes('firefox/')
+      : /firefox\/|fxios\//.test(agent)
         ? 'firefox'
         : agent.includes('chrome/') || agent.includes('crios/')
           ? 'chrome'

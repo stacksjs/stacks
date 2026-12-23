@@ -11,6 +11,18 @@ afterEach(() => {
 })
 
 describe('Http.withCircuitBreaker()', () => {
+  it('does not count a 404 that retry() gave up on as the service failing', async () => {
+    let status = 404
+    Http.fake(() => Http.response({}, status))
+    const get = () => Http.retry(2, 0).withCircuitBreaker('catalog', { failureThreshold: 2 }).get('https://shop.test/item').then(() => 'answered', () => 'threw')
+    for (let i = 0; i < 4; i++) await get()
+    expect(CircuitBreaker.get('catalog')?.state()).toBe('closed')
+
+    status = 503
+    for (let i = 0; i < 2; i++) await get()
+    expect(CircuitBreaker.get('catalog')?.state()).toBe('open')
+  })
+
   it('opens after consecutive 5xx responses, rejects fast with CircuitOpenError, and closes after half-open probe succeeds', async () => {
     let now = 10_000
     let upstreamCalls = 0

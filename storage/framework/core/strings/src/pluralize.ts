@@ -243,6 +243,8 @@ pluralize.addIrregularRule = (single: string, plural: string): void => {
   [/\b((?:tit)?m|l)ice$/i, '$1ouse'],
   [/(seraph|cherub)im$/i, '$1'],
   [/(x|ch|ss|sh|zz|tto|go|cho|alias|[^aou]us|t[lm]as|gas|(?:her|at|gr)o|[aeiou]ris)(?:es)?$/i, '$1'],
+  // `che` words, which the rule above would cut to `cach` and `nich`.
+  [/(\ba|(?:head|heart|tooth|stomach|back|ear|belly)a|ca|ni|qui|mo?usta|avalan|psy|cre|cli|brio|pasti|dou|cartou)ches$/i, '$1che'],
   [/(analy|diagno|parenthe|progno|synop|the|empha|cri|ne)(?:sis|ses)$/i, '$1sis'],
   [/(movie|twelve|abuse|e[mn]u)s$/i, '$1'],
   [/(test)(?:is|es)$/i, '$1is'],

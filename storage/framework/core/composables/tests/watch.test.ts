@@ -264,6 +264,29 @@ describe('useWebSocket', () => {
     expect(status.value).toBe('CONNECTING')
   })
 
+  it('ends CLOSED and reports the disconnect after close(), without reconnecting', async () => {
+    let disconnects = 0
+    const { status, close } = useWebSocket('ws://localhost:8080', { autoReconnect: { delay: 1 }, onDisconnected: () => disconnects++ })
+    MockWebSocket.lastInstance!.simulateOpen()
+    close()
+    expect(status.value).toBe('CLOSING')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(status.value).toBe('CLOSED')
+    expect(disconnects).toBe(1)
+    expect(MockWebSocket.instances.length).toBe(1)
+  })
+
+  it('ignores the old socket closing once a new one is open', async () => {
+    let disconnects = 0
+    const { status, open } = useWebSocket('ws://localhost:8080', { onDisconnected: () => disconnects++ })
+    MockWebSocket.lastInstance!.simulateOpen()
+    open()
+    MockWebSocket.lastInstance!.simulateOpen()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(status.value).toBe('OPEN')
+    expect(disconnects).toBe(0)
+  })
+
   it('should not connect immediately when immediate is false', () => {
     const { status } = useWebSocket('ws://localhost:8080', { immediate: false })
 

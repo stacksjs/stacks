@@ -173,3 +173,12 @@ describe('pluralize', () => {
     })
   })
 })
+
+describe('words that end in "che"', () => {
+  it('keep their e, and words that end in "ch" gain none', () => {
+    for (const word of ['cache', 'niche', 'headache', 'ache', 'moustache', 'mustache', 'quiche', 'avalanche', 'creche', 'cliche', 'Cache'])
+      expect(pluralize.singular(pluralize.plural(word))).toBe(word)
+    for (const [many, one] of [['matches', 'match'], ['beaches', 'beach'], ['coaches', 'coach'], ['peaches', 'peach'], ['branches', 'branch'], ['searches', 'search'], ['userCaches', 'userCache']])
+      expect(pluralize.singular(many!)).toBe(one!)
+  })
+})

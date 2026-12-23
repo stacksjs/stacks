@@ -41,3 +41,12 @@ describe('referrerHost', () => {
     expect(referrerHost(null, 'x')).toBeNull()
   })
 })
+
+describe('classifyAgent on phones and tablets', () => {
+  it('tells an Android tablet from an Android phone, and knows the mobile browsers', () => {
+    expect(classifyAgent('Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36').device).toBe('tablet')
+    expect(classifyAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36 EdgA/126.0')).toEqual({ device: 'mobile', browser: 'edge' })
+    expect(classifyAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/127.0 Mobile/15E148 Safari/605.1.15')).toEqual({ device: 'mobile', browser: 'firefox' })
+    expect(classifyAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/126.0 Mobile/15E148 Safari/604.1').browser).toBe('edge')
+  })
+})

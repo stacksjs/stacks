@@ -99,6 +99,7 @@ export function useWebSocket(
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null
   let explicitlyClosed = false
+  let latest: WebSocket | null = null
 
   const heartbeatInterval = typeof heartbeat === 'object' ? (heartbeat.interval ?? 30000) : 30000
   const heartbeatMessage = typeof heartbeat === 'object' ? (heartbeat.message ?? 'ping') : 'ping'
@@ -138,6 +139,7 @@ export function useWebSocket(
       : new WebSocket(resolvedUrl)
 
     wsRef.value = ws
+    latest = ws
 
     ws.onopen = () => {
       if (wsRef.value !== ws) return
@@ -148,7 +150,9 @@ export function useWebSocket(
     }
 
     ws.onclose = (event: CloseEvent) => {
-      if (wsRef.value !== ws) return
+      // Not `wsRef`: `close()` empties it before this event arrives, and the
+      // status then stayed CLOSING. Only a newer socket makes this one stale.
+      if (latest !== ws) return
       status.value = 'CLOSED'
       wsRef.value = null
       stopHeartbeat()

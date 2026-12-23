@@ -46,6 +46,11 @@ describe('@stacksjs/storage', () => {
     expect(mimeType).toBe('text/plain')
   })
 
+  it('knows the types the other drivers know', async () => {
+    for (const [name, type] of [['a.webp', 'image/webp'], ['a.AVIF', 'image/avif'], ['a.woff2', 'font/woff2'], ['a.csv', 'text/csv'], ['a.webm', 'video/webm'], ['a.unknown', 'application/octet-stream']] as const)
+      expect(await local.mimeType(name)).toBe(type)
+  })
+
   it('should get the last modified time of a file', async () => {
     const lastModified = await local.lastModified(dirs('sample.txt'))
     expect(lastModified).toBeGreaterThan(0)

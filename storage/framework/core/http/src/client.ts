@@ -1720,7 +1720,11 @@ export class PendingRequest {
             return false
           if (error instanceof CircuitResponseFailure)
             return true
-          return userIsFailure ? userIsFailure(error) : true
+          if (userIsFailure)
+            return userIsFailure(error)
+          // `retry()` turns an answer it gives up on into this exception. It is
+          // judged like any other answer: a 404 is the service working.
+          return error instanceof HttpRequestException ? isFailureResponse(error.response) : true
         },
       }
 
