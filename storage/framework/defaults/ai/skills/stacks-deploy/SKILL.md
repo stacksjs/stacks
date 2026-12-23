@@ -61,6 +61,7 @@ export default {
 
 ## Gotchas
 
+- **Declare an environment before deploying it:** one missing from `environments` in `config/cloud.ts` is refused, since it would take production's hostnames. See [environments and passwords](references/previews-and-targets.md#environments-and-passwords) for `buddy protect` too.
 - **Check `cloud.provider` first:** AWS advice is wrong on Hetzner/SSH boxes, and `buddy cloud --diff` only applies to AWS serverless.
 - **Non-interactive `--prod` requires `--yes`:** without `--yes`, `buddy deploy --prod` refuses rather than hanging on confirmation.
 - **Persistent uploads on Hetzner/SSH:** only the database and `storage/logs` survive across release directories. Add persistent dirs (such as `storage/app`) to `sharedPaths` in `config/cloud.ts` or write to `STORAGE_ROOT`/S3.

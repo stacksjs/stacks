@@ -5,6 +5,7 @@ Deep reference for `stacks-deploy`. Load when configuring provider prerequisites
 ## Table of Contents
 
 - [Provider prerequisites and CI commit verification](#provider-prerequisites-and-ci-commit-verification)
+- [Environments and passwords](#environments-and-passwords)
 - [Preview deployments (`buddy deploy:preview`)](#preview-deployments-buddy-deploypreview)
 - [The LAN rule (`provider: 'ssh'`)](#the-lan-rule-provider-ssh)
 - [Deploy-only env keys, rollbacks, and persistent `sharedPaths`](#deploy-only-env-keys-rollbacks-and-persistent-sharedpaths)
@@ -19,6 +20,16 @@ Automated production deploys on GitHub Actions and ReviewOS verify the full comm
 - **Hetzner (`provider: 'hetzner'`):** `HCLOUD_TOKEN` (or `hetzner.apiToken`) + `~/.ssh/id_ed25519.pub`.
 - **SSH (`provider: 'ssh'`):** `ssh.hosts` (or `TS_CLOUD_SSH_HOST`), SSH key, passwordless sudo (if non-root), `buddy server:doctor` clean.
 - **Fly.io (`provider: 'fly'`):** `FLY_API_TOKEN`, local Docker, `fly.*` (`regions`, `count`, `vm`, `volume`, `hostnames`) in `config/cloud.ts`. Every `.env.<env>` value becomes a Fly secret; deploys never destroy extra Machines.
+
+## Environments and passwords
+
+- `stage`, `dev` and `prod` are read as their long names, which is how `environments` must spell them.
+  Any other name reads its own `.env.<name>`.
+- A site that declares `APP_ENV: 'production'` runs as the environment it is deployed to.
+- `buddy protect <environment>` adds a password. Stacks servers ask for it themselves; static, PHP and
+  proxied sites get it as gateway `auth`. A bucket site or a serverless AWS deploy is refused, since
+  neither can ask. `auth: { enabled: false }` leaves one site public.
+- `src/deploy-protection.ts` in buddy decides all of this, and probes each protected address after the release.
 
 ## Preview deployments (`buddy deploy:preview`)
 

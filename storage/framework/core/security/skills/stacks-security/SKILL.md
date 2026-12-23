@@ -15,6 +15,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 Load only when your task touches that area:
 
 - [Encryption, Webhooks, SSRF-Safe Fetch, WAF, Headers, and Shadowed Defaults](references/encryption-ssrf-and-waf.md) - AES-256-GCM key rotation (`key:rotate`/`key:reencrypt`), `seal`/`openSealed`, `signWebhook`/`verifySignedWebhook`, `generateApiKey`, `fetchPublicUrl`, `matchBoundedRegex`, `config.server.security` CSP/HSTS, `security.waf` / `@stacksjs/waf`, and shadowed security default warnings.
+- [Password Protected Environments](references/password-protection.md) - `buddy protect`, `APP_ACCESS_PASSWORD`, `security.passwordProtection`, and what a new server entrypoint must call so it is covered.
 
 ## Key Paths
 
