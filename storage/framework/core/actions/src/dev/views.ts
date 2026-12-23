@@ -225,7 +225,7 @@ async function startDefaultServer() {
   // Cookie name the SPA writes when a user logs in. Defaults to whatever
   // `config.auth.defaultTokenName` is set to, falling back to `auth-token`.
   const { authCookieName, stxPageAuthMiddleware } = await import('@stacksjs/auth')
-  const { enhanceRequest, loadMiddlewareHandlers, registerPeerSource } = await import('@stacksjs/router')
+  const { enhanceRequest, loadMiddlewareHandlers, passwordProtection, registerPeerSource, withPasswordProtection } = await import('@stacksjs/router')
   const authCookie = authCookieName()
   const pageMiddleware = await loadMiddlewareHandlers()
 
@@ -311,8 +311,18 @@ async function startDefaultServer() {
       activeViewsServer ??= server as { stop?: () => unknown }
       hmrRetirement?.trackServer(server)
       const ready = devWorkerReadyResponse(req, readiness?.token)
-      if (ready)
+      if (ready) {
+        passwordProtection()?.trust(req)
         return ready
+      }
+
+      // Lets `clientAddress()` read the socket peer, as `buddy serve` does.
+      registerPeerSource(devRelayWorker ? devRelayWorker.wrap(server) : server)
+
+      // A password-protected environment, before anything can answer.
+      const refused = passwordProtection()?.onRequest(req)
+      if (refused)
+        return refused
 
       // Before any `await`, as the request scope below: the collection this
       // opens has to be the one the render's queries and logs are heard in.
@@ -325,8 +335,6 @@ async function startDefaultServer() {
       // First, before any `await`: this request's scope for its server
       // scripts (see `installRequestScope()` above).
       const snapshot = enterRequestScope(req)
-      // Lets `clientAddress()` read the socket peer, as `buddy serve` does.
-      registerPeerSource(devRelayWorker ? devRelayWorker.wrap(server) : server)
 
       return await runWithViewRequestScopes(req, async () => {
         const url = new URL(req.url)
@@ -481,7 +489,7 @@ async function startDefaultServer() {
         return null
       })
     },
-    onResponse: async (req: Request, response: Response) => {
+    onResponse: withPasswordProtection(async (req: Request, response: Response) => {
       const live = hmrWorker && (frontendHmrResponse(req, response, hmrWorker, hmrRetirement?.signal) ?? retainFrontendPageState(response))
       let current = live || response
       // Only where the CMS tree can exist: `sites` on and the cms bundle on.
@@ -524,7 +532,7 @@ async function startDefaultServer() {
       const finished = shown === (answered ?? response) ? answered : shown
       // Last, so the bar records the headers the browser receives.
       return debugbar?.onResponse(req, finished ?? response) ?? finished
-    },
+    }),
   })
 }
 

@@ -404,12 +404,18 @@ async function startStxServer(): Promise<void> {
       const pathname = url.pathname
 
       if (pathname === dashboardReadyPath && req.method === 'HEAD') {
+        router.passwordProtection()?.trust(req)
         return new Response(null, { status: dashboardReady ? 204 : 503, headers: {
           [dashboardReadyHeader]: dashboardInstance,
           [dashboardPendingHeader]: dashboardPublished ? '0' : '1',
           'cache-control': 'no-store',
         } })
       }
+
+      // The API this page calls asks for the password, so the page does too.
+      const refused = router.passwordProtection()?.onRequest(req)
+      if (refused)
+        return refused
 
       if (pathname === '/environment' && (req.method === 'GET' || req.method === 'HEAD')
         && !existsSync(projectPath('resources/views/dashboard/environment.stx'))
@@ -440,7 +446,7 @@ async function startStxServer(): Promise<void> {
     // framework routes. Seed the token on the HTML response, matching the
     // regular development and production page servers, and attach security
     // headers so localhost dev views cannot be clickjacked or cached stale.
-    onResponse: async (req, response) => {
+    onResponse: router.withPasswordProtection(async (req: Request, response: Response) => {
       const live = hmrRetirement && (frontendHmrResponse(req, response, dashboardInstance, hmrRetirement.signal) ?? retainFrontendPageState(response))
       const base = live ?? response
       const secured = applyViewSecurityHeaders(req, base, viewSecurityRules) ?? base
@@ -456,7 +462,7 @@ async function startStxServer(): Promise<void> {
         })
       }
       return seeded
-    },
+    }),
     auth: false,
     ...(stxModule && { stxModule }),
   })
