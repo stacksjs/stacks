@@ -70,13 +70,13 @@ const result = await upsells.acceptOffer({
 The price comes from the catalog and the offer, never from the request. One acceptance runs in three steps:
 
 1. **Claim.** One transaction writes the response as `pending` with the line priced, and reserves the stock. The unique `(order, offer, product)` index makes the offer one-time: a double click or a second tab finds the claim taken and is charged nothing.
-2. **Charge.** Outside any transaction, with an idempotency key fixed per claim, so a retried request cannot charge twice.
+2. **Charge.** Outside any transaction, with an idempotency key fixed per claim, so a retried request cannot charge twice. A charge that breaks off without an answer, such as a timeout, stays `pending` for the webhook to settle; only a definite refusal opens the offer again.
 3. **Finish.** A succeeded payment adds the order line, the payment row and the new totals in one transaction and emits `order:upsell-accepted`.
 
 | Result | What happened |
 |---|---|
 | `{ ok: true, status: 'accepted' }` | The line is on the order |
-| `{ ok: true, status: 'pending' }` | The provider is still processing; the webhook finishes it |
+| `{ ok: true, status: 'pending' }` | The provider is still processing, or never answered; the webhook finishes it |
 | `{ ok: false, reason: 'payment-requires-action' }` | The bank wants 3-D Secure. Finish it in the browser from `clientConfirmation`; the payment webhook adds the line. The items stay reserved meanwhile |
 | `{ ok: false, reason: 'payment-failed' }` | Declined. The stock is released and the shopper may try again while the offer is open |
 | `already-responded`, `out-of-stock`, `invalid-quantity`, `invalid-variant`, `offer-expired`, ... | Refused before any money moved, with a `message` to show |
@@ -85,7 +85,7 @@ The price comes from the catalog and the offer, never from the request. One acce
 
 - `upsells.chargeDefaultMethod(driver, payer)`: the payer's default saved payment method, off-session.
 - `upsells.chargeWith(driver, { payer, paymentMethod })`: a specific saved method.
-- Your own function taking `{ amount, currency, idempotencyKey, reference, ... }`.
+- Your own function taking `{ amount, currency, idempotencyKey, reference, ... }`. Pass `reference` on to the provider, so its webhook can be matched. Return `{ status: 'failed' }` for a decline, and throw `upsells.UpsellNotChargedError` when nothing was sent: any other error without a 4xx status means the outcome is unknown.
 - `'collect-later'`: add the line without taking a payment, for stores that invoice or capture later. It has to be said, so leaving the charge out can never give goods away.
 
 The payment webhook (`POST /webhooks/payments`) finishes a pending acceptance when its payment succeeds, and releases it when the payment fails, without cancelling the order, which was paid for already. Schedule `upsells.releaseStalePending({ olderThanMinutes: 60 })` to put back stock held by a 3-D Secure prompt the shopper walked away from.

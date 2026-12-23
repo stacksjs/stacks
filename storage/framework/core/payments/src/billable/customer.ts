@@ -73,7 +73,8 @@ export const manageCustomer: ManageCustomer = (() => {
 
     const customer = await stripe.customers.create(params, { idempotencyKey })
 
-    await user.update({ stripe_id: customer.id })
+    // Optional on a `Payer`: a plain object without one still gets its charge.
+    await (user as { update?: (values: Record<string, unknown>) => unknown }).update?.({ stripe_id: customer.id })
 
     return customer
   }

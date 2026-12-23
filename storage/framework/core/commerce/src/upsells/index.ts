@@ -28,7 +28,9 @@
  *    one-time: a double click or a second tab finds the claim taken.
  * 2. **Charge.** Outside any transaction, since it is a network call. The
  *    idempotency key is fixed per claim, so a retried request cannot charge
- *    twice.
+ *    twice. A charge that breaks off without an answer (a timeout, a lost
+ *    connection) may have gone through: the claim stays `pending` for the
+ *    webhook to settle, and only a definite refusal opens the offer again.
  * 3. **Finish.** A succeeded payment adds the order line, the payment row and
  *    the new totals in one transaction. A failed one releases the stock and
  *    leaves the offer open to try again while its window lasts. A payment that
@@ -149,7 +151,10 @@ export interface UpsellChargeRequest {
   responseId: number
   /** Fixed per claim: hand it to the provider so a retry cannot charge twice. */
   idempotencyKey: string
-  /** `upsell-<responseId>`: carry it as the payment's reference for reconciliation. */
+  /**
+   * `upsell-<responseId>-<claimed at>`: carry it as the payment's reference, so
+   * the webhook finds the acceptance even when the charge never answered.
+   */
   reference: string
   description: string
 }
@@ -166,7 +171,39 @@ export interface UpsellChargeResult {
 }
 
 /**
- * Takes the money for an accepted offer. `'collect-later'` adds the line
+ * Thrown by a charger that knows no money was taken: nothing was sent to the
+ * provider. The acceptance is failed and the shopper may try again.
+ */
+export class UpsellNotChargedError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'UpsellNotChargedError'
+  }
+}
+
+/**
+ * Whether an error from a charger says the payment was turned down. A provider
+ * that answered with a 4xx refused it. Everything else - a timeout, a dropped
+ * connection, a 5xx, an error nobody recognises - leaves open whether the card
+ * was charged. 408 and 409 are the 4xx that do too: a request that ran out of
+ * time, and one still being worked on.
+ */
+function wasRefused(error: unknown): boolean {
+  if (error instanceof UpsellNotChargedError)
+    return true
+  const e = error as { name?: string, status?: unknown, statusCode?: unknown } | null
+  if (e?.name === 'PaymentUnsupportedError')
+    return true
+  const status = Number(e?.status ?? e?.statusCode)
+  return status >= 400 && status < 500 && status !== 408 && status !== 409
+}
+
+/**
+ * Takes the money for an accepted offer. Return `failed` for a payment that
+ * was declined; an error thrown without a 4xx status is taken to mean the
+ * outcome is unknown, unless it is an {@link UpsellNotChargedError}.
+ *
+ * `'collect-later'` adds the line
  * without taking a payment, for stores that invoice, take cash on delivery or
  * capture the whole order later; it is explicit so leaving the charge out can
  * never give goods away by accident.
@@ -420,6 +457,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
   if (input.charge === 'collect-later')
     return await finishAccepted(response, { tax })
 
+  const chargeKey = claimReference(response)
   let charged: UpsellChargeResult
   try {
     charged = await input.charge({
@@ -428,13 +466,20 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
       orderId: input.orderId,
       offerId: offer.id,
       responseId: response.id,
-      idempotencyKey: `upsell-${response.id}-${toTime(response.responded_at) ?? response.id}`,
-      reference: `upsell-${response.id}`,
+      idempotencyKey: chargeKey,
+      reference: chargeKey,
       description: `${product.name ?? 'Item'} added to order #${input.orderId}`,
     })
   }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)
+    if (!wasRefused(error)) {
+      // Perhaps charged, perhaps not. Opening the offer again would let the
+      // shopper pay twice, so the webhook decides; `releaseStalePending()`
+      // does if none ever comes.
+      console.error(`[commerce/upsells] no answer to the charge ${chargeKey}: ${message}. Waiting for the payment webhook.`) // eslint-disable-line no-console
+      return { ok: true, status: 'pending', response }
+    }
     const failed = await failAcceptance(response.id, message)
     return { ok: false, reason: 'payment-failed', response: failed ?? response, message }
   }
@@ -455,21 +500,39 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
   return { ok: false, reason: 'payment-requires-action', response: pending ?? response, clientConfirmation: charged.clientConfirmation, redirectUrl: charged.redirectUrl ?? null }
 }
 
+/** Names one claim: a later attempt on the same offer has another. */
+function claimReference(response: ResponseRow): string {
+  return `upsell-${response.id}-${toTime(response.responded_at) ?? response.id}`
+}
+
+/** The pending acceptance a payment belongs to, by its id or by our reference on it. */
+async function pendingAcceptance(reference: string, merchantReference: string | null | undefined): Promise<ResponseRow | undefined> {
+  const byPayment = await q()
+    .selectFrom('post_purchase_offer_responses')
+    .where('payment_reference', '=', reference)
+    .selectAll()
+    .executeTakeFirst() as ResponseRow | undefined
+  if (byPayment)
+    return byPayment.status === 'pending' ? byPayment : undefined
+  // The charge broke off before the payment's id was known.
+  const id = /^upsell-(\d+)-\d+$/.exec(merchantReference ?? '')?.[1]
+  if (!id)
+    return undefined
+  const byClaim = await q().selectFrom('post_purchase_offer_responses').where('id', '=', Number(id)).selectAll().executeTakeFirst() as ResponseRow | undefined
+  return byClaim?.status === 'pending' && !byClaim.payment_reference && claimReference(byClaim) === merchantReference ? byClaim : undefined
+}
+
 /**
  * Finish a pending acceptance whose payment the provider has now settled.
  * Called by the payment webhook with the payment's reference: `succeeded`
  * adds the line to the order, anything else releases the stock. Answers
  * whether a pending acceptance matched, so other payments pass through.
  */
-export async function completeUpsellPayment(reference: string, outcome: { succeeded: boolean, reason?: string | null, provider?: string | null }, options: { taxFor?: AcceptOfferInput['taxFor'] } = {}): Promise<boolean> {
+export async function completeUpsellPayment(reference: string, outcome: { succeeded: boolean, reason?: string | null, provider?: string | null, merchantReference?: string | null }, options: { taxFor?: AcceptOfferInput['taxFor'] } = {}): Promise<boolean> {
   if (!reference)
     return false
-  const response = await q()
-    .selectFrom('post_purchase_offer_responses')
-    .where('payment_reference', '=', reference)
-    .selectAll()
-    .executeTakeFirst() as ResponseRow | undefined
-  if (!response || response.status !== 'pending')
+  const response = await pendingAcceptance(reference, outcome.merchantReference)
+  if (!response)
     return false
   if (outcome.succeeded)
     await finishAccepted(response, { reference, provider: outcome.provider ?? response.payment_provider, taxFor: options.taxFor })
@@ -603,15 +666,18 @@ export function chargeWith(driver: PaymentDriver, options: ChargeWithOptions): E
 
 /**
  * A charger that takes the money from the payer's default saved payment
- * method (or their only one) through a payments driver. Throws, which
- * `acceptOffer` reports as a failed payment, when they have none on file.
+ * method (or their only one) through a payments driver. Throws an
+ * {@link UpsellNotChargedError}, which `acceptOffer` reports as a failed
+ * payment, when they have none on file or their methods cannot be read.
  */
 export function chargeDefaultMethod(driver: PaymentDriver, payer: Payer): Exclude<UpsellCharger, 'collect-later'> {
   return async (request) => {
-    const methods = await driver.paymentMethods(payer)
+    const methods = await driver.paymentMethods(payer).catch((error: unknown) => {
+      throw new UpsellNotChargedError(error instanceof Error ? error.message : String(error), { cause: error })
+    })
     const method = methods.find(m => m.isDefault) ?? (methods.length === 1 ? methods[0] : undefined)
     if (!method)
-      throw new Error('There is no saved payment method to charge.')
+      throw new UpsellNotChargedError('There is no saved payment method to charge.')
     return await chargeWith(driver, { payer, paymentMethod: method.id })(request)
   }
 }

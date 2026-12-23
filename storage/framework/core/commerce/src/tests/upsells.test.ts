@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'bun:test'
 import { db } from '@stacksjs/database'
 import { formatDate } from '@stacksjs/orm'
 import { handleCommercePaymentEvent } from '../orders/webhook'
-import { acceptOffer, completeUpsellPayment, declineOffer, eligibleOffers, offerStats, presentOffers, releaseStalePending } from '../upsells'
+import { acceptOffer, completeUpsellPayment, declineOffer, eligibleOffers, offerStats, presentOffers, releaseStalePending, UpsellNotChargedError } from '../upsells'
 import { refreshDatabase } from './setup'
 
 /**
@@ -125,7 +125,7 @@ describe('accepting an offer', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]!.amount).toBe(4800)
     expect(seen[0]!.currency).toBe('USD')
-    expect(seen[0]!.reference).toBe(`upsell-${result.response.id}`)
+    expect(seen[0]!.reference).toMatch(new RegExp(`^upsell-${result.response.id}-\\d+$`))
 
     const order = await row('orders', s.order)
     expect(Number(order.total_amount)).toBe(14800)
@@ -202,11 +202,43 @@ describe('accepting an offer', () => {
     expect(retry).toMatchObject({ ok: true, status: 'accepted' })
   })
 
-  it('treats a charger that throws as a failed payment', async () => {
+  const accept = (s: Awaited<ReturnType<typeof seed>>, charge: any) =>
+    acceptOffer({ orderId: s.order, offerId: s.offer, productId: s.crew, variantId: s.crewBlackXl, quantity: 5, charge, now: SOON })
+  const throwing = (error: Error, seen: UpsellChargeRequest[] = []) => async (request: UpsellChargeRequest) => {
+    seen.push(request)
+    throw error
+  }
+
+  it('fails the payment when the provider refuses it or nothing was sent', async () => {
     const s = await seed()
-    const result = await acceptOffer({ orderId: s.order, offerId: s.offer, productId: s.crew, variantId: s.crewBlackXl, quantity: 5, charge: async () => { throw new Error('network down') }, now: SOON })
-    expect(result).toMatchObject({ ok: false, reason: 'payment-failed', message: 'network down' })
-    expect(Number((await row('product_variants', s.crewBlackXl)).inventory_count)).toBe(50)
+    for (const error of [Object.assign(new Error('Your card was declined.'), { statusCode: 402 }), new UpsellNotChargedError('no saved card')]) {
+      expect(await accept(s, throwing(error))).toMatchObject({ ok: false, reason: 'payment-failed', message: error.message })
+      expect(Number((await row('product_variants', s.crewBlackXl)).inventory_count)).toBe(50)
+    }
+  })
+
+  it('does not charge again after a charge that timed out, and the webhook finishes it', async () => {
+    const s = await seed()
+    const seen: UpsellChargeRequest[] = []
+    expect(await accept(s, throwing(new Error('The operation timed out.'), seen))).toMatchObject({ ok: true, status: 'pending' })
+    // The shopper clicks again: refused, not charged a second time.
+    expect(await accept(s, charger({ status: 'succeeded' }, seen))).toMatchObject({ ok: false, reason: 'already-responded' })
+    expect(seen).toHaveLength(1)
+    expect(Number((await row('product_variants', s.crewBlackXl)).inventory_count)).toBe(45)
+
+    await handleCommercePaymentEvent({ provider: 'stripe', id: 'evt_late', type: 'payment.succeeded', providerType: 'payment_intent.succeeded', reference: 'pi_unknown', merchantReference: seen[0]!.reference, amount: { amount: 4800, currency: 'usd' }, reason: null, raw: {} })
+    expect(Number((await row('orders', s.order)).total_amount)).toBe(14800)
+    expect((await db.selectFrom('payments' as any).where('transaction_id', '=', 'pi_unknown').selectAll().executeTakeFirst() as any).status).toBe('succeeded')
+  })
+
+  it('does not let an earlier attempt\'s failure cancel a later one', async () => {
+    const s = await seed()
+    const seen: UpsellChargeRequest[] = []
+    await accept(s, throwing(Object.assign(new Error('declined'), { statusCode: 402 }), seen))
+    await acceptOffer({ orderId: s.order, offerId: s.offer, productId: s.crew, variantId: s.crewBlackXl, quantity: 5, charge: throwing(new Error('socket closed'), seen), now: new Date(SOON.getTime() + 5000) })
+    expect(seen[0]!.reference).not.toBe(seen[1]!.reference)
+    expect(await completeUpsellPayment('pi_first', { succeeded: false, merchantReference: seen[0]!.reference })).toBe(false)
+    expect(await completeUpsellPayment('pi_second', { succeeded: true, merchantReference: seen[1]!.reference })).toBe(true)
   })
 
   it('waits for 3-D Secure and lets the webhook finish it, once', async () => {

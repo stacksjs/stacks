@@ -12,6 +12,8 @@ import { db } from '@stacksjs/database/runtime'
  *   `transaction_id` and `payment_provider`): the addition is charged
  *   off-session to the customer's default saved payment method through that
  *   provider's driver, with no second checkout.
+ * - A guest paid for it: no account holds a payment method to charge, so the
+ *   addition is collected with the rest of the order.
  * - It has none, as with the default storefront's mock checkout: the addition
  *   is collected the same way the order will be, and no payment is recorded.
  */
@@ -28,16 +30,26 @@ export async function storefrontUpsellCharger(order: Record<string, any>): Promi
   if (!payment)
     return 'collect-later'
 
-  const { paymentDriver } = await import('@stacksjs/payments')
-  const { upsells: { chargeDefaultMethod } } = await import('@stacksjs/commerce')
+  // Saved payment methods belong to the account, not to the customer record:
+  // the provider's customer id is on the `users` row. A customer's own id would
+  // name some other user, and charge their card.
   const customer = order.customer_id
     ? await (db as any).selectFrom('customers').where('id', '=', order.customer_id).selectAll().executeTakeFirst()
     : null
+  const user = customer?.user_id
+    ? await (db as any).selectFrom('users').where('id', '=', customer.user_id).selectAll().executeTakeFirst()
+    : null
+  if (!user)
+    return 'collect-later'
+
+  const { paymentDriver } = await import('@stacksjs/payments')
+  const { upsells: { chargeDefaultMethod } } = await import('@stacksjs/commerce')
   const payer = {
-    id: customer?.user_id ?? customer?.id ?? order.customer_id,
-    email: customer?.email ?? null,
-    name: customer?.name ?? null,
-    stripe_id: customer?.stripe_id ?? null,
+    id: user.id,
+    email: user.email ?? customer.email ?? null,
+    name: user.name ?? customer.name ?? null,
+    stripe_id: user.stripe_id ?? null,
+    update: (values: Record<string, unknown>) => (db as any).updateTable('users').set(values).where('id', '=', user.id).execute(),
   }
   return chargeDefaultMethod(paymentDriver(String(payment.payment_provider)), payer)
 }
