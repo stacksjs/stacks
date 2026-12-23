@@ -15,7 +15,10 @@ it does not wrap ESLint. ESLint-style disable comments are compatibility syntax.
 
 ## Commands
 
-- `./buddy lint`: report errors and warnings; errors fail the command.
+- `./buddy lint`: report errors and warnings; errors fail the command. In a terminal it
+  draws each finding. Piped, it prints each error on one line first, then up to 40
+  warnings, or counts by rule beyond that, so there is no need for `tail` or `grep`.
+  `--verbose` brings the drawings back.
 - `./buddy lint --max-warnings 0`: require zero errors and warnings.
 - `./buddy lint:fix --max-warnings 0`: fix supported findings and enforce the warning budget.
 - `./buddy format`: write formatting; `./buddy format --check` checks without writing.
@@ -64,14 +67,14 @@ prefer a targeted `// eslint-disable-next-line` over an underscore prefix.
 ```ts
 // config/code-style.ts (consolidated from legacy config/lint.ts)
 export default {
-  lint: { maxWarnings: 0 },
+  pluginRules: { 'markdown/no-bare-urls': 'off' },
   stx: { /* STX conformance thresholds for ./buddy lint --stx */ },
 }
 ```
 
 ## Gotchas
 
-- **CI gates on `--max-warnings 0`:** including ts-css class-order warnings in `.stx` files. Run `./buddy lint --max-warnings 0 <changed-files>` before pushing.
+- **CI runs `./buddy lint`, where only errors fail.** Projects carry many formatting warnings, so do not chase a zero total. Keep the files you changed clean: `./buddy lint --max-warnings 0 <changed-files>`, which includes ts-css class order in `.stx` files.
 - **`/* ... */` block comments inside function bodies:** some Pickier versions falsely flag function parameters as `no-unused-vars` after a `/* */` block comment inside the body; use `//` comments inside functions and reserve `/* */` for docblocks.
 - `config/code-style.ts` replaced `config/lint.ts`. Even `--minimal` apps keep `config/code-style.ts` so `./buddy lint` passes out of the box.
 - Running `./buddy lint:fix` with no path arguments reformats unrelated `resources/` and `docs/` files; pass explicit paths when fixing a scoped diff.

@@ -14,7 +14,7 @@ relevant `SKILL.md` before non-trivial work rather than guessing an API.
 
 ### Linting
 - Use **pickier**, never eslint directly.
-- Lint: `./buddy lint` (CI enforces `--max-warnings 0`). Auto-fix: `./buddy lint:fix <paths>` (scope to changed paths so unrelated files stay untouched). Reach for `bunx --bun pickier .` only for flags buddy does not expose.
+- Lint: `./buddy lint`. Errors fail CI, warnings do not. Auto-fix: `./buddy lint:fix <paths>` (scope to changed paths so unrelated files stay untouched). Reach for `bunx --bun pickier .` only for flags buddy does not expose.
 - For intentional unused variables, prefer `// eslint-disable-next-line` over prefixing with `_`.
 
 ### Frontend
