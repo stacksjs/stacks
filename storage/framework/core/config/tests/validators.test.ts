@@ -156,6 +156,15 @@ describe('validateConfig (stacksjs/stacks#1874 F-6)', () => {
   })
 })
 
+describe('app.env', () => {
+  test('takes any environment a project may declare, and nothing that cannot be one', () => {
+    for (const env of ['local', 'stage', 'prod', 'qa', 'preview', 'eu-west'])
+      expect(validateConfig({ app: { env } } as any)).toEqual([])
+    for (const env of ['not an environment', '../production', ''])
+      expect(validateConfig({ app: { env } } as any).map(issue => issue.path)).toEqual(['app.env'])
+  })
+})
+
 describe('reportConfigIssues', () => {
   test('returns true on a clean config', () => {
     expect(reportConfigIssues({ app: { name: 'X' } } as any)).toBe(true)

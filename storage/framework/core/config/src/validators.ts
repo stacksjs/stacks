@@ -95,6 +95,20 @@ function checkBoolean(): Check {
   }
 }
 
+/**
+ * Any name, because a project declares its own environments in
+ * config/cloud.ts (`qa`, `preview`) and `APP_ENV` carries that name. What is
+ * caught is a value that cannot be one, such as a sentence or a path.
+ */
+function checkEnvironmentName(): Check {
+  return (value, path) => {
+    if (value == null) return []
+    return typeof value === 'string' && /^[a-z][\w-]*$/i.test(value.trim())
+      ? []
+      : [{ path, message: `expected an environment name such as local, staging or production, got ${JSON.stringify(value)}` }]
+  }
+}
+
 interface SchemaSection {
   /** Each entry: dot-path under the section, plus the check to apply. */
   rules: Record<string, Check>
@@ -112,7 +126,7 @@ const SCHEMA: Partial<Record<keyof StacksConfig, SchemaSection>> = {
   app: {
     rules: {
       'name': checkString(),
-      'env': checkOneOf(['local', 'development', 'staging', 'production', 'test']),
+      'env': checkEnvironmentName(),
       'debug': checkBoolean(),
       'url': checkString(),
     },
