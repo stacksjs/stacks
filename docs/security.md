@@ -10,6 +10,7 @@ A new Stacks app starts with its protections on. Passwords are stored as hashes,
 | --- | --- | --- |
 | Signing in | Hashed passwords, a lockout after repeated failures, access tokens that last an hour, passkeys and two-factor sign-in | [Authentication](/security/authentication) |
 | What an account may do | Gates, policies, roles and permissions, and rows scoped to their owner on generated routes | [Authorization](/security/authorization) |
+| Keeping an environment private | One password in front of a whole deployment, production included, with links that expire | [Password Protection](/security/password-protection) |
 | Keeping data unreadable | The app key, encrypted env files and model attributes, TLS and the security headers | [Encryption](/security/encryption) |
 | A record of changes | Audit tables kept as hash chains, with commands to verify, export and prune them | [Audit Logging](/compliance/audit-logging) |
 | Getting data back | Encrypted database dumps, an offsite copy and a restore test with a dated receipt | [Backups](/compliance/backups) |

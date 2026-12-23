@@ -154,6 +154,20 @@ buddy deploy staging
 buddy deploy production
 ```
 
+`prod`, `stage` and `dev` are read as `production`, `staging` and `development`. Any other name works
+once `config/cloud.ts` declares it under `environments`, and reads its own `.env.<name>`. An
+environment the config does not declare is refused, because it would deploy to production's addresses.
+
+```ts
+environments: {
+  production: { type: 'production' },
+  qa: { type: 'staging', domainPrefix: 'qa' }, // qa.example.com
+}
+```
+
+To keep visitors out of an environment, give it a password with `buddy protect <environment>`. See
+[Password Protection](/security/password-protection).
+
 ## Preview deployments
 
 `buddy deploy:preview pr-123` supports a constrained single server runtime with relative local

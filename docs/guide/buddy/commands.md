@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **473 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **475 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -48,7 +48,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `format` | 1 |
 | `forms` | 2 |
 | `gdpr` | 4 |
-| `general` | 60 |
+| `general` | 61 |
 | `generate` | 22 |
 | `hq` | 4 |
 | `inspire` | 1 |
@@ -71,6 +71,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `phone` | 4 |
 | `ports` | 2 |
 | `projects` | 5 |
+| `protect` | 1 |
 | `publish` | 8 |
 | `queue` | 25 |
 | `realtime` | 2 |
@@ -5944,6 +5945,52 @@ Find Stacks projects under a directory and add them to the list
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--depth` | How many levels below the directory to look | value, required | `6` |
+
+### `protect`
+
+Put a password in front of any environment, production included, or show which ones have one
+
+- Usage: `$ buddy protect [environment]`
+- Namespace: none
+- Aliases: none
+- Arguments: `[environment]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--off` | Remove the password | boolean, optional | `false` |
+| `--stdin` | Read the password from piped standard input | boolean, optional | `false` |
+| `--username` | The user name HTTP Basic clients must send (any is accepted by default) | value, required | - |
+
+Examples:
+
+```bash
+buddy protect
+buddy protect staging
+buddy protect production --stdin < password.txt
+buddy protect staging --off
+```
+
+### `protect:link`
+
+Print a link that opens a password protected environment until it expires
+
+- Usage: `$ buddy protect:link [environment]`
+- Namespace: `protect`
+- Aliases: none
+- Arguments: `[environment]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--expires` | How long the link works: 90m, 12h, 7d, 2w | value, required | `"7d"` |
+| `--path` | The page it opens | value, required | `"/"` |
+| `--url` | The address of the environment, when it is not the APP_URL in its env file | value, required | - |
+
+Examples:
+
+```bash
+buddy protect:link staging
+buddy protect:link staging --expires 12h --path /pricing
+```
 
 ### `publish`
 

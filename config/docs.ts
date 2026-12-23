@@ -272,6 +272,7 @@ const config: BunPressOptions = {
             { text: 'Overview', link: '/security' },
             { text: 'Authentication', link: '/security/authentication' },
             { text: 'Authorization', link: '/security/authorization' },
+            { text: 'Password Protection', link: '/security/password-protection' },
             { text: 'Encryption', link: '/security/encryption' },
             { text: 'Audit Logging', link: '/compliance/audit-logging' },
             { text: 'Backups', link: '/compliance/backups' },
