@@ -5,6 +5,8 @@
  * @see https://cldr.unicode.org/index/cldr-spec/plural-rules
  */
 
+import { intlLocale } from './intl-locale'
+
 export type PluralCategory = 'zero' | 'one' | 'two' | 'few' | 'many' | 'other'
 
 export type PluralRule = (_n: number) => PluralCategory
@@ -25,7 +27,7 @@ const runtimeRules = new Map<string, Intl.PluralRules | null>()
 const MAX_RUNTIME_RULES = 512
 
 function baseLanguage(locale: string): string {
-  return locale.split('-')[0]?.toLowerCase() ?? locale.toLowerCase()
+  return locale.split(/[-_]/)[0]?.toLowerCase() ?? locale.toLowerCase()
 }
 
 /**
@@ -33,7 +35,8 @@ function baseLanguage(locale: string): string {
  * for: any other falls back to CLDR's root rules, which say `other` for
  * everything, and that would hide an unknown language behind a working one.
  */
-function runtimeRule(locale: string): Intl.PluralRules | null {
+function runtimeRule(name: string): Intl.PluralRules | null {
+  const locale = intlLocale(name)
   if (!runtimeRules.has(locale)) {
     let rules: Intl.PluralRules | null = null
     try {

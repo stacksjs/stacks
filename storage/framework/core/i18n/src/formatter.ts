@@ -4,6 +4,7 @@
  * Provides locale-aware formatting for dates, numbers, currencies, and more.
  */
 
+import { intlLocale } from './intl-locale'
 import { getLocale } from './translator'
 
 // =============================================================================
@@ -26,14 +27,14 @@ export function formatDate(
   style: DateStyle | DateFormatOptions = 'medium',
   locale?: string,
 ): string {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
   const dateObj = toDate(date)
 
   const options: Intl.DateTimeFormatOptions = typeof style === 'string'
     ? { dateStyle: style }
     : style
 
-  return new Intl.DateTimeFormat(targetLocale, options).format(dateObj)
+  return new Intl.DateTimeFormat(targetLocale, inCalendarZone(date, options)).format(dateObj)
 }
 
 /**
@@ -44,14 +45,14 @@ export function formatTime(
   style: TimeStyle | DateFormatOptions = 'short',
   locale?: string,
 ): string {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
   const dateObj = toDate(date)
 
   const options: Intl.DateTimeFormatOptions = typeof style === 'string'
     ? { timeStyle: style }
     : style
 
-  return new Intl.DateTimeFormat(targetLocale, options).format(dateObj)
+  return new Intl.DateTimeFormat(targetLocale, inCalendarZone(date, options)).format(dateObj)
 }
 
 /**
@@ -63,13 +64,10 @@ export function formatDateTime(
   timeStyle: TimeStyle = 'short',
   locale?: string,
 ): string {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
   const dateObj = toDate(date)
 
-  return new Intl.DateTimeFormat(targetLocale, {
-    dateStyle,
-    timeStyle,
-  }).format(dateObj)
+  return new Intl.DateTimeFormat(targetLocale, inCalendarZone(date, { dateStyle, timeStyle })).format(dateObj)
 }
 
 /**
@@ -81,9 +79,9 @@ export function formatRelativeTime(
   style: 'long' | 'short' | 'narrow' = 'long',
   locale?: string,
 ): string {
-  const targetLocale = locale || getLocale()
-  const dateObj = toDate(date)
-  const baseDateObj = toDate(baseDate)
+  const targetLocale = intlLocale(locale || getLocale())
+  const dateObj = toMoment(date)
+  const baseDateObj = toMoment(baseDate)
 
   const diffMs = dateObj.getTime() - baseDateObj.getTime()
   // Round the magnitude, not the signed value: Math.round(-1.5) is -1 but
@@ -159,7 +157,7 @@ export function formatNumber(
   options: NumberFormatOptions = {},
   locale?: string,
 ): string {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
   return new Intl.NumberFormat(targetLocale, buildIntlNumberOptions(options)).format(value)
 }
 
@@ -172,7 +170,7 @@ export function formatCurrency(
   options: Omit<NumberFormatOptions, 'style' | 'currency'> = {},
   locale?: string,
 ): string {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
 
   return new Intl.NumberFormat(targetLocale, {
     style: 'currency',
@@ -189,7 +187,7 @@ export function formatPercent(
   options: Omit<NumberFormatOptions, 'style'> = {},
   locale?: string,
 ): string {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
 
   return new Intl.NumberFormat(targetLocale, {
     style: 'percent',
@@ -206,7 +204,7 @@ export function formatUnit(
   unitDisplay: 'long' | 'short' | 'narrow' = 'short',
   locale?: string,
 ): string {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
 
   return new Intl.NumberFormat(targetLocale, {
     style: 'unit',
@@ -223,7 +221,7 @@ export function formatBytes(
   decimals = 2,
   locale?: string,
 ): string {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
 
   if (!Number.isFinite(bytes) || bytes === 0) return '0 B'
 
@@ -265,7 +263,7 @@ export function formatList(
   style: ListStyle = 'long',
   locale?: string,
 ): string {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
 
   return new Intl.ListFormat(targetLocale, { type, style }).format(items)
 }
@@ -281,7 +279,7 @@ export function formatPlural(
   value: number,
   locale?: string,
 ): Intl.LDMLPluralRule {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
   const pr = new Intl.PluralRules(targetLocale)
   return pr.select(value)
 }
@@ -313,7 +311,7 @@ export function getDisplayName(
   style: 'long' | 'short' | 'narrow' = 'long',
   locale?: string,
 ): string | undefined {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
 
   try {
     const dn = new Intl.DisplayNames(targetLocale, { type, style })
@@ -367,7 +365,7 @@ export function compareStrings(
   options: Intl.CollatorOptions = {},
   locale?: string,
 ): number {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
   const collator = new Intl.Collator(targetLocale, options)
   return collator.compare(a, b)
 }
@@ -380,7 +378,7 @@ export function sortStrings(
   options: Intl.CollatorOptions = {},
   locale?: string,
 ): string[] {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
   const collator = new Intl.Collator(targetLocale, options)
   return [...strings].sort((a, b) => collator.compare(a, b))
 }
@@ -388,6 +386,26 @@ export function sortStrings(
 // =============================================================================
 // Helpers
 // =============================================================================
+
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+function isCalendarDate(date: Date | number | string): date is string {
+  return typeof date === 'string' && CALENDAR_DATE.test(date)
+}
+
+/**
+ * A date with no time (`2026-12-22`) is a day, not a moment. It parses as
+ * midnight UTC, so formatting it in a zone west of there printed the day
+ * before. It is formatted in UTC, whatever zone the reader is in.
+ */
+function inCalendarZone(date: Date | number | string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormatOptions {
+  return isCalendarDate(date) ? { ...options, timeZone: 'UTC' } : options
+}
+
+/** Where a date falls on the clock: a day with no time starts at local midnight. */
+function toMoment(date: Date | number | string): Date {
+  return isCalendarDate(date) ? new Date(`${date}T00:00:00`) : toDate(date)
+}
 
 /**
  * Convert various date formats to Date object
@@ -402,7 +420,7 @@ function toDate(date: Date | number | string): Date {
  * Get the text direction for a locale
  */
 export function getTextDirection(locale?: string): 'ltr' | 'rtl' {
-  const targetLocale = locale || getLocale()
+  const targetLocale = intlLocale(locale || getLocale())
   // `ar_SA` as well as `ar-SA`: the translator accepts both spellings.
   const lang = (targetLocale.split(/[-_]/)[0] ?? targetLocale).toLowerCase()
 

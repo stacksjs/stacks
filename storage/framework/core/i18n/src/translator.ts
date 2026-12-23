@@ -4,6 +4,7 @@
  * Handles translation lookups, interpolation, and locale management.
  */
 
+import { intlLocale } from './intl-locale'
 import type {
   I18nConfig,
   I18nInstance,
@@ -138,7 +139,7 @@ export class I18n implements I18nInstance {
     if (!fmt) {
       if (this._dateFormatCache.size >= 128)
         this._dateFormatCache.clear()
-      fmt = new Intl.DateTimeFormat(locale, options)
+      fmt = new Intl.DateTimeFormat(intlLocale(locale), options)
       this._dateFormatCache.set(cacheKey, fmt)
     }
     return fmt
@@ -150,7 +151,7 @@ export class I18n implements I18nInstance {
     if (!fmt) {
       if (this._numberFormatCache.size >= 128)
         this._numberFormatCache.clear()
-      fmt = new Intl.NumberFormat(locale, options)
+      fmt = new Intl.NumberFormat(intlLocale(locale), options)
       this._numberFormatCache.set(cacheKey, fmt)
     }
     return fmt
