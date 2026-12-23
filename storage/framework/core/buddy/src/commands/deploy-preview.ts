@@ -41,6 +41,8 @@ export interface CreateDeploymentPreviewOptions {
     environment: string,
     config: DeploymentPreviewConfig,
   ) => Record<string, Record<string, unknown> | null | undefined>
+  /** The sites a visitor needs the environment's password for. */
+  passwordProtected?: readonly string[]
   warnings?: string[]
 }
 
@@ -256,6 +258,9 @@ export function createDeploymentPreview(options: CreateDeploymentPreviewOptions)
       detail += ' Post-release DNS and TLS reconciliation is held.'
     else if (!publishesDns)
       detail = 'Regenerate the reverse-proxy routes from the complete environment-aware site model, served over the local network only.'
+    const locked = publicSites.map(site => site.name).filter(name => options.passwordProtected?.includes(name))
+    if (locked.length > 0)
+      detail += ` Visitors need the ${options.environment} password for: ${locked.join(', ')}.`
     operations.push(operation('gateway', 'Reconcile public routes', detail, publicSites.map(site => site.name)))
 
     // A private host publishes nothing and asks for no certificate: neither a

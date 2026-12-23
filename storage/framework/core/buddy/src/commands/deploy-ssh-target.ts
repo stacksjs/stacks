@@ -13,6 +13,8 @@
  * argument for argument, so routing them through here changes nothing for it.
  */
 
+import { healthCheckHeaders } from '../deploy-protection'
+
 /** A provider whose deploy runs over SSH rather than CloudFormation. */
 export type SshPipelineProvider = 'hetzner' | 'ssh'
 
@@ -772,7 +774,7 @@ export async function executeFleetRollingDeploy(
     const url = target.healthCheckUrl
     if (!url)
       return { ok: true }
-    const response = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    const response = await fetch(url, { headers: healthCheckHeaders(), signal: AbortSignal.timeout(5000) })
     return {
       ok: response.ok,
       status: response.status,

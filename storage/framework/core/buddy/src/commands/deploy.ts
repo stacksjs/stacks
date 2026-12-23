@@ -29,6 +29,7 @@ import type { DeploymentIdentity } from '../deploy-identity'
 import { deploymentIdentityConfig, withDeploymentIdentity } from '../deploy-identity'
 import type { DeploymentRevisionCheck } from '../deployment-revision'
 import { assertCurrentDeploymentRevision, assertNotBehindLiveRelease, automatedDeploymentRevision, liveReleasesCommand, SupersededDeploymentError } from '../deployment-revision'
+import { findOpenAddresses, healthCheckHeaders, missingPasswordProblem, protectedAddresses, protectionRequired, protectSites, serverlessProtectionProblem } from '../deploy-protection'
 import { dnsCredentialFix, envFileForEnvironment, resolveZoneNameservers } from '../dns-credentials'
 import { assertComputeResidency } from '@stacksjs/ts-cloud'
 import { resultFailed } from '../result'
@@ -2452,7 +2453,7 @@ async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, 
           retries: tsCloudConfig.ssh?.healthCheckRetries ?? 3,
           intervalMs: tsCloudConfig.ssh?.healthCheckIntervalMs ?? 2000,
           checkHealth: async () => {
-            const response = await fetch(healthUrl, { signal: AbortSignal.timeout(5000) })
+            const response = await fetch(healthUrl, { headers: healthCheckHeaders(securityConfig?.passwordProtection), signal: AbortSignal.timeout(5000) })
             return { ok: response.ok, status: response.status, message: response.statusText }
           },
           rollback: reason => rollbackHost(singleTarget, reason),
@@ -3416,7 +3417,7 @@ export async function runSshDeploy(args: {
   // The release-writes check goes last of all, so it ends preStart: it marks
   // the new release live, and what preStart itself wrote must predate that
   // mark (stacksjs/stacks#3367).
-  const sitesWithResolvedEnv = applyAppReleaseMetadata(applyReleaseWriteCheck(applyPreMigrationBackup(
+  const releaseSites = applyAppReleaseMetadata(applyReleaseWriteCheck(applyPreMigrationBackup(
     applySharedBackupDir(
       applyScheduledWork(
         applyPersistentStatePaths(
@@ -3431,6 +3432,24 @@ export async function runSshDeploy(args: {
     ),
     backupsDir,
   )), releaseCommits)
+
+  // The environment's password, on everything this deploy publishes. A site
+  // that cannot ask for it is refused here, before anything is uploaded.
+  const protection = protectSites(releaseSites, {
+    environment,
+    settings: securityConfig?.passwordProtection,
+    resolveSiteKind,
+  })
+  if (protection.problems.length > 0) {
+    for (const problem of protection.problems)
+      log.error(problem)
+    throw new Error('Refusing to deploy: part of this environment would be served without its password.')
+  }
+  if (protection.protected.length > 0)
+    log.info(`Password protected: ${protection.protected.join(', ')}`)
+  if (protection.open.length > 0)
+    log.info(`Left public by config/cloud.ts: ${protection.open.join(', ')}`)
+  const sitesWithResolvedEnv = protection.sites
 
   // With the other preventable refusals: a release whose pre-migration dump
   // would refuse to run is refused here, before anything is uploaded.
@@ -3740,6 +3759,12 @@ export async function runSshDeploy(args: {
       log.success(`Public HTTPS verified: https://${probe.domain} (HTTP ${probe.status})`)
     else if (probe.diagnosis)
       log.warn(`Public HTTPS check: ${probe.diagnosis}`)
+  }
+
+  if (ok && args.execution !== 'preview' && protection.protected.length > 0) {
+    const open = await findOpenAddresses(protectedAddresses(protection, onlySite))
+    for (const address of open)
+      log.warn(`${address} answered without the ${environment} password. The site runs a server that does not ask for it: add \`auth: { password }\` to it in config/cloud.ts, or \`auth: { enabled: false }\` if it is meant to be public.`)
   }
 
   console.log('')
@@ -6781,6 +6806,10 @@ const deployToEnvironment = withDeployNotification(
         const mailDomain = previewEmail?.server?.enabled === false ? undefined : deploymentMailDomain(previewEmail)
         const { resolveSiteKind } = await loadTsCloudDeployApi()
         const unbacked = tsCloudConfig ? findUnbackedManagedServices(tsCloudConfig, await hasOffsiteBackupDestination()) : []
+        const protection = protectSites(
+          mergeSiteDeployEnv(applyEnvironmentToSites(tsCloudConfig?.sites || {}, deployEnvName, tsCloudConfig ?? {}), { APP_ACCESS_PASSWORD: process.env.APP_ACCESS_PASSWORD ?? '' }),
+          { environment: deployEnvName, settings: securityConfig?.passwordProtection, resolveSiteKind },
+        )
         let plan: DeploymentPreview
         try {
           plan = createDeploymentPreview({
@@ -6804,7 +6833,8 @@ const deployToEnvironment = withDeployNotification(
             fallbackRegion: process.env.AWS_REGION || 'us-east-1',
             resolveSiteKind,
             applyEnvironmentToSites,
-            warnings: unbacked.length > 0 ? [unbackedDataMessage(unbacked)] : [],
+            passwordProtected: protection.protected,
+            warnings: [...(unbacked.length > 0 ? [unbackedDataMessage(unbacked)] : []), ...protection.problems],
           })
         }
         catch (error) {
@@ -6857,6 +6887,11 @@ const deployToEnvironment = withDeployNotification(
       const holdPublicTls = holdDnsFlag || dnsHeld()
       // Fly.io runs an image on Machines: no box, no SSH, no CloudFormation.
       if (tsCloudConfig && resolveProvider(tsCloudConfig) === 'fly') {
+        // The image runs the Stacks server, which asks for the password itself.
+        if (protectionRequired(securityConfig?.passwordProtection?.required, deployEnvName) && !(process.env.APP_ACCESS_PASSWORD || securityConfig?.passwordProtection?.password)) {
+          log.error(missingPasswordProblem(deployEnvName))
+          process.exit(ExitCode.FatalError)
+        }
         await deployToFlyProvider(tsCloudConfig, deployEnvName, options.verbose === true, selectedEnvFile)
         if (!dnsHeld())
           await reconcileConfigDns(applyEnvironmentToSites(tsCloudConfig.sites || {}, deployEnvName, tsCloudConfig), tsCloudConfig, log)
@@ -6878,6 +6913,13 @@ const deployToEnvironment = withDeployNotification(
       const cloudFormationProblem = cloudFormationDeployProblem(resolveProvider(tsCloudConfig), resolveDeploymentMode(tsCloudConfig))
       if (cloudFormationProblem) {
         log.error(cloudFormationProblem)
+        process.exit(ExitCode.FatalError)
+      }
+
+      const accessSettings = securityConfig?.passwordProtection
+      const protectionProblem = serverlessProtectionProblem(deployEnvName, process.env.APP_ACCESS_PASSWORD || accessSettings?.password, accessSettings?.required)
+      if (protectionProblem) {
+        log.error(protectionProblem)
         process.exit(ExitCode.FatalError)
       }
 
