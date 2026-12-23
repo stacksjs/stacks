@@ -7,6 +7,7 @@ import { chmodSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { basename, dirname, resolve } from 'node:path'
 import { decryptValue, encryptValue, generateKeypair, publicKeyMatchesPrivateKey } from './crypto'
 import { isEncryptedValue } from './encrypted-value'
+import { splitEnvLines } from './env-lines'
 import { inlineCommentIndex } from './inline-comment'
 import { parse } from './parser'
 import { containsVariableReference, isPureVariableReference } from './variable-reference'
@@ -207,11 +208,11 @@ function unexpandedReferenceNotice(keys: readonly string[], viaSet = false): str
 /** The variables in a decrypted env body that an encrypt pass would rewrite. */
 function encryptableKeys(envContent: string, options: Pick<EncryptOptions, 'key' | 'excludeKey'>): string[] {
   const keys: string[] = []
-  for (const line of envContent.split('\n')) {
+  for (const line of splitEnvLines(envContent)) {
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('#')) continue
     if (trimmed.startsWith('DOTENV_PUBLIC_KEY')) continue
-    const match = trimmed.match(/^([^=]+)=(.*)$/)
+    const match = trimmed.match(/^([^=]+)=([\s\S]*)$/)
     if (!match || match[1] === undefined || match[2] === undefined) continue
     const key = match[1].trim()
     const decoded = decodeEnvAssignmentValue(match[2])
@@ -242,7 +243,7 @@ function encryptedEnvContent(
   // per run, and a blank line after it every time on top of that.
   let seenBody = false
 
-  for (const line of envContent.split('\n')) {
+  for (const line of splitEnvLines(envContent)) {
     const trimmed = line.trim()
     if (trimmed.startsWith('#/')) continue
     if (trimmed.startsWith('DOTENV_PUBLIC_KEY')) continue
@@ -254,7 +255,7 @@ function encryptedEnvContent(
       continue
     }
     seenBody = true
-    const match = trimmed.match(/^([^=]+)=(.*)$/)
+    const match = trimmed.match(/^([^=]+)=([\s\S]*)$/)
     if (!match || match[1] === undefined || match[2] === undefined) {
       encryptedLines.push(line)
       continue
@@ -395,11 +396,11 @@ function assertMatchingPrivateKey(publicKey: string, keysPath: string, file?: st
  * name-agnostic: the name is exactly what the previous guards got wrong.
  */
 export function envHasCiphertext(envContent: string): boolean {
-  for (const line of envContent.split('\n')) {
+  for (const line of splitEnvLines(envContent)) {
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('#'))
       continue
-    const match = trimmed.match(/^([^=]+)=(.*)$/)
+    const match = trimmed.match(/^([^=]+)=([\s\S]*)$/)
     if (!match?.[1] || match[2] === undefined)
       continue
     const value = match[2].trim().replace(/^["']|["']$/g, '')
@@ -415,7 +416,7 @@ export function envHasCiphertext(envContent: string): boolean {
  */
 export function declaredEnvPublicKey(envContent: string, file?: string): { name: string, key: string } | undefined {
   const names = envPublicKeyNames(file)
-  for (const line of envContent.split('\n')) {
+  for (const line of splitEnvLines(envContent)) {
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('#'))
       continue
@@ -433,12 +434,12 @@ export function reusableEnvPublicKey(envContent: string, publicKeyName: string):
   let publicKey: string | undefined
   let hasCiphertext = false
 
-  for (const line of envContent.split('\n')) {
+  for (const line of splitEnvLines(envContent)) {
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('#'))
       continue
 
-    const match = trimmed.match(/^([^=]+)=(.*)$/)
+    const match = trimmed.match(/^([^=]+)=([\s\S]*)$/)
     if (!match?.[1] || match[2] === undefined)
       continue
 
@@ -599,7 +600,7 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
 
     // Load and decrypt .env file
     const envContent = readFileSync(envPath, 'utf-8')
-    const lines = envContent.split('\n')
+    const lines = splitEnvLines(envContent)
     const decryptedLines: string[] = []
 
     for (const line of lines) {
@@ -617,7 +618,7 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
       }
 
       // Parse key=value
-      const match = trimmed.match(/^([^=]+)=(.*)$/)
+      const match = trimmed.match(/^([^=]+)=([\s\S]*)$/)
       if (!match || match[1] === undefined || match[2] === undefined) {
         decryptedLines.push(line)
         continue
@@ -637,6 +638,13 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
 
       if (options.key && !key.includes(options.key)) {
         shouldDecrypt = false
+      }
+
+      // A value that is not decrypted is not rewritten: escaping it again
+      // turned the `\\n` of a plain value into a literal backslash and n.
+      if (!shouldDecrypt) {
+        decryptedLines.push(line)
+        continue
       }
 
       if (shouldDecrypt) {
@@ -714,7 +722,7 @@ export function setEnv(
       content = readFileSync(envPath, 'utf-8')
     }
 
-    const lines = content.split('\n')
+    const lines = splitEnvLines(content)
     let found = false
     let publicKey: string | undefined
 
@@ -903,7 +911,7 @@ export function setEnv(
 export function rotateAppKeyFile(newKey: string, options: Pick<SetOptions, 'file' | 'cwd'> = {}, configuredPrevious: readonly string[] = []): number {
   const envPath = realpathSync(resolve(options.cwd ?? process.cwd(), options.file || '.env'))
   const content = readFileSync(envPath, 'utf8')
-  const lines = content.split(/\r?\n/)
+  const lines = splitEnvLines(content.replace(/\r\n/g, '\n'))
   const assignment = /^\s*(?:export\s+)?(APP_KEY|APP_PREVIOUS_KEYS)\s*=/
   const privateKey = resolveEnvPrivateKey({ cwd: dirname(envPath), file: options.file })
   const { parsed, skippedEncrypted } = parse(content, { privateKey })
@@ -946,7 +954,8 @@ export function rotateAppKeyFile(newKey: string, options: Pick<SetOptions, 'file
   while (output.at(-1) === '') output.pop()
   for (const [name, value] of replacement) output.push(`${name}=${value}`)
   output.push('')
-  writePrivateKeys(envPath, output.join(content.includes('\r\n') ? '\r\n' : '\n'))
+  const text = output.join('\n')
+  writePrivateKeys(envPath, content.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text)
   return ring.length
 }
 

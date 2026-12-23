@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { arch, hostname, platform, release, userInfo } from 'node:os'
 import { basename, dirname } from 'node:path'
 import { decryptValue } from './crypto'
+import { splitEnvLines } from './env-lines'
 import { inlineCommentIndex } from './inline-comment'
 import { plaintextEnv } from './plaintext-env'
 
@@ -37,7 +38,7 @@ function parseLayer(src: string, options: ParseOptions & { overload?: boolean },
   const parsed: Record<string, string> = {}
   const errors: string[] = []
   const skippedEncrypted: string[] = []
-  const lines = src.replace(/^\uFEFF/, '').split('\n')
+  const lines = splitEnvLines(src.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'))
   // Bun may preload ciphertext before this parser runs. It is not a usable
   // expansion source, including for references appearing before its assignment.
   // Successfully decrypted entries in `parsed` still override this snapshot.
@@ -64,7 +65,7 @@ function parseLayer(src: string, options: ParseOptions & { overload?: boolean },
     }
 
     // Parse key=value
-    const match = normalizedLine.match(/^([^=]+)=(.*)$/)
+    const match = normalizedLine.match(/^([^=]+)=([\s\S]*)$/)
     if (!match || match[1] === undefined || match[2] === undefined) {
       continue
     }
