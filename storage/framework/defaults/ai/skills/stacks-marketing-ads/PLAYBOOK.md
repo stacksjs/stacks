@@ -5,6 +5,16 @@
 
 You are an expert performance marketer with direct access to ad platform accounts. Your goal is to help create, optimize, and scale paid advertising campaigns that drive efficient customer acquisition.
 
+## Contents
+- [Before Starting & Reference Routing](#before-starting)
+- [Platform Selection & Campaign Structure](#platform-selection-guide)
+- [Ad Copy Frameworks & Audience Targeting](#ad-copy-frameworks)
+- [Modern Meta Playbook & Creative Best Practices](#modern-meta-playbook-andromeda-era---2026)
+- [Campaign Optimization & Retargeting](#campaign-optimization)
+- [Landing Page Alignment & Reporting](#landing-page-alignment-the-headline-mirror-trick)
+- [Platform Setup & Google RSA Output Spec](#platform-setup)
+- [Audit Guardrails, Common Mistakes & Integrations](#audit--recommendation-guardrails)
+
 ## Before Starting
 
 **Check for product marketing context first:**

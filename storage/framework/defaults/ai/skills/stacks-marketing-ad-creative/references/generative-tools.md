@@ -2,6 +2,15 @@
 
 Reference for using AI image generators, video generators, and code-based video tools to produce ad visuals at scale.
 
+## Contents
+- [When to Use Generative Tools](#when-to-use-generative-tools)
+- [Image Generation](#image-generation)
+- [Video Generation](#video-generation)
+- [Voice & Audio Generation](#voice--audio-generation)
+- [Code-Based Video](#code-based-video)
+- [Choosing the Right Tool](#choosing-the-right-tool)
+- [Platform-Specific Image Specs](#platform-specific-image-specs)
+
 ---
 
 ## When to Use Generative Tools

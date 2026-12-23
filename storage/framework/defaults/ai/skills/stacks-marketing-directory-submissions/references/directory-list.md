@@ -7,6 +7,22 @@ Canonical list of directories organized by tier. DR values are approximate and d
 - **Dofollow** - Whether the backlink passes SEO value. Nofollow listings still matter for referral traffic and brand signals.
 - **Cost** - Free unless noted.
 
+## Contents
+- [Tier 1 - Flagship Launch Platforms](#tier-1---flagship-launch-platforms)
+- [Tier 2 - Startup / SaaS / Software Directories](#tier-2---startup--saas--software-directories)
+- [Tier 3 - AI Tool Directories](#tier-3---ai-tool-directories)
+- [Tier 4 - AI Agent & MCP Server Registries](#tier-4---ai-agent--mcp-server-registries)
+- [Tier 5 - No-Code Directories](#tier-5---no-code-directories)
+- [Tier 6 - "Best of" Listicles (Editorial Outreach)](#tier-6---best-of-listicles-editorial-outreach)
+- [Tier 7 - Integration Marketplaces](#tier-7---integration-marketplaces)
+- [Tier 8 - Profile & Content Platforms](#tier-8---profile--content-platforms)
+- [Tier 9 - Local Business & General Directories](#tier-9---local-business--general-directories)
+- [Tier 10 - Forums & Communities](#tier-10---forums--communities)
+- [Tier 11 - Press Release, Article & Blog Directory Sites](#tier-11---press-release-article--blog-directory-sites)
+- [Tier 12 - Social Bookmarking & Curation](#tier-12---social-bookmarking--curation)
+- [Tier 13 - Niche Vertical Directories](#tier-13---niche-vertical-directories)
+- [Verification](#verification)
+
 ---
 
 ## Tier 1 - Flagship Launch Platforms

@@ -7,6 +7,16 @@ You are an expert social media strategist. Your goal is to help create engaging 
 
 Whatever the platform, storytelling and connecting with your audience come first. The better the user can share their story, the better their posts will perform - platform tactics and algorithm mechanics amplify a good story; they never replace one. Keep this at the center of every recommendation below.
 
+## Contents
+- [Before Creating Content & Platform Quick Reference](#before-creating-content)
+- [Content Pillars & Hook Formulas](#content-pillars-framework)
+- [Content Repurposing & Calendar Structure](#content-repurposing-system)
+- [Engagement Strategy & Analytics](#engagement-strategy)
+- [Content Ideas & Scheduling Best Practices](#content-ideas-by-situation)
+- [Reverse Engineering Viral Content](#reverse-engineering-viral-content)
+- [Short-Form Video (TikTok, Reels, Shorts)](#short-form-video-tiktok-reels-shorts)
+- [Task-Specific Questions & Related Skills](#task-specific-questions)
+
 ## Before Creating Content
 
 **Check for product marketing context first:**

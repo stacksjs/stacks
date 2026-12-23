@@ -12,6 +12,18 @@ Two rules that apply to every entry:
 
 Loops are grouped by function. Naming follows the "The X loop" convention.
 
+## Contents
+- [SEO & Content](#seo--content)
+- [Paid](#paid)
+- [Earned, Social & Partnerships](#earned-social--partnerships)
+- [Outbound](#outbound)
+- [Activation](#activation)
+- [Retention](#retention)
+- [Revenue](#revenue)
+- [Referral & Advocacy](#referral--advocacy)
+- [Ongoing Ops / Meta](#ongoing-ops--meta)
+- [Adapting and authoring loops](#adapting-and-authoring-loops)
+
 ---
 
 ## SEO & Content
