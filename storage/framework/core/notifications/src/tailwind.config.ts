@@ -2,7 +2,19 @@
 
 // const email = notification.email
 
-export default {
+export interface NotificationTailwindConfig {
+  theme: {
+    screens: Record<string, string>
+    colors: Record<string, string>
+    fontFamily: Record<string, string[]>
+    extend: {
+      spacing: Record<number, string>
+      borderRadius: Record<string, string>
+    }
+  }
+}
+
+const tailwindConfig: NotificationTailwindConfig = {
   // ...email.build,
   theme: {
     screens: {
@@ -37,3 +49,5 @@ export default {
     },
   },
 }
+
+export default tailwindConfig

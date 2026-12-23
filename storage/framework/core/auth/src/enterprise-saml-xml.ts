@@ -5,7 +5,7 @@ const DS = 'http://www.w3.org/2000/09/xmldsig#'
 const C14N = 'http://www.w3.org/2001/10/xml-exc-c14n#'
 const ENVELOPED = 'http://www.w3.org/2000/09/xmldsig#enveloped-signature'
 type XmlElement = NonNullable<ReturnType<DOMParser['parseFromString']>['documentElement']>
-export function parseEnterpriseSamlXml(xml: string) {
+export function parseEnterpriseSamlXml(xml: string): ReturnType<DOMParser['parseFromString']> {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new TypeError('SAML entities are not allowed.')
   return new DOMParser({ onError() { throw new TypeError('Malformed SAML XML.') } }).parseFromString(xml, 'text/xml')
 }

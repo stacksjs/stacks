@@ -80,7 +80,7 @@ async function ensureSetupRole(): Promise<SetupRole> {
 }
 
 /** Operator-only. Issuing a new setup link retires any older link. */
-export async function issueDashboardSetupToken(now = new Date()): Promise<string> {
+export async function issueDashboardSetupToken(now: Date = new Date()): Promise<string> {
   const role = await ensureSetupRole()
   const token = randomBytes(32).toString('base64url')
   const expiresAt = sqlDateTime(new Date(now.getTime() + tokenLifetimeMs))
@@ -92,7 +92,7 @@ export async function issueDashboardSetupToken(now = new Date()): Promise<string
   return token
 }
 
-export async function validateDashboardSetupToken(token: unknown, now = new Date()): Promise<void> {
+export async function validateDashboardSetupToken(token: unknown, now: Date = new Date()): Promise<void> {
   const digest = tokenDigest(token)
   await ensureDatabaseConfigLoaded()
   await requireNoAdministrator(setupRole())
@@ -134,7 +134,7 @@ export async function grantDashboardAdministrator(email: string): Promise<void> 
   }, readCommittedTransactionOptions())
 }
 
-export async function dashboardNeedsFirstAccount(dashboardEnabled = feature('dashboard')): Promise<boolean> {
+export async function dashboardNeedsFirstAccount(dashboardEnabled: boolean = feature('dashboard')): Promise<boolean> {
   if (!dashboardEnabled)
     return false
   if (config.auth?.adminRole === false)

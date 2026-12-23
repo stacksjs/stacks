@@ -3,7 +3,23 @@
  * This config is inlined at build time for compiled binaries
  */
 
-export const config = {
+export interface ProductionServerConfig {
+  app: {
+    name: string
+    env: string
+    debug: boolean
+    url: string
+  }
+  server: {
+    port: number
+    host: string
+  }
+  logging: {
+    level: string
+  }
+}
+
+export const config: ProductionServerConfig = {
   app: {
     name: process.env.APP_NAME || 'Stacks',
     env: process.env.APP_ENV || 'production',
