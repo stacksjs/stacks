@@ -104,6 +104,7 @@ export class Password implements Validator<string> {
   private _requireSymbols = false
   private _uncompromised = false
   private _uncompromisedThreshold = 0
+  private _uncompromisedStrict = false
   private _customMessages: Record<string, string> = {}
   private readonly rules: ValidationRule<string>[] = []
 
@@ -131,8 +132,8 @@ export class Password implements Validator<string> {
     return new Password().symbols()
   }
 
-  static uncompromised(threshold = 0): Password {
-    return new Password().uncompromised(threshold)
+  static uncompromised(threshold = 0, options: { strict?: boolean } = {}): Password {
+    return new Password().uncompromised(threshold, options)
   }
 
   static defaults(callback: () => Password): void {
@@ -189,11 +190,19 @@ export class Password implements Validator<string> {
     return this
   }
 
-  uncompromised(threshold = 0): this {
+  /**
+   * Refuse a password seen in a data breach more than `threshold` times.
+   *
+   * When the breach service cannot be reached the password is accepted and a
+   * warning logged: somebody else's outage should not stop every sign-up and
+   * password reset. `{ strict: true }` lets that failure through instead.
+   */
+  uncompromised(threshold = 0, options: { strict?: boolean } = {}): this {
     if (!Number.isInteger(threshold) || threshold < 0)
       throw new RangeError('Password uncompromised threshold must be a non-negative integer')
     this._uncompromised = true
     this._uncompromisedThreshold = threshold
+    this._uncompromisedStrict = options.strict === true
     return this
   }
 
@@ -297,9 +306,19 @@ export class Password implements Validator<string> {
     if (typeof value !== 'string' || value.length === 0)
       return { valid: true, errors: [] }
 
-    const isSafe = customVerifier
-      ? await customVerifier(value, this._uncompromisedThreshold)
-      : await checkHibpUncompromised(value, this._uncompromisedThreshold, customRangeFetcher ?? defaultHibpRangeFetcher)
+    let isSafe: boolean
+    try {
+      isSafe = customVerifier
+        ? await customVerifier(value, this._uncompromisedThreshold)
+        : await checkHibpUncompromised(value, this._uncompromisedThreshold, customRangeFetcher ?? defaultHibpRangeFetcher)
+    }
+    catch (error) {
+      // An app's own verifier decides for itself what a failure means.
+      if (this._uncompromisedStrict || customVerifier)
+        throw error
+      console.warn(`[validation] The breached-password check failed (${error instanceof Error ? error.message : String(error)}). The password was accepted without it.`)
+      return { valid: true, errors: [] }
+    }
 
     if (!isSafe) {
       return {

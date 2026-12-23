@@ -344,10 +344,10 @@ export async function validateActionInput(req: EnhancedRequest, validations: Act
   const input = getRequestInput(req, compiledEntries, true, req.url.includes('?'))
   let errors: Record<string, string[]> | undefined
   for (const [field, validation] of asyncEntries) {
-    const rule = validation.rule as unknown as { validateAsync: (value: unknown) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
+    const rule = validation.rule as unknown as { validateAsync: (value: unknown, column?: string) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
     let result: { valid: boolean, errors?: Array<{ message: string }> }
     try {
-      result = await rule.validateAsync(input[field])
+      result = await rule.validateAsync(input[field], columnForField(field))
     }
     catch (err) {
       const status = (err as { status?: unknown, statusCode?: unknown } | null)?.status
@@ -369,6 +369,15 @@ export async function validateActionInput(req: EnhancedRequest, validations: Act
     return { valid: false, errors }
   }
   return syncResult
+}
+
+/**
+ * The column a field is checked against when `Rule.unique('users')` names none:
+ * the field itself, or the last named part of a nested one (`items.0.sku`).
+ * The rule was called without it and asked for a column called `value`.
+ */
+export function columnForField(field: string): string | undefined {
+  return field.split('.').filter(part => part !== '*' && !/^\d+$/.test(part)).pop()
 }
 
 export function modelValidationRules(model: any): ActionValidations | undefined {

@@ -675,10 +675,10 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     let errors: Record<string, string[]> | undefined
     for (const entry of entries) {
       const [field, validation] = entry
-      const rule = validation.rule as unknown as { validateAsync: (value: unknown) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
+      const rule = validation.rule as unknown as { validateAsync: (value: unknown, column?: string) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
       let result: { valid: boolean, errors?: Array<{ message: string }> }
       try {
-        result = await rule.validateAsync(input[field])
+        result = await rule.validateAsync(input[field], valMod.columnForField(field))
       }
       catch (err) {
         const status = (err as { status?: unknown, statusCode?: unknown } | null)?.status

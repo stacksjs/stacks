@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import {
   checkHibpUncompromised,
   FormRequest,
@@ -89,6 +89,30 @@ describe('Password rule builder & HIBP uncompromised()', () => {
         { password: Password.min(8).uncompromised() },
       ),
     ).rejects.toMatchObject({ status: 422 })
+  })
+})
+
+describe('Password.uncompromised() when the breach service is down', () => {
+  it('accepts the password and says so, unless it is strict', async () => {
+    const down = async () => { throw new Error('HIBP range request failed with status 503') }
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      Password.useUncompromisedVerifier(null)
+      Password.useRangeFetcher(down)
+      expect(await Password.min(8).uncompromised().validateAsync('password123')).toEqual({ valid: true, errors: [] })
+      expect(String(warn.mock.calls[0]?.[0])).toContain('accepted without it')
+      expect(Password.min(8).uncompromised(0, { strict: true }).validateAsync('password123')).rejects.toThrow('503')
+      expect(Password.uncompromised(0, { strict: true }).validateAsync('password123')).rejects.toThrow('503')
+
+      // An app's own verifier is not second-guessed.
+      Password.useUncompromisedVerifier(down)
+      expect(Password.min(8).uncompromised().validateAsync('password123')).rejects.toThrow('503')
+    }
+    finally {
+      Password.useRangeFetcher(null)
+      Password.useUncompromisedVerifier(null)
+      warn.mockRestore()
+    }
   })
 })
 
