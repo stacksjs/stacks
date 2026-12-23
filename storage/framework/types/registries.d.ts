@@ -32,6 +32,11 @@ type Middlewares = typeof import('~/storage/framework/auto-imports/middleware')[
 /** Every email template under `resources/emails/`, and the defaults behind it. */
 type EmailTemplates = typeof import('~/storage/framework/auto-imports/emails')['emails']
 
+/** Every custom validator under `app/Validators/`, and the defaults behind it. */
+type ValidatorTypes = import('~/storage/framework/auto-imports/validators').ValidatorTypeMap
+type DefaultValidatorAliases = import('~/storage/framework/auto-imports/validators').DefaultValidatorAliases
+type AppValidatorAliases = import('~/storage/framework/auto-imports/validators').AppValidatorAliases
+
 /** Every job, by the name `resolveJobFile` finds it under. */
 type JobRegistry = typeof import('~/storage/framework/auto-imports/jobs')
 
@@ -70,6 +75,14 @@ type EventListenerName = ListenerModuleName | WithoutActionsPrefix<ActionName>
  */
 type MiddlewareAliasName = (keyof DefaultAliases | keyof AppAliases) & string
 type MiddlewareReferenceName = MiddlewareAliasName | MiddlewareClassName
+
+type ValidatorClassName = keyof ValidatorTypes & string
+type MergedValidatorAliases = Omit<DefaultValidatorAliases, keyof AppValidatorAliases> & AppValidatorAliases
+type AliasedValidatorTypes = {
+  [K in keyof MergedValidatorAliases & string]: MergedValidatorAliases[K] extends keyof ValidatorTypes
+    ? ValidatorTypes[MergedValidatorAliases[K]]
+    : unknown
+}
 
 /**
  * Every named route, and the path it resolves to.
@@ -134,6 +147,13 @@ type ConfiguredDiskName = 'local' | 'public' | 'quarantine' | Extract<Filesystem
 
 declare module '@stacksjs/storage' {
   interface KnownDisks extends Record<ConfiguredDiskName, true> {}
+}
+
+declare module '@stacksjs/types' {
+  interface StacksValidatorTypeRegistry {
+    validators: ValidatorTypes & AliasedValidatorTypes
+    classes: ValidatorClassName
+  }
 }
 
 export {}
