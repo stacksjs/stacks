@@ -248,6 +248,29 @@ describe('declarative model state machines', () => {
     expect(reloaded.stateHistory('status')).toEqual([])
   })
 
+  test('lets only one of two conflicting transitions through', async () => {
+    const created = await SmOrder.create({ total: 500 })
+    const [paying, cancelling] = [await SmOrder.find(created.id), await SmOrder.find(created.id)]
+
+    await cancelling.transitionTo('cancelled')
+    const error = await paying.transitionTo('paid').catch((err: unknown) => err)
+    expect(error).toBeInstanceOf(InvalidTransitionError)
+    expect((error as InvalidTransitionError).reason).toContain('has left that state')
+    expect(paying.status).toBe('pending')
+
+    const stored = await SmOrder.find(created.id)
+    expect([stored.status, stored.paid_at]).toEqual(['cancelled', null])
+    expect(hookLog).not.toContain('after:status:pending->paid')
+  })
+
+  test('puts the stored state back when the save fails', async () => {
+    const order = await SmOrder.create({ total: 500 })
+    order.no_such_column = 'x'
+    await expect(order.transitionTo('paid')).rejects.toThrow()
+    expect(order.status).toBe('pending')
+    expect((await SmOrder.find(order.id)).status).toBe('pending')
+  })
+
   test('omits history recording when trackHistory is false', async () => {
     const order = await SmNoHistory.create({ total: 10 })
     await order.transitionTo('paid')

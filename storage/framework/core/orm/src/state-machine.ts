@@ -8,7 +8,9 @@
  * per-record transition history tracking.
  */
 
+import { isPretending } from '@stacksjs/database/runtime'
 import { snakeCase } from '@stacksjs/strings'
+import { executeOrmWrite, quoteSqlIdent } from './relations-runtime'
 
 export type StateTransitionContext = Record<string, unknown>
 
@@ -346,6 +348,39 @@ async function evaluateTransition<TState extends string, TModel, TContext>(
   return { allowed: true }
 }
 
+/**
+ * Move the stored row out of the state this instance was loaded in, provided
+ * it still is in it. Two requests that both loaded a pending order can both
+ * pass the check in memory; only one of them finds the row still pending.
+ *
+ * Returns how to put the row back, for a save that then fails, or `null` when
+ * there is no stored state to compare with.
+ */
+async function claimStoredState(model: any, field: string, from: string, to: string): Promise<(() => Promise<void>) | null> {
+  const def = model._definition as { table?: string, primaryKey?: string } | undefined
+  const original = model._original as Record<string, unknown> | undefined
+  const pk = def?.primaryKey || 'id'
+  const pkVal = original?.[pk]
+  const column = original && [snakeCase(field), field].find(name => Object.hasOwn(original, name))
+  if (!def?.table || !original || pkVal == null || !column || isPretending())
+    return null
+
+  const stored = original[column]
+  if (stored === to)
+    return null
+  const [table, key, state] = [quoteSqlIdent(def.table), quoteSqlIdent(pk), quoteSqlIdent(column)]
+  const moved = await executeOrmWrite(
+    `UPDATE ${table} SET ${state} = ? WHERE ${key} = ? AND ${stored == null ? `${state} IS NULL` : `${state} = ?`}`,
+    stored == null ? [to, pkVal] : [to, pkVal, stored],
+  )
+  if (moved === 0)
+    throw new InvalidTransitionError(from, to, field, 'the record has left that state since it was loaded')
+
+  return async () => {
+    await executeOrmWrite(`UPDATE ${table} SET ${state} = ? WHERE ${key} = ? AND ${state} = ?`, [stored ?? null, pkVal, to])
+  }
+}
+
 async function executeTransition<TState extends string, TModel, TContext>(
   config: StateMachineConfig<TState, TModel, TContext>,
   field: string,
@@ -371,17 +406,22 @@ async function executeTransition<TState extends string, TModel, TContext>(
     await beforeHook(hookPayload)
   }
 
-  writeModelStateValue(model, field, to)
-
   // Persist to DB when operating on a saved Stacks model instance.
   const saveable = model as { _exists?: boolean, save?: () => unknown }
-  if (typeof saveable?.save === 'function' && saveable._exists !== false) {
+  const persists = typeof saveable?.save === 'function' && saveable._exists !== false
+  const release = persists ? await claimStoredState(model, field, from, to) : null
+
+  writeModelStateValue(model, field, to)
+
+  if (persists) {
     try {
-      await saveable.save()
+      if (await saveable.save!() === false)
+        throw new InvalidTransitionError(from, to, field, 'a hook cancelled the save')
     }
     catch (err) {
-      // Revert in-memory state if persistence failed.
+      // Revert the state, here and in the table, if persistence failed.
       writeModelStateValue(model, field, from)
+      await release?.()
       throw err
     }
   }
