@@ -12,6 +12,16 @@ describe('Android mobile build configuration', () => {
     expect(toCraftAndroidConfig({ ...base, capabilities: { pedometer: false } }, ['pedometer']).enablePedometer).toBe(false)
   })
 
+  it('forwards the native chrome tint, and refuses a Craft that would draw it blue', () => {
+    const config = { appName: 'Maps', packageName: 'org.example.maps', url: 'https://maps.example.org', tintColor: '#059669' }
+    expect(toCraftAndroidConfig(config).tintColor).toBe('#059669')
+    expect(toCraftAndroidConfig({ appName: 'Maps', packageName: 'org.example.maps' })).not.toHaveProperty('tintColor')
+    expect(() => validateAndroidMobileConfig(config)).not.toThrow()
+    expect(() => validateAndroidMobileConfig({ ...config, tintColor: 'green' })).toThrow('android.tintColor must be a #RRGGBB color')
+    expect(() => assertCraftSupportsAndroid(config, '0.0.501', 'test')).toThrow('tintColor (needs >= 0.0.502)')
+    expect(() => assertCraftSupportsAndroid(config, '0.0.502', 'test')).not.toThrow()
+  })
+
   it('requires and forwards the native microphone implementation', () => {
     const config = { appName: 'Voice', packageName: 'training.hq.voice', capabilities: { audioRecording: true } }
     expect(toCraftAndroidConfig(config).enableAudioRecording).toBe(true)
