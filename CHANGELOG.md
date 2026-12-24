@@ -1,5 +1,85 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.5...v0.76.6)
+
+## ✨ Features
+
+- **core**: harden router, storage, auth, cli, buddy and testing ([05d0bf9](https://github.com/stacksjs/stacks/commit/05d0bf9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: accept readonly model options and export helper types ([31829cf](https://github.com/stacksjs/stacks/commit/31829cf)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: accept readonly arrays in model and dashboard options ([717ab08](https://github.com/stacksjs/stacks/commit/717ab08)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: show usage of connected HQ services on Health page ([c0ad654](https://github.com/stacksjs/stacks/commit/c0ad654)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3746](https://github.com/stacksjs/stacks/issues/3746))
+- **marketing**: redesign home page with Rex-style bento and animated workspace ([33c9b75](https://github.com/stacksjs/stacks/commit/33c9b75)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: add diff/CLI syntax highlighters, home scenes, and scroll nav observer ([76b82c4](https://github.com/stacksjs/stacks/commit/76b82c4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ai**: list the Claude 5.6 models Bedrock serves ([4914a68](https://github.com/stacksjs/stacks/commit/4914a68)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **models**: type TeamMember..User models ([92b1245](https://github.com/stacksjs/stacks/commit/92b1245)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type Tag..TeamInvitation models ([2746062](https://github.com/stacksjs/stacks/commit/2746062)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type StorageItem..Subscription models ([e63d68d](https://github.com/stacksjs/stacks/commit/e63d68d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type Site..SocialPost models ([a79f6ce](https://github.com/stacksjs/stacks/commit/a79f6ce)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type Referral..SenderDomain models ([119535b](https://github.com/stacksjs/stacks/commit/119535b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type PaymentWebhookEvent..QueueWorker models ([670e3f6](https://github.com/stacksjs/stacks/commit/670e3f6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type OutboundWebhookDelivery..PaymentTransaction models ([cf4d098](https://github.com/stacksjs/stacks/commit/cf4d098)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type Log..NotificationDelivery models ([d34f4ac](https://github.com/stacksjs/stacks/commit/d34f4ac)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type FailedJob..Label models ([c788322](https://github.com/stacksjs/stacks/commit/c788322)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type EmailList..Error models ([68dce84](https://github.com/stacksjs/stacks/commit/68dce84)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type ConsentEvent..EmailIdempotency models ([4233a03](https://github.com/stacksjs/stacks/commit/4233a03)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type Card..CommunicationSuppression models ([613fa77](https://github.com/stacksjs/stacks/commit/613fa77)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type Board..CampaignVariant models ([39c9bf7](https://github.com/stacksjs/stacks/commit/39c9bf7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type Activity..AutomationRun models ([bee6d5a](https://github.com/stacksjs/stacks/commit/bee6d5a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type commerce Transaction..WaitlistRestaurant models ([6531d6e](https://github.com/stacksjs/stacks/commit/6531d6e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type commerce ShippingRate..TaxRate models ([1f909bb](https://github.com/stacksjs/stacks/commit/1f909bb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type commerce ProductUnit..ShippingMethod models ([863e27d](https://github.com/stacksjs/stacks/commit/863e27d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type commerce Pledge..Product models ([028e9ed](https://github.com/stacksjs/stacks/commit/028e9ed)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type commerce Manufacturer..Payment models ([0b1b958](https://github.com/stacksjs/stacks/commit/0b1b958)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type commerce LicenseActivation..LoyaltyReward models ([f65eff4](https://github.com/stacksjs/stacks/commit/f65eff4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type commerce DeliveryRoute..GiftCard models ([0e5f6d1](https://github.com/stacksjs/stacks/commit/0e5f6d1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type commerce Category..Customer models ([fc88663](https://github.com/stacksjs/stacks/commit/fc88663)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type commerce Auction..CartItem models ([bc17b10](https://github.com/stacksjs/stacks/commit/bc17b10)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type Content Page, Post and Redirect models ([2c8ffe5](https://github.com/stacksjs/stacks/commit/2c8ffe5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: type Content Author, Categorizable and Menu models ([2b60d2e](https://github.com/stacksjs/stacks/commit/2b60d2e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **models**: add isolatedDeclarations types to realtime and Forms models ([a7f0a62](https://github.com/stacksjs/stacks/commit/a7f0a62)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: annotate constants in licensing, desktop and password policy ([fe5c6ac](https://github.com/stacksjs/stacks/commit/fe5c6ac)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **testing**: defer CDP WebSocket message delivery to avoid receive-cursor re-entrancy ([7f8e2ce](https://github.com/stacksjs/stacks/commit/7f8e2ce)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storage**: read byte ranges on every disk (#3749) ([55a121f](https://github.com/stacksjs/stacks/commit/55a121f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3748](https://github.com/stacksjs/stacks/issues/3748), [#3749](https://github.com/stacksjs/stacks/issues/3749))
+- **monitoring**: name source maps the way BugHQ looks them up ([b36be7e](https://github.com/stacksjs/stacks/commit/b36be7e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3727](https://github.com/stacksjs/stacks/issues/3727), [hqorgs/mapshq#101](https://github.com/hqorgs/mapshq/issues/101))
+- **desktop**: type frameAutosave in WebviewWindowConfig and use O(1) local file slice for update ranges ([9e0d6c5](https://github.com/stacksjs/stacks/commit/9e0d6c5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **tinker**: use FIFO work queue, writeAllFd EAGAIN loop, quoted SQL fn guard, and fail-closed pool reserve ([d5d3b17](https://github.com/stacksjs/stacks/commit/d5d3b17)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: add fetch timeout to license client and normalize date-only buildDate checks ([109fe38](https://github.com/stacksjs/stacks/commit/109fe38)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ai**: add AbortSignal.any/DOMException fallbacks, detect premature stream EOF, and relax MCP Accept negotiation ([5925856](https://github.com/stacksjs/stacks/commit/5925856)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **upgrade**: state the app path aliases where Bun resolves them ([7028d7d](https://github.com/stacksjs/stacks/commit/7028d7d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **typecheck**: let a nested tsconfig extend the app config again ([05ec8ea](https://github.com/stacksjs/stacks/commit/05ec8ea)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: write a camelCase set: hook's result to its column ([85e36fa](https://github.com/stacksjs/stacks/commit/85e36fa)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **tinker**: route pooled DB guards via reserved connection, block MySQL quote smuggling, and enrich HTTP/Error serialization ([64739df](https://github.com/stacksjs/stacks/commit/64739df)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: detect backdated license clock skew, expose checkBy, and support localOnly release ([92217b7](https://github.com/stacksjs/stacks/commit/92217b7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **desktop**: preserve user PATH precedence, add frameAutosave flag, and stream update download progress/cancel ([3b6d82a](https://github.com/stacksjs/stacks/commit/3b6d82a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: encrypt encrypted attributes on every model write ([e228dd2](https://github.com/stacksjs/stacks/commit/e228dd2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **testing**: let a test header replace the default in any case ([4dd18dc](https://github.com/stacksjs/stacks/commit/4dd18dc)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deploy**: publish the DNS records config/cloud.ts declares ([148c764](https://github.com/stacksjs/stacks/commit/148c764)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ⚡ Performance Improvements
+
+- **testing**: trim Chrome cold-profile I/O and keyring probes ([e3018b1](https://github.com/stacksjs/stacks/commit/e3018b1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **marketing**: add Rex-style marketing playbook and layout regressions ([c2de7b9](https://github.com/stacksjs/stacks/commit/c2de7b9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **typecheck**: say that an app's root tsconfig holds its path aliases ([4559223](https://github.com/stacksjs/stacks/commit/4559223)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **orm**: update model source-contract checks for isolatedDeclarations ([04bde01](https://github.com/stacksjs/stacks/commit/04bde01)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: date the license server's tokens when it issues them ([bcec96f](https://github.com/stacksjs/stacks/commit/bcec96f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **auto-imports**: refresh generated dashboard action registry ([46f4948](https://github.com/stacksjs/stacks/commit/46f4948)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.4...v0.76.5)
 
 ## ✅ Tests
