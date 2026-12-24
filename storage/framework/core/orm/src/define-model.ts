@@ -722,6 +722,29 @@ const retrievedObserverFired = new WeakSet<object>()
 const retrievedObserverSuppression = new AsyncLocalStorage<{ suppressed: boolean }>()
 const settersAlreadyApplied = new WeakSet<object>()
 
+/**
+ * An instance's attributes as a `set:` hook reads them: under the declared
+ * name as well as the column.
+ *
+ * An instance keys its attributes by column, while `create` hands the hook the
+ * names the caller wrote. Without this, a hook reading `attrs.nickName` was
+ * given `undefined` on every instance write and stored whatever it made of it.
+ * A sibling the hook assigns lands on its column for the same reason.
+ */
+function attributesByDeclaredName(attributes: Record<string, unknown>): Record<string, unknown> {
+  if (!attributes || typeof attributes !== 'object') return attributes
+  const keyFor = (target: object, prop: string | symbol): string | symbol => {
+    if (typeof prop !== 'string' || prop in target) return prop
+    const column = toColumnName(prop)
+    return Object.hasOwn(target, column) ? column : prop
+  }
+  return new Proxy(attributes, {
+    get: (target, prop) => Reflect.get(target, keyFor(target, prop)),
+    set: (target, prop, value) => Reflect.set(target, keyFor(target, prop), value),
+    has: (target, prop) => Reflect.has(target, keyFor(target, prop)),
+  })
+}
+
 function withoutRetrievedObserver<T>(fn: () => T): T {
   return retrievedObserverSuppression.run({ suppressed: true }, fn)
 }
@@ -1017,8 +1040,9 @@ async function executeOptimisticInstanceUpdate(
   if (setters && typeof target.isDirty === 'function') {
     for (const [key, fn] of Object.entries(setters)) {
       if (typeof fn !== 'function') continue
-      if (!target.isDirty(key)) continue
-      target._attributes[key] = await fn(target._attributes as Record<string, unknown>)
+      const column = toColumnName(key)
+      if (!target.isDirty(column)) continue
+      target._attributes[column] = await fn(target._attributes as Record<string, unknown>)
     }
   }
 
@@ -1319,8 +1343,9 @@ function createSaveMethod(
 
     for (const [key, fn] of Object.entries(setters)) {
       if (typeof fn !== 'function') continue
-      if (!target.isDirty(key)) continue
-      target._attributes[key] = yield* wait(fn(target._attributes as Record<string, unknown>))
+      const column = toColumnName(key)
+      if (!target.isDirty(column)) continue
+      target._attributes[column] = yield* wait(fn(target._attributes as Record<string, unknown>))
     }
     const dirtyBeforeSave = computeDirtyAttributes(target)
     // Guard against double-running setters during inner target.save() using a per-instance
@@ -5954,8 +5979,8 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
     for (const [k, fn] of Object.entries(rawSetters)) {
       if (typeof fn === 'function') {
         guardedSetters[k] = (attrs: Record<string, unknown>) => {
-          if (attrs && settersAlreadyApplied.has(attrs)) return attrs[k]
-          return fn(attrs)
+          if (attrs && settersAlreadyApplied.has(attrs)) return attrs[toColumnName(k)]
+          return fn(attributesByDeclaredName(attrs))
         }
       }
     }
