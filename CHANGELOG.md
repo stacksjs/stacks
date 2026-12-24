@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.7...v0.76.8)
+
+## ✅ Tests
+
+- align contract checks with typed model factories, browse queue and icon aria-hidden ([cf2da55](https://github.com/stacksjs/stacks/commit/cf2da55)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.6...v0.76.7)
 
 ## ✨ Features
