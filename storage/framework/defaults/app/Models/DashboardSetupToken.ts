@@ -1,7 +1,9 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'DashboardSetupToken',
   table: 'dashboard_setup_tokens',
   primaryKey: 'id',
@@ -14,11 +16,15 @@ export default defineModel({
       guarded: true,
       required: true,
       unique: true,
-      validation: { rule: schema.string().min(64).max(64) },
+      validation: { rule: schema.string().min(64).max(64) as StringValidatorType },
     },
     expiresAt: {
       required: true,
-      validation: { rule: schema.timestamp() },
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
     },
   },
-} as const)
+} as const
+
+const DashboardSetupTokenModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default DashboardSetupTokenModel

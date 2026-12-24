@@ -1,7 +1,9 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'EmailIdempotency',
   table: 'email_idempotency',
   primaryKey: 'id',
@@ -30,43 +32,47 @@ export default defineModel({
       hidden: true,
       unique: true,
       validation: {
-        rule: schema.string().required().max(255),
+        rule: schema.string().required().max(255) as StringValidatorType,
       },
     },
     messageId: {
       required: false,
       validation: {
-        rule: schema.string().max(512),
+        rule: schema.string().max(512) as StringValidatorType,
       },
     },
     recipient: {
       required: false,
       hidden: true,
       validation: {
-        rule: schema.string().max(2000),
+        rule: schema.string().max(2000) as StringValidatorType,
       },
     },
     subject: {
       required: false,
       hidden: true,
       validation: {
-        rule: schema.string().max(998),
+        rule: schema.string().max(998) as StringValidatorType,
       },
     },
     provider: {
       required: false,
       validation: {
-        rule: schema.string().max(100),
+        rule: schema.string().max(100) as StringValidatorType,
       },
     },
     success: {
       required: true,
       default: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
     },
   },
 
   dashboard: { enabled: false },
-} as const)
+} as const
+
+const EmailIdempotencyModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default EmailIdempotencyModel
