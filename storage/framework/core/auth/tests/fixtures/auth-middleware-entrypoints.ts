@@ -11,6 +11,7 @@ const cookie = await import('@stacksjs/auth/cookie')
 const sessions = await import('@stacksjs/auth/session-auth')
 const tokens = await import('@stacksjs/auth/tokens')
 const { SessionEndedError } = await import('@stacksjs/auth/session-policy')
+const { db } = await import('@stacksjs/database')
 assert.equal(Auth, auth.Auth)
 assert.equal(cookie.authCookieName, auth.authCookieName)
 assert.equal(sessions.sessionUser, auth.sessionUser)
@@ -18,6 +19,9 @@ assert.equal(sessions.sessionUser, auth.sessionUser)
 const bearerUser = { id: 701, email: 'bearer@example.test' }
 const cookieUser = { id: 702, email: 'cookie@example.test' }
 const sessionUser = { id: 703, email: 'session@example.test' }
+// Signed in is not enough: the middleware also reads whether a new password is due.
+await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, password_change_required_at TEXT)').execute()
+await db.unsafe('INSERT INTO users (id, email) VALUES (701, \'bearer@example.test\'), (702, \'cookie@example.test\'), (703, \'session@example.test\')').execute()
 const accessToken = { id: 704, abilities: ['read'] }
 const tokenSpy = spyOn(Auth, 'getUserFromToken').mockImplementation(async (token) =>
   (token === 'valid-bearer' ? bearerUser : token === 'valid-cookie' ? cookieUser : undefined) as Awaited<ReturnType<typeof Auth.getUserFromToken>>,
@@ -47,6 +51,12 @@ try {
       assert.equal(req._currentAccessToken, hasToken ? accessToken : undefined)
     })
   }
+  await db.unsafe('UPDATE users SET password_change_required_at = \'2026-01-01 00:00:00\' WHERE id = 701').execute()
+  const marked = enhanceRequest(new Request('https://example.test/protected', { headers: { authorization: 'Bearer valid-bearer' } }) as EnhancedRequest)
+  await runWithRequest(marked, async () => {
+    await assert.rejects(async () => middleware.handle(marked), (error: { status?: number, details?: { passwordChangeRequired?: boolean } }) =>
+      error.status === 403 && error.details?.passwordChangeRequired === true)
+  })
   for (const headers of [
     {},
     { authorization: 'Bearer invalid', cookie: `${cookieName}=valid-cookie` },
@@ -70,7 +80,7 @@ try {
       && JSON.stringify(error.details) === JSON.stringify({ sessionEnded: 'idle' }))
   })
   assert.deepEqual(endSpy.mock.calls.map(([token]) => token), ['invalid', 'invalid', 'invalid', 'idle-bearer'])
-  assert.equal(tokenSpy.mock.calls.length, 8)
+  assert.equal(tokenSpy.mock.calls.length, 9)
   assert.equal(sessionSpy.mock.calls.length, 2)
   console.log('PASS entrypoint identity, credential precedence, request state and refusals')
 }

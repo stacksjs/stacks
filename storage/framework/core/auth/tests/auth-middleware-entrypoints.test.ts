@@ -3,7 +3,12 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 test('Auth middleware shares auth state across package entrypoints', async () => {
-  const child = Bun.spawn([process.execPath, `${import.meta.dir}/fixtures/auth-middleware-entrypoints.ts`], { stdout: 'pipe', stderr: 'pipe' })
+  // The fixture makes its own `users` table, whatever database the machine has.
+  const child = Bun.spawn([process.execPath, `${import.meta.dir}/fixtures/auth-middleware-entrypoints.ts`], {
+    env: { ...process.env, APP_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: ':memory:' },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
   const watchdog = setTimeout(() => child.kill(), 10_000)
   try {
     const [code, out, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
