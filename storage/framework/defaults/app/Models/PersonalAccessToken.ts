@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { identityAuditEnabled } from '@stacksjs/config/compliance'
 import { defineModel, selfOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
@@ -21,14 +23,14 @@ import { schema } from '@stacksjs/validation/runtime'
  * `hidden` so it cannot leave through a serialised response, and `guarded` so
  * no mass assignment can set it.
  */
-export default defineModel({
+const definition = {
   name: 'PersonalAccessToken',
   table: 'oauth_access_tokens',
   primaryKey: 'id',
   autoIncrement: true,
 
   traits: {
-    useAudit: { transactional: true, enabled: identityAuditEnabled },
+    useAudit: { transactional: true, enabled: identityAuditEnabled as () => boolean },
     gdpr: { subject: { column: 'tokenable_id', where: { tokenable_type: 'users' } }, erasure: 'anonymize', basis: 'contract', purpose: 'API tokens, revoked on erasure' },
     useTimestamps: true,
     // Deliberately no `useApi`.
@@ -51,7 +53,7 @@ export default defineModel({
    * (stacksjs/stacks#2375) - though see the note above about the one field this
    * can express.
    */
-  ownership: selfOwnership('tokenable_id'),
+  ownership: selfOwnership('tokenable_id') as ModelOwnership,
 
   // No `belongsTo`: the owner is polymorphic. `tokenable_type` names the
   // owner's table, so a users-only foreign key would be a claim the column no
@@ -70,27 +72,27 @@ export default defineModel({
       order: 1,
       guarded: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: () => 'users',
+      factory: (): string => 'users',
     },
 
     tokenableId: {
       order: 2,
       guarded: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
-      factory: () => 1,
+      factory: (): number => 1,
     },
 
     name: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => `${faker.hacker.noun()}-token`,
+      factory: (faker: Faker): string => `${faker.hacker.noun()}-token`,
     },
 
     token: {
@@ -99,7 +101,7 @@ export default defineModel({
       hidden: true,
       guarded: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
 
@@ -108,9 +110,9 @@ export default defineModel({
       type: 'text',
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: () => JSON.stringify(['*']),
+      factory: (): string => JSON.stringify(['*']),
     },
 
     revoked: {
@@ -118,16 +120,16 @@ export default defineModel({
       fillable: true,
       default: false,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: () => false,
+      factory: (): boolean => false,
     },
 
     expiresAt: {
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
     },
 
@@ -143,7 +145,7 @@ export default defineModel({
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
     },
 
@@ -152,7 +154,7 @@ export default defineModel({
       order: 9,
       fillable: true,
       validation: {
-        rule: schema.string().max(45),
+        rule: schema.string().max(45) as StringValidatorType,
       },
     },
 
@@ -176,7 +178,7 @@ export default defineModel({
       guarded: true,
       foreignKey: false,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
@@ -184,7 +186,7 @@ export default defineModel({
       order: 11,
       guarded: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
@@ -192,7 +194,7 @@ export default defineModel({
       order: 12,
       guarded: true,
       validation: {
-        rule: schema.string().max(32),
+        rule: schema.string().max(32) as StringValidatorType,
       },
     },
 
@@ -201,7 +203,7 @@ export default defineModel({
       type: 'text',
       guarded: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
 
@@ -210,7 +212,7 @@ export default defineModel({
       type: 'text',
       guarded: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
 
@@ -218,7 +220,7 @@ export default defineModel({
       order: 15,
       guarded: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
     },
   },
@@ -226,4 +228,8 @@ export default defineModel({
   dashboard: {
     columns: ['name', 'userId', 'scopes', 'revoked', 'expiresAt', 'createdAt'],
   },
-} as const)
+} as const
+
+const PersonalAccessTokenModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default PersonalAccessTokenModel

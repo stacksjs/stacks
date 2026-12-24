@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -9,7 +11,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * and does nothing. Every app that takes payments has the table, commerce on
  * or off.
  */
-export default defineModel({
+const definition = {
   name: 'PaymentWebhookEvent',
   table: 'payment_webhook_events',
   primaryKey: 'id',
@@ -36,24 +38,28 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(64),
+        rule: schema.string().required().max(64) as StringValidatorType,
       },
     },
     eventId: {
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(512),
+        rule: schema.string().required().max(512) as StringValidatorType,
       },
     },
     processedAt: {
       required: true,
       fillable: true,
       validation: {
-        rule: schema.timestamp().required(),
+        rule: schema.timestamp().required() as TimestampValidatorType,
       },
     },
   },
 
   dashboard: { enabled: false },
-} as const)
+} as const
+
+const PaymentWebhookEventModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default PaymentWebhookEventModel

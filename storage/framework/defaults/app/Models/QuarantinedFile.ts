@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -9,7 +11,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * dashboard review, filtering, restore/delete auditing, and retention pruning.
  * See Guardian P8.08 (stacksjs/stacks#3330).
  */
-export default defineModel({
+const definition = {
   name: 'QuarantinedFile',
   table: 'quarantined_files',
   primaryKey: 'id',
@@ -36,29 +38,29 @@ export default defineModel({
       required: true,
       unique: true,
       fillable: true,
-      validation: { rule: schema.string().required().max(128) },
-      factory: faker => `20261130000000-${faker.string.alphanumeric(8)}`,
+      validation: { rule: schema.string().required().max(128) as StringValidatorType },
+      factory: (faker: Faker): string => `20261130000000-${faker.string.alphanumeric(8)}`,
     },
 
     originalDisk: {
       order: 2,
       fillable: true,
-      validation: { rule: schema.string().max(64) },
-      factory: () => 'local',
+      validation: { rule: schema.string().max(64) as StringValidatorType },
+      factory: (): string => 'local',
     },
 
     originalPath: {
       order: 3,
       fillable: true,
-      validation: { rule: schema.string().max(1024) },
-      factory: faker => `uploads/${faker.system.fileName()}`,
+      validation: { rule: schema.string().max(1024) as StringValidatorType },
+      factory: (faker: Faker): string => `uploads/${faker.system.fileName()}`,
     },
 
     originalName: {
       order: 4,
       fillable: true,
-      validation: { rule: schema.string().max(255) },
-      factory: faker => faker.system.fileName(),
+      validation: { rule: schema.string().max(255) as StringValidatorType },
+      factory: (faker: Faker): string => faker.system.fileName(),
     },
 
     quarantineDisk: {
@@ -66,16 +68,16 @@ export default defineModel({
       required: true,
       fillable: true,
       default: 'quarantine',
-      validation: { rule: schema.string().required().max(64) },
-      factory: () => 'quarantine',
+      validation: { rule: schema.string().required().max(64) as StringValidatorType },
+      factory: (): string => 'quarantine',
     },
 
     storageKey: {
       order: 6,
       required: true,
       fillable: true,
-      validation: { rule: schema.string().required().max(512) },
-      factory: faker => `2026-11-30/${faker.string.hexadecimal({ length: 64, prefix: '' })}.quarantined`,
+      validation: { rule: schema.string().required().max(512) as StringValidatorType },
+      factory: (faker: Faker): string => `2026-11-30/${faker.string.hexadecimal({ length: 64, prefix: '' })}.quarantined`,
     },
 
     size: {
@@ -83,53 +85,53 @@ export default defineModel({
       required: true,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().required().min(0) },
-      factory: faker => faker.number.int({ min: 1, max: 1_000_000 }),
+      validation: { rule: schema.number().required().min(0) as NumberValidatorType },
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 1_000_000 }),
     },
 
     sha256: {
       order: 8,
       required: true,
       fillable: true,
-      validation: { rule: schema.string().required().max(64) },
-      factory: faker => faker.string.hexadecimal({ length: 64, prefix: '' }),
+      validation: { rule: schema.string().required().max(64) as StringValidatorType },
+      factory: (faker: Faker): string => faker.string.hexadecimal({ length: 64, prefix: '' }),
     },
 
     signature: {
       order: 9,
       fillable: true,
-      validation: { rule: schema.string().max(255) },
-      factory: () => 'Eicar-Test-Signature',
+      validation: { rule: schema.string().max(255) as StringValidatorType },
+      factory: (): string => 'Eicar-Test-Signature',
     },
 
     verdict: {
       order: 10,
       required: true,
       fillable: true,
-      validation: { rule: schema.string().required().max(32) },
-      factory: () => 'infected',
+      validation: { rule: schema.string().required().max(32) as StringValidatorType },
+      factory: (): string => 'infected',
     },
 
     driver: {
       order: 11,
       required: true,
       fillable: true,
-      validation: { rule: schema.string().required().max(64) },
-      factory: () => 'eicar',
+      validation: { rule: schema.string().required().max(64) as StringValidatorType },
+      factory: (): string => 'eicar',
     },
 
     surface: {
       order: 12,
       fillable: true,
-      validation: { rule: schema.string().max(64) },
-      factory: () => 'storage',
+      validation: { rule: schema.string().max(64) as StringValidatorType },
+      factory: (): string => 'storage',
     },
 
     uploader: {
       order: 13,
       fillable: true,
-      validation: { rule: schema.string().max(255) },
-      factory: faker => faker.internet.email(),
+      validation: { rule: schema.string().max(255) as StringValidatorType },
+      factory: (faker: Faker): string => faker.internet.email(),
     },
 
     status: {
@@ -137,23 +139,27 @@ export default defineModel({
       required: true,
       fillable: true,
       default: 'quarantined',
-      validation: { rule: schema.string().required().max(32) },
-      factory: () => 'quarantined',
+      validation: { rule: schema.string().required().max(32) as StringValidatorType },
+      factory: (): string => 'quarantined',
     },
 
     quarantinedAt: {
       order: 15,
       required: true,
       fillable: true,
-      validation: { rule: schema.timestamp().required() },
-      factory: () => new Date().toISOString(),
+      validation: { rule: schema.timestamp().required() as TimestampValidatorType },
+      factory: (): string => new Date().toISOString(),
     },
 
     restoredAt: {
       order: 16,
       fillable: true,
-      validation: { rule: schema.timestamp() },
-      factory: () => null,
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
+      factory: (): null => null,
     },
   },
-} as const)
+} as const
+
+const QuarantinedFileModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default QuarantinedFileModel
