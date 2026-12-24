@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { IntegerValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -17,7 +19,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * a row written past the module would skip the public-URL check and the
  * secret encryption. Times are unix milliseconds.
  */
-export default defineModel({
+const definition = {
   name: 'OutboundWebhookEndpoint',
   table: 'outbound_webhook_endpoints',
   primaryKey: 'id',
@@ -35,23 +37,23 @@ export default defineModel({
     id: {
       order: 1,
       guarded: true,
-      validation: { rule: schema.string().max(36) },
+      validation: { rule: schema.string().max(36) as StringValidatorType },
     },
 
     /** What owns the endpoint: `Team`, `User`, `Project`... */
     ownerType: {
       order: 2,
       guarded: true,
-      validation: { rule: schema.string().max(64) },
-      factory: () => 'Team',
+      validation: { rule: schema.string().max(64) as StringValidatorType },
+      factory: (): string => 'Team',
     },
 
     ownerId: {
       order: 3,
       guarded: true,
       foreignKey: false,
-      validation: { rule: schema.string().max(64) },
-      factory: () => '1',
+      validation: { rule: schema.string().max(64) as StringValidatorType },
+      factory: (): string => '1',
     },
 
     /** Public HTTPS, checked at registration and again at every delivery. */
@@ -59,7 +61,7 @@ export default defineModel({
       order: 4,
       type: 'text',
       guarded: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     /** JSON array of event names; `["*"]` receives every event. */
@@ -67,7 +69,7 @@ export default defineModel({
       order: 5,
       type: 'text',
       guarded: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     /** The signing secret, encrypted. Never serialised. */
@@ -76,7 +78,7 @@ export default defineModel({
       type: 'text',
       hidden: true,
       guarded: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     /** The secret being rotated out, encrypted; still signs until `previousSecretExpiresAt`. */
@@ -85,22 +87,22 @@ export default defineModel({
       type: 'text',
       hidden: true,
       guarded: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     previousSecretExpiresAt: {
       order: 8,
       type: 'bigint',
       guarded: true,
-      validation: { rule: schema.integer() },
+      validation: { rule: schema.integer() as IntegerValidatorType },
     },
 
     /** `active` or `disabled`. */
     status: {
       order: 9,
       guarded: true,
-      validation: { rule: schema.string().max(16) },
-      factory: () => 'active',
+      validation: { rule: schema.string().max(16) as StringValidatorType },
+      factory: (): string => 'active',
     },
 
     /** Failed attempts in a row; reset by a success. */
@@ -108,29 +110,33 @@ export default defineModel({
       order: 10,
       type: 'integer',
       guarded: true,
-      validation: { rule: schema.integer() },
-      factory: () => 0,
+      validation: { rule: schema.integer() as IntegerValidatorType },
+      factory: (): number => 0,
     },
 
     disabledAt: {
       order: 11,
       type: 'bigint',
       guarded: true,
-      validation: { rule: schema.integer() },
+      validation: { rule: schema.integer() as IntegerValidatorType },
     },
 
     disabledReason: {
       order: 12,
       type: 'text',
       guarded: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     createdAt: {
       order: 13,
       type: 'bigint',
       guarded: true,
-      validation: { rule: schema.integer() },
+      validation: { rule: schema.integer() as IntegerValidatorType },
     },
   },
-} as const)
+} as const
+
+const OutboundWebhookEndpointModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default OutboundWebhookEndpointModel
