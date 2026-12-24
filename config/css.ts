@@ -1,4 +1,5 @@
 import type { CssOptions } from '@stacksjs/ts-css/engine'
+import { selectPreflight } from '@stacksjs/ts-css/engine'
 
 /**
  * ts-css (utility CSS) — content globs for STX views.
@@ -28,6 +29,12 @@ export default {
    * layer of the generated CSS either way, which is what the key was reaching
    * for.
    */
+  /*
+   * One caret for every plain `<select>`. The browser's own sits hard against
+   * the border and ignores padding, which each app then found out for itself.
+   * `appearance-none` or `appearance-auto` on a select opts it out.
+   */
+  preflights: [selectPreflight],
   minify: false,
 
   /*

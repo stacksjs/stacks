@@ -66,6 +66,18 @@ syntax alone does not establish support.
   `preflight` is not the engine option; the base reset already ships.
 - Dark utilities (`dark:`) are class-based (require the `dark` class on `<html>`), not `prefers-color-scheme` alone. A page using only media-query rules half-flips while `dark:` utilities stay light. Use `useColorMode()` and STX `@appearanceBootstrap` for pre-paint root class setup.
 - The generated utility sheet (`<link data-crosswind>`) injects LAST after linked stylesheets, so single-class utilities silently beat equal-specificity custom CSS (for example `.flex` beats `[hidden]`). Raise specificity or use `[hidden] { display: none !important; }`, and avoid custom class names that collide with utility names (such as `.invert`, which applies `filter: invert(100%)`).
+- Never ship a `<select>` with the browser's arrow: it sits hard against the
+  border, and Safari and Chrome ignore `padding-right` for it. Check that
+  `config/css.ts` has `preflights: [selectPreflight]` (exported by
+  `@stacksjs/ts-css/engine` 0.3.34 and up, on in new projects); it draws one
+  evenly spaced caret in the text's color on every plain select and survives
+  an app's own `background:` and `padding:` shorthands. Do not hand-roll a
+  chevron per project. `form-select` brings the same caret with a full field
+  style; `appearance-none` opts out for a select that draws its own.
+- A fade on a sideways-scrolling row marks hidden content, so fade only the
+  side that has more: none on the left at the start, none on the right at the
+  end. A color dot never stands alone: put the word it stands for beside it,
+  since a tooltip does not exist on touch.
 - Keep fonts and colors in application tokens/config; a utility does not
   download a font or introduce an icon dependency.
 - Use CSS transitions/keyframes and scroll-driven CSS for motion. Browser
