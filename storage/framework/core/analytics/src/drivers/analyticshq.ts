@@ -101,15 +101,25 @@ export interface AnalyticsHqEventInput {
   /** Optional UTM attribution fields. */
   utmSource?: string
   utmCampaign?: string
-  /** Optional app-mode client metadata for desktop/mobile/server tracking. */
+  /**
+   * The desktop or mobile app sending this, for a site in app mode. The install
+   * id is a UUID the app made and kept. A server leaves this out and sends the
+   * site's read key instead.
+   */
   app?: {
     installId: string
+    version: string
     platform?: string
-    version?: string
   }
 }
 
 export interface TrackAnalyticsHqOptions {
+  /**
+   * One of the site's read keys. Defaults to `ANALYTICSHQ_READ_KEY`, which
+   * `buddy hq:connect analyticshq` writes. AnalyticsHQ drops what an HTTP
+   * client sends without one, because it cannot tell a server from a script.
+   */
+  readKey?: string
   /** AnalyticsHQ origin. Defaults to `ANALYTICSHQ_URL` or `https://analyticshq.org`. */
   baseUrl?: string
   /** Allowed environments. When set, events outside this list are skipped. */
@@ -148,6 +158,12 @@ export async function trackAnalyticsHqEvent(
     return { sent: false, reason: 'environment_excluded' }
 
   const baseUrl = (options.baseUrl || process.env.ANALYTICSHQ_URL || 'https://analyticshq.org').replace(/\/+$/, '')
+  const readKey = (options.readKey ?? process.env.ANALYTICSHQ_READ_KEY ?? '').trim()
+  // A declared app client identifies itself. Anything else needs the key:
+  // without it AnalyticsHQ answers 204 and stores nothing, so sending would
+  // only report a success that did not happen.
+  if (!readKey && !input.app)
+    return { sent: false, reason: 'missing_read_key' }
   const send = options.fetch ?? ((target: string, init?: RequestInit) => fetch(target, init))
 
   const payload: Record<string, unknown> = {
@@ -159,13 +175,24 @@ export async function trackAnalyticsHqEvent(
     ...(environment ? { environment } : {}),
     ...(input.utmSource ? { utm_source: input.utmSource } : {}),
     ...(input.utmCampaign ? { utm_campaign: input.utmCampaign } : {}),
-    ...(input.app ? { app: input.app } : {}),
+    ...(input.app
+      ? {
+          app: {
+            id: input.app.installId,
+            version: input.app.version,
+            ...(input.app.platform ? { os: input.app.platform } : {}),
+          },
+        }
+      : {}),
   }
 
   try {
     const response = await send(`${baseUrl}/collect`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(input.app ? {} : { Authorization: `Bearer ${readKey}` }),
+      },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
     })

@@ -17,7 +17,8 @@ source and retained evidence; driver limits are explicit.
 - Quick setup (`config/services.ts` and `config/analytics.ts`)
 - Connecting an app (`buddy hq:connect analyticshq`)
 - Environment variables
-- Native and server event tracking (app mode)
+- Server events, signed with the read key
+- Native event tracking (app mode)
 - Service endpoints (`analyticshq.org`)
 
 ## Using it

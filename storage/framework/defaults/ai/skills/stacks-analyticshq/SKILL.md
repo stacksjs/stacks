@@ -66,12 +66,26 @@ A deploy reads `.env.production`, never `.env`. Connect with `--env production` 
 | --- | --- | --- |
 | `ANALYTICSHQ_URL` | Service origin (defaults to `https://analyticshq.org`) | Server + browser |
 | `ANALYTICSHQ_SITE_ID` | Public site identifier for collection and queries | Public / server |
-| `ANALYTICSHQ_READ_KEY` | Read key for dashboard metrics and usage | Server-only secret |
+| `ANALYTICSHQ_READ_KEY` | Read key for dashboard metrics and usage, and for signing server events | Server-only secret |
 | `ANALYTICSHQ_APP_SECRET` | Optional secret when app-mode native/server collection is enabled | Server secret |
 
-## Native & Server Event Tracking (App Mode)
+## Server Events
 
-AnalyticsHQ supports mobile/desktop Craft apps and server-side conversion tracking (such as checkout completed, search performed, order rated) when `appMode: true` is enabled on the site (`PATCH /api/sites/{siteId}` with `{"appMode": true}`).
+Report what happens on the server (a checkout completed, a key first used) with `trackAnalyticsHqEvent` from `@stacksjs/analytics`:
+
+```ts
+import { trackAnalyticsHqEvent } from '@stacksjs/analytics'
+
+const result = await trackAnalyticsHqEvent({ event: 'Checkout completed', properties: { plan: 'pro' } })
+if (!result.sent)
+  log.warn(`[analytics] not sent: ${result.reason}`)
+```
+
+It sends the site's `ANALYTICSHQ_READ_KEY` as a bearer token. AnalyticsHQ drops what an HTTP client sends without one, because it cannot tell a server from a script, so a missing key answers `{ sent: false, reason: 'missing_read_key' }`. A server event is a count: it reaches the event report and goals, and has no visitor or session, so it cannot be a funnel step.
+
+## Native Event Tracking (App Mode)
+
+A mobile or desktop Craft app passes `app: { installId, version, platform }`, where `installId` is a UUID the app made and kept. The site's owner has to turn app mode on first (`PATCH /api/sites/{siteId}` with `{"appMode": true}`). Never ship the read key in an app.
 
 ## Service Endpoints (`analyticshq.org`)
 
@@ -83,5 +97,5 @@ AnalyticsHQ supports mobile/desktop Craft apps and server-side conversion tracki
 ## Gotchas
 
 - `ANALYTICSHQ_READ_KEY` and `ANALYTICSHQ_APP_SECRET` are server-only secrets; only `ANALYTICSHQ_SITE_ID` and `ANALYTICSHQ_URL` are safe for browser embeds.
-- Mobile/desktop Craft apps and server-side conversion tracking require `appMode: true` on the site before collection requests are accepted.
+- Mobile and desktop Craft apps require `appMode: true` on the site before their events are accepted. Server events do not: they need the read key.
 - Read `stacks-hq` for the shared CLI connect handshake and usage-quota headers.

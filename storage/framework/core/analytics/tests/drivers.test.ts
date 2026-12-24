@@ -230,10 +230,12 @@ describe('trackAnalyticsHqEvent()', () => {
         properties: { value: 49, currency: 'USD' },
         environment: 'production',
       },
-      { baseUrl: 'https://analyticshq.test/', environments: ['production', 'staging'], fetch: fakeFetch },
+      { baseUrl: 'https://analyticshq.test/', environments: ['production', 'staging'], readKey: 'the-site-key', fetch: fakeFetch },
     )
     expect(sent).toEqual({ sent: true, status: 204 })
     expect(calls[0]!.url).toBe('https://analyticshq.test/collect')
+    expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer the-site-key')
+    expect(String(calls[0]!.init?.body)).not.toContain('the-site-key')
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
       s: 'site_1',
       e: 'Purchase',
@@ -247,7 +249,40 @@ describe('trackAnalyticsHqEvent()', () => {
     expect(await trackAnalyticsHqEvent({ siteId: '', event: 'Signup' })).toEqual({ sent: false, reason: 'missing_site_id' })
     expect(await trackAnalyticsHqEvent(
       { siteId: 'site_1', event: 'Signup' },
-      { fetch: async () => { throw new Error('offline') } },
+      { readKey: 'the-site-key', fetch: async () => { throw new Error('offline') } },
     )).toEqual({ sent: false, reason: 'offline' })
+  })
+
+  test('a server without the read key is told so instead of sending an event that is dropped', async () => {
+    const previous = process.env.ANALYTICSHQ_READ_KEY
+    const authorizations: Array<string | null> = []
+    const fetch = async (_url: string, init?: RequestInit): Promise<Response> => {
+      authorizations.push(new Headers(init?.headers).get('authorization'))
+      return new Response(null, { status: 204 })
+    }
+    try {
+      delete process.env.ANALYTICSHQ_READ_KEY
+      expect(await trackAnalyticsHqEvent({ siteId: 'site_1', event: 'Signup' }, { fetch })).toEqual({ sent: false, reason: 'missing_read_key' })
+      expect(authorizations).toEqual([])
+      process.env.ANALYTICSHQ_READ_KEY = 'from-the-environment'
+      expect(await trackAnalyticsHqEvent({ siteId: 'site_1', event: 'Signup' }, { fetch })).toEqual({ sent: true, status: 204 })
+      expect(authorizations).toEqual(['Bearer from-the-environment'])
+    }
+    finally {
+      if (previous === undefined)
+        delete process.env.ANALYTICSHQ_READ_KEY
+      else process.env.ANALYTICSHQ_READ_KEY = previous
+    }
+  })
+
+  test('an app names its install and version the way app mode reads them, and never sends the key', async () => {
+    const calls: Array<RequestInit | undefined> = []
+    const installId = '3f2b8c1e-9a4d-4e7b-b1c2-0d9e8f7a6b5c'
+    expect(await trackAnalyticsHqEvent(
+      { siteId: 'site_1', event: 'Export', environment: 'production', app: { installId, version: '1.4.2', platform: 'darwin' } },
+      { readKey: 'the-site-key', fetch: async (_url, init) => { calls.push(init); return new Response(null, { status: 204 }) } },
+    )).toEqual({ sent: true, status: 204 })
+    expect(JSON.parse(String(calls[0]?.body)).app).toEqual({ id: installId, version: '1.4.2', os: 'darwin' })
+    expect(new Headers(calls[0]?.headers).get('authorization')).toBeNull()
   })
 })
