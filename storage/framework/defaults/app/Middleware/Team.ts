@@ -1,5 +1,6 @@
 import { resolveMembershipForUser } from '@stacksjs/auth'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
+import { isReadOnlyTeamRole } from '@stacksjs/auth/team-roles'
 import { HttpError } from '@stacksjs/error-handling'
 import { Middleware } from '@stacksjs/router'
 
@@ -12,7 +13,12 @@ import { Middleware } from '@stacksjs/router'
  * Usage:
  * route.get('/team/dashboard', 'TeamDashboardAction').middleware('auth').middleware('team')
  * route.get('/team/settings', 'TeamSettingsAction').middleware('auth').middleware('team:owner')
+ *
+ * Roles listed in `config.auth.teams.readOnly` may only read: a request that
+ * writes is refused unless the route names the role, as `team:member,viewer` does.
  */
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
 export default new Middleware({
   name: 'team',
   priority: 3,
@@ -45,6 +51,11 @@ export default new Middleware({
       if (allowedRoles.length > 0 && (!teamRole || !allowedRoles.includes(teamRole))) {
         throw new HttpError(403, `This action requires the '${allowedRoles.join("' or '")}' team role.`)
       }
+      if (allowedRoles.length > 0)
+        return
     }
+
+    if (isReadOnlyTeamRole(teamRole) && !READ_METHODS.has(request.method.toUpperCase()))
+      throw new HttpError(403, `The '${teamRole}' team role can view but not make changes.`)
   },
 })

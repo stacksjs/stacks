@@ -685,6 +685,17 @@ export interface AuthOptions {
     managers?: string[]
 
     /**
+     * The roles that may read but not write through routes behind the `team`
+     * middleware, generated model APIs included: anything but GET, HEAD and
+     * OPTIONS answers 403. A route that names the role itself
+     * (`team:member,viewer`) still lets it in. `owner` is never read-only.
+     *
+     * @default [] - every member may write
+     * @example ['viewer']
+     */
+    readOnly?: string[]
+
+    /**
      * How many seats a team has, or null for no limit. Consulted when someone
      * is invited and when an invitation is accepted; active members and
      * pending, unexpired invitations both take a seat. Typically read from the

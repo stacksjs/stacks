@@ -529,6 +529,20 @@ The list drives `TeamMember` and `TeamInvitation` validation, the role options i
 
 The role columns are enums in the database, so after changing the list run `buddy generate:migrations` and `buddy migrate`. On Postgres the new values are added to the column's type; on SQLite the table is rebuilt with the wider `CHECK`.
 
+### Read-only roles
+
+By default every member of a team may write through routes behind the `team` middleware, whatever their role is called. List the roles that may only look in `config/auth.ts`:
+
+```ts
+teams: {
+  readOnly: ['viewer'],
+},
+```
+
+A member with one of those roles gets 403 for anything but `GET`, `HEAD` and `OPTIONS`, on your own routes and on generated model APIs that declare the `team` middleware. A route that names the role lets it in, so `.middleware('team:member,viewer')` is how a viewer may still post a comment. `owner` is never read-only.
+
+`isReadOnlyTeamRole(role)` from `@stacksjs/auth` answers the same question for a page deciding whether to show an edit button.
+
 ### Transferring ownership
 
 Only the owner can transfer, and only to an active member. The two swap roles in one transaction and the outgoing owner stays on as `admin`. The request must re-authenticate, with either the password:

@@ -21,6 +21,7 @@ export type TeamSeatLimit = (teamId: number) => number | null | undefined | Prom
 export interface TeamsConfig {
   roles?: readonly string[]
   managers?: readonly string[]
+  readOnly?: readonly string[]
   seatLimit?: TeamSeatLimit
 }
 
@@ -66,4 +67,22 @@ export function teamManagerRoles(): string[] {
   const configured = teamsConfig().managers ?? DEFAULT_TEAM_MANAGER_ROLES
   const roles = teamRoles()
   return [TEAM_OWNER_ROLE, ...new Set(configured.map(role => String(role).trim().toLowerCase()).filter(role => role !== TEAM_OWNER_ROLE && roles.includes(role)))]
+}
+
+/**
+ * The roles that may look but not change anything through routes behind the
+ * `team` middleware (`config.auth.teams.readOnly`). None unless configured:
+ * `viewer` is a name, and an app that has let viewers write keeps doing so
+ * until it says otherwise. `owner` is never read-only, and a configured name
+ * that is not a team role is ignored.
+ */
+export function readOnlyTeamRoles(): string[] {
+  const roles = teamRoles()
+  return [...new Set((teamsConfig().readOnly ?? []).map(role => String(role).trim().toLowerCase()))]
+    .filter(role => role !== TEAM_OWNER_ROLE && roles.includes(role))
+}
+
+/** Whether a member holding `role` may only read. */
+export function isReadOnlyTeamRole(role: unknown): boolean {
+  return typeof role === 'string' && readOnlyTeamRoles().includes(role.trim().toLowerCase())
 }

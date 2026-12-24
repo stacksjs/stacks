@@ -38,8 +38,8 @@ auth.setRbacStore(new Proxy(reads, {
 auth.Gate.define('entrypoint-edit', (user, document: { ownerId: number }) => user?.id === document?.ownerId)
 defineRouteModelBinding('document', value => ({ id: Number(value), ownerId: 1 }))
 
-async function check(name: string, user: Record<string, unknown> | undefined, params: Record<string, string> = {}, status?: number) {
-  const req = enhanceRequest(new Request('https://example.test/protected') as EnhancedRequest)
+async function check(name: string, user: Record<string, unknown> | undefined, params: Record<string, string> = {}, status?: number, method = 'GET') {
+  const req = enhanceRequest(new Request('https://example.test/protected', { method }) as EnhancedRequest)
   req._authenticatedUser = user as any
   req._middlewareParams = params
   req.params = { document: '17' }
@@ -54,19 +54,43 @@ async function check(name: string, user: Record<string, unknown> | undefined, pa
 }
 
 // The team middleware reads memberships, as the dashboard does: user 1 owns
-// team 8, user 3 is a member of it, user 2 belongs to no team.
+// team 8, user 3 is a member of it, user 4 a viewer, user 2 belongs to no team.
 const { db, ensureDatabaseConfigLoaded, initializeDbConfig } = await import('@stacksjs/database/runtime')
 const teamsDb = `${(await import('node:os')).tmpdir()}/stacks-entrypoints-${process.pid}.sqlite`
 await ensureDatabaseConfigLoaded()
 initializeDbConfig({ database: { default: 'sqlite', connections: { sqlite: { database: teamsDb } } } })
 await db.unsafe('CREATE TABLE IF NOT EXISTS team_members (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER, user_id INTEGER, role TEXT, status TEXT)').execute()
 await db.unsafe('DELETE FROM team_members').execute()
-await db.unsafe('INSERT INTO team_members (team_id, user_id, role, status) VALUES (8, 1, \'owner\', \'active\'), (8, 3, \'member\', \'active\')').execute()
+await db.unsafe('INSERT INTO team_members (team_id, user_id, role, status) VALUES (8, 1, \'owner\', \'active\'), (8, 3, \'member\', \'active\'), (8, 4, \'viewer\', \'active\')').execute()
 try {
   await check('Team', undefined, {}, 401)
   await check('Team', { id: 2 }, {}, 403)
   await check('Team', { id: 1 }, { team: 'owner' })
   await check('Team', { id: 3 }, { team: 'owner' }, 403)
+
+  // Read-only roles are opt-in: a viewer writes until the app says otherwise.
+  await check('Team', { id: 4 }, {}, undefined, 'POST')
+  const { config } = await import('@stacksjs/config')
+  const authConfig = config.auth as { teams?: Record<string, unknown> }
+  const teams = authConfig.teams
+  // `owner` and a name that is no team role are ignored.
+  authConfig.teams = { ...teams, readOnly: ['Viewer', 'owner', 'nobody'] }
+  try {
+    assert.deepEqual(auth.readOnlyTeamRoles(), ['viewer'])
+    for (const method of ['GET', 'HEAD', 'OPTIONS'])
+      await check('Team', { id: 4 }, {}, undefined, method)
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      await check('Team', { id: 4 }, {}, 403, method)
+      await check('Team', { id: 3 }, {}, undefined, method)
+      await check('Team', { id: 1 }, {}, undefined, method)
+    }
+    // A route that names the role decides for itself, either way.
+    await check('Team', { id: 4 }, { team: 'member, viewer' }, undefined, 'POST')
+    await check('Team', { id: 4 }, { team: 'member' }, 403, 'POST')
+  }
+  finally {
+    authConfig.teams = teams
+  }
 }
 finally {
   for (const suffix of ['', '-wal', '-shm'])
