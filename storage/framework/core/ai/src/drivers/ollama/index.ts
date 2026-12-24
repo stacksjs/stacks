@@ -286,6 +286,7 @@ export async function* streamChatEvents(
   let model = String(body.model)
   let usage: AIResult['usage']
   let finishReason: string | undefined
+  let sawDone = false
 
   for await (const chunk of ndjson(response.body, 'Ollama API') as AsyncGenerator<OllamaChatChunk>) {
     if (chunk.error)
@@ -303,6 +304,7 @@ export async function* streamChatEvents(
     }
 
     if (chunk.done) {
+      sawDone = true
       finishReason = chunk.done_reason || 'stop'
       usage = {
         promptTokens: chunk.prompt_eval_count || 0,
@@ -311,6 +313,9 @@ export async function* streamChatEvents(
       }
     }
   }
+
+  if (!sawDone)
+    throw new Error('Ollama API stream ended prematurely before done.')
 
   recordUsage({
     provider: 'ollama',

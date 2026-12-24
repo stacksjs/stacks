@@ -408,6 +408,7 @@ export async function* streamChatEvents(
   let promptTokens = 0
   let completionTokens = 0
   let finishReason: string | undefined
+  let sawMessageStop = false
 
   for await (const event of sseJson(response.body, 'Claude API') as AsyncGenerator<MessagesStreamEvent>) {
     switch (event.type) {
@@ -448,10 +449,16 @@ export async function* streamChatEvents(
         finishReason = event.delta.stop_reason ?? finishReason
         completionTokens = event.usage?.output_tokens ?? completionTokens
         break
+      case 'message_stop':
+        sawMessageStop = true
+        break
       case 'error':
         throw new Error(`Claude API error: ${event.error.type}: ${event.error.message}`)
     }
   }
+
+  if (!sawMessageStop)
+    throw new Error('Claude API stream ended prematurely before message_stop.')
 
   const result: AIResult = {
     content,

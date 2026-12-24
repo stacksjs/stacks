@@ -84,10 +84,16 @@ function failure(id: string | number | null, code: number, message: string, stat
   return json({ jsonrpc: '2.0', id, error: { code, message } }, status)
 }
 function accepts(header: string | null, type: string): boolean {
-  return (header ?? '').split(',').some((part) => {
-    const [media, ...params] = part.trim().toLowerCase().split(';')
+  if (!header || !header.trim())
+    return false
+  const [wantType] = type.toLowerCase().split('/')
+  return header.split(',').some((part) => {
+    const [rawMedia, ...params] = part.trim().toLowerCase().split(';')
+    const media = rawMedia?.trim()
     const quality = params.find(param => param.trim().startsWith('q='))?.trim().slice(2)
-    return media?.trim() === type && (quality === undefined || (Number(quality) > 0 && Number(quality) <= 1))
+    const allowedQ = quality === undefined || (Number(quality) > 0 && Number(quality) <= 1)
+    if (!allowedQ) return false
+    return media === type || media === '*/*' || media === `${wantType}/*`
   })
 }
 
@@ -227,6 +233,8 @@ export function createMCPServer<Principal>(options: MCPServerOptions<Principal>)
       }
       catch (error) {
         reportError(error, context)
+        if (error instanceof Error && error.name === 'AbortError')
+          return { content: [{ type: 'text', text: 'The operation was cancelled.' }], isError: true }
         return { content: [{ type: 'text', text: 'The operation failed. Try again or check the application.' }], isError: true }
       }
     }
@@ -248,7 +256,7 @@ export function createMCPServer<Principal>(options: MCPServerOptions<Principal>)
       const args = (params.arguments ?? {}) as JsonObject
       const declared = prompt!.arguments ?? []
       if (Object.entries(args).some(([key, value]) => typeof value !== 'string' || (value as string).length > 16000 || !declared.some(arg => arg.name === key))) invalid('Invalid prompt arguments')
-      if (declared.some(arg => arg.required && !args[arg.name])) invalid('Missing required prompt argument')
+      if (declared.some(arg => arg.required && !String(args[arg.name] ?? '').trim())) invalid('Missing required prompt argument')
       return prompt!.get(args as Record<string, string>, context)
     }
     throw new ProtocolError(-32601, 'Method not found')
@@ -283,8 +291,9 @@ export function createMCPServer<Principal>(options: MCPServerOptions<Principal>)
       const version = request.headers.get('mcp-protocol-version')
       if (version && !(MCP_PROTOCOL_VERSIONS as readonly string[]).includes(version))
         return finish(failure(null, -32600, 'Unsupported MCP protocol version', 400))
-      if (!accepts(request.headers.get('accept'), 'application/json') || !accepts(request.headers.get('accept'), 'text/event-stream'))
-        return finish(failure(null, -32600, 'Accept must include application/json and text/event-stream', 406))
+      const acceptHeader = request.headers.get('accept')
+      if (acceptHeader !== null && !accepts(acceptHeader, 'application/json'))
+        return finish(failure(null, -32600, 'Accept must allow application/json', 406))
       let message: unknown
       try { message = await readJsonBody(request, maxBodyBytes) }
       catch (error) {

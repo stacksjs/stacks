@@ -35,20 +35,30 @@ const MAX_SSE_LINE_CHARS = 16 * 1024 * 1024
 
 /** The lines of a response body, decoded as UTF-8 across chunk boundaries. */
 async function* lines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
-  for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
-    buffer += decoder.decode(chunk, { stream: true })
-    if (buffer.length > MAX_SSE_LINE_CHARS)
-      throw new Error('SSE stream line exceeded maximum buffer size')
-    const parts = buffer.split('\n')
-    buffer = parts.pop() ?? ''
-    for (const line of parts)
-      yield line.endsWith('\r') ? line.slice(0, -1) : line
+  try {
+    while (true) {
+      const { done, value: chunk } = await reader.read()
+      if (done)
+        break
+      buffer += decoder.decode(chunk, { stream: true })
+      if (buffer.length > MAX_SSE_LINE_CHARS)
+        throw new Error('SSE stream line exceeded maximum buffer size')
+      const parts = buffer.split('\n')
+      buffer = parts.pop() ?? ''
+      for (const line of parts)
+        yield line.endsWith('\r') ? line.slice(0, -1) : line
+    }
+    buffer += decoder.decode()
+    if (buffer)
+      yield buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer
   }
-  buffer += decoder.decode()
-  if (buffer)
-    yield buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer
+  finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
 }
 
 /**
