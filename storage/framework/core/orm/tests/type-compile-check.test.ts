@@ -557,12 +557,12 @@ describe('model definition files use defineModel pattern', () => {
 
     test(`${modelName}: uses 'as const' for literal type preservation`, () => {
       const content = readFileSync(fullPath, 'utf-8')
-      expect(content).toContain('as const)')
+      expect(content).toMatch(/\}\s+as const(?:\)|\b)/)
     })
 
     test(`${modelName}: is a default export`, () => {
       const content = readFileSync(fullPath, 'utf-8')
-      expect(content).toContain('export default defineModel(')
+      expect(content).toMatch(/export default (?:defineModel\(|[A-Z]\w*Model\b)/)
     })
 
     test(`${modelName}: has name property`, () => {

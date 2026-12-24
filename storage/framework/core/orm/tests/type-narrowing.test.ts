@@ -58,8 +58,8 @@ describe('defineModel definitions preserve literal types via as const', () => {
     expect(content).toContain('content:')
     expect(content).toContain('views:')
     expect(content).toContain('status:')
-    // Should use as const for literal preservation
-    expect(content).toContain('as const)')
+    // Should use as const for literal preservation (inline or via const definition)
+    expect(content).toMatch(/\}\s+as const(?:\)|\b)/)
   })
 
   test('Post model has narrow belongsTo relation', () => {
@@ -78,7 +78,7 @@ describe('defineModel definitions preserve literal types via as const', () => {
     expect(content).toContain('name:')
     expect(content).toContain('email:')
     expect(content).toContain('password:')
-    expect(content).toContain('as const)')
+    expect(content).toMatch(/\}\s+as const(?:\)|\b)/)
   })
 
   test('all model files have name and table as string literals', () => {

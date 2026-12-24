@@ -10,13 +10,15 @@
 
 import type { ApiMiddleware } from '@stacksjs/types'
 
-// Flat forms, unchanged since #1949.
+// Flat forms, unchanged since #1949 (including readonly tuples from `as const` models).
 export const flat: ApiMiddleware = ['auth']
+export const flatReadonly: ApiMiddleware = ['auth'] as const
 export const shorthand: ApiMiddleware = 'auth'
 export const openedOnPurpose: ApiMiddleware = []
 
 // The #2224 split.
 export const split: ApiMiddleware = { read: [], write: ['auth'] }
+export const splitReadonly: ApiMiddleware = { read: [] as const, write: ['auth'] as const }
 export const oneSide: ApiMiddleware = { write: ['auth'] }
 
 // The #2883 per-ability override: the shape a tiered app needs, where a role
