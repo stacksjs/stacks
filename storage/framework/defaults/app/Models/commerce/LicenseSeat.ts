@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -8,7 +10,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * license's team (`TeamMember`), is found by that member's email when they
  * activate a device, and allows the license's `maxDevices` devices of its own.
  */
-export default defineModel({
+const definition = {
   name: 'LicenseSeat',
   table: 'license_seats',
   primaryKey: 'id',
@@ -40,17 +42,21 @@ export default defineModel({
       fillable: true,
       personal: true,
       validation: {
-        rule: schema.string().required().max(254),
+        rule: schema.string().required().max(254) as StringValidatorType,
       },
     },
     assignedAt: {
       required: true,
       fillable: true,
       validation: {
-        rule: schema.timestamp().required(),
+        rule: schema.timestamp().required() as TimestampValidatorType,
       },
     },
   },
 
   dashboard: { enabled: false },
-} as const)
+} as const
+
+const LicenseSeatModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default LicenseSeatModel

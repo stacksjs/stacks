@@ -1,7 +1,9 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { customerOwnership, defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'LoyaltyPoint',
   table: 'loyalty_points',
   primaryKey: 'id',
@@ -17,7 +19,7 @@ export default defineModel({
    */
   belongsTo: ['Customer'],
 
-  ownership: customerOwnership(),
+  ownership: customerOwnership() as ModelOwnership,
 
   traits: {
     useUuid: true,
@@ -47,36 +49,36 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
       },
-      factory: faker => faker.string.uuid(),
+      factory: (faker: Faker): string => faker.string.uuid(),
     },
 
     points: {
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(1),
+        rule: schema.number().required().min(1) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 1, max: 500 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 500 }),
     },
 
     source: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['ORDER', 'PROMOTION', 'REFERRAL', 'MANUAL']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['ORDER', 'PROMOTION', 'REFERRAL', 'MANUAL']),
     },
 
     sourceReferenceId: {
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.string.uuid(),
+      factory: (faker: Faker): string => faker.string.uuid(),
     },
 
     description: {
@@ -84,9 +86,9 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement([
+      factory: (faker: Faker): string => faker.helpers.arrayElement([
         `Points earned from order #${faker.string.alphanumeric(8).toUpperCase()}`,
         `Bonus points from promotion`,
         `Referral bonus for inviting a friend`,
@@ -98,9 +100,9 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const date = faker.date.future()
         return date.toISOString().slice(0, 19).replace('T', ' ')
       },
@@ -110,13 +112,17 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: faker => faker.datatype.boolean({ probability: 0.3 }), // 30% chance of being used
+      factory: (faker: Faker): boolean => faker.datatype.boolean({ probability: 0.3 }), // 30% chance of being used
     },
   },
 
   dashboard: {
     highlight: true,
   },
-} as const)
+} as const
+
+const LoyaltyPointModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default LoyaltyPointModel

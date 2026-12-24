@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -9,7 +11,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * plus the name its owner sees when the limit is reached. Releasing a device
  * sets `releasedAt` and frees its slot; activating it again clears it.
  */
-export default defineModel({
+const definition = {
   name: 'LicenseActivation',
   table: 'license_activations',
   primaryKey: 'id',
@@ -39,28 +41,28 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(64),
+        rule: schema.string().required().max(64) as StringValidatorType,
       },
     },
     deviceName: {
       fillable: true,
       nullable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
     },
     platform: {
       fillable: true,
       nullable: true,
       validation: {
-        rule: schema.string().max(32),
+        rule: schema.string().max(32) as StringValidatorType,
       },
     },
     appVersion: {
       fillable: true,
       nullable: true,
       validation: {
-        rule: schema.string().max(64),
+        rule: schema.string().max(64) as StringValidatorType,
       },
     },
     /** The seat this device is activated under, for a team license. */
@@ -68,31 +70,35 @@ export default defineModel({
       fillable: true,
       nullable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
     firstSeenAt: {
       required: true,
       fillable: true,
       validation: {
-        rule: schema.timestamp().required(),
+        rule: schema.timestamp().required() as TimestampValidatorType,
       },
     },
     lastSeenAt: {
       required: true,
       fillable: true,
       validation: {
-        rule: schema.timestamp().required(),
+        rule: schema.timestamp().required() as TimestampValidatorType,
       },
     },
     releasedAt: {
       fillable: true,
       nullable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
     },
   },
 
   dashboard: { enabled: false },
-} as const)
+} as const
+
+const LicenseActivationModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default LicenseActivationModel
