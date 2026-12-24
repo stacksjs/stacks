@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertNpmLatestMayAdvance, npmLatestVersion } from './npm-publication'
-import { npmReleaseChannel, prereleaseChannel } from './npm-release-channel'
+import { npmReleaseChannel, prereleaseChannel, releaseCohort } from './npm-release-channel'
 
 const stacks = { name: 'stacks', version: '0.75.709' }
 const support = { name: '@stacksjs/support', version: '0.75.709' }
@@ -55,6 +55,20 @@ describe('npm release channels', () => {
     expect(await npmReleaseChannel([{ name: 'stacks', version: '1.0.0-beta.1' }], '1.0.0-beta.1', read)).toBe('beta')
     expect(await npmReleaseChannel([{ name: 'stacks', version: '1.0.0-rc.1' }], '1.0.0-rc.1', read)).toBe('rc')
     expect(fetchCalled).toBe(false)
+  })
+
+  it('lets a newer sample decide only its own channel, not the framework\'s', async () => {
+    const root = fileURLToPath(new URL('../../', import.meta.url))
+    const umbrella = await Bun.file(join(root, 'storage/framework/core/package.json')).json()
+    const [framework, samples] = await Promise.all([releaseCohort(root, umbrella), releaseCohort(root, umbrella, true)])
+    const sampleNames = samples.map(pkg => pkg.name)
+    expect(sampleNames).toContain('@stacksjs/hello-world-stx')
+    expect(framework.map(pkg => pkg.name)).toContain('stacks')
+    expect(framework.filter(pkg => sampleNames.includes(pkg.name))).toEqual([])
+
+    const read = async (url: string) => Response.json({ latest: sampleNames.some(name => url.includes(encodeURIComponent(name))) ? '999.0.0' : '0.0.1' })
+    expect(await npmReleaseChannel(framework, umbrella.version, read)).toBe('latest')
+    expect(await npmReleaseChannel(samples, umbrella.version, read)).toBe(`backfill-${umbrella.version}`)
   })
 
   it('refuses a latest write after a newer release appears between checks', async () => {

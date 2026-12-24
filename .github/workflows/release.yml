@@ -655,7 +655,7 @@ jobs:
         id: npm_channel
         if: steps.registries.outputs.npm == 'true'
         run: |
-          tag="$(bun --config=/dev/null .github/scripts/npm-release-channel.ts)"
+          tag="$(bun --config=/dev/null .github/scripts/npm-release-channel.ts --samples)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "npm release channel is $tag"
 

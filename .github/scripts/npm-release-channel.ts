@@ -33,23 +33,35 @@ export async function npmReleaseChannel(packages: readonly Identity[], version: 
   return newer.some(Boolean) ? `backfill-${version}` : 'latest'
 }
 
+/**
+ * The packages that decide a release channel together.
+ *
+ * The samples publish in a job of their own, which can succeed for a release
+ * whose framework job failed. They must not decide the framework's channel:
+ * v0.76.1's sample once kept all 96 packages of v0.76.0 off `latest`.
+ */
+export async function releaseCohort(root: string, umbrella: Identity, samples = false): Promise<Identity[]> {
+  if (samples)
+    return (await sampleLibraryNames(root)).map(name => ({ name, version: umbrella.version }))
+  return [umbrella, ...await publishables(root)]
+}
+
 if (import.meta.main) {
   const [flag, directory] = process.argv.slice(2)
   if (flag === '--check-latest' && directory) {
     const pkg: Identity = await Bun.file(join(directory, 'package.json')).json()
     await assertNpmLatestMayAdvance(pkg)
   }
-  else if (flag === undefined) {
+  else if (flag === undefined || flag === '--samples') {
     const root = process.cwd()
     const umbrella: Identity = await Bun.file(join(root, 'storage/framework/core/package.json')).json()
     const version = /^refs\/tags\/v(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(process.env.GITHUB_REF ?? '')?.[1]
     if (!version || umbrella.name !== 'stacks' || umbrella.version !== version)
       throw new Error('Expected the tagged Stacks package and its exact release version')
-    const samples = (await sampleLibraryNames(root)).map(name => ({ name, version }))
-    const tag = await npmReleaseChannel([umbrella, ...await publishables(root), ...samples], version)
-    process.stdout.write(`${tag}\n`)
+    const packages = await releaseCohort(root, umbrella, flag === '--samples')
+    process.stdout.write(`${await npmReleaseChannel(packages, version)}\n`)
   }
   else {
-    throw new Error('Expected --check-latest <package-directory> or a tagged release checkout')
+    throw new Error('Expected --check-latest <package-directory>, --samples or a tagged release checkout')
   }
 }
