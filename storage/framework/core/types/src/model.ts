@@ -270,10 +270,10 @@ export type SocialOptions = SocialProviders[]
  */
 export type ApiMiddleware =
   | string
-  | string[]
+  | readonly string[]
   | (
-    { read?: string | string[], write?: string | string[] }
-    & { [ability in ApiRoutes]?: string | string[] }
+    { read?: string | readonly string[], write?: string | readonly string[] }
+    & { [ability in ApiRoutes]?: string | readonly string[] }
   )
 
 export interface ApiSettings {

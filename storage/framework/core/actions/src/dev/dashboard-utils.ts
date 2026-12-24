@@ -573,7 +573,7 @@ function categoryRows(
       // Surface role gate as item metadata. The client-side filter in
       // `useRole()` consumes this to hide rows the viewer can't access.
       ...(m.dashboard?.roles && m.dashboard.roles.length > 0
-        ? { roles: m.dashboard.roles }
+        ? { roles: [...m.dashboard.roles] }
         : {}),
     }))
 }
@@ -749,7 +749,7 @@ export function buildSidebarConfig(
       icon: model.icon,
       url: `${baseRoute}/models/${model.id}`,
       ...(model.dashboard?.roles && model.dashboard.roles.length > 0
-        ? { roles: model.dashboard.roles }
+        ? { roles: [...model.dashboard.roles] }
         : {}),
     }))
 

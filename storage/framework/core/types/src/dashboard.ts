@@ -53,7 +53,7 @@ export interface DashboardNavItemOption {
   href?: string
   icon?: string
   /** Role gate, matching the per-model `dashboard.roles` metadata. */
-  roles?: string[]
+  roles?: readonly string[]
   /** Optional nested dropdown items shown beneath this row. */
   children?: DashboardNavItemOption[]
   /** Whether a dropdown group starts expanded. Defaults to false. */
@@ -490,7 +490,7 @@ export type DashboardModelRegionName = 'listTop' | 'listBottom' | 'recordTop' | 
 export type DashboardModelRegions = Partial<Record<DashboardModelRegionName, string>>
 
 /** What a `when` compares a field to: a value, or any of a list of them. `null` is "nothing stored". */
-export type DashboardModelActionMatch = string | number | boolean | null | Array<string | number | boolean | null>
+export type DashboardModelActionMatch = string | number | boolean | null | ReadonlyArray<string | number | boolean | null>
 
 /**
  * Something an operator can do to one record beyond creating, editing and
@@ -550,7 +550,7 @@ export interface DashboardModelAction {
    * nothing: the operator is told how many were done and, for the rest,
    * which and why.
    */
-  on?: Array<'record' | 'row' | 'bulk'>
+  on?: ReadonlyArray<'record' | 'row' | 'bulk'>
 
   /**
    * How the action's input is asked for, by the input's name.
@@ -569,7 +569,7 @@ export interface DashboardModelAction {
    * an action's input is not one. A name the action does not validate is
    * ignored and logged.
    */
-  fields?: Record<string, Pick<DashboardModelField, 'label' | 'help'> & { input?: Exclude<DashboardModelField['input'], 'upload'> }>
+  fields?: Readonly<Record<string, Pick<DashboardModelField, 'label' | 'help'> & { input?: Exclude<DashboardModelField['input'], 'upload'> }>>
 
   /**
    * The records the action is for: each field with the value, or list of
@@ -585,7 +585,7 @@ export interface DashboardModelAction {
    * for it if asked anyway. A field is an attribute or its column, and may
    * be one the dashboard keeps hidden.
    */
-  when?: Record<string, DashboardModelActionMatch | { not: DashboardModelActionMatch }>
+  when?: Readonly<Record<string, DashboardModelActionMatch | { readonly not: DashboardModelActionMatch }>>
 }
 
 export interface DashboardModelOptions {
@@ -667,7 +667,7 @@ export interface DashboardModelOptions {
    * stays hidden if it is named here, and every column can still be sorted
    * and filtered on. A name the table does not have is ignored and logged.
    */
-  columns?: string[]
+  columns?: readonly string[]
 
   /**
    * The fields this model's list can be narrowed by, in order.
@@ -683,7 +683,7 @@ export interface DashboardModelOptions {
    * name that is not a field, or is prose or a structure, is left out and
    * logged.
    */
-  filters?: string[]
+  filters?: readonly string[]
 
   /**
    * Components of the app's own to draw on this model's pages, by where.
@@ -724,7 +724,7 @@ export interface DashboardModelOptions {
    * It widens nothing outside the dashboard: these writes go through the
    * dashboard's own guarded endpoints, never through the `useApi` routes.
    */
-  writes?: DashboardModelWrite[]
+  writes?: readonly DashboardModelWrite[]
 
   /**
    * How individual fields are shown and asked for, by field name, where the
@@ -745,7 +745,7 @@ export interface DashboardModelOptions {
    * `hidden` attribute stays hidden and a field that is not `fillable` stays
    * out of the forms. A setting that cannot be read is ignored and logged.
    */
-  fields?: Record<string, DashboardModelField>
+  fields?: Readonly<Record<string, DashboardModelField>>
 
   /**
    * What an operator can do to one record beyond creating, editing and
@@ -771,7 +771,7 @@ export interface DashboardModelOptions {
    * Like `writes`, it widens nothing outside the dashboard: the buttons go
    * through the dashboard's own guarded endpoint.
    */
-  actions?: DashboardModelAction[]
+  actions?: readonly DashboardModelAction[]
 
   /**
    * Which roles this model is for.
@@ -796,7 +796,7 @@ export interface DashboardModelOptions {
    * Set {@link DashboardModelOptions.enforce} to `false` for a row that is
    * genuinely only cosmetic.
    */
-  roles?: string[]
+  roles?: readonly string[]
 
   /**
    * Whether {@link DashboardModelOptions.roles} gates the generated API and
