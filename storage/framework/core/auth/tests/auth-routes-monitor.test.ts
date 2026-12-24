@@ -24,6 +24,16 @@ describe('the auth routes StatusHQ checks', () => {
     }
   })
 
+  test('no hourly or daily limit is spent before the caller is known', async () => {
+    // `.rateLimit()` counts signed-out requests by address, so the checks
+    // themselves would use up a few an hour and then report the route down.
+    const { listRegisteredRoutes } = await import('@stacksjs/router')
+    await import('../../../defaults/routes/auth')
+    const exported = listRegisteredRoutes().find(r => r.path === '/me/data-export')
+    expect(exported?.middleware).toEqual(expect.arrayContaining(['auth', 'throttle:3,1h']))
+    expect(exported?.rateLimit).toBeUndefined()
+  })
+
   test('the passkey options route answers a probe with 422', async () => {
     const { default: action } = await import('../../../defaults/app/Actions/Auth/GenerateAuthenticationAction')
     expect(action.method).toBe('GET')

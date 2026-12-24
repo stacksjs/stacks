@@ -79,6 +79,8 @@ export interface FakeHqMonitor {
   name: string
   url: string | null
   status: 'up' | 'down' | 'paused' | 'unknown'
+  /** Only part of what a `down` monitor checks is failing. */
+  degraded?: boolean
   uptimePercent: number | null
   lastCheckedAt: string | null
 }

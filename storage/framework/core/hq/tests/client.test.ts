@@ -214,6 +214,8 @@ describe('readers', () => {
       monitors: [
         { id: 92, name: 'Stacks routes', url: 'https://stacksjs.com', status: 'up', uptime_percent: 99.98, last_checked_at: '2026-12-04T12:00:00Z' },
         { id: '93', name: 'Cron heartbeat', url: null, status: 'paused', uptimePercent: null, lastCheckedAt: null },
+        { id: '94', name: 'Some routes', url: null, status: 'down', rawStatus: 'degraded', uptimePercent: 90, lastCheckedAt: null },
+        { id: '95', name: 'Every route', url: null, status: 'down', rawStatus: 'down', uptimePercent: 0, lastCheckedAt: null },
       ],
     })
     const client = createHqClient({
@@ -225,8 +227,10 @@ describe('readers', () => {
     expect(result).toEqual({
       ok: true,
       data: [
-        { id: '92', name: 'Stacks routes', url: 'https://stacksjs.com', status: 'up', uptimePercent: 99.98, lastCheckedAt: '2026-12-04T12:00:00Z' },
-        { id: '93', name: 'Cron heartbeat', url: null, status: 'paused', uptimePercent: null, lastCheckedAt: null },
+        { id: '92', name: 'Stacks routes', url: 'https://stacksjs.com', status: 'up', degraded: false, uptimePercent: 99.98, lastCheckedAt: '2026-12-04T12:00:00Z' },
+        { id: '93', name: 'Cron heartbeat', url: null, status: 'paused', degraded: false, uptimePercent: null, lastCheckedAt: null },
+        { id: '94', name: 'Some routes', url: null, status: 'down', degraded: true, uptimePercent: 90, lastCheckedAt: null },
+        { id: '95', name: 'Every route', url: null, status: 'down', degraded: false, uptimePercent: 0, lastCheckedAt: null },
       ],
     })
     expect(await createHqClient({ services: { statushq: { url: 'https://statushq.test', readKey: 'k' } }, ...respond({ monitors: [{ id: 1, name: 'x', status: 'bogus' }] }) }).uptime.monitors())

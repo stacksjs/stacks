@@ -169,7 +169,10 @@ export interface UptimeMonitor {
   id: string
   name: string
   url: string | null
+  /** A degraded monitor is `down` here; `degraded` tells the two apart. */
   status: 'up' | 'down' | 'paused' | 'unknown'
+  /** Only part of what the monitor checks is failing, e.g. 2 of an app's 359 routes. */
+  degraded: boolean
   /** Over the service's default window, 0 to 100. */
   uptimePercent: number | null
   lastCheckedAt: string | null
@@ -383,6 +386,7 @@ function toUptimeMonitor(value: unknown): UptimeMonitor | null {
     name: value.name,
     url: text(value.url),
     status,
+    degraded: status === 'down' && (value.rawStatus ?? value.raw_status) === 'degraded',
     uptimePercent: rawPercent === undefined ? null : rawPercent,
     lastCheckedAt: text(value.lastCheckedAt ?? value.last_checked_at),
   }

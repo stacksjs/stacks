@@ -167,7 +167,10 @@ route.group({ middleware: 'auth' }, () => {
   // The caller's own personal data as a JSON download (GDPR access and
   // portability, stacksjs/stacks#365). Reads every table the user touches,
   // so it is held to a few an hour; each one is recorded in gdpr_requests.
-  route.get('/me/data-export', 'Actions/Auth/DataExportAction').rateLimit(3, 'hour')
+  // `throttle` rather than `.rateLimit()`: it runs after `auth`, so the hour's
+  // three are each person's own, not shared by everyone behind one address or
+  // spent by signed-out requests, a StatusHQ route check's included.
+  route.get('/me/data-export', 'Actions/Auth/DataExportAction').middleware('throttle:3,1h')
   route.delete('/api/me', 'Actions/Auth/DeleteAccountAction').rateLimit(5, 'minute')
 
   // Account settings: the signed-in person's own name, password, email
