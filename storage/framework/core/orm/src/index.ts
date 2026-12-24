@@ -106,6 +106,8 @@ export { filterFillable, getWritableFields, isUniqueViolation, mapWriteError, to
 // Ready-made `ownership` resolvers for models whose owner is one hop away
 // (stacksjs/stacks#2375).
 export { customerOwnership, parentOwnership, selfOwnership, siteOwnership, teamMembershipOwnership } from './ownership'
+export type { ModelOwnership } from './ownership'
+export type { Faker } from '@stacksjs/faker'
 export * from './batch-loader'
 export * from './db'
 export * from './subquery'

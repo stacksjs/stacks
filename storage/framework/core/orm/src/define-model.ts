@@ -12,6 +12,7 @@ import { type CursorPaginator, type Paginator, type SimplePaginator, toCursorPag
 import { enrichPaginatorUrls, resolveCursorArgs, resolvePageArgs } from './paginator-request'
 import { dateTimeWriteKeys, hasWriteValidators, isUniqueViolation, normalizeTimestampWrites, validateWriteBody } from './auto-crud'
 import type { BelongsToForeignKeys } from './model-types'
+import type { ModelOwnership } from './ownership'
 import type { GdprTraitOptions, PersonalAttribute } from './gdpr/types'
 import {
   clearObservers,
@@ -5123,10 +5124,12 @@ export type StacksModelAttribute = Omit<BQBModelAttribute, 'factory'> & {
 }
 
 export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attributes' | 'indexes' | 'traits' | 'dashboard' | 'morphTo' | 'morphToMany' | 'morphedByMany' | 'scopes'> {
-  name: string
-  table: string
-  primaryKey?: string
-  audit?: ModelReadAuditOptions
+  readonly name: string
+  readonly table: string
+  readonly primaryKey?: string
+  readonly audit?: ModelReadAuditOptions
+  /** Explicit row-level ownership declaration (`false` for unscoped catalogs/system tables). */
+  readonly ownership?: false | ModelOwnership
   /** Generated PostgreSQL prerequisites; SQLite keeps the portable model schema. */
   databaseExtensions?: readonly 'vector'[]
   autoIncrement?: boolean
@@ -5221,10 +5224,14 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
    * says it exactly. Other traits retain the query builder's typing unless
    * Stacks adds to their options.
    */
-  traits?: Omit<NonNullable<BQBModelDefinition['traits']>, 'useApi' | 'useSearch' | 'useAudit'> & {
-    useAudit?: boolean | AuditOptions
-    useSearch?: boolean | SearchableTraitConfig
-    useApi?: boolean | {
+  traits?: Omit<NonNullable<BQBModelDefinition['traits']>, 'useApi' | 'useSearch' | 'useAudit' | 'useSeeder'> & {
+    readonly useAudit?: boolean | AuditOptions
+    readonly useSearch?: boolean | SearchableTraitConfig
+    readonly useSeeder?: boolean | {
+      readonly count: number
+      readonly fixtures?: readonly Record<string, unknown>[]
+    }
+    readonly useApi?: boolean | {
       readonly uri?: string
       readonly prefix?: string
       readonly routes?: readonly string[]
@@ -5258,11 +5265,11 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
     /** Automatic multi-tenancy scoping & auto-fill (`traits: { belongsToTenant: true | { column?: 'tenant_id', required?: boolean } }`). */
     belongsToTenant?: boolean | BelongsToTenantOptions
   }
-  indexes?: Array<{ name: string, columns: string[], unique?: boolean, where?: string }>
-  casts?: Record<string, CastDefinition>
+  readonly indexes?: readonly { readonly name: string, readonly columns: readonly string[], readonly unique?: boolean, readonly where?: string }[]
+  readonly casts?: Readonly<Record<string, CastDefinition>>
   /** Declarative state machines keyed by attribute/field name. */
-  states?: ModelStatesConfig
-  attributes: Record<string, StacksModelAttribute>
+  readonly states?: ModelStatesConfig
+  readonly attributes: Readonly<Record<string, StacksModelAttribute>>
 }
 
 type ModelDefinition = StacksModelDefinition

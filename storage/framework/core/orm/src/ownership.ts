@@ -17,6 +17,12 @@
 import { teamOwnershipField, userOwnershipField } from './auto-crud'
 import { loadOptionalPackage } from './utils/optional-import'
 
+/** Row-ownership resolver shape returned by the built-in ownership helpers. */
+export interface ModelOwnership {
+  readonly field: string
+  readonly resolve: (user: any, req: any) => Promise<number | number[] | null>
+}
+
 // The ownership config actually enforced for a model. An explicit
 // `model.ownership` always wins. Otherwise any model with a `team_id`
 // column is auto-scoped to the caller's active team — tenant tables are
