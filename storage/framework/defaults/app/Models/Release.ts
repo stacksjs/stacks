@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Release',
   table: 'releases',
   primaryKey: 'id',
@@ -35,27 +37,27 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(50),
+        rule: schema.string().required().max(50) as StringValidatorType,
       },
-      factory: faker => faker.system.semver(),
+      factory: (faker: Faker): string => faker.system.semver(),
     },
 
     type: {
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['major', 'minor', 'patch']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['major', 'minor', 'patch']),
     },
 
     status: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['published', 'draft', 'scheduled']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['published', 'draft', 'scheduled']),
     },
 
     notes: {
@@ -63,27 +65,27 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.lorem.paragraph(),
+      factory: (faker: Faker): string => faker.lorem.paragraph(),
     },
 
     downloads: {
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 50000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 50000 }),
     },
 
     author: {
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.person.fullName(),
+      factory: (faker: Faker): string => faker.person.fullName(),
     },
   },
 
@@ -91,4 +93,8 @@ export default defineModel({
     columns: ['version', 'type', 'status', 'downloads', 'author', 'createdAt'],
     highlight: true,
   },
-} as const)
+} as const
+
+const ReleaseModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default ReleaseModel

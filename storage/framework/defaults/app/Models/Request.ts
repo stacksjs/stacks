@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Request',
   table: 'requests',
   primaryKey: 'id',
@@ -50,98 +52,98 @@ export default defineModel({
       validation: {
         // Observations include rejected methods (for example PROPFIND -> 405).
         // An enum of application verbs silently lost those requests at insert.
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
         message: {
           string: 'method must be an HTTP method token',
           required: 'method is required',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['GET', 'POST', 'PUT', 'DELETE']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['GET', 'POST', 'PUT', 'DELETE']),
     },
 
     path: {
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
         message: {
           string: 'path must be a string',
           required: 'path is required',
         },
       },
-      factory: faker => faker.internet.url(),
+      factory: (faker: Faker): string => faker.internet.url(),
     },
 
     status_code: {
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
         message: {
           number: 'status_code must be a number',
           required: 'status_code is required',
         },
       },
-      factory: faker => faker.helpers.arrayElement([200, 201, 400, 401, 403, 404, 500]),
+      factory: (faker: Faker): number => faker.helpers.arrayElement([200, 201, 400, 401, 403, 404, 500]),
     },
 
     duration_ms: {
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
         message: {
           number: 'duration_ms must be a number',
           required: 'duration_ms is required',
         },
       },
-      factory: faker => faker.number.int({ min: 50, max: 1000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 50, max: 1000 }),
     },
 
     ip_address: {
       personal: true,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
         message: {
           string: 'ip_address must be a string',
           required: 'ip_address is required',
         },
       },
-      factory: faker => faker.internet.ip(),
+      factory: (faker: Faker): string => faker.internet.ip(),
     },
 
     memory_usage: {
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
         message: {
           number: 'memory_usage must be a number in MB',
           required: 'memory_usage is required',
         },
       },
-      factory: faker => faker.number.int({ min: 50, max: 512 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 50, max: 512 }),
     },
 
     user_agent: {
       personal: true,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
         message: {
           string: 'user_agent must be a string',
         },
       },
-      factory: faker => faker.internet.userAgent(),
+      factory: (faker: Faker): string => faker.internet.userAgent(),
     },
 
     error_message: {
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
         message: {
           string: 'error_message must be a string',
         },
       },
-      factory: faker => faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.2 }),
+      factory: (faker: Faker): string | undefined => faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.2 }),
     },
   },
 
@@ -152,4 +154,8 @@ export default defineModel({
       durationMs: { label: 'Duration', format: 'duration' },
     },
   },
-} as const)
+} as const
+
+const RequestModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default RequestModel
