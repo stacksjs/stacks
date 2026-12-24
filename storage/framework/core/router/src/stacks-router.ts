@@ -553,7 +553,7 @@ async function finalizeEarlyErrorResponse(
   }
   catch { /* immutable headers — leave response headers alone */ }
 
-  runAfterResponse(req, response.status, elapsedSinceStart(req) ?? 0)
+  runAfterResponse(req, response.status, elapsedSinceStart(req))
 
   if (req._corsConfig)
     return await applyCorsIfConfigured(req, response)
@@ -2006,10 +2006,17 @@ function runAfterResponse(req: EnhancedRequest, status: number, durationMs: numb
   }
 }
 
-/** Milliseconds since the request stamped `_startNs`, or null when it did not. */
-function elapsedSinceStart(req: EnhancedRequest): number | null {
+/**
+ * Milliseconds the request has taken so far: since `_startNs` when a middleware
+ * stamped it, else since the router received it. Only the dev server and
+ * the debug bar stamp `_startNs`, which also publishes `Server-Timing`, so in
+ * production every after-response callback was told 0 ms.
+ */
+function elapsedSinceStart(req: EnhancedRequest): number {
   const startNs = req._startNs as bigint | undefined
-  return startNs != null ? Number(process.hrtime.bigint() - startNs) / 1_000_000 : null
+  if (startNs != null)
+    return Number(process.hrtime.bigint() - startNs) / 1_000_000
+  return req._receivedMs === undefined ? 0 : performance.now() - req._receivedMs
 }
 
 const RESPONSE_CACHE_POLICY_KEY = Symbol.for('stacks.router.cachePolicy')
@@ -2704,7 +2711,7 @@ function createMiddlewareHandler(
                 if (reqId) error.headers.set('X-Request-ID', reqId)
               }
               catch { /* immutable headers — leave the response alone */ }
-              runAfterResponse(enhancedReq, error.status, elapsedSinceStart(enhancedReq) ?? 0)
+              runAfterResponse(enhancedReq, error.status, elapsedSinceStart(enhancedReq))
               return await applyCorsIfConfigured(enhancedReq, error)
             }
             const err = error instanceof Error ? error : new Error(String(error))
@@ -2739,7 +2746,7 @@ function createMiddlewareHandler(
               if (reqId) errorResponse.headers.set('X-Request-ID', reqId)
             }
             catch { /* immutable headers — leave the response alone */ }
-            runAfterResponse(enhancedReq, errorResponse.status, elapsedSinceStart(enhancedReq) ?? 0)
+            runAfterResponse(enhancedReq, errorResponse.status, elapsedSinceStart(enhancedReq))
             return await applyCorsIfConfigured(enhancedReq, errorResponse)
           }
           }
@@ -2998,7 +3005,7 @@ function createMiddlewareHandler(
       }
 
       if (replayedOrConflict) {
-        runAfterResponse(enhancedReq, response.status, elapsedSinceStart(enhancedReq) ?? 0)
+        runAfterResponse(enhancedReq, response.status, elapsedSinceStart(enhancedReq))
         return response
       }
 
@@ -3031,7 +3038,7 @@ function createMiddlewareHandler(
 
       // Cache validation can change a handler's 200 to a 304 or 412.
       if (response && Array.isArray(after))
-        runAfterResponse(enhancedReq, response.status, elapsedSinceStart(enhancedReq) ?? 0)
+        runAfterResponse(enhancedReq, response.status, elapsedSinceStart(enhancedReq))
 
       // Compression — runs as a post-action wrapper because the middleware
       // pipeline is pre-action only. The marker stamp (`_compress`) is
@@ -4535,6 +4542,7 @@ function fuseRequestEnhancements(router: Router, initializeRequestIds = true): v
         }
       }
       Object.setPrototypeOf(enhanced, entry.combined)
+      enhanced._receivedMs ??= performance.now()
       if (initializeRequestIds && !enhanced._requestId)
         enhanced._requestId = incomingRequestId(enhanced) ?? generateRequestId()
       return enhanced
@@ -4557,6 +4565,7 @@ function fuseRequestEnhancements(router: Router, initializeRequestIds = true): v
       if (!entry.hasNativeParams && !Object.hasOwn(enhanced, 'params'))
         enhanced.params = {}
       Object.setPrototypeOf(enhanced, entry.combined)
+      enhanced._receivedMs ??= performance.now()
       if (initializeRequestIds && !enhanced._requestId)
         enhanced._requestId = incomingRequestId(enhanced) ?? generateRequestId()
       return enhanced
@@ -4751,6 +4760,9 @@ export function enhanceRequest(req: EnhancedRequest, initializeRequestId = true)
    */
   if (initializeRequestId && !req._requestId)
     req._requestId = incomingRequestId(req) ?? generateRequestId()
+
+  // Its arrival, for the after-response callbacks (see `elapsedSinceStart`).
+  req._receivedMs ??= performance.now()
 
   if ((req as unknown as Record<symbol, unknown>)[STACKS_REQUEST_ENHANCED] === true)
     return req

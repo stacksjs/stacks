@@ -39,6 +39,27 @@ beforeAll(async () => {
     return new Response('ok', { status: 200 })
   })
 
+  route.get('/_after_slow', async (request: any) => {
+    request._afterResponse = [(outcome: any) => seen.push(outcome)]
+    await Bun.sleep(30)
+
+    return new Response('ok', { status: 200 })
+  })
+
+  route.get('/_after_slow/{id}', async (request: any) => {
+    request._afterResponse = [(outcome: any) => seen.push(outcome)]
+    await Bun.sleep(30)
+
+    return new Response('no', { status: 503 })
+  })
+
+  route.post('/_after_slow_body', async (request: any) => {
+    request._afterResponse = [(outcome: any) => seen.push(outcome)]
+    await Bun.sleep(30)
+
+    return { ok: true }
+  }).skipCsrf()
+
   server = await route.serve({ port: 0, hostname: '127.0.0.1' })
   port = Number(server?.port ?? server?.server?.port ?? 0)
 })
@@ -69,6 +90,26 @@ describe('an after-response callback', () => {
     await fetch(`http://127.0.0.1:${port}/_after_ok`)
 
     expect(typeof seen[0]?.durationMs).toBe('number')
+  })
+
+  it('and the time is the real one, without anything stamping `_startNs`', async () => {
+    // Only the dev server stamped it, so production observers were told 0 ms
+    // for every request, and `typeof 0` is a number too.
+    const cases: Array<[string, RequestInit | undefined, number]> = [
+      ['/_after_slow', undefined, 200],
+      ['/_after_slow/7', undefined, 503],
+      ['/_after_slow_body', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"a":1}' }, 200],
+    ]
+    for (const [path, init, status] of cases) {
+      seen.length = 0
+      const answer = await fetch(`http://127.0.0.1:${port}${path}`, init)
+
+      expect({ path, status: seen[0]?.status }).toEqual({ path, status })
+      expect(seen[0]!.durationMs).toBeGreaterThanOrEqual(28)
+      expect(seen[0]!.durationMs).toBeLessThan(5000)
+      // Timing the callbacks must not publish a header the app did not ask for.
+      expect(answer.headers.get('server-timing')).toBeNull()
+    }
   })
 })
 

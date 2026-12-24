@@ -113,6 +113,12 @@ export interface StacksRequestMarkers {
   _startNs?: bigint
 
   /**
+   * `performance.now()` when the router received the request. Times the
+   * after-response callbacks when nothing stamped `_startNs`.
+   */
+  _receivedMs?: number
+
+  /**
    * Validation rules attached by `request.validate()`, read back by the
    * error handler to shape a 422 body.
    */
