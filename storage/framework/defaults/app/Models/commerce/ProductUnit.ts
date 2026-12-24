@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'ProductUnit',
   table: 'product_units',
   primaryKey: 'id',
@@ -46,12 +48,12 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Name must have a maximum of 100 characters',
         },
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const units = ['Piece', 'Kilogram', 'Gram', 'Liter', 'Milliliter', 'Meter', 'Centimeter', 'Box', 'Pack', 'Pair']
         return faker.helpers.arrayElement(units)
       },
@@ -61,12 +63,12 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(10),
+        rule: schema.string().required().max(10) as StringValidatorType,
         message: {
           max: 'Abbreviation must have a maximum of 10 characters',
         },
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const abbrs = ['pc', 'kg', 'g', 'L', 'mL', 'm', 'cm', 'box', 'pk', 'pr']
         return faker.helpers.arrayElement(abbrs)
       },
@@ -76,12 +78,12 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
         message: {
           string: 'Type must be a string',
         },
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const types = ['Weight', 'Volume', 'Length', 'Quantity', 'Size']
         return faker.helpers.arrayElement(types)
       },
@@ -91,12 +93,12 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
         message: {
           max: 'Description must have a maximum of 255 characters',
         },
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     isDefault: {
@@ -104,12 +106,12 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
         message: {
           boolean: 'Default status must be a boolean',
         },
       },
-      factory: () => false,
+      factory: (): boolean => false,
     },
   },
 
@@ -120,4 +122,8 @@ export default defineModel({
       description: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const ProductUnitModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default ProductUnitModel

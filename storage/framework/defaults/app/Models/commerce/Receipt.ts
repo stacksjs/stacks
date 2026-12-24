@@ -1,4 +1,6 @@
 import type { Attributes } from '@stacksjs/types'
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType, TimestampTzValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, formatDate } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -12,7 +14,7 @@ function receiptTimestamp(value: unknown): string {
   return formatDate(value as Date | string)
 }
 
-export default defineModel({
+const definition = {
   name: 'Receipt',
   table: 'receipts',
   primaryKey: 'id',
@@ -53,45 +55,45 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().max(100),
+        rule: schema.string().max(100) as StringValidatorType,
         message: {
           max: 'Printer name must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.company.name(),
+      factory: (faker: Faker): string => faker.company.name(),
     },
 
     document: {
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Document name must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.system.fileName(),
+      factory: (faker: Faker): string => faker.system.fileName(),
     },
 
     timestamp: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.timestampTz().required(),
+        rule: schema.timestampTz().required() as TimestampTzValidatorType,
         message: {
           timestampTz: 'Invalid date format',
         },
       },
-      factory: faker => faker.date.recent().toISOString(),
+      factory: (faker: Faker): string => faker.date.recent().toISOString(),
     },
 
     status: {
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.enum(['success', 'failed', 'warning']).required(),
+        rule: schema.enum(['success', 'failed', 'warning']).required() as InferredEnumValidator<'success' | 'failed' | 'warning'>,
       },
-      factory: faker => faker.helpers.arrayElement(['success', 'failed', 'warning']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['success', 'failed', 'warning']),
     },
 
     size: {
@@ -99,12 +101,12 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.number().min(0).max(100),
+        rule: schema.number().min(0).max(100) as NumberValidatorType,
         message: {
           max: 'Size must be less than or equal to 100',
         },
       },
-      factory: faker => faker.number.int({ min: 1, max: 100 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 100 }),
     },
 
     pages: {
@@ -112,12 +114,12 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.number().min(0).max(50),
+        rule: schema.number().min(0).max(50) as NumberValidatorType,
         message: {
           max: 'Pages must be less than or equal to 50',
         },
       },
-      factory: faker => faker.number.int({ min: 1, max: 50 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 50 }),
     },
 
     duration: {
@@ -125,12 +127,12 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.number().min(0).max(50),
+        rule: schema.number().min(0).max(50) as NumberValidatorType,
         message: {
           max: 'Duration must be less than or equal to 50',
         },
       },
-      factory: faker => faker.number.int({ min: 1, max: 50 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 50 }),
     },
     metadata: {
       order: 8,
@@ -138,16 +140,20 @@ export default defineModel({
       default: '{}',
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
   },
 
   set: {
-    timestamp: (attributes: Attributes) => receiptTimestamp(attributes.timestamp),
+    timestamp: (attributes: Attributes): string => receiptTimestamp(attributes.timestamp),
   },
 
   dashboard: {
     highlight: true,
   },
-} as const)
+} as const
+
+const ReceiptModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default ReceiptModel

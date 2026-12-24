@@ -1,7 +1,9 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { customerOwnership, defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Review',
   table: 'reviews',
   primaryKey: 'id',
@@ -10,7 +12,7 @@ export default defineModel({
   // Rows belong to the caller's customer record, one hop from the user
   // (stacksjs/stacks#2375). Without this the generated writes are reachable by
   // any authenticated caller for any row.
-  ownership: customerOwnership(),
+  ownership: customerOwnership() as ModelOwnership,
 
   traits: {
     useUuid: true,
@@ -62,7 +64,7 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.number().min(1).max(5),
+        rule: schema.number().min(1).max(5) as NumberValidatorType,
         message: {
           min: 'Rating must be at least 1',
           max: 'Rating cannot be more than 5',
@@ -70,7 +72,7 @@ export default defineModel({
       },
       // Roughly one in six is a comment with no star, so seeded data exercises
       // the unrated path rather than only ever the happy one.
-      factory: faker => faker.datatype.boolean({ probability: 0.84 })
+      factory: (faker: Faker): number | null => faker.datatype.boolean({ probability: 0.84 })
         ? faker.number.int({ min: 1, max: 5 })
         : null,
     },
@@ -79,26 +81,26 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().max(100),
+        rule: schema.string().max(100) as StringValidatorType,
         message: {
           max: 'Title must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.lorem.sentence({ min: 3, max: 8 }),
+      factory: (faker: Faker): string => faker.lorem.sentence({ min: 3, max: 8 }),
     },
 
     content: {
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.string().max(2000),
+        rule: schema.string().max(2000) as StringValidatorType,
         message: {
           max: 'Review content must have a maximum of 2000 characters',
         },
       },
       // And roughly one in five is a bare star with nothing written, which is
       // what a one-tap rating prompt produces.
-      factory: faker => faker.datatype.boolean({ probability: 0.8 })
+      factory: (faker: Faker): string => faker.datatype.boolean({ probability: 0.8 })
         ? faker.lorem.paragraphs({ min: 1, max: 3 })
         : '',
     },
@@ -108,9 +110,9 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: faker => faker.datatype.boolean({ probability: 0.7 }),
+      factory: (faker: Faker): boolean => faker.datatype.boolean({ probability: 0.7 }),
     },
 
     isApproved: {
@@ -118,9 +120,9 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: faker => faker.datatype.boolean({ probability: 0.9 }),
+      factory: (faker: Faker): boolean => faker.datatype.boolean({ probability: 0.9 }),
     },
 
     isFeatured: {
@@ -128,9 +130,9 @@ export default defineModel({
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: faker => faker.datatype.boolean({ probability: 0.9 }),
+      factory: (faker: Faker): boolean => faker.datatype.boolean({ probability: 0.9 }),
     },
 
     helpfulVotes: {
@@ -138,9 +140,9 @@ export default defineModel({
       default: 0,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 200 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 200 }),
     },
 
     unhelpfulVotes: {
@@ -148,27 +150,27 @@ export default defineModel({
       default: 0,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 50 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 50 }),
     },
 
     purchaseDate: {
       order: 11,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.date.past({ years: 1 }).toISOString(),
+      factory: (faker: Faker): string => faker.date.past({ years: 1 }).toISOString(),
     },
 
     images: {
       order: 12,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: () => 'test',
+      factory: (): string => 'test',
     },
   },
 
@@ -179,4 +181,8 @@ export default defineModel({
       content: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const ReviewModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default ReviewModel

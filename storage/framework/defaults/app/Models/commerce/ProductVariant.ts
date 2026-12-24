@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'ProductVariant',
   table: 'product_variants',
   primaryKey: 'id',
@@ -54,24 +56,24 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Variant name must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.commerce.productAdjective(),
+      factory: (faker: Faker): string => faker.commerce.productAdjective(),
     },
 
     type: {
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(50),
+        rule: schema.string().required().max(50) as StringValidatorType,
         message: {
           max: 'Type must have a maximum of 50 characters',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['color', 'size', 'material', 'style', 'configuration']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['color', 'size', 'material', 'style', 'configuration']),
     },
 
     description: {
@@ -79,9 +81,9 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.commerce.productDescription(),
+      factory: (faker: Faker): string => faker.commerce.productDescription(),
     },
 
     options: {
@@ -89,9 +91,9 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const optionTypes = {
           color: ['Red', 'Blue', 'Green', 'Black', 'White', 'Yellow', 'Purple', 'Orange', 'Brown', 'Gray'],
           size: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL'],
@@ -112,12 +114,12 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.enum(['active', 'inactive', 'draft']).required(),
+        rule: schema.enum(['active', 'inactive', 'draft']).required() as InferredEnumValidator<'active' | 'inactive' | 'draft'>,
         message: {
           enum: 'Status must be one of: active, inactive, draft',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['active', 'inactive', 'draft']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['active', 'inactive', 'draft']),
     },
 
     sku: {
@@ -125,12 +127,12 @@ export default defineModel({
       fillable: true,
       nullable: true,
       validation: {
-        rule: schema.string().max(100),
+        rule: schema.string().max(100) as StringValidatorType,
         message: {
           max: 'SKU must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.string.alphanumeric(10).toUpperCase(),
+      factory: (faker: Faker): string => faker.string.alphanumeric(10).toUpperCase(),
     },
 
     // Money is integer minor units (cents), never a float. NULL means the
@@ -140,12 +142,12 @@ export default defineModel({
       fillable: true,
       nullable: true,
       validation: {
-        rule: schema.number().integer().min(0),
+        rule: schema.number().integer().min(0) as NumberValidatorType,
         message: {
           min: 'Price must be at least 0',
         },
       },
-      factory: faker => faker.number.int({ min: 100, max: 10000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 100, max: 10000 }),
     },
 
     // The "was" price shown struck through, in minor units. NULL when the
@@ -155,13 +157,13 @@ export default defineModel({
       fillable: true,
       nullable: true,
       validation: {
-        rule: schema.number().integer().min(0),
+        rule: schema.number().integer().min(0) as NumberValidatorType,
         message: {
           min: 'Compare-at price must be at least 0',
         },
       },
       // Above the factory's highest `price`, so a seeded sale is always a discount.
-      factory: faker => faker.datatype.boolean() ? faker.number.int({ min: 10001, max: 20000 }) : null,
+      factory: (faker: Faker): number | null => faker.datatype.boolean() ? faker.number.int({ min: 10001, max: 20000 }) : null,
     },
 
     // Units in stock. NULL means stock is not tracked for this variant,
@@ -171,16 +173,20 @@ export default defineModel({
       fillable: true,
       nullable: true,
       validation: {
-        rule: schema.number().integer().min(0),
+        rule: schema.number().integer().min(0) as NumberValidatorType,
         message: {
           min: 'Inventory count must be at least 0',
         },
       },
-      factory: faker => faker.number.int({ min: 0, max: 100 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 100 }),
     },
   },
 
   dashboard: {
     highlight: true,
   },
-} as const)
+} as const
+
+const ProductVariantModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default ProductVariantModel
