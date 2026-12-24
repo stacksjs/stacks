@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'SocialPost',
   table: 'social_posts',
   primaryKey: 'id',
@@ -36,18 +38,18 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().min(1).max(2000),
+        rule: schema.string().min(1).max(2000) as StringValidatorType,
       },
-      factory: faker => faker.lorem.paragraph(),
+      factory: (faker: Faker): string => faker.lorem.paragraph(),
     },
 
     platform: {
       required: true,
       fillable: true,
       validation: {
-        rule: schema.enum(['twitter', 'facebook', 'instagram', 'linkedin', 'tiktok', 'youtube']),
+        rule: schema.enum(['twitter', 'facebook', 'instagram', 'linkedin', 'tiktok', 'youtube']) as InferredEnumValidator<'twitter' | 'facebook' | 'instagram' | 'linkedin' | 'tiktok' | 'youtube'>,
       },
-      factory: faker => faker.helpers.arrayElement(['twitter', 'facebook', 'instagram', 'linkedin', 'tiktok']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['twitter', 'facebook', 'instagram', 'linkedin', 'tiktok']),
     },
 
     status: {
@@ -55,18 +57,18 @@ export default defineModel({
       fillable: true,
       default: 'draft',
       validation: {
-        rule: schema.enum(['draft', 'scheduled', 'published', 'failed']),
+        rule: schema.enum(['draft', 'scheduled', 'published', 'failed']) as InferredEnumValidator<'draft' | 'scheduled' | 'published' | 'failed'>,
       },
-      factory: faker => faker.helpers.arrayElement(['draft', 'scheduled', 'published', 'published', 'published']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['draft', 'scheduled', 'published', 'published', 'published']),
     },
 
     scheduledAt: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         return faker.date.soon({ days: 7 }).toISOString().slice(0, 19).replace('T', ' ')
       },
     },
@@ -75,9 +77,9 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string | null => {
         if (faker.datatype.boolean()) {
           return faker.date.recent({ days: 14 }).toISOString().slice(0, 19).replace('T', ' ')
         }
@@ -90,9 +92,9 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 5000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 5000 }),
     },
 
     shares: {
@@ -100,9 +102,9 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 500 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 500 }),
     },
 
     comments: {
@@ -110,9 +112,9 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 200 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 200 }),
     },
 
     reach: {
@@ -120,27 +122,27 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 50000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 50000 }),
     },
 
     imageUrl: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().url(),
+        rule: schema.string().url() as StringValidatorType,
       },
-      factory: faker => faker.image.url(),
+      factory: (faker: Faker): string => faker.image.url(),
     },
 
     externalId: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.string.alphanumeric(20),
+      factory: (faker: Faker): string => faker.string.alphanumeric(20),
     },
   },
 
@@ -153,4 +155,8 @@ export default defineModel({
       imageUrl: { input: 'url', format: 'image' },
     },
   },
-} as const)
+} as const
+
+const SocialPostModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default SocialPostModel

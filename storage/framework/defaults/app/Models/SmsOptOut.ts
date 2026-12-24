@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -7,7 +9,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * `notify()`'s sms channel on every non-emergency send; written and cleared
  * by `handleInboundSms()` (`@stacksjs/sms`).
  */
-export default defineModel({
+const definition = {
   name: 'SmsOptOut',
   table: 'sms_opt_outs',
   primaryKey: 'id',
@@ -28,9 +30,9 @@ export default defineModel({
       fillable: true,
       unique: true,
       validation: {
-        rule: schema.string().min(7).max(20),
+        rule: schema.string().min(7).max(20) as StringValidatorType,
       },
-      factory: faker => faker.phone.number(),
+      factory: (faker: Faker): string => faker.phone.number(),
     },
 
     reason: {
@@ -39,9 +41,9 @@ export default defineModel({
       fillable: true,
       default: 'stop-keyword',
       validation: {
-        rule: schema.string().max(64),
+        rule: schema.string().max(64) as StringValidatorType,
       },
-      factory: () => 'stop-keyword',
+      factory: (): string => 'stop-keyword',
     },
 
     optedOutAt: {
@@ -49,12 +51,16 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const date = faker.date.recent()
         return date.toISOString().slice(0, 19).replace('T', ' ')
       },
     },
   },
-} as const)
+} as const
+
+const SmsOptOutModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default SmsOptOutModel

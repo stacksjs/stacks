@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, InferredEnumValidator, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, siteOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -8,7 +10,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * host-scoped cookies, so every other host 301s there and portal logins
  * always land on one origin.
  */
-export default defineModel({
+const definition = {
   name: 'SiteDomain',
   table: 'site_domains',
   primaryKey: 'id',
@@ -16,7 +18,7 @@ export default defineModel({
 
   // Owned through the site, which belongs to a team, so the owner is the set of
   // site ids the caller's team owns rather than a single id (stacksjs/stacks#2375).
-  ownership: siteOwnership(),
+  ownership: siteOwnership() as ModelOwnership,
 
   traits: {
     useTimestamps: true,
@@ -38,9 +40,9 @@ export default defineModel({
       fillable: true,
       unique: true,
       validation: {
-        rule: schema.string().min(4).max(253),
+        rule: schema.string().min(4).max(253) as StringValidatorType,
       },
-      factory: faker => faker.internet.domainName(),
+      factory: (faker: Faker): string => faker.internet.domainName(),
     },
 
     isPrimary: {
@@ -49,9 +51,9 @@ export default defineModel({
       fillable: true,
       default: false,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: () => false,
+      factory: (): boolean => false,
     },
 
     verifiedAt: {
@@ -60,9 +62,9 @@ export default defineModel({
       fillable: false,
       guarded: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     sslStatus: {
@@ -72,13 +74,17 @@ export default defineModel({
       guarded: true,
       default: 'pending',
       validation: {
-        rule: schema.enum(['pending', 'issued', 'failed'] as const),
+        rule: schema.enum(['pending', 'issued', 'failed'] as const) as InferredEnumValidator<'pending' | 'issued' | 'failed'>,
       },
-      factory: () => 'pending',
+      factory: (): string => 'pending',
     },
   },
 
   dashboard: {
     columns: ['domain', 'site', 'isPrimary', 'sslStatus', 'verifiedAt'],
   },
-})
+} as const
+
+const SiteDomainModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default SiteDomainModel

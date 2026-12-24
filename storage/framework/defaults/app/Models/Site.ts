@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, JsonValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -11,7 +13,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * visitors never read sites through it; the serving layer resolves the site
  * from the Host header (`@stacksjs/sites`).
  */
-export default defineModel({
+const definition = {
   name: 'Site',
   table: 'sites',
   primaryKey: 'id',
@@ -49,13 +51,13 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().min(2).max(255),
+        rule: schema.string().min(2).max(255) as StringValidatorType,
         message: {
           min: 'Site name must have a minimum of 2 characters',
           max: 'Site name must have a maximum of 255 characters',
         },
       },
-      factory: faker => `${faker.company.name()} School`,
+      factory: (faker: Faker): string => `${faker.company.name()} School`,
     },
 
     subdomain: {
@@ -64,12 +66,12 @@ export default defineModel({
       fillable: true,
       unique: true,
       validation: {
-        rule: schema.string().min(2).max(63).matches(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
+        rule: schema.string().min(2).max(63).matches(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/) as StringValidatorType,
         message: {
           matches: 'Subdomain may only contain lowercase letters, numbers and hyphens',
         },
       },
-      factory: faker => faker.internet.domainWord(),
+      factory: (faker: Faker): string => faker.internet.domainWord(),
     },
 
     status: {
@@ -78,9 +80,9 @@ export default defineModel({
       fillable: true,
       default: 'active',
       validation: {
-        rule: schema.enum(['active', 'suspended', 'archived'] as const),
+        rule: schema.enum(['active', 'suspended', 'archived'] as const) as InferredEnumValidator<'active' | 'suspended' | 'archived'>,
       },
-      factory: () => 'active',
+      factory: (): string => 'active',
     },
 
     /** Theme tokens, locale, analytics id - render-time knobs, JSON. */
@@ -89,9 +91,9 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => JSON.stringify({}),
+      factory: (): string => JSON.stringify({}),
     },
 
     timezone: {
@@ -100,9 +102,9 @@ export default defineModel({
       fillable: true,
       default: 'America/New_York',
       validation: {
-        rule: schema.string().max(64),
+        rule: schema.string().max(64) as StringValidatorType,
       },
-      factory: () => 'America/New_York',
+      factory: (): string => 'America/New_York',
     },
   },
 
@@ -110,4 +112,8 @@ export default defineModel({
     columns: ['name', 'subdomain', 'status', 'timezone', 'team'],
     highlight: true,
   },
-})
+} as const
+
+const SiteModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default SiteModel

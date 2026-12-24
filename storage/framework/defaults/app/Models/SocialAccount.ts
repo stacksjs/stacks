@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -14,7 +16,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * (`resolveSocialSignIn` in @stacksjs/auth) — the takeover guard lives there,
  * not here.
  */
-export default defineModel({
+const definition = {
   name: 'SocialAccount',
   table: 'social_accounts',
   primaryKey: 'id',
@@ -44,7 +46,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().max(50),
+        rule: schema.string().max(50) as StringValidatorType,
         message: { max: 'Provider must not exceed 50 characters' },
       },
     },
@@ -54,7 +56,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
         message: { max: 'Provider user id must not exceed 255 characters' },
       },
     },
@@ -65,9 +67,13 @@ export default defineModel({
       personal: true,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
         message: { max: 'Provider email must not exceed 255 characters' },
       },
     },
   },
-} as const)
+} as const
+
+const SocialAccountModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default SocialAccountModel
