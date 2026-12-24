@@ -201,6 +201,7 @@ export default async () => {
     table.timestamp('password_changed_at').nullable()
     table.timestamp('last_login_at').nullable()
     table.timestamp('disabled_at').nullable()
+    table.timestamp('password_change_required_at').nullable()
     table.string('two_factor_secret').nullable()
     table.boolean('two_factor_enabled').default(false)
     table.bigInteger('two_factor_last_used_step').nullable()

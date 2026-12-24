@@ -435,6 +435,7 @@ function usersGuaranteed(dialect: Dialect): Record<string, string> {
     password_changed_at: 'string | null',
     last_login_at: 'string | null',
     disabled_at: 'string | null',
+    password_change_required_at: 'string | null',
     two_factor_secret: 'string | null',
     two_factor_enabled: `${booleanType(dialect)} | null`,
     two_factor_last_used_step: 'number | null',

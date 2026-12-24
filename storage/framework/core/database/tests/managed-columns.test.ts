@@ -22,6 +22,7 @@ describe('framework-managed column guards (#2075)', () => {
       'disabled_at',
       'email_verified_at',
       'last_login_at',
+      'password_change_required_at',
       'password_changed_at',
       'stripe_id',
       'two_factor_enabled',
