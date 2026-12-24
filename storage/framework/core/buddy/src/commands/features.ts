@@ -101,20 +101,46 @@ function hasProtectedSubpathUnder(feature: FeatureName, relDir: string): boolean
   return (SHARED_FEATURE_SUBPATHS[feature] ?? []).some(shared => shared.startsWith(prefix))
 }
 
+export interface FeaturePathsPresentOptions {
+  /**
+   * When `true`, only count paths that contain at least one file matching its
+   * framework defaults template. Prevents app-authored files in shared folders
+   * (e.g. custom jobs in `app/Jobs/`) from triggering false-positive orphan
+   * warnings in `buddy doctor`.
+   */
+  templateMatchesOnly?: boolean
+  /** Source root holding framework defaults templates. */
+  source?: string
+}
+
 /**
  * Returns the subset of a feature's manifest paths that currently exist
  * on disk under `root` (defaults to `projectPath()`). Used by both the
  * uninstall delete and the doctor orphan check.
  */
-export function featurePathsPresent(feature: FeatureName, root: string = projectPath()): string[] {
+export function featurePathsPresent(
+  feature: FeatureName,
+  root: string = projectPath(),
+  options: FeaturePathsPresentOptions = {},
+): string[] {
+  const source = options.source ?? frameworkPath('defaults')
+  const matchOnly = options.templateMatchesOnly === true
   return FEATURE_FILES[feature].filter((rel) => {
     const full = join(root, rel)
     if (!existsSync(full))
       return false
-    if (hasProtectedSubpathUnder(feature, rel) && statSync(full).isDirectory()) {
+    const isDir = statSync(full).isDirectory()
+    if (isDir) {
       const prefix = rel.endsWith('/') ? rel : `${rel}/`
-      return filesUnder(full).some(child => !isProtectedSubpath(feature, `${prefix}${child}`))
+      const children = filesUnder(full).filter(child => !isProtectedSubpath(feature, `${prefix}${child}`))
+      if (hasProtectedSubpathUnder(feature, rel) && children.length === 0)
+        return false
+      if (matchOnly)
+        return children.some(child => matchesTemplate(join(full, child), join(source, rel, child)))
+      return true
     }
+    if (matchOnly)
+      return matchesTemplate(full, join(source, rel))
     return true
   })
 }

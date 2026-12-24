@@ -1,8 +1,20 @@
-import { getDatabaseDialect } from './utils'
+import { db, getDatabaseDialect } from './utils'
 
 /** Acquire SQLite's writer lock before reading; other providers reject sqliteMode. */
 export function sqliteWriteOptions(dialect: ReturnType<typeof getDatabaseDialect> = getDatabaseDialect()): { sqliteMode?: 'immediate' } {
   return dialect === 'sqlite' ? { sqliteMode: 'immediate' } : {}
+}
+
+/**
+ * Run a database write transaction that automatically acquires SQLite's
+ * `IMMEDIATE` writer lock before reading, avoiding `SQLITE_BUSY_SNAPSHOT`
+ * failures under multi-process concurrency with `retries: 0`.
+ */
+export function writeTransaction<T>(
+  fn: (trx: typeof db) => Promise<T>,
+  options: Record<string, unknown> = {},
+): Promise<T> {
+  return db.transaction(fn as never, { ...sqliteWriteOptions(), ...options } as never) as Promise<T>
 }
 
 /**

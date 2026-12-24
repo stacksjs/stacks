@@ -84,6 +84,11 @@ describe('featurePathsPresent()', () => {
     await touch('resources/components/Dashboard/Overview.stx')
     expect(featurePathsPresent('dashboard', root)).toContain('resources/components/Dashboard/')
   })
+
+  it('ignores app-authored custom files when templateMatchesOnly is true', async () => {
+    await touch('app/Jobs/CustomAppJob.ts', 'export default {}\n')
+    expect(featurePathsPresent('queue', root, { templateMatchesOnly: true, source: join(root, 'empty-defaults') })).toEqual([])
+  })
 })
 
 describe('deleteFeatureFiles()', () => {

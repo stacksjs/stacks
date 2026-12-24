@@ -831,6 +831,11 @@ interface GroupOptions {
   /** Shared controller class, instance, or action prefix for routes in the group. */
   controller?: ControllerReference
   /**
+   * Default body-parsing flag for every route registered inside the group.
+   * Set to `false` when protocol handlers own bounded body parsing and error envelopes.
+   */
+  parseBody?: boolean
+  /**
    * When `true`, every route registered inside the group forces a JSON
    * response regardless of content negotiation — `formatResult()` skips
    * `isApiRequest()` and unconditionally returns JSON for strings,
@@ -5351,6 +5356,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
   let currentGroupController: ControllerReference | undefined
   let currentGroupDeprecation: ResolvedRouteDeprecation | undefined
   let currentGroupVersion: string | undefined
+  let currentGroupParseBody: boolean | undefined
 
   /** Mutable policy and duplicate detection for this router's routes. */
   const routeStates = new Map<string, RouteRuntimeState>()
@@ -5624,6 +5630,9 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       }
       if (currentGroupVersion) {
         routeState.version = currentGroupVersion
+      }
+      if (currentGroupParseBody !== undefined) {
+        routeState.parseBody = currentGroupParseBody
       }
       if (typeof _handler === 'string') {
         routeState.handlerKey = _handler
@@ -5923,6 +5932,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       const previousController = currentGroupController
       const previousDeprecation = currentGroupDeprecation
       const previousVersion = currentGroupVersion
+      const previousParseBody = currentGroupParseBody
       const restoreGroupState = () => {
         currentPrefix = previousPrefix
         currentGroupMiddleware = previousMiddleware
@@ -5933,6 +5943,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         currentGroupController = previousController
         currentGroupDeprecation = previousDeprecation
         currentGroupVersion = previousVersion
+        currentGroupParseBody = previousParseBody
       }
 
       // Apply prefix
@@ -5972,6 +5983,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         currentGroupDeprecation = loadVersioningModule().normalizeDeprecation(options.deprecate)
       if (options.version)
         currentGroupVersion = options.version
+      if (options.parseBody !== undefined)
+        currentGroupParseBody = options.parseBody
 
       log.debug(`[router] Entering group: prefix=${options.prefix || '/'} middleware=[${middlewareList?.join(', ') || ''}]${currentGroupDomain ? ` domain=${currentGroupDomain}` : ''}${currentGroupNamePrefix ? ` as=${currentGroupNamePrefix}` : ''}${currentGroupApiResponse ? ' apiResponse=true' : ''}`)
 

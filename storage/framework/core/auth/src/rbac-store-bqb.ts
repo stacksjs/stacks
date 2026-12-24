@@ -23,7 +23,7 @@
  */
 
 import type { PermissionRecord, RbacStore, RoleRecord } from './rbac'
-import { db, lockRow, parseSqlDateTime, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
+import { databaseConnectionScope, db, lockRow, parseSqlDateTime, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
 // `isUniqueViolation` now lives in the cycle-free `@stacksjs/orm` package so
 // every framework write path (auto-CRUD routes, commerce/cms) can share it —
 // see stacksjs/stacks#1957. Re-exported here so existing consumers
@@ -89,9 +89,18 @@ async function insertAndFetch(
   description?: string,
 ): Promise<RoleRecord | PermissionRecord> {
   return withIdentityAudit(async (audit) => {
-    await (db.insertInto(table))
-      .values({ name, guard_name: guardName, description: description ?? null })
-      .execute()
+    let inserted = false
+    try {
+      await (db.insertInto(table))
+        .values({ name, guard_name: guardName, description: description ?? null })
+        .execute()
+      inserted = true
+    }
+    catch (err) {
+      // Recover cleanly when two concurrent callers race to create the same
+      // `(name, guard_name)` role or permission.
+      swallowDuplicate(err)
+    }
 
     const row = await (db.primary.selectFrom(table))
       .select(['id', 'name', 'guard_name', 'description', 'created_at', 'updated_at'])
@@ -108,7 +117,7 @@ async function insertAndFetch(
       // it loudly instead of returning a fake record.
       throw new Error(`[rbac] insertAndFetch(${table}, ${name}, ${guardName}) succeeded but follow-up SELECT returned nothing`)
     }
-    if (audit && row)
+    if (inserted && audit && row)
       await recordModelAudit(table === 'roles' ? 'Role' : 'Permission', rec.id, null, row)
     return rec
   })
@@ -212,53 +221,83 @@ async function pivotSync(
   })
 }
 
+interface RbacSchemaCache {
+  scopeColumnPromise: Promise<boolean> | null
+  roleTablesReady: boolean
+  permissionTablesReady: boolean
+  rolePermissionTablesReady: boolean
+}
+
+const rbacSchemaCacheByScope = new WeakMap<object, RbacSchemaCache>()
+
+function getRbacSchemaCache(): RbacSchemaCache {
+  const scope = databaseConnectionScope()
+  let cache = rbacSchemaCacheByScope.get(scope)
+  if (!cache) {
+    cache = {
+      scopeColumnPromise: null,
+      roleTablesReady: false,
+      permissionTablesReady: false,
+      rolePermissionTablesReady: false,
+    }
+    rbacSchemaCacheByScope.set(scope, cache)
+  }
+  return cache
+}
+
 export function createBqbRbacStore(): RbacStore {
-  // Cache the `user_roles.scope_key` schema probe once per store instance instead of
-  // querying PRAGMA / information_schema on every authorization check.
-  let scopeColumnPromise: Promise<boolean> | null = null
+  // Cache schema readiness per database connection scope so repeated
+  // `createBqbRbacStore()` calls do not re-run PRAGMA / information_schema
+  // probes on every authorization check while still resetting automatically
+  // when a new database connection (e.g. disposable test DB) is bound.
   const hasUserRolesScopeColumn = (): Promise<boolean> => {
-    if (!scopeColumnPromise) {
-      scopeColumnPromise = probeUserRolesScopeColumn().catch((error) => {
-        scopeColumnPromise = null
+    const cache = getRbacSchemaCache()
+    if (!cache.scopeColumnPromise) {
+      cache.scopeColumnPromise = probeUserRolesScopeColumn().then((exists) => {
+        if (!exists)
+          cache.scopeColumnPromise = null
+        return exists
+      }).catch((error) => {
+        cache.scopeColumnPromise = null
         throw error
       })
     }
-    return scopeColumnPromise
+    return cache.scopeColumnPromise
   }
 
-  let roleTablesReady = false
   const hasRoleTables = async (): Promise<boolean> => {
-    if (roleTablesReady)
+    const cache = getRbacSchemaCache()
+    if (cache.roleTablesReady)
       return true
     const [hasRoles, hasUserRoles] = await Promise.all([
       tableExists('roles', db.primary),
       tableExists('user_roles', db.primary),
     ])
     if (hasRoles && hasUserRoles) {
-      roleTablesReady = true
+      cache.roleTablesReady = true
       return true
     }
     return false
   }
 
-  let permissionTablesReady = false
   const hasPermissionTables = async (): Promise<boolean> => {
-    if (permissionTablesReady)
+    const cache = getRbacSchemaCache()
+    if (cache.permissionTablesReady)
       return true
     const [hasPerms, hasUserPerms] = await Promise.all([
       tableExists('permissions', db.primary),
       tableExists('user_permissions', db.primary),
     ])
     if (hasPerms && hasUserPerms) {
-      permissionTablesReady = true
+      cache.permissionTablesReady = true
       return true
     }
     return false
   }
 
-  let rolePermissionTablesReady = false
   const hasRolePermissionTables = async (): Promise<boolean> => {
-    if (rolePermissionTablesReady)
+    const cache = getRbacSchemaCache()
+    if (cache.rolePermissionTablesReady)
       return true
     const [hasPerms, hasRolePerms, hasRolesAndUsers] = await Promise.all([
       tableExists('permissions', db.primary),
@@ -266,7 +305,7 @@ export function createBqbRbacStore(): RbacStore {
       hasRoleTables(),
     ])
     if (hasPerms && hasRolePerms && hasRolesAndUsers) {
-      rolePermissionTablesReady = true
+      cache.rolePermissionTablesReady = true
       return true
     }
     return false

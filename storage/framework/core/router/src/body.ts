@@ -32,8 +32,12 @@ export async function readTextBody(request: Request | ReadableBodyRequest, maxBy
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1)
     throw new RangeError('maxBytes must be a positive safe integer')
   const declared = request.headers.get('content-length')
-  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes))
-    throw new RequestBodyError('Request body is too large', 413)
+  if (declared !== null) {
+    if (!/^\d+$/.test(declared))
+      throw new RequestBodyError('Invalid Content-Length header', 400)
+    if (Number(declared) > maxBytes)
+      throw new RequestBodyError('Request body is too large', 413)
+  }
   const cached = (request as Request & { _rawBody?: unknown })._rawBody
   if (typeof cached === 'string') {
     if (Buffer.byteLength(cached, 'utf-8') > maxBytes)

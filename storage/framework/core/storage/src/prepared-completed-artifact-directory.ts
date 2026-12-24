@@ -2,7 +2,7 @@ import type { BigIntStats } from 'node:fs'
 import type { CompletedArtifactEntry } from './completed-artifact-directory'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, unlinkSync, writeSync } from 'node:fs'
+import { closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, rmSync, unlinkSync, writeSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { types } from 'node:util'
 import { completedArtifactLimits } from './completed-artifact-directory'
@@ -208,6 +208,17 @@ export function prepareCompletedArtifactDirectorySync(directory: string, entries
   const device = parentBefore.dev
   mkdirSync(target, { mode: 0o700 })
   const createdDirectories = new Map<string, CompletedArtifactIdentity>()
+  const createdFiles: string[] = []
+  function unwindPreparation(): void {
+    for (let i = createdFiles.length - 1; i >= 0; i--) {
+      try { unlinkSync(createdFiles[i]!) } catch { /* best-effort cleanup of failed preparation */ }
+    }
+    const dirs = [...createdDirectories.keys()].sort((a, b) => b.length - a.length)
+    for (const dir of dirs) {
+      try { rmSync(dir, { recursive: false, force: false }) } catch { /* best-effort cleanup */ }
+    }
+    try { rmSync(target, { recursive: false, force: false }) } catch { /* best-effort cleanup */ }
+  }
   function captureDirectory(path: string): CompletedArtifactIdentity {
     const observed = openObserved(path, 'directory', constants.O_RDONLY, (fd, stat) => {
       assertPrivate(identity(path, stat, 'directory'), uid, device)
@@ -218,40 +229,52 @@ export function prepareCompletedArtifactDirectorySync(directory: string, entries
     createdDirectories.set(path, observed)
     return observed
   }
-  captureDirectory(target)
-  for (const path of layout.directories) {
-    // Every preceding ancestor is an exclusively created, checked directory.
-    captureDirectory(dirname(join(target, path)))
-    mkdirSync(join(target, path), { mode: 0o700 })
-    captureDirectory(join(target, path))
-  }
-  function preallocate(path: string, bytes: Uint8Array): PreparedCompletedArtifactFile {
-    captureDirectory(dirname(path))
-    const fd = openSync(path, constants.O_CREAT | constants.O_EXCL | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600)
-    let observed: CompletedArtifactIdentity
-    let preparationCtimeNs: string
-    try {
-      const stat = fstatSync(fd, { bigint: true })
-      observed = identity(path, stat, 'file')
-      assertPrivate(observed, uid, device)
-      sameIdentity(observed, lstatSync(path, { bigint: true }))
-      if (stat.size !== 0n) throw new Error('Artifact preallocation must be empty')
-      fsyncSync(fd)
-      preparationCtimeNs = fstatSync(fd, { bigint: true }).ctimeNs.toString()
+  let files: PreparedCompletedArtifactFile[]
+  let pendingManifest: PreparedCompletedArtifactFile
+  let directories: CompletedArtifactIdentity[]
+  let root: CompletedArtifactIdentity
+  let parent: CompletedArtifactIdentity
+  try {
+    captureDirectory(target)
+    for (const path of layout.directories) {
+      // Every preceding ancestor is an exclusively created, checked directory.
+      captureDirectory(dirname(join(target, path)))
+      mkdirSync(join(target, path), { mode: 0o700 })
+      captureDirectory(join(target, path))
     }
-    finally { closeSync(fd) }
-    return Object.freeze({ ...observed, preparationCtimeNs, bytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') })
+    function preallocate(path: string, bytes: Uint8Array): PreparedCompletedArtifactFile {
+      captureDirectory(dirname(path))
+      const fd = openSync(path, constants.O_CREAT | constants.O_EXCL | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600)
+      createdFiles.push(path)
+      let observed: CompletedArtifactIdentity
+      let preparationCtimeNs: string
+      try {
+        const stat = fstatSync(fd, { bigint: true })
+        observed = identity(path, stat, 'file')
+        assertPrivate(observed, uid, device)
+        sameIdentity(observed, lstatSync(path, { bigint: true }))
+        if (stat.size !== 0n) throw new Error('Artifact preallocation must be empty')
+        fsyncSync(fd)
+        preparationCtimeNs = fstatSync(fd, { bigint: true }).ctimeNs.toString()
+      }
+      finally { closeSync(fd) }
+      return Object.freeze({ ...observed, preparationCtimeNs, bytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') })
+    }
+    captureDirectory(target)
+    files = layout.files.map(file => preallocate(join(target, file.path), file.bytes))
+    pendingManifest = preallocate(join(target, 'manifest.pending.json'), layout.manifest)
+    directories = layout.directories.map(path => captureDirectory(join(target, path)))
+    root = captureDirectory(target)
+    parent = openObserved(parentPath, 'directory', constants.O_RDONLY, (fd, stat) => {
+      // Creating our new leaf legitimately changed the parent's link count.
+      sameIdentity(parentBefore, stat, stat.nlink.toString())
+      fsyncSync(fd)
+    })
   }
-  captureDirectory(target)
-  const files = layout.files.map(file => preallocate(join(target, file.path), file.bytes))
-  const pendingManifest = preallocate(join(target, 'manifest.pending.json'), layout.manifest)
-  const directories = layout.directories.map(path => captureDirectory(join(target, path)))
-  const root = captureDirectory(target)
-  const parent = openObserved(parentPath, 'directory', constants.O_RDONLY, (fd, stat) => {
-    // Creating our new leaf legitimately changed the parent's link count.
-    sameIdentity(parentBefore, stat, stat.nlink.toString())
-    fsyncSync(fd)
-  })
+  catch (error) {
+    unwindPreparation()
+    throw error
+  }
   const completedManifest = join(target, 'manifest.json')
   const receipt: PreparedCompletedArtifactReceipt = Object.freeze({ directory: target, lexicalDirectory, parent, root, directories: Object.freeze(directories), files: Object.freeze(files), pendingManifest, completedManifest })
   let consumed = false

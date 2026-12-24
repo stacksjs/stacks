@@ -323,6 +323,50 @@ export function parseNumberOption(value: unknown, options: NumericOptionBounds):
   return parsed
 }
 
+/**
+ * Parse an optional strict base-10 integer CLI option. Returns `undefined` when omitted.
+ */
+export function parseOptionalIntOption(value: unknown, options: Omit<NumericOptionBounds, 'fallback'>): number | undefined {
+  if (value === undefined)
+    return undefined
+  return parseIntOption(value, options)
+}
+
+/**
+ * Parse an optional finite decimal CLI option. Returns `undefined` when omitted.
+ */
+export function parseOptionalNumberOption(value: unknown, options: Omit<NumericOptionBounds, 'fallback'>): number | undefined {
+  if (value === undefined)
+    return undefined
+  return parseNumberOption(value, options)
+}
+
+export interface EnumOptionConfig<T extends string> {
+  /** Option label included in error messages. */
+  name: string
+  /** Default returned when the option is omitted (`undefined`). */
+  fallback?: T
+}
+
+/**
+ * Parse a strict enum CLI option against an explicit allowlist of string values.
+ */
+export function parseEnumOption<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  options: EnumOptionConfig<T>,
+): T {
+  const { name, fallback } = options
+  if (value === undefined) {
+    if (fallback !== undefined)
+      return fallback
+    throw new RangeError(`Missing required option "${name}" (expected one of: ${allowed.join(', ')})`)
+  }
+  if (typeof value !== 'string' || !allowed.includes(value as T))
+    throw new RangeError(`Invalid option "${name}" (expected one of: ${allowed.join(', ')})`)
+  return value as T
+}
+
 export function buddyOptions(options?: string[] | Record<string, unknown>): string {
   if (Array.isArray(options)) {
     options = Array.from(new Set(options)) as string[]

@@ -134,7 +134,7 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
     || maxPending < 1
     || maxPending > 1024
     || (options.heartbeatMs !== undefined && (!Number.isFinite(options.heartbeatMs) || options.heartbeatMs < 1))
-    || (options.reauthorizeIntervalMs !== undefined && (Number.isNaN(options.reauthorizeIntervalMs) || options.reauthorizeIntervalMs < 0))
+    || (options.reauthorizeIntervalMs !== undefined && (!Number.isFinite(options.reauthorizeIntervalMs) || options.reauthorizeIntervalMs < 0))
   ) {
     throw new Error('Invalid broadcast stream configuration')
   }

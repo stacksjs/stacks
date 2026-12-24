@@ -1114,7 +1114,7 @@ export function doctor(buddy: CLI): void {
         const orphans: Array<{ feature: string, count: number }> = []
         for (const name of FEATURE_NAMES) {
           if (feature(name)) continue
-          const present = featurePathsPresent(name)
+          const present = featurePathsPresent(name, undefined, { templateMatchesOnly: true })
           if (present.length > 0) orphans.push({ feature: name, count: present.length })
         }
         if (orphans.length > 0) {

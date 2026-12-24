@@ -62,8 +62,11 @@ function inspectWorkspaceMounts(path: string): TemporaryWorkspaceInspection {
       if (mounts.exitCode !== 0 || mounts.stderr.length > 0 || mounts.stdout.length === 0)
         return { unused: false, reason: 'inspection-unavailable', operation: 'mounts' }
       const mounted = mounts.stdout.toString().split('\n').some((line) => {
-        const target = / on (.+) \(/.exec(line)?.[1]
-        return target !== undefined && beneath(target, path)
+        const onIndex = line.indexOf(' on ')
+        const parenIndex = line.lastIndexOf(' (')
+        if (onIndex === -1 || parenIndex <= onIndex + 4) return false
+        const target = line.slice(onIndex + 4, parenIndex)
+        return beneath(target, path)
       })
       return { unused: !mounted, reason: mounted ? 'mounted' : 'unused' }
     }
@@ -141,7 +144,7 @@ export function inspectTemporaryWorkspace(path: string): TemporaryWorkspaceInspe
       const uid = process.getuid?.()
       if (uid === undefined) return { unused: false, reason: 'inspection-unavailable', operation: 'process-owner' }
       operation = 'process-files'
-      const files = workspaceProbe(['lsof', '-nP', '-F0n', ...(uid === 0 ? [] : ['-u', String(uid)])])
+      const files = workspaceProbe(['lsof', '-w', '-nP', '-F0n', ...(uid === 0 ? [] : ['-u', String(uid)])])
       if (files.exitCode !== 0 || files.stderr.length > 0) return { unused: false, reason: 'inspection-unavailable', operation }
       const used = files.stdout.toString().split('\0').some(field => field.startsWith('n') && beneath(field.slice(1), path))
       return { unused: !used, reason: used ? 'process-reference' : 'unused' }

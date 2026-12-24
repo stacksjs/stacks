@@ -24,4 +24,4 @@ export * from './row-lock'
 export * from './named-connections'
 
 export * from './row-lease'
-export { readCommittedTransactionOptions, sqliteWriteOptions } from './transaction-options'
+export { readCommittedTransactionOptions, sqliteWriteOptions, writeTransaction } from './transaction-options'

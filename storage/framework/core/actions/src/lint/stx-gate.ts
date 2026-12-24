@@ -323,7 +323,7 @@ export async function runStxLint(options: { root?: string, config?: StxLintConfi
       id: 'inline-style-attr',
       label: 'no style="" attribute (rule 11.5)',
       why: 'pre-hydration display:none; the sanctioned form is a :class with literal branches',
-      detail: () => grepLines(/style="/, styled, root),
+      detail: () => grepLines(/(?<![:\w-])style="/, styled, root),
     },
     {
       id: 'plain-internal-anchor',

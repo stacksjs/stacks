@@ -772,17 +772,17 @@ router exports: isApiRequest, isRouterAction, isSafeRelativeRedirectPath, isSame
 router exports: isUnmatchedRouteResponse, listNamedRoutes, listRedirectRoutes, listRegisteredRoutes, listRootMountedAppRoutes, livenessReport, loadHealthConfig
 router exports: loadMiddlewareHandlers, loadRoutes, localePrefixFromRequest, localizedLocation, matchesAccessPath, mountedDefaultRouteBundles
 router exports: normalizeCacheQuery, normalizeDeprecation, normalizeRequestPath, normalizeVersionPrefix, normalizedAppUrl, objectStorageHealthProbe
-router exports: onRouteMatched, parseJsonText, parseRouteParamBindings, parseStrictIntegerParam, parseStrictQuery, passwordProtection, peerSocket
-router exports: provideActions, provideMiddleware, queueHealthComponent, queueHealthProbe, rateLimit, rateLimitScale, rateLimitStatus, readJsonBody
-router exports: readRouteCache, readTextBody, redirect, refuse, registerHealthProbe, registerPeerSource, registerRouteModelColumn, registeredHealthProbes
-router exports: renderRouterRefusalResponse, request, requiresPasswordProtection, resetBootHooks, resetHealthProbes, resetN1DetectionConfig
-router exports: resetPasswordProtection, resetRateLimiters, resetRouterIdempotencyStore, resetSharedRateLimitStorage, resetShutdownHooks, resolveActionHandler
-router exports: resolveActionValidations, resolveDashboardAccess, resolveRouteModel, resolveSafeRequestId, response, route, routeModelBindings, routeParams
-router exports: runBootHooks, runDeferredCallbacks, runHealthProbes, runShutdownHooks, runWithCspNonce, runWithDeferredScope, runWithQueryTracking
-router exports: runWithRequest, safePathParam, sanitizePathParam, scaledLimit, seeOther, serializeRouteManifest, serve, serverResponse, setCurrentRequest
-router exports: setRouteModelFallback, setUrlDefaults, setValidationResponse, sharedRateLimitStorage, signUrl, signedUrl, sse, stampHtmlCspNonces, stream
-router exports: streamDownload, streamJson, streamResponse, temporarySignedRoute, trackDeferredPromise, trackQuery, trustedProxies, unregisterHealthProbe, url
-router exports: useRateLimitStorage, validateCachePolicy, verifyScopedBinding, verifySignedUrl, verifySignedUrlMiddleware, wantsHtml
+router exports: onRouteMatched, parseBoundedJson, parseJsonText, parseRouteParamBindings, parseStrictIntegerParam, parseStrictQuery, passwordProtection
+router exports: peerSocket, provideActions, provideMiddleware, queueHealthComponent, queueHealthProbe, quotedJsonStringBytes, rateLimit, rateLimitScale
+router exports: rateLimitStatus, readJsonBody, readRouteCache, readTextBody, redirect, refuse, registerHealthProbe, registerPeerSource, registerRouteModelColumn
+router exports: registeredHealthProbes, renderRouterRefusalResponse, request, requiresPasswordProtection, resetBootHooks, resetHealthProbes
+router exports: resetN1DetectionConfig, resetPasswordProtection, resetRateLimiters, resetRouterIdempotencyStore, resetSharedRateLimitStorage, resetShutdownHooks
+router exports: resolveActionHandler, resolveActionValidations, resolveDashboardAccess, resolveRouteModel, resolveSafeRequestId, response, route
+router exports: routeModelBindings, routeParams, runBootHooks, runDeferredCallbacks, runHealthProbes, runShutdownHooks, runWithCspNonce, runWithDeferredScope
+router exports: runWithQueryTracking, runWithRequest, safePathParam, sanitizePathParam, scaledLimit, seeOther, serializeRouteManifest, serve, serverResponse
+router exports: setCurrentRequest, setRouteModelFallback, setUrlDefaults, setValidationResponse, sharedRateLimitStorage, signUrl, signedUrl, sse
+router exports: stampHtmlCspNonces, stream, streamDownload, streamJson, streamResponse, temporarySignedRoute, trackDeferredPromise, trackQuery, trustedProxies
+router exports: unregisterHealthProbe, url, useRateLimitStorage, validateCachePolicy, verifyScopedBinding, verifySignedUrl, verifySignedUrlMiddleware, wantsHtml
 router exports: warnOnMultipleRouterInstances, withCachePolicy, withDeprecationHeaders, withPasswordProtection, withPreloadHints, withRouteAdmission
 router exports: withTraceId, withoutDefer, wrapAction, writeRouteCache
 router modules: api-shape, body, cache-control, csp, csrf, dashboard-access, defer, early-hints, encrypted-session-store, error-handler, form-response, health

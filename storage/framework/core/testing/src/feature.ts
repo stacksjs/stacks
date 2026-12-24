@@ -22,6 +22,20 @@ export function setupTestEnvironment(): void {
 function initializeTestEnvironment(): (() => void) | undefined {
   process.env.NODE_ENV = 'test'
   process.env.APP_ENV = 'test'
+  // Keep non-DOM test runs safe if a client runtime schedules animation frames
+  // after DOM teardown or outside a browser environment.
+  const host = globalThis as {
+    requestAnimationFrame?: (callback: (time: number) => void) => number
+    cancelAnimationFrame?: (id: number) => void
+  }
+  if (typeof host.requestAnimationFrame !== 'function') {
+    host.requestAnimationFrame = (callback) => {
+      const timer = setTimeout(() => callback(Date.now()), 0)
+      timer.unref?.()
+      return Number(timer)
+    }
+    host.cancelAnimationFrame = id => clearTimeout(id)
+  }
   return isolateStacksHome()
 }
 
