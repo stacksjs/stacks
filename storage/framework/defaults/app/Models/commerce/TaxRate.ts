@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, DoubleValidatorType, InferredEnumValidator, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'TaxRate',
   table: 'tax_rates',
   primaryKey: 'id',
@@ -44,12 +46,12 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(255),
+        rule: schema.string().required().max(255) as StringValidatorType,
         message: {
           max: 'Name must have a maximum of 255 characters',
         },
       },
-      factory: faker => faker.commerce.productName(),
+      factory: (faker: Faker): string => faker.commerce.productName(),
     },
 
     /** Percent. A `double`: a `number` rule is an integer column, and 9.5 was charged as 10 on Postgres and MySQL. */
@@ -57,46 +59,46 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.double().required().min(0).max(100),
+        rule: schema.double().required().min(0).max(100) as DoubleValidatorType,
         message: {
           min: 'Rate must be greater than or equal to 0',
           max: 'Rate must be less than or equal to 100',
         },
       },
-      factory: faker => faker.number.float({ min: 0, max: 25, fractionDigits: 2 }),
+      factory: (faker: Faker): number => faker.number.float({ min: 0, max: 25, fractionDigits: 2 }),
     },
 
     type: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Type must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['VAT', 'GST', 'Sales Tax', 'Customs Duty']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['VAT', 'GST', 'Sales Tax', 'Customs Duty']),
     },
 
     country: {
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Country must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.location.country(),
+      factory: (faker: Faker): string => faker.location.country(),
     },
 
     region: {
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.enum(['North America', 'South America', 'Europe', 'Asia', 'Africa', 'Oceania', 'Antarctica']),
+        rule: schema.enum(['North America', 'South America', 'Europe', 'Asia', 'Africa', 'Oceania', 'Antarctica']) as InferredEnumValidator<'North America' | 'South America' | 'Europe' | 'Asia' | 'Africa' | 'Oceania' | 'Antarctica'>,
       },
-      factory: faker => faker.helpers.arrayElement(['North America', 'South America', 'Europe', 'Asia', 'Africa', 'Oceania', 'Antarctica']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['North America', 'South America', 'Europe', 'Asia', 'Africa', 'Oceania', 'Antarctica']),
     },
 
     status: {
@@ -104,9 +106,9 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.enum(['active', 'inactive']),
+        rule: schema.enum(['active', 'inactive']) as InferredEnumValidator<'active' | 'inactive'>,
       },
-      factory: faker => faker.helpers.arrayElement(['active', 'inactive']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['active', 'inactive']),
     },
 
     isDefault: {
@@ -114,9 +116,9 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: () => false,
+      factory: (): boolean => false,
     },
 
     /**
@@ -135,12 +137,12 @@ export default defineModel({
       fillable: true,
       default: '',
       validation: {
-        rule: schema.string().max(64),
+        rule: schema.string().max(64) as StringValidatorType,
         message: {
           max: 'Code must have a maximum of 64 characters',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['vat', 'gst', 'sales', 'excise', 'city']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['vat', 'gst', 'sales', 'excise', 'city']),
     },
 
     /**
@@ -162,13 +164,17 @@ export default defineModel({
       fillable: true,
       default: false,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: () => false,
+      factory: (): boolean => false,
     },
   },
 
   dashboard: {
     highlight: true,
   },
-} as const)
+} as const
+
+const TaxRateModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default TaxRateModel

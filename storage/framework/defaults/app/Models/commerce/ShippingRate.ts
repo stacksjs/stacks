@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { FloatValidatorType, NumberValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'ShippingRate',
   table: 'shipping_rates',
   primaryKey: 'id',
@@ -46,40 +48,44 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.float().required().min(0),
+        rule: schema.float().required().min(0) as FloatValidatorType,
         message: {
           min: 'Weight from cannot be negative',
         },
       },
-      factory: faker => faker.number.float({ min: 0, max: 10 }),
+      factory: (faker: Faker): number => faker.number.float({ min: 0, max: 10 }),
     },
 
     weightTo: {
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.float().required().min(0),
+        rule: schema.float().required().min(0) as FloatValidatorType,
         message: {
           min: 'Weight to cannot be negative',
         },
       },
-      factory: faker => faker.number.float({ min: 10, max: 50 }),
+      factory: (faker: Faker): number => faker.number.float({ min: 10, max: 50 }),
     },
 
     rate: {
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(0),
+        rule: schema.number().required().min(0) as NumberValidatorType,
         message: {
           min: 'Rate cannot be negative',
         },
       },
-      factory: faker => faker.number.int({ min: 500, max: 5000 }), // 5.00 to 50.00
+      factory: (faker: Faker): number => faker.number.int({ min: 500, max: 5000 }), // 5.00 to 50.00
     },
   },
 
   dashboard: {
     highlight: true,
   },
-} as const)
+} as const
+
+const ShippingRateModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default ShippingRateModel

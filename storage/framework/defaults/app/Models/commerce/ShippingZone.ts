@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'ShippingZone',
   table: 'shipping_zones',
   primaryKey: 'id',
@@ -46,24 +48,24 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Name must have a maximum of 100 characters',
         },
       },
-      factory: faker => `${faker.location.country()} Zone`,
+      factory: (faker: Faker): string => `${faker.location.country()} Zone`,
     },
 
     countries: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().max(1000),
+        rule: schema.string().max(1000) as StringValidatorType,
         message: {
           max: 'Countries must have a maximum of 1000 characters',
         },
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const countriesCount = faker.number.int({ min: 1, max: 5 })
         const countries = Array.from({ length: countriesCount }, () => faker.location.country())
         return JSON.stringify(countries)
@@ -74,12 +76,12 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().max(500),
+        rule: schema.string().max(500) as StringValidatorType,
         message: {
           max: 'Regions must have a maximum of 500 characters',
         },
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const continents = ['North America', 'South America', 'Europe', 'Asia', 'Africa', 'Oceania', 'Antarctica']
         const regionsCount = faker.number.int({ min: 0, max: 3 })
         const regions = faker.helpers.arrayElements(continents, regionsCount)
@@ -91,12 +93,12 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.string().max(1000),
+        rule: schema.string().max(1000) as StringValidatorType,
         message: {
           max: 'Postal codes must have a maximum of 1000 characters',
         },
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const codesCount = faker.number.int({ min: 0, max: 10 })
         // Generate postal/zip codes in various formats
         const codes = Array.from({ length: codesCount }, () => {
@@ -110,13 +112,17 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.enum(['active', 'inactive', 'draft']).required(),
+        rule: schema.enum(['active', 'inactive', 'draft']).required() as InferredEnumValidator<'active' | 'inactive' | 'draft'>,
       },
-      factory: faker => faker.helpers.arrayElement(['active', 'inactive', 'draft']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['active', 'inactive', 'draft']),
     },
   },
 
   dashboard: {
     highlight: true,
   },
-} as const)
+} as const
+
+const ShippingZoneModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default ShippingZoneModel
