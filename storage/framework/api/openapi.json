@@ -33726,6 +33726,9 @@
           "422": {
             "description": "Validation failed"
           },
+          "429": {
+            "description": "Too many requests: retry after the `Retry-After` header."
+          },
           "500": {
             "description": "Server error"
           }
