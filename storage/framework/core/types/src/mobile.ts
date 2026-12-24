@@ -79,6 +79,13 @@ export interface MobileCapabilities {
    */
   videoExport?: boolean
   /**
+   * Read a payment card with the camera (`craft.cardScanner` in native
+   * screens), on iOS and Android. The text is recognized on the device, and
+   * the app gets the number and expiry to fill in its own form. Adds the
+   * camera permission; needs craft-native 0.0.605 or later.
+   */
+  cardScanner?: boolean
+  /**
    * iOS: show and steer what the Music app is playing (`music` from
    * @stacksjs/mobile). Apple Music only; iOS asks for media library access
    * the first time the page calls `music.requestAuthorization()`.

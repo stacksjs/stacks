@@ -122,6 +122,7 @@ const CAPABILITY_KEYS = {
   media: 'enableMedia',
   metal: 'enableMetal',
   widgets: 'enableWidgets',
+  cardScanner: 'enableCardScanner',
 } as const
 
 export { CAPABILITY_KEYS as IOS_CAPABILITY_KEYS }
@@ -156,6 +157,8 @@ export const CRAFT_CAPABILITY_FLOORS = {
   scheduledWorkouts: '0.0.163',
   // Tagged in Craft at 0.0.427; 0.0.435 is the first release published with it.
   shakeGesture: '0.0.435',
+  // Tagged in Craft at 0.0.602; 0.0.605 is the first release published with it.
+  cardScanner: '0.0.605',
 } as const
 
 export interface UnsupportedCraftCapability {

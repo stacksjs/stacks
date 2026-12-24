@@ -120,6 +120,13 @@ const MOBILE: MobileConfig = {
 }
 
 describe('iOS mobile build configuration', () => {
+  it('turns the card scanner on, and floors it at the first craft-native that has it', () => {
+    const base = { appName: 'Club', bundleId: 'org.example.club', url: 'https://example.org/m' }
+    expect(toCraftIosConfig({ ...base, capabilities: { cardScanner: true } }).enableCardScanner).toBe(true)
+    expect(() => assertCraftSupportsCapabilities({ cardScanner: true }, '0.0.600', 'fixture')).toThrow('ios.capabilities.cardScanner (needs >= 0.0.605)')
+    expect(() => assertCraftSupportsCapabilities({ cardScanner: true }, '0.0.605', 'fixture')).not.toThrow()
+  })
+
   it('requires an explicit opt-in to generate the notification attachment extension', () => {
     const base = { appName: 'HQ', bundleId: 'training.hq.app', url: 'https://hq.training/m' }
     expect(toCraftIosConfig(base).enableNotificationAttachments).toBeUndefined()

@@ -88,6 +88,7 @@ const CAPABILITY_KEYS = {
   browser: 'enableBrowser',
   sounds: 'enableSounds',
   textToSpeech: 'enableTextToSpeech',
+  cardScanner: 'enableCardScanner',
 } as const
 
 export { CAPABILITY_KEYS as ANDROID_CAPABILITY_KEYS }
@@ -134,6 +135,8 @@ export const CRAFT_ANDROID_FLOORS = {
   shakeGesture: '0.0.435',
   /** `files.exportVideo` through Media3 Transformer (craft-native#595). */
   videoExport: '0.0.540',
+  /** The camera card scanner. Tagged at 0.0.602, first published in 0.0.605. */
+  cardScanner: '0.0.605',
 } as const
 
 export type AndroidCraftFeature = keyof typeof CRAFT_ANDROID_FLOORS
@@ -155,6 +158,7 @@ export function androidCraftFeatures(config: AndroidMobileConfig, options: { app
   if (config.capabilities?.audioRecording) features.push('audioRecording')
   if (config.capabilities?.shakeGesture) features.push('shakeGesture')
   if (config.capabilities?.videoExport) features.push('videoExport')
+  if (config.capabilities?.cardScanner) features.push('cardScanner')
   if (config.capabilities?.healthConnect && config.renderer === 'native') features.push('healthConnect')
   if (config.backgroundRefresh?.enabled) features.push('backgroundRefresh')
   if (options.appBundle) features.push('appBundle')
