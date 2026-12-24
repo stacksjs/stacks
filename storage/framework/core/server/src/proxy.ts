@@ -37,6 +37,9 @@ export const FRAMEWORK_API_PATHS: readonly string[] = [
   '/up',
   '/me',
   '/me/data-export',
+  '/me/sessions',
+  '/me/social-accounts',
+  '/me/teams',
   '/two-factor',
   '/auth/passkeys',
   '/auth/tokens',
@@ -46,13 +49,16 @@ export const FRAMEWORK_API_PATHS: readonly string[] = [
 ]
 
 /**
- * Framework-owned GET prefixes mounted on the API process (such as signed
- * email unsubscribe links in `defaults/routes/email.ts`) that must always be
+ * Framework-owned GET prefixes mounted on the API process that must always be
  * forwarded by the views server without requiring per-app `config/server.ts`
- * boilerplate.
+ * boilerplate: the links the framework emails, which open on the app's origin.
+ * Signed unsubscribe links (`defaults/routes/email.ts`), and the ones that
+ * confirm a sign-up's address or a new one (`defaults/routes/auth.ts`).
  */
 export const FRAMEWORK_API_PREFIXES: readonly string[] = [
   '/_stacks/email/',
+  '/verify-email/',
+  '/email/change/',
 ]
 
 /**
