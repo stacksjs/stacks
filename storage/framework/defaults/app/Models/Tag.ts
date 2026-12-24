@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -19,7 +21,7 @@ const tagNames = [
   'mobile',
 ]
 
-export default defineModel({
+const definition = {
   name: 'Tag',
   table: 'tags',
   primaryKey: 'id',
@@ -35,8 +37,8 @@ export default defineModel({
     useUuid: true,
     useTimestamps: true,
     useSeeder: {
-      count: tagNames.length,
-      fixtures: tagNames.map(name => ({ name, slug: name })),
+      count: tagNames.length as number,
+      fixtures: tagNames.map(name => ({ name, slug: name })) as readonly Record<string, unknown>[],
     },
     useApi: {
       // Public catalog: anyone may browse, only authenticated callers may
@@ -71,13 +73,13 @@ export default defineModel({
       unique: true,
       fillable: true,
       validation: {
-        rule: schema.string().min(2).max(50),
+        rule: schema.string().min(2).max(50) as StringValidatorType,
         message: {
           min: 'Tag name must have at least 2 characters',
           max: 'Tag name must have at most 50 characters',
         },
       },
-      factory: faker => `tag-${faker.string.alphanumeric(12).toLowerCase()}`,
+      factory: (faker: Faker): string => `tag-${faker.string.alphanumeric(12).toLowerCase()}`,
     },
 
     slug: {
@@ -85,27 +87,27 @@ export default defineModel({
       unique: true,
       fillable: true,
       validation: {
-        rule: schema.string().min(2).max(50),
+        rule: schema.string().min(2).max(50) as StringValidatorType,
       },
-      factory: faker => `tag-${faker.string.alphanumeric(12).toLowerCase()}`,
+      factory: (faker: Faker): string => `tag-${faker.string.alphanumeric(12).toLowerCase()}`,
     },
 
     description: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     color: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(20),
+        rule: schema.string().max(20) as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['blue', 'green', 'red', 'purple', 'yellow', 'orange', 'pink', 'gray']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['blue', 'green', 'red', 'purple', 'yellow', 'orange', 'pink', 'gray']),
     },
   },
 
@@ -115,4 +117,8 @@ export default defineModel({
       description: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const TagModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default TagModel

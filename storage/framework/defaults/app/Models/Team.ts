@@ -1,7 +1,9 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, teamMembershipOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Team',
   table: 'teams',
   primaryKey: 'id',
@@ -10,7 +12,7 @@ export default defineModel({
   // The owner column is the primary key: a caller may write the team they are
   // actually a member of, resolved by the same auth path every other
   // team-scoped model uses (stacksjs/stacks#2375).
-  ownership: teamMembershipOwnership(),
+  ownership: teamMembershipOwnership() as ModelOwnership,
 
   traits: {
     useUuid: true,
@@ -43,18 +45,18 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().min(2).max(100),
+        rule: schema.string().required().min(2).max(100) as StringValidatorType,
       },
-      factory: faker => faker.company.name(),
+      factory: (faker: Faker): string => faker.company.name(),
     },
 
     description: {
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().max(500),
+        rule: schema.string().max(500) as StringValidatorType,
       },
-      factory: faker => faker.company.catchPhrase(),
+      factory: (faker: Faker): string => faker.company.catchPhrase(),
     },
 
     memberCount: {
@@ -62,7 +64,7 @@ export default defineModel({
       fillable: false,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
     },
 
@@ -70,9 +72,9 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['active', 'inactive']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['active', 'inactive']),
     },
   },
 
@@ -90,4 +92,8 @@ export default defineModel({
     },
     highlight: true,
   },
-} as const)
+} as const
+
+const TeamModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default TeamModel

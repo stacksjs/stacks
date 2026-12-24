@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { assignableTeamRoles } from '@stacksjs/auth/team-roles'
 import { schema } from '@stacksjs/validation/runtime'
@@ -9,7 +11,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * sent to the recipient. This model stores its SHA-256 digest so generated
  * API responses and database reads cannot leak a usable invitation.
  */
-export default defineModel({
+const definition = {
   name: 'TeamInvitation',
   table: 'team_invitations',
   primaryKey: 'id',
@@ -59,7 +61,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.number().required(),
+        rule: schema.number().required() as NumberValidatorType,
       },
     },
 
@@ -68,7 +70,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().email().required().max(320),
+        rule: schema.string().email().required().max(320) as StringValidatorType,
       },
     },
 
@@ -78,7 +80,7 @@ export default defineModel({
       default: 'member',
       validation: {
         // Any configured team role but owner, which only a transfer hands over.
-        rule: schema.enum(() => assignableTeamRoles()),
+        rule: schema.enum(() => assignableTeamRoles()) as InferredEnumValidator<string>,
       },
     },
 
@@ -86,7 +88,7 @@ export default defineModel({
       required: true,
       hidden: true,
       validation: {
-        rule: schema.string().required().max(64),
+        rule: schema.string().required().max(64) as StringValidatorType,
       },
     },
 
@@ -94,21 +96,21 @@ export default defineModel({
       required: false,
       hidden: true,
       validation: {
-        rule: schema.string().max(384),
+        rule: schema.string().max(384) as StringValidatorType,
       },
     },
 
     invitedByUserId: {
       required: false,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
     acceptedByUserId: {
       required: false,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
@@ -117,7 +119,7 @@ export default defineModel({
       fillable: true,
       default: 'pending',
       validation: {
-        rule: schema.enum(['pending', 'accepted', 'revoked', 'expired']),
+        rule: schema.enum(['pending', 'accepted', 'revoked', 'expired']) as InferredEnumValidator<'pending' | 'accepted' | 'revoked' | 'expired'>,
       },
     },
 
@@ -125,7 +127,7 @@ export default defineModel({
       required: true,
       default: 'pending',
       validation: {
-        rule: schema.enum(['pending', 'sent', 'failed']),
+        rule: schema.enum(['pending', 'sent', 'failed']) as InferredEnumValidator<'pending' | 'sent' | 'failed'>,
       },
     },
 
@@ -133,28 +135,28 @@ export default defineModel({
       required: false,
       hidden: true,
       validation: {
-        rule: schema.string().max(2000),
+        rule: schema.string().max(2000) as StringValidatorType,
       },
     },
 
     expiresAt: {
       required: true,
       validation: {
-        rule: schema.timestamp().required(),
+        rule: schema.timestamp().required() as TimestampValidatorType,
       },
     },
 
     deliveredAt: {
       required: false,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
     },
 
     acceptedAt: {
       required: false,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
     },
   },
@@ -166,4 +168,8 @@ export default defineModel({
     columns: ['email', 'team', 'role', 'status', 'deliveryStatus', 'expiresAt'],
     enabled: false,
   },
-} as const)
+} as const
+
+const TeamInvitationModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default TeamInvitationModel
