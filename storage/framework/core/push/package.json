@@ -2,7 +2,7 @@
   "name": "@stacksjs/push",
   "type": "module",
   "sideEffects": false,
-  "version": "0.76.4",
+  "version": "0.76.5",
   "description": "The Stacks Push integration",
   "author": "Chris Breuer",
   "contributors": [

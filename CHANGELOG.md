@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.4...v0.76.5)
+
+## ✅ Tests
+
+- **actions**: include singleton module in runtime-entry contract ([1f8d100](https://github.com/stacksjs/stacks/commit/1f8d100)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.3...v0.76.4)
 
 ## ✨ Features
