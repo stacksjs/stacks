@@ -2706,6 +2706,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/dashboard/hq-usage
+   */
+  getDashboardHqUsage(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/hq-usage", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/dashboard/insights
    */
   getDashboardInsights(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
