@@ -1,6 +1,6 @@
 ---
 name: stacks-dashboard
-description: Use for Stacks admin dashboard - views, model CRUD, analytics/CMS/jobs panels, 485 built-in dashboard components. Covers defaults/.
+description: Use for Stacks admin dashboard - views, model CRUD, analytics/CMS/jobs panels, 486 built-in dashboard components. Covers defaults/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -8,7 +8,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Stacks Admin Panel
 
-The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 485 components, and a multi-section layout on port 3002 (`config/ports.ts` `admin`).
+The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 486 components, and a multi-section layout on port 3002 (`config/ports.ts` `admin`).
 
 ## Disclosed References
 
