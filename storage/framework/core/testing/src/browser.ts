@@ -1118,7 +1118,23 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
       '--no-default-browser-check',
       '--disable-background-networking',
       '--disable-component-update',
+      '--disable-default-apps',
       '--disable-extensions',
+      '--disable-sync',
+      '--metrics-recording-only',
+      '--disable-breakpad',
+      '--disable-crash-reporter',
+      '--no-service-autorun',
+      '--disable-background-timer-throttling',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
+      // Ephemeral test profiles need no persistent GPU shader disk cache (keeps
+      // WebGL working while cutting ~75% of cold-profile disk writes under
+      // runner I/O pressure, stacksjs/stacks#3166 / #2986) and must avoid
+      // Linux `/dev/shm` contention and D-Bus Secret Service / KWallet probes.
+      '--disable-gpu-shader-disk-cache',
+      '--disable-dev-shm-usage',
+      '--password-store=basic',
       '--hide-scrollbars',
       // A re-signed clone (prepareMacChrome) is a new app to the Keychain, so
       // its first cookie read asks the user for "Chrome Safe Storage" and every

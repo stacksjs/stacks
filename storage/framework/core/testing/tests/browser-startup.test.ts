@@ -283,4 +283,37 @@ describe.skipIf(process.platform === 'win32')('browser startup failure evidence'
     expect(existsSync(root)).toBe(true)
     expect(() => process.kill(pid, 0)).toThrow()
   }, 8_000)
+
+  test('passes ephemeral-profile I/O and Linux keyring flags without disabling WebGL', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-browser-flags-test-'))
+    fixtures.push(root)
+    const argvFile = join(root, 'argv.json')
+    const path = executable(`
+      await Bun.write(${JSON.stringify(argvFile)}, JSON.stringify(process.argv.slice(2)))
+      ${protocolProcess(true)}
+    `)
+    const browser = await launch({ chromePath: path, profile: root, startTimeoutMs: 3_000 })
+    try {
+      const args = JSON.parse(readFileSync(argvFile, 'utf8')) as string[]
+      for (const flag of [
+        '--password-store=basic',
+        '--disable-dev-shm-usage',
+        '--disable-gpu-shader-disk-cache',
+        '--disable-default-apps',
+        '--disable-sync',
+        '--metrics-recording-only',
+        '--disable-breakpad',
+        '--disable-crash-reporter',
+        '--no-service-autorun',
+      ]) {
+        expect(args).toContain(flag)
+      }
+      // Keep WebGL available for canvas/3D browser tests.
+      expect(args).not.toContain('--disable-gpu')
+    }
+    finally {
+      await browser.close()
+      await closeSharedBrowsers()
+    }
+  }, 8_000)
 })
