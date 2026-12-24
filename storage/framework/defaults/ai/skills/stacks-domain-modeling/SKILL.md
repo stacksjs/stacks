@@ -64,6 +64,12 @@ When a term is vague or overloaded, propose a precise canonical one. "You are
 saying account. Do you mean the Customer or the User? Those are different
 things, and this project already has a `User` model."
 
+### Qualify generic nouns
+
+When a generic noun (action, event, status, type) would mean two things in one
+context, qualify it with the concept that owns it: **Message Action**, not
+**Action**. Across contexts, leave it bare: the context already qualifies it.
+
 ### Discuss concrete scenarios
 
 When domain relationships are on the table, stress-test them with specific

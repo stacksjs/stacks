@@ -434,7 +434,7 @@
     },
     {
       "repository": "mattpocock/skills",
-      "revision": "665a2d04a818b88e57e5f535f958794134857c25",
+      "revision": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
       "expectedSkills": 39,
       "skills": [
         {
@@ -475,7 +475,7 @@
           "target": "stacks-domain-modeling",
           "disposition": "refreshed",
           "experimental": false,
-          "sha256": "d0ad21ef16c6d77ef309b24916c4a0fa38f54fed61b9ec07d31e6f26ac967092"
+          "sha256": "52fa37ac49e192742ebb8b58fae5cc32d06f6a634b02ea6ea546afbd704778a3"
         },
         {
           "source": "grill-with-docs",
@@ -499,7 +499,7 @@
           "target": "stacks-implement",
           "disposition": "ported",
           "experimental": false,
-          "sha256": "2012221c05eab3e98073ef075d67e1e9b34c2319082c79f9048fac519925727c"
+          "sha256": "8985000d99a4634448f5c82000ef67e65aee9502355a9b90d0b4bc45207b3edb"
         },
         {
           "source": "improve-codebase-architecture",
@@ -547,7 +547,7 @@
           "target": "stacks-setup-engineering",
           "disposition": "ported",
           "experimental": false,
-          "sha256": "bdfbc45bd2fc944ffd0ea11eec9d2fcbe95e0c5448b514a4720ccb357482f91f"
+          "sha256": "f127d9014f637ee69c6544477c81835fa675da82490e06aff6d3e6028092cacd"
         },
         {
           "source": "tdd",
@@ -587,7 +587,7 @@
           "target": "stacks-wayfinder",
           "disposition": "ported",
           "experimental": false,
-          "sha256": "ef9b0a18d1300f0b5ffbda6c70e6c040b222b5d59deefd433963d34d428cfa5a"
+          "sha256": "b607096a028c2c22e51d332beca34f31ae03c51a52d2e4c6aed3a2e7561ac514"
         },
         {
           "source": "wizard",
@@ -598,12 +598,12 @@
           "sha256": "bdf31d48211ea559878f95a4f344aeabf8d85897488ba564382bab0b000daac1"
         },
         {
-          "source": "chief-of-staff",
-          "path": "skills/in-progress/chief-of-staff/SKILL.md",
+          "source": "ea",
+          "path": "skills/in-progress/ea/SKILL.md",
           "target": "stacks-chief-of-staff",
           "disposition": "ported",
           "experimental": true,
-          "sha256": "1f508d8ebbdbad8704bb24c5016094897a4ebbfe5804e370434b5e5fbeb59c4a"
+          "sha256": "ea85dd879e71c3f782b882d9819902e5c5480fa35c0b9dc36fe69953c6c6da33"
         },
         {
           "source": "claude-handoff",

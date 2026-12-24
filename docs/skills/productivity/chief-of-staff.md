@@ -1,14 +1,14 @@
 ---
 title: "Chief Of Staff skill"
-description: "Pursue a long-running goal in a single session by co-ordinating subagents."
+description: "Your executive assistant: hand it anything, it remembers what it learns, and you never manage its context."
 ---
 # Chief Of Staff
 
 `stacks-chief-of-staff` · Productivity and writing · user-invoked
 
-Pursue a long-running goal in a single session by co-ordinating subagents.
+Your executive assistant: hand it anything, it remembers what it learns, and you never manage its context.
 
-Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/chief-of-staff).
+Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/in-progress/ea).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow

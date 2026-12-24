@@ -1,6 +1,6 @@
 ---
 name: stacks-chief-of-staff
-description: Delegate work to fresh subagents and record durable knowledge in a dated wiki. Covers Stacks engineering workflows.
+description: "Executive assistant for a long session: delegates to fresh subagents and records what it learns in a dated wiki."
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
@@ -13,7 +13,8 @@ Read [the Stacks adaptation rules](../stacks-flow/ENGINEERING.md), then
 [PLAYBOOK.md](PLAYBOOK.md). The playbook preserves this workflow's decision
 criteria; the Stacks rules govern APIs, tooling, tracking, and authorization.
 
-Credit: adapted from Matt Pocock's `chief-of-staff` skill, MIT licensed.
+Credit: adapted from Matt Pocock's `ea` skill (formerly `chief-of-staff`), MIT
+licensed.
 See [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE).
 
 This source is in upstream's in-progress collection. Use it explicitly as an

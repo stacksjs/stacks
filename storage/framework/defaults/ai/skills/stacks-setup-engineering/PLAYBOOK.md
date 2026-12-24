@@ -72,7 +72,7 @@ Let them edit before writing.
 
 **Pick the file to edit:**
 
-- Edit canonical `AGENTS.md`. A symlinked `CLAUDE.md` follows it automatically. If the chosen file is a symlink, edit the file it points to.
+- Edit canonical `AGENTS.md`. A symlinked `CLAUDE.md` follows it automatically.
 - If only an authored `CLAUDE.md` exists, preserve it and explain the Stacks layout before proposing migration.
 - If neither exists, use the Stacks starter guidance when creating the requested setup.
 

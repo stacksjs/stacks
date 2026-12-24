@@ -11,4 +11,4 @@ Run typechecking regularly, single test files regularly, and the full test suite
 
 Once done, commit your work to the current branch when the user has authorized committing, using a conventional commit.
 
-Then call the Skill tool with "stacks-review" to review the work. Commit any fixes on top when authorized.
+Then call the Skill tool with "stacks-review" to review all commits made in this session. Commit any fixes on top when authorized.

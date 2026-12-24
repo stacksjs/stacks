@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Chief Of Staff"
-  short_description: "Delegate work to fresh subagents and record durable knowledge in a dated wiki."
+  short_description: "Your executive assistant: hand it anything, it remembers what it learns, and you never manage its context."
 policy:
   allow_implicit_invocation: false
