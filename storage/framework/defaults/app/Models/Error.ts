@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Error',
   table: 'errors',
   primaryKey: 'id',
@@ -24,36 +26,36 @@ export default defineModel({
     type: {
       fillable: true,
       validation: {
-        rule: schema.string().required().max(255),
+        rule: schema.string().required().max(255) as StringValidatorType,
         message: {
           max: 'type must have a maximum of 255 characters',
         },
       },
-      factory: faker => faker.system.fileType(),
+      factory: (faker: Faker): string => faker.system.fileType(),
     },
 
     message: {
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
         message: {
           string: 'message must be a string',
         },
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     stack: {
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
         message: {
           string: 'stack must be a text',
         },
       },
-      factory: faker => faker.system.filePath(),
+      factory: (faker: Faker): string => faker.system.filePath(),
     },
 
     /**
@@ -69,12 +71,12 @@ export default defineModel({
     status: {
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
         message: {
           number: 'status must be a number',
         },
       },
-      factory: faker => faker.number.int({ min: 400, max: 500 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 400, max: 500 }),
     },
 
     /** Where this error sits in triage. Separate from `status`, see above. */
@@ -83,25 +85,29 @@ export default defineModel({
       fillable: true,
       default: 'unresolved',
       validation: {
-        rule: schema.enum(['unresolved', 'resolved', 'ignored']),
+        rule: schema.enum(['unresolved', 'resolved', 'ignored']) as InferredEnumValidator<'unresolved' | 'resolved' | 'ignored'>,
       },
-      factory: () => 'unresolved',
+      factory: (): string => 'unresolved',
     },
 
     additional_info: {
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
         message: {
           string: 'additional_info must be a text',
         },
       },
-      factory: faker => faker.lorem.paragraph(),
+      factory: (faker: Faker): string => faker.lorem.paragraph(),
     },
   },
 
   dashboard: {
     columns: ['type', 'message', 'status', 'createdAt'],
   },
-} as const)
+} as const
+
+const ErrorModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default ErrorModel

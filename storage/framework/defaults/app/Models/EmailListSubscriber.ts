@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -10,7 +12,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * token — that lets a recipient drop "Weekly Digest" via one link
  * without dropping every other list (or transactional mail).
  */
-export default defineModel({
+const definition = {
   name: 'EmailListSubscriber',
   table: 'email_list_subscribers',
   primaryKey: 'id',
@@ -39,7 +41,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
@@ -47,7 +49,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
@@ -56,9 +58,9 @@ export default defineModel({
       fillable: true,
       default: 'subscribed',
       validation: {
-        rule: schema.enum(['subscribed', 'unsubscribed', 'pending', 'bounced', 'complained']),
+        rule: schema.enum(['subscribed', 'unsubscribed', 'pending', 'bounced', 'complained']) as InferredEnumValidator<'subscribed' | 'unsubscribed' | 'pending' | 'bounced' | 'complained'>,
       },
-      factory: faker => faker.helpers.arrayElement(['subscribed', 'subscribed', 'subscribed', 'unsubscribed']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['subscribed', 'subscribed', 'subscribed', 'unsubscribed']),
     },
 
     source: {
@@ -66,31 +68,35 @@ export default defineModel({
       fillable: true,
       default: 'api',
       validation: {
-        rule: schema.string().max(100),
+        rule: schema.string().max(100) as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['homepage', 'blog', 'landing-page', 'api', 'import']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['homepage', 'blog', 'landing-page', 'api', 'import']),
     },
 
     subscribedAt: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: faker => faker.date.recent({ days: 90 }).toISOString().slice(0, 19).replace('T', ' '),
+      factory: (faker: Faker): string => faker.date.recent({ days: 90 }).toISOString().slice(0, 19).replace('T', ' '),
     },
 
     unsubscribedAt: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
   },
 
   dashboard: {
     columns: ['subscriber', 'emailList', 'status', 'source', 'subscribedAt'],
   },
-} as const)
+} as const
+
+const EmailListSubscriberModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default EmailListSubscriberModel

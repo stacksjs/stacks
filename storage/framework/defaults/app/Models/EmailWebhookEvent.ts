@@ -1,7 +1,9 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'EmailWebhookEvent',
   table: 'email_webhook_events',
   primaryKey: 'id',
@@ -37,23 +39,27 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.enum(['mailgun', 'postmark', 'ses', 'sendgrid']),
+        rule: schema.enum(['mailgun', 'postmark', 'ses', 'sendgrid']) as InferredEnumValidator<'mailgun' | 'postmark' | 'ses' | 'sendgrid'>,
       },
     },
     eventId: {
       required: true,
       hidden: true,
       validation: {
-        rule: schema.string().required().max(512),
+        rule: schema.string().required().max(512) as StringValidatorType,
       },
     },
     processedAt: {
       required: true,
       validation: {
-        rule: schema.timestamp().required(),
+        rule: schema.timestamp().required() as TimestampValidatorType,
       },
     },
   },
 
   dashboard: { enabled: false },
-} as const)
+} as const
+
+const EmailWebhookEventModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default EmailWebhookEventModel
