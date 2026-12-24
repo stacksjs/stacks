@@ -192,6 +192,48 @@ export async function findNamedAccount(value: string): Promise<NamedAccount | un
   return row ? { id: Number(row.id), email: String(row.email ?? '') } : undefined
 }
 
+/** The two marks an operator can put on an account it sets a password for. */
+export interface AccountMarks {
+  /** Hold the account at the password change page until its holder chose a password. */
+  mustChangePassword?: boolean
+  /** The operator vouches for the address, so no verification mail is needed. */
+  verified?: boolean
+}
+
+/** The database side of {@link markAccount}, replaceable in tests. */
+export interface AccountMarkStore {
+  requirePasswordChange: (id: number) => Promise<boolean>
+  verify: (id: number) => Promise<void>
+}
+
+const accountMarks: AccountMarkStore = {
+  requirePasswordChange: async id => await (await import('@stacksjs/auth')).requirePasswordChange(id),
+  async verify(id) {
+    const { db, sqlDateTime } = await import('@stacksjs/database')
+    // Kept when it is already there: it says when the address was proven.
+    await (db as any).updateTable('users').set({ email_verified_at: sqlDateTime() }).where('id', '=', id).where('email_verified_at', 'is', null).execute()
+  },
+}
+
+/**
+ * Put the marks on an account and say what was done, one line each. A mark
+ * that did not take is an error: an account meant to change its password that
+ * is not held to it keeps a password two people know.
+ */
+export async function markAccount(id: number, marks: AccountMarks, store: AccountMarkStore = accountMarks): Promise<string[]> {
+  const done: string[] = []
+  if (marks.verified) {
+    await store.verify(id)
+    done.push('Marked the email address as verified')
+  }
+  if (marks.mustChangePassword) {
+    if (!await store.requirePasswordChange(id))
+      throw new Error('The account could not be told to change its password.')
+    done.push('They choose a new password at the next sign-in')
+  }
+  return done
+}
+
 /** What `user:disable` or `user:enable` did to an account, in one line. */
 export function accountStatusMessage(account: NamedAccount, change: 'disable' | 'enable', result: AccountStatusChange): string {
   if (change === 'disable' && !result.changed)
@@ -255,10 +297,13 @@ export function user(buddy: CLI): void {
     .option('--role <role>', 'Role to assign, e.g. admin. Seeds the default roles if the table is empty.')
     .option('--update', 'If the account already exists, reset its password and ensure the role', { default: false })
     .option('--without-two-factor', 'Also turn off two-factor sign-in, for an owner who lost the authenticator and the recovery codes', { default: false })
+    .option('--must-change-password', 'Ask for a new password at the next sign-in, before anything else', { default: false })
+    .option('--verified', 'Mark the email address as verified, when you know it is theirs', { default: false })
     .example('buddy user:add admin@example.com --role admin')
+    .example('buddy user:add colleague@example.com --role admin --verified --must-change-password')
     .example('buddy user:add owner@example.com --update --without-two-factor')
     .example('buddy user:add support@example.com --name Support --password s3cret')
-    .action(async (email: string, options: { name?: string, password?: string, role?: string, update?: boolean, withoutTwoFactor?: boolean }) => {
+    .action(async (email: string, options: { name?: string, password?: string, role?: string, update?: boolean, withoutTwoFactor?: boolean, mustChangePassword?: boolean, verified?: boolean }) => {
       const address = String(email || '').trim().toLowerCase()
 
       if (!address.includes('@')) {
@@ -309,6 +354,18 @@ export function user(buddy: CLI): void {
         }
         catch (error) {
           await log.error(`Could not turn off two-factor sign-in: ${error instanceof Error ? error.message : String(error)}`)
+          await log.flush()
+          process.exit(ExitCode.FatalError)
+        }
+      }
+
+      if (options.mustChangePassword || options.verified) {
+        try {
+          for (const line of await markAccount(Number(account?.id), options))
+            log.success(line)
+        }
+        catch (error) {
+          await log.error(error instanceof Error ? error.message : String(error))
           await log.flush()
           process.exit(ExitCode.FatalError)
         }
@@ -382,6 +439,30 @@ export function user(buddy: CLI): void {
     .command('user:enable <account>', 'Enable a disabled account, so it can sign in again')
     .example('buddy user:enable former@example.com')
     .action(async (account: string) => changeAccountStatus(account, 'enable'))
+
+  buddy
+    .command('user:require-password-change <account>', 'Ask an account for a new password at its next request, before anything else')
+    .example('buddy user:require-password-change 42')
+    .example('buddy user:require-password-change colleague@example.com')
+    .action(async (account: string) => {
+      const found = await findNamedAccount(account)
+      if (!found) {
+        await log.error(`No account has the id or email address \`${account}\`.`)
+        await log.flush()
+        process.exit(ExitCode.FatalError)
+      }
+      try {
+        await markAccount(found.id, { mustChangePassword: true })
+      }
+      catch (error) {
+        await log.error(error instanceof Error ? error.message : String(error))
+        await log.flush()
+        process.exit(ExitCode.FatalError)
+      }
+      log.success(`${found.email} chooses a new password before it can do anything else. Its current password still signs in.`)
+      await log.flush()
+      process.exit(ExitCode.Success)
+    })
 
   buddy
     .command('user:audit', 'List accounts whose name looks like an advert (a link, markup, or far too long)')

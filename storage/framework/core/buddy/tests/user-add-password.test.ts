@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { clearSecondFactor, ensureHashed } from '../src/commands/user'
+import { clearSecondFactor, ensureHashed, markAccount } from '../src/commands/user'
 
 /** One account's password column, in memory. */
 function column(initial: string) {
@@ -39,6 +39,26 @@ describe('user:add password storage', () => {
   test('fails rather than report success when the stored hash is of something else', async () => {
     const stored = column(await Bun.password.hash('another-password', { algorithm: 'bcrypt', cost: 4 }))
     await expect(ensureHashed('fixture@example.invalid', 'synthetic-Passw0rd', stored)).rejects.toThrow('does not verify')
+  })
+})
+
+describe('user:add --must-change-password --verified', () => {
+  const store = (found = true) => {
+    const calls: string[] = []
+    return { calls, requirePasswordChange: async (id: number) => { calls.push(`change ${id}`); return found }, verify: async (id: number) => { calls.push(`verify ${id}`) } }
+  }
+
+  test('puts on only the marks it was asked for', async () => {
+    const both = store()
+    expect(await markAccount(7, { mustChangePassword: true, verified: true }, both)).toHaveLength(2)
+    expect(both.calls).toEqual(['verify 7', 'change 7'])
+    const none = store()
+    expect(await markAccount(7, {}, none)).toEqual([])
+    expect(none.calls).toEqual([])
+  })
+
+  test('fails when the account could not be told', async () => {
+    await expect(markAccount(7, { mustChangePassword: true }, store(false))).rejects.toThrow('could not be told')
   })
 })
 
