@@ -1,8 +1,10 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { slug } from '@stacksjs/strings'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Category',
   table: 'categories',
   primaryKey: 'id',
@@ -53,12 +55,12 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(50),
+        rule: schema.string().required().max(50) as StringValidatorType,
         message: {
           max: 'Name must have a maximum of 50 characters',
         },
       },
-      factory: faker => faker.commerce.department(),
+      factory: (faker: Faker): string => faker.commerce.department(),
     },
 
     description: {
@@ -66,36 +68,36 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.commerce.productDescription(),
+      factory: (faker: Faker): string => faker.commerce.productDescription(),
     },
 
     slug: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
       },
-      factory: faker => slug(faker.commerce.department()),
+      factory: (faker: Faker): string => slug(faker.commerce.department()),
     },
 
     imageUrl: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.image.url(),
+      factory: (faker: Faker): string => faker.image.url(),
     },
 
     isActive: {
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: () => true,
+      factory: (): boolean => true,
     },
 
     parentCategoryId: {
@@ -105,18 +107,18 @@ export default defineModel({
         // Another category's id, so a number like the id it points at. As a
         // string it was a text column, and joining it to categories.id failed
         // on PostgreSQL with "text = bigint" (stacksjs/stacks#3002).
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
-      factory: () => null, // Most categories won't have a parent
+      factory: (): null => null, // Most categories won't have a parent
     },
 
     displayOrder: {
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.number().required(),
+        rule: schema.number().required() as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 1, max: 100 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 100 }),
     },
   },
 
@@ -127,4 +129,8 @@ export default defineModel({
       imageUrl: { format: 'image' },
     },
   },
-} as const)
+} as const
+
+const CategoryModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default CategoryModel

@@ -1,8 +1,10 @@
 import type { Attributes } from '@stacksjs/types'
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Customer',
   table: 'customers',
   primaryKey: 'id',
@@ -40,13 +42,13 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().min(2).max(255),
+        rule: schema.string().required().min(2).max(255) as StringValidatorType,
         message: {
           min: 'Name must have a minimum of 2 characters',
           max: 'Name must have a maximum of 255 characters',
         },
       },
-      factory: faker => faker.person.fullName(),
+      factory: (faker: Faker): string => faker.person.fullName(),
     },
 
     email: {
@@ -55,12 +57,12 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required().email(),
+        rule: schema.string().required().email() as StringValidatorType,
         message: {
           email: 'Email must be a valid email address',
         },
       },
-      factory: faker => faker.internet.email(),
+      factory: (faker: Faker): string => faker.internet.email(),
     },
 
     phone: {
@@ -68,12 +70,12 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().max(50),
+        rule: schema.string().max(50) as StringValidatorType,
         message: {
           max: 'Phone number must have a maximum of 50 characters',
         },
       },
-      factory: faker => faker.phone.number(),
+      factory: (faker: Faker): string => faker.phone.number(),
     },
 
     totalSpent: {
@@ -81,22 +83,22 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
         message: {
           min: 'Total spent cannot be negative',
         },
       },
       // Integer minor units: $0 to $5,000.
-      factory: faker => faker.number.int({ min: 0, max: 500000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 500000 }),
     },
 
     lastOrder: {
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.date.recent({ days: 60 }).toISOString().split('T')[0],
+      factory: (faker: Faker): string | undefined => faker.date.recent({ days: 60 }).toISOString().split('T')[0],
     },
 
     status: {
@@ -104,12 +106,12 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.enum(['Active', 'Inactive']).required(),
+        rule: schema.enum(['Active', 'Inactive']).required() as InferredEnumValidator<'Active' | 'Inactive'>,
         message: {
           enum: 'Status must be either Active or Inactive',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['Active', 'Inactive']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['Active', 'Inactive']),
     },
 
     avatar: {
@@ -117,17 +119,17 @@ export default defineModel({
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.string().required().url(),
+        rule: schema.string().required().url() as StringValidatorType,
         message: {
           url: 'Avatar must be a valid URL',
         },
       },
-      factory: faker => faker.image.avatar(),
+      factory: (faker: Faker): string => faker.image.avatar(),
     },
   },
 
   get: {
-    fullContactInfo: (attributes: Attributes) => {
+    fullContactInfo: (attributes: Attributes): string => {
       return `${attributes.name} (${attributes.email}, ${attributes.phone})`
     },
   },
@@ -139,4 +141,8 @@ export default defineModel({
       avatar: { input: 'upload', accept: 'image/*' },
     },
   },
-} as const)
+} as const
+
+const CustomerModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default CustomerModel

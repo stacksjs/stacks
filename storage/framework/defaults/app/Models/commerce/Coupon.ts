@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, DateValidatorType, InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Coupon',
   table: 'coupons',
   primaryKey: 'id',
@@ -44,12 +46,12 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(50),
+        rule: schema.string().required().max(50) as StringValidatorType,
         message: {
           max: 'Code must have a maximum of 50 characters',
         },
       },
-      factory: faker => faker.string.alphanumeric(8).toUpperCase(),
+      factory: (faker: Faker): string => faker.string.alphanumeric(8).toUpperCase(),
     },
 
     description: {
@@ -57,9 +59,9 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.commerce.productDescription(),
+      factory: (faker: Faker): string => faker.commerce.productDescription(),
     },
 
     status: {
@@ -67,12 +69,12 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.enum(['Active', 'Scheduled', 'Expired']).required(),
+        rule: schema.enum(['Active', 'Scheduled', 'Expired']).required() as InferredEnumValidator<'Active' | 'Scheduled' | 'Expired'>,
         message: {
           required: 'Status is required',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['Active', 'Scheduled', 'Expired']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['Active', 'Scheduled', 'Expired']),
     },
 
     isActive: {
@@ -80,28 +82,28 @@ export default defineModel({
       fillable: true,
       default: true,
       validation: {
-        rule: schema.boolean().required(),
+        rule: schema.boolean().required() as BooleanValidatorType,
       },
-      factory: () => true,
+      factory: (): boolean => true,
     },
 
     discountType: {
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.enum(['fixed_amount', 'percentage']).required(),
+        rule: schema.enum(['fixed_amount', 'percentage']).required() as InferredEnumValidator<'fixed_amount' | 'percentage'>,
         message: {
           required: 'Discount type is required',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['fixed_amount', 'percentage']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['fixed_amount', 'percentage']),
     },
 
     discountValue: {
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(0.01),
+        rule: schema.number().required().min(0.01) as NumberValidatorType,
         message: {
           required: 'Discount value is required',
           min: 'Discount value must be greater than 0.01',
@@ -109,7 +111,7 @@ export default defineModel({
       },
       // A percentage stays a plain number; a fixed amount is integer minor units
       // ($5 to $50). discountType is declared above, so the seeder has drawn it.
-      factory: (faker, { discountType }) => discountType === 'fixed_amount'
+      factory: (faker: Faker, { discountType }: Readonly<Record<string, unknown>>): number => discountType === 'fixed_amount'
         ? faker.helpers.arrayElement([500, 1000, 1500, 2000, 2500, 5000])
         : faker.number.int({ min: 5, max: 50 }),
     },
@@ -118,33 +120,33 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
         message: {
           min: 'Min order amount must be greater than 0',
         },
       },
       // Integer minor units: no minimum, or $25 to $100.
-      factory: faker => faker.helpers.arrayElement([0, 2500, 5000, 7500, 10000]),
+      factory: (faker: Faker): number => faker.helpers.arrayElement([0, 2500, 5000, 7500, 10000]),
     },
 
     maxDiscountAmount: {
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
         message: {
           min: 'Max discount amount must be greater than 0',
         },
       },
       // Integer minor units: $10 to $100.
-      factory: faker => faker.number.int({ min: 1000, max: 10000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1000, max: 10000 }),
     },
 
     freeProductId: {
       order: 9,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
       // Stored and shown, never resolved: nothing redeems or joins on it yet,
       // so what it holds is left to the feature that does. No factory, so a
@@ -155,12 +157,12 @@ export default defineModel({
       order: 10,
       fillable: true,
       validation: {
-        rule: schema.number().min(1),
+        rule: schema.number().min(1) as NumberValidatorType,
         message: {
           min: 'Usage limit must be greater than 1',
         },
       },
-      factory: faker => faker.number.int({ min: 1, max: 100 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 100 }),
     },
 
     usageCount: {
@@ -168,34 +170,38 @@ export default defineModel({
       order: 11,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
         message: {
           min: 'Usage count must be greater than 0',
         },
       },
-      factory: faker => faker.number.int({ min: 0, max: 50 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 50 }),
     },
 
     startDate: {
       order: 12,
       fillable: true,
       validation: {
-        rule: schema.date(),
+        rule: schema.date() as DateValidatorType,
       },
-      factory: faker => faker.date.recent().toISOString().slice(0, 10),
+      factory: (faker: Faker): string => faker.date.recent().toISOString().slice(0, 10),
     },
 
     endDate: {
       order: 13,
       fillable: true,
       validation: {
-        rule: schema.date(),
+        rule: schema.date() as DateValidatorType,
       },
-      factory: faker => faker.date.future().toISOString().slice(0, 10),
+      factory: (faker: Faker): string => faker.date.future().toISOString().slice(0, 10),
     },
   },
 
   dashboard: {
     highlight: true,
   },
-} as const)
+} as const
+
+const CouponModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default CouponModel

@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { DoubleValidatorType, NumberValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -15,7 +17,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * `recordCourierPing`, which does the fan-out, and reads are scoped to a
  * route). `usePrunable` keeps the table from growing without bound.
  */
-export default defineModel({
+const definition = {
   name: 'CourierPing',
   table: 'courier_pings',
   primaryKey: 'id',
@@ -41,13 +43,13 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.double().required().min(-90).max(90),
+        rule: schema.double().required().min(-90).max(90) as DoubleValidatorType,
         message: {
           min: 'Latitude must be between -90 and 90',
           max: 'Latitude must be between -90 and 90',
         },
       },
-      factory: faker => faker.location.latitude(),
+      factory: (faker: Faker): number => faker.location.latitude(),
     },
 
     longitude: {
@@ -56,21 +58,21 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.double().required().min(-180).max(180),
+        rule: schema.double().required().min(-180).max(180) as DoubleValidatorType,
         message: {
           min: 'Longitude must be between -180 and 180',
           max: 'Longitude must be between -180 and 180',
         },
       },
-      factory: faker => faker.location.longitude(),
+      factory: (faker: Faker): number => faker.location.longitude(),
     },
 
     /** Degrees clockwise from true north. */
     heading: {
       order: 3,
       fillable: true,
-      validation: { rule: schema.number().min(0).max(360) },
-      factory: faker => faker.number.int({ min: 0, max: 359 }),
+      validation: { rule: schema.number().min(0).max(360) as NumberValidatorType },
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 359 }),
     },
 
     /** Metres per second. */
@@ -78,8 +80,8 @@ export default defineModel({
       order: 4,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
-      factory: faker => faker.number.int({ min: 0, max: 30 }),
+      validation: { rule: schema.number().min(0) as NumberValidatorType },
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 30 }),
     },
 
     /**
@@ -90,8 +92,8 @@ export default defineModel({
     accuracy: {
       order: 5,
       fillable: true,
-      validation: { rule: schema.number().min(0) },
-      factory: faker => faker.number.int({ min: 3, max: 60 }),
+      validation: { rule: schema.number().min(0) as NumberValidatorType },
+      factory: (faker: Faker): number => faker.number.int({ min: 3, max: 60 }),
     },
 
     /**
@@ -103,8 +105,12 @@ export default defineModel({
       order: 6,
       required: true,
       fillable: true,
-      validation: { rule: schema.timestamp().required() },
-      factory: () => new Date().toISOString(),
+      validation: { rule: schema.timestamp().required() as TimestampValidatorType },
+      factory: (): string => new Date().toISOString(),
     },
   },
-} as const)
+} as const
+
+const CourierPingModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default CourierPingModel
