@@ -714,6 +714,47 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
 .tok-prop { color: #dbe4f5; }
 .tok-bool { color: #fbbf72; }
 .tok-com { color: #7486a8; font-style: italic; }
+.tok-cmd { color: #93c5fd; font-weight: 600; }
+.tok-flag { color: #c4b5fd; }
+.tok-op { color: #f9a8d4; }
+
+.diff-row {
+  display: grid;
+  grid-template-columns: 2.1ch 1.6ch minmax(0, 1fr);
+  gap: 0.45rem;
+  padding: 0.06rem 0.55rem;
+  border-radius: 4px;
+}
+
+.diff-row--add {
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.diff-row--del {
+  background: rgba(248, 113, 113, 0.14);
+}
+
+.diff-num {
+  color: rgba(201, 214, 242, 0.4);
+  text-align: right;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-sign {
+  text-align: center;
+  user-select: none;
+  font-weight: 650;
+}
+
+.diff-row--add .diff-sign { color: #86efac; }
+.diff-row--del .diff-sign { color: #fca5a5; }
+.diff-row--ctx .diff-sign { color: transparent; }
+
+.diff-code {
+  white-space: pre;
+  overflow-x: auto;
+}
 
 /* ── Sections ─────────────────────────────────────────────────── */
 

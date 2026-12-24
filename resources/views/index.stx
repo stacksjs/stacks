@@ -1,8 +1,8 @@
 <script server>
 import { comparisonGroups, comparisons, comparisonsInGroup } from '../data/comparisons'
 import { features } from '../data/features'
-import { highlight } from '../data/highlight'
-import { faqs, showcase } from '../data/home'
+import { highlight, highlightCli, highlightDiff } from '../data/highlight'
+import { corePillars, dxPrimitives, faqs, heroScene, showcase, workflowHighlights } from '../data/home'
 import { stats } from '../data/stats'
 import { useCases } from '../data/use-cases'
 import { comparisonSpotlight } from '../data/nav'
@@ -26,15 +26,6 @@ const subscribeOutcome = subscribeOutcomeFrom(typeof query !== 'undefined' ? que
  *                                        /coming-soon before this file ran
  *   siteMode here                        the in-page gate, which hides
  *                                        .site-content and shows .mode-screen
- *
- * Flipping only the env var would have served this page with its own holding
- * card over it. Set siteMode back to 'coming-soon' to close it again; the
- * bypass token below is what /?preview= expects while it is closed.
- *
- * While the site is live the holding card and its unlock script are not
- * rendered at all. They used to ship hidden on every visit: a second <h1>
- * and a second subscribe form in the markup, and a script that existed only
- * to find out it had nothing to do.
  */
 const siteMode = 'live'
 const comingSoonBypassEnabled = true
@@ -46,10 +37,6 @@ const siteUrl = 'https://stacksjs.com'
 const pageTitle = 'Stacks - The all-in-one TypeScript framework'
 const canonicalPath = '/'
 const siteDescription = 'Stacks is the all-in-one TypeScript framework. Auth, an ORM, a CMS, commerce, AI, queues, mail, an admin dashboard, and cloud deploys in one install, with one UI for web, desktop, and mobile.'
-
-// Structured data. Built as a string here so the @-prefixed schema.org keys
-// (@context, @type) never reach the stx directive scanner; emitted raw in the
-// head with {!! jsonLd !!}.
 const pageDescription = siteDescription
 
 const jsonLd = JSON.stringify({
@@ -74,10 +61,6 @@ const jsonLd = JSON.stringify({
       license: 'https://opensource.org/licenses/MIT',
       isAccessibleForFree: true,
     },
-    // The same questions and answers the page shows, from the same list.
-    // Google no longer draws FAQ rich results from this; it is here for the
-    // readers that still use it, answer engines among them, and it can only
-    // describe what a visitor can also read.
     {
       '@type': 'FAQPage',
       '@id': `${siteUrl}/#faq`,
@@ -90,10 +73,6 @@ const jsonLd = JSON.stringify({
   ],
 })
 
-/*
- * The questions, flattened for the template: it reads one level of property
- * and never has to ask whether an answer has a link.
- */
 const homeFaqs = faqs.map((faq, i) => ({
   question: faq.question,
   answer: faq.answer,
@@ -106,13 +85,62 @@ const homeFaqs = faqs.map((faq, i) => ({
 const featureFor = (slug: string) => features.find(feature => feature.slug === slug)
 
 /*
- * The hero's code window. Five real files, one per layer, and every one is
- * the same sample its feature page shows, read from resources/data/features.ts
- * and highlighted at render time. The tabs are radio inputs and CSS, not a
- * script: they work with JavaScript off, and arrow keys move between them the
- * way a native radio group does.
+ * Pre-rendered hero terminal choreography. Every line carries explicit CSS
+ * timeline variables (`--delay`, `--chars`, `--dur`) so the syntax-highlighted
+ * markup ships complete in HTML with zero layout shift and zero client JS.
  */
-const heroTabs = [
+const heroAgentEvents = heroScene.agentEvents.map((event) => {
+  const promptText = event.text ?? ''
+  const chars = Math.max(promptText.length, 1)
+  const durMs = Math.min(900, Math.max(320, chars * 16))
+  return {
+    kind: event.kind,
+    label: event.label ?? '',
+    detail: event.detail ?? '',
+    promptHtml: event.kind === 'prompt' ? highlightCli(promptText) : '',
+    diffHtml: event.kind === 'diff' && event.diff ? highlightDiff(event.diff) : '',
+    lineStyle: `--delay:${event.delayMs}ms`,
+    typeStyle: `--delay:${event.delayMs}ms;--chars:${chars};--dur:${durMs}ms`,
+  }
+})
+
+const heroDevLines = heroScene.devPane.map(line => ({
+  kind: line.kind,
+  prefix: line.prefix ?? '',
+  text: line.text,
+  html: line.kind === 'cmd' ? highlightCli(line.text) : '',
+  style: `--delay:${line.delayMs}ms`,
+}))
+
+const heroDeployLines = heroScene.deployPane.map(line => ({
+  kind: line.kind,
+  prefix: line.prefix ?? '',
+  text: line.text,
+  html: line.kind === 'cmd' ? highlightCli(line.text) : '',
+  style: `--delay:${line.delayMs}ms`,
+}))
+
+const heroPhoneEvents = heroScene.phoneEvents.map(event => ({
+  kind: event.kind,
+  label: event.label ?? '',
+  detail: event.detail,
+  style: `--delay:${event.delayMs}ms`,
+}))
+
+const heroPlatforms = [
+  { icon: 'i-hugeicons-globe-02', label: 'Web' },
+  { icon: 'i-hugeicons-computer', label: 'Desktop' },
+  { icon: 'i-hugeicons-apple', label: 'iOS & macOS' },
+  { icon: 'i-hugeicons-android', label: 'Android' },
+  { icon: 'i-hugeicons-cloud', label: 'Cloud' },
+]
+
+/*
+ * Five real Stacks source files, one per layer, read from features.ts and
+ * syntax-highlighted on the server. Radio inputs + CSS power the tabs with
+ * zero client JavaScript.
+ */
+const codeTabs = [
   { slug: 'application-core', label: 'Model' },
   { slug: 'queues-and-mail', label: 'Job' },
   { slug: 'ai', label: 'AI' },
@@ -121,8 +149,8 @@ const heroTabs = [
 ].map((tab, i) => {
   const feature = featureFor(tab.slug)
   return {
-    ...tab,
-    id: `hero-tab-${i}`,
+    label: tab.label,
+    id: `code-tab-${i}`,
     checked: i === 0 ? 'checked' : '',
     file: feature ? feature.page.code.file : '',
     html: feature ? highlight(feature.page.code.code) : '',
@@ -130,14 +158,112 @@ const heroTabs = [
 })
 
 /*
- * The bento. Every cell IS a feature: same title, blurb and order as the mega
- * menu and the /features pages, because all of them read features.ts. Each
- * feature also declares its own width and visual there, so the layout cannot
- * name a feature the list does not have.
- *
- * Everything a cell shows is precomputed here, the href included: stx's dev
- * server blanks `{{ x.slug }}` (stacksjs/stacks#2392), so the template never
- * reads a property by that name.
+ * Platform switcher targets for the "Write once. Ship five ways." card.
+ * Driven by radio inputs in CSS so switching Web / Desktop / Tray / iOS /
+ * Android works without JavaScript.
+ */
+const buildTargets = [
+  {
+    id: 'target-web',
+    icon: 'i-hugeicons-globe-02',
+    name: 'Web',
+    note: 'Server-rendered STX views with fine-grained signals, zero client bloat, and instant HMR.',
+    command: 'buddy dev',
+    buildCommand: 'buddy build',
+    commandHtml: highlightCli('buddy dev'),
+    buildHtml: highlightCli('buddy build'),
+    surfaceTitle: 'storefront.localhost',
+    surfaceBadge: 'SSR + HMR',
+    surfaceOutput: 'web, api, docs, admin on one port',
+    checked: 'checked',
+  },
+  {
+    id: 'target-desktop',
+    icon: 'i-hugeicons-computer',
+    name: 'Desktop',
+    note: 'Native Craft window on macOS, Windows, and Linux, or AppKit on macOS, sharing the same views.',
+    command: 'buddy dev:desktop',
+    buildCommand: 'buddy build:desktop',
+    commandHtml: highlightCli('buddy dev:desktop'),
+    buildHtml: highlightCli('buddy build:desktop'),
+    surfaceTitle: 'Storefront.app',
+    surfaceBadge: 'macOS / Win / Linux',
+    surfaceOutput: 'native window + notarized DMG release',
+    checked: '',
+  },
+  {
+    id: 'target-tray',
+    icon: 'i-hugeicons-menu-square',
+    name: 'System tray',
+    note: 'Menu-bar and taskbar utility built directly from your STX components and typed actions.',
+    command: 'buddy dev:tray',
+    buildCommand: 'buddy build:tray',
+    commandHtml: highlightCli('buddy dev:tray'),
+    buildHtml: highlightCli('buddy build:tray'),
+    surfaceTitle: 'Menu Bar Utility',
+    surfaceBadge: 'Tray Shell',
+    surfaceOutput: 'instant popover + native notifications',
+    checked: '',
+  },
+  {
+    id: 'target-ios',
+    icon: 'i-hugeicons-apple',
+    name: 'iOS',
+    note: 'Native Craft shell configured in config/mobile.ts, live in Simulator with TestFlight builds.',
+    command: 'buddy dev:ios',
+    buildCommand: 'buddy build:ios',
+    commandHtml: highlightCli('buddy dev:ios'),
+    buildHtml: highlightCli('buddy build:ios'),
+    surfaceTitle: 'iPhone 16 Simulator',
+    surfaceBadge: 'Craft iOS',
+    surfaceOutput: 'native bridge + signed IPA archive',
+    checked: '',
+  },
+  {
+    id: 'target-android',
+    icon: 'i-hugeicons-android',
+    name: 'Android',
+    note: 'Native Android shell from the same config/mobile.ts, running live on emulator or device.',
+    command: 'buddy dev:android',
+    buildCommand: 'buddy build:android',
+    commandHtml: highlightCli('buddy dev:android'),
+    buildHtml: highlightCli('buddy build:android'),
+    surfaceTitle: 'Android Emulator',
+    surfaceBadge: 'Craft Android',
+    surfaceOutput: 'same views + signed AAB bundle',
+    checked: '',
+  },
+]
+
+const workflowCards = workflowHighlights.map(card => ({
+  id: card.id,
+  title: card.title,
+  body: card.body,
+  command: card.command,
+  commandHtml: highlightCli(card.command),
+  visual: card.visual,
+}))
+
+const dxItems = dxPrimitives.map((item, i) => ({
+  id: item.id,
+  index: i + 1,
+  title: item.title,
+  command: item.command,
+  commandHtml: highlightCli(item.command),
+  paneTitle: item.paneTitle,
+  checked: i === 0 ? 'checked' : '',
+  lines: item.lines.map((line, lineIdx) => ({
+    kind: line.kind,
+    text: line.text,
+    html: line.kind === 'cmd' ? highlightCli(line.text) : '',
+    meta: line.meta ?? '',
+    style: `--delay:${lineIdx * 90}ms`,
+  })),
+}))
+
+/*
+ * Full feature bento cells derived directly from features.ts so the home page
+ * and mega menu never drift. Precomputes href so stx never reads `.slug`.
  */
 const bentoCells = features.map((feature) => {
   const tone = feature.bento.tone ? ` bento-cell--${feature.bento.tone}` : ''
@@ -151,22 +277,11 @@ const bentoCells = features.map((feature) => {
     style: `--cols: ${feature.bento.cols}`,
     visual: feature.bento.visual || '',
     command: feature.page.commands[0],
-    // The top of the file is the part that says what the file is. The cell
-    // is as tall as its row, so it is handed more lines than it can show and
-    // clips them, instead of showing a dozen above an empty half.
     codeFile: feature.page.code.file,
-    codeHtml: feature.bento.visual === 'code' ? highlight(feature.page.code.code.split('\n').slice(0, 24).join('\n')) : '',
+    codeHtml: feature.bento.visual === 'code' ? highlight(feature.page.code.code.split('\n').slice(0, 20).join('\n')) : '',
     capabilities: feature.page.capabilities.slice(0, 6).map(capability => capability.title),
   }
 })
-
-const buildTargets = [
-  { icon: 'i-hugeicons-globe-02', name: 'Web', note: 'Server-rendered STX views with fine-grained hydration and hot reload', command: 'buddy dev', buildCommand: 'buddy build' },
-  { icon: 'i-hugeicons-computer', name: 'Desktop', note: 'Native Craft window on macOS, Windows, and Linux, or AppKit on macOS', command: 'buddy dev:desktop', buildCommand: 'buddy build:desktop' },
-  { icon: 'i-hugeicons-menu-square', name: 'System tray', note: 'Menu-bar and taskbar utility built from the same views', command: 'buddy dev:tray', buildCommand: 'buddy build:tray' },
-  { icon: 'i-hugeicons-apple', name: 'iOS', note: 'Native Craft shell from config/mobile.ts, live in the Simulator', command: 'buddy dev:ios', buildCommand: 'buddy build:ios' },
-  { icon: 'i-hugeicons-android', name: 'Android', note: 'Native Craft shell from the same config, live on emulator or device', command: 'buddy dev:android', buildCommand: 'buddy build:android' },
-]
 
 const aiProviders = ['Anthropic', 'OpenAI', 'Ollama', 'Bedrock']
 const aiExtras = ['RAG', 'Embeddings', 'MCP client', 'Streaming']
@@ -177,81 +292,38 @@ const deployLines = [
   { name: 'cloud', note: 'DNS, CDN, TLS, mail' },
 ]
 
-/*
- * The long tail. Each is real, first-party, and on the same config and types
- * as the features above, but has no page of its own yet, which is why
- * they are a list rather than cells. Nothing here repeats a bento feature,
- * and nothing is a stub: every entry was checked against its package or its
- * buddy command (October 2026), so add to it the same way.
- */
 const longTail = [
-  { icon: 'i-hugeicons-credit-card', label: 'Stripe billing and Connect' },
+  { icon: 'i-hugeicons-credit-card', label: 'Stripe billing & Connect' },
   { icon: 'i-hugeicons-key-01', label: 'OAuth 2 server' },
-  { icon: 'i-hugeicons-shield-01', label: 'SOC 2, HIPAA & GDPR compliance' },
-  { icon: 'i-hugeicons-paint-board', label: 'Visual Page Builder & AI studio' },
+  { icon: 'i-hugeicons-shield-01', label: 'SOC 2, HIPAA & GDPR' },
+  { icon: 'i-hugeicons-paint-board', label: 'Visual Page Builder' },
   { icon: 'i-hugeicons-flash', label: 'Cache' },
   { icon: 'i-hugeicons-checkmark-badge-01', label: 'Validation' },
   { icon: 'i-hugeicons-translate', label: 'i18n' },
   { icon: 'i-hugeicons-flag-02', label: 'Feature flags' },
   { icon: 'i-hugeicons-chart-line-data-01', label: 'Analytics' },
   { icon: 'i-hugeicons-news', label: 'Newsletters' },
-  { icon: 'i-hugeicons-message-01', label: 'SMS' },
-  { icon: 'i-hugeicons-smart-phone-01', label: 'Push' },
-  { icon: 'i-hugeicons-call', label: 'Phone numbers' },
+  { icon: 'i-hugeicons-message-01', label: 'SMS & Push' },
   { icon: 'i-hugeicons-bubble-chat', label: 'Slack, Discord, Teams' },
-  { icon: 'i-hugeicons-share-01', label: 'Social posting' },
   { icon: 'i-hugeicons-calendar-03', label: 'Scheduler' },
   { icon: 'i-hugeicons-database-02', label: 'Database backups' },
   { icon: 'i-hugeicons-undo-02', label: 'Deploy rollback' },
-  { icon: 'i-hugeicons-wrench-01', label: 'Maintenance mode' },
-  { icon: 'i-hugeicons-link-square-01', label: 'Public share tunnels' },
-  { icon: 'i-hugeicons-globe-02', label: 'Domains and DNS' },
+  { icon: 'i-hugeicons-link-square-01', label: 'Share tunnels' },
+  { icon: 'i-hugeicons-globe-02', label: 'Domains & DNS' },
   { icon: 'i-hugeicons-lock-password', label: 'Encrypted env' },
-  { icon: 'i-hugeicons-lock-key', label: 'Encryption and hashing' },
-  { icon: 'i-hugeicons-file-01', label: 'Logging' },
-  { icon: 'i-hugeicons-alert-02', label: 'Error pages' },
-  { icon: 'i-hugeicons-kanban', label: 'Kanban boards' },
-  { icon: 'i-hugeicons-task-01', label: 'Forms' },
-  { icon: 'i-hugeicons-chart-bar-line', label: 'Charts' },
+  { icon: 'i-hugeicons-kanban', label: 'Kanban & Charts' },
   { icon: 'i-hugeicons-layers-02', label: 'Multisite' },
-  { icon: 'i-hugeicons-image-01', label: 'OG images and app icons' },
   { icon: 'i-hugeicons-puzzle', label: 'Browser extensions' },
-  { icon: 'i-hugeicons-code', label: '170+ composables' },
   { icon: 'i-hugeicons-bug-01', label: 'Built-in debugbar' },
-  { icon: 'i-hugeicons-camera-01', label: 'Screen & story docs' },
   { icon: 'i-hugeicons-computer-terminal-01', label: 'Tinker REPL' },
-  { icon: 'i-hugeicons-source-code-square', label: 'VS Code extension' },
-  { icon: 'i-hugeicons-magic-wand-01', label: 'Linting and formatting' },
-]
-
-const startSteps = [
-  { icon: 'i-hugeicons-package-open', title: 'Install Pantry', text: 'Provisions Bun, Git, SQLite, and every tool the project declares.', command: 'curl -fsSL https://pantry.dev | bash' },
-  { icon: 'i-hugeicons-magic-wand-01', title: 'Create a project', text: 'Scaffolds the app, its config, and its toolchain in one pass.', command: 'panx buddy new my-app' },
-  { icon: 'i-hugeicons-computer-terminal-01', title: 'Develop', text: 'Serves the frontend, API, docs, and dashboard with hot reload.', command: 'buddy dev' },
-  { icon: 'i-hugeicons-rocket-01', title: 'Deploy', text: 'Builds every surface and publishes the infrastructure behind it.', command: 'buddy deploy' },
-]
-
-const dxCapabilities = [
-  { icon: 'i-hugeicons-file-02', title: 'AGENTS.md, checked in', text: 'The file a coding agent reads first, versioned with the code it describes.' },
-  { icon: 'i-hugeicons-ai-brain-01', title: 'A skill per subsystem', text: 'From auth to deploys, so an agent reaches for the real API instead of guessing one.' },
-  { icon: 'i-hugeicons-source-code-square', title: 'Typed end to end', text: 'Model, migration, API, and view are typed against each other. A rename is everywhere or it does not compile.' },
-  { icon: 'i-hugeicons-checkmark-circle-02', title: 'One way to check', text: 'buddy lint, typecheck, and test gate a human pull request and an agent the same way.' },
-]
-
-const agentTree = [
-  { depth: 0, icon: 'i-hugeicons-file-02', name: 'AGENTS.md', note: 'you write this', source: true },
-  { depth: 0, icon: 'i-hugeicons-file-01', name: 'CLAUDE.md', note: 'generated', source: false },
-  { depth: 0, icon: 'i-hugeicons-folder-01', name: '.claude/skills/', note: '220+ skills', source: false },
-  { depth: 1, icon: 'i-hugeicons-file-01', name: 'stacks-models/SKILL.md', note: '', source: false },
-  { depth: 1, icon: 'i-hugeicons-file-01', name: 'stacks-deploy/SKILL.md', note: '', source: false },
-  { depth: 0, icon: 'i-hugeicons-folder-01', name: '.cursor/rules/', note: 'generated', source: false },
+  { icon: 'i-hugeicons-magic-wand-01', label: 'Pickier linting' },
 ]
 
 const deployTargets = [
   { icon: 'i-hugeicons-server-stack-01', label: 'Hetzner' },
   { icon: 'i-hugeicons-cloud', label: 'AWS' },
   { icon: 'i-hugeicons-computer-terminal-01', label: 'Any box over SSH' },
-  { icon: 'i-hugeicons-hard-drive', label: 'A Raspberry Pi' },
+  { icon: 'i-hugeicons-hard-drive', label: 'Raspberry Pi' },
 ]
 
 const deploySurfaces = [
@@ -264,13 +336,8 @@ const deploySurfaces = [
 ]
 
 /*
- * The two hubs the nav opens as mega menus, given a landing on the page
- * itself: someone who scrolls rather than hovers should still meet them.
- *
- * Both samples are derived rather than listed, so neither can name a page
- * that stopped existing. The comparisons take the first two of each group
- * so the sample spans full-stack JS, TypeScript backends, the other
- * ecosystems, and the commerce platforms instead of eight flavours of one.
+ * Both hubs are derived directly from useCases and comparisonGroups so the
+ * home page never drifts from renamed slugs.
  */
 const homeUseCases = useCases.slice(0, 6).map(useCase => ({ title: useCase.title, icon: useCase.icon, href: `/use-cases/${useCase.slug}` }))
 
@@ -282,7 +349,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
   <head>
     @include('marketing-head')
   </head>
-  <body data-site-mode="{{ siteMode }}" data-coming-soon-bypass-enabled="{{ comingSoonBypassEnabled }}" data-coming-soon-bypass="{{ comingSoonBypassToken }}">
+  <body data-home-bento="true" data-site-mode="{{ siteMode }}" data-coming-soon-bypass-enabled="{{ comingSoonBypassEnabled }}" data-coming-soon-bypass="{{ comingSoonBypassToken }}">
     @if (siteMode !== 'live')
     <section class="mode-screen" aria-labelledby="coming-soon-heading">
       <div class="mode-card">
@@ -297,13 +364,13 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
             <SubscribeForm client="interaction" source="coming-soon" label="Notify me" buttonClass="button primary" successText="You are on the list. We will write the moment the trail opens." />
           </div>
           <div class="mode-meta">
-            <a class="mode-textlink" href="/blog/introducing-stacks" data-no-router>Read “Introducing Stacks”</a>
+            <a class="mode-textlink" href="/blog/introducing-stacks" data-no-router>Read "Introducing Stacks"</a>
             <span class="mode-social">
               <a href="https://bsky.app/profile/stacksjs.com" target="_blank" rel="noopener" aria-label="Stacks on Bluesky">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10.8c-1.087-2.114-4.046-6.053-6.798-7.995C2.566.944 1.561 1.266.902 1.565.139 1.908 0 3.08 0 3.768c0 .69.378 5.65.624 6.479.815 2.736 3.713 3.66 6.383 3.364.136-.02.275-.038.415-.056-.138.022-.276.04-.415.056-3.912.58-7.387 2.005-2.83 7.078 5.013 5.19 6.87-1.113 7.823-4.308.953 3.195 2.05 9.271 7.733 4.308 4.267-4.308 1.172-6.498-2.74-7.078a8.741 8.741 0 0 1-.415-.056c.14.017.279.036.415.056 2.67.297 5.568-.628 6.383-3.364.246-.828.624-5.789.624-6.478 0-.69-.139-1.861-.902-2.206-.658-.298-1.664-.62-4.3 1.24C16.046 4.748 13.087 8.687 12 10.8Z"/></svg>
+                <i class="i-hugeicons-share-01" aria-hidden="true"></i>
               </a>
               <a href="https://github.com/stacksjs" target="_blank" rel="noopener" aria-label="Stacks on GitHub">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+                <i class="i-hugeicons-github" aria-hidden="true"></i>
               </a>
             </span>
           </div>
@@ -315,49 +382,261 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
     <div class="site-content">
       @include('marketing-nav')
 
-      <main class="home" id="main-content">
-        <section class="home-hero site-shell" aria-labelledby="hero-heading">
-          <div class="home-hero-copy">
-            <a class="home-badge" href="/blog/introducing-stacks" data-no-router>
-              <span class="home-badge-tag">Open source</span>
-              Introducing Stacks
-              <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
-            </a>
-            <h1 id="hero-heading" class="home-title">The whole stack, <span>one framework.</span></h1>
-            <p class="home-lede">
-              The all-in-one TypeScript framework. Models, auth, CMS, commerce, AI, queues, and cloud deploys in one typed codebase, with nothing to stitch together. Ship it to web, desktop, and mobile.
-            </p>
-            <div class="home-actions">
-              <a class="button primary" href="#start">Get started<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
-              <a class="button" href="/docs" data-no-router>Read the docs</a>
+      <main class="home home-bento" id="main-content">
+        {{-- Band 1: Rex-style 3-column full-viewport bento masthead --}}
+        <section class="home-hero" aria-labelledby="hero-heading">
+          <input type="checkbox" id="hero-pause" class="hero-pause-input">
+
+          <div class="bento-pane hero-pitch">
+            <div class="hero-pitch-top">
+              <a class="hero-announcement" href="/blog/introducing-stacks" data-no-router>
+                <span class="hero-announcement-dot" aria-hidden="true"></span>
+                <span>Open source</span>
+                <span class="hero-announcement-sep" aria-hidden="true">/</span>
+                <span>Introducing Stacks</span>
+                <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+              </a>
             </div>
-            <button type="button" class="copy-trigger hero-install" data-copy="panx buddy new my-app" aria-label="Copy install command: panx buddy new my-app">
-              <span class="home-prompt">$</span>
-              <code>panx buddy new my-app</code>
-              <span class="copy-state" aria-hidden="true">
-                <i class="copy-icon i-hugeicons-copy-01"></i>
-                <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
-              </span>
-            </button>
+
+            <div class="hero-pitch-main">
+              <img class="hero-mark" src="/images/logos/favicon.svg" alt="Stacks mark" width="64" height="64" decoding="async">
+              <h1 id="hero-heading" class="hero-title">
+                Meet Stacks.
+                <span>The all-in-one TypeScript framework.</span>
+              </h1>
+
+              <div class="hero-ctas">
+                <a class="rex-pill rex-pill--primary" href="#start">
+                  <span class="rex-pill-disc" aria-hidden="true"><i class="i-hugeicons-arrow-down-01"></i></span>
+                  <span>Get started</span>
+                </a>
+                <a class="rex-pill rex-pill--secondary" href="/docs" data-no-router>Docs</a>
+              </div>
+
+              <button type="button" class="copy-trigger hero-install" data-copy="panx buddy new my-app" aria-label="Copy install command: panx buddy new my-app">
+                <span class="home-prompt" aria-hidden="true">$</span>
+                <code>panx buddy new my-app</code>
+                <span class="copy-state" aria-hidden="true">
+                  <i class="copy-icon i-hugeicons-copy-01"></i>
+                  <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
+                </span>
+              </button>
+
+              <ul class="hero-platforms" aria-label="Supported targets">
+                @foreach (heroPlatforms as platform)
+                  <li title="{{ platform.label }}">
+                    <i class="{{ platform.icon }}" aria-hidden="true"></i>
+                    <span class="sr-only">{{ platform.label }}</span>
+                  </li>
+                @endforeach
+              </ul>
+            </div>
           </div>
 
-          <div class="home-hero-visual">
+          <div class="bento-pane hero-backdrop hero-desktop-card" aria-label="Live Stacks workspace showing coding agent, dev server, and deploy output">
+            <div class="hero-window">
+              <div class="hero-window-bar">
+                <span class="hero-window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="hero-window-project">
+                  <i class="i-hugeicons-folder-01" aria-hidden="true"></i>
+                  <strong>{{ heroScene.workspace }}</strong>
+                  <span>{{ heroScene.branch }}</span>
+                </span>
+                <div class="hero-window-tabs" aria-hidden="true">
+                  @foreach (heroScene.tabs as tab)
+                    <span class="hero-window-tab {{ tab.active ? 'hero-window-tab--active' : '' }}">
+                      <i class="{{ tab.icon }}"></i>
+                      {{ tab.label }}
+                    </span>
+                  @endforeach
+                </div>
+              </div>
+
+              <div class="hero-window-grid">
+                <div class="hero-pane hero-pane--agent">
+                  <div class="hero-pane-head">
+                    <span><i class="i-hugeicons-ai-brain-01" aria-hidden="true"></i>Agent ~/{{ heroScene.workspace }}</span>
+                    <span class="hero-pane-meta">220 skills</span>
+                  </div>
+
+                  <div class="hero-pane-body">
+                    @foreach (heroAgentEvents as event)
+                      @if (event.kind === 'prompt')
+                        <div class="term-row term-row--prompt term-anim term-line" style="{{ event.lineStyle }}">
+                          <span class="term-caret-prefix" aria-hidden="true">&gt;</span>
+                          <span class="term-anim term-type" style="{{ event.typeStyle }}">{!! event.promptHtml !!}</span>
+                        </div>
+                      @endif
+                      @if (event.kind === 'tool')
+                        <div class="term-row term-row--tool term-anim term-line" style="{{ event.lineStyle }}">
+                          <span class="term-bullet" aria-hidden="true"></span>
+                          <span class="term-call"><strong>{{ event.label }}</strong><span class="term-dim">(</span><span class="term-path">{{ event.detail }}</span><span class="term-dim">)</span></span>
+                        </div>
+                      @endif
+                      @if (event.kind === 'result')
+                        <div class="term-row term-row--sub term-anim term-line" style="{{ event.lineStyle }}">
+                          <span class="term-tree" aria-hidden="true">└</span>
+                          <span>{{ event.detail }}</span>
+                        </div>
+                      @endif
+                      @if (event.kind === 'diff')
+                        <div class="term-diff term-anim term-line" style="{{ event.lineStyle }}">{!! event.diffHtml !!}</div>
+                      @endif
+                      @if (event.kind === 'pass')
+                        <div class="term-row term-row--pass term-anim term-line" style="{{ event.lineStyle }}">
+                          <span class="term-tree" aria-hidden="true">└</span>
+                          <i class="i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+                          <span>{{ event.detail }}</span>
+                        </div>
+                      @endif
+                      @if (event.kind === 'note')
+                        <div class="term-row term-row--note term-anim term-line" style="{{ event.lineStyle }}">
+                          <span class="term-bullet term-bullet--soft" aria-hidden="true"></span>
+                          <span>{{ event.detail }}</span>
+                        </div>
+                      @endif
+                    @endforeach
+                  </div>
+
+                  <div class="hero-pane-input" aria-hidden="true">
+                    <span class="term-status">
+                      <span class="term-pulse term-anim"></span>
+                      <span>Ready for next change</span>
+                    </span>
+                    <div class="hero-input-box">
+                      <span>&gt;</span>
+                      <span class="term-caret term-anim"></span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="hero-pane-stack">
+                  <div class="hero-pane hero-pane--dev">
+                    <div class="hero-pane-head">
+                      <span><i class="i-hugeicons-flash" aria-hidden="true"></i>buddy dev</span>
+                      <span class="hero-pane-meta">~/{{ heroScene.workspace }}</span>
+                    </div>
+                    <div class="hero-pane-body">
+                      @foreach (heroDevLines as line)
+                        <div class="term-row term-row--{{ line.kind }} term-anim term-line" style="{{ line.style }}">
+                          @if (line.prefix)
+                            <span class="term-prefix">{{ line.prefix }}</span>
+                          @endif
+                          @if (line.kind === 'cmd')
+                            <span>{!! line.html !!}</span>
+                          @else
+                            <span>{{ line.text }}</span>
+                          @endif
+                        </div>
+                      @endforeach
+                    </div>
+                  </div>
+
+                  <div class="hero-pane hero-pane--deploy">
+                    <div class="hero-pane-head">
+                      <span><i class="i-hugeicons-rocket-01" aria-hidden="true"></i>buddy deploy</span>
+                      <span class="hero-pane-meta">cloud.ts</span>
+                    </div>
+                    <div class="hero-pane-body">
+                      @foreach (heroDeployLines as line)
+                        <div class="term-row term-row--{{ line.kind }} term-anim term-line" style="{{ line.style }}">
+                          @if (line.prefix)
+                            <span class="term-prefix">{{ line.prefix }}</span>
+                          @endif
+                          @if (line.kind === 'ok')
+                            <i class="i-hugeicons-tick-02" aria-hidden="true"></i>
+                          @endif
+                          @if (line.kind === 'cmd')
+                            <span>{!! line.html !!}</span>
+                          @else
+                            <span>{{ line.text }}</span>
+                          @endif
+                        </div>
+                      @endforeach
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="hero-dock" aria-hidden="true">
+              <span class="hero-dock-item"><i class="i-hugeicons-folder-01"></i></span>
+              <span class="hero-dock-item"><i class="i-hugeicons-globe-02"></i></span>
+              <span class="hero-dock-item hero-dock-item--active">
+                <img src="/images/logos/favicon.svg" alt="" width="24" height="24">
+              </span>
+              <span class="hero-dock-item"><i class="i-hugeicons-computer-terminal-01"></i></span>
+              <span class="hero-dock-item"><i class="i-hugeicons-settings-01"></i></span>
+            </div>
+
+            <label for="hero-pause" class="hero-pause-btn" title="Pause or resume hero animation" aria-label="Pause or resume hero animation">
+              <i class="hero-pause-icon i-hugeicons-pause" aria-hidden="true"></i>
+              <i class="hero-play-icon i-hugeicons-play" aria-hidden="true"></i>
+            </label>
+          </div>
+
+          <div class="bento-pane hero-backdrop hero-phone-card" aria-label="Synchronized Craft iOS shell preview">
+            <div class="hero-phone">
+              <div class="hero-phone-status" aria-hidden="true">
+                <span>9:41</span>
+                <span class="hero-phone-island"></span>
+                <span class="hero-phone-signals"><i class="i-hugeicons-wifi-01"></i><i class="i-hugeicons-battery-full"></i></span>
+              </div>
+
+              <div class="hero-phone-header">
+                <img src="/images/logos/favicon.svg" alt="" width="22" height="22">
+                <div>
+                  <strong>{{ heroScene.workspace }}</strong>
+                  <span>Craft iOS · {{ heroScene.branch }}</span>
+                </div>
+              </div>
+
+              <div class="hero-phone-stream">
+                @foreach (heroPhoneEvents as event)
+                  <div class="phone-event phone-event--{{ event.kind }} term-anim term-line" style="{{ event.style }}">
+                    @if (event.label)
+                      <strong>{{ event.label }}</strong>
+                    @endif
+                    <span>{{ event.detail }}</span>
+                  </div>
+                @endforeach
+              </div>
+
+              <div class="hero-phone-bar" aria-hidden="true">
+                <span>&gt; buddy dev:ios</span>
+                <span class="term-caret term-anim"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {{-- Band 2: Full-bleed Product Intro + Real 5-Layer Stacks Code Explorer --}}
+        <section class="bento-pane intro-card rise" aria-labelledby="intro-heading">
+          <div class="intro-copy">
+            <div class="inline-lead-group">
+              <h2 id="intro-heading" class="inline-lead">Stacks is an all-in-one TypeScript framework built for shipping full products without glue code.</h2>
+              <p class="inline-lead-muted">Models generate migrations, routes infer typed API clients, and one codebase ships to web, native Craft desktop windows, iOS, Android, and servers you own.</p>
+            </div>
+            <p class="intro-coda">All in one install, running natively on Bun.</p>
+          </div>
+
+          <div class="intro-code-stage">
             <div class="home-code" role="group" aria-label="Real Stacks files, one per layer">
-              @foreach (heroTabs as tab)
-                <input class="home-tab-input" type="radio" name="hero-tab" id="{{ tab.id }}" {{ tab.checked }}>
+              @foreach (codeTabs as tab)
+                <input class="home-tab-input" type="radio" name="code-tab" id="{{ tab.id }}" {{ tab.checked }}>
               @endforeach
 
               <div class="home-code-bar">
                 <span class="home-code-dots" aria-hidden="true"><i></i><i></i><i></i></span>
                 <div class="home-tabs">
-                  @foreach (heroTabs as tab)
+                  @foreach (codeTabs as tab)
                     <label class="home-tab" for="{{ tab.id }}">{{ tab.label }}</label>
                   @endforeach
                 </div>
               </div>
 
               <div class="home-code-panes">
-                @foreach (heroTabs as tab)
+                @foreach (codeTabs as tab)
                   <div class="home-code-pane">
                     <span class="home-code-file"><i class="i-hugeicons-source-code-square" aria-hidden="true"></i>{{ tab.file }}</span>
                     <pre><code>{!! tab.html !!}</code></pre>
@@ -365,48 +644,265 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                 @endforeach
               </div>
 
-              <div class="home-code-foot"><span class="home-prompt">$</span> buddy dev <span class="home-ok">ready</span> <span class="home-dim">web, api, docs, dashboard on stacks.localhost</span></div>
+              <div class="home-code-foot">
+                <span class="home-prompt">$</span> buddy dev <span class="home-ok">ready</span> <span class="home-dim">web, api, docs, dashboard on stacks.localhost</span>
+              </div>
             </div>
+          </div>
+
+          <div class="intro-stats" aria-label="What ships in the box">
+            @foreach (stats as stat)
+              <div class="intro-stat">
+                <strong>{{ stat.value }}</strong>
+                <span>{{ stat.label }}</span>
+              </div>
+            @endforeach
           </div>
         </section>
 
-        <section class="home-stats site-shell" aria-label="What ships in the box">
-          @foreach (stats as stat)
-            <div class="home-stat">
-              <strong>{{ stat.value }}</strong>
-              <span>{{ stat.label }}</span>
+        {{-- Band 3: 2-Column Split Row: Production Proof + 5-Target Platform Switcher --}}
+        <div class="bento-pair">
+          <section id="production" class="bento-pane story-card rise" aria-labelledby="production-heading">
+            <div class="story-copy">
+              <h2 id="production-heading" class="inline-lead">
+                Five products in production today.
+                <span class="inline-lead-muted">
+                  Each one is a real Stacks application built from the models, queues, mail, dashboard, and deploys on this page. Four of them are open source.
+                </span>
+              </h2>
             </div>
+
+            <ul class="proof-list">
+              @foreach (showcase as product)
+                <li>
+                  <a class="proof-row" href="{{ product.url }}" rel="noopener" data-no-router>
+                    <span class="proof-icon" aria-hidden="true"><i class="{{ product.icon }}"></i></span>
+                    <span class="proof-body">
+                      <strong>{{ product.name }}</strong>
+                      <span>{{ product.what }}</span>
+                    </span>
+                    <span class="proof-host">{{ product.host }}<i class="i-hugeicons-arrow-up-right-01" aria-hidden="true"></i></span>
+                  </a>
+                </li>
+              @endforeach
+            </ul>
+          </section>
+
+          <section id="builds" class="bento-pane builds-card rise" aria-labelledby="builds-heading">
+            @foreach (buildTargets as target)
+              <input type="radio" name="target-tab" id="{{ target.id }}" class="target-radio" {{ target.checked }}>
+            @endforeach
+
+            <div class="builds-copy">
+              <h2 id="builds-heading" class="inline-lead">
+                Write the UI once. Ship it five ways.
+                <span class="inline-lead-muted">
+                  The STX views and components you write for the web run inside native Craft windows, system trays, and iOS and Android shells.
+                </span>
+              </h2>
+            </div>
+
+            <div class="target-pills" role="tablist" aria-label="Build targets">
+              @foreach (buildTargets as target)
+                <label class="target-pill" for="{{ target.id }}">
+                  <i class="{{ target.icon }}" aria-hidden="true"></i>
+                  <span>{{ target.name }}</span>
+                </label>
+              @endforeach
+            </div>
+
+            <div class="target-panels">
+              @foreach (buildTargets as target)
+                <div class="target-panel">
+                  <div class="target-stage">
+                    <div class="target-stage-head">
+                      <span class="target-stage-title"><i class="{{ target.icon }}" aria-hidden="true"></i>{{ target.surfaceTitle }}</span>
+                      <span class="target-stage-badge">{{ target.surfaceBadge }}</span>
+                    </div>
+                    <p class="target-stage-note">{{ target.note }}</p>
+                    <div class="target-stage-foot">
+                      <i class="i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+                      <span>{{ target.surfaceOutput }}</span>
+                    </div>
+                  </div>
+
+                  <div class="target-commands">
+                    <button type="button" class="copy-trigger target-cmd" data-copy="{{ target.command }}" aria-label="Copy command: {{ target.command }}">
+                      <span class="home-prompt" aria-hidden="true">$</span>
+                      <code>{!! target.commandHtml !!}</code>
+                      <span class="copy-state" aria-hidden="true">
+                        <i class="copy-icon i-hugeicons-copy-01"></i>
+                        <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
+                      </span>
+                    </button>
+                    <button type="button" class="copy-trigger target-cmd" data-copy="{{ target.buildCommand }}" aria-label="Copy command: {{ target.buildCommand }}">
+                      <span class="home-prompt" aria-hidden="true">$</span>
+                      <code>{!! target.buildHtml !!}</code>
+                      <span class="copy-state" aria-hidden="true">
+                        <i class="copy-icon i-hugeicons-copy-01"></i>
+                        <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              @endforeach
+            </div>
+
+            <div class="builds-foot">
+              <div class="builds-files" aria-hidden="true">
+                <span><i class="i-hugeicons-folder-01"></i>resources/views/</span>
+                <span><i class="i-hugeicons-file-01"></i>config/desktop.ts</span>
+                <span><i class="i-hugeicons-file-01"></i>config/mobile.ts</span>
+              </div>
+              <a class="rex-link" href="/features/native-apps">How native builds work<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+            </div>
+          </section>
+        </div>
+
+        {{-- Band 4: 3-Up Workflow Highlights Row (#start) --}}
+        <section id="start" class="bento-triple" aria-label="From an empty folder to production">
+          @foreach (workflowCards as card)
+            <article class="bento-pane transfer-card rise">
+              <div class="transfer-scene" aria-hidden="true">
+                @if (card.visual === 'toolchain')
+                  <div class="mini-term">
+                    <div class="mini-term-row"><span class="home-prompt">$</span> curl -fsSL https://pantry.dev | bash</div>
+                    <div class="mini-term-row mini-term-ok"><i class="i-hugeicons-tick-02"></i>Bun 1.4.4 · SQLite 3.55 · Git</div>
+                    <div class="mini-term-row"><span class="home-prompt">$</span> panx buddy new my-app</div>
+                  </div>
+                @endif
+                @if (card.visual === 'migration')
+                  <div class="mini-term">
+                    <div class="mini-term-row mini-term-add">+ status: { validation: schema.string() }</div>
+                    <div class="mini-term-row mini-term-ok"><i class="i-hugeicons-tick-02"></i>0004-add-order-status.sql</div>
+                    <div class="mini-term-row mini-term-dim">types + OpenAPI updated</div>
+                  </div>
+                @endif
+                @if (card.visual === 'deploy')
+                  <div class="mini-term">
+                    <div class="mini-term-row mini-term-ok"><i class="i-hugeicons-tick-02"></i>web + docs + blog + api</div>
+                    <div class="mini-term-row mini-term-ok"><i class="i-hugeicons-tick-02"></i>DNS, TLS, S3, transactional mail</div>
+                    <div class="mini-term-row mini-term-dim">Hetzner · AWS · SSH</div>
+                  </div>
+                @endif
+              </div>
+
+              <div class="transfer-copy">
+                <h2 class="inline-lead inline-lead--sm">
+                  {{ card.title }}
+                  <span class="inline-lead-muted">{{ card.body }}</span>
+                </h2>
+              </div>
+
+              <button type="button" class="copy-trigger transfer-cmd" data-copy="{{ card.command }}" aria-label="Copy command: {{ card.command }}">
+                <span class="home-prompt" aria-hidden="true">$</span>
+                <code>{!! card.commandHtml !!}</code>
+                <span class="copy-state" aria-hidden="true">
+                  <i class="copy-icon i-hugeicons-copy-01"></i>
+                  <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
+                </span>
+              </button>
+            </article>
           @endforeach
         </section>
 
-        <section id="production" class="home-section site-shell" aria-labelledby="production-heading">
-          <div class="home-head rise">
-            <h2 id="production-heading" class="home-h2">Products that run on it today.</h2>
-            <p class="home-sub">Five products in production, each one a Stacks application built from the models, queues, mail, dashboard, and deploys on this page. Four of them are open source.</p>
-          </div>
+        {{-- Band 5: Interactive 6-Step Buddy & Agent Scripting Accordion (#dx) --}}
+        <section id="dx" class="bento-pane dx-card rise" aria-labelledby="dx-heading">
+          @foreach (dxItems as item)
+            <input type="radio" name="dx-step" id="{{ item.id }}" class="dx-radio" {{ item.checked }}>
+          @endforeach
 
-          <ul class="proof rise">
-            @foreach (showcase as product)
-              <li>
-                <a class="proof-item" href="{{ product.url }}" rel="noopener" data-no-router>
-                  <span class="proof-name"><i class="{{ product.icon }}" aria-hidden="true"></i>{{ product.name }}</span>
-                  <span class="proof-what">{{ product.what }}</span>
-                  <span class="proof-host">{{ product.host }}<i class="i-hugeicons-arrow-up-right-01" aria-hidden="true"></i></span>
-                </a>
-              </li>
-            @endforeach
-          </ul>
+          <div class="dx-layout">
+            <div class="dx-left">
+              <h2 id="dx-heading" class="dx-title">A framework your team and agents can drive together.</h2>
+
+              <div class="dx-accordion" role="tablist" aria-label="Buddy CLI and coding agent workflow steps">
+                @foreach (dxItems as item)
+                  <div class="dx-step">
+                    <label class="dx-step-trigger" for="{{ item.id }}">
+                      <span class="dx-step-num">{{ item.index }}</span>
+                      <span class="dx-step-label">{{ item.title }}</span>
+                    </label>
+                    <div class="dx-step-code">
+                      <button type="button" class="copy-trigger dx-code-btn" data-copy="{{ item.command }}" aria-label="Copy command: {{ item.command }}">
+                        <span class="home-prompt" aria-hidden="true">$</span>
+                        <code>{!! item.commandHtml !!}</code>
+                        <span class="copy-state" aria-hidden="true">
+                          <i class="copy-icon i-hugeicons-copy-01"></i>
+                          <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                @endforeach
+              </div>
+
+              <div class="dx-footer">
+                <p>One checked-in AGENTS.md plus 220+ subsystem skills keeps Claude Code, Codex, Cursor, Copilot, and Gemini on the real API.</p>
+                <div class="dx-links">
+                  <a class="rex-pill rex-pill--subtle" href="/docs/skills" data-no-router>Browse 220+ skills<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+                  <a class="rex-pill rex-pill--subtle" href="https://github.com/stacksjs/stacks/blob/main/AGENTS.md">Read AGENTS.md<i class="i-hugeicons-arrow-up-right-01" aria-hidden="true"></i></a>
+                </div>
+              </div>
+            </div>
+
+            <div class="dx-right">
+              <div class="dx-stage-grid">
+                @foreach (dxItems as item)
+                  <div class="dx-pane">
+                    <div class="dx-pane-bar">
+                      <span class="hero-window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                      <span class="dx-pane-title">{{ item.paneTitle }}</span>
+                      <span class="dx-pane-badge">step {{ item.index }} / 6</span>
+                    </div>
+                    <div class="dx-pane-body">
+                      @foreach (item.lines as line)
+                        <div class="dx-line dx-line--{{ line.kind }}" style="{{ line.style }}">
+                          @if (line.kind === 'cmd')
+                            <span class="home-prompt" aria-hidden="true">$</span>
+                            <span>{!! line.html !!}</span>
+                          @endif
+                          @if (line.kind === 'ok')
+                            <i class="i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+                            <span>{{ line.text }}</span>
+                          @endif
+                          @if (line.kind === 'tree')
+                            <i class="i-hugeicons-file-02" aria-hidden="true"></i>
+                            <span class="dx-tree-name">{{ line.text }}</span>
+                            @if (line.meta)
+                              <em class="dx-tree-meta">{{ line.meta }}</em>
+                            @endif
+                          @endif
+                          @if (line.kind === 'diff-add')
+                            <span>{{ line.text }}</span>
+                          @endif
+                          @if (line.kind === 'info' || line.kind === 'dim')
+                            <span>{{ line.text }}</span>
+                          @endif
+                        </div>
+                      @endforeach
+                    </div>
+                  </div>
+                @endforeach
+              </div>
+            </div>
+          </div>
         </section>
 
-        <section id="platform" class="home-section site-shell" aria-labelledby="platform-heading">
-          <div class="home-head rise">
-            <h2 id="platform-heading" class="home-h2">Everything a product needs, in one install.</h2>
-            <p class="home-sub">Each system is first-party and shares the same types, config, and tooling. No glue code, no plugin roulette.</p>
+        {{-- Band 6: Platform Feature Bento (#platform) --}}
+        <section id="platform" class="bento-pane platform-card rise" aria-labelledby="platform-heading">
+          <div class="platform-head">
+            <h2 id="platform-heading" class="inline-lead">
+              Everything a product needs, in one install.
+              <span class="inline-lead-muted">
+                Every subsystem is first-party and shares the same types, config, and CLI. No glue code, no plugin roulette.
+              </span>
+            </h2>
           </div>
 
           <div class="bento">
             @foreach (bentoCells as cell)
-              <a class="{{ cell.className }} rise" style="{{ cell.style }}" href="{{ cell.href }}">
+              <a class="{{ cell.className }}" style="{{ cell.style }}" href="{{ cell.href }}">
                 <span class="bento-icon" aria-hidden="true"><i class="{{ cell.icon }}"></i></span>
                 <h3>{{ cell.title }}</h3>
                 <p>{{ cell.blurb }}</p>
@@ -470,141 +966,33 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
           </div>
         </section>
 
-        <section id="builds" class="home-section site-shell" aria-labelledby="builds-heading">
-          <div class="builds rise">
-            <div class="builds-source">
-              <h2 id="builds-heading" class="home-h2">Write the UI once. Develop and ship it five ways.</h2>
-              <p class="home-sub">The STX views, components, and routes you wrote for the web are the app. Every target gets its own live dev loop and matching production build, wrapped by Craft into a desktop window, a system tray, or a native iOS and Android shell.</p>
-              <div class="builds-files" aria-hidden="true">
-                <span><i class="i-hugeicons-folder-01"></i>resources/views/</span>
-                <span><i class="i-hugeicons-folder-01"></i>resources/components/</span>
-                <span><i class="i-hugeicons-file-01"></i>config/desktop.ts</span>
-                <span><i class="i-hugeicons-file-01"></i>config/mobile.ts</span>
-              </div>
-              <a class="button" href="/features/native-apps">How native builds work</a>
-            </div>
-
-            <ul class="builds-targets" aria-label="Build targets">
-              @foreach (buildTargets as target)
-                <li class="builds-target">
-                  <span class="builds-target-icon" aria-hidden="true"><i class="{{ target.icon }}"></i></span>
-                  <span class="builds-target-text">
-                    <strong>{{ target.name }}</strong>
-                    <span>{{ target.note }}</span>
-                  </span>
-                  <span class="builds-target-commands">
-                    <button type="button" class="copy-pill" data-copy="{{ target.command }}" aria-label="Copy command: {{ target.command }}"><code>{{ target.command }}</code></button>
-                    <button type="button" class="copy-pill" data-copy="{{ target.buildCommand }}" aria-label="Copy command: {{ target.buildCommand }}"><code class="builds-target-build">{{ target.buildCommand }}</code></button>
-                  </span>
-                </li>
-              @endforeach
-            </ul>
-          </div>
-        </section>
-
-        <section class="home-section site-shell" aria-labelledby="tail-heading">
-          <div class="rise tail">
-            <div>
-              <h2 id="tail-heading" class="home-h2">And the long tail, already in the box.</h2>
-              <p class="home-sub">The packages most apps end up hunting for one at a time, on the same config and types as everything above. Whole bundles install or uninstall with one command, so what you do not use is not loaded.</p>
-              <button type="button" class="copy-trigger tail-command" data-copy="buddy commerce:uninstall" aria-label="Copy command: buddy commerce:uninstall">
-                <span class="home-prompt" aria-hidden="true">$</span>
-                <span>buddy commerce:uninstall</span>
-                <span class="copy-state" aria-hidden="true">
-                  <i class="copy-icon i-hugeicons-copy-01"></i>
-                  <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
-                </span>
-              </button>
-            </div>
-            <ul class="tail-list">
-              @foreach (longTail as item)
-                <li><i class="{{ item.icon }}" aria-hidden="true"></i>{{ item.label }}</li>
-              @endforeach
-            </ul>
-          </div>
-        </section>
-
-        <section id="start" class="home-section site-shell" aria-labelledby="start-heading">
-          <div class="home-head home-head--center rise">
-            <h2 id="start-heading" class="home-h2">From an empty folder to production.</h2>
-            <p class="home-sub">Pantry installs the toolchain, Buddy does the rest. Four commands, and the last one is a deploy.</p>
-          </div>
-
-          <ol class="start">
-            @foreach (startSteps as step)
-              <li class="start-step rise">
-                <span class="start-icon" aria-hidden="true"><i class="{{ step.icon }}"></i></span>
-                <h3>{{ step.title }}</h3>
-                <p>{{ step.text }}</p>
-                <button type="button" class="start-code-copy copy-trigger" data-copy="{{ step.command }}" aria-label="Copy command: {{ step.command }}">
-                  <code>{{ step.command }}</code>
-                  <span class="copy-state" aria-hidden="true">
-                    <i class="copy-icon i-hugeicons-copy-01"></i>
-                    <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
-                  </span>
-                </button>
-              </li>
-            @endforeach
-          </ol>
-        </section>
-
-        <section id="dx" class="home-section site-shell" aria-labelledby="dx-heading">
-          <div class="dx rise">
-            <div class="dx-copy">
-              <span class="kicker">Developer and agent experience</span>
-              <h2 id="dx-heading" class="home-h2">Written for you. Legible to the agent next to you.</h2>
-              <p class="home-sub">buddy setup:ai turns one checked-in AGENTS.md into the files Claude Code, Codex, Cursor, Copilot, and Gemini each read, so every agent works from the same source.</p>
-
-              <ul class="dx-list">
-                @foreach (dxCapabilities as capability)
-                  <li>
-                    <i class="{{ capability.icon }}" aria-hidden="true"></i>
-                    <span><strong>{{ capability.title }}</strong>{{ capability.text }}</span>
-                  </li>
-                @endforeach
-              </ul>
-
-              <div class="home-actions">
-                <a class="button primary" href="/docs/skills" data-no-router>Browse the 220+ skills</a>
-                <a class="button" href="https://github.com/stacksjs/stacks/blob/main/AGENTS.md">Read AGENTS.md</a>
-              </div>
-            </div>
-
-            <div class="dx-tree" aria-label="What buddy setup:ai generates">
-              <div class="dx-tree-bar"><span class="home-prompt">$</span> buddy setup:ai</div>
-              <ul>
-                @foreach (agentTree as node)
-                  <li class="dx-node dx-node--d{{ node.depth }} {{ node.source ? 'dx-node--source' : '' }}">
-                    <i class="{{ node.icon }}" aria-hidden="true"></i>
-                    <span>{{ node.name }}</span>
-                    <em>{{ node.note }}</em>
-                  </li>
-                @endforeach
-              </ul>
-              <div class="dx-tree-foot"><span class="home-prompt">$</span> buddy lint &amp;&amp; buddy typecheck <span class="home-ok">0 errors</span></div>
-            </div>
-          </div>
-        </section>
-
-        <section id="deploy" class="home-section site-shell" aria-labelledby="deploy-heading">
-          <div class="rise ship">
+        {{-- Band 7: Cloud Deploys + Modular Long Tail Split Row (#deploy) --}}
+        <div class="bento-pair">
+          <section id="deploy" class="bento-pane ship-card rise" aria-labelledby="deploy-heading">
             <div class="ship-copy">
-              <h2 id="deploy-heading" class="home-h2">One command to production.</h2>
-              <p class="home-sub">buddy deploy builds the site, docs, blog, and API, then publishes DNS, TLS, storage, and mail from config/cloud.ts, to servers you own. A bad release rolls back with one command.</p>
+              <h2 id="deploy-heading" class="inline-lead inline-lead--invert">
+                One command to production.
+                <span class="inline-lead-muted">
+                  buddy deploy builds the site, docs, blog, and API, then publishes DNS, TLS, storage, and mail from config/cloud.ts to servers you own.
+                </span>
+              </h2>
+
               <button type="button" class="copy-trigger ship-command" data-copy="buddy deploy" aria-label="Copy command: buddy deploy">
-                <span class="home-prompt">$</span>
+                <span class="home-prompt" aria-hidden="true">$</span>
                 <span>buddy deploy</span>
                 <span class="copy-state" aria-hidden="true">
                   <i class="copy-icon i-hugeicons-copy-01"></i>
                   <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
                 </span>
               </button>
+
               <ul class="ship-targets" aria-label="Deploy targets">
                 @foreach (deployTargets as target)
                   <li><i class="{{ target.icon }}" aria-hidden="true"></i>{{ target.label }}</li>
                 @endforeach
               </ul>
             </div>
+
             <ol class="ship-steps">
               @foreach (deploySurfaces as surface)
                 <li>
@@ -614,42 +1002,88 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                 </li>
               @endforeach
             </ol>
+          </section>
+
+          <section class="bento-pane tail-card rise" aria-labelledby="tail-heading">
+            <div class="tail-copy">
+              <h2 id="tail-heading" class="inline-lead">
+                And the long tail, already in the box.
+                <span class="inline-lead-muted">
+                  Whole bundles install or uninstall with one command, so what you do not use is never loaded.
+                </span>
+              </h2>
+
+              <button type="button" class="copy-trigger tail-command" data-copy="buddy commerce:uninstall" aria-label="Copy command: buddy commerce:uninstall">
+                <span class="home-prompt" aria-hidden="true">$</span>
+                <span>buddy commerce:uninstall</span>
+                <span class="copy-state" aria-hidden="true">
+                  <i class="copy-icon i-hugeicons-copy-01"></i>
+                  <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
+                </span>
+              </button>
+            </div>
+
+            <ul class="tail-list">
+              @foreach (longTail as item)
+                <li><i class="{{ item.icon }}" aria-hidden="true"></i>{{ item.label }}</li>
+              @endforeach
+            </ul>
+          </section>
+        </div>
+
+        {{-- Band 8: Rex-Style 4x2 Breathing-Room Pillar Grid --}}
+        <section class="bento-pane pillars-card rise" aria-label="Core engineering principles">
+          <div class="pillars-grid">
+            @foreach (corePillars as pillar)
+              <div class="pillar-item">
+                <span class="pillar-icon" aria-hidden="true"><i class="{{ pillar.icon }}"></i></span>
+                <h3>{{ pillar.title }}</h3>
+                <p>{{ pillar.text }}</p>
+              </div>
+            @endforeach
           </div>
         </section>
 
-        <section id="paths" class="home-section site-shell" aria-labelledby="paths-heading">
-          <div class="home-head rise">
-            <h2 id="paths-heading" class="home-h2">Two ways to size it up.</h2>
-            <p class="home-sub">What people build with it, and how it lines up against what you use today.</p>
-          </div>
-
-          <div class="paths">
-            <article class="path rise">
-              <span class="path-icon" aria-hidden="true"><i class="i-hugeicons-layers-02"></i></span>
-              <h3>Same install, {{ useCases.length }} shapes of project.</h3>
-              <p>SaaS, storefronts, content sites, APIs, internal tools, and native apps. Not editions or plans: one framework pointed at a different problem.</p>
+        {{-- Band 9: Use Cases & Honest Comparisons (#paths) --}}
+        <section id="paths" class="paths-band" aria-labelledby="paths-heading">
+          <h2 id="paths-heading" class="sr-only">Use cases and framework comparisons</h2>
+          <div class="bento-pair">
+            <article class="bento-pane path-card rise">
+              <div class="path-copy">
+                <h3 class="inline-lead">
+                  Same install, {{ useCases.length }} shapes of project.
+                  <span class="inline-lead-muted">
+                    SaaS, storefronts, content sites, APIs, internal tools, and native apps. One framework pointed at a different problem.
+                  </span>
+                </h3>
+              </div>
               <div class="path-chips">
                 @foreach (homeUseCases as useCase)
                   <a class="path-chip" href="{{ useCase.href }}"><i class="{{ useCase.icon }}" aria-hidden="true"></i>{{ useCase.title }}</a>
                 @endforeach
               </div>
-              <a class="path-link" href="/use-cases">All {{ useCases.length }} use cases<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+              <a class="rex-link" href="/use-cases">All {{ useCases.length }} use cases<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
             </article>
 
-            <article class="path rise">
-              <span class="path-icon" aria-hidden="true"><i class="i-hugeicons-chart-bar-line"></i></span>
-              <h3>{{ comparisons.length }} honest comparisons.</h3>
-              <p>Each one says where the other framework is the better choice before it says where this one is, and compares what ships in the box.</p>
+            <article class="bento-pane path-card rise">
+              <div class="path-copy">
+                <h3 class="inline-lead">
+                  {{ comparisons.length }} honest comparisons.
+                  <span class="inline-lead-muted">
+                    Each one says where the other framework wins first, before comparing what ships in the box.
+                  </span>
+                </h3>
+              </div>
               <div class="path-chips">
                 @foreach (homeComparisons as comparison)
                   <a class="path-chip" href="{{ comparison.href }}"><i class="{{ comparison.icon }}" aria-hidden="true"></i>vs {{ comparison.name }}</a>
                 @endforeach
               </div>
-              <a class="path-link" href="/compare">See the comparison table<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+              <a class="rex-link" href="/compare">See the comparison table<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
             </article>
           </div>
 
-          <a class="rise spotlight" href="{{ comparisonSpotlight.url }}">
+          <a class="bento-pane spotlight-card rise" href="{{ comparisonSpotlight.url }}">
             <span class="spotlight-text">
               <strong>{{ comparisonSpotlight.kicker }}</strong>
               <span>{{ comparisonSpotlight.copy }}</span>
@@ -658,10 +1092,13 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
           </a>
         </section>
 
-        <section id="faq" class="home-section site-shell" aria-labelledby="faq-heading">
-          <div class="home-head home-head--center rise">
-            <h2 id="faq-heading" class="home-h2">Questions before you install.</h2>
-            <p class="home-sub">Short answers, each with a link to the longer one.</p>
+        {{-- Band 10: Questions Before You Install (#faq) --}}
+        <section id="faq" class="bento-pane faq-card rise" aria-labelledby="faq-heading">
+          <div class="faq-head">
+            <h2 id="faq-heading" class="inline-lead">
+              Questions before you install.
+              <span class="inline-lead-muted">Short answers, each paired with a link to the longer guide.</span>
+            </h2>
           </div>
 
           <div class="faq">
@@ -674,7 +1111,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                 <div class="faq-answer">
                   <p>{{ faq.answer }}</p>
                   @if (faq.linkUrl)
-                    <a class="path-link" href="{{ faq.linkUrl }}" {{ faq.linkAttr }}>{{ faq.linkLabel }}<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
+                    <a class="rex-link" href="{{ faq.linkUrl }}" {{ faq.linkAttr }}>{{ faq.linkLabel }}<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
                   @endif
                 </div>
               </details>
@@ -682,23 +1119,35 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
           </div>
         </section>
 
-        <section class="home-section home-section--last site-shell" aria-labelledby="cta-heading">
-          <div class="cta rise">
+        {{-- Band 11: Final CTA & Newsletter Card (#subscribe) --}}
+        <section class="bento-pane cta-card rise" aria-labelledby="cta-heading">
+          <div class="cta-main">
             <img class="cta-mark" src="/images/logos/favicon.svg" alt="" width="64" height="64" loading="lazy" decoding="async">
-            <h2 id="cta-heading" class="home-h2">Start building.</h2>
-            <p class="home-sub">Free and open source under the MIT license.</p>
+            <div class="cta-text">
+              <h2 id="cta-heading" class="cta-title">Start building with Stacks.</h2>
+              <p class="cta-sub">Free and open source under the MIT license.</p>
+            </div>
+            <div class="cta-actions">
+              <a class="rex-pill rex-pill--primary" href="/docs" data-no-router>
+                <span class="rex-pill-disc" aria-hidden="true"><i class="i-hugeicons-arrow-right-01"></i></span>
+                <span>Read the docs</span>
+              </a>
+              <a class="rex-pill rex-pill--secondary" href="https://github.com/stacksjs/stacks">
+                <i class="i-hugeicons-github" aria-hidden="true"></i>
+                <span>Star on GitHub</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="cta-lower">
             <button type="button" class="copy-trigger cta-command" data-copy="panx buddy new my-app" aria-label="Copy command: panx buddy new my-app">
-              <span class="home-prompt">$</span>
-              <span class="cta-command-text">panx buddy new my-app</span>
+              <span class="home-prompt" aria-hidden="true">$</span>
+              <span>panx buddy new my-app</span>
               <span class="copy-state" aria-hidden="true">
                 <i class="copy-icon i-hugeicons-copy-01"></i>
                 <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
               </span>
             </button>
-            <div class="home-actions">
-              <a class="button primary" href="/docs" data-no-router>Read the docs</a>
-              <a class="button" href="https://github.com/stacksjs/stacks"><i class="i-hugeicons-github" aria-hidden="true"></i>Star on GitHub</a>
-            </div>
 
             <div class="cta-form" id="subscribe">
               <SubscribeForm client="interaction" source="homepage" returnTo="/#subscribe" outcome="{{ subscribeOutcome }}" label="Subscribe to updates" tone="outline" buttonClass="button" intro="Get release notes, new guides, and the road to 1.0 in your inbox." successText="Thanks, you are on the list. A welcome email is on its way to your inbox." alreadyText="You are already on the list. We will send release notes as they ship." />
