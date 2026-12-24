@@ -84,8 +84,9 @@ providers: {
 
 Logs reads LogHQ, Errors reads BugHQ, and Analytics reads AnalyticsHQ. Each
 uses the read key and project or site in `config/services.ts`.
-`./buddy hq:connect` fills those in and `./buddy hq:status` shows usage against
-each allowance. The section shows an explanation when its service is
+`./buddy hq:connect` fills those in. `./buddy hq:status` and the dashboard's
+Health page show the usage of every connected service, MapsHQ and the others
+included, against each allowance. The section shows an explanation when its service is
 disconnected or unreachable. LogHQ supplies cursor pages, so the log counts
 describe the records on the current page.
 

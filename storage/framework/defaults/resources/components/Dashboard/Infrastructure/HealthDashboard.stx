@@ -199,6 +199,8 @@ onMount(() => {
     </div>
   </section>
 
+  <HqUsagePanel />
+
   <section class="p-5 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
     <div>
       <h2 class="font-semibold text-neutral-900 dark:text-white">Runtime telemetry</h2>

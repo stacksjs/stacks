@@ -54,7 +54,7 @@ relevant `SKILL.md` before non-trivial work rather than guessing an API.
 | `tests/`, `cloud/`, `content/`, `docs/`, `locales/`, `public/` | Bun tests, AWS/cloud infra, CMS content, docs, i18n, static assets |
 
 ### The `app/` override model
-Stacks resolves `app/` first and falls back to `storage/framework/defaults/app/` (896 default actions and 119 built-in models you can use or override). Prefer `extendModel()` over copying a full built-in model.
+Stacks resolves `app/` first and falls back to `storage/framework/defaults/app/` (898 default actions and 119 built-in models you can use or override). Prefer `extendModel()` over copying a full built-in model.
 
 ---
 
@@ -72,7 +72,7 @@ Start with `stacks-native` when choosing a capability (catalog + driver limits i
 | Jobs, queues, scheduler, cron, events, listeners | `stacks-jobs`, `stacks-queue`, `stacks-scheduler`, `stacks-cron`, `stacks-events`, `stacks-listeners` |
 | Mail, notifications, SMS, push, chat, realtime, search | `stacks-mail`, `stacks-email`, `stacks-notifications`, `stacks-sms`, `stacks-push`, `stacks-chat`, `stacks-realtime`, `stacks-search-engine` |
 | Cache, storage, validation, errors, env, config, settings, logging, AI, HQ | `stacks-cache`, `stacks-storage`, `stacks-validation`, `stacks-error-handling`, `stacks-env`, `stacks-config`, `stacks-settings`, `stacks-logging`, `stacks-ai`, `stacks-hq` |
-| Commerce, payments, CMS, admin dashboard (widgets (486 components)), i18n | `stacks-commerce`, `stacks-payments`, `stacks-cms`, `stacks-dashboard`, `stacks-i18n` |
+| Commerce, payments, CMS, admin dashboard (widgets (487 components)), i18n | `stacks-commerce`, `stacks-payments`, `stacks-cms`, `stacks-dashboard`, `stacks-i18n` |
 | Utilities (strings, arrays, collections, objects, datetime, slugs) | `stacks-strings`, `stacks-arrays`, `stacks-collections`, `stacks-objects`, `stacks-datetime`, `stacks-slug` |
 | Buddy CLI (`buddy list` / `docs/guide/buddy/commands.md`), scaffolding, custom commands | `stacks-buddy`, `stacks-cli`, `stacks-scaffolding` |
 | Build, mobile/Craft, deploy, cloud, dev server, debugbar, diagrams | `stacks-build`, `stacks-mobile`, `stacks-deploy`, `stacks-cloud`, `stacks-development`, `stacks-server`, `stacks-debugbar`, `stacks-technical-diagrams` |
