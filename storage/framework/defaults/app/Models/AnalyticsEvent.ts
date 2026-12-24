@@ -1,7 +1,9 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'AnalyticsEvent',
   table: 'analytics_events',
   primaryKey: 'id',
@@ -28,7 +30,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
       },
     },
 
@@ -37,14 +39,14 @@ export default defineModel({
       fillable: true,
       default: 'custom',
       validation: {
-        rule: schema.string().required().max(50),
+        rule: schema.string().required().max(50) as StringValidatorType,
       },
     },
 
     path: {
       fillable: true,
       validation: {
-        rule: schema.string().max(2048),
+        rule: schema.string().max(2048) as StringValidatorType,
       },
     },
 
@@ -52,7 +54,7 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
     },
 
@@ -61,7 +63,7 @@ export default defineModel({
       fillable: true,
       default: 'USD',
       validation: {
-        rule: schema.string().required().max(3),
+        rule: schema.string().required().max(3) as StringValidatorType,
       },
     },
 
@@ -69,7 +71,7 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
   },
@@ -77,4 +79,8 @@ export default defineModel({
   dashboard: {
     columns: ['name', 'category', 'path', 'value', 'createdAt'],
   },
-} as const)
+} as const
+
+const AnalyticsEventModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default AnalyticsEventModel

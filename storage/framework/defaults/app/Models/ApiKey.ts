@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { identityAuditEnabled } from '@stacksjs/config/compliance'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
@@ -18,14 +20,14 @@ import { schema } from '@stacksjs/validation/runtime'
  * `hidden` so it cannot leave through a serialised response, and `guarded` so
  * no mass assignment can set it.
  */
-export default defineModel({
+const definition = {
   name: 'ApiKey',
   table: 'api_keys',
   primaryKey: 'id',
   autoIncrement: true,
 
   traits: {
-    useAudit: { transactional: true, enabled: identityAuditEnabled },
+    useAudit: { transactional: true, enabled: identityAuditEnabled as () => boolean },
     useTimestamps: true,
     // Deliberately no `useApi`.
     //
@@ -41,7 +43,7 @@ export default defineModel({
     uuid: {
       order: 1,
       guarded: true,
-      validation: { rule: schema.string().max(36) },
+      validation: { rule: schema.string().max(36) as StringValidatorType },
     },
 
     /**
@@ -52,23 +54,23 @@ export default defineModel({
     ownerType: {
       order: 2,
       guarded: true,
-      validation: { rule: schema.string().max(255) },
-      factory: () => 'Team',
+      validation: { rule: schema.string().max(255) as StringValidatorType },
+      factory: (): string => 'Team',
     },
 
     ownerId: {
       order: 3,
       guarded: true,
       foreignKey: false,
-      validation: { rule: schema.string().max(255) },
-      factory: () => '1',
+      validation: { rule: schema.string().max(255) as StringValidatorType },
+      factory: (): string => '1',
     },
 
     name: {
       order: 4,
       fillable: true,
-      validation: { rule: schema.string().max(255) },
-      factory: faker => `${faker.hacker.noun()} key`,
+      validation: { rule: schema.string().max(255) as StringValidatorType },
+      factory: (faker: Faker): string => `${faker.hacker.noun()} key`,
     },
 
     /** `secret` (server to server) or `publishable` (browsers, origin-restricted). */
@@ -76,15 +78,15 @@ export default defineModel({
       order: 5,
       guarded: true,
       default: 'secret',
-      validation: { rule: schema.string().max(16) },
-      factory: () => 'secret',
+      validation: { rule: schema.string().max(16) as StringValidatorType },
+      factory: (): string => 'secret',
     },
 
     /** The visible prefix the key starts with, e.g. `sk_live_`. */
     prefix: {
       order: 6,
       guarded: true,
-      validation: { rule: schema.string().max(64) },
+      validation: { rule: schema.string().max(64) as StringValidatorType },
     },
 
     /** SHA-256 of the key. Never serialised, never mass-assignable. */
@@ -92,14 +94,14 @@ export default defineModel({
       order: 7,
       hidden: true,
       guarded: true,
-      validation: { rule: schema.string().max(64) },
+      validation: { rule: schema.string().max(64) as StringValidatorType },
     },
 
     /** The key's last characters, so its owner can tell keys apart. */
     hint: {
       order: 8,
       guarded: true,
-      validation: { rule: schema.string().max(80) },
+      validation: { rule: schema.string().max(80) as StringValidatorType },
     },
 
     /** JSON array of scopes; `["*"]` for everything. */
@@ -107,7 +109,7 @@ export default defineModel({
       order: 9,
       type: 'text',
       guarded: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     /** JSON array of origins a publishable key works from. */
@@ -115,7 +117,7 @@ export default defineModel({
       order: 10,
       type: 'text',
       guarded: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     /** JSON array of IP addresses or CIDR ranges; empty allows any. */
@@ -123,33 +125,37 @@ export default defineModel({
       order: 11,
       type: 'text',
       guarded: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     expiresAt: {
       order: 12,
       guarded: true,
-      validation: { rule: schema.timestamp() },
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
     },
 
     /** Batched by `verifyApiKey`, so it trails real use by up to `usageFlushSeconds`. */
     lastUsedAt: {
       order: 13,
       guarded: true,
-      validation: { rule: schema.timestamp() },
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
     },
 
     revokedAt: {
       order: 14,
       guarded: true,
-      validation: { rule: schema.timestamp() },
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
     },
 
     /** Set while suspended (`suspendApiKey`): refused, but reinstatable. */
     suspendedAt: {
       order: 15,
       guarded: true,
-      validation: { rule: schema.timestamp() },
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
     },
   },
-} as const)
+} as const
+
+const ApiKeyModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default ApiKeyModel
