@@ -22,6 +22,7 @@
  */
 import { appendFileSync, cpSync, existsSync, lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
+import { migrateAppPathAliases } from '@stacksjs/actions/upgrade/package-project'
 import { linkPackagedDefaults, packagedDefaultsRoot } from '@stacksjs/path'
 
 export const VENDORED_DEFAULTS = 'storage/framework/defaults'
@@ -343,6 +344,9 @@ export const PACKAGED_FRAMEWORK_PATHS = [
  *
  * When `extendPackagedDefaults` is false (`--vendor-defaults`), installs the
  * package-layout `storage/framework/tsconfig.app.json` copy instead.
+ *
+ * Either way the app aliases are then stated in the root `tsconfig.json`
+ * itself, because Bun resolves neither form of the inherited ones.
  */
 export function applyPackageAppTsconfig(root: string, options: { extendPackagedDefaults?: boolean } = {}): boolean {
   const extendPackagedDefaults = options.extendPackagedDefaults ?? true
@@ -365,6 +369,7 @@ export function applyPackageAppTsconfig(root: string, options: { extendPackagedD
         if (existsSync(full))
           rmSync(full, { force: true })
       }
+      migrateAppPathAliases(root)
       return true
     }
   }
@@ -375,6 +380,7 @@ export function applyPackageAppTsconfig(root: string, options: { extendPackagedD
 
   cpSync(source, join(root, 'storage/framework/tsconfig.app.json'))
   rmSync(source)
+  migrateAppPathAliases(root)
   return true
 }
 

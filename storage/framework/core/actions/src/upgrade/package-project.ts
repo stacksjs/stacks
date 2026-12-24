@@ -616,6 +616,138 @@ export function migratePackageProjectTsconfig(
 }
 
 /**
+ * The app aliases, relative to the project root.
+ *
+ * The shipped `tsconfig.app.json` declares the same ones with `${configDir}`,
+ * which `tsc` expands and Bun does not (1.4.4 and 1.4.5). Bun also ignores an
+ * `extends` that names a package. So with only the inherited aliases,
+ * `~/app/...` typechecks and then fails at run time with "Cannot find module".
+ * Stated in the root `tsconfig.json` they resolve in both, and in both for a
+ * nested config that extends the root.
+ */
+export const APP_PATH_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  'Actions/*': ['./app/Actions/*'],
+  'Commands/*': ['./app/Commands/*'],
+  'Jobs/*': ['./app/Jobs/*'],
+  'Middleware/*': ['./app/Middleware/*'],
+  'Models/*': ['./app/Models/*'],
+  'Notifications/*': ['./app/Notifications/*'],
+  '@stacksjs/defaults/*': ['./storage/framework/defaults/*', './node_modules/@stacksjs/defaults/*'],
+  '~/*': ['./*'],
+  '@/*': ['./resources/*'],
+  '/__deps/charts.js': ['./node_modules/@stacksjs/charts'],
+}
+
+const APP_PATHS_BLOCK = [
+  '    /* Path aliases. Stated here, relative to this file, because Bun does not',
+  '       resolve the ones the framework config declares: without this block',
+  '       `~/app/...` typechecks and then fails at run time. */',
+  '    "paths": {',
+  Object.entries(APP_PATH_ALIASES)
+    .map(([alias, targets]) => `      ${JSON.stringify(alias)}: [${targets.map(target => JSON.stringify(target)).join(', ')}]`)
+    .join(',\n'),
+  '    }',
+].join('\n')
+
+interface AppTsconfig {
+  extends?: string | string[]
+  compilerOptions?: { paths?: Record<string, string[]>, [key: string]: unknown }
+  [key: string]: unknown
+}
+
+function parseTsconfig(raw: string): AppTsconfig | null {
+  try {
+    const config = Bun.JSONC.parse(raw)
+    return config && typeof config === 'object' && !Array.isArray(config) ? config as AppTsconfig : null
+  }
+  catch {
+    return null
+  }
+}
+
+/**
+ * Whether the root config inherits its aliases from the package layout's
+ * `tsconfig.app.json` and nothing else.
+ *
+ * A `paths` block replaces the inherited one whole. The framework checkout (and
+ * a `--with-core` app) extends a file of the same name that also maps
+ * `@stacksjs/*` to source, relative to itself, so Bun already reads it and
+ * stating only the app aliases would drop the rest.
+ */
+function inheritsOnlyAppAliases(projectRoot: string, config: AppTsconfig): boolean {
+  const bases = (Array.isArray(config.extends) ? config.extends : [config.extends]).filter(base => typeof base === 'string')
+  if (bases.some(base => base === PACKAGED_FRAMEWORK_TSCONFIG || base.endsWith(`/${PACKAGED_FRAMEWORK_TSCONFIG}`)))
+    return true
+
+  if (!bases.some(base => /^(?:\.\/)?storage\/framework\/tsconfig\.app\.json$/.test(base)))
+    return false
+
+  const base = join(projectRoot, 'storage/framework/tsconfig.app.json')
+  // Not synced yet: what arrives is the package layout's.
+  if (!existsSync(base))
+    return true
+  const inherited = parseTsconfig(readFileSync(base, 'utf8'))?.compilerOptions?.paths ?? {}
+  return Object.keys(inherited).every(alias => alias in APP_PATH_ALIASES)
+}
+
+/**
+ * `raw` with the app aliases stated in it, comments and formatting kept, or
+ * unchanged when it already declares `paths` or cannot be edited safely.
+ */
+export function stateAppPathAliases(raw: string): string {
+  const config = parseTsconfig(raw)
+  if (!config || config.compilerOptions?.paths)
+    return raw
+
+  const next = config.compilerOptions
+    ? raw.replace(/("compilerOptions"\s*:\s*\{)/, (_, open: string) =>
+        `${open}\n${APP_PATHS_BLOCK}${Object.keys(config.compilerOptions!).length > 0 ? ',\n' : '\n  '}`)
+    : raw.replace(/("extends"\s*:\s*(?:"[^"]*"|\[[^\]]*\]))/, (_, base: string) =>
+        `${base},\n  "compilerOptions": {\n${APP_PATHS_BLOCK}\n  }`)
+
+  // A pattern can match inside a comment. Only keep an edit that parses to
+  // exactly the config that was there plus the aliases.
+  const expected = { ...config, compilerOptions: { ...config.compilerOptions, paths: APP_PATH_ALIASES } }
+  return Bun.deepEquals(parseTsconfig(next), expected) ? next : raw
+}
+
+/**
+ * `raw` without the block {@link stateAppPathAliases} wrote, for an app that
+ * goes back to a config whose own aliases Bun reads. An edited block is the
+ * app's and stays.
+ */
+export function dropAppPathAliases(raw: string): string {
+  return raw
+    .replace(`,\n  "compilerOptions": {\n${APP_PATHS_BLOCK}\n  }`, '')
+    .replace(`\n${APP_PATHS_BLOCK},\n`, '')
+    .replace(`\n${APP_PATHS_BLOCK}\n  `, '')
+}
+
+/** Point an app's root `tsconfig.json` aliases at paths Bun resolves too. */
+export function migrateAppPathAliases(
+  projectRoot: string,
+  options: PackageProjectOptions = {},
+): ProjectStructureChange[] {
+  const path = join(projectRoot, 'tsconfig.json')
+  if (!existsSync(path))
+    return []
+
+  const raw = readFileSync(path, 'utf8')
+  const config = parseTsconfig(raw)
+  if (!config || !inheritsOnlyAppAliases(projectRoot, config))
+    return []
+
+  const next = stateAppPathAliases(raw)
+  if (next === raw)
+    return []
+
+  if (!options.dryRun)
+    writeFileSync(path, next)
+
+  return [{ path: 'tsconfig.json', action: 'update' }]
+}
+
+/**
  * Move an app's gates from the ORM's `UserModel` to `GateUser`.
  *
  * Gates take `GateUser` since stacksjs/stacks#3314: the user arrives as the

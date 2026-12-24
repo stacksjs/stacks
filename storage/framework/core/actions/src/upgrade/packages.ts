@@ -17,6 +17,7 @@ import {
   dropMissingFrameworkWorkspaces,
   measureDefaultsDrift,
   migrateAppGatesUser,
+  migrateAppPathAliases,
   migrateBuddyBotConfig,
   migratePackageProjectManifest,
   migratePackageProjectTsconfig,
@@ -1100,7 +1101,7 @@ async function syncInstalledProject(projectRoot: string, state: { frameworkMoved
   const structureChanges = existsSync(join(defaultsPackageRoot, 'package.json'))
     ? syncPackageProjectFiles(projectRoot, defaultsPackageRoot)
     : []
-  const tsconfigChanges = [...migratePackageProjectTsconfig(projectRoot), ...migrateAppGatesUser(projectRoot), ...migrateBuddyBotConfig(projectRoot)]
+  const tsconfigChanges = [...migratePackageProjectTsconfig(projectRoot), ...migrateAppPathAliases(projectRoot), ...migrateAppGatesUser(projectRoot), ...migrateBuddyBotConfig(projectRoot)]
 
   const prunedRoutes = reportRouteActions(projectRoot, false)
 

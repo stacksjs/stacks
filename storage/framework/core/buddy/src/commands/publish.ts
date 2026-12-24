@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { italic, log, onUnknownSubcommand } from "@stacksjs/cli"
-import { syncPackageProjectFiles, vendorDefaultsTree } from '@stacksjs/actions/upgrade/package-project'
+import { dropAppPathAliases, migrateAppPathAliases, syncPackageProjectFiles, vendorDefaultsTree } from '@stacksjs/actions/upgrade/package-project'
 import { installedDefaultsVersion, linkPackagedDefaults, packagedDefaultsRoot, path, usesVendoredDefaults } from '@stacksjs/path'
 import { fs, globSync } from '@stacksjs/storage'
 import { pruneVendoredCoreFromWorkflows, splitFrameworkTypecheckScript } from '../workflow-prune'
@@ -689,7 +689,9 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
   // 4. tsconfig. The package layout inherits from
   //    `storage/framework/tsconfig.app.json` (synced out of @stacksjs/defaults);
   //    the vendored layout inherits from the checkout's own core config, which
-  //    maps `@stacksjs/*` at source rather than at the installed `.d.ts`.
+  //    maps `@stacksjs/*` at source rather than at the installed `.d.ts`. The
+  //    root's own alias block goes with it: `paths` replaces the inherited
+  //    map whole, so leaving it would hide the source mappings.
   const tsconfigPath = resolve(process.cwd(), 'tsconfig.json')
   let rewroteTsconfig = false
   if (existsSync(tsconfigPath)) {
@@ -700,7 +702,7 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
     )
 
     if (next !== raw) {
-      await fs.promises.writeFile(tsconfigPath, next)
+      await fs.promises.writeFile(tsconfigPath, dropAppPathAliases(next))
       rewroteTsconfig = true
     }
   }
@@ -1208,6 +1210,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
 
     if (next !== raw) {
       await fs.promises.writeFile(tsconfigPath, next)
+      migrateAppPathAliases(process.cwd())
       rewroteTsconfig = true
     }
   }
