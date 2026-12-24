@@ -48,18 +48,18 @@ describe('@stacksjs/actions/runtime', () => {
     expect(typeof entry.Action).toBe('function')
   })
 
-  it('re-exports the action module and nothing else', async () => {
+  it('re-exports the action and singleton modules and nothing else', async () => {
     const source = await Bun.file(`${SRC}/runtime.ts`).text()
     const reExports = [...source.matchAll(/^export .*? from '(.+?)'/gm)].map(m => m[1])
 
-    expect(reExports).toEqual(['./action'])
+    expect(reExports).toEqual(['./action', './singleton'])
   })
 
-  it('reaches two local modules', async () => {
+  it('reaches three local modules', async () => {
     const narrow = await localGraph(`${SRC}/runtime.ts`)
 
     // Exact membership, so adding anything to the entry fails here by name.
-    expect([...narrow].map(f => f.slice(SRC.length + 1)).sort()).toEqual(['action.ts', 'runtime.ts'])
+    expect([...narrow].map(f => f.slice(SRC.length + 1)).sort()).toEqual(['action.ts', 'runtime.ts', 'singleton.ts'])
   })
 
   /**
