@@ -17,6 +17,7 @@ import { identityAuditEnabled } from './identity-audit'
 import { signedIn } from './last-login'
 import { createPersonalTeam } from './personal-team'
 import { attributeReferral } from './referrals'
+import { signInTokenOptions } from './request-fingerprint'
 
 export { personalTeamName } from './personal-team'
 
@@ -205,10 +206,10 @@ export async function register(
 
   // `createTokenForUser`, not `createToken` — the latter drops the refresh
   // token and expiry on the floor. Same token name as before.
-  const { plainTextToken, refreshToken, expiresIn } = await Auth.createTokenForUser(user, {
+  const { plainTextToken, refreshToken, expiresIn } = await Auth.createTokenForUser(user, signInTokenOptions({
     ...tokenOptions,
     name: 'user-auth-token',
-  })
+  }))
   // Registration signs the new account in, so it counts as its first sign-in.
   await signedIn({ id: userId, email })
 
