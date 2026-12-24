@@ -15,7 +15,7 @@
  */
 
 /** Escape only what can open a tag. Quotes stay literal so strings still match. */
-function escapeHtml(code: string): string {
+export function escapeHtml(code: string): string {
   return code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
@@ -57,4 +57,57 @@ export function highlight(code: string): string {
       return match
     },
   )
+}
+
+const CLI_TOKEN = new RegExp([
+  '(\'(?:[^\'\\\\]|\\\\.)*\'|"(?:[^"\\\\]|\\\\.)*")', // quoted string
+  '(https?:\\/\\/[^\\s]+)', // url
+  '(&amp;&amp;|\\|\\||\\|)', // shell operators
+  '(--?[a-zA-Z0-9][a-zA-Z0-9-]*(?:=[^\\s]+)?)', // cli flags
+  '\\b(panx|buddy|pantry|bun|curl|bash|git)\\b', // primary binaries
+  '\\b([a-z]+:[a-z0-9:-]+)\\b', // buddy namespaced subcommands (setup:ai, security:scan)
+].join('|'), 'g')
+
+/**
+ * Highlights shell and Buddy CLI commands for interactive terminal blocks.
+ * Escapes HTML before tokenizing so arbitrary command text stays safe.
+ */
+export function highlightCli(command: string): string {
+  return escapeHtml(command).replace(
+    CLI_TOKEN,
+    (match, string, url, op, flag, bin, subcmd) => {
+      if (string)
+        return `<span class="tok-str">${string}</span>`
+      if (url)
+        return `<span class="tok-str">${url}</span>`
+      if (op)
+        return `<span class="tok-op">${op}</span>`
+      if (flag)
+        return `<span class="tok-flag">${flag}</span>`
+      if (bin)
+        return `<span class="tok-cmd">${bin}</span>`
+      if (subcmd)
+        return `<span class="tok-fn">${subcmd}</span>`
+      return match
+    },
+  )
+}
+
+export interface DiffLine {
+  line: number
+  kind: 'ctx' | 'add' | 'del'
+  code: string
+}
+
+/**
+ * Renders a unified diff hunk with monospace line numbers, +/- markers,
+ * and syntax-highlighted TypeScript inside every row.
+ */
+export function highlightDiff(lines: DiffLine[]): string {
+  return lines
+    .map((entry) => {
+      const sign = entry.kind === 'add' ? '+' : entry.kind === 'del' ? '-' : ' '
+      return `<span class="diff-row diff-row--${entry.kind}"><span class="diff-num">${entry.line}</span><span class="diff-sign">${sign}</span><span class="diff-code">${highlight(entry.code)}</span></span>`
+    })
+    .join('\n')
 }

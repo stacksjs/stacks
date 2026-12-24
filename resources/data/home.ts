@@ -9,6 +9,8 @@
  * tests/unit/marketing-home.test.ts holds both to what they claim.
  */
 
+import type { DiffLine } from './highlight'
+
 export interface ShowcaseProduct {
   name: string
   /** What the product is, in its own words rather than ours. */
@@ -98,5 +100,319 @@ export const faqs: Faq[] = [
     question: 'Does Stacks include a visual page builder?',
     answer: 'Yes. The Stacks Admin Panel includes a Visual Page Builder at /library/page-builder with 12 responsive section blocks, theme presets, and AI page generation. Every save writes clean, Git-owned .stx templates directly into ./resources/views and lets you embed your own ./resources/components without platform lock-in.',
     link: { label: 'Stacks vs Squarespace', url: '/compare/squarespace' },
+  },
+]
+
+export interface HeroToolEvent {
+  /** Millisecond offset in the synchronized hero animation timeline. */
+  delayMs: number
+  kind: 'prompt' | 'tool' | 'result' | 'pass' | 'note' | 'diff'
+  label?: string
+  detail?: string
+  diff?: DiffLine[]
+}
+
+export interface HeroStreamLine {
+  delayMs: number
+  kind: 'cmd' | 'ready' | 'url' | 'hmr' | 'ok' | 'dim'
+  prefix?: string
+  text: string
+  meta?: string
+}
+
+/**
+ * Synchronized hero workspace scene.
+ *
+ * Rendered entirely on the server into pre-highlighted HTML and animated via
+ * CSS custom-property timelines (`--delay`, `--chars`), so first paint has
+ * zero layout shift, reduced motion lands cleanly on the completed frame, and
+ * the desktop panes and mobile Craft shell react in lockstep.
+ */
+export const heroScene = {
+  workspace: 'storefront',
+  branch: 'feat/checkout',
+  tabs: [
+    { icon: 'i-hugeicons-ai-brain-01', label: 'Agent', active: true },
+    { icon: 'i-hugeicons-computer-terminal-01', label: 'buddy dev', active: false },
+    { icon: 'i-hugeicons-rocket-01', label: 'buddy deploy', active: false },
+  ],
+  agentEvents: [
+    {
+      delayMs: 120,
+      kind: 'prompt',
+      text: 'Add Order model with Stripe checkout and tests',
+    },
+    {
+      delayMs: 920,
+      kind: 'tool',
+      label: 'Read',
+      detail: 'config/commerce.ts',
+    },
+    {
+      delayMs: 1200,
+      kind: 'result',
+      detail: 'Loaded Stripe driver and webhook secret',
+    },
+    {
+      delayMs: 1620,
+      kind: 'tool',
+      label: 'Write',
+      detail: 'app/Models/Order.ts',
+    },
+    {
+      delayMs: 1920,
+      kind: 'result',
+      detail: 'Wrote 44 lines with useUuid, useApi, useTimestamps',
+    },
+    {
+      delayMs: 2400,
+      kind: 'tool',
+      label: 'Update',
+      detail: 'app/Actions/CheckoutAction.ts',
+    },
+    {
+      delayMs: 2720,
+      kind: 'diff',
+      diff: [
+        { line: 18, kind: 'ctx', code: '  async handle(request: Request) {' },
+        { line: 19, kind: 'del', code: '    return response.json({ ok: true })' },
+        { line: 20, kind: 'add', code: '    const intent = await payment.charge(request.all())' },
+        { line: 21, kind: 'add', code: '    const order = await Order.create({ total: intent.amount, status: \'paid\' })' },
+        { line: 22, kind: 'add', code: '    return response.json({ order, receipt: intent.id })' },
+        { line: 23, kind: 'ctx', code: '  },' },
+      ],
+    },
+    {
+      delayMs: 3600,
+      kind: 'tool',
+      label: 'Bash',
+      detail: 'buddy test tests/checkout.test.ts',
+    },
+    {
+      delayMs: 4120,
+      kind: 'pass',
+      detail: '14 passed (0.38s)',
+    },
+    {
+      delayMs: 4650,
+      kind: 'note',
+      detail: 'Order model, migration, Stripe intent, and 14 checkout tests are green.',
+    },
+    {
+      delayMs: 5250,
+      kind: 'prompt',
+      text: 'buddy deploy',
+    },
+  ] as Array<{
+    delayMs: number
+    kind: 'prompt' | 'tool' | 'result' | 'pass' | 'note' | 'diff'
+    text?: string
+    label?: string
+    detail?: string
+    diff?: DiffLine[]
+  }>,
+  devPane: [
+    { delayMs: 450, kind: 'cmd', prefix: '$', text: 'buddy dev' },
+    { delayMs: 880, kind: 'ready', text: 'Stacks ready in 190ms' },
+    { delayMs: 1120, kind: 'url', prefix: 'Web', text: 'https://storefront.localhost' },
+    { delayMs: 1280, kind: 'url', prefix: 'API', text: 'https://storefront.localhost/api' },
+    { delayMs: 1440, kind: 'url', prefix: 'Admin', text: 'https://storefront.localhost/admin' },
+    { delayMs: 2100, kind: 'hmr', prefix: '10:38:52', text: '[orm] migrated 0004_orders.sql (3ms)' },
+    { delayMs: 3150, kind: 'hmr', prefix: '10:38:54', text: '[stx] hmr update CheckoutAction.ts' },
+    { delayMs: 4250, kind: 'ok', prefix: '10:38:56', text: '[test] 14/14 green on SQLite' },
+  ] as HeroStreamLine[],
+  deployPane: [
+    { delayMs: 5500, kind: 'cmd', prefix: '$', text: 'buddy deploy' },
+    { delayMs: 5950, kind: 'ok', text: 'Built web, api, docs, and dashboard (1.8s)' },
+    { delayMs: 6350, kind: 'ok', text: 'Synced DNS, TLS, S3, and mail' },
+    { delayMs: 6750, kind: 'ready', text: 'Live at https://storefront.app (11s)' },
+  ] as HeroStreamLine[],
+  phoneEvents: [
+    { delayMs: 1100, kind: 'tool', label: 'Write', detail: 'app/Models/Order.ts' },
+    { delayMs: 2550, kind: 'tool', label: 'Update', detail: 'app/Actions/CheckoutAction.ts' },
+    { delayMs: 2850, kind: 'diff-mini', detail: '+ await Order.create({ status: \'paid\' })' },
+    { delayMs: 4180, kind: 'pass', detail: '14 checkout tests passed' },
+    { delayMs: 6800, kind: 'live', detail: 'Craft iOS synced with storefront.app' },
+  ],
+}
+
+export interface WorkflowHighlight {
+  id: string
+  title: string
+  body: string
+  command: string
+  visual: 'toolchain' | 'migration' | 'deploy'
+}
+
+/** Three compact workflow stories for the Rex-inspired 3-up transfer row. */
+export const workflowHighlights: WorkflowHighlight[] = [
+  {
+    id: 'toolchain',
+    title: 'One-command toolchain.',
+    body: 'Pantry installs Bun, SQLite, Git, and every declared tool per project. Zero version drift across laptops and CI.',
+    command: 'panx buddy new my-app',
+    visual: 'toolchain',
+  },
+  {
+    id: 'migrations',
+    title: 'Migrations from models.',
+    body: 'Edit defineModel() once. Buddy diffs your schema, writes SQL or TypeScript migrations, and updates every type.',
+    command: 'buddy generate:migrations',
+    visual: 'migration',
+  },
+  {
+    id: 'servers',
+    title: 'Deploy to servers you own.',
+    body: 'Ship web, docs, blog, API, DNS, TLS, and mail to Hetzner, AWS, or any SSH host, with one-command rollback.',
+    command: 'buddy deploy',
+    visual: 'deploy',
+  },
+]
+
+export interface DxPrimitiveLine {
+  kind: 'cmd' | 'ok' | 'info' | 'tree' | 'dim' | 'diff-add'
+  text: string
+  meta?: string
+}
+
+export interface DxPrimitive {
+  id: string
+  title: string
+  command: string
+  paneTitle: string
+  lines: DxPrimitiveLine[]
+}
+
+/**
+ * Six interactive Buddy and Agent primitives for the Rex-style scripting
+ * accordion. Radio-driven in CSS so every step switches the command and
+ * right-hand live terminal with zero client JavaScript.
+ */
+export const dxPrimitives: DxPrimitive[] = [
+  {
+    id: 'dx-scaffold',
+    title: 'Scaffold the app, database, and toolchain in one pass.',
+    command: 'panx buddy new my-app',
+    paneTitle: 'buddy new my-app',
+    lines: [
+      { kind: 'cmd', text: 'panx buddy new my-app' },
+      { kind: 'ok', text: 'Provisioned Bun 1.4.4, SQLite 3.55, Git via Pantry' },
+      { kind: 'ok', text: 'Scaffolded app/, routes/, config/, resources/' },
+      { kind: 'ok', text: 'Generated APP_KEY and migrated initial schema' },
+      { kind: 'info', text: 'Ready. Run `cd my-app && buddy dev`.' },
+    ],
+  },
+  {
+    id: 'dx-agents',
+    title: 'Sync one checked-in AGENTS.md to every coding agent.',
+    command: 'buddy setup:ai',
+    paneTitle: 'buddy setup:ai',
+    lines: [
+      { kind: 'cmd', text: 'buddy setup:ai' },
+      { kind: 'tree', text: 'AGENTS.md', meta: 'canonical source' },
+      { kind: 'tree', text: 'CLAUDE.md', meta: 'linked' },
+      { kind: 'tree', text: '.claude/skills/', meta: '220+ skills' },
+      { kind: 'tree', text: '.cursor/rules/', meta: 'synced' },
+      { kind: 'ok', text: 'Claude Code, Codex, Cursor, Copilot, and Gemini aligned.' },
+    ],
+  },
+  {
+    id: 'dx-models',
+    title: 'Diff models into migrations, typed clients, and OpenAPI.',
+    command: 'buddy generate:migrations && buddy generate:types',
+    paneTitle: 'buddy generate',
+    lines: [
+      { kind: 'cmd', text: 'buddy generate:migrations && buddy generate:types' },
+      { kind: 'diff-add', text: '+ database/migrations/0004-create-orders-table.sql' },
+      { kind: 'diff-add', text: '+ storage/framework/types/server-auto-imports.d.ts' },
+      { kind: 'ok', text: 'Model, query builder, and API routes type-checked together.' },
+    ],
+  },
+  {
+    id: 'dx-gates',
+    title: 'Gate human and agent pull requests with the exact same checks.',
+    command: 'buddy lint && buddy typecheck && buddy test',
+    paneTitle: 'quality gates',
+    lines: [
+      { kind: 'cmd', text: 'buddy lint && buddy typecheck && buddy test' },
+      { kind: 'ok', text: 'pickier: 0 warnings, 0 errors' },
+      { kind: 'ok', text: 'typecheck: 0 errors across app and generated types' },
+      { kind: 'ok', text: 'bun test: 48 pass, 0 fail (0.64s)' },
+    ],
+  },
+  {
+    id: 'dx-security',
+    title: 'Scan secrets, dependencies, and compliance controls before ship.',
+    command: 'buddy security:scan --fail-on high && buddy compliance:check',
+    paneTitle: 'security & compliance',
+    lines: [
+      { kind: 'cmd', text: 'buddy security:scan --fail-on high && buddy compliance:check' },
+      { kind: 'ok', text: '0 high or critical findings across code, workflows, and lockfile' },
+      { kind: 'ok', text: 'SOC 2, HIPAA, and GDPR technical controls verified' },
+      { kind: 'dim', text: 'Evidence bundle ready via `buddy compliance:evidence`.' },
+    ],
+  },
+  {
+    id: 'dx-deploy',
+    title: 'Deploy web, docs, API, and cloud infra, with instant rollback.',
+    command: 'buddy deploy',
+    paneTitle: 'buddy deploy',
+    lines: [
+      { kind: 'cmd', text: 'buddy deploy' },
+      { kind: 'ok', text: 'Built web, /docs, /blog, and /api bundles' },
+      { kind: 'ok', text: 'Provisioned DNS, TLS, object storage, and transactional mail' },
+      { kind: 'ok', text: 'Activated release 8f2c91a (health 200 OK)' },
+      { kind: 'dim', text: 'Rollback anytime with `buddy deploy:rollback`.' },
+    ],
+  },
+]
+
+export interface CorePillar {
+  icon: string
+  title: string
+  text: string
+}
+
+/** Eight concise pillars for the Rex-style 4x2 breathing-room icon grid. */
+export const corePillars: CorePillar[] = [
+  {
+    icon: 'i-hugeicons-flash',
+    title: 'Native Bun speed',
+    text: 'Synchronous SQLite, MySQL, and Postgres queries with sub-second dev boot.',
+  },
+  {
+    icon: 'i-hugeicons-source-code-square',
+    title: 'Typed end to end',
+    text: 'Models, routes, actions, and STX views share one compiler graph.',
+  },
+  {
+    icon: 'i-hugeicons-layout-grid',
+    title: 'Built-in admin panel',
+    text: 'Data explorer, queues, logs, compliance, and a visual page builder.',
+  },
+  {
+    icon: 'i-hugeicons-cloud',
+    title: 'Zero cloud lock-in',
+    text: 'Deploy to Hetzner, AWS, or any SSH server from config/cloud.ts.',
+  },
+  {
+    icon: 'i-hugeicons-shield-01',
+    title: 'First-party auth',
+    text: 'Sessions, OAuth 2, passkeys, MFA, API tokens, and compliance checks.',
+  },
+  {
+    icon: 'i-hugeicons-ai-brain-01',
+    title: 'Agent-native skills',
+    text: '220+ subsystem skills and one AGENTS.md synced across every coding tool.',
+  },
+  {
+    icon: 'i-hugeicons-smart-phone-01',
+    title: 'Five build targets',
+    text: 'Ship the same STX UI to web, desktop, tray, iOS, and Android via Craft.',
+  },
+  {
+    icon: 'i-hugeicons-lock-key',
+    title: 'MIT open source',
+    text: 'No per-seat runtime fees, no proprietary hosting wall, Git-owned code.',
   },
 ]

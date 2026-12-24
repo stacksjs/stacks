@@ -81,6 +81,35 @@ function bootTheme(): void {
   else
     mark(theme)
 
+  // On the Rex-style home masthead, keep the initial viewport free of nav
+  // chrome and slide the frosted header in once the hero scrolls past.
+  const initHomeNav = (): void => {
+    if (typeof IntersectionObserver === 'undefined' || typeof document.querySelector !== 'function')
+      return
+    const body = document.body
+    if (!body || body.getAttribute('data-home-bento') !== 'true')
+      return
+    const hero = document.querySelector('.home-hero')
+    if (!hero)
+      return
+
+    root.setAttribute('data-home-nav', 'ready')
+    root.setAttribute('data-home-nav-visible', 'false')
+
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[0]
+      if (!entry)
+        return
+      root.setAttribute('data-home-nav-visible', entry.isIntersecting ? 'false' : 'true')
+    }, { threshold: 0.08 })
+    observer.observe(hero)
+  }
+
+  if (document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', initHomeNav, { once: true })
+  else
+    initHomeNav()
+
   // Announce copy feedback to screen readers without adding visible chrome.
   let liveRegion: HTMLElement | null = null
   const announce = (message: string): void => {
