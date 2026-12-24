@@ -19,7 +19,7 @@ export interface SmsKeywordSet {
 }
 
 export const SMS_KEYWORDS: Readonly<Record<string, SmsKeywordSet>> = {
-  en: { stop: ['stop', 'stopall', 'unsubscribe', 'cancel', 'end', 'quit'], start: ['start', 'yes', 'unstop'], help: ['help', 'info'] },
+  en: { stop: ['stop', 'stopall', 'unsubscribe', 'cancel', 'end', 'quit', 'revoke', 'optout'], start: ['start', 'yes', 'unstop'], help: ['help', 'info'] },
   de: { stop: ['stopp', 'abmelden', 'abbestellen'], start: ['starten'], help: ['hilfe'] },
 }
 
@@ -34,9 +34,23 @@ export interface SmsKeywordMatch {
   keyword?: string
 }
 
+/**
+ * The first word of a message, lower-cased and without the punctuation around
+ * it. Somebody who texts "Stop." or "STOP!" has asked for the texts to stop;
+ * somebody who texts "End-to-end?" has not, so punctuation inside a word stays.
+ */
+export function firstSmsWord(body: string): string {
+  for (const word of String(body ?? '').toLowerCase().split(/\s+/)) {
+    const bare = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}\p{M}]+$/gu, '')
+    if (bare)
+      return bare
+  }
+  return ''
+}
+
 /** Which keyword a message is: its first word, in any case, in any language. */
 export function matchSmsKeyword(body: string, locales: readonly string[] = Object.keys(SMS_KEYWORDS)): SmsKeywordMatch {
-  const word = String(body ?? '').trim().toLowerCase().split(/\s+/)[0] ?? ''
+  const word = firstSmsWord(body)
   if (!word)
     return { kind: 'message' }
   for (const kind of ['stop', 'start', 'help'] as const) {

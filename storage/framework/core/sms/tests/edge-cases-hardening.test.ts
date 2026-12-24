@@ -41,7 +41,12 @@ describe('@stacksjs/sms Round 2 hardening', () => {
     expect(matchSmsKeyword('  STOPP bitte ')).toEqual({ kind: 'stop', locale: 'de', keyword: 'stopp' })
     expect(matchSmsKeyword('ABMELDEN')).toEqual({ kind: 'stop', locale: 'de', keyword: 'abmelden' })
     expect(matchSmsKeyword('Starten')).toEqual({ kind: 'start', locale: 'de', keyword: 'starten' })
-    expect(matchSmsKeyword('Hilfe!')).toEqual({ kind: 'message' }) // punctuation attached is not a keyword
+    // Punctuation around a keyword does not hide it: "Stop." is a request to stop.
+    expect(matchSmsKeyword('Hilfe!')).toEqual({ kind: 'help', locale: 'de', keyword: 'hilfe' })
+    for (const body of ['Stop.', '"STOP"', 'stop!!!', '...stop', 'Revoke', 'OPTOUT'])
+      expect(matchSmsKeyword(body).kind).toBe('stop')
+    for (const body of ['', '!?', 'nonstop', 'please stop by', 'End-to-end?'])
+      expect(matchSmsKeyword(body).kind).toBe('message')
     expect(matchSmsKeyword('Hilfe')).toEqual({ kind: 'help', locale: 'de', keyword: 'hilfe' })
     expect(matchSmsKeyword('UNSUBSCRIBE now')).toEqual({ kind: 'stop', locale: 'en', keyword: 'unsubscribe' })
 

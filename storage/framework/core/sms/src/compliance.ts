@@ -1,6 +1,6 @@
 import type { SmsInboundIntent, SmsInboundMessage, SmsSegmentEstimate } from '@stacksjs/types'
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { SMS_KEYWORDS } from './keywords'
+import { firstSmsWord, SMS_KEYWORDS } from './keywords'
 
 // Every language's keywords, the same lists the persistent handlers use.
 const allKeywords = (kind: 'stop' | 'start' | 'help'): string[] => Object.values(SMS_KEYWORDS).flatMap(set => set[kind].map(word => word.toUpperCase()))
@@ -11,15 +11,11 @@ const DEFAULT_HELP = allKeywords('help')
 const GSM_7_BASIC = new Set(`@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà`)
 const GSM_7_EXTENDED = new Set('^{}\\[~]|€')
 
-function normalizedKeyword(body: string): string {
-  return body.trim().split(/\s+/, 1)[0]?.toUpperCase() ?? ''
-}
-
 export function classifySmsIntent(
   body: string,
   options: { optOut?: string[], optIn?: string[], help?: string[] } = {},
 ): { intent: SmsInboundIntent, keyword?: string } {
-  const keyword = normalizedKeyword(body)
+  const keyword = firstSmsWord(body).toUpperCase()
   if (!keyword) return { intent: 'message' }
   const includes = (values: string[] | undefined, defaults: string[]): boolean =>
     (values ?? defaults).some(value => value.trim().toUpperCase() === keyword)
