@@ -19,9 +19,27 @@ interface RuntimeHealth {
   heapUsedBytes: number
 }
 
+interface HqUsageMeter {
+  meter: string
+  used: number
+  limit: number | null
+  percent: number | null
+  period: string
+  state: 'ok' | 'warn' | 'over' | 'sampled'
+  upgradeUrl?: string
+}
+
+interface HqServiceUsage {
+  service: string
+  label: string
+  meters: HqUsageMeter[]
+  unavailable?: string
+}
+
 interface HealthResponse {
   status: 'healthy' | 'degraded'
   checks: Record<string, { ok: boolean, ms: number, message?: string }>
+  hqServices?: HqServiceUsage[]
   timestamp: number
   durationMs: number
   runtime: RuntimeHealth
@@ -39,6 +57,7 @@ const EMPTY_RUNTIME: RuntimeHealth = {
 
 const status = state<'healthy' | 'degraded' | 'unknown'>('unknown')
 const checks = state<HealthCheck[]>([])
+const hqServices = state<HqServiceUsage[]>([])
 const checkedAt = state(0)
 const durationMs = state(0)
 const runtime = state<RuntimeHealth>({ ...EMPTY_RUNTIME })
@@ -102,9 +121,66 @@ function formatCheckedAt(value: number): string {
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(date)
 }
 
+function formatCount(value: number): string {
+  return Number.isFinite(value) ? value.toLocaleString('en-US') : '0'
+}
+
+function formatAllowance(meter: HqUsageMeter): string {
+  const used = formatCount(meter.used)
+  if (meter.limit === null)
+    return `${used} / unlimited`
+  const pct = meter.percent !== null ? ` (${meter.percent}%)` : ''
+  return `${used} / ${formatCount(meter.limit)}${pct}`
+}
+
+function meterBarStyle(meter: HqUsageMeter): string {
+  const pct = meter.percent === null ? 0 : Math.max(0, Math.min(100, meter.percent))
+  return `width: ${pct}%`
+}
+
+function meterBarClass(meter: HqUsageMeter): string {
+  if (meter.state === 'over' || (meter.percent !== null && meter.percent >= 100))
+    return 'h-full bg-red-500 rounded-full transition-all'
+  if (meter.state === 'warn' || (meter.percent !== null && meter.percent >= 80))
+    return 'h-full bg-amber-500 rounded-full transition-all'
+  return 'h-full bg-green-500 rounded-full transition-all'
+}
+
+function serviceBadgeLabel(service: HqServiceUsage): string {
+  if (service.unavailable)
+    return 'unavailable'
+  if (service.meters.some(meter => meter.state === 'over' || (meter.percent !== null && meter.percent >= 100)))
+    return 'over limit'
+  if (service.meters.some(meter => meter.state === 'warn' || Boolean(meter.upgradeUrl)))
+    return 'near limit'
+  return 'connected'
+}
+
+function serviceBadgeClass(service: HqServiceUsage): string {
+  const base = 'inline-flex items-center gap-1.5 px-2 py-1 font-semibold text-[11px] rounded-full'
+  if (service.unavailable)
+    return `${base} text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40`
+  if (service.meters.some(meter => meter.state === 'over' || (meter.percent !== null && meter.percent >= 100)))
+    return `${base} text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40`
+  if (service.meters.some(meter => meter.state === 'warn' || Boolean(meter.upgradeUrl)))
+    return `${base} text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40`
+  return `${base} text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950/40`
+}
+
+function serviceDotClass(service: HqServiceUsage): string {
+  if (service.unavailable)
+    return 'h-1.5 w-1.5 rounded-full bg-amber-500'
+  if (service.meters.some(meter => meter.state === 'over' || (meter.percent !== null && meter.percent >= 100)))
+    return 'h-1.5 w-1.5 rounded-full bg-red-500'
+  if (service.meters.some(meter => meter.state === 'warn' || Boolean(meter.upgradeUrl)))
+    return 'h-1.5 w-1.5 rounded-full bg-amber-500'
+  return 'h-1.5 w-1.5 rounded-full bg-green-500'
+}
+
 function clearSnapshot(): void {
   status.set('unknown')
   checks.set([])
+  hqServices.set([])
   checkedAt.set(0)
   durationMs.set(0)
   runtime.set({ ...EMPTY_RUNTIME })
@@ -125,6 +201,7 @@ async function loadHealth(): Promise<void> {
       ms: Number(check.ms) || 0,
       message: check.message || '',
     })))
+    hqServices.set(Array.isArray(result.hqServices) ? result.hqServices : [])
     checkedAt.set(Number(result.timestamp) || 0)
     durationMs.set(Number(result.durationMs) || 0)
     runtime.set(result.runtime || { ...EMPTY_RUNTIME })
@@ -196,6 +273,57 @@ onMount(() => {
     <div :if="loading() && checks().length === 0"><SkeletonCards label="Loading health checks" :count="2" :columns="2" :lines="3" height="min-h-48" /></div>
     <div :else class="grid gap-4 grid-cols-1 lg:grid-cols-2">
       <HealthCheckCard :for="check in checks()" :name="check.name" :ok="check.ok" :milliseconds="check.ms" :message="check.message" />
+    </div>
+  </section>
+
+  <section :if="hqServices().length > 0" aria-labelledby="hq-services-heading">
+    <div class="mb-3">
+      <h2 id="hq-services-heading" class="font-semibold text-neutral-900 dark:text-white">Connected HQ services</h2>
+      <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Current usage against each connected service allowance, matching <code class="font-mono text-[11px]">buddy hq:status</code>.</p>
+    </div>
+    <div class="grid gap-4 grid-cols-1 lg:grid-cols-2">
+      <article :for="service in hqServices()" :key="service.service" class="p-5 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
+        <div class="flex gap-3 items-center justify-between">
+          <div class="flex gap-2.5 items-center min-w-0">
+            <span aria-hidden="true" class="flex h-8 w-8 flex-shrink-0 items-center justify-center text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 rounded-lg">
+              <span class="h-4 w-4 i-hugeicons-cloud"></span>
+            </span>
+            <h3 class="font-semibold text-neutral-900 truncate dark:text-white">{{ service.label }}</h3>
+          </div>
+          <span :class="serviceBadgeClass(service)">
+            <span aria-hidden="true" :class="serviceDotClass(service)"></span>
+            {{ serviceBadgeLabel(service) }}
+          </span>
+        </div>
+
+        <p :if="service.unavailable" class="mt-3 px-3 py-2.5 text-amber-900 text-xs dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 rounded-lg dark:border-amber-900/60">
+          {{ service.unavailable }}
+        </p>
+
+        <div :else class="mt-4 space-y-3">
+          <div :for="meter in service.meters" :key="meter.meter" class="px-3 py-2.5 bg-neutral-50 dark:bg-neutral-950 border border-neutral-100 rounded-lg dark:border-neutral-800">
+            <div class="flex flex-wrap gap-2 items-baseline justify-between">
+              <div class="flex gap-2 items-baseline min-w-0">
+                <span class="font-medium text-neutral-900 text-sm dark:text-white">{{ meter.meter }}</span>
+                <span class="font-mono text-neutral-500 text-[11px] dark:text-neutral-400">{{ meter.period }}</span>
+              </div>
+              <span class="font-mono font-semibold text-neutral-900 text-xs tabular-nums dark:text-white">{{ formatAllowance(meter) }}</span>
+            </div>
+
+            <div :if="meter.limit !== null && meter.limit > 0" class="mt-2 h-1.5 w-full overflow-hidden bg-neutral-200 rounded-full dark:bg-neutral-800">
+              <div :class="meterBarClass(meter)" :style="meterBarStyle(meter)"></div>
+            </div>
+
+            <div :if="meter.upgradeUrl" class="flex gap-2 items-center justify-between mt-2.5 pt-2 border-t border-neutral-200/70 dark:border-neutral-800">
+              <span class="text-amber-800 text-xs dark:text-amber-300">At {{ meter.percent }}% of allowance</span>
+              <a :href="meter.upgradeUrl" target="_blank" rel="noopener noreferrer" class="inline-flex gap-1 items-center font-semibold text-blue-600 text-xs hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+                Raise limit
+                <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-arrow-up-right-01"></span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </article>
     </div>
   </section>
 

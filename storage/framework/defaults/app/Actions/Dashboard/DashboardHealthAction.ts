@@ -2,6 +2,7 @@ import process from 'node:process'
 import { Action } from '@stacksjs/actions/runtime'
 import { checkApplicationHealth } from '@stacksjs/router'
 import { dashboardOperationalError, dashboardOperationalIssue } from './dashboard-response'
+import { readConnectedHqUsage } from './hq-usage'
 
 export default new Action({
   name: 'DashboardHealthAction',
@@ -12,7 +13,10 @@ export default new Action({
   async handle() {
     const startedAt = performance.now()
     try {
-      const health = await checkApplicationHealth()
+      const [health, hqServices] = await Promise.all([
+        checkApplicationHealth(),
+        readConnectedHqUsage(),
+      ])
       const memory = process.memoryUsage()
       const checks = Object.fromEntries(Object.entries(health.checks).map(([name, check]) => {
         if (!check.ok) {
@@ -31,6 +35,7 @@ export default new Action({
       return {
         ...health,
         checks,
+        hqServices,
         durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
         runtime: {
           bunVersion: process.versions.bun || '',
