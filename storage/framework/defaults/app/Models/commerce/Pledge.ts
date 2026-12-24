@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { customerOwnership, defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -9,7 +11,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * the auction only for the tally board, which is why a pledge has an amount and
  * a level but no lot, no increment and no winner.
  */
-export default defineModel({
+const definition = {
   name: 'Pledge',
   table: 'pledges',
   primaryKey: 'id',
@@ -42,7 +44,7 @@ export default defineModel({
    */
   belongsTo: ['Auction', 'Customer'],
 
-  ownership: customerOwnership(),
+  ownership: customerOwnership() as ModelOwnership,
 
   indexes: [
     { name: 'pledges_auction_id_index', columns: ['auction_id'] },
@@ -55,12 +57,12 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(160),
+        rule: schema.string().required().max(160) as StringValidatorType,
         message: {
           required: 'Donor name is required',
         },
       },
-      factory: faker => faker.person.fullName(),
+      factory: (faker: Faker): string => faker.person.fullName(),
     },
 
     donorEmail: {
@@ -68,12 +70,12 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().email().required(),
+        rule: schema.string().email().required() as StringValidatorType,
         message: {
           required: 'Donor email is required',
         },
       },
-      factory: faker => faker.internet.email().toLowerCase(),
+      factory: (faker: Faker): string => faker.internet.email().toLowerCase(),
     },
 
     /** The gift, in cents. */
@@ -81,12 +83,12 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(1),
+        rule: schema.number().required().min(1) as NumberValidatorType,
         message: {
           required: 'A pledge amount is required',
         },
       },
-      factory: faker => faker.helpers.arrayElement([25000, 50000, 100000, 250000, 500000]),
+      factory: (faker: Faker): number => faker.helpers.arrayElement([25000, 50000, 100000, 250000, 500000]),
     },
 
     /** The paddle-raise tier this came from, for the tally board. */
@@ -94,9 +96,9 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().max(40),
+        rule: schema.string().max(40) as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['250', '500', '1000', '2500', '5000']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['250', '500', '1000', '2500', '5000']),
     },
 
     /**
@@ -109,9 +111,9 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.enum(['pending', 'confirmed', 'cancelled']).required(),
+        rule: schema.enum(['pending', 'confirmed', 'cancelled']).required() as InferredEnumValidator<'pending' | 'confirmed' | 'cancelled'>,
       },
-      factory: () => 'confirmed',
+      factory: (): string => 'confirmed',
     },
   },
 
@@ -119,4 +121,8 @@ export default defineModel({
     icon: 'i-hugeicons-give-blood',
     label: 'Pledges',
   },
-} as const)
+} as const
+
+const PledgeModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default PledgeModel

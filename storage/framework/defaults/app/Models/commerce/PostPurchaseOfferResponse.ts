@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -15,7 +17,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * needs the shopper to authenticate (3-D Secure) can be finished later by the
  * payment webhook with exactly the price that was shown.
  */
-export default defineModel({
+const definition = {
   name: 'PostPurchaseOfferResponse',
   table: 'post_purchase_offer_responses',
   primaryKey: 'id',
@@ -46,30 +48,30 @@ export default defineModel({
       order: 1,
       fillable: true,
       required: true,
-      validation: { rule: schema.enum(['viewed', 'pending', 'accepted', 'declined', 'failed']).required() },
-      factory: () => 'viewed',
+      validation: { rule: schema.enum(['viewed', 'pending', 'accepted', 'declined', 'failed']).required() as InferredEnumValidator<'viewed' | 'pending' | 'accepted' | 'declined' | 'failed'> },
+      factory: (): string => 'viewed',
     },
 
     productId: {
       order: 2,
       fillable: true,
       required: true,
-      validation: { rule: schema.number().integer().required() },
-      factory: () => 1,
+      validation: { rule: schema.number().integer().required() as NumberValidatorType },
+      factory: (): number => 1,
     },
 
     variantId: {
       order: 3,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer() },
+      validation: { rule: schema.number().integer() as NumberValidatorType },
     },
 
     quantity: {
       order: 4,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(1) },
+      validation: { rule: schema.number().integer().min(1) as NumberValidatorType },
     },
 
     /** The offer price of one unit, in minor units. */
@@ -77,7 +79,7 @@ export default defineModel({
       order: 5,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(0) },
+      validation: { rule: schema.number().integer().min(0) as NumberValidatorType },
     },
 
     /** The regular price of one unit the offer was taken off, in minor units. */
@@ -85,7 +87,7 @@ export default defineModel({
       order: 6,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(0) },
+      validation: { rule: schema.number().integer().min(0) as NumberValidatorType },
     },
 
     /** `unitPrice * quantity`: what was added to the order. */
@@ -93,14 +95,14 @@ export default defineModel({
       order: 7,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(0) },
+      validation: { rule: schema.number().integer().min(0) as NumberValidatorType },
     },
 
     currency: {
       order: 8,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.string().max(3) },
+      validation: { rule: schema.string().max(3) as StringValidatorType },
     },
 
     /** The provider's id for the payment (a PaymentIntent), when one was taken. */
@@ -108,21 +110,21 @@ export default defineModel({
       order: 9,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.string().max(255) },
+      validation: { rule: schema.string().max(255) as StringValidatorType },
     },
 
     paymentProvider: {
       order: 10,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.string().max(64) },
+      validation: { rule: schema.string().max(64) as StringValidatorType },
     },
 
     failureReason: {
       order: 11,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.string().max(1000) },
+      validation: { rule: schema.string().max(1000) as StringValidatorType },
     },
 
     /** The `order_items` row the acceptance created. */
@@ -130,16 +132,20 @@ export default defineModel({
       order: 12,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer() },
+      validation: { rule: schema.number().integer() as NumberValidatorType },
     },
 
     respondedAt: {
       order: 13,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
   },
 
   dashboard: { enabled: false },
-} as const)
+} as const
+
+const PostPurchaseOfferResponseModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default PostPurchaseOfferResponseModel

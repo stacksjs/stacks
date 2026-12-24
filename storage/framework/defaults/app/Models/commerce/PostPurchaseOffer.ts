@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -13,7 +15,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * declines) are `PostPurchaseOfferResponse` rows, which is where conversion
  * and revenue come from.
  */
-export default defineModel({
+const definition = {
   name: 'PostPurchaseOffer',
   table: 'post_purchase_offers',
   primaryKey: 'id',
@@ -46,8 +48,8 @@ export default defineModel({
       order: 1,
       fillable: true,
       required: true,
-      validation: { rule: schema.string().required().max(255) },
-      factory: () => 'Sock bundle upsell',
+      validation: { rule: schema.string().required().max(255) as StringValidatorType },
+      factory: (): string => 'Sock bundle upsell',
     },
 
     /** The heading over the offer on the confirmation page. */
@@ -55,7 +57,7 @@ export default defineModel({
       order: 2,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.string().max(255) },
+      validation: { rule: schema.string().max(255) as StringValidatorType },
     },
 
     /** The offer in the shopper's words: "Grab 5+ pairs and get 60% off". */
@@ -64,7 +66,7 @@ export default defineModel({
       fillable: true,
       nullable: true,
       type: 'text',
-      validation: { rule: schema.string().max(2000) },
+      validation: { rule: schema.string().max(2000) as StringValidatorType },
     },
 
     /** JSON array of the product ids offered, in the order they are shown. */
@@ -73,8 +75,8 @@ export default defineModel({
       fillable: true,
       required: true,
       type: 'text',
-      validation: { rule: schema.string().required() },
-      factory: () => '[]',
+      validation: { rule: schema.string().required() as StringValidatorType },
+      factory: (): string => '[]',
     },
 
     /** Whole percent off the offered products' prices, 0 to 100. */
@@ -82,8 +84,8 @@ export default defineModel({
       order: 5,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().integer().min(0).max(100) },
-      factory: () => 60,
+      validation: { rule: schema.number().integer().min(0).max(100) as NumberValidatorType },
+      factory: (): number => 60,
     },
 
     /** Units a shopper has to take for the offer price. */
@@ -91,8 +93,8 @@ export default defineModel({
       order: 6,
       fillable: true,
       default: 1,
-      validation: { rule: schema.number().integer().min(1) },
-      factory: () => 5,
+      validation: { rule: schema.number().integer().min(1) as NumberValidatorType },
+      factory: (): number => 5,
     },
 
     /** What the quantity field starts at. */
@@ -100,8 +102,8 @@ export default defineModel({
       order: 7,
       fillable: true,
       default: 1,
-      validation: { rule: schema.number().integer().min(1) },
-      factory: () => 5,
+      validation: { rule: schema.number().integer().min(1) as NumberValidatorType },
+      factory: (): number => 5,
     },
 
     /** The most units one acceptance may take. Empty: no ceiling but stock. */
@@ -109,7 +111,7 @@ export default defineModel({
       order: 8,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(1) },
+      validation: { rule: schema.number().integer().min(1) as NumberValidatorType },
     },
 
     /** JSON array of product ids, one of which the order must contain. Empty: any order. */
@@ -118,7 +120,7 @@ export default defineModel({
       fillable: true,
       nullable: true,
       type: 'text',
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     /** The order total, in minor units, an order needs to see the offer. */
@@ -126,7 +128,7 @@ export default defineModel({
       order: 10,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(0) },
+      validation: { rule: schema.number().integer().min(0) as NumberValidatorType },
     },
 
     /** Minutes after the order is placed that the offer stays open. */
@@ -134,8 +136,8 @@ export default defineModel({
       order: 11,
       fillable: true,
       default: 30,
-      validation: { rule: schema.number().integer().min(1) },
-      factory: () => 30,
+      validation: { rule: schema.number().integer().min(1) as NumberValidatorType },
+      factory: (): number => 30,
     },
 
     /** Higher shows first when an order qualifies for several. */
@@ -143,33 +145,37 @@ export default defineModel({
       order: 12,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().integer() },
+      validation: { rule: schema.number().integer() as NumberValidatorType },
     },
 
     isActive: {
       order: 13,
       fillable: true,
       default: true,
-      validation: { rule: schema.boolean() },
-      factory: () => true,
+      validation: { rule: schema.boolean() as BooleanValidatorType },
+      factory: (): boolean => true,
     },
 
     startsAt: {
       order: 14,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     endsAt: {
       order: 15,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
   },
 
   dashboard: {
     highlight: false,
   },
-} as const)
+} as const
+
+const PostPurchaseOfferModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default PostPurchaseOfferModel

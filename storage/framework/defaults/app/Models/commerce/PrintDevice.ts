@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType, UnixValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'PrintDevice',
   table: 'print_devices',
   primaryKey: 'id',
@@ -40,57 +42,57 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Device name must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.company.name(),
+      factory: (faker: Faker): string => faker.company.name(),
     },
 
     macAddress: {
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(50),
+        rule: schema.string().required().max(50) as StringValidatorType,
         message: {
           max: 'MAC address must have a maximum of 50 characters',
         },
       },
-      factory: faker => faker.internet.mac(),
+      factory: (faker: Faker): string => faker.internet.mac(),
     },
 
     location: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Location must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.location.streetAddress(),
+      factory: (faker: Faker): string => faker.location.streetAddress(),
     },
 
     terminal: {
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(50),
+        rule: schema.string().required().max(50) as StringValidatorType,
         message: {
           max: 'Terminal must have a maximum of 50 characters',
         },
       },
-      factory: faker => faker.string.alphanumeric(10),
+      factory: (faker: Faker): string => faker.string.alphanumeric(10),
     },
 
     status: {
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.enum(['online', 'offline', 'warning']).required(),
+        rule: schema.enum(['online', 'offline', 'warning']).required() as InferredEnumValidator<'online' | 'offline' | 'warning'>,
       },
-      factory: faker => faker.helpers.arrayElement(['online', 'offline', 'warning']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['online', 'offline', 'warning']),
     },
 
     lastPing: {
@@ -98,12 +100,12 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.unix(),
+        rule: schema.unix() as UnixValidatorType,
         message: {
           unix: 'Invalid timestamp format',
         },
       },
-      factory: faker => faker.date.recent().getTime(),
+      factory: (faker: Faker): number => faker.date.recent().getTime(),
     },
 
     printCount: {
@@ -111,16 +113,20 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
         message: {
           min: 'Print count cannot be negative',
         },
       },
-      factory: faker => faker.number.int({ min: 0, max: 1000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 1000 }),
     },
   },
 
   dashboard: {
     highlight: true,
   },
-} as const)
+} as const
+
+const PrintDeviceModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default PrintDeviceModel
