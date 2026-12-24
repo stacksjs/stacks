@@ -37,6 +37,7 @@ interface CraftMacosBuilder {
     audio?: boolean
     media?: boolean
     notifications?: boolean
+    testDriver?: boolean
     zigJS?: { source: string, library: string }
     zig?: string
   }) => Promise<{ executable: string, bundle: string }>
@@ -160,6 +161,23 @@ export function craftSupportsNotifications(source: string): boolean {
   return /\.notifications\b|[{,]\s*notifications\s*[,}=]/.test(source)
 }
 
+/** Whether this Craft's `buildMacOSNative` takes `testDriver` (its `--test-dir` control automation). */
+export function craftSupportsTestDriver(source: string): boolean {
+  return /\.testDriver\b|[{,]\s*testDriver\s*[,}=]/.test(source)
+}
+
+/**
+ * Whether `DESKTOP_TEST_DRIVER=1` asks for a host that tests can drive: started
+ * with `--test-dir <folder>`, the app presses, types and reports its screens as
+ * the files there say. Only a development app may have it, never one people get.
+ */
+export function macosTestDriver(distribution: MacosDistribution | undefined, env: Record<string, string | undefined> = process.env): boolean {
+  if (env.DESKTOP_TEST_DRIVER !== '1') return false
+  if (distribution !== 'development')
+    throw new Error(`DESKTOP_TEST_DRIVER lets a test control the app, so it is for development builds only, not ${distribution ?? 'app-store'}. Unset it.`)
+  return true
+}
+
 type CompileNativeBundle = (options: {
   screens: Record<string, string>
   initialScreen?: string
@@ -185,7 +203,7 @@ export function craftMacosEntry(root: string, fallbackRoot?: string): string {
 }
 
 /** What the host binary depends on, so a rebuilt screen reuses it and a new Craft does not. */
-function hostKey(entry: string, root: string, minimumSystemVersion: string, webkit = false, updater = false, maps = false, audio = false, media = false, notifications = false, fallbackRoot?: string, slimZigJsLib?: string): string {
+function hostKey(entry: string, root: string, minimumSystemVersion: string, webkit = false, updater = false, maps = false, audio = false, media = false, notifications = false, testDriver = false, fallbackRoot?: string, slimZigJsLib?: string): string {
   const hash = createHash('sha256')
   hash.update(`minimumSystemVersion:${minimumSystemVersion}`)
   // A host with WebKit linked is a different binary from one without, and so are updater, MapKit, AVFoundation, AVKit, and UserNotifications.
@@ -195,6 +213,7 @@ function hostKey(entry: string, root: string, minimumSystemVersion: string, webk
   if (audio) hash.update('audio')
   if (media) hash.update('media')
   if (notifications) hash.update('notifications')
+  if (testDriver) hash.update('test-driver')
   if (slimZigJsLib && existsSync(slimZigJsLib)) {
     hash.update('zig-js-slim')
     const stat = statSync(slimZigJsLib)
@@ -318,6 +337,12 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
     if (!file || !existsSync(file) || !craftSupportsNotifications(readFileSync(file, 'utf8')))
       throw new Error(`macos.notifications needs a Craft whose buildMacOSNative links UserNotifications, and ${file ?? entry} does not. Upgrade craft-native, or point CRAFT_MACOS_SRC at a Craft checkout that has it.`)
   }
+  const testDriver = macosTestDriver(options.distribution)
+  if (testDriver) {
+    const file = entryFile(entry, root, hostRoot)
+    if (!file || !existsSync(file) || !craftSupportsTestDriver(readFileSync(file, 'utf8')))
+      throw new Error(`DESKTOP_TEST_DRIVER needs a Craft whose buildMacOSNative compiles the test driver, and ${file ?? entry} does not. Upgrade craft-native, or point CRAFT_MACOS_SRC at a Craft checkout that has it.`)
+  }
   // The updater is compiled in only where the app may replace itself: never for the Mac App Store.
   let updater = macosSelfUpdates(config, options.distribution)
   if (updater) {
@@ -332,7 +357,7 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
   }
   const { minimumSystemVersion } = config
   const slimZigJs = resolveSlimZigJs(minimumSystemVersion)
-  const key = hostKey(entry, root, minimumSystemVersion, webkit, updater, maps, audio, media, notifications, hostRoot, slimZigJs?.library)
+  const key = hostKey(entry, root, minimumSystemVersion, webkit, updater, maps, audio, media, notifications, testDriver, hostRoot, slimZigJs?.library)
   const hostDirectory = storagePath(`framework/desktop/host/${key}`)
   const host = join(hostDirectory, 'craft-native-macos')
   const sharedHostDir = join(homedir(), '.cache/stacks/desktop-host', key)
@@ -342,7 +367,7 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
     copyFileSync(sharedHost, host)
   }
   if (!existsSync(host)) {
-    const parts = [slimZigJs && 'slim zig-js', webkit && 'WebKit', maps && 'MapKit', audio && 'AVFoundation', media && 'AVKit', notifications && 'UserNotifications', updater && 'the updater'].filter(Boolean)
+    const parts = [slimZigJs && 'slim zig-js', webkit && 'WebKit', maps && 'MapKit', audio && 'AVFoundation', media && 'AVKit', notifications && 'UserNotifications', testDriver && 'the test driver', updater && 'the updater'].filter(Boolean)
     await log.info(`Building the AppKit host${parts.length ? ` with ${parts.join(' and ')}` : ''} (first build for this Craft; the toolchain installs through Pantry)`)
     const builder = await import(entry) as CraftMacosBuilder
     mkdirSync(hostDirectory, { recursive: true })
@@ -356,6 +381,7 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
       ...(audio ? { audio: true } : {}),
       ...(media ? { media: true } : {}),
       ...(notifications ? { notifications: true } : {}),
+      ...(testDriver ? { testDriver: true } : {}),
       ...(updater ? { updater: true } : {}),
       ...(slimZigJs ? { zigJS: slimZigJs, ...(zigPath ? { zig: zigPath } : {}) } : {}),
     })
