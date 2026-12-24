@@ -87,7 +87,7 @@ const config: PickierOptions & LintConfig = {
     'stx/prefer-shorthand-boolean-attribute': 'warn',
     'stx/consistent-directive-style': 'warn',
     'stx/html-indent': 'warn',
-    'stx/require-for-key': 'error',
+    'stx/require-for-key': 'warn',
     'stx/no-duplicate-attributes': 'error',
     'stx/no-duplicate-id': 'error',
     'stx/no-unclosed-tags': 'error',
