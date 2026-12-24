@@ -625,8 +625,22 @@ describe('the updater an agent holds', () => {
   test('staging is what the real install would be given', async () => {
     const manifest = release()
     const destination = join(temporary(), 'update.zip')
-    const staged = await stageDesktopUpdate(manifest, destination, async () => new Response(artifactBytes), { main: keys.publicKey }, target)
+    const progress: number[] = []
+    const staged = await stageDesktopUpdate(manifest, destination, async () => new Response(artifactBytes), { main: keys.publicKey }, target, {
+      onProgress: p => progress.push(p.percent),
+    })
     expect(staged.bytes).toBe(artifactBytes.byteLength)
     expect(readFileSync(destination, 'utf8')).toBe('new version bytes')
+    expect(progress.at(-1)).toBe(100)
+  })
+
+  test('staging honors AbortSignal cancellation', async () => {
+    const manifest = release()
+    const destination = join(temporary(), 'cancelled.zip')
+    const controller = new AbortController()
+    controller.abort()
+    await expect(
+      stageDesktopUpdate(manifest, destination, async () => new Response(artifactBytes), { main: keys.publicKey }, target, { signal: controller.signal }),
+    ).rejects.toThrow('cancelled')
   })
 })

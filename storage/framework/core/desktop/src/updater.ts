@@ -36,6 +36,17 @@ export interface CheckDesktopUpdateOptions {
 
 export type DesktopFetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
+export interface DesktopUpdateProgress {
+  received: number
+  total: number
+  percent: number
+}
+
+export interface StageDesktopUpdateOptions {
+  onProgress?: (progress: DesktopUpdateProgress) => void
+  signal?: AbortSignal
+}
+
 export interface StagedDesktopUpdate {
   manifest: DesktopUpdateManifest
   path: string
@@ -64,13 +75,16 @@ export async function stageDesktopUpdate(
   fetcher: DesktopFetcher = fetch,
   trustedKeys?: Record<string, string>,
   target?: DesktopUpdateTarget,
+  options?: StageDesktopUpdateOptions,
 ): Promise<StagedDesktopUpdate> {
   validateUpdateManifest(manifest)
   if (!trustedKeys) throw new Error('Desktop update staging requires trusted signing keys')
   verifyUpdateManifestSignature(manifest, trustedKeys)
   assertUpdateTarget(manifest, target)
   assertSecureUrl(manifest.url)
-  const response = await fetcher(manifest.url)
+  if (options?.signal?.aborted)
+    throw new Error('Desktop update download was cancelled')
+  const response = await fetcher(manifest.url, options?.signal ? { signal: options.signal } : undefined)
   if (!response.ok)
     throw new Error(`Desktop update download failed with HTTP ${response.status}`)
 
@@ -88,9 +102,18 @@ export async function stageDesktopUpdate(
   const hasher = createHash('sha256')
   let received = 0
   let handle: Awaited<ReturnType<typeof open>> | null = null
+  const emitProgress = (): void => {
+    if (!options?.onProgress) return
+    const total = manifest.size
+    const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 100
+    options.onProgress({ received, total, percent })
+  }
   try {
     handle = await open(temporaryPath, 'w', 0o700)
+    emitProgress()
     const writeChunk = async (chunk: Uint8Array): Promise<void> => {
+      if (options?.signal?.aborted)
+        throw new Error('Desktop update download was cancelled')
       received += chunk.byteLength
       if (received > manifest.size) {
         throw new Error(`Desktop update size mismatch: expected ${manifest.size}, exceeded limit (${received}+ bytes)`)
@@ -99,6 +122,7 @@ export async function stageDesktopUpdate(
       for (let offset = 0; offset < chunk.byteLength;) {
         offset += (await handle!.write(chunk, offset)).bytesWritten
       }
+      emitProgress()
     }
 
     const reader = response.body?.getReader?.()

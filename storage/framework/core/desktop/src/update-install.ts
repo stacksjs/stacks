@@ -1,4 +1,4 @@
-import type { DesktopFetcher, DesktopUpdateManifest, DesktopUpdateTarget } from './updater'
+import type { DesktopFetcher, DesktopUpdateManifest, DesktopUpdateProgress, DesktopUpdateTarget } from './updater'
 import { createHash } from 'node:crypto'
 import { accessSync, chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join, resolve, win32 } from 'node:path'
@@ -760,13 +760,15 @@ export type BeforeDesktopInstall = (manifest: DesktopUpdateManifest, current: { 
 
 export interface DesktopUpdateStatus {
   currentVersion: string
-  state: 'idle' | 'checking' | 'current' | 'available' | 'refused' | 'installed' | 'installing' | 'error'
+  state: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'refused' | 'installed' | 'installing' | 'error'
   installKind: DesktopInstallKind
   /** Whether this copy can install an update itself, or can only say one exists. */
   selfUpdating: boolean
   version?: string
   notes?: string
   publishedAt?: string
+  /** Download progress while `state === 'downloading'`. */
+  progress?: DesktopUpdateProgress
   /** Set with `available`: installing needs `acknowledge: true`. */
   warning?: string
   /** Set with `refused`, and with a `notice` outcome. */
@@ -797,6 +799,8 @@ export interface DesktopUpdater {
   check: () => Promise<DesktopUpdateStatus>
   /** Download, verify and install what `check` found. A warned update needs `acknowledge`. */
   install: (options?: { acknowledge?: boolean }) => Promise<DesktopUpdateStatus>
+  /** Cancel an in-flight download, returning to `available` if a manifest is still known. */
+  cancel?: () => DesktopUpdateStatus
   /** Start the new version, when one was installed. Called as the app exits. */
   relaunchIfInstalled: () => Promise<void>
 }
@@ -813,6 +817,8 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
   let warning: string | undefined
   let message: string | undefined
   let error: string | undefined
+  let progress: DesktopUpdateProgress | undefined
+  let downloadController: AbortController | undefined
   let relaunch: (() => void) | undefined
   let activeCheck: Promise<DesktopUpdateStatus> | undefined
   let activeInstall: Promise<DesktopUpdateStatus> | undefined
@@ -823,6 +829,7 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
     installKind: installation.kind,
     selfUpdating,
     ...(manifest ? { version: manifest.version, ...(manifest.notes ? { notes: manifest.notes } : {}), ...(manifest.publishedAt ? { publishedAt: manifest.publishedAt } : {}) } : {}),
+    ...(progress ? { progress } : {}),
     ...(warning ? { warning } : {}),
     ...(message ? { message } : {}),
     ...(error ? { error } : {}),
@@ -902,7 +909,38 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
       }
       const directory = join(options.updatesDir, manifest.version)
       mkdirSync(directory, { recursive: true })
-      const staged = await stageDesktopUpdate(manifest, join(directory, ARTIFACT_NAMES[target.platform] ?? 'update.bin'), options.fetcher, options.trustedKeys, target)
+      state = 'downloading'
+      progress = { received: 0, total: manifest.size, percent: 0 }
+      downloadController = new AbortController()
+      let staged
+      try {
+        staged = await stageDesktopUpdate(
+          manifest,
+          join(directory, ARTIFACT_NAMES[target.platform] ?? 'update.bin'),
+          options.fetcher,
+          options.trustedKeys,
+          target,
+          {
+            signal: downloadController.signal,
+            onProgress: (next) => { progress = next },
+          },
+        )
+      }
+      catch (downloadError) {
+        const wasAborted = downloadController.signal.aborted
+        progress = undefined
+        downloadController = undefined
+        if (wasAborted) {
+          state = manifest ? 'available' : 'idle'
+          error = undefined
+          return
+        }
+        throw downloadError
+      }
+      finally {
+        downloadController = undefined
+      }
+      progress = undefined
       await options.beforeInstall?.(manifest, { version: options.currentVersion })
       let outcome: InstallDesktopUpdateResult
       if (options.install) {
@@ -945,6 +983,15 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
         }
       }
     }),
+    cancel() {
+      if (downloadController && state === 'downloading') {
+        downloadController.abort()
+        progress = undefined
+        state = manifest ? 'available' : 'idle'
+        error = undefined
+      }
+      return status()
+    },
     async relaunchIfInstalled() {
       relaunch?.()
       relaunch = undefined
@@ -969,6 +1016,7 @@ export function updateRequestHandler(updater: DesktopUpdater): (request: Request
     const body = await request.json().catch(() => null) as { action?: string, acknowledge?: boolean } | null
     if (body?.action === 'check') return json(await updater.check())
     if (body?.action === 'install') return json(await updater.install({ acknowledge: body.acknowledge === true }))
+    if (body?.action === 'cancel') return json(updater.cancel ? updater.cancel() : updater.status())
     return json(errorBody({ error: 'Bad Request', message: 'Send { action: "check" } or { action: "install" }.', status: 400 }), 400)
   }
 }

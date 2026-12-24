@@ -355,7 +355,7 @@ export function widenedPath(options: { platform?: string, home?: string, env?: R
   const current = env.PATH ?? env.Path ?? ''
   const path = platform === 'win32' ? win32 : posix
   const delimiter = platform === 'win32' ? ';' : ':'
-  const added = platform === 'win32'
+  const userAdded = platform === 'win32'
     ? [
         path.join(home, '.bun', 'bin'),
         path.join(env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Microsoft', 'WinGet', 'Links'),
@@ -369,13 +369,15 @@ export function widenedPath(options: { platform?: string, home?: string, env?: R
         path.join(home, '.cargo', 'bin'),
         ...(platform === 'darwin' ? ['/opt/homebrew/bin'] : ['/home/linuxbrew/.linuxbrew/bin', '/snap/bin']),
         '/usr/local/bin',
-        '/usr/bin',
-        '/bin',
-        '/usr/sbin',
-        '/sbin',
       ]
+  const systemFallback = platform === 'win32'
+    ? []
+    : ['/usr/bin', '/bin', '/usr/sbin', '/sbin']
+  const systemSet = new Set(systemFallback)
+  const currentEntries = current.split(delimiter).filter(Boolean)
+  const customCurrent = currentEntries.filter(entry => !systemSet.has(entry))
   const seen = new Set<string>()
-  return [...added, ...current.split(delimiter)].filter((entry) => {
+  return [...userAdded, ...customCurrent, ...currentEntries, ...systemFallback].filter((entry) => {
     if (!entry || seen.has(entry)) return false
     seen.add(entry)
     return true

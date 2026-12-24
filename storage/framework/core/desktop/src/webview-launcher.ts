@@ -40,6 +40,8 @@ export interface WebviewAppManifest {
     darkMode?: boolean
     devtools?: boolean
     titlebarHidden?: boolean
+    /** Persist window frame geometry across launches on supported platforms (e.g. macOS `--frame-autosave`). */
+    frameAutosave?: string
     arguments?: string[]
   }
   port?: number
@@ -63,7 +65,7 @@ export interface WebviewAppManifest {
 }
 
 /** Craft flags the build detects before generating the launcher. */
-export const OPTIONAL_CRAFT_FLAGS = ['--single-instance', '--deep-link', '--app-name', '--keep-running', '--quit-on-close'] as const
+export const OPTIONAL_CRAFT_FLAGS = ['--single-instance', '--deep-link', '--app-name', '--keep-running', '--quit-on-close', '--frame-autosave'] as const
 
 export const WEBVIEW_RUNTIME_NAME = 'craft-runtime'
 /** Passed to a relaunched app: wait for this process (the one being replaced) to end before taking the lock. */
@@ -257,6 +259,7 @@ export function craftWindowCommand(manifest: Pick<WebviewAppManifest, 'appName' 
     ...(window.devtools ? [] : ['--no-devtools']),
     ...(window.darkMode === true ? ['--dark'] : window.darkMode === false ? ['--light'] : []),
     ...(window.titlebarHidden ? ['--titlebar-hidden'] : []),
+    ...(window.frameAutosave && has('--frame-autosave') ? ['--frame-autosave', window.frameAutosave] : []),
     ...(window.arguments ?? []),
   ]
 }

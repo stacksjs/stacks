@@ -465,11 +465,12 @@ describe('PATH for an app started outside a terminal', () => {
     expect(new Set(path).size).toBe(path.length)
   })
 
-  test('a terminal\'s own entries survive', () => {
+  test('a terminal\'s own entries survive and are not shadowed by /usr/bin', () => {
     const path = widenedPath({ platform: 'linux', home: '/home/x', env: { PATH: '/custom/bin:/usr/bin' } }).split(':')
     expect(path).toContain('/custom/bin')
     expect(path).toContain('/snap/bin')
     expect(path.indexOf('/home/x/.bun/bin')).toBeLessThan(path.indexOf('/custom/bin'))
+    expect(path.indexOf('/custom/bin')).toBeLessThan(path.indexOf('/usr/bin'))
   })
 
   test('Windows uses its own separator and the Path spelling', () => {
