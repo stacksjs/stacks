@@ -797,10 +797,17 @@ export function featureTest(baseUrl: string = 'http://localhost'): FeatureTestCl
   }
 
   async function buildHeaders(spec: Omit<RequestOptions, 'actingAs'>): Promise<Record<string, string>> {
-    const headers: Record<string, string> = {
-      'Accept': 'application/json',
-      ...extraHeaders,
-      ...spec.headers,
+    // Header names are case-insensitive, and an object's keys are not: spread
+    // together, a test's `accept: 'text/html'` sat beside this `Accept`, and
+    // `Request` joined the two into one header that asked for both.
+    const headers: Record<string, string> = {}
+    for (const given of [{ Accept: 'application/json' }, extraHeaders, spec.headers ?? {}]) {
+      for (const [name, value] of Object.entries(given)) {
+        const earlier = Object.keys(headers).find(key => key.toLowerCase() === name.toLowerCase())
+        if (earlier)
+          delete headers[earlier]
+        headers[name] = value
+      }
     }
     // A multipart body carries a generated boundary in its content type, so
     // `Request` has to set that header itself - writing `multipart/form-data`

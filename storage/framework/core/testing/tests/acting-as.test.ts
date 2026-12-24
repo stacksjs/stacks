@@ -113,6 +113,15 @@ describe('featureTest().actingAs() (#2228)', () => {
     expect(lastHeader('Authorization')).toBe('Bearer handmade')
   })
 
+  test('a header replaces the one before it however either is spelled', async () => {
+    await featureTest().withHeaders({ accept: 'text/html' }).get('/page')
+    expect(lastHeader('Accept')).toBe('text/html')
+    await featureTest().withHeaders({ ACCEPT: 'text/csv' }).withHeaders({ Accept: 'text/plain' }).get('/page')
+    expect(lastHeader('Accept')).toBe('text/plain')
+    await featureTest().get('/api/sites')
+    expect(lastHeader('Accept')).toBe('application/json')
+  })
+
   test('a body keeps the content type the test named, and is JSON only when it named none', async () => {
     await featureTest().withHeaders({ 'Content-Type': 'text/csv' }).post('/api/upload', 'q\nBerlin\n')
     expect(lastHeader('Content-Type')).toBe('text/csv')
