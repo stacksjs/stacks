@@ -105,10 +105,10 @@ auth modules: impersonation-auth, impersonation-store, impersonation, last-login
 auth modules: oauth-authorization-endpoint, oauth-authorization-requests, oauth-authorization-response, oauth-authorization, oauth-browser-session
 auth modules: oauth-client-registration, oauth-consent, oauth-delegated-access, oauth-dynamic-registration, oauth-grants, oauth-introspection, oauth-metadata
 auth modules: oauth-oidc, oauth-pkce, oauth-protected-resource, oauth-provider, oauth-pruning, oauth-revocation, oauth-server, oauth-token-endpoint
-auth modules: oauth-token-exchange, oauth-token-request, oauth-token-response, oauth-userinfo, page-gate, passkey, passkeys, password-checks, password-confirm
-auth modules: password-policy, password/reset-token, password/reset, permissions, policy, rate-limiter, rbac-seed, rbac-store-bqb, rbac, referrals, register
-auth modules: remember-me, request-token, security-events, session-auth, session-handoff, session-policy, social-accounts, socials, step-up, team-roles
-auth modules: team-seats, team, tokens, try-authenticate, two-factor-recovery-codes, two-factor, user
+auth modules: oauth-token-exchange, oauth-token-request, oauth-token-response, oauth-userinfo, page-gate, passkey, passkeys, password-change, password-checks
+auth modules: password-confirm, password-policy, password/reset-token, password/reset, permissions, policy, rate-limiter, rbac-seed, rbac-store-bqb, rbac
+auth modules: referrals, register, remember-me, request-token, security-events, session-auth, session-handoff, session-policy, social-accounts, socials, step-up
+auth modules: team-roles, team-seats, team, tokens, try-authenticate, two-factor-recovery-codes, two-factor, user
 
 ## @stacksjs/browser
 
