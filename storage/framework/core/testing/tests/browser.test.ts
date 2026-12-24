@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer, type Socket } from 'node:net'
 import process from 'node:process'
 import type { PageAuditEvent } from '../src/browser'
-import { auditPage, Cdp, click, duplicateRequests, findChrome, formatPageAudit, installBasicAuth, isReportable, launch, loadDuplicates, matchesUrlPattern, navigate, pageAuditClean, pausedRequestMatches, quietLiveReload, reportable, splitPageLoads, waitFor } from '../src/browser'
+import { auditPage, Cdp, click, connect, duplicateRequests, findChrome, formatPageAudit, installBasicAuth, isReportable, launch, loadDuplicates, matchesUrlPattern, navigate, pageAuditClean, pausedRequestMatches, quietLiveReload, reportable, splitPageLoads, waitFor } from '../src/browser'
 
 test('only explicitly marked errors can be included in public browser reports', () => {
   const error = new TypeError('no matching button')
@@ -271,6 +274,122 @@ describe('Cdp', () => {
     socket.emit({ method: 'Network.loadingFailed', params: { requestId: '9', errorText: 'net::ERR_CONNECTION_REFUSED' } })
     expect(cdp.errors).toEqual(['TypeError: x is undefined', 'Failed to load', 'Network: net::ERR_CONNECTION_REFUSED'])
   })
+
+  test('defers real WebSocket frames past handle_data_loop so split frames survive rejects matchers', async () => {
+    const encodeTextFrame = (text: string): Buffer => {
+      const payload = Buffer.from(text, 'utf8')
+      if (payload.length < 126) return Buffer.concat([Buffer.from([0x81, payload.length]), payload])
+      const header = Buffer.alloc(4)
+      header[0] = 0x81
+      header[1] = 126
+      header.writeUInt16BE(payload.length, 2)
+      return Buffer.concat([header, payload])
+    }
+    const frame1 = encodeTextFrame(JSON.stringify({ id: 1, result: { ready: true, padding: '0123456789abcdef'.repeat(20) } }))
+    const frameEvent = encodeTextFrame(JSON.stringify({ method: 'Runtime.bindingCalled', params: { name: 'receipt', payload: '{"clicked":true}' } }))
+    const frame2 = encodeTextFrame(JSON.stringify({ id: 2, result: { value: '0123456789abcdef'.repeat(20) } }))
+    const frame3 = encodeTextFrame(JSON.stringify({ id: 3, result: { ok: true } }))
+
+    const peers = new Set<Socket>()
+    const server = createServer((peer) => {
+      peers.add(peer)
+      peer.on('close', () => peers.delete(peer))
+      peer.on('error', () => {})
+      peer.setNoDelay(true)
+      let request = ''
+      let responses = 0
+      const handshake = (data: Buffer) => {
+        request += data.toString('latin1')
+        if (!request.includes('\r\n\r\n')) return
+        peer.off('data', handshake)
+        const key = request.match(/Sec-WebSocket-Key: (.+)\r\n/i)![1]
+        const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+        const header = Buffer.from(
+          `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+        )
+        peer.write(Buffer.concat([header, frame1.subarray(0, 5)]))
+        peer.on('data', () => {
+          responses++
+          if (responses === 1)
+            peer.write(Buffer.concat([frame1.subarray(5), frameEvent, frame2.subarray(0, 6)]))
+          else if (responses === 2)
+            peer.write(frame2.subarray(6))
+          else if (responses === 3)
+            peer.write(frame3)
+        })
+      }
+      peer.on('data', handshake)
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const port = (server.address() as { port: number }).port
+    const cdp = await connect(`ws://127.0.0.1:${port}/`)
+    try {
+      const events: unknown[] = []
+      cdp.on('Runtime.bindingCalled', params => events.push(params))
+      expect(await cdp.send('Runtime.evaluate', { expression: '1' })).toHaveProperty('ready', true)
+      await expect(
+        cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed' }).then(() => {
+          throw new Error('lost press acknowledgement')
+        }),
+      ).rejects.toThrow('lost press acknowledgement')
+      expect(await cdp.send('Runtime.evaluate', { expression: '2' })).toEqual({ ok: true })
+      expect(events).toEqual([{ name: 'receipt', payload: '{"clicked":true}' }])
+      expect(cdp.closed).toBe(false)
+    }
+    finally {
+      cdp.disconnect()
+      for (const peer of peers) peer.destroy()
+      server.close()
+    }
+  }, 5_000)
+
+  test('preserves wire order when a real WebSocket closes right after delivering a message', async () => {
+    const encodeTextFrame = (text: string): Buffer => {
+      const payload = Buffer.from(text, 'utf8')
+      return Buffer.concat([Buffer.from([0x81, payload.length]), payload])
+    }
+    const frame1 = encodeTextFrame(JSON.stringify({ id: 1, result: { answer: 42 } }))
+    const closeFrame = Buffer.from([0x88, 0x02, 0x03, 0xE8])
+
+    const peers = new Set<Socket>()
+    const server = createServer((peer) => {
+      peers.add(peer)
+      peer.on('close', () => peers.delete(peer))
+      peer.on('error', () => {})
+      peer.setNoDelay(true)
+      let request = ''
+      const handshake = (data: Buffer) => {
+        request += data.toString('latin1')
+        if (!request.includes('\r\n\r\n')) return
+        peer.off('data', handshake)
+        const key = request.match(/Sec-WebSocket-Key: (.+)\r\n/i)![1]
+        const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+        peer.write(
+          `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+        )
+        peer.once('data', () => {
+          peer.write(Buffer.concat([frame1, closeFrame]))
+          peer.end()
+        })
+      }
+      peer.on('data', handshake)
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const port = (server.address() as { port: number }).port
+    const cdp = await connect(`ws://127.0.0.1:${port}/`)
+    try {
+      expect(await cdp.send('Runtime.evaluate', { expression: '42' })).toEqual({ answer: 42 })
+      await waitFor(() => cdp.closed, 2_000)
+      await expect(cdp.send('Page.enable')).rejects.toThrow(/Chrome closed the connection/)
+    }
+    finally {
+      cdp.disconnect()
+      for (const peer of peers) peer.destroy()
+      server.close()
+    }
+  }, 5_000)
 })
 
 /** Answer every command the session sends with `{}`, so awaited sends resolve. */
@@ -638,8 +757,8 @@ describe.skipIf(!realChrome)('a real Chrome', () => {
   afterAll(() => server?.stop(true))
 
   test('the DevTools socket is not compressed', async () => {
-    // Loopback gains nothing from compression, so it is not offered. This is
-    // not the fix for stacksjs/stacks#3344: that is oven-sh/bun#48524.
+    // Loopback gains nothing from compression, so it is not offered. Inbound
+    // frames are also deferred onto a macrotask to avoid oven-sh/bun#48524 (#3344).
     const { cdp, close } = await launch()
     try {
       expect((cdp as unknown as { socket: WebSocket }).socket.extensions).toBe('')

@@ -98,6 +98,8 @@ class Cdp {
   // `_v` / `_e` are parameter names in a type position, never bound to anything.
   private pending = new Map<number, { resolve: (_v: any) => void, reject: (_e: any) => void }>()
   private listeners: ((_e: CdpEvent) => void)[] = []
+  private inbound: Array<{ kind: 'message', raw: string } | { kind: 'reject', reason: string }> = []
+  private drainHandle: ReturnType<typeof setImmediate> | undefined
 
   private constructor(ws: WebSocket) {
     this.ws = ws
@@ -107,19 +109,36 @@ class Cdp {
         pending.reject(error)
       this.pending.clear()
     }
-    ws.addEventListener('message', (ev: any) => {
-      const msg = JSON.parse(ev.data)
-      if (msg.id != null && this.pending.has(msg.id)) {
-        const { resolve, reject } = this.pending.get(msg.id)!
-        this.pending.delete(msg.id)
-        msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
+    const drain = (): void => {
+      this.drainHandle = undefined
+      while (this.inbound.length > 0) {
+        const next = this.inbound.shift()!
+        if (next.kind === 'reject') {
+          rejectPending(next.reason)
+          continue
+        }
+        const msg = JSON.parse(next.raw)
+        if (msg.id != null && this.pending.has(msg.id)) {
+          const { resolve, reject } = this.pending.get(msg.id)!
+          this.pending.delete(msg.id)
+          msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
+        }
+        else if (msg.method) {
+          for (const l of this.listeners) l({ method: msg.method, params: msg.params })
+        }
       }
-      else if (msg.method) {
-        for (const l of this.listeners) l({ method: msg.method, params: msg.params })
-      }
-    })
-    ws.addEventListener('close', () => rejectPending('CDP connection closed'))
-    ws.addEventListener('error', () => rejectPending('CDP connection failed'))
+    }
+    // Defer inbound delivery to a macrotask so Bun's native WebSocket
+    // handle_data_loop commits its receive cursor before promise continuations
+    // or listeners run (oven-sh/bun#48524, stacksjs/stacks#3344).
+    const enqueue = (item: { kind: 'message', raw: string } | { kind: 'reject', reason: string }): void => {
+      this.inbound.push(item)
+      if (this.drainHandle === undefined)
+        this.drainHandle = setImmediate(drain)
+    }
+    ws.addEventListener('message', (ev: any) => enqueue({ kind: 'message', raw: String(ev.data) }))
+    ws.addEventListener('close', () => enqueue({ kind: 'reject', reason: 'CDP connection closed' }))
+    ws.addEventListener('error', () => enqueue({ kind: 'reject', reason: 'CDP connection failed' }))
   }
 
   static connect(wsUrl: string, timeoutMs = 10_000): Promise<Cdp> {
@@ -170,6 +189,11 @@ class Cdp {
   }
 
   close(): void {
+    if (this.drainHandle !== undefined) {
+      clearImmediate(this.drainHandle)
+      this.drainHandle = undefined
+    }
+    this.inbound.length = 0
     try { this.ws.close() }
     catch { /* ignore */ }
   }

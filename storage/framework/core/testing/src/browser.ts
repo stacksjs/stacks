@@ -401,20 +401,53 @@ export class Cdp {
   closed: boolean = false
   private closeCause: Error | CdpRemoteCloseCause | undefined
   private socketFailure: CdpTransportFailure | undefined
+  private readonly deferInbound: boolean
+  private inbound: Array<{ kind: 'message', raw: string } | { kind: 'close', cause: CdpRemoteCloseCause }> = []
+  private drainHandle: ReturnType<typeof setImmediate> | undefined
 
   constructor(private socket: WebSocket, options: CdpOptions = {}) {
     this.commandTimeoutMs = options.commandTimeoutMs ?? 30_000
+    // Real WebSocket frames are queued onto a macrotask (setImmediate) so
+    // Bun's native handle_data_loop exits and commits its receive cursor before
+    // promise continuations or listeners run (oven-sh/bun#48524, #3344).
+    // In-memory test doubles stay synchronous.
+    this.deferInbound = typeof WebSocket !== 'undefined' && socket instanceof WebSocket
     // Keep the handshake result even if the socket clears it during a failure.
     const extensions = socket.extensions
     // Fail what is waiting at once rather than after each command's timeout.
-    socket.addEventListener('close', event => this.markClosed({
-      origin: 'remote', code: event.code, reason: event.reason, wasClean: event.wasClean, transportError: this.socketFailure,
-    }))
+    socket.addEventListener('close', (event) => {
+      const cause: CdpRemoteCloseCause = {
+        origin: 'remote', code: event.code, reason: event.reason, wasClean: event.wasClean, transportError: this.socketFailure,
+      }
+      if (this.deferInbound) this.enqueue({ kind: 'close', cause })
+      else this.markClosed(cause)
+    })
     socket.addEventListener('error', (event) => {
       const failure = event as ErrorEvent
       this.socketFailure ??= { message: failure.message, extensions, error: failure.error }
     })
-    socket.addEventListener('message', event => this.receive(String(event.data)))
+    socket.addEventListener('message', (event) => {
+      const raw = String(event.data)
+      if (this.deferInbound) this.enqueue({ kind: 'message', raw })
+      else this.receive(raw)
+    })
+  }
+
+  private enqueue(item: { kind: 'message', raw: string } | { kind: 'close', cause: CdpRemoteCloseCause }): void {
+    if (this.closed) return
+    this.inbound.push(item)
+    if (this.drainHandle === undefined) {
+      this.drainHandle = setImmediate(() => this.drainInbound())
+    }
+  }
+
+  private drainInbound(): void {
+    this.drainHandle = undefined
+    while (!this.closed && this.inbound.length > 0) {
+      const next = this.inbound.shift()!
+      if (next.kind === 'message') this.receive(next.raw)
+      else this.markClosed(next.cause)
+    }
   }
 
   private closedError(): Error {
@@ -441,6 +474,11 @@ export class Cdp {
     if (this.closed) return
     this.closed = true
     this.closeCause = cause
+    if (this.drainHandle !== undefined) {
+      clearImmediate(this.drainHandle)
+      this.drainHandle = undefined
+    }
+    this.inbound.length = 0
     this.frameLoaders.clear()
     this.requestLoaders.clear()
     for (const [id, pending] of this.pending) {
@@ -744,12 +782,11 @@ type BunWebSocketConstructor = new (url: string | URL, options?: Bun.WebSocketOp
 
 /** Open a session on a DevTools WebSocket URL (`ws://127.0.0.1:9222/devtools/page/...`). */
 export async function connect(url: string, options: CdpOptions = {}): Promise<Cdp> {
-  // No permessage-deflate. This socket is loopback, where compression costs
-  // CPU on both ends and saves nothing, which is why Puppeteer and Playwright
-  // open DevTools with it off too. It does not avoid oven-sh/bun#48524: Bun's
-  // client misreads frames after a split frame meets a promise continuation
-  // with or without compression, and that still drops the connection now and
-  // then (stacksjs/stacks#3344).
+  // No permessage-deflate: loopback gains nothing from compression, which is
+  // why Puppeteer and Playwright open DevTools uncompressed too. `Cdp` also
+  // defers inbound WebSocket delivery to `setImmediate` so Bun's native
+  // `handle_data_loop` commits its receive cursor before promise continuations
+  // or listeners run (oven-sh/bun#48524, stacksjs/stacks#3344).
   const socket = new (WebSocket as BunWebSocketConstructor)(url, { perMessageDeflate: false })
   await new Promise<void>((resolve, reject) => {
     const finish = (error?: Error) => {
