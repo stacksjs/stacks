@@ -1013,8 +1013,8 @@ async function processJob(job: any): Promise<void> {
         ? undefined
         : JSON.stringify({ ...parsedEnvelopeObj, _queueReleases: releases + 1 }))
     }
-    catch {
-      log.info(`[Queue] Failed to release job ${jobId}`)
+    catch (error) {
+      log.error(`[Queue] Failed to release job ${jobId}`, { reason: error instanceof Error ? error.message : String(error) })
     }
     await recordJobObservability({
       name: parsedJobName || `job:${jobId}`,
@@ -1089,8 +1089,8 @@ async function processJob(job: any): Promise<void> {
         }
       }
     }
-    catch {
-      log.info(`[Queue] Failed to delete completed job ${jobId}`)
+    catch (error) {
+      log.error(`[Queue] Failed to delete completed job ${jobId}`, { reason: error instanceof Error ? error.message : String(error) })
     }
   }
   else {
@@ -1196,8 +1196,8 @@ async function processJob(job: any): Promise<void> {
           try {
             deleted = await deleteJob(jobId, job.reserved_at)
           }
-          catch {
-            log.info(`[Queue] Failed to delete failed job ${jobId}`)
+          catch (error) {
+            log.error(`[Queue] Failed to delete failed job ${jobId}`, { reason: error instanceof Error ? error.message : String(error) })
           }
         }
         else {
@@ -1261,8 +1261,8 @@ async function processJob(job: any): Promise<void> {
         await releaseJob(jobId, retryDelay, job.reserved_at)
         log.info(`[Queue] Job ${jobId} released for retry`)
       }
-      catch {
-        log.info(`[Queue] Failed to release job ${jobId} for retry`)
+      catch (error) {
+        log.error(`[Queue] Failed to release job ${jobId} for retry`, { reason: error instanceof Error ? error.message : String(error) })
       }
     }
   }
