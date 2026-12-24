@@ -1,6 +1,6 @@
 # AI writing patterns
 
-Adapted from `blader/humanizer` v5.0.0. See [NOTICE.md](../NOTICE.md) for the
+Adapted from `blader/humanizer` v5.0.2. See [NOTICE.md](../NOTICE.md) for the
 upstream revision and [LICENSE](../LICENSE) for its MIT license. Apply the
 protection rules and workflow in [SKILL.md](../SKILL.md). Examples illustrate
 editing choices; they do not supply evidence for a factual claim.
@@ -21,10 +21,10 @@ Remove the negative half when it invents a position nobody took. Keep a real
 correction or a contrast where both halves tell the reader something.
 
 **Before**
-> It's not just a new key. It's a milestone. For the first time, I have a place of my own.
+> It's not just a faster build tool. It's a workflow upgrade that saves hours every week.
 
 **After**
-> This key opens the first place I've ever had to myself.
+> The new build tool runs faster and saves hours every week.
 
 **Keep**
 > We didn't lose the backups. We lost the encryption keys.
@@ -52,10 +52,10 @@ deliberate interruption or change of mind.
 > When I called to tell my sister I got the job, she screamed so loudly I had to hold the phone away from my ear.
 
 **Before**
-> The printer jammed. Then it jammed again. And again. All in ten minutes.
+> We cut cold starts in half. No hacks. No workarounds. That's the real win.
 
 **After**
-> The printer jammed three times in ten minutes.
+> We cut cold starts in half without adding workarounds.
 
 ### 3. Sayings that sound deep
 
@@ -68,7 +68,7 @@ what happened.
 > Trust is the currency of remote work. At its core, it's about keeping commitments across time zones.
 
 **After**
-> We work across time zones. I count on you to do what you promised while I'm asleep.
+> Remote teams depend on people keeping commitments across time zones.
 
 ### 4. Staged run-up before the point
 
@@ -96,7 +96,7 @@ answers.
 > I'm not saying documentation doesn't matter. You could categorize the problem another way, but the issue is whether the agent can use the instruction when it acts.
 
 **After**
-> Can the agent use the instruction when it acts?
+> The issue is whether the agent can use the instruction when it acts.
 
 **Keep in a design note**
 > Restarting the service would drop every active session, so we rotate the tokens in place.
@@ -111,10 +111,10 @@ for the same habit across paragraphs, each with an example, an imagined benefit,
 and a lesson.
 
 **Before**
-> The workshop offers connection, collaboration and community. Each person brings a draft and reads a partner's work.
+> The workshop offers connection, collaboration, and community. Each person brings a draft and reads a partner's work.
 
 **After**
-> Bring a draft to the workshop. You'll swap with a partner, read what they wrote and get a reader for your own piece.
+> Bring a draft to the workshop. You'll swap with a partner and give each other feedback.
 
 ### 7. Repeated sentence openings
 
@@ -124,10 +124,10 @@ repeated opening can carry a deliberate rhythm: "She came. She saw. She
 conquered." works as written.
 
 **Before**
-> She checked the address. She checked the number on the door. She knocked.
+> We checked the logs. We checked the config. We restarted the worker.
 
 **After**
-> She checked the address against the number on the door before she knocked.
+> We checked the logs and config, then restarted the worker.
 
 ### 8. Dashes as the universal connector
 
@@ -141,10 +141,10 @@ punctuation. Apply the same judgment to spaced dashes and double hyphens used as
 clause connectors. *Weak alone.*
 
 **Before**
-> The policy - announced without warning - affects thousands of workers - and it takes effect today.
+> The rollout - delayed twice already - starts Monday - assuming QA signs off.
 
 **After**
-> The policy, announced without warning, takes effect today and affects thousands of workers.
+> The rollout, already delayed twice, starts Monday if QA signs off.
 
 **Keep (deliberate pause with regular punctuation)**
 > I was going to say yes, then I saw the deposit.
@@ -178,7 +178,7 @@ can work well in an interface. *Weak alone.*
 > An error was made on our end and you were charged twice. A refund was issued today.
 
 **After**
-> We charged you twice. I'm sorry about that. We refunded the extra charge today.
+> Sorry, we charged you twice. We refunded the extra charge today.
 
 ## C. Inflation and borrowed authority
 
@@ -209,8 +209,7 @@ trend, or an automatic prediction of success. Check stock sections about
 challenges, awards, and future prospects. Keep real plans, awards, results, and
 the writer's own judgment.
 
-A precise day or tiny scene can make a generic benefit sound personal. If an
-imagined stranger's reaction only dramatizes a result, end on the result.
+If an imagined stranger's reaction only dramatizes a result, end on the result.
 Preserve a specific experience the writer recounts.
 
 **Before**
@@ -220,7 +219,7 @@ Preserve a specific experience the writer recounts.
 > Exporting a 2 GB file now takes 11 minutes, down from 14.
 
 **Keep**
-> On Tuesday I used those three minutes to ring my dad back. He was still at the post office.
+> Getting that export down from 14 minutes to 11 sounds small on paper, until you're waiting on it right before a client call.
 
 ### 14. Vague connection or association
 
@@ -229,10 +228,10 @@ when you know it. Keep the general wording if that is all you know. An
 association in a study can be the exact finding.
 
 **Before**
-> I was involved in the family bakery from the age of ten, with responsibility for folding boxes.
+> He was associated with Acme Corp, which he co-founded in 2021.
 
 **After**
-> At ten, I folded boxes in the family bakery.
+> He co-founded Acme Corp in 2021.
 
 ### 15. Shallow -ing phrases
 
@@ -242,10 +241,10 @@ consequence. Preserve the difference between a viewer's interpretation and the
 artist's intent.
 
 **Before**
-> The last bus now leaves at 11:15, accommodating workers whose shifts end at 11.
+> Revenue grew 18% in Q3, underscoring strong execution and reflecting growing demand.
 
 **After**
-> If your shift ends at 11, you have 15 minutes to catch the last bus. It leaves at 11:15.
+> Revenue grew 18% in Q3.
 
 ### 16. Sales language
 
@@ -254,10 +253,10 @@ and "must-visit" with what the reader will find. Keep a pitch's enthusiasm,
 offer, and call to action when they serve the writer's purpose.
 
 **Before**
-> Our charming guesthouse boasts an unbeatable location opposite the ferry terminal.
+> Nestled in the heart of downtown, our boutique hotel offers breathtaking skyline views and an unmatched guest experience.
 
 **After**
-> When you get off the ferry, look across the street from the terminal. That's our guesthouse.
+> The hotel is downtown and has skyline views.
 
 ### 17. Borrowed authority
 
@@ -267,10 +266,10 @@ outlets stands in for an argument, name a source and what it said if you know
 it. Otherwise remove the empty appeal.
 
 **Before**
-> Experts say the small print on our invoice is a major source of confusion. In our test, seven of ten people missed the due date.
+> Industry experts say long forms hurt conversion. In our test, 7 of 10 users dropped off at step three.
 
 **After**
-> We asked ten people to read our invoice. Seven missed the due date in the small print.
+> In our test, 7 of 10 users dropped off at step three of the form.
 
 **Keep in a biography**
 > Her work has appeared in the Financial Times and Wired. She has more than 80,000 subscribers.
@@ -282,10 +281,10 @@ Use a simple verb when it carries the same meaning as "serves as", "stands as",
 an action.
 
 **Before**
-> The gallery serves as the group's exhibition space and boasts four separate rooms.
+> The CLI serves as the main interface and features built-in retries.
 
 **After**
-> The gallery is the group's exhibition space. It has four rooms.
+> The CLI is the main interface and has built-in retries.
 
 ## D. Formatting by rule
 
@@ -367,7 +366,7 @@ tells the reader something the title does not.
 **After**
 > ## Uptime
 >
-> We promise 99.9% uptime. In a 30-day month, that allows about 43 minutes of downtime.
+> We promise 99.9% uptime per 30-day month (about 43 minutes of downtime).
 
 ### 25. Writing about the document instead of its subject
 
