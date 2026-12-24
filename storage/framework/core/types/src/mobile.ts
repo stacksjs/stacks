@@ -534,6 +534,8 @@ export interface AndroidMobileConfig {
   mapsApiKey?: string
   /** Light or dark with the device (`system`), or pinned. */
   appearance?: 'light' | 'dark' | 'system'
+  /** Default accent of the native chrome (Back, bar buttons, the selected tab), as #RRGGBB. Needs craft-native >= 0.0.502. */
+  tintColor?: string
   /** The background behind screens in dark mode (`backgroundColor` is light's). */
   /**
    * CSS font stacks for the app's native chrome (navigation titles, tab and

@@ -18,6 +18,7 @@ export interface CraftAndroidConfig {
   darkMode?: boolean
   appearance?: AndroidMobileConfig['appearance']
   backgroundColor?: string
+  tintColor?: string
   backgroundColorDark?: string
   fontFamily?: string
   headingFontFamily?: string
@@ -113,6 +114,8 @@ export const ANDROID_UNMAPPED_CRAFT_FLAGS: Readonly<Record<`enable${string}`, st
  * Connect reads and no background refresh.
  */
 export const CRAFT_ANDROID_FLOORS = {
+  /** The native chrome's accent: Back, bar buttons and the selected tab. */
+  tintColor: '0.0.502',
   audioRecording: '0.0.324',
   /** The native app shell: tabs, paths to screens, the app script, synchronous stores. */
   nativeShell: '0.0.169',
@@ -164,6 +167,7 @@ export function androidCraftFeatures(config: AndroidMobileConfig, options: { app
   if (options.appBundle) features.push('appBundle')
   if (config.crashReporting?.key) features.push('crashReporting')
   if (config.notificationIcon || config.notificationColor) features.push('notificationIcon')
+  if (config.tintColor !== undefined) features.push('tintColor')
   return features
 }
 
@@ -199,6 +203,7 @@ export function toCraftAndroidConfig(config: AndroidMobileConfig, nativeSensorCa
     darkMode: config.darkMode,
     appearance: config.appearance,
     backgroundColor: config.backgroundColor,
+    tintColor: config.tintColor,
     backgroundColorDark: config.backgroundColorDark,
     fontFamily: config.fontFamily,
     headingFontFamily: config.headingFontFamily,
@@ -250,6 +255,8 @@ export function validateAndroidMobileConfig(config: AndroidMobileConfig): void {
     throw new Error('android.notificationIcon must be an Android vector drawable (.xml) or a white-on-transparent .png')
   if (config.mapsApiKey !== undefined && (typeof config.mapsApiKey !== 'string' || !config.mapsApiKey.trim()))
     throw new Error('android.mapsApiKey must be a non-empty Google Maps Android SDK key')
+  if (config.tintColor !== undefined && !/^#[0-9a-f]{6}$/i.test(config.tintColor))
+    throw new Error('android.tintColor must be a #RRGGBB color')
   if (config.renderer !== undefined && config.renderer !== 'web' && config.renderer !== 'native')
     throw new Error(`android.renderer must be 'web' or 'native', not ${String(config.renderer)}`)
   if (config.renderer === 'native') {
