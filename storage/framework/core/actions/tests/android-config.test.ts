@@ -28,6 +28,13 @@ describe('Android mobile build configuration', () => {
     expect(() => assertCraftSupportsAndroid(config, '0.0.540', 'test')).not.toThrow()
   })
 
+  it('turns the card scanner on, and floors it at the first craft-native that has it', () => {
+    const config = { appName: 'Club', packageName: 'org.example.club', capabilities: { cardScanner: true } }
+    expect(toCraftAndroidConfig(config).enableCardScanner).toBe(true)
+    expect(() => assertCraftSupportsAndroid(config, '0.0.600', 'test')).toThrow('cardScanner (needs >= 0.0.605)')
+    expect(() => assertCraftSupportsAndroid(config, '0.0.605', 'test')).not.toThrow()
+  })
+
   it('turns the shake gesture on, and floors it at the first craft-native that has it', () => {
     const config = { appName: 'Club', packageName: 'org.example.club', capabilities: { shakeGesture: true } }
     expect(toCraftAndroidConfig(config).enableShakeGesture).toBe(true)
