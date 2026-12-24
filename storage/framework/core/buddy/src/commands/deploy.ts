@@ -45,6 +45,7 @@ import { findUnbackedManagedServices, hasOffsiteBackupDestination, unbackedDataM
 import { applySecurityWaf } from '../waf-config'
 import { declaredEnvironments } from '../declared-environments'
 import { environmentFileName, withDeployedEnvironmentNames } from '@stacksjs/env/environment-names'
+import { reconcileCloudDnsRecords } from './deploy-declared-records'
 import { applyDeploymentDomainOverride, createDeploymentPreview, deploymentPreviewJsonPrefix, formatDeploymentPreview, resolveDeploymentEnvironment, undeclaredEnvironmentProblem } from './deploy-preview'
 import { rpxCertificateRenewalScript } from './deploy-cert-renewal'
 import { buildPreviewTeardownScript, previewDomain, previewHasSymlinkPaths, previewTarget, runPreviewDeploy } from './preview-deploy'
@@ -3664,6 +3665,11 @@ export async function runSshDeploy(args: {
   // never deletes or overwrites. Best-effort, same as the reconcilers around it.
   if (reconcileAncillaries)
     await reconcileConfigDns(onlySite ? { [onlySite]: sites[onlySite] } : sites, tsCloudConfig, log)
+
+  // The records config/cloud.ts declares (`infrastructure.dns.records`), which
+  // belong to the zone rather than to a site, so a one-site deploy leaves them.
+  if (reconcileAncillaries && !onlySite)
+    await reconcileCloudDnsRecords(tsCloudConfig, zone => resolveZoneDnsProvider(zone, dnsProviderConfigsFromEnv(declaredDnsProvider(tsCloudConfig)), log), log)
 
   // An app connected to CommsHQ sends from its own domain once the domain's
   // DNS says it may. The records are published here, each deploy, until

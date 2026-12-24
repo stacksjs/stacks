@@ -96,6 +96,18 @@ describe('deployment preview', () => {
     expect(plan.operations.find(operation => operation.phase === 'runtime')?.detail).toContain('2 configured pre-start commands')
   })
 
+  it('lists the zone records config/cloud.ts declares, except on a one-site deploy', () => {
+    const withRecords = { ...config, infrastructure: { ...config.infrastructure, dns: { provider: 'cloudflare', domain: 'acme.test', records: [
+      { type: 'A', name: 'status', content: '203.0.113.7', proxied: true },
+      { type: 'TXT', content: 'token' },
+    ] } } } as typeof config
+    const options = { config: withRecords, environment: 'production', resolveSiteKind, applyEnvironmentToSites }
+    const find = (plan: ReturnType<typeof createDeploymentPreview>) => plan.operations.find(op => op.label === 'Publish zone DNS records')?.detail
+    expect(find(createDeploymentPreview(options))).toBe('A status.acme.test, TXT acme.test')
+    expect(find(createDeploymentPreview({ ...options, site: 'app' }))).toBeUndefined()
+    expect(find(createDeploymentPreview({ ...options, holdDns: true }))).toBeUndefined()
+  })
+
   it('previews tenant mail and DNS after web TLS on its configured shared server', () => {
     const plan = createDeploymentPreview({
       config,

@@ -21,6 +21,13 @@ import type {
  */
 type DeploymentPreviewConfig = TsCloudConfig
 
+/** A `dns.records` name as ts-cloud qualifies it: `@` or none is the zone, a bare label sits under it. */
+function zoneRecordName(name: string | undefined, zone: string): string {
+  if (!name || name === '@' || name === zone)
+    return zone
+  return name.endsWith(`.${zone}`) ? name : `${name}.${zone}`
+}
+
 export interface CreateDeploymentPreviewOptions {
   config?: DeploymentPreviewConfig
   environment: string
@@ -304,6 +311,10 @@ export function createDeploymentPreview(options: CreateDeploymentPreviewOptions)
     if (records.length)
       operations.push(operation('dns', 'Add declared DNS records', records.map(record => `${record.type} ${record.name}`).join(', ')))
   }
+
+  const cloudDns = config.infrastructure?.dns
+  if (cloudDns?.domain && cloudDns.records?.length && !options.site && !options.holdDns && publishesDns)
+    operations.push(operation('dns', 'Publish zone DNS records', cloudDns.records.map(record => `${record.type} ${zoneRecordName(record.name, cloudDns.domain!)}`).join(', ')))
 
   // An EC2 box only reconciles mail on a mail server it attaches to: the
   // tenant script carries passwords, and SSM would keep them (see
