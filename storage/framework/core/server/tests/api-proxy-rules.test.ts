@@ -16,7 +16,7 @@
  * rules are printable so a 404 on a route you know exists is diagnosable.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
@@ -162,8 +162,21 @@ describe('the framework\'s own auth GETs', () => {
   const get = (path: string, rules?: ReturnType<typeof resolveApiProxyRules>) => isApiBoundRequest(new Request(`http://localhost${path}`), path, rules)
 
   test('are forwarded with or without app rules, so a signed-in visitor is not shown as signed out', () => {
-    for (const path of ['/me', '/two-factor', '/auth/passkeys', '/auth/tokens', '/me/'])
+    for (const path of ['/me', '/two-factor', '/auth/passkeys', '/auth/tokens', '/me/', '/me/sessions', '/me/social-accounts', '/me/teams'])
       expect([get(path), get(path, resolveApiProxyRules())]).toEqual([true, true])
+  })
+
+  test('include every /me route the framework declares', () => {
+    const routes = readFileSync(join(import.meta.dir, '../../../defaults/routes/auth.ts'), 'utf8')
+    const declared = [...routes.matchAll(/route\.get\('(\/me(?:\/[^'{]*)?)'/g)].map(match => match[1]!)
+    expect(declared).toContain('/me/sessions')
+    expect(declared.filter(path => !get(path, resolveApiProxyRules()))).toEqual([])
+  })
+
+  test('include the links emailed to confirm an address, but not the pages they land on', () => {
+    expect(get('/verify-email/1/token', resolveApiProxyRules())).toBe(true)
+    expect(get('/email/change/token', resolveApiProxyRules())).toBe(true)
+    expect(get('/email/verify', resolveApiProxyRules())).toBe(false)
   })
 
   test('are exact: a page beneath one is still a page', () => {
