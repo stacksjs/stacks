@@ -666,8 +666,17 @@ async function runRawSql(handle: unknown, query: string, params: unknown[] = [])
       try {
         raw = stmt.all(...params)
       }
-      catch {
-        raw = typeof stmt.run === 'function' ? (stmt.run(...params), []) : []
+      catch (allError) {
+        const msg = allError instanceof Error ? allError.message : String(allError)
+        // Only fall back to `stmt.run` when `stmt.all` rejected a non-row-returning statement,
+        // never on constraint/runtime errors (which would double-execute DML statements).
+        if (typeof stmt.run === 'function' && /does not return|no rows|not a query|use run/i.test(msg)) {
+          stmt.run(...params)
+          raw = []
+        }
+        else {
+          throw allError
+        }
       }
     }
     else {
@@ -907,11 +916,16 @@ function tokenizeSqlForGuard(
       tokens.push('__STR__')
       continue
     }
-    // Double-quoted or backtick identifier
+    // Double-quoted or backtick identifier (or MySQL double-quoted string literal)
     if (ch === '"' || ch === '`') {
       const quote = ch
+      const useBackslash = allowBackslashEscape && quote === '"'
       i++
       while (i < len) {
+        if (useBackslash && sql[i] === '\\' && i + 1 < len) {
+          i += 2
+          continue
+        }
         if (sql[i] === quote && sql[i + 1] === quote) {
           i += 2
           continue
@@ -922,7 +936,7 @@ function tokenizeSqlForGuard(
         }
         i++
       }
-      tokens.push('__IDENT__')
+      tokens.push(useBackslash ? '__STR__' : '__IDENT__')
       continue
     }
     // Assignment / equals sign (used by PRAGMA x = y)
@@ -1017,6 +1031,7 @@ export function assertReadOnlySql(query: string): void {
 }
 
 interface DbGuardHandle {
+  handle: unknown
   sandboxed: boolean
   rolledBack: boolean
   readOnly: boolean
@@ -1027,6 +1042,7 @@ async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnl
   const sandbox = opts.sandbox === true
   const readOnly = opts.readOnly === true
   const state: DbGuardHandle = {
+    handle,
     sandboxed: sandbox,
     rolledBack: false,
     readOnly,
@@ -1042,36 +1058,55 @@ async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnl
     return state
   }
 
+  // Reserve a dedicated connection from a pool when supported so BEGIN / SET TRANSACTION READ ONLY / ROLLBACK
+  // all execute on the exact same physical connection.
+  let activeHandle: unknown = handle
+  let releaseReserved: (() => void | Promise<void>) | undefined
+  const poolCandidate = handle as { reserve?: () => Promise<unknown>, connect?: () => Promise<unknown> }
+  if (typeof poolCandidate.reserve === 'function') {
+    try {
+      const reserved = await poolCandidate.reserve() as { release?: () => void | Promise<void> }
+      if (reserved) {
+        activeHandle = reserved
+        releaseReserved = typeof reserved.release === 'function' ? () => reserved.release!() : undefined
+      }
+    }
+    catch {
+      // Fall back to handle directly if reserve() is unsupported on this instance.
+    }
+  }
+  state.handle = activeHandle
+
   let usedSavepoint = false
   let txStarted = false
   let sqliteQueryOnlyPrev: number | null = null
   let setSqliteQueryOnly = false
   let txReadOnlyApplied = false
+  let isSqlite = false
 
   if (readOnly) {
-    // SQLite: enable PRAGMA query_only = ON (recording previous value so we restore cleanly).
     try {
-      const prevRows = await runRawSql(handle, 'PRAGMA query_only')
+      const prevRows = await runRawSql(activeHandle, 'PRAGMA query_only')
       const prevVal = prevRows[0] ? Number(Object.values(prevRows[0])[0] ?? 0) : 0
       sqliteQueryOnlyPrev = Number.isFinite(prevVal) ? prevVal : 0
-      await execControlSql(handle, 'PRAGMA query_only = ON')
-      setSqliteQueryOnly = true
+      isSqlite = true
     }
     catch {
-      // Not SQLite (Postgres/MySQL) — will enforce via SET TRANSACTION READ ONLY below.
+      isSqlite = false
     }
   }
 
-  if (sandbox || (readOnly && !setSqliteQueryOnly)) {
+  // Start BEGIN/SAVEPOINT BEFORE enabling SQLite PRAGMA query_only = ON so sandbox+readOnly works cleanly.
+  if (sandbox || (readOnly && !isSqlite)) {
     try {
-      await execControlSql(handle, 'BEGIN')
+      await execControlSql(activeHandle, 'BEGIN')
       txStarted = true
     }
     catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
       if (/transaction/i.test(msg)) {
         try {
-          await execControlSql(handle, 'SAVEPOINT __tinker_sandbox')
+          await execControlSql(activeHandle, 'SAVEPOINT __tinker_sandbox')
           usedSavepoint = true
           txStarted = true
         }
@@ -1081,9 +1116,9 @@ async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnl
       }
     }
 
-    if (readOnly && !setSqliteQueryOnly && txStarted) {
+    if (readOnly && !isSqlite && txStarted) {
       try {
-        await execControlSql(handle, 'SET TRANSACTION READ ONLY')
+        await execControlSql(activeHandle, 'SET TRANSACTION READ ONLY')
         txReadOnlyApplied = true
       }
       catch {
@@ -1092,14 +1127,27 @@ async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnl
     }
   }
 
+  if (readOnly && isSqlite) {
+    try {
+      await execControlSql(activeHandle, 'PRAGMA query_only = ON')
+      setSqliteQueryOnly = true
+    }
+    catch {
+      setSqliteQueryOnly = false
+    }
+  }
+
   // Fail closed if the requested DB guard could not be activated on a live handle,
   // rather than allowing permanent writes while claiming sandboxed/readOnly success.
   if (sandbox && !txStarted) {
     if (setSqliteQueryOnly) {
       try {
-        await execControlSql(handle, sqliteQueryOnlyPrev ? 'PRAGMA query_only = ON' : 'PRAGMA query_only = OFF')
+        await execControlSql(activeHandle, sqliteQueryOnlyPrev ? 'PRAGMA query_only = ON' : 'PRAGMA query_only = OFF')
       }
       catch {}
+    }
+    if (releaseReserved) {
+      try { await releaseReserved() } catch {}
     }
     throw new Error('Sandbox mode failed to start a rollback transaction/savepoint on the database handle.')
   }
@@ -1107,22 +1155,35 @@ async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnl
   if (readOnly && !setSqliteQueryOnly && !txReadOnlyApplied) {
     if (txStarted) {
       try {
-        await execControlSql(handle, usedSavepoint ? 'ROLLBACK TO SAVEPOINT __tinker_sandbox' : 'ROLLBACK')
+        await execControlSql(activeHandle, usedSavepoint ? 'ROLLBACK TO SAVEPOINT __tinker_sandbox' : 'ROLLBACK')
       }
       catch {}
+    }
+    if (releaseReserved) {
+      try { await releaseReserved() } catch {}
     }
     throw new Error('Read-only mode failed to activate database-level read-only enforcement on this handle.')
   }
 
   state.cleanup = async () => {
+    // Restore PRAGMA query_only BEFORE rolling back so SQLite rollback/release never hits query_only restrictions.
+    if (setSqliteQueryOnly) {
+      try {
+        await execControlSql(activeHandle, sqliteQueryOnlyPrev ? 'PRAGMA query_only = ON' : 'PRAGMA query_only = OFF')
+      }
+      catch {
+        // Best-effort restore.
+      }
+    }
+
     if (txStarted) {
       try {
         if (usedSavepoint) {
-          await execControlSql(handle, 'ROLLBACK TO SAVEPOINT __tinker_sandbox')
-          await execControlSql(handle, 'RELEASE SAVEPOINT __tinker_sandbox')
+          await execControlSql(activeHandle, 'ROLLBACK TO SAVEPOINT __tinker_sandbox')
+          await execControlSql(activeHandle, 'RELEASE SAVEPOINT __tinker_sandbox')
         }
         else {
-          await execControlSql(handle, 'ROLLBACK')
+          await execControlSql(activeHandle, 'ROLLBACK')
         }
         if (sandbox)
           state.rolledBack = true
@@ -1132,12 +1193,12 @@ async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnl
       }
     }
 
-    if (setSqliteQueryOnly) {
+    if (releaseReserved) {
       try {
-        await execControlSql(handle, sqliteQueryOnlyPrev ? 'PRAGMA query_only = ON' : 'PRAGMA query_only = OFF')
+        await releaseReserved()
       }
       catch {
-        // Best-effort restore.
+        // Best-effort release.
       }
     }
   }
@@ -1636,6 +1697,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
 
       const handle = (sandbox || readOnly) ? await resolveDbHandle(options.db) : null
       let dbGuard: DbGuardHandle = {
+        handle,
         sandboxed: false,
         rolledBack: false,
         readOnly: false,
@@ -2111,7 +2173,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
     const dbGuard = await enterDbGuards(handle, sqlOptions)
     const started = performance.now()
     try {
-      const rows = await runRawSql(handle, query, params)
+      const rows = await runRawSql(dbGuard.handle, query, params)
       const durationMs = Math.round((performance.now() - started) * 100) / 100
       const columnSet = new Set<string>()
       for (const row of rows) {
@@ -2143,11 +2205,11 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
       let dialect: TinkerExplainResult['dialect'] = 'unknown'
       let plan: Record<string, unknown>[]
       try {
-        plan = await runRawSql(handle, `EXPLAIN QUERY PLAN ${stripped}`, params)
+        plan = await runRawSql(dbGuard.handle, `EXPLAIN QUERY PLAN ${stripped}`, params)
         dialect = 'sqlite'
       }
       catch {
-        plan = await runRawSql(handle, `EXPLAIN ${stripped}`, params)
+        plan = await runRawSql(dbGuard.handle, `EXPLAIN ${stripped}`, params)
         const sample = plan[0] ?? {}
         if ('QUERY PLAN' in sample || 'query plan' in sample)
           dialect = 'postgres'

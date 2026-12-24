@@ -144,4 +144,47 @@ describe('Wave 2 Tinker Hardening (#100, #103, #108, #117, #122, #132)', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('assertReadOnlySql blocks MySQL double-quote backslash smuggling', () => {
+    expect(() => assertReadOnlySql('SELECT "\\""; DELETE FROM users; -- "')).toThrow()
+  })
+
+  it('enterDbGuards routes pooled sql() through reserved connection', async () => {
+    const poolCalls: string[] = []
+    const reservedCalls: string[] = []
+    let released = false
+    const reserved = {
+      async unsafe(sql: string) {
+        reservedCalls.push(sql)
+        return sql.startsWith('SELECT') ? [{ ok: 1 }] : []
+      },
+      async release() {
+        released = true
+      },
+    }
+    const pool = {
+      async unsafe(sql: string) {
+        poolCalls.push(sql)
+        return []
+      },
+      async reserve() {
+        return reserved
+      },
+    }
+    const session = await createTinkerSession({ boot: false, db: pool })
+    try {
+      const res = await session.sql('SELECT 1 AS ok', [], { sandbox: true })
+      expect(res.sandboxed).toBe(true)
+      expect(res.rolledBack).toBe(true)
+      expect(res.rows).toEqual([{ ok: 1 }])
+      expect(poolCalls).toEqual([])
+      expect(reservedCalls).toContain('BEGIN')
+      expect(reservedCalls).toContain('SELECT 1 AS ok')
+      expect(reservedCalls).toContain('ROLLBACK')
+      expect(released).toBe(true)
+    }
+    finally {
+      session.dispose()
+    }
+  })
 })

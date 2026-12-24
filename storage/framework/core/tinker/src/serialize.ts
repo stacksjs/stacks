@@ -375,6 +375,79 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
       return { t: 'set', id, size: object.size, items, ...(more > 0 ? { more } : {}) }
     }
 
+    if (typeof Headers !== 'undefined' && object instanceof Headers) {
+      const entries: Array<[string, TinkerValue]> = []
+      for (const [k, v] of object.entries()) {
+        if (entries.length >= limits.maxItems || nodes >= limits.maxNodes)
+          break
+        entries.push([k, next(v)])
+      }
+      return { t: 'object', id, ctor: 'Headers', entries }
+    }
+
+    if (typeof URLSearchParams !== 'undefined' && object instanceof URLSearchParams) {
+      const entries: Array<[string, TinkerValue]> = []
+      for (const [k, v] of object.entries()) {
+        if (entries.length >= limits.maxItems || nodes >= limits.maxNodes)
+          break
+        entries.push([k, next(v)])
+      }
+      return { t: 'object', id, ctor: 'URLSearchParams', entries }
+    }
+
+    if (typeof FormData !== 'undefined' && object instanceof FormData) {
+      const entries: Array<[string, TinkerValue]> = []
+      for (const [k, v] of object.entries()) {
+        if (entries.length >= limits.maxItems || nodes >= limits.maxNodes)
+          break
+        entries.push([k, next(v)])
+      }
+      return { t: 'object', id, ctor: 'FormData', entries }
+    }
+
+    if (typeof Response !== 'undefined' && object instanceof Response) {
+      return {
+        t: 'object',
+        id,
+        ctor: 'Response',
+        entries: [
+          ['status', next(object.status)],
+          ['statusText', next(object.statusText)],
+          ['ok', next(object.ok)],
+          ['url', next(object.url)],
+          ['redirected', next(object.redirected)],
+          ['bodyUsed', next(object.bodyUsed)],
+          ['headers', next(object.headers)],
+        ],
+      }
+    }
+
+    if (typeof Request !== 'undefined' && object instanceof Request) {
+      return {
+        t: 'object',
+        id,
+        ctor: 'Request',
+        entries: [
+          ['method', next(object.method)],
+          ['url', next(object.url)],
+          ['bodyUsed', next(object.bodyUsed)],
+          ['headers', next(object.headers)],
+        ],
+      }
+    }
+
+    if (typeof Blob !== 'undefined' && object instanceof Blob) {
+      const blobEntries: Array<[string, TinkerValue]> = [
+        ['size', next(object.size)],
+        ['type', next(object.type)],
+      ]
+      if (typeof File !== 'undefined' && object instanceof File) {
+        blobEntries.unshift(['name', next(object.name)])
+        blobEntries.push(['lastModified', next(object.lastModified)])
+      }
+      return { t: 'object', id, ctor: object.constructor?.name ?? 'Blob', entries: blobEntries }
+    }
+
     return describeObject(object, id, next)
   }
 
@@ -488,8 +561,11 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
       described.cause = next(cause)
 
     const entries: Array<[string, TinkerValue]> = []
+    if (error instanceof AggregateError && Array.isArray(error.errors)) {
+      entries.push(['errors', next(error.errors)])
+    }
     for (const key of Object.keys(error)) {
-      if (key === 'name' || key === 'message' || key === 'stack' || key === 'cause')
+      if (key === 'name' || key === 'message' || key === 'stack' || key === 'cause' || (error instanceof AggregateError && key === 'errors'))
         continue
       if (entries.length >= limits.maxItems)
         break
