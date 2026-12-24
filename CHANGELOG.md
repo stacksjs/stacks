@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.6...v0.76.7)
+
+## ✨ Features
+
+- **payments**: add recurring checkout, shipping and invoice helpers ([4d86ec2](https://github.com/stacksjs/stacks/commit/4d86ec2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.5...v0.76.6)
 
 ## ✨ Features
