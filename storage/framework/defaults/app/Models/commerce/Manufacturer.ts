@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Manufacturer',
   table: 'manufacturers',
   primaryKey: 'id',
@@ -47,36 +49,36 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Manufacturer name must have a maximum of 100 characters',
         },
       },
-      factory: faker => `${faker.company.name()} ${faker.string.alphanumeric(6)}`,
+      factory: (faker: Faker): string => `${faker.company.name()} ${faker.string.alphanumeric(6)}`,
     },
 
     description: {
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().max(2000),
+        rule: schema.string().max(2000) as StringValidatorType,
         message: {
           max: 'Description must have a maximum of 2000 characters',
         },
       },
-      factory: faker => `${faker.company.catchPhrase()}. ${faker.company.buzzPhrase()}`,
+      factory: (faker: Faker): string => `${faker.company.catchPhrase()}. ${faker.company.buzzPhrase()}`,
     },
 
     country: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Country must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.location.country(),
+      factory: (faker: Faker): string => faker.location.country(),
     },
 
     featured: {
@@ -84,9 +86,9 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: faker => faker.datatype.boolean({ probability: 0.2 }),
+      factory: (faker: Faker): boolean => faker.datatype.boolean({ probability: 0.2 }),
     },
   },
 
@@ -97,4 +99,8 @@ export default defineModel({
       description: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const ManufacturerModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default ManufacturerModel

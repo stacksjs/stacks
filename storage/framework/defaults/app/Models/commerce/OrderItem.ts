@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'OrderItem',
   table: 'order_items',
   primaryKey: 'id',
@@ -20,25 +22,25 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(1),
+        rule: schema.number().required().min(1) as NumberValidatorType,
         message: {
           min: 'Quantity must be at least 1',
         },
       },
-      factory: faker => faker.number.int({ min: 1, max: 5 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 5 }),
     },
 
     price: {
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(0),
+        rule: schema.number().required().min(0) as NumberValidatorType,
         message: {
           min: 'Price cannot be negative',
         },
       },
       // Integer minor units, in the same range as Product.price.
-      factory: faker => faker.number.int({ min: 100, max: 10000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 100, max: 10000 }),
     },
 
     special_instructions: {
@@ -47,9 +49,13 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
   },
-} as const)
+} as const
+
+const OrderItemModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default OrderItemModel

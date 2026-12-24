@@ -1,7 +1,9 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { DoubleValidatorType, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { customerOwnership, defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Order',
   table: 'orders',
   primaryKey: 'id',
@@ -10,7 +12,7 @@ export default defineModel({
   // Rows belong to the caller's customer record, one hop from the user
   // (stacksjs/stacks#2375). Without this the generated writes are reachable by
   // any authenticated caller for any row.
-  ownership: customerOwnership(),
+  ownership: customerOwnership() as ModelOwnership,
 
   traits: {
     gdpr: { subject: { via: 'Customer' }, erasure: 'anonymize', basis: 'legal_obligation', purpose: 'Order fulfilment, kept for tax and accounting' },
@@ -44,7 +46,7 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
       },
       /*
        * The canonical vocabulary is `OrderStatus` in
@@ -57,17 +59,17 @@ export default defineModel({
        * databases hold the old spellings, and adding a CHECK constraint here
        * would fail their next migration rather than fix their data.
        */
-      factory: faker => faker.helpers.arrayElement(['PENDING', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['PENDING', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED']),
     },
 
     totalAmount: {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(0),
+        rule: schema.number().required().min(0) as NumberValidatorType,
       },
       // Integer minor units, like every commerce amount: 1999 is $19.99.
-      factory: faker => faker.number.int({ min: 1000, max: 50000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1000, max: 50000 }),
     },
 
     currency: {
@@ -75,9 +77,9 @@ export default defineModel({
       fillable: true,
       default: 'USD',
       validation: {
-        rule: schema.string().required().max(3),
+        rule: schema.string().required().max(3) as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['USD', 'EUR', 'GBP', 'CAD', 'AUD']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['USD', 'EUR', 'GBP', 'CAD', 'AUD']),
     },
 
     taxAmount: {
@@ -85,9 +87,9 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 4000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 4000 }),
     },
 
     discountAmount: {
@@ -95,9 +97,9 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 2000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 2000 }),
     },
 
     deliveryFee: {
@@ -105,9 +107,9 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement([0, 299, 499, 799]),
+      factory: (faker: Faker): number => faker.helpers.arrayElement([0, 299, 499, 799]),
     },
 
     tipAmount: {
@@ -115,18 +117,18 @@ export default defineModel({
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 1500 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 1500 }),
     },
 
     orderType: {
       order: 9,
       fillable: true,
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['DINE_IN', 'TAKEOUT', 'DELIVERY']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['DINE_IN', 'TAKEOUT', 'DELIVERY']),
     },
 
     deliveryAddress: {
@@ -134,9 +136,9 @@ export default defineModel({
       order: 10,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.location.streetAddress(),
+      factory: (faker: Faker): string => faker.location.streetAddress(),
     },
 
     specialInstructions: {
@@ -145,18 +147,18 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.3 }),
+      factory: (faker: Faker): string | undefined => faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.3 }),
     },
 
     estimatedDeliveryTime: {
       order: 12,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const now = new Date()
         const futureDate = new Date(now.getTime() + faker.number.int({ min: 15, max: 120 }) * 60000)
         return futureDate.toISOString()
@@ -175,8 +177,8 @@ export default defineModel({
       unique: true,
       hidden: true,
       guarded: true,
-      validation: { rule: schema.string().max(64) },
-      factory: faker => faker.string.alphanumeric({ length: 32 }),
+      validation: { rule: schema.string().max(64) as StringValidatorType },
+      factory: (faker: Faker): string => faker.string.alphanumeric({ length: 32 }),
     },
 
     /** Geocoded delivery destination, so the map has somewhere to point. */
@@ -184,23 +186,23 @@ export default defineModel({
       personal: true,
       order: 14,
       fillable: true,
-      validation: { rule: schema.double().min(-90).max(90) },
-      factory: faker => faker.location.latitude(),
+      validation: { rule: schema.double().min(-90).max(90) as DoubleValidatorType },
+      factory: (faker: Faker): number => faker.location.latitude(),
     },
 
     deliveryLongitude: {
       personal: true,
       order: 15,
       fillable: true,
-      validation: { rule: schema.double().min(-180).max(180) },
-      factory: faker => faker.location.longitude(),
+      validation: { rule: schema.double().min(-180).max(180) as DoubleValidatorType },
+      factory: (faker: Faker): number => faker.location.longitude(),
     },
 
     appliedCouponId: {
       order: 16,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
       // Stored and shown, never resolved: nothing redeems or joins on it yet,
       // so what it holds is left to the feature that does. No factory, so a
@@ -211,4 +213,8 @@ export default defineModel({
   dashboard: {
     highlight: true,
   },
-} as const)
+} as const
+
+const OrderModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default OrderModel
