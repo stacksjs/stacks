@@ -1,10 +1,15 @@
 import type Stripe from 'stripe'
 import type {
+  BillingPortalSession,
   ChargeOptions,
   CheckoutRequest,
   CheckoutSession,
   CreatePaymentOptions,
   Customer,
+  DriverCouponOptions,
+  DriverInvoice,
+  DriverInvoiceStatus,
+  DriverQuantityUpdateOptions,
   Money,
   Payer,
   PaymentDriver,
@@ -22,7 +27,7 @@ import type {
   SubscriptionSummary,
   WebhookRequest,
 } from './types'
-import { assertMoney, headerOf, WebhookNotConfiguredError, WebhookSignatureError } from './types'
+import { assertMoney, headerOf, PaymentUnsupportedError, WebhookNotConfiguredError, WebhookSignatureError } from './types'
 
 /**
  * The Stripe calls the driver needs, separated from the mapping so the mapping
@@ -42,6 +47,10 @@ export interface StripeOperations {
   listSubscriptions: (customerId: string) => Promise<Stripe.Subscription[]>
   /** `tolerance`: seconds of clock skew a signature may have; omitted, Stripe's default (300). */
   constructEvent: (payload: string, signature: string, secret: string, tolerance?: number) => Promise<Stripe.Event>
+  createBillingPortalSession?: (customerId: string, options?: { returnUrl?: string }) => Promise<Stripe.BillingPortal.Session>
+  listInvoices?: (customerId: string, options?: { limit?: number }) => Promise<Stripe.Invoice[]>
+  updateSubscriptionQuantity?: (subscriptionId: string, quantity: number, options?: DriverQuantityUpdateOptions) => Promise<Stripe.Subscription>
+  applyCoupon?: (subscriptionId: string, couponId: string, options?: DriverCouponOptions) => Promise<Stripe.Subscription>
 }
 
 const CAPABILITIES: ReadonlySet<PaymentOperation> = new Set<PaymentOperation>([
@@ -53,6 +62,10 @@ const CAPABILITIES: ReadonlySet<PaymentOperation> = new Set<PaymentOperation>([
   'paymentMethods',
   'subscriptions',
   'webhooks',
+  'billingPortal',
+  'invoices',
+  'subscriptionQuantity',
+  'coupons',
 ])
 
 /**
@@ -425,6 +438,60 @@ export class StripeDriver implements PaymentDriver {
   async subscriptions(payer: Payer): Promise<SubscriptionSummary[]> {
     const customer = await this.ops.customer(payer)
     return (await this.ops.listSubscriptions(customer.id)).map(summarizeSubscription)
+  }
+
+  async createBillingPortalSession(payer: Payer, options: { returnUrl?: string, subscriptionIds?: string[] } = {}): Promise<BillingPortalSession> {
+    if (!this.ops.createBillingPortalSession)
+      throw new PaymentUnsupportedError(this.name, 'billingPortal', 'no createBillingPortalSession operation was provided')
+    const customer = await this.ops.customer(payer)
+    const session = await this.ops.createBillingPortalSession(customer.id, options.returnUrl ? { returnUrl: options.returnUrl } : {})
+    if (!session.url)
+      throw new Error('Stripe returned a billing portal session without a url.')
+    return {
+      id: session.id ?? null,
+      url: session.url,
+      raw: session,
+    }
+  }
+
+  async listInvoices(payer: Payer, options: { limit?: number } = {}): Promise<DriverInvoice[]> {
+    if (!this.ops.listInvoices)
+      throw new PaymentUnsupportedError(this.name, 'invoices', 'no listInvoices operation was provided')
+    if (options.limit !== undefined && (!Number.isSafeInteger(options.limit) || options.limit < 1))
+      throw new TypeError(`Invoice limit must be a positive safe integer (>= 1), got ${String(options.limit)}`)
+    const customer = await this.ops.customer(payer)
+    const invoices = await this.ops.listInvoices(customer.id, options)
+    return invoices.map((invoice): DriverInvoice => {
+      const currency = String(invoice.currency || 'usd').toLowerCase()
+      const totalMinor = typeof invoice.total === 'number' ? invoice.total : (typeof invoice.amount_paid === 'number' ? invoice.amount_paid : 0)
+      return {
+        id: invoice.id,
+        number: invoice.number ?? null,
+        status: (invoice.status ?? 'draft') as DriverInvoiceStatus,
+        created: new Date((invoice.created ?? 0) * 1000),
+        total: fromStripeAmount(Math.max(0, totalMinor), currency),
+        invoiceUrl: invoice.hosted_invoice_url ?? null,
+        invoicePdf: invoice.invoice_pdf ?? null,
+        raw: invoice,
+      }
+    })
+  }
+
+  async updateSubscriptionQuantity(subscriptionId: string, quantity: number, options: DriverQuantityUpdateOptions = {}): Promise<SubscriptionSummary> {
+    if (!this.ops.updateSubscriptionQuantity)
+      throw new PaymentUnsupportedError(this.name, 'subscriptionQuantity', 'no updateSubscriptionQuantity operation was provided')
+    if (!Number.isSafeInteger(quantity) || quantity < 1)
+      throw new TypeError(`Subscription quantity must be a positive safe integer (>= 1), got ${String(quantity)}`)
+    return summarizeSubscription(await this.ops.updateSubscriptionQuantity(subscriptionId, quantity, options))
+  }
+
+  async applyCoupon(subscriptionId: string, couponId: string, options: DriverCouponOptions = {}): Promise<SubscriptionSummary> {
+    if (!this.ops.applyCoupon)
+      throw new PaymentUnsupportedError(this.name, 'coupons', 'no applyCoupon operation was provided')
+    const trimmed = couponId.trim()
+    if (!trimmed)
+      throw new TypeError('Coupon id must be a non-empty string.')
+    return summarizeSubscription(await this.ops.applyCoupon(subscriptionId, trimmed, options))
   }
 
   async verifyWebhook(request: WebhookRequest): Promise<PaymentEvent[]> {

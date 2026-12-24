@@ -288,3 +288,86 @@ describe('invoiceSubscriptionId, invoicePeriod, and invoiceOutcome', () => {
     expect(invoiceOutcome({ type: 'customer.subscription.updated', data: { object: { id: 'sub_1' } } })).toBeNull()
   })
 })
+
+describe('StripeDriver billingPortal, listInvoices, updateSubscriptionQuantity and applyCoupon', () => {
+  it('supports portal sessions, invoice listing, quantity updates and coupons through the driver contract', async () => {
+    let updatedQty: number | undefined
+    let appliedCoupon: string | undefined
+    const driver = new StripeDriver({
+      operations: {
+        customer: async () => ({ id: 'cus_portal_1', email: 'grower@example.com', name: 'Grower' }) as Stripe.Customer,
+        createIntent: async () => { throw new Error('unused') },
+        refund: async () => { throw new Error('unused') },
+        createCheckout: async () => { throw new Error('unused') },
+        listPaymentMethods: async () => [],
+        deletePaymentMethod: async () => ({}),
+        subscribe: async () => { throw new Error('unused') },
+        cancelSubscription: async () => { throw new Error('unused') },
+        listSubscriptions: async () => [],
+        constructEvent: async () => { throw new Error('unused') },
+        createBillingPortalSession: async (_customerId, opts) => ({
+          id: 'bps_test_1',
+          url: `https://billing.stripe.com/p/session/bps_test_1?ret=${encodeURIComponent(opts?.returnUrl ?? '')}`,
+        }) as Stripe.BillingPortal.Session,
+        listInvoices: async () => [{
+          id: 'in_inv_1',
+          number: 'INV-2026-001',
+          status: 'paid',
+          created: 1704067200,
+          total: 8900,
+          currency: 'eur',
+          hosted_invoice_url: 'https://invoice.stripe.com/i/test',
+          invoice_pdf: 'https://invoice.stripe.com/i/test/pdf',
+        } as Stripe.Invoice],
+        updateSubscriptionQuantity: async (subId, quantity) => {
+          updatedQty = quantity
+          return {
+            id: subId,
+            status: 'active',
+            cancel_at_period_end: false,
+            items: { data: [{ current_period_end: 1735689600, price: { id: 'price_1', currency: 'eur', unit_amount: 8900, recurring: { interval: 'year' } } }] },
+          } as unknown as Stripe.Subscription
+        },
+        applyCoupon: async (subId, couponId) => {
+          appliedCoupon = couponId
+          return {
+            id: subId,
+            status: 'active',
+            cancel_at_period_end: false,
+            items: { data: [] },
+          } as unknown as Stripe.Subscription
+        },
+      },
+    })
+
+    expect(driver.capabilities.has('billingPortal')).toBe(true)
+    expect(driver.capabilities.has('invoices')).toBe(true)
+    expect(driver.capabilities.has('subscriptionQuantity')).toBe(true)
+    expect(driver.capabilities.has('coupons')).toBe(true)
+
+    const portal = await driver.createBillingPortalSession({ id: 1 }, { returnUrl: 'https://openfarm.ing/my-trees' })
+    expect(portal.id).toBe('bps_test_1')
+    expect(portal.url).toContain('billing.stripe.com')
+
+    const invoices = await driver.listInvoices({ id: 1 }, { limit: 10 })
+    expect(invoices).toHaveLength(1)
+    expect(invoices[0]).toMatchObject({
+      id: 'in_inv_1',
+      number: 'INV-2026-001',
+      status: 'paid',
+      total: { amount: 8900, currency: 'eur' },
+    })
+
+    const sub = await driver.updateSubscriptionQuantity('sub_1', 3)
+    expect(updatedQty).toBe(3)
+    expect(sub.status).toBe('active')
+
+    const discounted = await driver.applyCoupon('sub_1', 'HARVEST20')
+    expect(appliedCoupon).toBe('HARVEST20')
+    expect(discounted.id).toBe('sub_1')
+
+    await expect(driver.updateSubscriptionQuantity('sub_1', 0)).rejects.toThrow('positive safe integer')
+    await expect(driver.applyCoupon('sub_1', '   ')).rejects.toThrow('non-empty')
+    await expect(driver.listInvoices({ id: 1 }, { limit: 0 })).rejects.toThrow('positive safe integer')
+  })
+})

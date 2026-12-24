@@ -10,7 +10,9 @@ import { manageCharge } from '../billable/charge'
 import { manageCheckout } from '../billable/checkout'
 import { manageCustomer } from '../billable/customer'
 import { managePaymentMethod } from '../billable/payment-method'
+import { manageBillingPortal } from '../billable/portal'
 import { manageSubscription } from '../billable/subscription'
+import { licensedItem } from '../billable/subscription-sync'
 import { constructEvent } from '../billable/webhook'
 import { stripe } from '../drivers/stripe'
 import { freshIdempotencyKey } from '../idempotency'
@@ -43,6 +45,31 @@ export const defaultStripeOperations: StripeOperations = {
     : manageSubscription.cancel(subscriptionId),
   listSubscriptions: async customerId => (await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 })).data,
   constructEvent: (payload, signature, secret, tolerance) => constructEvent(payload, signature, secret, tolerance),
+  createBillingPortalSession: (customerId, options) => manageBillingPortal.createSession(customerId, options),
+  listInvoices: async (customerId, options) => (await stripe.invoices.list({ customer: customerId, limit: Math.min(100, Math.max(1, options?.limit ?? 20)) })).data,
+  updateSubscriptionQuantity: async (subscriptionId, quantity, options) => {
+    const current = await stripe.subscriptions.retrieve(subscriptionId)
+    const item = licensedItem(current)
+    if (!item?.id)
+      throw new Error(`Stripe subscription ${subscriptionId} has no subscription item to update quantity on.`)
+    return stripe.subscriptions.update(subscriptionId, {
+      items: [{
+        id: item.id,
+        ...(options?.priceId ? { price: options.priceId } : {}),
+        quantity,
+      }],
+      ...(options?.proration ? { proration_behavior: options.proration } : {}),
+    }, {
+      idempotencyKey: freshIdempotencyKey('subscription.quantity', subscriptionId, quantity, options?.priceId ?? ''),
+    })
+  },
+  applyCoupon: async (subscriptionId, couponId) => {
+    return stripe.subscriptions.update(subscriptionId, {
+      discounts: [{ coupon: couponId }],
+    }, {
+      idempotencyKey: freshIdempotencyKey('subscription.coupon', subscriptionId, couponId),
+    })
+  },
 }
 
 type DriverFactory = () => PaymentDriver
