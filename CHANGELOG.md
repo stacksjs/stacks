@@ -1,5 +1,25 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.3...v0.76.4)
+
+## ✨ Features
+
+- **core**: add bounded I/O, singletons, strict query/CLI & doctor check ([5de61b8](https://github.com/stacksjs/stacks/commit/5de61b8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **css**: give every plain select one evenly spaced caret ([e805a95](https://github.com/stacksjs/stacks/commit/e805a95)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **auth**: count data exports per person, not per address ([f685b70](https://github.com/stacksjs/stacks/commit/f685b70)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **sms**: honour a stop with punctuation, and REVOKE and OPTOUT ([feb065b](https://github.com/stacksjs/stacks/commit/feb065b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **docs**: refresh generated openapi and api-types artifacts ([3e667d8](https://github.com/stacksjs/stacks/commit/3e667d8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.2...v0.76.3)
 
 ## ✨ Features
