@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { teamRoles } from '@stacksjs/auth/team-roles'
 import { schema } from '@stacksjs/validation/runtime'
@@ -10,7 +12,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * schema and an authenticated REST surface instead of relying on an
  * undocumented table that may not exist.
  */
-export default defineModel({
+const definition = {
   name: 'TeamMember',
   table: 'team_members',
   primaryKey: 'id',
@@ -58,7 +60,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.number().required(),
+        rule: schema.number().required() as NumberValidatorType,
       },
     },
 
@@ -66,7 +68,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.number().required(),
+        rule: schema.number().required() as NumberValidatorType,
       },
     },
 
@@ -77,7 +79,7 @@ export default defineModel({
       validation: {
         // `config.auth.teams.roles`, read when a value is checked rather than
         // when the model loads, so an app's own roles apply (stacksjs/stacks#3590).
-        rule: schema.enum(() => teamRoles()),
+        rule: schema.enum(() => teamRoles()) as InferredEnumValidator<string>,
       },
     },
 
@@ -86,7 +88,7 @@ export default defineModel({
       fillable: true,
       default: 'active',
       validation: {
-        rule: schema.enum(['active', 'suspended']),
+        rule: schema.enum(['active', 'suspended']) as InferredEnumValidator<'active' | 'suspended'>,
       },
     },
   },
@@ -98,4 +100,8 @@ export default defineModel({
     columns: ['user', 'team', 'role', 'status', 'createdAt'],
     enabled: false,
   },
-} as const)
+} as const
+
+const TeamMemberModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default TeamMemberModel
