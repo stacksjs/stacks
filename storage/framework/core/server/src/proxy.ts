@@ -53,12 +53,14 @@ export const FRAMEWORK_API_PATHS: readonly string[] = [
  * forwarded by the views server without requiring per-app `config/server.ts`
  * boilerplate: the links the framework emails, which open on the app's origin.
  * Signed unsubscribe links (`defaults/routes/email.ts`), and the ones that
- * confirm a sign-up's address or a new one (`defaults/routes/auth.ts`).
+ * confirm a sign-up's address or a new one (`defaults/routes/auth.ts`). The
+ * language switch too (`defaults/routes/core.ts`), which a page links to.
  */
 export const FRAMEWORK_API_PREFIXES: readonly string[] = [
   '/_stacks/email/',
   '/verify-email/',
   '/email/change/',
+  '/locale/',
 ]
 
 /**

@@ -129,7 +129,7 @@ describe('i18n hardening — pluralization, formatters (currency/percent/bytes/r
       cfg,
     )
     expect(crossOrigin.status).toBe(302)
-    expect(crossOrigin.headers.get('location')).toBe('https://app.example.com/fr/')
+    expect(crossOrigin.headers.get('location')).toBe('/fr/')
     expect(crossOrigin.headers.get('set-cookie')).toContain('locale=fr')
     expect(crossOrigin.headers.get('set-cookie')).toContain('Secure')
 
@@ -141,11 +141,43 @@ describe('i18n hardening — pluralization, formatters (currency/percent/bytes/r
       'en',
       cfg,
     )
-    expect(protoRel.headers.get('location')).toBe('https://app.example.com/')
+    expect(protoRel.headers.get('location')).toBe('/')
+
+    // A page whose path starts with a second slash is still a path here
+    const doubled = createLocaleSwitchResponse(
+      new Request('https://app.example.com/locale/fr', { headers: { Referer: 'https://app.example.com//evil.com/steal' } }),
+      'fr',
+      cfg,
+    )
+    expect(doubled.headers.get('location')).toBe('/fr/')
 
     // Unknown locale falls back safely to root
     const unknown = createLocaleSwitchResponse(new Request('https://app.example.com/locale/zz'), 'zz', cfg)
-    expect(unknown.headers.get('location')).toBe('https://app.example.com/')
+    expect(unknown.headers.get('location')).toBe('/')
+  })
+})
+
+describe('switching the language behind a proxy (stacksjs/stacks#3754)', () => {
+  const cfg = { locales: ['en', 'de'], defaultLocale: 'en' }
+  const switchTo = (code: string, headers: Record<string, string>) =>
+    createLocaleSwitchResponse(new Request(`http://localhost:3008/locale/${code}`, { headers }), code, cfg)
+
+  it('stays on the site the visitor asked, on the page they came from', () => {
+    const res = switchTo('de', { 'x-forwarded-host': 'app.example.com', 'x-forwarded-proto': 'https', 'referer': 'https://app.example.com/pricing' })
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/de/pricing')
+    expect(res.headers.get('set-cookie')).toBe('locale=de; Path=/; Max-Age=31536000; SameSite=Lax; Secure')
+    expect(switchTo('en', { 'x-forwarded-host': 'app.example.com', 'referer': 'https://app.example.com/de/pricing' }).headers.get('location')).toBe('/pricing')
+  })
+
+  it('goes home for a page of another site, and never names the API process', () => {
+    expect(switchTo('de', { 'x-forwarded-host': 'app.example.com', 'referer': 'https://evil.example/pricing' }).headers.get('location')).toBe('/de/')
+    expect(switchTo('de', {}).headers.get('location')).toBe('/de/')
+    expect(switchTo('zz', {}).headers.get('location')).toBe('/')
+  })
+
+  it('keeps the cookie usable on a site without https', () => {
+    expect(switchTo('de', { 'x-forwarded-host': 'app.test', 'x-forwarded-proto': 'http' }).headers.get('set-cookie')).not.toContain('Secure')
   })
 })
 

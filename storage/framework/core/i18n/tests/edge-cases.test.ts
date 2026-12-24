@@ -67,7 +67,7 @@ describe('@stacksjs/i18n security & translation edge cases', () => {
       'fr',
       cfg,
     )
-    expect(crossOrigin.headers.get('location')).toBe('https://app.example.com/fr/')
+    expect(crossOrigin.headers.get('location')).toBe('/fr/')
     expect(crossOrigin.headers.get('set-cookie')).toContain('locale=fr')
     expect(crossOrigin.headers.get('set-cookie')).toContain('Secure')
 
@@ -79,7 +79,7 @@ describe('@stacksjs/i18n security & translation edge cases', () => {
       'en',
       cfg,
     )
-    expect(protoRelative.headers.get('location')).toBe('https://app.example.com/')
+    expect(protoRelative.headers.get('location')).toBe('/')
 
     // Unknown locale redirects safely to root without setting cookie
     const badLocale = createLocaleSwitchResponse(
@@ -87,7 +87,7 @@ describe('@stacksjs/i18n security & translation edge cases', () => {
       'zz; Path=/; Evil=1',
       cfg,
     )
-    expect(badLocale.headers.get('location')).toBe('https://app.example.com/')
+    expect(badLocale.headers.get('location')).toBe('/')
     expect(badLocale.headers.get('set-cookie')).toBeNull()
 
     expect(stripLocalePrefix('/fr/docs/intro', ['en', 'fr'])).toEqual({ locale: 'fr', path: '/docs/intro' })

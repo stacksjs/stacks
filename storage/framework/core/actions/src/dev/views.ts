@@ -435,13 +435,11 @@ async function startDefaultServer() {
         if (docsProxyEnabled && (url.pathname === '/docs' || url.pathname.startsWith('/docs/')))
           return safeProxy(req, docsBase, '/docs')
 
-        if (isApiBoundRequest(req, url.pathname, apiProxyRules))
-          return safeProxy(req, apiBase)
-
         // Optional `/locale/{code}` redirect (same as default SetLocaleAction).
         // STX i18n normally switches via `/<code>/…` paths from the injected
         // lang-picker script; this handles bookmarked `/locale/…` URLs on the
-        // frontend dev server without an app-level `routes/web.ts` entry.
+        // frontend dev server, ahead of the forwarding below so it works
+        // without the API process running.
         if (i18nConfig && req.method === 'GET') {
           const localeSwitch = url.pathname.match(/^\/locale\/([a-z]{2}(?:-[a-z]{2})?)\/?$/i)
           if (localeSwitch) {
@@ -449,6 +447,9 @@ async function startDefaultServer() {
             return createLocaleSwitchResponse(req, localeSwitch[1]!, i18nConfig)
           }
         }
+
+        if (isApiBoundRequest(req, url.pathname, apiProxyRules))
+          return safeProxy(req, apiBase)
 
         // On the snapshot this request's scope opened with. `requestContext`
         // prefers the locale stx publishes for the render (from a locale path
