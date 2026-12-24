@@ -767,6 +767,15 @@ jobs:
           bun run compile:all
           bun run zip:all
 
+      # The action's `auto` notes run the bare logsmith CLI, which does not read
+      # config/changelog.ts, so they name authors without linking them.
+      - name: Write release notes
+        id: notes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: bun .github/scripts/release-notes.ts "$RELEASE_TAG"
+
       - name: Stage Draft GitHub Release with Buddy Assets
         uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
         with:
@@ -781,7 +790,8 @@ jobs:
             storage/framework/core/buddy/bin/buddy-windows-x64.zip
             storage/framework/core/buddy/bin/buddy-darwin-x64.zip
             storage/framework/core/buddy/bin/buddy-darwin-arm64.zip
-          release-changelog: auto
+          release-changelog: none
+          release-notes: ${{ steps.notes.outputs.notes }}
           release-token: ${{ secrets.GITHUB_TOKEN }}
 
   github-release:
