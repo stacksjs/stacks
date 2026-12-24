@@ -239,6 +239,7 @@ export function webviewManifest(config: ResolvedWebviewDesktop, options: { runti
       ...(config.window.darkMode !== undefined ? { darkMode: config.window.darkMode } : {}),
       ...(options.development || config.window.devtools ? { devtools: true } : {}),
       ...(config.window.titlebarHidden ? { titlebarHidden: true } : {}),
+      ...(config.window.frameAutosave ? { frameAutosave: config.window.frameAutosave } : {}),
       ...(windowArguments.length ? { arguments: windowArguments } : {}),
     },
     ...(config.agent.port ? { port: config.agent.port } : {}),

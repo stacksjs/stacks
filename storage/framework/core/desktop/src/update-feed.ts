@@ -115,6 +115,14 @@ export async function storageUpdateStore(disk?: string): Promise<UpdateStore> {
       return {
         size,
         stream: async (range) => {
+          if (range) {
+            const localPath = typeof (adapter as { path?: (k: string) => string }).path === 'function'
+              ? (adapter as { path: (k: string) => string }).path(key)
+              : undefined
+            if (localPath && existsSync(localPath)) {
+              return Bun.file(localPath).slice(range.start, range.end + 1).stream() as ReadableStream<Uint8Array>
+            }
+          }
           const whole = typeof adapter.getStream === 'function'
             ? await adapter.getStream(key)
             : new Blob([await adapter.readToUint8Array(key) as Uint8Array<ArrayBuffer>]).stream() as ReadableStream<Uint8Array>
