@@ -107,9 +107,23 @@ export interface RefundResult {
   raw: unknown
 }
 
+/** Recurring billing cadence for an inline subscription checkout line. */
+export interface CheckoutLineRecurring {
+  interval: 'day' | 'week' | 'month' | 'year'
+  /** Number of intervals between billings (default 1). */
+  intervalCount?: number
+}
+
 /** A line on a checkout: priced here, or a price the provider's catalog holds. */
 export type CheckoutLine =
-  | { name: string, unitAmount: number, quantity: number }
+  | {
+      name: string
+      unitAmount: number
+      quantity: number
+      description?: string
+      /** Required for inline items in `mode: 'subscription'` checkouts. */
+      recurring?: CheckoutLineRecurring
+    }
   /** `quantity` is left out for a metered price: usage sets what is billed. */
   | { price: string, quantity?: number }
 
@@ -154,6 +168,13 @@ export interface CheckoutRequest {
    * Stripe and Adyen (`card` and `sepa_debit` only).
    */
   paymentMethods?: string[]
+  /**
+   * Collect a physical shipping address during hosted checkout. Stripe only.
+   * `allowedCountries` holds ISO 3166-1 alpha-2 country codes (e.g. `['US', 'DE']`).
+   */
+  shippingAddressCollection?: {
+    allowedCountries: readonly string[]
+  }
 }
 
 export interface CheckoutSession {

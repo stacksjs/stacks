@@ -317,11 +317,47 @@ export class StripeDriver implements PaymentDriver {
         throw new TypeError(`Checkout line "${line.name}" quantity must be a positive safe integer (>= 1), got ${String(line.quantity)}`)
       if (!request.currency)
         throw new TypeError('A checkout line priced with unitAmount needs the checkout\'s currency.')
+      if (line.recurring) {
+        if (request.mode !== 'subscription')
+          throw new TypeError('Checkout line recurring pricing only applies to a subscription checkout.')
+        if (!INTERVALS.has(line.recurring.interval))
+          throw new TypeError(`Checkout line "${line.name}" recurring interval must be day, week, month, or year, got "${String(line.recurring.interval)}"`)
+        if (line.recurring.intervalCount !== undefined && (!Number.isSafeInteger(line.recurring.intervalCount) || line.recurring.intervalCount < 1))
+          throw new TypeError(`Checkout line "${line.name}" recurring intervalCount must be a positive safe integer (>= 1), got ${String(line.recurring.intervalCount)}`)
+      }
       return {
         quantity: line.quantity,
-        price_data: { currency: request.currency.toLowerCase(), unit_amount: toStripeAmount({ amount: line.unitAmount, currency: request.currency }), product_data: { name: line.name } },
+        price_data: {
+          currency: request.currency.toLowerCase(),
+          unit_amount: toStripeAmount({ amount: line.unitAmount, currency: request.currency }),
+          product_data: {
+            name: line.name,
+            ...(line.description ? { description: line.description } : {}),
+          },
+          ...(line.recurring
+            ? {
+                recurring: {
+                  interval: line.recurring.interval,
+                  ...(line.recurring.intervalCount !== undefined ? { interval_count: line.recurring.intervalCount } : {}),
+                },
+              }
+            : {}),
+        },
       }
     })
+
+    let shippingCountries: string[] | undefined
+    if (request.shippingAddressCollection !== undefined) {
+      const rawCountries = request.shippingAddressCollection.allowedCountries
+      if (!Array.isArray(rawCountries) || rawCountries.length === 0)
+        throw new TypeError('shippingAddressCollection.allowedCountries must be a non-empty list of ISO 3166-1 alpha-2 country codes.')
+      shippingCountries = rawCountries.map((code) => {
+        const normalized = String(code ?? '').trim().toUpperCase()
+        if (!/^[A-Z]{2}$/.test(normalized))
+          throw new TypeError(`shippingAddressCollection country code must be a 2-letter ISO code, got "${String(code)}"`)
+        return normalized
+      })
+    }
 
     // A session's metadata stays on the session. The payment or subscription
     // it creates carries its own, which is what their later webhooks read, so
@@ -355,6 +391,9 @@ export class StripeDriver implements PaymentDriver {
       // keeps what is entered on the existing customer only when asked.
       ...(request.automaticTax || request.taxIdCollection ? { customer_update: { address: 'auto', name: 'auto' } } : {}),
       ...(request.paymentMethods?.length ? { allowed_payment_method_types: [...request.paymentMethods] as Stripe.Checkout.SessionCreateParams.AllowedPaymentMethodType[] } : {}),
+      ...(shippingCountries?.length
+        ? { shipping_address_collection: { allowed_countries: shippingCountries as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry[] } }
+        : {}),
     }, request.idempotencyKey)
 
     if (!session.url)

@@ -670,8 +670,8 @@ path modules: module-resolution, project, projects
 ## @stacksjs/payments
 
 payments skill: `stacks-payments`
-payments exports: DEFAULT_USAGE_METERS, Payment, billableKeyParts, freshIdempotencyKey, isUsageMeter, stacksIdempotencyKey, subscriptionGrantsAccess
-payments exports: subscriptionPeriod, usageMeters
+payments exports: DEFAULT_USAGE_METERS, Payment, billableKeyParts, freshIdempotencyKey, invoiceOutcome, invoicePeriod, invoiceSubscriptionId, isUsageMeter
+payments exports: stacksIdempotencyKey, subscriptionGrantsAccess, subscriptionPeriod, usageMeters
 payments modules: billable/index, checkout-outcome, connect/index, direct-debit, driver/index, drivers/stripe, entitlements, idempotency, metered-billing
 payments modules: payment, subscription-state, terminal, usage-meters
 

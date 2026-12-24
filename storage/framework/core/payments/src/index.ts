@@ -30,7 +30,14 @@ export type { default as Stripe } from 'stripe'
 export { billableKeyParts, freshIdempotencyKey, stacksIdempotencyKey } from './idempotency'
 export type { BillableIdentity } from './idempotency'
 
-export { subscriptionGrantsAccess, subscriptionPeriod } from './subscription-state'
+export {
+  invoiceOutcome,
+  invoicePeriod,
+  invoiceSubscriptionId,
+  subscriptionGrantsAccess,
+  subscriptionPeriod,
+} from './subscription-state'
+export type { InvoiceOutcome, InvoiceOutcomeStatus } from './subscription-state'
 
 // Plans, limits and features from config/saas.ts, and what an account may do.
 export * from './entitlements'

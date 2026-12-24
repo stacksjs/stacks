@@ -28,6 +28,22 @@ import type Stripe from 'stripe'
  */
 export type CheckoutOutcomeStatus = 'paid' | 'processing' | 'failed' | 'expired'
 
+export interface CheckoutShippingAddress {
+  line1: string | null
+  line2: string | null
+  city: string | null
+  state: string | null
+  postalCode: string | null
+  country: string | null
+}
+
+export interface CheckoutShippingDetails {
+  name: string | null
+  address: CheckoutShippingAddress
+  /** Single-line comma-joined shipping summary suitable for labels or storage. */
+  formatted: string
+}
+
 export interface CheckoutOutcome {
   status: CheckoutOutcomeStatus
   /** The event's session, as sent. */
@@ -45,6 +61,8 @@ export interface CheckoutOutcome {
   amountTotal: number | null
   currency: string | null
   metadata: Record<string, string>
+  /** Normalized shipping details collected by Stripe Checkout, if any. */
+  shipping: CheckoutShippingDetails | null
 }
 
 const PAID: readonly string[] = ['paid', 'no_payment_required']
@@ -53,6 +71,57 @@ function idOf(value: unknown): string | null {
   if (typeof value === 'string') return value || null
   if (value && typeof value === 'object' && typeof (value as { id?: unknown }).id === 'string') return (value as { id: string }).id || null
   return null
+}
+
+function cleanField(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+/**
+ * Extract shipping details from a Stripe Checkout Session across Stripe API
+ * versions: `collected_information.shipping_details` (2025-03-31.basil+),
+ * legacy `shipping_details`, or `customer_details.address` as fallback.
+ */
+export function checkoutShippingDetails(session: unknown): CheckoutShippingDetails | null {
+  if (!session || typeof session !== 'object') return null
+  const record = session as Record<string, unknown>
+  const collected = record.collected_information && typeof record.collected_information === 'object'
+    ? (record.collected_information as Record<string, unknown>).shipping_details
+    : null
+  const legacyShipping = record.shipping_details
+  const customerDetails = record.customer_details && typeof record.customer_details === 'object'
+    ? record.customer_details as Record<string, unknown>
+    : null
+
+  const candidate = (collected && typeof collected === 'object' ? collected : null)
+    ?? (legacyShipping && typeof legacyShipping === 'object' ? legacyShipping : null)
+    ?? customerDetails
+
+  if (!candidate || typeof candidate !== 'object') return null
+  const shippingObj = candidate as Record<string, unknown>
+  const rawAddress = shippingObj.address && typeof shippingObj.address === 'object'
+    ? shippingObj.address as Record<string, unknown>
+    : null
+  if (!rawAddress) return null
+
+  const name = cleanField(shippingObj.name) ?? cleanField(customerDetails?.name)
+  const address: CheckoutShippingAddress = {
+    line1: cleanField(rawAddress.line1),
+    line2: cleanField(rawAddress.line2),
+    city: cleanField(rawAddress.city),
+    state: cleanField(rawAddress.state),
+    postalCode: cleanField(rawAddress.postal_code),
+    country: cleanField(rawAddress.country)?.toUpperCase() ?? null,
+  }
+
+  const cityPostal = [address.postalCode, address.city].filter(Boolean).join(' ')
+  const addressParts = [address.line1, address.line2, cityPostal || null, address.state, address.country].filter(Boolean)
+  if (addressParts.length === 0) return null
+
+  const formatted = [name, ...addressParts].filter(Boolean).join(', ')
+  return { name, address, formatted }
 }
 
 /**
@@ -101,5 +170,6 @@ export function checkoutOutcome(event: { type: string, data?: { object?: unknown
     amountTotal: Number.isFinite(session.amount_total) ? Number(session.amount_total) : null,
     currency: session.currency ? String(session.currency).toLowerCase() : null,
     metadata: (session.metadata ?? {}) as Record<string, string>,
+    shipping: checkoutShippingDetails(session),
   }
 }
