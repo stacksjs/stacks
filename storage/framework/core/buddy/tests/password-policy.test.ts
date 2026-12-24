@@ -98,7 +98,7 @@ describe('the reset path declares its rule (#2226)', () => {
 
 describe('seeded users satisfy the rule they are seeded against (#2226)', () => {
   it('the User factory password is long enough', () => {
-    const factory = /factory:\s*\(\)\s*=>\s*'([^']*)'/.exec(
+    const factory = /factory:\s*\(\)(?::\s*string)?\s*=>\s*'([^']*)'/.exec(
       USER.slice(USER.indexOf('password: {')),
     )
 

@@ -17,7 +17,7 @@ describe('commerce default factory contract', () => {
     const productUnit = source('storage/framework/defaults/app/Models/commerce/ProductUnit.ts')
     const taxRate = source('storage/framework/defaults/app/Models/commerce/TaxRate.ts')
 
-    expect(defaultAttribute(productUnit)).toContain('factory: () => false')
-    expect(defaultAttribute(taxRate)).toContain('factory: () => false')
+    expect(defaultAttribute(productUnit)).toMatch(/factory:\s*\(\)(?::\s*boolean)?\s*=>\s*false/)
+    expect(defaultAttribute(taxRate)).toMatch(/factory:\s*\(\)(?::\s*boolean)?\s*=>\s*false/)
   })
 })

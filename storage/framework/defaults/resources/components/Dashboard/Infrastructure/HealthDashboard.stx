@@ -286,7 +286,7 @@ onMount(() => {
         <div class="flex gap-3 items-center justify-between">
           <div class="flex gap-2.5 items-center min-w-0">
             <span aria-hidden="true" class="flex h-8 w-8 flex-shrink-0 items-center justify-center text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 rounded-lg">
-              <span class="h-4 w-4 i-hugeicons-cloud"></span>
+              <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cloud"></span>
             </span>
             <h3 class="font-semibold text-neutral-900 truncate dark:text-white">{{ service.label }}</h3>
           </div>
