@@ -246,6 +246,83 @@ export function buddyOptionArgs(options: Record<string, unknown>): string[] {
   return args
 }
 
+export interface NumericOptionBounds {
+  /** Option label included in error messages. */
+  name: string
+  /** Inclusive lower bound. */
+  min?: number
+  /** Inclusive upper bound. */
+  max?: number
+  /** Default returned when the option is omitted (`undefined`). */
+  fallback?: number
+}
+
+/**
+ * Parse a strict base-10 integer CLI option. Rejects empty strings, booleans,
+ * floats, scientific notation, `NaN`, `Infinity`, and out-of-range values.
+ */
+export function parseIntOption(value: unknown, options: NumericOptionBounds): number {
+  const { name, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER, fallback } = options
+  if (value === undefined) {
+    if (fallback !== undefined)
+      return fallback
+    throw new RangeError(`Missing required integer option "${name}"`)
+  }
+  if (typeof value === 'boolean' || value === null)
+    throw new RangeError(`Option "${name}" must be an integer`)
+
+  let parsed: number
+  if (typeof value === 'number') {
+    parsed = value
+  }
+  else if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!/^-?\d+$/.test(trimmed))
+      throw new RangeError(`Option "${name}" must be a base-10 integer`)
+    parsed = Number(trimmed)
+  }
+  else {
+    throw new RangeError(`Option "${name}" must be an integer`)
+  }
+
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max)
+    throw new RangeError(`Option "${name}" is out of range`)
+  return parsed
+}
+
+/**
+ * Parse a finite numeric CLI option. Rejects empty strings, booleans,
+ * `NaN`, `Infinity`, and out-of-range values.
+ */
+export function parseNumberOption(value: unknown, options: NumericOptionBounds): number {
+  const { name, min = -Infinity, max = Infinity, fallback } = options
+  if (value === undefined) {
+    if (fallback !== undefined)
+      return fallback
+    throw new RangeError(`Missing required numeric option "${name}"`)
+  }
+  if (typeof value === 'boolean' || value === null)
+    throw new RangeError(`Option "${name}" must be a finite number`)
+
+  let parsed: number
+  if (typeof value === 'number') {
+    parsed = value
+  }
+  else if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed))
+      throw new RangeError(`Option "${name}" must be a finite decimal number`)
+    parsed = Number(trimmed)
+  }
+  else {
+    throw new RangeError(`Option "${name}" must be a finite number`)
+  }
+
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max)
+    throw new RangeError(`Option "${name}" is out of range`)
+  return parsed
+}
+
 export function buddyOptions(options?: string[] | Record<string, unknown>): string {
   if (Array.isArray(options)) {
     options = Array.from(new Set(options)) as string[]

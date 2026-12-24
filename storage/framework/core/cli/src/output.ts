@@ -26,6 +26,22 @@ export async function printErrorAsync(...args: unknown[]): Promise<void> {
   await writeLineAsync(process.stderr, format(...args))
 }
 
+/**
+ * Print to stderr like {@link printErrorAsync}, ignoring broken-pipe errors
+ * (`EPIPE` / `ERR_STREAM_DESTROYED`) so error reporting paths do not mask
+ * original failures with an unhandled stream rejection.
+ */
+export async function printErrorAsyncSafe(...args: unknown[]): Promise<void> {
+  try {
+    await writeLineAsync(process.stderr, format(...args))
+  }
+  catch (error) {
+    const code = (error as NodeJS.ErrnoException | null)?.code
+    if (code !== 'EPIPE' && code !== 'ERR_STREAM_DESTROYED')
+      throw error
+  }
+}
+
 function writeLineAsync(stream: Writable, message: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const onError = (error: Error) => {

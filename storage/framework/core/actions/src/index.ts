@@ -23,6 +23,7 @@ setActionRunner((action, options) => runAction(action as Parameters<typeof runAc
 export interface RunnableActions {}
 
 export * from './action'
+export { processSingleton } from './singleton'
 export { add as runAdd } from './add'
 // The write side of the markdown blog (content/blog/*.md), used by the
 // dashboard's blog actions. The read/render side lives in ./blog and stays out

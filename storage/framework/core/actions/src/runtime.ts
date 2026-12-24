@@ -24,3 +24,4 @@
  * root.
  */
 export * from './action'
+export { processSingleton } from './singleton'

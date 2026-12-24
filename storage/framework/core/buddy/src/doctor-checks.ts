@@ -1005,6 +1005,74 @@ export function checkAutoImportsParity(options: ProjectHygieneOptions = {}): Doc
   return {
     name: 'Auto-imports parity',
     status: 'warn',
-    message: `Stale auto-imports reference missing defaults (${preview}${more}) — run \`./buddy generate\``,
+    message: `Stale auto-imports reference missing defaults (${preview}${more}) - run \`./buddy generate\``,
+  }
+}
+
+/**
+ * 12. Stale security-override check: detects app-level files copied from older
+ *     framework scaffolds that shadow newer security fixes in
+ *     `storage/framework/defaults/` (e.g. `app/Middleware/Auth.ts` calling
+ *     `request.bearerToken()` instead of `parseBearerToken()`, unguarded
+ *     operational job routes in `routes/buddy.ts`, or starter `@stacksjs.com`
+ *     admin gate checks in `app/Gates.ts`).
+ */
+export function checkStaleSecurityOverrides(options: ProjectHygieneOptions = {}): DoctorCheckResult {
+  const cwd = options.cwd ?? process.cwd()
+  const stripComments = (raw: string) => raw
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '')
+
+  const findings: string[] = []
+
+  const authMiddlewarePath = resolve(cwd, 'app/Middleware/Auth.ts')
+  if (existsSync(authMiddlewarePath)) {
+    try {
+      const code = stripComments(readFileSync(authMiddlewarePath, 'utf8'))
+      if (/\brequest\.bearerToken\s*\(/.test(code) && !/\bparseBearerToken\b/.test(code))
+        findings.push('app/Middleware/Auth.ts uses request.bearerToken() instead of parseBearerToken() and shadows the framework CSRF-bypass fix (remove the override or adopt parseBearerToken)')
+    }
+    catch {
+      // ignore unreadable file
+    }
+  }
+
+  const buddyRoutesPath = resolve(cwd, 'routes/buddy.ts')
+  if (existsSync(buddyRoutesPath)) {
+    try {
+      const code = stripComments(readFileSync(buddyRoutesPath, 'utf8'))
+      const hasOperationalRoutes = /['"]\/jobs\/\{id\}\/(?:retry|cancel)['"]/.test(code) || /['"]\/schedule['"]/.test(code)
+      if (hasOperationalRoutes && !/\bmiddleware\b/.test(code))
+        findings.push('routes/buddy.ts mounts operational job/schedule routes without route-level auth middleware')
+    }
+    catch {
+      // ignore unreadable file
+    }
+  }
+
+  const gatesPath = resolve(cwd, 'app/Gates.ts')
+  if (existsSync(gatesPath)) {
+    try {
+      const code = stripComments(readFileSync(gatesPath, 'utf8'))
+      if (/endsWith\s*\(\s*['"]@stacksjs\.com['"]\s*\)/.test(code))
+        findings.push('app/Gates.ts still grants access-admin using the starter @stacksjs.com email suffix check')
+    }
+    catch {
+      // ignore unreadable file
+    }
+  }
+
+  if (findings.length === 0) {
+    return {
+      name: 'Security overrides',
+      status: 'pass',
+      message: 'No stale security-sensitive app overrides detected',
+    }
+  }
+
+  return {
+    name: 'Security overrides',
+    status: 'warn',
+    message: findings.join('; '),
   }
 }

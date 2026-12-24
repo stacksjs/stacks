@@ -1,3 +1,5 @@
+import { posix } from 'node:path'
+
 /**
  * Path-parameter sanitization helpers.
  *
@@ -126,6 +128,29 @@ export function sanitizePathParam(value: unknown, options: SanitizePathParamOpti
     throw new PathParamError(reason, value, options.context)
   }
   return value
+}
+
+/**
+ * Normalize an incoming HTTP request path for security boundary matching:
+ * percent-decode (failing closed with `null` on malformed percent escapes),
+ * collapse repeated slashes, resolve `.` and `..` segments, and guarantee a
+ * leading slash.
+ */
+export function normalizeRequestPath(rawPath: string): string | null {
+  if (typeof rawPath !== 'string' || rawPath.length === 0)
+    return null
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(rawPath)
+  }
+  catch {
+    return null
+  }
+  if (decoded.includes('\0') || decoded.includes('\\'))
+    return null
+  const collapsed = decoded.replace(/\/{2,}/g, '/')
+  const normalized = posix.normalize(collapsed.startsWith('/') ? collapsed : `/${collapsed}`)
+  return normalized.startsWith('/') ? normalized : `/${normalized}`
 }
 
 /**

@@ -41,15 +41,15 @@ actions exports: listStacks, loadIosDependencies, loadStxLintConfig, macosAgentA
 actions exports: macosAgentRouteFiles, makeAction, makeCertificate, makeCommand, makeComponent, makeDatabase, makeFunction, makeJob, makeLanguage, makeMail
 actions exports: makeNotification, makePage, makePolicy, makeQueueTable, makeResource, makeStack, measureDefaultsDrift, modelTableName, pantryExecutable
 actions exports: pantryInstallArgs, parseFields, parseGitHubRemote, parseNativeBuildTargets, parseScaffoldName, pluralizeWord, prepareMacosAgent
-actions exports: prepareMacosNative, publicationChannels, publishGitHubRelease, publishVersionRelease, readNativeBuildReceipt, registerPolicyInGatesContent
-actions exports: renderStubTemplate, resolveNativeAssets, resolveScaffoldPath, resolveStxSource, resolveXcodegen, reviewOsWorkflows, runAdd, runCommit, runMake
-actions exports: runStxLint, saveBlogPost, scaffoldCrud, setDryRun, stageNativeAssets, summarizeStructureChanges, uninstallStack, validateDomainName
-actions exports: validateNativeAssets, validateReleaseEvidencePlan, verifyNativeBuildReceipt, verifyOfflineNativeBundle, verifyReleaseEvidence
-actions exports: writeAndroidShellSupport, writeNativeBuildReceipt, xcodeDeveloperDir
+actions exports: prepareMacosNative, processSingleton, publicationChannels, publishGitHubRelease, publishVersionRelease, readNativeBuildReceipt
+actions exports: registerPolicyInGatesContent, renderStubTemplate, resolveNativeAssets, resolveScaffoldPath, resolveStxSource, resolveXcodegen
+actions exports: reviewOsWorkflows, runAdd, runCommit, runMake, runStxLint, saveBlogPost, scaffoldCrud, setDryRun, stageNativeAssets, summarizeStructureChanges
+actions exports: uninstallStack, validateDomainName, validateNativeAssets, validateReleaseEvidencePlan, verifyNativeBuildReceipt, verifyOfflineNativeBundle
+actions exports: verifyReleaseEvidence, writeAndroidShellSupport, writeNativeBuildReceipt, xcodeDeveloperDir
 actions modules: action, add, blog-admin, build/android-shell, build/ios-toolchain, build/macos-native, build/native-app, build/native-assets, commit, dev/index
 actions modules: discover-packages, generate/index, github-release, helpers/index, key-generate, library/index, lint/lint, lint/stx-gate, make-command, make-job
 actions modules: make-policy, make-resource, make, publication-preflight, release-evidence, reviewos-evidence, reviewos-workflows, scaffold-crud, scaffold-utils
-actions modules: scaffold-write, setup/index, stacks, stx-source, upgrade/package-project, upgrade/route-actions
+actions modules: scaffold-write, setup/index, singleton, stacks, stx-source, upgrade/package-project, upgrade/route-actions
 
 ## @stacksjs/ai
 
@@ -751,43 +751,44 @@ router exports: DASHBOARD_ROUTE_GROUPS, DEFAULT_ROUTE_BUNDLE_FEATURES, DEFAULT_R
 router exports: DatabaseSessionStore, DeferredCallback, EarlyHintsResponse, EncryptedSessionStore, FLASH_DATA_COOKIE, FLASH_ERRORS_COOKIE, FLASH_INPUT_COOKIE
 router exports: FORM_REFUSAL, FileSessionStore, HealthProbeFailure, INTENDED_URL_COOKIE, JSON_CONTENT_TYPE, MAX_LIMITER_CACHE, MemoryIdempotencyStore
 router exports: MemorySessionStore, Middleware, NPlusOneQueryError, PathParamError, ROUTE_CACHE_VERSION, ROUTE_MATCHED_CHANNEL, RedirectResponse
-router exports: RedisSessionStore, RequestBodyError, URL, UrlHelpers, accessHeaders, appRouteRegistry, applyCachePolicy, applyDeprecationHeaders
-router exports: applyHealthConfig, applySecurityHeaders, applySecurityHeadersToRecord, assertRouteMiddlewareResolvable, back, buildContentDisposition
-router exports: buildCspHeader, bundleMounts, bundleRouteUrl, cacheControlValue, cacheHealthComponent, cacheHealthProbe, cachePolicyOf, cacheRedisConnection
-router exports: cacheRequestQuery, canonicalQueryRedirect, cdnCacheControlValue, checkApplicationComponents, checkApplicationHealth, checkReadiness
-router exports: clearCsrfModuleCache, clearCurrentRequest, clearMiddlewareCache, clearRateLimit, clearRouteCache, clearRouteModelBindings, clearTrackedQueries
-router exports: clearUrlDefaults, clientAddress, configureHealth, configureN1Detection, configureViewDirectories, configuredHealthComponents, createAccessToken
-router exports: createApiVersionMiddleware, createConvertEmptyStringsToNullMiddleware, createCspReportHandler, createCsrfCookie, createEarlyHintsResponse
-router exports: createErrorResponse, createIdempotencyMiddleware, createMiddlewareErrorResponse, createModelClassResolver, createNotFoundResponse
-router exports: createRequestCorrelationMiddleware, createSecurityHeadersMiddleware, createSessionStore, createSetCacheHeadersMiddleware, createStacksRouter
-router exports: createStacksSessionStore, createTenantScopeMiddleware, createTrimStringsMiddleware, createTrustHostsMiddleware, createTrustProxiesMiddleware
-router exports: createTypedRouter, createValidationErrorResponse, cspNonce, cspOptionsUseNonce, csrfCookieToken, dashboardGroupMiddleware
-router exports: databaseHealthComponent, databaseHealthProbe, defaultRouteCachePath, defer, defineMiddleware, defineRouteModelBinding
-router exports: describeUnknownDashboardGroups, disableViewRouting, downloadResponse, drainDeferredCallbacks, encodeRfc5987Value, enhanceRequest
-router exports: extractApiVersion, fallbackStorage, fileExistsHealthProbe, fileResponse, findUnresolvableRouteMiddleware, flushDeferred, formRefusalOf
-router exports: formatEarlyHintsLinks, generateCspNonce, generateCsrfToken, generateWayfinderRoutes, getCspNonce, getCurrentRequest, getDeferredCallbacks
-router exports: getLimiterCacheSize, getN1DetectionConfig, getPendingDeferredCount, getQueryShapeCounts, getRouteModelColumn, getTraceId, getUrlDefaults
-router exports: hasRouteCache, hasRouteModelBindings, healthReport, healthReportStatusCode, ifNoneMatchMatches, installMiddlewareHotReload, isApiRequest
-router exports: isRouterAction, isSafeRelativeRedirectPath, isSameOriginUrl, isSecureCsrfOrigin, isSharedCachePolicy, isSoftDeletedModel
+router exports: RedisSessionStore, RequestBodyError, StrictQueryError, URL, UrlHelpers, accessHeaders, appRouteRegistry, applyCachePolicy
+router exports: applyDeprecationHeaders, applyHealthConfig, applySecurityHeaders, applySecurityHeadersToRecord, assertRouteMiddlewareResolvable, back
+router exports: buildContentDisposition, buildCspHeader, bundleMounts, bundleRouteUrl, cacheControlValue, cacheHealthComponent, cacheHealthProbe, cachePolicyOf
+router exports: cacheRedisConnection, cacheRequestQuery, canonicalQueryRedirect, cdnCacheControlValue, checkApplicationComponents, checkApplicationHealth
+router exports: checkReadiness, clearCsrfModuleCache, clearCurrentRequest, clearMiddlewareCache, clearRateLimit, clearRouteCache, clearRouteModelBindings
+router exports: clearTrackedQueries, clearUrlDefaults, clientAddress, configureHealth, configureN1Detection, configureViewDirectories
+router exports: configuredHealthComponents, createAccessToken, createApiVersionMiddleware, createConvertEmptyStringsToNullMiddleware, createCspReportHandler
+router exports: createCsrfCookie, createEarlyHintsResponse, createErrorResponse, createIdempotencyMiddleware, createMiddlewareErrorResponse
+router exports: createModelClassResolver, createNotFoundResponse, createRequestCorrelationMiddleware, createSecurityHeadersMiddleware, createSessionStore
+router exports: createSetCacheHeadersMiddleware, createStacksRouter, createStacksSessionStore, createTenantScopeMiddleware, createTrimStringsMiddleware
+router exports: createTrustHostsMiddleware, createTrustProxiesMiddleware, createTypedRouter, createValidationErrorResponse, cspNonce, cspOptionsUseNonce
+router exports: csrfCookieToken, dashboardGroupMiddleware, databaseHealthComponent, databaseHealthProbe, defaultRouteCachePath, defer, defineMiddleware
+router exports: defineRouteModelBinding, describeUnknownDashboardGroups, disableViewRouting, downloadResponse, drainDeferredCallbacks, encodeRfc5987Value
+router exports: enhanceRequest, extractApiVersion, fallbackStorage, fileExistsHealthProbe, fileResponse, findUnresolvableRouteMiddleware, flushDeferred
+router exports: formRefusalOf, formatEarlyHintsLinks, generateCspNonce, generateCsrfToken, generateWayfinderRoutes, getCspNonce, getCurrentRequest
+router exports: getDeferredCallbacks, getLimiterCacheSize, getN1DetectionConfig, getPendingDeferredCount, getQueryShapeCounts, getRouteModelColumn, getTraceId
+router exports: getUrlDefaults, hasRouteCache, hasRouteModelBindings, healthReport, healthReportStatusCode, ifNoneMatchMatches, installMiddlewareHotReload
+router exports: isApiRequest, isRouterAction, isSafeRelativeRedirectPath, isSameOriginUrl, isSecureCsrfOrigin, isSharedCachePolicy, isSoftDeletedModel
 router exports: isUnmatchedRouteResponse, listNamedRoutes, listRedirectRoutes, listRegisteredRoutes, listRootMountedAppRoutes, livenessReport, loadHealthConfig
 router exports: loadMiddlewareHandlers, loadRoutes, localePrefixFromRequest, localizedLocation, matchesAccessPath, mountedDefaultRouteBundles
-router exports: normalizeCacheQuery, normalizeDeprecation, normalizeVersionPrefix, normalizedAppUrl, objectStorageHealthProbe, onRouteMatched, parseJsonText
-router exports: parseRouteParamBindings, passwordProtection, peerSocket, provideActions, provideMiddleware, queueHealthComponent, queueHealthProbe, rateLimit
-router exports: rateLimitScale, rateLimitStatus, readJsonBody, readRouteCache, readTextBody, redirect, refuse, registerHealthProbe, registerPeerSource
-router exports: registerRouteModelColumn, registeredHealthProbes, renderRouterRefusalResponse, request, requiresPasswordProtection, resetBootHooks
-router exports: resetHealthProbes, resetN1DetectionConfig, resetPasswordProtection, resetRateLimiters, resetRouterIdempotencyStore, resetSharedRateLimitStorage
-router exports: resetShutdownHooks, resolveActionHandler, resolveActionValidations, resolveDashboardAccess, resolveRouteModel, resolveSafeRequestId, response
-router exports: route, routeModelBindings, routeParams, runBootHooks, runDeferredCallbacks, runHealthProbes, runShutdownHooks, runWithCspNonce
-router exports: runWithDeferredScope, runWithQueryTracking, runWithRequest, safePathParam, sanitizePathParam, scaledLimit, seeOther, serializeRouteManifest
-router exports: serve, serverResponse, setCurrentRequest, setRouteModelFallback, setUrlDefaults, setValidationResponse, sharedRateLimitStorage, signUrl
-router exports: signedUrl, sse, stampHtmlCspNonces, stream, streamDownload, streamJson, streamResponse, temporarySignedRoute, trackDeferredPromise, trackQuery
-router exports: trustedProxies, unregisterHealthProbe, url, useRateLimitStorage, validateCachePolicy, verifyScopedBinding, verifySignedUrl
-router exports: verifySignedUrlMiddleware, wantsHtml, warnOnMultipleRouterInstances, withCachePolicy, withDeprecationHeaders, withPasswordProtection
-router exports: withPreloadHints, withRouteAdmission, withTraceId, withoutDefer, wrapAction, writeRouteCache
+router exports: normalizeCacheQuery, normalizeDeprecation, normalizeRequestPath, normalizeVersionPrefix, normalizedAppUrl, objectStorageHealthProbe
+router exports: onRouteMatched, parseJsonText, parseRouteParamBindings, parseStrictIntegerParam, parseStrictQuery, passwordProtection, peerSocket
+router exports: provideActions, provideMiddleware, queueHealthComponent, queueHealthProbe, rateLimit, rateLimitScale, rateLimitStatus, readJsonBody
+router exports: readRouteCache, readTextBody, redirect, refuse, registerHealthProbe, registerPeerSource, registerRouteModelColumn, registeredHealthProbes
+router exports: renderRouterRefusalResponse, request, requiresPasswordProtection, resetBootHooks, resetHealthProbes, resetN1DetectionConfig
+router exports: resetPasswordProtection, resetRateLimiters, resetRouterIdempotencyStore, resetSharedRateLimitStorage, resetShutdownHooks, resolveActionHandler
+router exports: resolveActionValidations, resolveDashboardAccess, resolveRouteModel, resolveSafeRequestId, response, route, routeModelBindings, routeParams
+router exports: runBootHooks, runDeferredCallbacks, runHealthProbes, runShutdownHooks, runWithCspNonce, runWithDeferredScope, runWithQueryTracking
+router exports: runWithRequest, safePathParam, sanitizePathParam, scaledLimit, seeOther, serializeRouteManifest, serve, serverResponse, setCurrentRequest
+router exports: setRouteModelFallback, setUrlDefaults, setValidationResponse, sharedRateLimitStorage, signUrl, signedUrl, sse, stampHtmlCspNonces, stream
+router exports: streamDownload, streamJson, streamResponse, temporarySignedRoute, trackDeferredPromise, trackQuery, trustedProxies, unregisterHealthProbe, url
+router exports: useRateLimitStorage, validateCachePolicy, verifyScopedBinding, verifySignedUrl, verifySignedUrlMiddleware, wantsHtml
+router exports: warnOnMultipleRouterInstances, withCachePolicy, withDeprecationHeaders, withPasswordProtection, withPreloadHints, withRouteAdmission
+router exports: withTraceId, withoutDefer, wrapAction, writeRouteCache
 router modules: api-shape, body, cache-control, csp, csrf, dashboard-access, defer, early-hints, encrypted-session-store, error-handler, form-response, health
-router modules: http-middleware, json, middleware, password-protection, path-sanitize, peer-socket, rate-limit, refuse, request-augmentation, request-context
-router modules: response-helpers, route-cache, route-loader, route-model-binding, route-observer, security-headers, security-settings, session-factory
-router modules: signed-url, stacks-router, tenant-scope, typed-router, versioning, wayfinder
+router modules: http-middleware, json, middleware, password-protection, path-sanitize, peer-socket, query, rate-limit, refuse, request-augmentation
+router modules: request-context, response-helpers, route-cache, route-loader, route-model-binding, route-observer, security-headers, security-settings
+router modules: session-factory, signed-url, stacks-router, tenant-scope, typed-router, versioning, wayfinder
 
 ## @stacksjs/scheduler
 
@@ -888,8 +889,8 @@ storage exports: revokeSignedStorageToken, s3Disk, sanitizePresignedDir, sanitiz
 storage exports: shouldScan, signS3PresignedPost, stagedPresignedUploadPolicy, stagedPresignedUploadUrl, stagedUploadStatus, stagingPrefix, storage
 storage exports: uploadSessionResponse, uploadedFile, uploadedFiles, verifySignedStorageToken, verifyUploadedMime, writeWithIntegrity
 storage modules: adapters/index, bounded-text-file, completed-artifact-directory, copy, delete, directory-page, drivers/index, facade, file-info, files, folders
-storage modules: fs, glob, hash, helpers, integrity, locate, mime-verify, path-sanitize, provision, s3-presigned-post, scan-stream, scan, signed-url
-storage modules: staged-uploads, static-serve, storage, temporary-workspaces, tus, types, types/filesystem, upload-sessions, uploaded-file, zip
+storage modules: fs, glob, hash, helpers, integrity, locate, mime-verify, path-sanitize, private-file, provision, s3-presigned-post, scan-stream, scan
+storage modules: signed-url, staged-uploads, static-serve, storage, temporary-workspaces, tus, types, types/filesystem, upload-sessions, uploaded-file, zip
 
 ## @stacksjs/strings
 
@@ -958,8 +959,8 @@ ui modules: fonts, pagination
 utils skill: `stacks-utils`
 utils exports: browserUtils, clamp, notNullish, retry, useOnline
 utils modules: benchmark, bytes, circuit-breaker, clean, colors, concurrency, conditionable, config, context, debounce, defer, detect, equal, errors
-utils modules: export-size, find, git, hash, helpers, lottery, macroable, markdown, merge, number, observer, once, pipe, pipeline, process, safe-json, size
-utils modules: sleep, uri, versions
+utils modules: export-size, find, git, hash, helpers, lottery, macroable, markdown, merge, number, observer, once, pipe, pipeline, process, safe-json, singleton
+utils modules: size, sleep, uri, versions
 
 ## @stacksjs/validation
 

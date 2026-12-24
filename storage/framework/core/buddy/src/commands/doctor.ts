@@ -15,6 +15,7 @@ import {
   checkModelSnapshotFreshness,
   checkNativeShimDuplication,
   checkRouteFileHygiene,
+  checkStaleSecurityOverrides,
   checkTestSetupHygiene,
   evaluateMigrationLedgerCheck,
 } from '../doctor-checks'
@@ -359,6 +360,7 @@ export function doctor(buddy: CLI): void {
         checkDependencyHygiene({ cwd: projectCwd }),
         checkNativeShimDuplication({ cwd: projectCwd }),
         checkAutoImportsParity({ cwd: projectCwd }),
+        checkStaleSecurityOverrides({ cwd: projectCwd }),
       )
 
       // Obsolete scaffold dependency declarations (stacksjs/stacks#2919).

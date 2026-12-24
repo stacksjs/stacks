@@ -284,8 +284,10 @@ export type { RouteMatch } from './route-observer'
 // Defense-in-depth for actions that interpolate route params into
 // filesystem paths; the helper enforces no-traversal / no-absolute /
 // no-null-byte / length ceiling at a single chokepoint.
-export { PathParamError, safePathParam, sanitizePathParam } from './path-sanitize'
+export { normalizeRequestPath, PathParamError, safePathParam, sanitizePathParam } from './path-sanitize'
 export type { PathParamRejection, SanitizePathParamOptions } from './path-sanitize'
+export { parseStrictIntegerParam, parseStrictQuery, StrictQueryError } from './query'
+export type { StrictIntegerParamOptions, StrictQueryErrorCode } from './query'
 
 // Shared dependency probes used by the public load-balancer endpoint and
 // authenticated operational dashboards.
