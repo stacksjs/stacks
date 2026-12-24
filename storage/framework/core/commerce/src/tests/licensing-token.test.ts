@@ -229,20 +229,37 @@ describe('license client', () => {
   })
 
   it('re-checks after 7 days and keeps the fresh token', async () => {
-    const { client, calls, setNow } = setup(() => granted({ issuedAt: new Date(issuedAt.getTime() + 8 * DAY) }))
+    // The server dates each token when it issues it. One dated ahead of the
+    // app's clock reads as a backdated clock, and is re-checked at once.
+    let serverNow = issuedAt
+    const { client, calls, setNow } = setup(() => granted({ issuedAt: serverNow }))
     await client.activate('AAAA-BBBB-CCCC-DDDD-EEEE', { id: 'device-one' })
 
     setNow(new Date(issuedAt.getTime() + 3 * DAY))
     await client.standing()
     expect(calls).toHaveLength(1)
 
-    setNow(new Date(issuedAt.getTime() + 8 * DAY))
+    serverNow = new Date(issuedAt.getTime() + 8 * DAY)
+    setNow(serverNow)
     const standing = await client.standing()
     expect(calls.map(call => call.path)).toEqual(['/licenses/activate', '/licenses/check'])
     expect(standing).toMatchObject({ licensed: true, offline: false, lastCheckedAt: new Date(issuedAt.getTime() + 8 * DAY).toISOString() })
 
     await client.standing()
     expect(calls).toHaveLength(2)
+  })
+
+  it('re-checks before 7 days when the clock is set back past the token', async () => {
+    const { client, calls, setNow } = setup(() => granted())
+    await client.activate('AAAA-BBBB-CCCC-DDDD-EEEE', { id: 'device-one' })
+
+    setNow(new Date(issuedAt.getTime() - 60 * 1000))
+    expect((await client.standing()).clockSkewed).toBeUndefined()
+    expect(calls).toHaveLength(1)
+
+    setNow(new Date(issuedAt.getTime() - DAY))
+    expect(await client.standing()).toMatchObject({ licensed: true, clockSkewed: true })
+    expect(calls.map(call => call.path)).toEqual(['/licenses/activate', '/licenses/check'])
   })
 
   it('answers from the stored token when the server cannot be reached', async () => {
