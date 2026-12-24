@@ -1,5 +1,33 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.1...v0.76.2)
+
+## ✨ Features
+
+- **buddy**: create an account that must choose its own password ([5298241](https://github.com/stacksjs/stacks/commit/5298241)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **defaults**: add the page where a required password change happens ([9e86cf2](https://github.com/stacksjs/stacks/commit/9e86cf2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: hold an account at a new password until its holder chose one ([3f93684](https://github.com/stacksjs/stacks/commit/3f93684)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: add users.password_change_required_at ([dd824fa](https://github.com/stacksjs/stacks/commit/dd824fa)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **release**: link authors in the GitHub release notes ([95dca64](https://github.com/stacksjs/stacks/commit/95dca64)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **release**: keep a sample package from holding back latest ([9128776](https://github.com/stacksjs/stacks/commit/9128776)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **ai**: refresh the dashboard component count ([2e8294b](https://github.com/stacksjs/stacks/commit/2e8294b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: regenerate the command and native references ([d92f47f](https://github.com/stacksjs/stacks/commit/d92f47f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: describe the required password change ([4f6c8f8](https://github.com/stacksjs/stacks/commit/4f6c8f8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **auth**: give the middleware fixture its own users table ([b1aabab](https://github.com/stacksjs/stacks/commit/b1aabab)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 ## v0.76.1
 
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.892...v0.76.0)
