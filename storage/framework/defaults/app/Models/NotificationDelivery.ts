@@ -1,7 +1,9 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'NotificationDelivery',
   table: 'notification_deliveries',
   primaryKey: 'id',
@@ -32,7 +34,7 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
@@ -41,7 +43,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.enum(['email', 'sms', 'chat', 'database', 'push', 'broadcast']),
+        rule: schema.enum(['email', 'sms', 'chat', 'database', 'push', 'broadcast']) as InferredEnumValidator<'email' | 'sms' | 'chat' | 'database' | 'push' | 'broadcast'>,
       },
     },
 
@@ -50,7 +52,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().max(1000),
+        rule: schema.string().max(1000) as StringValidatorType,
       },
     },
 
@@ -59,7 +61,7 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
     },
 
@@ -68,7 +70,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().max(10000),
+        rule: schema.string().max(10000) as StringValidatorType,
       },
     },
 
@@ -78,7 +80,7 @@ export default defineModel({
       fillable: true,
       default: 'pending',
       validation: {
-        rule: schema.enum(['pending', 'sent', 'delivered', 'failed']),
+        rule: schema.enum(['pending', 'sent', 'delivered', 'failed']) as InferredEnumValidator<'pending' | 'sent' | 'delivered' | 'failed'>,
       },
     },
 
@@ -86,7 +88,7 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(5000),
+        rule: schema.string().max(5000) as StringValidatorType,
       },
     },
 
@@ -95,7 +97,7 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
 
@@ -103,7 +105,7 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
     },
   },
@@ -123,4 +125,8 @@ export default defineModel({
       },
     ],
   },
-} as const)
+} as const
+
+const NotificationDeliveryModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default NotificationDeliveryModel

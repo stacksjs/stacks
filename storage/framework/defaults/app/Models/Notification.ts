@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Notification',
   table: 'notifications',
   primaryKey: 'id',
@@ -30,9 +32,9 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement([
+      factory: (faker: Faker): string => faker.helpers.arrayElement([
         'order.shipped',
         'payment.received',
         'security.alert',
@@ -46,9 +48,9 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => JSON.stringify({
+      factory: (faker: Faker): string => JSON.stringify({
         body: faker.lorem.sentence(),
         source: 'system',
       }),
@@ -58,9 +60,9 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string | null => {
         if (faker.datatype.boolean()) {
           return faker.date.recent().toISOString().slice(0, 19).replace('T', ' ')
         }
@@ -73,4 +75,8 @@ export default defineModel({
   dashboard: {
     columns: ['type', 'user', 'readAt', 'createdAt'],
   },
-} as const)
+} as const
+
+const NotificationModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default NotificationModel

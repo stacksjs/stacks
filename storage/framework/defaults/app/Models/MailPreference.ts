@@ -1,7 +1,9 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, InferredEnumValidator, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'MailPreference',
   table: 'mail_preferences',
   primaryKey: 'id',
@@ -27,7 +29,7 @@ export default defineModel({
       required: true,
       unique: true,
       validation: {
-        rule: schema.string().email().max(320).required(),
+        rule: schema.string().email().max(320).required() as StringValidatorType,
       },
     },
 
@@ -36,7 +38,7 @@ export default defineModel({
       required: true,
       default: 'Stacks',
       validation: {
-        rule: schema.string().max(255).required(),
+        rule: schema.string().max(255).required() as StringValidatorType,
       },
     },
 
@@ -44,7 +46,7 @@ export default defineModel({
       fillable: true,
       required: false,
       validation: {
-        rule: schema.string().max(20_000),
+        rule: schema.string().max(20_000) as StringValidatorType,
       },
     },
 
@@ -53,7 +55,7 @@ export default defineModel({
       required: true,
       default: 'default',
       validation: {
-        rule: schema.enum(['comfortable', 'default', 'compact']),
+        rule: schema.enum(['comfortable', 'default', 'compact']) as InferredEnumValidator<'comfortable' | 'default' | 'compact'>,
       },
     },
 
@@ -62,7 +64,7 @@ export default defineModel({
       required: true,
       default: 'system',
       validation: {
-        rule: schema.enum(['light', 'dark', 'system']),
+        rule: schema.enum(['light', 'dark', 'system']) as InferredEnumValidator<'light' | 'dark' | 'system'>,
       },
     },
 
@@ -71,7 +73,7 @@ export default defineModel({
       required: true,
       default: 'en',
       validation: {
-        rule: schema.enum(['en', 'fr', 'de', 'es', 'ja']),
+        rule: schema.enum(['en', 'fr', 'de', 'es', 'ja']) as InferredEnumValidator<'en' | 'fr' | 'de' | 'es' | 'ja'>,
       },
     },
 
@@ -80,7 +82,7 @@ export default defineModel({
       required: true,
       default: 'replyAll',
       validation: {
-        rule: schema.enum(['reply', 'replyAll']),
+        rule: schema.enum(['reply', 'replyAll']) as InferredEnumValidator<'reply' | 'replyAll'>,
       },
     },
 
@@ -89,7 +91,7 @@ export default defineModel({
       required: true,
       default: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
     },
 
@@ -98,7 +100,7 @@ export default defineModel({
       required: true,
       default: 'newer',
       validation: {
-        rule: schema.enum(['newer', 'older', 'back']),
+        rule: schema.enum(['newer', 'older', 'back']) as InferredEnumValidator<'newer' | 'older' | 'back'>,
       },
     },
 
@@ -107,7 +109,7 @@ export default defineModel({
       required: true,
       default: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
     },
 
@@ -116,7 +118,7 @@ export default defineModel({
       required: true,
       default: 'default',
       validation: {
-        rule: schema.enum(['default', 'subtle', 'none']),
+        rule: schema.enum(['default', 'subtle', 'none']) as InferredEnumValidator<'default' | 'subtle' | 'none'>,
       },
     },
 
@@ -125,7 +127,7 @@ export default defineModel({
       required: true,
       default: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
     },
 
@@ -134,7 +136,7 @@ export default defineModel({
       required: true,
       default: '[]',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
 
@@ -143,7 +145,7 @@ export default defineModel({
       required: true,
       default: '[]',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
 
@@ -152,7 +154,7 @@ export default defineModel({
       required: true,
       default: '[]',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
 
@@ -161,7 +163,7 @@ export default defineModel({
       required: true,
       default: false,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
     },
 
@@ -170,7 +172,7 @@ export default defineModel({
       required: true,
       default: false,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
     },
 
@@ -179,7 +181,7 @@ export default defineModel({
       required: true,
       default: false,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
     },
 
@@ -187,7 +189,7 @@ export default defineModel({
       fillable: true,
       required: false,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
 
@@ -195,7 +197,7 @@ export default defineModel({
       fillable: true,
       required: false,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
     },
 
@@ -203,7 +205,7 @@ export default defineModel({
       fillable: true,
       required: false,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
     },
 
@@ -211,7 +213,7 @@ export default defineModel({
       fillable: true,
       required: false,
       validation: {
-        rule: schema.string().max(20_000),
+        rule: schema.string().max(20_000) as StringValidatorType,
       },
     },
   },
@@ -223,4 +225,8 @@ export default defineModel({
       vacationMessage: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const MailPreferenceModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default MailPreferenceModel
