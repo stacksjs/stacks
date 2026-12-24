@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterSignIn, MFA_ENROLLMENT_PAGE } from '../../storage/framework/defaults/functions/auth'
+import { afterSignIn, MFA_ENROLLMENT_PAGE, PASSWORD_CHANGE_PAGE } from '../../storage/framework/defaults/functions/auth'
 
 // Required MFA in the browser (stacksjs/stacks#3601). A sign-in whose answer
 // carries `mfa_enrollment_required` goes to the enrollment page first, and
@@ -32,7 +32,15 @@ describe('afterSignIn', () => {
     expect(afterSignIn({ mfa_enrollment_required: true }, '/two-factor/setup?next=%2Fmodels')).toBe('/two-factor/setup')
   })
 
+  it('goes to the password change first, before enrollment when both are due', () => {
+    expect(afterSignIn({ password_change_required: true }, '/models?page=2')).toBe('/password/change?next=%2Fmodels%3Fpage%3D2')
+    expect(afterSignIn({ password_change_required: true, mfa_enrollment_required: true }, '/')).toBe('/password/change')
+    expect(afterSignIn({ password_change_required: true }, '/password/change?next=%2Fmodels')).toBe('/password/change')
+    expect(afterSignIn({ password_change_required: true }, '//evil.example/x')).toBe('/password/change')
+  })
+
   it('matches the path the server refuses with and redirects to', () => {
+    expect(read('storage/framework/core/auth/src/password-change.ts')).toContain(`export const PASSWORD_CHANGE_PATH = '${PASSWORD_CHANGE_PAGE}'`)
     expect(read('storage/framework/core/auth/src/mfa.ts')).toContain(`export const MFA_ENROLLMENT_PATH = '${MFA_ENROLLMENT_PAGE}'`)
   })
 })
@@ -51,6 +59,15 @@ describe('the pages', () => {
     expect(site).toContain('definePageMeta({ middleware: [\'auth\'] })')
     expect(site).toContain('<TwoFactorSetupDashboard')
     expect(read('storage/framework/defaults/views/dashboard/two-factor/setup.stx')).toContain('<TwoFactorSetupDashboard />')
+  })
+
+  it('serve the password change page on the site and on the dashboard, through a route it can reach', () => {
+    const site = read('storage/framework/defaults/resources/views/password/change.stx')
+    expect(site).toContain('definePageMeta({ middleware: [\'auth\'] })')
+    expect(site).toContain('<ChangePasswordDashboard />')
+    expect(read('storage/framework/defaults/views/dashboard/password/change.stx')).toContain('<ChangePasswordDashboard />')
+    expect(read(`${AUTH}/ChangePasswordDashboard.stx`)).toContain(`dashboardApi('/me/password'`)
+    expect(read('storage/framework/defaults/routes/auth.ts')).toMatch(/route\.put\('\/me\/password'[^\n]*\.middleware\('auth:changing-password'\)/)
   })
 
   it('enroll only through routes an account that has to enroll can reach', () => {

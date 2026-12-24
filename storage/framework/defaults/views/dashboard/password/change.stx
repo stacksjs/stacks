@@ -1,0 +1,6 @@
+@extends('layouts/guest')
+
+@section('content')
+@title('Choose a new password - Stacks Admin Panel')
+<ChangePasswordDashboard />
+@endsection

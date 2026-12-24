@@ -41,6 +41,8 @@ export interface RegisterResponse {
   }
   /** The account must set up a second factor before anything else (stacksjs/stacks#3601). */
   mfa_enrollment_required?: true
+  /** The account must choose a new password before anything else. */
+  password_change_required?: true
 }
 
 // LoginAction additionally mints an OAuth2-compatible token pack; `token`
@@ -58,6 +60,8 @@ export interface LoginResponse {
   }
   /** The account must set up a second factor before anything else (stacksjs/stacks#3601). */
   mfa_enrollment_required?: true
+  /** The account must choose a new password before anything else. */
+  password_change_required?: true
 }
 
 export interface TwoFactorLoginChallenge {

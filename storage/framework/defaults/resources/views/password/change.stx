@@ -1,0 +1,14 @@
+<script server>
+/**
+ * Choosing a new password, at `/password/change`.
+ *
+ * An account someone else set a password for (`requirePasswordChange()`,
+ * `buddy user:add --must-change-password`) is sent here after it signs in,
+ * and the page gate sends it back from every other page until it has chosen
+ * its own. Behind `auth` like any account page, so a visitor who is signed
+ * out signs in first and comes back. Anyone signed in may use it.
+ */
+definePageMeta({ middleware: ['auth'] })
+</script>
+
+<ChangePasswordDashboard />

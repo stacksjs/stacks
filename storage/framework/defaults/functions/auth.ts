@@ -134,18 +134,26 @@ export function safeAuthRedirect(value: unknown): string {
  */
 export const MFA_ENROLLMENT_PAGE = '/two-factor/setup'
 
+/** The page an account that must choose a new password is sent to (`requirePasswordChange()`). */
+export const PASSWORD_CHANGE_PAGE = '/password/change'
+
 /**
  * Where a sign-in goes next: `next`, made safe. When the answer says the
  * account must enroll a second factor first (`mfa_enrollment_required`), the
- * enrollment page instead, with `next` carried along for after it.
+ * enrollment page instead, with `next` carried along for after it. When it
+ * says the account must choose a new password (`password_change_required`),
+ * that page, before enrollment when both are due.
  */
 export function afterSignIn(result: unknown, next: unknown): string {
   const target = safeAuthRedirect(next)
-  const enroll = typeof result === 'object' && result !== null && (result as Record<string, unknown>).mfa_enrollment_required === true
-  if (!enroll)
+  const answer = typeof result === 'object' && result !== null ? result as Record<string, unknown> : {}
+  const first = answer.password_change_required === true
+    ? PASSWORD_CHANGE_PAGE
+    : answer.mfa_enrollment_required === true ? MFA_ENROLLMENT_PAGE : null
+  if (!first)
     return target
-  const after = target.split(/[?#]/)[0] === MFA_ENROLLMENT_PAGE ? '/' : target
-  return after === '/' ? MFA_ENROLLMENT_PAGE : `${MFA_ENROLLMENT_PAGE}?next=${encodeURIComponent(after)}`
+  const after = [MFA_ENROLLMENT_PAGE, PASSWORD_CHANGE_PAGE].includes(target.split(/[?#]/)[0]!) ? '/' : target
+  return after === '/' ? first : `${first}?next=${encodeURIComponent(after)}`
 }
 
 export interface AuthComposable {

@@ -72,6 +72,16 @@ describe('auth pages, first paint', () => {
     expect(html).toMatch(/<p :show="showLogin\(\)" x-no-cloak/)
   }, 60_000)
 
+  it('change password: the form with its three fields, not the changed message', async () => {
+    const html = await render('<ChangePasswordDashboard></ChangePasswordDashboard>')
+    expect(tagAround(html, 'Choose a new password')).toContain('<h1 :text="title()"')
+    for (const name of ['current_password', 'password', 'password_confirmation'])
+      expect(html).toMatch(new RegExp(`<input[^>]*name="${name}"`))
+    expect(html).toMatch(/<form :show="!done\(\)" x-no-cloak/)
+    expect(html).toContain('At least 8 characters.')
+    expect(tagAround(html, 'Save new password')).toContain(':text=')
+  }, 60_000)
+
   it('forgot password: the form, not the sent message', async () => {
     const html = await render('<ForgotPasswordDashboard icon="i-hugeicons-location-01"></ForgotPasswordDashboard>')
 
