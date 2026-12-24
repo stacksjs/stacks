@@ -167,6 +167,7 @@ describe('Anthropic structured output (stacksjs/stacks#3380)', () => {
       { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'true}' } },
       { type: 'content_block_stop', index: 0 },
       { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 4 } },
+      { type: 'message_stop' },
     ))
     const seen = []
     for await (const event of streamChatEvents([question], { responseFormat: { type: 'json_schema', json_schema: { name: 'answer', schema: { type: 'object', properties: { ok: { type: 'boolean' } } } } } }))
@@ -175,5 +176,17 @@ describe('Anthropic structured output (stacksjs/stacks#3380)', () => {
     expect(bodies[0]!.tool_choice).toBeUndefined()
     expect(bodies[0]!.output_config).toEqual({ format: { type: 'json_schema', schema: { type: 'object', properties: { ok: { type: 'boolean' } }, additionalProperties: false } } })
     expect(seen.filter(e => e.type === 'text').map(e => (e as { text: string }).text).join('')).toBe('{"ok":true}')
+  })
+
+  test('a stream cut off before message_stop is an error, not a short answer', async () => {
+    streams(sse(
+      { type: 'message_start', message: { model: 'claude-sonnet-5-5', usage: { input_tokens: 5 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '{"ok":' } },
+    ))
+    const read = async () => {
+      for await (const _ of streamChatEvents([question])) { /* read on */ }
+    }
+    await expect(read()).rejects.toThrow('ended prematurely')
   })
 })

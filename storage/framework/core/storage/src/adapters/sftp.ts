@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import { posix } from 'node:path'
+import { assertByteRange, bytesInRange } from '../byte-range'
 import { encodeStoragePath } from '../filesystem-common'
 import { mimeFromExtension } from '../mime-from-extension'
 import {
@@ -431,6 +432,12 @@ export class SftpStorageAdapter implements StorageAdapter {
         controller.close()
       },
     })
+  }
+
+  async getRange(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    assertByteRange(path, start, end)
+    options?.signal?.throwIfAborted()
+    return bytesInRange(await this.readToUint8Array(path), start, end)
   }
 
   async putStream(path: string, stream: ReadableStream<Uint8Array>, options?: PutStreamOptions): Promise<PutResult> {

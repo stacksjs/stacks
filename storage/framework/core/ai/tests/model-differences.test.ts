@@ -103,11 +103,19 @@ describe('time limits', () => {
   }
 
   test('a stream that keeps arriving outlasts the limit', async () => {
-    globalThis.fetch = drip(Array.from({ length: 8 }, (_, i) => `${JSON.stringify({ message: { content: String(i) } })}\n`), 30)
+    globalThis.fetch = drip(Array.from({ length: 8 }, (_, i) => `${JSON.stringify({ message: { content: String(i) }, done: i === 7 })}\n`), 30)
     let text = ''
     for await (const part of ollamaStream([{ role: 'user', content: 'hi' }], { timeoutMs: 120 }))
       text += part
     expect(text).toBe('01234567')
+  })
+
+  test('a stream cut off before it is done is an error, not a short answer', async () => {
+    globalThis.fetch = drip([`${JSON.stringify({ message: { content: 'half' } })}\n`], 1)
+    const read = async () => {
+      for await (const _ of ollamaStream([{ role: 'user', content: 'hi' }])) { /* read on */ }
+    }
+    await expect(read()).rejects.toThrow('ended prematurely')
   })
 
   test('a stream that goes quiet is given up on', async () => {
