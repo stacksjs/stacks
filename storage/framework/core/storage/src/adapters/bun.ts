@@ -22,6 +22,7 @@ import type {
   TemporaryUrlOptions,
   Visibility,
 } from '../types'
+import { assertByteRange } from '../byte-range'
 import { createDirectoryListing } from '../types'
 import { createSignedStorageToken } from '../signed-url'
 import { copyAtomically, moveRegularFile, publicUrlFor, removeDirectory, resolveStoragePath, signedUrlBase, writeAtomically, writeStreamToFile } from '../filesystem-common'
@@ -101,13 +102,22 @@ export class BunStorageAdapter implements StorageAdapter {
    * conversion needed since Bun's file streams are already WHATWG.
    */
   async getStream(path: string, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    return this.stream(path, whole => whole, options)
+  }
+
+  async getRange(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    assertByteRange(path, start, end)
+    return this.stream(path, whole => whole.slice(start, end === undefined ? undefined : end + 1), options)
+  }
+
+  private async stream(path: string, part: (whole: Blob) => Blob, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
     const signal = options?.signal
     signal?.throwIfAborted()
     const fullPath = this.resolvePath(path)
     const bunFile = file(fullPath)
     if (!(await bunFile.exists()))
       throw new Error(`File not found: ${path}`)
-    const raw = bunFile.stream() as ReadableStream<Uint8Array>
+    const raw = part(bunFile).stream() as ReadableStream<Uint8Array>
     if (!signal)
       return raw
 

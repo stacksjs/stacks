@@ -577,6 +577,16 @@ const visibility = await s3.getVisibility('public/image.jpg')
 await s3.setVisibility('file.txt', 'public')
 ```
 
+### Part of a file
+
+`getRange` streams bytes `start` to `end` (inclusive; omit `end` for the rest) on every disk. The local disks seek to the range, and S3, Azure and Google Cloud Storage are asked for only those bytes. SFTP reads the whole file and returns the part.
+
+```ts
+const disk = Storage.disk('local')
+await disk.getRange!('exports/big.csv', 0, 1023)   // the first KiB, as a stream
+await disk.getRange!('exports/big.csv', 1024)      // the rest
+```
+
 ### Large objects
 
 The S3 disk moves files larger than memory at flat memory use:

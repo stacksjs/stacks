@@ -22,6 +22,7 @@
  * reimplementing it per call site.
  */
 
+import { assertByteRange, bytesInRange } from '../byte-range'
 import { sanitizePresignedDir, sanitizePresignedFilename } from '../path-sanitize'
 import type {
   ChecksumOptions,
@@ -265,6 +266,13 @@ export class ScopedStorageAdapter implements StorageAdapter {
     if (typeof this.inner.getStream !== 'function')
       throw new Error('[storage/scoped] wrapped adapter does not support getStream')
     return this.inner.getStream(this.scopePath(path), options)
+  }
+
+  async getRange(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    if (this.inner.getRange)
+      return this.inner.getRange(this.scopePath(path), start, end, options)
+    assertByteRange(path, start, end)
+    return bytesInRange(await this.readToUint8Array(path), start, end)
   }
 
   async putStream(path: string, stream: ReadableStream<Uint8Array>, options?: PutStreamOptions): Promise<PutResult> {

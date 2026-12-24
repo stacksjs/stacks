@@ -23,6 +23,7 @@ import type {
   TemporaryUrlOptions,
   Visibility,
 } from '../types'
+import { assertByteRange } from '../byte-range'
 import { createDirectoryListing } from '../types'
 import { mimeFromExtension } from '../mime-from-extension'
 import { createSignedStorageToken } from '../signed-url'
@@ -110,6 +111,13 @@ export class LocalStorageAdapter implements StorageAdapter {
     await access(fullPath, constants.R_OK)
     const nodeStream = createReadStream(fullPath, { signal: options?.signal })
     return Readable.toWeb(nodeStream) as unknown as ReadableStream<Uint8Array>
+  }
+
+  async getRange(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    assertByteRange(path, start, end)
+    const fullPath = this.resolvePath(path)
+    await access(fullPath, constants.R_OK)
+    return Readable.toWeb(createReadStream(fullPath, { start, end, signal: options?.signal })) as unknown as ReadableStream<Uint8Array>
   }
 
   /**

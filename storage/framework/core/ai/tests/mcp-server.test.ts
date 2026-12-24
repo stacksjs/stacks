@@ -38,7 +38,11 @@ describe('stateless Streamable HTTP MCP', () => {
     const message = { jsonrpc: '2.0', id: 1, method: 'ping' }
     expect((await call(message, { authorization: '' })).status).toBe(401)
     expect((await call(message, { origin: 'https://evil.test' })).status).toBe(403)
-    expect((await call(message, { accept: 'application/json' })).status).toBe(406)
+    // Every answer is JSON, so a client only has to accept that.
+    for (const accept of ['application/json', 'application/*', '*/*'])
+      expect((await call(message, { accept })).status).toBe(200)
+    for (const accept of ['text/event-stream', 'application/json;q=0, text/event-stream', ''])
+      expect((await call(message, { accept })).status).toBe(406)
     expect((await call(message, { accept: 'application/json;q=0, text/event-stream' })).status).toBe(406)
     expect((await call(message, { 'mcp-protocol-version': 'wrong' })).status).toBe(400)
     expect((await call(message, {}, 'GET')).status).toBe(405)

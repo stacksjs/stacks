@@ -547,8 +547,14 @@ export interface StorageAdapter {
    * partial-read behavior from those drivers.
    */
   getStream?(path: string, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>>
-  /** S3: bytes `start` to `end` (inclusive) as a stream, via a ranged GET (stacksjs/stacks#3565). */
+
+  /**
+   * Bytes `start` to `end` (inclusive; omit `end` for the rest) of a file, as
+   * a stream. Only those bytes are read from the disk or asked of the store.
+   * A start past the end of the file is an empty stream.
+   */
   getRange?(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>>
+
   /** S3: download to a local file at flat memory, resumable and verified (stacksjs/stacks#3565). */
   downloadTo?(path: string, localFile: string, options?: DownloadToOptions): Promise<DownloadResult>
 

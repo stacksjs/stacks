@@ -1,4 +1,5 @@
 import { directoryPageSize } from '../directory-page'
+import { assertByteRange, rangeResponseBody } from '../byte-range'
 import { encodeStoragePath } from '../filesystem-common'
 import type { DirectoryPage, DirectoryPageOptions, DownloadResult, DownloadToOptions } from '../types'
 import { Buffer } from 'node:buffer'
@@ -360,24 +361,10 @@ export class S3StorageAdapter implements StorageAdapter {
    * S3-compatible store (AWS, R2, Hetzner) honours (stacksjs/stacks#3565).
    */
   async getRange(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
-    if (!Number.isInteger(start) || start < 0 || (end !== undefined && (!Number.isInteger(end) || end < start)))
-      throw new RangeError(`Invalid byte range ${start}-${end ?? ''} for ${path}`)
+    assertByteRange(path, start, end)
     const url = (await this.getClient()).generatePresignedGetUrl(this.bucket, this.prefixPath(path), 300)
     const response = await fetch(url, { headers: { range: `bytes=${start}-${end ?? ''}` }, signal: options?.signal })
-    if (response.status === 416) {
-      await response.body?.cancel().catch(() => {})
-      return new ReadableStream<Uint8Array>({ start: controller => controller.close() })
-    }
-    if (!response.ok || !response.body) {
-      await response.body?.cancel().catch(() => {})
-      throw new Error(`Failed to read ${path} (bytes ${start}-${end ?? ''}): HTTP ${response.status}`)
-    }
-    // A store that ignores Range answers 200 with the whole object.
-    if (response.status === 200 && start > 0) {
-      await response.body.cancel().catch(() => {})
-      throw new Error(`The storage provider ignored the byte range for ${path}.`)
-    }
-    return response.body
+    return rangeResponseBody(response, path, start, end)
   }
 
   /**
