@@ -93,7 +93,7 @@ const fr = await loader.loadLocale('fr', 'messages.yml')
 ```
 
 - **Request integration:** `ensureLocalesLoaded()` loads locale files once with `config.app.locale` / `fallbackLocale`. `resolveRequestLocale(request)` checks STX locale header/prefix -> query param -> cookie -> `Accept-Language` -> default. `applyRequestLocale(request)` loads and sets the global singleton.
-- **Server navigation switch:** `createLocaleSwitchResponse(request, localeCode, config)` sets the locale cookie and redirects using `stripLocalePrefix` / `localizePath` (default locale stays unprefixed; others get a prefix).
+- **Server navigation switch:** `createLocaleSwitchResponse(request, localeCode, config)` sets the locale cookie and redirects to a path on the same site using `stripLocalePrefix` / `localizePath` (default locale stays unprefixed; others get a prefix).
 - **Disk codegen (separate from runtime `loadTranslations(messages)`):** `loadTranslationsFromDisk`, `generateI18nTypes`, `generateI18nTypesFromModule`, `generateI18nSampleConfig`, `writeI18nOutputs`, `createSimpleTranslator`.
 - Tests: `core/i18n/tests/{bootstrap,loader,scaffolded-locales,client-i18n}.test.ts`.
 

@@ -38,7 +38,7 @@ describe('ensureLocalesLoaded', () => {
     addTranslations('zh-Hant', { title: '標題' })
     const config = { locales: ['en', 'zh-Hant'], defaultLocale: 'en' }
     const response = createLocaleSwitchResponse(new Request('https://app.test/locale/zh-hant'), 'zh-hant', config)
-    expect(response.headers.get('location')).toBe('https://app.test/zh-Hant/')
+    expect(response.headers.get('location')).toBe('/zh-Hant/')
     const cookie = response.headers.get('set-cookie')!.split(';')[0]!
     expect(resolveRequestLocale(new Request('https://app.test/', { headers: { cookie } }))).toBe('zh-Hant')
     expect(resolveRequestLocale(new Request('https://app.test/zh-hant/page'))).toBe('zh-Hant')

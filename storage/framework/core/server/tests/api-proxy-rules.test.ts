@@ -90,6 +90,11 @@ describe('isApiBoundRequest without rules', () => {
 })
 
 describe('isApiBoundRequest with rules', () => {
+  test('always forwards the language switch, and not a page that only starts like it', () => {
+    expect(isApiBoundRequest(get('/locale/de'), '/locale/de')).toBe(true)
+    expect(isApiBoundRequest(get('/locales'), '/locales')).toBe(false)
+  })
+
   test('always forwards framework-owned /_stacks/email/ unsubscribe GETs', () => {
     const rules = resolveApiProxyRules()
     expect(isApiBoundRequest(get('/_stacks/email/unsubscribe/tok123'), '/_stacks/email/unsubscribe/tok123', rules)).toBe(true)

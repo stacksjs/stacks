@@ -48,6 +48,27 @@ export function localizePath(path: string, locale: string, defaultLocale: string
 }
 
 /**
+ * The hosts and scheme the visitor may be using. Behind the framework's proxy
+ * `request.url` is the API process's own address, and the visitor's is in the
+ * forwarded headers. Only fit for what `createLocaleSwitchResponse` decides
+ * with it, a path on this site and the cookie's `Secure`: a client that makes
+ * these headers up changes nothing but its own answer.
+ */
+function visitorAddress(request: Request, requestUrl: URL): { hosts: Set<string>, secure: boolean } {
+  const forwarded = (name: string) => request.headers.get(name)?.split(',')[0]?.trim().toLowerCase()
+  const host = forwarded('x-forwarded-host')
+  return {
+    hosts: new Set(host ? [requestUrl.host, host] : [requestUrl.host]),
+    secure: (forwarded('x-forwarded-proto') ?? requestUrl.protocol.replace(':', '')) === 'https',
+  }
+}
+
+/** A redirect to a path, so the browser stays on the origin it asked. */
+function redirectToPath(path: string): Response {
+  return new Response(null, { status: 302, headers: { Location: path } })
+}
+
+/**
  * Build a redirect Response that sets the `locale` cookie and sends the
  * visitor to the equivalent path in the requested locale (STX-style).
  */
@@ -59,16 +80,17 @@ export function createLocaleSwitchResponse(
   const requestUrl = new URL(request.url)
   const locale = matchLocale(localeCode, config.locales)
   if (!locale) {
-    return Response.redirect(new URL('/', requestUrl).href, 302)
+    return redirectToPath('/')
   }
 
+  const { hosts, secure } = visitorAddress(request, requestUrl)
   const referer = request.headers.get('referer')
   let basePath = '/'
 
   if (referer) {
     try {
       const ref = new URL(referer)
-      if (ref.origin === requestUrl.origin && !ref.pathname.startsWith('/locale/')) {
+      if (hosts.has(ref.host) && !ref.pathname.startsWith('/locale/')) {
         const stripped = stripLocalePrefix(ref.pathname, config.locales)
         const candidate = stripped.path || '/'
         if (candidate.startsWith('/') && !candidate.startsWith('//') && !candidate.includes('\\'))
@@ -82,10 +104,10 @@ export function createLocaleSwitchResponse(
 
   const targetPath = localizePath(basePath, locale, config.defaultLocale)
   const resolved = new URL(targetPath, requestUrl)
-  const target = resolved.origin === requestUrl.origin ? resolved : new URL('/', requestUrl)
+  const target = resolved.origin === requestUrl.origin ? resolved.pathname : '/'
 
-  const secureFlag = requestUrl.protocol === 'https:' ? '; Secure' : ''
-  const res = Response.redirect(target.href, 302)
+  const secureFlag = secure ? '; Secure' : ''
+  const res = redirectToPath(target)
   res.headers.append(
     'Set-Cookie',
     `locale=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${secureFlag}`,
