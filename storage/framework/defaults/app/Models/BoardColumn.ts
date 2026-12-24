@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, parentOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -14,7 +16,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * surfaces them indirectly through `/kanban/[boardId]`. Direct ORM
  * viewer access via `/models/board-column` still works for ops.
  */
-export default defineModel({
+const definition = {
   name: 'BoardColumn',
   table: 'board_columns',
   primaryKey: 'id',
@@ -42,21 +44,21 @@ export default defineModel({
   belongsTo: ['Board'],
 
   // Owned by whoever owns the board it sits on (stacksjs/stacks#2412).
-  ownership: parentOwnership('Board', 'board_id'),
+  ownership: parentOwnership('Board', 'board_id') as ModelOwnership,
   hasMany: ['Card'],
 
   attributes: {
     boardId: {
       order: 1,
       fillable: true,
-      validation: { rule: schema.number().required() },
+      validation: { rule: schema.number().required() as NumberValidatorType },
     },
 
     name: {
       order: 2,
       fillable: true,
-      validation: { rule: schema.string().required().min(1).max(80) },
-      factory: faker => faker.helpers.arrayElement(['Todo', 'In Progress', 'Review', 'Done']),
+      validation: { rule: schema.string().required().min(1).max(80) as StringValidatorType },
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['Todo', 'In Progress', 'Review', 'Done']),
     },
 
     position: {
@@ -64,8 +66,8 @@ export default defineModel({
       fillable: true,
       // Sort order within the parent board. Drag-reorder rewrites
       // adjacent rows in a single transaction (Phase 2).
-      validation: { rule: schema.number().min(0) },
-      factory: faker => faker.number.int({ min: 0, max: 10 }),
+      validation: { rule: schema.number().min(0) as NumberValidatorType },
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 10 }),
     },
 
     cardLimit: {
@@ -74,15 +76,15 @@ export default defineModel({
       // WIP limit — nullable. The UI shows a warning badge when a
       // column hits its limit but doesn't reject new cards
       // (Phase 2/3 will decide whether the limit is hard or soft).
-      validation: { rule: schema.number().min(0) },
-      factory: () => null,
+      validation: { rule: schema.number().min(0) as NumberValidatorType },
+      factory: (): null => null,
     },
 
     color: {
       order: 5,
       fillable: true,
-      validation: { rule: schema.string().max(40) },
-      factory: faker => faker.helpers.arrayElement(['slate', 'amber', 'blue', 'emerald']),
+      validation: { rule: schema.string().max(40) as StringValidatorType },
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['slate', 'amber', 'blue', 'emerald']),
     },
   },
 
@@ -90,4 +92,8 @@ export default defineModel({
     columns: ['name', 'board', 'position', 'cardLimit'],
     enabled: false,
   },
-} as const)
+} as const
+
+const BoardColumnModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default BoardColumnModel

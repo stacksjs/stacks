@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, JsonValidatorType, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'CampaignSend',
   table: 'campaign_sends',
   primaryKey: 'id',
@@ -37,7 +39,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
@@ -45,7 +47,7 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
@@ -53,7 +55,7 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
@@ -65,9 +67,9 @@ export default defineModel({
         rule: schema.enum([
           'queued', 'deferred', 'sending', 'sent', 'delivered', 'failed',
           'undelivered', 'bounced', 'complained', 'suppressed', 'cancelled',
-        ]),
+        ]) as InferredEnumValidator<'queued' | 'deferred' | 'sending' | 'sent' | 'delivered' | 'failed' | 'undelivered' | 'bounced' | 'complained' | 'suppressed' | 'cancelled'>,
       },
-      factory: faker => faker.helpers.arrayElement(['sent', 'sent', 'sent', 'queued', 'failed', 'bounced']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['sent', 'sent', 'sent', 'queued', 'failed', 'bounced']),
     },
 
     channel: {
@@ -75,9 +77,9 @@ export default defineModel({
       fillable: true,
       default: 'email',
       validation: {
-        rule: schema.enum(['email', 'sms', 'push']),
+        rule: schema.enum(['email', 'sms', 'push']) as InferredEnumValidator<'email' | 'sms' | 'push'>,
       },
-      factory: faker => faker.helpers.arrayElement(['email', 'sms']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['email', 'sms']),
     },
 
     recipient: {
@@ -85,27 +87,27 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.internet.email(),
+      factory: (faker: Faker): string => faker.internet.email(),
     },
 
     idempotencyKey: {
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.string.uuid(),
+      factory: (faker: Faker): string => faker.string.uuid(),
     },
 
     providerMessageId: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.string.uuid(),
+      factory: (faker: Faker): string => faker.string.uuid(),
     },
 
     error: {
@@ -113,85 +115,89 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     sentAt: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: faker => faker.date.recent({ days: 7 }).toISOString().slice(0, 19).replace('T', ' '),
+      factory: (faker: Faker): string => faker.date.recent({ days: 7 }).toISOString().slice(0, 19).replace('T', ' '),
     },
 
     openedAt: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     clickedAt: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     deliveredAt: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     failedAt: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     segments: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.number().min(1),
+        rule: schema.number().min(1) as NumberValidatorType,
       },
-      factory: () => 1,
+      factory: (): number => 1,
     },
 
     cost: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: () => 0,
+      factory: (): number => 0,
     },
 
     metadata: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => JSON.stringify({}),
+      factory: (): string => JSON.stringify({}),
     },
   },
 
   dashboard: {
     columns: ['recipient', 'campaign', 'channel', 'status', 'sentAt', 'openedAt'],
   },
-} as const)
+} as const
+
+const CampaignSendModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default CampaignSendModel

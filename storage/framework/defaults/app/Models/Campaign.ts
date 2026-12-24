@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { DoubleValidatorType, InferredEnumValidator, JsonValidatorType, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Campaign',
   table: 'campaigns',
   primaryKey: 'id',
@@ -34,9 +36,9 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().min(3).max(255),
+        rule: schema.string().min(3).max(255) as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement([
+      factory: (faker: Faker): string => faker.helpers.arrayElement([
         'Summer Sale 2024', 'Black Friday Deals', 'Holiday Special',
         'New Product Launch', 'Customer Appreciation', 'Flash Sale',
         'Welcome Series', 'Re-engagement', 'Newsletter Weekly',
@@ -48,18 +50,18 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(1000),
+        rule: schema.string().max(1000) as StringValidatorType,
       },
-      factory: faker => faker.lorem.paragraph(),
+      factory: (faker: Faker): string => faker.lorem.paragraph(),
     },
 
     type: {
       required: true,
       fillable: true,
       validation: {
-        rule: schema.enum(['email', 'sms', 'push', 'social', 'multi-channel']),
+        rule: schema.enum(['email', 'sms', 'push', 'social', 'multi-channel']) as InferredEnumValidator<'email' | 'sms' | 'push' | 'social' | 'multi-channel'>,
       },
-      factory: faker => faker.helpers.arrayElement(['email', 'sms', 'push', 'social', 'multi-channel']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['email', 'sms', 'push', 'social', 'multi-channel']),
     },
 
     status: {
@@ -73,9 +75,9 @@ export default defineModel({
         rule: schema.enum([
           'draft', 'scheduled', 'sending', 'sent', 'paused', 'cancelled', 'failed',
           'active', 'completed', 'archived',
-        ]),
+        ]) as InferredEnumValidator<'draft' | 'scheduled' | 'sending' | 'sent' | 'paused' | 'cancelled' | 'failed' | 'active' | 'completed' | 'archived'>,
       },
-      factory: faker => faker.helpers.arrayElement(['draft', 'scheduled', 'sent', 'sending', 'completed']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['draft', 'scheduled', 'sent', 'sending', 'completed']),
     },
 
     // ── Email-specific fields (used when type === 'email') ────────────
@@ -86,18 +88,18 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.lorem.sentence(6),
+      factory: (faker: Faker): string => faker.lorem.sentence(6),
     },
 
     template: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['newsletter-default', 'product-update', 'promo']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['newsletter-default', 'product-update', 'promo']),
     },
 
     text: {
@@ -105,63 +107,63 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.lorem.paragraphs(2),
+      factory: (faker: Faker): string => faker.lorem.paragraphs(2),
     },
 
     content: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => JSON.stringify([]),
+      factory: (): string => JSON.stringify([]),
     },
 
     channelSettings: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => JSON.stringify({}),
+      factory: (): string => JSON.stringify({}),
     },
 
     segmentDefinition: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => JSON.stringify({ operator: 'and', rules: [] }),
+      factory: (): string => JSON.stringify({ operator: 'and', rules: [] }),
     },
 
     fromName: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(100),
+        rule: schema.string().max(100) as StringValidatorType,
       },
-      factory: faker => faker.company.name(),
+      factory: (faker: Faker): string => faker.company.name(),
     },
 
     fromAddress: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().email().max(255),
+        rule: schema.string().email().max(255) as StringValidatorType,
       },
-      factory: faker => faker.internet.email(),
+      factory: (faker: Faker): string => faker.internet.email(),
     },
 
     replyTo: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().email().max(255),
+        rule: schema.string().email().max(255) as StringValidatorType,
       },
-      factory: faker => faker.internet.email(),
+      factory: (faker: Faker): string => faker.internet.email(),
     },
 
     timezone: {
@@ -169,34 +171,34 @@ export default defineModel({
       fillable: true,
       default: 'UTC',
       validation: {
-        rule: schema.string().max(100),
+        rule: schema.string().max(100) as StringValidatorType,
       },
-      factory: () => 'UTC',
+      factory: (): string => 'UTC',
     },
 
     recurrence: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     experimentMetric: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.enum(['open_rate', 'click_rate', 'conversion_rate']),
+        rule: schema.enum(['open_rate', 'click_rate', 'conversion_rate']) as InferredEnumValidator<'open_rate' | 'click_rate' | 'conversion_rate'>,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     emailListId: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
     },
 
@@ -204,9 +206,9 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         return faker.date.soon({ days: 14 }).toISOString().slice(0, 19).replace('T', ' ')
       },
     },
@@ -215,9 +217,9 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     audienceSize: {
@@ -225,9 +227,9 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 100, max: 50000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 100, max: 50000 }),
     },
 
     sentCount: {
@@ -235,36 +237,36 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 10000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 10000 }),
     },
 
     openRate: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.double().min(0).max(100),
+        rule: schema.double().min(0).max(100) as DoubleValidatorType,
       },
-      factory: faker => faker.number.float({ min: 15, max: 45, fractionDigits: 1 }),
+      factory: (faker: Faker): number => faker.number.float({ min: 15, max: 45, fractionDigits: 1 }),
     },
 
     clickRate: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.double().min(0).max(100),
+        rule: schema.double().min(0).max(100) as DoubleValidatorType,
       },
-      factory: faker => faker.number.float({ min: 2, max: 15, fractionDigits: 1 }),
+      factory: (faker: Faker): number => faker.number.float({ min: 2, max: 15, fractionDigits: 1 }),
     },
 
     conversionRate: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.double().min(0).max(100),
+        rule: schema.double().min(0).max(100) as DoubleValidatorType,
       },
-      factory: faker => faker.number.float({ min: 0.5, max: 8, fractionDigits: 1 }),
+      factory: (faker: Faker): number => faker.number.float({ min: 0.5, max: 8, fractionDigits: 1 }),
     },
 
     // Integer minor units of `currency`, like every money column (1999 is
@@ -274,10 +276,10 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.number().integer().min(0),
+        rule: schema.number().integer().min(0) as NumberValidatorType,
       },
       // $100 to $10,000.
-      factory: faker => faker.number.int({ min: 10000, max: 1000000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 10000, max: 1000000 }),
     },
 
     spent: {
@@ -285,10 +287,10 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().integer().min(0),
+        rule: schema.number().integer().min(0) as NumberValidatorType,
       },
       // Within the budget drawn above, so a seeded campaign is never over it.
-      factory: (faker, { budget }) => faker.number.int({ min: 0, max: Number(budget) || 0 }),
+      factory: (faker: Faker, { budget }: Readonly<Record<string, unknown>>): number => faker.number.int({ min: 0, max: Number(budget) || 0 }),
     },
 
     currency: {
@@ -296,18 +298,18 @@ export default defineModel({
       fillable: true,
       default: 'USD',
       validation: {
-        rule: schema.string().required().max(3),
+        rule: schema.string().required().max(3) as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['USD', 'EUR', 'GBP', 'CAD', 'AUD']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['USD', 'EUR', 'GBP', 'CAD', 'AUD']),
     },
 
     startDate: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         return faker.date.recent({ days: 30 }).toISOString().slice(0, 19).replace('T', ' ')
       },
     },
@@ -316,9 +318,9 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         return faker.date.soon({ days: 30 }).toISOString().slice(0, 19).replace('T', ' ')
       },
     },
@@ -351,4 +353,8 @@ export default defineModel({
       },
     ],
   },
-} as const)
+} as const
+
+const CampaignModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default CampaignModel
