@@ -137,13 +137,39 @@ export interface ServeOptions extends Omit<TinkerSessionOptions, 'onFrame'> {
  * Run a session that answers requests until its input closes or it is told to
  * exit. Resolves with whether every evaluation succeeded.
  */
+function writeAllFd(fd: number, text: string): void {
+  const buf = Buffer.from(text, 'utf8')
+  let offset = 0
+  let retries = 0
+  while (offset < buf.length) {
+    try {
+      const written = writeSync(fd, buf.subarray(offset))
+      if (written <= 0)
+        throw new Error('stdout pipe closed while writing frame')
+      offset += written
+      retries = 0
+    }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code
+      if (code === 'EINTR')
+        continue
+      if ((code === 'EAGAIN' || code === 'EWOULDBLOCK') && retries < 250) {
+        retries++
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(20, retries * 2))
+        continue
+      }
+      throw error
+    }
+  }
+}
+
 export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boolean, session: TinkerSession }> {
   // Frames bypass process.stdout, which the session patches to capture the
   // snippet's own output. Writing through it would feed frames back into
   // the capture.
   const { input, write: writeOption, once, ...sessionOptions } = options
   const write = writeOption ?? ((text: string) => {
-    writeSync(1, text)
+    writeAllFd(1, text)
   })
   const send = (frame: TinkerWireFrame): void => write(encodeFrame(frame))
   const session = await createTinkerSession({ ...sessionOptions, onFrame: send })
@@ -160,24 +186,37 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
   const decoder = new TextDecoder()
   let buffered = ''
   const source = input ?? (Bun.stdin.stream() as unknown as AsyncIterable<Uint8Array>)
-  const pendingEvals = new Set<Promise<void>>()
-  let evalTail: Promise<void> = Promise.resolve()
+  const pendingWork = new Set<Promise<void>>()
+  let workTail: Promise<void> = Promise.resolve()
+
+  const enqueueWork = (task: () => Promise<void> | void): void => {
+    const prev = workTail
+    let queued!: Promise<void>
+    queued = prev
+      .catch(() => {})
+      .then(task)
+      .finally(() => {
+        pendingWork.delete(queued)
+      })
+    workTail = queued
+    pendingWork.add(queued)
+  }
 
   const drainPending = async (deadlineMs?: number): Promise<boolean> => {
-    if (pendingEvals.size === 0) return true
+    if (pendingWork.size === 0) return true
     if (deadlineMs === undefined) {
-      while (pendingEvals.size > 0)
-        await Promise.all([...pendingEvals])
+      while (pendingWork.size > 0)
+        await Promise.all([...pendingWork])
       return true
     }
     const deadline = Date.now() + deadlineMs
-    while (pendingEvals.size > 0) {
+    while (pendingWork.size > 0) {
       const remaining = deadline - Date.now()
       if (remaining <= 0)
         return false
       let timer: ReturnType<typeof setTimeout> | undefined
       await Promise.race([
-        Promise.all([...pendingEvals]),
+        Promise.all([...pendingWork]),
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, remaining)
           timer.unref?.()
@@ -217,9 +256,9 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
       // Allow a brief grace window for fast pipelined evals sent right before `exit`,
       // then cancel any hanging evaluation and enforce a hard 500ms total deadline
       // so an uncancellable Promise can never spin forever.
-      if (pendingEvals.size > 0) {
+      if (pendingWork.size > 0) {
         const drainedGracefully = await drainPending(150)
-        if (!drainedGracefully && pendingEvals.size > 0) {
+        if (!drainedGracefully && pendingWork.size > 0) {
           session.cancel()
           await drainPending(350)
         }
@@ -235,14 +274,13 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
     if (request.op === 'cancel') {
       const aborted = session.cancel(request.id)
       if (!aborted)
-        send({ type: 'cancelled', ...withId(request.id) })
+        send({ type: 'cancelled', ...withId(request.id), aborted: false } as TinkerWireFrame)
       return true
     }
 
     if (request.op === 'eval' && typeof request.code === 'string') {
-      // Serialize pipelined `eval` requests in FIFO order so concurrent calls
-      // never race on shared session state or interleave DB BEGIN/ROLLBACK guards,
-      // while keeping `ping` and `cancel` immediate above.
+      // Serialize all state-touching ops in strict FIFO order while keeping
+      // `ping`, `cancel`, and `exit` immediate in the stdin reader loop.
       const code = request.code
       const evalOpts = {
         id: request.id,
@@ -250,163 +288,155 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         ...(request.sandbox === true ? { sandbox: true } : {}),
         ...(request.readOnly === true ? { readOnly: true } : {}),
       }
-      const prev = evalTail
-      let queued!: Promise<void>
-      queued = prev
-        .catch(() => {})
-        .then(() => session.evaluate(code, evalOpts))
-        .then((evaluation) => {
-          if (!evaluation.ok)
-            ok = false
-        })
-        .finally(() => {
-          pendingEvals.delete(queued)
-        })
-      evalTail = queued
-      pendingEvals.add(queued)
+      enqueueWork(async () => {
+        const evaluation = await session.evaluate(code, evalOpts)
+        if (!evaluation.ok)
+          ok = false
+      })
       return true
     }
 
-    // All remaining ops observe or mutate session state, so wait for any
-    // queued evaluations to settle first to preserve request ordering.
-    await drainPending()
+    // Queue all remaining ops onto the same FIFO `workTail` so pipelined
+    // `eval -> reset -> eval` preserves exact arrival order AND a slow SQL/schema
+    // query never deadlocks `ping`, `cancel`, or `exit`.
+    enqueueWork(async () => {
+      if (request.op === 'models') {
+        send({ type: 'models', ...withId(request.id), models: session.models() })
+        return
+      }
 
-    if (request.op === 'models') {
-      send({ type: 'models', ...withId(request.id), models: session.models() })
-      return true
-    }
+      if (request.op === 'driver') {
+        try {
+          const driver = await session.loadDriver({ reload: request.reload === true })
+          send({ type: 'driver', ...withId(request.id), driver })
+        }
+        catch (error) {
+          send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+        }
+        return
+      }
 
-    if (request.op === 'driver') {
-      try {
-        const driver = await session.loadDriver({ reload: request.reload === true })
-        send({ type: 'driver', ...withId(request.id), driver })
+      if (request.op === 'panels') {
+        try {
+          const panels = await session.panels()
+          send({ type: 'panels', ...withId(request.id), panels })
+        }
+        catch (error) {
+          send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+        }
+        return
       }
-      catch (error) {
-        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
-      }
-      return true
-    }
 
-    if (request.op === 'panels') {
-      try {
-        const panels = await session.panels()
-        send({ type: 'panels', ...withId(request.id), panels })
+      if (request.op === 'routes') {
+        try {
+          const routes = await session.routes()
+          send({ type: 'routes', ...withId(request.id), routes })
+        }
+        catch (error) {
+          send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+        }
+        return
       }
-      catch (error) {
-        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
-      }
-      return true
-    }
 
-    if (request.op === 'routes') {
-      try {
-        const routes = await session.routes()
-        send({ type: 'routes', ...withId(request.id), routes })
+      if (request.op === 'schema') {
+        try {
+          const tables = await session.schema(request.table)
+          send({ type: 'schema', ...withId(request.id), tables })
+        }
+        catch (error) {
+          send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+        }
+        return
       }
-      catch (error) {
-        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
-      }
-      return true
-    }
 
-    if (request.op === 'schema') {
-      try {
-        const tables = await session.schema(request.table)
-        send({ type: 'schema', ...withId(request.id), tables })
+      if (request.op === 'config') {
+        try {
+          const config = await session.config(request.section)
+          send({ type: 'config', ...withId(request.id), config })
+        }
+        catch (error) {
+          send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+        }
+        return
       }
-      catch (error) {
-        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
-      }
-      return true
-    }
 
-    if (request.op === 'config') {
-      try {
-        const config = await session.config(request.section)
-        send({ type: 'config', ...withId(request.id), config })
+      if (request.op === 'complete' && typeof request.code === 'string') {
+        const items: TinkerCompletionItem[] = session.complete(request.code, request.cursor)
+        send({ type: 'completions', ...withId(request.id), items })
+        return
       }
-      catch (error) {
-        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
-      }
-      return true
-    }
 
-    if (request.op === 'complete' && typeof request.code === 'string') {
-      const items: TinkerCompletionItem[] = session.complete(request.code, request.cursor)
-      send({ type: 'completions', ...withId(request.id), items })
-      return true
-    }
+      if (request.op === 'reset') {
+        session.reset()
+        send({ type: 'reset', ...withId(request.id), ok: true })
+        return
+      }
 
-    if (request.op === 'reset') {
-      session.reset()
-      send({ type: 'reset', ...withId(request.id), ok: true })
-      return true
-    }
+      if (request.op === 'sql' && typeof request.query === 'string') {
+        try {
+          const result = await session.sql(request.query, request.params, {
+            ...(request.sandbox === true ? { sandbox: true } : {}),
+            ...(request.readOnly === true ? { readOnly: true } : {}),
+          })
+          send({ type: 'sql', ...withId(request.id), ...result })
+        }
+        catch (error) {
+          send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+        }
+        return
+      }
 
-    if (request.op === 'sql' && typeof request.query === 'string') {
-      try {
-        const result = await session.sql(request.query, request.params, {
-          ...(request.sandbox === true ? { sandbox: true } : {}),
-          ...(request.readOnly === true ? { readOnly: true } : {}),
-        })
-        send({ type: 'sql', ...withId(request.id), ...result })
+      if (request.op === 'explain' && typeof request.query === 'string') {
+        try {
+          const result = await session.explain(request.query, request.params)
+          send({ type: 'explain', ...withId(request.id), ...result })
+        }
+        catch (error) {
+          send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+        }
+        return
       }
-      catch (error) {
-        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
-      }
-      return true
-    }
 
-    if (request.op === 'explain' && typeof request.query === 'string') {
-      try {
-        const result = await session.explain(request.query, request.params)
-        send({ type: 'explain', ...withId(request.id), ...result })
+      if (request.op === 'queue') {
+        try {
+          const status = await session.queue(request.limit)
+          send({ type: 'queue', ...withId(request.id), status })
+        }
+        catch (error) {
+          send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+        }
+        return
       }
-      catch (error) {
-        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
-      }
-      return true
-    }
 
-    if (request.op === 'queue') {
-      try {
-        const status = await session.queue(request.limit)
-        send({ type: 'queue', ...withId(request.id), status })
+      if (request.op === 'cache') {
+        try {
+          const result = await session.cache({
+            ...(typeof request.key === 'string' ? { key: request.key } : {}),
+            ...(typeof request.prefix === 'string' ? { prefix: request.prefix } : {}),
+            ...(typeof request.limit === 'number' ? { limit: request.limit } : {}),
+          })
+          send({ type: 'cache', ...withId(request.id), result })
+        }
+        catch (error) {
+          send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+        }
+        return
       }
-      catch (error) {
-        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
-      }
-      return true
-    }
 
-    if (request.op === 'cache') {
-      try {
-        const result = await session.cache({
-          ...(typeof request.key === 'string' ? { key: request.key } : {}),
-          ...(typeof request.prefix === 'string' ? { prefix: request.prefix } : {}),
-          ...(typeof request.limit === 'number' ? { limit: request.limit } : {}),
-        })
-        send({ type: 'cache', ...withId(request.id), result })
+      if (request.op === 'features') {
+        try {
+          const features = await session.features()
+          send({ type: 'features', ...withId(request.id), features })
+        }
+        catch (error) {
+          send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+        }
+        return
       }
-      catch (error) {
-        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
-      }
-      return true
-    }
 
-    if (request.op === 'features') {
-      try {
-        const features = await session.features()
-        send({ type: 'features', ...withId(request.id), features })
-      }
-      catch (error) {
-        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
-      }
-      return true
-    }
-
-    const reqId = typeof (request as { id?: unknown }).id === 'string' ? (request as { id: string }).id : undefined
-    send({ type: 'protocol-error', ...withId(reqId), message: `unknown request: ${String((request as { op?: unknown }).op)}` })
+      const reqId = typeof (request as { id?: unknown }).id === 'string' ? (request as { id: string }).id : undefined
+      send({ type: 'protocol-error', ...withId(reqId), message: `unknown request: ${String((request as { op?: unknown }).op)}` })
+    })
     return true
   }
 

@@ -921,12 +921,15 @@ function tokenizeSqlForGuard(
       const quote = ch
       const useBackslash = allowBackslashEscape && quote === '"'
       i++
+      let rawIdent = ''
       while (i < len) {
         if (useBackslash && sql[i] === '\\' && i + 1 < len) {
+          rawIdent += sql[i + 1]!
           i += 2
           continue
         }
         if (sql[i] === quote && sql[i + 1] === quote) {
+          rawIdent += quote
           i += 2
           continue
         }
@@ -934,9 +937,10 @@ function tokenizeSqlForGuard(
           i++
           break
         }
+        rawIdent += sql[i]!
         i++
       }
-      tokens.push(useBackslash ? '__STR__' : '__IDENT__')
+      tokens.push(useBackslash ? '__STR__' : `__IDENT__:${rawIdent.toUpperCase()}`)
       continue
     }
     // Assignment / equals sign (used by PRAGMA x = y)
@@ -998,10 +1002,11 @@ function validateTokenStreamReadOnly(
   // Reject any embedded write verb, locking clause, mutating function, writable CTE, or EXPLAIN ANALYZE
   for (let i = firstIdx; i < tokens.length; i++) {
     const tok = tokens[i]!
+    const identName = tok.startsWith('__IDENT__:') ? tok.slice('__IDENT__:'.length) : tok
     if (SQL_WRITE_VERBS.has(tok))
       throw new Error(`Read-only mode rejects mutating SQL verb: ${tok}`)
-    if (MUTATING_SQL_FUNCTIONS.has(tok) && tokens[i + 1] === '(')
-      throw new Error(`Read-only mode rejects mutating SQL function: ${tok}`)
+    if (MUTATING_SQL_FUNCTIONS.has(identName) && tokens[i + 1] === '(')
+      throw new Error(`Read-only mode rejects mutating SQL function: ${identName}`)
     if (leading === 'EXPLAIN' && tok === 'ANALYZE')
       throw new Error('Read-only mode rejects EXPLAIN ANALYZE because it executes the statement.')
     if (tok === 'FOR' && (tokens[i + 1] === 'UPDATE' || tokens[i + 1] === 'SHARE' || tokens[i + 1] === 'NO' || tokens[i + 1] === 'KEY'))
@@ -1064,16 +1069,11 @@ async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnl
   let releaseReserved: (() => void | Promise<void>) | undefined
   const poolCandidate = handle as { reserve?: () => Promise<unknown>, connect?: () => Promise<unknown> }
   if (typeof poolCandidate.reserve === 'function') {
-    try {
-      const reserved = await poolCandidate.reserve() as { release?: () => void | Promise<void> }
-      if (reserved) {
-        activeHandle = reserved
-        releaseReserved = typeof reserved.release === 'function' ? () => reserved.release!() : undefined
-      }
-    }
-    catch {
-      // Fall back to handle directly if reserve() is unsupported on this instance.
-    }
+    const reserved = await poolCandidate.reserve() as { release?: () => void | Promise<void> }
+    if (!reserved)
+      throw new Error('Could not reserve a dedicated database connection for guarded execution.')
+    activeHandle = reserved
+    releaseReserved = typeof reserved.release === 'function' ? () => reserved.release!() : undefined
   }
   state.handle = activeHandle
 
