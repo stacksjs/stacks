@@ -14,6 +14,7 @@ import {
   isBlockedSourceMapPath,
   renderBrowserBugHqModule,
   resolveBrowserBugHqConfig,
+  sourceMapScriptName,
   uploadBrowserSourceMaps,
 } from '../src/browser-bughq'
 
@@ -376,6 +377,13 @@ describe('source maps: blocked publicly and uploaded at deploy (#3727)', () => {
     expect(isBlockedSourceMapPath('/maps')).toBe(false)
   })
 
+  it('names each map by the script URL a stack frame carries', () => {
+    expect(sourceMapScriptName('/app', '/app/public/assets/app.js.map')).toBe('assets/app.js')
+    expect(sourceMapScriptName('/app', '/app/dist/chunk.js.map')).toBe('chunk.js')
+    expect(sourceMapScriptName('/app', '/app/build/web/main.js.map', ['build/web/'])).toBe('main.js')
+    expect(sourceMapScriptName('/app', '/app/other/main.js.map')).toBe('other/main.js')
+  })
+
   it('collects and uploads gzipped .map files to BugHQ /api/debug-files with BUGHQ_UPLOAD_TOKEN', async () => {
     const root = makeTempDir('stacks-sourcemaps-')
     mkdirSync(join(root, 'public/assets'), { recursive: true })
@@ -419,8 +427,8 @@ describe('source maps: blocked publicly and uploaded at deploy (#3727)', () => {
     expect(uploaded.uploaded).toBe(2)
     expect(uploaded.failed).toBe(0)
     expect(sent).toHaveLength(2)
-    expect(sent[0]!.url).toBe('https://bughq.example/api/debug-files?kind=sourcemap&release=rel-99&filename=dist%2Fchunk.js.map')
-    expect(sent[1]!.url).toBe('https://bughq.example/api/debug-files?kind=sourcemap&release=rel-99&filename=public%2Fassets%2Fapp.js.map')
+    expect(sent[0]!.url).toBe('https://bughq.example/api/debug-files?kind=sourcemap&release=rel-99&file=chunk.js')
+    expect(sent[1]!.url).toBe('https://bughq.example/api/debug-files?kind=sourcemap&release=rel-99&file=assets%2Fapp.js')
     expect(sent[0]!.auth).toBe('Bearer upload-token-secret')
     expect(JSON.parse(gunzipSync(sent[0]!.bytes).toString('utf8'))).toEqual({ version: 3, sources: ['chunk.ts'] })
   })

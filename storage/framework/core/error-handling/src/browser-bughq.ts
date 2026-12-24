@@ -1005,6 +1005,19 @@ export function collectSourceMapFiles(root: string, dirs: readonly string[] = DE
   return found.sort()
 }
 
+/**
+ * The script a map belongs to, named the way a stack frame names it.
+ *
+ * BugHQ matches a map to a frame whose URL path ends with this name. The
+ * directory a build writes to is not part of that URL: `public/assets/app.js`
+ * is served as `/assets/app.js`.
+ */
+export function sourceMapScriptName(root: string, mapPath: string, dirs: readonly string[] = DEFAULT_SOURCEMAP_DIRS): string {
+  const file = relative(root, mapPath).replace(/\\/g, '/')
+  const dir = dirs.map(d => `${d.replace(/\\/g, '/').replace(/\/+$/, '')}/`).find(d => file.startsWith(d))
+  return (dir ? file.slice(dir.length) : file).replace(/\.map$/i, '')
+}
+
 export interface UploadBrowserSourceMapsOptions {
   root: string
   config?: MonitoringConfig
@@ -1079,11 +1092,11 @@ export async function uploadBrowserSourceMaps(
   let lastError = ''
 
   for (const filePath of files) {
-    const filename = relative(options.root, filePath).replace(/\\/g, '/')
+    const filename = sourceMapScriptName(options.root, filePath, options.dirs)
     try {
       const raw = readFileSync(filePath)
       const body = gzipSync(raw)
-      const endpoint = `${host}/api/debug-files?kind=sourcemap&release=${encodeURIComponent(release)}&filename=${encodeURIComponent(filename)}`
+      const endpoint = `${host}/api/debug-files?kind=sourcemap&release=${encodeURIComponent(release)}&file=${encodeURIComponent(filename)}`
       const response = await send(endpoint, {
         method: 'POST',
         headers: {
