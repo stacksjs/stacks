@@ -54,7 +54,7 @@ relevant `SKILL.md` before non-trivial work rather than guessing an API.
 | `tests/`, `cloud/`, `content/`, `docs/`, `locales/`, `public/` | Bun tests, AWS/cloud infra, CMS content, docs, i18n, static assets |
 
 ### The `app/` override model
-Stacks resolves `app/` first and falls back to `storage/framework/defaults/app/` (896 default actions and 119 built-in models you can use or override). Prefer `extendModel()` over copying a full built-in model.
+Stacks resolves `app/` first and falls back to `storage/framework/defaults/app/` (897 default actions and 119 built-in models you can use or override). Prefer `extendModel()` over copying a full built-in model.
 
 ---
 

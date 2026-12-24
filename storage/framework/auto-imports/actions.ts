@@ -807,6 +807,7 @@ export const actions = {
   'Actions/Dashboard/dashboard-response': '../defaults/app/Actions/Dashboard/dashboard-response.ts',
   'Actions/Dashboard/dashboard-subprocess': '../defaults/app/Actions/Dashboard/dashboard-subprocess.ts',
   'Actions/Dashboard/hq-read': '../defaults/app/Actions/Dashboard/hq-read.ts',
+  'Actions/Dashboard/hq-usage': '../defaults/app/Actions/Dashboard/hq-usage.ts',
   'Actions/Dashboard/named-search': '../defaults/app/Actions/Dashboard/named-search.ts',
   'Actions/Desktop/UpdateArtifactAction': '../defaults/app/Actions/Desktop/UpdateArtifactAction.ts',
   'Actions/Desktop/UpdateFeedAction': '../defaults/app/Actions/Desktop/UpdateFeedAction.ts',
