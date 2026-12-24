@@ -221,6 +221,32 @@ The dashboard's list of users has a **Two-Factor** column: what each account has
 
 `buddy compliance:check` reports this as `mfa`. It passes when every account must have a second factor, is a check for a person when only some roles must, and fails when no account must or the setting cannot be read. [`buddy access:review`](/compliance/access-reviews) lists each account with its second factors.
 
+## Requiring a new password
+
+A password someone else set, for a colleague's new account or after a support call, is known to two people. Ask the account for its own:
+
+```bash
+./buddy user:add colleague@example.com --role admin --verified --must-change-password
+./buddy user:require-password-change colleague@example.com   # an account that exists
+```
+
+```ts
+import { passwordChangePending, requirePasswordChange } from '@stacksjs/auth'
+
+await requirePasswordChange(user.id) // false when there is no such account
+await passwordChangePending(user.id) // true until it has chosen one
+```
+
+The password it has still signs in, and then:
+
+- The sign-in answers with `password_change_required: true`, and the default pages open `/password/change`, which goes on to where they were headed afterwards.
+- Until it has a new password the account reaches only `PUT /me/password`, `/me` and signing out. Any other route answers `403` with `details: { passwordChangeRequired: true, change: '/password/change' }`, and a page behind the `auth` middleware redirects there. A session that is already open is held from its next request.
+- A route of your own that such an account must reach names `auth:changing-password` in place of `auth`.
+- `changePassword()` and a password reset lift it, in the transaction that stores the new password. The old password is refused as the new one.
+- When a second factor is due as well, the password comes first.
+
+`users.password_change_required_at` holds it, added by `buddy migrate`. API keys the account owns are not affected.
+
 ## Other ways to sign in
 
 - **Magic links** are off by default. When on, a link works for 15 minutes and once, and an address has one outstanding link at a time.

@@ -7,6 +7,7 @@ Deep reference for `stacks-auth`. Load when configuring or modifying automatic l
 - [Automatic logoff (session-policy.ts)](#automatic-logoff-session-policyts)
 - [When the database fails](#when-the-database-fails)
 - [Required MFA (mfa-policy.ts, mfa.ts)](#required-mfa-mfa-policyts-mfats)
+- [Required password change (password-change.ts)](#required-password-change-password-changets)
 - [Password policy (password-policy.ts, password-checks.ts)](#password-policy-password-policyts-password-checksts)
 - [API key lifetime (api-key-policy.ts, api-keys.ts)](#api-key-lifetime-api-key-policyts-api-keysts)
 - [Last sign-in and access reviews](#last-sign-in-and-access-reviews)
@@ -44,6 +45,16 @@ A brief database outage does not sign users out:
 - Sign-in actions return `mfa_enrollment_required: true`; `afterSignIn(result, next)` routes the browser to enrollment. Passkey-only accounts are refused password/link/social sign-in (`passkeySignInRequired()`, 403 `requires_passkey: true`).
 - `mfaStatuses(accounts)` batch-reads second factors in two queries for dashboard listings.
 - Evidence: `auth/tests/mfa-required.test.ts`.
+
+## Required password change (password-change.ts)
+
+`requirePasswordChange(id)` stamps `users.password_change_required_at` for an account whose password someone else set. `passwordChangePending(account)` reads it (primary); the same places that enforce required MFA enforce it, and it comes first when both are due.
+
+- `.middleware('auth:changing-password')` (`CHANGING_PASSWORD`) lets such an account through, and one that has to enroll MFA: `/me`, `PUT /me/password`, sign-outs, impersonation status/stop. Everything else is 403 `PasswordChangeRequiredError` with `details: { passwordChangeRequired: true, change }`; pages redirect to `PASSWORD_CHANGE_PATH`.
+- Sign-in actions return `password_change_required: true`; `afterSignIn(result, next)` routes the browser. A custom sign-in reads `passwordChangeRequired` from `completeSignInForUser()`.
+- `changePassword()` and `resetPassword()` clear it in their transaction and refuse the old password. Code that writes `users.password` itself must clear it.
+- CLI: `buddy user:add <email> --verified --must-change-password`, `buddy user:require-password-change <id|email>`.
+- Evidence: `auth/tests/password-change.test.ts`.
 
 ## Password policy (password-policy.ts, password-checks.ts)
 

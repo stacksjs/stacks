@@ -8517,16 +8517,19 @@ Create a user account (optionally an admin)
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `--must-change-password` | Ask for a new password at the next sign-in, before anything else | boolean, optional | `false` |
 | `--name` | Display name. Defaults to the local part of the email. | value, required | - |
 | `--password` | Password. Generated and printed once if omitted. | value, required | - |
 | `--role` | Role to assign, e.g. admin. Seeds the default roles if the table is empty. | value, required | - |
 | `--update` | If the account already exists, reset its password and ensure the role | boolean, optional | `false` |
+| `--verified` | Mark the email address as verified, when you know it is theirs | boolean, optional | `false` |
 | `--without-two-factor` | Also turn off two-factor sign-in, for an owner who lost the authenticator and the recovery codes | boolean, optional | `false` |
 
 Examples:
 
 ```bash
 buddy user:add admin@example.com --role admin
+buddy user:add colleague@example.com --role admin --verified --must-change-password
 buddy user:add owner@example.com --update --without-two-factor
 buddy user:add support@example.com --name Support --password s3cret
 ```

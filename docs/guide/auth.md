@@ -661,6 +661,8 @@ mfa: { required: true }, // or { roles: ['admin'] } for the holders of those rol
 
 A compliance profile requires one of every account unless you set `false`. An account that must have one and has none is sent to `/two-factor/setup` after it signs in, and reaches nothing else but `/me` and signing out until it has one: other routes answer `403` with `details.mfaEnrollmentRequired`. Mark a route of your own it must reach with `.middleware('auth:enrolling')`. See [Requiring a second factor](/security/authentication#requiring-a-second-factor).
 
+An account you set a password for should not keep it. `buddy user:add colleague@example.com --must-change-password` creates one that is asked for a new password at its first sign-in, before it can do anything else. See [Requiring a new password](/security/authentication#requiring-a-new-password).
+
 Every change to how an account signs in dispatches an event after it is stored, so a listener can email the account holder, who then hears of a change they did not make: `user:two-factor-enabled`, `user:two-factor-disabled`, `user:recovery-codes-regenerated`, `user:passkey-added` and `user:passkey-removed`, each with `{ id, email }`. Under a compliance profile these, every sign-in and refused sign-in, and each role, permission, token and API key change are recorded in `security_events`. See [Security events](/compliance/audit-logging#security-events).
 
 Never log tokens, passkey challenges, reset tokens, or two-factor secrets.
