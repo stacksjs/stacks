@@ -1,7 +1,9 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Job',
   table: 'jobs',
   primaryKey: 'id',
@@ -18,12 +20,12 @@ export default defineModel({
     queue: {
       fillable: true,
       validation: {
-        rule: schema.string().required().max(255),
+        rule: schema.string().required().max(255) as StringValidatorType,
         message: {
           max: 'Queue must have a maximum of 255 characters',
         },
       },
-      factory: () => 'default',
+      factory: (): string => 'default',
     },
 
     payload: {
@@ -34,9 +36,9 @@ export default defineModel({
       // how it went unnoticed.
       type: 'text',
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
       },
-      factory: () => JSON.stringify({
+      factory: (): string => JSON.stringify({
         jobName: 'ExampleJob',
         payload: {},
         options: { tries: 3 },
@@ -48,31 +50,35 @@ export default defineModel({
     attempts: {
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
         message: {
           number: 'attempts must be a number',
         },
       },
-      factory: () => 0,
+      factory: (): number => 0,
     },
 
     available_at: {
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
-      factory: () => Math.floor(Date.now() / 1000),
+      factory: (): number => Math.floor(Date.now() / 1000),
     },
     reserved_at: {
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
   },
 
   dashboard: {
     columns: ['queue', 'attempts', 'availableAt', 'reservedAt', 'createdAt'],
   },
-} as const)
+} as const
+
+const JobModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default JobModel

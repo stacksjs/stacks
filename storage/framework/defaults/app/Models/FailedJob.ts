@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'FailedJob',
   table: 'failed_jobs',
   primaryKey: 'id',
@@ -16,24 +18,24 @@ export default defineModel({
     connection: {
       fillable: true,
       validation: {
-        rule: schema.string().required().max(100),
+        rule: schema.string().required().max(100) as StringValidatorType,
         message: {
           max: 'Connection must have a maximum of 100 characters',
           string: 'Connection must be a string',
         },
       },
-      factory: () => 'default',
+      factory: (): string => 'default',
     },
 
     queue: {
       fillable: true,
       validation: {
-        rule: schema.string().required().max(255),
+        rule: schema.string().required().max(255) as StringValidatorType,
         message: {
           max: 'Queue must have a maximum of 255 characters',
         },
       },
-      factory: () => 'default',
+      factory: (): string => 'default',
     },
 
     // Both `text`: a payload is a serialized job envelope and an exception
@@ -43,47 +45,47 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     exception: {
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     attempts: {
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
     },
 
     maxAttempts: {
       fillable: true,
       validation: {
-        rule: schema.number().min(1),
+        rule: schema.number().min(1) as NumberValidatorType,
       },
     },
 
     durationMs: {
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
     },
 
     failed_at: {
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => '2024-12-23 13:32:19',
+      factory: (): string => '2024-12-23 13:32:19',
     },
   },
 
@@ -101,4 +103,8 @@ export default defineModel({
       },
     ],
   },
-} as const)
+} as const
+
+const FailedJobModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default FailedJobModel

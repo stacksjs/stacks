@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, JsonValidatorType, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -16,7 +18,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * names may be anonymized or gone, and the record of having erased it must
  * outlive it.
  */
-export default defineModel({
+const definition = {
   name: 'GdprRequest',
   table: 'gdpr_requests',
   primaryKey: 'id',
@@ -39,43 +41,47 @@ export default defineModel({
     type: {
       required: true,
       fillable: true,
-      validation: { rule: schema.enum(['access', 'erasure', 'retention']) },
-      factory: () => 'access',
+      validation: { rule: schema.enum(['access', 'erasure', 'retention']) as InferredEnumValidator<'access' | 'erasure' | 'retention'> },
+      factory: (): string => 'access',
     },
     subjectId: {
       required: false,
       fillable: true,
-      validation: { rule: schema.number().integer().min(1) },
-      factory: () => 1,
+      validation: { rule: schema.number().integer().min(1) as NumberValidatorType },
+      factory: (): number => 1,
     },
     actor: {
       required: false,
       fillable: true,
-      validation: { rule: schema.string().max(120) },
-      factory: () => 'cli',
+      validation: { rule: schema.string().max(120) as StringValidatorType },
+      factory: (): string => 'cli',
     },
     status: {
       required: true,
       fillable: true,
       default: 'completed',
-      validation: { rule: schema.enum(['completed', 'failed']) },
-      factory: () => 'completed',
+      validation: { rule: schema.enum(['completed', 'failed']) as InferredEnumValidator<'completed' | 'failed'> },
+      factory: (): string => 'completed',
     },
     summary: {
       required: false,
       fillable: true,
-      validation: { rule: schema.json() },
-      factory: () => JSON.stringify({}),
+      validation: { rule: schema.json() as JsonValidatorType },
+      factory: (): string => JSON.stringify({}),
     },
     occurredAt: {
       required: true,
       fillable: true,
-      validation: { rule: schema.timestamp() },
-      factory: () => new Date().toISOString(),
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
+      factory: (): string => new Date().toISOString(),
     },
   },
 
   dashboard: {
     columns: ['type', 'subjectId', 'actor', 'status', 'occurredAt'],
   },
-} as const)
+} as const
+
+const GdprRequestModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default GdprRequestModel

@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -24,7 +26,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * No `useApi`: these rows are minted by a command and read by the intake
  * action. Exposing them over REST would publish the thing they protect.
  */
-export default defineModel({
+const definition = {
   name: 'FeedbackToken',
   table: 'feedback_tokens',
   primaryKey: 'id',
@@ -57,9 +59,9 @@ export default defineModel({
       guarded: true,
       unique: true,
       validation: {
-        rule: schema.string().min(64).max(64),
+        rule: schema.string().min(64).max(64) as StringValidatorType,
       },
-      factory: faker => faker.string.hexadecimal({ length: 64, prefix: '' }).toLowerCase(),
+      factory: (faker: Faker): string => faker.string.hexadecimal({ length: 64, prefix: '' }).toLowerCase(),
     },
 
     /**
@@ -73,9 +75,9 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().max(120),
+        rule: schema.string().max(120) as StringValidatorType,
       },
-      factory: faker => faker.person.firstName(),
+      factory: (faker: Faker): string => faker.person.firstName(),
     },
 
     /**
@@ -88,9 +90,9 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     /** Unset means it does not expire on its own; revocation still applies. */
@@ -99,9 +101,9 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     /**
@@ -113,9 +115,9 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     /** The user who minted it. Set server-side, surfaced in the listing. */
@@ -123,12 +125,16 @@ export default defineModel({
       required: false,
       order: 6,
       fillable: true,
-      validation: { rule: schema.number() },
-      factory: () => null,
+      validation: { rule: schema.number() as NumberValidatorType },
+      factory: (): null => null,
     },
   },
 
   dashboard: {
     columns: ['label', 'board', 'expiresAt', 'lastUsedAt', 'revokedAt'],
   },
-} as const)
+} as const
+
+const FeedbackTokenModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default FeedbackTokenModel
