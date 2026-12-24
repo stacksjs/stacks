@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, parentOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -5,7 +7,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * One entry in a Menu: either a link to a Page (`pageId`) or a raw `url` -
  * exactly one of the two. Nests one level via `parentId` for dropdowns.
  */
-export default defineModel({
+const definition = {
   name: 'MenuItem',
   table: 'menu_items',
   primaryKey: 'id',
@@ -14,7 +16,7 @@ export default defineModel({
   // No owner of its own: these rows are owned by whoever owns the menu's site, and so its team
   // (stacksjs/stacks#2375). Resolved through the parent so it follows any change
   // to how Menu decides ownership.
-  ownership: parentOwnership('Menu', 'menu_id'),
+  ownership: parentOwnership('Menu', 'menu_id') as ModelOwnership,
 
   traits: {
     // So a fresh seed fills its dashboard page (stacksjs/stacks#3000).
@@ -35,9 +37,9 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().min(1).max(120),
+        rule: schema.string().min(1).max(120) as StringValidatorType,
       },
-      factory: faker => faker.lorem.words(2),
+      factory: (faker: Faker): string => faker.lorem.words(2),
     },
 
     /** External or hand-written link. Null when the item points at a Page. */
@@ -46,9 +48,9 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().max(2048),
+        rule: schema.string().max(2048) as StringValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     target: {
@@ -57,9 +59,9 @@ export default defineModel({
       fillable: true,
       default: '_self',
       validation: {
-        rule: schema.enum(['_self', '_blank'] as const),
+        rule: schema.enum(['_self', '_blank'] as const) as InferredEnumValidator<'_self' | '_blank'>,
       },
-      factory: () => '_self',
+      factory: (): string => '_self',
     },
 
     /** Dropdown parent within the same menu. */
@@ -68,9 +70,9 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.number().min(1),
+        rule: schema.number().min(1) as NumberValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     position: {
@@ -79,7 +81,7 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
     },
 
@@ -90,9 +92,13 @@ export default defineModel({
       fillable: true,
       default: 'public',
       validation: {
-        rule: schema.enum(['public', 'auth'] as const),
+        rule: schema.enum(['public', 'auth'] as const) as InferredEnumValidator<'public' | 'auth'>,
       },
-      factory: () => 'public',
+      factory: (): string => 'public',
     },
   },
-} as const)
+} as const
+
+const MenuItemModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default MenuItemModel

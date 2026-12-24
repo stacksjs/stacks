@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Author', // defaults to the sanitized file name
   table: 'authors', // defaults to the lowercase, plural name of the model name (or the name of the model file)
   primaryKey: 'id', // defaults to `id`
@@ -58,14 +60,14 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().min(5).max(255),
+        rule: schema.string().required().min(5).max(255) as StringValidatorType,
         message: {
           min: 'Name must have a minimum of 3 characters',
           max: 'Name must have a maximum of 255 characters',
         },
       },
 
-      factory: faker => faker.person.fullName(),
+      factory: (faker: Faker): string => faker.person.fullName(),
     },
 
     email: {
@@ -74,13 +76,13 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required().email(),
+        rule: schema.string().required().email() as StringValidatorType,
         message: {
           email: 'Email must be a valid email address',
         },
       },
 
-      factory: faker => faker.internet.email(),
+      factory: (faker: Faker): string => faker.internet.email(),
     },
 
     bio: {
@@ -89,12 +91,12 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().max(500),
+        rule: schema.string().max(500) as StringValidatorType,
         message: {
           max: 'Bio must have a maximum of 500 characters',
         },
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     avatar: {
@@ -103,12 +105,12 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().url(),
+        rule: schema.string().url() as StringValidatorType,
         message: {
           url: 'Avatar must be a valid URL',
         },
       },
-      factory: faker => faker.image.avatar(),
+      factory: (faker: Faker): string => faker.image.avatar(),
     },
   },
   dashboard: {
@@ -120,4 +122,8 @@ export default defineModel({
       bio: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const AuthorModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default AuthorModel
