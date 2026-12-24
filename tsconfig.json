@@ -11,8 +11,8 @@
   //   - delete a line to fall back to the framework default
   //   - delete the whole `compilerOptions` block to use the defaults wholesale
   //
-  // Anything not listed here (module resolution, path aliases, which files get
-  // included) is owned by the framework and updates along with it. Framework
+  // Anything not listed here (module resolution, which files get included) is
+  // owned by the framework and updates along with it. Framework
   // internals under `storage/framework/` have their own config, so this one
   // deliberately never reaches into them.
   "extends": "./storage/framework/tsconfig.app.json",

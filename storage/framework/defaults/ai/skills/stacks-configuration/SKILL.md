@@ -57,8 +57,18 @@ tsconfig.json                                  <- yours; the only one in the roo
 - Delete a line to fall back to the framework default.
 - Delete the whole block to take the defaults wholesale.
 
-Path aliases, module resolution, and which files get checked are owned by the
-framework and update with it.
+Module resolution and which files get checked are owned by the framework and
+update with it.
+
+In an app, the root config also states the path aliases (`~/*`, `@/*`,
+`Actions/*`, ...) relative to itself. Keep that `paths` block: Bun does not
+expand the `${configDir}` the framework config writes them with, so without it
+an aliased import typechecks and then fails at run time with "Cannot find
+module". `buddy new` writes it, and `buddy upgrade` adds it to an app that has
+no `paths` of its own.
+
+A nested config such as `tests/tsconfig.json` can extend `../tsconfig.json` and
+needs no `rootDir` or aliases of its own.
 
 Framework internals are checked separately by
 `storage/framework/tsconfig.framework.json` - do not point your root config at

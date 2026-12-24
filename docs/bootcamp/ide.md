@@ -12,6 +12,9 @@ can override a single option or delete it and inherit. Framework internals have
 their own config, which your editor will pick up when you open a file under
 `storage/framework/`.
 
+In an app it also states the path aliases (`~/*`, `@/*`, `Actions/*`, ...).
+Keep that `paths` block: Bun reads the aliases from there at run time.
+
 Run `./buddy generate:ide-helpers` after changing models, routes, components, or auto-imports. Pickier remains the source of truth for linting and formatting.
 
 If you use an AI coding agent, `./buddy setup:ai` scaffolds it from
