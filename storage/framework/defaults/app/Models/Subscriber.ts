@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Subscriber',
   table: 'subscribers',
   primaryKey: 'id',
@@ -37,7 +39,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().email().max(255),
+        rule: schema.string().email().max(255) as StringValidatorType,
         message: {
           string: 'email must be a string',
           required: 'email is required',
@@ -45,7 +47,7 @@ export default defineModel({
           max: 'email must have a maximum of 255 characters',
         },
       },
-      factory: faker => faker.internet.email(),
+      factory: (faker: Faker): string => faker.internet.email(),
     },
 
     status: {
@@ -53,12 +55,12 @@ export default defineModel({
       fillable: true,
       default: 'subscribed',
       validation: {
-        rule: schema.enum(['subscribed', 'unsubscribed', 'pending', 'bounced', 'complained']),
+        rule: schema.enum(['subscribed', 'unsubscribed', 'pending', 'bounced', 'complained']) as InferredEnumValidator<'subscribed' | 'unsubscribed' | 'pending' | 'bounced' | 'complained'>,
         message: {
           enum: 'status must be subscribed, unsubscribed, pending, bounced or complained',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['subscribed', 'subscribed', 'subscribed', 'unsubscribed', 'pending']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['subscribed', 'subscribed', 'subscribed', 'unsubscribed', 'pending']),
     },
 
     source: {
@@ -66,13 +68,13 @@ export default defineModel({
       fillable: true,
       default: 'homepage',
       validation: {
-        rule: schema.string().max(100),
+        rule: schema.string().max(100) as StringValidatorType,
         message: {
           string: 'source must be a string',
           max: 'source must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['homepage', 'blog', 'landing-page', 'api', 'import']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['homepage', 'blog', 'landing-page', 'api', 'import']),
     },
 
     // Set when the subscriber globally unsubscribes via the legacy
@@ -83,9 +85,9 @@ export default defineModel({
       required: false,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
   },
 
@@ -94,4 +96,8 @@ export default defineModel({
     // The row of numbers above the list: subscribed, unsubscribed, new.
     regions: { listTop: 'DataStatCards' },
   },
-} as const)
+} as const
+
+const SubscriberModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default SubscriberModel

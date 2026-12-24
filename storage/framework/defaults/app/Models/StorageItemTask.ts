@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -29,7 +31,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * rename moves these rows, a delete forgets them, and a completed listing
  * sweeps the ones whose file is gone.
  */
-export default defineModel({
+const definition = {
   name: 'StorageItemTask',
   table: 'storage_item_tasks',
   primaryKey: 'id',
@@ -68,15 +70,15 @@ export default defineModel({
     disk: {
       order: 1,
       fillable: true,
-      validation: { rule: schema.string().required().min(1).max(64) },
-      factory: () => 'public',
+      validation: { rule: schema.string().required().min(1).max(64) as StringValidatorType },
+      factory: (): string => 'public',
     },
 
     path: {
       order: 2,
       fillable: true,
-      validation: { rule: schema.string().required().min(1).max(2048) },
-      factory: faker => faker.system.fileName(),
+      validation: { rule: schema.string().required().min(1).max(2048) as StringValidatorType },
+      factory: (faker: Faker): string => faker.system.fileName(),
     },
 
     kind: {
@@ -87,8 +89,8 @@ export default defineModel({
       // stacksjs/stacks#308). An enum rather than
       // free text so a typo in a dispatch is a validation error instead of a
       // task nothing will ever run.
-      validation: { rule: schema.enum(['scan', 'optimize', 'transcode', 'tag', 'preview']) },
-      factory: () => 'optimize',
+      validation: { rule: schema.enum(['scan', 'optimize', 'transcode', 'tag', 'preview']) as InferredEnumValidator<'scan' | 'optimize' | 'transcode' | 'tag' | 'preview'> },
+      factory: (): string => 'optimize',
     },
 
     state: {
@@ -98,8 +100,8 @@ export default defineModel({
       // `skipped` is terminal and not a failure: the work does not apply to
       // this file here - a PDF with no renderer to draw it - and `error`
       // carries the reason, so the dashboard can say why.
-      validation: { rule: schema.enum(['queued', 'running', 'done', 'failed', 'skipped']) },
-      factory: () => 'queued',
+      validation: { rule: schema.enum(['queued', 'running', 'done', 'failed', 'skipped']) as InferredEnumValidator<'queued' | 'running' | 'done' | 'failed' | 'skipped'> },
+      factory: (): string => 'queued',
     },
 
     attempts: {
@@ -108,8 +110,8 @@ export default defineModel({
       default: 0,
       // Counted here as well as in the queue, because the queue's count is gone
       // once the job leaves it and this is what the dashboard reads.
-      validation: { rule: schema.number() },
-      factory: () => 0,
+      validation: { rule: schema.number() as NumberValidatorType },
+      factory: (): number => 0,
     },
 
     error: {
@@ -118,22 +120,22 @@ export default defineModel({
       // The failure as the worker saw it, or why a skipped task did not apply.
       // Truncated by the writer rather than by the column, so a stack trace
       // does not silently lose its first line.
-      validation: { rule: schema.string().max(2000) },
-      factory: () => '',
+      validation: { rule: schema.string().max(2000) as StringValidatorType },
+      factory: (): string => '',
     },
 
     startedAt: {
       order: 7,
       fillable: true,
-      validation: { rule: schema.string() },
-      factory: () => '',
+      validation: { rule: schema.string() as StringValidatorType },
+      factory: (): string => '',
     },
 
     finishedAt: {
       order: 8,
       fillable: true,
-      validation: { rule: schema.string() },
-      factory: () => '',
+      validation: { rule: schema.string() as StringValidatorType },
+      factory: (): string => '',
     },
   },
 
@@ -141,4 +143,8 @@ export default defineModel({
     columns: ['path', 'disk', 'kind', 'state', 'attempts', 'finishedAt'],
     enabled: false,
   },
-} as const)
+} as const
+
+const StorageItemTaskModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default StorageItemTaskModel

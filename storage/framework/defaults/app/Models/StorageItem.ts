@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -53,7 +55,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * queries in `@stacksjs/cms` said `taggables`, a different table belonging to a
  * different mechanism.
  */
-export default defineModel({
+const definition = {
   name: 'StorageItem',
   table: 'storage_items',
   primaryKey: 'id',
@@ -94,8 +96,8 @@ export default defineModel({
       fillable: true,
       // The disk NAME, not its driver: two disks can point at one bucket with
       // different prefixes, and they are different namespaces to the dashboard.
-      validation: { rule: schema.string().required().min(1).max(64) },
-      factory: () => 'public',
+      validation: { rule: schema.string().required().min(1).max(64) as StringValidatorType },
+      factory: (): string => 'public',
     },
 
     path: {
@@ -104,20 +106,24 @@ export default defineModel({
       // Disk-relative and without a leading slash, exactly as the file manager
       // reports it, so a lookup is an equality match rather than a normalization
       // problem at every call site.
-      validation: { rule: schema.string().required().min(1).max(2048) },
-      factory: faker => `${faker.system.fileName()}`,
+      validation: { rule: schema.string().required().min(1).max(2048) as StringValidatorType },
+      factory: (faker: Faker): string => `${faker.system.fileName()}`,
     },
 
     favorite: {
       order: 3,
       fillable: true,
       default: false,
-      validation: { rule: schema.boolean() },
-      factory: () => false,
+      validation: { rule: schema.boolean() as BooleanValidatorType },
+      factory: (): boolean => false,
     },
   },
 
   // Managed from the file manager, not as a top-level model row: a list of
   // (disk, path, favorite) tuples is not a thing anybody wants to browse.
   dashboard: { enabled: false },
-} as const)
+} as const
+
+const StorageItemModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default StorageItemModel

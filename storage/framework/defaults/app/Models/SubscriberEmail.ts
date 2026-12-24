@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'SubscriberEmail',
   table: 'subscriber_emails',
   primaryKey: 'id',
@@ -29,7 +31,7 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().email().max(255),
+        rule: schema.string().email().max(255) as StringValidatorType,
         message: {
           string: 'email must be a string',
           required: 'email is required',
@@ -37,7 +39,7 @@ export default defineModel({
           max: 'email must have a maximum of 255 characters',
         },
       },
-      factory: faker => faker.internet.email(),
+      factory: (faker: Faker): string => faker.internet.email(),
     },
 
     source: {
@@ -45,13 +47,17 @@ export default defineModel({
       fillable: true,
       default: 'homepage',
       validation: {
-        rule: schema.string().max(100),
+        rule: schema.string().max(100) as StringValidatorType,
         message: {
           string: 'source must be a string',
           max: 'source must have a maximum of 100 characters',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['homepage', 'blog', 'landing-page', 'api', 'import']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['homepage', 'blog', 'landing-page', 'api', 'import']),
     },
   },
-} as const)
+} as const
+
+const SubscriberEmailModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default SubscriberEmailModel
