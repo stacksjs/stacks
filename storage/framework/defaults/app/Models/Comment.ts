@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, InferredEnumValidator, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Comment',
   table: 'comments',
   primaryKey: 'id',
@@ -29,9 +31,9 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().min(2).max(100),
+        rule: schema.string().min(2).max(100) as StringValidatorType,
       },
-      factory: faker => faker.person.fullName(),
+      factory: (faker: Faker): string => faker.person.fullName(),
     },
 
     authorEmail: {
@@ -39,36 +41,36 @@ export default defineModel({
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().email(),
+        rule: schema.string().email() as StringValidatorType,
       },
-      factory: faker => faker.internet.email(),
+      factory: (faker: Faker): string => faker.internet.email(),
     },
 
     content: {
       required: true,
       fillable: true,
       validation: {
-        rule: schema.string().min(1).max(2000),
+        rule: schema.string().min(1).max(2000) as StringValidatorType,
       },
-      factory: faker => faker.lorem.paragraph(),
+      factory: (faker: Faker): string => faker.lorem.paragraph(),
     },
 
     body: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(2000),
+        rule: schema.string().max(2000) as StringValidatorType,
       },
-      factory: faker => faker.lorem.paragraph(),
+      factory: (faker: Faker): string => faker.lorem.paragraph(),
     },
 
     postTitle: {
       required: false,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     status: {
@@ -77,9 +79,9 @@ export default defineModel({
       guarded: true,
       default: 'pending',
       validation: {
-        rule: schema.enum(['pending', 'approved', 'spam', 'trash']),
+        rule: schema.enum(['pending', 'approved', 'spam', 'trash']) as InferredEnumValidator<'pending' | 'approved' | 'spam' | 'trash'>,
       },
-      factory: faker => faker.helpers.arrayElement(['pending', 'approved', 'spam', 'approved', 'approved']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['pending', 'approved', 'spam', 'approved', 'approved']),
     },
 
     ipAddress: {
@@ -88,9 +90,9 @@ export default defineModel({
       fillable: false,
       guarded: true,
       validation: {
-        rule: schema.string().max(45),
+        rule: schema.string().max(45) as StringValidatorType,
       },
-      factory: faker => faker.internet.ip(),
+      factory: (faker: Faker): string => faker.internet.ip(),
     },
 
     userAgent: {
@@ -99,9 +101,9 @@ export default defineModel({
       fillable: false,
       guarded: true,
       validation: {
-        rule: schema.string().max(500),
+        rule: schema.string().max(500) as StringValidatorType,
       },
-      factory: faker => faker.internet.userAgent(),
+      factory: (faker: Faker): string => faker.internet.userAgent(),
     },
 
     isApproved: {
@@ -110,9 +112,9 @@ export default defineModel({
       guarded: true,
       default: false,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: faker => faker.datatype.boolean(),
+      factory: (faker: Faker): boolean => faker.datatype.boolean(),
     },
   },
 
@@ -123,4 +125,8 @@ export default defineModel({
       body: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const CommentModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default CommentModel

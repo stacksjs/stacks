@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, parentOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -14,7 +16,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * public commenters; card comments are internal-only and lean on
  * the `user_id` FK for attribution.
  */
-export default defineModel({
+const definition = {
   name: 'CardComment',
   table: 'card_comments',
   primaryKey: 'id',
@@ -41,27 +43,27 @@ export default defineModel({
   },
 
   belongsTo: ['Card', 'User'],
-  ownership: parentOwnership('Card', 'card_id'),
+  ownership: parentOwnership('Card', 'card_id') as ModelOwnership,
 
   attributes: {
     cardId: {
       order: 1,
       fillable: true,
-      validation: { rule: schema.number().required() },
+      validation: { rule: schema.number().required() as NumberValidatorType },
     },
 
     userId: {
       order: 2,
       fillable: false,
       guarded: true,
-      validation: { rule: schema.number() },
+      validation: { rule: schema.number() as NumberValidatorType },
     },
 
     body: {
       order: 3,
       fillable: true,
-      validation: { rule: schema.string().required().min(1).max(10000) },
-      factory: faker => faker.lorem.sentence(),
+      validation: { rule: schema.string().required().min(1).max(10000) as StringValidatorType },
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
   },
 
@@ -72,4 +74,8 @@ export default defineModel({
       body: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const CardCommentModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default CardCommentModel

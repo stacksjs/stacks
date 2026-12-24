@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -44,7 +46,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * by the dashboard's own board actions; a REST surface over them would
  * publish a list of every uploaded file.
  */
-export default defineModel({
+const definition = {
   name: 'CardAttachment',
   table: 'card_attachments',
   primaryKey: 'id',
@@ -68,8 +70,8 @@ export default defineModel({
       required: true,
       order: 1,
       fillable: true,
-      validation: { rule: schema.string().max(40) },
-      factory: () => 'local',
+      validation: { rule: schema.string().max(40) as StringValidatorType },
+      factory: (): string => 'local',
     },
 
     /**
@@ -81,8 +83,8 @@ export default defineModel({
       order: 2,
       fillable: true,
       unique: true,
-      validation: { rule: schema.string().max(400) },
-      factory: faker => `feedback/1/${faker.string.uuid()}.png`,
+      validation: { rule: schema.string().max(400) as StringValidatorType },
+      factory: (faker: Faker): string => `feedback/1/${faker.string.uuid()}.png`,
     },
 
     /**
@@ -94,8 +96,8 @@ export default defineModel({
       required: true,
       order: 3,
       fillable: true,
-      validation: { rule: schema.string().max(80) },
-      factory: () => 'image/png',
+      validation: { rule: schema.string().max(80) as StringValidatorType },
+      factory: (): string => 'image/png',
     },
 
     /** Size as stored, so a listing does not have to stat every file. */
@@ -103,8 +105,8 @@ export default defineModel({
       required: true,
       order: 4,
       fillable: true,
-      validation: { rule: schema.number().min(0) },
-      factory: faker => faker.number.int({ min: 1000, max: 500_000 }),
+      validation: { rule: schema.number().min(0) as NumberValidatorType },
+      factory: (faker: Faker): number => faker.number.int({ min: 1000, max: 500_000 }),
     },
   },
 
@@ -116,4 +118,8 @@ export default defineModel({
       mimeType: { label: 'Type' },
     },
   },
-} as const)
+} as const
+
+const CardAttachmentModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default CardAttachmentModel

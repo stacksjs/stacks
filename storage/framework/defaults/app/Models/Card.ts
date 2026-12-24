@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, parentOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -14,7 +16,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * viewer. The dashboard's modular config from #1843 carries that
  * `enabled: false` to both sidebars.
  */
-export default defineModel({
+const definition = {
   name: 'Card',
   table: 'cards',
   primaryKey: 'id',
@@ -41,7 +43,7 @@ export default defineModel({
   },
 
   belongsTo: ['BoardColumn', 'Board', 'User'],
-  ownership: parentOwnership('Board', 'board_id'),
+  ownership: parentOwnership('Board', 'board_id') as ModelOwnership,
   // Pivot relations land in Phase 3 (labels + assignees).
   // belongsToMany: {
   //   labels:    { model: 'Label', table: 'card_labels', foreignKey: 'card_id', relatedKey: 'label_id' },
@@ -52,8 +54,8 @@ export default defineModel({
     columnId: {
       order: 1,
       fillable: true,
-      validation: { rule: schema.number().required() },
-      factory: () => 1,
+      validation: { rule: schema.number().required() as NumberValidatorType },
+      factory: (): number => 1,
     },
 
     boardId: {
@@ -62,14 +64,14 @@ export default defineModel({
       // Denormalised from `column.board_id` so a "all cards on board X"
       // query stays single-table. The kanban API keeps it in sync on
       // card create/move (Phase 2).
-      validation: { rule: schema.number().required() },
+      validation: { rule: schema.number().required() as NumberValidatorType },
     },
 
     title: {
       order: 3,
       fillable: true,
-      validation: { rule: schema.string().required().min(1).max(300) },
-      factory: faker => faker.lorem.sentence({ min: 3, max: 8 }),
+      validation: { rule: schema.string().required().min(1).max(300) as StringValidatorType },
+      factory: (faker: Faker): string => faker.lorem.sentence({ min: 3, max: 8 }),
     },
 
     description: {
@@ -77,8 +79,8 @@ export default defineModel({
       fillable: true,
       // Markdown-formatted long description. Rendered in the card detail
       // modal (Phase 3); the kanban board view shows the first line only.
-      validation: { rule: schema.string().max(10000) },
-      factory: faker => faker.lorem.paragraph(),
+      validation: { rule: schema.string().max(10000) as StringValidatorType },
+      factory: (faker: Faker): string => faker.lorem.paragraph(),
     },
 
     position: {
@@ -87,8 +89,8 @@ export default defineModel({
       // Sort order within the parent column. Drag-reorder reflows
       // adjacent rows in a single transaction (Phase 2). Moving across
       // columns updates both `columnId` and `position`.
-      validation: { rule: schema.number().min(0) },
-      factory: faker => faker.number.int({ min: 0, max: 100 }),
+      validation: { rule: schema.number().min(0) as NumberValidatorType },
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 100 }),
     },
 
     createdByUserId: {
@@ -97,22 +99,22 @@ export default defineModel({
       guarded: true,
       // The user who created the card. Set server-side from
       // `request.user.id` on store; surfaced in the card detail.
-      validation: { rule: schema.number() },
-      factory: () => null,
+      validation: { rule: schema.number() as NumberValidatorType },
+      factory: (): null => null,
     },
 
     dueDate: {
       order: 7,
       fillable: true,
-      validation: { rule: schema.string() },
-      factory: () => null,
+      validation: { rule: schema.string() as StringValidatorType },
+      factory: (): null => null,
     },
 
     archived: {
       order: 8,
       fillable: true,
-      validation: { rule: schema.boolean() },
-      factory: () => false,
+      validation: { rule: schema.boolean() as BooleanValidatorType },
+      factory: (): boolean => false,
     },
   },
 
@@ -124,4 +126,8 @@ export default defineModel({
       description: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const CardModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default CardModel
