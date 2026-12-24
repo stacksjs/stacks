@@ -1,4 +1,4 @@
-import { createModel, assertSafeIdentifier, assertSafeOperator, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait, waitAll } from '@stacksjs/query-builder'
+import { createModel, assertSafeIdentifier, assertSafeOperator, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait } from '@stacksjs/query-builder'
 import type { AttributeKeys, InferRelationNames, ModelAttributes, ModelQueryBuilder, PaginateOptions } from '@stacksjs/query-builder'
 import type { Faker } from '@stacksjs/faker'
 import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ModelReadAuditOptions, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
@@ -813,17 +813,6 @@ function notifyRetrievedInstance(instance: any): void {
   void runObserverHook(raw._definition, 'retrieved', instance, eventsAreSuppressed)
 }
 
-function getEncryptedKeysForDefinition(def: { attributes?: Record<string, any> } | undefined): string[] {
-  const attrs = def?.attributes
-  if (!attrs || typeof attrs !== 'object') return []
-  const keys: string[] = []
-  for (const [key, cfg] of Object.entries(attrs)) {
-    if (cfg && typeof cfg === 'object' && cfg.encrypted === true)
-      keys.push(key)
-  }
-  return keys
-}
-
 function appendActiveScopePredicates(
   def: { name?: string, traits?: Record<string, unknown> } | undefined,
   dialect: ReturnType<typeof getDatabaseDialect>,
@@ -939,13 +928,11 @@ async function executeAtomicIncrement(
 
   const extraColumns = new Set<string>()
   if (extra && typeof extra === 'object') {
-    const encrypted = new Set(getEncryptedKeysForDefinition(definition).map(toColumnName))
-    for (const [k, v] of Object.entries(extra)) {
+    for (const [k, v] of Object.entries(await encryptWritePayload(definition, extra))) {
       const col = toColumnName(k)
       assertSafeIdentifier(col, { context: 'increment extra column' })
       setClauses.push(`${q(col)} = ?`)
-      const sensitive = sensitiveColumn(definition, col)
-      params.push(sensitive || encrypted.has(col) ? await encryptValueInPlace(v, sensitive) : v)
+      params.push(v)
       extraColumns.add(col)
     }
   }
@@ -1057,14 +1044,7 @@ async function executeOptimisticInstanceUpdate(
   const dirtyCast = defCasts && Object.keys(defCasts).length > 0
     ? castAttributes(rawDirty, defCasts, 'set')
     : rawDirty
-  const dirtyBeforeSave: Record<string, unknown> = { ...dirtyCast }
-  const encryptedKeys = getEncryptedKeysForDefinition(def)
-  for (const key of encryptedKeys) {
-    for (const alias of encryptedAliases(key)) {
-      if (alias in dirtyBeforeSave)
-        dirtyBeforeSave[alias] = await encryptValueInPlace(dirtyBeforeSave[alias], sensitiveColumn(def, key))
-    }
-  }
+  const dirtyBeforeSave: Record<string, unknown> = { ...await encryptWritePayload(def, dirtyCast) }
 
   const dialect = getDatabaseDialect()
   const setClauses: string[] = []
@@ -1199,52 +1179,93 @@ function getOrCreateMethodCache(rawTarget: object): Map<string | symbol, unknown
   return cache
 }
 
-function encryptSensitivePayload<Row extends Record<string, unknown>>(definition: { attributes?: Record<string, unknown> } | undefined, row: Row): Row {
-  const fields = sensitiveAttributes(definition)
+/**
+ * `row` with every encrypted attribute in it encrypted, under whichever name
+ * it was sent: the one step every write takes on its way to the database.
+ *
+ * It has to be the last one. A `set:` hook, a cast, a lifecycle hook or a
+ * listener that runs after it can put plain text back, and one that runs
+ * before it is given the text rather than an `enc:` envelope. Instance writes
+ * and inserts reach it from `encryptionHooks()`, the writes that build their
+ * own SQL and a query's `update()` call it themselves.
+ *
+ * A value that is ciphertext already is left as it is.
+ */
+function encryptWritePayload<Row extends Record<string, unknown>>(definition: { attributes?: Record<string, any> } | undefined, row: Row): Row {
+  const fields = definition ? collectEncryptedAttributes(definition) : []
   if (!fields.length)
     return row
   return settle(function* (): Generator<unknown, Row, unknown> {
     const safe = { ...row } as Record<string, unknown>
     for (const field of fields) {
+      const sensitive = sensitiveColumn(definition, field)
       for (const key of encryptedAliases(field)) {
         if (Object.hasOwn(row, key))
-          safe[key] = yield* wait(encryptValueInPlace(row[key], field))
+          safe[key] = yield* wait(encryptValueInPlace(row[key], sensitive))
       }
     }
     return safe as Row
   })
 }
 
-function saveWithSensitiveAttributes(target: WrappedModelInstance): unknown {
-  const fields = sensitiveAttributes(target._definition)
-  if (fields.length === 0)
+/**
+ * The lifecycle hooks that encrypt what an insert or an instance update is
+ * about to store. `last` goes after every other hook of the model, so what
+ * those change is encrypted too. `first` goes before every other one: an
+ * `updated` listener reads the text it always has, except for a `sensitive`
+ * attribute, which stays ciphertext there.
+ */
+function encryptionHooks(
+  definition: { name: string, table?: string, attributes?: Record<string, any> },
+): { first?: BQBModelDefinition['hooks'], last?: BQBModelDefinition['hooks'] } {
+  const fields = collectEncryptedAttributes(definition)
+  if (!fields.length)
+    return {}
+  const source = encryptionSource(definition)
+  const readable = fields.filter(field => !sensitiveColumn(definition, field))
+  const encryptInto = (bag: Record<string, unknown>, values: Record<string, unknown>) => settle(function* () {
+    const safe = yield* wait(encryptWritePayload(definition, values))
+    for (const field of fields) {
+      for (const key of encryptedAliases(field)) {
+        if (Object.hasOwn(safe, key))
+          bag[key] = safe[key]
+      }
+    }
+  })
+  return {
+    first: { afterUpdate: (model: unknown) => decryptAttrsInPlace(model, readable, source) },
+    last: {
+      beforeCreate: (data: Record<string, unknown>) => encryptInto(data, data),
+      // Both, because the builder's versions differ in which one they write:
+      // some read the instance again, later ones copy `data` onto it first.
+      // The optimistic-lock update passes no `data` and encrypts for itself.
+      beforeUpdate: (model: unknown, data?: Record<string, unknown>) => settle(function* () {
+        if (!data) return
+        const instance = model as WrappedModelInstance
+        yield* wait(encryptInto(instance._attributes, computeDirtyAttributes(instance)))
+        yield* wait(encryptInto(data, data))
+      }),
+    },
+  } as { first: BQBModelDefinition['hooks'], last: BQBModelDefinition['hooks'] }
+}
+
+/**
+ * The builder's own save, with the instance handed back in plain text: the
+ * columns `encryptionHooks()` encrypted for the database are decrypted again,
+ * whether the write succeeded or not.
+ */
+function saveInPlainText(target: WrappedModelInstance): unknown {
+  const def = target._definition
+  const fields = def ? collectEncryptedAttributes(def) : []
+  if (!def || fields.length === 0)
     return target.save()
 
   return settle(function* () {
-    const changes = computeDirtyAttributes(target)
-    const write: Record<string, unknown> = {}
-    for (const field of fields) {
-      for (const key of encryptedAliases(field)) {
-        if (Object.hasOwn(changes, key))
-          write[key] = yield* wait(encryptValueInPlace(changes[key], field))
-      }
-    }
-    for (const [key, encrypted] of Object.entries(write))
-      target._attributes[key] = encrypted
-    let saved = false
     try {
-      const result = yield* wait(target.save())
-      saved = Boolean(result)
-      return result
+      return yield* wait(target.save())
     }
     finally {
-      for (const [key, encrypted] of Object.entries(write)) {
-        if (target._attributes[key] === encrypted)
-          target._attributes[key] = changes[key]
-        const original = target._original
-        if (saved && original && original[key] === encrypted)
-          original[key] = changes[key]
-      }
+      yield* wait(decryptAttrsInPlace(target, fields, encryptionSource(def)))
     }
   })
 }
@@ -1286,7 +1307,7 @@ function createSaveMethod(
     if (!setters || Object.keys(setters).length === 0 || typeof target.isDirty !== 'function') {
       const dirtyBeforeSave = computeDirtyAttributes(target)
       try {
-        const saved = yield* wait(keepWrapped(saveWithSensitiveAttributes(target), rawTarget, recv))
+        const saved = yield* wait(keepWrapped(saveInPlainText(target), rawTarget, recv))
         persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
         return saved
       }
@@ -1307,7 +1328,7 @@ function createSaveMethod(
     const attrObj = target._attributes as object | undefined
     if (attrObj) settersAlreadyApplied.add(attrObj)
     try {
-      const result = yield* wait(keepWrapped(saveWithSensitiveAttributes(target), rawTarget, recv))
+      const result = yield* wait(keepWrapped(saveInPlainText(target), rawTarget, recv))
       persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
       return result
     }
@@ -2997,7 +3018,7 @@ function wrapQueryBuilder(
             return writeResult(waits, () => v.apply(target, callArgs))
           if (propName === 'update' && callArgs[0] && typeof callArgs[0] === 'object') {
             return settle(function* () {
-              const values = yield* wait(encryptSensitivePayload(state.definition, callArgs[0]))
+              const values = yield* wait(encryptWritePayload(state.definition, callArgs[0]))
               return (yield* wait(v.call(target, values, ...callArgs.slice(1))))
             })
           }
@@ -3537,14 +3558,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           const castedData = defCasts && Object.keys(defCasts).length > 0
             ? castAttributes(finalData, defCasts, 'set')
             : finalData
-          const encryptedData: Record<string, unknown> = { ...castedData }
-          const encKeys = getEncryptedKeysForDefinition(definition)
-          for (const key of encKeys) {
-            for (const alias of encryptedAliases(key)) {
-              if (alias in encryptedData)
-                encryptedData[alias] = yield* wait(encryptValueInPlace(encryptedData[alias], sensitiveColumn(definition, key)))
-            }
-          }
+          const encryptedData = yield* wait(encryptWritePayload(definition, castedData))
           let expectedVersionRaw: unknown
           const setClauses: string[] = []
           const params: unknown[] = []
@@ -3741,7 +3755,6 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       const hasUuid = Boolean(traits?.useUuid)
       const tenancyCfg = resolveTenancyConfig(traits)
       const optLock = resolveOptimisticLockingConfig(traits)
-      const encryptedKeys = getEncryptedKeysForDefinition(definition)
       const now = sqlDateTime()
 
       const chunks: BulkChunk[] = []
@@ -3758,15 +3771,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           processed = castAttributes(processed, casts, 'set')
         const supplied = new Set(Object.keys(processed).filter(key => processed[key] !== undefined).map(toColumnName))
         processed = withDeclaredDefaults(definition, processed)
-        if (encryptedKeys.length > 0) {
-          processed = { ...processed }
-          for (const key of encryptedKeys) {
-            for (const alias of encryptedAliases(key)) {
-              if (alias in processed)
-                processed[alias] = await encryptValueInPlace(processed[alias], sensitiveColumn(definition, key))
-            }
-          }
-        }
+        processed = await encryptWritePayload(definition, processed)
         const snakeRow: Record<string, unknown> = {}
         for (const [k, v] of Object.entries(processed)) {
           const col = toColumnName(k)
@@ -3892,6 +3897,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           processed = castAttributes(processed, casts, 'set')
         processed = withDeclaredDefaults(definition, processed)
         processed = applyTenancyDefaultsToPayload(definition as Record<string, any>, processed)
+        processed = await encryptWritePayload(definition, processed)
         const snakeRow: Record<string, unknown> = {}
         for (const [k, v] of Object.entries(processed)) {
           const col = toColumnName(k)
@@ -4702,6 +4708,11 @@ function encryptedAliases(key: string): string[] {
   return snake === key ? [key] : [key, snake]
 }
 
+/** The model and table an attribute that fails to decrypt is reported under. */
+function encryptionSource(definition: { name: string, table?: string }): { model: string, table: string } {
+  return { model: definition.name, table: definition.table ?? snakeCase(`${definition.name}s`) }
+}
+
 /**
  * Decrypt a row's encrypted columns where they sit. Returns nothing when the
  * key was at hand, which it is in a running app, and a promise only when it
@@ -4712,14 +4723,19 @@ function decryptAttrsInPlace(row: any, encryptedKeys: ReadonlyArray<string>, sou
   return settle(function* () {
     // Stacks model instances carry their values on `_attributes`; plain rows
     // carry them at the top level. Try the proxy bag first.
-    const bag: Record<string, unknown> = (row as { _attributes?: Record<string, unknown> })._attributes
-      ?? (row as Record<string, unknown>)
+    const { _attributes: attributes, _original: original } = row as { _attributes?: Record<string, unknown>, _original?: Record<string, unknown> | null }
+    const bag: Record<string, unknown> = attributes ?? (row as Record<string, unknown>)
     for (const key of encryptedKeys) {
       for (const alias of encryptedAliases(key)) {
-        if (!(alias in bag)) continue
         const value = bag[alias]
-        if (!isEncrypted(value)) continue // plaintext or null — leave alone
-        bag[alias] = yield* wait(decryptValueInPlace(value, { ...source, attribute: key }))
+        const stored = attributes ? original?.[alias] : undefined
+        if (isEncrypted(value)) // plaintext or null — leave alone
+          bag[alias] = yield* wait(decryptValueInPlace(value, { ...source, attribute: key }))
+        // The value an insert left as the unchanged one is ciphertext as well.
+        // Left so, the attribute counted as changed and the next update of any
+        // other attribute wrote it again.
+        if (original && isEncrypted(stored))
+          original[alias] = stored === value ? bag[alias] : yield* wait(decryptValueInPlace(stored, { ...source, attribute: key }))
       }
     }
   })
@@ -4835,75 +4851,6 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
 }
 
 /**
- * Install write wrappers that encrypt configured columns before each
- * insert/update lands in the database. Idempotent against already-encrypted
- * values (see `encryptValue` in utils/encrypted.ts) so backfill scripts
- * that run twice won't double-wrap the ciphertext.
- */
-function wrapWritesWithEncryption(baseModel: Record<string, unknown>, encryptedKeys: ReadonlyArray<string>) {
-  if (encryptedKeys.length === 0) return
-
-  const encryptArg = (data: unknown): unknown => {
-    return settle(function* (): Generator<unknown, unknown, unknown> {
-      if (!data || typeof data !== 'object' || Array.isArray(data)) return data
-      const out = { ...(data as Record<string, unknown>) }
-      for (const key of encryptedKeys) {
-        // Callers write either spelling; both must reach the cipher.
-        for (const alias of encryptedAliases(key)) {
-          if (alias in out) out[alias] = (yield* wait(encryptValueInPlace(out[alias])))
-        }
-      }
-      return out
-    })
-  }
-
-  // `forceCreate` is in this list because the mass-assignment escape hatch is
-  // not an encryption escape hatch. A guarded, encrypted column (an API key,
-  // a provider secret) is written through exactly that path, and leaving it
-  // out stored the secret as plaintext. This wrapper installs last, so it
-  // sits outside the force helpers and their payload is encrypted before
-  // they ever see it.
-  const writeMethods = ['create', 'firstOrCreate', 'updateOrCreate', 'forceCreate']
-  const originalCreateMany = baseModel.createMany
-  if (typeof originalCreateMany === 'function') {
-    baseModel.createMany = function (items: unknown[], ...rest: unknown[]) {
-      const self = this
-      return settle(function* () {
-        const encrypted = Array.isArray(items) ? (yield* wait(waitAll(items.map(encryptArg)))) : items
-        return (yield* wait((originalCreateMany as Function).call(self, encrypted, ...rest)))
-      })
-    }
-  }
-  for (const method of writeMethods) {
-    const original = baseModel[method]
-    if (typeof original !== 'function') continue
-    baseModel[method] = function (...args: any[]) {
-      const self = this
-      return settle(function* () {
-        args[0] = (yield* wait(encryptArg(args[0])))
-        // updateOrCreate / firstOrCreate take a second arg with values; encrypt
-        // those too so backfilled defaults are safe.
-        if (args[1]) args[1] = (yield* wait(encryptArg(args[1])))
-        return (yield* wait((original as Function).apply(self, args)))
-      })
-    }
-  }
-
-  // Same for the (id, data) shaped updates, force included.
-  for (const method of ['update', 'forceUpdate']) {
-    const original = baseModel[method]
-    if (typeof original !== 'function') continue
-    baseModel[method] = function (id: number | string, data: Record<string, unknown>) {
-      const self = this
-      return settle(function* () {
-        const enc = ((yield* wait(encryptArg(data)))) as Record<string, unknown>
-        return (yield* wait((original as Function).call(self, id, enc)))
-      })
-    }
-  }
-}
-
-/**
  * Wrap the static write entry points so every write payload is filtered
  * through `applyMassAssignmentRules` AND through `applyDefinedSetters`
  * before it can hit the database. The wrapper runs *before* the cast
@@ -4936,7 +4883,7 @@ function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, defini
     if (optLockCfg && (prepared[optLockCfg.column] === undefined || prepared[optLockCfg.column] === null)) {
       prepared = { ...prepared, [optLockCfg.column]: 1 }
     }
-    return (yield* wait(encryptSensitivePayload(definition, prepared)))
+    return prepared
   })
 
   const origCreate = baseModel.create
@@ -5959,7 +5906,8 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   const activityTrailHooks = activityOptions ? activityLogHooks(definition.name, trailPrimaryKey, activityOptions, trailHidden) : undefined
 
   const userHooks = (definition as unknown as BQBModelDefinition).hooks
-  const hooks = mergeModelHooks(userHooks, classObserverHooks, observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'])
+  const encryption = encryptionHooks(definition)
+  const hooks = mergeModelHooks(encryption.first, userHooks, classObserverHooks, observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'], encryption.last)
 
   // Build trait methods based on model config. Computed early (before
   // `defWithHooks`/`createModel`) and stamped onto `definition` itself so
@@ -6053,10 +6001,9 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
     wrapQueryMethodsWithCasts(baseModel, definition.casts)
   }
 
-  // Encrypted-attribute wrappers run AFTER cast wrappers so the encrypt
-  // step sees the already-cast (post-`set`) value before persisting, and
-  // the decrypt step yields plaintext into the cast layer's `get` for
-  // type coercion. Models with no `encrypted: true` attributes pay nothing.
+  // The decrypt wrappers run AFTER the cast wrappers, so the cast layer's
+  // `get` is given plaintext. Encryption is not a wrapper: it is the last step
+  // of each write (see encryptWritePayload), past the casts and the hooks.
   const encryptedKeys = collectEncryptedAttributes(definition)
   // A value encrypted at rest is not written to a log in plaintext either: the
   // logger redacts these fields wherever a line carries them (#3612). Hidden
@@ -6065,12 +6012,11 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   addScrubFields(...encryptedKeys)
   // Every table, encrypted columns or not: encryptRow() refuses a table it has
   // never heard of rather than taking it for one with none (#3359).
-  const encryptedTable = definition.table ?? snakeCase(`${definition.name}s`)
-  registerEncryptedTable(encryptedTable, definition.name, encryptedKeys, sensitiveAttributes(definition))
+  const encrypted = encryptionSource(definition)
+  registerEncryptedTable(encrypted.table, definition.name, encryptedKeys, sensitiveAttributes(definition))
   if (encryptedKeys.length > 0) {
-    wrapWritesWithEncryption(baseModel, encryptedKeys.filter(name => !sensitiveColumn(definition, name)))
     // The model and table name an attribute that fails to decrypt (#3615).
-    wrapReadsWithEncryption(baseModel, encryptedKeys, { model: definition.name, table: encryptedTable })
+    wrapReadsWithEncryption(baseModel, encryptedKeys, encrypted)
   }
 
   // Soft-deletes runs *before* trait methods so that the static
