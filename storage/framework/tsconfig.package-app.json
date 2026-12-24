@@ -1,18 +1,27 @@
 {
   // Framework-provided defaults for application code when Stacks is installed
   // from npm. Published @stacksjs packages resolve through their package
-  // exports, while application aliases use `${configDir}` so the same file
+  // exports, while application paths use `${configDir}` so the same file
   // works whether extended directly from
   // `@stacksjs/defaults/project/storage/framework/tsconfig.app.json` or from
   // a legacy `./storage/framework/tsconfig.app.json` copy.
+  //
+  // No `rootDir`: `${configDir}` is the folder of whichever config extends this
+  // one, so a nested config (`tests/tsconfig.json` extending the root) rooted
+  // itself at its own folder and failed with TS6059 on every app file. Unset,
+  // it already defaults to the project for the root config.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["esnext", "dom"],
-    "rootDir": "${configDir}",
     // Not incremental, for the reason spelled out in tsconfig.app.json: the
     // cache reports a false green after the auto-import barrels are
     // regenerated. stacksjs/stacks#2405.
     "incremental": false,
+    // For `tsc` only. Bun neither expands `${configDir}` nor follows an
+    // `extends` that names a package, so an app also states these in its own
+    // root tsconfig.json, relative to it. `buddy new` and `buddy upgrade` write
+    // that block from APP_PATH_ALIASES in
+    // core/actions/src/upgrade/package-project.ts; keep the two in step.
     "paths": {
       "Actions/*": ["${configDir}/app/Actions/*"],
       "Commands/*": ["${configDir}/app/Commands/*"],
