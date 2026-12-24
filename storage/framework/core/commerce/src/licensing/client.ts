@@ -94,6 +94,10 @@ export interface LicenseStanding {
   updatesUntil: string | null
   expiresAt: string | null
   lastCheckedAt: string | null
+  /** When the offline grace window ends (ISO 8601 UTC), if known. */
+  checkBy?: string | null
+  /** True when the local clock appears significantly earlier than token issuance. */
+  clockSkewed?: boolean
   /** The answer came from the stored token because the server could not be reached. */
   offline: boolean
 }
@@ -105,8 +109,8 @@ export type ActivateResult =
 export interface LicenseClient {
   /** Activate a key on this device and store the token. Refused beyond the device limit, naming the devices in use. */
   activate: (key: string, device: LicenseDevice) => Promise<ActivateResult>
-  /** Give this device's slot back and forget the license here. */
-  release: () => Promise<{ ok: boolean, message?: string }>
+  /** Give this device's slot back and forget the license here. Pass `{ localOnly: true }` to clear local storage even when offline. */
+  release: (options?: { localOnly?: boolean }) => Promise<{ ok: boolean, message?: string }>
   /**
    * Where the license stands. Reads the stored token; asks the server again
    * when a check is due and `online` is not false. Never throws for a network
@@ -195,6 +199,8 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
       updatesUntil: payload.updatesUntil,
       expiresAt: payload.expiresAt,
       lastCheckedAt: state.lastCheckedAt,
+      ...(standing.checkBy ? { checkBy: standing.checkBy } : {}),
+      ...(standing.clockSkewed ? { clockSkewed: true } : {}),
       offline,
     }
   }
@@ -253,18 +259,20 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
       return { ok: true, standing }
     },
 
-    async release() {
+    async release(releaseOptions = {}) {
       const state = await load()
       if (!state)
         return { ok: true }
-      try {
-        const { data, status } = await post('/deactivate', { key: state.key, deviceHash: hashDeviceId(state.deviceId) })
-        if (!data.ok && status !== 404)
-          return { ok: false, message: typeof data.message === 'string' ? data.message : `Release failed with HTTP ${status}` }
-      }
-      catch (error) {
-        // The slot is only free once the server knows, so keep the license here.
-        return { ok: false, message: `The license server could not be reached: ${error instanceof Error ? error.message : String(error)}` }
+      if (!releaseOptions.localOnly) {
+        try {
+          const { data, status } = await post('/deactivate', { key: state.key, deviceHash: hashDeviceId(state.deviceId) })
+          if (!data.ok && status !== 404)
+            return { ok: false, message: typeof data.message === 'string' ? data.message : `Release failed with HTTP ${status}` }
+        }
+        catch (error) {
+          // The slot is only free once the server knows, so keep the license here unless localOnly was explicitly requested.
+          return { ok: false, message: `The license server could not be reached: ${error instanceof Error ? error.message : String(error)}` }
+        }
       }
       await options.storage.delete(name)
       return { ok: true }

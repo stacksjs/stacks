@@ -86,6 +86,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export const OFFLINE_GRACE_DAYS = 30
 /** How often an online app asks the server again. */
 export const RECHECK_DAYS = 7
+/** Maximum tolerable clock skew (5 minutes) before flagging a backdated system clock. */
+export const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000
 
 /** A new signing keypair, encoded the way `signLicenseToken` and `verifyLicenseToken` read them. */
 export function generateLicenseSigningKeypair(keyId: string = `license-${new Date().toISOString().slice(0, 10)}`): LicenseSigningKeypair {
@@ -248,6 +250,10 @@ export interface TokenStanding {
   perpetual: boolean
   /** The app should ask the server again when it can. */
   recheckDue: boolean
+  /** When the offline grace window ends (ISO 8601 UTC). */
+  checkBy?: string
+  /** True when the local clock appears significantly earlier than `issuedAt`. */
+  clockSkewed?: boolean
 }
 
 /**
@@ -257,7 +263,8 @@ export interface TokenStanding {
  *   expires for the builds it covers, online or not.
  * - Any other token works until its license expires, and offline until
  *   `checkBy` (30 days after it was issued).
- * - `recheckDue` turns true 7 days after the last successful check.
+ * - `recheckDue` turns true 7 days after the last successful check, or if
+ *   the system clock appears backdated before the token's `issuedAt`.
  */
 export function tokenStanding(
   payload: LicenseTokenPayload,
@@ -266,17 +273,19 @@ export function tokenStanding(
   const now = (options.now ?? new Date()).getTime()
   const entitled = isEntitled(payload, options.buildDate)
   const perpetual = payload.expiresAt === null
-  const last = options.lastCheckedAt ? new Date(options.lastCheckedAt).getTime() : Date.parse(payload.issuedAt)
-  const recheckDue = Number.isNaN(last) || now - last >= RECHECK_DAYS * DAY_MS
+  const issuedAt = Date.parse(payload.issuedAt)
+  const clockSkewed = !Number.isNaN(issuedAt) && now < issuedAt - CLOCK_SKEW_TOLERANCE_MS
+  const last = options.lastCheckedAt ? new Date(options.lastCheckedAt).getTime() : issuedAt
+  const recheckDue = clockSkewed || Number.isNaN(last) || now - last >= RECHECK_DAYS * DAY_MS
 
   if (perpetual) {
     // Owned outright: the builds it covers stay unlocked with no clock. A
     // build it does not cover is the free tier, however recent the check.
-    return { licensed: true, pro: entitled, reason: entitled ? 'ok' : 'not-entitled', perpetual, recheckDue }
+    return { licensed: true, pro: entitled, reason: entitled ? 'ok' : 'not-entitled', perpetual, recheckDue, checkBy: payload.checkBy, ...(clockSkewed ? { clockSkewed: true } : {}) }
   }
   if (now > Date.parse(payload.expiresAt!))
-    return { licensed: false, pro: false, reason: 'expired', perpetual, recheckDue: true }
+    return { licensed: false, pro: false, reason: 'expired', perpetual, recheckDue: true, checkBy: payload.checkBy, ...(clockSkewed ? { clockSkewed: true } : {}) }
   if (now > Date.parse(payload.checkBy))
-    return { licensed: false, pro: false, reason: 'check-overdue', perpetual, recheckDue: true }
-  return { licensed: true, pro: entitled, reason: entitled ? 'ok' : 'not-entitled', perpetual, recheckDue }
+    return { licensed: false, pro: false, reason: 'check-overdue', perpetual, recheckDue: true, checkBy: payload.checkBy, ...(clockSkewed ? { clockSkewed: true } : {}) }
+  return { licensed: true, pro: entitled, reason: entitled ? 'ok' : 'not-entitled', perpetual, recheckDue, checkBy: payload.checkBy, ...(clockSkewed ? { clockSkewed: true } : {}) }
 }
