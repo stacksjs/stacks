@@ -36,6 +36,8 @@ export type GateDecision =
   | { allow: false, reason: 'registration-disabled' }
   /** Send them to set up the second factor they must have and do not (stacksjs/stacks#3601). */
   | { allow: false, reason: 'mfa-enrollment' }
+  /** Send them to choose a new password (`requirePasswordChange()`). */
+  | { allow: false, reason: 'password-change' }
 
 export interface GateOptions {
   /** Page paths that must render for a signed-out visitor. */
@@ -53,6 +55,14 @@ export interface GateOptions {
   enrollmentPending?: (user: unknown) => Promise<boolean> | boolean
   /** The one page a user who must enroll may see. Defaults to `/two-factor/setup`. */
   enrollPath?: string
+  /**
+   * Whether a signed-in user must choose a new password before seeing any
+   * page but `changePasswordPath`. Asked before `enrollmentPending`: when both
+   * are due the password comes first.
+   */
+  passwordChangePending?: (user: unknown) => Promise<boolean> | boolean
+  /** The one page a user who must change their password may see. Defaults to `/password/change`. */
+  changePasswordPath?: string
 }
 
 /**
@@ -232,6 +242,14 @@ export async function decideDashboardAccess(
 
   if (!user)
     return { allow: false, reason: 'invalid-session' }
+
+  // Signed in with a password they have to replace: the change page is the one
+  // page they may see until they did.
+  if (options.passwordChangePending && await options.passwordChangePending(user)) {
+    return pathname === (options.changePasswordPath ?? '/password/change')
+      ? { allow: true, reason: 'authenticated' }
+      : { allow: false, reason: 'password-change' }
+  }
 
   // Signed in, and required to have a second factor it does not have: the
   // enrollment page is the one page it may see until it has one.

@@ -12,6 +12,7 @@ import { revokeAccountCredentials, sendPasswordChangedNotification } from './cre
 import { announceSecurityEvent } from '../security-events'
 import type { PasswordRule } from '../password-checks'
 import { passwordProblem, passwordRuleMessage, rememberReplacedPassword, reusesRecentPassword } from '../password-checks'
+import { mustChangePassword, passwordChanged } from '../password-change'
 import { passwordPolicy } from '../password-policy'
 
 export { changePassword, revokeAccountCredentials, sendPasswordChangedNotification } from './credentials'
@@ -428,7 +429,10 @@ const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
 
       // Only with a live link: compared before it, the answer would tell
       // anyone whether a guess was one of the account's passwords.
-      if (await reusesRecentPassword(Number(user.id), newPassword, user.password, policy))
+      // An account that must choose a new password cannot keep the one it was
+      // given, whatever the policy says about history.
+      if ((mustChangePassword(user as Record<string, unknown>) && await verifyHash(newPassword, String(user.password)))
+        || await reusesRecentPassword(Number(user.id), newPassword, user.password, policy))
         return { success: false as const, message: passwordRuleMessage('reused', policy), reason: 'password-policy' as const, rule: 'reused' as const }
 
       const hashedPassword = await makeHash(newPassword)
@@ -438,7 +442,7 @@ const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
         return { success: false as const, message: 'Invalid or expired reset token' }
 
       const updated = await trx.updateTable('users')
-        .set({ password: hashedPassword })
+        .set({ password: hashedPassword, ...passwordChanged(user as Record<string, unknown>) } as never)
         .where('id', '=', user.id)
         .execute()
       if (mutationCount(updated) !== 1)

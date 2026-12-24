@@ -114,7 +114,7 @@ const apiBase = resolveApiBase(config.ports?.api)
 // The app's own `proxy` config, so a plain `GET /health` on the API process
 // stays reachable from here exactly as it is from the public site.
 const apiProxyRules = resolveApiProxyRules(config.server?.proxy)
-const { Auth, hasAnyRole, MFA_ENROLLMENT_PATH, mfaEnrollmentPending } = await import('@stacksjs/auth')
+const { Auth, hasAnyRole, MFA_ENROLLMENT_PATH, mfaEnrollmentPending, PASSWORD_CHANGE_PATH, passwordChangePending } = await import('@stacksjs/auth')
 const { passwordProtection, registerPeerSource, resolveDashboardAccess, withPasswordProtection } = await import('@stacksjs/router')
 const { serve } = await import('bun-plugin-stx/serve')
 
@@ -232,6 +232,9 @@ const server = await serve({
           // second factor it must have sees the enrollment page and nothing else.
           enrollmentPending: user => mfaEnrollmentPending(user as { id: unknown }),
           enrollPath: MFA_ENROLLMENT_PATH,
+          // An account whose password someone else set chooses its own first.
+          passwordChangePending: user => passwordChangePending(user as { id: unknown }),
+          changePasswordPath: PASSWORD_CHANGE_PATH,
         },
       )
 
@@ -280,11 +283,11 @@ const server = await serve({
         return uncheckedSignInResponse()
       }
 
-      if (decision.reason === 'mfa-enrollment') {
+      if (decision.reason === 'mfa-enrollment' || decision.reason === 'password-change') {
         return new Response(null, {
           status: 302,
           headers: {
-            'location': `${MFA_ENROLLMENT_PATH}?next=${encodeURIComponent(url.pathname + url.search)}`,
+            'location': `${decision.reason === 'password-change' ? PASSWORD_CHANGE_PATH : MFA_ENROLLMENT_PATH}?next=${encodeURIComponent(url.pathname + url.search)}`,
             'cache-control': 'no-store, private',
           },
         })

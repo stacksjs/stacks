@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, resolveBrowserSessionPolicy, withMagicLink } from '@stacksjs/auth'
+import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, passwordChangePending, resolveBrowserSessionPolicy, withMagicLink } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { getCurrentRequest, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
@@ -90,6 +90,7 @@ export default new Action({
     // Signed in, and required to have a second factor it does not have yet
     // (stacksjs/stacks#3601).
     const enroll = await mfaEnrollmentPending(grant.userId)
+    const changePassword = await passwordChangePending(grant.userId)
 
     const res = response.json({
       access_token: result.token,
@@ -103,6 +104,7 @@ export default new Action({
         name: result.user?.name,
       },
       ...(enroll ? { mfa_enrollment_required: true } : {}),
+      ...(changePassword ? { password_change_required: true } : {}),
     }, {
       headers: {
         'Set-Cookie': authCookieForBrowserSession(result.token, result.expiresIn),

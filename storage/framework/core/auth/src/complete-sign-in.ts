@@ -24,6 +24,7 @@ export interface CompleteSignInDeps {
   createTwoFactorChallenge?: (userId: number, options?: { remembered?: boolean }) => Promise<string>
   passkeySignInRequired?: (userId: number) => Promise<boolean>
   mfaEnrollmentPending?: (userId: number) => Promise<boolean>
+  passwordChangePending?: (userId: number) => Promise<boolean>
   loginUsingId?: (
     userId: number,
     options?: CompleteSignInTokenOptions,
@@ -37,6 +38,8 @@ export type CompleteSignInDecision
       kind: 'login'
       result: CompleteSignInLoginResult
       mfaEnrollmentRequired: boolean
+      /** The account must choose a new password first (`requirePasswordChange()`). */
+      passwordChangeRequired: boolean
       remembered: boolean
     }
     | { kind: 'failed' }
@@ -89,10 +92,14 @@ export async function completeSignInForUser(
   const checkMfaEnroll = deps.mfaEnrollmentPending
     ?? (await import('./mfa')).mfaEnrollmentPending
   const mfaEnrollmentRequired = await checkMfaEnroll(userId)
+  const checkPasswordChange = deps.passwordChangePending
+    ?? (await import('./password-change')).passwordChangePending
+  const passwordChangeRequired = await checkPasswordChange(userId)
   return {
     kind: 'login',
     result,
     mfaEnrollmentRequired,
+    passwordChangeRequired,
     remembered: policy.remembered,
   }
 }

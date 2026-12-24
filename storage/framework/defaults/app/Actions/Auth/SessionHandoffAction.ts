@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, authCookieForBrowserSession, clearSessionHandoffCookie, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, readSessionHandoffCookie, redeemSessionHandoff, resolveBrowserSessionPolicy } from '@stacksjs/auth'
+import { Auth, authCookieForBrowserSession, clearSessionHandoffCookie, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, passwordChangePending, readSessionHandoffCookie, redeemSessionHandoff, resolveBrowserSessionPolicy } from '@stacksjs/auth'
 import { createCsrfCookie } from '@stacksjs/router/csrf'
 
 /**
@@ -87,6 +87,7 @@ export default new Action({
     // Signed in, and required to have a second factor it does not have yet
     // (stacksjs/stacks#3601).
     const enroll = await mfaEnrollmentPending(handoff.userId)
+    const changePassword = await passwordChangePending(handoff.userId)
     return json({
       access_token: result.token,
       refresh_token: result.refreshToken,
@@ -99,6 +100,7 @@ export default new Action({
         name: user?.name,
       },
       ...(enroll ? { mfa_enrollment_required: true } : {}),
+      ...(changePassword ? { password_change_required: true } : {}),
     }, headers)
   },
 })

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 
 // The default auth routes (stacksjs/stacks#3601), visited by an account that
 // must have a second factor and has none. Every route that needs a signed-in
-// account refuses it, except the ones marked `auth:enrolling`. Which routes
+// account refuses it, except the ones marked `auth:enrolling` or
+// `auth:changing-password`. Which routes
 // need a signed-in account is measured rather than read from the file: they
 // are the ones the auth middleware refuses an invalid token on.
 const database = process.env.DB_DATABASE_PATH
@@ -27,7 +28,7 @@ const { makeHash } = await import('@stacksjs/security')
 const { ensureFrameworkAuthTables } = await import('../helpers/auth-schema')
 const { Auth } = await import('../../src/authentication')
 
-/** The routes an account that has to enroll still reaches: enrolling, who it is, signing out. */
+/** The routes an account that has to enroll still reaches: enrolling, who it is, its password, signing out. */
 const ENROLLING = [
   'GET /generate-registration-options',
   'POST /verify-registration',
@@ -35,6 +36,7 @@ const ENROLLING = [
   'POST /enable-two-factor',
   'GET /two-factor',
   'GET /me',
+  'PUT /me/password',
   'POST /logout',
   'POST /logout-all',
   'POST /auth/passkeys/registration/options',

@@ -125,6 +125,10 @@ export * from './session-policy'
 // that has none gets everywhere but enrollment (stacksjs/stacks#3601).
 export * from './mfa'
 
+// Required password change: an account someone else set a password for
+// chooses its own before it can do anything else.
+export * from './password-change'
+
 // Security events: sign-ins, refused sign-ins, sign-outs, MFA, roles,
 // permissions, tokens and API keys, recorded in `security_events` when a
 // compliance profile or `auth.securityEvents` asks for it.

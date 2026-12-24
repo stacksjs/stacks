@@ -26,6 +26,7 @@ export type DefaultViewsSetting = boolean | string[]
  * `POST /login`, `/register` to `POST /register`, `/forgot-password` to
  * `POST /password/forgot`, `/confirm-password` to `POST /confirm-password`,
  * `/password/reset/{token}` to `POST /password/reset`,
+ * `/password/change` to `PUT /me/password`,
  * `/auth/magic/{token}` to `POST /auth/magic-link/consume`, and
  * `/two-factor/setup` to `POST /generate-two-factor-secret` and
  * `POST /enable-two-factor`.

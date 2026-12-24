@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, resolveBrowserSessionPolicy } from '@stacksjs/auth'
+import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, passwordChangePending, resolveBrowserSessionPolicy } from '@stacksjs/auth'
 import { getCurrentRequest, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import { createCsrfCookie } from '@stacksjs/router/csrf'
@@ -90,6 +90,8 @@ export default new Action({
     // Signed in, and required to have a second factor it does not have yet:
     // the page sends the person to set one up (stacksjs/stacks#3601).
     const enroll = user ? await mfaEnrollmentPending(Number(user.id)) : false
+    // Or with a password somebody else set, to choose their own first.
+    const changePassword = user ? await passwordChangePending(Number(user.id)) : false
 
     // OAuth2-compatible payload. Clients should:
     //   - Send `Authorization: Bearer <access_token>` for API calls.
@@ -121,6 +123,7 @@ export default new Action({
         name: user?.name,
       },
       ...(enroll ? { mfa_enrollment_required: true } : {}),
+      ...(changePassword ? { password_change_required: true } : {}),
     }, {
       headers: {
         'Set-Cookie': authCookieForBrowserSession(result.token, result.expiresIn),

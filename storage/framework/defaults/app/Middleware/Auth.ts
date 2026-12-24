@@ -1,6 +1,7 @@
 import { Auth } from '@stacksjs/auth/authentication'
 import { authCookieName } from '@stacksjs/auth/cookie'
 import { refuseUntilEnrolled } from '@stacksjs/auth/mfa'
+import { refuseUntilPasswordChanged } from '@stacksjs/auth/password-change'
 import {
   clearRememberCookie,
   extractRememberCookie,
@@ -142,7 +143,10 @@ export default new Middleware({
 
   async handle(request) {
     await authenticate(request)
-    // Signed in. An account that must have a second factor and has none gets
+    // Signed in. An account that must choose a new password gets no further
+    // than the routes marked `auth:changing-password`.
+    await refuseUntilPasswordChanged(request as never, (request as any)._authenticatedUser)
+    // An account that must have a second factor and has none gets
     // no further than the routes marked `auth:enrolling` (stacksjs/stacks#3601).
     await refuseUntilEnrolled(request as never, (request as any)._authenticatedUser)
   },

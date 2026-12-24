@@ -287,8 +287,8 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
       const authRoutes = readFileSync(join(REPO_ROOT, 'storage/framework/defaults/routes/auth.ts'), 'utf8')
       // `auth:enrolling`: support can stop viewing an account that still has
       // a second factor to enroll (stacksjs/stacks#3601).
-      expect(authRoutes).toContain("route.get('/api/auth/impersonation/status', 'Actions/Auth/ImpersonationStatusAction').middleware('auth:enrolling')")
-      expect(authRoutes).toContain("route.post('/api/auth/impersonation/stop', 'Actions/Auth/StopImpersonationAction').middleware('auth:enrolling')")
+      expect(authRoutes).toContain("route.get('/api/auth/impersonation/status', 'Actions/Auth/ImpersonationStatusAction').middleware('auth:changing-password')")
+      expect(authRoutes).toContain("route.post('/api/auth/impersonation/stop', 'Actions/Auth/StopImpersonationAction').middleware('auth:changing-password')")
     })
 
     it('returns 401 when unauthenticated', async () => {

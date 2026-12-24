@@ -15,6 +15,7 @@
 import { db } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { mfaRequirement } from './mfa-policy'
+import { CHANGING_PASSWORD } from './password-change'
 import { getUserRoles } from './rbac'
 
 // Read from config alone, so `buddy compliance:check` can ask without a database.
@@ -181,7 +182,9 @@ export class MfaEnrollmentRequiredError extends HttpError {
  * has one.
  */
 export async function refuseUntilEnrolled(request: { _middlewareParams?: Record<string, unknown> } | null | undefined, account: MfaAccount): Promise<void> {
-  if (request?._middlewareParams?.auth === MFA_ENROLLING)
+  // A route for changing a required password is open to it too: when both are
+  // due the password comes first (`./password-change`).
+  if (request?._middlewareParams?.auth === MFA_ENROLLING || request?._middlewareParams?.auth === CHANGING_PASSWORD)
     return
   if (await mfaEnrollmentPending(account))
     throw new MfaEnrollmentRequiredError()

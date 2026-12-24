@@ -2,6 +2,7 @@ import { report } from '@stacksjs/logging'
 import { Auth } from './authentication'
 import { authCookieName } from './cookie-auth'
 import { MFA_ENROLLMENT_PATH, mfaEnrollmentPending } from './mfa'
+import { PASSWORD_CHANGE_PATH, passwordChangePending } from './password-change'
 import { sessionEndOf } from './tokens'
 
 /**
@@ -46,6 +47,12 @@ export interface PageGateOptions {
    * `/two-factor/setup`, the one page such a visitor may see.
    */
   enrollTo?: string
+  /**
+   * Where `auth` sends a signed-in visitor who must choose a new password,
+   * with `?next=` added. Defaults to `/password/change`, the one page such a
+   * visitor may see. It comes before `enrollTo` when both are due.
+   */
+  changePasswordAt?: string
   /**
    * Resolves a token to its user, or to undefined for anything invalid.
    * Throw only when the token could not be checked: `auth` then answers 503
@@ -95,6 +102,7 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
   const redirectTo = options.redirectTo ?? '/login'
   const home = options.home ?? '/'
   const enrollTo = options.enrollTo ?? MFA_ENROLLMENT_PATH
+  const changePasswordAt = options.changePasswordAt ?? PASSWORD_CHANGE_PATH
   const validate = options.validate ?? (token => Auth.getUserFromToken(token))
 
   /** A lookup that failed: reported with stack/context, and answered as neither signed in nor signed out. */
@@ -156,11 +164,11 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
     return ended ? `${redirectTo}${redirectTo.includes('?') ? '&' : '?'}signed_out=${ended}` : redirectTo
   }
 
-  /** Whether the request is for the enrollment page itself, with or without a trailing slash. */
-  function isEnrollmentPage(req: Request): boolean {
+  /** Whether the request is for this page itself, with or without a trailing slash. */
+  function isPage(req: Request, page: string): boolean {
     try {
       const pathname = new URL(req.url).pathname
-      return (pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname) === enrollTo
+      return (pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname) === page
     }
     catch {
       return false
@@ -172,13 +180,19 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
       if (user === UNCHECKED)
         return uncheckedSignInResponse()
       if (user) {
-        // Signed in, but required to have a second factor it does not have:
-        // enrollment is the only page it may see until it has one. Only the
-        // default validation knows the account behind the token.
-        if (!options.validate && !isEnrollmentPage(req)) {
+        // Signed in, but required to choose a new password, or to have a
+        // second factor it does not have: that page is the only one it may
+        // see until it did. Only the default validation knows the account
+        // behind the token.
+        if (!options.validate) {
           try {
-            if (await mfaEnrollmentPending(user as { id: unknown }))
+            if (await passwordChangePending(user as { id: unknown })) {
+              if (!isPage(req, changePasswordAt))
+                return ctx.redirect(changePasswordAt)
+            }
+            else if (!isPage(req, enrollTo) && await mfaEnrollmentPending(user as { id: unknown })) {
               return ctx.redirect(enrollTo)
+            }
           }
           catch (error) {
             unchecked(error)

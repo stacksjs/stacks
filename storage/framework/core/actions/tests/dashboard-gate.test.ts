@@ -193,6 +193,24 @@ describe('a second factor to enroll (stacksjs/stacks#3601)', () => {
   })
 })
 
+describe('a password to change', () => {
+  const pending = async () => true
+
+  test('sends the user to the change page from every other page, and lets them see that one', async () => {
+    for (const path of ['/', '/messages', '/two-factor/setup'])
+      expect(await decideDashboardAccess(get(path, 'valid-token'), onlyValid, { passwordChangePending: pending })).toEqual({ allow: false, reason: 'password-change' })
+    for (const path of ['/password/change', '/password/change/'])
+      expect(await decideDashboardAccess(get(path, 'valid-token'), onlyValid, { passwordChangePending: pending, enrollmentPending: pending })).toEqual({ allow: true, reason: 'authenticated' })
+  })
+
+  test('comes before a second factor, and changes nothing for anyone else', async () => {
+    expect(await decideDashboardAccess(get('/', 'valid-token'), onlyValid, { passwordChangePending: pending, enrollmentPending: pending })).toEqual({ allow: false, reason: 'password-change' })
+    expect(await decideDashboardAccess(get('/', 'valid-token'), onlyValid, { passwordChangePending: async () => false, enrollmentPending: pending })).toEqual({ allow: false, reason: 'mfa-enrollment' })
+    expect(await decideDashboardAccess(get('/', 'valid-token'), onlyValid, { passwordChangePending: async () => false })).toEqual({ allow: true, reason: 'authenticated' })
+    expect(await decideDashboardAccess(get('/password/change'), onlyValid, { passwordChangePending: pending })).toEqual({ allow: false, reason: 'no-session' })
+  })
+})
+
 describe('what the router owns', () => {
   test('API paths pass through to be authenticated there', async () => {
     // These return 401 on their own terms; gating them here would either

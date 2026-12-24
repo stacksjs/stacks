@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, authCookieForBrowserSession, resolveBrowserSessionPolicy, verifyTwoFactorCredential, withTwoFactorChallenge } from '@stacksjs/auth'
+import { Auth, authCookieForBrowserSession, passwordChangePending, resolveBrowserSessionPolicy, verifyTwoFactorCredential, withTwoFactorChallenge } from '@stacksjs/auth'
 import { getCurrentRequest, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import { createCsrfCookie } from '@stacksjs/router/csrf'
@@ -49,6 +49,9 @@ export default new Action({
       return response.unauthorized('Invalid or expired login attempt. Please sign in again.')
 
     const user = result.user
+    // Signed in with a password somebody else set: the page sends the person
+    // to choose their own.
+    const changePassword = user ? await passwordChangePending(Number(user.id)) : false
 
     // This is where a 2FA account's session actually begins — LoginAction
     // deliberately mints nothing for these users until the code is verified —
@@ -65,6 +68,7 @@ export default new Action({
         email: user?.email,
         name: user?.name,
       },
+      ...(changePassword ? { password_change_required: true } : {}),
     }, {
       headers: {
         'Set-Cookie': authCookieForBrowserSession(result.token, result.expiresIn),

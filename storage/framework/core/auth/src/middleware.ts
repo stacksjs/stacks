@@ -2,6 +2,7 @@ import type { AuthenticatedUser } from '@stacksjs/types'
 import { Auth } from './authentication'
 import { authCookieToken } from './cookie'
 import { mfaEnrollmentPending, refuseUntilEnrolled } from './mfa'
+import { passwordChangePending, refuseUntilPasswordChanged } from './password-change'
 import { requestToken } from './request-token'
 import { sessionUser } from './session-auth'
 
@@ -63,6 +64,10 @@ export async function authMiddleware(request: AuthMiddlewareRequest): Promise<vo
   // Get and store the access token for ability checks
   const accessToken = bearerToken ? await Auth.currentAccessToken() : undefined
   req._currentAccessToken = accessToken
+
+  // An account that must choose a new password gets no further than the routes
+  // marked `auth:changing-password`.
+  await refuseUntilPasswordChanged(req, user as { id: unknown })
 
   // An account that must have a second factor and has none gets no further
   // than the routes marked `auth:enrolling` (stacksjs/stacks#3601).
@@ -132,8 +137,8 @@ export async function authenticatedUser<TUser = AuthenticatedUser>(request: Auth
  * first, then the database session. A missing, expired or invalid credential
  * is simply nobody, never an error, and an invalid explicit token does not
  * fall through to the session. So is an account that must enroll a second
- * factor and has not (stacksjs/stacks#3601): it is signed in for enrollment
- * and nothing else. A lookup the database could not answer throws: nobody
+ * factor and has not (stacksjs/stacks#3601), or that must choose a new
+ * password: it is signed in for that and nothing else. A lookup the database could not answer throws: nobody
  * would be a guess.
  */
 export async function optionalRequestUser<TUser = AuthenticatedUser>(request: AuthMiddlewareRequest | null | undefined): Promise<TUser | undefined> {
@@ -148,7 +153,9 @@ export async function optionalRequestUser<TUser = AuthenticatedUser>(request: Au
   if (!bearerToken && !sessionId)
     return undefined
   const user = bearerToken ? await Auth.getUserFromToken(bearerToken) : await sessionUser(sessionId!)
-  return isUserLike(user) && !await mfaEnrollmentPending(user as { id: unknown }) ? user as TUser : undefined
+  if (!isUserLike(user) || await passwordChangePending(user as { id: unknown }) || await mfaEnrollmentPending(user as { id: unknown }))
+    return undefined
+  return user as TUser
 }
 
 /**

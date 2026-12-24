@@ -12,6 +12,7 @@ describe('completeSignInForUser()', () => {
         createTwoFactorChallenge: async (_id, opts) => `challenge:${opts?.remembered ? 'rem' : 'std'}`,
         passkeySignInRequired: async () => false,
         mfaEnrollmentPending: async () => false,
+        passwordChangePending: async () => false,
         loginUsingId: async () => {
           loginCalled = true
           return null
@@ -35,6 +36,7 @@ describe('completeSignInForUser()', () => {
         getTwoFactorState: async () => ({ enabled: false }),
         passkeySignInRequired: async () => true,
         mfaEnrollmentPending: async () => false,
+        passwordChangePending: async () => false,
         loginUsingId: async () => {
           loginCalled = true
           return null
@@ -53,6 +55,7 @@ describe('completeSignInForUser()', () => {
         getTwoFactorState: async () => ({ enabled: false }),
         passkeySignInRequired: async () => false,
         mfaEnrollmentPending: async () => true,
+        passwordChangePending: async () => true,
         loginUsingId: async (id) => ({
           user: { id, email: 'farmer@openfarm.ing', name: 'Farmer' } as any,
           token: 'tok-123' as any,
@@ -65,6 +68,7 @@ describe('completeSignInForUser()', () => {
     if (decision.kind === 'login') {
       expect(decision.result.token).toBe('tok-123')
       expect(decision.mfaEnrollmentRequired).toBe(true)
+      expect(decision.passwordChangeRequired).toBe(true)
     }
   })
 

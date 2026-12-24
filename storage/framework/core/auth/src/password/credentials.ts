@@ -6,6 +6,7 @@ import { makeHash, verifyHash } from '@stacksjs/security'
 import { withVerifiedPassword } from '../credential-version'
 import type { PasswordRule } from '../password-checks'
 import { passwordProblem, passwordRuleMessage, rememberReplacedPassword, reusesRecentPassword } from '../password-checks'
+import { mustChangePassword, passwordChanged } from '../password-change'
 import { passwordPolicy } from '../password-policy'
 import { revokeMagicLinks } from '../magic-link-revocation'
 import { revokeOAuthSubjectAuthorizationState } from '../oauth-grants'
@@ -227,7 +228,7 @@ export async function changePassword(userId: number, currentPassword: string, ne
     return { success: false, reason: 'invalid-new-password', rule: problem.rule, message: problem.message }
 
   const user = await db.primary.selectFrom('users').where('id', '=', userId)
-    .selectAll().executeTakeFirst() as { id: number, email?: string, name?: string, password?: string, updated_at?: unknown } | undefined
+    .selectAll().executeTakeFirst() as { id: number, email?: string, name?: string, password?: string, updated_at?: unknown, [column: string]: unknown } | undefined
   if (!user)
     return { success: false, reason: 'user-not-found' }
 
@@ -243,14 +244,16 @@ export async function changePassword(userId: number, currentPassword: string, ne
   }
   await RateLimiter.resetAttempts(rlKey)
 
-  if (await reusesRecentPassword(userId, newPassword, storedHash, policy))
+  // A required change to the same password would be no change, whatever the
+  // policy says about its history.
+  if ((mustChangePassword(user) && newPassword === currentPassword) || await reusesRecentPassword(userId, newPassword, storedHash, policy))
     return { success: false, reason: 'invalid-new-password', rule: 'reused', message: passwordRuleMessage('reused', policy) }
 
   // Hash outside the locked section; password hashing is the slow part.
   const hashed = await makeHash(newPassword)
 
   const swept = await withVerifiedPassword(userId, storedHash, async () => {
-    const updated = await db.updateTable('users').set({ password: hashed, ...(Object.hasOwn(user, 'updated_at') ? { updated_at: sqlDateTime() } : {}) } as never).where('id', '=', userId).execute()
+    const updated = await db.updateTable('users').set({ password: hashed, ...(Object.hasOwn(user, 'updated_at') ? { updated_at: sqlDateTime() } : {}), ...passwordChanged(user) } as never).where('id', '=', userId).execute()
     if (mutationCount(updated) !== 1)
       throw new Error('[auth] changePassword could not update the password.')
     await rememberReplacedPassword(userId, storedHash, policy)
