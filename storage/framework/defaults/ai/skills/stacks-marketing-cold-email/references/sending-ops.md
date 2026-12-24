@@ -34,7 +34,7 @@ Work out three numbers before loading a cohort:
 - **Total sends** = leads × steps in the sequence (a little less in practice, since replies and bounces stop leads)
 - **Runway** = uncontacted leads ÷ new leads per day, in send days
 
-**Worked example.** 3 healthy inboxes at 10 a day is a budget of 30 sends a day. One 80-lead cohort on a 4-step sequence needs up to 320 sends. With new leads capped at 15 a day, the cohort is fully contacted in about 5 to 6 send days; follow-ups from day 3 onward fill the other 15 slots. After that the inboxes only carry follow-ups, so the next cohort has to be validated and ready by about day 4, or new-lead flow drops to zero. If the follow-ups of the first cohort already fill the budget, the fix is more inboxes, not a higher cap.
+**Worked example.** 3 healthy inboxes at 10 a day is a budget of 30 sends a day. One 80-lead cohort on a 3-step sequence needs up to 240 sends. With new leads capped at 15 a day, the cohort is fully contacted in about 5 to 6 send days; follow-ups from day 3 onward fill the other 15 slots. After that the inboxes only carry follow-ups, so the next cohort has to be validated and ready by about day 4, or new-lead flow drops to zero. If the follow-ups of the first cohort already fill the budget, the fix is more inboxes, not a higher cap.
 
 **Every campaign needs a refill plan on day one**, not after it runs dry: where the next cohort comes from, who validates it, and the day it must be loaded.
 
@@ -47,7 +47,7 @@ When a campaign shows leads but contacted isn't rising, check in this order:
 3. **Inbox attachment.** Confirm the campaign's inboxes are still attached, connected, and in the same workspace.
 4. **New-lead cap.** Confirm it is set above zero and not left to a default that follow-ups consume.
 
-**Upload with the sending tool's verification off**, since you validate before upload (see [deliverability.md](deliverability.md) and the **prospecting** skill), then check the verification status on a sample of leads right after every upload.
+**Upload with the sending tool's verification off**, since you validate before upload (see [deliverability.md](deliverability.md) and the **stacks-marketing-prospecting** skill), then check the verification status on a sample of leads right after every upload.
 
 ## Refills
 

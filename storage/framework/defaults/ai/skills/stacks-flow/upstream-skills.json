@@ -3,7 +3,7 @@
   "sources": [
     {
       "repository": "coreyhaines31/marketingskills",
-      "revision": "7da9b6518d9c0c81f71a8df033ebd509810b37dd",
+      "revision": "52e78c716af775e50b80f72025413872aa0b09b5",
       "expectedSkills": 53,
       "skills": [
         {
@@ -27,16 +27,16 @@
           "path": "skills/ads/SKILL.md",
           "target": "stacks-marketing-ads",
           "disposition": "ported",
-          "version": "2.8.2",
-          "sha256": "b591950deac9cff97c5583e0217d25f0a4ac7c2de3a23226bb48a8c430ccb35a"
+          "version": "2.8.3",
+          "sha256": "508776db317fa6f79ddb4aff5d877bd5768afe1d6ea9a7d5f410b89f15ab5056"
         },
         {
           "source": "ai-seo",
           "path": "skills/ai-seo/SKILL.md",
           "target": "stacks-marketing-ai-seo",
           "disposition": "ported",
-          "version": "2.14.1",
-          "sha256": "7349f8b38c0b49b10e104b215b08c257ab225ca45c144feb8da6bb9ccb57961c"
+          "version": "2.14.2",
+          "sha256": "d17536c27724cfbd3c945c0e133bd5cbe6f1740f998dcaac5c66db55a4ea1862"
         },
         {
           "source": "analytics",
@@ -67,8 +67,8 @@
           "path": "skills/churn-prevention/SKILL.md",
           "target": "stacks-marketing-churn-prevention",
           "disposition": "ported",
-          "version": "2.0.8",
-          "sha256": "5e64180686d79b61e957603adbeae6887e80485f7fc1a422edf8bde7367b43d3"
+          "version": "2.0.9",
+          "sha256": "e25f568aaa0c0b15479326a43f36c6e0de4ddd8780abcd2daef9b676c3117c02"
         },
         {
           "source": "co-marketing",
@@ -83,8 +83,8 @@
           "path": "skills/cold-email/SKILL.md",
           "target": "stacks-marketing-cold-email",
           "disposition": "ported",
-          "version": "2.3.2",
-          "sha256": "813e883177135dc14b6418183355ab3b22bda105dd2bb8b91e7e1f2b0c7fed45"
+          "version": "2.4.0",
+          "sha256": "700e1934e183e0963b910b95904ed3d82d8793ea57cd38d9fe821cec95238404"
         },
         {
           "source": "community-marketing",
@@ -107,8 +107,8 @@
           "path": "skills/competitors/SKILL.md",
           "target": "stacks-marketing-competitors",
           "disposition": "ported",
-          "version": "2.3.3",
-          "sha256": "36d3f23aeb8358caff28ecff0cccf436d93afc88a0e2a05aff4353a77efee11b"
+          "version": "2.3.4",
+          "sha256": "4dcb8ae5cf614d26c6c47746260d92b06e53a22266202791def619b8b4c9c9c1"
         },
         {
           "source": "content-strategy",
@@ -123,8 +123,8 @@
           "path": "skills/copy-editing/SKILL.md",
           "target": "stacks-marketing-copy-editing",
           "disposition": "ported",
-          "version": "2.2.4",
-          "sha256": "ef6bf9e792edac9ff524576a7eea6980fd13e605e5561736b045136341cde63e"
+          "version": "2.2.5",
+          "sha256": "253b06371fc4d910c9aded8cece9289543cb1819840a346fb4a7ac56f6b814ee"
         },
         {
           "source": "copywriting",
@@ -155,8 +155,8 @@
           "path": "skills/directory-submissions/SKILL.md",
           "target": "stacks-marketing-directory-submissions",
           "disposition": "ported",
-          "version": "2.2.2",
-          "sha256": "26cb37afb649364deb0a128057d9cd14df82954bddb8c269bdcc54796b748ae7"
+          "version": "2.2.3",
+          "sha256": "a2da66c7c686f85499250476424286cc6c2c4b6c849683feb463181f97825ba8"
         },
         {
           "source": "emails",
@@ -315,8 +315,8 @@
           "path": "skills/prospecting/SKILL.md",
           "target": "stacks-marketing-prospecting",
           "disposition": "ported",
-          "version": "1.9.0",
-          "sha256": "d8e9880a180c261ba570d0c3a3361e7c6495fd3dd219f551dab847e1e2951c4a"
+          "version": "1.10.0",
+          "sha256": "aa251d29834c736cc61490910e36faca9d9b8f9f2b42801ea1651e124ba487a4"
         },
         {
           "source": "public-relations",
@@ -347,8 +347,8 @@
           "path": "skills/sales-enablement/SKILL.md",
           "target": "stacks-marketing-sales-enablement",
           "disposition": "ported",
-          "version": "2.4.4",
-          "sha256": "6869bac9c9f5e404bc01de85800f8d90ccfb2c06d25fb2bafe1d3d4f2e61fc36"
+          "version": "2.4.5",
+          "sha256": "7838eddbccf1daa1514a0507c0523399b6d1f95f8634c708fc53d84a4e9e9b2f"
         },
         {
           "source": "schema",

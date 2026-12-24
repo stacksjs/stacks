@@ -29,7 +29,7 @@ Rules:
 4. **Say what the test can detect up front.** Small arms only catch large effects. With 19 leads per arm, the signal arm needs about 5 human replies against 0 for the control before the difference is unlikely to be chance (two-sided Fisher exact test, p < 0.05). With 80 per arm, it needs about 8 against 1. A test that comes back "no difference" at these sizes means "no large difference," not "the signal doesn't work."
 5. **Don't read it early.** Wait for the readout date, after the last follow-up has had time to land.
 
-A pilot with 19 leads per arm is worth running to catch a large effect cheaply. Treat anything smaller as direction, and confirm it on the next wave. For sample-size math beyond this, see the **ab-testing** skill.
+A pilot with 19 leads per arm is worth running to catch a large effect cheaply. Treat anything smaller as direction, and confirm it on the next wave. For sample-size math beyond this, see the **stacks-marketing-ab-testing** skill.
 
 ## Required lead variables
 
@@ -43,6 +43,7 @@ Every signal-sourced lead carries its evidence as fields, set at upload:
 | `persona` | `founder_agency` | Required: missing blocks the upload |
 | `wave` | `w3` | Required: missing blocks the upload. Keeps refills separable in the readout (see [list-sizing-and-refill.md](list-sizing-and-refill.md)) |
 | `signal_detail` | `Posted a Head of Growth role` | Required before the lead is sent the signal line |
+| `signal_quote` | `"own vendor reconciliation end to end"` | Required before the lead is sent the signal line. At least 3 words copied verbatim from the signal, so the first line of the email can quote it |
 | `signal_date` | `2026-11-12` | Required before send. A date field, not a note, so staleness can be checked at send time against the freshness windows in [signal-plays.md](signal-plays.md) |
 | `signal_url` | Link to the post, page, or episode | Required before send. Audit trail only; never shown in copy |
 | `validation_status` | `valid`, `accept_all_resolved` | Required before send. See [sourcing-and-enrichment.md](sourcing-and-enrichment.md) |

@@ -14,7 +14,7 @@ Read [the shared Stacks workflow](../stacks-marketing/WORKFLOW.md), then
 only for the branch the playbook routes to.
 
 This ports `revops` from
-[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/revops).
+[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5/skills/revops).
 [NOTICE.md](NOTICE.md) records the snapshot and [LICENSE](LICENSE) retains the
 upstream MIT notice.
 

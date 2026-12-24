@@ -11,64 +11,64 @@ explaining its adaptation. Source snapshots do not auto-update at install time.
 
 ## coreyhaines31/marketingskills
 
-Revision: [`7da9b6518d9c0c81f71a8df033ebd509810b37dd`](https://github.com/coreyhaines31/marketingskills/tree/7da9b6518d9c0c81f71a8df033ebd509810b37dd).
+Revision: [`52e78c716af775e50b80f72025413872aa0b09b5`](https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5).
 All 53 upstream skills are accounted for.
 
 | Upstream skill | Stacks skill | Adaptation |
 |---|---|---|
-| [ab-testing](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/ab-testing/SKILL.md) | `stacks-marketing-ab-testing` | ported |
-| [ad-creative](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/ad-creative/SKILL.md) | `stacks-marketing-ad-creative` | ported |
-| [ads](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/ads/SKILL.md) | `stacks-marketing-ads` | ported |
-| [ai-seo](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/ai-seo/SKILL.md) | `stacks-marketing-ai-seo` | ported |
-| [analytics](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/analytics/SKILL.md) | `stacks-marketing-analytics` | ported |
-| [aso](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/aso/SKILL.md) | `stacks-marketing-aso` | ported |
-| [attribution](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/attribution/SKILL.md) | `stacks-marketing-attribution` | ported |
-| [churn-prevention](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/churn-prevention/SKILL.md) | `stacks-marketing-churn-prevention` | ported |
-| [co-marketing](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/co-marketing/SKILL.md) | `stacks-marketing-co-marketing` | ported |
-| [cold-email](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/cold-email/SKILL.md) | `stacks-marketing-cold-email` | ported |
-| [community-marketing](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/community-marketing/SKILL.md) | `stacks-marketing-community-marketing` | ported |
-| [competitor-profiling](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/competitor-profiling/SKILL.md) | `stacks-marketing-competitor-profiling` | ported |
-| [competitors](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/competitors/SKILL.md) | `stacks-marketing-competitors` | ported |
-| [content-strategy](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/content-strategy/SKILL.md) | `stacks-marketing-content-strategy` | ported |
-| [copy-editing](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/copy-editing/SKILL.md) | `stacks-marketing-copy-editing` | ported |
-| [copywriting](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/copywriting/SKILL.md) | `stacks-marketing-copywriting` | ported |
-| [cro](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/cro/SKILL.md) | `stacks-marketing-cro` | ported |
-| [customer-research](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/customer-research/SKILL.md) | `stacks-marketing-customer-research` | ported |
-| [directory-submissions](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/directory-submissions/SKILL.md) | `stacks-marketing-directory-submissions` | ported |
-| [emails](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/emails/SKILL.md) | `stacks-marketing-emails` | ported |
-| [events](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/events/SKILL.md) | `stacks-marketing-events` | ported |
-| [free-tools](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/free-tools/SKILL.md) | `stacks-marketing-free-tools` | ported |
-| [image](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/image/SKILL.md) | `stacks-marketing-image` | ported |
-| [influencer-marketing](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/influencer-marketing/SKILL.md) | `stacks-marketing-influencer-marketing` | ported |
-| [launch](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/launch/SKILL.md) | `stacks-marketing-launch` | ported |
-| [lead-magnets](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/lead-magnets/SKILL.md) | `stacks-marketing-lead-magnets` | ported |
-| [marketing-council](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/marketing-council/SKILL.md) | `stacks-marketing-council` | ported |
-| [marketing-ideas](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/marketing-ideas/SKILL.md) | `stacks-marketing-ideas` | ported |
-| [marketing-loops](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/marketing-loops/SKILL.md) | `stacks-marketing-loops` | ported |
-| [marketing-plan](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/marketing-plan/SKILL.md) | `stacks-marketing-plan` | ported |
-| [marketing-psychology](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/marketing-psychology/SKILL.md) | `stacks-marketing-psychology` | ported |
-| [offers](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/offers/SKILL.md) | `stacks-marketing-offers` | ported |
-| [onboarding](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/onboarding/SKILL.md) | `stacks-marketing-onboarding` | ported |
-| [paywalls](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/paywalls/SKILL.md) | `stacks-marketing-paywalls` | ported |
-| [popups](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/popups/SKILL.md) | `stacks-marketing-popups` | ported |
-| [pricing](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/pricing/SKILL.md) | `stacks-marketing-pricing` | ported |
-| [product-marketing](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/product-marketing/SKILL.md) | `stacks-marketing-product-marketing` | ported |
-| [programmatic-seo](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/programmatic-seo/SKILL.md) | `stacks-marketing-programmatic-seo` | ported |
-| [prospecting](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/prospecting/SKILL.md) | `stacks-marketing-prospecting` | ported |
-| [public-relations](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/public-relations/SKILL.md) | `stacks-marketing-public-relations` | ported |
-| [referrals](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/referrals/SKILL.md) | `stacks-marketing-referrals` | ported |
-| [revops](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/revops/SKILL.md) | `stacks-marketing-revops` | ported |
-| [sales-enablement](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/sales-enablement/SKILL.md) | `stacks-marketing-sales-enablement` | ported |
-| [schema](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/schema/SKILL.md) | `stacks-marketing-schema` | ported |
-| [seo-audit](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/seo-audit/SKILL.md) | `stacks-marketing-seo-audit` | ported |
-| [signup](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/signup/SKILL.md) | `stacks-marketing-signup` | ported |
-| [site-architecture](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/site-architecture/SKILL.md) | `stacks-marketing-site-architecture` | ported |
-| [sms](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/sms/SKILL.md) | `stacks-marketing-sms` | ported |
-| [social](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/social/SKILL.md) | `stacks-marketing-social` | ported |
-| [video](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/video/SKILL.md) | `stacks-marketing-video` | ported |
-| [conversion-tracking](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/conversion-tracking/SKILL.md) | `stacks-marketing-conversion-tracking` | ported |
-| [link-building](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/link-building/SKILL.md) | `stacks-marketing-link-building` | ported |
-| [reverse-engineer-marketing](https://github.com/coreyhaines31/marketingskills/blob/7da9b6518d9c0c81f71a8df033ebd509810b37dd/skills/reverse-engineer-marketing/SKILL.md) | `stacks-marketing-reverse-engineer-marketing` | ported |
+| [ab-testing](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/ab-testing/SKILL.md) | `stacks-marketing-ab-testing` | ported |
+| [ad-creative](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/ad-creative/SKILL.md) | `stacks-marketing-ad-creative` | ported |
+| [ads](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/ads/SKILL.md) | `stacks-marketing-ads` | ported |
+| [ai-seo](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/ai-seo/SKILL.md) | `stacks-marketing-ai-seo` | ported |
+| [analytics](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/analytics/SKILL.md) | `stacks-marketing-analytics` | ported |
+| [aso](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/aso/SKILL.md) | `stacks-marketing-aso` | ported |
+| [attribution](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/attribution/SKILL.md) | `stacks-marketing-attribution` | ported |
+| [churn-prevention](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/churn-prevention/SKILL.md) | `stacks-marketing-churn-prevention` | ported |
+| [co-marketing](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/co-marketing/SKILL.md) | `stacks-marketing-co-marketing` | ported |
+| [cold-email](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/cold-email/SKILL.md) | `stacks-marketing-cold-email` | ported |
+| [community-marketing](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/community-marketing/SKILL.md) | `stacks-marketing-community-marketing` | ported |
+| [competitor-profiling](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/competitor-profiling/SKILL.md) | `stacks-marketing-competitor-profiling` | ported |
+| [competitors](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/competitors/SKILL.md) | `stacks-marketing-competitors` | ported |
+| [content-strategy](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/content-strategy/SKILL.md) | `stacks-marketing-content-strategy` | ported |
+| [copy-editing](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/copy-editing/SKILL.md) | `stacks-marketing-copy-editing` | ported |
+| [copywriting](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/copywriting/SKILL.md) | `stacks-marketing-copywriting` | ported |
+| [cro](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/cro/SKILL.md) | `stacks-marketing-cro` | ported |
+| [customer-research](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/customer-research/SKILL.md) | `stacks-marketing-customer-research` | ported |
+| [directory-submissions](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/directory-submissions/SKILL.md) | `stacks-marketing-directory-submissions` | ported |
+| [emails](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/emails/SKILL.md) | `stacks-marketing-emails` | ported |
+| [events](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/events/SKILL.md) | `stacks-marketing-events` | ported |
+| [free-tools](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/free-tools/SKILL.md) | `stacks-marketing-free-tools` | ported |
+| [image](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/image/SKILL.md) | `stacks-marketing-image` | ported |
+| [influencer-marketing](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/influencer-marketing/SKILL.md) | `stacks-marketing-influencer-marketing` | ported |
+| [launch](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/launch/SKILL.md) | `stacks-marketing-launch` | ported |
+| [lead-magnets](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/lead-magnets/SKILL.md) | `stacks-marketing-lead-magnets` | ported |
+| [marketing-council](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/marketing-council/SKILL.md) | `stacks-marketing-council` | ported |
+| [marketing-ideas](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/marketing-ideas/SKILL.md) | `stacks-marketing-ideas` | ported |
+| [marketing-loops](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/marketing-loops/SKILL.md) | `stacks-marketing-loops` | ported |
+| [marketing-plan](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/marketing-plan/SKILL.md) | `stacks-marketing-plan` | ported |
+| [marketing-psychology](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/marketing-psychology/SKILL.md) | `stacks-marketing-psychology` | ported |
+| [offers](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/offers/SKILL.md) | `stacks-marketing-offers` | ported |
+| [onboarding](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/onboarding/SKILL.md) | `stacks-marketing-onboarding` | ported |
+| [paywalls](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/paywalls/SKILL.md) | `stacks-marketing-paywalls` | ported |
+| [popups](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/popups/SKILL.md) | `stacks-marketing-popups` | ported |
+| [pricing](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/pricing/SKILL.md) | `stacks-marketing-pricing` | ported |
+| [product-marketing](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/product-marketing/SKILL.md) | `stacks-marketing-product-marketing` | ported |
+| [programmatic-seo](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/programmatic-seo/SKILL.md) | `stacks-marketing-programmatic-seo` | ported |
+| [prospecting](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/prospecting/SKILL.md) | `stacks-marketing-prospecting` | ported |
+| [public-relations](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/public-relations/SKILL.md) | `stacks-marketing-public-relations` | ported |
+| [referrals](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/referrals/SKILL.md) | `stacks-marketing-referrals` | ported |
+| [revops](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/revops/SKILL.md) | `stacks-marketing-revops` | ported |
+| [sales-enablement](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/sales-enablement/SKILL.md) | `stacks-marketing-sales-enablement` | ported |
+| [schema](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/schema/SKILL.md) | `stacks-marketing-schema` | ported |
+| [seo-audit](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/seo-audit/SKILL.md) | `stacks-marketing-seo-audit` | ported |
+| [signup](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/signup/SKILL.md) | `stacks-marketing-signup` | ported |
+| [site-architecture](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/site-architecture/SKILL.md) | `stacks-marketing-site-architecture` | ported |
+| [sms](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/sms/SKILL.md) | `stacks-marketing-sms` | ported |
+| [social](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/social/SKILL.md) | `stacks-marketing-social` | ported |
+| [video](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/video/SKILL.md) | `stacks-marketing-video` | ported |
+| [conversion-tracking](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/conversion-tracking/SKILL.md) | `stacks-marketing-conversion-tracking` | ported |
+| [link-building](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/link-building/SKILL.md) | `stacks-marketing-link-building` | ported |
+| [reverse-engineer-marketing](https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/reverse-engineer-marketing/SKILL.md) | `stacks-marketing-reverse-engineer-marketing` | ported |
 
 ## mattpocock/skills
 

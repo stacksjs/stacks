@@ -1,8 +1,8 @@
 # Source and license
 
 Adapted from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills),
-revision [7da9b6518d9c0c81f71a8df033ebd509810b37dd](https://github.com/coreyhaines31/marketingskills/tree/7da9b6518d9c0c81f71a8df033ebd509810b37dd),
-upstream skill `product-marketing`, version 2.2.3.
+revision [52e78c716af775e50b80f72025413872aa0b09b5](https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5),
+upstream skill `product-marketing`, version 2.4.0.
 The original MIT copyright and permission notice is in [LICENSE](LICENSE).
 
 Stacks supplies a namespaced entrypoint, shared implementation guidance, mapped
