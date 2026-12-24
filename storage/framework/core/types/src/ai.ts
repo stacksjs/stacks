@@ -11,14 +11,20 @@
  * us-east-1 on 2026-10-06. Every Claude 3 id, the Titan Text models and the
  * Titan Image Generators this list used to carry had been retired, and
  * `anthropic.claude-haiku-4-20250514-v1:0` never existed.
+ * The Claude 5.6 ids came later, from Anthropic's Bedrock documentation; an
+ * account has to allow 30-day data retention before Bedrock serves Opus 5.6.
  * `STACKS_BEDROCK_LIVE=1 bun test` re-checks the list against a live account.
  */
 export const bedrockModels = [
   // Anthropic Claude (inference profiles)
+  'global.anthropic.claude-opus-5-6',
+  'global.anthropic.claude-sonnet-5-6',
   'global.anthropic.claude-opus-5-5',
   'global.anthropic.claude-sonnet-5-5',
   'global.anthropic.claude-haiku-5-5',
   'global.anthropic.claude-haiku-4-5-20251001-v1:0',
+  'us.anthropic.claude-opus-5-6',
+  'us.anthropic.claude-sonnet-5-6',
   'us.anthropic.claude-opus-5-5',
   'us.anthropic.claude-sonnet-5-5',
   'us.anthropic.claude-haiku-5-5',
