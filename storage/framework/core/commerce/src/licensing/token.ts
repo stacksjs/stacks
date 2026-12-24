@@ -231,8 +231,14 @@ type EntitlementFields = Pick<LicenseTokenPayload, 'tier' | 'updatesUntil'>
 export function isEntitled(license: EntitlementFields, buildDate: Date | string): boolean {
   if (license.tier === 'lifetime' || license.updatesUntil === null)
     return true
-  const build = buildDate instanceof Date ? buildDate.getTime() : Date.parse(buildDate)
-  const until = Date.parse(license.updatesUntil)
+  const rawBuild = typeof buildDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(buildDate.trim())
+    ? `${buildDate.trim()}T00:00:00.000Z`
+    : buildDate
+  const build = rawBuild instanceof Date ? rawBuild.getTime() : Date.parse(rawBuild)
+  const rawUntil = /^\d{4}-\d{2}-\d{2}$/.test(license.updatesUntil.trim())
+    ? `${license.updatesUntil.trim()}T23:59:59.999Z`
+    : license.updatesUntil
+  const until = Date.parse(rawUntil)
   if (Number.isNaN(build) || Number.isNaN(until))
     return false
   return build <= until

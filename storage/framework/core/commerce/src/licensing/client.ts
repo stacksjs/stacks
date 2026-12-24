@@ -165,11 +165,21 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
   }
 
   async function post(path: string, body: Record<string, unknown>): Promise<{ status: number, data: Record<string, any> }> {
-    const response = await fetcher(`${endpoint}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(body),
-    })
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 10_000)
+    timer.unref?.()
+    let response: Response
+    try {
+      response = await fetcher(`${endpoint}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      })
+    }
+    finally {
+      clearTimeout(timer)
+    }
     let data: Record<string, any> = {}
     try {
       data = await response.json() as Record<string, any>
