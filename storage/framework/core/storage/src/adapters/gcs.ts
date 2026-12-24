@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash, randomUUID } from 'node:crypto'
+import { assertByteRange, rangeResponseBody } from '../byte-range'
 import { extensionForContentType, mimeFromExtension } from '../mime-from-extension'
 import { sanitizePresignedDir, sanitizePresignedFilename } from '../path-sanitize'
 import {
@@ -459,6 +460,18 @@ export class GcsStorageAdapter implements StorageAdapter {
         controller.close()
       },
     })
+  }
+
+  async getRange(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    assertByteRange(path, start, end)
+    const res = await this.gcsRequest(this.objectApiUrl(this.toObjectName(path), { alt: 'media' }), {
+      method: 'GET',
+      headers: { Range: `bytes=${start}-${end ?? ''}` },
+      signal: options?.signal,
+    })
+    if (res.status === 404)
+      throw new Error(`File not found: ${path}`)
+    return rangeResponseBody(res, path, start, end)
   }
 
   async putStream(path: string, stream: ReadableStream<Uint8Array>, options?: PutStreamOptions): Promise<PutResult> {

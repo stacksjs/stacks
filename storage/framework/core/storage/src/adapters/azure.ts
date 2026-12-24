@@ -19,6 +19,7 @@ import type {
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { REST_VERSION, serviceSasQuery, sharedKeyAuthorization } from '../azure-signing'
+import { assertByteRange, rangeResponseBody } from '../byte-range'
 import { encodeStoragePath } from '../filesystem-common'
 import { extensionForContentType, mimeFromExtension } from '../mime-from-extension'
 import { sanitizePresignedDir, sanitizePresignedFilename } from '../path-sanitize'
@@ -316,9 +317,24 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
    * time here and 4 GiB there.
    */
   async getStream(path: string, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    const response = await this.openBlob(path, {}, options)
+    if (!response.ok || !response.body)
+      throw new Error(`[storage/azure] failed to open a stream for ${path}: ${response.status}`)
+
+    return response.body
+  }
+
+  async getRange(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    assertByteRange(path, start, end)
+    return rangeResponseBody(await this.openBlob(path, { 'x-ms-range': `bytes=${start}-${end ?? ''}` }, options), path, start, end)
+  }
+
+  /** A Get Blob request, answered once its headers are in; the caller reads the body. */
+  private async openBlob(path: string, extra: Record<string, string>, options?: GetStreamOptions): Promise<Response> {
     const headers: Record<string, string> = {
       'x-ms-date': new Date().toUTCString(),
       'x-ms-version': REST_VERSION,
+      ...extra,
     }
 
     const url = this.blobUrl(this.blobName(path))
@@ -343,18 +359,12 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
     const signal = options?.signal
       ? AbortSignal.any([options.signal, connectController.signal])
       : connectController.signal
-    let response: Response
     try {
-      response = await fetch(url, { method: 'GET', headers, signal })
+      return await fetch(url, { method: 'GET', headers, signal })
     }
     finally {
       clearTimeout(timer)
     }
-
-    if (!response.ok || !response.body)
-      throw new Error(`[storage/azure] failed to open a stream for ${path}: ${response.status}`)
-
-    return response.body
   }
 
   /**

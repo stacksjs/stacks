@@ -1,5 +1,5 @@
 import type { UpdateStore } from '../src/update-feed'
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -231,6 +231,16 @@ describe('GET /api/updates/files/{channel}/{target}/{version}/{file}', () => {
       const part = await serveUpdateArtifact({ store, channel, target, version, file, range: 'bytes=199990-200009' })
       expect(part.status).toBe(206)
       expect(new Uint8Array(await part.arrayBuffer())).toEqual(bytes.subarray(199_990, 200_010))
+      // The disk seeks to the range: the file is not read from its first byte.
+      const { LocalStorageAdapter } = await import('@stacksjs/storage')
+      const wholeRead = spyOn(LocalStorageAdapter.prototype, 'getStream')
+      try {
+        await (await serveUpdateArtifact({ store, channel, target, version, file, range: 'bytes=10-19' })).arrayBuffer()
+        expect(wholeRead).not.toHaveBeenCalled()
+      }
+      finally {
+        wholeRead.mockRestore()
+      }
       expect((await serveUpdateArtifact({ store, channel, target, version: '0.5.0', file })).status).toBe(404)
     }
     finally {

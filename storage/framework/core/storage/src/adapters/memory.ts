@@ -18,6 +18,7 @@ import type {
   TemporaryUrlOptions,
   Visibility,
 } from '../types'
+import { assertByteRange, bytesInRange } from '../byte-range'
 import { publicUrlFor } from '../filesystem-common'
 import { mimeFromExtension } from '../mime-from-extension'
 import { createDirectoryListing, normalizeExpiryToDate } from '../types'
@@ -318,6 +319,12 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         controller.close()
       },
     })
+  }
+
+  async getRange(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    assertByteRange(path, start, end)
+    options?.signal?.throwIfAborted()
+    return bytesInRange(await this.readToUint8Array(path), start, end)
   }
 
   /**
