@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, JsonValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, siteOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -9,7 +11,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * submit endpoints live in `@stacksjs/forms` routes, keyed by uuid, and only
  * ever serve `status: 'active'` forms.
  */
-export default defineModel({
+const definition = {
   name: 'Form',
   table: 'forms',
   primaryKey: 'id',
@@ -25,7 +27,7 @@ export default defineModel({
 
   // Owned through the site, which belongs to a team, so the owner is the set of
   // site ids the caller's team owns rather than a single id (stacksjs/stacks#2375).
-  ownership: siteOwnership(),
+  ownership: siteOwnership() as ModelOwnership,
 
   traits: {
     // So a fresh seed fills its dashboard page (stacksjs/stacks#3000).
@@ -53,9 +55,9 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().min(2).max(255),
+        rule: schema.string().min(2).max(255) as StringValidatorType,
       },
-      factory: faker => `${faker.lorem.words(2)} form`,
+      factory: (faker: Faker): string => `${faker.lorem.words(2)} form`,
     },
 
     handle: {
@@ -63,9 +65,9 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().min(2).max(64).matches(/^[a-z0-9-]+$/),
+        rule: schema.string().min(2).max(64).matches(/^[a-z0-9-]+$/) as StringValidatorType,
       },
-      factory: faker => faker.lorem.slug(),
+      factory: (faker: Faker): string => faker.lorem.slug(),
     },
 
     status: {
@@ -74,9 +76,9 @@ export default defineModel({
       fillable: true,
       default: 'draft',
       validation: {
-        rule: schema.enum(['draft', 'active', 'closed'] as const),
+        rule: schema.enum(['draft', 'active', 'closed'] as const) as InferredEnumValidator<'draft' | 'active' | 'closed'>,
       },
-      factory: () => 'active',
+      factory: (): string => 'active',
     },
 
     /**
@@ -89,9 +91,13 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => JSON.stringify({}),
+      factory: (): string => JSON.stringify({}),
     },
   },
-} as const)
+} as const
+
+const FormModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default FormModel

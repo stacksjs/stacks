@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, InferredEnumValidator, JsonValidatorType, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, parentOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -7,7 +9,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * and re-evaluated server-side for correctness (a hidden required field is
  * not required, and values for hidden fields are discarded).
  */
-export default defineModel({
+const definition = {
   name: 'FormField',
   table: 'form_fields',
   primaryKey: 'id',
@@ -24,7 +26,7 @@ export default defineModel({
   // No owner of its own: these rows are owned by whoever owns the form's site, and so its team
   // (stacksjs/stacks#2375). Resolved through the parent so it follows any change
   // to how Form decides ownership.
-  ownership: parentOwnership('Form', 'form_id'),
+  ownership: parentOwnership('Form', 'form_id') as ModelOwnership,
 
   traits: {
     // So a fresh seed fills its dashboard page (stacksjs/stacks#3000).
@@ -45,9 +47,9 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().min(1).max(64).matches(/^[a-z0-9_]+$/),
+        rule: schema.string().min(1).max(64).matches(/^[a-z0-9_]+$/) as StringValidatorType,
       },
-      factory: faker => faker.lorem.word(),
+      factory: (faker: Faker): string => faker.lorem.word(),
     },
 
     label: {
@@ -55,9 +57,9 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().min(1).max(255),
+        rule: schema.string().min(1).max(255) as StringValidatorType,
       },
-      factory: faker => faker.lorem.words(2),
+      factory: (faker: Faker): string => faker.lorem.words(2),
     },
 
     type: {
@@ -65,9 +67,9 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.enum(['text', 'textarea', 'email', 'phone', 'select', 'checkbox', 'radio', 'date', 'file', 'currency', 'section_break'] as const),
+        rule: schema.enum(['text', 'textarea', 'email', 'phone', 'select', 'checkbox', 'radio', 'date', 'file', 'currency', 'section_break'] as const) as InferredEnumValidator<'text' | 'textarea' | 'email' | 'phone' | 'select' | 'checkbox' | 'radio' | 'date' | 'file' | 'currency' | 'section_break'>,
       },
-      factory: faker => faker.helpers.arrayElement(['text', 'email', 'select']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['text', 'email', 'select']),
     },
 
     required: {
@@ -76,9 +78,9 @@ export default defineModel({
       fillable: true,
       default: false,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: faker => faker.datatype.boolean(),
+      factory: (faker: Faker): boolean => faker.datatype.boolean(),
     },
 
     position: {
@@ -87,9 +89,9 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 0, max: 20 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 20 }),
     },
 
     width: {
@@ -98,9 +100,9 @@ export default defineModel({
       fillable: true,
       default: 'full',
       validation: {
-        rule: schema.enum(['full', 'half'] as const),
+        rule: schema.enum(['full', 'half'] as const) as InferredEnumValidator<'full' | 'half'>,
       },
-      factory: () => 'full',
+      factory: (): string => 'full',
     },
 
     /**
@@ -112,9 +114,9 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => JSON.stringify({}),
+      factory: (): string => JSON.stringify({}),
     },
 
     /**
@@ -126,9 +128,13 @@ export default defineModel({
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
   },
-} as const)
+} as const
+
+const FormFieldModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default FormFieldModel

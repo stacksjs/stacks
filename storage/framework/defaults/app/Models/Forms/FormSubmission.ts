@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, JsonValidatorType, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -11,7 +13,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * `@stacksjs/forms` routes, which own spam guards, payment states and
  * site scoping.
  */
-export default defineModel({
+const definition = {
   name: 'FormSubmission',
   table: 'form_submissions',
   primaryKey: 'id',
@@ -35,9 +37,9 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => JSON.stringify({}),
+      factory: (): string => JSON.stringify({}),
     },
 
     email: {
@@ -46,9 +48,9 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().email().max(255),
+        rule: schema.string().email().max(255) as StringValidatorType,
       },
-      factory: faker => faker.internet.email(),
+      factory: (faker: Faker): string => faker.internet.email(),
     },
 
     name: {
@@ -57,9 +59,9 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.person.fullName(),
+      factory: (faker: Faker): string => faker.person.fullName(),
     },
 
     status: {
@@ -68,9 +70,9 @@ export default defineModel({
       fillable: true,
       default: 'complete',
       validation: {
-        rule: schema.enum(['pending_payment', 'complete', 'spam'] as const),
+        rule: schema.enum(['pending_payment', 'complete', 'spam'] as const) as InferredEnumValidator<'pending_payment' | 'complete' | 'spam'>,
       },
-      factory: () => 'complete',
+      factory: (): string => 'complete',
     },
 
     /** Server-computed. Never trusted from the client. */
@@ -79,9 +81,9 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     paymentIntentId: {
@@ -89,9 +91,9 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     ip: {
@@ -100,9 +102,9 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.string().max(64),
+        rule: schema.string().max(64) as StringValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     submittedAt: {
@@ -110,12 +112,16 @@ export default defineModel({
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const date = faker.date.recent()
         return date.toISOString().slice(0, 19).replace('T', ' ')
       },
     },
   },
-} as const)
+} as const
+
+const FormSubmissionModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default FormSubmissionModel

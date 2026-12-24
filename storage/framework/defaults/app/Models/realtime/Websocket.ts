@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, StringValidatorType, UnixValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Websocket',
   table: 'websockets',
   primaryKey: 'id',
@@ -31,12 +33,12 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.enum(['disconnection', 'error', 'success']),
+        rule: schema.enum(['disconnection', 'error', 'success']) as InferredEnumValidator<'disconnection' | 'error' | 'success'>,
         message: {
           enum: 'Type must be one of: disconnection, error, success',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['success', 'success', 'success', 'disconnection', 'error']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['success', 'success', 'success', 'disconnection', 'error']),
     },
 
     socket: {
@@ -44,13 +46,13 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().min(1).max(255),
+        rule: schema.string().min(1).max(255) as StringValidatorType,
         message: {
           min: 'Socket identifier must be provided',
           max: 'Socket identifier must not exceed 255 characters',
         },
       },
-      factory: faker => faker.string.alphanumeric(20),
+      factory: (faker: Faker): string => faker.string.alphanumeric(20),
     },
 
     details: {
@@ -58,13 +60,13 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().min(1).max(1000),
+        rule: schema.string().min(1).max(1000) as StringValidatorType,
         message: {
           min: 'Details must be provided',
           max: 'Details must not exceed 1000 characters',
         },
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     time: {
@@ -75,12 +77,16 @@ export default defineModel({
         // A Unix timestamp in milliseconds, so a bigint column: `number()`
         // generated a 32-bit integer that Date.now() overflows on PostgreSQL
         // and MySQL (stacksjs/stacks#2996).
-        rule: schema.unix(),
+        rule: schema.unix() as UnixValidatorType,
         message: {
           unix: 'Time must be a valid timestamp',
         },
       },
-      factory: faker => faker.date.recent().getTime(),
+      factory: (faker: Faker): number => faker.date.recent().getTime(),
     },
   },
-} as const)
+} as const
+
+const WebsocketModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default WebsocketModel
