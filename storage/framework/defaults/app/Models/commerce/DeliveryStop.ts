@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { DoubleValidatorType, InferredEnumValidator, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, parentOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -12,7 +14,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * Sequence is the planned order. `status` is what actually happened, which
  * diverges the moment a courier skips a building and comes back to it.
  */
-export default defineModel({
+const definition = {
   name: 'DeliveryStop',
   table: 'delivery_stops',
   primaryKey: 'id',
@@ -21,7 +23,7 @@ export default defineModel({
   // No owner of its own: these rows are owned by whoever owns the order's customer
   // (stacksjs/stacks#2375). Resolved through the parent so it follows any change
   // to how Order decides ownership.
-  ownership: parentOwnership('Order', 'order_id'),
+  ownership: parentOwnership('Order', 'order_id') as ModelOwnership,
 
   traits: {
     gdpr: { subject: { via: 'Order' }, erasure: 'anonymize', basis: 'contract', purpose: 'Delivering an order' },
@@ -58,10 +60,10 @@ export default defineModel({
       fillable: true,
       default: 1,
       validation: {
-        rule: schema.number().required().min(1),
+        rule: schema.number().required().min(1) as NumberValidatorType,
         message: { min: 'Sequence starts at 1' },
       },
-      factory: faker => faker.number.int({ min: 1, max: 20 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 20 }),
     },
 
     status: {
@@ -70,12 +72,12 @@ export default defineModel({
       fillable: true,
       default: 'pending',
       validation: {
-        rule: schema.enum(['pending', 'en_route', 'arrived', 'completed', 'failed', 'skipped']),
+        rule: schema.enum(['pending', 'en_route', 'arrived', 'completed', 'failed', 'skipped']) as InferredEnumValidator<'pending' | 'en_route' | 'arrived' | 'completed' | 'failed' | 'skipped'>,
         message: {
           enum: 'Status must be one of: pending, en_route, arrived, completed, failed, skipped',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['pending', 'en_route', 'completed']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['pending', 'en_route', 'completed']),
     },
 
     address: {
@@ -83,8 +85,8 @@ export default defineModel({
       order: 3,
       required: true,
       fillable: true,
-      validation: { rule: schema.string().required().max(255) },
-      factory: faker => faker.location.streetAddress(true),
+      validation: { rule: schema.string().required().max(255) as StringValidatorType },
+      factory: (faker: Faker): string => faker.location.streetAddress(true),
     },
 
     /**
@@ -96,40 +98,40 @@ export default defineModel({
       personal: true,
       order: 4,
       fillable: true,
-      validation: { rule: schema.double().min(-90).max(90) },
-      factory: faker => faker.location.latitude(),
+      validation: { rule: schema.double().min(-90).max(90) as DoubleValidatorType },
+      factory: (faker: Faker): number => faker.location.latitude(),
     },
 
     longitude: {
       personal: true,
       order: 5,
       fillable: true,
-      validation: { rule: schema.double().min(-180).max(180) },
-      factory: faker => faker.location.longitude(),
+      validation: { rule: schema.double().min(-180).max(180) as DoubleValidatorType },
+      factory: (faker: Faker): number => faker.location.longitude(),
     },
 
     recipientName: {
       personal: true,
       order: 6,
       fillable: true,
-      validation: { rule: schema.string().max(255) },
-      factory: faker => faker.person.fullName(),
+      validation: { rule: schema.string().max(255) as StringValidatorType },
+      factory: (faker: Faker): string => faker.person.fullName(),
     },
 
     recipientPhone: {
       personal: true,
       order: 7,
       fillable: true,
-      validation: { rule: schema.string().max(40) },
-      factory: faker => faker.phone.number(),
+      validation: { rule: schema.string().max(40) as StringValidatorType },
+      factory: (faker: Faker): string => faker.phone.number(),
     },
 
     /** Current estimate, rewritten as the courier moves. */
     etaAt: {
       order: 8,
       fillable: true,
-      validation: { rule: schema.timestamp() },
-      factory: () => new Date(Date.now() + 25 * 60_000).toISOString(),
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
+      factory: (): string => new Date(Date.now() + 25 * 60_000).toISOString(),
     },
 
     /**
@@ -142,24 +144,24 @@ export default defineModel({
     notifiedNearbyAt: {
       order: 9,
       fillable: true,
-      validation: { rule: schema.timestamp() },
-      factory: () => null,
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
+      factory: (): null => null,
     },
 
     /** When the courier crossed the arrival radius. */
     arrivedAt: {
       order: 10,
       fillable: true,
-      validation: { rule: schema.timestamp() },
-      factory: () => null,
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
+      factory: (): null => null,
     },
 
     /** When the handover finished. Together with `arrivedAt`, dwell time. */
     completedAt: {
       order: 11,
       fillable: true,
-      validation: { rule: schema.timestamp() },
-      factory: () => null,
+      validation: { rule: schema.timestamp() as TimestampValidatorType },
+      factory: (): null => null,
     },
 
     /** Why a stop failed, or anything the courier needs to record. */
@@ -167,8 +169,8 @@ export default defineModel({
       personal: true,
       order: 12,
       fillable: true,
-      validation: { rule: schema.string().max(1000) },
-      factory: () => '',
+      validation: { rule: schema.string().max(1000) as StringValidatorType },
+      factory: (): string => '',
     },
 
     /**
@@ -188,10 +190,10 @@ export default defineModel({
       fillable: true,
       default: 'dropoff',
       validation: {
-        rule: schema.enum(['pickup', 'dropoff']),
+        rule: schema.enum(['pickup', 'dropoff']) as InferredEnumValidator<'pickup' | 'dropoff'>,
         message: { enum: 'Type must be one of: pickup, dropoff' },
       },
-      factory: () => 'dropoff',
+      factory: (): string => 'dropoff',
     },
   },
 
@@ -202,4 +204,8 @@ export default defineModel({
       notes: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const DeliveryStopModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default DeliveryStopModel

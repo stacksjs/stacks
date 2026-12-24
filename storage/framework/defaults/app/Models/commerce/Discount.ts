@@ -1,3 +1,5 @@
+import type { StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -15,7 +17,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * Amounts are integer minor units of the store's currency; percentages are
  * plain numbers from 0 to 100.
  */
-export default defineModel({
+const definition = {
   name: 'Discount',
   table: 'discounts',
   primaryKey: 'id',
@@ -47,8 +49,8 @@ export default defineModel({
       order: 1,
       fillable: true,
       required: true,
-      validation: { rule: schema.string().required().max(255) },
-      factory: () => 'BUY 4, GET 4 FREE',
+      validation: { rule: schema.string().required().max(255) as StringValidatorType },
+      factory: (): string => 'BUY 4, GET 4 FREE',
     },
 
     /** The code a shopper types. Empty makes the discount automatic. */
@@ -57,7 +59,7 @@ export default defineModel({
       fillable: true,
       unique: true,
       nullable: true,
-      validation: { rule: schema.string().max(64) },
+      validation: { rule: schema.string().max(64) as StringValidatorType },
     },
 
     type: {
@@ -65,9 +67,9 @@ export default defineModel({
       fillable: true,
       required: true,
       validation: {
-        rule: schema.enum(['percentage', 'fixed_amount', 'buy_x_get_y', 'volume', 'free_shipping']).required(),
+        rule: schema.enum(['percentage', 'fixed_amount', 'buy_x_get_y', 'volume', 'free_shipping']).required() as InferredEnumValidator<'percentage' | 'fixed_amount' | 'buy_x_get_y' | 'volume' | 'free_shipping'>,
       },
-      factory: () => 'percentage',
+      factory: (): string => 'percentage',
     },
 
     /** Whole percent off for `percentage`, minor units for `fixed_amount`. */
@@ -75,8 +77,8 @@ export default defineModel({
       order: 4,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().integer().min(0) },
-      factory: () => 10,
+      validation: { rule: schema.number().integer().min(0) as NumberValidatorType },
+      factory: (): number => 10,
     },
 
     /** `product` or `order`, for percentage and fixed amounts. Empty: decided by whether a target is set. */
@@ -84,7 +86,7 @@ export default defineModel({
       order: 5,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.enum(['product', 'order']) },
+      validation: { rule: schema.enum(['product', 'order']) as InferredEnumValidator<'product' | 'order'> },
     },
 
     /** A fixed amount off every targeted unit rather than once. */
@@ -92,7 +94,7 @@ export default defineModel({
       order: 6,
       fillable: true,
       default: false,
-      validation: { rule: schema.boolean() },
+      validation: { rule: schema.boolean() as BooleanValidatorType },
     },
 
     /** JSON `{ productIds, variantIds, categoryIds }`: the lines it reaches. Empty reaches every line. */
@@ -101,14 +103,14 @@ export default defineModel({
       fillable: true,
       nullable: true,
       type: 'text',
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     buyQuantity: {
       order: 8,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(1) },
+      validation: { rule: schema.number().integer().min(1) as NumberValidatorType },
     },
 
     /** JSON target for what must be bought. Empty: `target`. */
@@ -117,14 +119,14 @@ export default defineModel({
       fillable: true,
       nullable: true,
       type: 'text',
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     getQuantity: {
       order: 10,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(1) },
+      validation: { rule: schema.number().integer().min(1) as NumberValidatorType },
     },
 
     /** JSON target for what comes discounted. Empty: the buy target. */
@@ -133,7 +135,7 @@ export default defineModel({
       fillable: true,
       nullable: true,
       type: 'text',
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     /** Whole percent off each "get" unit: 100 is free. */
@@ -141,7 +143,7 @@ export default defineModel({
       order: 12,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(0).max(100) },
+      validation: { rule: schema.number().integer().min(0).max(100) as NumberValidatorType },
     },
 
     /** Times one order may use a buy X get Y. Empty: unlimited. */
@@ -149,7 +151,7 @@ export default defineModel({
       order: 13,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(1) },
+      validation: { rule: schema.number().integer().min(1) as NumberValidatorType },
     },
 
     /** JSON `[{ minQuantity, percent }]` for volume tiers. */
@@ -158,7 +160,7 @@ export default defineModel({
       fillable: true,
       nullable: true,
       type: 'text',
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     /** Free shipping only applies to a rate at or below this. */
@@ -166,21 +168,21 @@ export default defineModel({
       order: 15,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(0) },
+      validation: { rule: schema.number().integer().min(0) as NumberValidatorType },
     },
 
     minimumSubtotal: {
       order: 16,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(0) },
+      validation: { rule: schema.number().integer().min(0) as NumberValidatorType },
     },
 
     minimumQuantity: {
       order: 17,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(0) },
+      validation: { rule: schema.number().integer().min(0) as NumberValidatorType },
     },
 
     /** The most it takes off one order. */
@@ -188,68 +190,72 @@ export default defineModel({
       order: 18,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(0) },
+      validation: { rule: schema.number().integer().min(0) as NumberValidatorType },
     },
 
     combinesWithProduct: {
       order: 19,
       fillable: true,
       default: false,
-      validation: { rule: schema.boolean() },
+      validation: { rule: schema.boolean() as BooleanValidatorType },
     },
 
     combinesWithOrder: {
       order: 20,
       fillable: true,
       default: false,
-      validation: { rule: schema.boolean() },
+      validation: { rule: schema.boolean() as BooleanValidatorType },
     },
 
     combinesWithShipping: {
       order: 21,
       fillable: true,
       default: false,
-      validation: { rule: schema.boolean() },
+      validation: { rule: schema.boolean() as BooleanValidatorType },
     },
 
     usageLimit: {
       order: 22,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.number().integer().min(1) },
+      validation: { rule: schema.number().integer().min(1) as NumberValidatorType },
     },
 
     usageCount: {
       order: 23,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().integer().min(0) },
+      validation: { rule: schema.number().integer().min(0) as NumberValidatorType },
     },
 
     isActive: {
       order: 24,
       fillable: true,
       default: true,
-      validation: { rule: schema.boolean() },
-      factory: () => true,
+      validation: { rule: schema.boolean() as BooleanValidatorType },
+      factory: (): boolean => true,
     },
 
     startsAt: {
       order: 25,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
 
     endsAt: {
       order: 26,
       fillable: true,
       nullable: true,
-      validation: { rule: schema.string() },
+      validation: { rule: schema.string() as StringValidatorType },
     },
   },
 
   dashboard: {
     highlight: false,
   },
-} as const)
+} as const
+
+const DiscountModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default DiscountModel

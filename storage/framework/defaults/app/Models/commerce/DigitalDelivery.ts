@@ -1,7 +1,9 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'DigitalDelivery',
   table: 'digital_deliveries',
   primaryKey: 'id',
@@ -45,12 +47,12 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(255),
+        rule: schema.string().required().max(255) as StringValidatorType,
         message: {
           max: 'Name must have a maximum of 255 characters',
         },
       },
-      factory: faker => faker.commerce.productName(),
+      factory: (faker: Faker): string => faker.commerce.productName(),
     },
 
     description: {
@@ -58,27 +60,27 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string().required(),
+        rule: schema.string().required() as StringValidatorType,
       },
-      factory: faker => faker.commerce.productDescription(),
+      factory: (faker: Faker): string => faker.commerce.productDescription(),
     },
 
     downloadLimit: {
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 1, max: 100 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 100 }),
     },
 
     expiryDays: {
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(0),
+        rule: schema.number().required().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 1, max: 365 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 365 }),
     },
 
     requiresLogin: {
@@ -86,9 +88,9 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: faker => faker.datatype.boolean(),
+      factory: (faker: Faker): boolean => faker.datatype.boolean(),
     },
 
     automaticDelivery: {
@@ -96,9 +98,9 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
       },
-      factory: faker => faker.datatype.boolean(),
+      factory: (faker: Faker): boolean => faker.datatype.boolean(),
     },
 
     status: {
@@ -106,13 +108,17 @@ export default defineModel({
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.enum(['active', 'inactive']),
+        rule: schema.enum(['active', 'inactive']) as InferredEnumValidator<'active' | 'inactive'>,
       },
-      factory: faker => faker.helpers.arrayElement(['active', 'inactive']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['active', 'inactive']),
     },
   },
 
   dashboard: {
     highlight: true,
   },
-} as const)
+} as const
+
+const DigitalDeliveryModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default DigitalDeliveryModel
