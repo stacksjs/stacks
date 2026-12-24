@@ -1,5 +1,23 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.2...v0.76.3)
+
+## ✨ Features
+
+- **skills**: sync mattpocock/skills to 688f28b1 ([09a8bf8](https://github.com/stacksjs/stacks/commit/09a8bf8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: sync coreyhaines31/marketingskills to v2.14.65 ([6c46e31](https://github.com/stacksjs/stacks/commit/6c46e31)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: sync blader/humanizer to v5.0.2 (a7d8ee07..772ddef0) ([b367704](https://github.com/stacksjs/stacks/commit/b367704)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: add opt-in read-only team roles ([f9d3580](https://github.com/stacksjs/stacks/commit/f9d3580)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **scaffold**: stop failing app lint on the framework's own templates ([61975a0](https://github.com/stacksjs/stacks/commit/61975a0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: log why a job could not be removed or released ([616dbcf](https://github.com/stacksjs/stacks/commit/616dbcf)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.1...v0.76.2)
 
 ## ✨ Features
