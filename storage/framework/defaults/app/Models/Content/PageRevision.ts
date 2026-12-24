@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { JsonValidatorType, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -10,7 +12,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * No `useApi`: revisions are read and restored through the CMS actions, never
  * CRUD'd directly.
  */
-export default defineModel({
+const definition = {
   name: 'PageRevision',
   table: 'page_revisions',
   primaryKey: 'id',
@@ -39,9 +41,9 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.number().min(1),
+        rule: schema.number().min(1) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 1, max: 20 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 20 }),
     },
 
     title: {
@@ -49,9 +51,9 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     blocks: {
@@ -59,9 +61,9 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => JSON.stringify([]),
+      factory: (): string => JSON.stringify([]),
     },
 
     metaDescription: {
@@ -69,9 +71,9 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().max(320),
+        rule: schema.string().max(320) as StringValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     /** Editor-supplied note ("reworded hero for spring"), optional. */
@@ -80,9 +82,13 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.string().max(500),
+        rule: schema.string().max(500) as StringValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
   },
-} as const)
+} as const
+
+const PageRevisionModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default PageRevisionModel

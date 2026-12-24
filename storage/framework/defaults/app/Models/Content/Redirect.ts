@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, siteOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -7,7 +9,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * and manually from the dashboard (`source: 'manual'`). Resolved by the CMS
  * fallback after page lookup misses.
  */
-export default defineModel({
+const definition = {
   name: 'Redirect',
   table: 'redirects',
   primaryKey: 'id',
@@ -23,7 +25,7 @@ export default defineModel({
 
   // Owned through the site, which belongs to a team, so the owner is the set of
   // site ids the caller's team owns rather than a single id (stacksjs/stacks#2375).
-  ownership: siteOwnership(),
+  ownership: siteOwnership() as ModelOwnership,
 
   traits: {
     // So a fresh seed fills its dashboard page (stacksjs/stacks#3000).
@@ -44,9 +46,9 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().max(2048),
+        rule: schema.string().max(2048) as StringValidatorType,
       },
-      factory: faker => `/${faker.lorem.slug()}`,
+      factory: (faker: Faker): string => `/${faker.lorem.slug()}`,
     },
 
     toPath: {
@@ -54,9 +56,9 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().max(2048),
+        rule: schema.string().max(2048) as StringValidatorType,
       },
-      factory: faker => `/${faker.lorem.slug()}`,
+      factory: (faker: Faker): string => `/${faker.lorem.slug()}`,
     },
 
     statusCode: {
@@ -67,9 +69,9 @@ export default defineModel({
       validation: {
         // schema.enum is string-typed; the numeric range pins 301/302 (the
         // read path coerces anything else to 301 anyway).
-        rule: schema.number().min(301).max(302),
+        rule: schema.number().min(301).max(302) as NumberValidatorType,
       },
-      factory: () => 301,
+      factory: (): number => 301,
     },
 
     source: {
@@ -78,9 +80,13 @@ export default defineModel({
       fillable: true,
       default: 'manual',
       validation: {
-        rule: schema.enum(['slug-change', 'manual'] as const),
+        rule: schema.enum(['slug-change', 'manual'] as const) as InferredEnumValidator<'slug-change' | 'manual'>,
       },
-      factory: () => 'manual',
+      factory: (): string => 'manual',
     },
   },
-} as const)
+} as const
+
+const RedirectModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default RedirectModel

@@ -1,7 +1,9 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { BooleanValidatorType, InferredEnumValidator, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, siteOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
-export default defineModel({
+const definition = {
   name: 'Post',
   table: 'posts',
   primaryKey: 'id',
@@ -9,7 +11,7 @@ export default defineModel({
 
   // Owned through the site, which belongs to a team, so the owner is the set of
   // site ids the caller's team owns rather than a single id (stacksjs/stacks#2375).
-  ownership: siteOwnership(),
+  ownership: siteOwnership() as ModelOwnership,
 
   traits: {
     // So a fresh seed fills its dashboard page (stacksjs/stacks#3000).
@@ -79,13 +81,13 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().min(3).max(255),
+        rule: schema.string().min(3).max(255) as StringValidatorType,
         message: {
           min: 'Title must have a minimum of 3 characters',
           max: 'Title must have a maximum of 255 characters',
         },
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     /**
@@ -97,21 +99,21 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.lorem.slug(),
+      factory: (faker: Faker): string => faker.lorem.slug(),
     },
     poster: {
       required: false,
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().url(),
+        rule: schema.string().url() as StringValidatorType,
         message: {
           url: 'Poster must be a valid URL',
         },
       },
-      factory: faker => faker.image.url().substring(0, 255),
+      factory: (faker: Faker): string => faker.image.url().substring(0, 255),
     },
 
     content: {
@@ -119,13 +121,13 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.string().min(10).max(100000),
+        rule: schema.string().min(10).max(100000) as StringValidatorType,
         message: {
           min: 'Post body must have a minimum of 10 characters',
           max: 'Post body must have a maximum of 100000 characters',
         },
       },
-      factory: faker => faker.lorem.paragraphs(1),
+      factory: (faker: Faker): string => faker.lorem.paragraphs(1),
     },
 
     excerpt: {
@@ -133,13 +135,13 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.string().min(10).max(500),
+        rule: schema.string().min(10).max(500) as StringValidatorType,
         message: {
           min: 'Excerpt must have a minimum of 10 characters',
           max: 'Excerpt must have a maximum of 500 characters',
         },
       },
-      factory: faker => faker.lorem.paragraph(),
+      factory: (faker: Faker): string => faker.lorem.paragraph(),
     },
 
     focusKeyword: {
@@ -147,7 +149,7 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.string().max(100),
+        rule: schema.string().max(100) as StringValidatorType,
         message: {
           max: 'Focus keyword must have a maximum of 100 characters',
         },
@@ -159,7 +161,7 @@ export default defineModel({
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.string().max(160),
+        rule: schema.string().max(160) as StringValidatorType,
         message: {
           max: 'Meta description must have a maximum of 160 characters',
         },
@@ -171,7 +173,7 @@ export default defineModel({
       order: 9,
       fillable: true,
       validation: {
-        rule: schema.string().url(),
+        rule: schema.string().url() as StringValidatorType,
         message: {
           url: 'Canonical URL must be a valid URL',
         },
@@ -184,12 +186,12 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
         message: {
           min: 'Views count cannot be negative',
         },
       },
-      factory: faker => faker.number.int({ min: 0, max: 1000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 1000 }),
     },
 
     publishedAt: {
@@ -197,12 +199,12 @@ export default defineModel({
       order: 11,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
         message: {
           timestamp: 'Published timestamp must be a valid timestamp',
         },
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const date = faker.date.past()
         return date.toISOString().slice(0, 19).replace('T', ' ')
       },
@@ -214,12 +216,12 @@ export default defineModel({
       fillable: true,
       default: 'draft',
       validation: {
-        rule: schema.enum(['published', 'draft', 'archived']),
+        rule: schema.enum(['published', 'draft', 'archived']) as InferredEnumValidator<'published' | 'draft' | 'archived'>,
         message: {
           enum: 'Status must be either published, draft, or archived',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['published', 'draft', 'archived']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['published', 'draft', 'archived']),
     },
 
     isFeatured: {
@@ -227,12 +229,12 @@ export default defineModel({
       order: 13,
       fillable: true,
       validation: {
-        rule: schema.boolean(),
+        rule: schema.boolean() as BooleanValidatorType,
         message: {
           boolean: 'Featured must be yes or no',
         },
       },
-      factory: faker => faker.datatype.boolean(),
+      factory: (faker: Faker): boolean => faker.datatype.boolean(),
     },
   },
 
@@ -247,4 +249,8 @@ export default defineModel({
       canonicalUrl: { input: 'url', format: 'link' },
     },
   },
-} as const)
+} as const
+
+const PostModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default PostModel

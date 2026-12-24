@@ -1,3 +1,5 @@
+import type { Faker, ModelOwnership, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, JsonValidatorType, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel, siteOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -14,7 +16,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * Public visitors get pages through the stx servers' CMS fallback, which only
  * ever serves `status = 'published'` rows for the request's site.
  */
-export default defineModel({
+const definition = {
   name: 'Page',
   table: 'pages',
   primaryKey: 'id',
@@ -30,7 +32,7 @@ export default defineModel({
 
   // Owned through the site, which belongs to a team, so the owner is the set of
   // site ids the caller's team owns rather than a single id (stacksjs/stacks#2375).
-  ownership: siteOwnership(),
+  ownership: siteOwnership() as ModelOwnership,
 
   traits: {
     useUuid: true,
@@ -60,13 +62,13 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().min(3).max(255),
+        rule: schema.string().min(3).max(255) as StringValidatorType,
         message: {
           min: 'Title must have a minimum of 3 characters',
           max: 'Title must have a maximum of 255 characters',
         },
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     /** Last path segment, unique among siblings. */
@@ -75,9 +77,9 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().max(255),
+        rule: schema.string().max(255) as StringValidatorType,
       },
-      factory: faker => faker.lorem.slug(),
+      factory: (faker: Faker): string => faker.lorem.slug(),
     },
 
     /**
@@ -90,9 +92,9 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.string().max(2048),
+        rule: schema.string().max(2048) as StringValidatorType,
       },
-      factory: faker => `/${faker.lorem.slug()}`,
+      factory: (faker: Faker): string => `/${faker.lorem.slug()}`,
     },
 
     /** Page-tree parent. Null for top-level pages. */
@@ -101,9 +103,9 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.number().min(1),
+        rule: schema.number().min(1) as NumberValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     template: {
@@ -111,12 +113,12 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.string().min(3),
+        rule: schema.string().min(3) as StringValidatorType,
         message: {
           min: 'Template must have a minimum of 3 characters',
         },
       },
-      factory: faker => faker.helpers.arrayElement(['default', 'landing', 'blog', 'contact']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['default', 'landing', 'blog', 'contact']),
     },
 
     /** The block document. Ordered array of { id, type, props }. */
@@ -125,9 +127,9 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.json(),
+        rule: schema.json() as JsonValidatorType,
       },
-      factory: () => JSON.stringify([]),
+      factory: (): string => JSON.stringify([]),
     },
 
     metaDescription: {
@@ -135,9 +137,9 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.string().max(320),
+        rule: schema.string().max(320) as StringValidatorType,
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     status: {
@@ -146,9 +148,9 @@ export default defineModel({
       fillable: true,
       default: 'draft',
       validation: {
-        rule: schema.enum(['draft', 'published', 'scheduled', 'archived'] as const),
+        rule: schema.enum(['draft', 'published', 'scheduled', 'archived'] as const) as InferredEnumValidator<'draft' | 'published' | 'scheduled' | 'archived'>,
       },
-      factory: faker => faker.helpers.arrayElement(['draft', 'published']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['draft', 'published']),
     },
 
     /** When a `scheduled` page goes live - enforced by the publish job. */
@@ -157,9 +159,9 @@ export default defineModel({
       order: 9,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     views: {
@@ -168,12 +170,12 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
         message: {
           min: 'Views count cannot be negative',
         },
       },
-      factory: faker => faker.number.int({ min: 0, max: 1000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 1000 }),
     },
 
     publishedAt: {
@@ -181,12 +183,12 @@ export default defineModel({
       order: 11,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
         message: {
           timestamp: 'Published timestamp must be a valid timestamp',
         },
       },
-      factory: (faker) => {
+      factory: (faker: Faker): string => {
         const date = faker.date.past()
         return date.toISOString().slice(0, 19).replace('T', ' ')
       },
@@ -198,12 +200,12 @@ export default defineModel({
       fillable: true,
       default: 0,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
         message: {
           min: 'Conversions count cannot be negative',
         },
       },
-      factory: faker => faker.number.int({ min: 0, max: 100 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 0, max: 100 }),
     },
   },
 
@@ -213,4 +215,8 @@ export default defineModel({
       metaDescription: { input: 'longtext' },
     },
   },
-} as const)
+} as const
+
+const PageModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default PageModel
