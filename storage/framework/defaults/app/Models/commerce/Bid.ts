@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -14,7 +16,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * the generated CRUD responses; the queries in `@stacksjs/auctions` that feed
  * the public catalogue select columns explicitly for the same reason.
  */
-export default defineModel({
+const definition = {
   name: 'Bid',
   table: 'bids',
   primaryKey: 'id',
@@ -59,12 +61,12 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(160),
+        rule: schema.string().required().max(160) as StringValidatorType,
         message: {
           required: 'Your name is required',
         },
       },
-      factory: faker => faker.person.fullName(),
+      factory: (faker: Faker): string => faker.person.fullName(),
     },
 
     bidderEmail: {
@@ -72,13 +74,13 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().email().required(),
+        rule: schema.string().email().required() as StringValidatorType,
         message: {
           required: 'Your email is required',
           email: 'That does not look like an email address',
         },
       },
-      factory: faker => faker.internet.email().toLowerCase(),
+      factory: (faker: Faker): string => faker.internet.email().toLowerCase(),
     },
 
     /** The public number: what this bidder is currently committed to, in cents. */
@@ -86,12 +88,12 @@ export default defineModel({
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(1),
+        rule: schema.number().required().min(1) as NumberValidatorType,
         message: {
           required: 'A bid amount is required',
         },
       },
-      factory: faker => faker.number.int({ min: 5000, max: 200000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 5000, max: 200000 }),
     },
 
     /** The private ceiling, in cents. Null means "this amount only". */
@@ -100,9 +102,9 @@ export default defineModel({
       fillable: true,
       hidden: true,
       validation: {
-        rule: schema.number().min(1),
+        rule: schema.number().min(1) as NumberValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     status: {
@@ -110,18 +112,18 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.enum(['leading', 'outbid', 'won', 'lost', 'invalid']).required(),
+        rule: schema.enum(['leading', 'outbid', 'won', 'lost', 'invalid']).required() as InferredEnumValidator<'leading' | 'outbid' | 'won' | 'lost' | 'invalid'>,
       },
-      factory: () => 'outbid',
+      factory: (): string => 'outbid',
     },
 
     placedAt: {
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.timestamp().required(),
+        rule: schema.timestamp().required() as TimestampValidatorType,
       },
-      factory: faker => faker.date.recent().toISOString(),
+      factory: (faker: Faker): string => faker.date.recent().toISOString(),
     },
   },
 
@@ -129,4 +131,8 @@ export default defineModel({
     icon: 'i-hugeicons-hand-pointing-right-01',
     label: 'Bids',
   },
-} as const)
+} as const
+
+const BidModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default BidModel

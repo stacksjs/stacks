@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -11,7 +13,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * below is what that resolves through; an app with no events leaves it null and
  * runs the auction standalone.
  */
-export default defineModel({
+const definition = {
   name: 'Auction',
   table: 'auctions',
   primaryKey: 'id',
@@ -54,22 +56,22 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.number(),
+        rule: schema.number() as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 1, max: 20 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 20 }),
     },
 
     title: {
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(160),
+        rule: schema.string().required().max(160) as StringValidatorType,
         message: {
           required: 'Title is required',
           max: 'Title must have a maximum of 160 characters',
         },
       },
-      factory: () => 'Spring Benefit Auction',
+      factory: (): string => 'Spring Benefit Auction',
     },
 
     description: {
@@ -77,9 +79,9 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.lorem.sentence(),
+      factory: (faker: Faker): string => faker.lorem.sentence(),
     },
 
     status: {
@@ -87,12 +89,12 @@ export default defineModel({
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.enum(['draft', 'preview', 'open', 'closed', 'settled']).required(),
+        rule: schema.enum(['draft', 'preview', 'open', 'closed', 'settled']).required() as InferredEnumValidator<'draft' | 'preview' | 'open' | 'closed' | 'settled'>,
         message: {
           required: 'Status is required',
         },
       },
-      factory: () => 'draft',
+      factory: (): string => 'draft',
     },
 
     currency: {
@@ -100,9 +102,9 @@ export default defineModel({
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.string().max(3),
+        rule: schema.string().max(3) as StringValidatorType,
       },
-      factory: () => 'USD',
+      factory: (): string => 'USD',
     },
 
     /**
@@ -113,27 +115,27 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 500000, max: 5000000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 500000, max: 5000000 }),
     },
 
     opensAt: {
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.timestamp().required(),
+        rule: schema.timestamp().required() as TimestampValidatorType,
       },
-      factory: faker => faker.date.soon().toISOString(),
+      factory: (faker: Faker): string => faker.date.soon().toISOString(),
     },
 
     closesAt: {
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.timestamp().required(),
+        rule: schema.timestamp().required() as TimestampValidatorType,
       },
-      factory: faker => faker.date.future().toISOString(),
+      factory: (faker: Faker): string => faker.date.future().toISOString(),
     },
 
     /** How far a lot's close is pushed out when a bid lands in the window. */
@@ -142,9 +144,9 @@ export default defineModel({
       order: 9,
       fillable: true,
       validation: {
-        rule: schema.number().min(0).max(60),
+        rule: schema.number().min(0).max(60) as NumberValidatorType,
       },
-      factory: () => 2,
+      factory: (): number => 2,
     },
 
     /** How close to the end a bid has to land to trigger an extension. */
@@ -153,9 +155,9 @@ export default defineModel({
       order: 10,
       fillable: true,
       validation: {
-        rule: schema.number().min(0).max(60),
+        rule: schema.number().min(0).max(60) as NumberValidatorType,
       },
-      factory: () => 2,
+      factory: (): number => 2,
     },
 
     /**
@@ -167,9 +169,9 @@ export default defineModel({
       order: 11,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: () => 20,
+      factory: (): number => 20,
     },
   },
 
@@ -177,4 +179,8 @@ export default defineModel({
     icon: 'i-hugeicons-auction',
     label: 'Auctions',
   },
-} as const)
+} as const
+
+const AuctionModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default AuctionModel

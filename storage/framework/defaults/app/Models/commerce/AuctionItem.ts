@@ -1,3 +1,5 @@
+import type { Faker, StacksModelStatic } from '@stacksjs/orm'
+import type { InferredEnumValidator, NumberValidatorType, StringValidatorType, TimestampValidatorType } from '@stacksjs/validation/runtime'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -7,7 +9,7 @@ import { schema } from '@stacksjs/validation/runtime'
  * Every money column is integer cents. A benefit auction adds several hundred
  * bids together and reports the total to a board; floats lose that argument.
  */
-export default defineModel({
+const definition = {
   name: 'AuctionItem',
   table: 'auction_items',
   primaryKey: 'id',
@@ -51,24 +53,24 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(1),
+        rule: schema.number().required().min(1) as NumberValidatorType,
         message: {
           required: 'Lot number is required',
         },
       },
-      factory: faker => faker.number.int({ min: 1, max: 120 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 1, max: 120 }),
     },
 
     title: {
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required().max(160),
+        rule: schema.string().required().max(160) as StringValidatorType,
         message: {
           required: 'Title is required',
         },
       },
-      factory: faker => faker.commerce.productName(),
+      factory: (faker: Faker): string => faker.commerce.productName(),
     },
 
     description: {
@@ -76,27 +78,27 @@ export default defineModel({
       fillable: true,
       type: 'text',
       validation: {
-        rule: schema.string(),
+        rule: schema.string() as StringValidatorType,
       },
-      factory: faker => faker.lorem.paragraph(),
+      factory: (faker: Faker): string => faker.lorem.paragraph(),
     },
 
     imageUrl: {
       order: 4,
       fillable: true,
       validation: {
-        rule: schema.string().max(500),
+        rule: schema.string().max(500) as StringValidatorType,
       },
-      factory: () => '',
+      factory: (): string => '',
     },
 
     category: {
       order: 5,
       fillable: true,
       validation: {
-        rule: schema.string().max(60),
+        rule: schema.string().max(60) as StringValidatorType,
       },
-      factory: faker => faker.helpers.arrayElement(['experiences', 'travel', 'dining', 'sports', 'art', 'services']),
+      factory: (faker: Faker): string => faker.helpers.arrayElement(['experiences', 'travel', 'dining', 'sports', 'art', 'services']),
     },
 
     /** Who donated the lot. It goes on the tax letter and the thank-you note. */
@@ -104,9 +106,9 @@ export default defineModel({
       order: 6,
       fillable: true,
       validation: {
-        rule: schema.string().max(160),
+        rule: schema.string().max(160) as StringValidatorType,
       },
-      factory: faker => faker.company.name(),
+      factory: (faker: Faker): string => faker.company.name(),
     },
 
     /**
@@ -117,21 +119,21 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: faker => faker.number.int({ min: 5000, max: 200000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 5000, max: 200000 }),
     },
 
     startingBid: {
       order: 8,
       fillable: true,
       validation: {
-        rule: schema.number().required().min(0),
+        rule: schema.number().required().min(0) as NumberValidatorType,
         message: {
           required: 'Starting bid is required',
         },
       },
-      factory: faker => faker.number.int({ min: 2500, max: 50000 }),
+      factory: (faker: Faker): number => faker.number.int({ min: 2500, max: 50000 }),
     },
 
     /**
@@ -143,9 +145,9 @@ export default defineModel({
       order: 9,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     /** Bid at or above this and the lot sells immediately. */
@@ -153,9 +155,9 @@ export default defineModel({
       order: 10,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     /** Below this the lot passes rather than selling. */
@@ -163,9 +165,9 @@ export default defineModel({
       order: 11,
       fillable: true,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     status: {
@@ -173,9 +175,9 @@ export default defineModel({
       order: 12,
       fillable: true,
       validation: {
-        rule: schema.enum(['open', 'closed', 'sold', 'passed']).required(),
+        rule: schema.enum(['open', 'closed', 'sold', 'passed']).required() as InferredEnumValidator<'open' | 'closed' | 'sold' | 'passed'>,
       },
-      factory: () => 'open',
+      factory: (): string => 'open',
     },
 
     /**
@@ -187,9 +189,9 @@ export default defineModel({
       order: 13,
       fillable: true,
       validation: {
-        rule: schema.timestamp(),
+        rule: schema.timestamp() as TimestampValidatorType,
       },
-      factory: () => null,
+      factory: (): null => null,
     },
 
     /** How many times anti-snipe has already extended this lot. */
@@ -198,9 +200,9 @@ export default defineModel({
       order: 14,
       fillable: false,
       validation: {
-        rule: schema.number().min(0),
+        rule: schema.number().min(0) as NumberValidatorType,
       },
-      factory: () => 0,
+      factory: (): number => 0,
     },
   },
 
@@ -212,4 +214,8 @@ export default defineModel({
       imageUrl: { format: 'image' },
     },
   },
-} as const)
+} as const
+
+const AuctionItemModel: StacksModelStatic<typeof definition> = defineModel(definition)
+
+export default AuctionItemModel
