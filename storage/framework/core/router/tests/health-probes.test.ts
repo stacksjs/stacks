@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +15,7 @@ import {
   registerHealthProbe,
   resetHealthProbes,
 } from '../src/health'
+import { log } from '@stacksjs/logging'
 import { searchEngineHealthProbe } from '@stacksjs/search-engine'
 import { createStacksRouter } from '../src/stacks-router'
 
@@ -259,5 +260,44 @@ describe('ready-made probes', () => {
 
   it('objectStorageHealthProbe asks the local disk', async () => {
     await expect(objectStorageHealthProbe({ disk: 'local' })()).resolves.toBeUndefined()
+  })
+})
+
+describe('the readiness log', () => {
+  it('says which probe failed and why, once per change, and when it recovered', async () => {
+    const warn = spyOn(log, 'warn').mockImplementation((() => {}) as never)
+    const info = spyOn(log, 'info').mockImplementation((() => {}) as never)
+    try {
+      let detail: string | undefined
+      registerHealthProbe('tiles', async () => {
+        if (detail)
+          throw new Error(detail)
+        return true
+      })
+      const run = () => checkReadiness({ cacheMs: 0 })
+      const lines = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.map(call => String(call[0])).filter(line => line.includes('tiles'))
+
+      await run()
+      warn.mockClear()
+      info.mockClear()
+      detail = 'no answer within 50 ms'
+      await run()
+      await run()
+      expect(lines(warn)).toHaveLength(1)
+      expect(lines(warn)[0]).toMatch(/tiles failed after \d+ ms \(no answer within 50 ms\)/)
+
+      detail = undefined
+      await run()
+      await run()
+      // One line for the failure, one for its end: other components may still
+      // be failing here, so that second line is a warning without `tiles`.
+      const written = [...warn.mock.calls, ...info.mock.calls].map(call => String(call[0])).filter(line => line.startsWith('[health]'))
+      expect(written).toHaveLength(2)
+      expect(written.filter(line => line.includes('tiles'))).toHaveLength(1)
+    }
+    finally {
+      warn.mockRestore()
+      info.mockRestore()
+    }
   })
 })

@@ -366,6 +366,7 @@ export function resetHealthProbes(): void {
   healthSettings.cacheMs = 2000
   healthSettings.timeoutMs = 1500
   readinessCache = undefined
+  loggedFailures = ''
   healthConfigLoad = undefined
 }
 
@@ -410,6 +411,27 @@ export function livenessReport(now: () => number = Date.now): { status: 'ok', ti
 
 let readinessCache: { at: number, report: Promise<ApplicationHealthReport> } | undefined
 
+/** What readiness last failed on, so a failure is logged when it changes and not on every probe. */
+let loggedFailures = ''
+
+/**
+ * The report answers `failed` or a reason slug, and leaves the detail to the
+ * server log. Write it there: which component failed, how long it took and what
+ * it said, once when that set changes, and once when all of it is healthy again.
+ */
+async function logReadinessChange(result: ApplicationHealthResult): Promise<void> {
+  const failing = Object.entries(result.checks).filter(([, check]) => !check.ok)
+  const key = failing.map(([name, check]) => `${name}:${check.reason ?? (check.message === 'timeout' ? 'timeout' : 'failed')}`).sort().join(',')
+  if (key === loggedFailures)
+    return
+  loggedFailures = key
+  const { log } = await import('@stacksjs/logging')
+  if (failing.length === 0)
+    log.info('[health] readiness recovered: every check passes again')
+  else
+    log.warn(`[health] readiness: ${failing.map(([name, check]) => `${name} failed after ${Math.round(check.ms)} ms (${check.message ?? 'no detail'})`).join('; ')}`)
+}
+
 /**
  * Whether the app can serve traffic: every configured component and every
  * registered probe, run concurrently with per-probe deadlines. A failing
@@ -438,7 +460,10 @@ export async function checkReadiness(
         ...registeredHealthProbes(),
       ]
     }
-    return healthReport(await runHealthProbes(components, { timeoutMs: healthSettings.timeoutMs, ...options }), components)
+    const result = await runHealthProbes(components, { timeoutMs: healthSettings.timeoutMs, ...options })
+    if (!options.components)
+      await logReadinessChange(result)
+    return healthReport(result, components)
   })()
 
   if (!options.components && cacheMs > 0) {
