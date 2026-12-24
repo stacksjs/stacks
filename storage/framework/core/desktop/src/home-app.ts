@@ -15,7 +15,7 @@ import * as path from 'node:path'
 import process from 'node:process'
 
 export const HOME_APP_VERSION = '0.3.6'
-export const HOME_APP_TAG = `home-app-v${HOME_APP_VERSION}`
+export const HOME_APP_TAG: string = `home-app-v${HOME_APP_VERSION}`
 export const HOME_APP_REPO = 'home-lang/home'
 
 export type HomeAppTarget = 'darwin-arm64' | 'linux-x64' | 'windows-x64'
@@ -46,7 +46,7 @@ export const HOME_APP_ASSETS: Record<HomeAppTarget, HomeAppAsset> = {
   },
 }
 
-export const HOME_APP_BUILTIN_FILTER = /^(?:node:|bun$|bun:|fs$|fs\/promises$|path$|path\/posix$|path\/win32$|os$|process$|crypto$|child_process$|events$|url$|util$|util\/types$|stream$|stream\/consumers$|stream\/promises$|zlib$|tty$|readline$|buffer$|http$|https$|http2$|net$|tls$|dns$|dns\/promises$|dgram$|cluster$|assert$|assert\/strict$|querystring$|string_decoder$|timers$|timers\/promises$|async_hooks$|module$|perf_hooks$|worker_threads$|diagnostics_channel$|v8$|vm$|inspector$|punycode$|constants$)/
+export const HOME_APP_BUILTIN_FILTER: RegExp = /^(?:node:|bun$|bun:|fs$|fs\/promises$|path$|path\/posix$|path\/win32$|os$|process$|crypto$|child_process$|events$|url$|util$|util\/types$|stream$|stream\/consumers$|stream\/promises$|zlib$|tty$|readline$|buffer$|http$|https$|http2$|net$|tls$|dns$|dns\/promises$|dgram$|cluster$|assert$|assert\/strict$|querystring$|string_decoder$|timers$|timers\/promises$|async_hooks$|module$|perf_hooks$|worker_threads$|diagnostics_channel$|v8$|vm$|inspector$|punycode$|constants$)/
 
 export const HOME_APP_DEFAULT_PACKAGE_SHIMS: Record<string, string> = {
   'hash-wasm': [
@@ -63,7 +63,7 @@ export const HOME_APP_DEFAULT_PACKAGE_SHIMS: Record<string, string> = {
   ].join('\n'),
 }
 
-export const HOME_APP_PRUNED_MODULE_SHIM = [
+export const HOME_APP_PRUNED_MODULE_SHIM: string = [
   'const noop = () => {};',
   'const proxy = new Proxy(function () { return {}; }, {',
   '  get(_t, prop) {',

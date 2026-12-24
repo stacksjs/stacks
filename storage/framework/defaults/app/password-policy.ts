@@ -36,7 +36,7 @@ export const PASSWORD_MIN_LENGTH = 8
  */
 export const PASSWORD_MAX_LENGTH = 255
 
-export const PASSWORD_POLICY_MESSAGE
+export const PASSWORD_POLICY_MESSAGE: string
   = `Password must be between ${PASSWORD_MIN_LENGTH} and ${PASSWORD_MAX_LENGTH} characters.`
 
 /**

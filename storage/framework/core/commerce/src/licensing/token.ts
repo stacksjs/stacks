@@ -87,7 +87,7 @@ export const OFFLINE_GRACE_DAYS = 30
 /** How often an online app asks the server again. */
 export const RECHECK_DAYS = 7
 /** Maximum tolerable clock skew (5 minutes) before flagging a backdated system clock. */
-export const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000
+export const CLOCK_SKEW_TOLERANCE_MS: number = 5 * 60 * 1000
 
 /** A new signing keypair, encoded the way `signLicenseToken` and `verifyLicenseToken` read them. */
 export function generateLicenseSigningKeypair(keyId: string = `license-${new Date().toISOString().slice(0, 10)}`): LicenseSigningKeypair {
