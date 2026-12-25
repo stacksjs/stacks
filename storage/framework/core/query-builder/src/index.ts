@@ -1,3 +1,5 @@
+import { realpathSync } from 'node:fs'
+import { resolve as resolvePath } from 'node:path'
 import { setConfig as setBunQueryBuilderConfig } from 'bun-query-builder'
 import { ensureModelQueryObservation, noteModelDatabase, setModelDatabaseResolver } from './model-queries'
 import { attachWithExistsToQueryBuilder } from './with-exists'
@@ -143,12 +145,15 @@ export function registerPersistentQueryHooks(hooks: QueryHooks): () => void {
 }
 
 export function setConfig(config: QueryBuilderConfig): void {
+  const changingConnection = Object.prototype.hasOwnProperty.call(config, 'dialect') || Object.prototype.hasOwnProperty.call(config, 'database')
+  if (changingConnection)
+    releaseSharedOrmBinding()
   if (Object.prototype.hasOwnProperty.call(config, 'hooks'))
     configuredQueryHooks = config.hooks
   const { hooks: _hooks, ...rest } = config
   setBunQueryBuilderConfig(rest)
   replaceQueryHooks(activeQueryHooks())
-  if (Object.prototype.hasOwnProperty.call(config, 'dialect') || Object.prototype.hasOwnProperty.call(config, 'database')) {
+  if (changingConnection) {
     connectionConfigured = true
     lastAppliedQbPragmaSig = null
     // A new connection is a new executor handle for an observer to follow.
@@ -311,6 +316,85 @@ export function bootstrapModelExecutorPragmas(): void {
   }
 }
 
+interface RawSqliteDatabase {
+  filename?: string
+  run: (sql: string) => unknown
+  query: (sql: string) => unknown
+}
+
+let ormBoundToQbDatabase: RawSqliteDatabase | null = null
+let activeQbSqliteDb: RawSqliteDatabase | null = null
+
+function normalizeSqliteFilePath(filename: unknown): string | null {
+  if (typeof filename !== 'string' || !filename || filename === ':memory:' || filename.startsWith('file::memory:'))
+    return null
+  try {
+    return realpathSync(filename)
+  }
+  catch {
+    return resolvePath(filename)
+  }
+}
+
+function isOpenSqliteHandle(handle: RawSqliteDatabase | null): handle is RawSqliteDatabase {
+  if (!handle)
+    return false
+  try {
+    handle.query('SELECT 1')
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+function releaseSharedOrmBinding(): void {
+  activeQbSqliteDb = null
+  if (!ormBoundToQbDatabase)
+    return
+  const bound = ormBoundToQbDatabase
+  ormBoundToQbDatabase = null
+  try {
+    const current = (bunQueryBuilder as { getDatabase?: () => unknown }).getDatabase?.()
+    if (current === bound)
+      bunQueryBuilder.releaseOrm()
+  }
+  catch {
+    // Non-sqlite dialect or already released.
+  }
+}
+
+/**
+ * Share the query builder's file-backed SQLite `Database` handle with
+ * bun-query-builder's model executor when both target the same file
+ * (stacksjs/stacks#3757). Sharing one handle eliminates dual-connection
+ * `SQLITE_BUSY` / `SQLITE_BUSY_SNAPSHOT` conflicts within a process while
+ * leaving explicit `:memory:` or separate-file `configureOrm()` overrides intact.
+ */
+function shareQueryBuilderSqliteHandle(qb: unknown): void {
+  const raw = (qb as { sql?: { _wrapper?: { database?: RawSqliteDatabase } } })?.sql?._wrapper?.database
+  if (!raw || typeof raw.run !== 'function' || typeof raw.query !== 'function')
+    return
+  activeQbSqliteDb = raw
+  const qbPath = normalizeSqliteFilePath(raw.filename)
+  if (!qbPath || ormBoundToQbDatabase === raw)
+    return
+  try {
+    const current = (bunQueryBuilder as { getDatabase?: () => RawSqliteDatabase }).getDatabase?.()
+    if (current === raw) {
+      ormBoundToQbDatabase = raw
+      return
+    }
+    if (current && normalizeSqliteFilePath(current.filename) === qbPath) {
+      bunQueryBuilder.configureOrm({ database: raw as unknown as Parameters<typeof bunQueryBuilder.configureOrm>[0]['database'] })
+      ormBoundToQbDatabase = raw
+    }
+  }
+  catch {
+    // Non-sqlite dialect or getDatabase unavailable.
+  }
+}
+
 /**
  * Drop-in replacement for bun-query-builder's `configureOrm` that
  * bootstraps the model-executor connection it (re)creates.
@@ -320,10 +404,32 @@ export function bootstrapModelExecutorPragmas(): void {
  * connection on first use, so metadata imports need no application database.
  */
 export function configureOrm(options: Parameters<typeof bunQueryBuilder.configureOrm>[0]): void {
-  bunQueryBuilder.configureOrm(options)
+  const targetPath = typeof options?.database === 'string' ? normalizeSqliteFilePath(options.database) : null
+  if (targetPath && isOpenSqliteHandle(activeQbSqliteDb) && normalizeSqliteFilePath(activeQbSqliteDb.filename) === targetPath) {
+    bunQueryBuilder.configureOrm({
+      ...options,
+      database: activeQbSqliteDb as unknown as Parameters<typeof bunQueryBuilder.configureOrm>[0]['database'],
+    })
+    ormBoundToQbDatabase = activeQbSqliteDb
+  }
+  else {
+    if (activeQbSqliteDb && !isOpenSqliteHandle(activeQbSqliteDb))
+      activeQbSqliteDb = null
+    ormBoundToQbDatabase = null
+    bunQueryBuilder.configureOrm(options)
+  }
   connectionConfigured = true
   lastAppliedQbPragmaSig = null
   bootstrapModelExecutorPragmas()
+}
+
+/**
+ * Drop-in replacement for bun-query-builder's `releaseOrm` that also clears
+ * Stacks' auto-shared query-builder handle binding.
+ */
+export function releaseOrm(): void {
+  ormBoundToQbDatabase = null
+  bunQueryBuilder.releaseOrm()
 }
 
 /**
@@ -334,6 +440,7 @@ export function configureOrm(options: Parameters<typeof bunQueryBuilder.configur
  * `wal_autocheckpoint`) because the target path and pragma list did not change.
  */
 export function resetConnection(): void {
+  releaseSharedOrmBinding()
   lastAppliedQbPragmaSig = null
   bunQueryBuilder.resetConnection()
 }
@@ -370,6 +477,7 @@ export function createQueryBuilder<DB extends AnyDatabaseSchema = AnyDatabaseSch
       applySqlitePragmas(qb as unknown as SqlitePragmaExecutor)
       lastAppliedQbPragmaSig = pragmaSig
     }
+    shareQueryBuilderSqliteHandle(qb)
     bootstrapModelExecutorPragmas()
   }
   return attachWithExistsToQueryBuilder(qb)

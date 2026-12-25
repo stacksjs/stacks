@@ -689,7 +689,7 @@ query-builder skill: `stacks-query-builder`
 query-builder exports: InvalidCursorError, MODEL_QUERY_CHANNEL, QueryBuilder, SQLITE_BOOTSTRAP_PRAGMAS, applySqlitePragmas, assertSafeIdentifier
 query-builder exports: assertSafeOperator, attachWithExistsToQueryBuilder, bootstrapModelExecutorPragmas, buildExistsSqlExpression, configureOrm
 query-builder exports: createQueryBuilder, ensureModelQueryObservation, isConnectionConfigured, isSafeOperator, keysetPage, observeModelQueries, registerModel
-query-builder exports: registerPersistentQueryHooks, resetConnection, saveMigrationSnapshot, setConfig, validateIdentifier
+query-builder exports: registerPersistentQueryHooks, releaseOrm, resetConnection, saveMigrationSnapshot, setConfig, validateIdentifier
 query-builder modules: keyset-pagination, model-queries, with-exists
 
 ## @stacksjs/queue
