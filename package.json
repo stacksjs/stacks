@@ -103,7 +103,7 @@
     "docs:native-skills:check": "./buddy docs:native-skills --check"
   },
   "dependencies": {
-    "@stacksjs/stx": "0.2.1087",
+    "@stacksjs/stx": "0.2.1088",
     "stacks": "workspace:*"
   },
   "workspaces": [
@@ -124,16 +124,16 @@
   },
   "devDependencies": {
     "@actions/expressions": "0.3.61",
-    "@stacksjs/components": "0.2.1087",
+    "@stacksjs/components": "0.2.1088",
     "better-dx": "^0.2.42",
-    "bun-plugin-stx": "0.2.1087"
+    "bun-plugin-stx": "0.2.1088"
   },
   "overrides": {
-    "@stacksjs/stx": "0.2.1087",
-    "bun-plugin-stx": "0.2.1087",
-    "@stacksjs/components": "0.2.1087",
-    "@stacksjs/desktop": "0.2.1087",
-    "@stacksjs/sanitizer": "0.2.1087",
+    "@stacksjs/stx": "0.2.1088",
+    "bun-plugin-stx": "0.2.1088",
+    "@stacksjs/components": "0.2.1088",
+    "@stacksjs/desktop": "0.2.1088",
+    "@stacksjs/sanitizer": "0.2.1088",
     "ts-images": "0.2.36",
     "@stacksjs/ts-svg": "0.1.8"
   }

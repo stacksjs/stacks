@@ -152,9 +152,10 @@ cache modules: drivers/index, key, lock, memo, observer
 ## @stacksjs/calendar-api
 
 calendar-api skill: `stacks-calendar`
-calendar-api exports: buildCalendarFeed, calendarFeedHeaders, escapeIcsText, exclusiveAllDayEnd, expandRecurrence, exportCalendarGoogle, exportCalendarIcs
-calendar-api exports: exportCalendarIcsBody, exportCalendarOutlook, exportCalendarYahoo, foldIcsLine, isValidCalendarDate, parseRRule
-calendar-api modules: feed, generators/google, generators/ics, generators/weboutlook, generators/yahoo, recurrence
+calendar-api exports: buildCalendarFeed, buildIcsRsvpReply, calendarFeedHeaders, escapeIcsText, exclusiveAllDayEnd, expandRecurrence, exportCalendarGoogle
+calendar-api exports: exportCalendarIcs, exportCalendarIcsBody, exportCalendarOutlook, exportCalendarYahoo, foldIcsLine, isValidCalendarDate, parseIcsEvent
+calendar-api exports: parseRRule
+calendar-api modules: feed, generators/google, generators/ics, generators/weboutlook, generators/yahoo, parse, recurrence
 
 ## @stacksjs/charts
 
@@ -351,8 +352,8 @@ database modules: uuid-columns, vschema, webhook-tables
 
 datetime skill: `stacks-datetime`
 datetime exports: CarbonInterval, CarbonPeriod, DateInterval, DatePeriod, DateTime, addCalendarMonths, addDays, dateFormat, daysBetween, format, isCalendarDate
-datetime exports: isTimeZone, isoInZone, localDateTime, minutesUntil, now, parse, startOfIsoWeek, todayIn, zoneOffsetMinutes, zonedTimeToUtc
-datetime modules: calendar, format, interval, local, now, parse, period, schedule, zone
+datetime exports: isTimeZone, isoInZone, localDateTime, minutesUntil, now, parse, parseNaturalDate, startOfIsoWeek, todayIn, zoneOffsetMinutes, zonedTimeToUtc
+datetime modules: calendar, format, interval, local, natural, now, parse, period, schedule, zone
 
 ## @stacksjs/debugbar
 
@@ -387,8 +388,8 @@ desktop-build exports: describeRuntimeDuplication, desktopAppVersion, desktopLau
 desktop-build exports: isCraftActivationScript, isMachO, looksLikeBunExecutable, notarizationOutcome, notarytoolAuthArgs, openDevWindow, plistValue
 desktop-build exports: renderInfoPlist, renderUserlandPlistEntries, resolveCraftBinary, resolveCraftExecutable, resolveDesktopLauncher, resolveDevWindowUrl
 desktop-build exports: resolveDmgPackaging, xmlEscape
-desktop-build modules: agent-launcher, agent, craft-runtime, home-app, hq-client, invites, macos-app, macos-bundle, macos-release, support, update-feed
-desktop-build modules: update-install, update-signing, updater, webview-agent, webview-app, webview-build-record, webview-launcher
+desktop-build modules: agent-launcher, agent, craft-runtime, home-app, hq-client, invites, keychain, macos-app, macos-bundle, macos-release, support
+desktop-build modules: update-feed, update-install, update-signing, updater, webview-agent, webview-app, webview-build-record, webview-launcher
 
 ## @stacksjs/development
 
@@ -823,7 +824,7 @@ security modules: rate-budget, rate-limit-store, rate-limiter, rbac-delegate, re
 security modules: safe-webhook, sbom-cyclonedx, schedule-conflicts, scoped-api-key-store, scoped-token, sealed, secret-lease, secret-rotation-envelope
 security modules: secret-scanner, secret-zeroize, security-txt, shamir-split, siem-exporter, signed-envelope, signed-export, signed-receipt, signed-tree-head
 security modules: signed-webhook-verify, sla-error-budget, slsa-provenance, sql-backup-manifest, sql-query-guard, sqlite-store, sri-manifest, sse
-security modules: ssrf-dns-guard, ssrf-fetch-guard, tenant-quota, token-bucket, webhook-dispatcher, webhook-idempotency, webhook-middleware
+security modules: ssrf-dns-guard, ssrf-fetch-guard, tenant-quota, token-bucket, url-hygiene, webhook-dispatcher, webhook-idempotency, webhook-middleware
 security modules: webhook-subscription-store, webhook
 
 ## @stacksjs/server
