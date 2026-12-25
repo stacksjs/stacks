@@ -110,11 +110,13 @@ test.skipIf(!server)('a migration gives up on a table another transaction holds'
     throw new Error('The migration lock timeout test requires a local disposable database server')
 
   const name = `stacks_lock_timeout_${crypto.randomUUID().replaceAll('-', '')}`
-  const admin = new SQL(url.href, { max: 1 })
+  // Pass `database` explicitly beside the URL so PGDATABASE in CI cannot steer
+  // Bun.SQL away from the disposable database onto the maintenance database.
+  const admin = new SQL(url.href, { max: 1, database: decodeURIComponent(url.pathname.slice(1)) || undefined })
   await admin.unsafe(`CREATE DATABASE "${name}"`)
   const target = new URL(url)
   target.pathname = `/${name}`
-  const holder = new SQL(target.href, { max: 1 })
+  const holder = new SQL(target.href, { max: 1, database: name })
   try {
     await holder.unsafe('CREATE TABLE held (id int)')
     await holder.begin(async (tx) => {
@@ -122,7 +124,10 @@ test.skipIf(!server)('a migration gives up on a table another transaction holds'
       const run = await runFixture({
         mode: 'live',
         connection: { name, host: url.hostname, port: Number(url.port || 5432), username: decodeURIComponent(url.username), password: decodeURIComponent(url.password) },
-        env: { DB_MIGRATE_LOCK_TIMEOUT_MS: '500' },
+        env: {
+          DB_MIGRATE_LOCK_TIMEOUT_MS: '500',
+          DB_SSL: url.searchParams.get('ssl') === 'true' ? 'true' : 'false',
+        },
       })
       expect(run.code, run.output).toBe(0)
       expect(run.output).toContain('held its lock for more than 500ms')

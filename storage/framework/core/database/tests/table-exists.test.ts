@@ -54,11 +54,11 @@ for (const dialect of ['postgres', 'mysql'] as const) {
 
     const name = `stacks_table_exists_${crypto.randomUUID().replaceAll('-', '')}`
     const quoted = dialect === 'mysql' ? `\`${name}\`` : `"${name}"`
-    const admin = new SQL(url.href)
+    const admin = new SQL(url.href, { max: 1, database: decodeURIComponent(url.pathname.slice(1)) || undefined })
     await admin.unsafe(`CREATE DATABASE ${quoted}`)
     const scoped = new URL(url.href)
     scoped.pathname = `/${name}`
-    const database = new SQL(scoped.href)
+    const database = new SQL(scoped.href, { max: 1, database: name })
 
     try {
       await database.unsafe('CREATE TABLE widgets (id INTEGER PRIMARY KEY)')

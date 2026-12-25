@@ -71,14 +71,14 @@ describe('filtered aggregates', () => {
         throw new Error('Filtered aggregate tests require a local disposable database server')
       const name = `stacks_filtered_aggregates_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`
       const quoted = dialect === 'mysql' ? `\`${name}\`` : `"${name}"`
-      const admin = new SQL(url.href)
+      const admin = new SQL(url.href, { max: 1, database: decodeURIComponent(url.pathname.slice(1)) || undefined })
       let created = false
       try {
         await admin.unsafe(`CREATE DATABASE ${quoted}`)
         created = true
         const target = new URL(url.href)
         target.pathname = `/${name}`
-        const database = new SQL(target.href)
+        const database = new SQL(target.href, { max: 1, database: name })
         try {
           await database.unsafe('CREATE TABLE stats_rows (id INTEGER, status VARCHAR(20), amount INTEGER)')
           for (const row of ROWS)
