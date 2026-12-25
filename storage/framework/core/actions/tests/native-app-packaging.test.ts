@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { ANDROID_SHELL_GITIGNORE, findAppOwnedNativeHostSources, writeAndroidShellSupport } from '../src/build/android-shell'
-import { craftSupportsAudio, craftSupportsMaps, craftSupportsMedia, craftSupportsNotifications, craftSupportsUpdater, craftSupportsWebkit } from '../src/build/macos-native'
+import { craftSupportsAudio, craftSupportsMaps, craftSupportsMedia, craftSupportsNotifications, craftSupportsTestDriver, craftSupportsUpdater, craftSupportsWebkit, macosTestDriver } from '../src/build/macos-native'
 import {
   buildNativeApplication,
   formatNativeBuildSummary,
@@ -426,10 +426,23 @@ describe('true native application build and packaging (#2957)', () => {
     expect(craftSupportsAudio(craftMacosSource)).toBe(true)
     expect(craftSupportsMedia(craftMacosSource)).toBe(true)
     expect(craftSupportsNotifications(craftMacosSource)).toBe(true)
+    expect(craftSupportsTestDriver(craftMacosSource)).toBe(true)
 
     const legacySource = 'export function buildMacOSNative(opts) { return opts.outdir }'
     expect(craftSupportsAudio(legacySource)).toBe(false)
     expect(craftSupportsMedia(legacySource)).toBe(false)
     expect(craftSupportsNotifications(legacySource)).toBe(false)
+    expect(craftSupportsTestDriver(legacySource)).toBe(false)
+  })
+
+  test('lets a test drive a development app only, never one people get', () => {
+    const on = { DESKTOP_TEST_DRIVER: '1' }
+    expect(macosTestDriver('development', on)).toBe(true)
+    expect(macosTestDriver('development', {})).toBe(false)
+    expect(macosTestDriver('developer-id', {})).toBe(false)
+    expect(() => macosTestDriver('developer-id', on)).toThrow('for development builds only, not developer-id')
+    expect(() => macosTestDriver('app-store', on)).toThrow('for development builds only, not app-store')
+    // Unset is what a Store build passes for "no updater".
+    expect(() => macosTestDriver(undefined, on)).toThrow('for development builds only, not app-store')
   })
 })

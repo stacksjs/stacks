@@ -144,6 +144,10 @@ updater: the Store replaces its own apps, and App Review rejects one that instal
 development build (`buddy build:desktop`) carries the `updates` settings too, and refuses to swap
 itself while it is signed ad hoc.
 
+To test a native macOS app the way a person uses it, build it with `DESKTOP_TEST_DRIVER=1` and start it
+with `--test-dir <folder>`: it presses and types what the files dropped there say, and writes the state
+of its screens back. The Developer ID and Mac App Store builds refuse the setting.
+
 ```bash
 buddy desktop:keygen
 # public half  -> macos.updates.publicKeys in config/desktop.ts
