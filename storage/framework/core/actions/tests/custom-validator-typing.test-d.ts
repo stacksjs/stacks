@@ -19,11 +19,31 @@ export const validatorRegistryPopulated: ValidatorName = arbitraryString
 
 export const builtInValidatorName: ValidatorName = 'UniqueEmail'
 export const builtInAliasName: ValidatorName = 'unique-email'
+export const builtInDomainNames: ValidatorName[] = [
+  'Slug',
+  'slug',
+  'SafeUrl',
+  'safe-url',
+  'Timezone',
+  'timezone',
+  'CurrencyCode',
+  'currency-code',
+  'Uuid',
+  'uuid',
+  'MinorUnits',
+  'minor-units',
+]
 
 export const validAliases = defineValidators({
   'my-unique': 'Unique',
   'my-exists': 'Exists',
   'my-email': 'UniqueEmail',
+  'my-slug': 'Slug',
+  'my-url': 'SafeUrl',
+  'my-tz': 'Timezone',
+  'my-currency': 'CurrencyCode',
+  'my-uuid': 'Uuid',
+  'my-cents': 'MinorUnits',
 })
 
 export const invalidAliases = defineValidators({
@@ -46,6 +66,12 @@ const registerAction = new Action({
     email: 'UniqueEmail',
     backupEmail: 'unique-email',
     slug: 'Unique:publications,slug',
+    urlSlug: 'slug',
+    website: 'safe-url:https,public',
+    timezone: 'Timezone',
+    currency: 'currency-code:USD,EUR',
+    externalId: 'Uuid:4',
+    amountCents: 'minor-units:positive',
     teamId: ['Exists', 'teams', 'id'] as const,
     handle: {
       rule: schema.string().min(3).required(),
@@ -57,6 +83,12 @@ const registerAction = new Action({
     const email: string = request.get('email')
     const backupEmail: string = request.get('backupEmail')
     const slug: string | undefined = request.get('slug')
+    const urlSlug: string = request.get('urlSlug')
+    const website: string = request.get('website')
+    const timezone: string = request.get('timezone')
+    const currency: string = request.get('currency')
+    const externalId: string = request.get('externalId')
+    const amountCents: number = request.get('amountCents')
     const teamId: string | number | undefined = request.get('teamId')
     const handle: string = request.get('handle')
     const score: number = request.get('score')
@@ -66,7 +98,7 @@ const registerAction = new Action({
     const vScore: number = validated.score
     const vSlug: string | undefined = validated.slug
 
-    return { email, backupEmail, slug, teamId, handle, score, vEmail, vScore, vSlug }
+    return { email, backupEmail, slug, urlSlug, website, timezone, currency, externalId, amountCents, teamId, handle, score, vEmail, vScore, vSlug }
   },
 })
 

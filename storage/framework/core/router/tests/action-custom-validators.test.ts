@@ -495,4 +495,81 @@ describe('Action.validations custom validators', () => {
     const pipeRes = await router.bunRouter.handleRequest(jsonPost('http://localhost/api/pipe-rejected', { email: 'a@b.com' }))
     expect(pipeRes.status).toBe(500)
   })
+
+  it('runs built-in domain validators with transforms and optional PATCH semantics over HTTP', async () => {
+    let captured: Record<string, unknown> | undefined
+    const createStore = new Action({
+      name: 'CreateStorefront',
+      skipCsrf: true,
+      validations: {
+        slug: 'slug:3,40',
+        webhook_url: 'safe-url:https,public',
+        timezone: 'timezone',
+        currency: 'currency-code:USD,EUR',
+        external_id: 'uuid:4',
+        price_cents: 'minor-units:positive',
+      },
+      async handle(request: any) {
+        captured = request.getValidated()
+        return { ok: true, validated: captured }
+      },
+    })
+
+    const patchStore = new Action({
+      name: 'PatchStorefront',
+      skipCsrf: true,
+      validations: {
+        slug: { rule: schema.string(), validator: 'slug' },
+        price_cents: { rule: schema.number(), validator: 'minor-units' },
+      },
+      async handle(request: any) {
+        return { validated: request.getValidated() }
+      },
+    })
+
+    const router = createStacksRouter()
+    router.post('/api/storefronts', createStore as any)
+    router.patch('/api/storefronts', patchStore as any)
+
+    const invalid = await router.bunRouter.handleRequest(jsonPost('http://localhost/api/storefronts', {
+      slug: 'Bad Slug!',
+      webhook_url: 'https://127.0.0.1/internal',
+      timezone: 'Mars/Olympus',
+      currency: 'JPY',
+      external_id: 'not-a-uuid',
+      price_cents: 19.99,
+    }))
+    expect(invalid.status).toBe(422)
+    const invalidJson = await invalid.json() as { errors: Record<string, string[]> }
+    expect(invalidJson.errors.slug?.[0]).toContain('lowercase letters')
+    expect(invalidJson.errors.webhook_url?.[0]).toContain('public host')
+    expect(invalidJson.errors.timezone?.[0]).toContain('IANA timezone')
+    expect(invalidJson.errors.currency?.[0]).toContain('USD, EUR')
+    expect(invalidJson.errors.external_id?.[0]).toContain('UUIDv4')
+    expect(invalidJson.errors.price_cents?.[0]).toContain('whole integer')
+
+    const valid = await router.bunRouter.handleRequest(jsonPost('http://localhost/api/storefronts', {
+      slug: '  Acme-Shop  ',
+      webhook_url: '  https://hooks.example.com/events  ',
+      timezone: '  Asia/Manila ',
+      currency: ' usd ',
+      external_id: ' 550E8400-E29B-41D4-A716-446655440000 ',
+      price_cents: 2500,
+    }))
+    expect(valid.status).toBe(200)
+    expect(captured).toEqual({
+      slug: 'acme-shop',
+      webhook_url: 'https://hooks.example.com/events',
+      timezone: 'Asia/Manila',
+      currency: 'USD',
+      external_id: '550e8400-e29b-41d4-a716-446655440000',
+      price_cents: 2500,
+    })
+
+    const patchOk = await router.bunRouter.handleRequest(jsonPatch('http://localhost/api/storefronts', {
+      price_cents: 0,
+    }))
+    expect(patchOk.status).toBe(200)
+    expect(await patchOk.json()).toEqual({ validated: { price_cents: 0 } })
+  })
 })
