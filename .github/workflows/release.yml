@@ -196,7 +196,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
@@ -274,7 +274,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
@@ -307,7 +307,7 @@ jobs:
 
       - name: Retain strict SDK package evidence
         if: always() && steps.type-sdk.outcome != 'skipped'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: stacks-type-sdk-release
           path: ${{ runner.temp }}/type-sdk
@@ -623,7 +623,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
@@ -693,7 +693,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
@@ -743,7 +743,7 @@ jobs:
           filter: blob:none
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
@@ -777,7 +777,7 @@ jobs:
         run: bun .github/scripts/release-notes.ts "$RELEASE_TAG"
 
       - name: Stage Draft GitHub Release with Buddy Assets
-        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
@@ -803,7 +803,7 @@ jobs:
       contents: write
     steps:
       - name: Publish Staged GitHub Release
-        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
