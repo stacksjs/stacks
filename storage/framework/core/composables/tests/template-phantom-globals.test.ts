@@ -49,7 +49,7 @@ async function runtimeGlobals(): Promise<Set<string>> {
   }
   const source = await getCachedSignalsRuntime(false)
   const names = new Set<string>()
-  for (const match of source.matchAll(/window\.([A-Za-z_$][\w$]*)\s*=/g))
+  for (const match of source.matchAll(/window\.([A-Za-z_$][\w$]*)\s*=(?!=)/g))
     names.add(match[1]!)
   return names
 }

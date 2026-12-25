@@ -18,7 +18,8 @@ export async function browserAutoImportSurface(): Promise<BrowserAutoImportSurfa
       import('@stacksjs/stx/caching'),
     ])
     const source = await caching.getCachedSignalsRuntime(false)
-    const aliases = [...source.matchAll(/window\.([A-Za-z_$][\w$]*)\s*=/g)]
+    // `(?!=)`: a comparison such as `window.reportError == "function"` assigns nothing.
+    const aliases = [...source.matchAll(/window\.([A-Za-z_$][\w$]*)\s*=(?!=)/g)]
       .map(match => match[1]!)
       .filter(name => !name.startsWith('__') && !name.startsWith('$'))
     return {

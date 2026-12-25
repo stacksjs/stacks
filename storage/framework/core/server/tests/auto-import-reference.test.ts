@@ -18,7 +18,7 @@ describe('AI auto-import reference', () => {
     const browser = await browserAutoImportSurface()
     expect(browser).toBeDefined()
     const source = await getCachedSignalsRuntime(false)
-    const aliases = [...source.matchAll(/window\.([A-Za-z_$][\w$]*)\s*=/g)]
+    const aliases = [...source.matchAll(/window\.([A-Za-z_$][\w$]*)\s*=(?!=)/g)]
       .map(match => match[1]!).filter(name => !name.startsWith('__') && !name.startsWith('$'))
     const expected = [...new Set([...STX_RUNTIME_GLOBALS, ...aliases, ...SERVER_ONLY_COMPOSABLES, ...COMPILE_TIME_ONLY_GLOBALS])].sort()
     const client = renderAutoImportReference([], browser).split('### Runtime and compiler bindings')[1]!
@@ -26,6 +26,12 @@ describe('AI auto-import reference', () => {
     expect([...new Set(listed(client))].sort()).toEqual(expected)
     expect(listed(client)).not.toContain('schema')
     expect(listed(client)).not.toContain('db')
+  })
+
+  it('lists what the runtime puts on window, not what it asks window for', async () => {
+    // stx asks whether the browser has `reportError`. That is not a delivery.
+    expect(await getCachedSignalsRuntime(false)).toMatch(/window\.reportError\s*==/)
+    expect((await browserAutoImportSurface())!.runtime).not.toContain('reportError')
   })
 
   it('reports unavailable browser evidence without claiming ambient names', () => {
