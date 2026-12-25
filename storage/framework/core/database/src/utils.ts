@@ -604,8 +604,9 @@ function forwardDatabaseQuery(event: DatabaseQueryLogEvent): void {
   // Failed imports remain retryable, so an unavailable logger cannot poison
   // diagnostics for the rest of the process.
   // Diagnostics run later and own their persistence, not the caller's
-  // transaction connection. Preserve other ALS state (request/recursion).
-  transactionConnection.exit(() => {
+  // transaction connection or SQLite transaction ownership. Preserve other
+  // ALS state (request/recursion).
+  sqliteTxOwner.exit(() => transactionConnection.exit(() => {
     queryLoggerModule ??= import('./query-logger').catch((error) => {
       queryLoggerModule = undefined
       throw error
@@ -613,7 +614,7 @@ function forwardDatabaseQuery(event: DatabaseQueryLogEvent): void {
     void queryLoggerModule
       .then(({ logQuery }) => logQuery(forwardedEvent))
       .catch(() => {})
-  })
+  }))
 }
 
 let unregisterDatabaseQueryHooks: (() => void) | undefined
@@ -961,6 +962,62 @@ function serializeSqliteTransaction<T>(run: (isOuter: boolean) => T): T {
     queuedSqliteTransactions--
     return runOwnedSqliteTransaction(run, completionOwner)
   })
+  hold(result)
+  return result as T
+}
+
+/**
+ * Queue a non-transaction SQLite write behind any active `db.transaction()`
+ * started in another async context (stacksjs/stacks#3757).
+ *
+ * When no competing SQLite transaction is open, or when called from inside the
+ * active transaction's async context, `run()` executes synchronously in place
+ * so Stacks' sync DB/ORM fast path stays promise-free. When another context
+ * holds an open async `db.transaction()`, this chains onto `sqliteTxTail`
+ * inside a completion-style owner so the write waits without blocking the JS
+ * thread, runs in FIFO order before later queued transactions, and never
+ * deadlocks if hooks issue nested writes or transactions.
+ */
+export function serializeSqliteWrite<T>(run: () => T): T {
+  if (!isLocalSqliteDialect())
+    return run()
+
+  let owner = sqliteTxOwner.getStore()
+  while (owner && !owner.accepting)
+    owner = owner.parent
+  if (owner?.accepting && owner.transactions > 0)
+    return run()
+
+  const completionOwner = owner?.accepting ? owner : undefined
+  const tailNow = (): Promise<void> | undefined => completionOwner ? completionOwner.completionTail : sqliteTxTail
+  const ahead = tailNow()
+  if (!ahead)
+    return run()
+
+  const setTail = (tail: Promise<void> | undefined): void => {
+    if (completionOwner) completionOwner.completionTail = tail
+    else sqliteTxTail = tail
+  }
+  const hold = (pending: PromiseLike<unknown>): void => {
+    const release = (): void => {
+      if (tailNow() === tail)
+        setTail(undefined)
+    }
+    const tail: Promise<void> = Promise.resolve(pending).then(release, release)
+    setTail(tail)
+  }
+
+  const writeOwner: SqliteTransactionOwner = { parent: completionOwner, accepting: true, transactions: 0 }
+  const result = ahead.then(() => sqliteTxOwner.run(writeOwner, () => settle(function* (): Generator<unknown, T, unknown> {
+    try {
+      return (yield* wait(run())) as T
+    }
+    finally {
+      writeOwner.accepting = false
+      if (writeOwner.completionTail)
+        yield* wait(writeOwner.completionTail)
+    }
+  })))
   hold(result)
   return result as T
 }
@@ -3481,12 +3538,103 @@ export function isReadOnlyRawSql(query: string): boolean {
   return false
 }
 
+const SQLITE_WRITE_TERMINALS = new Set<string>([
+  'execute',
+  'executeTakeFirst',
+  'executeTakeFirstOrThrow',
+  'get',
+  'first',
+  'firstOrFail',
+  'run',
+  'all',
+])
+
+const WRITE_CHAIN_ENTRY_POINTS = new Set<string>([
+  'insertInto',
+  'updateTable',
+  'deleteFrom',
+])
+
+function wrapSqliteWriteBuilder<T>(value: T): T {
+  if (!isLocalSqliteDialect() || !value || typeof value !== 'object')
+    return value
+
+  const wrappers = new WeakMap<object, object>()
+  const wrap = (target: object): object => {
+    const cached = wrappers.get(target)
+    if (cached) return cached
+
+    const proxy: object = new Proxy(target, {
+      get(obj, prop) {
+        const member = Reflect.get(obj, prop, obj)
+        if (typeof member !== 'function') return member
+        if (typeof prop === 'string' && SQLITE_WRITE_TERMINALS.has(prop)) {
+          return (...args: unknown[]) => serializeSqliteWrite(() => Reflect.apply(member, obj, args))
+        }
+        return (...args: unknown[]) => {
+          const mappedArgs = args.map(arg => typeof arg === 'function'
+            ? function (this: unknown, ...inner: unknown[]) {
+                return Reflect.apply(arg, this, inner.map(v => v === obj ? proxy : v))
+              }
+            : arg)
+          const res = Reflect.apply(member, obj, mappedArgs)
+          if (res === obj) return proxy
+          if (res && typeof res === 'object' && !isPromise(res)
+            && (typeof Reflect.get(res, 'execute') === 'function' || typeof Reflect.get(res, 'toSQL') === 'function'))
+            return wrap(res)
+          return res
+        }
+      },
+    })
+    wrappers.set(target, proxy)
+    return proxy
+  }
+
+  return wrap(value as object) as T
+}
+
+function wrapDbWriteBuilder<T>(value: T): T {
+  if (isPretending())
+    return wrapPretendQuery(value)
+  return wrapBeforeQueryBuilder(guardTransactionQuery(wrapSqliteWriteBuilder(attachBuilderHelpers(value))))
+}
+
+function wrapSqliteWriteUnsafe<TRow = UnsafeRow>(query: string, params?: unknown[]): UnsafeReturn<TRow> {
+  const base = getDb().unsafe(query, params)
+  if (!isLocalSqliteDialect())
+    return base as unknown as UnsafeReturn<TRow>
+  const runWrite = () => serializeSqliteWrite(() => {
+    const handle = activeTransactionConnection() ? base : getDb().unsafe(query, params)
+    return (handle as unknown as { execute: () => unknown }).execute()
+  })
+  return new Proxy(base as unknown as Record<string | symbol, unknown>, {
+    get(obj, prop) {
+      if (prop === 'execute')
+        return runWrite
+      if (prop === 'then') {
+        return (onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) => {
+          try {
+            return Promise.resolve(runWrite()).then(onFulfilled, onRejected)
+          }
+          catch (error) {
+            return Promise.reject(error).then(onFulfilled, onRejected)
+          }
+        }
+      }
+      const member = Reflect.get(obj, prop, obj)
+      return typeof member === 'function' ? member.bind(obj) : member
+    },
+  }) as unknown as UnsafeReturn<TRow>
+}
+
 function unsafeDatabase<TRow = UnsafeRow>(query: string, params?: unknown[]): UnsafeReturn<TRow> {
   if (isPretending())
     return createPretendUnsafeHandle(query, params) as unknown as UnsafeReturn<TRow>
-  if (!isReadOnlyRawSql(query))
+  const readOnly = isReadOnlyRawSql(query)
+  if (!readOnly)
     markContextWrote()
-  return wrapBeforeQueryBuilder(guardTransactionQuery(getDb().unsafe(query, params))) as unknown as UnsafeReturn<TRow>
+  const handle = readOnly ? getDb().unsafe(query, params) : wrapSqliteWriteUnsafe<TRow>(query, params)
+  return wrapBeforeQueryBuilder(guardTransactionQuery(handle)) as unknown as UnsafeReturn<TRow>
 }
 
 function unsafeExplicitReadDatabase<TRow = UnsafeRow>(query: string, params?: unknown[]): UnsafeReturn<TRow> {
@@ -3497,17 +3645,17 @@ function unsafeExplicitReadDatabase<TRow = UnsafeRow>(query: string, params?: un
 
 function insertIntoDatabase(table: string): unknown {
   if (!isPretending()) markContextWrote()
-  return wrapDbBuilder(getDb().insertInto(table))
+  return wrapDbWriteBuilder(getDb().insertInto(table))
 }
 
 function updateTableDatabase(table: string): unknown {
   if (!isPretending()) markContextWrote()
-  return wrapDbBuilder(getDb().updateTable(table))
+  return wrapDbWriteBuilder(getDb().updateTable(table))
 }
 
 function deleteFromDatabase(table: string): unknown {
   if (!isPretending()) markContextWrote()
-  return wrapDbBuilder(getDb().deleteFrom(table))
+  return wrapDbWriteBuilder(getDb().deleteFrom(table))
 }
 
 function tableDatabase(table: string): unknown {
@@ -3574,11 +3722,25 @@ function forwardDatabaseMethod(prop: string | symbol, resolveInstance: () => Raw
         throw new Error('A transaction query must execute in the callback that created it.')
     }
     const instance = resolveInstance()
-    if (typeof prop === 'string' && WRITE_ENTRY_POINTS.has(prop))
+    const isWriteProp = typeof prop === 'string' && WRITE_ENTRY_POINTS.has(prop)
+    if (isWriteProp)
       markContextWrote()
     if (prop === 'transaction' && hasBeforeQueryHooks()) {
       return runBeforeQueryHooks().then(() =>
         guardTransactionQuery(Reflect.apply(Reflect.get(instance, prop), instance, args)),
+      )
+    }
+    if (prop === 'unsafe' && typeof args[0] === 'string' && !isReadOnlyRawSql(args[0])) {
+      if (isPretending())
+        return createPretendUnsafeHandle(args[0], args[1] as unknown[] | undefined)
+      markContextWrote()
+      return wrapBeforeQueryBuilder(guardTransactionQuery(wrapSqliteWriteUnsafe(args[0], args[1] as unknown[] | undefined)))
+    }
+    if (isWriteProp) {
+      if (WRITE_CHAIN_ENTRY_POINTS.has(prop as string))
+        return wrapDbWriteBuilder(Reflect.apply(Reflect.get(instance, prop), instance, args))
+      return serializeSqliteWrite(() =>
+        wrapBeforeQueryBuilder(guardTransactionQuery(Reflect.apply(Reflect.get(instance, prop), instance, args))),
       )
     }
     return wrapBeforeQueryBuilder(guardTransactionQuery(Reflect.apply(Reflect.get(instance, prop), instance, args)))

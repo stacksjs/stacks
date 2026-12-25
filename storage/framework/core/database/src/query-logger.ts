@@ -7,7 +7,7 @@ import { env as envVars } from '@stacksjs/env/runtime'
 import { log } from '@stacksjs/logging/runtime'
 import { parseCaptureBindings, parseSensitiveColumn, persistQueryLogValues, queryLogError } from './query-log-bindings'
 import { normalizeQuery, parseQuery } from './query-parser'
-import { db, getDatabaseDialect } from './utils'
+import { db, getDatabaseDialect, serializeSqliteWrite } from './utils'
 import { isLibsqlDriver, isMysqlWire } from './dialect'
 import { recordQueryExecution } from './slow-query'
 
@@ -830,26 +830,28 @@ async function storeQueryLogs(logRecords: QueryLogRecord[], reportFailure = true
       const row = `(${columns.map(() => '?').join(', ')})`
       const statement = `INSERT INTO query_logs (${identifiers}) VALUES ${values.map(() => row).join(', ')}`
       const bindings = values.flatMap(value => columns.map(column => value[column] ?? null))
-      db.unsafe('SAVEPOINT stacks_query_log_batch').executeSync()
-      try {
-        db.unsafe(statement, bindings).executeSync()
-        db.unsafe('RELEASE SAVEPOINT stacks_query_log_batch').executeSync()
-      }
-      catch (error) {
+      await serializeSqliteWrite(() => {
+        db.unsafe('SAVEPOINT stacks_query_log_batch').executeSync()
         try {
-          db.unsafe('ROLLBACK TO SAVEPOINT stacks_query_log_batch').executeSync()
+          db.unsafe(statement, bindings).executeSync()
+          db.unsafe('RELEASE SAVEPOINT stacks_query_log_batch').executeSync()
         }
-        finally {
+        catch (error) {
           try {
-            db.unsafe('RELEASE SAVEPOINT stacks_query_log_batch').executeSync()
+            db.unsafe('ROLLBACK TO SAVEPOINT stacks_query_log_batch').executeSync()
           }
-          catch {
-            // If RELEASE also fails, the SQLite transaction guard recovers
-            // the connection so the WAL snapshot is not left pinned.
+          finally {
+            try {
+              db.unsafe('RELEASE SAVEPOINT stacks_query_log_batch').executeSync()
+            }
+            catch {
+              // If RELEASE also fails, the SQLite transaction guard recovers
+              // the connection so the WAL snapshot is not left pinned.
+            }
           }
+          throw error
         }
-        throw error
-      }
+      })
     }
     else {
       // Postgres and MySQL (InnoDB) undo a failed INSERT statement as a whole,

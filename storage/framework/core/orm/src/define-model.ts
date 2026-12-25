@@ -4,7 +4,7 @@ import type { Faker } from '@stacksjs/faker'
 import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ModelReadAuditOptions, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
 import { addScrubFields, log } from '@stacksjs/logging/runtime'
-import { db, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, recordPretendedQuery, runBeforeQueryHooks, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, recordPretendedQuery, runBeforeQueryHooks, serializeSqliteWrite, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
 import { snakeCase } from '@stacksjs/strings'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as modelEvents from '@stacksjs/events'
@@ -1283,11 +1283,11 @@ function saveInPlainText(target: WrappedModelInstance): unknown {
   const def = target._definition
   const fields = def ? collectEncryptedAttributes(def) : []
   if (!def || fields.length === 0)
-    return target.save()
+    return serializeSqliteWrite(() => target.save())
 
   return settle(function* () {
     try {
-      return yield* wait(target.save())
+      return yield* wait(serializeSqliteWrite(() => target.save()))
     }
     finally {
       yield* wait(decryptAttrsInPlace(target, fields, encryptionSource(def)))
@@ -1372,7 +1372,7 @@ function createSaveMethod(
     if (waitsForTransactionalAudit(def)) {
       return db.transaction(async () => await executeSave())
     }
-    return writeResult(waitsForWrite(def?.__writesWait), executeSave)
+    return writeResult(waitsForWrite(def?.__writesWait), () => serializeSqliteWrite(executeSave))
   }
   return asAsync ? async () => save() : save
 }
@@ -1528,7 +1528,7 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
         const allowed = yield* wait(runObserverHook(def, 'restoring', recv, eventsAreSuppressed))
         if (!allowed) return false
 
-        const out = yield* wait((target as any).restore(...args))
+        const out = yield* wait(serializeSqliteWrite(() => (target as any).restore(...args)))
         yield* wait(runObserverHook(def, 'restored', recv, eventsAreSuppressed))
 
         const searchCfg = resolveSearchConfig(def?.traits?.useSearch, def)
@@ -1942,7 +1942,7 @@ function wrapModelInstance<T extends object>(
               if (waitsForTransactionalAudit(def)) {
                 return db.transaction(async () => await runWrite())
               }
-              return writeResult(waitsForWrite(def?.__writesWait), runWrite)
+              return writeResult(waitsForWrite(def?.__writesWait), () => serializeSqliteWrite(runWrite))
             }
           : v.bind(target)
 
@@ -3036,19 +3036,22 @@ function wrapQueryBuilder(
           callArgs = [perPage, cursor, args[2], args[3]]
         }
 
-        if (propName === 'delete' || propName === 'forceDelete' || propName === 'update' || propName === 'increment' || propName === 'decrement') {
+        const isWriteTerminal = propName === 'delete' || propName === 'forceDelete' || propName === 'update' || propName === 'increment' || propName === 'decrement'
+        if (isWriteTerminal) {
           markContextWrote()
         }
         const invokeTerminal = () => {
           if (propName === 'delete' || propName === 'forceDelete')
-            return writeResult(waits, () => v.apply(target, callArgs))
+            return writeResult(waits, () => serializeSqliteWrite(() => v.apply(target, callArgs)))
           if (propName === 'update' && callArgs[0] && typeof callArgs[0] === 'object') {
             return settle(function* () {
               const values = yield* wait(encryptWritePayload(state.definition, callArgs[0]))
-              return (yield* wait(v.call(target, values, ...callArgs.slice(1))))
+              return (yield* wait(serializeSqliteWrite(() => v.call(target, values, ...callArgs.slice(1)))))
             })
           }
-          const result = v.apply(target, callArgs)
+          const result = isWriteTerminal
+            ? serializeSqliteWrite(() => v.apply(target, callArgs))
+            : v.apply(target, callArgs)
           if (!QB_TERMINATORS[propName] && result === target)
             return recv
           if (result && typeof (result).then === 'function') {
@@ -3119,7 +3122,8 @@ function wrapReadsWithProxy(
     const firesRetrieved = method === 'firstOrCreate' || method === 'updateOrCreate'
     baseModel[method] = function (...args: any[]) {
       markContextWrote()
-      const result = (original as Function).apply(this, args)
+      const self = this
+      const result = serializeSqliteWrite(() => (original as Function).apply(self, args))
       const finalizeDirect = (res: any) => {
         const wrapped = applyReadResult(res)
         if (firesRetrieved) {
@@ -6085,6 +6089,19 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
       activityOptions,
       trailHidden,
     )
+  }
+
+  // Serialize SQLite model writes behind any open db.transaction() started in
+  // another async context (stacksjs/stacks#3757). Installed before
+  // wrapWritesWithValidation so invalid payloads still fail immediately without
+  // waiting, and before *Quietly so quiet variants inherit serialization too.
+  for (const method of ['create', 'createMany', 'firstOrCreate', 'updateOrCreate', 'createOrFirst', 'update', 'forceUpdate', 'forceCreate', 'delete', 'destroy', 'remove', 'forceDelete', 'softDelete', 'restore', 'upsert', 'insertOrIgnore', 'truncate'] as const) {
+    const write = (baseModel as Record<string, unknown>)[method]
+    if (typeof write !== 'function') continue
+    ;(baseModel as Record<string, unknown>)[method] = function (this: unknown, ...args: unknown[]) {
+      const self = this
+      return serializeSqliteWrite(() => (write as (...inner: unknown[]) => unknown).apply(self, args))
+    }
   }
 
   // Declared `validation.rule`s, enforced on direct writes (#2233). Applied

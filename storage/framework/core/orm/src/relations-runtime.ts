@@ -9,6 +9,7 @@ import {
   mutationCount,
   recordPretendedQuery,
   runBeforeQueryHooks,
+  serializeSqliteWrite,
   shouldRouteCurrentReadToReplica,
   sqlDateTime,
 } from '@stacksjs/database/runtime'
@@ -475,19 +476,22 @@ export async function executeBulkStatements(statements: BulkStatement[]): Promis
   // Use the same SQLite handle as executeOrmWrite. A separately configured
   // ORM can have its own in-memory database. Never yield inside its transaction.
   if (getDatabaseDialect() === 'sqlite') {
-    const sqlite = getDatabase()
-    if (sqlite && typeof sqlite.transaction === 'function') {
-      if (hasBeforeQueryHooks()) {
-        for (let i = 0; i < statements.length; i++) await runBeforeQueryHooks()
-      }
-      markContextWrote()
-      return sqlite.transaction(() => {
-        let count = 0
-        for (const { sql, params } of statements)
-          count += mutationCount(sqlite.run(sql, ...(params as any[])))
-        return count
-      })()
+    if (hasBeforeQueryHooks()) {
+      for (let i = 0; i < statements.length; i++) await runBeforeQueryHooks()
     }
+    markContextWrote()
+    return await serializeSqliteWrite(() => {
+      const sqlite = getDatabase()
+      if (sqlite && typeof sqlite.transaction === 'function') {
+        return sqlite.transaction(() => {
+          let count = 0
+          for (const { sql, params } of statements)
+            count += mutationCount(sqlite.run(sql, ...(params as any[])))
+          return count
+        })()
+      }
+      return db.transaction(write)
+    })
   }
   return db.transaction(write)
 }
@@ -510,17 +514,21 @@ export async function executeOrmWrite(sql: string, params: unknown[] = []): Prom
   }
 
   if (dialect === 'sqlite') {
-    let sqliteDb: ReturnType<typeof getDatabase> | undefined
-    try {
-      sqliteDb = getDatabase()
-    }
-    catch {
-      // Direct sqlite handle unavailable — fall through to db.unsafe
-    }
-    if (sqliteDb && typeof sqliteDb.run === 'function') {
-      const res = sqliteDb.run(sql, ...(params as any[]))
-      return mutationCount(res)
-    }
+    return await serializeSqliteWrite(() => {
+      let sqliteDb: ReturnType<typeof getDatabase> | undefined
+      try {
+        sqliteDb = getDatabase()
+      }
+      catch {
+        // Direct sqlite handle unavailable - fall through to db.unsafe
+      }
+      if (sqliteDb && typeof sqliteDb.run === 'function') {
+        const res = sqliteDb.run(sql, ...(params as any[]))
+        return mutationCount(res)
+      }
+      const adapted = toDialectPlaceholders(sql, dialect)
+      return Promise.resolve(db.unsafe(adapted, params).execute()).then(mutationCount)
+    })
   }
 
   const adapted = toDialectPlaceholders(sql, dialect)
