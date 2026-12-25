@@ -204,6 +204,8 @@ describe('publishing and the feed', () => {
     expect((await serveUpdateFeed({ store, platform: 'darwin', architecture: 'arm64', currentVersion: 'garbage' })).status).toBe(200)
     expect((await serveUpdateFeed({ store, platform: 'darwin', architecture: 'x64' })).status).toBe(404)
     expect((await serveUpdateFeed({ store, platform: 'darwin', architecture: 'arm64', channel: 'beta' })).status).toBe(404)
+    // An app that says its version is told there is nothing newer: after a release is withdrawn its check must not fail.
+    expect((await serveUpdateFeed({ store, platform: 'darwin', architecture: 'arm64', channel: 'beta', currentVersion: '0.4.0' })).status).toBe(204)
     expect((await serveUpdateFeed({ store, platform: 'beos', architecture: 'arm64' })).status).toBe(404)
     expect((await serveUpdateFeed({ store, platform: 'darwin', architecture: '..%2f..' })).status).toBe(404)
   })

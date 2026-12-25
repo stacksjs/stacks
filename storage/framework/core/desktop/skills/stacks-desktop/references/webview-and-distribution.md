@@ -219,7 +219,8 @@ refuses, before notarizing, when that identity is not a Developer ID Application
 
 The server side is one default action, `Actions/Desktop/UpdateFeedAction`, mounted at
 `/api/updates/{platform}/{arch}` whenever `webview.updates` is configured. It serves the stored manifest as is
-(204 when `?current=` is already that version, 404 when nothing was published). Override the action in
+(204 when `?current=` is already that version, or when nothing is published, such as after a release was
+withdrawn; without `?current=`, nothing published is a 404). Override the action in
 `app/Actions/Desktop/UpdateFeedAction.ts`, or mount it elsewhere in `routes/api.ts`.
 
 The artifacts are served by a second default action beside it, `Actions/Desktop/UpdateArtifactAction`, at
