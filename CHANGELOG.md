@@ -1,5 +1,45 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.11...v0.76.12)
+
+## ✨ Features
+
+- **security**: add URL tracking stripper and link spoof detector ([916db29](https://github.com/stacksjs/stacks/commit/916db29)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ai**: add email completion kind to ghost-text complete ([042c73b](https://github.com/stacksjs/stacks/commit/042c73b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **desktop**: add macOS Keychain secret storage helpers ([69db4f0](https://github.com/stacksjs/stacks/commit/69db4f0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **datetime**: add natural-language date parser ([7e77a29](https://github.com/stacksjs/stacks/commit/7e77a29)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **calendar-api**: add RFC 5545 ICS parser and RFC 5546 RSVP builder ([f165c9f](https://github.com/stacksjs/stacks/commit/f165c9f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **security**: expand secret scanner patterns and export findRawSecrets ([dac9687](https://github.com/stacksjs/stacks/commit/dac9687)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **realtime**: add DenTerminalBridge and DesktopAgent WS support ([33e0133](https://github.com/stacksjs/stacks/commit/33e0133)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **validators**: register new built-in domain aliases and docs ([e536ab9](https://github.com/stacksjs/stacks/commit/e536ab9)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **validators**: add built-in IsoDate, HexColor, and Handle ([f5956ef](https://github.com/stacksjs/stacks/commit/f5956ef)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **validators**: add built-in E164Phone, Domain, and IpAddress ([14aa604](https://github.com/stacksjs/stacks/commit/14aa604)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## 🐛 Bug Fixes
+
+- **actions**: add RenderSurface globals and Android SDK in native build ([116a64f](https://github.com/stacksjs/stacks/commit/116a64f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: mark the CSRF cookie Secure when the gateway replaces Host ([14064e0](https://github.com/stacksjs/stacks/commit/14064e0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **actions**: validate CMS author store and update payloads ([f572b77](https://github.com/stacksjs/stacks/commit/f572b77)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **database**: isolate temp dir for ts-migration re-imports ([56437d2](https://github.com/stacksjs/stacks/commit/56437d2)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **router**: run object-rule validators, export validateActionPayload ([c1a4e78](https://github.com/stacksjs/stacks/commit/c1a4e78)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **validation**: resolve custom validators in object rule entries ([0f73106](https://github.com/stacksjs/stacks/commit/0f73106)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## ✅ Tests
+
+- **validators**: cover six new built-in domain validators ([e1c0858](https://github.com/stacksjs/stacks/commit/e1c0858)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **validation**: cover object-rule validators and router export ([7315bfa](https://github.com/stacksjs/stacks/commit/7315bfa)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## 🔧 Chores
+
+- **deps**: move every package to the stx 0.2.1088 cohort ([f1c343c](https://github.com/stacksjs/stacks/commit/f1c343c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **api**: regenerate the spec and client for CMS author fields ([e65b1f4](https://github.com/stacksjs/stacks/commit/e65b1f4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deps**: move every package to the stx 0.2.1087 cohort ([8abfe2e](https://github.com/stacksjs/stacks/commit/8abfe2e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.10...v0.76.11)
 
 ## ✨ Features
