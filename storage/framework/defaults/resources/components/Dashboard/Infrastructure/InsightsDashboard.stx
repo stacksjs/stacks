@@ -97,7 +97,7 @@ interface InsightsResponse {
       totalFailed: number
       throughputPerMinute: number
       averageProcessingTime: number
-      errorRate: number
+      errorRate: number | null
     }
     alerts: Array<{ level: string, message: string, queue?: string }>
   }

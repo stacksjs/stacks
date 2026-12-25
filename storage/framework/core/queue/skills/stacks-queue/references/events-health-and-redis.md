@@ -127,7 +127,7 @@ const result = await checkQueueHealth({
 - Queries `jobs` and `failed_jobs` tables directly
 - Groups by queue name, calculates pending/processing/delayed/failed counts
 - Oldest job age calculated from `created_at`
-- Error rate = totalFailed / totalJobs
+- Error rate = failed / (completed + failed) of the jobs this process ran; `null` where it ran none
 - Worker statuses from `getWorkerTracker().getAll()`
 - Metrics from `getGlobalMetrics()`
 - Returns real `TrackedWorker` data even if DB query fails

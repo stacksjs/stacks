@@ -108,7 +108,11 @@ export interface QueueMetrics {
   totalFailed: number
   throughputPerMinute: number
   averageProcessingTime: number
-  errorRate: number
+  /**
+   * Failed jobs over finished ones, of the jobs this process ran itself; null
+   * in a process that ran none, such as a web server.
+   */
+  errorRate: number | null
 }
 
 /**
@@ -140,8 +144,8 @@ export interface HealthCheckConfig {
    */
   failedWindowHours?: number
   /**
-   * Failures needed before the error rate is judged (default 5). An idle
-   * queue holding one failed job has a 100% error rate and nothing wrong.
+   * Failures needed before the error rate is judged (default 5): one failure
+   * in a process that just started is a 100% error rate and nothing wrong.
    */
   minFailedForErrorRate?: number
   queues?: string[]
@@ -323,9 +327,11 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
     const throughputPerMinute = metricsData.throughputPerMinute
     const averageProcessingTime = metricsData.averageDuration
 
-    // Calculate error rate from database counts
-    const totalJobs = totalPending + totalProcessing + totalDelayed + totalFailed
-    const errorRate = totalJobs > 0 ? totalFailed / totalJobs : 0
+    // A finished job leaves the `jobs` table, so the tables cannot give a rate:
+    // against the jobs still queued, five failures on an idle queue read as
+    // 100% however many thousands had succeeded.
+    const { completed, failed: failedHere } = metricsData.counts
+    const errorRate = completed + failedHere > 0 ? failedHere / (completed + failedHere) : null
 
     // Determine overall status
     let overallStatus: HealthStatus = 'healthy'
@@ -336,8 +342,8 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
       overallStatus = 'degraded'
     }
 
-    const judgeErrorRate = totalFailed >= cfg.minFailedForErrorRate!
-    if (judgeErrorRate && errorRate >= cfg.maxErrorRateCritical!) {
+    const judgeErrorRate = failedHere >= cfg.minFailedForErrorRate!
+    if (judgeErrorRate && errorRate !== null && errorRate >= cfg.maxErrorRateCritical!) {
       overallStatus = 'unhealthy'
       alerts.push({
         level: 'critical',
@@ -345,7 +351,7 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
         timestamp: now.toISOString(),
       })
     }
-    else if (judgeErrorRate && errorRate >= cfg.maxErrorRateWarning!) {
+    else if (judgeErrorRate && errorRate !== null && errorRate >= cfg.maxErrorRateWarning!) {
       if (overallStatus === 'healthy') overallStatus = 'degraded'
       alerts.push({
         level: 'warning',
@@ -408,7 +414,7 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
         totalFailed: 0,
         throughputPerMinute: 0,
         averageProcessingTime: 0,
-        errorRate: 0,
+        errorRate: null,
       },
       alerts: [{
         level: 'critical',

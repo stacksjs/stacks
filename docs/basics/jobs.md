@@ -443,8 +443,11 @@ if (!await isQueueHealthy()) {
 
 Failed jobs count for 24 hours, because `failed_jobs` keeps its history until
 you prune it. Pass `failedWindowHours` to change that (`0` counts every row).
-The error rate is judged once five jobs have failed in that window; change it
-with `minFailedForErrorRate`.
+Ten of them in one queue are a warning and a hundred are critical.
+
+The error rate covers the jobs the process ran itself, since a finished job
+leaves the table. It is `null` in a process that ran none, such as a web server,
+and judged once five have failed; change that with `minFailedForErrorRate`.
 
 ## Testing Jobs
 

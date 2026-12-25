@@ -10,6 +10,7 @@ await db.unsafe('CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, queue 
 await db.unsafe('CREATE TABLE failed_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, connection TEXT, queue TEXT, payload TEXT, exception TEXT, attempts INTEGER, max_attempts INTEGER, duration_ms BIGINT, failed_at TEXT, created_at TEXT, updated_at TEXT)').execute()
 
 const { checkQueueHealth, failedJobCutoff } = await import('../../src/health')
+const { emitQueueEvent, getGlobalMetrics } = await import('../../src/events')
 
 let written = 0
 async function fail(count: number, hoursAgo: number, queue = 'default'): Promise<void> {
@@ -36,14 +37,34 @@ try {
   health = await checkQueueHealth()
   assert.equal(health.status, 'healthy')
   assert.equal(health.metrics.totalFailed, 1)
-  assert.equal(health.metrics.errorRate, 1)
+  // This process finished no job, so it knows no rate.
+  assert.equal(health.metrics.errorRate, null)
 
-  // Failures happening now still count, per queue and by rate.
+  // Failures happening now still count, per queue. A dozen on an idle queue is
+  // a warning, not a 100% error rate.
   await fail(11, 2, 'mail')
-  health = await checkQueueHealth({ maxErrorRateWarning: 2, maxErrorRateCritical: 2 })
+  health = await checkQueueHealth()
   assert.equal(health.status, 'degraded')
   assert.equal(health.queues.find(queue => queue.name === 'mail')?.status, 'degraded')
+  assert.deepEqual(health.alerts.map(alert => alert.level), ['warning'])
+  await fail(100, 1, 'mail')
   assert.equal((await checkQueueHealth()).status, 'unhealthy')
+
+  // A process that ran jobs judges the rate of its own.
+  await db.unsafe('DELETE FROM failed_jobs').execute()
+  const finish = async (event: 'job:completed' | 'job:failed', count: number): Promise<void> => {
+    for (let i = 0; i < count; i++)
+      await emitQueueEvent(event, { jobId: `${event}-${i}`, queueName: 'mail', timestamp: Date.now() } as never)
+  }
+  await finish('job:failed', 4)
+  assert.equal((await checkQueueHealth()).status, 'healthy')
+  await finish('job:failed', 1)
+  assert.equal((await checkQueueHealth()).status, 'unhealthy')
+  await finish('job:completed', 95)
+  health = await checkQueueHealth()
+  assert.equal(health.metrics.errorRate, 0.05)
+  assert.equal(health.status, 'healthy')
+  getGlobalMetrics().stop()
 
   console.log('health failed window OK')
 }
