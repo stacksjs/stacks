@@ -29,9 +29,9 @@
 import type { BrowserBugHqMonitoringOptions, MonitoringConfig } from '@stacksjs/types'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { join, relative } from 'node:path'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { brotliCompress, brotliDecompress, constants as zlibConstants, deflate, gunzip, gzip, gzipSync, inflate } from 'node:zlib'
 import { parseDsn } from '@bughq/sdk'
@@ -426,9 +426,9 @@ function loadBugHqSdkEsm(): { body: string, bindings: Record<string, string>, ex
   if (cachedSdkSource)
     return cachedSdkSource
 
-  const require = createRequire(import.meta.url)
-  const sdkPath = require.resolve('@bughq/sdk')
-  const esmSource = readFileSync(sdkPath, 'utf8')
+  // Resolved as an import: the SDK publishes no CommonJS entry, so from an
+  // installed app `require.resolve` finds nothing and the page has no reporter.
+  const esmSource = readFileSync(fileURLToPath(import.meta.resolve('@bughq/sdk')), 'utf8')
   const match = /export\s*\{([^}]+)\}\s*;?\s*$/.exec(esmSource)
   if (!match)
     throw new Error('Unexpected @bughq/sdk ESM export format')

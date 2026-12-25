@@ -1,6 +1,6 @@
 import type { MonitoringConfig } from '@stacksjs/types'
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -220,6 +220,28 @@ describe('injectBrowserMonitoringHead & script serving (#3727)', () => {
 })
 
 describe('generated browser runtime behavior (#3727)', () => {
+  it('builds the page script from the package as an app installs it', async () => {
+    // Bun finds the SDK for this TypeScript source where it does not for the
+    // built JavaScript, so only the built file shows whether an app gets one.
+    const dir = makeTempDir()
+    symlinkSync(join(import.meta.dir, '../../../../../node_modules'), join(dir, 'node_modules'))
+    const built = await Bun.build({
+      entrypoints: [join(import.meta.dir, '../src/browser-bughq.ts')],
+      outdir: join(dir, 'dist'),
+      target: 'bun',
+      packages: 'external',
+    })
+    expect(built.success).toBe(true)
+    writeFileSync(join(dir, 'app.mjs'), `
+      const { renderBrowserBugHqModule, resolveBrowserBugHqConfig } = await import('./dist/browser-bughq.js')
+      const config = resolveBrowserBugHqConfig(${JSON.stringify(prodConfig)}, { env: { APP_ENV: 'production' } })
+      console.log(renderBrowserBugHqModule(config).includes('pub_browser_key_123'))
+    `)
+    const run = Bun.spawnSync([process.execPath, 'app.mjs'], { cwd: dir, stdout: 'pipe', stderr: 'pipe' })
+    expect(run.stderr.toString()).toBe('')
+    expect(run.stdout.toString().trim()).toBe('true')
+  })
+
   it('captures uncaught errors & rejections, tags release & route (including SPA pushState), drops noise, and scrubs forms/keys', async () => {
     const resolved = resolveBrowserBugHqConfig({
       browser: {
