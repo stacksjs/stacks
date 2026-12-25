@@ -12,7 +12,7 @@ export function geocodingDriverFromConfig(config: MapsConfig = {}): GeocodingDri
     case 'mapshq': {
       const explicitKey = config.drivers?.mapshq?.key
       const key = explicitKey !== undefined ? explicitKey : (process.env.MAPSHQ_KEY || process.env.MAPSHQ_API_KEY)
-      const url = config.drivers?.mapshq?.url || process.env.MAPSHQ_URL || process.env.MAPSHQ_API_URL || undefined
+      const url = config.drivers?.mapshq?.url || process.env.MAPSHQ_API_URL || undefined
       return mapshqDriver({ key, url })
     }
     case 'nominatim':
@@ -85,7 +85,7 @@ async function configured(): Promise<Geocoder> {
         mapshq: {
           ...baseMaps.drivers?.mapshq,
           key: baseMaps.drivers?.mapshq?.key || process.env.MAPSHQ_KEY || process.env.MAPSHQ_API_KEY || undefined,
-          url: baseMaps.drivers?.mapshq?.url || process.env.MAPSHQ_URL || process.env.MAPSHQ_API_URL || undefined,
+          url: baseMaps.drivers?.mapshq?.url || process.env.MAPSHQ_API_URL || undefined,
         },
       },
     }

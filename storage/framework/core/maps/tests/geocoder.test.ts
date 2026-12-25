@@ -86,6 +86,33 @@ describe('config/maps.ts picks the driver', () => {
     expect((await Geocoder.search('pico'))).toHaveLength(1)
     expect((await Geocoder.resolve()).driver.name).toBe('fake')
   })
+
+  test('mapshq geocoder ignores MAPSHQ_URL (dashboard) and uses MAPSHQ_API_URL or the API default', async () => {
+    const prevUrl = process.env.MAPSHQ_URL
+    const prevApiUrl = process.env.MAPSHQ_API_URL
+    const prevFetch = globalThis.fetch
+    try {
+      process.env.MAPSHQ_URL = 'https://mapshq.org'
+      delete process.env.MAPSHQ_API_URL
+      const defaultRec = recording(() => ({ results: [pico.result] }))
+      globalThis.fetch = defaultRec.fetch
+      await createGeocoder(geocodingDriverFromConfig({ driver: 'mapshq', drivers: { mapshq: { key: 'mapshq_sk_test' } } })).search('pico')
+      expect(defaultRec.requests[0]!.url.origin).toBe('https://api.mapshq.org')
+
+      process.env.MAPSHQ_API_URL = 'https://custom-api.mapshq.test'
+      const overrideRec = recording(() => ({ results: [pico.result] }))
+      globalThis.fetch = overrideRec.fetch
+      await createGeocoder(geocodingDriverFromConfig({ driver: 'mapshq', drivers: { mapshq: { key: 'mapshq_sk_test' } } })).search('pico')
+      expect(overrideRec.requests[0]!.url.origin).toBe('https://custom-api.mapshq.test')
+    }
+    finally {
+      globalThis.fetch = prevFetch
+      if (prevUrl === undefined) delete process.env.MAPSHQ_URL
+      else process.env.MAPSHQ_URL = prevUrl
+      if (prevApiUrl === undefined) delete process.env.MAPSHQ_API_URL
+      else process.env.MAPSHQ_API_URL = prevApiUrl
+    }
+  })
 })
 
 describe('the MapsHQ driver', () => {

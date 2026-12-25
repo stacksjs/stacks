@@ -260,6 +260,7 @@ export default {
 
   mapshq: {
     url: env.MAPSHQ_URL || 'https://mapshq.org',
+    apiUrl: env.MAPSHQ_API_URL || 'https://api.mapshq.org',
     key: env.MAPSHQ_KEY || undefined,
     readKey: env.MAPSHQ_READ_KEY || undefined,
     project: env.MAPSHQ_PROJECT_ID || undefined,

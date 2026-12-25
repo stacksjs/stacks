@@ -14,6 +14,8 @@ export type { HqServiceName }
 export interface HqServiceOptions {
   /** The service's origin, e.g. `https://loghq.org`. */
   url: string
+  /** Optional separate API origin when the service's API host differs from its dashboard (`url`). */
+  apiUrl?: string
   /** The key the app's SDK writes with. SupportHQ keys are server-side only. */
   key?: string
   /** The key the app's own dashboard and `buddy hq:status` read with. Server-side only. */

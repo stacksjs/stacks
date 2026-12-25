@@ -302,22 +302,22 @@ describe('maps — HTTP hardening, Photon country filtering, Nominatim proximity
     expect(mismatch).toBeNull()
   })
 
-  it('cold configured() deduplicates concurrent first calls and honors MAPSHQ_URL & MAPSHQ_KEY', async () => {
+  it('cold configured() deduplicates concurrent first calls and honors MAPSHQ_API_URL & MAPSHQ_KEY', async () => {
     const prevDriver = process.env.MAPS_DRIVER
     const prevKey = process.env.MAPSHQ_KEY
-    const prevUrl = process.env.MAPSHQ_URL
+    const prevApiUrl = process.env.MAPSHQ_API_URL
 
     try {
       process.env.MAPS_DRIVER = 'mapshq'
       process.env.MAPSHQ_KEY = 'mapshq_sk_cold_test'
-      process.env.MAPSHQ_URL = 'https://custom.mapshq.test'
+      process.env.MAPSHQ_API_URL = 'https://api.custom.mapshq.test'
       Geocoder.reset()
 
       const [g1, g2] = await Promise.all([Geocoder.resolve(), Geocoder.resolve()])
       expect(g1).toBe(g2)
       expect(g1.driver.name).toBe('mapshq')
 
-      // geocodingDriverFromConfig also reads MAPSHQ_URL
+      // geocodingDriverFromConfig also reads MAPSHQ_API_URL
       const driver = geocodingDriverFromConfig({ driver: 'mapshq' })
       expect(driver.name).toBe('mapshq')
     }
@@ -326,8 +326,8 @@ describe('maps — HTTP hardening, Photon country filtering, Nominatim proximity
       else process.env.MAPS_DRIVER = prevDriver
       if (prevKey === undefined) delete process.env.MAPSHQ_KEY
       else process.env.MAPSHQ_KEY = prevKey
-      if (prevUrl === undefined) delete process.env.MAPSHQ_URL
-      else process.env.MAPSHQ_URL = prevUrl
+      if (prevApiUrl === undefined) delete process.env.MAPSHQ_API_URL
+      else process.env.MAPSHQ_API_URL = prevApiUrl
       Geocoder.reset()
     }
   })
