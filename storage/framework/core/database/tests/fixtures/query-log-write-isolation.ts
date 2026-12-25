@@ -57,6 +57,22 @@ try {
     assert.equal((await db.unsafe('SELECT id FROM app_writes WHERE id = ?', [id]).execute()).length, rollback ? 0 : 1)
     assert.equal((await db.unsafe('SELECT id FROM query_logs WHERE query IN (?, ?)', goodLogs).execute()).length, rollback ? 0 : 2)
   }
+
+  // Background log batches waiting behind an open SQLite transaction must not
+  // block diagnostics logged inside that transaction.
+  const outsideQueries = ['SELECT 1 AS concurrent_outside_a', 'SELECT 2 AS concurrent_outside_b']
+  const outsideLogs = Promise.all(outsideQueries.map(sql => logQuery({ query: { sql }, queryDurationMillis: 1 })))
+  await db.transaction(async () => {
+    await db.unsafe('INSERT INTO app_writes (id) VALUES (?)', [1001]).execute()
+    // Let the background batch timer fire and queue behind this transaction.
+    await new Promise(resolve => setTimeout(resolve, 25))
+    await logQuery({ query: { sql: 'SELECT 1 AS concurrent_inside_tx' }, queryDurationMillis: 1 })
+    const inside = await db.unsafe('SELECT query FROM query_logs WHERE query = ?', ['SELECT 1 AS concurrent_inside_tx']).execute()
+    assert.equal(inside.length, 1, 'In-transaction diagnostic flushes without waiting on queued background logs')
+  })
+  await outsideLogs
+  const outside = await db.unsafe('SELECT query FROM query_logs WHERE query IN (?, ?) ORDER BY query', outsideQueries).execute()
+  assert.deepEqual(outside.map(row => row.query), outsideQueries, 'Queued background diagnostics flush after the open transaction commits')
   console.log('query-log-write-isolation-ok')
 }
 finally {

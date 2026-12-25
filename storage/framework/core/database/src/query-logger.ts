@@ -7,7 +7,7 @@ import { env as envVars } from '@stacksjs/env/runtime'
 import { log } from '@stacksjs/logging/runtime'
 import { parseCaptureBindings, parseSensitiveColumn, persistQueryLogValues, queryLogError } from './query-log-bindings'
 import { normalizeQuery, parseQuery } from './query-parser'
-import { db, getDatabaseDialect, serializeSqliteWrite } from './utils'
+import { activeSqliteTransactionOwner, db, getDatabaseDialect, serializeSqliteWrite } from './utils'
 import { isLibsqlDriver, isMysqlWire } from './dialect'
 import { recordQueryExecution } from './slow-query'
 
@@ -96,45 +96,83 @@ interface PendingQueryLog {
   resolve: () => void
 }
 
+interface QueryLogQueue {
+  pending: PendingQueryLog[]
+  scheduled: boolean
+  timer: ReturnType<typeof setTimeout> | null
+  inFlight: boolean
+}
+
 const QUERY_LOG_BATCH_SIZE = 100
 const QUERY_LOG_BATCH_DELAY_MS = 5
-const pendingQueryLogs: PendingQueryLog[] = []
-let queryLogFlushScheduled = false
-let queryLogFlushInFlight = false
+// Partition active SQLite transaction logs from background logs so a flush
+// timer or in-flight background batch queued behind `sqliteTxTail` cannot
+// capture or block diagnostics awaited from inside the open transaction.
+const backgroundQueryLogQueue: QueryLogQueue = { pending: [], scheduled: false, timer: null, inFlight: false }
+const transactionQueryLogQueues = new WeakMap<object, QueryLogQueue>()
 // Set when an INSERT reports that query_logs does not exist. Until a probe
 // finds the table, flushes ask the catalog instead of inserting: a missing
 // table otherwise cost one failed INSERT per batch plus one per record in the
 // retry, each an ERROR line in the database server's own log.
 let queryLogTableMissing = false
 
+function resolveQueryLogQueue(): QueryLogQueue {
+  const owner = activeSqliteTransactionOwner()
+  if (!owner)
+    return backgroundQueryLogQueue
+  let queue = transactionQueryLogQueues.get(owner)
+  if (!queue) {
+    queue = { pending: [], scheduled: false, timer: null, inFlight: false }
+    transactionQueryLogQueues.set(owner, queue)
+  }
+  return queue
+}
+
+function clearScheduledFlush(queue: QueryLogQueue): void {
+  if (queue.timer !== null) {
+    clearTimeout(queue.timer)
+    queue.timer = null
+  }
+  queue.scheduled = false
+}
+
+function scheduleQueueFlush(queue: QueryLogQueue): void {
+  if (queue.scheduled)
+    return
+  queue.scheduled = true
+  queue.timer = setTimeout(() => {
+    queue.timer = null
+    queue.scheduled = false
+    void flushQueuedQueryLogs(queue)
+  }, QUERY_LOG_BATCH_DELAY_MS)
+}
+
 /** Persist query diagnostics in bounded multi-row inserts. */
 function enqueueQueryLog(record: QueryLogRecord): Promise<void> {
+  const queue = resolveQueryLogQueue()
   const settled = new Promise<void>((resolve) => {
-    pendingQueryLogs.push({ record, resolve })
+    queue.pending.push({ record, resolve })
   })
 
-  if (pendingQueryLogs.length >= QUERY_LOG_BATCH_SIZE) {
-    void flushQueuedQueryLogs()
+  if (queue.pending.length >= QUERY_LOG_BATCH_SIZE) {
+    clearScheduledFlush(queue)
+    void flushQueuedQueryLogs(queue)
   }
-  else if (!queryLogFlushScheduled) {
-    queryLogFlushScheduled = true
-    setTimeout(() => {
-      queryLogFlushScheduled = false
-      void flushQueuedQueryLogs()
-    }, QUERY_LOG_BATCH_DELAY_MS)
+  else {
+    scheduleQueueFlush(queue)
   }
 
   return settled
 }
 
-async function flushQueuedQueryLogs(): Promise<void> {
-  if (queryLogFlushInFlight)
+async function flushQueuedQueryLogs(queue: QueryLogQueue): Promise<void> {
+  if (queue.inFlight)
     return
 
-  queryLogFlushInFlight = true
+  queue.inFlight = true
   try {
-    while (pendingQueryLogs.length > 0) {
-      const batch = pendingQueryLogs.splice(0, QUERY_LOG_BATCH_SIZE)
+    while (queue.pending.length > 0) {
+      const batch = queue.pending.splice(0, QUERY_LOG_BATCH_SIZE)
       const recordsByShape = Map.groupBy(
         batch.map(item => item.record),
         record => Object.keys(record).join('\0'),
@@ -154,19 +192,14 @@ async function flushQueuedQueryLogs(): Promise<void> {
       }
       for (const item of batch)
         item.resolve()
-      if (!queryLogTableMissing)
+      if (!queryLogTableMissing && queue === backgroundQueryLogQueue)
         maybePruneQueryLogs()
     }
   }
   finally {
-    queryLogFlushInFlight = false
-    if (pendingQueryLogs.length > 0 && !queryLogFlushScheduled) {
-      queryLogFlushScheduled = true
-      setTimeout(() => {
-        queryLogFlushScheduled = false
-        void flushQueuedQueryLogs()
-      }, QUERY_LOG_BATCH_DELAY_MS)
-    }
+    queue.inFlight = false
+    if (queue.pending.length > 0)
+      scheduleQueueFlush(queue)
   }
 }
 

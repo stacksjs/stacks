@@ -967,6 +967,21 @@ function serializeSqliteTransaction<T>(run: (isOuter: boolean) => T): T {
 }
 
 /**
+ * Return the active SQLite transaction owner for the current async context,
+ * or `undefined` when outside any open SQLite transaction. Used by the
+ * query logger to keep transaction-scoped log batches isolated from
+ * background log flushes queued behind `sqliteTxTail`.
+ */
+export function activeSqliteTransactionOwner(): object | undefined {
+  if (!isLocalSqliteDialect())
+    return undefined
+  let owner = sqliteTxOwner.getStore()
+  while (owner && !owner.accepting)
+    owner = owner.parent
+  return owner?.accepting && owner.transactions > 0 ? owner : undefined
+}
+
+/**
  * Queue a non-transaction SQLite write behind any active `db.transaction()`
  * started in another async context (stacksjs/stacks#3757).
  *
