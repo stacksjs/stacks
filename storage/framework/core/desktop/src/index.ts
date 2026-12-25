@@ -6,6 +6,7 @@ import { craftBinaryNotFoundMessage, resolveCraftBinary as resolveCraftNativeBin
 
 export * from './agent'
 export * from './agent-launcher'
+export * from './keychain'
 export * from './invites'
 export * from './updater'
 export * from './update-signing'
@@ -74,6 +75,7 @@ export type CraftBinaryLocator = (binary: string) => string | null
 /** Pantry puts a short activation script on PATH ahead of the actual binary. */
 export function isCraftActivationScript(executable: string): boolean {
   const fd = openSync(executable, 'r')
+
   try {
     const prefix = Buffer.alloc(2)
     return readSync(fd, prefix, 0, prefix.length, 0) === 2 && prefix.toString() === '#!'
@@ -90,8 +92,10 @@ export function resolveCraftExecutable(
   const resolved = resolveCraftBinary(explicit)
   const executable = resolved === 'craft' ? findOnPath(resolved) : resolved
   if (!executable) throw new Error(craftBinaryNotFoundMessage(resolved))
+
   if (existsSync(executable) && isCraftActivationScript(executable)) {
     const pantry = Bun.which('pantry')
+
     if (pantry) {
       const result = Bun.spawnSync([pantry, 'which', '--resolve', executable], { stdout: 'pipe', stderr: 'pipe' })
       const provider = result.stdout.toString().trim()
@@ -99,6 +103,7 @@ export function resolveCraftExecutable(
         return provider
     }
   }
+
   return executable
 }
 
@@ -231,23 +236,30 @@ export function xmlEscape(value: string): string {
 export function plistValue(value: unknown, indent = ''): string {
   if (typeof value === 'string') return `<string>${xmlEscape(value)}</string>`
   if (typeof value === 'boolean') return value ? '<true/>' : '<false/>'
+
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) throw new Error(`Unsupported Info.plist number: ${value}`)
+
     return Number.isInteger(value) ? `<integer>${value}</integer>` : `<real>${value}</real>`
   }
+
   if (Array.isArray(value)) {
     if (value.length === 0) return '<array/>'
+
     const items = value.map(item => `${indent}  ${plistValue(item, `${indent}  `)}`).join('\n')
     return `<array>\n${items}\n${indent}</array>`
   }
+
   if (value && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
     if (entries.length === 0) return '<dict/>'
+
     const body = entries
       .map(([key, val]) => `${indent}  <key>${xmlEscape(key)}</key>${plistValue(val, `${indent}  `)}`)
       .join('\n')
     return `<dict>\n${body}\n${indent}</dict>`
   }
+
   throw new Error(`Unsupported Info.plist value: ${JSON.stringify(value) ?? String(value)}`)
 }
 
@@ -406,6 +418,7 @@ export function craftDevCommand(port: number, options: OpenDevWindowOptions = {}
   if (options.trayPopover) command.push('--tray-popover')
   if (options.nativeSidebar) command.push('--native-sidebar')
   if (options.sidebarWidth !== undefined) command.push('--sidebar-width', String(options.sidebarWidth))
+
   if (options.sidebarConfig !== undefined) {
     command.push(
       '--sidebar-config',
@@ -421,6 +434,7 @@ export function craftDevCommand(port: number, options: OpenDevWindowOptions = {}
 export function createUpdateManifestUrl(baseUrl: string, channel = 'stable'): string {
   if (!/^[a-z0-9-]+$/i.test(channel))
     throw new Error('Update channel may only contain letters, numbers, and hyphens')
+
   return new URL(`/desktop/updates/${channel}.json`, /^https?:\/\//.test(baseUrl) ? baseUrl : `https://${baseUrl}`).toString()
 }
 
@@ -491,10 +505,12 @@ const MACH_O_MAGIC = new Set([0xFEEDFACE, 0xCEFAEDFE, 0xFEEDFACF, 0xCFFAEDFE, 0x
 export function isMachO(path: string): boolean {
   try {
     const fd = openSync(path, 'r')
+
     try {
       const head = Buffer.alloc(4)
       if (readSync(fd, head, 0, 4, 0) < 4)
         return false
+
       return MACH_O_MAGIC.has(head.readUInt32BE(0))
     }
     finally {
@@ -690,6 +706,7 @@ export function notarizationOutcome(report: string, exitCode: number | null): { 
 export function developerIdProblem(codesignReport: string): string | undefined {
   if (/code object is not signed/.test(codesignReport) || /Signature=adhoc/.test(codesignReport))
     return 'it is not signed with a certificate. Pass a Developer ID Application identity with --signing-identity.'
+
   const authority = /^Authority=(.+)$/m.exec(codesignReport)?.[1]
   if (!authority?.startsWith('Developer ID Application:'))
     return `it is signed by ${authority ? `"${authority}"` : 'an unknown identity'}, not a Developer ID Application certificate.`
@@ -697,6 +714,7 @@ export function developerIdProblem(codesignReport: string): string | undefined {
     return 'it is not signed with the hardened runtime.'
   if (!/^Timestamp=/m.test(codesignReport))
     return 'its signature has no secure timestamp.'
+
   return undefined
 }
 
@@ -714,17 +732,20 @@ function looksEncryptedEnvValue(value: string | undefined): boolean {
 function assertNotaryEnvDecrypted(env: Record<string, string | undefined>, keys: readonly string[]): void {
   const encrypted = keys.filter(key => looksEncryptedEnvValue(supplied(env[key])))
   if (!encrypted.length) return
+
   const envName = (supplied(env.NODE_ENV) ?? supplied(env.APP_ENV) ?? 'production').toUpperCase()
   throw new Error(`Notarizing credentials are still encrypted (${encrypted.join(', ')}): missing or wrong DOTENV_PRIVATE_KEY_${envName} / DOTENV_PRIVATE_KEY.`)
 }
 
 function resolveNotary(flags: DmgPackagingFlags, env: Record<string, string | undefined>): NotaryCredentials | undefined {
   const profile = supplied(flags.notaryProfile) ?? supplied(env.DESKTOP_NOTARY_PROFILE)
+
   if (profile) {
     if (!supplied(flags.notaryProfile) && looksEncryptedEnvValue(profile))
       assertNotaryEnvDecrypted(env, ['DESKTOP_NOTARY_PROFILE'])
     return { profile }
   }
+
   const requested = flags.notarize === true || ['1', 'true', 'yes'].includes(supplied(env.DESKTOP_NOTARIZE)?.toLowerCase() ?? '')
   if (!requested) return undefined
 
@@ -754,6 +775,7 @@ function resolveNotary(flags: DmgPackagingFlags, env: Record<string, string | un
   if (keyPath) return { keyId, issuerId, keyPath }
   if (!keyPem!.includes('-----BEGIN PRIVATE KEY-----'))
     throw new Error('APP_STORE_CONNECT_API_KEY must hold the PEM text of the .p8 key.')
+
   return { keyId, issuerId, keyPem: keyPem! }
 }
 
@@ -766,6 +788,7 @@ function resolveNotary(flags: DmgPackagingFlags, env: Record<string, string | un
  */
 function supplied(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
+
   const trimmed = value.trim()
   return trimmed || undefined
 }
@@ -863,6 +886,7 @@ export function looksLikeBunExecutable(
   const file = read(path)
   if (!file || file.size < RUNTIME_SIZE_FLOOR)
     return false
+
   return file.tail.includes(BUN_EXECUTABLE_MARKER)
 }
 
@@ -871,7 +895,9 @@ function readTail(path: string): { size: number, tail: string } | null {
     const { size } = statSync(path)
     if (size < RUNTIME_SIZE_FLOOR)
       return { size, tail: '' }
+
     const fd = openSync(path, 'r')
+
     try {
       const length = Math.min(MARKER_SEARCH_BYTES, size)
       const buffer = Buffer.alloc(length)
