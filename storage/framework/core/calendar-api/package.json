@@ -59,7 +59,7 @@
   },
   "dependencies": {
     "@stacksjs/datetime": "workspace:*",
-    "@stacksjs/stx": "^0.2.1067"
+    "@stacksjs/stx": "^0.2.1086"
   },
   "devDependencies": {
     "@stacksjs/browser": "workspace:*",

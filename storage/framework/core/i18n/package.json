@@ -53,7 +53,7 @@
     "@stacksjs/logging": "workspace:*",
     "@stacksjs/path": "workspace:*",
     "@stacksjs/ts-i18n": "^0.1.12",
-    "@stacksjs/stx": "^0.2.1067"
+    "@stacksjs/stx": "^0.2.1086"
   },
   "devDependencies": {
     "@stacksjs/development": "workspace:*"
