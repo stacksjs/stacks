@@ -8,9 +8,11 @@ import { ANDROID_SHELL_GITIGNORE, findAppOwnedNativeHostSources, writeAndroidShe
 import { craftSupportsAudio, craftSupportsMaps, craftSupportsMedia, craftSupportsNotifications, craftSupportsTestDriver, craftSupportsUpdater, craftSupportsWebkit, macosTestDriver } from '../src/build/macos-native'
 import {
   buildNativeApplication,
+  ensureAndroidSdkLocalProperties,
   formatNativeBuildSummary,
   parseNativeBuildTargets,
   readNativeBuildReceipt,
+  resolveAndroidSdkPath,
   verifyNativeBuildReceipt,
   verifyOfflineNativeBundle,
 } from '../src/build/native-app'
@@ -384,6 +386,56 @@ describe('true native application build and packaging (#2957)', () => {
       expect(mismatch.ok).toBe(false)
       expect(mismatch.errors.join('\n')).toContain('Wood: 99')
       expect(mismatch.errors.join('\n')).toContain('digest mismatch')
+
+      // 4. Simulation bundle using structuredClone, typed pixel arrays, and RenderSurface passes offline
+      const surfaceBundle = join(dir, 'surface.js')
+      writeFileSync(surfaceBundle, `
+        const cloned = structuredClone({ tick: 5, wood: 17 });
+        const pixels = new Uint32Array(4);
+        const clamped = new Uint8ClampedArray(16);
+        const heights = new Int16Array(4);
+        const presented = craft.renderSurface.present('settlement', pixels, 2, 2);
+        __stxNativeBridge.send(JSON.stringify({
+          type: 'RENDER',
+          payload: {
+            document: {
+              id: 'n0',
+              type: 'View',
+              children: [
+                { id: 'n1', type: 'RenderSurface', props: { surface: 'settlement' }, children: [] },
+                { id: 'n2', type: 'Text', children: ['Tick: ' + cloned.tick + ' Presented: ' + presented + ' Bytes: ' + clamped.length + '/' + heights.length] },
+              ],
+            },
+          },
+        }));
+      `)
+      const surfaceResult = verifyOfflineNativeBundle({
+        bundlePath: surfaceBundle,
+        initialScreen: 'Game',
+        expectedTexts: ['Tick: 5 Presented: true Bytes: 16/4'],
+      })
+      expect(surfaceResult.ok).toBe(true)
+      expect(surfaceResult.nodeTypes).toContain('RenderSurface')
+      expect(surfaceResult.errors).toEqual([])
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('resolves Android SDK from env or OS default and populates local.properties', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-android-sdk-'))
+    try {
+      const macSdk = join(dir, 'Library/Android/sdk')
+      const projectDir = join(dir, 'android-out')
+      mkdirSync(macSdk, { recursive: true })
+      mkdirSync(projectDir, { recursive: true })
+      writeFileSync(join(projectDir, 'local.properties'), '# SDK location will be set by Android Studio\n')
+
+      expect(resolveAndroidSdkPath({}, dir, 'darwin')).toBe(macSdk)
+      expect(resolveAndroidSdkPath({ ANDROID_HOME: macSdk }, join(dir, 'none'), 'linux')).toBe(macSdk)
+      expect(ensureAndroidSdkLocalProperties(projectDir, macSdk)).toBe(macSdk)
+      expect(readFileSync(join(projectDir, 'local.properties'), 'utf8')).toContain(`sdk.dir=${macSdk}`)
     }
     finally {
       rmSync(dir, { recursive: true, force: true })

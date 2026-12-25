@@ -12,6 +12,7 @@ import { androidRelease, assertCraftSupportsAndroid, assertCraftSupportsAndroidM
 import { writeAndroidShellSupport } from './android-shell'
 import { assertCraftSupportsChromeFonts, portablePaths, resolveCrashReporting, resolveMobilePath, resolveNativeFonts, assertCraftSupportsNativeFonts } from './ios-config'
 import { resolveNativeAssets, stageNativeAssets } from './native-assets'
+import { ensureAndroidSdkLocalProperties } from './native-app'
 import { assertCraftSupportsRouteConstraints, compileNativeScreens } from './native-screens'
 import { androidIconTable, findMissingAndroidBundleSymbols, writeAndroidIconTable } from './android-icons'
 import { reportMobileBuildTarget } from './mobile-target'
@@ -164,6 +165,8 @@ const stagedNativeAssets = stageNativeAssets({
 if (stagedNativeAssets.length > 0)
   log.info(`Bundled ${stagedNativeAssets.length} native asset file(s) into ${join(output, 'app/src/main/assets')}`)
 reportMobileBuildTarget({ renderer: config.renderer, site: craftConfig.devServerURL, nativeBundle: nativeBundle?.outFile, webAssets, fallbackWebAssets, production: release }, log)
+if (process.env.STACKS_ANDROID_SKIP_GRADLE !== '1')
+  ensureAndroidSdkLocalProperties(output)
 await builder.build(native
   ? { output, nativeBundlePath: nativeBundle!.outFile, iconsPath: iconsPath ?? undefined, release, bundle: appBundle, compile: process.env.STACKS_ANDROID_SKIP_GRADLE !== '1' }
   : {

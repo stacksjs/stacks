@@ -3,7 +3,7 @@ import type { BundleCommand, MacosBuildRecord, MacosDistribution, ResolvedMacosD
 import type { NativeAssetEntry } from './native-assets'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
@@ -442,6 +442,19 @@ export function verifyOfflineNativeBundle(options: VerifyOfflineNativeBundleOpti
       URLSearchParams,
       TextEncoder,
       TextDecoder,
+      structuredClone,
+      performance,
+      crypto,
+      atob,
+      btoa,
+      AbortController,
+      AbortSignal,
+      requestAnimationFrame: (cb: (ts: number) => void) => {
+        const handle = setTimeout(() => cb(Date.now()), 16)
+        timers.push(handle)
+        return handle
+      },
+      cancelAnimationFrame: clearTimeout,
       JSON,
       Math,
       Date,
@@ -459,17 +472,33 @@ export function verifyOfflineNativeBundle(options: VerifyOfflineNativeBundleOpti
       Number,
       String,
       Boolean,
+      BigInt,
+      Int8Array,
       Uint8Array,
+      Uint8ClampedArray,
+      Int16Array,
+      Uint16Array,
       Int32Array,
+      Uint32Array,
       Float32Array,
       Float64Array,
+      BigInt64Array,
+      BigUint64Array,
       ArrayBuffer,
       DataView,
       fetch: () => {
         throw new Error('Offline native boot attempted network fetch() without a development server')
       },
+      craft: {
+        capabilities: { renderSurface: true },
+        renderSurface: {
+          present: (_surface: string, pixels: Uint32Array, width: number, height: number) =>
+            pixels instanceof Uint32Array && width > 0 && height > 0 && pixels.length === width * height,
+        },
+      },
       __STX_NATIVE_ROUTE__: initialScreen,
       __stxNativeBridge: {
+        capabilities: ['renderSurface'],
         send: handleBridgeMessage,
         onMessage(_cb: (raw: string) => void) {},
         postMessage: handleBridgeMessage,
@@ -899,6 +928,47 @@ async function buildIosTarget(
   }
 }
 
+export function resolveAndroidSdkPath(
+  env: Record<string, string | undefined> = process.env,
+  home: string = homedir(),
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const candidates: string[] = []
+  for (const key of ['ANDROID_HOME', 'ANDROID_SDK_ROOT'] as const) {
+    const value = env[key]?.trim()
+    if (value) candidates.push(value)
+  }
+  if (platform === 'darwin') {
+    candidates.push(join(home, 'Library', 'Android', 'sdk'))
+  }
+  else if (platform === 'win32') {
+    const localAppData = env.LOCALAPPDATA?.trim() || join(home, 'AppData', 'Local')
+    candidates.push(join(localAppData, 'Android', 'Sdk'))
+  }
+  else {
+    candidates.push(join(home, 'Android', 'Sdk'))
+    candidates.push(join(home, 'Android', 'sdk'))
+  }
+  for (const candidate of candidates) {
+    if (candidate && existsSync(candidate))
+      return candidate
+  }
+  return undefined
+}
+
+export function ensureAndroidSdkLocalProperties(output: string, sdkPath: string | undefined = resolveAndroidSdkPath()): string | undefined {
+  if (!sdkPath) return undefined
+  const localProps = join(output, 'local.properties')
+  const existing = existsSync(localProps) ? readFileSync(localProps, 'utf8') : ''
+  if (!/^\s*sdk\.dir\s*=/m.test(existing)) {
+    const escaped = sdkPath.replace(/\\/g, '\\\\').replace(/:/g, '\\:')
+    writeFileSync(localProps, `sdk.dir=${escaped}\n`)
+  }
+  if (!process.env.ANDROID_HOME) process.env.ANDROID_HOME = sdkPath
+  if (!process.env.ANDROID_SDK_ROOT) process.env.ANDROID_SDK_ROOT = sdkPath
+  return sdkPath
+}
+
 async function buildAndroidTarget(
   root: string,
   mobile: MobileConfig,
@@ -957,6 +1027,9 @@ async function buildAndroidTarget(
     manifestFile: join(output, '.stacks-native-assets.json'),
     signal: options.signal,
   })
+
+  if (options.compileAndroid === true)
+    ensureAndroidSdkLocalProperties(output)
 
   await builder.build({
     output,
