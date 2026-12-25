@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.12...v0.76.13)
+
+## 🐛 Bug Fixes
+
+- **types**: satisfy strict tsc checks in desktop and realtime ([4d57996](https://github.com/stacksjs/stacks/commit/4d57996)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.11...v0.76.12)
 
 ## ✨ Features
