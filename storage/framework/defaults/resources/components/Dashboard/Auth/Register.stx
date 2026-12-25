@@ -75,6 +75,7 @@ const password = state('')
 const passwordConfirmation = state('')
 const agreeToTerms = state(false)
 const errors = state<Record<string, string>>({})
+const submitted = state(false)
 
 function computePasswordStrength(pw: string): number {
   let score = 0
@@ -118,6 +119,18 @@ function validatePassword(): void {
     setFieldError('password', '')
 }
 
+// Leaving a field empty is not a mistake yet: a click on "Sign in" also leaves
+// it. A missing value is only reported once the form was sent.
+function checkEmail(): void {
+  if (submitted() || email().trim()) validateEmail()
+  else setFieldError('email', '')
+}
+
+function checkPassword(): void {
+  if (submitted() || password()) validatePassword()
+  else setFieldError('password', '')
+}
+
 function validateConfirmation(): void {
   setFieldError('passwordConfirmation', passwordConfirmation() && password() !== passwordConfirmation() ? msg('errors.passwordsMismatch') : '')
 }
@@ -149,7 +162,10 @@ function validateForm(): boolean {
 }
 
 function handleSubmit(): void {
-  if (isLoading() || !validateForm())
+  if (isLoading())
+    return
+  submitted.set(true)
+  if (!validateForm())
     return
 
   emit('submit', {
@@ -201,7 +217,7 @@ function handleSubmit(): void {
           placeholder="{{ ssrAuth.common.emailPlaceholder }}"
           autocomplete="email"
           v-model:value="email"
-          @blur="validateEmail()"
+          @blur="checkEmail()"
           :error="fieldError('email')"
           required
           :disabled="isLoading()"
@@ -221,7 +237,7 @@ function handleSubmit(): void {
           autocomplete="new-password"
           v-model:value="password"
           @input="validatePassword()"
-          @blur="validatePassword()"
+          @blur="checkPassword()"
           :error="fieldError('password')"
           required
           :disabled="isLoading()"

@@ -58,6 +58,7 @@ const email = state('')
 const password = state('')
 const rememberMe = state(false)
 const fieldErrors = state<Record<string, string>>({})
+const submitted = state(false)
 
 function setFieldError(field: string, message: string): void {
   fieldErrors.set({ ...fieldErrors(), [field]: message })
@@ -89,6 +90,18 @@ function validatePassword(): boolean {
   return true
 }
 
+// Leaving a field empty is not a mistake yet: a click on "Forgot password?" or
+// a passkey also leaves it. A missing value is only reported once the form was sent.
+function checkEmail(): void {
+  if (submitted() || email().trim()) validateEmail()
+  else setFieldError('email', '')
+}
+
+function checkPassword(): void {
+  if (submitted() || password()) validatePassword()
+  else setFieldError('password', '')
+}
+
 function handlePasskey(): void {
   if (isLoading()) return
   emit('passkey', { remember: rememberMe() })
@@ -96,6 +109,7 @@ function handlePasskey(): void {
 
 function handleSubmit(): void {
   if (isLoading()) return
+  submitted.set(true)
   if (!validateEmail() || !validatePassword())
     return
 
@@ -132,7 +146,7 @@ function handleSubmit(): void {
           label="{{ ssrAuth.common.emailLabel }}"
           placeholder="{{ ssrAuth.common.emailPlaceholder }}"
           v-model:value="email"
-          @blur="validateEmail()"
+          @blur="checkEmail()"
           :error="fieldError('email')"
           required
           :disabled="isLoading()"
@@ -149,7 +163,7 @@ function handleSubmit(): void {
           show-password-label="{{ ssrAuth.common.showPassword }}"
           hide-password-label="{{ ssrAuth.common.hidePassword }}"
           v-model:value="password"
-          @blur="validatePassword()"
+          @blur="checkPassword()"
           :error="fieldError('password')"
           required
           :disabled="isLoading()"
