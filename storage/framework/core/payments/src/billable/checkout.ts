@@ -5,8 +5,15 @@ import { config } from '@stacksjs/config'
 import { stripe } from '../drivers/stripe'
 import { freshIdempotencyKey } from '../idempotency'
 
+/**
+ * Minimal user shape required by `manageCheckout.create`: accepts hydrated ORM
+ * `ModelRecord`s, `AuthenticatedUser`, or full `UserModel` records without
+ * demanding an index signature.
+ */
+export type CheckoutUser = UserModel | { id: number | string, stripe_id?: string | null }
+
 export interface Checkout {
-  create: (user: UserModel, params: Stripe.Checkout.SessionCreateParams, options?: CheckoutOptions) => Promise<Stripe.Response<Stripe.Checkout.Session>>
+  create: (user: CheckoutUser, params: Stripe.Checkout.SessionCreateParams, options?: CheckoutOptions) => Promise<Stripe.Response<Stripe.Checkout.Session>>
 }
 
 interface CheckoutOptions {
@@ -91,7 +98,7 @@ export function assertSameOriginUrl(url: string | undefined, label: string): voi
 }
 
 export const manageCheckout: Checkout = (() => {
-  async function create(user: UserModel, params: Stripe.Checkout.SessionCreateParams, options: CheckoutOptions = {}): Promise<Stripe.Response<Stripe.Checkout.Session>> {
+  async function create(user: CheckoutUser, params: Stripe.Checkout.SessionCreateParams, options: CheckoutOptions = {}): Promise<Stripe.Response<Stripe.Checkout.Session>> {
     const { idempotencyKey } = options
     if (idempotencyKey !== undefined && (!idempotencyKey.trim() || idempotencyKey.length > 255))
       throw new TypeError('A Stripe checkout idempotency key must be nonblank and at most 255 characters.')
