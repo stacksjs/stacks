@@ -18,7 +18,8 @@ import { errorBody, internalServerErrorBody } from '@stacksjs/router/error-body'
  * on every launch, so a cookie from an earlier run is worthless.
  */
 
-export type AgentHandler = ((request: Request, server?: Server<any>) => Response | undefined | Promise<Response | undefined>) & {
+export interface AgentHandler {
+  (request: Request, server?: Server<any>): Response | undefined | Promise<Response | undefined>
   websocket?: WebSocketHandler<any>
 }
 
