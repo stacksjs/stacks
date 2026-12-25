@@ -91,7 +91,7 @@ function base64urlJson(value: unknown): string {
 }
 
 /** Build the RS256 assertion Google exchanges for a short-lived OAuth token. */
-export function chromeWebStoreServiceAccountAssertion(serviceAccount: GoogleServiceAccount, now = Math.floor(Date.now() / 1000)): string {
+export function chromeWebStoreServiceAccountAssertion(serviceAccount: GoogleServiceAccount, now: number = Math.floor(Date.now() / 1000)): string {
   const tokenUri = serviceAccount.token_uri ?? 'https://oauth2.googleapis.com/token'
   const input = `${base64urlJson({ alg: 'RS256', typ: 'JWT' })}.${base64urlJson({
     iss: serviceAccount.client_email,

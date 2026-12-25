@@ -29,7 +29,7 @@ export function safariAppName(config: ExtensionConfig): string {
 }
 
 /** Directory the container app is scaffolded into. */
-export function safariProjectDir(cwd = process.cwd(), dir = 'safari'): string {
+export function safariProjectDir(cwd: string = process.cwd(), dir = 'safari'): string {
   return resolve(cwd, dir)
 }
 

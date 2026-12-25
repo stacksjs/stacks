@@ -15,13 +15,13 @@ import { createHash } from 'node:crypto'
  */
 
 /** The framework repository's own publishing rule, which `buddy new` replaces. */
-export const FRAMEWORK_PUBLISH_RULE = /^- Publish completed work to [\s\S]*?(?=\n\n|\n- |\n#)/m
+export const FRAMEWORK_PUBLISH_RULE: RegExp = /^- Publish completed work to [\s\S]*?(?=\n\n|\n- |\n#)/m
 export const APP_PUBLISH_RULE = '- Only commit or push when asked.'
 
 export const AGENTS_HISTORY_FILE = 'defaults/ai/agents-md-history.txt'
 
 /** Codex reads this much of `AGENTS.md` and drops the rest without a word. */
-export const AGENTS_BYTE_LIMIT = 32 * 1024
+export const AGENTS_BYTE_LIMIT: number = 32 * 1024
 
 /**
  * One version, whatever `buddy new` and the counts did to it: numbers are

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Canonical defaults are the source for both NPM and compiled Buddy scaffolds. */
-export function generateNativeTemplates(root = join(import.meta.dir, '..')): void {
+export function generateNativeTemplates(root: string = join(import.meta.dir, '..')): void {
   const files = {
     '.github/workflows/buddy-bot.yml': 'vcs/github/workflows/buddy-bot.yml',
     'config/buddy-bot.ts': 'scaffold/config/buddy-bot.ts',
