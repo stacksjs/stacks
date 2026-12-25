@@ -23,6 +23,7 @@ import {
   rawSql,
   reconcileMigrationLedger,
   recordSchemaSql,
+  runWithSchemaContext,
   Schema,
   sqlHelpers,
   type SchemaSqlExecutor,
@@ -707,6 +708,39 @@ if (await Schema.hasColumn('projects', 'slug')) {
     }
     finally {
       verify.close()
+    }
+  })
+
+  it('lists SQLite columns via parameterized pragma_table_info without SQL interpolation', async () => {
+    const sqlite = new Database(':memory:')
+    const observed: Array<{ sql: string, params?: unknown[] }> = []
+    const base = sqliteExecutor(sqlite)
+    const trackingExecutor: SchemaSqlExecutor = {
+      unsafe(sql: string, params?: unknown[]) {
+        observed.push({ sql, params })
+        return base.unsafe(sql, params)
+      },
+    }
+    try {
+      sqlite.exec('CREATE TABLE widgets (id INTEGER PRIMARY KEY, slug TEXT NOT NULL, title TEXT)')
+      const { result: columns } = await runWithSchemaContext(
+        { mode: 'execute', dialect: 'sqlite', executor: trackingExecutor },
+        () => Schema.getColumnListing('widgets'),
+      )
+      expect(columns).toEqual(['id', 'slug', 'title'])
+      expect(observed.at(-1)?.sql).toBe('SELECT name FROM pragma_table_info(?) ORDER BY cid')
+      expect(observed.at(-1)?.params).toEqual(['widgets'])
+
+      const { result: injected } = await runWithSchemaContext(
+        { mode: 'execute', dialect: 'sqlite', executor: trackingExecutor },
+        () => Schema.getColumnListing(`widgets'); DROP TABLE widgets; --`),
+      )
+      expect(injected).toEqual([])
+      const stillThere = sqlite.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'widgets'`).all()
+      expect(stillThere).toHaveLength(1)
+    }
+    finally {
+      sqlite.close()
     }
   })
 })

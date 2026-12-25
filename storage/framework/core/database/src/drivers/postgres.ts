@@ -43,13 +43,25 @@ export async function dropPostgresTables(): Promise<void> {
 
   await dropMigrationTables()
 
-  for (const table of tables) await db.unsafe(`DROP TABLE IF EXISTS "${table}" CASCADE`).execute()
+  // Match the mysql and sqlite drivers: validate table names before splicing
+  // into DDL so unexpected catalog rows or future callers cannot inject SQL.
+  const safeName = /^[a-z_][\w]*$/i
+
+  for (const table of tables) {
+    if (!safeName.test(table))
+      throw new Error(`[postgres] Refusing to drop table with unsafe name: ${table}`)
+    await db.unsafe(`DROP TABLE IF EXISTS "${table}" CASCADE`).execute()
+  }
   await dropCommonTables()
 
   for (const userModel of userModelFiles) {
     const userModelPath = (await import(userModel)).default
     const pivotTables = await getPivotTables(userModelPath, userModel)
-    for (const pivotTable of pivotTables) await db.unsafe(`DROP TABLE IF EXISTS "${pivotTable.table}" CASCADE`).execute()
+    for (const pivotTable of pivotTables) {
+      if (!safeName.test(pivotTable.table))
+        throw new Error(`[postgres] Refusing to drop pivot table with unsafe name: ${pivotTable.table}`)
+      await db.unsafe(`DROP TABLE IF EXISTS "${pivotTable.table}" CASCADE`).execute()
+    }
   }
 
   await dropRemainingTables('postgres')

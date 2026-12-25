@@ -233,12 +233,11 @@ async function getSqliteLiveUniques(db: any): Promise<LiveUniqueIndex[]> {
     if (!table) continue
     // Identifier injection guard — only allow alphanumerics + underscore.
     if (!/^[a-z_]\w*$/i.test(table)) continue
-    const indexRows = await db.unsafe(`PRAGMA index_list("${table}")`).execute()
+    const indexRows = await db.unsafe('SELECT name, "unique" FROM pragma_index_list(?)', [table]).execute()
     for (const idx of (Array.isArray(indexRows) ? indexRows : [])) {
       const r = idx as { name?: string, unique?: number }
       if (Number(r.unique) !== 1 || !r.name) continue
-      if (!/^[a-z_]\w*$/i.test(r.name)) continue
-      const colRows = await db.unsafe(`PRAGMA index_info("${r.name}")`).execute()
+      const colRows = await db.unsafe('SELECT name FROM pragma_index_info(?) ORDER BY seqno', [r.name]).execute()
       const columns = (Array.isArray(colRows) ? colRows : [])
         .map((c: any) => String(c.name ?? ''))
         .filter((c: string) => c.length > 0)

@@ -2381,8 +2381,11 @@ async function dropOrphanedEnumTypes(): Promise<void> {
       .filter(Boolean)
 
     for (const name of names) {
+      if (name.includes('\0'))
+        continue
+      const quoted = `"${name.replaceAll('"', '""')}"`
       try {
-        await db.unsafe(`DROP TYPE IF EXISTS "${name}" CASCADE`).execute()
+        await db.unsafe(`DROP TYPE IF EXISTS ${quoted} CASCADE`).execute()
         log.debug(`Dropped orphaned enum type: ${name}`)
       }
       catch (error) {

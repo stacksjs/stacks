@@ -277,8 +277,7 @@ export class SchemaBuilder {
     const executor = this.resolveExecutor()
 
     if (dialect === 'sqlite') {
-      const escaped = table.replace(/'/g, '\'\'')
-      const rows = normalizeRows(await executor.unsafe(`PRAGMA table_info('${escaped}')`).execute())
+      const rows = normalizeRows(await executor.unsafe('SELECT name FROM pragma_table_info(?) ORDER BY cid', [table]).execute())
       return rows.map(row => String(row.name ?? '')).filter(Boolean)
     }
 
