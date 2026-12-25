@@ -68,7 +68,9 @@ describe('validation documentation', () => {
 
     const resolved = await resolveValidationsForOpenApi({
       email: 'UniqueEmail',
+      backupEmail: { rule: 'UniqueEmail', message: 'Enter a valid email', description: 'Backup contact email.' },
       code: inlineValidator,
+      aliasCode: { rule: inlineValidator, message: 'Invalid code' },
       slug: { rule: rule(), validator: 'Unique:posts,slug', description: 'Unique slug.', example: 'hello-world' },
     })
 
@@ -79,7 +81,18 @@ describe('validation documentation', () => {
     }
 
     expect(content.schema.properties.email).toEqual({ type: 'string', format: 'email' })
+    expect(content.schema.properties.backupEmail).toEqual({
+      type: 'string',
+      format: 'email',
+      description: 'Backup contact email.',
+    })
     expect(content.schema.properties.code).toEqual({
+      type: 'string',
+      minLength: 4,
+      description: 'Short organization code.',
+      example: 'ACME',
+    })
+    expect(content.schema.properties.aliasCode).toEqual({
       type: 'string',
       minLength: 4,
       description: 'Short organization code.',
@@ -91,7 +104,7 @@ describe('validation documentation', () => {
       description: 'Unique slug.',
       example: 'hello-world',
     })
-    expect(content.schema.required).toEqual(['email', 'code'])
-    expect(content.example).toEqual({ email: 'user@example.com', code: 'ACME', slug: 'hello-world' })
+    expect(content.schema.required).toEqual(['email', 'backupEmail', 'code', 'aliasCode'])
+    expect(content.example).toEqual({ email: 'user@example.com', backupEmail: 'user@example.com', code: 'ACME', aliasCode: 'ACME', slug: 'hello-world' })
   })
 })

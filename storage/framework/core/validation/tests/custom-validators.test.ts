@@ -314,4 +314,26 @@ describe('built-in Unique, Exists, and UniqueEmail validators', () => {
       args: uniqueCall!.args,
     })).rejects.toThrow('ECONNREFUSED database unreachable')
   })
+
+  it('detects and resolves custom validator names, tuples, and instances passed in { rule, message } (stacksjs/stacks#3760)', async () => {
+    const inlineNoTransform = defineValidator<string | null>({
+      name: 'NullableTimezone',
+      message: 'must be an IANA time zone',
+      validate: v => v === null || v === 'UTC',
+    })
+
+    expect(hasCustomValidatorEntry({ rule: 'UniqueEmail', message: 'Enter a valid email' })).toBe(true)
+    expect(hasCustomValidatorEntry({ rule: inlineNoTransform, message: 'Invalid zone' })).toBe(true)
+    expect(hasCustomValidatorEntry({ rule: ['Unique', 'users', 'email'], message: 'Taken' })).toBe(true)
+
+    const [emailCall] = await resolveFieldCustomValidators({ rule: 'UniqueEmail', message: 'Enter a valid email' })
+    expect(emailCall?.validator.name).toBe('UniqueEmail')
+
+    const [tzCall] = await resolveFieldCustomValidators({ rule: inlineNoTransform, message: 'Invalid zone' })
+    expect(tzCall?.validator).toBe(inlineNoTransform)
+
+    const [tupleCall] = await resolveFieldCustomValidators({ rule: ['Unique', 'users', 'email'], message: 'Taken' })
+    expect(tupleCall?.validator.name).toBe('Unique')
+    expect(tupleCall?.args).toEqual(['users', 'email'])
+  })
 })

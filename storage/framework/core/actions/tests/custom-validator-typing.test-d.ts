@@ -65,6 +65,9 @@ const registerAction = new Action({
   validations: {
     email: 'UniqueEmail',
     backupEmail: 'unique-email',
+    customMsgEmail: { rule: 'UniqueEmail', message: 'Enter a valid email' },
+    customMsgScore: { rule: inlineScoreValidator, message: 'Must be even' },
+    customMsgTeam: { rule: ['Exists', 'teams', 'id'] as const, message: 'Team missing' },
     slug: 'Unique:publications,slug',
     urlSlug: 'slug',
     website: 'safe-url:https,public',
@@ -82,6 +85,9 @@ const registerAction = new Action({
   async handle(request) {
     const email: string = request.get('email')
     const backupEmail: string = request.get('backupEmail')
+    const customMsgEmail: string = request.get('customMsgEmail')
+    const customMsgScore: number = request.get('customMsgScore')
+    const customMsgTeam: string | number | undefined = request.get('customMsgTeam')
     const slug: string | undefined = request.get('slug')
     const urlSlug: string = request.get('urlSlug')
     const website: string = request.get('website')
@@ -98,7 +104,7 @@ const registerAction = new Action({
     const vScore: number = validated.score
     const vSlug: string | undefined = validated.slug
 
-    return { email, backupEmail, slug, urlSlug, website, timezone, currency, externalId, amountCents, teamId, handle, score, vEmail, vScore, vSlug }
+    return { email, backupEmail, customMsgEmail, customMsgScore, customMsgTeam, slug, urlSlug, website, timezone, currency, externalId, amountCents, teamId, handle, score, vEmail, vScore, vSlug }
   },
 })
 

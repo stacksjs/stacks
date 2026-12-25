@@ -9,7 +9,7 @@ import {
   Rule,
   schema,
 } from '@stacksjs/validation'
-import { createStacksRouter, validateActionPayload } from '../src/stacks-router'
+import { createStacksRouter, validateActionPayload } from '../src/index'
 
 await overridesReady
 
@@ -571,5 +571,126 @@ describe('Action.validations custom validators', () => {
     }))
     expect(patchOk.status).toBe(200)
     expect(await patchOk.json()).toEqual({ validated: { price_cents: 0 } })
+  })
+
+  it('executes custom validators passed in { rule, message } without silently skipping (stacksjs/stacks#3760, #3761)', async () => {
+    Rule.useDatabaseRunner(async (spec) => {
+      if (spec.kind === 'unique' && spec.table === 'users' && spec.column === 'email')
+        return spec.value === 'taken@example.com'
+      if (spec.kind === 'unique' && spec.table === 'publications' && spec.column === 'slug')
+        return spec.value === 'taken-slug'
+      return false
+    })
+
+    // #3761: validateActionPayload is exported directly from @stacksjs/router root
+    expect(typeof validateActionPayload).toBe('function')
+
+    // #3760 case 1: string validator name in { rule, message }
+    const badFormat = await validateActionPayload(
+      { email: 'not-an-email' },
+      { email: { rule: 'UniqueEmail', message: 'Enter a valid email' } },
+    )
+    expect(badFormat).toEqual({
+      valid: false,
+      errors: { email: ['Enter a valid email'] },
+      validated: {},
+    })
+
+    const takenEmail = await validateActionPayload(
+      { email: 'taken@example.com' },
+      { email: { rule: 'UniqueEmail', message: 'Enter a valid email' } },
+    )
+    expect(takenEmail).toEqual({
+      valid: false,
+      errors: { email: ['Enter a valid email'] },
+      validated: {},
+    })
+
+    const goodEmail = await validateActionPayload(
+      { email: 'fresh@example.com' },
+      { email: { rule: 'UniqueEmail', message: 'Enter a valid email' } },
+    )
+    expect(goodEmail).toEqual({
+      valid: true,
+      errors: {},
+      validated: { email: 'fresh@example.com' },
+    })
+
+    // #3760 case 2: imported validator object without transform in { rule, message }
+    const TimeZone = defineValidator<string | null>({
+      name: 'TimeZone',
+      message: 'must be an IANA time zone',
+      validate: v => v === null || (typeof v === 'string' && v === 'UTC'),
+    })
+    const badTz = await validateActionPayload(
+      { tz: 'Nowhere' },
+      { tz: { rule: TimeZone, message: 'Pick a real zone' } },
+    )
+    expect(badTz).toEqual({
+      valid: false,
+      errors: { tz: ['Pick a real zone'] },
+      validated: {},
+    })
+
+    const nullTz = await validateActionPayload(
+      { tz: null },
+      { tz: { rule: TimeZone, message: 'Pick a real zone' } },
+    )
+    expect(nullTz).toEqual({
+      valid: true,
+      errors: {},
+      validated: { tz: null },
+    })
+
+    // #3760 case 3: tuple in { rule, message } and HTTP Action.validations parity
+    const action = new Action({
+      name: 'ObjectRuleCustomValidators',
+      skipCsrf: true,
+      validations: {
+        email: { rule: 'UniqueEmail', message: 'Enter a valid email' },
+        tz: { rule: TimeZone, message: 'Pick a real zone' },
+        slug: { rule: ['Unique', 'publications', 'slug'] as const, message: 'Slug already taken' },
+      },
+      async handle(request: any) {
+        return { validated: request.getValidated() }
+      },
+    })
+    const router = createStacksRouter()
+    router.post('/api/object-rule-validators', action as any)
+
+    const httpBad = await router.bunRouter.handleRequest(jsonPost('http://localhost/api/object-rule-validators', {
+      email: 'taken@example.com',
+      tz: 'Nowhere',
+      slug: 'taken-slug',
+    }))
+    expect(httpBad.status).toBe(422)
+    expect(await httpBad.json()).toMatchObject({
+      success: false,
+      errors: {
+        email: ['Enter a valid email'],
+        tz: ['Pick a real zone'],
+        slug: ['Slug already taken'],
+      },
+    })
+
+    const httpOk = await router.bunRouter.handleRequest(jsonPost('http://localhost/api/object-rule-validators', {
+      email: 'ok@example.com',
+      tz: 'UTC',
+      slug: 'fresh-slug',
+    }))
+    expect(httpOk.status).toBe(200)
+    expect(await httpOk.json()).toEqual({
+      validated: { email: 'ok@example.com', tz: 'UTC', slug: 'fresh-slug' },
+    })
+
+    // Unknown string validator or invalid non-rule in { rule } fails loudly instead of passing
+    await expect(validateActionPayload(
+      { email: 'a@b.com' },
+      { email: { rule: 'DoesNotExist' as any, message: 'Bad' } },
+    )).rejects.toThrow('Unknown custom validator')
+    await expect(validateActionPayload(
+      { email: 'a@b.com' },
+      { email: { rule: 123 as any, message: 'Bad' } },
+    )).rejects.toThrow('Invalid rule for "email"')
   })
 })
