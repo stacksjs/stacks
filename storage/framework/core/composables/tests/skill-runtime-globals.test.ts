@@ -75,8 +75,9 @@ function claimedFree(doc: typeof documents[number]): string[] {
  *
  * Read from the assignments rather than from every identifier in the source:
  * plenty of `use*` are mentioned and only some are attached, the rest being
- * module-scoped helpers a template cannot reach. Internals (`__stx_*`, `$…`)
- * are not part of the documented surface.
+ * module-scoped helpers a template cannot reach. A comparison is no
+ * assignment: `typeof window.reportError == "function"` asks for a browser
+ * global. Internals (`__stx_*`, `$…`) are not part of the documented surface.
  */
 async function runtimeGlobals(): Promise<Set<string>> {
   const stx = await import('@stacksjs/stx') as unknown as {
@@ -87,7 +88,7 @@ async function runtimeGlobals(): Promise<Set<string>> {
   expect(source.length).toBeGreaterThan(1000)
 
   return new Set(
-    [...source.matchAll(/window\.([A-Za-z_$][\w$]*)\s*=/g)]
+    [...source.matchAll(/window\.([A-Za-z_$][\w$]*)\s*=(?!=)/g)]
       .map(match => match[1]!)
       .filter(name => !name.startsWith('__') && !name.startsWith('$')),
   )
