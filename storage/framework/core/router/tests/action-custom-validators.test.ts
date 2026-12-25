@@ -693,4 +693,62 @@ describe('Action.validations custom validators', () => {
       { email: { rule: 123 as any, message: 'Bad' } },
     )).rejects.toThrow('Invalid rule for "email"')
   })
+
+  it('runs built-in E164Phone, Domain, IpAddress, IsoDate, HexColor, and Handle validators end-to-end over HTTP', async () => {
+    const action = new Action({
+      name: 'CreateTenantProfile',
+      skipCsrf: true,
+      validations: {
+        phone: 'e164-phone:1,44',
+        domain: 'domain:public',
+        ip: 'ip-address:v4,public',
+        launch_date: 'iso-date:2020-01-01,2035-12-31',
+        brand_color: 'hex-color:6',
+        handle: 'handle:3,24',
+      },
+      async handle(request: any) {
+        return { validated: request.getValidated() }
+      },
+    })
+
+    const router = createStacksRouter()
+    router.post('/api/tenant-profile', action as any)
+
+    const badRes = await router.bunRouter.handleRequest(jsonPost('http://localhost/api/tenant-profile', {
+      phone: '415-555-2671',
+      domain: 'db.internal',
+      ip: '127.0.0.1',
+      launch_date: '2025-02-29',
+      brand_color: '#fff',
+      handle: '__invalid__',
+    }))
+    expect(badRes.status).toBe(422)
+    const badBody = await badRes.json() as { errors: Record<string, string[]> }
+    expect(badBody.errors.phone?.length).toBeGreaterThan(0)
+    expect(badBody.errors.domain?.length).toBeGreaterThan(0)
+    expect(badBody.errors.ip?.length).toBeGreaterThan(0)
+    expect(badBody.errors.launch_date?.length).toBeGreaterThan(0)
+    expect(badBody.errors.brand_color?.length).toBeGreaterThan(0)
+    expect(badBody.errors.handle?.length).toBeGreaterThan(0)
+
+    const okRes = await router.bunRouter.handleRequest(jsonPost('http://localhost/api/tenant-profile', {
+      phone: ' +14155552671 ',
+      domain: ' App.Example.COM ',
+      ip: ' 93.184.216.34 ',
+      launch_date: ' 2026-04-15 ',
+      brand_color: ' #3B82F6 ',
+      handle: ' Ada_Lovelace ',
+    }))
+    expect(okRes.status).toBe(200)
+    expect(await okRes.json()).toEqual({
+      validated: {
+        phone: '+14155552671',
+        domain: 'app.example.com',
+        ip: '93.184.216.34',
+        launch_date: '2026-04-15',
+        brand_color: '#3b82f6',
+        handle: 'ada_lovelace',
+      },
+    })
+  })
 })

@@ -32,6 +32,18 @@ export const builtInDomainNames: ValidatorName[] = [
   'uuid',
   'MinorUnits',
   'minor-units',
+  'E164Phone',
+  'e164-phone',
+  'Domain',
+  'domain',
+  'IpAddress',
+  'ip-address',
+  'IsoDate',
+  'iso-date',
+  'HexColor',
+  'hex-color',
+  'Handle',
+  'handle',
 ]
 
 export const validAliases = defineValidators({
@@ -44,6 +56,12 @@ export const validAliases = defineValidators({
   'my-currency': 'CurrencyCode',
   'my-uuid': 'Uuid',
   'my-cents': 'MinorUnits',
+  'my-phone': 'E164Phone',
+  'my-domain': 'Domain',
+  'my-ip': 'IpAddress',
+  'my-date': 'IsoDate',
+  'my-color': 'HexColor',
+  'my-handle': 'Handle',
 })
 
 export const invalidAliases = defineValidators({
@@ -75,6 +93,12 @@ const registerAction = new Action({
     currency: 'currency-code:USD,EUR',
     externalId: 'Uuid:4',
     amountCents: 'minor-units:positive',
+    phone: 'e164-phone:1,44',
+    domain: 'domain:public',
+    ipAddress: 'ip-address:v4,public',
+    launchDate: 'iso-date:future',
+    brandColor: 'hex-color:6',
+    profileHandle: 'handle:3,24',
     teamId: ['Exists', 'teams', 'id'] as const,
     handle: {
       rule: schema.string().min(3).required(),
@@ -95,6 +119,12 @@ const registerAction = new Action({
     const currency: string = request.get('currency')
     const externalId: string = request.get('externalId')
     const amountCents: number = request.get('amountCents')
+    const phone: string = request.get('phone')
+    const domain: string = request.get('domain')
+    const ipAddress: string = request.get('ipAddress')
+    const launchDate: string = request.get('launchDate')
+    const brandColor: string = request.get('brandColor')
+    const profileHandle: string = request.get('profileHandle')
     const teamId: string | number | undefined = request.get('teamId')
     const handle: string = request.get('handle')
     const score: number = request.get('score')
@@ -104,7 +134,7 @@ const registerAction = new Action({
     const vScore: number = validated.score
     const vSlug: string | undefined = validated.slug
 
-    return { email, backupEmail, customMsgEmail, customMsgScore, customMsgTeam, slug, urlSlug, website, timezone, currency, externalId, amountCents, teamId, handle, score, vEmail, vScore, vSlug }
+    return { email, backupEmail, customMsgEmail, customMsgScore, customMsgTeam, slug, urlSlug, website, timezone, currency, externalId, amountCents, phone, domain, ipAddress, launchDate, brandColor, profileHandle, teamId, handle, score, vEmail, vScore, vSlug }
   },
 })
 
