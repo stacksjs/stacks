@@ -210,6 +210,8 @@ On the Stripe driver, a price can bill what was used: give a `pricing` entry a `
 }
 ```
 
+Stripe prints the product's name on each invoice line, so both lines above read "Pro". Give the metered entry a `productName` (`productName: 'API requests'`) to put it on a product of its own. Plans that use the same name share that product. An existing price moves the next time you run `buddy stripe:setup`; subscriptions already on the old price keep it. A coupon limited with `appliesTo` covers only the products it names.
+
 Subscribe the customer to both prices, then report usage as meter events. Stripe totals them onto the next invoice:
 
 ```ts

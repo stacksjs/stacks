@@ -38,6 +38,13 @@ export interface SaasOption {
        * `reportUsage(customer, meter, quantity)` reports against it.
        */
       meter?: string
+      /**
+       * Put this price on a product of its own, named this, instead of the
+       * plan's. Stripe prints the product's name on every invoice line, so a
+       * usage price without one reads like a second charge for the plan. Plans
+       * can share a name, and then share the product.
+       */
+      productName?: string
       /** Graduated tiers for a metered price, in minor units (fractions allowed); the last `upTo` is null. */
       tiers?: { upTo: number | null, unitAmount: number, flatAmount?: number }[]
     }[]

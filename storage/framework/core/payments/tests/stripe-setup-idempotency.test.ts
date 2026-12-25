@@ -210,6 +210,53 @@ describe('createStripeProduct', () => {
   })
 })
 
+// Stripe prints the product's name on an invoice line, so a usage price on the
+// plan's own product reads like a second charge for the plan.
+describe('a price with a product name of its own', () => {
+  const usage = (key: string) => ({ key, price: 2, interval: 'month' as const, currency: 'usd', productName: 'Extra requests' })
+  const second = { productName: 'Test Pro', description: 'A larger plan', pricing: [{ key: 'pro_monthly', price: 4900, interval: 'month' as const, currency: 'usd' }, usage('pro_requests')], metadata: { createdBy: 'test', version: '1.0.0' } }
+
+  function withUsage<T>(run: () => Promise<T>): Promise<T> {
+    plans[0]!.pricing.push(usage('hobby_requests'))
+    plans.push(second)
+    return run().finally(() => {
+      plans.pop()
+      plans[0]!.pricing.pop()
+    })
+  }
+  const productOf = (key: string) => account.products.find(product => product.id === account.prices.find(price => price.lookup_key === key)?.product)?.name
+
+  it('goes on that product, which plans can share', () => withUsage(async () => {
+    await createStripeProduct()
+    expect(account.products.map(product => product.name)).toEqual(['Test Hobby', 'Extra requests', 'Test Pro'])
+    expect(['hobby_monthly', 'hobby_requests', 'pro_monthly', 'pro_requests'].map(productOf)).toEqual(['Test Hobby', 'Extra requests', 'Test Pro', 'Extra requests'])
+
+    writes.products = []
+    writes.prices = []
+    expect((await createStripeProduct()).value.actions.every(action => action.verb === 'reuse')).toBe(true)
+    expect([writes.products, writes.prices]).toEqual([[], []])
+  }))
+
+  it('moves there when the price was on the plan\'s product, and a dry run says so', async () => {
+    plans[0]!.pricing.push({ ...usage('hobby_requests'), productName: undefined } as never)
+    await createStripeProduct()
+    plans[0]!.pricing.pop()
+    expect(productOf('hobby_requests')).toBe('Test Hobby')
+
+    await withUsage(async () => {
+      writes.prices = []
+      const planned = (await createStripeProduct({ dryRun: true })).value.actions
+      expect(planned.filter(action => action.target === 'Extra requests')).toEqual([{ kind: 'product', verb: 'create', target: 'Extra requests' }])
+      expect(planned.find(action => action.target === 'hobby_requests')?.verb).toBe('replace')
+      expect(writes.prices).toEqual([])
+
+      await createStripeProduct()
+      expect(productOf('hobby_requests')).toBe('Extra requests')
+      expect(productOf('hobby_monthly')).toBe('Test Hobby')
+    })
+  })
+})
+
 describe('dry run', () => {
   it('writes nothing to a clean account but still reports the plan', async () => {
     const result = await createStripeProduct({ dryRun: true })

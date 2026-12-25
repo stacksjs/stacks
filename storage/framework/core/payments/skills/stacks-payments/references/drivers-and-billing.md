@@ -77,6 +77,8 @@ await stripe.customers.create(params, {
 } satisfies SaasConfig
 ```
 
+Invoice lines print the product's name. A `pricing` entry's own `productName` puts that price on a separate product (shared by plans that use the same name), so usage lines do not read like the plan.
+
 Stripe coupons are immutable: `stripe:setup` exits non-zero on discount conflict rather than deleting live codes. To restrict a coupon away from one plan, give that plan its own product or apply `discounts: [{ promotion_code }]` at checkout.
 
 ## Database tables and `User` `billable` trait

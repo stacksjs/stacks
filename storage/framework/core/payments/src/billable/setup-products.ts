@@ -164,6 +164,29 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
   const plans = saas.plans ?? []
   // Product ids by plan name, for coupons that apply to some plans only.
   const productIds = new Map<string, string>()
+  const provisioned = new Set<string>()
+
+  /** Find or create the product called `name`, and note its id. A dry run has no id for one it would create. */
+  async function provisionProduct(name: string, taxCode?: string, details: { description?: string, metadata?: Record<string, string> } = {}): Promise<void> {
+    provisioned.add(name)
+    const existing = await findProductByName(name)
+    if (existing) {
+      productIds.set(name, existing.id)
+      const liveTaxCode = typeof existing.tax_code === 'string' ? existing.tax_code : existing.tax_code?.id ?? null
+      if (!taxCode || liveTaxCode === taxCode) {
+        actions.push({ kind: 'product', verb: 'reuse', target: name, detail: existing.id })
+        return
+      }
+      // The tax category is the one product field Stripe Tax reads; keep it in step.
+      actions.push({ kind: 'product', verb: 'update', target: name, detail: `tax code ${taxCode}` })
+      if (!dryRun)
+        await stripe.products.update(existing.id, { tax_code: taxCode })
+      return
+    }
+    actions.push({ kind: 'product', verb: 'create', target: name })
+    if (!dryRun)
+      productIds.set(name, (await stripe.products.create({ name, ...details, ...(taxCode ? { tax_code: taxCode } : {}) })).id)
+  }
 
   try {
     if (!plans.length && !saas.coupons?.length && !saas.portal)
@@ -173,40 +196,19 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
       // A free plan is entitlements only; there is nothing to sell.
       if (plan.free && !(plan.pricing?.length))
         continue
-      const existingProduct = await findProductByName(plan.productName)
-      let productId = existingProduct?.id
-
-      const taxCodeOf = (product: Stripe.Product): string | null => typeof product.tax_code === 'string' ? product.tax_code : product.tax_code?.id ?? null
-      if (existingProduct && plan.taxCode && taxCodeOf(existingProduct) !== plan.taxCode) {
-        // The tax category is the one product field Stripe Tax reads; keep it in step.
-        actions.push({ kind: 'product', verb: 'update', target: plan.productName, detail: `tax code ${plan.taxCode}` })
-        if (!dryRun)
-          await stripe.products.update(existingProduct.id, { tax_code: plan.taxCode })
-      }
-      else if (existingProduct) {
-        actions.push({ kind: 'product', verb: 'reuse', target: plan.productName, detail: existingProduct.id })
-      }
-      else {
-        actions.push({ kind: 'product', verb: 'create', target: plan.productName })
-        if (!dryRun) {
-          const product = await stripe.products.create({
-            name: plan.productName,
-            description: plan.description,
-            metadata: plan.metadata,
-            ...(plan.taxCode ? { tax_code: plan.taxCode } : {}),
-          })
-          productId = product.id
-        }
-      }
-      if (productId)
-        productIds.set(plan.productName, productId)
+      await provisionProduct(plan.productName, plan.taxCode, { description: plan.description, metadata: plan.metadata })
 
       for (const pricing of plan.pricing) {
+        if (pricing.productName && !provisioned.has(pricing.productName))
+          await provisionProduct(pricing.productName, plan.taxCode)
+        const productId = productIds.get(pricing.productName ?? plan.productName)
+
         // On a dry run against a product that does not exist yet there is no id
-        // to compare against, so report the price as a create and move on rather
-        // than inventing one.
+        // to compare against. Whatever price has the key is on another product,
+        // so it would be replaced.
         if (!productId) {
-          actions.push({ kind: 'price', verb: 'create', target: pricing.key })
+          const existingPrice = await findPriceByLookupKey(pricing.key)
+          actions.push({ kind: 'price', verb: existingPrice ? 'replace' : 'create', target: pricing.key })
           continue
         }
 
