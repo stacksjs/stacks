@@ -23,7 +23,7 @@ Schema builder (`schema`), request/model/file validation, custom validators (`ap
 - **Async-local error scope:** validation operations start an async-local latest-error scope before their first await (`withValidationContext()`, `getErrors()` returns an independent snapshot).
 - **Async DB rules:** `unique()`, `exists()`, `registerRule()`, and `validateFieldAsync()` propagate query failures instead of approving unchecked values; still enforce durable `UNIQUE` indexes at write time.
 - **File uploads:** chain in execution order `schema.file().maxBytes(n).mime(['image/png']).clean()` so sync checks run before magic-byte sniffing (`mime()`) and malware scanning (`clean()`).
-- **Custom validators:** place in `app/Validators/<Name>.ts` (`./buddy make:validator <Name>`), alias in `app/Validators.ts` via `defineValidators(...)`; built-ins are `Unique`, `Exists`, `UniqueEmail`, `Slug`, `SafeUrl`, `Timezone`, `CurrencyCode`, `Uuid`, `MinorUnits`. Sync rules run before async `validate()`/`transform()`; uncaught DB errors return 500, not 422.
+- **Custom validators:** place in `app/Validators/<Name>.ts` (`./buddy make:validator <Name>`), alias in `app/Validators.ts` via `defineValidators(...)`; built-ins are `Unique`, `Exists`, `UniqueEmail`, `Slug`, `SafeUrl`, `Timezone`, `CurrencyCode`, `Uuid`, `MinorUnits`, `E164Phone`, `Domain`, `IpAddress`, `IsoDate`, `HexColor`, `Handle`. Sync rules run before async `validate()`/`transform()`; uncaught DB errors return 500, not 422.
 - Evidence tests under `core/validation/tests/`: `conditional-boundaries.test.ts`, `input-contracts.test.ts`, `boundary-e2e.test.ts`, `async-rules.test.ts`, `conditional.test.ts`, `file-validator.test.ts`, `runtime-entry.test.ts`, `type-inference.test-d.ts`.
 
 ## When to Read References

@@ -17,4 +17,10 @@ export default defineValidators({
   'currency-code': 'CurrencyCode',
   'uuid': 'Uuid',
   'minor-units': 'MinorUnits',
+  'e164-phone': 'E164Phone',
+  'domain': 'Domain',
+  'ip-address': 'IpAddress',
+  'iso-date': 'IsoDate',
+  'hex-color': 'HexColor',
+  'handle': 'Handle',
 })

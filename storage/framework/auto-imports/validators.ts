@@ -5,7 +5,13 @@
 // validator modules eagerly at runtime.
 export const validators = {
   'CurrencyCode': '../defaults/app/Validators/CurrencyCode.ts',
+  'Domain': '../defaults/app/Validators/Domain.ts',
+  'E164Phone': '../defaults/app/Validators/E164Phone.ts',
   'Exists': '../defaults/app/Validators/Exists.ts',
+  'Handle': '../defaults/app/Validators/Handle.ts',
+  'HexColor': '../defaults/app/Validators/HexColor.ts',
+  'IpAddress': '../defaults/app/Validators/IpAddress.ts',
+  'IsoDate': '../defaults/app/Validators/IsoDate.ts',
   'MinorUnits': '../defaults/app/Validators/MinorUnits.ts',
   'SafeUrl': '../defaults/app/Validators/SafeUrl.ts',
   'Slug': '../defaults/app/Validators/Slug.ts',
@@ -17,7 +23,13 @@ export const validators = {
 
 export interface ValidatorTypeMap {
   'CurrencyCode': typeof import('../defaults/app/Validators/CurrencyCode.ts')['default']
+  'Domain': typeof import('../defaults/app/Validators/Domain.ts')['default']
+  'E164Phone': typeof import('../defaults/app/Validators/E164Phone.ts')['default']
   'Exists': typeof import('../defaults/app/Validators/Exists.ts')['default']
+  'Handle': typeof import('../defaults/app/Validators/Handle.ts')['default']
+  'HexColor': typeof import('../defaults/app/Validators/HexColor.ts')['default']
+  'IpAddress': typeof import('../defaults/app/Validators/IpAddress.ts')['default']
+  'IsoDate': typeof import('../defaults/app/Validators/IsoDate.ts')['default']
   'MinorUnits': typeof import('../defaults/app/Validators/MinorUnits.ts')['default']
   'SafeUrl': typeof import('../defaults/app/Validators/SafeUrl.ts')['default']
   'Slug': typeof import('../defaults/app/Validators/Slug.ts')['default']
