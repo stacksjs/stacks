@@ -76,7 +76,7 @@ jobs:
           ref: ${{ inputs.release-tag || github.ref }}
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
@@ -88,7 +88,7 @@ jobs:
         run: bun node_modules/@stacksjs/buddy/dist/cli.js extension:package
 
       - name: Upload validated packages
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: browser-extension-packages
           path: '*.zip'
@@ -106,7 +106,7 @@ jobs:
           ref: ${{ inputs.release-tag || github.ref }}
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
@@ -148,7 +148,7 @@ jobs:
           ref: ${{ inputs.release-tag || github.ref }}
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
@@ -185,7 +185,7 @@ jobs:
           xcode-version: latest-stable
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
@@ -233,7 +233,7 @@ jobs:
           ref: ${{ inputs.release-tag || github.ref }}
 
       - name: Download validated packages
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: browser-extension-packages
           path: release-artifacts
@@ -261,7 +261,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
           version: '0.11.231'
           install: 'false'
