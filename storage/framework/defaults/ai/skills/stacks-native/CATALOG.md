@@ -724,14 +724,16 @@ queue modules: observability, poison, process-owner, restart, scheduler, supervi
 
 realtime skill: `stacks-realtime`
 realtime exports: DEFAULT_MAX_DURABLE_REPLAY_CHANNELS, DEFAULT_WS_IDLE_TIMEOUT, DEFAULT_WS_MAX_CONNECTIONS_PER_IP, DEFAULT_WS_MAX_PAYLOAD_LENGTH
-realtime exports: DEFAULT_WS_RATE_LIMIT, DEFAULT_WS_SEND_PINGS, DurableReplayError, InvalidationError, LegacyBroadcast, StacksChannel, broadcastToCluster
-realtime exports: channel, createBroadcastHub, createBroadcastResponse, createBunRedisClusterTransport, createChannel, createDurableReplayResponse
-realtime exports: createMemoryClusterBroker, createMemoryDurableReplayStore, createMemoryInvalidationBus, createRedisClusterFanout, createRedisInvalidationBus
-realtime exports: createServer, createSqlDurableReplayStore, debugSnapshot, dispatchBroadcast, emit, emitToUser, emitToUsers, getClusterFanout, getReplayBuffer
-realtime exports: getServer, getWsAuthenticator, pruneExpired, publishDurableReplay, recordBroadcast, replaySince, resolveHardenedServerConfig, runBroadcast
-realtime exports: setClusterFanout, setReplayBuffer, setServer, setWsAuthenticator, stopServer, storeWebSocketEvent
+realtime exports: DEFAULT_WS_RATE_LIMIT, DEFAULT_WS_SEND_PINGS, DenHostPool, DenTerminalBridge, DurableReplayError, InvalidationError, LegacyBroadcast
+realtime exports: StacksChannel, broadcastToCluster, channel, createBroadcastHub, createBroadcastResponse, createBunRedisClusterTransport, createChannel
+realtime exports: createDenHostPool, createDenTerminalBridge, createDurableReplayResponse, createMemoryClusterBroker, createMemoryDurableReplayStore
+realtime exports: createMemoryInvalidationBus, createRedisClusterFanout, createRedisInvalidationBus, createServer, createSqlDurableReplayStore
+realtime exports: createTerminalWebSocketServer, debugSnapshot, decodeBase64Utf8, dispatchBroadcast, emit, emitToUser, emitToUsers, encodeBase64
+realtime exports: getClusterFanout, getReplayBuffer, getServer, getWsAuthenticator, pruneExpired, publishDurableReplay, recordBroadcast, replaySince
+realtime exports: resolveDefaultDenSocketPath, resolveHardenedServerConfig, runBroadcast, setClusterFanout, setReplayBuffer, setServer, setWsAuthenticator
+realtime exports: stopServer, storeWebSocketEvent
 realtime modules: broadcast, channel, durable-replay-http, durable-replay-sql, durable-replay, emit, invalidation-bus, redis-cluster, redis-invalidations
-realtime modules: replay-buffer, server-instance, stream, ws
+realtime modules: replay-buffer, server-instance, stream, terminal-bridge, ws
 
 ## @stacksjs/registry
 

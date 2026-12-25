@@ -1,4 +1,4 @@
-import type { Server } from 'bun'
+import type { Server, ServerWebSocket, WebSocketHandler } from 'bun'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
@@ -18,11 +18,15 @@ import { errorBody, internalServerErrorBody } from '@stacksjs/router/error-body'
  * on every launch, so a cookie from an earlier run is worthless.
  */
 
-export type AgentHandler = (request: Request) => Response | Promise<Response>
+export type AgentHandler = ((request: Request, server?: Server<any>) => Response | undefined | Promise<Response | undefined>) & {
+  websocket?: WebSocketHandler<any>
+}
 
 export interface DesktopAgentOptions {
   /** Answers every authorized request: the app's routes and actions. */
   handler: AgentHandler
+  /** Optional WebSocket handler for authenticated loopback WebSocket upgrades (e.g. terminal data plane). */
+  websocket?: WebSocketHandler<any>
   /** Shown by `/native/session`, for the host and for diagnostics. */
   name?: string
   version?: string
@@ -40,7 +44,7 @@ export interface DesktopAgent {
   port: number
   /** `http://127.0.0.1:<port>`, what the host is given as `--api-url`. */
   url: string
-  server: Server<undefined>
+  server: Server<any>
   /** The session in force. */
   readonly token: string
   /** Mint a new session; every cookie issued before it stops working. */
@@ -204,7 +208,14 @@ export async function startDesktopAgent(options: DesktopAgentOptions): Promise<D
     return response
   }
 
-  async function fetch(request: Request): Promise<Response> {
+  function hasBearerOrQueryToken(request: Request, url: URL): boolean {
+    const authHeader = request.headers.get('authorization') ?? ''
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+    const offered = bearer || (url.searchParams.get('token') ?? '')
+    return offered.length > 0 && constantTimeEquals(offered, token)
+  }
+
+  async function fetch(request: Request, srv: Server<any>): Promise<Response | undefined> {
     const url = new URL(request.url)
     const host = request.headers.get('host')
 
@@ -222,18 +233,26 @@ export async function startDesktopAgent(options: DesktopAgentOptions): Promise<D
       return response
     }
 
+    if (url.pathname === '/native/ws-token') {
+      if (request.method !== 'GET') return json(errorBody({ error: 'Method Not Allowed', message: 'Fetch the WebSocket token with GET.', status: 405 }), 405)
+      if (!isAgentHost(host, port)) return forbidden()
+      if (!hasSessionCookie(request, cookieName, token)) return forbidden()
+      return json({ token })
+    }
+
     if (!isAgentHost(host, port)) return forbidden()
 
     const hasCookie = hasSessionCookie(request, cookieName, token)
-    if (request.method === 'GET' && !url.pathname.startsWith('/api/')) {
+    const hasAuth = hasCookie || hasBearerOrQueryToken(request, url)
+    if (request.method === 'GET' && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/ws/')) {
       const file = serveStatic(url.pathname, hasCookie)
       if (file) return file
     }
 
-    if (!hasCookie) return forbidden()
+    if (!hasAuth) return forbidden()
 
     try {
-      return await options.handler(request)
+      return await options.handler(request, srv)
     }
     catch (error) {
       // The cause goes to the log, not to the page.
@@ -243,9 +262,16 @@ export async function startDesktopAgent(options: DesktopAgentOptions): Promise<D
     }
   }
 
-  const serve = (wanted: number): Server<undefined> => Bun.serve({ hostname: '127.0.0.1', port: wanted, idleTimeout: 0, fetch })
+  const wsHandler = options.websocket ?? options.handler.websocket
+  const serve = (wanted: number): Server<any> => Bun.serve({
+    hostname: '127.0.0.1',
+    port: wanted,
+    idleTimeout: 0,
+    fetch,
+    ...(wsHandler ? { websocket: wsHandler } : {}),
+  })
   const wanted = options.port ?? rememberedPort(options.portFile)
-  let server: Server<undefined>
+  let server: Server<any>
   try {
     server = serve(wanted)
   }

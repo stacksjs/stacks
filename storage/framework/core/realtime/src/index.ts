@@ -59,6 +59,40 @@ export { storeWebSocketEvent } from './ws'
 export { setWsAuthenticator, getWsAuthenticator } from './ws'
 export type { WsAuthenticator, WsAuthResult } from './ws'
 
+// Den persistent PTY + libghostty-vt daemon bridge & multi-host pool
+export {
+  createDenHostPool,
+  createDenTerminalBridge,
+  createTerminalWebSocketServer,
+  decodeBase64Utf8,
+  DenHostPool,
+  DenTerminalBridge,
+  encodeBase64,
+  resolveDefaultDenSocketPath,
+} from './terminal-bridge'
+export type {
+  AttachOptions,
+  CreateSessionOptions,
+  DenBridgeOptions,
+  DenHostConfig,
+  DenHostStatus,
+  TerminalAttachment,
+  TerminalCursor,
+  TerminalDaemonHealth,
+  TerminalEvent,
+  TerminalKeyMods,
+  TerminalMouseAction,
+  TerminalMouseEvent,
+  TerminalRun,
+  TerminalRunsRow,
+  TerminalSearchMatch,
+  TerminalSessionMeta,
+  TerminalSnapshotFormat,
+  TerminalUiPromptEvent,
+  TerminalUiPromptItem,
+  TerminalWsServerOptions,
+} from './terminal-bridge'
+
 // Explicit awaited durable replay over application-owned, model-generated SQL.
 // Existing synchronous broadcast/replay APIs remain in-memory and unchanged.
 export { createMemoryDurableReplayStore, DEFAULT_MAX_DURABLE_REPLAY_CHANNELS, DurableReplayError } from './durable-replay'

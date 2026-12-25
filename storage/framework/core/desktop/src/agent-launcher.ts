@@ -399,12 +399,35 @@ export async function runDesktopAgentApp(options: RunDesktopAgentAppOptions): Pr
     if (manifest.projectRoot && manifest.appRoutes) process.chdir(manifest.projectRoot)
     process.env[AGENT_DATA_DIR_ENV] = paths.dataDir
     process.env[AGENT_RESOURCES_ENV] = JSON.stringify(manifest.resources ?? {})
-    const ready = options.handler()
+    let resolvedHandler: AgentHandler | undefined
+    const ready = options.handler().then((h) => {
+      resolvedHandler = h
+      return h
+    })
     handlerReady = ready
     // Settled here so a failure is reported once, below, not as an unhandled rejection.
     ready.catch(() => {})
     agent = await startDesktopAgent({
-      handler: async request => (await ready)(request),
+      handler: async (request, srv) => (await ready)(request, srv),
+      websocket: {
+        open(ws) {
+          void ready.then(h => h.websocket?.open?.(ws))
+        },
+        message(ws, message) {
+          if (resolvedHandler?.websocket?.message) {
+            resolvedHandler.websocket.message(ws, message)
+          }
+          else {
+            void ready.then(h => h.websocket?.message?.(ws, message))
+          }
+        },
+        close(ws, code, reason) {
+          resolvedHandler?.websocket?.close?.(ws, code, reason)
+        },
+        drain(ws) {
+          resolvedHandler?.websocket?.drain?.(ws)
+        },
+      },
       name: manifest.appName,
       version: manifest.version,
       port: manifest.port,
