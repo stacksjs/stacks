@@ -647,10 +647,24 @@ if (pushTarget && startingRef) {
   }
 }
 
+function hasPantryReleaseWorkflow(root: string): boolean {
+  const workflowPath = join(root, '.github/workflows/release.yml')
+  if (!existsSync(workflowPath))
+    return false
+  try {
+    const content = readFileSync(workflowPath, 'utf-8')
+    return content.includes('pantry-pm/pantry/packages/action') && /\brelease\s*:\s*['"]?true['"]?/.test(content)
+  }
+  catch {
+    return false
+  }
+}
+
 // An app's release leaves a GitHub release behind, with the changes since the
-// previous tag. The framework's own comes from CI (release.yml attaches the
-// buddy binaries to it), so creating it here would race that workflow.
-if (!isFrameworkRelease && options?.skipGithubRelease !== true) {
+// previous tag. Skip when the framework or a Pantry-powered release workflow
+// owns the GitHub Release, so creating one here never races asset uploads or
+// changelog attachments from CI.
+if (!isFrameworkRelease && options?.skipGithubRelease !== true && !hasPantryReleaseWorkflow(p.projectPath())) {
   const tag = `v${nextVersion}`
   const result = await publishVersionRelease({ cwd: p.projectPath(), version: nextVersion, ref: isDryRun ? 'HEAD' : undefined, dryRun: isDryRun })
   if (isDryRun && result.draft)
