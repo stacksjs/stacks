@@ -19,6 +19,7 @@ import {
   inferReferencedTable,
   isMigrationFile,
   isTypeScriptMigrationFile,
+  loadTypeScriptMigration,
   pretend,
   rawSql,
   reconcileMigrationLedger,
@@ -742,5 +743,48 @@ if (await Schema.hasColumn('projects', 'slug')) {
     finally {
       sqlite.close()
     }
+  })
+
+  it('re-evaluates top-level migrations with relative imports and loads newly created sibling migrations', async () => {
+    const dir = makeTempDir('stacks-ts-reimport-')
+    writeFileSync(join(dir, 'table-name.ts'), `export const TABLE_NAME = 'audit_entries'\n`)
+
+    const topLevel = join(dir, '0000000001-create-audit-entries.ts')
+    writeFileSync(topLevel, `
+import { Schema } from '${databaseEntryUrl}'
+import { TABLE_NAME } from './table-name'
+
+await Schema.create(TABLE_NAME, (table) => {
+  table.id()
+  table.string('event')
+})
+`)
+
+    // Compile the same top-level migration twice across dialects in one process.
+    const sqliteSql = await compileTypeScriptMigrationSql(topLevel, 'sqlite')
+    const postgresSql = await compileTypeScriptMigrationSql(topLevel, 'postgres')
+    expect(sqliteSql[0]).toContain('CREATE TABLE "audit_entries"')
+    expect(sqliteSql[0]).toContain('AUTOINCREMENT')
+    expect(postgresSql[0]).toContain('CREATE TABLE "audit_entries"')
+    expect(postgresSql[0]).toContain('BIGSERIAL')
+
+    // Write a new sibling migration AFTER Bun has already cached `dir`.
+    const sibling = join(dir, '0000000002-create-late-sibling.ts')
+    writeFileSync(sibling, `
+import { Schema } from '${databaseEntryUrl}'
+
+export default async () => {
+  await Schema.create('late_siblings', (table) => {
+    table.id()
+  })
+}
+`)
+    const loaded = await loadTypeScriptMigration(sibling)
+    expect(typeof loaded.up).toBe('function')
+
+    // A broken import INSIDE a migration must still fail rather than being swallowed.
+    const broken = join(dir, '0000000003-broken-import.ts')
+    writeFileSync(broken, `import { missing } from './does-not-exist'\nexport default async () => void missing\n`)
+    await expect(loadTypeScriptMigration(broken)).rejects.toThrow('does-not-exist')
   })
 })

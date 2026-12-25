@@ -34,7 +34,7 @@
 
 import type { SchemaDialect } from './blueprint'
 import type { SchemaBuilder, SchemaSnapshot, SchemaSqlExecutor } from './schema'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -174,6 +174,86 @@ function migrationImportUrl(absPath: string): string {
   return pathToFileURL(absPath).href
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function rewriteRelativeSpecifiers(source: string, sourceDir: string): string {
+  if (typeof Bun === 'undefined' || typeof Bun.Transpiler !== 'function')
+    return source
+
+  let relativeSpecs: string[] = []
+  try {
+    const scanned = new Bun.Transpiler({ loader: 'ts' }).scanImports(source)
+    relativeSpecs = [...new Set(
+      scanned
+        .map(entry => entry.path)
+        .filter(spec => spec === '.' || spec === '..' || spec.startsWith('./') || spec.startsWith('../')),
+    )]
+  }
+  catch {
+    return source
+  }
+
+  if (relativeSpecs.length === 0)
+    return source
+
+  let rewritten = source
+  for (const spec of relativeSpecs) {
+    const absTarget = resolve(sourceDir, spec).replace(/\\/g, '/')
+    const escaped = escapeRegExp(spec)
+    const pattern = new RegExp(`(\\b(?:from|import)\\s*(?:\\(\\s*)?)(['"])${escaped}\\2`, 'g')
+    rewritten = rewritten.replace(pattern, (_match, prefix: string, quote: string) => `${prefix}${quote}${absTarget}${quote}`)
+  }
+  return rewritten
+}
+
+function isStaleDirectoryCacheImportError(error: unknown, absPath: string): boolean {
+  if (!existsSync(absPath))
+    return false
+  const message = error instanceof Error ? error.message : String(error)
+  const candidates = new Set<string>([absPath, migrationImportUrl(absPath)])
+  try {
+    const real = realpathSync(absPath)
+    candidates.add(real)
+    candidates.add(migrationImportUrl(real))
+  }
+  catch { /* ignore realpath errors */ }
+
+  for (const candidate of candidates) {
+    if (message.includes(`Cannot find module '${candidate}'`) || message.includes(`Cannot find module "${candidate}"`))
+      return true
+  }
+  return false
+}
+
+async function importFreshMigrationCopy(
+  absPath: string,
+  runImport: (target: string) => Promise<Record<string, unknown>>,
+): Promise<Record<string, unknown>> {
+  const source = rewriteRelativeSpecifiers(readFileSync(absPath, 'utf8'), dirname(absPath))
+  const prefix = `.__stacks_mig_eval_${process.pid}_${++importSequence}_`
+  let evalDir: string
+  try {
+    evalDir = mkdtempSync(join(dirname(absPath), prefix))
+  }
+  catch {
+    evalDir = mkdtempSync(join(tmpdir(), `stacks-mig-eval-${process.pid}-${importSequence}-`))
+  }
+  const tempPath = join(evalDir, basename(absPath))
+
+  try {
+    writeFileSync(tempPath, source, 'utf8')
+    return await runImport(tempPath)
+  }
+  finally {
+    try {
+      rmSync(evalDir, { recursive: true, force: true })
+    }
+    catch { /* ignore cleanup failure */ }
+  }
+}
+
 /**
  * Import a migration module inside `ctx`.
  *
@@ -181,9 +261,9 @@ function migrationImportUrl(absPath: string): string {
  * which is fine for function exports (`export default async () => ...`) since
  * the exported function can be invoked repeatedly, but a top-level `await`
  * migration only evaluates once per path. If a top-level migration has already
- * been evaluated in this process, evaluate an ephemeral sibling copy so
- * repeated calls (e.g. `execute` + `audit` + multi-dialect compile in one
- * process) re-run cleanly and preserve relative imports.
+ * been evaluated in this process (or Bun's per-directory resolver cache misses
+ * a newly created sibling file), evaluate an ephemeral copy inside a fresh
+ * unique subdirectory and preserve relative imports.
  */
 async function importMigrationModule(absPath: string, ctx: ReturnType<typeof activeSchemaContext>): Promise<Record<string, unknown>> {
   const runImport = (target: string): Promise<Record<string, unknown>> =>
@@ -192,34 +272,24 @@ async function importMigrationModule(absPath: string, ctx: ReturnType<typeof act
       : (import(migrationImportUrl(target)) as Promise<Record<string, unknown>>)
 
   if (!evaluatedTopLevelPaths.has(absPath)) {
-    const mod = await runImport(absPath)
+    let mod: Record<string, unknown>
+    try {
+      mod = await runImport(absPath)
+    }
+    catch (error) {
+      if (!isStaleDirectoryCacheImportError(error, absPath))
+        throw error
+      mod = await importFreshMigrationCopy(absPath, runImport)
+    }
     const resolved = resolveMigrationExport(mod)
     if (!resolved.handler)
       evaluatedTopLevelPaths.add(absPath)
     return mod
   }
 
-  // Re-evaluate a previously imported top-level migration via a short-lived copy.
-  const source = readFileSync(absPath, 'utf8')
-  const suffix = `.__stacks_mig_eval_${process.pid}_${++importSequence}.ts`
-  let tempPath = join(dirname(absPath), suffix)
-  try {
-    writeFileSync(tempPath, source, 'utf8')
-  }
-  catch {
-    tempPath = join(tmpdir(), `${basename(absPath, '.ts')}${suffix}`)
-    writeFileSync(tempPath, source, 'utf8')
-  }
-
-  try {
-    return await runImport(tempPath)
-  }
-  finally {
-    try {
-      rmSync(tempPath, { force: true })
-    }
-    catch { /* ignore cleanup failure */ }
-  }
+  // Re-evaluate a previously imported top-level migration via a fresh isolated
+  // temp directory so Bun's per-directory resolver cache cannot hide the copy.
+  return importFreshMigrationCopy(absPath, runImport)
 }
 
 function sourceDisablesTransaction(absPath: string): boolean {
@@ -248,7 +318,17 @@ function missingMigrationHandlerError(filePath: string): Error {
  */
 export async function loadTypeScriptMigration(filePath: string): Promise<SchemaMigrationObject> {
   const abs = resolve(filePath)
-  const mod = await import(migrationImportUrl(abs)) as Record<string, unknown>
+  const runImport = (target: string): Promise<Record<string, unknown>> =>
+    import(migrationImportUrl(target)) as Promise<Record<string, unknown>>
+  let mod: Record<string, unknown>
+  try {
+    mod = await runImport(abs)
+  }
+  catch (error) {
+    if (!isStaleDirectoryCacheImportError(error, abs))
+      throw error
+    mod = await importFreshMigrationCopy(abs, runImport)
+  }
   const resolved = resolveMigrationExport(mod)
   if (!resolved.handler)
     throw missingMigrationHandlerError(abs)
