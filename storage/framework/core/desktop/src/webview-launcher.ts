@@ -655,11 +655,12 @@ export async function loadBundledConfig(config: BundledConfig): Promise<void> {
  * (a record that is not there) is still the app's answer.
  */
 export function appRouteHandler(
-  handler: (request: Request) => Response | Promise<Response>,
+  handler: (request: Request) => Response | undefined | Promise<Response | undefined>,
   unmatched: (response: Response, request: Request) => boolean | Promise<boolean>,
 ): (request: Request) => Promise<Response | undefined> {
   return async (request) => {
     const response = await handler(request)
+    if (!response) return undefined
     return await unmatched(response, request) ? undefined : response
   }
 }

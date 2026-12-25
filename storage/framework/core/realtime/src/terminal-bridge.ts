@@ -1,3 +1,4 @@
+import type { SocketHandler } from 'bun'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { emit } from './emit'
@@ -267,6 +268,12 @@ export class DenTerminalBridge {
     }
   }
 
+  private connectSocket(socket: SocketHandler<undefined>): Promise<unknown> {
+    return this.host
+      ? Bun.connect({ hostname: this.host, port: this.port, socket })
+      : Bun.connect({ unix: this.socketPath, socket })
+  }
+
   private async ensureControlSocket(): Promise<{ write: (d: string) => number, end: () => void }> {
     const key = this.connectionKey()
     if (this.ctrlSock && this.ctrlAuthed && this.ctrlKey === key) {
@@ -281,9 +288,6 @@ export class DenTerminalBridge {
     }
 
     const token = this.token
-    const connectTarget = this.host
-      ? { hostname: this.host, port: this.port }
-      : { unix: this.socketPath }
 
     this.ctrlConnecting = new Promise<void>((resolve, reject) => {
       let settled = false
@@ -306,24 +310,22 @@ export class DenTerminalBridge {
         settle(new Error(`dend connect timed out after ${this.timeoutMs}ms`))
       }, this.timeoutMs)
 
-      void Bun.connect({
-        ...connectTarget,
-        socket: {
-          open: (s) => {
-            this.ctrlSock = s
-            this.ctrlKey = key
-            this.ctrlBuffer = ''
+      void this.connectSocket({
+        open: (s) => {
+          this.ctrlSock = s
+          this.ctrlKey = key
+          this.ctrlBuffer = ''
 
-            if (token) {
-              this.ctrlAuthed = false
-              writeJsonLine(s, { op: 'auth', token })
-            }
-            else {
-              this.ctrlAuthed = true
-              settle()
-            }
-          },
-          data: (_s, chunk) => {
+          if (token) {
+            this.ctrlAuthed = false
+            writeJsonLine(s, { op: 'auth', token })
+          }
+          else {
+            this.ctrlAuthed = true
+            settle()
+          }
+        },
+        data: (_s, chunk) => {
             this.ctrlBuffer += Buffer.from(chunk).toString('utf8')
             let nl = this.ctrlBuffer.indexOf('\n')
 
@@ -400,7 +402,6 @@ export class DenTerminalBridge {
             if (!settled) settle(new Error('dend connection closed before ready'))
             else this.resetControlSocket(new Error('dend connection closed'))
           },
-        },
       }).catch((err) => {
         settle(err instanceof Error ? err : new Error(String(err)))
       })
@@ -538,7 +539,7 @@ export class DenTerminalBridge {
   }
 
   async health(): Promise<TerminalDaemonHealth> {
-    const res = await this.request<TerminalDaemonHealth & { type: string }>({ op: 'health' })
+    const res = (await this.request<Record<string, unknown>>({ op: 'health' })) as unknown as TerminalDaemonHealth & { type: string }
 
     return {
       pid: res.pid,
@@ -719,28 +720,22 @@ export class DenTerminalBridge {
     onClose?: () => void
     onError?: (err: Error) => void
   }): Promise<{ close: () => void }> {
-    const connectTarget = this.host
-      ? { hostname: this.host, port: this.port }
-      : { unix: this.socketPath }
-
     let buffer = ''
     let authed = !this.token
     let sock: { write: (d: string) => number, end: () => void } | null = null
 
     await new Promise<void>((resolve, reject) => {
       let opened = false
-      void Bun.connect({
-        ...connectTarget,
-        socket: {
-          open: (s) => {
-            sock = s
-            opened = true
+      void this.connectSocket({
+        open: (s) => {
+          sock = s
+          opened = true
 
-            if (this.token) writeJsonLine(s, { op: 'auth', token: this.token })
-            else writeJsonLine(s, { op: 'subscribe_events' })
-            resolve()
-          },
-          data: (s, chunk) => {
+          if (this.token) writeJsonLine(s, { op: 'auth', token: this.token })
+          else writeJsonLine(s, { op: 'subscribe_events' })
+          resolve()
+        },
+        data: (s, chunk) => {
             buffer += Buffer.from(chunk).toString('utf8')
             let nl = buffer.indexOf('\n')
 
@@ -792,7 +787,6 @@ export class DenTerminalBridge {
             sock = null
             opts.onClose?.()
           },
-        },
       }).catch(reject)
     })
 
@@ -809,10 +803,6 @@ export class DenTerminalBridge {
    * Receives the immediate `libghostty-vt` snapshot followed by live frames/output/meta.
    */
   async attach(id: string, opts: AttachOptions): Promise<TerminalAttachment> {
-    const connectTarget = this.host
-      ? { hostname: this.host, port: this.port }
-      : { unix: this.socketPath }
-
     let buffer = ''
     let authed = !this.token
     let sock: { write: (d: string) => number, end: () => void } | null = null
@@ -831,17 +821,15 @@ export class DenTerminalBridge {
 
     await new Promise<void>((resolve, reject) => {
       let opened = false
-      void Bun.connect({
-        ...connectTarget,
-        socket: {
-          open: (s) => {
-            sock = s
-            opened = true
-            if (this.token) writeJsonLine(s, { op: 'auth', token: this.token })
-            else writeJsonLine(s, attachCmd)
-            resolve()
-          },
-          data: (s, chunk) => {
+      void this.connectSocket({
+        open: (s) => {
+          sock = s
+          opened = true
+          if (this.token) writeJsonLine(s, { op: 'auth', token: this.token })
+          else writeJsonLine(s, attachCmd)
+          resolve()
+        },
+        data: (s, chunk) => {
             buffer += Buffer.from(chunk).toString('utf8')
             let nl = buffer.indexOf('\n')
 
@@ -911,7 +899,6 @@ export class DenTerminalBridge {
             sock = null
             opts.onClose?.()
           },
-        },
       }).catch(reject)
     })
 
@@ -1160,7 +1147,7 @@ export function createTerminalWebSocketServer(options: TerminalWsServerOptions =
 
       const upgraded = server.upgrade(req, {
         data: {
-          sessionId: decodeURIComponent(match[1]),
+          sessionId: decodeURIComponent(match[1]!),
           format,
           unwrap,
           diff,

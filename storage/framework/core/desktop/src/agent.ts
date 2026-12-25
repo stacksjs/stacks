@@ -1,4 +1,4 @@
-import type { Server, ServerWebSocket, WebSocketHandler } from 'bun'
+import type { Server, WebSocketHandler } from 'bun'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
@@ -263,13 +263,20 @@ export async function startDesktopAgent(options: DesktopAgentOptions): Promise<D
   }
 
   const wsHandler = options.websocket ?? options.handler.websocket
-  const serve = (wanted: number): Server<any> => Bun.serve({
-    hostname: '127.0.0.1',
-    port: wanted,
-    idleTimeout: 0,
-    fetch,
-    ...(wsHandler ? { websocket: wsHandler } : {}),
-  })
+  const serve = (wanted: number): Server<any> => wsHandler
+    ? Bun.serve({
+        hostname: '127.0.0.1',
+        port: wanted,
+        idleTimeout: 0,
+        fetch,
+        websocket: wsHandler,
+      })
+    : Bun.serve({
+        hostname: '127.0.0.1',
+        port: wanted,
+        idleTimeout: 0,
+        fetch: async (request, srv) => (await fetch(request, srv)) ?? new Response(null, { status: 404 }),
+      })
   const wanted = options.port ?? rememberedPort(options.portFile)
   let server: Server<any>
   try {
