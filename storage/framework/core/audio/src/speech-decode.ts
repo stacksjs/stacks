@@ -37,7 +37,7 @@ const MAX_SOURCE_RATE = 192000
  * signal's reason or "Audio decoder timed out". A worker is stopped from
  * outside instead and passes neither.
  */
-export async function decodeSpeech(input: Uint8Array, limits: SpeechDecodeLimits, signal?: AbortSignal, deadline = Infinity): Promise<SpeechDecodeResult> {
+export async function decodeSpeech(input: Uint8Array, limits: SpeechDecodeLimits, signal?: AbortSignal, deadline: number = Infinity): Promise<SpeechDecodeResult> {
   const { maxBytes, maxDurationSeconds: maxDuration } = limits
   const checkpoint = (): void => {
     signal?.throwIfAborted()
