@@ -242,12 +242,15 @@ export async function publishDesktopUpdate(options: PublishDesktopUpdateOptions)
 }
 
 const feedHeaders = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
+const nothingNewer = (): Response => new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
 
 /**
  * Answer an app asking for its update: the stored manifest, 204 when the app
- * says it already runs that version or newer, 404 when nothing was published
- * for its platform. The manifest is served as stored: its signature covers it,
- * so the server holds no key and cannot alter what an app will accept.
+ * says it already runs that version or newer, or when nothing is published for
+ * its platform any more: a withdrawn release is no update, not a failed check.
+ * Without the app's version, nothing published is a 404. The manifest is served
+ * as stored: its signature covers it, so the server holds no key and cannot
+ * alter what an app will accept.
  */
 export async function serveUpdateFeed(options: UpdateLocation & { store: UpdateStore, currentVersion?: string | null }): Promise<Response> {
   let key: string
@@ -258,7 +261,10 @@ export async function serveUpdateFeed(options: UpdateLocation & { store: UpdateS
     return new Response(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }), { status: 404, headers: feedHeaders })
   }
   const stored = await options.store.read(key)
-  if (!stored) return new Response(JSON.stringify({ error: 'No update has been published for this platform.' }), { status: 404, headers: feedHeaders })
+  if (!stored) {
+    if (options.currentVersion) return nothingNewer()
+    return new Response(JSON.stringify({ error: 'No update has been published for this platform.' }), { status: 404, headers: feedHeaders })
+  }
   let manifest: DesktopUpdateManifest
   try {
     manifest = validateUpdateManifest(JSON.parse(stored))
@@ -268,7 +274,7 @@ export async function serveUpdateFeed(options: UpdateLocation & { store: UpdateS
   }
   if (options.currentVersion) {
     try {
-      if (compareVersions(manifest.version, options.currentVersion) <= 0) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
+      if (compareVersions(manifest.version, options.currentVersion) <= 0) return nothingNewer()
     }
     catch {
       // A version the app made up is not a reason to withhold the manifest.
