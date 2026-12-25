@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { buildStaticSiteDeployScript } from '@stacksjs/ts-cloud'
 import { assertCurrentDeploymentRevision, assertNotBehindLiveRelease, automatedDeploymentRevision, liveReleasesCommand, SupersededDeploymentError } from '../src/deployment-revision'
 
 const directories: string[] = []
@@ -284,6 +285,40 @@ describe('never deploying backwards', () => {
     expect(() => assertNotBehindLiveRelease(check, ['current', 'staging-1'])).not.toThrow()
     expect(() => assertNotBehindLiveRelease({ ...check, newer: [] }, ['bbbbbbb'])).not.toThrow()
     expect(() => assertNotBehindLiveRelease(undefined, ['bbbbbbb'])).not.toThrow()
+  })
+
+  test('knows a commit that was deployed twice under its second name', () => {
+    expect(() => assertNotBehindLiveRelease(check, ['bbbbbbb-redeploy'])).toThrow('Production already runs bbbbbbb,')
+    expect(() => assertNotBehindLiveRelease(check, [`${sha('c')}-redeploy`])).toThrow(SupersededDeploymentError)
+    expect(() => assertNotBehindLiveRelease(check, ['aaaaaaa-redeploy'])).not.toThrow()
+    expect(() => assertNotBehindLiveRelease(check, ['0123456-redeploy'])).not.toThrow()
+    expect(() => assertNotBehindLiveRelease(check, ['bbbbbbb-staging', '-redeploy'])).not.toThrow()
+  })
+
+  // ts-cloud names the folder, Stacks reads it back. This runs ts-cloud's own
+  // shell, so a name it starts using that Stacks cannot read fails here.
+  test('reads the name ts-cloud really gives a redeployed commit', () => {
+    const base = mkdtempSync(join(tmpdir(), 'stacks-live-name-'))
+    try {
+      const chosen = (commit: string) => {
+        const script = buildStaticSiteDeployScript({ slug: 'training', siteName: 'web', appDir: base, releaseId: commit, artifactFetch: [] })
+        const from = script.findIndex(line => line.startsWith('TS_CLOUD_RELEASE_ID='))
+        expect(from).toBeGreaterThan(-1)
+        const choice = script.slice(from, script.indexOf('fi', from) + 1)
+        const shell = ['set -euo pipefail', ...choice, 'echo "$TS_CLOUD_RELEASE_ID"'].join('\n')
+        return execFileSync('bash', ['-c', shell], { encoding: 'utf8' }).trim().split('\n').pop()!
+      }
+      mkdirSync(join(base, 'releases', 'bbbbbbb'), { recursive: true })
+      symlinkSync(join(base, 'releases', 'bbbbbbb'), join(base, 'current'))
+
+      const redeployed = chosen('bbbbbbb')
+      expect(redeployed).not.toBe('bbbbbbb')
+      expect(() => assertNotBehindLiveRelease(check, [redeployed])).toThrow('Production already runs bbbbbbb,')
+      expect(chosen('ccccccc')).toBe('ccccccc')
+    }
+    finally {
+      rmSync(base, { recursive: true, force: true })
+    }
   })
 
   test('reads each site\'s current release, and only for a well-formed project slug', () => {

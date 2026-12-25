@@ -368,6 +368,11 @@ buddy deploy:rollback docs --to <release>
 The command delegates to ts-cloud, which owns the preserved releases and their ids. Run it with
 `--dry-run` first to see which release ids exist on the server.
 
+Deploying the commit that is already live, for example by rerunning a finished deploy, starts a
+second copy beside the running one as `<sha>-redeploy`. It replaces that copy rather than counting
+as a previous release, so a rollback still goes to the last different commit, and `--to <sha>` finds
+a commit under either name.
+
 A rollback authenticates the way the deploy did: it decrypts `.env.<environment>` and hands
 ts-cloud the provider credentials in it, with `DEPLOY_SSH_KEY` as a temporary identity file. In
 CI that makes `DOTENV_PRIVATE_KEY_<ENVIRONMENT>` the only secret the rollback step needs.

@@ -2,7 +2,8 @@ import { closeSync, constants, lstatSync, openSync, readFileSync, readdirSync, r
 import { basename, dirname, join, resolve } from 'node:path'
 import { command } from './io'
 
-const releaseId = /^[0-9a-f]{7,40}$/
+// ts-cloud unpacks a commit deployed while it is live into `<sha>-redeploy`.
+const releaseId = /^[0-9a-f]{7,40}(?:-redeploy)?$/
 const templatedReleaseUnit = /^([a-zA-Z0-9][a-zA-Z0-9._-]{0,127})@([a-zA-Z0-9][a-zA-Z0-9._-]{0,127})\.service$/
 export const day = 86_400_000
 

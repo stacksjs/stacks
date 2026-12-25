@@ -13,7 +13,7 @@ Deep reference for `stacks-deploy`. Load when configuring provider prerequisites
 
 ## Provider prerequisites and CI commit verification
 
-Automated production deploys on GitHub Actions and ReviewOS verify the full commit SHA and branch ref against `origin`, fetch full history if shallow, and check each box site's `current` release link so deploys never go backwards (a newer verified commit ships even if later pushes moved the branch head).
+Automated production deploys on GitHub Actions and ReviewOS verify the full commit SHA and branch ref against `origin`, fetch full history if shallow, and check each box site's `current` release link so deploys never go backwards (a newer verified commit ships even if later pushes moved the branch head). Deploying the commit that is already live unpacks it beside the running copy as `releases/<sha>-redeploy`; that name counts as the same commit.
 
 - **AWS server mode (`provider: 'aws'`, `mode: 'server'`):** AWS credentials with IAM role/instance-profile permission (or set `infrastructure.compute.server.iamInstanceProfile`). Reached over SSM as `<slug>-<env>-box`. `cloud.attachTo` is not yet supported on AWS.
 - **AWS serverless (`mode: 'serverless'`):** `buddy configure:aws`, colon-separated `APP_KEY` (`buddy key:generate`), `APP_URL`, `config/team.ts`. Creates failover replica buckets before the CloudFormation stack when `failover` is set, then grants access and seeds objects after.

@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@stacksjs/cloud": "workspace:*",
-    "@stacksjs/ts-cloud": "^0.17.5",
+    "@stacksjs/ts-cloud": "^0.17.11",
     "@stacksjs/utils": "0.76.15"
   }
 }

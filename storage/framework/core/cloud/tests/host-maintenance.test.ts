@@ -29,6 +29,30 @@ test('release cleanup preserves current and rollback releases, newer releases an
   })
 })
 
+test('release cleanup treats a commit deployed twice like any other release', async () => {
+  await withScratch(join(tmpdir(), 'maintenance-redeploy-'), async (site) => {
+    const releases = join(site, 'releases')
+    mkdirSync(releases)
+    mkdirSync(join(site, '.ts-cloud'))
+    const now = Date.now()
+    // Newest first. ts-cloud names a commit's second copy `<sha>-redeploy`.
+    const ids = ['aaaaaaa-redeploy', 'bbbbbbb', 'ccccccc-redeploy', 'ddddddd-redeploy', 'eeeeeee-redeploy', 'fffffff', 'uploads-redeploy']
+    for (const [index, id] of ids.entries()) {
+      const path = join(releases, id)
+      mkdirSync(path)
+      const age = new Date(now - (index + 2) * day)
+      utimesSync(path, age, age)
+    }
+    symlinkSync('releases/ccccccc-redeploy', join(site, 'current'))
+    writeFileSync(join(site, '.ts-cloud/previous-release'), 'ddddddd-redeploy\n')
+    const real = join(realpathSync(site), 'releases')
+    // Kept: the live one, the two newest, the rollback target, and a folder
+    // that is not a release at all.
+    expect(releaseCandidates(site, new Set(), now)).toEqual([join(real, 'eeeeeee-redeploy'), join(real, 'fffffff')])
+    expect(releaseCandidates(site, new Set([join(real, 'eeeeeee-redeploy/server')]), now)).toEqual([join(real, 'fffffff')])
+  })
+})
+
 test.skipIf(!Bun.which('flock'))('retains the same flock inode until the protected work ends', async () => {
   await withScratch(join(tmpdir(), 'maintenance-lock-'), async (root) => {
     const lock = join(root, 'deploy.lock')

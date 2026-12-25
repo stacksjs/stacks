@@ -162,7 +162,7 @@
     "@stacksjs/testing": "0.76.15",
     "@stacksjs/tinker": "0.76.15",
     "@stacksjs/tlsx": "^0.13.19",
-    "@stacksjs/ts-cloud": "^0.17.5",
+    "@stacksjs/ts-cloud": "^0.17.11",
     "@stacksjs/tunnel": "0.76.15",
     "@stacksjs/types": "0.76.15",
     "@stacksjs/ui": "0.76.15",

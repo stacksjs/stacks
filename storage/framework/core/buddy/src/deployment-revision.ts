@@ -238,16 +238,20 @@ export async function assertCurrentDeploymentRevision(revision: AutomatedDeploym
  * each site, a short or full commit SHA). One that is this commit is a
  * redeploy; one that is older than it, or not on the branch at all (a manual
  * hotfix), is replaced, as any deploy replaces it.
+ *
+ * ts-cloud gives a commit that is deployed while it is live a second folder,
+ * `<sha>-redeploy`. That is the same commit, so it counts as one here.
  */
 export function assertNotBehindLiveRelease(check: DeploymentRevisionCheck | undefined, liveReleases: readonly string[]): void {
   if (!check || check.newer.length === 0)
     return
   for (const raw of liveReleases) {
     const id = String(raw ?? '').trim().toLowerCase()
-    if (!/^[a-f0-9]{7,64}$/.test(id))
+    const commit = /^([a-f0-9]{7,64})(?:-redeploy)?$/.exec(id)?.[1]
+    if (!commit)
       continue
-    if (check.newer.some(sha => sha.startsWith(id)))
-      throw new SupersededDeploymentError(id)
+    if (check.newer.some(sha => sha.startsWith(commit)))
+      throw new SupersededDeploymentError(commit)
   }
 }
 
