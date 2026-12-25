@@ -1,5 +1,30 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.9...v0.76.10)
+
+## ✨ Features
+
+- **payments**: let a price have a product name of its own ([5b6ab9b](https://github.com/stacksjs/stacks/commit/5b6ab9b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **desktop**: build a macOS app that tests can drive (#3751) ([bb393ce](https://github.com/stacksjs/stacks/commit/bb393ce)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3751](https://github.com/stacksjs/stacks/issues/3751))
+- **health**: log which readiness check failed, and why ([fb4537a](https://github.com/stacksjs/stacks/commit/fb4537a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **mobile**: let an app set the Android chrome's tint (#3750) ([f8feee4](https://github.com/stacksjs/stacks/commit/f8feee4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3750](https://github.com/stacksjs/stacks/issues/3750))
+- **mobile**: a cardScanner capability for Craft's camera card scanner (#3752) ([6a60e6e](https://github.com/stacksjs/stacks/commit/6a60e6e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3752](https://github.com/stacksjs/stacks/issues/3752))
+
+## 🐛 Bug Fixes
+
+- **release**: defer GitHub release creation when Pantry owns release.yml ([38dcbc1](https://github.com/stacksjs/stacks/commit/38dcbc1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **payments**: accept CheckoutUser in manageCheckout.create ([7006480](https://github.com/stacksjs/stacks/commit/7006480)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **errors**: build the page's BugHQ reporter in installed apps ([4bb36ae](https://github.com/stacksjs/stacks/commit/4bb36ae)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([hqorgs/mapshq#101](https://github.com/hqorgs/mapshq/issues/101))
+- **auth**: name the browser and address of a token session (#3755) ([7c164eb](https://github.com/stacksjs/stacks/commit/7c164eb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3755](https://github.com/stacksjs/stacks/issues/3755))
+- **analytics**: sign server events so AnalyticsHQ keeps them ([7dbc412](https://github.com/stacksjs/stacks/commit/7dbc412)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([hqorgs/mapshq#103](https://github.com/hqorgs/mapshq/issues/103))
+- **i18n**: keep a language switch on the visitor's own site (#3756) ([fc3b345](https://github.com/stacksjs/stacks/commit/fc3b345)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3754](https://github.com/stacksjs/stacks/issues/3754), [#3756](https://github.com/stacksjs/stacks/issues/3756))
+- **router**: tell after-response callbacks how long a request took ([7d50d58](https://github.com/stacksjs/stacks/commit/7d50d58)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **server**: forward /me routes and emailed links to the API (#3753) ([4aa87f2](https://github.com/stacksjs/stacks/commit/4aa87f2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3753](https://github.com/stacksjs/stacks/issues/3753))
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.8...v0.76.9)
 
 ## ✨ Features
