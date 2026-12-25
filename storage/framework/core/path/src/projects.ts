@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
@@ -134,7 +134,7 @@ function readEntry(id: string): RegisteredProject | null {
 
 /** Write a file so a reader sees the old content or the new, never half of it. */
 function writeAtomic(file: string, content: string, mode?: number): void {
-  const nonce = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 10)}`
+  const nonce = `${process.pid}.${Date.now()}.${randomBytes(6).toString('hex')}`
   const temporary = `${file}.${nonce}.tmp`
   try {
     writeFileSync(temporary, content, { mode })

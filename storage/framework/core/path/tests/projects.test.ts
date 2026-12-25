@@ -384,4 +384,20 @@ describe('service records', () => {
     clearProjectService(shop, 'dashboard')
     expect(readProjectService(shop, 'dashboard')).toBeNull()
   })
+
+  it('cleans up atomic temp files across rapid service record overwrites', () => {
+    const shop = makeProject('shop')
+    for (let i = 0; i < 10; i++) {
+      recordProjectService(shop, {
+        name: 'dashboard',
+        pid: process.pid,
+        port: 3900 + i,
+        url: `http://localhost:${3900 + i}`,
+        startedAt: '2026-01-01T00:00:00.000Z',
+      })
+    }
+
+    expect(readProjectService(shop, 'dashboard')?.port).toBe(3909)
+    expect(readdirSync(join(shop, 'storage/framework/runtime/services'))).toEqual(['dashboard.json'])
+  })
 })

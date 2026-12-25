@@ -207,7 +207,7 @@ function compile(imports: DocsImport[]): SnippetFinding[] {
   // Two documents sharing a broken import are two broken documents anyway.
   const byName = new Map<string, DocsImport[]>()
   for (const entry of imports) {
-    const name = `i${createHash('sha1').update(entry.text).digest('hex').slice(0, 16)}`
+    const name = `i${createHash('sha256').update(entry.text).digest('hex').slice(0, 16)}`
     const existing = byName.get(name)
     if (existing) {
       existing.push(entry)
