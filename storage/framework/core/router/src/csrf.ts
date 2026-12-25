@@ -216,14 +216,34 @@ function configuredHttpsOrigins(): Array<{ origin: string, host: string, hostnam
   return cachedOriginsList
 }
 
+/** The hostname in a `Host`-style value, without its port. IPv6 keeps its brackets. */
+function hostnameOf(host: string): string {
+  return host.startsWith('[')
+    ? host.slice(0, host.indexOf(']') + 1)
+    : (host.split(':')[0] ?? '')
+}
+
+/** The value the nearest proxy wrote: each hop appends, so the last one. */
+function nearestForwarded(req: Request, name: string): string {
+  return req.headers.get(name)?.split(',').at(-1)?.trim().toLowerCase() ?? ''
+}
+
 /**
  * Determine whether a request came over HTTPS - either directly via TLS or
  * through a TLS-terminating gateway serving a verified configured HTTPS origin
- * (`APP_URL` / `FRONTEND_APP_URL` / `config.app.url`). Never trusts arbitrary
- * `X-Forwarded-Proto` headers, and preserves plain HTTP on localhost development.
+ * (`APP_URL` / `FRONTEND_APP_URL` / `config.app.url`). Preserves plain HTTP on
+ * localhost development.
+ *
+ * `X-Forwarded-Proto` alone is only a claim. It counts once TrustProxies has
+ * vouched for it, or for a host the app is configured with: the configured
+ * host itself when the gateway replaced `Host` with its upstream's address and
+ * kept the public one in `X-Forwarded-Host`, or a subdomain such as `api.`,
+ * which is not known to be https until the gateway says so.
  */
 export function isSecureCsrfOrigin(req: Request, checkUrl = true): boolean {
   if (checkUrl && req.url.startsWith('https://'))
+    return true
+  if ((req as unknown as { _forwardedProto?: string })._forwardedProto === 'https')
     return true
 
   const configured = configuredHttpsOrigins()
@@ -234,16 +254,16 @@ export function isSecureCsrfOrigin(req: Request, checkUrl = true): boolean {
   if (rawOrigin && configured.some(entry => entry.origin === rawOrigin))
     return true
 
-  const rawHost = req.headers.get('host')?.trim().toLowerCase()
-  if (rawHost) {
-    const hostWithoutPort = rawHost.startsWith('[')
-      ? rawHost.slice(0, rawHost.indexOf(']') + 1)
-      : (rawHost.split(':')[0] ?? '')
-    if (hostWithoutPort && !isLoopbackHost(hostWithoutPort) && configured.some(entry => entry.host === rawHost || entry.hostname === hostWithoutPort))
-      return true
-  }
+  const rawHost = req.headers.get('host')?.trim().toLowerCase() ?? ''
+  const hostname = hostnameOf(rawHost)
+  if (hostname && !isLoopbackHost(hostname) && configured.some(entry => entry.host === rawHost || entry.hostname === hostname))
+    return true
 
-  return false
+  if (nearestForwarded(req, 'x-forwarded-proto') !== 'https')
+    return false
+
+  const publicHostname = hostnameOf(nearestForwarded(req, 'x-forwarded-host')) || hostname
+  return configured.some(entry => entry.hostname === publicHostname || publicHostname.endsWith(`.${entry.hostname}`))
 }
 
 /**

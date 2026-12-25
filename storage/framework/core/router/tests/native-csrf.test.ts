@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { EnhancedRequest } from '@stacksjs/bun-router'
 import csrf, { createCsrfCookie, validateCsrfRequest } from '../../../defaults/app/Middleware/Csrf'
 import { isValidCsrfRequest } from '../src/csrf'
@@ -227,6 +227,77 @@ describe('CSRF Secure cookie flag behind TLS-terminating gateway (#3527)', () =>
         delete process.env.FRONTEND_APP_URL
       else
         process.env.FRONTEND_APP_URL = prevFrontendUrl
+    }
+  })
+})
+
+describe('CSRF Secure cookie flag when the gateway replaces Host', () => {
+  const marker = Symbol.for('@stacksjs/router:csrf-secure-transport')
+  const saved = { app: process.env.APP_URL, frontend: process.env.FRONTEND_APP_URL }
+
+  beforeEach(() => {
+    process.env.APP_URL = 'https://store.example.com'
+    delete process.env.FRONTEND_APP_URL
+  })
+
+  afterEach(() => {
+    if (saved.app === undefined)
+      delete process.env.APP_URL
+    else
+      process.env.APP_URL = saved.app
+    if (saved.frontend === undefined)
+      delete process.env.FRONTEND_APP_URL
+    else
+      process.env.FRONTEND_APP_URL = saved.frontend
+  })
+
+  function cookieFor(headers: Record<string, string>): string {
+    const request = new Request('http://127.0.0.1:3008/api/health', { headers })
+    ;(request as unknown as Record<symbol, unknown>)[marker] = false
+    return createCsrfCookie(request, token)
+  }
+
+  test.each([
+    ['the app host, forwarded to a loopback upstream', { 'host': '127.0.0.1:3008', 'x-forwarded-host': 'store.example.com', 'x-forwarded-proto': 'https' }],
+    ['a forwarded host with its port', { 'host': '127.0.0.1:3008', 'x-forwarded-host': 'Store.Example.com:443', 'x-forwarded-proto': 'HTTPS' }],
+    ['a subdomain kept in Host', { 'host': 'api.store.example.com', 'x-forwarded-proto': 'https' }],
+    ['a subdomain, forwarded', { 'host': '127.0.0.1:3008', 'x-forwarded-host': 'api.store.example.com', 'x-forwarded-proto': 'https' }],
+    ['the nearest of several proxies', { 'host': '127.0.0.1:3008', 'x-forwarded-host': 'other.example.net, store.example.com', 'x-forwarded-proto': 'http, https' }],
+  ])('is Secure for %s', (_name, headers) => {
+    expect(cookieFor(headers)).toContain('; Secure')
+  })
+
+  test.each([
+    ['a subdomain served over plain http', { 'host': 'api.store.example.com', 'x-forwarded-proto': 'http' }],
+    ['a subdomain nobody says is https', { host: 'api.store.example.com' }],
+    ['the app host forwarded as plain http', { 'host': '127.0.0.1:3008', 'x-forwarded-host': 'store.example.com', 'x-forwarded-proto': 'http' }],
+    ['a forwarded host that is not the app', { 'host': '127.0.0.1:3008', 'x-forwarded-host': 'evil.example.net', 'x-forwarded-proto': 'https' }],
+    ['a host that only ends like the app', { 'host': 'evilstore.example.com', 'x-forwarded-proto': 'https' }],
+    ['a sibling of the app host', { 'host': 'other.example.com', 'x-forwarded-proto': 'https' }],
+    ['localhost', { 'host': 'localhost:3008', 'x-forwarded-proto': 'https' }],
+  ])('is not Secure for %s', (_name, headers) => {
+    expect(cookieFor(headers)).not.toContain('; Secure')
+  })
+
+  test('is Secure when TrustProxies vouched for https, whatever the host', () => {
+    const request = new Request('http://127.0.0.1:3008/api/health', { headers: { host: 'other.example.net' } })
+    Object.assign(request, { [marker]: false, _forwardedProto: 'https' })
+    expect(createCsrfCookie(request, token)).toContain('; Secure')
+  })
+
+  test('reaches the response of a served route', async () => {
+    const router = createStacksRouter({ csrf: { enabled: true } } as any)
+    router.get('/forwarded-json', () => ({ ok: true }))
+    const server = await router.serve({ hostname: '127.0.0.1', port: 0 })
+    try {
+      const response = await fetch(`${server.url}forwarded-json`, {
+        headers: { 'x-forwarded-host': 'store.example.com', 'x-forwarded-proto': 'https' },
+      })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('set-cookie') ?? '').toMatch(/^X-CSRF-Token=.*; Secure$/)
+    }
+    finally {
+      await server.stop(true)
     }
   })
 })
