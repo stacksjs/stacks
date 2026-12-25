@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.13...v0.76.14)
+
+## 🐛 Bug Fixes
+
+- **desktop**: declare AgentHandler as interface to satisfy pickier ([d527ae0](https://github.com/stacksjs/stacks/commit/d527ae0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.12...v0.76.13)
 
 ## 🐛 Bug Fixes

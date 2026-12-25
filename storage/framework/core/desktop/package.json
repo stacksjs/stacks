@@ -2,7 +2,7 @@
   "name": "@stacksjs/desktop-build",
   "type": "module",
   "sideEffects": false,
-  "version": "0.76.13",
+  "version": "0.76.14",
   "description": "Build and launch Craft desktop applications for Stacks",
   "author": "Chris Breuer",
   "contributors": [
@@ -71,10 +71,10 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@stacksjs/config": "0.76.13",
-    "@stacksjs/router": "0.76.13",
-    "@stacksjs/server": "0.76.13",
-    "@stacksjs/storage": "0.76.13",
+    "@stacksjs/config": "0.76.14",
+    "@stacksjs/router": "0.76.14",
+    "@stacksjs/server": "0.76.14",
+    "@stacksjs/storage": "0.76.14",
     "craft-native": ">=0.0.505"
   },
   "devDependencies": {
