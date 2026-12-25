@@ -480,6 +480,12 @@ export function generateSchemaExample(schema: SchemaObject, depth = 0): unknown 
  * the same object the validator runs, so they cannot describe a field the
  * action no longer takes.
  */
+function isCustomValidatorRefLike(value: unknown): boolean {
+  if (typeof value === 'string' || Array.isArray(value))
+    return true
+  return Boolean(value && typeof value === 'object' && (value as { __isStacksValidator?: unknown }).__isStacksValidator === true)
+}
+
 function extractInlineValidatorEntry(def: unknown): { rule?: unknown, description?: unknown, example?: unknown } {
   if (!def || typeof def !== 'object')
     return {}
@@ -492,9 +498,11 @@ function extractInlineValidatorEntry(def: unknown): { rule?: unknown, descriptio
     }
   }
   const entry = def as { rule?: unknown, validator?: unknown, validators?: unknown[], description?: unknown, example?: unknown }
-  if (entry.rule !== undefined)
+  if (entry.rule !== undefined && !isCustomValidatorRefLike(entry.rule))
     return entry
-  const candidate = entry.validator ?? (Array.isArray(entry.validators) ? entry.validators[0] : undefined)
+  const candidate = isCustomValidatorRefLike(entry.rule)
+    ? entry.rule
+    : (entry.validator ?? (Array.isArray(entry.validators) ? entry.validators[0] : undefined))
   if (candidate && typeof candidate === 'object' && (candidate as { __isStacksValidator?: unknown }).__isStacksValidator === true) {
     const validator = candidate as { rule?: unknown, description?: unknown, example?: unknown }
     return {
@@ -529,11 +537,11 @@ export async function resolveValidationsForOpenApi(
 ): Promise<Record<string, unknown>> {
   const entries = Object.entries(validations)
   const needsResolution = entries.some(([, def]) => {
-    if (typeof def === 'string' || Array.isArray(def))
+    if (isCustomValidatorRefLike(def))
       return true
     if (def && typeof def === 'object') {
       const obj = def as { __isStacksValidator?: unknown, rule?: unknown, validator?: unknown, validators?: unknown }
-      if (obj.__isStacksValidator === true)
+      if (isCustomValidatorRefLike(obj.rule))
         return true
       if (obj.rule === undefined && (obj.validator !== undefined || Array.isArray(obj.validators)))
         return true
@@ -550,9 +558,12 @@ export async function resolveValidationsForOpenApi(
 
   const resolved: Record<string, unknown> = {}
   for (const [field, def] of entries) {
-    if (def && typeof def === 'object' && !Array.isArray(def) && (def as { __isStacksValidator?: unknown }).__isStacksValidator !== true && (def as { rule?: unknown }).rule !== undefined) {
-      resolved[field] = def
-      continue
+    if (def && typeof def === 'object' && !Array.isArray(def) && (def as { __isStacksValidator?: unknown }).__isStacksValidator !== true) {
+      const ruleProp = (def as { rule?: unknown }).rule
+      if (ruleProp !== undefined && !isCustomValidatorRefLike(ruleProp)) {
+        resolved[field] = def
+        continue
+      }
     }
     try {
       const calls = await resolveFieldCustomValidators(def as never, resolverOptions)

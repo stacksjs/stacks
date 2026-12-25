@@ -88,7 +88,7 @@ export type ActionValidatorItem = ValidatorStringRef | StacksValidator<any, any>
 export type ActionValidatorRef = ActionValidatorItem | ValidatorTupleRef
 
 export interface ActionValidationRuleObject {
-  rule?: { validate: (value: any) => any }
+  rule?: { validate: (value: any) => any } | ActionValidatorRef | readonly ActionValidatorRef[]
   validator?: ActionValidatorRef
   validators?: readonly ActionValidatorRef[]
   message?: string | Record<string, string>
@@ -153,6 +153,9 @@ export type IsCustomValidatorRequired<V> =
               : false
             : false
 
+type IsCustomValidatorRefType<R> =
+  R extends StacksValidator<any, any> | string | readonly any[] ? true : false
+
 /** Infer the TypeScript value type of one `ActionValidations` field entry. */
 export type InferValidationEntryValue<E> =
   E extends { rule: infer R }
@@ -162,7 +165,9 @@ export type InferValidationEntryValue<E> =
           : E extends { validators: infer Vs }
             ? InferCustomValidatorValue<Vs>
             : unknown
-        : Infer<R>
+        : IsCustomValidatorRefType<R> extends true
+          ? InferCustomValidatorValue<R>
+          : Infer<R>
     : E extends { validator: infer V }
       ? InferCustomValidatorValue<V>
       : E extends { validators: infer Vs }
@@ -178,7 +183,9 @@ export type IsValidationEntryRequired<E> =
           : E extends { validators: infer Vs }
             ? IsCustomValidatorRequired<Vs>
             : false
-        : IsRequired<R>
+        : IsCustomValidatorRefType<R> extends true
+          ? IsCustomValidatorRequired<R>
+          : IsRequired<R>
     : E extends { validator: infer V }
       ? IsCustomValidatorRequired<V>
       : E extends { validators: infer Vs }

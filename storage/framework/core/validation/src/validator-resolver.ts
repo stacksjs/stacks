@@ -375,13 +375,19 @@ export async function resolveValidatorRef(
   throw new TypeError(`[validation] Unsupported validator reference: ${String(ref)}`)
 }
 
+function isCustomValidatorRefValue(value: unknown): boolean {
+  return typeof value === 'string' || Array.isArray(value) || isCustomValidator(value)
+}
+
 /** True when an `ActionValidations` entry references any custom validator. */
 export function hasCustomValidatorEntry(entry: ActionValidationField): boolean {
-  if (typeof entry === 'string' || Array.isArray(entry) || isCustomValidator(entry))
+  if (isCustomValidatorRefValue(entry))
     return true
   if (entry && typeof entry === 'object') {
     const obj = entry as ActionValidationRuleObject
-    return obj.validator !== undefined || (Array.isArray(obj.validators) && obj.validators.length > 0)
+    return isCustomValidatorRefValue(obj.rule)
+      || obj.validator !== undefined
+      || (Array.isArray(obj.validators) && obj.validators.length > 0)
   }
   return false
 }
@@ -395,12 +401,15 @@ export async function resolveFieldCustomValidators(
   entry: ActionValidationField,
   options?: ValidatorResolveOptions,
 ): Promise<ResolvedCustomValidatorCall[]> {
-  if (typeof entry === 'string' || Array.isArray(entry) || isCustomValidator(entry))
-    return resolveValidatorRef(entry, options)
+  if (isCustomValidatorRefValue(entry))
+    return resolveValidatorRef(entry as ActionValidatorRef, options)
 
   if (entry && typeof entry === 'object') {
     const obj = entry as ActionValidationRuleObject
     const calls: ResolvedCustomValidatorCall[] = []
+    if (isCustomValidatorRefValue(obj.rule)) {
+      calls.push(...await resolveValidatorRef(obj.rule as ActionValidatorRef, options))
+    }
     if (obj.validator !== undefined) {
       calls.push(...await resolveValidatorRef(obj.validator, options))
     }
