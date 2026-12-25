@@ -141,8 +141,10 @@ export interface BrowserBugHqMonitoringOptions {
    */
   tags?: Record<string, string>
   /**
-   * Upload JavaScript source maps to BugHQ during `buddy deploy` when
-   * `BUGHQ_UPLOAD_TOKEN` is set, and block serving `.map` files publicly.
+   * Upload JavaScript source maps to BugHQ when `BUGHQ_UPLOAD_TOKEN` is set:
+   * those of built files during `buddy deploy`, and those of the scripts stx
+   * builds for its pages from the running app, which needs the token in its
+   * environment. `.map` files are never served publicly.
    * Defaults to `true` when browser BugHQ is configured.
    */
   uploadSourceMaps?: boolean

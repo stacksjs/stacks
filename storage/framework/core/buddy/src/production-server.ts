@@ -446,6 +446,11 @@ export async function startProductionServer(options?: { port?: string | number, 
       const browserBugHqMod = monitoringConfig?.browser?.bughq
         ? await import('@stacksjs/error-handling/browser-bughq')
         : null
+      // Before the first render, so stx keeps what the maps are made from.
+      if (browserBugHqMod && isDeployedEnvironment()) {
+        const { startServedSourceMapUploads } = await import('@stacksjs/error-handling/served-source-maps')
+        startServedSourceMapUploads(monitoringConfig, { log })
+      }
       if (embeddableRules.csp && browserBugHqMod && monitoringConfig) {
         embeddableRules = allowCspSources(
           embeddableRules,

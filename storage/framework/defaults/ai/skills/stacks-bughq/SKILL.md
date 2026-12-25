@@ -90,12 +90,22 @@ Each event carries the ambient log context (`trace_id`, `shareContext()`, `withL
 | `BUGHQ_KEY` | Project ingest key for reporting errors | Server / build |
 | `BUGHQ_READ_KEY` | Project read key for dashboard and CLI queries | Server-only secret |
 | `BUGHQ_PROJECT_ID` | BugHQ project identifier | Server |
+| `BUGHQ_UPLOAD_TOKEN` | Uploads browser source maps, during `buddy deploy` and from the running app | Server-only secret |
 | `BUGHQ_DSN` | Optional DSN override | Server |
 | `BUGHQ_RELEASE` | Optional override for the release tag | Server |
 | `APP_RELEASE` | Deployed Git commit, set by Buddy on box and Fly deployments | Server |
 | `APP_RELEASE_ID` | The box release directory name or Fly image tag | Server |
 
 `createBugHqReporter` only activates in `REMOTE_TELEMETRY_ENVIRONMENTS` (`production`, `staging`), so local dev and test runs never pollute production issues.
+
+## Readable browser stack traces
+
+With `monitoring.browser.bughq` configured and `BUGHQ_UPLOAD_TOKEN` set, BugHQ shows browser errors at the line of the `.stx` file or module they were written in:
+
+- `buddy deploy` uploads the `.map` files a build left in `public`, `dist` and stx's state directory.
+- stx builds a page's own scripts (`/_stx/modules.<hash>.js`) when the page is first rendered, so their maps come from the running app: a minute after boot, then whenever new scripts were served, a short-lived process uploads them. It sets `STX_SOURCE_MAPS=1` for that. Set `STX_SOURCE_MAPS=0` to turn it off, or `uploadSourceMaps: false` for both.
+
+Maps hold your source. They go to BugHQ only: the app answers every `.map` address with 404.
 
 ## Dashboard & Programmatic Access
 

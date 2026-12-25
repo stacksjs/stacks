@@ -1035,6 +1035,29 @@ export interface UploadBrowserSourceMapsResult {
   message: string
 }
 
+/** Sends one script's source map to BugHQ. Answers what went wrong, or null. */
+export async function sendSourceMap(
+  upload: { host: string, release: string, token: string, file: string, map: string | Uint8Array },
+  send: typeof fetch = fetch,
+): Promise<string | null> {
+  try {
+    const response = await send(`${upload.host}/api/debug-files?kind=sourcemap&release=${encodeURIComponent(upload.release)}&file=${encodeURIComponent(upload.file)}`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${upload.token}`,
+        'Content-Type': 'application/octet-stream',
+        'Content-Encoding': 'gzip',
+      },
+      body: gzipSync(upload.map),
+      signal: AbortSignal.timeout(60_000),
+    })
+    return response.ok ? null : `HTTP ${response.status}`
+  }
+  catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+}
+
 /**
  * Upload built JavaScript source maps to BugHQ during `buddy deploy`.
  *
@@ -1093,30 +1116,19 @@ export async function uploadBrowserSourceMaps(
 
   for (const filePath of files) {
     const filename = sourceMapScriptName(options.root, filePath, options.dirs)
+    let error: string | null
     try {
-      const raw = readFileSync(filePath)
-      const body = gzipSync(raw)
-      const endpoint = `${host}/api/debug-files?kind=sourcemap&release=${encodeURIComponent(release)}&file=${encodeURIComponent(filename)}`
-      const response = await send(endpoint, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/octet-stream',
-          'Content-Encoding': 'gzip',
-        },
-        body,
-      })
-      if (response.ok) {
-        uploaded++
-      }
-      else {
-        failed++
-        lastError = `${filename}: HTTP ${response.status}`
-      }
+      error = await sendSourceMap({ host, release, token, file: filename, map: readFileSync(filePath) }, send)
     }
-    catch (error) {
+    catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause)
+    }
+    if (error === null) {
+      uploaded++
+    }
+    else {
       failed++
-      lastError = `${filename}: ${error instanceof Error ? error.message : String(error)}`
+      lastError = `${filename}: ${error}`
     }
   }
 
