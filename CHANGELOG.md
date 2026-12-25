@@ -1,5 +1,54 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.10...v0.76.11)
+
+## ✨ Features
+
+- **validators**: register built-in domain aliases, registry, and docs ([92955c3](https://github.com/stacksjs/stacks/commit/92955c3)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **validators**: add CurrencyCode, Uuid, and MinorUnits validators ([c1b6724](https://github.com/stacksjs/stacks/commit/c1b6724)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **validators**: add built-in Slug, SafeUrl, and Timezone validators ([eedfc5d](https://github.com/stacksjs/stacks/commit/eedfc5d)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **monitoring**: upload source maps of the scripts a page server builds ([7015214](https://github.com/stacksjs/stacks/commit/7015214)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([stacksjs/stx#2361](https://github.com/stacksjs/stx/issues/2361))
+
+## 🐛 Bug Fixes
+
+- **server**: keep browser functions out of the auto-import reference ([e49c186](https://github.com/stacksjs/stacks/commit/e49c186)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: stop reading failures on an idle queue as a 100% error rate ([b85e4aa](https://github.com/stacksjs/stacks/commit/b85e4aa)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **desktop**: a withdrawn release is no update, not a failed check (#3759) ([acca2d3](https://github.com/stacksjs/stacks/commit/acca2d3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3759](https://github.com/stacksjs/stacks/issues/3759))
+- **auth**: stop calling an untouched field missing ([b8129a3](https://github.com/stacksjs/stacks/commit/b8129a3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: add package tsconfig for image, i18n, and browser-extension ([9271623](https://github.com/stacksjs/stacks/commit/9271623)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **types**: add package tsconfig for audio/video and type decodeSpeech ([87a31b9](https://github.com/stacksjs/stacks/commit/87a31b9)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **types**: fix isolatedDeclarations in buddy, storage, browser-ext ([591e92a](https://github.com/stacksjs/stacks/commit/591e92a)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **security**: use crypto randomBytes and sha256 for temp filenames ([1858b66](https://github.com/stacksjs/stacks/commit/1858b66)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **database**: validate Postgres drops and bind SQLite pragma queries ([2517eb1](https://github.com/stacksjs/stacks/commit/2517eb1)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **security**: replace innerHTML and document.write in welcome scripts ([16eab23](https://github.com/stacksjs/stacks/commit/16eab23)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **deps**: require bun-query-builder 0.6.16 for sessionParameters ([4b3b463](https://github.com/stacksjs/stacks/commit/4b3b463)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **database**: pass explicit database to Bun.SQL in disposable DB tests ([b6ec3ad](https://github.com/stacksjs/stacks/commit/b6ec3ad)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **database**: isolate query-log queues per active SQLite transaction ([746f308](https://github.com/stacksjs/stacks/commit/746f308)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **maps**: read MAPSHQ_API_URL instead of dashboard MAPSHQ_URL ([4c91b17](https://github.com/stacksjs/stacks/commit/4c91b17)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **hq**: separate MapsHQ API host and export resolveMapsHqApiUrl ([53f70cb](https://github.com/stacksjs/stacks/commit/53f70cb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: queue SQLite model and db writes behind open transactions ([b546ebc](https://github.com/stacksjs/stacks/commit/b546ebc)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **query-builder**: share file-backed SQLite handle with ORM executor ([7264838](https://github.com/stacksjs/stacks/commit/7264838)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: limit how long a Postgres migration waits for a lock ([51dabfb](https://github.com/stacksjs/stacks/commit/51dabfb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **ai**: advertise app/Validators and make:validator in agent guidance ([01bfb14](https://github.com/stacksjs/stacks/commit/01bfb14)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## ✅ Tests
+
+- **composables**: do not read a comparison as a window global ([ccd7aa2](https://github.com/stacksjs/stacks/commit/ccd7aa2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **validators**: test built-in domain validators in unit, HTTP, types ([373731c](https://github.com/stacksjs/stacks/commit/373731c)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **auth**: match the sign-up form's submit guard as it is now ([86706e1](https://github.com/stacksjs/stacks/commit/86706e1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **deps**: move every package to the stx 0.2.1086 cohort ([e4bc7c6](https://github.com/stacksjs/stacks/commit/e4bc7c6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.9...v0.76.10)
 
 ## ✨ Features
