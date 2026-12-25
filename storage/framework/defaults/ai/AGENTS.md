@@ -31,6 +31,10 @@ These are lookups. Do not load a catalog, a lock file, or a model snapshot whole
   framework defaults. Never edit `storage/framework/`.
 - **`useApi` before a custom action** for plain CRUD. Its writes answer 404 until the
   model declares who owns a row.
+- **Reusable validation lives in `app/Validators/`.** Reference custom validators by name or
+  alias in `Action.validations` (built-ins: `Unique`, `Exists`, `UniqueEmail`; scaffold with
+  `./buddy make:validator <Name>`, register aliases in `app/Validators.ts`, see
+  `stacks-validation`).
 - **Money is integer minor units** (cents), never floats.
 - **Templates are stx**, with signals (`state`, `derived`, `effect`) and composables.
   No `var`, `document.*`, or `window.*` in a template.
@@ -56,7 +60,7 @@ Requires Bun >= 1.3.0 and SQLite >= 3.47.2. TypeScript throughout.
 
 | Path | What lives here |
 |---|---|
-| `app/` | `Actions/`, `Models/`, `Jobs/`, `Listeners/`, `Middleware/`, `Mail/`, `Commands/`, `Skills/`, plus `Routes.ts`, `Events.ts`, `Gates.ts`, `Scheduler.ts` |
+| `app/` | `Actions/`, `Validators/`, `Models/`, `Jobs/`, `Listeners/`, `Middleware/`, `Mail/`, `Commands/`, `Skills/`, plus `Routes.ts`, `Validators.ts`, `Events.ts`, `Gates.ts`, `Scheduler.ts` |
 | `routes/` | Route files, registered in `app/Routes.ts` |
 | `config/` | Typed configuration, one file per subsystem |
 | `resources/` | stx frontend: `views/`, `components/`, `layouts/`, `partials/`; `functions/` is shared with the server, so browser-only code goes in `composables/` |

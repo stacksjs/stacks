@@ -45,7 +45,7 @@ relevant `SKILL.md` before non-trivial work rather than guessing an API.
 
 | Path | What lives here |
 |---|---|
-| `app/` | Your application code (override model): `Actions/`, `Jobs/`, `Listeners/`, `Middleware/`, `Mail/`, `Commands/`, `Models/`, `Skills/`, and top-level `Routes.ts`, `Events.ts`, `Gates.ts`, `Scheduler.ts`, `Middleware.ts`, `Listener.ts` |
+| `app/` | Your application code (override model): `Actions/`, `Validators/`, `Jobs/`, `Listeners/`, `Middleware/`, `Mail/`, `Commands/`, `Models/`, `Skills/`, and top-level `Routes.ts`, `Validators.ts`, `Events.ts`, `Gates.ts`, `Scheduler.ts`, `Middleware.ts`, `Listener.ts` |
 | `routes/` | Route files (`api.ts`, `web`, ...), registered via `app/Routes.ts` |
 | `config/` | ~57 typed config files (`app.ts`, `database.ts`, `auth.ts`, `services.ts`, `queue.ts`, `cache.ts`, `email.ts`, `commerce.ts`, `cms.ts`, `payment.ts`, `ai.ts`, `cloud.ts`, `ui.ts`, `css.ts`, ...) |
 | `database/` | `migrations/`, seeders, local SQLite files |
@@ -162,7 +162,7 @@ Commit the model, generated migration, and `storage/framework/database/model-sna
 - **Multi-project:** `--project <name|path>`, `buddy projects[:add|remove|scan|prune]`, `buddy cd <name>`, `buddy admin [project]` (alias: `dashboard`), `buddy daemon[:status|start|stop|restart|logs]`
 - **Dev & build:** `buddy dev [frontend|api|docs|dashboard|desktop]`, `buddy down` / `buddy up`, `buddy build [components|functions|views|docs|cli|server|stacks]`, `buddy generate[:types|:openapi|:migrations|:entries|:ide-helpers]`
 - **Database:** `buddy migrate [--diff|--auth]`, `buddy migrate:fresh [--seed]`, `buddy seed`, `buddy generate:migrations`
-- **Scaffold (`make:*`):** `make:model`, `make:migration`, `make:action`, `make:component`, `make:view` (`make:page`), `make:auth`, `make:hq-service`, `make:job`, `make:middleware`, `make:notification`, `make:policy`, `make:resource`, `make:command`, `make:factory`, `make:function`, `make:lang`, `make:database`, `make:queue-table`, `make:stack`, `make:certificate`
+- **Scaffold (`make:*`):** `make:model`, `make:migration`, `make:action`, `make:validator`, `make:component`, `make:view` (`make:page`), `make:auth`, `make:hq-service`, `make:job`, `make:middleware`, `make:notification`, `make:policy`, `make:resource`, `make:command`, `make:factory`, `make:function`, `make:lang`, `make:database`, `make:queue-table`, `make:stack`, `make:certificate`
 - **Quality, env, cloud, mail:** `buddy lint [--fix]`, `buddy format[:check]`, `buddy test [--unit|--feature]`, `buddy typecheck`, `buddy env:get|set|encrypt|decrypt|keypair|rotate|check`, `buddy deploy`, `buddy cloud [--ssh|--diff|--invalidate-cache]`, `buddy domains:purchase|add|remove`, `buddy dns`, `buddy email:*`, `buddy mail:*`, `buddy install|upgrade|about|doctor`
 
 Custom commands live in `app/Commands/*.ts` (auto-discovered, written with `defineCommand()` from `@stacksjs/cli`; see `stacks-cli`).

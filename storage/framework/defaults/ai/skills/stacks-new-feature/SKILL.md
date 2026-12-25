@@ -32,7 +32,7 @@ Credit: tracer-bullet and expand-contract framing adapted from Matt Pocock's `to
 1. **Model (`app/Models/`):** define schema/traits/relations with `defineModel()` (or `extendModel()` for built-ins); no ORM class generation needed.
 2. **Migration:** `buddy generate:migrations` -> review SQL -> `buddy migrate` (and `buddy seed` for factories). Commit model, migration, and snapshot together.
 3. **Test first (`stacks-tdd`):** write the red feature test under `tests/feature/`.
-4. **Action & Route:** use `useApi` CRUD (with an owner declaration for write routes) or add `app/Actions/` + `routes/api.ts` (use `createTypedRouter()` + `createTypedClient<AppRoutes>()` when a TS client calls it).
+4. **Action, Validators & Route:** use `useApi` CRUD (with an owner declaration for write routes) or add `app/Actions/` + `routes/api.ts` (use `createTypedRouter()` + `createTypedClient<AppRoutes>()` when a TS client calls it). Extract reusable or DB-backed request checks into `app/Validators/<Name>.ts` (`./buddy make:validator <Name>`, aliases in `app/Validators.ts`, built-ins `Unique`/`Exists`/`UniqueEmail`) and reference them by name in `Action.validations`.
 5. **Verify:** `./buddy lint:fix <changed-paths>`, `./buddy typecheck`, `./buddy test`.
 
 ## When to Read References
