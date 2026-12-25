@@ -34,3 +34,5 @@ export { buildCalendarFeed, calendarFeedHeaders, escapeIcsText, exclusiveAllDayE
 export type { CalendarFeedEvent, CalendarFeedOptions } from './feed'
 export { expandRecurrence, isValidCalendarDate, parseRRule } from './recurrence'
 export type { ExpandRecurrenceOptions, RecurrenceRule } from './recurrence'
+export { buildIcsRsvpReply, parseIcsEvent } from './parse'
+export type { ParsedIcsAttendee, ParsedIcsEvent, RsvpPartstat } from './parse'
