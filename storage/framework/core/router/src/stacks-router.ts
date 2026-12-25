@@ -4184,8 +4184,13 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     const actionValMod = loadActionValidationModule()
     for (let index = 0; index < entries.length; index++) {
       const [field, definition] = entries[index]!
-      if (typeof definition === 'string') {
-        if (definition.includes('|')) {
+      const rawRuleString = typeof definition === 'string'
+        ? definition
+        : (definition && typeof definition === 'object' && !Array.isArray(definition) && typeof (definition as { rule?: unknown }).rule === 'string'
+            ? (definition as { rule: string }).rule
+            : undefined)
+      if (rawRuleString !== undefined) {
+        if (rawRuleString.includes('|')) {
           throw new TypeError(`String validation rules are not supported for "${field}". Use schema validators.`)
         }
         hasRawStringRule = true

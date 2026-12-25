@@ -782,9 +782,9 @@ router exports: routeModelBindings, routeParams, runBootHooks, runDeferredCallba
 router exports: runWithQueryTracking, runWithRequest, safePathParam, sanitizePathParam, scaledLimit, seeOther, serializeRouteManifest, serve, serverResponse
 router exports: setCurrentRequest, setRouteModelFallback, setUrlDefaults, setValidationResponse, sharedRateLimitStorage, signUrl, signedUrl, sse
 router exports: stampHtmlCspNonces, stream, streamDownload, streamJson, streamResponse, temporarySignedRoute, trackDeferredPromise, trackQuery, trustedProxies
-router exports: unregisterHealthProbe, url, useRateLimitStorage, validateCachePolicy, verifyScopedBinding, verifySignedUrl, verifySignedUrlMiddleware, wantsHtml
-router exports: warnOnMultipleRouterInstances, withCachePolicy, withDeprecationHeaders, withPasswordProtection, withPreloadHints, withRouteAdmission
-router exports: withTraceId, withoutDefer, wrapAction, writeRouteCache
+router exports: unregisterHealthProbe, url, useRateLimitStorage, validateActionPayload, validateCachePolicy, verifyScopedBinding, verifySignedUrl
+router exports: verifySignedUrlMiddleware, wantsHtml, warnOnMultipleRouterInstances, withCachePolicy, withDeprecationHeaders, withPasswordProtection
+router exports: withPreloadHints, withRouteAdmission, withTraceId, withoutDefer, wrapAction, writeRouteCache
 router modules: api-shape, body, cache-control, csp, csrf, dashboard-access, defer, early-hints, encrypted-session-store, error-handler, form-response, health
 router modules: http-middleware, json, middleware, password-protection, path-sanitize, peer-socket, query, rate-limit, refuse, request-augmentation
 router modules: request-context, response-helpers, route-cache, route-loader, route-model-binding, route-observer, security-headers, security-settings

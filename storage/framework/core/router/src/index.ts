@@ -183,7 +183,8 @@ export type { UrlParams } from './stacks-router'
 // only a runtime `import()` can make sense of. `listRegisteredRoutes()` reports
 // it, which is how the OpenAPI generator reads such a route's schema without a
 // file path to import.
-export { isRouterAction, provideActions, provideMiddleware, resolveActionHandler, resolveActionValidations, wrapAction } from './stacks-router'
+export { isRouterAction, provideActions, provideMiddleware, resolveActionHandler, resolveActionValidations, validateActionPayload, wrapAction } from './stacks-router'
+export type { ActionPayloadValidationOptions, ActionPayloadValidationResult } from './action-validation'
 export { withRouteAdmission } from './stacks-router'
 export { setValidationResponse } from './stacks-router'
 export { applyCachePolicy, cacheControlValue, cachePolicyOf, canonicalQueryRedirect, cdnCacheControlValue, ifNoneMatchMatches, isSharedCachePolicy, normalizeCacheQuery, validateCachePolicy, withCachePolicy } from './cache-control'

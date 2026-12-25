@@ -32,15 +32,42 @@ export type CompiledActionValidationEntries = ActionValidationEntry[] & {
   hasCustomValidators?: boolean
 }
 
+function isCustomValidatorLike(value: unknown): boolean {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && (value as { __isStacksValidator?: unknown }).__isStacksValidator === true,
+  )
+}
+
+function isCustomValidatorRuleRef(value: unknown): boolean {
+  return typeof value === 'string' || Array.isArray(value) || isCustomValidatorLike(value)
+}
+
+function assertValidObjectRule(field: string, validation: ActionValidations[string]): void {
+  if (!validation || typeof validation !== 'object' || Array.isArray(validation) || isCustomValidatorLike(validation))
+    return
+  const rawRule = (validation as ActionValidationRuleObject).rule
+  if (rawRule === undefined || isCustomValidatorRuleRef(rawRule))
+    return
+  if (rawRule && typeof (rawRule as { validate?: unknown }).validate === 'function')
+    return
+  throw new TypeError(`[validation] Invalid rule for "${field}": expected a schema rule or custom validator reference.`)
+}
+
 export function entryRule(validation: ActionValidations[string]): { validate: (value: any) => any } | undefined {
   if (
     validation
     && typeof validation === 'object'
     && !Array.isArray(validation)
-    && (validation as { __isStacksValidator?: unknown }).__isStacksValidator !== true
+    && !isCustomValidatorLike(validation)
   ) {
     const rule = (validation as ActionValidationRuleObject).rule
-    return rule && typeof rule.validate === 'function' ? rule : undefined
+    if (isCustomValidatorRuleRef(rule))
+      return undefined
+    return rule && typeof (rule as { validate?: unknown }).validate === 'function'
+      ? rule as { validate: (value: any) => any }
+      : undefined
   }
   return undefined
 }
@@ -50,7 +77,7 @@ export function entryMessage(validation: ActionValidations[string]): string | Re
     validation
     && typeof validation === 'object'
     && !Array.isArray(validation)
-    && (validation as { __isStacksValidator?: unknown }).__isStacksValidator !== true
+    && !isCustomValidatorLike(validation)
   ) {
     return (validation as ActionValidationRuleObject).message
   }
@@ -58,13 +85,13 @@ export function entryMessage(validation: ActionValidations[string]): string | Re
 }
 
 export function entryHasCustomValidators(validation: ActionValidations[string]): boolean {
-  if (typeof validation === 'string' || Array.isArray(validation))
+  if (isCustomValidatorRuleRef(validation))
     return true
   if (validation && typeof validation === 'object') {
-    if ((validation as { __isStacksValidator?: unknown }).__isStacksValidator === true)
-      return true
     const obj = validation as ActionValidationRuleObject
-    return obj.validator !== undefined || (Array.isArray(obj.validators) && obj.validators.length > 0)
+    return isCustomValidatorRuleRef(obj.rule)
+      || obj.validator !== undefined
+      || (Array.isArray(obj.validators) && obj.validators.length > 0)
   }
   return false
 }
@@ -313,6 +340,7 @@ export function validateActionInputSync(
     const entry = entries[entryIndex]!
     const field = entry[0]
     const validation = entry[1]
+    assertValidObjectRule(field, validation)
     const value = directJsonBody
       ? (Object.hasOwn(directJsonBody, field) ? directJsonBody[field] : undefined)
       : input[field]
@@ -484,6 +512,7 @@ async function resolveValidationPlans(
 
   const plans: ResolvedFieldPlan[] = []
   for (const [field, validation] of entries) {
+    assertValidObjectRule(field, validation)
     const outerRule = entryRule(validation) as { validate: (value: any) => any, isRequired?: boolean, name?: string } | undefined
     const outerMessage = entryMessage(validation)
     const rawCalls = resolverMod && entryHasCustomValidators(validation)
