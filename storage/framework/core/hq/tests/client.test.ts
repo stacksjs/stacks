@@ -1,6 +1,6 @@
 import type { HqClientOptions } from '../src/client'
 import { describe, expect, test } from 'bun:test'
-import { createHqClient, resolveMapsHqUrl } from '../src/client'
+import { createHqClient, resolveMapsHqApiUrl, resolveMapsHqUrl } from '../src/client'
 import { confirmationCode, createHqService } from '../src/service'
 import { createMemoryHqAdapter } from '../src/testing'
 
@@ -250,15 +250,26 @@ describe('readers', () => {
       .toMatchObject({ ok: false, reason: 'bad_response' })
   })
 
-  test('maps.summary & maps.usage read MapsHQ and reconcile MAPSHQ_URL / MAPSHQ_API_URL', async () => {
+  test('maps.summary & maps.usage keep MAPSHQ_URL for the dashboard and resolveMapsHqApiUrl for MAPSHQ_API_URL', async () => {
+    // Dashboard/service URL reads MAPSHQ_URL only and defaults to https://mapshq.org.
     expect(resolveMapsHqUrl('https://custom.maps.test/', { MAPSHQ_URL: 'https://env.maps.test', MAPSHQ_API_URL: 'https://api.maps.test' }))
       .toBe('https://custom.maps.test')
     expect(resolveMapsHqUrl(undefined, { MAPSHQ_URL: 'https://env.maps.test/', MAPSHQ_API_URL: 'https://api.maps.test' }))
       .toBe('https://env.maps.test')
     expect(resolveMapsHqUrl(undefined, { MAPSHQ_API_URL: 'https://api.maps.test/' }))
-      .toBe('https://api.maps.test')
+      .toBe('https://mapshq.org')
     expect(resolveMapsHqUrl(undefined, {}))
       .toBe('https://mapshq.org')
+
+    // API URL for ts-maps reads MAPSHQ_API_URL only and defaults to https://api.mapshq.org.
+    expect(resolveMapsHqApiUrl('https://custom-api.maps.test/', { MAPSHQ_URL: 'https://env.maps.test', MAPSHQ_API_URL: 'https://api.maps.test' }))
+      .toBe('https://custom-api.maps.test')
+    expect(resolveMapsHqApiUrl(undefined, { MAPSHQ_URL: 'https://env.maps.test/', MAPSHQ_API_URL: 'https://api.maps.test/' }))
+      .toBe('https://api.maps.test')
+    expect(resolveMapsHqApiUrl(undefined, { MAPSHQ_URL: 'https://env.maps.test/' }))
+      .toBe('https://api.mapshq.org')
+    expect(resolveMapsHqApiUrl(undefined, {}))
+      .toBe('https://api.mapshq.org')
 
     const { fetch, calls } = respond({ geocodes: 240, reverse_geocodes: 60, suggestions: 100, tiles: 500 })
     const client = createHqClient({
@@ -272,11 +283,11 @@ describe('readers', () => {
       data: { geocodes: 240, reverseGeocodes: 60, suggestions: 100, tiles: 500, requests: 900 },
     })
 
-    // Falls back to MAPSHQ_API_URL when config.url is omitted/empty
+    // Falls back to MAPSHQ_URL (not MAPSHQ_API_URL) when config.url is omitted/empty.
     const prevUrl = process.env.MAPSHQ_URL
     const prevApiUrl = process.env.MAPSHQ_API_URL
     try {
-      delete process.env.MAPSHQ_URL
+      process.env.MAPSHQ_URL = 'https://dashboard.mapshq.test/'
       process.env.MAPSHQ_API_URL = 'https://api.mapshq.test/'
       const envMock = respond([{ meter: 'geocodes', used: 10, limit: 100, period: '2026-06-15', state: 'ok', upgradeUrl: 'https://mapshq.test/billing' }])
       const envClient = createHqClient({
@@ -285,7 +296,15 @@ describe('readers', () => {
       })
       const usage = await envClient.maps.usage()
       expect(usage.ok).toBe(true)
-      expect(envMock.calls[0]!.url).toBe('https://api.mapshq.test/api/v1/usage')
+      expect(envMock.calls[0]!.url).toBe('https://dashboard.mapshq.test/api/v1/usage')
+
+      // With only MAPSHQ_API_URL set and no config.url or MAPSHQ_URL, the HQ dashboard client does not hijack MAPSHQ_API_URL.
+      delete process.env.MAPSHQ_URL
+      const apiOnlyClient = createHqClient({
+        services: { mapshq: { url: '', readKey: 'mhq_read_2' } },
+        fetch: envMock.fetch,
+      })
+      expect(await apiOnlyClient.maps.usage()).toMatchObject({ ok: false, reason: 'not_configured' })
     }
     finally {
       if (prevUrl === undefined) delete process.env.MAPSHQ_URL

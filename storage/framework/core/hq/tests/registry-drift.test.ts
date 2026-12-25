@@ -46,7 +46,14 @@ describe('the HQ service registry', () => {
   test('derived lists cover exactly the registry', async () => {
     const names = [...HQ_SERVICE_NAMES].sort()
     expect(Object.keys(HQ_SERVICE_LABELS).sort()).toEqual(names)
-    expect(Object.keys(hqServiceConnectionDefaults(() => undefined)).sort()).toEqual(names)
+    const connectionDefaults = hqServiceConnectionDefaults(() => undefined)
+    expect(Object.keys(connectionDefaults).sort()).toEqual(names)
+    expect(connectionDefaults.mapshq.url).toBe('https://mapshq.org')
+    expect(connectionDefaults.mapshq.apiUrl).toBe('https://api.mapshq.org')
+    expect(hqServiceConnectionDefaults(key => ({ MAPSHQ_URL: 'https://dash.maps.test', MAPSHQ_API_URL: 'https://api.maps.test' })[key]).mapshq)
+      .toMatchObject({ url: 'https://dash.maps.test', apiUrl: 'https://api.maps.test' })
+    expect(hqServiceConnectionDefaults(key => ({ MAPSHQ_API_URL: 'https://api.maps.test' })[key]).mapshq)
+      .toMatchObject({ url: 'https://mapshq.org', apiUrl: 'https://api.maps.test' })
 
     const { HQ_SERVICES, HQ_CONNECTION_ENV_KEYS } = await import('../../buddy/src/hq')
     expect(Object.keys(HQ_SERVICES).sort()).toEqual(names)
@@ -67,7 +74,7 @@ describe('the HQ service registry', () => {
     const seen = new Map<string, string>()
     for (const name of HQ_SERVICE_NAMES) {
       const service = HQ_SERVICE_REGISTRY[name]
-      for (const key of [...Object.values(service.env), service.urlEnv, ...((service as { extraEnv?: readonly string[] }).extraEnv ?? [])]) {
+      for (const key of [...Object.values(service.env), service.urlEnv, ...(service.apiUrlEnv ? [service.apiUrlEnv] : []), ...((service as { extraEnv?: readonly string[] }).extraEnv ?? [])]) {
         expect(seen.get(key), `${key} is claimed by ${seen.get(key)} and ${name}`).toBeUndefined()
         seen.set(key, name)
       }

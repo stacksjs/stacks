@@ -32,8 +32,10 @@ export interface HqServiceDefinition {
   defaultUrl: string
   /** The `.env` name that points the app at another origin. */
   urlEnv: string
-  /** Optional legacy/companion `.env` URL override read if `urlEnv` is unset (e.g. `MAPSHQ_API_URL`). */
-  urlFallbackEnv?: string
+  /** Optional separate API origin when the service's API host differs from its dashboard (`defaultUrl`). */
+  apiUrl?: string
+  /** The `.env` name that overrides `apiUrl` (e.g. `MAPSHQ_API_URL`). */
+  apiUrlEnv?: string
   /** The `.env` names `hq:connect` writes the grant to. */
   env: HqServiceEnvKeys
   /** Other `.env` settings that are the app's connection to the service, read by config/logging.ts or config/monitoring.ts. */
@@ -117,9 +119,9 @@ export const HQ_SERVICE_REGISTRY: Record<HqServiceName, HqServiceDefinition> = {
     label: 'MapsHQ',
     defaultUrl: 'https://mapshq.org',
     urlEnv: 'MAPSHQ_URL',
-    urlFallbackEnv: 'MAPSHQ_API_URL',
+    apiUrl: 'https://api.mapshq.org',
+    apiUrlEnv: 'MAPSHQ_API_URL',
     env: { key: 'MAPSHQ_KEY', readKey: 'MAPSHQ_READ_KEY', project: 'MAPSHQ_PROJECT_ID' },
-    extraEnv: ['MAPSHQ_API_URL'],
     capabilities: ['ingest', 'read', 'usage'],
   },
   searchhq: {
@@ -155,13 +157,14 @@ export const HQ_SERVICE_LABELS = Object.fromEntries(HQ_SERVICE_NAMES.map(name =>
 export const HQ_SERVICE_ENV_KEYS: readonly string[] = [
   ...new Set(HQ_SERVICE_NAMES.flatMap((name) => {
     const service: HqServiceDefinition = HQ_SERVICE_REGISTRY[name]
-    return [...Object.values(service.env), service.urlEnv, ...(service.extraEnv ?? [])]
+    return [...Object.values(service.env), service.urlEnv, ...(service.apiUrlEnv ? [service.apiUrlEnv] : []), ...(service.extraEnv ?? [])]
   })),
 ]
 
 /** One service's connection as `config/services.ts` holds it. */
 export interface HqServiceConnectionDefaults {
   url: string
+  apiUrl?: string
   key?: string
   readKey?: string
   project?: string
@@ -177,8 +180,10 @@ export function hqServiceConnectionDefaults(read: (name: string) => string | und
   return Object.fromEntries(HQ_SERVICE_NAMES.map((name) => {
     const service: HqServiceDefinition = HQ_SERVICE_REGISTRY[name]
     const entry: HqServiceConnectionDefaults = {
-      url: read(service.urlEnv) || (service.urlFallbackEnv ? read(service.urlFallbackEnv) : undefined) || service.defaultUrl,
+      url: read(service.urlEnv) || service.defaultUrl,
     }
+    if (service.apiUrl || service.apiUrlEnv)
+      entry.apiUrl = (service.apiUrlEnv ? read(service.apiUrlEnv) : undefined) || service.apiUrl
     for (const [field, envName] of Object.entries(service.env) as Array<[keyof HqServiceEnvKeys, string]>)
       entry[field] = read(envName) || undefined
     return [name, entry]

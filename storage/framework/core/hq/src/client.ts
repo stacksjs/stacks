@@ -244,8 +244,9 @@ export interface MapsReader {
 }
 
 /**
- * Reconcile MapsHQ base URL from explicit config, `MAPSHQ_URL`, or `@stacksjs/maps`'s
- * `MAPSHQ_API_URL`, falling back to the registry default (`https://mapshq.org`).
+ * Resolve the MapsHQ dashboard/service origin from explicit config or
+ * `MAPSHQ_URL`, falling back to the registry default (`https://mapshq.org`).
+ * Use `resolveMapsHqApiUrl()` for the geocoding/tiles API host (`ts-maps`).
  */
 export function resolveMapsHqUrl(
   explicitUrl?: string,
@@ -253,8 +254,24 @@ export function resolveMapsHqUrl(
 ): string {
   const raw = explicitUrl?.trim()
     || env.MAPSHQ_URL?.trim()
-    || env.MAPSHQ_API_URL?.trim()
     || HQ_SERVICE_REGISTRY.mapshq.defaultUrl
+  return raw.replace(/\/+$/, '')
+}
+
+/**
+ * Resolve the MapsHQ API origin (for `ts-maps` geocoding, routing, and tiles)
+ * from explicit config or `MAPSHQ_API_URL`, falling back to the registry's
+ * `apiUrl` (`https://api.mapshq.org`). Keeps `MAPSHQ_URL` strictly for the
+ * MapsHQ dashboard (stacksjs/stacks#3758).
+ */
+export function resolveMapsHqApiUrl(
+  explicitUrl?: string,
+  env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {},
+): string {
+  const raw = explicitUrl?.trim()
+    || env.MAPSHQ_API_URL?.trim()
+    || HQ_SERVICE_REGISTRY.mapshq.apiUrl
+    || 'https://api.mapshq.org'
   return raw.replace(/\/+$/, '')
 }
 
@@ -676,7 +693,7 @@ export function createHqClient(options: HqClientOptions): HqClient {
     try {
       const config = options.services[service]
       const envUrl = service === 'mapshq' && typeof process !== 'undefined'
-        ? (process.env.MAPSHQ_URL?.trim() || process.env.MAPSHQ_API_URL?.trim() || '')
+        ? (process.env.MAPSHQ_URL?.trim() || '')
         : ''
       const baseUrl = (config?.url?.trim() || envUrl).replace(/\/+$/, '')
       if (!baseUrl || !config?.readKey)
