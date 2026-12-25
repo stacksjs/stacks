@@ -29,6 +29,7 @@ import { makeHash } from '@stacksjs/security'
 import type { SessionEnd } from './session-policy'
 import { identityAuditEnabled } from './identity-audit'
 import { revokeTokenPair, revokeTokenPairs } from './token-revocation'
+import { readRequestFingerprint } from './request-fingerprint'
 import { requestToken } from './request-token'
 import { capAtSessionEnd, idleTooLong, sessionDeadline, SessionEndedError } from './session-policy'
 import { tokenDate, tokenTimestamps } from './token-dates'
@@ -1116,7 +1117,7 @@ export async function refreshToken(
     // access tokens from unrelated users can all share this client (#2631).
     const forUpdate = (isPostgres || isMysql) ? ' FOR UPDATE' : ''
     const refreshRows = await trx.unsafe(`
-      SELECT r.*, t.tokenable_type, t.tokenable_id, t.oauth_client_id, t.oauth_grant_id, t.name, t.scopes,
+      SELECT r.*, t.tokenable_type, t.tokenable_id, t.oauth_client_id, t.oauth_grant_id, t.name, t.scopes, t.user_agent, t.ip_address,
         t.updated_at AS access_last_used_at, t.created_at AS access_created_at
       FROM oauth_refresh_tokens r
       JOIN oauth_access_tokens t ON r.access_token_id = t.id
@@ -1202,16 +1203,22 @@ export async function refreshToken(
     const expiresAt = sessionBoundDeadline(new Date(issuedAt + expiresInMinutes * 60_000), sessionStart)
     if (isMysql) expiresAt.setUTCMilliseconds(0)
 
+    // The session goes on, so its device does too: the browser and address
+    // asking now, or the sign-in's when this runs outside a request.
+    const { ip, userAgent } = readRequestFingerprint()
+    const agent = (userAgent ?? refreshRow.user_agent)?.slice(0, 255) ?? null
+    const address = (ip ?? refreshRow.ip_address)?.slice(0, 45) ?? null
+
     if (isPostgres) {
       await trx.unsafe(`
-        INSERT INTO oauth_access_tokens (tokenable_type, tokenable_id, user_id, oauth_client_id, token, name, scopes, revoked, expires_at, created_at, updated_at)
-        VALUES ($1, $2, $2, $3, $4, $5, $6, false, $7, ${appNow()}, ${appNow()})
-      `, [refreshRow.tokenable_type, refreshRow.tokenable_id, refreshRow.oauth_client_id, hashedToken, refreshRow.name, refreshRow.scopes, sqlDateTime(expiresAt)])
+        INSERT INTO oauth_access_tokens (tokenable_type, tokenable_id, user_id, oauth_client_id, token, name, scopes, revoked, expires_at, user_agent, ip_address, created_at, updated_at)
+        VALUES ($1, $2, $2, $3, $4, $5, $6, false, $7, $8, $9, ${appNow()}, ${appNow()})
+      `, [refreshRow.tokenable_type, refreshRow.tokenable_id, refreshRow.oauth_client_id, hashedToken, refreshRow.name, refreshRow.scopes, sqlDateTime(expiresAt), agent, address])
     } else {
       await trx.unsafe(`
-        INSERT INTO oauth_access_tokens (tokenable_type, tokenable_id, user_id, oauth_client_id, token, name, scopes, revoked, expires_at, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ${appNow()}, ${appNow()})
-      `, [refreshRow.tokenable_type, refreshRow.tokenable_id, refreshRow.tokenable_id, refreshRow.oauth_client_id, hashedToken, refreshRow.name, refreshRow.scopes, sqlDateTime(expiresAt)])
+        INSERT INTO oauth_access_tokens (tokenable_type, tokenable_id, user_id, oauth_client_id, token, name, scopes, revoked, expires_at, user_agent, ip_address, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ${appNow()}, ${appNow()})
+      `, [refreshRow.tokenable_type, refreshRow.tokenable_id, refreshRow.tokenable_id, refreshRow.oauth_client_id, hashedToken, refreshRow.name, refreshRow.scopes, sqlDateTime(expiresAt), agent, address])
     }
 
     // Get the new access token

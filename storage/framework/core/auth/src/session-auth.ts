@@ -5,7 +5,7 @@ import { ormReady, User } from '@stacksjs/orm'
 import { verifyHash } from '@stacksjs/security'
 import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime, tableHasColumn } from '@stacksjs/database/runtime'
-import { clientAddress, getCurrentRequest } from '@stacksjs/router'
+import { getCurrentRequest } from '@stacksjs/router'
 import { authCookieToken } from './cookie'
 import { DUMMY_BCRYPT_HASH } from './internal-constants'
 import { findAuthUserRowByEmail, isDisabledAccount, normalizeAuthEmail } from './credential-user'
@@ -14,6 +14,7 @@ import { withVerifiedPassword } from './credential-version'
 import { signedIn } from './last-login'
 import { announceSecurityEvent } from './security-events'
 import { schedulePasswordRehash } from './password-rehash'
+import { readRequestFingerprint } from './request-fingerprint'
 import { sessionCredentialIdentifier } from './session-credential'
 import { idleTimeoutMs, sessionLifetimeMs } from './session-policy'
 
@@ -26,37 +27,7 @@ function generateSessionId(): string {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/**
- * Read the active request's IP + User-Agent for session fingerprinting.
- * Returns nulls when called outside a request scope.
- *
- * The previous implementation hardcoded both fields to `null`,
- * defeating hijack detection (a stolen sessionId from a coffee-shop
- * laptop is indistinguishable from the legitimate owner without
- * IP/UA fingerprints to compare against). See
- * stacksjs/stacks#1860 H-6.
- */
-export function readRequestFingerprint(
-  override?: { ip?: string | null, userAgent?: string | null },
-): { ip: string | null, userAgent: string | null, inRequest?: boolean } {
-  if (override) {
-    return {
-      ip: override.ip ?? null,
-      userAgent: override.userAgent ?? null,
-    }
-  }
-  const req = getCurrentRequest()
-  if (!req) return { ip: null, userAgent: null, inRequest: false }
-
-  // The address trusted proxies vouch for (`clientAddress()`). This read the
-  // first `X-Forwarded-For` entry, which the client writes: whoever held a
-  // stolen session id could name the owner's address and pass the IP check
-  // that exists to stop them.
-  const headers = req.headers
-  const ip = clientAddress(req as Request)
-  const userAgent = headers?.get?.('user-agent') || headers?.get?.('User-Agent') || null
-  return { ip, userAgent, inRequest: true }
-}
+export { readRequestFingerprint }
 
 /**
  * Decide whether a stored session must be rejected because its captured

@@ -15,6 +15,7 @@ import type { EnhancedRequest } from '@stacksjs/bun-router'
 import { formatDate, User } from '@stacksjs/orm'
 import { getCurrentRequest, request } from '@stacksjs/router'
 import { requestToken } from './request-token'
+import { signInTokenOptions } from './request-fingerprint'
 import { sessionDestroyAll, sessionLogout, sessionUser } from './session-auth'
 import { idleTooLong } from './session-policy'
 import { revokeTokenPair, revokeTokenPairs } from './token-revocation'
@@ -641,7 +642,7 @@ export class Auth {
     { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null
   > {
     const result = await this.withVerifiedCredentials(credentials, async (user) => {
-      const { plainTextToken, refreshToken, expiresIn } = await this.createTokenForUser(user, options)
+      const { plainTextToken, refreshToken, expiresIn } = await this.createTokenForUser(user, signInTokenOptions(options))
       await signedIn({ id: user.id as number, email: user.email })
       return { user, token: plainTextToken, refreshToken, expiresIn }
     })
@@ -686,7 +687,7 @@ export class Auth {
 
     const state = authStateOrNull()
     const { recordSignIn: record = true, ...tokenOptions } = options ?? {}
-    const { plainTextToken, refreshToken, expiresIn } = await this.createTokenForUser(user, tokenOptions)
+    const { plainTextToken, refreshToken, expiresIn } = await this.createTokenForUser(user, signInTokenOptions(tokenOptions))
     if (record) await signedIn({ id: user.id as number, email: user.email })
     // A failed mint must not authenticate a guest or replace the request's
     // previous principal. Publish the new user only after issuance succeeds.
@@ -1001,9 +1002,9 @@ export class Auth {
         clientId: options?.clientId,
         withRefreshToken: options?.withRefreshToken !== false,
         refreshExpiresInDays,
-        // Passed straight through. A caller with a request in hand supplies
-        // them; a script minting a token has neither, and inventing one would
-        // make a session list less trustworthy rather than more.
+        // Passed straight through. A sign-in supplies its request's
+        // (`signInTokenOptions`); a script minting a token has neither, and
+        // inventing one would make a session list less trustworthy.
         userAgent: options?.userAgent ?? null,
         ipAddress: options?.ipAddress ?? null,
       },
@@ -1065,7 +1066,7 @@ export class Auth {
       const current = await currentQuery.executeTakeFirst()
       if (!current || current.revoked || current.secret !== client.secret)
         throw new HttpError(401, 'Invalid client credentials')
-      const issued = await this.createTokenForUser(user, { name: 'user-auth-token', clientId: client.id })
+      const issued = await this.createTokenForUser(user, signInTokenOptions({ name: 'user-auth-token', clientId: client.id }))
       await signedIn({ id: user.id as number, email: user.email })
       return { user, token: issued.plainTextToken }
     })
@@ -1570,7 +1571,7 @@ export class Auth {
       // consume the original, and a failed mint must restore its whole pair.
       let query = db.primary.selectFrom('oauth_access_tokens')
         .where('id', '=', candidate.id)
-        .select(['id', 'revoked', 'tokenable_type', 'tokenable_id', 'expires_at', 'name', 'scopes'])
+        .select(['id', 'revoked', 'tokenable_type', 'tokenable_id', 'expires_at', 'name', 'scopes', 'user_agent', 'ip_address'])
       if (getDatabaseDialect() !== 'sqlite') query = query.lockForUpdate()
       const owner = await query.executeTakeFirst()
       if (!owner || owner.revoked || owner.tokenable_type !== DEFAULT_TOKENABLE_TYPE)
@@ -1602,6 +1603,8 @@ export class Auth {
         abilities: parseScopes(owner.scopes as string),
         expiresAt: deadline ?? new Date(Date.now() + (config.auth.tokenExpiry ?? 60 * 60 * 1000)),
         withRefreshToken: false,
+        userAgent: owner.user_agent == null ? null : String(owner.user_agent),
+        ipAddress: owner.ip_address == null ? null : String(owner.ip_address),
       })
       return result.plainTextToken
     })

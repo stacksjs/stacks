@@ -28,7 +28,7 @@ if (dialect === 'sqlite') configureOrm({ database: process.env.DB_DATABASE_PATH!
 const { ormReady } = await import('@stacksjs/orm')
 await ormReady
 const { Auth } = await import('../../src/authentication')
-const { createToken, refreshToken, validateRefreshToken, revokeToken, deleteExpiredTokens } = await import('../../src/tokens')
+const { createToken, findToken, refreshToken, validateRefreshToken, revokeToken, deleteExpiredTokens } = await import('../../src/tokens')
 const { authCookie, userFromCookie } = await import('../../src/cookie-auth')
 const { ensureFrameworkAuthTables } = await import('../helpers/auth-schema')
 const { enhanceRequest } = await import('@stacksjs/router')
@@ -74,6 +74,26 @@ try {
       assert.equal(await validateRefreshToken(other.refreshToken!), true)
     })
   }
+  await check('a sign-in names its browser, and refreshing or rotating keeps naming one', async () => {
+    const from = (userAgent: string) => enhanceRequest(new Request('http://localhost/login', { headers: { 'user-agent': userAgent } }) as any)
+    const deviceOf = async (token: string) => {
+      const row = await db.primary.selectFrom('oauth_access_tokens').where('id', '=', (await findToken(token))!.id).select(['user_agent', 'ip_address']).executeTakeFirst()
+      return row && [row.user_agent, row.ip_address]
+    }
+    const signedIn = await runWithRequest(from('Browser A'), () => Auth.loginUsingId(1, { ipAddress: '192.0.2.7' }))
+    assert.deepEqual(await deviceOf(signedIn!.token), ['Browser A', '192.0.2.7'])
+
+    const elsewhere = await refreshToken(signedIn!.refreshToken!)
+    assert.deepEqual(await deviceOf(elsewhere.plainTextToken), ['Browser A', '192.0.2.7'], 'outside a request the sign-in\'s device is kept')
+    const updated = await runWithRequest(from('Browser A, updated'), () => refreshToken(elsewhere.refreshToken!))
+    assert.equal((await deviceOf(updated.plainTextToken))![0], 'Browser A, updated')
+    const rotated = await Auth.rotateToken(updated.plainTextToken)
+    assert.equal((await deviceOf(rotated!))![0], 'Browser A, updated')
+
+    const unnamed = await runWithRequest(from('Browser A'), () => Auth.loginUsingId(1, { userAgent: null, ipAddress: null }))
+    assert.deepEqual(await deviceOf(unnamed!.token), [null, null], 'a caller that says neither is not overruled')
+    assert.deepEqual(await deviceOf((await Auth.loginUsingId(1))!.token), [null, null], 'a script has no browser')
+  })
   await check('explicit revocation still kills refresh after access expiry', async () => {
     const pair = await createToken(1, 'revoked', ['read'], { expiresAt: new Date(now.getTime() + 1000) })
     setSystemTime(new Date(now.getTime() + 1000))
