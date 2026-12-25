@@ -4675,8 +4675,8 @@ export function createClient(config: ClientConfig) {
   /**
    * POST /cms/authors
    */
-  postCmsAuthors(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
-    return request(config, "POST", "/cms/authors", {}, [], null, "application/json", [], options)
+  postCmsAuthors(input: { body: { "name": string; "email": string } }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/cms/authors", input ?? {}, [], {"required":true,"content":["application/json"]}, "application/json", [], options)
   },
 
   /**
@@ -4696,8 +4696,8 @@ export function createClient(config: ClientConfig) {
   /**
    * PATCH /cms/authors/{id}
    */
-  patchCmsAuthorsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
-    return request(config, "PATCH", "/cms/authors/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  patchCmsAuthorsId(input: { "id": string; body?: { "name"?: string; "email"?: string } }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PATCH", "/cms/authors/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], {"required":false,"content":["application/json"]}, "application/json", [], options)
   },
 
   /**

@@ -29108,7 +29108,37 @@
           {
             "cookieAuth": []
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 255
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "name",
+                  "email"
+                ]
+              },
+              "example": {
+                "name": "example",
+                "email": "user@example.com"
+              }
+            }
+          }
+        }
       }
     },
     "/cms/authors/{id}": {
@@ -29257,7 +29287,33 @@
           {
             "cookieAuth": []
           }
-        ]
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 255
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email"
+                  }
+                }
+              },
+              "example": {
+                "name": "example",
+                "email": "user@example.com"
+              }
+            }
+          }
+        }
       }
     },
     "/cms/categories": {
