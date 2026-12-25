@@ -808,7 +808,7 @@ function toggleMaximizeWindow(windowId) {
 
 function updateTaskbar() {
   const taskbarTasks = document.getElementById('taskbar-tasks')
-  taskbarTasks.innerHTML = ''
+  taskbarTasks.replaceChildren()
 
   const windows = document.querySelectorAll('.window')
   windows.forEach((windowEl) => {
@@ -1822,24 +1822,18 @@ function printWelcome() {
   if (!printWindow)
     return
 
-  printWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <title>STACKS.JS - Welcome</title>
-        <style>
-          body { font-family: 'Tahoma', sans-serif; margin: 0; padding: 20px; }
-          @media print {
-            button { display: none; }
-          }
-        </style>
-      </head>
-      <body>
-        ${welcomeContent.innerHTML}
-      </body>
-    </html>
-  `)
-  printWindow.document.close()
+  const printDoc = printWindow.document
+  printDoc.title = 'STACKS.JS - Welcome'
+  const styleEl = printDoc.createElement('style')
+  styleEl.textContent = `
+    body { font-family: 'Tahoma', sans-serif; margin: 0; padding: 20px; }
+    @media print {
+      button { display: none; }
+    }
+  `
+  printDoc.head?.replaceChildren(styleEl)
+  const imported = printDoc.importNode(welcomeContent, true)
+  printDoc.body?.replaceChildren(...Array.from(imported.childNodes))
   printWindow.focus()
   setTimeout(() => {
     printWindow.print()
@@ -1899,6 +1893,16 @@ function selectPlan(planType: string) {
   // Update features list
   const featuresSpan = document.querySelector('#window-license .license-features')
 
+  const setMultilineFeatures = (el: Element, lines: string[]) => {
+    const nodes: Array<Text | HTMLBRElement> = []
+    lines.forEach((line, index) => {
+      if (index > 0)
+        nodes.push(document.createElement('br'))
+      nodes.push(document.createTextNode(line))
+    })
+    el.replaceChildren(...nodes)
+  }
+
   if (planType === 'hobby') {
     if (licenseTitle)
       licenseTitle.textContent = 'STACKS.JS Hobby Edition'
@@ -1906,18 +1910,18 @@ function selectPlan(planType: string) {
     if (licensePriceSpan)
       licensePriceSpan.textContent = '$9/mo or $179 lifetime'
     if (featuresSpan)
-      featuresSpan.innerHTML = 'Unlimited Projects<br>Priority Support<br>Lifetime Updates'
+      setMultilineFeatures(featuresSpan, ['Unlimited Projects', 'Priority Support', 'Lifetime Updates'])
 
     // Update radio button pricing for Hobby
     if (lifetimeRadioLabel) {
       const priceDiv = lifetimeRadioLabel.querySelector('div > div:first-child') as HTMLElement
       if (priceDiv)
-        priceDiv.innerHTML = '🎉 Lifetime Access - $179'
+        priceDiv.textContent = '🎉 Lifetime Access - $179'
     }
     if (monthlyRadioLabel) {
       const priceDiv = monthlyRadioLabel.querySelector('div > div:first-child') as HTMLElement
       if (priceDiv)
-        priceDiv.innerHTML = 'Monthly Subscription - $9/mo'
+        priceDiv.textContent = 'Monthly Subscription - $9/mo'
     }
   }
   else {
@@ -1927,18 +1931,18 @@ function selectPlan(planType: string) {
     if (licensePriceSpan)
       licensePriceSpan.textContent = '$29/mo or $279 lifetime'
     if (featuresSpan)
-      featuresSpan.innerHTML = 'Unlimited Projects<br>Unlimited Team Members<br>Priority Support<br>Lifetime Updates'
+      setMultilineFeatures(featuresSpan, ['Unlimited Projects', 'Unlimited Team Members', 'Priority Support', 'Lifetime Updates'])
 
     // Update radio button pricing for Professional
     if (lifetimeRadioLabel) {
       const priceDiv = lifetimeRadioLabel.querySelector('div > div:first-child') as HTMLElement
       if (priceDiv)
-        priceDiv.innerHTML = '🎉 Lifetime Access - $279'
+        priceDiv.textContent = '🎉 Lifetime Access - $279'
     }
     if (monthlyRadioLabel) {
       const priceDiv = monthlyRadioLabel.querySelector('div > div:first-child') as HTMLElement
       if (priceDiv)
-        priceDiv.innerHTML = 'Monthly Subscription - $29/mo'
+        priceDiv.textContent = 'Monthly Subscription - $29/mo'
     }
   }
 
