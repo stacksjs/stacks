@@ -105,7 +105,8 @@ describe('Phase 5b: Auth, AccessTokens, Settings, and POS Cart UX', () => {
     expect(reset).toContain('motion-safe:animate-spin')
 
     const register = readComponent('Auth/Register.stx')
-    expect(register).toContain('if (isLoading() || !validateForm())')
+    // A second submit is refused before anything else; an invalid form is never sent.
+    expect(register).toMatch(/if \(isLoading\(\)\)\s+return\s+submitted\.set\(true\)\s+if \(!validateForm\(\)\)\s+return\s+emit\('submit'/)
     expect(register).toContain('role="progressbar"')
 
     const forgot = readComponent('Auth/ForgotPassword.stx')
