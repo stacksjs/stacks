@@ -405,6 +405,19 @@ export interface DatabaseOptions {
     migrateFresh?: 'allow' | 'confirm' | 'disabled'
 
     /**
+     * How long a migration waits for a Postgres table lock, in milliseconds,
+     * before it fails. Every query on a table queues behind a migration that
+     * is waiting for it, so without a limit one long transaction during a
+     * deploy stops the release that is still serving traffic. `0` waits
+     * without a limit. Other databases ignore it.
+     *
+     * Env override: `DB_MIGRATE_LOCK_TIMEOUT_MS`.
+     *
+     * @default 5000
+     */
+    lockTimeoutMs?: number
+
+    /**
      * Migration files that carry no `-- qb:generated` marker - written by hand
      * rather than generated from the models - are listed by
      * `buddy migrate:status` and fail `buddy migrate --strict`. Every schema

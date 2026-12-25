@@ -91,6 +91,7 @@ interface DbConfig {
     turso?: DbConnectionConfig
   }
   reads?: ReadPolicyConfig
+  safety?: { lockTimeoutMs?: number }
 }
 
 const sqliteDefaults = getConnectionDefaults('sqlite', envVars)
@@ -219,6 +220,7 @@ export interface DbConfigSource {
      */
     connections?: Partial<DbConfig['connections']>
     reads?: DbConfig['reads']
+    safety?: DbConfig['safety']
     queryLogging?: { enabled?: boolean }
   }
   queryBuilder?: {
@@ -330,8 +332,8 @@ function getDatabaseConfig(): DbConfig {
  * Await `ensureDatabaseConfigLoaded()` first: until the app's config has
  * loaded, this is the environment's baseline.
  */
-export function resolvedDatabaseConfig(): { driver: string, connections: DbConfig['connections'] } {
-  return { driver: dbDriver, connections: dbConfig.connections }
+export function resolvedDatabaseConfig(): { driver: string, connections: DbConfig['connections'], safety: DbConfig['safety'] } {
+  return { driver: dbDriver, connections: dbConfig.connections, safety: dbConfig.safety }
 }
 
 /**
@@ -732,7 +734,10 @@ function updateQueryBuilderConfig(): void {
     // onto Bun's driver options itself, so the block is handed down as-is
     // rather than pre-translated here. `toBunPoolOptions` exists for the
     // replica connections below, which are constructed directly.
-    database: (pool ? { ...dbConfigForQb, pool } : dbConfigForQb),
+    //
+    // `setConfig` merges this section, so the lock timeout a migration set in
+    // this process is named here to clear it: the app's own queries wait.
+    database: { ...dbConfigForQb, ...(pool ? { pool } : {}), ...{ sessionParameters: undefined } },
     verbose,
     // Must match the value migrations.ts sets. setConfig replaces the config
     // wholesale, so omitting this here silently reverts the snapshot to the

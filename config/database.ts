@@ -199,8 +199,9 @@ export default {
    * Migration Safety Guards
    *
    * Gate the destructive migration commands behind human confirmation so an
-   * accidental command can't wipe a database. Override per-run with the
-   * DB_MIGRATE_CONFIRM / DB_MIGRATE_FRESH env vars.
+   * accidental command can't wipe a database, and keep a migration from
+   * holding up a running app. Override per-run with the DB_MIGRATE_CONFIRM /
+   * DB_MIGRATE_FRESH / DB_MIGRATE_LOCK_TIMEOUT_MS env vars.
    */
   safety: {
     /**
@@ -215,6 +216,13 @@ export default {
      * production and 'allow' (typed confirmation) everywhere else.
      */
     migrateFresh: env.DB_MIGRATE_FRESH ?? (env.APP_ENV === 'production' || env.APP_ENV === 'prod' ? 'disabled' : 'allow'),
+
+    /**
+     * Milliseconds a migration waits for a Postgres table lock before it
+     * fails. Queries on that table queue behind it while it waits. 0 waits
+     * without a limit.
+     */
+    lockTimeoutMs: env.DB_MIGRATE_LOCK_TIMEOUT_MS ?? 5000,
   },
 
   /**

@@ -56,6 +56,7 @@ import { findShadowedColumnDrops, shadowDropsAllowed, shadowedDropMessage } from
 import { describeHeldBackChange, holdBackDestructiveChanges, planKeepingHeldBackChanges } from './held-back-changes'
 import { frameworkManagedColumns, withoutManagedColumnDrops, withoutManagedColumnDropSql } from './managed-columns'
 import { acquireLibsqlMigrationLock, acquireMigrationLock } from './migration-lock'
+import { resolveMigrationLockTimeoutMs } from './migration-lock-timeout'
 import type { CorpusGate } from './migration-ledger'
 import { auditMissingTables } from './migration-ledger'
 import { relativeMigrationDirectory, resolveMigrationDirectory } from './migration-path'
@@ -66,6 +67,7 @@ import { traitTableNames, traitTablePrerequisiteSql } from './trait-tables'
 import { dropRemainingTables } from './drop-remaining-tables'
 import { migrateWebhookTables } from './webhook-tables'
 import { appOwnedAuthTables } from './auth-tables'
+import { normalizeDatabaseError } from './errors'
 import {
   guardPostgresEnumTypes,
   idempotentSql,
@@ -135,6 +137,11 @@ const dbConfig = {
     const { connections } = resolvedDatabaseConfig()
     return { ...connections, turso: connections.turso ?? { url: '', authToken: '' } }
   },
+}
+
+/** How long a migration waits for a Postgres table lock, in milliseconds. 0 is no limit. */
+function migrationLockTimeoutMs(): number {
+  return resolveMigrationLockTimeoutMs(resolvedDatabaseConfig().safety?.lockTimeoutMs, process.env.DB_MIGRATE_LOCK_TIMEOUT_MS)
 }
 
 /** Whether the configured database is SQLite on a libSQL server rather than a file. */
@@ -319,6 +326,11 @@ function configureQueryBuilder(
   if (tls.refusal)
     throw new Error(tls.refusal)
 
+  // Sent as every connection opens, because a migration runs over a pool and
+  // `SET` would reach only one of its connections. Named on every call, as
+  // `libsql` is.
+  const session = { sessionParameters: targetDialect === 'postgres' ? { lock_timeout: migrationLockTimeoutMs() } : undefined }
+
   setConfig({
     dialect: targetDialect,
     vitess: {
@@ -349,6 +361,7 @@ function configureQueryBuilder(
       username: connectionConfig?.username || '',
       password: connectionConfig?.password || '',
       ...libsql,
+      ...session,
     },
   })
 
@@ -2091,6 +2104,16 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
           + 'copied, not from a bare CREATE UNIQUE INDEX.',
         )
       }
+    }
+    else if (getDialect() === 'postgres' && normalizeDatabaseError(error).code === 'LOCK_TIMEOUT') {
+      // Nothing is wrong with the schema or the migration, so `migrate:fresh`
+      // would destroy the data over a lock that is free again in a moment.
+      log.info(
+        `[migration] Another connection held its lock for more than ${migrationLockTimeoutMs()}ms, so the migration `
+        + 'gave up rather than keep every query on that table waiting behind it. The migrations before it are '
+        + 'applied and recorded. Run `./buddy migrate` again, at a quieter moment if it repeats, or raise '
+        + '`database.safety.lockTimeoutMs` (DB_MIGRATE_LOCK_TIMEOUT_MS).',
+      )
     }
     else {
       log.info('[migration] Run `./buddy migrate:fresh` to drop and recreate the schema if state is partial.')

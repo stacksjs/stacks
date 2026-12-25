@@ -219,6 +219,7 @@ export interface FrameworkEnv {
   DB_QUERY_LOGGING_SUGGESTIONS: boolean | undefined
   DB_MIGRATE_CONFIRM: boolean | undefined
   DB_MIGRATE_FRESH: 'allow' | 'confirm' | 'disabled' | undefined
+  DB_MIGRATE_LOCK_TIMEOUT_MS: number | undefined
   DB_BACKUP_DESTINATION: string | undefined
   DATABASE_URL: string | undefined
 

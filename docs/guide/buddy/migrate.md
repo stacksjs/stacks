@@ -292,6 +292,22 @@ If a migration fails:
 buddy migrate --verbose
 ```
 
+### Lock Timeout on Postgres
+
+An `ALTER TABLE` waits for every open transaction on its table, and each later
+query on that table waits behind it. So that one long transaction cannot stop
+the release still serving traffic, a migration gives up after five seconds with
+`canceling statement due to lock timeout`. Run `buddy migrate` again, at a
+quieter moment if it repeats.
+
+Change the limit with `database.safety.lockTimeoutMs`, or for one run with
+`DB_MIGRATE_LOCK_TIMEOUT_MS`. Both are in milliseconds, and `0` waits without a
+limit:
+
+```bash
+DB_MIGRATE_LOCK_TIMEOUT_MS=30000 buddy migrate
+```
+
 ### Database Connection Failed
 
 ```bash

@@ -407,6 +407,13 @@ const envSchema = defineEnv({
     default: 10_000,
   },
 
+  // How long a migration waits for a Postgres table lock before it fails.
+  // 0 waits without a limit.
+  DB_MIGRATE_LOCK_TIMEOUT_MS: {
+    validation: schema.number(),
+    default: 5000,
+  },
+
   /** Comma-separated read replica hostnames, e.g. `replica-a,replica-b`. */
   DB_READ_HOSTS: {
     validation: schema.string(),
