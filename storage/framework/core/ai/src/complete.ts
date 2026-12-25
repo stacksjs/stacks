@@ -23,7 +23,7 @@ import { sanitizePrompt } from './utils/tokens'
  * draw in grey after the cursor, or `''`.
  */
 
-export type CompletionKind = 'note' | 'prompt' | 'todo' | 'text' | 'code'
+export type CompletionKind = 'note' | 'prompt' | 'todo' | 'text' | 'code' | 'email'
 
 export interface CompleteInput {
   /** The text before the cursor. Only the last {@link COMPLETION_BEFORE_CHARS} characters are sent. */
@@ -105,10 +105,12 @@ function cacheGet(key: string): string | undefined {
   const entry = cache.get(key)
   if (!entry)
     return undefined
+
   if (Date.now() - entry.at > CACHE_TTL_MS) {
     cache.delete(key)
     return undefined
   }
+
   // Re-insert so the Map's insertion order is recency order.
   cache.delete(key)
   cache.set(key, entry)
@@ -118,20 +120,24 @@ function cacheGet(key: string): string | undefined {
 function cacheSet(key: string, completion: string): void {
   cache.delete(key)
   cache.set(key, { completion, at: Date.now() })
+
   while (cache.size > CACHE_ENTRIES) {
     const oldest = cache.keys().next().value
     if (oldest === undefined)
       break
+
     cache.delete(oldest)
   }
 }
 
 function cacheKey(parts: { scope: string, provider: string, model: string, kind: string, system: string, context: string, before: string, after: string }): string {
   const hash = createHash('sha256')
+
   for (const field of [parts.scope, parts.provider, parts.model, parts.kind, parts.system, parts.context, parts.before.slice(-CACHE_TAIL_CHARS), parts.after.slice(0, 60)]) {
     hash.update(field)
     hash.update('\u0000')
   }
+
   return hash.digest('hex')
 }
 
@@ -152,24 +158,30 @@ export interface CompletionStatus {
 export function completionModel(config: ConfiguredAIOptions, provider: AIProvider, override?: string): string | undefined {
   if (override?.trim())
     return override.trim()
+
   const configured = config.completion?.model?.trim()
   if (configured && (!config.completion?.driver || config.completion.driver === provider))
     return configured
 
   const listed = (config.models ?? []).filter(Boolean)
+
   if (provider === 'anthropic') {
     return listed.find(id => /^claude-.*haiku/i.test(id)) ?? DEFAULT_ANTHROPIC_FAST_MODEL
   }
+
   if (provider === 'bedrock') {
     const haiku = listed.find(id => /anthropic\..*haiku/i.test(id))
     if (haiku)
       return haiku
+
     const small = listed.find(id => /nova-(?:micro|lite)/i.test(id) && !/embed/i.test(id))
     // An app that lists only Nova keeps Nova: it may not have Claude access.
     if (small && !listed.some(id => /anthropic\./i.test(id)))
       return small
+
     return DEFAULT_BEDROCK_FAST_MODEL
   }
+
   // OpenAI and Ollama: the model the app configured for the driver.
   return config.drivers?.[provider]?.model?.trim() || undefined
 }
@@ -181,11 +193,13 @@ export function completionModel(config: ConfiguredAIOptions, provider: AIProvide
 export function completionStatus(config: ConfiguredAIOptions, driver?: AIProvider): CompletionStatus {
   if (config.completion?.enabled === false)
     return { available: false, reason: 'ai.completion.enabled is false' }
+
   try {
     const provider = resolveAIProvider({ ...config, default: config.default || 'openai' }, driver ?? config.completion?.driver)
     const configuration = getAIProviderConfiguration({ ...config, default: config.default || 'openai' }, provider)
     if (!configuration.configured)
       return { available: false, provider, reason: `${provider} is not configured` }
+
     return { available: true, provider, model: completionModel(config, provider) }
   }
   catch (error) {
@@ -201,6 +215,7 @@ const SURFACE: Record<CompletionKind, string> = {
   note: 'a notes app. The person is writing a note.',
   prompt: 'a prompt editor. The person is writing a reusable instruction for an AI model. Continue it as the prompt\'s author would, as part of the prompt itself, never as an answer to it.',
   todo: 'a to-do list. The text is a single task title, so continue it with a short, concrete phrase of a few words.',
+  email: 'an email client. The person is composing or replying to an email. Continue naturally in their exact tone and brevity without repeating the greeting, subject, or signature.',
   text: 'a text editor.',
   code: 'a code editor.',
 }
@@ -237,6 +252,7 @@ function codeCompletionSystemPrompt(): string {
 export function completionSystemPrompt(kind: CompletionKind = 'text'): string {
   if (kind === 'code')
     return codeCompletionSystemPrompt()
+
   return [
     `You are the inline autocomplete engine of ${SURFACE[kind] ?? SURFACE.text}`,
     'The cursor sits at the marker <cursor/>. Reply with ONLY the text to insert at the cursor, inside <completion></completion> tags: a short, natural continuation that fits the voice and language of the writing.',
@@ -271,7 +287,7 @@ interface Prepared {
 }
 
 function prepare(input: CompleteInput, config: ConfiguredAIOptions): Prepared {
-  const kind: CompletionKind = input.kind === 'note' || input.kind === 'prompt' || input.kind === 'todo' || input.kind === 'code' ? input.kind : 'text'
+  const kind: CompletionKind = input.kind === 'note' || input.kind === 'prompt' || input.kind === 'todo' || input.kind === 'code' || input.kind === 'email' ? input.kind : 'text'
   const before = String(input.before ?? '').slice(-COMPLETION_BEFORE_CHARS)
   const after = String(input.after ?? '').slice(0, COMPLETION_AFTER_CHARS)
   const context = String(input.context ?? '').trim().slice(0, COMPLETION_CONTEXT_CHARS)
@@ -328,6 +344,7 @@ export function postProcessCompletion(raw: string, options: PostProcessOptions):
   const opening = text.trimStart().toLowerCase()
   if (opening && opening.length < '<completion>'.length && '<completion>'.startsWith(opening))
     return ''
+
   const tagged = /<completion>([\s\S]*?)(?:<\/completion>|$)/i.exec(text)
   if (tagged)
     text = tagged[1] ?? ''
@@ -351,11 +368,13 @@ export function postProcessCompletion(raw: string, options: PostProcessOptions):
   // continuation is the next line, and where it starts is part of it.
   if (kind === 'code')
     return finishCodeCompletion(text, before, after, maxTokens, truncated && final)
+
   text = leading + body.replace(/^(?:continuation|completion|output)\s*:\s*/i, '')
 
   // Wrapping quotes are the model quoting its answer, unless the writing is
   // itself inside a quotation.
   const trimmed = text.trim()
+
   if (trimmed.length > 1 && /^(["'“‘`]).*(["'”’`])$/s.test(trimmed) && !/["'“‘`]$/.test(before)) {
     text = (leading || '') + trimmed.slice(1, -1)
   }
@@ -371,6 +390,7 @@ export function postProcessCompletion(raw: string, options: PostProcessOptions):
 
   // Do not run into text that follows the cursor.
   const head = after.trimStart().slice(0, 12)
+
   if (head.length >= 3 || (head.length > 0 && /^[^\w\s]+$/.test(head))) {
     const at = text.indexOf(head)
     if (at >= 0)
@@ -396,6 +416,7 @@ export function postProcessCompletion(raw: string, options: PostProcessOptions):
 
   // Hard cap, on a word boundary.
   const maxChars = Math.min(400, maxTokens * 5)
+
   if (text.length > maxChars) {
     const sliced = text.slice(0, maxChars)
     const space = sliced.lastIndexOf(' ')
@@ -408,6 +429,7 @@ export function postProcessCompletion(raw: string, options: PostProcessOptions):
 function stripEcho(text: string, before: string): string {
   if (!before)
     return text
+
   const probe = text.trimStart()
   const lead = text.length - probe.length
   const max = Math.min(before.length, probe.length)
@@ -415,18 +437,22 @@ function stripEcho(text: string, before: string): string {
   // of it) that the answer starts with. Short overlaps are ordinary
   // continuations ("the" after "on the"), so they are not echoes.
   const minimum = before.length < 8 ? before.length : 8
+
   for (let length = max; length >= minimum && length > 0; length--) {
     if (probe.startsWith(before.slice(-length)))
       return probe.slice(length) === '' ? '' : text.slice(0, lead) + probe.slice(length)
   }
+
   // The model may also have dropped trailing whitespace from its echo.
   const stripped = before.trimEnd()
+
   if (stripped.length >= 8 && stripped !== before) {
     for (let length = Math.min(stripped.length, probe.length); length >= 8; length--) {
       if (probe.startsWith(stripped.slice(-length)))
         return probe.slice(length)
     }
   }
+
   return text
 }
 
@@ -439,6 +465,7 @@ function finishCodeCompletion(raw: string, before: string, after: string, maxTok
 
   // Do not run into code that follows the cursor: what is left of its line is already there.
   const head = (after.trimStart().split('\n')[0] ?? '').slice(0, 16)
+
   if (head.length >= 3) {
     const at = text.indexOf(head)
     if (at >= 0)
@@ -461,17 +488,20 @@ function finishCodeCompletion(raw: string, before: string, after: string, maxTok
   text = text.replace(/[ \t]+$/gm, '').replace(/\n+$/, '')
 
   const maxChars = Math.min(2000, maxTokens * 8)
+
   if (text.length > maxChars) {
     const cut = text.slice(0, maxChars)
     const newline = cut.lastIndexOf('\n')
     text = newline > 0 ? cut.slice(0, newline) : cut
   }
+
   return text.trim() ? text : ''
 }
 
 function firstSentence(text: string): string {
   const pattern = /[.!?]["')\]”’]*(?=\s|$)/g
   let match: RegExpExecArray | null
+
   // eslint-disable-next-line no-cond-assign
   while ((match = pattern.exec(text)) !== null) {
     const end = match.index + match[0].length
@@ -479,8 +509,10 @@ function firstSentence(text: string): string {
     // "e.g." and "Dr." end no sentence.
     if (match[0][0] === '.' && ABBREVIATIONS.test(upto))
       continue
+
     return text.slice(0, end)
   }
+
   return text
 }
 
@@ -491,6 +523,7 @@ function firstSentence(text: string): string {
 async function resolveConfig(runtime: CompleteRuntime): Promise<ConfiguredAIOptions> {
   if (runtime.config)
     return runtime.config
+
   const { ai } = await import('@stacksjs/config')
   return (ai ?? {}) as ConfiguredAIOptions
 }
@@ -541,6 +574,7 @@ export async function complete(input: CompleteInput, runtime: CompleteRuntime = 
     after: prepared.after,
   })
   const useCache = runtime.cache !== false
+
   if (useCache) {
     const hit = cacheGet(key)
     if (hit !== undefined)
@@ -607,8 +641,10 @@ export async function* completeStream(input: CompleteInput, runtime: CompleteRun
     after: prepared.after,
   })
   const useCache = runtime.cache !== false
+
   if (useCache) {
     const hit = cacheGet(key)
+
     if (hit !== undefined) {
       yield { completion: hit }
       return
@@ -633,11 +669,14 @@ export async function* completeStream(input: CompleteInput, runtime: CompleteRun
   let raw = ''
   let last = ''
   let finishReason: string | undefined
+
   for await (const event of stream(prepared.messages, options)) {
     throwIfAborted(input.signal)
+
     if (event.type === 'text') {
       raw += event.text
       const next = postProcessCompletion(raw, { before: prepared.before, after: prepared.after, kind: prepared.kind, maxTokens: prepared.maxTokens, final: false })
+
       if (next !== last && next.startsWith(last)) {
         last = next
         yield { completion: next }
