@@ -138,7 +138,9 @@ export default defineValidator({
 })
 ```
 
-- Built-in validators: `Unique` (`'Unique:table,column[,self|auth|param:<key>|<id>][,idColumn]'` or tuple), `Exists` (`'Exists:table,column'`), `UniqueEmail` (aliases: `unique`, `exists`, `unique-email`).
+- Built-in validators:
+  - DB-backed: `Unique` (`'Unique:table,column[,self|auth|param:<key>|<id>][,idColumn]'` or tuple), `Exists` (`'Exists:table,column'`), `UniqueEmail` (aliases: `unique`, `exists`, `unique-email`).
+  - Domain primitives: `Slug` (`'Slug[:min,max]'`), `SafeUrl` (`'SafeUrl[:https][,public]'` blocks non-HTTP(S) schemes and optionally localhost/private IPs), `Timezone` (IANA timezone via `Intl.DateTimeFormat`), `CurrencyCode` (`'CurrencyCode[:USD,EUR,...]'` ISO 4217 uppercase), `Uuid` (`'Uuid[:version]'` RFC 4122/9562), `MinorUnits` (`'MinorUnits[:positive|signed|min,max]'` safe integer cents, never floats). Aliases: `slug`, `safe-url`, `timezone`, `currency-code`, `uuid`, `minor-units`.
 - Semantics: sync `schema` rules run across all fields before any custom `validate()`/`transform()`; omitted PATCH fields skip `validate()` unless required or `runWhenEmpty: true`; return `true`/`void` to pass or `string`/`string[]`/`false` to fail; normalize explicitly via `transform(value, ctx)`; uncaught DB/runtime errors propagate as 500 (never 422); async DB validators never replace durable `UNIQUE`/FK constraints.
 - Codegen: `buddy generate` writes `storage/framework/auto-imports/validators.ts` and augments `StacksValidatorTypeRegistry` in `storage/framework/types/registries.d.ts`.
 - Non-HTTP actions: `validateActionPayload(data, validations)` from `@stacksjs/router` runs the same two-phase pipeline with `ctx.request === undefined`.

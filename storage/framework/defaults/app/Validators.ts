@@ -11,4 +11,10 @@ export default defineValidators({
   'unique': 'Unique',
   'exists': 'Exists',
   'unique-email': 'UniqueEmail',
+  'slug': 'Slug',
+  'safe-url': 'SafeUrl',
+  'timezone': 'Timezone',
+  'currency-code': 'CurrencyCode',
+  'uuid': 'Uuid',
+  'minor-units': 'MinorUnits',
 })

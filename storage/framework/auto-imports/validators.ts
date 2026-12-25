@@ -4,15 +4,27 @@
 // `ValidatorTypeMap` preserves each validator's inferred type without loading
 // validator modules eagerly at runtime.
 export const validators = {
+  'CurrencyCode': '../defaults/app/Validators/CurrencyCode.ts',
   'Exists': '../defaults/app/Validators/Exists.ts',
+  'MinorUnits': '../defaults/app/Validators/MinorUnits.ts',
+  'SafeUrl': '../defaults/app/Validators/SafeUrl.ts',
+  'Slug': '../defaults/app/Validators/Slug.ts',
+  'Timezone': '../defaults/app/Validators/Timezone.ts',
   'Unique': '../defaults/app/Validators/Unique.ts',
   'UniqueEmail': '../defaults/app/Validators/UniqueEmail.ts',
+  'Uuid': '../defaults/app/Validators/Uuid.ts',
 } as const
 
 export interface ValidatorTypeMap {
+  'CurrencyCode': typeof import('../defaults/app/Validators/CurrencyCode.ts')['default']
   'Exists': typeof import('../defaults/app/Validators/Exists.ts')['default']
+  'MinorUnits': typeof import('../defaults/app/Validators/MinorUnits.ts')['default']
+  'SafeUrl': typeof import('../defaults/app/Validators/SafeUrl.ts')['default']
+  'Slug': typeof import('../defaults/app/Validators/Slug.ts')['default']
+  'Timezone': typeof import('../defaults/app/Validators/Timezone.ts')['default']
   'Unique': typeof import('../defaults/app/Validators/Unique.ts')['default']
   'UniqueEmail': typeof import('../defaults/app/Validators/UniqueEmail.ts')['default']
+  'Uuid': typeof import('../defaults/app/Validators/Uuid.ts')['default']
 }
 
 export type DefaultValidatorAliases = typeof import('../defaults/app/Validators.ts')['default']
