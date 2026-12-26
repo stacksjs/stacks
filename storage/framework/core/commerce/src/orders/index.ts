@@ -62,7 +62,7 @@ export {
 export type { UpdateOrderOptions } from './update'
 
 // Full & partial order refund orchestration.
-export { RefundIncompleteError, refundOrder, REFUNDS_SCHEMA_SQL } from './refund'
+export { RefundIncompleteError, RefundNotMadeError, refundOrder, REFUNDS_SCHEMA_SQL, RefundUnconfirmedError, resolveRefund, retryUnconfirmedRefunds } from './refund'
 export type {
   RefundOrderInput,
   RefundOrderResult,

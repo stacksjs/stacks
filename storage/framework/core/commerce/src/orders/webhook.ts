@@ -53,7 +53,7 @@ import { handleLicensePaymentEvent } from '../licensing/service'
 import { completeUpsellPayment } from '../upsells'
 import { adjustInventoryOnConnection } from '../utils/inventory-adjustment'
 import { emitOrderCancelled, emitOrderPaid, emitOrderPartiallyRefunded, emitOrderPaymentNeedsRefund, emitOrderRefunded, emitOrderRefundFailed } from './events'
-import { isMissingTableError, refundLedgerSupport, refundRows, restock, settleOrderRefunds, unitsLeftToRestock } from './refund-ledger'
+import { carryOutPlannedRestock, isMissingTableError, refundLedgerSupport, refundRows, restock, settleOrderRefunds, unitsLeftToRestock } from './refund-ledger'
 import { applyUnmatchedPaymentEvents, keepUnmatchedPaymentEvent } from './unmatched-events'
 
 async function loadOrder(orderId: unknown): Promise<Record<string, unknown> | null> {
@@ -307,6 +307,9 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<boolean> {
     if (own && own.status !== 'failed') {
       if (own.status === 'pending') {
         await confirmRefundRow(trx, own, event.refundId ?? null, now)
+        // The request that asked for it may have died before moving the stock.
+        if (support === 'full')
+          await carryOutPlannedRestock(trx, own.id, now)
         const settled = await settleOrderRefunds(trx, orderId, now, { support, markPartial: true })
         emit = { orderId, amount: Number(own.amount), full: settled.orderStatus === 'REFUNDED' }
       }
@@ -322,8 +325,11 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<boolean> {
       const outstanding = refundAmount === 0 ? rows.filter(row => row.status === 'pending') : []
       if (outstanding.length === 0)
         return
-      for (const row of outstanding)
+      for (const row of outstanding) {
         await confirmRefundRow(trx, row, null, now)
+        if (support === 'full')
+          await carryOutPlannedRestock(trx, row.id, now)
+      }
       const settled = await settleOrderRefunds(trx, orderId, now, { support, markPartial: true })
       emit = { orderId, amount: outstanding.reduce((sum, row) => sum + Number(row.amount), 0), full: settled.orderStatus === 'REFUNDED' }
       return

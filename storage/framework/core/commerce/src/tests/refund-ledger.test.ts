@@ -4,7 +4,8 @@ import { db } from '@stacksjs/database'
 import { migrateFrameworkFeatureTables } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { placeOrder } from '../orders/place-order'
-import { RefundIncompleteError, refundOrder } from '../orders/refund'
+import { PaymentProviderError } from '@stacksjs/payments'
+import { RefundIncompleteError, refundOrder, RefundUnconfirmedError, resolveRefund, retryUnconfirmedRefunds } from '../orders/refund'
 import { resetRefundLedgerSupport } from '../orders/refund-ledger'
 import { applyAllUnmatchedPaymentEvents } from '../orders/unmatched-events'
 import { handleCommercePaymentEvent } from '../orders/webhook'
@@ -45,6 +46,7 @@ let events = 0
 function event(type: PaymentEvent['type'], reference: string, overrides: Partial<PaymentEvent> = {}): PaymentEvent {
   return { provider: 'adyen', id: `evt_${++events}`, type, providerType: 'test', reference, merchantReference: null, amount: null, reason: null, raw: { shopper: 'secret' }, ...overrides }
 }
+const refused = () => new PaymentProviderError('adyen', 422, 'No such charge')
 const usd = (amount: number) => ({ amount, currency: 'usd' })
 
 async function insert(table: string, values: Record<string, unknown>): Promise<number> {
@@ -194,9 +196,86 @@ describe('restocking', () => {
 
   it('does not count what a refused refund would have put back', async () => {
     const s = await seed()
-    await expect(refundOrder({ orderId: s.order, restockItems: true, refundPayment: async () => { throw new Error('503') } })).rejects.toThrow('503')
+    await expect(refundOrder({ orderId: s.order, restockItems: true, refundPayment: async () => { throw refused() } })).rejects.toThrow('No such charge')
     await refundOrder({ orderId: s.order, restockItems: true })
     expect((await state(s)).stock).toBe(10)
+  })
+})
+
+describe('a refund the gateway never answered for', () => {
+  const timeout = async () => { throw new Error('socket hang up') }
+  /** Move a refund into the past, as if its process had died that long ago. */
+  const age = (minutes: number) => {
+    const then = formatDate(new Date(Date.now() - minutes * 60_000))
+    return db.updateTable('refunds' as any).set({ created_at: then, updated_at: then } as any).where('status', '=', 'pending').execute()
+  }
+  const refunds = async () => await db.selectFrom('refunds' as any).selectAll().orderBy('id', 'asc').execute() as any[]
+
+  it('keeps its amount reserved, and a repeat under the same key settles it without a second refund', async () => {
+    const s = await seed()
+    const keys: string[] = []
+    const lost = await refundOrder({ orderId: s.order, restockItems: true, refundPayment: async (c) => { keys.push(c.idempotencyKey); throw new Error('socket hang up') } }).catch(error => error)
+    expect(lost).toBeInstanceOf(RefundUnconfirmedError)
+    expect(lost.result).toMatchObject({ pending: true, remainingRefundableCents: 0 })
+    expect(await state(s)).toMatchObject({ order: 'PROCESSING', payment: 'succeeded', refunded: 5000, stock: 10 })
+    await expect(refundOrder({ orderId: s.order })).rejects.toThrow('no remaining refundable balance')
+
+    const again = { orderId: s.order, restockItems: true, idempotencyKey: lost.idempotencyKey, refundPayment: async (c: { idempotencyKey: string }) => { keys.push(c.idempotencyKey); return { refundId: 're_1' } } }
+    await expect(refundOrder(again)).rejects.toThrow('in progress')
+    await age(5)
+    expect(await refundOrder(again)).toMatchObject({ orderStatus: 'REFUNDED', refundAmountCents: 5000, providerRefundId: 're_1' })
+    expect(await state(s)).toMatchObject({ order: 'REFUNDED', payment: 'refunded', refunded: 5000, stock: 10 })
+    expect(new Set(keys).size).toBe(1)
+    expect(keys).toHaveLength(2)
+    expect(await refunds()).toHaveLength(1)
+  })
+
+  it('is found and repeated after its process died before asking, putting the stock back once', async () => {
+    const s = await seed()
+    const never = refundOrder({ orderId: s.order, restockItems: true, refundPayment: () => new Promise(() => {}) })
+    void never
+    while ((await refunds()).length === 0)
+      await Bun.sleep(5)
+    const ask = async () => ({ refundId: 're_2', status: 'succeeded' })
+    expect(await retryUnconfirmedRefunds({ refundPayment: ask })).toMatchObject({ settled: [], unconfirmed: [] })
+
+    await age(20)
+    const id = Number((await refunds())[0].id)
+    expect(await retryUnconfirmedRefunds({ refundPayment: timeout })).toMatchObject({ unconfirmed: [id] })
+    await age(20)
+    expect(await retryUnconfirmedRefunds({ refundPayment: ask })).toMatchObject({ settled: [id] })
+    expect(await state(s)).toMatchObject({ order: 'REFUNDED', refunded: 5000, stock: 10 })
+  })
+
+  it('is settled by the webhook, stock included, when the request died', async () => {
+    const s = await seed()
+    void refundOrder({ orderId: s.order, restockItems: true, refundPayment: () => new Promise(() => {}) })
+    while ((await refunds()).length === 0)
+      await Bun.sleep(5)
+    await handleCommercePaymentEvent(event('refund.succeeded', 'psp_1', { refundId: 'rf_1', amount: usd(5000) }))
+    expect(await state(s)).toMatchObject({ order: 'REFUNDED', refunded: 5000, stock: 10 })
+  })
+
+  it('is left for a person once the gateway may have forgotten the key', async () => {
+    const s = await seed()
+    await refundOrder({ orderId: s.order, idempotencyKey: 'old', refundPayment: timeout }).catch(() => {})
+    await age(25 * 60)
+    const id = Number((await refunds())[0].id)
+    expect(await retryUnconfirmedRefunds({ refundPayment: timeout })).toMatchObject({ tooOld: [id], settled: [] })
+    await expect(refundOrder({ orderId: s.order, idempotencyKey: 'old', refundPayment: timeout })).rejects.toThrow('too old to repeat')
+
+    expect(await resolveRefund(id, 'failed')).toBe(true)
+    expect(await resolveRefund(id, 'failed')).toBe(false)
+    expect(await state(s)).toMatchObject({ order: 'PROCESSING', refunded: 0 })
+    expect(await refundOrder({ orderId: s.order })).toMatchObject({ orderStatus: 'REFUNDED' })
+  })
+
+  it('releases only the payments after the one without an answer', async () => {
+    const s = await seed()
+    const upsell = await insert('payments', { order_id: s.order, transaction_id: 'psp_upsell', amount: 1200, method: 'creditCard', status: 'succeeded' })
+    await expect(refundOrder({ orderId: s.order, refundPayment: timeout })).rejects.toBeInstanceOf(RefundUnconfirmedError)
+    expect((await state(s)).refunded).toBe(5000)
+    expect(Number((await row('payments', upsell)).refund_amount)).toBe(0)
   })
 })
 
@@ -240,7 +319,7 @@ describe('an order paid in two payments', () => {
       idempotencyKey: 'whole',
       refundPayment: async (c: { transactionId: string | null, amountCents: number }) => {
         if (c.transactionId === 'psp_upsell' && broken)
-          throw new Error('gateway 500')
+          throw refused()
         seen.push(c.amountCents)
         return { refundId: `re_${seen.length}` }
       },

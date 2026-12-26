@@ -331,14 +331,14 @@ describe('@stacksjs/commerce deep edge cases — order state machine & refunds',
     // Cannot exceed remaining 2000 cents
     await expect(refundOrder({ orderId, amountCents: 2001 })).rejects.toThrow('exceeds remaining refundable balance')
 
-    // Gateway failure aborts before mutating DB state
+    // A gateway refusal leaves the balance as it was
     await expect(refundOrder({
       orderId,
       amountCents: 500,
       refundPayment: async () => {
-        throw new Error('Stripe timeout')
+        throw Object.assign(new Error('Stripe refused it'), { statusCode: 400 })
       },
-    })).rejects.toThrow('Stripe timeout')
+    })).rejects.toThrow('Stripe refused it')
 
     // Remaining balance is still 2000 -> omit amountCents to refund full remaining balance & restock
     const second = await refundOrder({

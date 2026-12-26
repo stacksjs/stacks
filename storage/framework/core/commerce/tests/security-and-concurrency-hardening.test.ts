@@ -95,16 +95,16 @@ describe('commerce security, accuracy & concurrency hardening', () => {
     }).execute()
     await db.insertInto('order_items').values({ order_id: Number(ord.id), product_id: Number(prod.id), quantity: 1, price: 5000 }).execute()
 
-    // 1. Gateway failure must release reserved refund_amount and mark refund row failed
+    // 1. A refusal must release reserved refund_amount and mark refund row failed
     await expect(refundOrder({
       orderId: Number(ord.id),
       amountCents: 5000,
       idempotencyKey: 'idem-fail-1',
       restockItems: true,
       refundPayment: async () => {
-        throw new Error('Stripe gateway 502')
+        throw Object.assign(new Error('Stripe refused it'), { statusCode: 402 })
       },
-    })).rejects.toThrow('Stripe gateway 502')
+    })).rejects.toThrow('Stripe refused it')
 
     const payAfterFail = await db.selectFrom('payments').where('order_id', '=', Number(ord.id)).selectAll().executeTakeFirst() as { refund_amount: number }
     expect(Number(payAfterFail.refund_amount)).toBe(0)

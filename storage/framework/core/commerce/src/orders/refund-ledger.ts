@@ -31,7 +31,10 @@ export interface RefundRow {
   provider_refund_id: string | null
   idempotency_key: string | null
   status: string
-  /** JSON `RestockedItem[]`; absent on a table made before the column. */
+  /**
+   * JSON: `{ planned: RestockedItem[] }` until the stock moves, then the
+   * `RestockedItem[]` that did. Absent on a table made before the column.
+   */
   restocked_items?: string | null
   /** The order's status when the refund was asked for. */
   order_status_before?: string | null
@@ -98,16 +101,34 @@ export async function refundRows(trx: any, column: 'order_id' | 'payment_id', id
   return await trx.selectFrom('refunds').where(column, '=', id).orderBy('id', 'asc').selectAll().execute() as RefundRow[]
 }
 
-function parseRestocked(row: RefundRow): RestockedItem[] {
-  if (!row.restocked_items)
-    return []
+function parseRestocked(row: Pick<RefundRow, 'restocked_items'>): { moved: RestockedItem[], planned: RestockedItem[] } {
   try {
-    const items = JSON.parse(row.restocked_items)
-    return Array.isArray(items) ? items : []
+    const items = JSON.parse(row.restocked_items || '[]')
+    return { moved: Array.isArray(items) ? items : [], planned: Array.isArray(items?.planned) ? items.planned : [] }
   }
   catch {
-    return []
+    return { moved: [], planned: [] }
   }
+}
+
+/** What `restocked_items` holds while a refund has yet to put its units back. */
+export function plannedRestock(items: readonly RestockedItem[]): string | null {
+  return items.length > 0 ? JSON.stringify({ planned: items }) : null
+}
+
+/**
+ * Put back the units a refund planned to, once: whoever finishes the refund
+ * first does it, whether that is the request, a repeat of it, or the webhook.
+ * Returns the units the refund has put back, now or before.
+ */
+export async function carryOutPlannedRestock(trx: any, refundId: number, now: string): Promise<RestockedItem[]> {
+  const row = await trx.selectFrom('refunds').where('id', '=', refundId).select(['restocked_items']).executeTakeFirst() as { restocked_items?: string | null } | undefined
+  const { moved, planned } = parseRestocked(row ?? {})
+  if (planned.length === 0)
+    return moved
+  const restocked = await restock(trx, planned, now)
+  await trx.updateTable('refunds').set({ restocked_items: JSON.stringify(planned) }).where('id', '=', refundId).execute()
+  return restocked
 }
 
 /** Units sold on an order and not yet put back by a refund, by product. */
@@ -129,10 +150,11 @@ export async function unitsLeftToRestock(trx: any, orderId: number, support: Led
   }
   if (support !== 'full')
     return left
-  // A failed refund still counts: the goods came back whether or not the
-  // money went out. One whose goods never moved has its list cleared.
+  // Units that moved count even when the refund failed: the goods came back
+  // whether or not the money went out. A plan counts while its refund is alive.
   for (const row of await refundRows(trx, 'order_id', orderId)) {
-    for (const item of parseRestocked(row)) {
+    const { moved, planned } = parseRestocked(row)
+    for (const item of row.status === 'pending' ? [...moved, ...planned] : moved) {
       if (left.has(item.productId))
         left.set(item.productId, Math.max(0, left.get(item.productId)! - item.quantity))
     }

@@ -46,6 +46,7 @@ import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
 import { percentOf } from '../discounts/engine'
+import { wasRefusedByProvider } from '../utils/provider-refusal'
 
 /** Order statuses an offer is never shown to or taken on. */
 const CLOSED_ORDER_STATUSES = new Set(['CANCELLED', 'CANCELED', 'REFUNDED', 'FAILED'])
@@ -181,21 +182,9 @@ export class UpsellNotChargedError extends Error {
   }
 }
 
-/**
- * Whether an error from a charger says the payment was turned down. A provider
- * that answered with a 4xx refused it. Everything else - a timeout, a dropped
- * connection, a 5xx, an error nobody recognises - leaves open whether the card
- * was charged. 408 and 409 are the 4xx that do too: a request that ran out of
- * time, and one still being worked on.
- */
+/** Whether an error from a charger says no money was taken. */
 function wasRefused(error: unknown): boolean {
-  if (error instanceof UpsellNotChargedError)
-    return true
-  const e = error as { name?: string, status?: unknown, statusCode?: unknown } | null
-  if (e?.name === 'PaymentUnsupportedError')
-    return true
-  const status = Number(e?.status ?? e?.statusCode)
-  return status >= 400 && status < 500 && status !== 408 && status !== 409
+  return error instanceof UpsellNotChargedError || wasRefusedByProvider(error)
 }
 
 /**
