@@ -357,8 +357,13 @@ export class DateTime {
     const norm = dateFromParts(year, month - 1, day, hour, minute, second, ms, true)
     const pad2 = (n: number) => String(n).padStart(2, '0')
     const iso = `${String(norm.getUTCFullYear()).padStart(4, '0')}-${pad2(norm.getUTCMonth() + 1)}-${pad2(norm.getUTCDate())}T${pad2(norm.getUTCHours())}:${pad2(norm.getUTCMinutes())}:${pad2(norm.getUTCSeconds())}`
-    const utcDate = zonedTimeToUtc(iso, tz)
+    // An hour the clocks repeat has two instants. Keep the one on this date's
+    // side of the change: `startOfHour()` of the second 1:30 is the second 1:00,
+    // not the first, an hour before it.
     const remMs = norm.getUTCMilliseconds()
+    const offset = zoneOffsetMinutes(this.date, tz)
+    const sameSide = new Date(norm.getTime() - remMs - offset * 60_000)
+    const utcDate = zoneOffsetMinutes(sameSide, tz) === offset ? sameSide : zonedTimeToUtc(iso, tz)
     return this.cloneWithDate(remMs === 0 ? utcDate : new Date(utcDate.getTime() + remMs))
   }
 

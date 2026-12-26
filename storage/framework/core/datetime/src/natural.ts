@@ -4,6 +4,8 @@
  * "next tue 2:30pm", "fri evening", "jan 15 14:00").
  */
 
+import { zonedTimeToUtc, zoneOffsetMinutes } from './zone'
+
 const WEEKDAYS: Readonly<Record<string, number>> = {
   sun: 0,
   sunday: 0,
@@ -102,19 +104,41 @@ function parseClockToken(text: string): ParsedClock | null {
   return { hours, minutes }
 }
 
-function applyClock(base: Date, clock: ParsedClock | null, fallbackHours = 9): Date {
-  const out = new Date(base.getTime())
-  if (clock)
-    out.setHours(clock.hours, clock.minutes, 0, 0)
-  else
-    out.setHours(fallbackHours, 0, 0, 0)
-  return out
+export interface NaturalDateOptions {
+  /**
+   * IANA zone whose clock the words refer to, such as the user's own on a
+   * server. Default: this process's zone.
+   */
+  timeZone?: string
 }
 
-export function parseNaturalDate(input: string, now = new Date()): Date | null {
+/**
+ * Read a time a person typed: "in 3h", "tomorrow 9am", "fri evening".
+ *
+ * The result is after `now`, except for a date written with its year, which is
+ * returned as written. `null` when the text is not understood, or when it
+ * names a time today that has already gone by ("today 3pm" in the evening).
+ */
+export function parseNaturalDate(input: string, now = new Date(), options: NaturalDateOptions = {}): Date | null {
   const raw = String(input || '').trim().toLowerCase().replace(/\s+/g, ' ')
   if (!raw)
     return null
+
+  const { timeZone } = options
+  // Days and clock times are worked out on a calendar held as if it were UTC,
+  // so no step in between can fall into a DST gap, and `at` turns the finished
+  // reading into the instant.
+  const today = wallClock(now, timeZone)
+  const at = (day: Date, clock: ParsedClock | null): Date => {
+    const { hours, minutes } = clock ?? MORNING
+    const reading = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hours, minutes))
+    const iso = reading.toISOString().slice(0, 19)
+    // An ISO time with no offset is read in the process's zone.
+    return timeZone ? zonedTimeToUtc(iso, timeZone) : new Date(iso)
+  }
+  const dayFrom = (days: number): Date => new Date(today.getTime() + days * DAY_MS)
+  const ahead = (date: Date): boolean => date.getTime() > now.getTime()
+  const nextFullHour = (): Date => new Date(now.getTime() - sinceFullHour(now, today) + HOUR_MS)
 
   // 1. Relative offset: "in 30m", "in 2 hours", "in 3 days", "in 1 week", "+2h", "2d"
   const relMatch = raw.match(/^(?:in\s+|\+)?(\d+)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|wk|wks|week|weeks)$/)
@@ -125,87 +149,69 @@ export function parseNaturalDate(input: string, now = new Date()): Date | null {
     if (!Number.isFinite(amount) || amount <= 0)
       return null
 
-    const d = new Date(now.getTime())
-    if (unit.startsWith('m'))
-      d.setMinutes(d.getMinutes() + amount)
-    else if (unit.startsWith('h'))
-      d.setHours(d.getHours() + amount)
-    else if (unit.startsWith('d'))
-      d.setDate(d.getDate() + amount)
-    else if (unit.startsWith('w'))
-      d.setDate(d.getDate() + amount * 7)
-    d.setSeconds(0, 0)
-    return d
+    // Hours and minutes are elapsed time; days and weeks keep the clock time.
+    if (unit.startsWith('m') || unit.startsWith('h')) {
+      const d = new Date(now.getTime() + amount * (unit.startsWith('m') ? 60_000 : HOUR_MS))
+      d.setSeconds(0, 0)
+      return Number.isFinite(d.getTime()) ? d : null
+    }
+
+    const day = dayFrom(unit.startsWith('d') ? amount : amount * 7)
+    return Number.isFinite(day.getTime()) ? at(day, { hours: today.getUTCHours(), minutes: today.getUTCMinutes() }) : null
   }
 
   // 2. Named shortcuts
-  if (raw === 'later' || raw === 'later today') {
-    const d = new Date(now.getTime() + 3 * 3_600_000)
-    d.setMinutes(0, 0, 0)
-    return d
-  }
+  if (raw === 'later' || raw === 'later today')
+    return new Date(now.getTime() - sinceFullHour(now, today) + 3 * HOUR_MS)
 
   if (raw === 'tonight' || raw === 'this evening') {
-    const d = applyClock(now, { hours: 18, minutes: 0 })
-    if (d.getTime() <= now.getTime())
-      d.setHours(20, 0, 0, 0)
-    return d
+    return [at(today, { hours: 18, minutes: 0 }), at(today, { hours: 20, minutes: 0 }), nextFullHour()].find(ahead)!
   }
 
   if (raw === 'this weekend' || raw === 'weekend') {
-    const d = new Date(now.getTime())
-    const daysToSat = ((6 - d.getDay()) + 7) % 7 || 7
-    d.setDate(d.getDate() + daysToSat)
-    return applyClock(d, { hours: 9, minutes: 0 })
+    const toSaturday = (6 - today.getUTCDay() + 7) % 7
+    // On a Sunday, what is left of this weekend comes first.
+    const days = today.getUTCDay() === 0 ? [0, 6] : [toSaturday, toSaturday + 1, toSaturday + 7]
+    return days.map(offset => at(dayFrom(offset), MORNING)).find(ahead)!
   }
 
-  if (raw === 'next week') {
-    const d = new Date(now.getTime())
-    const daysToMon = ((8 - d.getDay()) % 7) || 7
-    d.setDate(d.getDate() + daysToMon)
-    return applyClock(d, { hours: 9, minutes: 0 })
-  }
+  if (raw === 'next week')
+    return at(dayFrom(((8 - today.getUTCDay()) % 7) || 7), MORNING)
 
-  if (raw === 'next month') {
-    const d = new Date(now.getFullYear(), now.getMonth() + 1, 1, 9, 0, 0, 0)
-    return d
-  }
+  if (raw === 'next month')
+    return at(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1)), MORNING)
 
   // 3. "today [time]" / "tomorrow [time]"
   const dayWord = raw.match(/^(today|tomorrow|tmr|tmrw)(?:\s+(.*))?$/)
 
   if (dayWord) {
-    const d = new Date(now.getTime())
-    if (dayWord[1] !== 'today')
-      d.setDate(d.getDate() + 1)
     const clock = dayWord[2] ? parseClockToken(dayWord[2]) : null
     if (dayWord[2] && !clock)
       return null
+    if (dayWord[1] !== 'today')
+      return at(dayFrom(1), clock)
 
-    return applyClock(d, clock, 9)
+    const asked = at(today, clock)
+    if (ahead(asked))
+      return asked
+    // "today" alone is any time that is left of it.
+    const next = nextFullHour()
+    return !clock && wallClock(next, timeZone).getUTCDate() === today.getUTCDate() ? next : null
   }
 
   // 4. "[next|this] <weekday> [time]"
   const wdMatch = raw.match(/^(?:(next|this)\s+)?(sun|sunday|mon|monday|tue|tues|tuesday|wed|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday)(?:\s+(.*))?$/)
 
   if (wdMatch) {
-    const qualifier = wdMatch[1]
-    const targetDay = WEEKDAYS[wdMatch[2]!]!
     const clock = wdMatch[3] ? parseClockToken(wdMatch[3]) : null
     if (wdMatch[3] && !clock)
       return null
 
-    const d = new Date(now.getTime())
-    let delta = (targetDay - d.getDay() + 7) % 7
-    if (delta === 0)
-      delta = qualifier === 'this' ? 0 : 7
-    else if (qualifier === 'next' && delta < 7 && d.getDay() > targetDay)
-      delta += 0
-    d.setDate(d.getDate() + delta)
-    const result = applyClock(d, clock, 9)
-    if (result.getTime() <= now.getTime())
-      result.setDate(result.getDate() + 7)
-    return result
+    // The day itself counts while its time is still ahead: "wed 10pm" on a
+    // Wednesday evening is tonight. "next wed" is not.
+    const delta = (WEEKDAYS[wdMatch[2]!]! - today.getUTCDay() + 7) % 7
+    const days = delta === 0 && wdMatch[1] === 'next' ? [7] : [delta, delta + 7]
+    return days.map(offset => at(dayFrom(offset), clock)).find(ahead) ?? null
   }
 
   // 5. "<month> <day> [year] [time]" (e.g., "jan 15", "dec 28 2pm")
@@ -214,50 +220,63 @@ export function parseNaturalDate(input: string, now = new Date()): Date | null {
   if (monthMatch && monthMatch[1]! in MONTHS) {
     const month = MONTHS[monthMatch[1]!]!
     const day = Number(monthMatch[2])
-    const explicitYear = monthMatch[3] ? Number(monthMatch[3]) : undefined
     const clock = monthMatch[4] ? parseClockToken(monthMatch[4]) : null
     if (monthMatch[4] && !clock)
       return null
-    if (day < 1 || day > 31)
-      return null
 
-    const year = explicitYear ?? now.getFullYear()
-    const d = applyClock(new Date(year, month, day, 9, 0, 0, 0), clock, 9)
-    if (d.getMonth() !== month || d.getDate() !== day)
-      return null
+    if (monthMatch[3]) {
+      const date = calendarDay(Number(monthMatch[3]), month, day)
+      return date && at(date, clock)
+    }
 
-    if (!explicitYear && d.getTime() <= now.getTime())
-      d.setFullYear(year + 1)
-    return d
+    // The next year that has the day: February 29 can be eight years away.
+    for (let year = today.getUTCFullYear(); year <= today.getUTCFullYear() + 8; year++) {
+      const date = calendarDay(year, month, day)
+      const result = date && at(date, clock)
+      if (result && ahead(result))
+        return result
+    }
+    return null
   }
 
   // 6. ISO date with optional time: "2027-01-10" or "2027-01-10 9am"
   const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[\st]+(.*))?$/)
 
   if (isoMatch) {
-    const year = Number(isoMatch[1])
-    const month = Number(isoMatch[2]) - 1
-    const day = Number(isoMatch[3])
     const clock = isoMatch[4] ? parseClockToken(isoMatch[4]) : null
     if (isoMatch[4] && !clock)
       return null
 
-    const d = applyClock(new Date(year, month, day, 9, 0, 0, 0), clock, 9)
-    if (d.getFullYear() !== year || d.getMonth() !== month || d.getDate() !== day)
-      return null
-
-    return d
+    const date = calendarDay(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]))
+    return date && at(date, clock)
   }
 
   // 7. Bare clock time today (or tomorrow if already passed): "3pm", "14:30"
   const bareClock = parseClockToken(raw)
 
-  if (bareClock) {
-    const d = applyClock(now, bareClock)
-    if (d.getTime() <= now.getTime())
-      d.setDate(d.getDate() + 1)
-    return d
-  }
+  if (bareClock)
+    return [at(today, bareClock), at(dayFrom(1), bareClock)].find(ahead) ?? null
 
   return null
+}
+
+const DAY_MS = 86_400_000
+const HOUR_MS = 3_600_000
+const MORNING: ParsedClock = { hours: 9, minutes: 0 }
+
+/** What the zone's clock shows at `instant`, held as if it were UTC. */
+function wallClock(instant: Date, timeZone: string | undefined): Date {
+  const offsetMinutes = timeZone ? zoneOffsetMinutes(instant, timeZone) : -instant.getTimezoneOffset()
+  return new Date(instant.getTime() + offsetMinutes * 60_000)
+}
+
+/** How long ago the clock in `wall` last showed a full hour. */
+function sinceFullHour(now: Date, wall: Date): number {
+  return wall.getUTCMinutes() * 60_000 + now.getUTCSeconds() * 1000 + now.getUTCMilliseconds()
+}
+
+/** The day as if it were UTC, or null when the month does not have it. */
+function calendarDay(year: number, month: number, day: number): Date | null {
+  const date = new Date(Date.UTC(year, month, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month && date.getUTCDate() === day ? date : null
 }

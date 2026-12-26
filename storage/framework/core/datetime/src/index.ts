@@ -3,6 +3,7 @@ export type { DiffForHumansOptions } from './now'
 export { format } from './format'
 export { parse } from './parse'
 export { parseNaturalDate } from './natural'
+export type { NaturalDateOptions } from './natural'
 
 /**
  * Format a date using a token-based format string.
