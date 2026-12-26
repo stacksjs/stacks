@@ -67,15 +67,23 @@ export default new Action({
     if (!existing)
       return commerceNotFound('Gift card', id)
 
+    // Only a balance being changed is held to this. A card reloaded past what
+    // it was issued with is in order, and its other details can still be edited.
+    const stored = existing as unknown as Record<string, unknown>
+    const changesBalance = ['initial_balance', 'current_balance'].some((field) => {
+      const value = data[field]
+      return value !== undefined && value !== null && value !== '' && Number(value) !== Number(stored[field])
+    })
     const mergedInitial = data.initial_balance !== undefined && data.initial_balance !== null && data.initial_balance !== ''
       ? Number(data.initial_balance)
-      : Number((existing as unknown as Record<string, unknown>).initial_balance)
+      : Number(stored.initial_balance)
     const mergedCurrent = data.current_balance !== undefined && data.current_balance !== null && data.current_balance !== ''
       ? Number(data.current_balance)
-      : Number((existing as unknown as Record<string, unknown>).current_balance)
+      : Number(stored.current_balance)
 
     if (
-      Number.isFinite(mergedInitial)
+      changesBalance
+      && Number.isFinite(mergedInitial)
       && Number.isFinite(mergedCurrent)
       && mergedCurrent > mergedInitial
     ) {

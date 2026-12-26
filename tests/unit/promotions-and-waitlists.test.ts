@@ -126,6 +126,17 @@ test('gift card writes reject blank balances and preserve omitted amounts', asyn
   expect(await giftCards.fetchById(id)).toMatchObject({ currentBalance: 300, initialBalance: 300 })
 })
 
+test('a gift card reloaded past what it was issued with can still be edited', async () => {
+  const created = await giftCardStore.handle(request({ initialBalance: 300, isReloadable: true }))
+  const { id } = await created.json() as { id: number }
+  expect((await giftCardUpdateBalance.handle(request({ amount: 200 }, id))).status).toBe(200)
+  expect((await giftCardUpdate.handle(request({ code: 'reloaded' }, id))).status).toBe(200)
+  // A form that sends every field back unchanged.
+  expect((await giftCardUpdate.handle(request({ code: 'again', initialBalance: 300, currentBalance: 500 }, id))).status).toBe(200)
+  expect((await giftCardUpdate.handle(request({ currentBalance: 600 }, id))).status).toBe(422)
+  expect(await giftCards.fetchById(id)).toMatchObject({ code: 'again', currentBalance: 500 })
+})
+
 test('gift card writes reject ambiguous activation or customer changes', async () => {
   for (const change of [{ isActive: true, is_active: false }, { customerId: [1] }, { customerId: 1, customer_id: 2 }]) {
     expect((await giftCardStore.handle(request({ ...change, initialBalance: 100 }))).status).toBe(422)
