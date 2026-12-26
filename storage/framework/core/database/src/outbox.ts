@@ -397,14 +397,16 @@ export const Outbox: OutboxService = {
     let preClaimed = false
     if (dialect === 'postgres') {
       // Claim due rows atomically with FOR UPDATE SKIP LOCKED so concurrent
-      // workers do not contend on the same batch of rows.
+      // workers do not contend on the same batch of rows. An attempt is counted
+      // when a message is delivered, not here: a relay that stops part way
+      // through its batch has not tried the messages it never reached.
       const pgParams = topic
         ? [leaseUntilIso, nowIso, topic, limit]
         : [leaseUntilIso, nowIso, limit]
       candidates = await execQuery(
         dbHandle,
         `UPDATE outbox_messages
-         SET status = 'processing', attempts = attempts + 1, locked_until = ?
+         SET status = 'processing', locked_until = ?
          WHERE id IN (
            SELECT id FROM outbox_messages
            WHERE ${whereClause}
@@ -441,17 +443,18 @@ export const Outbox: OutboxService = {
       let attemptNumber: number
       let rowLeaseUntil = leaseUntilIso
       if (preClaimed) {
-        attemptNumber = Number(row.attempts ?? 1)
+        const priorAttempts = Number(row.attempts ?? 0)
+        attemptNumber = priorAttempts + 1
         // The batch was claimed under one lease and is delivered one at a time.
         // Start each message on a full lease, and leave it alone if the wait
         // was long enough for another relay to have taken it.
         rowLeaseUntil = new Date(currentDate().getTime() + safeLeaseMs).toISOString()
-        const renewed = rowLeaseUntil === leaseUntilIso ? 1 : await execWrite(
+        const started = await execWrite(
           dbHandle,
-          `UPDATE outbox_messages SET locked_until = ? WHERE id = ? AND status = 'processing' AND attempts = ? AND locked_until = ?`,
-          [rowLeaseUntil, row.id, attemptNumber, leaseUntilIso],
+          `UPDATE outbox_messages SET attempts = attempts + 1, locked_until = ? WHERE id = ? AND status = 'processing' AND attempts = ? AND locked_until = ?`,
+          [rowLeaseUntil, row.id, priorAttempts, leaseUntilIso],
         )
-        if (renewed === 0) continue
+        if (started === 0) continue
       }
       else {
         const claimNow = currentDate()

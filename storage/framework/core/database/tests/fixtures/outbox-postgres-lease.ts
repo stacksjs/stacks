@@ -30,8 +30,10 @@ const db: any = sqlite
 try {
   await Outbox.ensureTable(db)
   const start = Date.now()
+  // One try each: a message claimed with a batch but never reached has not used
+  // its try, so the relay that takes it over still delivers it.
   for (let i = 0; i < 4; i++)
-    await Outbox.record({ topic: 'orders', payload: { n: i }, availableAt: new Date(start - 10_000 + i * 1000) } as never, db)
+    await Outbox.record({ topic: 'orders', payload: { n: i }, maxAttempts: 1, availableAt: new Date(start - 10_000 + i * 1000) } as never, db)
 
   const LEASE = 400
   const delivered: Array<[string, number]> = []
@@ -55,6 +57,8 @@ try {
   assert.deepEqual(delivered.filter(([name]) => name === 'first').map(([, n]) => n).slice(0, 2), [0, 1], 'messages go out in order')
   assert.deepEqual(delivered.map(([, n]) => n).sort(), [0, 1, 2, 3], 'each message is delivered once')
   assert.equal(first.published + second.published, 4)
+  const rows = await db.unsafe('SELECT attempts, status FROM outbox_messages').execute() as Array<{ attempts: number, status: string }>
+  assert.deepEqual(rows.map(row => [Number(row.attempts), row.status]), Array.from({ length: 4 }, () => [1, 'published']))
   console.log('outbox lease OK')
 }
 finally {
