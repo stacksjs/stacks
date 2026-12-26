@@ -140,6 +140,26 @@ const DEFAULT_SEGMENT_PHRASES = [
   'card_number',
 ].map(phrase => `_${phrase}_`)
 
+/** Keys that hold several secrets, unless the value is a count (`total_tokens: 1200`). */
+const PLURAL_WORD_TOKENS = new Set(['passwords', 'passphrases', 'secrets', 'tokens', 'apikeys', 'cookies', 'jwts', 'signatures', 'otps', 'credentials'])
+const PLURAL_SEGMENT_PHRASES = ['_api_keys_', '_private_keys_', '_signing_keys_', '_encryption_keys_', '_session_ids_', '_credit_cards_', '_card_numbers_']
+
+function isCount(value: unknown): boolean {
+  return value === null || value === undefined || typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean'
+    || (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value))
+}
+
+/** Whether to redact this value under this key: `isSensitiveKey`, and plural keys that hold secrets rather than a count. */
+function isSensitiveEntry(key: string, value: unknown, extraKeys?: readonly ScrubPattern[]): boolean {
+  if (isSensitiveKey(key, extraKeys))
+    return true
+  if (isCount(value))
+    return false
+  const segments = normalizeKey(key).split('_').filter(Boolean)
+  const bounded = `_${segments.join('_')}_`
+  return segments.some(segment => PLURAL_WORD_TOKENS.has(segment)) || PLURAL_SEGMENT_PHRASES.some(phrase => bounded.includes(phrase))
+}
+
 /**
  * Check whether an object key should be scrubbed based on default + custom scrub rules,
  * and the fields models registered (see `./sensitive-fields`).
@@ -229,14 +249,72 @@ const INLINE_SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp, replace: string }
   { pattern: /\b(?:x25519|ed25519)-private:[A-Za-z0-9_-]+/g, replace: '[REDACTED]' },
   // Authorization Bearer / Basic credentials in free-form strings
   { pattern: /\b(Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*/gi, replace: '$1 [REDACTED]' },
-  // URL userinfo credentials (e.g. https://user:pass@host)
-  { pattern: /\b([a-z][a-z0-9+.-]*:\/\/)([^/@\s:]+):([^/@\s]+)@/gi, replace: '$1$2:[REDACTED]@' },
+  // Tokens their issuer gives a recognizable shape: OpenAI, Anthropic, Stripe, GitHub, GitLab, Slack, npm, Google, and JWTs
+  { pattern: /\b(?:sk-[A-Za-z0-9_-]{16,}|[sr]k_(?:live|test)_[A-Za-z0-9]{8,}|whsec_[A-Za-z0-9+/=]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|npm_[A-Za-z0-9]{30,}|AIza[\w-]{30,}|eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+)/g, replace: '[REDACTED]' },
+  // URL userinfo credentials (e.g. https://user:pass@host, and redis://:pass@host, which has no user)
+  { pattern: /\b([a-z][a-z0-9+.-]*:\/\/)([^/@\s:]*):([^/@\s]+)@/gi, replace: '$1$2:[REDACTED]@' },
   // Sensitive query-string parameters
   { pattern: /([?&](?:token|api_?key|access_?token|refresh_?token|secret|password|passwd|auth|authorization|signature|sig|key)=)([^&#\s]+)/gi, replace: '$1[REDACTED]' },
 ]
 
 /** A query parameter inside a string: `?name=value` or `&name=value`. */
 const QUERY_PARAMETER = /([?&])([^=&#\s]+)=([^&#\s"'<>]+)/g
+
+/**
+ * `"name": "value"` in JSON, with a string, number or list as the value. The
+ * second form is JSON held as a string inside other JSON, quotes escaped.
+ */
+const JSON_MEMBERS = [
+  /(\\")([\w.[\]-]{1,80})\\"(\s*:\s*)(\\"(?:\\\\\\"|\\[^"]|[^\\"])*\\"|\[[^\]]*\]|-?\d[\d.]*)/g,
+  /(["'])([\w.[\]-]{1,80})\1(\s*:\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[[^\]]*\]|-?\d[\d.]*)/g,
+]
+
+/** `name=value`, `name = 'value'`, `Name: value` and `name: 'value'` in free text. */
+const NAMED_VALUE = /(?<![\w.?&[\]/-])([A-Za-z_][\w.[\]-]{0,79})([ \t]*=(?![=>~])[ \t]*|:[ \t]*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s"'`,;&<>(){}]+)/g
+
+const CREDENTIAL_HEADER = /(?<![\w-])((?:proxy-)?authorization|set-cookie2?|cookie)(\s*:[ \t]*)([^\r\n"'\\]+)/gi
+
+/**
+ * A credential written after its name in free text. A sentence can put a colon
+ * after the same words (`Invalid token: jwt malformed`), so an unquoted value
+ * counts when it looks generated or is all that is left on the line.
+ */
+function namesCredential(separator: string, value: string, rest: string): boolean {
+  if (/^["']/.test(value) || separator === '=')
+    return true
+  return /\d/.test(value) || value.length >= 16 || /^\s*(?:[\r\n,;)}\]]|$)/.test(rest)
+}
+
+function scrubNamedValues(input: string, replacement: string, extraKeys?: readonly ScrubPattern[]): string {
+  const plain = (name: string) => name.replace(/[[\].]+/g, '_')
+  let out = input
+  if (out.includes(':')) {
+    out = out.replace(CREDENTIAL_HEADER, (match, name: string, separator: string, value: string) => {
+      if (/cookie/i.test(name))
+        return value.includes('=') ? `${name}${separator}${replacement}` : match
+      return value.includes(replacement) ? match : /^\S+(?:\s+\S*[\d=]\S*)*\s*$/.test(value) ? `${name}${separator}${replacement}` : match
+    })
+    for (const member of JSON_MEMBERS) {
+      out = out.replace(member, (match, quote: string, name: string, separator: string, value: string) => {
+        const bare = value.replace(/^\\?["']|\\?["']$/g, '')
+        if (bare === replacement || !isSensitiveEntry(plain(name), bare, extraKeys))
+          return match
+        return `${quote}${name}${quote}${separator}${quote}${replacement}${quote}`
+      })
+    }
+  }
+  if (!out.includes('=') && !out.includes(':'))
+    return out
+  return out.replace(NAMED_VALUE, (match, name: string, separator: string, value: string, offset: number) => {
+    const bare = value.replace(/^["']|["']$/g, '')
+    if (bare.startsWith(replacement) || /^(?:Bearer|Basic)$/i.test(bare) || !isSensitiveEntry(plain(name), bare, extraKeys))
+      return match
+    if (!namesCredential(separator, value, out.slice(offset + match.length)))
+      return match
+    const quote = /^["']/.test(value) ? value[0] : ''
+    return `${name}${separator}${quote}${replacement}${quote}`
+  })
+}
 
 function scrubString(input: string, replacement: string, extraKeys?: readonly ScrubPattern[]): string {
   let out = input
@@ -255,7 +333,7 @@ function scrubString(input: string, replacement: string, extraKeys?: readonly Sc
   // `user[password]`, and the keys and fields the app adds.
   if (out.includes('='))
     out = out.replace(QUERY_PARAMETER, (pair, separator: string, name: string) => isSensitiveKey(name.replace(/[[\].]+/g, '_'), extraKeys) ? `${separator}${name}=${replacement}` : pair)
-  return out
+  return scrubNamedValues(out, replacement, extraKeys)
 }
 
 function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions, depth: number): Error {
@@ -273,11 +351,11 @@ function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions, de
   let hasSensitive = messageChanged || stackChanged || (hasCause && typeof err.cause === 'object' && err.cause !== null) || (hasCause && typeof err.cause === 'string' && scrubString(err.cause, replacement, options.extraKeys) !== err.cause)
   if (!hasSensitive) {
     for (const key of keys) {
-      if (isSensitiveKey(key, options.extraKeys)) {
+      const val = (err as unknown as Record<string, unknown>)[key]
+      if (isSensitiveEntry(key, val, options.extraKeys)) {
         hasSensitive = true
         break
       }
-      const val = (err as unknown as Record<string, unknown>)[key]
       if (val && typeof val === 'object') {
         hasSensitive = true
         break
@@ -302,7 +380,7 @@ function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions, de
     if (PROTOTYPE_POLLUTION_KEYS.has(key))
       continue
     const val = (err as unknown as Record<string, unknown>)[key]
-    ;(cloned as unknown as Record<string, unknown>)[key] = isSensitiveKey(key, options.extraKeys)
+    ;(cloned as unknown as Record<string, unknown>)[key] = isSensitiveEntry(key, val, options.extraKeys)
       ? replacement
       : scrubInner(val, seen, options, depth + 1)
   }
@@ -354,7 +432,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
     value.forEach((val, key) => {
       if (PROTOTYPE_POLLUTION_KEYS.has(key))
         return
-      out[key] = isSensitiveKey(key, options.extraKeys) ? replacement : scrubString(val, replacement, options.extraKeys)
+      out[key] = isSensitiveEntry(key, val, options.extraKeys) ? replacement : scrubString(val, replacement, options.extraKeys)
     })
     return out
   }
@@ -364,7 +442,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
     value.forEach((val, key) => {
       if (PROTOTYPE_POLLUTION_KEYS.has(key))
         return
-      out[key] = isSensitiveKey(key, options.extraKeys) ? replacement : scrubString(val, replacement, options.extraKeys)
+      out[key] = isSensitiveEntry(key, val, options.extraKeys) ? replacement : scrubString(val, replacement, options.extraKeys)
     })
     return out
   }
@@ -377,7 +455,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
         const key = String(rawKey)
         if (PROTOTYPE_POLLUTION_KEYS.has(key))
           continue
-        out[key] = isSensitiveKey(key, options.extraKeys)
+        out[key] = isSensitiveEntry(key, val, options.extraKeys)
           ? replacement
           : scrubInner(val, seen, options, depth + 1)
       }
@@ -424,7 +502,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
       for (const [key, val] of entries) {
         if (PROTOTYPE_POLLUTION_KEYS.has(key))
           continue
-        out[key] = isSensitiveKey(key, options.extraKeys)
+        out[key] = isSensitiveEntry(key, val, options.extraKeys)
           ? replacement
           : scrubInner(val, seen, options, depth + 1)
       }
@@ -441,7 +519,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
       if (PROTOTYPE_POLLUTION_KEYS.has(key))
         continue
-      out[key] = isSensitiveKey(key, options.extraKeys)
+      out[key] = isSensitiveEntry(key, val, options.extraKeys)
         ? replacement
         : scrubInner(val, seen, options, depth + 1)
     }
