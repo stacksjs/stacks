@@ -29,7 +29,7 @@ initializeDbConfig({ app: { env: 'test' }, database: {
 
 // The schema comes from the model definitions, as the package's SQLite harness
 // (../setup.ts) builds it, but for this dialect and only the tables under test.
-const TABLES = ['carts', 'categories', 'coupons', 'gift_cards', 'license_keys', 'payments', 'receipts']
+const TABLES = ['cart_items', 'carts', 'categories', 'coupons', 'gift_cards', 'license_keys', 'payments', 'receipts']
 const { buildMigrationPlan, generateSql, loadModels } = await import('bun-query-builder')
 const modelsDir = join(import.meta.dir, '../../../../../defaults/app/Models')
 const models = { ...(await loadModels({ modelsDir })), ...(await loadModels({ modelsDir: join(modelsDir, 'commerce') })) }
@@ -114,10 +114,14 @@ try {
     const fresh = today.toISOString().slice(0, 19).replace('T', ' ')
     for (const [index, updatedAt] of [old, old, fresh].entries())
       await db.insertInto('carts').values({ uuid: `cart-${index}`, applied_coupon_id: '', expires_at: updatedAt, created_at: updatedAt, updated_at: updatedAt } as never).execute()
+    // Lines keep their cart by foreign key, so a cart is only gone with them.
+    for (const { id } of await db.selectFrom('carts').select(['id']).execute() as Array<{ id: number }>)
+      await db.insertInto('cart_items').values({ uuid: `line-${id}`, cart_id: id, quantity: 1, unit_price: 100, total_price: 100, product_name: 'Socks', created_at: fresh, updated_at: fresh } as never).execute()
     const before = await count('carts')
     const { deleted } = await cleanupAbandonedCarts({ olderThanDays: 30 })
     const removed = before - await count('carts')
     assert.equal(removed, 2, 'the two abandoned carts were deleted')
+    assert.equal(await count('cart_items'), 1, 'only the fresh cart kept its line')
     assert.equal(deleted, removed, `cleanupAbandonedCarts reported ${deleted} but removed ${removed} carts`)
   })
 

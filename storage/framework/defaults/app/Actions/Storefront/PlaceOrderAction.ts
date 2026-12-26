@@ -5,7 +5,7 @@ import { randomUUIDv7 } from 'bun'
 import { Action } from '@stacksjs/actions/runtime'
 import { customers, discounts, orders } from '@stacksjs/commerce'
 import { config } from '@stacksjs/config'
-import { db, getDatabaseDialect, lockRow, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, lockRow, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
 import { refuse } from '@stacksjs/router'
 import { sendOrderConfirmation } from '../../Mail/OrderConfirmation'
 import { readCartCookie } from '../../Storefront/CartCookie'
@@ -166,7 +166,7 @@ export default new Action({
     // was not shown.
     const rejected = priced.result.rejectedCodes[0]
     if (rejected) {
-      await (db as any).updateTable('carts').set({ discount_code: null }).where('id', '=', cart.id).execute()
+      await (db as any).updateTable('carts').set({ discount_code: null, updated_at: sqlDateTime() }).where('id', '=', cart.id).execute()
       return refuse(`${DISCOUNT_CODE_MESSAGES[rejected.reason]} We took it off your cart; check the new total and place your order again.`, { status: 409 })
     }
     const discountTitle = priced.result.applied.filter(a => a.class !== 'shipping').map(a => a.title).join(', ')
@@ -245,7 +245,7 @@ export default new Action({
         }))
           throw new CartChanged()
 
-        await trx.updateTable('carts').set({ status: 'converted', checkout_step: 'placed' }).where('id', '=', cart.id).execute()
+        await trx.updateTable('carts').set({ status: 'converted', checkout_step: 'placed', updated_at: sqlDateTime() }).where('id', '=', cart.id).execute()
         // A trigger may change only the checkout step while leaving the cart active.
         const converted = await lockRow(trx, 'carts', { id: cart.id, session_token: token, status: 'converted', checkout_step: 'placed' })
         if (!converted)

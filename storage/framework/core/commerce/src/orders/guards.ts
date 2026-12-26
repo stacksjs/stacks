@@ -7,8 +7,9 @@
  * allowed to proceed?"
  */
 
-import { db, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, lockRows, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
+import { isMissingTableError } from '../utils/missing-table'
 import { mutationCount } from '../utils/mutation-count'
 
 // ============================================================================
@@ -208,45 +209,30 @@ export async function cleanupAbandonedCarts(
   const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000)
   const cutoffAt = cutoff.toISOString().slice(0, 19).replace('T', ' ')
 
-  // The pattern below uses a sub-select to apply the LIMIT because
-  // most SQL drivers don't accept LIMIT on DELETE directly. SQLite
-  // and Postgres accept the DELETE-from-subselect form; MySQL rejects
-  // LIMIT inside an IN subquery, so we fall back via try/catch to a
-  // select-then-delete pass. Issued via db.unsafe with bound params:
-  // the fluent delete builder cannot express IN-subquery predicates.
+  // A cart's lines go with it: their foreign key kept every cart that had any,
+  // and the failure was reported as nothing to delete. The rows are locked and
+  // read again, so a shopper who comes back meanwhile keeps their cart.
   const p = sqlHelpers(env.DB_CONNECTION || 'sqlite').param
+  const isStale = (placeholder: string): string => `COALESCE(updated_at, created_at) < ${placeholder}`
+  const idsOf = (rows: unknown): number[] => (rows as Array<{ id: number | string }>).map(row => Number(row.id))
 
   try {
-    // Placeholders are rendered per dialect: Postgres numbers them (`$1`) and
-    // treats a literal `?` as a syntax error, so every Postgres sweep fell into
-    // the slow select-then-delete fallback below instead of the fast path.
-    const statement = await db.unsafe(
-      `DELETE FROM carts WHERE updated_at < ${p(1)} AND id IN (SELECT id FROM carts WHERE updated_at < ${p(2)} LIMIT ${p(3)})`,
-      [cutoffAt, cutoffAt, limit],
-    )
-    // A write resolves to the driver's result, not the rows `db.unsafe` is
-    // declared to return, and each driver names the count differently.
-    return { deleted: mutationCount(statement), cutoffAt }
+    const deleted = await db.transaction(async (trx: any): Promise<number> => {
+      const found = idsOf(await trx.unsafe(`SELECT id FROM carts WHERE ${isStale(p(1))} ORDER BY id LIMIT ${p(2)}`, [cutoffAt, limit]))
+      if (found.length === 0)
+        return 0
+      await lockRows(trx, 'carts', found)
+      const ids = idsOf(await trx.unsafe(`SELECT id FROM carts WHERE id IN (${found.map((_, index) => p(index + 1)).join(', ')}) AND ${isStale(p(found.length + 1))}`, [...found, cutoffAt]))
+      if (ids.length === 0)
+        return 0
+      await trx.deleteFrom('cart_items').where('cart_id', 'in', ids).execute()
+      return mutationCount(await trx.deleteFrom('carts').where('id', 'in', ids).executeTakeFirst())
+    }, sqliteWriteOptions())
+    return { deleted, cutoffAt }
   }
-  catch {
-    // Fallback: select-then-delete by id. Slower but driver-portable.
-    try {
-      const rows = await db
-        .selectFrom('carts')
-        .where('updated_at', '<', cutoffAt)
-        .select(['id'])
-        .limit(limit)
-        .execute() as Array<{ id: number }>
-      if (rows.length === 0) return { deleted: 0, cutoffAt }
-      const ids = rows.map(r => r.id)
-      const result = await db
-        .deleteFrom('carts')
-        .where('id', 'in', ids)
-        .execute()
-      return { deleted: mutationCount(result), cutoffAt }
-    }
-    catch {
+  catch (error) {
+    if (isMissingTableError(error))
       return { deleted: 0, cutoffAt }
-    }
+    throw error
   }
 }

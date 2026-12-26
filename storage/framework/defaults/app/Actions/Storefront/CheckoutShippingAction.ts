@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
+import { db, sqlDateTime } from '@stacksjs/database/runtime'
 import { refuse } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import { readCartCookie } from '../../Storefront/CartCookie'
@@ -58,6 +58,7 @@ export default new Action({
       .set({
         ...address,
         checkout_step: 'payment',
+        updated_at: sqlDateTime(),
       })
       .where('id', '=', cart.id)
       .execute()
