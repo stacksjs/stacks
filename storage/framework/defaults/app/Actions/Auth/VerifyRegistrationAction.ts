@@ -1,10 +1,11 @@
 import { Action } from '@stacksjs/actions/runtime'
 import {
   consumeWebAuthnChallenge,
+  registrationCredentialFromJSON,
   setCurrentRegistrationOptions,
   verifyRegistrationResponse,
 } from '@stacksjs/auth'
-import { config } from '@stacksjs/config'
+import { relyingParty } from './passkey-config'
 import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
@@ -37,11 +38,7 @@ export default new Action({
       )
     }
 
-    // Derive origin and rpID from app config instead of hardcoding localhost
-    const appUrl = config.app?.url || 'http://localhost:3333'
-    const parsedAppUrl = new URL(appUrl.startsWith('http') ? appUrl : `https://${appUrl}`)
-    const expectedOrigin = parsedAppUrl.origin
-    const expectedRPID = parsedAppUrl.hostname
+    const { origin } = relyingParty()
 
     try {
       // Positional, as the function is declared. Passing one options object
@@ -49,19 +46,19 @@ export default new Action({
       // swallowed it and every registration came back `verified: false` -
       // passkey registration could never succeed through this action.
       const verification = await verifyRegistrationResponse(
-        body.attResp,
+        registrationCredentialFromJSON(body.attResp),
         expectedChallenge,
-        expectedOrigin,
-        expectedRPID,
+        origin,
+        new URL(origin).hostname,
         { requireUserVerification: true },
       )
 
       if (!verification.verified)
         return Response.json({ error: 'Registration verification failed' }, { status: 400 })
 
-      await setCurrentRegistrationOptions({ id: Number(user.id), email: user.email }, verification)
+      await setCurrentRegistrationOptions({ id: Number(user.id), email: user.email }, verification, body.attResp?.response?.transports)
 
-      return verification
+      return { verified: true }
     }
     catch (error) {
       console.error('Passkey verification failed:', error)

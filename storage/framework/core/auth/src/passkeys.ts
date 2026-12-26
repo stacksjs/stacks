@@ -5,7 +5,8 @@ import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime } 
 import { generateRegistrationOptions, generateAuthenticationOptions, verifyRegistrationResponse, verifyAuthenticationResponse,
   registrationOptionsToJSON, authenticationOptionsToJSON, registrationCredentialFromJSON, authenticationCredentialFromJSON } from '@stacksjs/ts-auth'
 import type { RegistrationOptionsJSON, AuthenticationOptionsJSON, RegistrationCredentialJSON, AuthenticationCredentialJSON } from '@stacksjs/ts-auth'
-import { getUserPasskeys, passkeyDescriptors, updatePasskeyCounter } from './passkey'
+import { findAuthUserByEmail } from './credential-user'
+import { getUserPasskeys, knownTransports, passkeyDescriptors, passkeyPublicKey, publicPasskeyDescriptors, updatePasskeyCounter } from './passkey'
 
 export interface PasskeyRelyingParty { origin: string, name: string }
 export class PasskeyError extends Error {}
@@ -13,7 +14,7 @@ const TTL = 5 * 60 * 1000
 const digest = (token: string): string => createHash('sha256').update(token).digest('hex')
 function relyingParty(party: PasskeyRelyingParty): { origin: string, rpID: string } {
   const url = new URL(party.origin)
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && (['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.localhost'))))
     throw new Error('Passkeys require HTTPS or localhost')
   return { origin: url.origin, rpID: url.hostname }
 }
@@ -21,8 +22,7 @@ interface Ceremony { id: string, challenge: string, user_id: number | null, purp
 const CEREMONY_PRUNE_INTERVAL_MS = 60_000
 let lastCeremonyPruneAt = 0
 
-async function issue(purpose: 'registration' | 'authentication' | 'confirmation', challenge: Uint8Array, userId: number | null, origin: string): Promise<string> {
-  const token = randomBytes(32).toString('base64url')
+async function issue(purpose: 'registration' | 'authentication' | 'confirmation' | 'email-sign-in', challenge: Uint8Array, userId: number | null, origin: string, token = randomBytes(32).toString('base64url')): Promise<string> {
   const now = Date.now()
   // Throttle expired-ceremony pruning so unauthenticated beginPasskeyAuthentication
   // bursts cannot trigger a full-table DELETE on every single request.
@@ -80,13 +80,12 @@ export async function finishPasskeyRegistration(userId: number, token: unknown, 
   catch { throw new PasskeyError('Passkey could not be verified.') }
   const info = verified.registrationInfo
   if (!verified.verified || !info || info.credential.id.length > 255) throw new PasskeyError('Passkey could not be verified.')
-  const transports = Array.isArray(credential.response.transports) ? credential.response.transports.filter(value => ['internal', 'hybrid', 'usb', 'nfc', 'ble'].includes(value)) : []
   await db.insertInto('passkeys').values({ id: info.credential.id, user_id: userId,
     cred_public_key: Buffer.from(info.credential.publicKey).toString('base64url'),
     webauthn_user_id: createHash('sha256').update(`stacks:passkey:${rpID}:${userId}`).digest('base64url'),
     counter: info.credential.counter, credential_type: info.credentialType, device_type: info.credentialDeviceType,
     backup_eligible: info.credentialDeviceType === 'multiDevice', backup_status: info.credentialBackedUp,
-    transports: JSON.stringify(transports || []), name, created_at: sqlDateTime(), last_used_at: null } as never).execute()
+    transports: JSON.stringify(knownTransports(credential.response.transports)), name, created_at: sqlDateTime(), last_used_at: null } as never).execute()
 }
 export async function beginPasskeyAuthentication(party: PasskeyRelyingParty): Promise<{ ceremony: string, options: AuthenticationOptionsJSON }> {
   const { origin, rpID } = relyingParty(party)
@@ -98,6 +97,40 @@ export async function finishPasskeyAuthentication(token: unknown, credential: Au
   const { origin, rpID } = relyingParty(party)
   const ceremony = await consume(token, 'authentication', origin)
   return verifyAssertion(ceremony, credential, origin, rpID)
+}
+
+/**
+ * Passkey sign-in for a form that asks for the email address first.
+ *
+ * The answer is alike for an address without an account or a passkey. Each
+ * request keeps a challenge of its own, found again by the challenge the
+ * browser signed: with one per account, anyone asking for a person's options
+ * threw away the challenge that person was about to answer.
+ */
+export async function beginEmailPasskeyAuthentication(email: string, party: PasskeyRelyingParty): Promise<AuthenticationOptionsJSON> {
+  const { origin, rpID } = relyingParty(party)
+  const user = await findAuthUserByEmail(email)
+  const userId = user ? Number(user.id) : null
+  const options = generateAuthenticationOptions({ rpID, userVerification: 'required', allowCredentials: publicPasskeyDescriptors(userId === null ? [] : await getUserPasskeys(userId), email) })
+  await issue('email-sign-in', options.challenge, userId, origin, Buffer.from(options.challenge).toString('base64url'))
+  return authenticationOptionsToJSON(options)
+}
+
+/** The id of the user `email` names, once `credential` answers a challenge issued for them. */
+export async function finishEmailPasskeyAuthentication(email: string, credential: AuthenticationCredentialJSON, party: PasskeyRelyingParty): Promise<number> {
+  const { origin, rpID } = relyingParty(party)
+  const user = await findAuthUserByEmail(email)
+  if (!user) throw new PasskeyError('Passkey could not be verified.')
+  const ceremony = await consume(signedChallenge(credential), 'email-sign-in', origin, Number(user.id))
+  const userId = await verifyAssertion(ceremony, credential, origin, rpID)
+  if (userId !== Number(user.id)) throw new PasskeyError('Passkey could not be verified.')
+  return userId
+}
+
+/** The challenge the authenticator signed. Only a key to look the issued one up by: the assertion is checked against that. */
+function signedChallenge(credential: AuthenticationCredentialJSON): unknown {
+  try { return JSON.parse(Buffer.from(credential.response.clientDataJSON, 'base64url').toString()).challenge }
+  catch { return undefined }
 }
 
 /**
@@ -132,11 +165,7 @@ async function verifyAssertion(ceremony: Ceremony, credential: AuthenticationCre
     if (!passkey) throw new PasskeyError('Passkey could not be verified.')
     if (decoded.response.userHandle && Buffer.from(decoded.response.userHandle).toString() !== passkey.webauthn_user_id)
       throw new PasskeyError('Passkey could not be verified.')
-    // Legacy rows stored JSON byte objects; new registrations store base64url.
-    const stored = String(passkey.cred_public_key)
-    const key = stored.startsWith('{') || stored.startsWith('[')
-      ? Uint8Array.from(Object.values(JSON.parse(stored)) as number[]).buffer
-      : new Uint8Array(Buffer.from(stored, 'base64url')).buffer
+    const key = passkeyPublicKey(String(passkey.cred_public_key))
     const verified = await verifyAuthenticationResponse(decoded, Buffer.from(ceremony.challenge, 'base64url'), origin, rpID, key, Number(passkey.counter), { requireUserVerification: true })
     const counter = verified.authenticationInfo?.newCounter
     if (!verified.verified || counter === undefined || !await updatePasskeyCounter(Number(passkey.user_id), decoded.id, counter, { counter: Number(passkey.counter), cred_public_key: String(passkey.cred_public_key) }))

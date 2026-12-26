@@ -153,13 +153,13 @@ await check('passkey sign-in options look the same with and without an account',
     id: 'a-real-credential', cred_public_key: '{}', user_id: 7, webauthn_user_id: 'kim', counter: 1, credential_type: 'public-key',
     device_type: 'singleDevice', backup_eligible: false, backup_status: false, transports: '["internal"]',
   } as never).execute()
-  const ask = async (email: string) => await Options.handle({ get: () => email } as never) as unknown as { allowCredentials: Array<{ id: string }> }
+  const ask = async (email: string) => await (await Options.handle({ get: () => email } as never) as Response).json() as { allowCredentials: Array<{ id: string }> }
   const [real, noPasskey, nobody] = [await ask('kim@example.invalid'), await ask('sam@example.invalid'), await ask('nobody@example.invalid')]
   assert.equal(real.allowCredentials[0]!.id, 'a-real-credential')
   for (const answer of [noPasskey, nobody]) {
-    assert.equal(answer instanceof Response, false)
     assert.deepEqual(Object.keys(answer).sort(), Object.keys(real).sort())
     assert.equal(answer.allowCredentials.length, 1)
+    assert.deepEqual(Object.keys(answer.allowCredentials[0]!), Object.keys(real.allowCredentials[0]!))
   }
   assert.deepEqual((await ask('Nobody@example.invalid')).allowCredentials, nobody.allowCredentials)
   assert.notDeepEqual(nobody.allowCredentials, noPasskey.allowCredentials)

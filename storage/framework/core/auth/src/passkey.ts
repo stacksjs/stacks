@@ -28,6 +28,9 @@ export {
   browserSupportsWebAuthn,
   browserSupportsWebAuthnAutofill,
   platformAuthenticatorIsAvailable,
+  // What crosses the wire: binary fields as base64url.
+  registrationCredentialFromJSON,
+  registrationOptionsToJSON,
 } from '@stacksjs/ts-auth'
 
 // Re-export WebAuthn types from ts-auth
@@ -113,12 +116,36 @@ export function passkeyDescriptors(
  * Asking for sign-in options is open to anyone, so an answer that differs
  * between "no such user", "no passkey" and "has a passkey" tells a stranger who
  * has an account. The id is derived from the address with the app key, so
- * asking twice gives the same answer, as a real account does.
+ * asking twice gives the same answer, as a real account does. It names no
+ * transports: a fixed list would mark it as made up, so the real answer leaves
+ * them out too ({@link publicPasskeyDescriptors}).
  */
 export function decoyPasskeyDescriptors(email: string): PublicKeyCredentialDescriptorJSON[] {
   const key = process.env.APP_KEY || config.app?.key || PROCESS_DECOY_KEY
   const id = createHmac('sha256', key).update(`passkey-decoy:${email.trim().toLowerCase()}`).digest('base64url')
-  return [{ id, type: 'public-key', transports: ['internal', 'hybrid'] }]
+  return [{ id, type: 'public-key' }]
+}
+
+/**
+ * What a visitor who has not signed in is told about an account's passkeys:
+ * their ids. The transports would say what device each one lives on.
+ */
+export function publicPasskeyDescriptors(passkeys: readonly PasskeyAttribute[], email: string): PublicKeyCredentialDescriptorJSON[] {
+  return passkeys.length ? passkeys.map(passkey => ({ id: passkey.id, type: 'public-key' as const })) : decoyPasskeyDescriptors(email)
+}
+
+/** The bytes of `passkeys.cred_public_key`: base64url, or in older rows a JSON list or object of numbers. */
+export function passkeyPublicKey(stored: string): ArrayBuffer {
+  return stored.startsWith('{') || stored.startsWith('[')
+    ? Uint8Array.from(Object.values(JSON.parse(stored)) as number[]).buffer
+    : new Uint8Array(Buffer.from(stored, 'base64url')).buffer
+}
+
+const TRANSPORTS = ['ble', 'internal', 'nfc', 'usb', 'hybrid'] as const
+
+/** The transports a browser reported for a new passkey, less anything the spec does not name. */
+export function knownTransports(value: unknown): Array<typeof TRANSPORTS[number]> {
+  return Array.isArray(value) ? TRANSPORTS.filter(transport => value.includes(transport)) : []
 }
 
 const PROCESS_DECOY_KEY = randomBytes(32).toString('hex')
@@ -129,7 +156,8 @@ function parseTransports(stored: string | undefined): PublicKeyCredentialDescrip
     return undefined
   try {
     const parsed = JSON.parse(stored)
-    return Array.isArray(parsed) && parsed.length ? parsed.filter(value => ['ble', 'internal', 'nfc', 'usb', 'hybrid'].includes(value)) : undefined
+    const known = knownTransports(parsed)
+    return known.length ? known : undefined
   }
   catch {
     return undefined
@@ -255,6 +283,8 @@ export async function setCurrentRegistrationOptions(
   // two columns it writes onto the passkey row.
   user: { id: number, email?: string },
   verified: VerifiedRegistrationResponse,
+  /** What the browser reported in `response.transports`. */
+  transports?: unknown,
 ): Promise<void> {
   // WebAuthn registrations without a credential id or public key are
   // useless for future authentication — inserting `id: ''` would create
@@ -272,15 +302,15 @@ export async function setCurrentRegistrationOptions(
 
   const passkeyData: PasskeyInsertable = {
     id: credentialId,
-    cred_public_key: JSON.stringify(Array.from(new Uint8Array(credentialPublicKey))),
+    cred_public_key: Buffer.from(credentialPublicKey).toString('base64url'),
     user_id: user.id as number,
     webauthn_user_id: user.email || '',
     counter: verified.registrationInfo?.credential.counter || 0,
     credential_type: verified.registrationInfo?.credentialType || '',
     device_type: verified.registrationInfo?.credentialDeviceType || '',
-    backup_eligible: false,
+    backup_eligible: verified.registrationInfo?.credentialDeviceType === 'multiDevice',
     backup_status: verified.registrationInfo?.credentialBackedUp || false,
-    transports: JSON.stringify(['internal']),
+    transports: JSON.stringify(knownTransports(transports)),
     last_used_at: sqlDateTime(),
   }
 

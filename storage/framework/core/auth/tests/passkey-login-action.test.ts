@@ -18,7 +18,7 @@ test('passkey verification issues a browser session only after successful verifi
       env: {
         ...process.env,
         APP_ENV: 'test',
-        APP_URL: 'https://app.example',
+        APP_URL: 'https://example.com',
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: database,
       },

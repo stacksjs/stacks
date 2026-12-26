@@ -8,8 +8,12 @@ import { authLinkBase } from '@stacksjs/auth/link-url'
  * normalisation as emailed links rather than failing every ceremony.
  */
 export function passkeyParty() {
+  return config.auth.passkeys?.enabled ? relyingParty() : null
+}
+/** The same, for the email-first routes, which are there whatever `enabled` says. */
+export function relyingParty() {
   const options = config.auth.passkeys
-  return options?.enabled ? { origin: new URL(options.origin || authLinkBase()).origin, name: options.name || config.app.name || 'Stacks' } : null
+  return { origin: new URL(options?.origin || authLinkBase()).origin, name: options?.name || config.app.name || 'Stacks' }
 }
 export function passkeyFailure(error: unknown): Response {
   if (!(error instanceof PasskeyError)) throw error

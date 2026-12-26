@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { generateRegistrationOptions, getUserPasskeys, passkeyDescriptors, storeWebAuthnChallenge } from '@stacksjs/auth'
+import { generateRegistrationOptions, getUserPasskeys, passkeyDescriptors, registrationOptionsToJSON, storeWebAuthnChallenge } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { hasFullAccountAccess } from './token-request'
 
@@ -56,6 +56,7 @@ export default new Action({
     // stacksjs/stacks#1866.
     await storeWebAuthnChallenge(user.id as number, options.challenge, 'registration')
 
-    return options
+    // JSON has no byte arrays: the challenge and the handle go as base64url.
+    return registrationOptionsToJSON(options)
   },
 })

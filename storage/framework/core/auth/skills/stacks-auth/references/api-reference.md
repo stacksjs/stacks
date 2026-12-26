@@ -589,6 +589,9 @@ The canonical origin defaults to `config.app.url`; production requires HTTPS.
   email lookup, usable with conditional mediation and `autocomplete="username webauthn"`.
 - `finishPasskeyAuthentication(ceremony, credentialJSON, party)` returns the
   verified user ID; the application then issues its usual session.
+- `beginEmailPasskeyAuthentication(email, party)` / `finishEmailPasskeyAuthentication(email,
+  credentialJSON, party)` do the same for a form that asks for the address first.
+  The options look alike whether or not the address has an account.
 - `listPasskeys(userId)` returns display-safe metadata, never public-key material.
 - `removePasskey(userId, id, hasAlternativeSignIn?)` serializes removals and
   refuses to remove the last key without another login method. Supply a callback
