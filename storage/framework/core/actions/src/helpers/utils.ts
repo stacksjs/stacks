@@ -93,9 +93,16 @@ export function publishedActionCandidates(action: string, packageRoot?: string):
   ].filter((candidate): candidate is string => candidate !== null)
 }
 
+/**
+ * Resolve the framework from source when this project has its source.
+ *
+ * Asked of wherever the project installs, as the `buddy` launcher does: an app
+ * installed by Pantry has no node_modules, and a probe there alone sent every
+ * action to a `dist` the vendored source had never built.
+ */
 export function developmentConditionForProject(projectRoot: string): string {
   return existsSync(join(projectRoot, 'storage/framework/core'))
-    && existsSync(join(projectRoot, 'node_modules/@stacksjs/env/src/index.ts'))
+    && ['node_modules', 'pantry'].some(directory => existsSync(join(projectRoot, directory, '@stacksjs/env/src/index.ts')))
     ? '--conditions=development'
     : ''
 }

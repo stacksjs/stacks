@@ -86,7 +86,7 @@ function launch(root: string, entry: string, tasks: readonly GenerationTask[]) {
   }
   catch {
     // A package-based application can omit the shell shim.
-    const conditions = existsSync(join(root, 'node_modules/@stacksjs/env/src/index.ts')) ? ['--conditions', 'development'] : []
+    const conditions = ['node_modules', 'pantry'].some(directory => existsSync(join(root, directory, '@stacksjs/env/src/index.ts'))) ? ['--conditions', 'development'] : []
     const pantry = join(root, 'pantry')
     if (existsSync(pantry))
       env.NODE_PATH = [join(root, 'node_modules'), pantry].join(process.platform === 'win32' ? ';' : ':')
