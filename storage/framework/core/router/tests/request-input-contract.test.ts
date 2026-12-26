@@ -140,6 +140,18 @@ describe('request input contract', () => {
     expect(request.old('password', 'redacted')).toBe('redacted')
 
     request.flashInput()
-    expect(request.old('password')).toBe('secret')
+    expect(request.old('email')).toBe('hello@example.com')
+    expect(request.old('password')).toBeUndefined()
+
+    request.flashInputExcept(['email'])
+    expect(request.old('remember')).toBe(true)
+    expect(request.old('password')).toBeUndefined()
+  })
+
+  test('leaves nested secrets out of what it flashes', () => {
+    const request = requestWith({ user: { name: 'Ada', apiKey: 'k' }, cards: [{ brand: 'visa', card_number: '4242' }] })
+    request.flashInput()
+    expect(request.old('user')).toEqual({ name: 'Ada' })
+    expect(request.old('cards')).toEqual([{ brand: 'visa' }])
   })
 })

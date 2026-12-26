@@ -169,10 +169,15 @@ form:
 
 ```typescript
 request.old('email')
-request.flashInput()                       // flash everything
+request.flashInput()                       // everything but secrets
 request.flashInputOnly(['email'])
-request.flashInputExcept(['password'])
+request.flashInputExcept(['notes'])
 ```
+
+Passwords, tokens, card details and the fields named with `dontFlash()` are
+never flashed unless you list them yourself. The input travels in a cookie, so
+the longest values are left out, with a warning in the log, when it would not
+fit in one.
 
 ## Typing the request
 

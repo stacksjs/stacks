@@ -470,6 +470,7 @@ import { getCurrentRequest, runWithRequestArgument, runWithRequestArguments, set
 import { publishRouteMatch, routeMatchedChannel } from './route-observer'
 import { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
 import { internalServerErrorBody } from './error-body'
+import { withoutSecrets } from './flash-input'
 import type { CachePolicy } from './cache-control'
 
 type ErrorHandlerModule = typeof import('./error-handler')
@@ -3880,11 +3881,17 @@ function getAllInputFor(req: EnhancedRequest): Record<string, unknown> {
   return input
 }
 
+/**
+ * Keep input for the next page. Without a list of keys, secrets are left out:
+ * the cookie holds plain JSON for a minute, and "everything" used to put the
+ * password of a refused sign-in in it. A key named outright is the caller's
+ * own choice.
+ */
 function flashInputFor(req: EnhancedRequest, keys?: string[]): void {
   const input = getAllInputFor(req)
   const snapshot = keys
     ? Object.fromEntries(keys.filter(key => key in input).map(key => [key, input[key]]))
-    : { ...input }
+    : withoutSecrets(input)
   ;req._oldInput = snapshot
   ;req._pendingFlashInput = snapshot
 }
@@ -4304,9 +4311,9 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
   },
   flashInputExcept(keys: string[]) {
     const input = getAllInputFor(this)
-    const snapshot = Object.fromEntries(
+    const snapshot = withoutSecrets(Object.fromEntries(
       Object.entries(input).filter(([key]) => !keys.includes(key)),
-    )
+    ))
     ;(this)._oldInput = snapshot
     ;(this)._pendingFlashInput = snapshot
   },

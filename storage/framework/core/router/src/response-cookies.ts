@@ -6,6 +6,7 @@
  */
 
 import type { EnhancedRequest } from '@stacksjs/bun-router/runtime'
+import { encodeFlashInput } from './flash-input'
 import './request-augmentation'
 
 export const FLASH_OLD_INPUT_COOKIE = '_stacks_old_input'
@@ -112,7 +113,7 @@ export function applyPendingFlashInputCookie(
     return response
 
   const secureAttr = isSecure ? '; Secure' : ''
-  const cookieVal = `${FLASH_OLD_INPUT_COOKIE}=${encodeURIComponent(JSON.stringify(pending))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=60${secureAttr}`
+  const cookieVal = `${FLASH_OLD_INPUT_COOKIE}=${encodeFlashInput(pending)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=60${secureAttr}`
   try {
     response.headers.append('Set-Cookie', cookieVal)
     return response

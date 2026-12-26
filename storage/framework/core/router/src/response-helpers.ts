@@ -9,6 +9,7 @@ import { realpath, stat, unlink } from 'node:fs/promises'
 import { basename, isAbsolute, relative, resolve } from 'node:path'
 import { ifNoneMatchMatches } from './cache-control'
 import { isSecureCsrfOrigin } from './csrf'
+import { encodeFlash, encodeFlashInput, withoutSecrets } from './flash-input'
 import { getCurrentRequest } from './request-context'
 import { url as resolveNamedUrl } from './stacks-router'
 
@@ -16,16 +17,6 @@ export const FLASH_INPUT_COOKIE = '_stacks_old_input'
 export const FLASH_DATA_COOKIE = '_stacks_flash'
 export const FLASH_ERRORS_COOKIE = '_stacks_errors'
 export const INTENDED_URL_COOKIE = '_stacks_intended'
-
-const DEFAULT_SENSITIVE_INPUT_KEYS = new Set([
-  'password',
-  'password_confirmation',
-  'current_password',
-  'new_password',
-  'secret',
-  'token',
-  '_token',
-])
 
 export type StreamChunk = string | Uint8Array
 export type StreamSource =
@@ -669,7 +660,7 @@ function isSecureRequest(req?: { url?: string, headers?: { get?: (name: string) 
 }
 
 function formatFlashCookie(name: string, payload: unknown, request?: Request | null): string {
-  const encoded = encodeURIComponent(JSON.stringify(payload))
+  const encoded = name === FLASH_INPUT_COOKIE ? encodeFlashInput(payload as Record<string, unknown>) : encodeFlash(name, payload)
   const req = request ?? (getCurrentRequest() as unknown as Request | undefined)
   const secureAttr = isSecureRequest(req) ? '; Secure' : ''
   return `${name}=${encoded}; Path=/; HttpOnly; SameSite=Lax; Max-Age=60${secureAttr}`
@@ -789,12 +780,7 @@ export class RedirectResponse extends Response {
       else
         source = {}
     }
-    const filtered: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(source)) {
-      if (!DEFAULT_SENSITIVE_INPUT_KEYS.has(k.toLowerCase()))
-        filtered[k] = v
-    }
-    this._flashInput = filtered
+    this._flashInput = withoutSecrets(source)
     this.syncFlashCookies()
     return this
   }
