@@ -206,6 +206,37 @@ describe('transaction-context', () => {
       expect(fired).toEqual(['parent'])
     })
 
+    test('a continuation that outlives a committed transaction still does its work', async () => {
+      const fired: string[] = []
+      const release = Promise.withResolvers<void>()
+      const lingering: Promise<boolean>[] = []
+      await runInTransactionScope(async () => {
+        lingering.push(release.promise.then(() => enqueueAfterCommit(() => { fired.push(`late, in a transaction: ${isInTransaction()}`) })))
+        await runInTransactionScope(async () => {
+          lingering.push(release.promise.then(() => enqueueAfterCommit(() => { fired.push('late savepoint') })))
+        })
+      })
+      expect(fired).toEqual([])
+      release.resolve()
+      expect(await Promise.all(lingering)).toEqual([true, true])
+      expect(fired).toEqual(['late, in a transaction: false', 'late savepoint'])
+    })
+
+    test('a continuation of a committed savepoint waits for the outer transaction', async () => {
+      const fired: string[] = []
+      const release = Promise.withResolvers<void>()
+      let lingering: Promise<boolean> | undefined
+      await runInTransactionScope(async () => {
+        await runInTransactionScope(async () => {
+          lingering = release.promise.then(() => enqueueAfterCommit(() => { fired.push('savepoint') }))
+        })
+        release.resolve()
+        expect(await lingering).toBe(true)
+        expect(fired).toEqual([])
+      })
+      expect(fired).toEqual(['savepoint'])
+    })
+
     test('a retry gets a new owner while old async continuations remain closed', async () => {
       const fired: string[] = []
       const release = Promise.withResolvers<void>()

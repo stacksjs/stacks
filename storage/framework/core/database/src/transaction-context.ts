@@ -57,6 +57,10 @@ interface TransactionScope {
   parent?: TransactionScope
   /** Closed scopes cannot enroll new work from lingering async continuations. */
   accepting: boolean
+  /** Rolled back, or replaced by a retry: work started in it must not run. */
+  discarded?: true
+  /** Runs a function in the context the outermost transaction was opened from. */
+  outside?: <R>(fn: () => R) => R
   /**
    * Optional error handler invoked when a buffered callback throws
    * during flush. Defaults to `console.error` so failures aren't
@@ -79,7 +83,9 @@ export function isInTransaction(): boolean {
 /**
  * Enqueue a callback to fire after the surrounding transaction
  * commits. Returns:
- *   - `true`: handled, either buffered or discarded from a closed scope
+ *   - `true`: handled. Buffered while the transaction is open; run at once,
+ *     outside it, when it has already committed (a dispatch nobody awaited
+ *     that got here late); dropped with a warning when it rolled back
  *   - `false`: no transaction context; caller should execute immediately
  *
  * This is the low-level primitive. Higher-level facades (queue
@@ -89,14 +95,47 @@ export function isInTransaction(): boolean {
 export function enqueueAfterCommit(callback: AfterCommitCallback): boolean {
   const scope = transactionStorage.getStore()
   if (!scope) return false
+  let outermost = scope
   for (let owner: TransactionScope | undefined = scope; owner; owner = owner.parent) {
     // Consume rather than return false: false tells the dispatcher to execute
     // immediately, which would let rolled-back work escape the buffer entirely.
-    if (!owner.accepting)
+    if (owner.discarded) {
+      // eslint-disable-next-line no-console
+      console.warn('[transaction-context] dropped after-commit work started in a transaction that rolled back. Await what a transaction starts, so it is done before the transaction ends.')
       return true
+    }
+    outermost = owner
+  }
+  if (!outermost.accepting) {
+    // Committed: there is nothing left to wait for. Not `false` either, since
+    // the caller is still in the closed transaction's context, where database
+    // work is refused.
+    const run = (): Promise<void> => runLate(callback, outermost.onError)
+    void (outermost.outside ? outermost.outside(run) : run())
+    return true
   }
   scope.pending.push({ callback, owner: scope })
   return true
+}
+
+async function runLate(callback: AfterCommitCallback, onError: TransactionScope['onError']): Promise<void> {
+  try {
+    await callback()
+  }
+  catch (err) {
+    reportCallbackError(err, 0, onError)
+  }
+}
+
+function reportCallbackError(err: unknown, index: number, onError: TransactionScope['onError']): void {
+  if (onError) {
+    try { onError(err, index) }
+    catch { /* swallow secondary failure */ }
+  }
+  else {
+    // eslint-disable-next-line no-console
+    console.error('[transaction-context] after-commit callback threw:', err)
+  }
 }
 
 /**
@@ -147,6 +186,7 @@ export function runInTransactionScope<T>(
     parent,
     accepting: true,
     onError: parent?.onError ?? options.onError,
+    ...(parent ? {} : { outside: AsyncLocalStorage.snapshot() }),
   }
   let previousAttempt: TransactionScope | undefined
   const runAttempt = <R>(callback: () => R): R => {
@@ -200,6 +240,7 @@ function runOwnedScope<T>(scope: TransactionScope, callback: () => T): T {
 
 function discardScope(scope: TransactionScope): void {
   scope.accepting = false
+  scope.discarded = true
   // Truncating at the starting length would also discard callbacks that
   // concurrent parent/sibling contexts enrolled while this one awaited.
   for (let i = scope.pending.length - 1; i >= 0; i--) {
@@ -221,14 +262,7 @@ function flushScope(scope: TransactionScope): void | Promise<void> {
         yield* wait(scope.pending[i]!.callback())
       }
       catch (err) {
-        if (scope.onError) {
-          try { scope.onError(err, i) }
-          catch { /* swallow secondary failure */ }
-        }
-        else {
-          // eslint-disable-next-line no-console
-          console.error('[transaction-context] after-commit callback threw:', err)
-        }
+        reportCallbackError(err, i, scope.onError)
       }
     }
     scope.pending.length = 0

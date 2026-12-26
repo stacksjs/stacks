@@ -146,6 +146,21 @@ describe('db.transaction() and the after-commit scope', () => {
     expect(fired).toEqual(['outer'])
   })
 
+  it('lets a dispatch nobody awaited reach the database after the commit', async () => {
+    const release = Promise.withResolvers<void>()
+    const written = Promise.withResolvers<unknown>()
+    let lingering: Promise<boolean> | undefined
+    await db.transaction(async () => {
+      lingering = release.promise.then(() => enqueueAfterCommit(async () => {
+        try { written.resolve(await db.unsafe('SELECT 1 AS ok').execute()) }
+        catch (error) { written.reject(error) }
+      }))
+    })
+    release.resolve()
+    expect(await lingering).toBe(true)
+    expect(await written.promise).toMatchObject([{ ok: 1 }])
+  })
+
   it('consumes late dispatches from an already rolled-back savepoint', async () => {
     const fired: string[] = []
     const release = Promise.withResolvers<void>()
