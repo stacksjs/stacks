@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import Throttle from '../../../defaults/app/Middleware/Throttle'
 import { Middleware } from '../src/middleware'
 import { createStacksRouter } from '../src/stacks-router'
@@ -242,5 +242,22 @@ test('resetThrottle forgets the counts behind every budget, so a reused key star
     await server.stop(true)
     security.rateLimiters = before
     resetThrottle()
+  }
+})
+
+test('a bearer token is counted on its user without marking the request signed in', async () => {
+  const { Auth } = await import('@stacksjs/auth')
+  const resolve = spyOn(Auth, 'getUserFromToken').mockImplementation(async token => ({ id: token === 'one' ? 1 : 2 }) as never)
+  const router = createStacksRouter({ autoDiscoverRoutes: false })
+  router.get('/bearer-throttle', (req: any) => ({ signedIn: req._authenticatedUser ?? null })).middleware('throttle:1,75')
+  const as = (token: string) => router.handleRequest(new Request('http://localhost/bearer-throttle', { headers: { authorization: `Bearer ${token}` } }))
+  try {
+    const first = await as('one')
+    expect(await first.json()).toEqual({ signedIn: null })
+    expect((await as('one')).status).toBe(429)
+    expect((await as('two')).status).toBe(200)
+  }
+  finally {
+    resolve.mockRestore()
   }
 })

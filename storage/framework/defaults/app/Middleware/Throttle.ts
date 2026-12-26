@@ -49,7 +49,7 @@ function throttleKey(request: ThrottleKeySource): string {
   const keyId = request._apiKey?.id
   if (keyId !== undefined && keyId !== null)
     return `key:${keyId}`
-  const id = request._authenticatedUser?.id
+  const id = request._authenticatedUser?.id ?? (request as unknown as Record<symbol, unknown>)[BEARER_USER_KEY]
   if ((typeof id === 'number' && Number.isFinite(id)) || (typeof id === 'string' && id !== ''))
     return `user:${id}`
   return `ip:${clientAddress(request) ?? 'unknown'}`
@@ -59,6 +59,12 @@ function throttleKey(request: ThrottleKeySource): string {
 type ThrottleKeySource = Request & Pick<StacksRequestMarkers, '_apiKey' | '_authenticatedUser'>
 
 const RESOLVED_KEY = Symbol.for('stacks.throttle.resolvedKey')
+/**
+ * Whose bearer token a request without the auth middleware carries. Kept apart
+ * from `_authenticatedUser`: that marker says the request passed `auth`, with
+ * its two-factor and password-change gates, and a rate limit grants no such thing.
+ */
+const BEARER_USER_KEY = Symbol.for('stacks.throttle.bearerUser')
 const FORM_REFUSAL_KEY = Symbol.for('stacks.formRefusal')
 
 /** A limit as a named limiter answers it. `per` is a unit or a number of seconds. */
@@ -225,7 +231,7 @@ async function sharedLimit(storage: SharedStorage, key: string, max: number, win
  *   - X-RateLimit-Reset: Unix timestamp when the limit resets
  *   - Retry-After: Seconds until limit resets (only on 429)
  */
-async function attachOptionalBearerUser(request: StacksRequest): Promise<void> {
+async function readBearerUser(request: StacksRequest): Promise<void> {
   if (request._authenticatedUser?.id !== undefined || request._apiKey?.id !== undefined)
     return
   const token = parseBearerToken(request.headers?.get?.('authorization'))
@@ -237,7 +243,7 @@ async function attachOptionalBearerUser(request: StacksRequest): Promise<void> {
     }
     const user = await authMod.Auth?.getUserFromToken?.(token)
     if (user && ((typeof user.id === 'number' && Number.isFinite(user.id)) || (typeof user.id === 'string' && user.id !== '')))
-      request._authenticatedUser = user as StacksRequest['_authenticatedUser']
+      (request as unknown as Record<symbol, unknown>)[BEARER_USER_KEY] = user.id
   }
   catch {
     // Best-effort optional identity: invalid/unresolvable tokens fall back to client IP.
@@ -251,7 +257,7 @@ export default new Middleware({
   priority: 2,
 
   async handle(request) {
-    await attachOptionalBearerUser(request)
+    await readBearerUser(request)
     // Get throttle params from middleware params (e.g., '60,1' from 'throttle:60,1')
     const params = request._middlewareParams?.throttle || '60,1'
 
