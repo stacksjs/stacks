@@ -209,31 +209,32 @@ collections modules: extensions, lazy-collection
 
 commerce skill: `stacks-commerce`
 commerce exports: DEFAULT_CART_MAX_AGE_MS, DEFAULT_DELIVERY_FEE_SCHEDULE, DEFAULT_PRIORITY_FEE_CENTS, DEFAULT_RIDE_MINUTES, INVENTORY_HOLDS_SCHEMA_SQL
-commerce exports: InvalidOrderTransitionError, MINUTES_PER_DAY, PIN_RANGE_METERS, PriceFormatError, REFUNDS_SCHEMA_SQL, RefundIncompleteError, addCalendarDays
-commerce exports: aggregateDishSentiment, allocateByWeight, allocateSequentialShares, applyModifierPreset, arrival, arrivalWindow, auctions, availability
-commerce exports: availableStock, bayesianRating, boundingBox, breakdownFor, buildConfiguredLine, buildCourierOfferSummary, buildReservationQuery, cadence
-commerce exports: calculateDistanceDeliveryFee, calculateLineItemRefund, calculatePeakIncentiveCents, calculatePromoDiscount, calculateReceiptsSummary
-commerce exports: calculateSubstitutionDelta, carts, catalog, catalogImport, classifyModifierGroupLayout, commerce, configuredLineCents
-commerce exports: configuredSelectionCents, confirmInventoryHold, coupons, createCartRecoveryToken, createDatabaseInventoryHoldStore
-commerce exports: createMemoryInventoryHoldStore, currencyExponent, customers, decimalToMinor, decodeAvailabilityWindows, default, defaultModifierChoices
-commerce exports: deliveryPins, devices, discounts, dispatch, dispatchAbandonedCartRecovery, distanceInMeters, downloadReceipts, encodeStoredPins, errors
-commerce exports: evaluateBatchEligibility, evaluateBuyerIssueRisk, evaluateCatalogAvailability, evaluateKitchenTiming, evaluateLocalsSeal
-commerce exports: evaluateMembershipPass, evaluateMenuPhotoReward, evaluateMerchantReferral, evaluatePromoEligibility, evaluatePunchCard, evaluateReferralReward
-commerce exports: evaluateReservationCashback, evaluateSurplusBag, exportReceipts, exportReceiptsToCsv, exportReceiptsToJson, faultPartyForIssue
-commerce exports: filterUpcomingReservations, findRecoverableCarts, firstEstimateMinutes, firstUnansweredModifierGroup, formatCurrency, formatDistance
-commerce exports: formatMinor, formatMinuteOfDay, formatPopularPresetCount, formatReservationTime, formatStoreNextAvailable, generateReservationSlots, geo
-commerce exports: getInventoryHoldStore, giftCards, hours, indexCatalogItems, isAvailableAt, isEligibleForChaining, isKitchenPaused, isPickupWindowExpired
-commerce exports: isWithinRadius, issues, kitchenStatus, licensing, localMidnightUnixSeconds, localTime, loyalty, marketplaceLineTotalCents, marketplacePricing
-commerce exports: matchTaxRates, menuImport, minorToDecimal, minorToInput, minorToMajor, modifierGroupProgress, modifiers, money, moneyInputError
-commerce exports: moneyInputStep, multiCart, multiplierOf, nextCadenceDate, nextWeekday, nextWeekdayAfter, normalizePromoCode, openMinutesRemaining, openStatus
-commerce exports: orderLedgerShares, orders, overnightClose, parseAvailabilityWindows, parseMoneyInput, parseMoneyTextToCents, parseOrderInstant
-commerce exports: parsePickupMinutes, parseRawMenuText, parseReservationQuery, parseSalesTaxSetup, parseStoredPins, parseTaxRateWriteData, pauseUntilForMinutes
-commerce exports: payments, predictiveDispatchDelaySeconds, prepareReceiptsForExport, priceMarketplaceOrder, priceRangeForTier, products, promo
-commerce exports: rankPopularModifierPresets, ranking, readDeliveryPins, receiptLinesText, receipts, refundOrder, register, releaseExpiredHolds
-commerce exports: releaseInventoryHold, releases, reservations, reserveInventory, resolveDiningMetadata, restaurant, restockedQuantity, sanitizeCsvCell
-commerce exports: scoreDiscoveryCandidate, selectCrossSellGroups, setInventoryHoldStore, shippings, shouldEscalateUnacknowledgedOrder, splitEvenly, splits
-commerce exports: storeReceiptsExport, summarizeCartLines, summarizeMerchantCarts, surplus, tax, toggleModifierChoice, totalCartItemCount, upsells
-commerce exports: validateReservationRequest, verifyCartRecoveryToken, waitLabel, waitlists, zonedCalendarDate
+commerce exports: InvalidOrderTransitionError, MINUTES_PER_DAY, PIN_RANGE_METERS, PriceFormatError, REFUNDS_SCHEMA_SQL, RefundIncompleteError
+commerce exports: RefundNotMadeError, RefundUnconfirmedError, addCalendarDays, aggregateDishSentiment, allocateByWeight, allocateSequentialShares
+commerce exports: applyModifierPreset, arrival, arrivalWindow, auctions, availability, availableStock, bayesianRating, boundingBox, breakdownFor
+commerce exports: buildConfiguredLine, buildCourierOfferSummary, buildReservationQuery, cadence, calculateDistanceDeliveryFee, calculateLineItemRefund
+commerce exports: calculatePeakIncentiveCents, calculatePromoDiscount, calculateReceiptsSummary, calculateSubstitutionDelta, carts, catalog, catalogImport
+commerce exports: classifyModifierGroupLayout, commerce, configuredLineCents, configuredSelectionCents, confirmInventoryHold, coupons, createCartRecoveryToken
+commerce exports: createDatabaseInventoryHoldStore, createMemoryInventoryHoldStore, currencyExponent, customers, decimalToMinor, decodeAvailabilityWindows
+commerce exports: default, defaultModifierChoices, deliveryPins, devices, discounts, dispatch, dispatchAbandonedCartRecovery, distanceInMeters, downloadReceipts
+commerce exports: encodeStoredPins, errors, evaluateBatchEligibility, evaluateBuyerIssueRisk, evaluateCatalogAvailability, evaluateKitchenTiming
+commerce exports: evaluateLocalsSeal, evaluateMembershipPass, evaluateMenuPhotoReward, evaluateMerchantReferral, evaluatePromoEligibility, evaluatePunchCard
+commerce exports: evaluateReferralReward, evaluateReservationCashback, evaluateSurplusBag, exportReceipts, exportReceiptsToCsv, exportReceiptsToJson
+commerce exports: faultPartyForIssue, filterUpcomingReservations, findRecoverableCarts, firstEstimateMinutes, firstUnansweredModifierGroup, formatCurrency
+commerce exports: formatDistance, formatMinor, formatMinuteOfDay, formatPopularPresetCount, formatReservationTime, formatStoreNextAvailable
+commerce exports: generateReservationSlots, geo, getInventoryHoldStore, giftCards, hours, indexCatalogItems, isAvailableAt, isEligibleForChaining
+commerce exports: isKitchenPaused, isPickupWindowExpired, isWithinRadius, issues, kitchenStatus, licensing, localMidnightUnixSeconds, localTime, loyalty
+commerce exports: marketplaceLineTotalCents, marketplacePricing, matchTaxRates, menuImport, minorToDecimal, minorToInput, minorToMajor, modifierGroupProgress
+commerce exports: modifiers, money, moneyInputError, moneyInputStep, multiCart, multiplierOf, nextCadenceDate, nextWeekday, nextWeekdayAfter, normalizePromoCode
+commerce exports: openMinutesRemaining, openStatus, orderLedgerShares, orders, overnightClose, parseAvailabilityWindows, parseMoneyInput, parseMoneyTextToCents
+commerce exports: parseOrderInstant, parsePickupMinutes, parseRawMenuText, parseReservationQuery, parseSalesTaxSetup, parseStoredPins, parseTaxRateWriteData
+commerce exports: pauseUntilForMinutes, payments, predictiveDispatchDelaySeconds, prepareReceiptsForExport, priceMarketplaceOrder, priceRangeForTier, products
+commerce exports: promo, rankPopularModifierPresets, ranking, readDeliveryPins, receiptLinesText, receipts, refundOrder, register, releaseExpiredHolds
+commerce exports: releaseInventoryHold, releases, reservations, reserveInventory, resolveDiningMetadata, resolveRefund, restaurant, restockedQuantity
+commerce exports: retryUnconfirmedRefunds, sanitizeCsvCell, scoreDiscoveryCandidate, selectCrossSellGroups, setInventoryHoldStore, shippings
+commerce exports: shouldEscalateUnacknowledgedOrder, splitEvenly, splits, storeReceiptsExport, summarizeCartLines, summarizeMerchantCarts, surplus, tax
+commerce exports: toggleModifierChoice, totalCartItemCount, upsells, validateReservationRequest, verifyCartRecoveryToken, waitLabel, waitlists
+commerce exports: zonedCalendarDate
 commerce modules: arrival, auctions/index, availability, cadence, carts/index, catalog, coupons/index, customers/index, delivery-pins, devices/index
 commerce modules: discounts/index, dispatch, errors/index, geo, gift-cards/index, hours, imports/index, inventory-holds, inventory, issues, kitchen-status
 commerce modules: licensing/index, loyalty, marketplace-pricing, menu-import, modifiers, money, multi-cart, orders/abandoned-cart, orders/events, orders/index
@@ -260,29 +261,29 @@ composables exports: breakpointsSematic, breakpointsTailwind, buildSessionHandof
 composables exports: createEventHook, createFetch, createGlobalState, createQueryClient, createSharedComposable, customStorageEventName, debouncedRef
 composables exports: debouncedWatch, decodeSessionHandoff, defaultDocument, defaultNavigator, defaultWindow, dispatchToast, eagerComputed, emptyCategories
 composables exports: encodeSessionHandoff, executeTransition, extendRef, formatTimeAgo, getSSRHandler, ignorableWatch, isDefined, isRef, logicNot, logicOr
-composables exports: makeDestructurable, noop, onClickOutside, onKeyDown, onKeyStroke, onKeyUp, onLongPress, onStartTyping, or, parseDecision, pausableWatch
-composables exports: queryClient, readSessionHandoff, readSessionHandoffCode, refAutoReset, refDebounced, refDefault, refThrottled, resolveRef, setSSRHandler
-composables exports: stripSessionHandoff, syncRef, syncRefs, throttledRef, throttledWatch, toValue, tryOnBeforeMount, tryOnBeforeUnmount, tryOnMounted
-composables exports: tryOnScopeDispose, tryOnUnmounted, unref, unrefElement, until, useAbs, useActiveElement, useAnimate, useArrayDifference, useArrayEvery
-composables exports: useArrayFilter, useArrayFind, useArrayFindIndex, useArrayIncludes, useArrayMap, useArrayReduce, useArraySome, useArrayUnique, useAsyncQueue
-composables exports: useAsyncState, useAverage, useBase64, useBattery, useBreakpoints, useBroadcastChannel, useBrowserLocation, useCeil, useClamp, useClipboard
-composables exports: useClipboardItems, useCloned, useColorMode, useConfirmDialog, useCookieConsent, useCounter, useCssVar, useCycleList, useDark, useDateFormat
-composables exports: useDebounce, useDebounceFn, useDebouncedRef, useDebouncedRefHistory, useDeviceMotion, useDeviceOrientation, useDevicePixelRatio
-composables exports: useDocumentVisibility, useDraggable, useDropZone, useElementBounding, useElementByPoint, useElementHover, useElementSize
-composables exports: useElementVisibility, useEventBus, useEventListener, useEventSource, useEyeDropper, useFavicon, useFetch, useFileDialog, useFloor, useFocus
-composables exports: useFocusWithin, useForm, useFps, useFullscreen, useGeolocation, useIdle, useImage, useInfiniteScroll, useIntersectionObserver, useInterval
-composables exports: useIntervalFn, useKeyModifier, useLastChanged, useLocalStorage, useMagicKeys, useManualRefHistory, useMax, useMediaQuery, useMemoize
-composables exports: useMin, useMounted, useMouse, useMouseInElement, useMousePressed, useMutation, useMutationObserver, useNavigatorLanguage, useNetwork
-composables exports: useNow, useObjectUrl, useOffsetPagination, useOnline, useOptimistic, usePageLeave, useParallax, useParentElement, usePermission, usePointer
-composables exports: usePointerLock, usePointerSwipe, usePoll, usePrecision, usePreferredColorScheme, usePreferredContrast, usePreferredDark
-composables exports: usePreferredLanguages, usePreferredReducedMotion, usePrefetch, usePrevious, useQuery, useRafFn, useReadAloud, useRefHistory
-composables exports: useResizeObserver, useRound, useScreenOrientation, useScreenSafeArea, useScriptTag, useScroll, useScrollLock, useSessionStorage, useShare
-composables exports: useSorted, useStepper, useStorage, useStyleTag, useSum, useSupported, useSwipe, useTextDirection, useTextSelection, useTextareaAutosize
-composables exports: useThrottle, useThrottleFn, useThrottledRef, useThrottledRefHistory, useTimeAgo, useTimeout, useTimeoutFn, useTimeoutPoll, useTimestamp
-composables exports: useTitle, useToNumber, useToString, useToast, useToggle, useTransition, useTrunc, useUnsavedChanges, useUrlSearchParams, useVibrate
-composables exports: useVirtualList, useWakeLock, useWebNotification, useWebSocket, useWebWorker, useWebWorkerFn, useWindowFocus, useWindowScroll, useWindowSize
-composables exports: watchArray, watchAtMost, watchDebounced, watchDeep, watchIgnorable, watchImmediate, watchOnce, watchPausable, watchThrottled
-composables exports: watchTriggerable, watchWithFilter, whenever
+composables exports: makeDestructurable, noop, onClickOutside, onKeyDown, onKeyStroke, onKeyUp, onLongPress, onStartTyping, openCookieSettings, or
+composables exports: parseDecision, pausableWatch, queryClient, readSessionHandoff, readSessionHandoffCode, refAutoReset, refDebounced, refDefault, refThrottled
+composables exports: resolveRef, setSSRHandler, stripSessionHandoff, syncRef, syncRefs, throttledRef, throttledWatch, toValue, tryOnBeforeMount
+composables exports: tryOnBeforeUnmount, tryOnMounted, tryOnScopeDispose, tryOnUnmounted, unref, unrefElement, until, useAbs, useActiveElement, useAnimate
+composables exports: useArrayDifference, useArrayEvery, useArrayFilter, useArrayFind, useArrayFindIndex, useArrayIncludes, useArrayMap, useArrayReduce
+composables exports: useArraySome, useArrayUnique, useAsyncQueue, useAsyncState, useAverage, useBase64, useBattery, useBreakpoints, useBroadcastChannel
+composables exports: useBrowserLocation, useCeil, useClamp, useClipboard, useClipboardItems, useCloned, useColorMode, useConfirmDialog, useCookieConsent
+composables exports: useCounter, useCssVar, useCycleList, useDark, useDateFormat, useDebounce, useDebounceFn, useDebouncedRef, useDebouncedRefHistory
+composables exports: useDeviceMotion, useDeviceOrientation, useDevicePixelRatio, useDocumentVisibility, useDraggable, useDropZone, useElementBounding
+composables exports: useElementByPoint, useElementHover, useElementSize, useElementVisibility, useEventBus, useEventListener, useEventSource, useEyeDropper
+composables exports: useFavicon, useFetch, useFileDialog, useFloor, useFocus, useFocusWithin, useForm, useFps, useFullscreen, useGeolocation, useIdle, useImage
+composables exports: useInfiniteScroll, useIntersectionObserver, useInterval, useIntervalFn, useKeyModifier, useLastChanged, useLocalStorage, useMagicKeys
+composables exports: useManualRefHistory, useMax, useMediaQuery, useMemoize, useMin, useMounted, useMouse, useMouseInElement, useMousePressed, useMutation
+composables exports: useMutationObserver, useNavigatorLanguage, useNetwork, useNow, useObjectUrl, useOffsetPagination, useOnline, useOptimistic, usePageLeave
+composables exports: useParallax, useParentElement, usePermission, usePointer, usePointerLock, usePointerSwipe, usePoll, usePrecision, usePreferredColorScheme
+composables exports: usePreferredContrast, usePreferredDark, usePreferredLanguages, usePreferredReducedMotion, usePrefetch, usePrevious, useQuery, useRafFn
+composables exports: useReadAloud, useRefHistory, useResizeObserver, useRound, useScreenOrientation, useScreenSafeArea, useScriptTag, useScroll, useScrollLock
+composables exports: useSessionStorage, useShare, useSorted, useStepper, useStorage, useStyleTag, useSum, useSupported, useSwipe, useTextDirection
+composables exports: useTextSelection, useTextareaAutosize, useThrottle, useThrottleFn, useThrottledRef, useThrottledRefHistory, useTimeAgo, useTimeout
+composables exports: useTimeoutFn, useTimeoutPoll, useTimestamp, useTitle, useToNumber, useToString, useToast, useToggle, useTransition, useTrunc
+composables exports: useUnsavedChanges, useUrlSearchParams, useVibrate, useVirtualList, useWakeLock, useWebNotification, useWebSocket, useWebWorker
+composables exports: useWebWorkerFn, useWindowFocus, useWindowScroll, useWindowSize, watchArray, watchAtMost, watchDebounced, watchDeep, watchIgnorable
+composables exports: watchImmediate, watchOnce, watchPausable, watchThrottled, watchTriggerable, watchWithFilter, whenever
 composables modules: _shared, cloneFnJSON, computedAsync, computedEager, createEventHook, createFetch, createGlobalState, createSharedComposable, extendRef
 composables modules: formatTimeAgo, isDefined, makeDestructurable, onClickOutside, onKeyStroke, onLongPress, onStartTyping, refAutoReset, refDefault, resolveRef
 composables modules: session-handoff, ssrHandlers, syncRef, tryOnMounted, unrefElement, until, useActiveElement, useAnimate, useArrayUtils, useAsyncQueue
@@ -630,12 +631,12 @@ orm exports: frameworkModelFeature, getMorphMap, getRecordedStateHistory, getWri
 orm exports: isPaginator, isSimplePaginator, isUniqueViolation, loadMissingRelations, loadRelations, logActivity, mapWriteError, modelGlobalNames, ormReady
 orm exports: parentOwnership, parseCursor, qualifySqlWhereColumns, quoteSqlIdent, recordModelRead, reencryptAttribute, registerMorphMap, renderDatabaseTypeFile
 orm exports: resetMorphMap, resolveCursorArgs, resolveDefaultStateField, resolveMorphAlias, resolvePageArgs, restoreAuditTo, selfOwnership, serializeCursor
-orm exports: setAuditUser, siteOwnership, teamMembershipOwnership, toCursorPaginator, toPaginator, toSimplePaginator, toSnakeCaseKeys, withAuditUser
-orm exports: withPaginationUrls
+orm exports: setAuditUser, siteOwnership, slugCandidates, teamMembershipOwnership, toCursorPaginator, toPaginator, toSimplePaginator, toSnakeCaseKeys
+orm exports: withAuditUser, withPaginationUrls
 orm modules: auto-crud, batch-loader, data-transfer, db, define-model, extend-model, gdpr/index, generate-database-schema, locked-row, messaging, model-types
 orm modules: observers, optimistic-lock, ownership, paginator-request, relations-runtime, row-token, state-machine, strict-mode, subquery, tenancy
-orm modules: traits/activity-log, traits/audit, traits/billable, traits/categorizable, traits/commentable, traits/likeable, traits/taggable, transaction, types
-orm modules: utils/encrypted, utils/prunable
+orm modules: traits/activity-log, traits/audit, traits/billable, traits/categorizable, traits/commentable, traits/likeable, traits/slug, traits/taggable
+orm modules: transaction, types, utils/encrypted, utils/prunable
 
 ## @stacksjs/pagination
 
@@ -752,14 +753,14 @@ router skill: `stacks-router`
 router exports: ACCESS_COOKIE, ACCESS_HEADER, ACCESS_QUERY, CSP_NONCE_STORAGE_KEY, CSP_PRESETS, CSRF_COOKIE_NAME, CacheRateLimitStorage, DASHBOARD_ADMIN_ROLES
 router exports: DASHBOARD_ROUTE_GROUPS, DEFAULT_ROUTE_BUNDLE_FEATURES, DEFAULT_ROUTE_REGISTRY, DEFER_ACTIVE_PROMISES_KEY, DEFER_FALLBACK_KEY, DEFER_STORAGE_KEY
 router exports: DatabaseSessionStore, DeferredCallback, EarlyHintsResponse, EncryptedSessionStore, FLASH_DATA_COOKIE, FLASH_ERRORS_COOKIE, FLASH_INPUT_COOKIE
-router exports: FORM_REFUSAL, FileSessionStore, HealthProbeFailure, INTENDED_URL_COOKIE, JSON_CONTENT_TYPE, MAX_LIMITER_CACHE, MemoryIdempotencyStore
-router exports: MemorySessionStore, Middleware, NPlusOneQueryError, PathParamError, ROUTE_CACHE_VERSION, ROUTE_MATCHED_CHANNEL, RedirectResponse
-router exports: RedisSessionStore, RequestBodyError, StrictQueryError, URL, UrlHelpers, accessHeaders, appRouteRegistry, applyCachePolicy
+router exports: FORM_REFUSAL, FileSessionStore, HealthProbeFailure, INTENDED_URL_COOKIE, IdempotencyClaim, JSON_CONTENT_TYPE, MAX_LIMITER_CACHE
+router exports: MemoryIdempotencyStore, MemorySessionStore, Middleware, NPlusOneQueryError, PathParamError, ROUTE_CACHE_VERSION, ROUTE_MATCHED_CHANNEL
+router exports: RedirectResponse, RedisSessionStore, RequestBodyError, StrictQueryError, URL, UrlHelpers, accessHeaders, appRouteRegistry, applyCachePolicy
 router exports: applyDeprecationHeaders, applyHealthConfig, applySecurityHeaders, applySecurityHeadersToRecord, assertRouteMiddlewareResolvable, back
 router exports: buildContentDisposition, buildCspHeader, bundleMounts, bundleRouteUrl, cacheControlValue, cacheHealthComponent, cacheHealthProbe, cachePolicyOf
 router exports: cacheRedisConnection, cacheRequestQuery, canonicalQueryRedirect, cdnCacheControlValue, checkApplicationComponents, checkApplicationHealth
-router exports: checkReadiness, clearCsrfModuleCache, clearCurrentRequest, clearMiddlewareCache, clearRateLimit, clearRouteCache, clearRouteModelBindings
-router exports: clearTrackedQueries, clearUrlDefaults, clientAddress, configureHealth, configureN1Detection, configureViewDirectories
+router exports: checkReadiness, claimIdempotencyKey, clearCsrfModuleCache, clearCurrentRequest, clearMiddlewareCache, clearRateLimit, clearRouteCache
+router exports: clearRouteModelBindings, clearTrackedQueries, clearUrlDefaults, clientAddress, configureHealth, configureN1Detection, configureViewDirectories
 router exports: configuredHealthComponents, createAccessToken, createApiVersionMiddleware, createConvertEmptyStringsToNullMiddleware, createCspReportHandler
 router exports: createCsrfCookie, createEarlyHintsResponse, createErrorResponse, createIdempotencyMiddleware, createMiddlewareErrorResponse
 router exports: createModelClassResolver, createNotFoundResponse, createRequestCorrelationMiddleware, createSecurityHeadersMiddleware, createSessionStore
@@ -789,9 +790,9 @@ router exports: unregisterHealthProbe, url, useRateLimitStorage, validateActionP
 router exports: verifySignedUrlMiddleware, wantsHtml, warnOnMultipleRouterInstances, withCachePolicy, withDeprecationHeaders, withPasswordProtection
 router exports: withPreloadHints, withRouteAdmission, withTraceId, withoutDefer, wrapAction, writeRouteCache
 router modules: api-shape, body, cache-control, csp, csrf, dashboard-access, defer, early-hints, encrypted-session-store, error-handler, form-response, health
-router modules: http-middleware, json, middleware, password-protection, path-sanitize, peer-socket, query, rate-limit, refuse, request-augmentation
-router modules: request-context, response-helpers, route-cache, route-loader, route-model-binding, route-observer, security-headers, security-settings
-router modules: session-factory, signed-url, stacks-router, tenant-scope, typed-router, versioning, wayfinder
+router modules: http-middleware, idempotency-claim, json, middleware, password-protection, path-sanitize, peer-socket, query, rate-limit, refuse
+router modules: request-augmentation, request-context, response-helpers, route-cache, route-loader, route-model-binding, route-observer, security-headers
+router modules: security-settings, session-factory, signed-url, stacks-router, tenant-scope, typed-router, versioning, wayfinder
 
 ## @stacksjs/scheduler
 
@@ -822,9 +823,9 @@ security modules: key-rotation-policy, key-transparency, key, log-firewall, lot-
 security modules: openmetrics, outbound, passkey-challenge, permission-matrix, persistent-sse, pii-masker, policy-sunset, problem-details, quorum-consensus
 security modules: rate-budget, rate-limit-store, rate-limiter, rbac-delegate, regex, replay-nonce-store, request, retention-scheduler, retention, safe-redirect
 security modules: safe-webhook, sbom-cyclonedx, schedule-conflicts, scoped-api-key-store, scoped-token, sealed, secret-lease, secret-rotation-envelope
-security modules: secret-scanner, secret-zeroize, security-txt, shamir-split, siem-exporter, signed-envelope, signed-export, signed-receipt, signed-tree-head
-security modules: signed-webhook-verify, sla-error-budget, slsa-provenance, sql-backup-manifest, sql-query-guard, sqlite-store, sri-manifest, sse
-security modules: ssrf-dns-guard, ssrf-fetch-guard, tenant-quota, token-bucket, url-hygiene, webhook-dispatcher, webhook-idempotency, webhook-middleware
+security modules: secret-scanner, secret-zeroize, secure-cookie, security-txt, shamir-split, siem-exporter, signed-envelope, signed-export, signed-receipt
+security modules: signed-tree-head, signed-webhook-verify, sla-error-budget, slsa-provenance, sql-backup-manifest, sql-query-guard, sqlite-store, sri-manifest
+security modules: sse, ssrf-dns-guard, ssrf-fetch-guard, tenant-quota, token-bucket, url-hygiene, webhook-dispatcher, webhook-idempotency, webhook-middleware
 security modules: webhook-subscription-store, webhook
 
 ## @stacksjs/server
