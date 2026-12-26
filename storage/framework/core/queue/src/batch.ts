@@ -39,6 +39,7 @@ import { enqueueAfterCommit, enqueueAfterTransaction, isInTransaction } from '@s
 import { log } from '@stacksjs/logging'
 import type { Job } from './action'
 import { resolveQueueDriver } from './driver'
+import { ExpiringRegistry } from './expiring-registry'
 import { isMissingTableError } from './missing-table'
 import { updatedRowCount } from './utils'
 
@@ -657,39 +658,19 @@ export async function pruneJobBatches(olderThanHours: number = 24): Promise<numb
 const MAX_CALLBACK_ENTRIES = 1000
 const CALLBACK_TTL_MS = 24 * 60 * 60 * 1000
 
-const batchCallbackRegistry = new Map<string, { options: BatchOptions, registeredAt: number }>()
+const batchCallbackRegistry = new ExpiringRegistry<BatchOptions>({ max: MAX_CALLBACK_ENTRIES, ttlMs: CALLBACK_TTL_MS })
 
 function registerBatchCallbacks(batchId: string, options: BatchOptions): void {
   const hasCallbacks = (options.thenCallbacks?.length ?? 0) > 0
     || (options.catchCallbacks?.length ?? 0) > 0
     || (options.finallyCallbacks?.length ?? 0) > 0
     || (options.progressCallbacks?.length ?? 0) > 0
-  if (!hasCallbacks)
-    return
-
-  const now = Date.now()
-  if (batchCallbackRegistry.size >= MAX_CALLBACK_ENTRIES) {
-    for (const [id, entry] of batchCallbackRegistry) {
-      if (now - entry.registeredAt > CALLBACK_TTL_MS)
-        batchCallbackRegistry.delete(id)
-    }
-    while (batchCallbackRegistry.size >= MAX_CALLBACK_ENTRIES) {
-      const oldest = batchCallbackRegistry.keys().next().value
-      if (oldest === undefined) break
-      batchCallbackRegistry.delete(oldest)
-    }
-  }
-  batchCallbackRegistry.set(batchId, { options, registeredAt: now })
+  if (hasCallbacks)
+    batchCallbackRegistry.set(batchId, options)
 }
 
 export function getBatchCallbacks(batchId: string): BatchOptions | undefined {
-  const entry = batchCallbackRegistry.get(batchId)
-  if (!entry) return undefined
-  if (Date.now() - entry.registeredAt > CALLBACK_TTL_MS) {
-    batchCallbackRegistry.delete(batchId)
-    return undefined
-  }
-  return entry.options
+  return batchCallbackRegistry.get(batchId)
 }
 
 function removeBatchCallbacks(batchId: string): void {

@@ -26,6 +26,7 @@ import {
   serializeEnvelope,
 } from './envelope'
 import { emitQueueEvent, hasQueueEventListeners } from './events'
+import { ExpiringRegistry } from './expiring-registry'
 import { registerInlineJob, unregisterInlineJob } from './inline-registry'
 
 export type ChainCatchHandler = (error: Error) => void | Promise<void>
@@ -84,24 +85,61 @@ export interface DispatchedChainResult {
   status: 'queued' | 'completed' | 'failed'
 }
 
-const CHAIN_CALLBACKS_KEY = Symbol.for('stacks.queue.chainCallbacks')
-
-function getChainCallbackStore(): Map<string, ChainCatchHandler[]> {
-  const g = globalThis as unknown as Record<symbol, Map<string, ChainCatchHandler[]> | undefined>
-  return g[CHAIN_CALLBACKS_KEY] ??= new Map()
+/** What this process keeps for a chain: its `.catch(fn)` handlers and its inline steps. */
+interface LocalChain {
+  handlers: ChainCatchHandler[]
+  totalSteps: number
 }
 
-function registerChainCatchCallbacks(chainId: string, handlers: ChainCatchHandler[]): void {
-  if (handlers.length > 0) {
-    getChainCallbackStore().set(chainId, [...handlers])
+interface LocalChainStore {
+  /** Chains that end in this process, on the `sync` and `memory` drivers. */
+  own: Map<string, LocalChain>
+  /** Chains a worker in another process may end without this one hearing of it. */
+  shared: ExpiringRegistry<LocalChain>
+}
+
+const CHAIN_CALLBACKS_KEY = Symbol.for('stacks.queue.chainCallbacks')
+const MAX_SHARED_CHAINS = 1000
+const SHARED_CHAIN_TTL_MS = 24 * 60 * 60 * 1000
+
+function getLocalChains(): LocalChainStore {
+  const g = globalThis as unknown as Record<symbol, LocalChainStore | undefined>
+  return g[CHAIN_CALLBACKS_KEY] ??= {
+    own: new Map(),
+    shared: new ExpiringRegistry<LocalChain>({
+      max: MAX_SHARED_CHAINS,
+      ttlMs: SHARED_CHAIN_TTL_MS,
+      onDrop: (chainId, chain) => unregisterInlineSteps(chainId, chain.totalSteps),
+    }),
   }
+}
+
+function unregisterInlineSteps(chainId: string, totalSteps: number): void {
+  for (let i = 0; i < totalSteps; i++)
+    unregisterInlineJob(`chain:${chainId}:${i}`)
+}
+
+function isProcessLocalDriver(driver: string): boolean {
+  return driver === 'sync' || driver === 'memory'
 }
 
 function cleanupChainResources(chainId: string, totalSteps: number): void {
-  getChainCallbackStore().delete(chainId)
-  for (let i = 0; i < totalSteps; i++) {
-    unregisterInlineJob(`chain:${chainId}:${i}`)
-  }
+  const chains = getLocalChains()
+  chains.own.delete(chainId)
+  chains.shared.delete(chainId)
+  unregisterInlineSteps(chainId, totalSteps)
+}
+
+let warnedAboutLocalCatch = false
+
+/** Said once: a function cannot reach a worker in another process. */
+function warnAboutLocalCatch(driver: string): void {
+  if (warnedAboutLocalCatch) return
+  warnedAboutLocalCatch = true
+  log.warn(
+    `[queue] A chain on the '${driver}' queue has a .catch(fn) handler. It runs only if the step fails in the process that `
+    + `dispatched the chain, so a separate worker (buddy queue:work) will not call it. Use .catchJob('JobName') to be told from any worker.`,
+  )
 }
 
 function isJobInstance(value: unknown): value is Job<any> {
@@ -338,7 +376,8 @@ export async function failJobChain(state: ChainEnvelopeState | undefined, error:
   if (!state) return
   const chain = await openChainState(state)
 
-  const handlers = getChainCallbackStore().get(chain.chainId) ?? []
+  const chains = getLocalChains()
+  const handlers = (chains.own.get(chain.chainId) ?? chains.shared.get(chain.chainId))?.handlers ?? []
   cleanupChainResources(chain.chainId, chain.totalSteps)
 
   for (const handler of handlers) {
@@ -417,6 +456,10 @@ export class ChainBuilder {
 
   /**
    * Register a handler invoked if any job in the chain fails permanently.
+   *
+   * A function stays in the process that dispatched the chain. On the
+   * `database`, `redis` and `sqs` drivers a separate worker cannot call it:
+   * use {@link catchJob} there.
    */
   catch(handler: ChainCatchHandler): this {
     this.catchHandlers.push(handler)
@@ -489,7 +532,7 @@ export class ChainBuilder {
         }
         catch (err) {
           const error = err instanceof Error ? err : new Error(String(err))
-          registerChainCatchCallbacks(chainId, this.catchHandlers)
+          getLocalChains().own.set(chainId, { handlers: [...this.catchHandlers], totalSteps: normalized.length })
           const hadHandlers = this.catchHandlers.length > 0 || Boolean(this.persistentCatchJob)
           await failJobChain(
             {
@@ -512,9 +555,6 @@ export class ChainBuilder {
 
       if (firstQueued === -1) return { chainId, status: 'completed' }
     }
-
-    // Preserve original indexes for the worker and chain handler cleanup.
-    registerChainCatchCallbacks(chainId, this.catchHandlers)
 
     const serializableSteps: SerializableChainStep[] = normalized.slice(firstQueued).map((step, offset) => {
       const index = firstQueued + offset
@@ -550,6 +590,21 @@ export class ChainBuilder {
         ...(inlineJobKey ? { inlineJobKey } : {}),
       }
     })
+
+    // Preserve original indexes for the worker and chain handler cleanup.
+    const local: LocalChain = { handlers: [...this.catchHandlers], totalSteps: normalized.length }
+    const elsewhere = drivers.slice(firstQueued).find(connection => !isProcessLocalDriver(connection))
+    if (local.handlers.length > 0 || serializableSteps.some(step => step.inlineJobKey)) {
+      if (elsewhere) {
+        const waits = normalized.reduce((total, step) => total + (step.options?.delay ?? 0), this.delaySeconds ?? 0)
+        getLocalChains().shared.set(chainId, local, waits * 1000)
+      }
+      else {
+        getLocalChains().own.set(chainId, local)
+      }
+    }
+    if (elsewhere && local.handlers.length > 0)
+      warnAboutLocalCatch(elsewhere)
 
     const [firstStep, ...remaining] = serializableSteps
     const firstQueue = firstStep!.options?.queue || this.queueName || 'default'
