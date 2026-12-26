@@ -88,6 +88,7 @@ export { createCommentableMethods } from './traits/commentable'
 export type { AddCommentOptions, NewComment } from './traits/commentable'
 export { createTaggableMethods } from './traits/taggable'
 export { createCategorizableMethods } from './traits/categorizable'
+export { slugCandidates } from './traits/slug'
 export { createLikeableMethods } from './traits/likeable'
 // The billable instance surface: `isBillable(user)` narrows a record to it, so
 // a caller holding `request.user()` can ask rather than cast.

@@ -1,8 +1,8 @@
 import type { CategorizableTable } from '@stacksjs/orm'
+import { slugCandidates } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { fetchById } from './fetch'
 import { isRow } from '../results'
-import { slugify } from 'ts-slug'
 
 interface UpdateCategoryData {
   id: number
@@ -32,7 +32,7 @@ export async function update(data: UpdateCategoryData): Promise<CategorizableTab
       if (data.name.trim() === '') {
         throw new Error('Category name cannot be empty')
       }
-      data.slug = slugify(data.name)
+      data.slug = slugCandidates(data.name, data.name)[0]!
     }
 
     // Remove id from the data to avoid updating it

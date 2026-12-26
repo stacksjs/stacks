@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { refreshDatabase } from './setup'
 import { destroy } from '../categorizables/destroy'
+import { firstOrCreate } from '../categorizables/fetch'
 import { store } from '../categorizables/store'
+import { update } from '../categorizables/update'
 
 beforeEach(async () => {
   await refreshDatabase()
@@ -27,6 +29,24 @@ describe('Category Module', () => {
       expect(firstCategory).toBeDefined()
       expect(secondCategory).toBeDefined()
       expect(firstCategory?.categorizable_type).toBe(secondCategory?.categorizable_type)
+    })
+
+    it('gives every category a slug, one with only an emoji for a name too', async () => {
+      const party = await store({ name: '🎉', categorizable_type: 'posts' })
+      const rocket = await store({ name: '🚀', categorizable_type: 'posts' })
+      const found = await firstOrCreate('🌱', 'posts')
+      const renamed = await update({ id: rocket!.id as number, name: '🛸' })
+
+      const slugs = [party!.slug, rocket!.slug, found.slug, renamed.slug]
+      expect(slugs.every(Boolean)).toBe(true)
+      expect(new Set(slugs).size).toBe(4)
+    })
+
+    it('answers with the category it created, dated like any other row', async () => {
+      const created = await firstOrCreate('Gardening', 'posts')
+      expect(created).toMatchObject({ name: 'Gardening', slug: 'gardening', categorizable_type: 'posts' })
+      expect(String(created.created_at)).toMatch(/^\d{4}-\d{2}-\d{2}/)
+      expect((await firstOrCreate('Gardening', 'posts')).id).toBe(created.id)
     })
 
     it('should throw an error when trying to create a category with invalid data', async () => {

@@ -1,7 +1,9 @@
 import type { CategorizableTable } from '@stacksjs/orm'
+import { slugCandidates } from '@stacksjs/orm'
 import { getDb } from '../database'
-import { slugify } from 'ts-slug'
+import { sqlDateTime } from '../dates'
 import { pageOfRows } from '../page'
+import { resolveWrittenRow } from '../results'
 
 /**
  * Fetch a category by ID
@@ -90,27 +92,28 @@ export async function firstOrCreate(
     }
 
     // If category doesn't exist, create it
-    const now = new Date()
     const categoryData = {
       name,
-      slug: slugify(name),
+      slug: slugCandidates(name, name)[0]!,
       description,
       is_active: true,
-      created_at: now.toDateString(),
+      created_at: sqlDateTime(),
       categorizable_type: categorizableType,
     }
 
-    const result = await db
+    const written = await db
       .insertInto('categorizables')
       .values(categoryData)
       .returningAll()
       .executeTakeFirst()
 
+    const result = await resolveWrittenRow<CategorizableTable>(db, 'categorizables', written)
+
     if (!result) {
       throw new Error('Failed to create category')
     }
 
-    return result as unknown as CategorizableTable
+    return result
   }
   catch (error) {
     if (error instanceof Error) {

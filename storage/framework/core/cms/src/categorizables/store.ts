@@ -1,7 +1,7 @@
 import type { CategorizableModelsTable, CategorizableTable } from '@stacksjs/orm'
+import { slugCandidates } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { resolveWrittenRow } from '../results'
-import { slugify } from 'ts-slug'
 
 interface CategoryData {
   name: string
@@ -34,7 +34,7 @@ export async function store(data: CategoryData): Promise<CategorizableTable> {
 
     const categoryData = {
       name: data.name,
-      slug: slugify(data.name),
+      slug: slugCandidates(data.name, data.name)[0]!,
       description: data.description,
       categorizable_type: data.categorizable_type,
       is_active: data.is_active ?? true,
@@ -115,7 +115,7 @@ export async function bulkStore(data: CategoryData[]): Promise<CategorizableTabl
       for (const item of data) {
         const categoryData = {
           name: item.name,
-          slug: slugify(item.name),
+          slug: slugCandidates(item.name, item.name)[0]!,
           description: item.description,
           categorizable_type: item.categorizable_type,
           is_active: item.is_active ?? true,

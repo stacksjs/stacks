@@ -35,7 +35,7 @@ export async function update(data: UpdateTagData): Promise<TaggableTable> {
       }
 
       const { uniqueSlug } = await import('@stacksjs/slug')
-      const slug = await uniqueSlug(data.name, { table: 'taggables', column: 'slug' })
+      const slug = await uniqueSlug(data.name, { table: 'taggables', column: 'slug', excludeId: id })
 
       // Enforce unique slugs on update
       const existingSlug = await db
