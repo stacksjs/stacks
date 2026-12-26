@@ -5,7 +5,7 @@
  * MySQL counts rows a statement CHANGED; PostgreSQL and SQLite count rows it
  * MATCHED. Every write here sets a state the row may already be in, so on
  * MySQL the UPDATE reported 0 for a row that was right there: `softDelete()`
- * on an order already CANCELED answered false, `bulkSoftDelete()` left every
+ * on an order already CANCELLED answered false, `bulkSoftDelete()` left every
  * already-inactive row out of its total, and re-deactivating a gift card or
  * re-applying a variant's status reported failure. `updated_at` does not save
  * those last two: `formatDate` has second precision, so a repeat inside one
@@ -81,7 +81,7 @@ const MODULES = [
   {
     name: 'orders',
     table: 'orders',
-    deleted: 'CANCELED',
+    deleted: 'CANCELLED',
     module: orders,
     row: (id: number, status: string) => ({ id, status, total_amount: 1000, order_type: 'DELIVERY' }),
     live: 'PENDING',

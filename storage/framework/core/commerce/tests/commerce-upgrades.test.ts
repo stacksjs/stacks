@@ -156,6 +156,49 @@ describe('Order state-machine enforcement & PARTIALLY_REFUNDED', () => {
     expect(forced?.status).toBe('PROCESSING')
   })
 
+  it('gives stock back on a cancellation, and takes it again on a reopening', async () => {
+    const productId = await seedProduct('Vase', 1000, 3)
+    const stock = async () => Number((await db.selectFrom('products').where('id', '=', productId).selectAll().executeTakeFirst() as any).inventory_count)
+    const { orderId } = await seedOrder({ status: 'PROCESSING', items: [{ productId, quantity: 2, price: 1000 }] })
+
+    expect((await orders.update(orderId, { status: 'CANCELLED', special_instructions: 'Changed their mind' } as never))).toMatchObject({ status: 'CANCELLED', special_instructions: 'Changed their mind' })
+    expect(await stock()).toBe(5)
+    // Already cancelled, so there is nothing more to give back.
+    await orders.updateStatus(orderId, 'CANCELLED')
+    expect(await orders.softDelete(orderId)).toBe(true)
+    expect(await stock()).toBe(5)
+
+    await orders.updateStatus(orderId, 'PROCESSING')
+    expect(await stock()).toBe(3)
+
+    expect(await orders.softDelete(orderId)).toBe(true)
+    expect((await orders.fetchById(orderId))?.status).toBe('CANCELLED')
+    await db.updateTable('products').set({ inventory_count: 1 }).where('id', '=', productId).execute()
+    await expect(orders.updateStatus(orderId, 'PROCESSING')).rejects.toThrow(orders.OrderStockUnavailableError)
+    expect((await orders.fetchById(orderId))?.status).toBe('CANCELLED')
+    expect(await stock()).toBe(1)
+  })
+
+  it('does not call an order refunded that nobody refunded', async () => {
+    const { orderId } = await seedOrder({ status: 'PROCESSING', transactionId: 'pi_unrefunded', paymentStatus: 'succeeded' })
+    for (const status of ['REFUNDED', 'PARTIALLY_REFUNDED'] as const) {
+      await expect(orders.update(orderId, { status })).rejects.toThrow(InvalidOrderTransitionError)
+      await expect(orders.updateStatus(orderId, status)).rejects.toThrow('refunding the order')
+    }
+    expect((await orders.fetchById(orderId))?.status).toBe('PROCESSING')
+    const { orderId: delivered } = await seedOrder({ status: 'DELIVERED' })
+    await expect(orders.softDelete(delivered)).rejects.toThrow(InvalidOrderTransitionError)
+  })
+
+  it('joins a transaction that is already open', async () => {
+    const { orderId } = await seedOrder({ status: 'PENDING' })
+    await expect(db.transaction(async () => {
+      expect(await orders.transitionStatus(orderId, 'PENDING', 'CANCELLED')).toBe(true)
+      throw new Error('undo')
+    })).rejects.toThrow('undo')
+    expect((await orders.fetchById(orderId))?.status).toBe('PENDING')
+  })
+
   it('executes transitionStatus atomically on the transaction handle and rolls back on failure', async () => {
     const { orderId } = await seedOrder({ status: 'PENDING' })
 

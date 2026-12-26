@@ -1,5 +1,6 @@
-import { db, matchedRows } from '@stacksjs/database/runtime'
+import { db } from '@stacksjs/database/runtime'
 import { mutationCount } from '../utils/mutation-count'
+import { update } from './update'
 
 /**
  * Delete an order by ID
@@ -26,30 +27,24 @@ export async function destroy(id: number): Promise<boolean> {
 }
 
 /**
- * Soft delete an order by ID (updates status to CANCELED)
+ * Take an order out of the way by cancelling it, keeping the row. Its stock is
+ * given back and `order:cancelled` is emitted, as for any cancellation.
  *
- * @param id The ID of the order to soft delete
- * @returns True if the order was soft deleted, false otherwise
+ * @param id The ID of the order to cancel
+ * @returns True if the order is cancelled, false when there is no such order
+ * @throws InvalidOrderTransitionError for one that can no longer be cancelled,
+ * such as a delivered or refunded order
  */
 export async function softDelete(id: number): Promise<boolean> {
-  try {
-    // Update the status to CANCELED instead of deleting. MySQL counts rows
-    // CHANGED, so an order already CANCELED reports 0 there; matchedRows asks what
-    // the predicate matched instead (stacksjs/stacks#2639).
-    const matched = await matchedRows(db
-      .updateTable('orders')
-      .set({ status: 'CANCELED' })
-      .where('id', '=', id))
-
-    return matched.length > 0
+  const order = await db.selectFrom('orders').where('id', '=', id).select(['status']).executeTakeFirst() as { status?: string | null } | undefined
+  if (!order)
+    return false
+  // Older versions wrote CANCELED, which nothing else reads as cancelled.
+  if (order.status === 'CANCELED') {
+    await db.updateTable('orders').set({ status: 'CANCELLED' }).where('id', '=', id).where('status', '=', 'CANCELED').execute()
+    return true
   }
-  catch (error) {
-    if (error instanceof Error) {
-      throw new TypeError(`Failed to soft delete order: ${error.message}`)
-    }
-
-    throw error
-  }
+  return await update(id, { status: 'CANCELLED' }) !== undefined
 }
 
 /**
@@ -82,30 +77,17 @@ export async function bulkDestroy(ids: number[]): Promise<number> {
 }
 
 /**
- * Soft delete multiple orders by ID (updates status to CANCELED)
+ * Cancel several orders, as {@link softDelete} does one. Each is its own
+ * commit: one that can no longer be cancelled throws, after those before it.
  *
- * @param ids Array of order IDs to soft delete
- * @returns Number of orders soft deleted
+ * @param ids Array of order IDs to cancel
+ * @returns Number of orders cancelled
  */
 export async function bulkSoftDelete(ids: number[]): Promise<number> {
-  if (!ids.length)
-    return 0
-
-  try {
-    // Same as softDelete: on MySQL the rows already holding CANCELED
-    // would otherwise be left out of the count (stacksjs/stacks#2639).
-    const matched = await matchedRows(db
-      .updateTable('orders')
-      .set({ status: 'CANCELED' })
-      .where('id', 'in', ids))
-
-    return matched.length
+  let cancelled = 0
+  for (const id of ids) {
+    if (await softDelete(id))
+      cancelled++
   }
-  catch (error) {
-    if (error instanceof Error) {
-      throw new TypeError(`Failed to soft delete orders: ${error.message}`)
-    }
-
-    throw error
-  }
+  return cancelled
 }

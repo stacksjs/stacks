@@ -91,6 +91,8 @@ const updatedOrder = await orders.update(1, {
 const updatedOrder = await orders.updateStatus(1, 'SHIPPED')
 ```
 
+Only the steps an order can really take are allowed; any other throws `InvalidOrderTransitionError`. Cancelling an order gives its stock back, and reopening a cancelled one takes it again, or throws `OrderStockUnavailableError` when it has been sold. `REFUNDED` and `PARTIALLY_REFUNDED` cannot be set by hand: refund the order with `orders.refundOrder()`, or record a refund made at the processor with `payments.recordRefund()`.
+
 ### Update Delivery Information
 
 ```ts
@@ -108,7 +110,7 @@ Single order deletion:
 await orders.destroy(1) // Replace 1 with the order ID to delete
 ```
 
-Soft delete (marks as CANCELED):
+Soft delete (cancels the order, gives its stock back, and throws for one already delivered or refunded):
 
 ```ts
 await orders.softDelete(1) // Replace 1 with the order ID to soft delete
@@ -237,6 +239,6 @@ The Orders module includes built-in error handling for common scenarios:
 - Attempting to update or delete a non-existent order will throw an appropriate error
 - Invalid order status updates will throw an error
 - All database operations are wrapped in try-catch blocks to provide meaningful error messages
-- Soft delete operations ensure order history is maintained while marking orders as canceled
+- Soft delete operations ensure order history is maintained while marking orders as cancelled
 
 This documentation covers the basic operations available in the Orders module. Each function is type-safe and returns properly typed responses, making it easy to work with in TypeScript environments.

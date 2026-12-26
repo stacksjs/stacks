@@ -30,7 +30,7 @@ export {
 // single transaction so any failure rolls back the rest.
 export { findOrderByIdempotencyKey, placeOrder } from './place-order'
 export type { PlaceOrderInput, PlaceOrderLineItem, PlaceOrderResult } from './place-order'
-export { transitionStatus } from './transition'
+export { OrderStockUnavailableError, transitionStatus } from './transition'
 export type { OrderTransitionOptions } from './transition'
 
 // Event bus integration + status-transition state machine

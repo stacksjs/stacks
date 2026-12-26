@@ -63,7 +63,7 @@ export default new Action({
       model = await orders.update(id, data)
     }
     catch (error) {
-      if (error instanceof InvalidOrderTransitionError)
+      if (error instanceof InvalidOrderTransitionError || error instanceof orders.OrderStockUnavailableError)
         return response.json({ message: error.message, errors: { status: [error.message] } }, 422)
       throw error
     }
