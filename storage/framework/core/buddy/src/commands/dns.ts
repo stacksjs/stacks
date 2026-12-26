@@ -1,4 +1,5 @@
 import type { CLI } from '@stacksjs/types'
+import { isIP } from 'node:net'
 import process from 'node:process'
 import { log, onUnknownSubcommand } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
@@ -10,6 +11,15 @@ import { loadProjectDnsConfig } from '../config'
 // module-load time. Defer the resolve until the user actually runs
 // `buddy dns`, and surface a clean error if the runtime still isn't
 // shipped — keeps the rest of the CLI loadable.
+
+/**
+ * The bare name in a domain argument or a configured app URL: no protocol,
+ * path or port. An IP address, for a reverse lookup, is kept as it is.
+ */
+export function bareDnsName(input: string): string {
+  const raw = input.trim()
+  return isIP(raw) ? raw : raw.replace(/^[a-z][a-z\d+.-]*:\/\//i, '').replace(/[/:?#].*$/, '')
+}
 
 interface DnsOptions {
   query?: string
@@ -42,6 +52,17 @@ export function dns(buddy: CLI): void {
     verbose: 'Enable verbose output',
   }
 
+  // The domain that was named, or the app's own.
+  const bareDomain = async (input?: string): Promise<string> => {
+    let raw = input || ''
+    if (!raw) {
+      const { config, overridesReady } = await import('@stacksjs/config')
+      await overridesReady.catch(() => {})
+      raw = config.app.url || ''
+    }
+    return bareDnsName(raw)
+  }
+
   buddy
     .command('dns [domain]', descriptions.dns)
     .option('-q, --query <query>', descriptions.query)
@@ -61,9 +82,12 @@ export function dns(buddy: CLI): void {
     .action(async (domain: string | undefined, options: DnsOptions) => {
       log.debug('Running `buddy dns [domain]` ...', options)
 
-      const { config, overridesReady } = await import('@stacksjs/config')
-      await overridesReady.catch(() => {})
-      const targetDomain = domain || config.app.url
+      const targetDomain = await bareDomain(domain)
+      if (!targetDomain) {
+        await log.error('No domain specified. Pass a domain or set APP_URL in .env.')
+        await log.flush()
+        process.exit(ExitCode.InvalidArgument)
+      }
 
       let DnsClient: typeof import('@stacksjs/dnsx').DnsClient
       let formatOutput: typeof import('@stacksjs/dnsx').formatOutput
@@ -84,7 +108,7 @@ export function dns(buddy: CLI): void {
 
       try {
         const client = new DnsClient({
-          domains: [targetDomain!],
+          domains: [targetDomain],
           type: options.type,
           nameserver: options.nameserver,
           class: options.class,
@@ -118,17 +142,6 @@ export function dns(buddy: CLI): void {
 
       process.exit(ExitCode.Success)
     })
-
-  // Strip protocol/path/port from a configured app URL down to a bare zone.
-  const bareDomain = async (input?: string): Promise<string> => {
-    let raw = input || ''
-    if (!raw) {
-      const { config, overridesReady } = await import('@stacksjs/config')
-      await overridesReady.catch(() => {})
-      raw = config.app.url || ''
-    }
-    return raw.replace(/^[a-z]+:\/\//i, '').replace(/[/:].*$/, '')
-  }
 
   buddy
     .command('dns:pull [domain]', 'Print a domain\'s live DNS records as a config/dns.ts block')
