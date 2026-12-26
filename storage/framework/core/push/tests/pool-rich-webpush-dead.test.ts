@@ -260,7 +260,12 @@ describe('web-push driver integration & unified dead-token detection', () => {
 
     // FCM
     expect(isDeadPushToken({ success: false, provider: 'fcm', message: 'HTTP 404: {"error":{"details":[{"errorCode":"UNREGISTERED"}]}}' })).toBe(true)
-    expect(isDeadPushToken({ success: false, provider: 'fcm', message: 'HTTP 400: INVALID_ARGUMENT' })).toBe(true)
+    const fcmError = (error: Record<string, unknown>) => ({ success: false, provider: 'fcm', message: `HTTP 400: ${JSON.stringify({ error: { code: 400, status: 'INVALID_ARGUMENT', ...error } }, null, 2)}` })
+    expect(isDeadPushToken(fcmError({ message: 'The registration token is not a valid FCM registration token' }))).toBe(true)
+    expect(isDeadPushToken(fcmError({ message: 'Invalid value', details: [{ fieldViolations: [{ field: 'message.token' }] }] }))).toBe(true)
+    // The payload's fault, not the device's: the token still works.
+    expect(isDeadPushToken(fcmError({ message: 'Android message is too big' }))).toBe(false)
+    expect(isDeadPushToken(fcmError({ message: 'Invalid data payload key: from', details: [{ fieldViolations: [{ field: 'message.data' }] }] }))).toBe(false)
     expect(isDeadPushToken({ success: false, provider: 'fcm', message: 'HTTP 503: UNAVAILABLE' })).toBe(false)
 
     // Expo

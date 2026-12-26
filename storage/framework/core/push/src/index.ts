@@ -175,6 +175,17 @@ function parseWebPushSubscription(target: string | WebPushSubscription): WebPush
 }
 
 /**
+ * Whether an FCM `INVALID_ARGUMENT` is about the token. FCM answers the same
+ * status for a payload it rejects (too big, a reserved data key), and that
+ * says nothing about the device: treating it as a dead token had an app prune
+ * every recipient of one oversized message.
+ */
+function isInvalidFcmToken(text: string): boolean {
+  return /\bINVALID_ARGUMENT\b/.test(text)
+    && (/registration token is not a valid/i.test(text) || /"field"\s*:\s*"message\.token"/.test(text))
+}
+
+/**
  * Unified dead-token classifier across APNs, FCM, Expo, and Web Push.
  * Returns `true` when the provider indicates the token/subscription is permanently
  * invalid or unregistered and should be pruned from storage.
@@ -204,13 +215,13 @@ export function isDeadPushToken(result: unknown): boolean {
   if (r.details && typeof r.details === 'object' && r.details.error === 'DeviceNotRegistered')
     return true
 
-  // FCM & message-based errors: UNREGISTERED, INVALID_ARGUMENT, DeviceNotRegistered, BadDeviceToken
+  // FCM & message-based errors: UNREGISTERED, DeviceNotRegistered, BadDeviceToken
   const message = typeof r.message === 'string' ? r.message : ''
   const error = typeof r.error === 'string' ? r.error : ''
   const errorCode = typeof r.errorCode === 'string' ? r.errorCode : ''
   const combined = `${reason} ${errorCode} ${error} ${message}`
 
-  if (/\b(?:UNREGISTERED|INVALID_ARGUMENT|DeviceNotRegistered|BadDeviceToken|Unregistered|ExpiredToken|NotRegistered|InvalidRegistration)\b/.test(combined))
+  if (/\b(?:UNREGISTERED|DeviceNotRegistered|BadDeviceToken|Unregistered|ExpiredToken|NotRegistered|InvalidRegistration)\b/.test(combined) || isInvalidFcmToken(combined))
     return true
 
   // Top-level PushResult wrapping single-token per-device arrays
