@@ -5481,6 +5481,7 @@ Rollback the last database migration batch (or N steps)
 | `--step` | Number of migrations to rollback | value, required | - |
 | `--batch` | Specific migration batch number to rollback | value, required | - |
 | `--pretend` | Dump the SQL queries that would be run without executing them | boolean, optional | `false` |
+| `--allow-irreversible` | Forget migrations that cannot be undone, leaving their changes in place | boolean, optional | `false` |
 | `-f`, `--force` | Force the rollback to run without interactive prompts | boolean, optional | `false` |
 | `--json` | Output rollback results as JSON | boolean, optional | `false` |
 
