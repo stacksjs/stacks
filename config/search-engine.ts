@@ -28,11 +28,12 @@ export default {
 
   zigSearch: {
     mode: env.ZIG_SEARCH_MODE || 'server',
+    url: env.ZIG_SEARCH_URL || env.SEARCHHQ_POOL_URL || (env.SEARCHHQ_KEY && !env.ZIG_SEARCH_HOST ? 'https://pool.searchhq.org' : ''),
     host: env.ZIG_SEARCH_HOST || '127.0.0.1',
     port: env.ZIG_SEARCH_PORT || 8108,
     protocol: env.ZIG_SEARCH_PROTOCOL || 'http',
-    apiKey: env.ZIG_SEARCH_API_KEY || '',
-    namespace: env.ZIG_SEARCH_NAMESPACE || 'default',
+    apiKey: env.ZIG_SEARCH_API_KEY || env.SEARCHHQ_KEY || '',
+    namespace: env.ZIG_SEARCH_NAMESPACE || '',
     dataDir: env.ZIG_SEARCH_DATA_DIR || '',
   },
 

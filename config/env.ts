@@ -719,7 +719,7 @@ const envSchema = defineEnv({
 
   ZIG_SEARCH_NAMESPACE: {
     validation: schema.string(),
-    default: 'default',
+    default: '',
   },
 
   ZIG_SEARCH_DATA_DIR: {
