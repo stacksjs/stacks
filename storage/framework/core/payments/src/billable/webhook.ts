@@ -85,6 +85,11 @@ export interface HandleWebhookEventResult {
   errors?: string[]
   /** The event id already ran its handlers; nothing ran this time. */
   duplicate?: boolean
+  /**
+   * Another process is running the handlers and may still fail, so nothing ran
+   * here and `errors` says so: the provider has to deliver the event again.
+   */
+  inProgress?: boolean
 }
 
 const handlers: Map<string, Array<(_event: Stripe.Event) => Promise<void> | void>> = new Map()
@@ -174,7 +179,9 @@ const inFlight = new Map<string, Promise<HandleWebhookEventResult>>()
  * Stripe delivers at least once, and a retry must not grant, refund or email
  * twice. The id is recorded only when every handler succeeded, so a handler
  * that throws leaves the event to the provider's retry. A second delivery that
- * arrives while the first is still running waits for it and answers the same.
+ * arrives while the first is still running waits for it and answers the same;
+ * when the first runs in another process it answers with an error instead, so
+ * the provider retries and nothing is lost if that process dies.
  * Events with no id (built by hand in a test) are never deduplicated.
  */
 export async function handleWebhookEvent(event: Stripe.Event, options: HandleWebhookEventOptions = {}): Promise<HandleWebhookEventResult> {
@@ -198,8 +205,16 @@ export async function handleWebhookEvent(event: Stripe.Event, options: HandleWeb
     // workers receiving the same webhook simultaneously can never both execute.
     if (typeof store.claim === 'function') {
       const claimed = await store.claim(eventId)
-      if (!claimed)
-        return { handled: true, eventType: event.type, duplicate: true }
+      if (!claimed) {
+        if (await store.has(eventId))
+          return { handled: true, eventType: event.type, duplicate: true }
+        return {
+          handled: false,
+          eventType: event.type,
+          inProgress: true,
+          errors: [`${event.type} ${eventId} is still being handled by another delivery; deliver it again later`],
+        }
+      }
 
       try {
         const result = await runHandlers(event, eventHandlers)

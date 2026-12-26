@@ -46,6 +46,27 @@ describe('payments hardening: atomic webhook claim/release, line validation, sea
     expect(claims.filter(Boolean)).toHaveLength(1)
   })
 
+  test('an event another process is still handling is asked for again, not acknowledged', async () => {
+    const store = memoryWebhookEventStore()
+    let invocations = 0
+    const eventType = `custom.in_flight_${Date.now()}`
+    onWebhookEvent(eventType, () => { invocations++ })
+    const event = { id: 'evt_elsewhere', type: eventType, data: { object: {} } } as any
+
+    // The other process claims it, and has not finished.
+    expect(await store.claim!(event.id)).toBe(true)
+    const early = await handleWebhookEvent(event, { store })
+    expect(early).toMatchObject({ handled: false, inProgress: true })
+    expect(early.errors).toHaveLength(1)
+    expect(early.duplicate).toBeUndefined()
+
+    // It fails: the retry the error bought runs the handlers.
+    await store.release!(event.id)
+    expect((await handleWebhookEvent(event, { store })).errors).toBeUndefined()
+    expect(invocations).toBe(1)
+    expect((await handleWebhookEvent(event, { store })).duplicate).toBe(true)
+  })
+
   test('Adyen & Paddle reject negative/zero/fractional quantities and negative/non-integer unitAmounts', async () => {
     const adyen = new AdyenDriver({
       apiKey: 'test-key',

@@ -22,7 +22,10 @@ import { db, isMysqlWire, isPostgresWire, mutationCount, resolvedDatabaseDriver,
 
 /** Where handled event ids are remembered. */
 export interface WebhookEventStore {
-  /** Whether this event id already ran its handlers. */
+  /**
+   * Whether this event id already ran its handlers. An event that is only
+   * claimed has not: its worker may still fail, so the provider has to retry.
+   */
   has: (eventId: string) => Promise<boolean>
   /** Remember the event id as handled. Called once every handler succeeded. */
   add: (eventId: string) => Promise<void>
@@ -30,7 +33,7 @@ export interface WebhookEventStore {
    * Atomically claim an event id BEFORE running handlers across processes
    * (`INSERT ... ON CONFLICT DO NOTHING` / `INSERT IGNORE`). Returns `true` if
    * this caller won the claim and should run handlers, or `false` if another
-   * process/delivery already claimed or processed it.
+   * process/delivery already claimed or processed it; `has()` says which.
    */
   claim?: (eventId: string) => Promise<boolean>
   /**
@@ -63,46 +66,40 @@ export function memoryWebhookEventStore(options: { ttlSeconds?: number, maxEntri
   const leaseMs = options.leaseMs ?? DEFAULT_CLAIM_LEASE_MS
   const maxEntries = options.maxEntries ?? 10_000
   const now = options.now ?? Date.now
-  const seen = new Map<string, number>()
+  const seen = new Map<string, { until: number, done: boolean }>()
+  const live = (eventId: string) => {
+    const entry = seen.get(eventId)
+    if (entry && entry.until <= now())
+      seen.delete(eventId)
+    return entry && entry.until > now() ? entry : undefined
+  }
+  const remember = (eventId: string, entry: { until: number, done: boolean }): void => {
+    seen.delete(eventId)
+    seen.set(eventId, entry)
+    // Insertion order is age order, so the first keys are the oldest.
+    while (seen.size > maxEntries) {
+      const oldest = seen.keys().next().value
+      if (oldest === undefined)
+        break
+      seen.delete(oldest)
+    }
+  }
 
   return {
     async has(eventId) {
-      const expires = seen.get(eventId)
-      if (expires === undefined)
-        return false
-      if (expires > now())
-        return true
-      seen.delete(eventId)
-      return false
+      return live(eventId)?.done === true
     },
     async add(eventId) {
-      seen.delete(eventId)
-      seen.set(eventId, now() + ttl)
-      // Insertion order is age order, so the first keys are the oldest.
-      while (seen.size > maxEntries) {
-        const oldest = seen.keys().next().value
-        if (oldest === undefined)
-          break
-        seen.delete(oldest)
-      }
+      remember(eventId, { until: now() + ttl, done: true })
     },
     async claim(eventId) {
-      const expires = seen.get(eventId)
-      if (expires !== undefined && expires > now())
+      if (live(eventId))
         return false
-      seen.delete(eventId)
-      seen.set(eventId, now() + leaseMs)
-      while (seen.size > maxEntries) {
-        const oldest = seen.keys().next().value
-        if (oldest === undefined)
-          break
-        seen.delete(oldest)
-      }
+      remember(eventId, { until: now() + leaseMs, done: false })
       return true
     },
     async complete(eventId) {
-      seen.delete(eventId)
-      seen.set(eventId, now() + ttl)
+      remember(eventId, { until: now() + ttl, done: true })
     },
     async release(eventId) {
       seen.delete(eventId)
