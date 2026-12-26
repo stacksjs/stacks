@@ -30,13 +30,17 @@
  *   - `success`         INTEGER NOT NULL  (0 | 1)
  *   - `created_at`      TEXT NOT NULL
  *
+ * While a send runs, its row is a claim (`provider` is `__pending__`). A
+ * process that dies mid-send leaves that row behind, so a claim older than
+ * {@link CLAIM_LEASE_MS} can be taken over by the next attempt.
+ *
  * Failed sends are NOT recorded — a transient SMTP failure should
  * be retryable, and storing the failure under the key would lock
  * out the retry. Only successful drivers' results get cached.
  */
 
 import type { EmailMessage, EmailResult } from '@stacksjs/types'
-import { db } from '@stacksjs/database/runtime'
+import { db, mutationCount } from '@stacksjs/database/runtime'
 import { isDuplicateSuppressionError, isSuppressionStoreUnavailable } from './suppression-errors'
 
 let warnedAboutMissingEmailIdempotencyTable = false
@@ -62,6 +66,15 @@ function isMissingTableError(err: unknown): boolean {
  * when the `email_idempotency` dedup table isn't migrated yet.
  */
 const PENDING_PROVIDER = '__pending__'
+
+/**
+ * How long a claim holds. Longer than any driver takes to send one message
+ * (SMTP gives up after ten minutes), so only the claim of a process that is
+ * gone is ever taken over.
+ */
+export const CLAIM_LEASE_MS: number = 15 * 60_000
+
+const storedTime = (at: number): string => new Date(at).toISOString().slice(0, 19).replace('T', ' ')
 
 function formatRecipientList(to: EmailMessage['to']): string {
   return Array.isArray(to)
@@ -123,7 +136,7 @@ export async function claimEmailIdempotency(
         subject: message.subject,
         provider: PENDING_PROVIDER,
         success: 0,
-        created_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
+        created_at: storedTime(Date.now()),
       })
       .execute()
     return 'claimed'
@@ -134,9 +147,25 @@ export async function claimEmailIdempotency(
       return 'unenforced'
     }
     if (isDuplicateSuppressionError(err))
-      return 'duplicate'
+      return await takeOverStaleClaim(key) ? 'claimed' : 'duplicate'
     throw err
   }
+}
+
+/**
+ * Take the claim of a sender that never came back. One statement, so of several
+ * attempts at once only the first still finds the old time.
+ */
+async function takeOverStaleClaim(key: string): Promise<boolean> {
+  const now = Date.now()
+  const taken = await db
+    .updateTable('email_idempotency')
+    .set({ created_at: storedTime(now) })
+    .where('idempotency_key', '=', key)
+    .where('provider', '=', PENDING_PROVIDER)
+    .where('created_at', '<', storedTime(now - CLAIM_LEASE_MS))
+    .execute()
+  return mutationCount(taken) === 1
 }
 
 /**
@@ -216,7 +245,7 @@ export async function recordEmailIdempotency(
         subject: message.subject,
         provider: result.provider,
         success: 1,
-        created_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
+        created_at: storedTime(Date.now()),
       })
       .execute()
   }

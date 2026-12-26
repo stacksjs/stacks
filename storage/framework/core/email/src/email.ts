@@ -391,44 +391,28 @@ export class Mail {
           }
         }
 
-        // Suppression check runs after global overrides so `alwaysTo` evaluates
-        // against the actual recipient.
-        const suppressionType = await checkSuppressionForFirstRecipient(outgoing)
-        if (suppressionType) {
-          if (claim === 'claimed')
-            await releaseEmailIdempotency(idemKey).catch(() => {})
-          return {
-            success: false,
-            message: `suppressed:${suppressionType}`,
-            provider: 'suppression',
-          }
-        }
-
+        let result: EmailResult
         try {
-          const started = mailSentChannel.hasSubscribers ? performance.now() : 0
-          const result = await driver.send(outgoing)
-          if (mailSentChannel.hasSubscribers) {
-            mailSentChannel.publish({
-              message: outgoing,
-              result,
-              driver: this.defaultDriver,
-              durationMs: started ? performance.now() - started : 0,
-            } satisfies MailSent)
-          }
-
-          if (claim === 'claimed') {
-            if (result.success)
-              await completeEmailIdempotency(idemKey, result)
-            else
-              await releaseEmailIdempotency(idemKey).catch(() => {})
-          }
-          return result
+          // Suppression check runs after global overrides so `alwaysTo` evaluates
+          // against the actual recipient.
+          const suppressionType = await checkSuppressionForFirstRecipient(outgoing)
+          result = suppressionType
+            ? { success: false, message: `suppressed:${suppressionType}`, provider: 'suppression' }
+            : await this.deliver(driver, outgoing)
         }
         catch (err) {
           if (claim === 'claimed')
             await releaseEmailIdempotency(idemKey).catch(() => {})
           throw err
         }
+
+        if (claim === 'claimed') {
+          if (result.success)
+            await this.recordDelivery(idemKey, result)
+          else
+            await releaseEmailIdempotency(idemKey).catch(() => {})
+        }
+        return result
       })()
 
       Mail.inFlightIdempotency.set(idemKey, work)
@@ -453,6 +437,10 @@ export class Mail {
       }
     }
 
+    return this.deliver(driver, outgoing)
+  }
+
+  private async deliver(driver: EmailDriver, outgoing: EmailMessage): Promise<EmailResult> {
     const started = mailSentChannel.hasSubscribers ? performance.now() : 0
     const result = await driver.send(outgoing)
     if (mailSentChannel.hasSubscribers) {
@@ -465,6 +453,28 @@ export class Mail {
     }
 
     return result
+  }
+
+  /**
+   * Record a delivered message under its key. The message is out, so a database
+   * that cannot be written to now must not turn this into a failure the caller
+   * retries, nor give the key back: the claim stays, and says "in flight" until
+   * it lapses.
+   */
+  private async recordDelivery(key: string, result: EmailResult): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await completeEmailIdempotency(key, result)
+        return
+      }
+      catch (error) {
+        if (attempt === 3) {
+          log.error(`[email] a message was delivered, but its idempotency key could not be recorded: ${error instanceof Error ? error.message : String(error)}`)
+          return
+        }
+        await new Promise(resolve => setTimeout(resolve, attempt * 100))
+      }
+    }
   }
 
   /**
