@@ -501,7 +501,7 @@ export async function handleSendgridWebhook(
  * about the recipient: a message over the plan's quota used to suppress every
  * address on the list for good.
  */
-function classifySendgridDrop(reason: string | undefined): EmailEventClassification {
+export function classifySendgridDrop(reason: string | undefined): 'bounce-hard' | 'bounce-soft' | 'complaint' | 'unsubscribe' {
   const text = String(reason ?? '').trim().toLowerCase()
   if (text.includes('spam report')) return 'complaint'
   if (text.includes('unsubscribed')) return 'unsubscribe'

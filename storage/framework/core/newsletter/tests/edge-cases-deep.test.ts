@@ -341,6 +341,9 @@ describe('@stacksjs/newsletter deep edge cases — bounce classification & thres
       { event: 'deferred', email: 'd@x.com', response: '421 try later' },
       { event: 'dropped', email: 'e@x.com', reason: 'Bounced Address' },
       { event: 'spamreport', email: 'f@x.com' },
+      { event: 'dropped', email: 'g@x.com', reason: 'Recipient List over Package Quota' },
+      { event: 'dropped', email: 'h@x.com', reason: 'Unsubscribed Address' },
+      { event: 'dropped', email: 'i@x.com', reason: 'Spam Reporting Address' },
     ])
     expect(sgEvents.map(e => [e.email, e.event, e.bounceType])).toEqual([
       ['a@x.com', 'bounce', 'soft'],
@@ -348,6 +351,9 @@ describe('@stacksjs/newsletter deep edge cases — bounce classification & thres
       ['c@x.com', 'bounce', 'hard'],
       ['e@x.com', 'dropped', 'hard'],
       ['f@x.com', 'complaint', undefined],
+      ['g@x.com', 'dropped', 'soft'],
+      ['h@x.com', 'unsubscribe', undefined],
+      ['i@x.com', 'complaint', undefined],
     ])
 
     // Mailgun v3 temporary vs permanent & legacy bounced
@@ -369,5 +375,12 @@ describe('@stacksjs/newsletter deep edge cases — bounce classification & thres
     expect(ingested).toMatchObject({ provider: 'sendgrid', processed: 2, bounces: 1, complaints: 0, unsubscribes: 0 })
     const row = await db.selectFrom('subscribers').where('email', '=', 'dropped@x.com').select(['status']).executeTakeFirst() as { status: string }
     expect(row.status).toBe('bounced')
+
+    // Three drops over the plan's quota are three facts about the account.
+    await seedSubscriber('quota@x.com', [1])
+    const quota = Array.from({ length: 3 }, () => ({ event: 'dropped', email: 'quota@x.com', reason: 'Recipient List over Package Quota' }))
+    expect(await ingestNewsletterWebhook('sendgrid', quota)).toMatchObject({ processed: 3, bounces: 0 })
+    const kept = await db.selectFrom('subscribers').where('email', '=', 'quota@x.com').select(['status']).executeTakeFirst() as { status: string }
+    expect(kept.status).not.toBe('bounced')
   })
 })

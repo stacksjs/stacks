@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { db, getDatabaseDialect, mutationCount, sqlDateTime, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { classifySendgridDrop } from '@stacksjs/email'
 import { normalizeEmail, subscriberIdsForEmail, unsubscribeAll } from './subscriptions'
 
 export type BounceType = 'hard' | 'soft'
@@ -504,12 +505,15 @@ export function parseSendGridEvents(payload: unknown): NormalizedWebhookEvent[] 
     // it is still trying (greylisting, a slow server), and sends a real
     // 'bounce' if it gives up. Counting each as a soft bounce marked good
     // subscribers bounced after three retries of mail that then arrived.
+    // SendGrid also drops mail for reasons of its own, such as a plan over its
+    // quota: a 'soft' drop, which says nothing about the subscriber.
     else if (type === 'dropped') {
+      const cause = classifySendgridDrop(reason)
       events.push({
         provider: 'sendgrid',
-        event: 'dropped',
+        event: cause === 'complaint' || cause === 'unsubscribe' ? cause : 'dropped',
         email,
-        bounceType: 'hard',
+        ...(cause === 'bounce-hard' ? { bounceType: 'hard' as const } : cause === 'bounce-soft' ? { bounceType: 'soft' as const } : {}),
         reason,
         providerMessageId: messageId,
         timestamp,
@@ -821,9 +825,9 @@ export async function ingestNewsletterWebhook(
   let unsubscribes = 0
 
   for (const ev of events) {
-    if (ev.event === 'bounce' || ev.event === 'dropped') {
+    if (ev.event === 'bounce' || (ev.event === 'dropped' && ev.bounceType === 'hard')) {
       await recordBounce(ev.email, {
-        type: ev.event === 'dropped' ? 'hard' : (ev.bounceType ?? 'hard'),
+        type: ev.bounceType ?? 'hard',
         reason: ev.reason,
         softBounceThreshold: options.softBounceThreshold,
         providerMessageId: ev.providerMessageId,
