@@ -126,6 +126,15 @@ describe('@stacksjs/queue hardening edge cases', () => {
     releaseHolder()
     await first
 
+    // A job that takes longer than the lock keeps it until it is done
+    const slow = runJobMiddleware([WithoutOverlapping('slow', { store: lockStore, expireAfter: 0.3 })], { jobName: 'J', payload: {} }, () => Bun.sleep(700))
+    await Bun.sleep(550)
+    const beside = await runJobMiddleware([WithoutOverlapping('slow', { store: lockStore, dontRelease: true })], { jobName: 'J', payload: {} }, () => {})
+    expect(beside.skipped).toBe(true)
+    await slow
+    const after = await runJobMiddleware([WithoutOverlapping('slow', { store: lockStore, dontRelease: true })], { jobName: 'J', payload: {} }, () => {})
+    expect(after.executed).toBe(true)
+
     // RateLimited with NaN maxAttempts clamps to 1 (never bypasses limit)
     const rateMw = RateLimited('api-bucket', { maxAttempts: Number.NaN, decaySeconds: Number.NaN })
     expect((await runJobMiddleware([rateMw], { jobName: 'ApiJob', payload: {} }, () => {})).executed).toBe(true)

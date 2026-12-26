@@ -366,12 +366,21 @@ function resolveKey(key: KeyResolver, ctx: JobMiddlewareContext): string {
 export interface WithoutOverlappingOptions {
   /** Delay in seconds when releasing a blocked job (default 0). */
   releaseAfter?: number
-  /** Lock expiration TTL in seconds (default 60). */
+  /**
+   * How long the lock outlives its last renewal, in seconds (default 60). It is
+   * renewed while the job runs, so this only decides how long a worker that
+   * died keeps others out, not how long a job may take.
+   */
   expireAfter?: number
   /** If true, drop/skip overlapping runs instead of releasing back onto queue. */
   dontRelease?: boolean
   /** Optional explicit cache lock store (defaults to `@stacksjs/cache` or in-memory fallback). */
   store?: LockStore
+}
+
+interface HeldLock {
+  release: () => Promise<void>
+  renew: () => Promise<void>
 }
 
 export class WithoutOverlappingMiddlewareImpl implements JobMiddlewareObject {
@@ -410,8 +419,8 @@ export class WithoutOverlappingMiddlewareImpl implements JobMiddlewareObject {
     const resolvedKey = `stacks:queue:overlap:${resolveKey(this.key, ctx)}`
     const owner = crypto.randomUUID()
 
-    const releaseFn = await this.acquireLock(resolvedKey, owner)
-    if (!releaseFn) {
+    const held = await this.acquireLock(resolvedKey, owner)
+    if (!held) {
       if (this._dontRelease) {
         ctx.skip()
         return
@@ -420,15 +429,26 @@ export class WithoutOverlappingMiddlewareImpl implements JobMiddlewareObject {
       return
     }
 
+    // Without this a job longer than the lock ran beside the next copy.
+    let renewal: Promise<void> = Promise.resolve()
+    const timer = setInterval(() => {
+      renewal = renewal.then(held.renew).catch((error) => {
+        console.warn(`[queue] could not renew the overlap lock ${resolvedKey}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }, Math.min(this._expireAfter * 1000 / 3, 2 ** 31 - 1))
+    timer.unref?.()
     try {
       await next()
     }
     finally {
-      await releaseFn().catch(() => {})
+      clearInterval(timer)
+      // A renewal still writing must not land after the release.
+      await renewal
+      await held.release().catch(() => {})
     }
   }
 
-  private async acquireLock(lockKey: string, owner: string): Promise<(() => Promise<void>) | null> {
+  private async acquireLock(lockKey: string, owner: string): Promise<HeldLock | null> {
     // Try cache.lock() first (or explicit LockStore), fall back to process-local lock map
     try {
       const { CacheAtomicLock, cache } = await import('@stacksjs/cache')
@@ -440,7 +460,7 @@ export class WithoutOverlappingMiddlewareImpl implements JobMiddlewareObject {
 
       const acquired = await lock.acquire()
       if (!acquired) return null
-      return async () => { await lock.release() }
+      return { release: async () => { await lock.release() }, renew: async () => { await lock.refresh() } }
     }
     catch {
       // Fallback to in-memory lock map if cache is unavailable
@@ -453,11 +473,16 @@ export class WithoutOverlappingMiddlewareImpl implements JobMiddlewareObject {
       if (!existing)
         evictExpiredAndBound(locks, now, (entry, ts) => entry.expiresAt <= ts)
       locks.set(lockKey, { owner, expiresAt: now + this._expireAfter * 1000 })
-      return async () => {
-        const current = locks.get(lockKey)
-        if (current && current.owner === owner) {
-          locks.delete(lockKey)
-        }
+      const mine = () => locks.get(lockKey)?.owner === owner
+      return {
+        release: async () => {
+          if (mine())
+            locks.delete(lockKey)
+        },
+        renew: async () => {
+          if (mine())
+            locks.set(lockKey, { owner, expiresAt: Date.now() + this._expireAfter * 1000 })
+        },
       }
     }
   }
