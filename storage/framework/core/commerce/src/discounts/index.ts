@@ -22,7 +22,8 @@ import { db, getDatabaseDialect, mutationCount, sqlHelpers } from '@stacksjs/dat
 import { env } from '@stacksjs/env'
 import { formatDate } from '@stacksjs/orm'
 import { applyDiscounts } from './engine'
-import { COUPON_PREFIX, DISCOUNT_PREFIX, ruleFromCoupon, ruleFromDiscount, truthy } from './rules'
+import { isMissingTableError } from '../utils/missing-table'
+import { COUPON_PREFIX, DISCOUNT_PREFIX, readableRules, ruleFromDiscount, truthy } from './rules'
 
 export * from './engine'
 export * from './rules'
@@ -32,36 +33,40 @@ export interface FetchRulesOptions {
   codes?: readonly string[]
   /** Load matching coupons as well. Default true. */
   includeCoupons?: boolean
+  /** Read through this connection instead of the shared one. */
+  connection?: any
+}
+
+/** The rows, or none when the table has not been migrated. Any other failure throws. */
+async function rowsOrNone<Row>(read: () => Promise<Row[]>): Promise<Row[]> {
+  try {
+    return await read()
+  }
+  catch (error) {
+    if (isMissingTableError(error))
+      return []
+    throw error
+  }
 }
 
 /**
  * The rules a basket could use: every active automatic discount, plus the
  * discounts and coupons whose codes were entered. The engine still checks
  * dates, limits and minimums; this only keeps the query small.
+ *
+ * An app that has not migrated the tables has no discounts. A database that
+ * fails otherwise throws: pricing the basket without its discounts would
+ * charge more than the shopper was shown.
  */
 export async function fetchRules(options: FetchRulesOptions = {}): Promise<DiscountRule[]> {
-  const q = db as any
+  const conn = options.connection ?? db as any
   const codes = [...new Set((options.codes ?? []).map(c => String(c).trim()).filter(Boolean))]
-  const rules: DiscountRule[] = []
 
-  const automatic = await q.selectFrom('discounts').where('code', 'is', null).selectAll().execute() as DiscountRow[]
-  for (const row of automatic) {
-    if (row.is_active == null || truthy(row.is_active))
-      rules.push(ruleFromDiscount(row))
-  }
+  const automatic = await rowsOrNone<DiscountRow>(() => conn.selectFrom('discounts').whereNull('code').orWhere('code', '=', '').selectAll().execute())
+  const coded = await rowsOrNone(() => fetchByCode<DiscountRow>('discounts', codes, conn))
+  const coupons = options.includeCoupons === false ? [] : await rowsOrNone(() => fetchByCode<CouponRow>('coupons', codes, conn))
 
-  if (codes.length) {
-    for (const row of await fetchByCode<DiscountRow>('discounts', codes))
-      rules.push(ruleFromDiscount(row))
-    if (options.includeCoupons !== false) {
-      for (const row of await fetchByCode<CouponRow>('coupons', codes)) {
-        if (row.code && !rules.some(r => r.code?.toUpperCase() === row.code.toUpperCase()))
-          rules.push(ruleFromCoupon(row))
-      }
-    }
-  }
-
-  return rules
+  return readableRules([...automatic.filter(row => row.is_active == null || truthy(row.is_active)), ...coded], coupons)
 }
 
 /**

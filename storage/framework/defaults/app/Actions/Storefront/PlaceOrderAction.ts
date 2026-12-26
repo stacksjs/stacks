@@ -154,8 +154,10 @@ export default new Action({
       rules = await discounts.fetchRules({ codes })
     }
     catch (error) {
-      // An app that has not migrated the discounts table yet sells at full price.
-      console.warn(`[PlaceOrderAction] automatic discounts unavailable: ${error instanceof Error ? error.message : String(error)}`)
+      // The cart showed its discounts, so an order placed without them would
+      // charge a price the shopper never saw.
+      console.error(`[PlaceOrderAction] discounts could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      return refuse('We could not check the discounts on your order. You have not been charged; please try again in a moment.', { status: 503 })
     }
     const priced = priceStorefront(lines, rules, currency, new Date(), codes, await storefrontTaxRates(db))
 

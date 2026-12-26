@@ -5,6 +5,7 @@
  */
 
 import type { DiscountRule, DiscountTarget, VolumeTier } from './engine'
+import { assertRule } from './engine'
 
 /** Engine ids of stored rules: `discount:<id>` and `coupon:<id>`. */
 export const DISCOUNT_PREFIX = 'discount:'
@@ -59,6 +60,33 @@ export interface CouponRow {
   end_date?: string | null
 }
 
+/**
+ * The rows as rules the engine can price with. A row it cannot read - an
+ * unknown type, a target that is not JSON, a percentage over 100 - is left
+ * out and named in a warning, so it neither fails the basket nor takes the
+ * other discounts with it. A coupon loses to a discount with the same code.
+ */
+export function readableRules(discounts: readonly DiscountRow[], coupons: readonly CouponRow[] = []): DiscountRule[] {
+  const rules: DiscountRule[] = []
+  const keep = (build: () => DiscountRule): void => {
+    try {
+      const rule = build()
+      assertRule(rule)
+      rules.push(rule)
+    }
+    catch (error) {
+      console.warn(`[commerce/discounts] a stored discount was skipped: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  for (const row of discounts)
+    keep(() => ruleFromDiscount(row))
+  for (const row of coupons) {
+    if (row.code && !rules.some(rule => rule.code?.toUpperCase() === row.code.toUpperCase()))
+      keep(() => ruleFromCoupon(row))
+  }
+  return rules
+}
+
 /** A `discounts` row as an engine rule. Its id is `discount:<id>`. */
 export function ruleFromDiscount(row: DiscountRow): DiscountRule {
   const value = Number(row.value ?? 0)
@@ -66,7 +94,7 @@ export function ruleFromDiscount(row: DiscountRow): DiscountRule {
     id: `${DISCOUNT_PREFIX}${row.id}`,
     title: row.title,
     code: row.code || null,
-    target: parseTarget(row.target),
+    target: parseTarget(row, 'target'),
     scope: row.scope === 'product' || row.scope === 'order' ? row.scope : null,
     minimumSubtotal: numberOrNull(row.minimum_subtotal),
     minimumQuantity: numberOrNull(row.minimum_quantity),
@@ -94,9 +122,9 @@ export function ruleFromDiscount(row: DiscountRow): DiscountRule {
         effect: {
           type: 'buy_x_get_y',
           buyQuantity: Number(row.buy_quantity ?? 1),
-          buyTarget: parseTarget(row.buy_target),
+          buyTarget: parseTarget(row, 'buy_target'),
           getQuantity: Number(row.get_quantity ?? 1),
-          getTarget: parseTarget(row.get_target),
+          getTarget: parseTarget(row, 'get_target'),
           getPercent: Number(row.get_percent ?? 100),
           maxApplications: numberOrNull(row.max_applications),
         },
@@ -156,10 +184,18 @@ function parseJson<T>(raw: string | null | undefined): T | null {
   }
 }
 
-function parseTarget(raw: string | null | undefined): DiscountTarget | null {
-  const parsed = parseJson<DiscountTarget>(raw)
-  if (!parsed || typeof parsed !== 'object')
+function parseTarget(row: DiscountRow, column: 'target' | 'buy_target' | 'get_target'): DiscountTarget | null {
+  const raw = row[column]
+  if (raw == null || raw === '')
     return null
+  const parsed = parseJson<DiscountTarget | null>(raw)
+  // No target means every product, so a target that cannot be read must not
+  // become one: a discount on one product would cover the whole store.
+  if (!parsed || typeof parsed !== 'object') {
+    if (String(raw).trim() === 'null')
+      return null
+    throw new TypeError(`Discount ${row.id} has an unreadable ${column}.`)
+  }
   const ids = (list: unknown) => Array.isArray(list) ? list.map(Number).filter(Number.isSafeInteger) : []
   return { productIds: ids(parsed.productIds), variantIds: ids(parsed.variantIds), categoryIds: ids(parsed.categoryIds) }
 }

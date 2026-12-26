@@ -775,7 +775,8 @@ function assertLine(line: DiscountLineInput, index: number): void {
     assertMinor(line.compareAtPrice, `Line ${index} compareAtPrice`)
 }
 
-function assertRule(rule: DiscountRule): void {
+/** Throws a TypeError for a rule no basket could be priced with. */
+export function assertRule(rule: DiscountRule): void {
   const e = rule.effect
   const name = `Discount ${String(rule.id)}`
   switch (e.type) {

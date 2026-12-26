@@ -77,8 +77,9 @@ export default new Action({
     try {
       rules = await discounts.fetchRules({ codes: [code] })
     }
-    catch {
-      return refuse('Discount codes are not available right now.', { field: 'code' })
+    catch (error) {
+      console.error(`[ApplyDiscountCodeAction] discounts could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      return refuse('Discount codes are not available right now.', { field: 'code', status: 503 })
     }
 
     const priced = priceStorefront(lines, rules, storefrontCurrency(cart.currency), new Date(), [code], await storefrontTaxRates(db))

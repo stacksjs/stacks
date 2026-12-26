@@ -14,6 +14,7 @@ import type { OrderStatus } from './events'
 import { tableExists, tableHasColumn } from '@stacksjs/database/runtime'
 import { adjustInventoryOnConnection } from '../utils/inventory-adjustment'
 import { canTransition } from './events'
+import { isMissingTableError } from '../utils/missing-table'
 
 export interface RestockedItem {
   productId: number
@@ -58,6 +59,8 @@ export async function hasTable(table: string): Promise<boolean> {
   return present.has(table)
 }
 
+export { isMissingTableError }
+
 export async function refundLedgerSupport(): Promise<LedgerSupport> {
   if (!await hasTable('refunds'))
     return 'none'
@@ -72,15 +75,6 @@ export async function refundLedgerSupport(): Promise<LedgerSupport> {
 /** Forget which tables were seen (for tests that drop them). */
 export function resetRefundLedgerSupport(): void {
   present.clear()
-}
-
-export function isMissingTableError(err: unknown): boolean {
-  const e = err as { message?: string, code?: string } | null
-  const msg = (e?.message ?? '').toLowerCase()
-  return e?.code === '42P01' // postgres SQLSTATE: undefined_table
-    || msg.includes('no such table') // sqlite
-    || msg.includes('doesn\'t exist') // mysql
-    || /relation "[^"]*" does not exist/i.test(msg) // postgres wording
 }
 
 const CHARGED = new Set(['succeeded', 'completed', 'partiallyRefunded', 'refunded'])

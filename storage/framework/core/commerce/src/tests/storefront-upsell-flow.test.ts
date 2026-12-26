@@ -74,6 +74,20 @@ describe('storefront checkout with an automatic discount and a post-purchase off
     expect(again).toMatchObject({ ok: true, order_id: placed.order_id, key: placed.key })
   })
 
+  it('places no order when the discounts cannot be read, rather than one at full price', async () => {
+    await seedCart(8)
+    await db.unsafe('ALTER TABLE discounts RENAME COLUMN code TO code_gone').execute()
+    try {
+      const refused = await PlaceOrderAction.handle(request({}, cartCookies())) as Response
+      expect(refused.status).toBe(503)
+      expect(await db.selectFrom('orders' as any).selectAll().execute()).toEqual([])
+    }
+    finally {
+      await db.unsafe('ALTER TABLE discounts RENAME COLUMN code_gone TO code').execute()
+    }
+    expect(await PlaceOrderAction.handle(request({}, cartCookies()))).toMatchObject({ ok: true, discount: 10000 })
+  })
+
   it('refuses rather than oversells', async () => {
     await seedCart(8)
     await db.updateTable('products' as any).set({ inventory_count: 3 } as any).where('slug', '=', 'toe-socks').execute()

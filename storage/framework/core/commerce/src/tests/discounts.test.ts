@@ -51,6 +51,26 @@ describe('stored discounts', () => {
     await expect(store({ title: 'Broken', type: 'volume', tiers: [] })).rejects.toThrow(TypeError)
   })
 
+  it('skips a stored row it cannot read, and never widens it to the whole store', async () => {
+    const good = await store({ title: 'Good', type: 'percentage', value: 10 })
+    const row = { is_active: true, usage_count: 0 }
+    await db.insertInto('discounts' as any).values({ ...row, title: 'Odd', type: 'mystery' } as any).execute()
+    await db.insertInto('discounts' as any).values({ ...row, title: 'Over', type: 'percentage', value: 900 } as any).execute()
+    await db.insertInto('discounts' as any).values({ ...row, title: 'Cut off', type: 'percentage', value: 90, target: '{"productIds":[7' } as any).execute()
+    expect((await fetchRules()).map(rule => rule.title)).toEqual(['Good'])
+    const priced = await price({ lines: [{ id: 1, productId: 1, quantity: 1, unitPrice: 5000 }], now: NOW })
+    expect(priced.applied.map(a => a.ruleId)).toEqual([`discount:${good.id}`])
+  })
+
+  it('has no discounts before the table is migrated, and throws for any other failure', async () => {
+    const failing = (message: string) => ({
+      unsafe: () => ({ execute: async () => { throw new Error(message) } }),
+      selectFrom: () => { throw new Error(message) },
+    })
+    expect(await fetchRules({ codes: ['A'], connection: failing('no such table: discounts') })).toEqual([])
+    await expect(fetchRules({ connection: failing('connection terminated') })).rejects.toThrow('connection terminated')
+  })
+
   it('counts uses atomically and stops at the limit', async () => {
     const discount = await store({ title: 'First two', code: 'TWO', type: 'percentage', value: 10, usageLimit: 2 })
     const applied = [{ ruleId: `discount:${discount.id}` }]

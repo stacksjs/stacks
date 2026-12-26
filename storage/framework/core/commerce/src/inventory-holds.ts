@@ -16,6 +16,7 @@ import { env } from '@stacksjs/env'
 import { formatDate } from '@stacksjs/orm'
 import { randomUUIDv7 } from 'bun'
 import { adjustInventoryOnConnection } from './utils/inventory-adjustment'
+import { isMissingTableError } from './utils/missing-table'
 
 export type InventoryHoldStatus = 'active' | 'confirmed' | 'released' | 'expired'
 
@@ -159,15 +160,6 @@ function storedUnits(row: { inventory_count?: number | string | null }): number 
 /** Units left to reserve, without a limit when stock is not tracked. */
 function unitsAvailable(physical: number | 'untracked', reserved: number): number {
   return physical === 'untracked' ? Number.POSITIVE_INFINITY : Math.max(0, physicalUnits(physical) - reserved)
-}
-
-function isMissingTableError(err: unknown): boolean {
-  const e = err as { message?: string, code?: string } | null
-  const msg = (e?.message ?? '').toLowerCase()
-  return e?.code === '42P01'
-    || msg.includes('no such table')
-    || msg.includes("doesn't exist")
-    || /relation "[^"]*" does not exist/i.test(msg)
 }
 
 /**
