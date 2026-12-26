@@ -119,7 +119,7 @@ describe('Wave 2 security hardening: ResolveTenant, default models, buddy routes
 
     const logoutSrc = readFileSync(join(ROOT, 'storage/framework/defaults/app/Actions/Auth/LogoutAction.ts'), 'utf8')
     expect(logoutSrc).toContain('clearRememberCookie')
-    expect(logoutSrc).toContain('deleteBySelector')
+    expect(logoutSrc).toContain('revokePresentedRememberToken')
 
     const logoutAllSrc = readFileSync(join(ROOT, 'storage/framework/defaults/app/Actions/Auth/LogoutAllAction.ts'), 'utf8')
     expect(logoutAllSrc).toContain('revokeRememberTokens')
