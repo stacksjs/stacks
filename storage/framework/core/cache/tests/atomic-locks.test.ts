@@ -36,6 +36,21 @@ const drivers = [
 
 for (const { name, create } of drivers) {
   describe(`${name}: atomic locks`, () => {
+    it('renews only a lock it still holds', async () => {
+      const store = create()
+      const held = store.lock('renew', 1)
+      expect(await held.acquire()).toBe(true)
+      expect(await store.lock('renew', 1).refresh(30)).toBe(false)
+
+      expect(await held.refresh(30)).toBe(true)
+      await Bun.sleep(1100)
+      expect(await held.isOwnedByCurrentProcess()).toBe(true)
+
+      await held.release()
+      expect(await held.refresh()).toBe(false)
+      expect(await store.lock('renew', 1).acquire()).toBe(true)
+    })
+
     it('acquires, prevents double acquisition, checks owner, and releases safely', async () => {
       const store = create()
       const lockA = store.lock('deploy', 30)

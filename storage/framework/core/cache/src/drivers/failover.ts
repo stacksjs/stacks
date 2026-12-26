@@ -10,7 +10,7 @@ import type { CacheDriver } from '@stacksjs/types'
 import { EventEmitter } from 'node:events'
 import type { CacheBackend } from './index'
 import type { LockStore } from '../lock'
-import { serializeRelease, tryRedisLuaRelease } from '../lock'
+import { serializeExpire, serializeRelease, tryRedisLuaExpire, tryRedisLuaRelease } from '../lock'
 
 export interface FailoverCacheOptions {
   /** Suppress `console.warn` messages on failover (useful in tests). @default false */
@@ -58,6 +58,9 @@ function adaptStore(input: FailoverStoreInput): CacheBackend {
     decrement: (key: string, amount?: number) => driver.decrement(key, amount),
     compareAndDelete: typeof (driver as unknown as { compareAndDelete?: CacheBackend['compareAndDelete'] }).compareAndDelete === 'function'
       ? (key: string, expectedOwner: string) => (driver as unknown as { compareAndDelete: NonNullable<CacheBackend['compareAndDelete']> }).compareAndDelete(key, expectedOwner)
+      : undefined,
+    compareAndExpire: typeof (driver as unknown as { compareAndExpire?: CacheBackend['compareAndExpire'] }).compareAndExpire === 'function'
+      ? (key: string, expectedOwner: string, seconds: number) => (driver as unknown as { compareAndExpire: NonNullable<CacheBackend['compareAndExpire']> }).compareAndExpire(key, expectedOwner, seconds)
       : undefined,
     close: () => driver.close(),
     emit: (event: string | symbol, ...args: unknown[]) => emitter.emit(event, ...args),
@@ -189,6 +192,15 @@ export class FailoverCacheStore extends EventEmitter implements CacheBackend {
           return false
         return (await store.del(key)) > 0
       })
+    })
+  }
+
+  compareAndExpire(key: string, expectedOwner: string, seconds: number): Promise<boolean> {
+    return this.runWithFailover('compareAndExpire', async (store) => {
+      if (typeof store.compareAndExpire === 'function')
+        return await store.compareAndExpire(key, expectedOwner, seconds)
+      return await tryRedisLuaExpire(store as unknown as LockStore, key, expectedOwner, seconds)
+        ?? await serializeExpire(store, key, expectedOwner, seconds)
     })
   }
 

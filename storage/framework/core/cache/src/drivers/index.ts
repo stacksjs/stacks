@@ -20,7 +20,7 @@ import type { LruCacheOptions } from './lru'
 import { LruCacheStore } from './lru'
 import type { FailoverCacheOptions, FailoverStoreInput } from './failover'
 import { FailoverCacheStore } from './failover'
-import { CacheAtomicLock, serializeRelease, tryFindRedisDriver, tryRedisLuaRelease } from '../lock'
+import { CacheAtomicLock, serializeExpire, serializeRelease, tryFindRedisDriver, tryRedisLuaExpire, tryRedisLuaRelease } from '../lock'
 import type { MemoizableStore } from '../memo'
 import { MemoizedCache } from '../memo'
 
@@ -142,6 +142,7 @@ export interface RedisOptions {
 export type CacheBackend = Pick<CacheManager,
   'get' | 'mget' | 'set' | 'mset' | 'del' | 'has' | 'flush' | 'keys' | 'getTtl' | 'ttl' | 'take' | 'getStats' | 'close' | 'emit' | 'add' | 'increment' | 'decrement'> & {
   compareAndDelete?: (key: string, expectedOwner: string) => Promise<boolean>
+  compareAndExpire?: (key: string, expectedOwner: string, seconds: number) => Promise<boolean>
   prune?: () => Promise<number>
   pruneExpired?: () => Promise<number>
 }
@@ -568,6 +569,17 @@ export class StacksCache implements CacheDriver {
       }
     }
     return undefined
+  }
+
+  /**
+   * Give `key` a new lifetime only while it holds `expectedOwner`, atomically
+   * where the underlying store can. Used by `CacheAtomicLock.refresh()`.
+   */
+  async compareAndExpire(key: string, expectedOwner: string, seconds: number): Promise<boolean> {
+    if (typeof this.manager.compareAndExpire === 'function')
+      return await this.manager.compareAndExpire(key, expectedOwner, seconds)
+    return await tryRedisLuaExpire(this, key, expectedOwner, seconds)
+      ?? await serializeExpire(this, key, expectedOwner, seconds)
   }
 
   /** Delete expired entries when supported by the underlying store. */
@@ -1315,6 +1327,7 @@ export class ConfiguredCache implements CacheDriver {
   prune(): Promise<number> { return configuredCache().prune() }
   pruneExpired(): Promise<number> { return configuredCache().pruneExpired() }
   get compareAndDelete(): ((key: string, expectedOwner: string) => Promise<boolean>) | undefined { return configuredCache().compareAndDelete }
+  compareAndExpire(key: string, expectedOwner: string, seconds: number): Promise<boolean> { return configuredCache().compareAndExpire(key, expectedOwner, seconds) }
   close(): Promise<void> { return configuredCache().close() }
   disconnect(): Promise<void> { return configuredCache().disconnect() }
   tags(tags: readonly string[]): TaggedCache { return configuredCache().tags(tags) }

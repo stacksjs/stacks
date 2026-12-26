@@ -418,6 +418,20 @@ export class SingleStoreCacheStore extends EventEmitter {
   }
 
   /**
+   * Atomically give `key` a new lifetime only if its stored value equals
+   * `expectedOwner` and has not expired. Used by `CacheAtomicLock.refresh()`.
+   */
+  async compareAndExpire(key: string, expectedOwner: string, seconds: number): Promise<boolean> {
+    await this.ensureReady()
+    const result = await this.sql.unsafe(
+      `UPDATE ${this.qualified} SET expires_at = ? WHERE cache_key = ? AND value = ? AND (expires_at IS NULL OR expires_at > ?)`,
+      [this.expiryFor(seconds), this.k(key), JSON.stringify(expectedOwner), this.nowMs()],
+    ) as { affectedRows?: number }
+    // MySQL reports no change when the new expiry equals the old one.
+    return (result.affectedRows ?? 0) > 0 || await this.get<string>(key) === expectedOwner
+  }
+
+  /**
    * Remove expired rows (scoped to `prefix` when configured).
    */
   async prune(): Promise<number> {

@@ -36,6 +36,13 @@ export type LockStore = Pick<CacheDriver, 'add' | 'get' | 'del'> & {
    * returning `true` if deleted and `false` otherwise.
    */
   compareAndDelete?: (key: string, expectedOwner: string) => Promise<boolean>
+  /**
+   * Optional driver-native atomic hook that gives `key` a new lifetime of
+   * `seconds`, only when its stored value equals `expectedOwner`.
+   */
+  compareAndExpire?: (key: string, expectedOwner: string, seconds: number) => Promise<boolean>
+  /** Lets a store without `compareAndExpire` renew a lock. */
+  set?: CacheDriver['set']
   /** Optional underlying manager reference for Redis Lua detection. */
   readonly cacheManager?: unknown
 }
@@ -46,6 +53,18 @@ if redis.call("get", KEYS[1]) == ARGV[1] then
 else
   return 0
 end
+`.trim()
+
+const LUA_COMPARE_AND_EXPIRE = `
+if redis.call("get", KEYS[1]) ~= ARGV[1] then
+  return 0
+end
+if tonumber(ARGV[2]) > 0 then
+  redis.call("pexpire", KEYS[1], ARGV[2])
+else
+  redis.call("persist", KEYS[1])
+end
+return 1
 `.trim()
 
 /**
@@ -107,7 +126,25 @@ function normalizeRedisPrefixedKey(driver: RedisDriverLike, lockKey: string): st
   return normalized ? `${normalized}:${lockKey}` : lockKey
 }
 
-export async function tryRedisLuaRelease(store: LockStore, lockKey: string, owner: string): Promise<boolean | undefined> {
+export function tryRedisLuaRelease(store: LockStore, lockKey: string, owner: string): Promise<boolean | undefined> {
+  return tryRedisLua(store, LUA_COMPARE_AND_DELETE, lockKey, owner)
+}
+
+export function tryRedisLuaExpire(store: LockStore, lockKey: string, owner: string, seconds: number): Promise<boolean | undefined> {
+  return tryRedisLua(store, LUA_COMPARE_AND_EXPIRE, lockKey, owner, String(Math.ceil(seconds * 1000)))
+}
+
+/** Read, compare and renew, for a store with nothing atomic to do it with. */
+export function serializeExpire(store: Pick<LockStore, 'get'> & { set: CacheDriver['set'] }, lockKey: string, owner: string, seconds: number): Promise<boolean> {
+  return serializeRelease(lockKey, async () => {
+    if (await store.get<string>(lockKey) !== owner)
+      return false
+    return await store.set(lockKey, owner, seconds)
+  })
+}
+
+/** `undefined` when the store is not Redis, or the script could not run. */
+async function tryRedisLua(store: LockStore, script: string, lockKey: string, owner: string, ...args: string[]): Promise<boolean | undefined> {
   const driver = tryFindRedisDriver(store)
   if (!driver)
     return undefined
@@ -124,11 +161,11 @@ export async function tryRedisLuaRelease(store: LockStore, lockKey: string, owne
 
   try {
     if (typeof client.eval === 'function') {
-      const res = await client.eval(LUA_COMPARE_AND_DELETE, 1, prefixedKey, serializedOwner)
+      const res = await client.eval(script, 1, prefixedKey, serializedOwner, ...args)
       return Number(res) === 1
     }
     if (typeof client.send === 'function') {
-      const res = await client.send('EVAL', [LUA_COMPARE_AND_DELETE, '1', prefixedKey, serializedOwner])
+      const res = await client.send('EVAL', [script, '1', prefixedKey, serializedOwner, ...args])
       return Number(res) === 1
     }
   }
@@ -255,6 +292,27 @@ export class CacheAtomicLock {
       const deleted = await this.store.del(this.lockKey)
       return deleted > 0
     })
+  }
+
+  /**
+   * Give the lock a new lifetime, `seconds` from now (the one it was made with
+   * by default), if this instance still holds it. Work that can outlast the
+   * lock calls this while it runs. `false` means the lock is no longer held:
+   * it expired, or someone else has it.
+   */
+  async refresh(seconds: number = this.seconds): Promise<boolean> {
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0)
+      throw new RangeError('[cache] Lock duration must be a finite non-negative number of seconds')
+    if (typeof this.store.compareAndExpire === 'function')
+      return await this.store.compareAndExpire(this.lockKey, this.lockOwner, seconds)
+
+    const luaResult = await tryRedisLuaExpire(this.store, this.lockKey, this.lockOwner, seconds)
+    if (luaResult !== undefined)
+      return luaResult
+
+    if (typeof this.store.set !== 'function')
+      throw new TypeError('[cache] This lock store cannot renew a lock: it has neither compareAndExpire() nor set()')
+    return await serializeExpire(this.store as LockStore & { set: CacheDriver['set'] }, this.lockKey, this.lockOwner, seconds)
   }
 
   /**

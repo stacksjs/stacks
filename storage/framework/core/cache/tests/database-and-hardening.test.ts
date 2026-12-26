@@ -99,6 +99,8 @@ describe('DatabaseCacheStore (SQL database cache driver)', () => {
     })
     await pgStore.set('k', 'v', 30)
     await pgStore.add('k2', 'v2', 30)
+    await pgStore.compareAndExpire('k2', 'v2', 30)
+    expect(pgSql.at(-1)).toContain('UPDATE "pg_cache" SET expires_at = $1 WHERE cache_key = $2 AND value = $3')
     await pgStore.compareAndDelete('k2', 'v2')
     expect(pgSql.some(q => q.includes('$1') && q.includes('ON CONFLICT(cache_key)'))).toBe(true)
     expect(pgSql.some(q => q.includes('DELETE FROM "pg_cache" WHERE cache_key = $1 AND value = $2'))).toBe(true)
@@ -192,6 +194,9 @@ describe('SQLite prune() & compareAndDelete(), SingleStore atomic take/compareAn
     }
 
     sqlite.query('INSERT INTO cache VALUES (?, ?, NULL)').run('k1', JSON.stringify('owner-1'))
+    expect(await store.compareAndExpire('k1', 'owner-2', 30)).toBe(false)
+    expect(await store.compareAndExpire('k1', 'owner-1', 30)).toBe(true)
+    expect((sqlite.query('SELECT expires_at FROM cache').get() as { expires_at: number }).expires_at).toBeGreaterThan(Date.now() + 25_000)
     expect(await store.compareAndDelete('k1', 'owner-2')).toBe(false)
     expect(await store.compareAndDelete('k1', 'owner-1')).toBe(true)
 

@@ -542,6 +542,20 @@ export class DatabaseCacheStore extends EventEmitter {
   }
 
   /**
+   * Atomically give `key` a new lifetime only if its stored value equals
+   * `expectedOwner` and has not expired. Used by `CacheAtomicLock.refresh()`.
+   */
+  async compareAndExpire(key: string, expectedOwner: string, seconds: number): Promise<boolean> {
+    const { db, dialect, qualified } = await this.ensureReady()
+    const res = await db.unsafe(
+      `UPDATE ${qualified} SET expires_at = ${this.ph(dialect, 1)} WHERE cache_key = ${this.ph(dialect, 2)} AND value = ${this.ph(dialect, 3)} AND (expires_at IS NULL OR expires_at > ${this.ph(dialect, 4)})`,
+      [this.expiryFor(seconds), this.stored(key, dialect), JSON.stringify(expectedOwner), Date.now()],
+    )
+    // MySQL reports no change when the new expiry equals the old one.
+    return affectedCount(res) > 0 || (dialect === 'mysql' && await this.get<string>(key) === expectedOwner)
+  }
+
+  /**
    * Atomically increment an integer entry inside a transaction (with cold-key
    * conflict-free insertion, row locking on Postgres/MySQL, and BEGIN IMMEDIATE
    * on SQLite), creating it at `amount` when absent or expired.

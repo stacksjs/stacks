@@ -303,6 +303,15 @@ export class SqliteCacheStore extends EventEmitter {
   }
 
   /**
+   * Atomically give `key` a new lifetime only if its stored value equals
+   * `expectedOwner` and has not expired. Used by `CacheAtomicLock.refresh()`.
+   */
+  async compareAndExpire(key: string, expectedOwner: string, seconds: number): Promise<boolean> {
+    return this.db.query(`UPDATE ${this.qualified} SET expires_at = ? WHERE cache_key = ? AND value = ? AND (expires_at IS NULL OR expires_at > ?)`)
+      .run(this.expiryFor(seconds), this.k(key), JSON.stringify(expectedOwner), Date.now()).changes > 0
+  }
+
+  /**
    * Delete expired entries from the table (scoped to `prefix` when configured)
    * and return the number of rows removed.
    */
