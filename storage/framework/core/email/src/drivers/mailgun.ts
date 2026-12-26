@@ -6,6 +6,7 @@ import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
+import { canResend } from './retry'
 import { attachmentBytes } from '../attachment-content'
 import { attachmentContentId, isInlineAttachment } from '../mime'
 
@@ -188,9 +189,7 @@ export class MailgunDriver extends BaseEmailDriver {
       return data
     }
     catch (error) {
-      const status = (error as { status?: number })?.status
-      const nonRetryable = typeof status === 'number' && status >= 400 && status < 500 && status !== 429
-      if (!nonRetryable && attempt < (config.services.mailgun?.maxRetries ?? 3)) {
+      if (canResend(error) && attempt < (config.services.mailgun?.maxRetries ?? 3)) {
         const retryTimeout = config.services.mailgun?.retryTimeout ?? 1000
         log.warn(`[${this.name}] Email send failed, retrying (${attempt}/${config.services.mailgun?.maxRetries ?? 3})`)
         await new Promise(resolve => setTimeout(resolve, retryTimeout))

@@ -5,6 +5,7 @@ import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
+import { canResend } from './retry'
 import { attachmentBase64 } from '../attachment-content'
 import { attachmentContentId, isInlineAttachment } from '../mime'
 
@@ -178,15 +179,7 @@ export class SendGridDriver extends BaseEmailDriver {
       return response
     }
     catch (error: unknown) {
-      // Don't retry deterministic failures. 401/403 mean the API key is
-      // bad or revoked; 400 means the request shape is wrong; 422 means
-      // SendGrid validated the payload as malformed. Retrying any of
-      // those wastes the retry budget and floods their abuse log with
-      // identical bad requests. We DO retry on 5xx, 429 (rate-limited),
-      // and unknown network errors.
-      const status = (error as { status?: number })?.status
-      const nonRetryable = typeof status === 'number' && status >= 400 && status < 500 && status !== 429
-      if (!nonRetryable && attempt < (config.services.sendgrid?.maxRetries ?? 3)) {
+      if (canResend(error) && attempt < (config.services.sendgrid?.maxRetries ?? 3)) {
         const retryTimeout = config.services.sendgrid?.retryTimeout ?? 1000
         log.warn(`[${this.name}] Email send failed, retrying (${attempt}/${config.services.sendgrid?.maxRetries ?? 3})`)
         await new Promise(resolve => setTimeout(resolve, retryTimeout))

@@ -74,7 +74,16 @@ function assertEnvelopeAddress(addr: string, role: string): void {
  * Supports STARTTLS (port 587) and direct TLS (port 465)
  */
 export class SMTPDriver extends BaseEmailDriver {
-  private static readonly SMTP_TIMEOUT = 30_000 // 30 seconds
+  /** Give up on a server that takes and says nothing for this long. */
+  private static readonly IDLE_TIMEOUT = 30_000
+  /**
+   * The wait for the answer to the whole message. Servers scan it before they
+   * accept it, and RFC 5321 (4.5.3.2.6) asks for ten minutes here: hanging up
+   * early reports a failure for a message the server then delivers.
+   */
+  private static readonly ACCEPT_TIMEOUT = 5 * 60_000
+  /** The most one delivery takes, however slowly it moves. */
+  private static readonly SESSION_TIMEOUT = 10 * 60_000
 
   public name = 'smtp'
 
@@ -236,20 +245,38 @@ export class SMTPDriver extends BaseEmailDriver {
   ): Promise<string> {
     return new Promise((resolve, reject) => {
       let socket: net.Socket | tls.TLSSocket | undefined
-      const timeout = setTimeout(() => {
-        const err = new Error(`SMTP connection timed out after ${SMTPDriver.SMTP_TIMEOUT}ms`)
+      const abandon = (message: string) => {
+        const err = new Error(message)
         socket?.destroy(err)
         reject(err)
-      }, SMTPDriver.SMTP_TIMEOUT)
+      }
+      // One limit on the whole session, and one on silence that every answer
+      // and every chunk the server takes starts again. A single 30s limit cut
+      // off large attachments on a slow line while they were still moving.
+      const sessionTimer = setTimeout(() => abandon(`SMTP session took longer than ${SMTPDriver.SESSION_TIMEOUT}ms`), SMTPDriver.SESSION_TIMEOUT)
+      let idleTimer: ReturnType<typeof setTimeout> | undefined
+      let settled = false
+      const expectActivityWithin = (ms: number) => {
+        clearTimeout(idleTimer)
+        if (settled)
+          return
+        idleTimer = setTimeout(() => abandon(`SMTP server did not respond for ${ms}ms`), ms)
+      }
+      expectActivityWithin(SMTPDriver.IDLE_TIMEOUT)
+      const stopTimers = () => {
+        settled = true
+        clearTimeout(sessionTimer)
+        clearTimeout(idleTimer)
+      }
 
       const originalResolve = resolve
       const originalReject = reject
       resolve = (value: string | PromiseLike<string>) => {
-        clearTimeout(timeout)
+        stopTimers()
         originalResolve(value)
       }
       reject = (reason?: unknown) => {
-        clearTimeout(timeout)
+        stopTimers()
         originalReject(reason)
       }
 
@@ -299,12 +326,35 @@ export class SMTPDriver extends BaseEmailDriver {
             return
           }
           commandQueue.push({ cmd: sensitive ? '[redacted authentication]' : cmd, expectedCodes, resolve: res, reject: rej })
+          expectActivityWithin(SMTPDriver.IDLE_TIMEOUT)
           log.debug(`[SMTP] Client: ${sensitive ? '[redacted authentication]' : cmd}`)
           socket.write(`${cmd}\r\n`)
         })
       }
 
+      // In pieces, each waited for: progress is only visible that way, and one
+      // write of a large message says nothing until all of it is gone.
+      const sendMessage = async (text: string): Promise<void> => {
+        const bytes = Buffer.from(text, 'utf8')
+        for (let offset = 0; offset < bytes.length; offset += MESSAGE_CHUNK_BYTES) {
+          if (!socket || closed)
+            throw new Error('SMTP socket closed while the message was being sent')
+          const target = socket
+          await new Promise<void>((res, rej) => {
+            const onClose = () => rej(new Error('SMTP socket closed while the message was being sent'))
+            target.once('close', onClose)
+            target.write(bytes.subarray(offset, offset + MESSAGE_CHUNK_BYTES), (error) => {
+              target.off('close', onClose)
+              if (error) rej(error)
+              else res()
+            })
+          })
+          expectActivityWithin(SMTPDriver.IDLE_TIMEOUT)
+        }
+      }
+
       const MAX_RESPONSE_BUFFER_BYTES = 64 * 1024
+      const MESSAGE_CHUNK_BYTES = 64 * 1024
 
       const handleData = (data: Buffer) => {
         buffer += utf8Decoder.write(data)
@@ -354,13 +404,11 @@ export class SMTPDriver extends BaseEmailDriver {
             }
 
             // Detach all plain-socket handlers before TLS upgrade so old
-            // timeout/error/close listeners cannot fire on the wrapped socket.
+            // error/close listeners cannot fire on the wrapped socket.
             const plainSocket = socket as net.Socket
-            plainSocket.setTimeout(0)
             plainSocket.removeAllListeners('data')
             plainSocket.removeAllListeners('error')
             plainSocket.removeAllListeners('close')
-            plainSocket.removeAllListeners('timeout')
 
             // Upgrade to TLS (RFC 6066 §3 forbids IP literals in TLS SNI)
             socket = await new Promise<tls.TLSSocket>((res, rej) => {
@@ -374,10 +422,6 @@ export class SMTPDriver extends BaseEmailDriver {
                 settled = true
                 log.debug('[SMTP] TLS connection established')
                 res(tlsSocket)
-              })
-              tlsSocket.setTimeout(SMTPDriver.SMTP_TIMEOUT)
-              tlsSocket.on('timeout', () => {
-                tlsSocket.destroy(new Error(`SMTP TLS socket timed out after ${SMTPDriver.SMTP_TIMEOUT}ms`))
               })
               tlsSocket.on('error', (err: any) => {
                 if (completed)
@@ -435,12 +479,18 @@ export class SMTPDriver extends BaseEmailDriver {
           // Send email content (no response expected until final .)
           const normalized = content.replace(/\r\n|\r|\n/g, '\r\n')
           const stuffed = normalized.replace(/(^|\r\n)\./g, '$1..')
-          if (!socket)
-            throw new Error('SMTP socket is not connected')
-          socket.write(`${stuffed}\r\n.\r\n`)
-          await new Promise<string>((res, rej) => {
+          // Listening before the first byte goes out: a server may turn the
+          // message down while it is still arriving.
+          const accepted = new Promise<string>((res, rej) => {
             commandQueue.push({ cmd: 'DATA_END', expectedCodes: [250], resolve: res, reject: rej })
           })
+          const sent = sendMessage(`${stuffed}\r\n.\r\n`)
+          // Whichever fails first is the error; the other one follows from it.
+          sent.catch(() => {})
+          accepted.catch(() => {})
+          await Promise.race([sent, accepted])
+          expectActivityWithin(SMTPDriver.ACCEPT_TIMEOUT)
+          await accepted
 
           // The message is accepted once the server replies 250 to the final
           // ".". Mark complete and resolve with the actual Message-ID header
@@ -499,10 +549,6 @@ export class SMTPDriver extends BaseEmailDriver {
 
       const initialSocket = socket
       initialSocket.on('data', handleData)
-      initialSocket.setTimeout(SMTPDriver.SMTP_TIMEOUT)
-      initialSocket.on('timeout', () => {
-        initialSocket.destroy(new Error(`SMTP socket timed out after ${SMTPDriver.SMTP_TIMEOUT}ms`))
-      })
       initialSocket.on('error', (error) => {
         // A reset/close after the message was accepted is expected — ignore it.
         if (completed)

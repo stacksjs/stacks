@@ -5,6 +5,7 @@ import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
+import { canResend } from './retry'
 import { attachmentBase64 } from '../attachment-content'
 import { attachmentContentId, isInlineAttachment } from '../mime'
 
@@ -183,13 +184,8 @@ export class MailtrapDriver extends BaseEmailDriver {
       return data
     }
     catch (error: unknown) {
-      // The same rule as the SendGrid driver: a 4xx other than 429 is the
-      // request or the token being wrong, and resending it only spends the
-      // retry budget on an answer that will not change.
-      const status = (error as { status?: number })?.status
-      const nonRetryable = typeof status === 'number' && status >= 400 && status < 500 && status !== 429
       const maxRetries = config.services.mailtrap?.maxRetries ?? 3
-      if (!nonRetryable && attempt < maxRetries) {
+      if (canResend(error) && attempt < maxRetries) {
         const retryTimeout = config.services.mailtrap?.retryTimeout ?? 1000
         log.warn(`[${this.name}] Email send failed, retrying (${attempt}/${maxRetries})`)
         await new Promise(resolve => setTimeout(resolve, retryTimeout))
