@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.14...v0.76.15)
+
+## ✨ Features
+
+- **deploy**: purge Cloudflare edge cache after production cutover ([9a601d9](https://github.com/stacksjs/stacks/commit/9a601d9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.13...v0.76.14)
 
 ## 🐛 Bug Fixes
