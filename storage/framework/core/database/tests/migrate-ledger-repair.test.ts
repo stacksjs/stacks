@@ -84,6 +84,23 @@ afterEach(async () => {
 })
 
 describe('buddy migrate and the ledger (stacksjs/stacks#2860)', () => {
+  it('gives the files that applied before a failure the batch of that run', async () => {
+    await step('migrate')
+    await writeFile(join(migrations, '0000000003-create-gadgets-table.sql'), 'CREATE TABLE IF NOT EXISTS "gadgets" ("id" INTEGER PRIMARY KEY AUTOINCREMENT);\n')
+    const broken = join(migrations, '0000000004-create-widgets-table.sql')
+    await writeFile(broken, 'INSERT INTO "missing_table" ("id") VALUES (1);\n')
+
+    expect((await step('migrate')).ok).toBe(false)
+    expect(tables()).toContain('gadgets')
+    const batches = () => query<{ migration: string, batch: number }>('SELECT migration, batch FROM migrations ORDER BY migration').map(row => [row.migration.slice(0, 10), row.batch])
+    expect(batches()).toEqual([['0000000001', 1], ['0000000002', 1], ['0000000003', 2]])
+
+    // The repaired file is a run of its own, and does not restamp the others.
+    await writeFile(broken, 'CREATE TABLE IF NOT EXISTS "widgets" ("id" INTEGER PRIMARY KEY AUTOINCREMENT);\n')
+    expect((await step('migrate')).ok).toBe(true)
+    expect(batches()).toEqual([['0000000001', 1], ['0000000002', 1], ['0000000003', 2], ['0000000004', 3]])
+  }, 60_000)
+
   it('applies the corpus and passes its own completeness check', async () => {
     const first = await step('migrate')
     expect(first).toEqual({ ok: true, message: 'Applied 2 migrations.' })

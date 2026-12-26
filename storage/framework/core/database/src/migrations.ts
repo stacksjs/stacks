@@ -1870,78 +1870,98 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     const plan = snapshot && migrationAuditPlan(snapshot, gatedTables)
     const pendingTsFiles = committedTsFiles.filter(file => !appliedNamesBefore.has(file))
 
-    if (pendingTsFiles.length === 0) {
-      await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
+    /*
+     * The runner records a file without a batch, so the row takes the column's
+     * default (1) until it is stamped here. Files that applied before a later
+     * one failed must be stamped too: the next run counts them as already
+     * applied and never revisits them, and `migrate:rollback` then reverted an
+     * older batch, tables and all, instead of these.
+     */
+    const stampNewlyApplied = async (): Promise<void> => {
+      const newlyApplied = (await getAppliedMigrations())
+        .map(row => row.migration)
+        .filter(name => name && !appliedNamesBefore.has(name))
+      if (newlyApplied.length > 0)
+        await recordMigrationBatch(newlyApplied, lastBatchBefore + 1)
     }
-    else {
-      const pendingSqlFiles = listSqlCorpusFiles(corpusDir).filter(file => !appliedNamesBefore.has(file))
-      const ordered: Array<{ kind: 'sql' | 'ts', file: string }> = [
-        ...pendingSqlFiles.map(file => ({ kind: 'sql' as const, file })),
-        ...pendingTsFiles.map(file => ({ kind: 'ts' as const, file })),
-      ].sort((a, b) => a.file.localeCompare(b.file))
 
-      const chunks: Array<{ kind: 'sql', files: string[] } | { kind: 'ts', file: string }> = []
-      for (const item of ordered) {
-        if (item.kind === 'ts') {
-          chunks.push({ kind: 'ts', file: item.file })
-        }
-        else {
-          const prev = chunks[chunks.length - 1]
-          if (prev && prev.kind === 'sql')
-            prev.files.push(item.file)
-          else
-            chunks.push({ kind: 'sql', files: [item.file] })
-        }
+    try {
+      if (pendingTsFiles.length === 0) {
+        await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
       }
+      else {
+        const pendingSqlFiles = listSqlCorpusFiles(corpusDir).filter(file => !appliedNamesBefore.has(file))
+        const ordered: Array<{ kind: 'sql' | 'ts', file: string }> = [
+          ...pendingSqlFiles.map(file => ({ kind: 'sql' as const, file })),
+          ...pendingTsFiles.map(file => ({ kind: 'ts' as const, file })),
+        ].sort((a, b) => a.file.localeCompare(b.file))
 
-      const sqlChunkCount = chunks.filter(c => c.kind === 'sql').length
-      const nextBatch = lastBatchBefore + 1
-      const schemaDialect = normalizeSchemaDialect(dialect)
-
-      for (let i = 0; i < chunks.length; i++) {
-        const chunk = chunks[i]!
-        if (chunk.kind === 'sql') {
-          if (dialect === 'sqlite' && i > 0) {
-            if (usesLibsql())
-              await preprocessLibsqlMigrations({ columnFiles: chunk.files })
-            else
-              preprocessSqliteMigrations({ columnFiles: chunk.files })
-          }
-          if (sqlChunkCount === 1) {
-            await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
+        const chunks: Array<{ kind: 'sql', files: string[] } | { kind: 'ts', file: string }> = []
+        for (const item of ordered) {
+          if (item.kind === 'ts') {
+            chunks.push({ kind: 'ts', file: item.file })
           }
           else {
-            const chunkDir = join(run.staged, `__chunk_${i}`)
-            mkdirSync(chunkDir, { recursive: true })
-            try {
-              for (const file of chunk.files)
-                writeFileSync(join(chunkDir, file), readFileSync(join(corpusDir, file)))
-              await qbExecuteMigrationWithReport(chunkDir, { auditDrift: false })
-            }
-            finally {
-              rmSync(chunkDir, { recursive: true, force: true })
-            }
+            const prev = chunks[chunks.length - 1]
+            if (prev && prev.kind === 'sql')
+              prev.files.push(item.file)
+            else
+              chunks.push({ kind: 'sql', files: [item.file] })
           }
         }
-        else {
-          log.debug(`[migration] Running TypeScript migration: ${chunk.file}`)
-          await executeTypeScriptMigration(join(run.committed, chunk.file), {
-            dialect: schemaDialect,
-            recordInLedger: true,
-            migrationName: chunk.file,
-            batch: nextBatch,
-          })
+
+        const sqlChunkCount = chunks.filter(c => c.kind === 'sql').length
+        const nextBatch = lastBatchBefore + 1
+        const schemaDialect = normalizeSchemaDialect(dialect)
+
+        for (let i = 0; i < chunks.length; i++) {
+          const chunk = chunks[i]!
+          if (chunk.kind === 'sql') {
+            if (dialect === 'sqlite' && i > 0) {
+              if (usesLibsql())
+                await preprocessLibsqlMigrations({ columnFiles: chunk.files })
+              else
+                preprocessSqliteMigrations({ columnFiles: chunk.files })
+            }
+            if (sqlChunkCount === 1) {
+              await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
+            }
+            else {
+              const chunkDir = join(run.staged, `__chunk_${i}`)
+              mkdirSync(chunkDir, { recursive: true })
+              try {
+                for (const file of chunk.files)
+                  writeFileSync(join(chunkDir, file), readFileSync(join(corpusDir, file)))
+                await qbExecuteMigrationWithReport(chunkDir, { auditDrift: false })
+              }
+              finally {
+                rmSync(chunkDir, { recursive: true, force: true })
+              }
+            }
+          }
+          else {
+            log.debug(`[migration] Running TypeScript migration: ${chunk.file}`)
+            await executeTypeScriptMigration(join(run.committed, chunk.file), {
+              dialect: schemaDialect,
+              recordInLedger: true,
+              migrationName: chunk.file,
+              batch: nextBatch,
+            })
+          }
         }
       }
     }
-
-    const appliedAfterRecords = await getAppliedMigrations()
-    const newlyApplied = appliedAfterRecords
-      .map(row => row.migration)
-      .filter(name => name && !appliedNamesBefore.has(name))
-    if (newlyApplied.length > 0) {
-      await recordMigrationBatch(newlyApplied, lastBatchBefore + 1)
+    catch (error) {
+      // The migration's own error is the one to report.
+      try {
+        await stampNewlyApplied()
+      }
+      catch (stampError) {
+        log.warn(`[migration] Could not record the batch of the migrations that applied before the failure: ${stampError instanceof Error ? stampError.message : String(stampError)}`)
+      }
+      throw error
     }
+    await stampNewlyApplied()
 
     const appliedAfter = await countAppliedMigrations()
     // A fresh corpus may have just created the same quoted-index shape. Add
