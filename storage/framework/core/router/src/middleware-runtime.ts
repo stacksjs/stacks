@@ -115,25 +115,33 @@ function toPascalCase(input: string): string {
 async function getMiddlewareAliases(): Promise<Record<string, string>> {
   if (middlewareAliasesPromise) return middlewareAliasesPromise
   const { frameworkDefaultsPath } = getHost()
-  middlewareAliasesPromise = (async (): Promise<Record<string, string>> => {
+  const loading = (async (): Promise<Record<string, string>> => {
     const merged: Record<string, string> = {}
 
-    for (const load of [
-      () => import(frameworkDefaultsPath('app/Middleware.ts')),
-      () => import(appPath('Middleware.ts')),
-    ]) {
+    for (const file of [frameworkDefaultsPath('app/Middleware.ts'), appPath('Middleware.ts')]) {
+      // Either file may be missing. One that is there and does not load is an
+      // error: without its aliases, a route guarded by one of them would run
+      // whichever middleware the name falls back to, or none.
+      if (!existsSync(file))
+        continue
       try {
-        const module = await load()
+        const module = await import(file)
         Object.assign(merged, module.default ?? {})
       }
-      catch {
-        // Missing app/Middleware.ts or defaults file is normal.
+      catch (error) {
+        throw new Error(`[Router] Could not load the middleware aliases in ${file}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
       }
     }
 
     return merged
   })()
-  return middlewareAliasesPromise
+  middlewareAliasesPromise = loading
+  loading.catch(() => {
+    // Ask again next time, so a repaired file is picked up.
+    if (middlewareAliasesPromise === loading)
+      middlewareAliasesPromise = null
+  })
+  return loading
 }
 
 async function resolveMiddlewareName(name: string): Promise<string> {
@@ -238,6 +246,12 @@ async function loadMiddleware(name: string): Promise<MiddlewareHandler | null> {
     return handler
   }
   catch (err: unknown) {
+    // The application's own middleware is there and broken. Running the
+    // framework's in its place would guard the route with something else.
+    if (existsSync(appPath(`Middleware/${className}.ts`))) {
+      log.error(`[Router] Failed to load middleware '${name}' from ${appPath(`Middleware/${className}.ts`)}:`, err)
+      return null
+    }
     userPathError = err
   }
 
@@ -293,13 +307,20 @@ export async function loadMiddlewareHandlers(): Promise<Record<string, Middlewar
   return handlers
 }
 
-function isShortCircuit(thrown: unknown): boolean {
+/**
+ * Whether what a middleware threw is its refusal: the response it chose, or an
+ * error the client caused. A 5xx error means the middleware could not decide
+ * (its database was down, its parameter is missing), and `!name` must not read
+ * that as "does not apply" and let the request in.
+ */
+function isRefusal(thrown: unknown): boolean {
   if (thrown instanceof Response)
     return true
-
-  return typeof thrown === 'object'
-    && thrown !== null
-    && ('status' in thrown || 'statusCode' in thrown)
+  if (typeof thrown !== 'object' || thrown === null)
+    return false
+  const error = thrown as { status?: unknown, statusCode?: unknown }
+  const status = Number(error.status ?? error.statusCode)
+  return status >= 300 && status < 500
 }
 
 function negateMiddleware(name: string, inner: MiddlewareHandler, cache: Map<string, MiddlewareHandler>): MiddlewareHandler {
@@ -314,7 +335,7 @@ function negateMiddleware(name: string, inner: MiddlewareHandler, cache: Map<str
         await inner.handle(req)
       }
       catch (thrown) {
-        if (isShortCircuit(thrown))
+        if (isRefusal(thrown))
           return
 
         throw thrown
