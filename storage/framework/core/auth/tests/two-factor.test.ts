@@ -227,11 +227,36 @@ describe('TOTP setup + enable/disable', () => {
 
     const right = await generateTwoFactorToken(secret)
     const wrong = Array.from({ length: 30 }, (_, i) => String(100_000 + i)).filter(code => code !== right)
-    const answers = await Promise.all([...wrong, right].map(code => verifyTwoFactorLoginCode(userId, code).catch((error: { status?: number }) => error.status)))
-    expect(answers.filter(answer => answer === false)).toHaveLength(5)
-    expect(answers.filter(answer => answer === true)).toHaveLength(0)
-    expect(answers.at(-1)).toBe(429)
+    const answer = (code: string) => verifyTwoFactorLoginCode(userId, code).catch((error: { status?: number }) => error.status)
+    const guesses = wrong.map(answer)
+    // The attempts are counted before any of them is answered, so the right
+    // code is refused as soon as the limit is taken, whoever finishes first.
+    while (!await RateLimiter.isRateLimited(`2fa:${userId}`))
+      await Bun.sleep(0)
+    expect(await answer(right)).toBe(429)
+    const answers = await Promise.all(guesses)
+    expect(answers.filter(result => result === false)).toHaveLength(5)
+    expect(answers.filter(result => result === 429)).toHaveLength(wrong.length - 5)
     RateLimiter.useMemoryStore()
+  })
+
+  test('a check the database could not finish does not count toward the lockout', async () => {
+    const { RateLimiter } = await import('../src/rate-limiter')
+    RateLimiter.useMemoryStore()
+    const userId = await seedUser('2fa-outage@example.com')
+    const { secret } = await generateTwoFactorSetup('2fa-outage@example.com')
+    await enableTwoFactor(userId, secret, await generateTwoFactorToken(secret))
+    const code = await nextStepCode(secret)
+
+    await db.unsafe('ALTER TABLE users RENAME COLUMN two_factor_last_used_step TO hidden_step').execute()
+    try {
+      for (let attempt = 0; attempt < 6; attempt++)
+        await expect(verifyTwoFactorLoginCode(userId, code)).rejects.toThrow(/two_factor_last_used_step/)
+    }
+    finally {
+      await db.unsafe('ALTER TABLE users RENAME COLUMN hidden_step TO two_factor_last_used_step').execute()
+    }
+    expect(await verifyTwoFactorLoginCode(userId, code)).toBe(true)
   })
 
   test('a replayed valid code does not count toward the lockout', async () => {

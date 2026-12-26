@@ -115,7 +115,11 @@ try {
   }
   await resetTotp()
   try {
-    const results = await Promise.all(Array.from({ length: 8 }, () => verifyTwoFactorLoginCode(1, code)))
+    // Checks past the attempt limit are refused while the first ones are pending.
+    const results = await Promise.all(Array.from({ length: 8 }, () => verifyTwoFactorLoginCode(1, code).catch((error: { status?: number }) => {
+      assert.equal(error.status, 429)
+      return false
+    })))
     assert.equal(results.filter(Boolean).length, 1, 'TOTP: exactly one concurrent verifier may consume a step')
     assert.equal(await verifyTwoFactorLoginCode(1, code), false, 'TOTP: sequential replay must fail')
     setSystemTime(new Date(now.getTime() + 30_000))

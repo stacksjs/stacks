@@ -303,6 +303,27 @@ async function persistTwoFactorState(userId: number, secret: string | null, enab
 }
 
 /**
+ * Check a code and, when it is right, consume its step.
+ *
+ * TOTP replay guard (stacksjs/stacks#1985): a code stays valid for its whole
+ * ~30s step (plus ts-auth's ±1 verify window), so the same 6 digits would
+ * otherwise be reusable until they expire. A code whose step is already
+ * consumed is refused. Persist the MATCHED counter, not the server clock: a
+ * code accepted from either side of the clock-skew window must stay consumed
+ * as the server clock advances.
+ */
+async function checkTwoFactorCode(userId: number, code: string, stored: string, secret: string): Promise<'accepted' | 'replayed' | 'wrong'> {
+  const { valid, counter: step } = await verifyTOTPWithCounter(code, { secret })
+  if (!valid || step === null)
+    return 'wrong'
+
+  const lastStep = await getLastUsedTwoFactorStep(userId)
+  if ((lastStep !== null && step <= lastStep) || !await claimTwoFactorStep(userId, stored, step, lastStep, await resealIfPlaintext(stored)))
+    return 'replayed'
+  return 'accepted'
+}
+
+/**
  * Verify a live login/dashboard-reauth code against the user's
  * already-persisted secret.
  */
@@ -329,28 +350,27 @@ export async function verifyTwoFactorLoginCode(userId: number, code: string): Pr
     throw new HttpError(429, 'Too many login attempts. Please try again later.')
   }
 
-  const { valid, counter: step } = await verifyTOTPWithCounter(code, { secret })
-  if (!valid || step === null) {
-    // Only a genuine wrong code stays counted toward the lockout; a fresh valid
-    // code clears the counter so a legitimate user is never progressively locked.
-    announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'invalid-two-factor-code' })
-    return false
+  let outcome: 'accepted' | 'replayed' | 'wrong'
+  try {
+    outcome = await checkTwoFactorCode(userId, code, stored, secret)
+  }
+  catch (error) {
+    // A check that could not be finished says nothing about the guess.
+    await RateLimiter.releaseAttempt(rateKey)
+    throw error
   }
 
-  // TOTP replay guard (stacksjs/stacks#1985): a code stays valid for its whole
-  // ~30s step (plus ts-auth's ±1 verify window), so the same 6 digits would
-  // otherwise be reusable until they expire. Reject any code whose step we've
-  // already consumed. Not counted against the rate limiter (it's a replayed
-  // valid code, not a wrong guess, e.g. a double-submitted form). Persist the
-  // MATCHED counter, not the server clock: a code accepted from either side
-  // of the clock-skew window must stay consumed as the server clock advances.
-  const lastStep = await getLastUsedTwoFactorStep(userId)
-  if ((lastStep !== null && step <= lastStep) || !await claimTwoFactorStep(userId, stored, step, lastStep, await resealIfPlaintext(stored))) {
-    await RateLimiter.releaseAttempt(rateKey)
-    return false
+  if (outcome === 'accepted') {
+    await RateLimiter.resetAttempts(rateKey)
+    return true
   }
-  await RateLimiter.resetAttempts(rateKey)
-  return true
+  // Only a genuine wrong code stays counted toward the lockout. A replayed one
+  // is a double-submitted form, not a guess.
+  if (outcome === 'replayed')
+    await RateLimiter.releaseAttempt(rateKey)
+  else
+    announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'invalid-two-factor-code' })
+  return false
 }
 
 /**
