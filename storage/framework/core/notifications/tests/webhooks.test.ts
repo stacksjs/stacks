@@ -286,3 +286,67 @@ describe('SSRF', () => {
     expect(attempt!.responseExcerpt).toContain('redirect')
   })
 })
+
+describe('when the queue is away', () => {
+  /** Refuse to queue while `away` says so, as a queue that lost its database would. */
+  function flakyQueue(): { away: (id: string) => boolean } {
+    const queue = { away: (_id: string) => true }
+    configureWebhooks({
+      disableAfterFailures: 100,
+      enqueue: async (id, delay) => {
+        if (queue.away(id))
+          throw new Error('queue is away')
+        queued.push({ id, delay })
+      },
+    })
+    return queue
+  }
+
+  test('dispatching again queues only the deliveries that are missing', async () => {
+    const queue = flakyQueue()
+    for (const path of ['/a', '/b', '/c'])
+      await createWebhookEndpoint(team, { url: `${base}${path}`, events: ['*'] })
+    let calls = 0
+    queue.away = () => ++calls === 2
+    const dispatch = () => dispatchWebhook(team, 'batch.completed', { batchId: 1 }, { idempotencyKey: 'batch:1' })
+
+    await expect(dispatch()).rejects.toThrow('1 of 3 batch.completed webhook deliveries could not be queued: queue is away')
+    expect(queued).toHaveLength(2)
+
+    queue.away = () => false
+    // Registered after the event: not one of its receivers.
+    clock += 1000
+    await createWebhookEndpoint(team, { url: `${base}/late`, events: ['*'] })
+    expect(await dispatch()).toHaveLength(1)
+    expect(await dispatch()).toEqual([])
+    await drain()
+    expect(received.map(r => r.path).sort()).toEqual(['/a', '/b', '/c'])
+  })
+
+  test('running the job again queues the retry that was lost, and sends nothing twice', async () => {
+    const queue = flakyQueue()
+    queue.away = () => false
+    failing.add('/flaky')
+    const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/flaky`, events: ['*'] })
+    const [first] = await dispatchWebhook(team, 'batch.completed', { n: 1 })
+    queued.length = 0
+
+    queue.away = () => true
+    await expect(deliverWebhook(first!.id)).rejects.toThrow('queue is away')
+    expect(received).toHaveLength(1)
+
+    queue.away = () => false
+    const resumed = await deliverWebhook(first!.id)
+    expect(resumed).toMatchObject({ outcome: 'retrying', statusCode: 503, retryInSeconds: 30 })
+    expect(received).toHaveLength(1)
+    expect(queued).toEqual([{ id: (resumed as { nextDeliveryId: string }).nextDeliveryId, delay: 30 }])
+    expect((await webhookDeliveries(endpoint.id)).map(d => [d.attempt, d.status])).toEqual([[2, 'pending'], [1, 'failed']])
+
+    // Once the next attempt has run, there is nothing left to resume.
+    failing.clear()
+    await drain()
+    expect(received).toHaveLength(2)
+    expect((await deliverWebhook(first!.id)).outcome).toBe('skipped')
+    expect(received).toHaveLength(2)
+  })
+})

@@ -87,6 +87,8 @@ test('endpoints and attempts round-trip, with the secret encrypted at rest', asy
   }
   await store.insertDelivery(delivery)
   expect(await store.hasMessage('msg_1')).toBe(true)
+  expect(await store.messageQueuedAt!('msg_1')).toBe(delivery.createdAt)
+  expect(await store.messageQueuedAt!('msg_none')).toBeNull()
   await store.updateDelivery(delivery.id, { status: 'succeeded', statusCode: 200, durationMs: 12, completedAt: 1_800_000_000_012 })
   expect(await store.deliveriesOf(endpoint.id)).toEqual([{ ...delivery, status: 'succeeded', statusCode: 200, durationMs: 12, completedAt: 1_800_000_000_012 }])
   expect(await store.pruneDeliveries(1_800_000_000_013)).toBe(1)

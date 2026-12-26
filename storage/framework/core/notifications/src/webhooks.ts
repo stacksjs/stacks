@@ -124,8 +124,14 @@ export interface WebhookStore {
   ) => Promise<{ failureCount: number, disabled: boolean, disabledReason: string | null } | null>
   /** An endpoint's attempts, newest first. */
   deliveriesOf: (endpointId: string, limit?: number) => Promise<WebhookDelivery[]>
-  /** Whether a dispatch with this message id was already fanned out. */
+  /** Whether a dispatch with this message id has queued a delivery. */
   hasMessage: (messageId: string) => Promise<boolean>
+  /**
+   * When the first delivery of a message was queued (unix ms), or null. Lets a
+   * repeated dispatch finish a fan-out that failed part way: without it, one
+   * delivery queued counts as all of them.
+   */
+  messageQueuedAt?: (messageId: string) => Promise<number | null>
   /** Delete attempts finished before `before` (unix ms); answers how many. */
   pruneDeliveries: (before: number) => Promise<number>
 }
@@ -194,6 +200,10 @@ export function memoryWebhookStore(): WebhookStore {
     },
     async deliveriesOf(endpointId, limit = 100) { return [...deliveries.values()].filter(d => d.endpointId === endpointId).sort((a, b) => b.createdAt - a.createdAt || b.attempt - a.attempt).slice(0, limit).map(d => ({ ...d })) },
     async hasMessage(messageId) { return [...deliveries.values()].some(d => d.messageId === messageId) },
+    async messageQueuedAt(messageId) {
+      const queuedAt = [...deliveries.values()].filter(d => d.messageId === messageId).map(d => d.createdAt)
+      return queuedAt.length > 0 ? Math.min(...queuedAt) : null
+    },
     async pruneDeliveries(before) {
       let removed = 0
       for (const [id, delivery] of deliveries) {
@@ -439,6 +449,10 @@ export function databaseWebhookStore(): WebhookStore {
     },
     async hasMessage(messageId) {
       return Boolean(await (await database()).selectFrom(DELIVERIES).where('message_id', '=', messageId).select(['id']).executeTakeFirst())
+    },
+    async messageQueuedAt(messageId) {
+      const row = await (await database()).selectFrom(DELIVERIES).where('message_id', '=', messageId).orderBy('created_at', 'asc').select(['created_at']).executeTakeFirst()
+      return row ? Number((row as Record<string, unknown>).created_at) : null
     },
     async pruneDeliveries(before) {
       const { db, mutationCount } = await databaseCtx()
@@ -741,16 +755,16 @@ async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDeliver
     await enqueue(delivery.id, delaySeconds)
   }
   catch (error) {
-    // Release the claimed row if enqueue failed so a caller retry can still fan out.
+    // Release the row: whoever tries again claims it, and queues it.
     await store.deleteDelivery?.(delivery.id).catch(() => {})
     throw error
   }
   return delivery
 }
 
-/** The first attempt's id for one idempotent dispatch to one endpoint: the same in every process. */
-function claimIdFor(messageId: string, endpointId: string): string {
-  const hex = createHash('sha256').update(`${messageId}:${endpointId}`).digest('hex')
+/** An attempt's id, made from what it is an attempt at: the same in every process, so it can be claimed once. */
+function claimIdFor(what: string, endpointId: string): string {
+  const hex = createHash('sha256').update(`${what}:${endpointId}`).digest('hex')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${(8 + (Number.parseInt(hex[16]!, 16) & 3)).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
@@ -772,6 +786,9 @@ export interface DispatchWebhookOptions {
  * Send `event` with `payload` to every active endpoint of `owner` that
  * subscribes to it: one queued delivery each. Answers the first attempts, or
  * none when nothing subscribes or the idempotency key was seen.
+ *
+ * Throws when a delivery could not be queued, after trying them all. With an
+ * idempotency key, dispatching again queues just the ones that are missing.
  */
 export async function dispatchWebhook(owner: WebhookOwner, event: string, payload: unknown, options: DispatchWebhookOptions = {}): Promise<WebhookDelivery[]> {
   const { store, now, maxPayloadBytes } = current()
@@ -782,10 +799,19 @@ export async function dispatchWebhook(owner: WebhookOwner, event: string, payloa
   const messageId = options.idempotencyKey
     ? `msg_${createHash('sha256').update(idempotencyScope).digest('hex').slice(0, 32)}`
     : `msg_${randomUUID().replace(/-/g, '')}`
-  if (options.idempotencyKey && await store.hasMessage(messageId))
-    return []
-
-  const endpoints = (await store.endpointsOf(owner)).filter(endpoint => options.endpointId ? endpoint.id === options.endpointId && endpoint.status === 'active' : subscribed(endpoint, event))
+  let endpoints = (await store.endpointsOf(owner)).filter(endpoint => options.endpointId ? endpoint.id === options.endpointId && endpoint.status === 'active' : subscribed(endpoint, event))
+  if (options.idempotencyKey) {
+    if (store.messageQueuedAt) {
+      // Seen before. An endpoint that has its delivery refuses a second one
+      // below; one registered since was never part of this message.
+      const queuedAt = await store.messageQueuedAt(messageId)
+      if (queuedAt !== null)
+        endpoints = endpoints.filter(endpoint => endpoint.createdAt <= queuedAt)
+    }
+    else if (await store.hasMessage(messageId)) {
+      return []
+    }
+  }
   if (endpoints.length === 0)
     return []
 
@@ -793,12 +819,17 @@ export async function dispatchWebhook(owner: WebhookOwner, event: string, payloa
   if (Buffer.byteLength(body) > maxPayloadBytes)
     throw new WebhookError(`The ${event} payload is ${Buffer.byteLength(body)} bytes, over the ${maxPayloadBytes} byte limit. Send a reference the receiver can fetch instead.`, 'too-large')
   const base = { event, messageId, payload: body, payloadHash: createHash('sha256').update(body).digest('hex') }
-  if (!options.idempotencyKey)
-    return await Promise.all(endpoints.map(endpoint => queueAttempt(endpoint, base, 1, 0)))
   // Claimed per endpoint under a fixed id, so a dispatch racing this one with
-  // the same key (the check above passed for both) queues nothing twice.
-  const claimed = await Promise.all(endpoints.map(endpoint => queueAttempt(endpoint, base, 1, 0, claimIdFor(messageId, endpoint.id))))
-  return claimed.filter((delivery): delivery is WebhookDelivery => delivery !== null)
+  // the same key queues nothing twice.
+  const results = await Promise.allSettled(endpoints.map(endpoint => options.idempotencyKey
+    ? queueAttempt(endpoint, base, 1, 0, claimIdFor(messageId, endpoint.id))
+    : queueAttempt(endpoint, base, 1, 0)))
+  const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+  if (failures.length > 0) {
+    const [cause] = failures
+    throw new Error(`${failures.length} of ${endpoints.length} ${event} webhook deliveries could not be queued: ${cause instanceof Error ? cause.message : String(cause)}`, { cause })
+  }
+  return results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : [])
 }
 
 /** Send a `webhook.test` event to one endpoint, whatever it subscribes to. */
@@ -965,13 +996,37 @@ async function excerpt(response: Response, maxBytes: number): Promise<string> {
 }
 
 /**
+ * Queue the attempt after `delivery`. Asked again, it queues the same attempt
+ * again while that is still waiting (the process may have died between writing
+ * it down and queueing it; only one worker can claim it), and answers null
+ * once it has run.
+ */
+async function queueNextAttempt(endpoint: WebhookEndpoint, delivery: WebhookDelivery): Promise<{ id: string, retryInSeconds: number } | null> {
+  const { backoff, store, enqueue, now } = current()
+  const attempt = delivery.attempt + 1
+  const id = claimIdFor(`${delivery.id}:${attempt}`, endpoint.id)
+  const retryInSeconds = Math.max(0, Math.round(backoff(delivery.attempt)))
+  if (await queueAttempt(endpoint, delivery, attempt, retryInSeconds, id))
+    return { id, retryInSeconds }
+  const waiting = await store.getDelivery(id)
+  if (waiting?.status !== 'pending')
+    return null
+  const remaining = Math.max(0, Math.ceil((waiting.scheduledAt - now()) / 1000))
+  await enqueue(id, remaining)
+  return { id, retryInSeconds: remaining }
+}
+
+/**
  * Make one attempt: what `DeliverWebhookJob` runs. Records the outcome on the
  * attempt, queues the next attempt with backoff when there are attempts left,
  * and switches the endpoint off once it has failed `disableAfterFailures`
  * times in a row.
+ *
+ * Safe to run again after it threw: a failed attempt whose next one was never
+ * queued queues it then, without sending anything.
  */
 export async function deliverWebhook(deliveryId: string): Promise<WebhookAttemptOutcome> {
-  const { store, now, timeoutMs, responseExcerptBytes, outbound, maxAttempts, backoff, disableAfterFailures } = current()
+  const { store, now, timeoutMs, responseExcerptBytes, outbound, maxAttempts, disableAfterFailures } = current()
   const delivery = await store.getDelivery(deliveryId)
   if (!delivery)
     return { outcome: 'skipped', reason: 'The delivery no longer exists.' }
@@ -979,6 +1034,12 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
   const staleLeaseMs = Math.max(timeoutMs * 3, 60_000)
   const staleBeforeMs = claimNow - staleLeaseMs
   const isStaleDelivering = delivery.status === 'delivering' && delivery.scheduledAt < staleBeforeMs
+  if (delivery.status === 'failed' && delivery.attempt < maxAttempts) {
+    const target = await store.getEndpoint(delivery.endpointId)
+    const queued = target?.status === 'active' ? await queueNextAttempt(target, delivery) : null
+    if (queued)
+      return { outcome: 'retrying', statusCode: delivery.statusCode, retryInSeconds: queued.retryInSeconds, nextDeliveryId: queued.id }
+  }
   if (delivery.status !== 'pending' && !isStaleDelivering)
     return { outcome: 'skipped', reason: `The attempt already ${delivery.status}.` }
   if (store.claimPendingDelivery && !await store.claimPendingDelivery(delivery.id, { nowMs: claimNow, staleBeforeMs }))
@@ -1054,9 +1115,10 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
   if (delivery.attempt >= maxAttempts)
     return { outcome: 'failed', statusCode, endpointDisabled: false }
 
-  const retryInSeconds = Math.max(0, Math.round(backoff(delivery.attempt)))
-  const next = await queueAttempt(endpoint, delivery, delivery.attempt + 1, retryInSeconds)
-  return { outcome: 'retrying', statusCode, retryInSeconds, nextDeliveryId: next.id }
+  const queued = await queueNextAttempt(endpoint, delivery)
+  if (!queued)
+    return { outcome: 'skipped', reason: 'The next attempt has already run.' }
+  return { outcome: 'retrying', statusCode, retryInSeconds: queued.retryInSeconds, nextDeliveryId: queued.id }
 }
 
 export type WebhookEndpointDisabledHandler = (endpoint: WebhookEndpoint) => Promise<void> | void
