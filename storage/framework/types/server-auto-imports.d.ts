@@ -231,6 +231,7 @@ declare global {
   const ScanStorageFileJob: typeof import('../defaults/app/Jobs/ScanStorageFileJob')['default']
   const SendCampaignJob: typeof import('../defaults/app/Jobs/SendCampaignJob')['default']
   const SendEmailJob: typeof import('../defaults/app/Jobs/SendEmailJob')['default']
+  const SendMagicLinkJob: typeof import('../defaults/app/Jobs/SendMagicLinkJob')['default']
   const SendNotificationJob: typeof import('../defaults/app/Jobs/SendNotificationJob')['default']
   const SendPasswordResetEmailJob: typeof import('../defaults/app/Jobs/SendPasswordResetEmailJob')['default']
   const SyncSearchIndexJob: typeof import('../defaults/app/Jobs/SyncSearchIndexJob')['default']

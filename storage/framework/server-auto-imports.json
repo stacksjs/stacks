@@ -145,6 +145,7 @@
     "ScanStorageFileJob": true,
     "SendCampaignJob": true,
     "SendEmailJob": true,
+    "SendMagicLinkJob": true,
     "SendNotificationJob": true,
     "SendPasswordResetEmailJob": true,
     "SendWelcomeEmail": true,
