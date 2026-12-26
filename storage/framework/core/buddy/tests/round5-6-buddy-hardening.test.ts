@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FeatureFlagManager } from '@stacksjs/feature-flags'
@@ -401,6 +401,30 @@ describe('offsite DB backup listing, streaming restore, manifest verification & 
     expect(disk.store.has(`daily/${names[1]}`)).toBe(false)
     expect(disk.store.has(`daily/${names[2]}`)).toBe(true)
   })
+})
+
+describe('a staged offsite dump', () => {
+  it('is removed when the command ends with process.exit, which skips its finally', async () => {
+    const tempDir = makeTempDir('stacks-restore-exit-')
+    const script = join(tempDir, 'restore.ts')
+    writeFileSync(script, `
+      import { downloadOffsiteBackup } from ${JSON.stringify(join(import.meta.dir, '../src/database-backup.ts'))}
+      import { readdirSync } from 'node:fs'
+      const disk = {
+        async *list() {},
+        fileExists: async () => false,
+        getStream: async () => new Blob(['every row we have']).stream(),
+      }
+      await downloadOffsiteBackup('disk://backups/daily/2026-01-01T00-00-00-000.sqlite.sqlite', { disk: disk as never, tempDir: process.argv[2] })
+      console.log(readdirSync(process.argv[2]!).filter(name => name.startsWith('stacks-restore-')).length)
+      process.exit(0)
+    `)
+    const child = Bun.spawn([process.execPath, script, tempDir], { cwd: join(import.meta.dir, '..'), stdout: 'pipe', stderr: 'pipe' })
+    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+    expect(code, stderr).toBe(0)
+    expect(stdout.trim().split('\n').at(-1)).toBe('1')
+    expect(readdirSync(tempDir).filter(name => name.startsWith('stacks-restore-'))).toEqual([])
+  }, 30_000)
 })
 
 describe('setup.ts YAML quoting, --linker hoisted & make.ts umbrella command fixes', () => {

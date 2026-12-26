@@ -1692,6 +1692,7 @@ export async function downloadOffsiteBackup(
 
   const stageDir = mkdtempSync(join(options.tempDir ?? tmpdir(), 'stacks-restore-'))
   const cleanup = (): void => {
+    process.off('exit', cleanup)
     try {
       rmSync(stageDir, { recursive: true, force: true })
     }
@@ -1699,6 +1700,9 @@ export async function downloadOffsiteBackup(
       // Best-effort cleanup
     }
   }
+  // A command that ends with `process.exit()` skips its `finally`, and what it
+  // would leave in the temp directory is a full copy of the database.
+  process.once('exit', cleanup)
 
   let manifest: import('./backup-manifest').BackupManifest | null = null
   try {
