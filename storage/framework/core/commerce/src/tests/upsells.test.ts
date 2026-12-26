@@ -2,6 +2,8 @@ import type { UpsellChargeRequest, UpsellChargeResult } from '../upsells'
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { db } from '@stacksjs/database'
 import { formatDate } from '@stacksjs/orm'
+import { refundOrder } from '../orders/refund'
+import { updateStatus } from '../orders/update'
 import { handleCommercePaymentEvent } from '../orders/webhook'
 import { acceptOffer, completeUpsellPayment, declineOffer, eligibleOffers, offerStats, presentOffers, releaseStalePending, UpsellNotChargedError } from '../upsells'
 import { refreshDatabase } from './setup'
@@ -262,7 +264,42 @@ describe('accepting an offer', () => {
     expect(await releaseStalePending({ now: new Date(Date.now() + 30 * 60_000) })).toBe(0)
     expect(await releaseStalePending({ now: new Date(Date.now() + 61 * 60_000) })).toBe(1)
     expect(Number((await row('product_variants', s.crewBlackXl)).inventory_count)).toBe(50)
+
+    // The bank approves after all. The money is on the order to refund, once.
+    expect(await completeUpsellPayment('pi_gone', { succeeded: true })).toBe(true)
     expect(await completeUpsellPayment('pi_gone', { succeeded: true })).toBe(false)
+    const taken = await db.selectFrom('payments' as any).where('order_id', '=', s.order).selectAll().execute() as any[]
+    expect(taken.map(p => [p.transaction_id, Number(p.amount), p.status])).toEqual([['pi_gone', 4800, 'succeeded']])
+    expect(Number((await row('orders', s.order)).total_amount)).toBe(10000)
+    expect(Number((await row('product_variants', s.crewBlackXl)).inventory_count)).toBe(50)
+  })
+
+  it('adds nothing to an order cancelled while the payment was under way', async () => {
+    const s = await seed()
+    const result = await accept(s, async (request: UpsellChargeRequest) => {
+      await db.updateTable('orders' as any).set({ status: 'CANCELLED' } as any).where('id', '=', s.order).execute()
+      return { status: 'succeeded', reference: 'pi_cancelled', provider: 'stripe', amount: request.amount } as UpsellChargeResult
+    })
+    expect(result).toMatchObject({ ok: false, reason: 'order-closed' })
+    expect(Number((await row('orders', s.order)).total_amount)).toBe(10000)
+    expect(await db.selectFrom('order_items' as any).where('order_id', '=', s.order).selectAll().execute()).toHaveLength(1)
+    expect(Number((await row('product_variants', s.crewBlackXl)).inventory_count)).toBe(50)
+    expect(Number((await db.selectFrom('payments' as any).where('transaction_id', '=', 'pi_cancelled').selectAll().executeTakeFirst() as any).amount)).toBe(4800)
+  })
+
+  it('gives a variant its stock back, not its product', async () => {
+    const s = await seed()
+    await accept(s, charger({ status: 'succeeded' }))
+    expect(Number((await row('product_variants', s.crewBlackXl)).inventory_count)).toBe(45)
+    await updateStatus(s.order, 'CANCELLED')
+    expect(Number((await row('product_variants', s.crewBlackXl)).inventory_count)).toBe(50)
+    expect(Number((await row('products', s.crew)).inventory_count)).toBe(100)
+    expect(Number((await row('products', s.toeSocks)).inventory_count)).toBe(108)
+    await updateStatus(s.order, 'PROCESSING')
+    expect(Number((await row('product_variants', s.crewBlackXl)).inventory_count)).toBe(45)
+    const refund = await refundOrder({ orderId: s.order, paymentId: Number((await db.selectFrom('payments' as any).where('order_id', '=', s.order).selectAll().executeTakeFirst() as any).id), restockItems: [{ productId: s.crew, quantity: 5 }] })
+    expect(refund.restocked).toEqual([{ productId: s.crew, variantId: s.crewBlackXl, quantity: 5 }])
+    expect(Number((await row('product_variants', s.crewBlackXl)).inventory_count)).toBe(50)
   })
 
   it('does not cancel a paid order when an upsell payment fails later', async () => {

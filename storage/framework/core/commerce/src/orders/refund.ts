@@ -50,6 +50,8 @@ import {
 
 export interface RefundRestockItem {
   productId: number
+  /** Needed when the order holds more than one variant of the product. */
+  variantId?: number
   quantity: number
 }
 
@@ -132,7 +134,7 @@ export interface RefundOrderResult {
   paymentStatus: 'refunded' | 'partiallyRefunded' | null
   allocation: { cash: number, credit: number }
   taxDeltaCents: number
-  restocked: Array<{ productId: number, quantity: number }>
+  restocked: RefundRestockItem[]
   /** The provider has accepted the refund and will confirm it by webhook. */
   pending: boolean
   /** One entry per payment refunded; the fields above describe the first. */
@@ -213,7 +215,7 @@ async function resolveRestockPlan(
 
   const left = await unitsLeftToRestock(trx, orderId, support)
   if (!Array.isArray(restockItems))
-    return [...left].filter(([, quantity]) => quantity > 0).map(([productId, quantity]) => ({ productId, quantity }))
+    return [...left.values()].filter(line => line.quantity > 0).map(line => ({ ...line }))
 
   const plan: RefundRestockItem[] = []
   for (const item of restockItems as ReadonlyArray<RefundRestockItem>) {
@@ -222,12 +224,16 @@ async function resolveRestockPlan(
     if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0)
       throw new RangeError(`Invalid restock quantity for product ${item.productId}: ${String(item.quantity)}`)
     // A product the order has no line for is the caller's own bookkeeping.
-    const available = left.get(item.productId)
-    const quantity = available === undefined ? item.quantity : Math.min(item.quantity, available)
-    if (available !== undefined)
-      left.set(item.productId, available - quantity)
+    const lines = [...left.values()].filter(line => line.productId === item.productId && (item.variantId === undefined || line.variantId === item.variantId))
+    if (lines.length > 1)
+      throw new RangeError(`Say which variant of product ${item.productId} to restock: the order holds ${lines.length}`)
+    const line = lines[0]
+    const quantity = line ? Math.min(item.quantity, line.quantity) : item.quantity
+    const variantId = line ? line.variantId : item.variantId
+    if (line)
+      line.quantity -= quantity
     if (quantity > 0)
-      plan.push({ productId: item.productId, quantity })
+      plan.push({ productId: item.productId, ...(variantId === undefined ? {} : { variantId }), quantity })
   }
   return plan
 }

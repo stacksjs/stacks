@@ -407,7 +407,7 @@ export async function applyPaymentEvent(event: PaymentEvent): Promise<PaymentEve
     case 'payment.succeeded':
       // A post-purchase offer whose payment needed the shopper (3-D Secure)
       // waits as a pending acceptance; this is what finishes it.
-      if (reference && await completeUpsellPayment(reference, { succeeded: true, provider: event.provider, merchantReference: event.merchantReference }))
+      if (reference && await completeUpsellPayment(reference, { succeeded: true, provider: event.provider, merchantReference: event.merchantReference, amount: event.amount?.amount }))
         return 'applied'
       return matched(await handlePaymentSucceeded(event))
     case 'payment.failed':

@@ -90,6 +90,8 @@ The price comes from the catalog and the offer, never from the request. One acce
 
 The payment webhook (`POST /webhooks/payments`) finishes a pending acceptance when its payment succeeds, and releases it when the payment fails, without cancelling the order, which was paid for already. Schedule `upsells.releaseStalePending({ olderThanMinutes: 60 })` to put back stock held by a 3-D Secure prompt the shopper walked away from.
 
+Money can still arrive for an offer that was given up, or for an order cancelled while the payment was under way. Nothing is added then: the payment is recorded on the order, so `orders.refundOrder({ orderId, paymentId })` or `payments.recordRefund()` can give it back, and `order:payment_needs_refund` is emitted.
+
 ## Decline and measure
 
 ```ts

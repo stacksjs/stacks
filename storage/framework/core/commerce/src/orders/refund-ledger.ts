@@ -19,6 +19,8 @@ import { canTransition } from './events'
 
 export interface RestockedItem {
   productId: number
+  /** The variant that was sold, which holds its own stock. */
+  variantId?: number
   quantity: number
 }
 
@@ -126,17 +128,35 @@ export async function carryOutPlannedRestock(trx: any, refundId: number, now: st
   return restocked
 }
 
-/** Units sold on an order and not yet put back by a refund, by product. */
-export async function unitsLeftToRestock(trx: any, orderId: number, support: LedgerSupport): Promise<Map<number, number>> {
-  const left = new Map<number, number>()
+/** What tells one thing on a shelf from another. */
+export function stockKey(item: Pick<RestockedItem, 'productId' | 'variantId'>): string {
+  return `${item.productId}:${item.variantId ?? ''}`
+}
+
+/** Which variant each line of an order is, for those that are one. Only an accepted offer sells variants, and its response names the line. */
+async function lineVariants(trx: any, orderId: number): Promise<Map<number, number>> {
+  if (!await hasTable('post_purchase_offer_responses'))
+    return new Map()
+  const rows = await trx.selectFrom('post_purchase_offer_responses').where('order_id', '=', orderId).where('status', '=', 'accepted').select(['order_item_id', 'variant_id']).execute() as Array<{ order_item_id?: number | null, variant_id?: number | null }>
+  return new Map(rows.filter(row => row.order_item_id != null && row.variant_id != null).map(row => [Number(row.order_item_id), Number(row.variant_id)]))
+}
+
+/** Units sold on an order and not yet put back by a refund, by {@link stockKey}. */
+export async function unitsLeftToRestock(trx: any, orderId: number, support: LedgerSupport): Promise<Map<string, RestockedItem>> {
+  const left = new Map<string, RestockedItem>()
   if (!await hasTable('order_items'))
     return left
-  const items = await trx.selectFrom('order_items').where('order_id', '=', orderId).select(['product_id', 'quantity']).execute() as Array<{ product_id?: number | null, quantity?: number | null }>
+  const items = await trx.selectFrom('order_items').where('order_id', '=', orderId).select(['id', 'product_id', 'quantity']).execute() as Array<{ id: number, product_id?: number | null, quantity?: number | null }>
+  const variants = await lineVariants(trx, orderId)
   for (const item of items) {
     const productId = Number(item.product_id)
+    const variantId = variants.get(Number(item.id))
     const quantity = Number(item.quantity)
-    if (Number.isSafeInteger(productId) && productId > 0 && Number.isSafeInteger(quantity) && quantity > 0)
-      left.set(productId, (left.get(productId) ?? 0) + quantity)
+    if (Number.isSafeInteger(productId) && productId > 0 && Number.isSafeInteger(quantity) && quantity > 0) {
+      const line: RestockedItem = variantId === undefined ? { productId, quantity } : { productId, variantId, quantity }
+      line.quantity += left.get(stockKey(line))?.quantity ?? 0
+      left.set(stockKey(line), line)
+    }
   }
   if (support !== 'full')
     return left
@@ -145,8 +165,9 @@ export async function unitsLeftToRestock(trx: any, orderId: number, support: Led
   for (const row of await refundRows(trx, 'order_id', orderId)) {
     const { moved, planned } = parseRestocked(row)
     for (const item of row.status === 'pending' ? [...moved, ...planned] : moved) {
-      if (left.has(item.productId))
-        left.set(item.productId, Math.max(0, left.get(item.productId)! - item.quantity))
+      const line = left.get(stockKey(item))
+      if (line)
+        line.quantity = Math.max(0, line.quantity - item.quantity)
     }
   }
   return left
@@ -156,7 +177,7 @@ export async function unitsLeftToRestock(trx: any, orderId: number, support: Led
 export async function restock(trx: any, items: readonly RestockedItem[], now: string): Promise<RestockedItem[]> {
   const restocked: RestockedItem[] = []
   for (const item of items) {
-    if (item.quantity > 0 && await adjustInventoryOnConnection(trx, item.productId, item.quantity, now) > 0)
+    if (item.quantity > 0 && await adjustInventoryOnConnection(trx, item.productId, item.quantity, now, item.variantId) > 0)
       restocked.push(item)
   }
   return restocked
@@ -164,8 +185,7 @@ export async function restock(trx: any, items: readonly RestockedItem[], now: st
 
 /** Give back the stock an order still holds, answering what moved. */
 export async function restoreOrderInventory(trx: any, orderId: number, now: string, support: LedgerSupport): Promise<RestockedItem[]> {
-  const left = await unitsLeftToRestock(trx, orderId, support)
-  return await restock(trx, [...left].map(([productId, quantity]) => ({ productId, quantity })), now)
+  return await restock(trx, [...(await unitsLeftToRestock(trx, orderId, support)).values()], now)
 }
 
 /**
@@ -175,18 +195,19 @@ export async function restoreOrderInventory(trx: any, orderId: number, now: stri
  */
 export async function retakeOrderInventory(trx: any, orderId: number, now: string, support: LedgerSupport): Promise<{ ok: true } | { ok: false, productId: number }> {
   const taken: RestockedItem[] = []
-  for (const [productId, quantity] of await unitsLeftToRestock(trx, orderId, support)) {
+  for (const line of (await unitsLeftToRestock(trx, orderId, support)).values()) {
+    const { productId, variantId, quantity } = line
     if (quantity <= 0)
       continue
-    if (await adjustInventoryOnConnection(trx, productId, -quantity, now) > 0) {
-      taken.push({ productId, quantity })
+    if (await adjustInventoryOnConnection(trx, productId, -quantity, now, variantId) > 0) {
+      taken.push(line)
       continue
     }
-    const product = await trx.selectFrom('products').where('id', '=', productId).select(['inventory_count']).executeTakeFirst() as { inventory_count?: number | null } | undefined
+    const product = await trx.selectFrom(variantId === undefined ? 'products' : 'product_variants').where('id', '=', variantId ?? productId).select(['inventory_count']).executeTakeFirst() as { inventory_count?: number | null } | undefined
     if (product?.inventory_count == null)
       continue
     for (const item of taken)
-      await adjustInventoryOnConnection(trx, item.productId, item.quantity, now)
+      await adjustInventoryOnConnection(trx, item.productId, item.quantity, now, item.variantId)
     return { ok: false, productId }
   }
   return { ok: true }

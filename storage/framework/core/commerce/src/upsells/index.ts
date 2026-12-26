@@ -42,10 +42,12 @@
 
 import type { PaymentDriver, Payer } from '@stacksjs/payments'
 import { randomUUIDv7 } from 'bun'
-import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, lockRow, mutationCount, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
 import { percentOf } from '../discounts/engine'
+import { emitOrderPaymentNeedsRefund } from '../orders/events'
+import { adjustInventoryOnConnection } from '../utils/inventory-adjustment'
 import { wasRefusedByProvider } from '../utils/provider-refusal'
 
 /** Order statuses an offer is never shown to or taken on. */
@@ -427,7 +429,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
       if (!claimed)
         throw Object.assign(new Error('already responded'), { __upsell: 'already-responded' })
 
-      const reserved = await adjustStock(trx, input.productId, variant ? Number(variant.id) : null, -input.quantity, stamp)
+      const reserved = await adjustInventoryOnConnection(trx, input.productId, -input.quantity, stamp, variant ? Number(variant.id) : null)
       if (!reserved)
         throw Object.assign(new Error('out of stock'), { __upsell: 'out-of-stock' })
 
@@ -494,48 +496,103 @@ function claimReference(response: ResponseRow): string {
   return `upsell-${response.id}-${toTime(response.responded_at) ?? response.id}`
 }
 
-/** The pending acceptance a payment belongs to, by its id or by our reference on it. */
-async function pendingAcceptance(reference: string, merchantReference: string | null | undefined): Promise<ResponseRow | undefined> {
+/**
+ * The acceptance a payment was for, by the payment's id or by our reference on
+ * it. `current` is false when that attempt is over: the row has since been
+ * failed, or claimed again by a later attempt.
+ */
+async function acceptanceOf(reference: string, merchantReference: string | null | undefined): Promise<{ response: ResponseRow, current: boolean } | undefined> {
   const byPayment = await q()
     .selectFrom('post_purchase_offer_responses')
     .where('payment_reference', '=', reference)
     .selectAll()
     .executeTakeFirst() as ResponseRow | undefined
   if (byPayment)
-    return byPayment.status === 'pending' ? byPayment : undefined
+    return { response: byPayment, current: byPayment.status === 'pending' }
   // The charge broke off before the payment's id was known.
   const id = /^upsell-(\d+)-\d+$/.exec(merchantReference ?? '')?.[1]
   if (!id)
     return undefined
-  const byClaim = await q().selectFrom('post_purchase_offer_responses').where('id', '=', Number(id)).selectAll().executeTakeFirst() as ResponseRow | undefined
-  return byClaim?.status === 'pending' && !byClaim.payment_reference && claimReference(byClaim) === merchantReference ? byClaim : undefined
+  const response = await q().selectFrom('post_purchase_offer_responses').where('id', '=', Number(id)).selectAll().executeTakeFirst() as ResponseRow | undefined
+  if (!response)
+    return undefined
+  return { response, current: response.status === 'pending' && !response.payment_reference && claimReference(response) === merchantReference }
 }
 
 /**
- * Finish a pending acceptance whose payment the provider has now settled.
- * Called by the payment webhook with the payment's reference: `succeeded`
- * adds the line to the order, anything else releases the stock. Answers
- * whether a pending acceptance matched, so other payments pass through.
+ * Settle the acceptance a payment was for, now that the provider has. Called
+ * by the payment webhook with the payment's reference: `succeeded` adds the
+ * line to the order, anything else releases the stock.
+ *
+ * Money that arrives for an attempt that is over, or for an order closed in the
+ * meantime, buys nothing: it is recorded on the order, so it can be refunded,
+ * and `order:payment_needs_refund` is emitted.
+ *
+ * Answers whether there was anything to settle, so other payments pass through.
  */
-export async function completeUpsellPayment(reference: string, outcome: { succeeded: boolean, reason?: string | null, provider?: string | null, merchantReference?: string | null }, options: { taxFor?: AcceptOfferInput['taxFor'] } = {}): Promise<boolean> {
+export async function completeUpsellPayment(reference: string, outcome: { succeeded: boolean, reason?: string | null, provider?: string | null, merchantReference?: string | null, amount?: number | null }, options: { taxFor?: AcceptOfferInput['taxFor'] } = {}): Promise<boolean> {
   if (!reference)
     return false
-  const response = await pendingAcceptance(reference, outcome.merchantReference)
-  if (!response)
+  const found = await acceptanceOf(reference, outcome.merchantReference)
+  if (!found)
     return false
-  if (outcome.succeeded)
-    await finishAccepted(response, { reference, provider: outcome.provider ?? response.payment_provider, taxFor: options.taxFor })
-  else
+  const { response, current } = found
+  if (current && outcome.succeeded) {
+    await finishAccepted(response, { reference, provider: outcome.provider ?? response.payment_provider, taxFor: options.taxFor, amount: outcome.amount })
+    return true
+  }
+  if (current) {
     await failAcceptance(response.id, outcome.reason || 'The payment did not go through.')
+    return true
+  }
+  // The payment an accepted offer was bought with is reported here as well.
+  if (!outcome.succeeded || (response.status === 'accepted' && response.payment_reference === reference))
+    return false
+  return await recordUnwantedPayment(response, { reference, provider: outcome.provider, amount: outcome.amount }, 'the offer it was for had been given up')
+}
+
+/** Put a payment that bought nothing on its order. Answers whether it was new. */
+async function recordUnwantedPayment(response: ResponseRow, payment: { reference: string, provider?: string | null, amount?: number | null }, why: string): Promise<boolean> {
+  const now = formatDate(new Date())
+  const order = await loadOrder(response.order_id)
+  if (!order || await q().selectFrom('payments').where('transaction_id', '=', payment.reference).select(['id']).executeTakeFirst())
+    return false
+  try {
+    await insertUpsellPayment(db, order, response, { ...payment, amount: payment.amount ?? Number(response.amount ?? 0) }, now)
+  }
+  catch (err) {
+    if (isUniqueViolation(err))
+      return false
+    throw err
+  }
+  console.error(`[commerce/upsells] payment ${payment.reference} was taken for order ${response.order_id}, but ${why}. Refund it.`) // eslint-disable-line no-console
+  await emitOrderPaymentNeedsRefund(order, why)
   return true
+}
+
+async function insertUpsellPayment(trx: any, order: Record<string, any>, response: ResponseRow, payment: { reference: string, provider?: string | null, amount: number }, now: string): Promise<void> {
+  await trx.insertInto('payments').values({
+    uuid: randomUUIDv7(),
+    order_id: response.order_id,
+    customer_id: order.customer_id ?? null,
+    amount: payment.amount,
+    currency: response.currency ?? order.currency ?? 'USD',
+    method: 'creditCard',
+    status: 'succeeded',
+    transaction_id: payment.reference,
+    payment_provider: payment.provider ?? null,
+    reference_number: `upsell-${response.id}`,
+    created_at: now,
+    updated_at: now,
+  }).execute()
 }
 
 /**
  * Fail acceptances left `pending` for longer than `olderThanMinutes` (default
  * 60) and put their stock back: a 3-D Secure prompt the shopper walked away
  * from would otherwise hold the items forever. Schedule it like the abandoned
- * cart sweeper. A payment that settles after this still reaches the webhook,
- * which finds nothing pending and leaves it for a person to refund.
+ * cart sweeper. A payment that settles after this is recorded on the order and
+ * reported with `order:payment_needs_refund`.
  */
 export async function releaseStalePending(options: { olderThanMinutes?: number, now?: Date } = {}): Promise<number> {
   const now = options.now ?? new Date()
@@ -758,38 +815,29 @@ async function claimResponse(trx: any, offerId: number, orderId: number, product
 }
 
 /**
- * Move stock by `delta` (negative to reserve), guarded in the WHERE clause:
- * untracked stock (NULL) always passes, tracked stock never goes below zero.
- * A variant holds its own stock; a product without variants holds it itself.
- */
-async function adjustStock(trx: any, productId: number, variantId: number | null, delta: number, stamp: string): Promise<boolean> {
-  const p = sqlHelpers(env.DB_CONNECTION || 'sqlite').param
-  const table = variantId != null ? 'product_variants' : 'products'
-  const id = variantId ?? productId
-  const statement = await trx.unsafe(
-    `UPDATE ${table}
-      SET inventory_count = CASE WHEN inventory_count IS NULL THEN NULL ELSE inventory_count + ${p(1)} END,
-          updated_at = ${p(2)}
-      WHERE id = ${p(3)}
-        AND (inventory_count IS NULL OR inventory_count + ${p(4)} >= 0)`,
-    [delta, stamp, id, delta],
-  )
-  return mutationCount(statement) > 0
-}
-
-/**
  * Add a claimed line to its order: the order item, the payment row when one
  * was taken, the order's new totals and the response marked accepted, all in
- * one transaction. The status guard makes it safe to call twice (a webhook
- * retry, a webhook racing the request that charged): the second call finds
- * nothing pending and returns what the first did.
+ * one transaction. It is safe to call twice (a webhook retry, a webhook racing
+ * the request that charged): the second call finds the offer accepted and
+ * returns what the first did.
+ *
+ * An order that was cancelled or refunded while the payment was under way takes
+ * no more lines, and neither does an attempt that has been given up. The stock
+ * is released, and a payment that was taken is recorded for a refund.
  */
-async function finishAccepted(response: ResponseRow, payment: { reference?: string | null, provider?: string | null, tax?: number, taxFor?: AcceptOfferInput['taxFor'] }): Promise<AcceptOfferResult> {
+async function finishAccepted(response: ResponseRow, payment: { reference?: string | null, provider?: string | null, tax?: number, taxFor?: AcceptOfferInput['taxFor'], amount?: number | null }): Promise<AcceptOfferResult> {
   const now = formatDate(new Date())
   const outcome = await db.transaction(async (trx: any) => {
+    await lockRow(trx, 'orders', { id: Number(response.order_id) })
     const order = await trx.selectFrom('orders').where('id', '=', response.order_id).selectAll().executeTakeFirst()
     if (!order)
       throw new Error(`Order ${response.order_id} disappeared while finishing an upsell.`)
+
+    const current = await trx.selectFrom('post_purchase_offer_responses').where('id', '=', response.id).selectAll().executeTakeFirst() as ResponseRow | undefined
+    if (current?.status !== 'pending' || claimReference(current) !== claimReference(response))
+      return { gone: current }
+    if (isOrderClosed(order))
+      return { closed: true as const }
 
     const moved = await trx
       .updateTable('post_purchase_offer_responses')
@@ -798,7 +846,7 @@ async function finishAccepted(response: ResponseRow, payment: { reference?: stri
       .where('status', '=', 'pending')
       .executeTakeFirst()
     if (mutationCount(moved) === 0)
-      return null
+      return { gone: current }
 
     const lineSubtotal = Math.max(0, Math.round(Number(response.unit_price ?? 0) * Number(response.quantity ?? 0)))
     const recordedAmount = Math.max(0, Math.round(Number(response.amount ?? lineSubtotal)))
@@ -844,20 +892,7 @@ async function finishAccepted(response: ResponseRow, payment: { reference?: stri
     )
 
     if (payment.reference) {
-      await trx.insertInto('payments').values({
-        uuid: randomUUIDv7(),
-        order_id: response.order_id,
-        customer_id: order.customer_id ?? null,
-        amount: totalAdded,
-        currency: response.currency ?? order.currency ?? 'USD',
-        method: 'creditCard',
-        status: 'succeeded',
-        transaction_id: payment.reference,
-        payment_provider: payment.provider ?? null,
-        reference_number: `upsell-${response.id}`,
-        created_at: now,
-        updated_at: now,
-      }).execute()
+      await insertUpsellPayment(trx, order, response, { reference: payment.reference, provider: payment.provider, amount: totalAdded }, now)
     }
 
     await trx
@@ -871,12 +906,23 @@ async function finishAccepted(response: ResponseRow, payment: { reference?: stri
       response: await trx.selectFrom('post_purchase_offer_responses').where('id', '=', response.id).selectAll().executeTakeFirst() as ResponseRow,
       orderItemId: Number(item?.id),
     }
-  })
+  }, sqliteWriteOptions())
 
-  if (!outcome) {
-    const current = await q().selectFrom('post_purchase_offer_responses').where('id', '=', response.id).selectAll().executeTakeFirst() as ResponseRow
-    const order = await loadOrder(response.order_id)
-    return { ok: true, status: 'accepted', response: current, orderItemId: Number(current?.order_item_id), order: order ?? {} }
+  const taken = payment.reference ? { reference: payment.reference, provider: payment.provider, amount: payment.amount } : null
+  if ('closed' in outcome) {
+    await failAcceptance(response.id, 'The order was closed first.')
+    if (!taken)
+      return { ok: false, reason: 'order-closed', message: INELIGIBLE_MESSAGES['order-closed'] }
+    await recordUnwantedPayment(response, taken, 'the order had been closed')
+    return { ok: false, reason: 'order-closed', message: 'This order was closed before your payment went through, so nothing was added to it. The store has to refund that payment.' }
+  }
+  if ('gone' in outcome) {
+    const current = outcome.gone
+    if (current?.status === 'accepted' && (!taken || current.payment_reference === taken.reference))
+      return { ok: true, status: 'accepted', response: current, orderItemId: Number(current.order_item_id), order: await loadOrder(response.order_id) ?? {} }
+    if (taken)
+      await recordUnwantedPayment(response, taken, 'the offer it was for had been given up')
+    return { ok: false, reason: 'offer-expired', message: 'This took too long and the offer was given up, so nothing was added to your order.' }
   }
 
   void emitUpsellAccepted(outcome.order, outcome.response)
@@ -897,7 +943,7 @@ async function failAcceptance(responseId: number, reason: string): Promise<Respo
       .where('status', '=', 'pending')
       .executeTakeFirst()
     if (mutationCount(moved) > 0 && response.quantity)
-      await adjustStock(trx, response.product_id, response.variant_id ?? null, Number(response.quantity), stamp)
+      await adjustInventoryOnConnection(trx, response.product_id, Number(response.quantity), stamp, response.variant_id)
     return await trx.selectFrom('post_purchase_offer_responses').where('id', '=', responseId).selectAll().executeTakeFirst() as ResponseRow
   })
 }
