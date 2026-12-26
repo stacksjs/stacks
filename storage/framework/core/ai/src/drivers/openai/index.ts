@@ -6,6 +6,8 @@
  */
 
 import type { AIDriver, AIDriverConfig, AIMessage, AIResult, AIStreamEvent, AIToolCall, ChatCompletionOptions, EmbeddingsResponse, OpenAIAPIResponse } from '../../types'
+import type { OpenAIImageOptions } from '../../utils/openai-image'
+import { openaiImageParameters } from '../../utils/openai-image'
 import { openaiLimits } from '../../utils/request-shape'
 import { fetchWithRetry } from '../../utils/retry'
 import { sseJson, streamText } from '../../utils/stream'
@@ -470,26 +472,13 @@ export async function embed(
 }
 
 /**
- * Generate images using DALL-E
+ * Generate images. GPT Image models, the default, answer with `b64_json`.
  */
 export async function generateImage(
   prompt: string,
-  options: {
-    model?: 'dall-e-2' | 'dall-e-3'
-    size?: '256x256' | '512x512' | '1024x1024' | '1792x1024' | '1024x1792'
-    quality?: 'standard' | 'hd'
-    n?: number
-    responseFormat?: 'url' | 'b64_json'
-  } = {},
+  options: OpenAIImageOptions = {},
 ): Promise<{ url?: string, b64_json?: string }[]> {
   const config = getConfig()
-  const {
-    model = 'dall-e-3',
-    size = '1024x1024',
-    quality = 'standard',
-    n = 1,
-    responseFormat = 'url',
-  } = options
 
   const response = await fetchWithRetry(`${config.baseUrl || DEFAULT_BASE_URL}/images/generations`, {
     method: 'POST',
@@ -497,15 +486,8 @@ export async function generateImage(
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${config.apiKey}`,
     },
-    body: JSON.stringify({
-      model,
-      prompt,
-      size,
-      quality,
-      n,
-      response_format: responseFormat,
-    }),
-  })
+    body: JSON.stringify({ prompt, ...openaiImageParameters(options) }),
+  }, { timeoutMs: 300_000 })
 
   if (!response.ok) {
     const error = await response.text()

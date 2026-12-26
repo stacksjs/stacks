@@ -43,18 +43,18 @@ const running = await ollama.isRunning()
 ```typescript
 import { generateImage, editImage, createImageVariation, analyzeImage, analyzeImages } from '@stacksjs/ai'
 
-// Generate (DALL-E 3)
-const result = await generateImage('a cat in space', {
-  model: 'dall-e-3', size: '1024x1024', quality: 'hd', style: 'vivid', n: 1
-})
+// Generate. The default model is gpt-image-2.6-flare (DALL-E is retired);
+// gpt-image-2.6-sunburst is the one for fine detail.
+const result = await generateImage('a cat in space', { size: '1536x1024', quality: 'high' })
+const png = Buffer.from(result.images[0].b64_json, 'base64') // always base64, never a URL
 
-// Edit (DALL-E 2)
-await editImage(imageInput, 'add a hat', { mask: maskInput })
+// Edit
+await editImage(imageBlob, 'add a hat', { mask: maskBlob })
 
-// Variations
-await createImageVariation(imageInput, { n: 3 })
+// Variations (an edit that asks for one)
+await createImageVariation(imageBlob, { n: 3, prompt: 'the same cat in other poses' })
 
-// Vision (GPT-4 Vision / Claude)
+// Vision (GPT / Claude)
 const analysis = await analyzeImage({ url: 'https://...' }, 'What is in this image?')
 const multiAnalysis = await analyzeImages([img1, img2], 'Compare these')
 ```

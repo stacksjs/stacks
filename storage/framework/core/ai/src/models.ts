@@ -26,6 +26,16 @@ export const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5-5'
 export const DEFAULT_ANTHROPIC_FAST_MODEL = 'claude-haiku-4-5'
 export const DEFAULT_BEDROCK_FAST_MODEL = 'global.anthropic.claude-haiku-4-5-20251001-v1:0'
 
+/**
+ * The image model `generateImage`, `editImage` and `createImageVariation` use.
+ * OpenAI retired DALL-E 2 and 3 on 2026-05-12; of the two GPT Image 2.6 models
+ * this is the one for quick iterations, and `gpt-image-2.6-sunburst` the one
+ * for fine detail, at the same price per token.
+ *
+ * From https://developers.openai.com/api/docs/guides/image-generation, 2026-12-26.
+ */
+export const DEFAULT_OPENAI_IMAGE_MODEL = 'gpt-image-2.6-flare'
+
 export interface ModelPricingRate {
   /** USD per 1,000,000 input / prompt tokens. */
   inputPerMillion: number

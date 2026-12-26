@@ -2,7 +2,7 @@
  * AI Image Module
  *
  * Unified image generation and vision/analysis across multiple providers.
- * Supports OpenAI DALL-E, Anthropic Claude Vision, and Ollama multimodal models.
+ * Supports OpenAI GPT Image, Anthropic Claude Vision, and Ollama multimodal models.
  */
 
 import type { AIMessage, AIResult } from './types'
@@ -14,19 +14,33 @@ import { storagePath } from '@stacksjs/path'
 import { fetchPublicUrl } from '@stacksjs/security'
 import { DEFAULT_ANTHROPIC_MODEL } from './models'
 import { fetchWithDeadline } from './utils/deadline'
+import type { OpenAIImageQuality } from './utils/openai-image'
+import { openaiImageParameters } from './utils/openai-image'
 import { anthropicText, openaiLimits, samplingFor } from './utils/request-shape'
 
 // ============================================================================
 // Types
 // ============================================================================
 
+/**
+ * An image's size: `auto`, a standard size, or on GPT Image 2.5 and later any
+ * `WIDTHxHEIGHT` whose edges are multiples of 16.
+ */
+// eslint-disable-next-line ts/ban-types -- `(string & {})` preserves autocomplete of the standard sizes
+export type ImageSize = 'auto' | '1024x1024' | '1536x1024' | '1024x1536' | (string & {})
+
 export interface ImageGenerationOptions {
   provider?: 'openai' | 'ollama'
+  /** Defaults to `DEFAULT_OPENAI_IMAGE_MODEL`. */
   model?: string
-  size?: '256x256' | '512x512' | '1024x1024' | '1792x1024' | '1024x1792'
-  quality?: 'standard' | 'hd'
+  /** The model's own default (`auto`) unless set. */
+  size?: ImageSize
+  /** The model's own default (`auto`) unless set. DALL-E's `standard` and `hd` mean `medium` and `high`. */
+  quality?: OpenAIImageQuality
   n?: number
+  /** DALL-E only. GPT Image models always answer with `b64_json`. */
   responseFormat?: 'url' | 'b64_json'
+  /** DALL-E 3 only. */
   style?: 'vivid' | 'natural'
 }
 
@@ -77,62 +91,43 @@ export type ImageInput =
 // ============================================================================
 
 /**
- * Generate images from a text prompt.
- * Currently supports OpenAI DALL-E models.
+ * Generate images from a text prompt with an OpenAI image model. The images
+ * come back as base64 in `b64_json`.
  */
 export async function generateImage(
   prompt: string,
   options: ImageGenerationOptions = {},
 ): Promise<ImageGenerationResult> {
-  const {
-    provider = 'openai',
-    model = 'dall-e-3',
-    size = '1024x1024',
-    quality = 'standard',
-    n = 1,
-    responseFormat = 'url',
-    style = 'vivid',
-  } = options
+  const { provider = 'openai', ...image } = options
 
   if (provider === 'openai') {
-    return generateImageOpenAI(prompt, { model, size, quality, n, responseFormat, style })
+    return generateImageOpenAI(prompt, image)
   }
 
   throw new Error(`Image generation not supported for provider: ${provider}. Use 'openai'.`)
 }
 
+/** Complex prompts take OpenAI up to two minutes, so a deadline of two would cut off work it bills for. */
+const OPENAI_IMAGE_TIMEOUT_MS = 300_000
+
 async function generateImageOpenAI(
   prompt: string,
-  options: {
-    model: string
-    size: string
-    quality: string
-    n: number
-    responseFormat: string
-    style: string
-  },
+  options: Omit<ImageGenerationOptions, 'provider'>,
 ): Promise<ImageGenerationResult> {
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) {
     throw new Error('OPENAI_API_KEY environment variable is required for image generation.')
   }
 
+  const parameters = openaiImageParameters(options)
   const response = await fetch('https://api.openai.com/v1/images/generations', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      model: options.model,
-      prompt,
-      size: options.size,
-      quality: options.quality,
-      n: options.n,
-      response_format: options.responseFormat,
-      style: options.style,
-    }),
-    signal: AbortSignal.timeout(120_000),
+    body: JSON.stringify({ prompt, ...parameters }),
+    signal: AbortSignal.timeout(OPENAI_IMAGE_TIMEOUT_MS),
   })
 
   if (!response.ok) {
@@ -151,7 +146,7 @@ async function generateImageOpenAI(
       revisedPrompt: img.revised_prompt,
     })),
     provider: 'openai',
-    model: options.model,
+    model: String(parameters.model),
   }
 }
 
@@ -160,15 +155,20 @@ async function generateImageOpenAI(
 // ============================================================================
 
 export interface ImageEditOptions {
+  /** A PNG the size of the image, transparent where it may be changed. */
   mask?: Blob | File
-  model?: 'dall-e-2'
+  /** Defaults to `DEFAULT_OPENAI_IMAGE_MODEL`. */
+  model?: string
   n?: number
-  size?: '256x256' | '512x512' | '1024x1024'
+  size?: ImageSize
+  quality?: OpenAIImageQuality
+  /** DALL-E only. GPT Image models always answer with `b64_json`. */
   responseFormat?: 'url' | 'b64_json'
 }
 
 /**
- * Edit an existing image with a text prompt (OpenAI DALL-E 2).
+ * Edit an existing image with a text prompt. The result comes back as base64
+ * in `b64_json`.
  */
 export async function editImage(
   image: Blob | File,
@@ -180,14 +180,14 @@ export async function editImage(
     throw new Error('OPENAI_API_KEY environment variable is required for image editing.')
   }
 
+  const { mask, ...rest } = options
+  const parameters = openaiImageParameters(rest)
   const formData = new FormData()
   formData.append('image', image)
   formData.append('prompt', prompt)
-  formData.append('model', options.model || 'dall-e-2')
-  if (options.mask) formData.append('mask', options.mask)
-  if (options.n) formData.append('n', String(options.n))
-  if (options.size) formData.append('size', options.size)
-  if (options.responseFormat) formData.append('response_format', options.responseFormat)
+  if (mask) formData.append('mask', mask)
+  for (const [name, value] of Object.entries(parameters))
+    formData.append(name, String(value))
 
   const response = await fetch('https://api.openai.com/v1/images/edits', {
     method: 'POST',
@@ -195,7 +195,7 @@ export async function editImage(
       'Authorization': `Bearer ${apiKey}`,
     },
     body: formData,
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(OPENAI_IMAGE_TIMEOUT_MS),
   })
 
   if (!response.ok) {
@@ -213,7 +213,7 @@ export async function editImage(
       b64_json: img.b64_json,
     })),
     provider: 'openai',
-    model: options.model || 'dall-e-2',
+    model: String(parameters.model),
   }
 }
 
@@ -221,56 +221,25 @@ export async function editImage(
 // Image Variations
 // ============================================================================
 
+export interface ImageVariationOptions extends Omit<ImageEditOptions, 'mask'> {
+  /** What may differ, such as `"the same mug in other colors"`. */
+  prompt?: string
+}
+
+const VARIATION_PROMPT = 'Create a variation of this image with the same subject and style, and a different composition and details.'
+
 /**
- * Create variations of an existing image (OpenAI DALL-E 2).
+ * Create variations of an existing image.
+ *
+ * OpenAI's variations endpoint went with DALL-E 2 and answers 410. This makes
+ * an edit that asks for a variation, which is what OpenAI replaced it with.
  */
 export async function createImageVariation(
   image: Blob | File,
-  options: {
-    model?: 'dall-e-2'
-    n?: number
-    size?: '256x256' | '512x512' | '1024x1024'
-    responseFormat?: 'url' | 'b64_json'
-  } = {},
+  options: ImageVariationOptions = {},
 ): Promise<ImageGenerationResult> {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) {
-    throw new Error('OPENAI_API_KEY environment variable is required for image variations.')
-  }
-
-  const formData = new FormData()
-  formData.append('image', image)
-  formData.append('model', options.model || 'dall-e-2')
-  if (options.n) formData.append('n', String(options.n))
-  if (options.size) formData.append('size', options.size)
-  if (options.responseFormat) formData.append('response_format', options.responseFormat)
-
-  const response = await fetch('https://api.openai.com/v1/images/variations', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-    },
-    body: formData,
-    signal: AbortSignal.timeout(120_000),
-  })
-
-  if (!response.ok) {
-    const error = await response.text()
-    throw new Error(`OpenAI Image Variations API error: ${error}`)
-  }
-
-  const data = (await response.json()) as {
-    data: Array<{ url?: string; b64_json?: string }>
-  }
-
-  return {
-    images: data.data.map(img => ({
-      url: img.url,
-      b64_json: img.b64_json,
-    })),
-    provider: 'openai',
-    model: options.model || 'dall-e-2',
-  }
+  const { prompt, ...edit } = options
+  return editImage(image, prompt ?? VARIATION_PROMPT, edit)
 }
 
 // ============================================================================
