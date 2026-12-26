@@ -736,6 +736,75 @@ git grep -n -E "listen\('(user|role|api-key):" -- app
 
 Run `./buddy migrate`, then `./buddy audit-log:verify`, which lists `security_events` with the other chains.
 
+## Generated writes on shared tables now need an admin
+
+### What changed
+
+Some built-in models hold rows that belong to nobody in particular: the product catalog, prices, tax and shipping rates, discounts, auctions, tags and email lists. Their generated `store`, `update` and `destroy` routes asked only for a signed-in user, so any customer could change a price. They now ask for `['auth', 'role:admin']`.
+
+| Models | Reads | Writes |
+| --- | --- | --- |
+| `Product`, `ProductVariant`, `ProductUnit`, `Category`, `Manufacturer`, `Tag` | unchanged | admin |
+| `TaxRate`, `ShippingRate`, `ShippingZone`, `ShippingMethod`, `Discount`, `LoyaltyReward`, `PostPurchaseOffer`, `DigitalDelivery` | unchanged | admin |
+| `Auction`, `AuctionItem`, `EmailList` | unchanged | admin |
+| `EmailSuppression`, `EmailIdempotency`, `EmailWebhookEvent`, `Request`, `PrintDevice`, `Receipt`, `Websocket` | admin | admin |
+
+### Who is affected
+
+Apps that call these generated routes as a signed-in user without the `admin` role, and apps that read the operational tables in the last row from a non-admin page.
+
+### Detect
+
+A request that used to succeed answers `403`:
+
+```bash
+curl -i -X PATCH http://localhost:3000/api/products/1 -H "Authorization: Bearer <a customer's token>" -d '{}'
+```
+
+### Remediate
+
+Give the people who manage these records the `admin` role. If another role should have access, override the model in `app/Models/` with `extendModel()` and declare the middleware you want in `useApi`.
+
+## Rollback refuses migrations it cannot undo
+
+### What changed
+
+`buddy migrate:rollback` works out how to reverse each statement. For one it could not reverse, such as a data change or a dropped column, it removed the migration from the ledger and left the change in place, so the next `buddy migrate` ran it a second time. It now stops before changing anything and names those migrations.
+
+### Remediate
+
+Add a `-- down` section that reverses the change to the migration it names. If the change can stay and you only want the ledger entry gone, pass `--allow-irreversible`.
+
+## Orders become refunded only by a refund
+
+### What changed
+
+`orders.update()` and `orders.updateStatus()` throw `InvalidOrderTransitionError` for `REFUNDED` and `PARTIALLY_REFUNDED`. Setting the status alone closed the order with no refund on its payments.
+
+Cancelling an order now returns its stock, and `orders.softDelete()` writes `CANCELLED` rather than `CANCELED`. It throws for an order that was delivered or refunded.
+
+### Remediate
+
+Call `orders.refundOrder()`, or `payments.recordRefund()` for money you returned outside the app. Remove code of your own that puts stock back after cancelling, or the units are counted twice. `{ force: true }` still skips the checks for a deliberate correction.
+
+## Serverless environments have stacks of their own
+
+### What changed
+
+Every environment used to share the CloudFormation stack `<project.name>-cloud`, so deploying staging replaced production. Production keeps that name, and the others get `<project.name>-<environment>-cloud`.
+
+### Who is affected
+
+Apps that deploy more than one environment in serverless mode. A stack last deployed for staging under the shared name is recognised by its `Environment` tag and stays in use for staging.
+
+### Detect
+
+```bash
+aws cloudformation describe-stacks --stack-name <project.name>-cloud --query 'Stacks[0].Tags'
+```
+
+If the tag names an environment other than production, that environment owns the shared stack, and a production deploy would still update it. Remove or migrate that environment's stack before you deploy production.
+
 ## Verifying the upgrade
 
 Run through this checklist after upgrading:
