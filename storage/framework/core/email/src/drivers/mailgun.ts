@@ -6,7 +6,7 @@ import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
-import { canResend } from './retry'
+import { canResend } from '../resend-policy'
 import { attachmentBytes } from '../attachment-content'
 import { attachmentContentId, isInlineAttachment } from '../mime'
 
