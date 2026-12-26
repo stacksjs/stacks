@@ -419,7 +419,7 @@ class JobBuilder {
 
     try {
       if (requestedLock) {
-        if (!await acquireUniqueLock(requestedLock)) {
+        if (!await acquireUniqueLock(requestedLock, this.options.delay)) {
           if (claimedKey && this.options.idempotencyKey)
             await releaseDispatchKey(this.options.idempotencyKey)
           return { status: 'skipped', reason: 'unique' }

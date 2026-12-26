@@ -25,6 +25,7 @@ mock.module('../../src/drivers/redis', () => ({
     }
     async close(): Promise<void> {}
   },
+  backoffDelayMs: (backoff: { delay: number } | undefined) => backoff?.delay ?? 0,
   sharedRedisQueue: (queue: string) => ({
     add: async (envelope: any, options: any) => accept(queue, envelope, options),
     getJobs: async (status: string) => status === 'delayed' ? sent.map(item => ({ data: item.envelope })) : [],
@@ -48,6 +49,7 @@ await db.unsafe('CREATE TABLE dead_letter_jobs (id INTEGER PRIMARY KEY AUTOINCRE
 
 const { moveToFailedJobs, retryFailedJob, startProcessor, stopProcessor } = await import('../../src/worker')
 const { moveToDeadLetter, retryDeadLetterJob } = await import('../../src/dead-letter')
+const { acquireUniqueLock, uniqueLockClaim } = await import('../../src/unique-lock')
 const { hasUnfinishedRun, storeScheduledRun } = await import('../../src/scheduler-persistence')
 const all = async (table: string): Promise<any[]> => await db.selectFrom(table as 'jobs').selectAll().execute()
 const envelope = { jobName: 'Failing', payload: { id: 1 }, options: { queue: 'mail' }, envelopeVersion: 1, dispatchedAt: new Date().toISOString() }
@@ -137,6 +139,17 @@ try {
     const carried = (await all('failed_jobs')).at(-1)
     assert.equal((await all('failed_jobs')).length, failedBefore + 1)
     assert.deepEqual([carried.attempts, carried.max_attempts], [2, 2])
+
+    // The unique lock outlives the wait before the job runs again.
+    const claim = uniqueLockClaim('Failing', { id: 1 }, { for: 60 })
+    const heldFor = async (): Promise<number> => Number((await all('queue_unique_locks'))[0]?.expires_at ?? 0) - Date.now() / 1000
+    assert.equal(await acquireUniqueLock(claim), true)
+    await run({ ...envelope, jobName: 'HeldBack', _uniqueLock: claim }, 0)
+    assert.ok(await heldFor() > 80, `a held back job's lock lives ${await heldFor()}s`)
+    await assert.rejects(handler!({ id: 'r3', data: { ...envelope, _uniqueLock: claim }, attemptsMade: 0, opts: { attempts: 2, backoff: { type: 'fixed', delay: 5_000_000 } } }), /no luck/)
+    assert.ok(await heldFor() > 5000, `a retrying job's lock lives ${await heldFor()}s`)
+    await assert.rejects(run({ ...envelope, _uniqueLock: claim }, 1), /no luck/)
+    assert.equal((await all('queue_unique_locks')).length, 0, 'a job that failed for good lets go of its lock')
 
     // With nowhere to record it, an exhausted job goes back on the queue with
     // its last try still to come, and its batch does not end.

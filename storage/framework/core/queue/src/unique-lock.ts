@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { log } from '@stacksjs/logging'
 import { createTableIfMissing } from './create-table'
 
 /**
@@ -18,13 +19,15 @@ import { createTableIfMissing } from './create-table'
  * The lock lives in the app's database (`queue_unique_locks`, created on first
  * use), so every driver and process shares it. It has a TTL (`for`, default an
  * hour) so a worker that dies holding it cannot hold it forever; a running job
- * renews it with every lease heartbeat.
+ * renews it with every lease heartbeat. Time a job is told to wait - a delayed
+ * dispatch, a release, the backoff before a retry - is added to the TTL, or the
+ * lock would run out before the job it guards.
  */
 
 export interface UniqueJobOptions {
   /** What makes two dispatches the same job. Defaults to the job name and its payload. */
   key?: string | ((payload: unknown) => string)
-  /** Seconds the lock lives without a renewal. @default 3600 */
+  /** Seconds the lock lives without a renewal, on top of any delay. @default 3600 */
   for?: number
   /**
    * Hold the lock until the job starts (`'processing'`: one pending copy at a
@@ -107,12 +110,17 @@ async function prepareLockTable({ db, tableHasColumn }: typeof import('@stacksjs
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000)
 
+function expiryAfter(claim: UniqueLockClaim, delaySeconds: number): number {
+  return nowSeconds() + claim.ttl + Math.max(0, Math.ceil(Number(delaySeconds) || 0))
+}
+
 /**
  * Take the lock, or answer false when a live holder has it. Atomic: the
  * primary key decides between two concurrent dispatches. An expired lock (its
- * holder died) is taken over.
+ * holder died) is taken over. `delaySeconds` is how long the job waits before
+ * it may run.
  */
-export async function acquireUniqueLock(claim: UniqueLockClaim): Promise<boolean> {
+export async function acquireUniqueLock(claim: UniqueLockClaim, delaySeconds = 0): Promise<boolean> {
   const db = await database()
   const { getDatabaseDialect, mutationCount, sqlHelpers } = await import('@stacksjs/database/runtime')
   const dialect = sqlHelpers(getDatabaseDialect())
@@ -124,7 +132,7 @@ export async function acquireUniqueLock(claim: UniqueLockClaim): Promise<boolean
   claim.key = boundedKey
   await db.deleteFrom(TABLE).where('lock_key', '=', boundedKey).where('expires_at', '<=', nowSeconds()).execute()
 
-  const expiresAt = nowSeconds() + claim.ttl
+  const expiresAt = expiryAfter(claim, delaySeconds)
   if (!dialect.isMysql) {
     // Conflict-free insert prevents aborting an enclosing PostgreSQL transaction (25P02).
     const claimed = await db.unsafe(
@@ -150,10 +158,15 @@ export async function releaseUniqueLock(key: string, owner?: string): Promise<vo
   await query.execute()
 }
 
-/** Push a held lock's expiry out by its TTL; fenced on owner token when supplied. */
-export async function renewUniqueLock(claim: UniqueLockClaim): Promise<void> {
+/**
+ * Push a held lock's expiry out by its TTL, plus the time the job waits before
+ * it runs again; fenced on owner token when supplied. Never brings the expiry
+ * forward, so a heartbeat that lands late cannot undo a longer hold.
+ */
+export async function renewUniqueLock(claim: UniqueLockClaim, delaySeconds = 0): Promise<void> {
   const db = await database()
-  let query = db.updateTable(TABLE).set({ expires_at: nowSeconds() + claim.ttl }).where('lock_key', '=', claim.key)
+  const expiresAt = expiryAfter(claim, delaySeconds)
+  let query = db.updateTable(TABLE).set({ expires_at: expiresAt }).where('lock_key', '=', claim.key).where('expires_at', '<', expiresAt)
   if (claim.owner)
     query = query.where('owner', '=', claim.owner)
   await query.execute()
@@ -174,6 +187,21 @@ export async function unlockUniqueJob(jobName: string, key?: string): Promise<nu
     : db.deleteFrom(TABLE).where('lock_key', '=', `${jobName}:${key}`)
   const result = await query.executeTakeFirst()
   return Number((result as { numDeletedRows?: unknown, changes?: unknown } | undefined)?.numDeletedRows ?? (result as { changes?: unknown } | undefined)?.changes ?? 0)
+}
+
+/**
+ * Keep the lock of a job that goes back on its queue to wait `delaySeconds`.
+ * One held only until the job started is already gone.
+ */
+export async function holdUniqueLock(claim: UniqueLockClaim | undefined, delaySeconds: number): Promise<void> {
+  if (claim?.until !== 'processed')
+    return
+  try {
+    await renewUniqueLock(claim, delaySeconds)
+  }
+  catch (error) {
+    log.warn(`[queue] Could not extend the unique lock ${claim.key} for a job that runs again in ${delaySeconds}s: ${String(error)}`)
+  }
 }
 
 /** The claim a job envelope carries, if it was dispatched as unique. */

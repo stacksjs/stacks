@@ -15,7 +15,7 @@ import { isScrubbingEnabled, isTracingExporterEnabled, log, parseTraceparent, re
 import process from 'node:process'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { UniqueLockClaim } from './unique-lock'
-import { claimFromEnvelope, releaseUniqueLock, renewUniqueLock } from './unique-lock'
+import { claimFromEnvelope, holdUniqueLock, releaseUniqueLock, renewUniqueLock } from './unique-lock'
 import { advanceJobChain, failJobChain } from './chain'
 import type { JobEnvelope } from './envelope'
 import { decryptEnvelopePayload, parseEnvelope } from './envelope'
@@ -1009,6 +1009,7 @@ async function processJob(job: any): Promise<void> {
   if (jobError instanceof JobReleasedError) {
     log.info(`[Queue] Job ${jobId} released by middleware for ${jobError.delaySeconds}s`)
     try {
+      await holdUniqueLock(uniqueClaim, jobError.delaySeconds)
       await releaseJob(jobId, jobError.delaySeconds, job.reserved_at, jobError.handlerRan || !parsedEnvelopeObj
         ? undefined
         : JSON.stringify({ ...parsedEnvelopeObj, _queueReleases: releases + 1 }))
@@ -1258,6 +1259,7 @@ async function processJob(job: any): Promise<void> {
 
       log.info(`[Queue] Job ${jobId} will be retried in ${retryDelay}s (attempt ${currentAttempts}/${maxAttempts})`)
       try {
+        await holdUniqueLock(uniqueClaim, retryDelay)
         await releaseJob(jobId, retryDelay, job.reserved_at)
         log.info(`[Queue] Job ${jobId} released for retry`)
       }
@@ -1608,7 +1610,7 @@ function readRawEnvelope(data: unknown): Record<string, any> | undefined {
  * Process jobs from Redis using bun-queue's worker
  */
 async function processJobsFromRedis(queueName: string, concurrency: number, pollIntervalMs = 1000): Promise<void> {
-  const { RedisQueue } = await import('./drivers/redis')
+  const { backoffDelayMs, RedisQueue } = await import('./drivers/redis')
   const { queue: queueConfig } = await import('@stacksjs/config')
   // `queueConfig` is typed end-to-end as `StacksOptions['queue']`
   // (stacksjs/stacks#1875 T-6) — the previous `as any` casts on the
@@ -1632,7 +1634,9 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
     const carriedAttempts = Math.max(0, Number(rawEnvelope?._queueAttemptsMade) || 0)
     const attemptsMade = carriedAttempts + Number(bunJob.attemptsMade ?? 0)
     const maxAttempts = carriedAttempts + Number(bunJob.opts?.attempts ?? 1)
+    const uniqueClaim = claimFromEnvelope(rawEnvelope)
     const requeue = async (delaySeconds: number, used: number): Promise<void> => {
+      await holdUniqueLock(uniqueClaim, delaySeconds)
       await queue.requeue(bunJob, {
         delaySeconds,
         attemptsMade: used,
@@ -1685,6 +1689,8 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       if (retryable && attemptsMade + 1 < maxAttempts)
         throw unreadable
       const recorded = await recordExhausted(unreadable, Date.now() - startTime)
+      if (recorded && uniqueClaim)
+        await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim.key}: ${String(error)}`))
       if (retryable && recorded)
         throw unreadable
       return
@@ -1695,7 +1701,6 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
     // `'processing'` once the job starts, `'processed'` once it succeeds or
     // fails for good. Read from the raw data, which carries `_uniqueLock`
     // beside the parsed envelope.
-    const uniqueClaim = claimFromEnvelope(rawEnvelope)
     const releaseLock = async (): Promise<void> => {
       if (uniqueClaim)
         await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
@@ -1863,6 +1868,8 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         log.info(`[Queue] Redis job ${bunJob.id} hit a non-retryable error - skipping retry`)
         return // resolve without throw → bun-queue skips remaining retries
       }
+      if (!finalAttempt)
+        await holdUniqueLock(uniqueClaim, backoffDelayMs(bunJob.opts?.backoff, Number(bunJob.attemptsMade ?? 0) + 1) / 1000)
       throw e // Let bun-queue handle retries
     }
     finally {
@@ -2138,6 +2145,7 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
       log.warn(`[queue/memory] Job ${item.id} threw and was released by its middleware:`, e.cause)
     const usedTries = item.attempts - item.releases
     if (e instanceof JobReleasedError && !(throttled && usedTries >= maxTries)) {
+      await holdUniqueLock(uniqueClaim, e.delaySeconds)
       mem.release(item.id, e.delaySeconds, Date.now(), { heldBack: !e.handlerRan })
       await recordJobObservability({
         name: parsedEnvelope?.jobName || `job:${item.id}`,
@@ -2198,6 +2206,7 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
         else if (typeof backoff === 'number' && backoff >= 0) {
           retryDelay = backoff
         }
+        await holdUniqueLock(uniqueClaim, retryDelay)
         mem.release(item.id, retryDelay)
       }
     }
@@ -2411,6 +2420,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             if (e instanceof JobReleasedError) {
               if (!e.handlerRan)
                 await recordMessageHold(msg.messageId).catch(error => log.warn(`[queue/sqs] Could not record that message ${msg.messageId} was held back, so this counts as one of its tries:`, error))
+              await holdUniqueLock(uniqueClaim, e.delaySeconds)
               await sqs.changeMessageVisibility(msg.receiptHandle, e.delaySeconds, q).catch(() => {})
               await recordJobObservability({
                 name: parsedEnvelope?.jobName || `sqs:${msg.messageId}`,
@@ -2471,6 +2481,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                   Math.round(retryDelaySeconds(parsedEnvelope?.options?.backoff ?? declared.backoff, attempts, errObj)),
                   SQS_MAX_VISIBILITY_SECONDS,
                 )
+                await holdUniqueLock(uniqueClaim, delay)
                 await sqs.changeMessageVisibility(msg.receiptHandle, delay, q).catch(() => {})
               }
             }

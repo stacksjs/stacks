@@ -13,6 +13,8 @@ test('a unique job queues once, and a job longer than the reservation TTL runs o
   await withDisposableDatabase('sqlite', async (database) => {
     await mkdir(join(database.directory, 'app/Jobs'), { recursive: true })
     await writeFile(join(database.directory, 'app/Jobs/LongJob.ts'), `export default { name: 'LongJob', tries: 1, async handle() { globalThis.recordLeaseJob(); await Bun.sleep(10_000) } }`)
+    await writeFile(join(database.directory, 'app/Jobs/DelayedJob.ts'), `export default { name: 'DelayedJob', handle() {} }`)
+    await writeFile(join(database.directory, 'app/Jobs/FailsOnce.ts'), `export default { name: 'FailsOnce', tries: 2, backoff: 5000, handle() { throw new Error('try later') } }`)
     assertIsolatedOk(await runIsolated(`${import.meta.dir}/fixtures/worker-lease-unique.ts`, {
       cwd: database.directory,
       env: { ...database.env, APP_ENV: 'test', QUEUE_DRIVER: 'database', STACKS_QUEUE_RESERVATION_TTL_SEC: '3', STACKS_QUEUE_SWEEP_INTERVAL_SEC: '1' },

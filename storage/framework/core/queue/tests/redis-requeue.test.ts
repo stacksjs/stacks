@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { RedisQueue, remainingBackoff } from '../src/drivers/redis'
+import { backoffDelayMs, RedisQueue, remainingBackoff } from '../src/drivers/redis'
 
 test('a job put back on the queue keeps the options it was dispatched with', async () => {
   const added: Array<{ data: unknown, options: Record<string, unknown> }> = []
@@ -22,4 +22,10 @@ test('the backoff schedule goes on from the tries already used', () => {
   expect(remainingBackoff({ type: 'exponential', delay: 1000 }, 2)).toEqual({ type: 'exponential', delay: 4000 })
   expect(remainingBackoff({ type: 'fixed', delay: 1000 }, 2)).toEqual({ type: 'fixed', delay: 1000 })
   expect(remainingBackoff(undefined, 2)).toBeUndefined()
+
+  // The next wait is the same whether the job stayed or was put back.
+  for (const backoff of [[1, 2, 3], { type: 'exponential' as const, delay: 1000 }, { type: 'fixed' as const, delay: 1000 }])
+    expect(backoffDelayMs(remainingBackoff(backoff, 2), 1)).toBe(backoffDelayMs(backoff, 3))
+  expect(backoffDelayMs([], 1)).toBe(0)
+  expect(backoffDelayMs(undefined, 1)).toBe(0)
 })

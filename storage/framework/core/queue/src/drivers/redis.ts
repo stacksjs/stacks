@@ -72,6 +72,15 @@ export interface RequeueOptions<T> {
   data: T
 }
 
+/** The wait bun-queue puts before the next try, in ms, once `attemptsMade` have failed. */
+export function backoffDelayMs(backoff: BunJobOptions['backoff'], attemptsMade: number): number {
+  if (!backoff)
+    return 0
+  if (Array.isArray(backoff))
+    return Number(backoff[Math.min(Math.max(attemptsMade - 1, 0), backoff.length - 1)]) || 0
+  return backoff.type === 'exponential' ? backoff.delay * 2 ** Math.max(attemptsMade - 1, 0) : backoff.delay
+}
+
 /**
  * The backoff left once `used` tries of a job are gone. The copy put back
  * starts counting from zero, so the schedule has to start where it had got to.
