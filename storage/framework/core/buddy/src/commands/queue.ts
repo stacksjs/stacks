@@ -169,6 +169,7 @@ export function queue(buddy: CLI): void {
     .option('--concurrency [concurrency]', descriptions.concurrency, { default: '1' })
     .option('--max-jobs [count]', 'Stop after starting this many jobs', { default: false })
     .option('--max-time [seconds]', 'Stop after this many seconds', { default: false })
+    .option('--stop-when-empty', 'Stop once no job is due or waiting for its next try', { default: false })
     .option('--memory [megabytes]', 'Stop once the worker uses more memory than this', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: CliQueueOptions & { concurrency?: string }) => {

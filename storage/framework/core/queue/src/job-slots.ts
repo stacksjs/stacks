@@ -19,6 +19,11 @@ export class JobSlots {
     return Math.max(0, Math.min(this.size - this.running.size, this.remaining()))
   }
 
+  /** Whether a job is running. */
+  get busy(): boolean {
+    return this.running.size > 0
+  }
+
   start(task: () => Promise<unknown>): void {
     const slot = task().then(() => {}, this.onError).finally(() => { this.running.delete(slot) })
     this.running.add(slot)

@@ -58,7 +58,7 @@ await stopProcessor()
 
 - **Database worker:** polls `jobs` every 1s, refreshes distinct queues every 10s, claims atomically via `SELECT` + `UPDATE ... WHERE reserved_at IS NULL`, deletes on success, retries with `available_at = now + backoff`, or moves to `failed_jobs` once attempts reach `tries`. Records Linux process incarnation ownership (`captureProcessLeaseOwner()` / `processLeaseOwnerStatus()`) so dead local worker leases recover early before TTL.
 - **Redis worker:** wraps `bun-queue` (`RedisQueue.process(concurrency, handler)`); handler throws on failure for built-in retries.
-- **CLI flags:** `buddy queue:work --connection <name> --queue <name> --max-jobs N --max-time S --memory MB` (exits 0 when a bound is reached for supervisor restart). `queue:clear` and `queue:flush` require `--force` and preserve unrelated queues.
+- **CLI flags:** `buddy queue:work --connection <name> --queue <name> --max-jobs N --max-time S --memory MB` (exits 0 when a bound is reached for supervisor restart). `--stop-when-empty` exits 0 once no job is due, waiting for a retry, or running in that worker: use it for scripts and CI, not under a supervisor. `queue:clear` and `queue:flush` require `--force` and preserve unrelated queues.
 
 ## Queue-level scheduler and `config/queue.ts`
 

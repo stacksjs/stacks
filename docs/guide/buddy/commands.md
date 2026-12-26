@@ -6576,6 +6576,7 @@ Start processing jobs on the queue
 | `--concurrency` | Number of concurrent workers | value, optional | `"1"` |
 | `--max-jobs` | Stop after starting this many jobs | value, optional | `false` |
 | `--max-time` | Stop after this many seconds | value, optional | `false` |
+| `--stop-when-empty` | Stop once no job is due or waiting for its next try | boolean, optional | `false` |
 | `--memory` | Stop once the worker uses more memory than this | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 

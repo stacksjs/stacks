@@ -255,6 +255,8 @@ buddy queue:work --max-jobs=100
 buddy queue:work --stop-when-empty
 ```
 
+With `--stop-when-empty` a worker ends with exit code 0 once no job is due, waiting for its next try, or running in it. Jobs scheduled for later, and jobs other workers are running, do not keep it up. Start several to work through a batch side by side in a script or a CI job, and wait for them all to end.
+
 ### Programmatic Workers
 
 ```typescript

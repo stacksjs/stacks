@@ -241,6 +241,9 @@ buddy queue:work --connection=redis
 buddy queue:work --max-jobs=100
 buddy queue:work --max-time=3600
 buddy queue:work --memory=512
+
+# Stop by itself once no job is due or waiting for its next try
+buddy queue:work --stop-when-empty
 ```
 
 A worker that reaches a limit, or sees `buddy queue:restart`, finishes the jobs it has and exits with code 0, so run it under something that starts it again: a process manager, or the queue supervisor, which sets these limits itself. The memory limit is checked after the first job, and an idle worker already needs around 250 MB.
