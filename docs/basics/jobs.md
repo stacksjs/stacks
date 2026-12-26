@@ -170,9 +170,14 @@ buddy queue:work --max-jobs=100
 
 # Or stop after an hour
 buddy queue:work --max-time=3600
+
+# Stop when empty
+buddy queue:work --stop-when-empty
 ```
 
 Run the worker under something that starts it again, since it exits when it reaches a limit. [Queue Workers](/packages/queue#queue-workers) has the other options, and how to start one from code.
+
+With `--stop-when-empty` a worker ends with exit code 0 once no job is due, waiting for its next try, or running in it. Jobs scheduled for later, and jobs other workers are running, do not keep it up. Start several to work through a batch side by side in a script or a CI job, and wait for them all to end.
 
 ## Failed Jobs
 

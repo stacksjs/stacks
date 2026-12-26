@@ -224,6 +224,42 @@ describe('buddy queue:work --queue argument forwarding (#3531)', () => {
     }
   }, 60000)
 
+  it('works through its queue and ends by itself with --stop-when-empty', async () => {
+    const markerPath = join(tmpdir(), `stacks-empty-marker-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`)
+    const { root, dbPath } = createQueueFixtureProject(markerPath)
+    const child = Bun.spawn([process.execPath, '--conditions=development', cliEntry, 'queue:work', '--queue=delivery-refunds', '--stop-when-empty'], {
+      cwd: root,
+      env: {
+        ...process.env,
+        APP_ENV: 'test',
+        APP_KEY: 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+        DB_CONNECTION: 'sqlite',
+        DB_DATABASE_PATH: dbPath,
+        QUEUE_DRIVER: 'database',
+        NODE_PATH: join(repoRoot, 'node_modules'),
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    try {
+      const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+      expect(code, `${stdout}\n${stderr}`).toBe(0)
+      expect(readFileSync(markerPath, 'utf8').trim()).toBe('rf_3531')
+      const verifyDb = new Database(dbPath)
+      const remaining = verifyDb.query('SELECT queue FROM jobs').all() as Array<{ queue: string }>
+      verifyDb.close()
+      expect(remaining).toEqual([{ queue: 'other-queue' }])
+    }
+    finally {
+      if (child.exitCode === null) {
+        child.kill('SIGKILL')
+        await child.exited
+      }
+      rmSync(markerPath, { force: true })
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 30000)
+
   // What `QueueSupervisor` starts, with every limit it can set. The command
   // refused these flags, so no supervised worker ever got as far as a job.
   it('takes a connection and limits, and exits by itself once it reaches one', async () => {

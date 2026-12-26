@@ -79,6 +79,7 @@ function limitOption(name: 'maxJobs' | 'maxTime' | 'memory', flag: string): numb
 }
 
 const limits = {
+  stopWhenEmpty: options.stopWhenEmpty === 'true',
   maxJobs: limitOption('maxJobs', '--max-jobs'),
   maxMemoryMb: limitOption('memory', '--memory'),
   maxTimeSeconds: limitOption('maxTime', '--max-time'),

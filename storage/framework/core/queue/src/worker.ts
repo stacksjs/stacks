@@ -86,6 +86,12 @@ export interface WorkerLimits {
   maxMemoryMb?: number
   /** Stop after this many seconds. */
   maxTimeSeconds?: number
+  /**
+   * Stop once no job is left: none running here, none due, and none waiting
+   * for its next try. A job another worker runs, or one scheduled for later,
+   * does not keep this one up.
+   */
+  stopWhenEmpty?: boolean
 }
 
 let workerLimits: WorkerLimits = {}
@@ -113,6 +119,19 @@ function reachedWorkerLimit(): string | undefined {
   return undefined
 }
 let activeRestartOptions: QueueRestartOptions | undefined
+
+/**
+ * Whether a worker started with `--stop-when-empty` has nothing left to do.
+ * Asked only after a round that found no job. A job that queues another does
+ * so before its slot is free, so the follow-up is always seen by `waiting`.
+ */
+async function stopsNow(running: boolean, waiting: () => Promise<boolean> | boolean): Promise<boolean> {
+  if (!workerRunning || !workerLimits.stopWhenEmpty || running || await waiting())
+    return false
+  workerRunning = false
+  log.info('[queue] Stopping this worker because its queue is empty')
+  return true
+}
 
 async function checkRestartSignal(): Promise<boolean> {
   if (!workerRunning)
@@ -488,7 +507,7 @@ export async function startProcessor(
     workerRestartDetected = false
     activeRestartOptions = options.restartOptions
     workerId = `worker-${process.pid}-${workerStartedAtMs}`
-    workerLimits = { maxJobs: options.maxJobs, maxMemoryMb: options.maxMemoryMb, maxTimeSeconds: options.maxTimeSeconds }
+    workerLimits = { maxJobs: options.maxJobs, maxMemoryMb: options.maxMemoryMb, maxTimeSeconds: options.maxTimeSeconds, stopWhenEmpty: options.stopWhenEmpty }
     workerJobsStarted = 0
     const concurrency = options.concurrency || 1
     workerConnection = options.connection
@@ -671,6 +690,11 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
 
       // Poll only when no queue had runnable work. A queue that did yields to
       // the others, and a slot is refilled as soon as its job finishes.
+      if (!processedJobs && await stopsNow(slots.busy, async () => {
+        // The last job may have started a queue this worker has not seen yet.
+        if (options.followNewQueues) queues = await getAllQueues()
+        return databaseJobsLeft(queues)
+      })) break
       if (workerRunning && !processedJobs) await slots.idle(pollIntervalMs)
     }
     catch {
@@ -680,6 +704,20 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
   }
 
   await slots.drain()
+}
+
+/** Whether any of `queues` holds a job that is due, or one waiting for its next try. */
+async function databaseJobsLeft(queues: string[]): Promise<boolean> {
+  const { db } = await import('@stacksjs/database/runtime')
+  const now = Math.floor(Date.now() / 1000)
+  for (const queueName of queues) {
+    const waiting = () => db.selectFrom('jobs').where('queue', '=', queueName).whereNull('reserved_at')
+    if (await waiting().where('available_at', '<=', now).select('id').limit(1).executeTakeFirst())
+      return true
+    if (await waiting().where('attempts', '>', 0).select('id').limit(1).executeTakeFirst())
+      return true
+  }
+  return false
 }
 
 /** Claim a job for every free slot and start it. Returns whether any was claimed. */
@@ -1860,6 +1898,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
   // Keep the worker alive
   while (workerRunning) {
     if (await checkRestartSignal()) break
+    if (await stopsNow(activeJobCount > 0, () => redisJobsLeft(queue))) break
     await sleep(pollIntervalMs)
   }
 
@@ -2195,6 +2234,20 @@ export async function drainMemoryQueue(queueName = 'default', maxJobs = 1000): P
 /**
  * Worker polling loop for the `memory` queue driver.
  */
+/**
+ * Whether a Redis queue holds a job that is due, or one waiting for its next
+ * try. Jobs being run count too: one moves there a moment before it starts.
+ * A job a worker put back is a new one to bun-queue, with no tries made, so it
+ * is known by the count its envelope carries.
+ */
+export async function redisJobsLeft(queue: { getJobCounts: () => Promise<Record<string, number>>, getJobs: (status: 'delayed') => Promise<Array<{ attemptsMade?: number, data?: unknown }>> }): Promise<boolean> {
+  const counts = await queue.getJobCounts()
+  if ((counts.waiting ?? 0) + (counts.active ?? 0) > 0)
+    return true
+  return (counts.delayed ?? 0) > 0 && (await queue.getJobs('delayed')).some(job =>
+    Number(job.attemptsMade ?? 0) > 0 || readRawEnvelope(job.data)?._queueAttemptsMade !== undefined)
+}
+
 async function processJobsFromMemory(queues: string[], concurrency: number, pollIntervalMs = 50): Promise<void> {
   log.info(`Listening for Memory jobs on queues: ${queues.join(', ')}...`)
   const { getMemoryQueue } = await import('./drivers/memory')
@@ -2214,6 +2267,9 @@ async function processJobsFromMemory(queues: string[], concurrency: number, poll
         nextQueue = next
       }
     }
+    // Every job of the store is this process' own, so one waiting for its next try is still to come.
+    const left = () => queues.some(q => mem.readySize(q) > 0 || mem.all(q).some(job => job.reservedAt === null && job.attempts > 0))
+    if (!anyProcessed && await stopsNow(slots.busy, left)) break
     if (workerRunning && !anyProcessed)
       await slots.idle(pollIntervalMs)
   }
@@ -2457,6 +2513,22 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
         await sleep(1000)
       }
     }
+    // A short poll asks only some of SQS' servers, so no message is not yet an empty queue.
+    const left = async (): Promise<boolean> => {
+      try {
+        for (const q of queues) {
+          const { ApproximateNumberOfMessages } = await (await getSqsClient(q)).getQueueAttributes(['ApproximateNumberOfMessages'], q)
+          if (Number(ApproximateNumberOfMessages) !== 0)
+            return true
+        }
+        return false
+      }
+      catch (err) {
+        log.error('[queue/sqs] Could not ask how many messages are left:', err)
+        return true
+      }
+    }
+    if (!anyProcessed && await stopsNow(slots.busy, left)) break
     if (workerRunning && !anyProcessed)
       await slots.idle(pollIntervalMs)
   }
