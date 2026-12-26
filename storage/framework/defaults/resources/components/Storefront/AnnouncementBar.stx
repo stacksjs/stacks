@@ -1,17 +1,20 @@
 <script>
 interface AnnouncementBarProps {
+  /** What to announce. Nothing is shown without it. */
   message?: string
   className?: string
 }
 
 const {
-  message = 'Free shipping on orders over $40 · Vet-formulated · Made in the USA',
+  message = '',
   className = '',
 } = defineProps<AnnouncementBarProps>()
 </script>
 
+@if (message)
 <div class="bg-stone-900 text-stone-100 text-xs {{ className }}">
   <div class="mx-auto px-6 py-2 max-w-6xl text-center tracking-wide">
     {{ message }}
   </div>
 </div>
+@endif

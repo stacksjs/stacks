@@ -19,7 +19,6 @@ interface OrderItemRow {
   name: string | null
   image_url: string | null
   slug: string | null
-  weight_grams: number | null
 }
 
 interface OfferVariantView { id: number, name: string, unitPrice: number, regularPrice: number, inStock: boolean }
@@ -82,7 +81,7 @@ if (order) {
     .selectFrom('order_items')
     .leftJoin('products', 'products.id', '=', 'order_items.product_id')
     .where('order_items.order_id', '=', order.id)
-    .select(['order_items.quantity as quantity', 'order_items.price as price', 'products.name as name', 'products.image_url as image_url', 'products.slug as slug', 'products.weight_grams as weight_grams'])
+    .select(['order_items.quantity as quantity', 'order_items.price as price', 'products.name as name', 'products.image_url as image_url', 'products.slug as slug'])
     .orderBy('order_items.id', 'asc')
     .execute() as OrderItemRow[]
 
@@ -90,7 +89,6 @@ if (order) {
     name: row.name ?? 'Item',
     slug: row.slug,
     image: row.image_url,
-    weight: row.weight_grams ? `${row.weight_grams}g · ` : '',
     qty: Number(row.quantity),
     lineTotal: Number(row.quantity) * Number(row.price),
     lineTotalLabel: storefrontMoney(Number(row.quantity) * Number(row.price), currency),
@@ -261,7 +259,7 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
               </div>
               <div class="flex-1">
                 <p class="font-semibold text-stone-900">{{ item.name }}</p>
-                <p class="text-stone-500 text-xs">{{ item.weight }}qty {{ item.qty }}</p>
+                <p class="text-stone-500 text-xs">Qty {{ item.qty }}</p>
               </div>
               <p class="font-semibold text-stone-900">{{ item.lineTotalLabel }}</p>
             </li>
@@ -292,30 +290,6 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
         <div class="mt-6 p-4 text-sm bg-stone-100 rounded-xl">
           <p class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Ship to</p>
           <p class="mt-1 text-stone-900 whitespace-pre-line">{{ order.delivery_address }}</p>
-        </div>
-      </div>
-
-      <div class="grid gap-4 sm:grid-cols-3 mt-10 text-sm">
-        <div class="p-5 border border-stone-200 rounded-2xl">
-          <div class="inline-flex items-center justify-center h-9 w-9 bg-stone-100 rounded-full">
-            <span class="h-4 w-4 text-stone-700 i-hugeicons-mail-01" aria-hidden="true"></span>
-          </div>
-          <p class="mt-3 font-semibold text-stone-900">Receipt sent</p>
-          <p class="mt-1 text-stone-600">Check your inbox at <span class="text-stone-900">{{ order.customer_email }}</span>.</p>
-        </div>
-        <div class="p-5 border border-stone-200 rounded-2xl">
-          <div class="inline-flex items-center justify-center h-9 w-9 bg-stone-100 rounded-full">
-            <span class="h-4 w-4 text-stone-700 i-hugeicons-delivery-truck-01" aria-hidden="true"></span>
-          </div>
-          <p class="mt-3 font-semibold text-stone-900">Ships in 1-2 days</p>
-          <p class="mt-1 text-stone-600">We'll email tracking the moment it leaves the warehouse.</p>
-        </div>
-        <div class="p-5 border border-stone-200 rounded-2xl">
-          <div class="inline-flex items-center justify-center h-9 w-9 bg-stone-100 rounded-full">
-            <span class="h-4 w-4 text-stone-700 i-hugeicons-checkmark-badge-01" aria-hidden="true"></span>
-          </div>
-          <p class="mt-3 font-semibold text-stone-900">100% guaranteed</p>
-          <p class="mt-1 text-stone-600">Not right? We'll refund or replace it.</p>
         </div>
       </div>
 

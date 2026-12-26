@@ -26,6 +26,14 @@
 
 const { verifyCartCookie } = require('../../app/Storefront/CartCookie')
 const { readStorefrontAsync } = require('../../app/Storefront/StorefrontDatabase')
+const { storefrontCurrency, storefrontMoney } = require('../../app/Storefront/StorefrontMoney')
+const { freeShippingThreshold } = require('../../app/Actions/Storefront/_shipping')
+const { config } = require('@stacksjs/config')
+
+// The one thing the bar can say about any store: the shipping rule it charges by.
+const currency = storefrontCurrency(config.commerce?.currency)
+const freeFrom = freeShippingThreshold(currency)
+const announcement = freeFrom > 0 ? `Free shipping on orders of ${storefrontMoney(freeFrom, currency)} or more` : 'Free shipping on every order'
 
 // The same signed cookie the cart page reads. When the cart cannot be read
 // the badge shows nothing, and the server log says why.
@@ -77,7 +85,7 @@ const canonicalUrl = appUrl ? `${appUrl}${currentPath}` : currentPath
 </head>
 <body class="antialiased font-serif text-stone-900 bg-stone-50">
 
-  <AnnouncementBar />
+  <AnnouncementBar message="{{ announcement }}" />
 
   <Header :cartCount="cartCount" />
 

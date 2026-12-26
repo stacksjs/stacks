@@ -12,7 +12,6 @@ interface CartItemRow {
   product_name: string
   product_image: string | null
   product_sku: string
-  weight_grams: number | null
 }
 
 // The columns of `carts` this page reads. The query selects `*`.
@@ -49,7 +48,6 @@ const found = token
       const currency = storefrontCurrency(row.currency)
       const lineRows: CartItemRow[] = await db
         .selectFrom('cart_items as ci')
-        .leftJoin('products as p', 'p.slug', '=', 'ci.product_sku')
         .select([
           'ci.id',
           'ci.quantity',
@@ -58,7 +56,6 @@ const found = token
           'ci.product_name',
           'ci.product_image',
           'ci.product_sku',
-          'p.weight_grams',
         ])
         .where('ci.cart_id', '=', row.id)
         .orderBy('ci.id', 'asc')
@@ -71,7 +68,6 @@ const found = token
           id: line.id,
           slug: line.product_sku,
           name: line.product_name,
-          weight: line.weight_grams ? `${line.weight_grams}g` : '',
           qty,
           priceLabel: storefrontMoney(price, currency),
           lineTotal,
@@ -160,11 +156,7 @@ const codeValue = requestContext.old('code', '')
                 <div class="flex gap-3 items-start justify-between">
                   <div class="min-w-0">
                     <a href="/products/{{ item.slug }}" class="block font-semibold text-stone-900 truncate hover:underline">{{ item.name }}</a>
-                    @if (item.weight)
-                      <p class="mt-0.5 text-stone-500 text-xs">{{ item.weight }} · {{ item.priceLabel }} each</p>
-                    @else
-                      <p class="mt-0.5 text-stone-500 text-xs">{{ item.priceLabel }} each</p>
-                    @endif
+                    <p class="mt-0.5 text-stone-500 text-xs">{{ item.priceLabel }} each</p>
                   </div>
                   <p class="font-semibold text-stone-900 whitespace-nowrap">{{ item.lineTotalLabel }}</p>
                 </div>

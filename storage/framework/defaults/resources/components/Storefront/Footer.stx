@@ -16,29 +16,15 @@ interface FooterProps {
 const {
   brandName = 'Stacks Store',
   brandMark = 's.',
-  tagline = 'Thoughtfully crafted goods, powered by Stacks.',
+  tagline = 'A storefront powered by Stacks.',
+  // Only pages the framework ships. Pass your own once you have an about,
+  // contact or returns page to send people to.
   columns = [
     {
       title: 'Shop',
       links: [
         { href: '/products', label: 'All products' },
         { href: '/cart', label: 'Cart' },
-      ],
-    },
-    {
-      title: 'Brand',
-      links: [
-        { href: '/about', label: 'Our standard' },
-        { href: '/about#sourcing', label: 'Sourcing' },
-        { href: '/about#testing', label: 'Testing' },
-      ],
-    },
-    {
-      title: 'Help',
-      links: [
-        { href: '/contact', label: 'Contact' },
-        { href: '/faq', label: 'FAQ' },
-        { href: '/shipping', label: 'Shipping & returns' },
       ],
     },
   ],

@@ -1,0 +1,98 @@
+@extends('layouts/storefront')
+
+@section('title', pageTitle)
+@section('description', pageDescription)
+
+<script server>
+// One product, at the address its card, the cart and the order page link to.
+const { config } = require('@stacksjs/config')
+const { readStorefrontAsync } = require('../../../app/Storefront/StorefrontDatabase')
+const { storefrontCurrency, storefrontMoney } = require('../../../app/Storefront/StorefrontMoney')
+
+const slug = String(params?.slug ?? '')
+
+// undefined is a shop that could not be read, null a product it does not have.
+const row = await readStorefrontAsync('views/products/[slug].stx', undefined, async (db: any) =>
+  await db
+    .selectFrom('products')
+    .select(['slug', 'name', 'description', 'price', 'image_url', 'inventory_count'])
+    .where('slug', '=', slug)
+    // The same rule AddToCartAction sells by.
+    .where('is_available', '=', true)
+    .executeTakeFirst() ?? null)
+
+const failed = row === undefined
+const product = row
+  ? {
+      slug: row.slug,
+      name: row.name,
+      description: String(row.description ?? '').trim(),
+      image: row.image_url ?? '',
+      priceLabel: storefrontMoney(Number(row.price), storefrontCurrency(config.commerce?.currency)),
+    }
+  : null
+// A product that does not track stock has no count, and a cart line holds 99.
+const stock = row && row.inventory_count !== null ? Math.max(0, Math.floor(Number(row.inventory_count))) : 99
+const soldOut = stock === 0
+const maxQuantity = Math.min(99, Math.max(1, stock))
+
+const pageTitle = product ? product.name : 'Product not found'
+const pageDescription = product ? (product.description || product.name).replace(/\s+/g, ' ').slice(0, 160) : 'This product is not in the shop.'
+
+// Why adding it was refused, for a browser that posted the form itself.
+const formError = requestContext.formError() || requestContext.error('quantity') || requestContext.error('slug')
+
+if (failed)
+  setResponseStatus(503)
+else if (!product)
+  setResponseStatus(404)
+</script>
+
+@section('content')
+  <div class="mx-auto px-6 py-12 max-w-6xl">
+    @if (!product)
+      <div class="py-16 text-center">
+        <h1 class="font-bold text-3xl text-stone-900 tracking-tight">{{ failed ? 'This product could not be loaded' : 'Product not found' }}</h1>
+        <p class="mt-3 text-stone-600">{{ failed ? 'Please try again in a moment.' : 'It may have been renamed or is no longer sold.' }}</p>
+        <a href="/products" class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors">Go to the shop</a>
+      </div>
+    @else
+      <a href="/products" class="inline-flex gap-2 items-center text-sm text-stone-600 hover:text-stone-900 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900">
+        <span class="h-4 w-4 i-hugeicons-arrow-left-02" aria-hidden="true"></span>
+        All products
+      </a>
+
+      <div class="grid gap-10 items-start md:grid-cols-2 mt-6 lg:gap-16">
+        @if (product.image)
+          <ProductGallery image="{{ product.image }}" alt="{{ product.name }}" />
+        @else
+          <div class="flex aspect-square items-center justify-center bg-stone-100 rounded-3xl">
+            <span class="h-12 w-12 text-stone-400 i-hugeicons-image-01" aria-hidden="true"></span>
+          </div>
+        @endif
+
+        <div>
+          <h1 class="font-bold text-4xl text-stone-900 tracking-tight">{{ product.name }}</h1>
+          <p class="mt-4 font-semibold text-2xl text-stone-900">{{ product.priceLabel }}</p>
+          @if (product.description)
+            <p class="mt-6 max-w-prose leading-relaxed text-stone-700 whitespace-pre-line">{{ product.description }}</p>
+          @endif
+
+          @if (formError)
+            <p role="alert" class="mt-6 px-4 py-3 font-medium text-red-800 text-sm bg-red-50 border border-red-200 rounded-xl">{{ formError }}</p>
+          @endif
+
+          @if (soldOut)
+            <p class="mt-8 px-4 py-3 font-semibold text-center text-sm text-stone-700 bg-stone-100 rounded-xl">Sold out</p>
+          @else
+            <form action="/api/cart/add" method="POST" class="flex flex-wrap gap-4 items-center mt-8">
+              <input type="hidden" name="slug" value="{{ product.slug }}">
+              <QuantitySelector max="{{ maxQuantity }}" />
+              <button type="submit" data-stx-add-to-cart class="px-8 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors">Add to cart</button>
+            </form>
+          @endif
+        </div>
+      </div>
+    @endif
+  </div>
+@endsection

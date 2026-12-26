@@ -5,7 +5,8 @@ interface ProductCardProps {
   /** Pre-formatted price label, e.g. "$22.00". Format at the call site
    *  — STX defineProps values aren't in scope for SSR template evaluation. */
   priceLabel: string
-  image: string
+  /** Without one the card shows a placeholder. */
+  image?: string
   ingredient?: string
   weight?: string
   badge?: string
@@ -23,7 +24,7 @@ const {
   slug,
   name,
   priceLabel,
-  image,
+  image = '',
   ingredient = '',
   weight = '',
   badge = '',
@@ -42,6 +43,7 @@ const {
         square aspect-ratio container above) keep CLS at 0 while images
         resolve. The card is below the fold on every page that uses it
         (home featured, /products grid) so lazy is always safe. --}}
+    @if (image)
     <img
       src="{{ image }}"
       alt="{{ imageAlt || name }}"
@@ -51,6 +53,11 @@ const {
       decoding="async"
       class="object-cover h-full w-full duration-500 transition-transform group-hover:scale-105"
     >
+    @else
+    <span class="flex h-full items-center justify-center w-full" aria-hidden="true">
+      <span class="h-10 w-10 text-stone-500 i-hugeicons-image-01"></span>
+    </span>
+    @endif
   </div>
   <div class="p-4">
     @if (badge)
