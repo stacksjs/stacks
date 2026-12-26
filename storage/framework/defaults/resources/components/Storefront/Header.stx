@@ -16,7 +16,6 @@ const {
   brandMark = 's.',
   links = [
     { href: '/products', label: 'Shop' },
-    { href: '/about', label: 'Our Standard' },
   ],
   cartCount = 0,
 } = defineProps<HeaderProps>()
@@ -24,6 +23,14 @@ const {
 
 <script client>
 const mobileNavOpen = state(false)
+// What the server counted for the first paint, then whatever the cart drawer
+// last read: adding an item changes it without loading a page.
+const count = state(Number({{ cartCount }}))
+const cartLabel = derived(() => count() > 0 ? `View cart, ${count()} ${count() === 1 ? 'item' : 'items'}` : 'View cart')
+
+useEventListener('stx:cart:updated', (event: CustomEvent<{ totalItems: number }>) => {
+  count.set(event.detail.totalItems)
+})
 
 function toggleMobileNav(): void {
   mobileNavOpen.set(!mobileNavOpen())
@@ -79,13 +86,14 @@ function closeMobileNav(): void {
         data-stx-active-class="text-stone-900 border-stone-900"
         class="inline-flex relative gap-2 items-center px-4 py-2 font-medium text-sm text-stone-700 hover:text-stone-900 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 hover:border-stone-900 transition-colors"
         aria-label="View cart"
+        :aria-label="cartLabel()"
       >
         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c.51 0 .956-.343 1.087-.835l1.872-7.024A1.125 1.125 0 0019.797 5.25H5.106M7.5 14.25L5.106 5.25M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" /></svg>
         <span>Cart</span>
-        <span
-          data-stx-cart-count
-          class="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full bg-stone-900 text-[10px] font-bold text-stone-50 {{ cartCount > 0 ? '' : 'hidden' }}"
-        >{{ cartCount }}</span>
+        {{-- `hidden` sits on a wrapper: on the badge itself its own display class wins. --}}
+        <span data-stx-cart-count @if (!(cartCount > 0)) hidden @endif :hidden="count() === 0">
+          <span class="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full bg-stone-900 text-[10px] font-bold text-stone-50" :text="count()">{{ cartCount }}</span>
+        </span>
       </a>
     </div>
   </div>

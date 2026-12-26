@@ -4,7 +4,12 @@
  *
  * Refreshes cart lines from `/api/cart`, intercepts `[data-stx-add-to-cart]`
  * form clicks via delegated `useEventListener`, and locks page scroll with
- * `useScrollLock` while open.
+ * `useScrollLock` while open. Every read of the cart is announced as
+ * `stx:cart:updated` with its `totalItems`, which the header's badge shows.
+ *
+ * The panel is a modal `<dialog>`, so while it is closed nothing in it can be
+ * reached by keyboard or screen reader, and while it is open nothing behind it
+ * can. Escape closes it and focus goes back to where it was.
  */
 import { useScrollLock } from '@stacksjs/composables'
 
@@ -20,7 +25,7 @@ interface CartDrawerItem {
 const isOpen = state(false)
 const items = state<CartDrawerItem[]>([])
 const subtotalLabel = state('$0.00')
-const panelRef = useRef<HTMLElement>('cartPanel')
+const panelRef = useRef<HTMLDialogElement>('cartPanel')
 const scrollLocked = useScrollLock()
 
 let inflightRefresh: Promise<void> | null = null
@@ -43,14 +48,24 @@ function safeUrl(raw: string | undefined): string {
 function openDrawer(): void {
   isOpen.set(true)
   scrollLocked.value = true
-  void nextTick(() => {
-    panelRef.current?.focus({ preventScroll: true })
-  })
+  if (!panelRef.current?.open)
+    panelRef.current?.showModal()
 }
 
 function closeDrawer(): void {
+  panelRef.current?.close()
+}
+
+// Every way out ends here: the button, the backdrop, Escape and closeDrawer().
+function onClosed(): void {
   isOpen.set(false)
   scrollLocked.value = false
+}
+
+function onPanelClick(event: MouseEvent): void {
+  // A click on the backdrop lands on the dialog itself, never on its content.
+  if (event.target === event.currentTarget)
+    closeDrawer()
 }
 
 async function refreshCart(): Promise<void> {
@@ -64,6 +79,7 @@ async function refreshCart(): Promise<void> {
       })
       if (!res.ok) return
       const data = await res.json() as {
+        total_items?: number
         items?: Array<{ slug?: string, name?: string, image?: string, qty?: number | string, priceLabel?: string, lineTotalLabel?: string }>
         subtotalLabel?: string
       }
@@ -77,6 +93,7 @@ async function refreshCart(): Promise<void> {
       }))
       items.set(nextItems)
       subtotalLabel.set(String(data.subtotalLabel || '$0.00'))
+      globalThis.dispatchEvent(new CustomEvent('stx:cart:updated', { detail: { totalItems: Number(data.total_items) || 0 } }))
     }
     catch {
       // Preserve existing cart state if network is unavailable.
@@ -87,11 +104,6 @@ async function refreshCart(): Promise<void> {
   })()
   return inflightRefresh
 }
-
-useEventListener('keydown', (event: KeyboardEvent) => {
-  if (event.key === 'Escape' && isOpen())
-    closeDrawer()
-})
 
 useEventListener('stx:cart:open', () => {
   openDrawer()
@@ -136,36 +148,21 @@ useEventListener('click', async (event: MouseEvent) => {
 })
 </script>
 
-<div
+<dialog
+  ref="cartPanel"
   data-stx-cart-drawer
-  class="fixed inset-0 z-50"
-  :class="isOpen() ? 'pointer-events-auto' : 'pointer-events-none'"
-  :aria-hidden="isOpen() ? 'false' : 'true'"
+  class="cart-drawer text-stone-900 bg-stone-50 shadow-2xl"
+  aria-labelledby="cart-drawer-title"
+  @close="onClosed()"
+  @click="onPanelClick($event)"
 >
-  <!-- Backdrop -->
-  <div
-    data-stx-cart-backdrop
-    class="absolute inset-0 bg-stone-900/40 duration-300 ease-out transition-opacity"
-    :class="isOpen() ? 'opacity-100' : 'opacity-0'"
-    @click="closeDrawer"
-  ></div>
-
-  <aside
-    ref="cartPanel"
-    data-stx-cart-panel
-    class="flex absolute bottom-0 right-0 top-0 flex-col max-w-md w-full bg-stone-50 shadow-2xl duration-300 ease-out transition-transform"
-    :class="isOpen() ? 'translate-x-0' : 'translate-x-full'"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Cart"
-    tabindex="-1"
-  >
+  <div data-stx-cart-panel class="flex flex-col h-full">
     <header class="flex items-center justify-between p-6 border-b border-stone-200">
-      <h2 class="font-bold text-lg text-stone-900">Your cart</h2>
+      <h2 id="cart-drawer-title" class="font-bold text-lg text-stone-900">Your cart</h2>
       <button
         type="button"
         data-stx-cart-close
-        class="text-stone-500 focus-visible:text-stone-900 hover:text-stone-900 focus-visible:outline-none"
+        class="text-stone-600 hover:text-stone-900 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900"
         aria-label="Close cart"
         @click="closeDrawer"
       >
@@ -208,5 +205,43 @@ useEventListener('click', async (event: MouseEvent) => {
       <a href="/cart" class="block px-6 py-3 w-full font-semibold text-center text-sm text-stone-900 border border-stone-300 rounded-full hover:border-stone-900 transition-colors">View cart</a>
       <a href="/checkout/contact" class="block px-6 py-3 w-full font-semibold text-center text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full transition-colors">Checkout</a>
     </footer>
-  </aside>
-</div>
+  </div>
+</dialog>
+
+<style>
+  .cart-drawer {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: 100%;
+    max-width: 28rem;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    translate: 100% 0;
+    transition: translate 0.3s ease-out, overlay 0.3s allow-discrete, display 0.3s allow-discrete;
+  }
+
+  .cart-drawer[open] {
+    translate: 0 0;
+  }
+
+  .cart-drawer::backdrop {
+    background: rgb(28 25 23 / 0);
+    transition: background-color 0.3s ease-out, overlay 0.3s allow-discrete, display 0.3s allow-discrete;
+  }
+
+  .cart-drawer[open]::backdrop {
+    background: rgb(28 25 23 / 0.4);
+  }
+
+  @starting-style {
+    .cart-drawer[open] { translate: 100% 0; }
+    .cart-drawer[open]::backdrop { background: rgb(28 25 23 / 0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cart-drawer, .cart-drawer::backdrop { transition: none; }
+  }
+</style>
