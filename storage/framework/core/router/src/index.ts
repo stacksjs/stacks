@@ -140,6 +140,10 @@ export type { BootHook, ControllerClass, ControllerReference, ImageTransformRout
 // Export request context helpers
 export { cacheRequestQuery, clearCurrentRequest, getCurrentRequest, getTraceId, request, runWithRequest, setCurrentRequest, withTraceId } from './request-context'
 
+// The claim an `Idempotency-Key` holds while its request runs
+export { claimIdempotencyKey, IdempotencyClaim } from './idempotency-claim'
+export type { IdempotencyClaimOptions, IdempotencyEntry, IdempotencyEntryStore } from './idempotency-claim'
+
 // Export Middleware class for defining route middleware
 export { defineMiddleware, Middleware } from './middleware'
 export type { MiddlewareAliases, MiddlewareClassName, MiddlewareConfig, Request } from './middleware'

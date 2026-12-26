@@ -2824,6 +2824,12 @@ function createMiddlewareHandler(
               }),
             ])
             if (raced === TIMEOUT_SENTINEL) {
+              if (enhancedReq._idempotencyContext) {
+                loadResponseHooksModule().holdRouterIdempotencyUntilSettled(
+                  enhancedReq,
+                  basePromise.then(late => formatsResolvedInlineResult ? formatResult(late, enhancedReq) : late as Response),
+                )
+              }
               const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
               throw new HttpError(504, `Route exceeded timeout of ${routeTimeoutMs}ms`)
             }
@@ -2847,6 +2853,8 @@ function createMiddlewareHandler(
           await loadResponseHooksModule().releaseRouterIdempotencyOnError(enhancedReq)
         response = await createHandlerErrorResponse(error, enhancedReq, handlerKey || routeKey, router)
       }
+
+    try {
 
       // CSRF cookie seeding — on safe-method responses (GET/HEAD/OPTIONS),
       // attach a fresh `X-CSRF-Token` cookie when none is present so SPAs
@@ -3061,6 +3069,13 @@ function createMiddlewareHandler(
       }
 
       return response
+    }
+    catch (error) {
+      // The response never went out, so the key must not stay claimed.
+      if (enhancedReq._idempotencyContext)
+        await loadResponseHooksModule().releaseRouterIdempotencyOnError(enhancedReq)
+      throw error
+    }
   }
 
   if (!synchronousInlineHandler || (routeFlags & ROUTE_MAY_HAVE_BODY) !== 0) {

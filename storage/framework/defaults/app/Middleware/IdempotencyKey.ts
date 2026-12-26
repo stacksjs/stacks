@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { HttpError } from '@stacksjs/error-handling'
-import { Middleware } from '@stacksjs/router'
+import { claimIdempotencyKey, type IdempotencyEntry, Middleware } from '@stacksjs/router'
 
 export interface StoredIdempotentResponse {
   status: number
@@ -14,12 +14,7 @@ export interface StoredIdempotentResponse {
   createdAt: number
 }
 
-export interface IdempotencyRecord {
-  state: 'pending' | 'completed'
-  fingerprint: string
-  expiresAt: number
-  response?: StoredIdempotentResponse
-}
+export type IdempotencyRecord = IdempotencyEntry<StoredIdempotentResponse>
 
 export interface IdempotencyStore {
   get: (key: string) => Promise<IdempotencyRecord | null> | IdempotencyRecord | null
@@ -285,42 +280,31 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
     const principalScope = await resolvePrincipalScope(request)
     const fingerprint = await computeRequestFingerprint(request, principalScope)
     const storageKey = `${principalScope}:${method}:${new URL(request.url).pathname}:${key}`
-    const existing = await store.get(storageKey)
+    const claimed = await claimIdempotencyKey(store, storageKey, fingerprint, { ttlSeconds, now: clock })
 
-    if (existing) {
-      if (existing.fingerprint !== fingerprint) {
+    if (!('claim' in claimed)) {
+      const existing = claimed.entry
+      if (existing && existing.fingerprint !== fingerprint) {
         return Response.json(
           { error: 'Idempotency-Key was already used with a different request payload.' },
           { status: 422, headers: { 'Cache-Control': 'no-store' } },
         )
       }
-      if (existing.state === 'pending') {
-        return Response.json(
-          { error: 'A request with this Idempotency-Key is currently in progress.' },
-          { status: 409, headers: { 'Cache-Control': 'no-store' } },
-        )
-      }
-      if (existing.response)
+      if (existing?.state === 'completed' && existing.response)
         return replayStoredResponse(existing.response, key)
+      return Response.json(
+        { error: 'A request with this Idempotency-Key is currently in progress.' },
+        { status: 409, headers: { 'Cache-Control': 'no-store' } },
+      )
     }
-
-    const now = clock()
-    await store.set(
-      storageKey,
-      {
-        state: 'pending',
-        fingerprint,
-        expiresAt: now + ttlSeconds * 1000,
-      },
-      ttlSeconds,
-    )
+    const { claim } = claimed
 
     try {
       const response = await next(request)
       // Do not cache transient server failures (5xx) or rate-limit responses (429)
       // for 24h; release the pending lock so the client can safely retry.
       if (response.status >= 500 || response.status === 429) {
-        await store.delete(storageKey)
+        await claim.release()
         const outHeaders = new Headers(response.headers)
         outHeaders.set('Idempotency-Key', key)
         return new Response(response.body, {
@@ -339,23 +323,14 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
         headersArray.push([name, value])
       })
 
-      await store.set(
-        storageKey,
-        {
-          state: 'completed',
-          fingerprint,
-          expiresAt: clock() + ttlSeconds * 1000,
-          response: {
-            status: response.status,
-            statusText: response.statusText,
-            headers: headersArray,
-            body: bodyText,
-            fingerprint,
-            createdAt: clock(),
-          },
-        },
-        ttlSeconds,
-      )
+      await claim.complete({
+        status: response.status,
+        statusText: response.statusText,
+        headers: headersArray,
+        body: bodyText,
+        fingerprint,
+        createdAt: clock(),
+      })
 
       const outHeaders = new Headers(response.headers)
       outHeaders.set('Idempotency-Key', key)
@@ -366,7 +341,7 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
       })
     }
     catch (error) {
-      await store.delete(storageKey)
+      await claim.release()
       throw error
     }
   }

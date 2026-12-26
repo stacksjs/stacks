@@ -6,7 +6,9 @@
  */
 
 import type { EnhancedRequest } from '@stacksjs/bun-router/runtime'
+import type { IdempotencyClaim, IdempotencyEntry, IdempotencyEntryStore } from './idempotency-claim'
 import { Buffer } from 'node:buffer'
+import { claimIdempotencyKey } from './idempotency-claim'
 import './request-augmentation'
 
 function formatCacheHeadersDirective(options: NonNullable<EnhancedRequest['_cacheHeadersOptions']>): string | null {
@@ -248,18 +250,11 @@ interface RouterStoredIdempotentResponse {
   createdAt: number
 }
 
-interface RouterIdempotencyEntry {
-  state: 'pending' | 'completed'
-  fingerprint: string
-  expiresAt: number
-  response?: RouterStoredIdempotentResponse
-}
+type RouterIdempotencyEntry = IdempotencyEntry<RouterStoredIdempotentResponse>
 
 const MAX_ROUTER_IDEMPOTENCY_ENTRIES = 10_000
 const MAX_ROUTER_IDEMPOTENCY_BODY_BYTES = 1024 * 1024 // 1 MiB
-const MAX_ROUTER_IDEMPOTENCY_LOCK_TTL_SECONDS = 60
 const routerIdempotencyEntries = new Map<string, RouterIdempotencyEntry>()
-const routerIdempotencyClaims = new Set<string>()
 
 function pruneRouterIdempotencyEntries(now: number): void {
   for (const [k, rec] of routerIdempotencyEntries) {
@@ -309,7 +304,6 @@ const defaultRouterIdempotencyStore = {
 /** Clear the router's built-in post-response idempotency store (for tests). */
 export function resetRouterIdempotencyStore(): void {
   routerIdempotencyEntries.clear()
-  routerIdempotencyClaims.clear()
 }
 
 function replayRouterIdempotencyEntry(existing: RouterIdempotencyEntry, ctx: NonNullable<EnhancedRequest['_idempotencyContext']>): Response | null {
@@ -353,96 +347,58 @@ export async function checkRouterIdempotencyBeforeHandler(req: EnhancedRequest):
   if (!ctx)
     return null
 
-  const store = (ctx.store ?? defaultRouterIdempotencyStore) as typeof defaultRouterIdempotencyStore & {
-    setIfAbsent?: (key: string, record: RouterIdempotencyEntry, ttlSeconds?: number) => Promise<boolean> | boolean
-  }
-  const lockTtlSeconds = Math.max(1, Math.min(ctx.ttlSeconds, MAX_ROUTER_IDEMPOTENCY_LOCK_TTL_SECONDS))
-  const pendingEntry: RouterIdempotencyEntry = {
-    state: 'pending',
-    fingerprint: ctx.fingerprint,
-    expiresAt: Date.now() + lockTtlSeconds * 1000,
-  }
-
-  if (typeof store.setIfAbsent === 'function') {
-    const claimed = await store.setIfAbsent(ctx.storageKey, pendingEntry, lockTtlSeconds)
-    if (!claimed) {
-      const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
-      if (existing) {
-        const replayed = replayRouterIdempotencyEntry(existing, ctx)
-        if (replayed)
-          return replayed
-      }
-      const retried = await store.setIfAbsent(ctx.storageKey, pendingEntry, lockTtlSeconds)
-      if (!retried) {
-        const retryExisting = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
-        if (retryExisting) {
-          const replayed = replayRouterIdempotencyEntry(retryExisting, ctx)
-          if (replayed)
-            return replayed
-        }
-        return Response.json(
-          { error: 'A request with this Idempotency-Key is currently in progress.' },
-          { status: 409, headers: { 'Cache-Control': 'no-store' } },
-        )
-      }
-    }
+  const store = (ctx.store ?? defaultRouterIdempotencyStore) as IdempotencyEntryStore<RouterStoredIdempotentResponse>
+  const result = await claimIdempotencyKey(store, ctx.storageKey, ctx.fingerprint, { ttlSeconds: ctx.ttlSeconds })
+  if ('claim' in result) {
+    ctx.claim = result.claim as IdempotencyClaim
     return null
   }
 
-  if (routerIdempotencyClaims.has(ctx.storageKey)) {
-    const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
-    if (existing) {
-      const replayed = replayRouterIdempotencyEntry(existing, ctx)
-      if (replayed)
-        return replayed
-    }
-    return Response.json(
-      { error: 'A request with this Idempotency-Key is currently in progress.' },
-      { status: 409, headers: { 'Cache-Control': 'no-store' } },
-    )
-  }
-
-  routerIdempotencyClaims.add(ctx.storageKey)
-  try {
-    const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
-    if (existing) {
-      routerIdempotencyClaims.delete(ctx.storageKey)
-      const replayed = replayRouterIdempotencyEntry(existing, ctx)
-      if (replayed)
-        return replayed
-    }
-    await (store.set as (key: string, value: unknown, ttl?: number) => Promise<void>)(ctx.storageKey, pendingEntry, lockTtlSeconds)
-    return null
-  }
-  catch (err) {
-    routerIdempotencyClaims.delete(ctx.storageKey)
-    throw err
-  }
+  const replayed = result.entry ? replayRouterIdempotencyEntry(result.entry, ctx) : null
+  return replayed ?? Response.json(
+    { error: 'A request with this Idempotency-Key is currently in progress.' },
+    { status: 409, headers: { 'Cache-Control': 'no-store' } },
+  )
 }
 
 export async function releaseRouterIdempotencyOnError(req: EnhancedRequest): Promise<void> {
-  const ctx = req._idempotencyContext
-  if (!ctx)
+  const claim = req._idempotencyContext?.claim
+  if (!claim)
     return
-  const store = ctx.store ?? defaultRouterIdempotencyStore
   try {
-    await store.delete(ctx.storageKey)
+    await claim.release()
   }
-  catch { /* ignore cleanup failure */ }
-  finally {
-    routerIdempotencyClaims.delete(ctx.storageKey)
-  }
+  catch { /* the lease runs out by itself */ }
+}
+
+/**
+ * A route timeout answers the client, but nothing stops the handler. Keep the
+ * key until the work really ends, then store its response: a retry gets 409
+ * meanwhile and the real result afterwards, instead of a second run beside the
+ * first.
+ */
+export function holdRouterIdempotencyUntilSettled(req: EnhancedRequest, work: Promise<Response>): void {
+  const ctx = req._idempotencyContext
+  if (!ctx?.claim)
+    return
+  const claim = ctx.claim
+  // What follows for this request handles the 504, which is not the result.
+  req._idempotencyContext = undefined
+  const detached = { _idempotencyContext: { ...ctx, claim } } as EnhancedRequest
+  void work
+    .then(response => storeRouterIdempotencyResponse(detached, response))
+    .catch(() => releaseRouterIdempotencyOnError(detached))
 }
 
 export async function storeRouterIdempotencyResponse(req: EnhancedRequest, response: Response): Promise<Response> {
   const ctx = req._idempotencyContext
-  if (!ctx)
+  const claim = ctx?.claim
+  if (!ctx || !claim)
     return response
 
-  const store = ctx.store ?? defaultRouterIdempotencyStore
   try {
     if ((!ctx.cacheServerErrors && response.status >= 500) || response.status === 429) {
-      await store.delete(ctx.storageKey)
+      await claim.release()
       return response
     }
 
@@ -450,7 +406,7 @@ export async function storeRouterIdempotencyResponse(req: EnhancedRequest, respo
     const maxBodyBytes = MAX_ROUTER_IDEMPOTENCY_BODY_BYTES
     const declaredLen = Number(response.headers.get('content-length') ?? Number.NaN)
     if (!isBodyless && Number.isFinite(declaredLen) && declaredLen > maxBodyBytes) {
-      await store.delete(ctx.storageKey)
+      await claim.release()
       return response
     }
 
@@ -458,7 +414,7 @@ export async function storeRouterIdempotencyResponse(req: EnhancedRequest, respo
     if (!isBodyless && response.body) {
       const bounded = await readStreamBounded(response.body, maxBodyBytes)
       if (bounded.exceeded) {
-        await store.delete(ctx.storageKey)
+        await claim.release()
         const outHeaders = new Headers(response.headers)
         outHeaders.set('Idempotency-Key', ctx.key)
         return new Response(bounded.stream, {
@@ -477,23 +433,14 @@ export async function storeRouterIdempotencyResponse(req: EnhancedRequest, respo
         storedHeaders.push([key, value])
     })
 
-    await store.set(
-      ctx.storageKey,
-      {
-        state: 'completed',
-        fingerprint: ctx.fingerprint,
-        expiresAt: Date.now() + ctx.ttlSeconds * 1000,
-        response: {
-          status: response.status,
-          statusText: response.statusText,
-          headers: storedHeaders,
-          bodyBase64: rawBytes.byteLength > 0 ? Buffer.from(rawBytes).toString('base64') : '',
-          fingerprint: ctx.fingerprint,
-          createdAt: Date.now(),
-        },
-      },
-      ctx.ttlSeconds,
-    )
+    await claim.complete({
+      status: response.status,
+      statusText: response.statusText,
+      headers: storedHeaders,
+      bodyBase64: rawBytes.byteLength > 0 ? Buffer.from(rawBytes).toString('base64') : '',
+      fingerprint: ctx.fingerprint,
+      createdAt: Date.now(),
+    })
 
     const outHeaders = new Headers(response.headers)
     outHeaders.set('Idempotency-Key', ctx.key)
@@ -504,11 +451,7 @@ export async function storeRouterIdempotencyResponse(req: EnhancedRequest, respo
     })
   }
   catch (err) {
-    try { await store.delete(ctx.storageKey) }
-    catch { /* ignore */ }
+    await releaseRouterIdempotencyOnError(req)
     throw err
-  }
-  finally {
-    routerIdempotencyClaims.delete(ctx.storageKey)
   }
 }

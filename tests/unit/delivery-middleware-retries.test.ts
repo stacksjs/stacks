@@ -101,6 +101,7 @@ describe('idempotent requests', () => {
     setIdempotencyStore({ get: key => records.get(key) ?? null, set: (key, record) => { records.set(key, record) }, delete: (key) => { records.delete(key) } })
     const first = upload('a')
     await run(idempotent, first)
+    await checkRouterIdempotencyBeforeHandler(first)
     await storeRouterIdempotencyResponse(first, new Response(null, { status: 204 }))
     const replayed = await run(idempotent, upload('a'))
     expect([replayed.status, replayed.body]).toEqual([204, null])

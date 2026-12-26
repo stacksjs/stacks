@@ -263,6 +263,8 @@ export interface StacksRequestMarkers {
       set: (key: string, record: unknown, ttlSeconds: number) => unknown
       delete: (key: string) => unknown
     }
+    /** This request's hold on the key, once the router took it. */
+    claim?: import('./idempotency-claim').IdempotencyClaim
   }
 }
 
