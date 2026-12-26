@@ -61,6 +61,29 @@ export function backoffSeconds(value: unknown): number {
   return Number.isFinite(seconds) && seconds >= 0 ? seconds : 1
 }
 
+/** How a running job goes back on the queue. See {@link RedisQueue.requeue}. */
+export interface RequeueOptions<T> {
+  /** Seconds before it runs again. */
+  delaySeconds: number
+  /** Tries it has used so far, over every time it was put back. */
+  attemptsMade: number
+  /** Tries it has in all. */
+  maxAttempts: number
+  data: T
+}
+
+/**
+ * The backoff left once `used` tries of a job are gone. The copy put back
+ * starts counting from zero, so the schedule has to start where it had got to.
+ */
+export function remainingBackoff(backoff: BunJobOptions['backoff'], used: number): BunJobOptions['backoff'] {
+  if (used <= 0 || !backoff)
+    return backoff
+  if (Array.isArray(backoff))
+    return backoff.length > 0 ? backoff.slice(Math.min(used, backoff.length - 1)) : backoff
+  return backoff.type === 'exponential' ? { ...backoff, delay: backoff.delay * 2 ** used } : backoff
+}
+
 /**
  * Redis Queue Driver class
  */
@@ -169,6 +192,28 @@ export class RedisQueue<T = any> {
     }
 
     return this.queue.add(data, jobOptions)
+  }
+
+  /**
+   * Put a job that is being handled back on the queue with the options it was
+   * dispatched with. bun-queue has no release of its own: it completes or fails
+   * a job when its handler ends, so what goes back is a copy.
+   *
+   * The options are bun-queue's own, already in milliseconds, so they are
+   * passed as they are rather than through {@link add}. The id is not kept,
+   * because the original still holds it, and neither are the dependencies,
+   * which were met before the job ran.
+   */
+  async requeue(job: Pick<BunJob<T>, 'opts'>, options: RequeueOptions<T>): Promise<BunJob<T>> {
+    const stored = (job.opts ?? {}) as BunJobOptions
+    return this.queue.add(options.data, {
+      ...stored,
+      delay: Math.max(0, Math.round(options.delaySeconds * 1000)) || undefined,
+      attempts: Math.max(1, options.maxAttempts - options.attemptsMade),
+      backoff: remainingBackoff(stored.backoff, options.attemptsMade),
+      jobId: undefined,
+      dependsOn: undefined,
+    })
   }
 
   /**

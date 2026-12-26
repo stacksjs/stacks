@@ -34,8 +34,9 @@ for (const connection of ['redis', 'sqs'] as const) {
     await withDisposableDatabase('sqlite', async (database) => {
       await mkdir(join(database.directory, 'config'), { recursive: true })
       await mkdir(join(database.directory, 'app/Jobs'), { recursive: true })
-      await writeFile(join(database.directory, 'config/queue.ts'), `export default { default: '${connection}', connections: { redis: { driver: 'redis', redis: { url: 'redis://127.0.0.1:1' } }, sqs: { driver: 'sqs' } } }`)
+      await writeFile(join(database.directory, 'config/queue.ts'), `export default { default: '${connection}', connections: { redis: { driver: 'redis', redis: { url: 'redis://127.0.0.1:1' } }, sqs: { driver: 'sqs' } }, batching: { driver: 'database' } }`)
       await writeFile(join(database.directory, 'app/Jobs/Failing.ts'), `export default { name: 'Failing', tries: 2, timeout: 7, backoff: 9, handle() { throw new Error('no luck') } }`)
+      await writeFile(join(database.directory, 'app/Jobs/HeldBack.ts'), `export default { name: 'HeldBack', middleware: [job => job.release(30)], handle() {} }`)
       assertIsolatedOk(await runIsolated(`${import.meta.dir}/fixtures/requeue-connection.ts`, {
         cwd: database.directory,
         env: { ...database.env, APP_ENV: 'test', QUEUE_DRIVER: connection },

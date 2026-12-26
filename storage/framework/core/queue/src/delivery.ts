@@ -118,6 +118,7 @@ export function payloadForRetry(payload: string, retriedFromFailed: boolean): st
     delete envelope._queueProcessOwner
     delete envelope._queueLeaseSec
     delete envelope._queueReleases
+    delete envelope._queueAttemptsMade
     if (retriedFromFailed)
       envelope._retriedFromFailed = true
     return JSON.stringify(envelope)

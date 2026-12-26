@@ -1593,6 +1593,17 @@ async function executeJobPayload(
   return envelope
 }
 
+/** The envelope as it is stored, reserved keys included, or undefined when it is not an object. */
+function readRawEnvelope(data: unknown): Record<string, any> | undefined {
+  try {
+    const value = typeof data === 'string' ? JSON.parse(data) : data
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
 /**
  * Process jobs from Redis using bun-queue's worker
  */
@@ -1615,6 +1626,43 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
   const tracker = getWorkerTracker()
 
   const handleRedisJob = async (bunJob: any): Promise<void> => {
+    // A job put back on the queue is a new one to bun-queue, so the tries it had
+    // used travel in the envelope and are counted on top of bun-queue's own.
+    const rawEnvelope = readRawEnvelope(bunJob.data)
+    const carriedAttempts = Math.max(0, Number(rawEnvelope?._queueAttemptsMade) || 0)
+    const attemptsMade = carriedAttempts + Number(bunJob.attemptsMade ?? 0)
+    const maxAttempts = carriedAttempts + Number(bunJob.opts?.attempts ?? 1)
+    const requeue = async (delaySeconds: number, used: number): Promise<void> => {
+      await queue.requeue(bunJob, {
+        delaySeconds,
+        attemptsMade: used,
+        maxAttempts,
+        data: rawEnvelope ? { ...rawEnvelope, _queueAttemptsMade: used } : bunJob.data,
+      })
+    }
+    // Record a job that is out of tries. When nothing could be written, the job
+    // goes back on the queue instead: returning would complete it, and its
+    // payload would be gone. Answers whether it was recorded.
+    const recordExhausted = async (error: Error, durationMs: number): Promise<boolean> => {
+      const payload = typeof bunJob.data === 'string' ? bunJob.data : JSON.stringify(bunJob.data ?? {})
+      const recorded = await recordExhaustedJob(
+        { connection: 'redis', queue: queueName, payload },
+        error,
+        { attempts: attemptsMade + 1, maxAttempts, durationMs },
+      ).catch(() => false)
+      if (recorded)
+        return true
+      log.error(`[Queue] Redis job ${bunJob.id} is out of tries but could NOT be persisted to failed_jobs - putting it back on the queue to avoid data loss. Check that the failed_jobs table exists and is writable.`)
+      // This try is not counted, so the next one is the last again. If Redis
+      // refuses the job too, the original error leaves it in bun-queue's own
+      // failed set.
+      await requeue(getReservationTtlSec(), attemptsMade).catch((requeueError) => {
+        log.error(`[Queue] Redis job ${bunJob.id} could not be put back either:`, requeueError)
+        throw error
+      })
+      return false
+    }
+
     activeJobCount++
     tracker.markActive(workerId)
     const startTime = Date.now()
@@ -1630,8 +1678,15 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       tracker.markIdle(workerId)
       const detail = `${parsed.reason}${parsed.detail ? ` (${parsed.detail})` : ''}`
       log.error(`[Queue] Redis job ${bunJob.id} has unparseable envelope: ${detail}`)
-      if (parsed.reason === 'unknown-version')
-        throw new Error(`Unsupported queue envelope version for Redis job ${bunJob.id}: ${detail}`)
+      const unreadable = new Error(`Redis job ${bunJob.id} has an envelope this worker cannot read: ${detail}`)
+      // A newer version may be readable by another worker during a deploy, so it
+      // uses its tries. Anything else will never parse.
+      const retryable = parsed.reason === 'unknown-version'
+      if (retryable && attemptsMade + 1 < maxAttempts)
+        throw unreadable
+      const recorded = await recordExhausted(unreadable, Date.now() - startTime)
+      if (retryable && recorded)
+        throw unreadable
       return
     }
     const data = parsed.envelope
@@ -1640,9 +1695,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
     // `'processing'` once the job starts, `'processed'` once it succeeds or
     // fails for good. Read from the raw data, which carries `_uniqueLock`
     // beside the parsed envelope.
-    let uniqueClaim: UniqueLockClaim | undefined
-    try { uniqueClaim = claimFromEnvelope(typeof bunJob.data === 'string' ? JSON.parse(bunJob.data) : bunJob.data) }
-    catch {}
+    const uniqueClaim = claimFromEnvelope(rawEnvelope)
     const releaseLock = async (): Promise<void> => {
       if (uniqueClaim)
         await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
@@ -1688,8 +1741,8 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         traceId: decrypted.traceId,
         contextSnapshot: decrypted.contextSnapshot,
         inlineJobKey: decrypted.inlineJobKey,
-        attempt: Number(bunJob.attemptsMade ?? 0) + 1,
-        maxTries: Number(bunJob.opts?.attempts ?? decrypted.options?.tries ?? 1),
+        attempt: attemptsMade + 1,
+        maxTries: carriedAttempts + Number(bunJob.opts?.attempts ?? decrypted.options?.tries ?? 1),
         queue: queueName,
         throwOnRelease: true,
       }))))
@@ -1709,7 +1762,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         connection: 'redis',
         status: 'ok',
         durationMs,
-        attempts: Number(bunJob.attemptsMade ?? 0) + 1,
+        attempts: attemptsMade + 1,
         payload: decrypted.payload,
         startedAt: startTime,
       })
@@ -1736,18 +1789,10 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       // A release that hides a handler error is that error: bun-queue counts the
       // attempt, and the throttle holds the next one back if it is still open.
       if (e instanceof JobReleasedError) {
-        const delayMs = Math.max(0, Math.round(e.delaySeconds * 1000))
         log.info(`[Queue] Redis job ${bunJob.id} released by middleware for ${e.delaySeconds}s`)
         try {
-          if (typeof bunJob.moveToDelayed === 'function') {
-            await bunJob.moveToDelayed(Date.now() + delayMs)
-          }
-          else {
-            await queue.add(bunJob.data, {
-              delay: Math.max(0, e.delaySeconds),
-              maxTries: bunJob.opts?.attempts,
-            })
-          }
+          // Held back before its handler ran, it has used none of its tries.
+          await requeue(e.delaySeconds, attemptsMade + (e.handlerRan ? 1 : 0))
         }
         catch (releaseErr) {
           log.warn(`[Queue] Failed to re-delay released Redis job ${bunJob.id}:`, releaseErr)
@@ -1759,7 +1804,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
           connection: 'redis',
           status: 'released',
           durationMs: Date.now() - startTime,
-          attempts: Number(bunJob.attemptsMade ?? 0) + 1,
+          attempts: attemptsMade + 1,
           payload: data.payload,
           startedAt: startTime,
         })
@@ -1781,35 +1826,30 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         connection: 'redis',
         status: 'failed',
         durationMs: failureDurationMs,
-        attempts: Number(bunJob.attemptsMade ?? 0) + 1,
+        attempts: attemptsMade + 1,
         payload: data.payload,
         error: errObj,
         startedAt: startTime,
       })
 
       log.error(`[Queue] Redis job ${bunJob.id} failed: ${e}`)
-      const finalAttempt = isNonRetryableError(e) || Number(bunJob.attemptsMade ?? 0) + 1 >= Number(bunJob.opts?.attempts ?? 1)
+      const finalAttempt = isNonRetryableError(e) || attemptsMade + 1 >= maxAttempts
       if (finalAttempt) {
-        if (batchId)
-          await recordBatchOutcome(batchId, String(bunJob.id), errObj)
         reportFailedJob(errObj, {
           job: data.jobName,
           jobId: String(bunJob.id),
           queue: queueName,
           connection: 'redis',
-          attempts: Number(bunJob.attemptsMade ?? 0) + 1,
-          maxAttempts: Number(bunJob.opts?.attempts ?? 1),
+          attempts: attemptsMade + 1,
+          maxAttempts,
           traceId: data.traceId,
         })
-        await recordExhaustedJob(
-          { connection: 'redis', queue: queueName, payload: typeof bunJob.data === 'string' ? bunJob.data : JSON.stringify(bunJob.data ?? {}) },
-          errObj,
-          {
-            attempts: Number(bunJob.attemptsMade ?? 0) + 1,
-            maxAttempts: Number(bunJob.opts?.attempts ?? 1),
-            durationMs: failureDurationMs,
-          },
-        )
+        // Not over yet: the job is back on the queue, still holding its lock, and
+        // its batch and chain wait for the outcome that is recorded.
+        if (!await recordExhausted(errObj, failureDurationMs))
+          return
+        if (batchId)
+          await recordBatchOutcome(batchId, String(bunJob.id), errObj)
       }
       if (heldLock && finalAttempt)
         await releaseLock()

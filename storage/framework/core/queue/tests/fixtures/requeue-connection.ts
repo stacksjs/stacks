@@ -7,6 +7,7 @@ const connection = process.env.QUEUE_DRIVER as 'redis' | 'sqs'
 const sent: Array<{ queue: string, envelope: any, options: any }> = []
 let refuse = false
 let handler: ((job: any) => Promise<void>) | undefined
+const requeued: any[] = []
 
 function accept(queue: string, envelope: any, options: any): void {
   if (refuse)
@@ -17,6 +18,11 @@ function accept(queue: string, envelope: any, options: any): void {
 mock.module('../../src/drivers/redis', () => ({
   RedisQueue: class {
     process(_: number, fn: typeof handler): void { handler = fn }
+    async requeue(_job: any, options: any): Promise<void> {
+      if (refuse)
+        throw new Error('queue unreachable')
+      requeued.push(options)
+    }
     async close(): Promise<void> {}
   },
   sharedRedisQueue: (queue: string) => ({
@@ -109,12 +115,61 @@ try {
     await assert.rejects(run({ ...envelope, _retriedFromFailed: true }, 1), /no luck/)
     assert.equal((await all('failed_jobs')).length, 1)
     assert.equal((await all('dead_letter_jobs'))[0].reason, 'repeat-failure')
+
+    // A job no worker can read is recorded too. A newer envelope version may
+    // only need a newer worker, so it uses its tries first.
+    await run('not an envelope', 0)
+    const unreadable = (await all('failed_jobs')).at(-1)
+    assert.equal(unreadable.payload, 'not an envelope')
+    assert.match(unreadable.exception, /cannot read/)
+    const newer = { ...envelope, envelopeVersion: 99 }
+    await assert.rejects(run(newer, 0), /cannot read/)
+    assert.equal((await all('failed_jobs')).length, 2, 'a newer envelope with tries left has not failed yet')
+    await assert.rejects(run(newer, 1), /cannot read/)
+    assert.equal(JSON.parse((await all('failed_jobs')).at(-1).payload).envelopeVersion, 99)
+
+    // Held back by its middleware, a job keeps the tries it has left; the ones
+    // it used before are still counted when it runs again.
+    await run({ ...envelope, jobName: 'HeldBack' }, 1)
+    assert.deepEqual(requeued.map(item => [item.delaySeconds, item.attemptsMade, item.maxAttempts, item.data._queueAttemptsMade]), [[30, 1, 2, 1]])
+    const failedBefore = (await all('failed_jobs')).length
+    await assert.rejects(handler!({ id: 'r2', data: { ...envelope, _queueAttemptsMade: 1 }, attemptsMade: 0, opts: { attempts: 1 } }), /no luck/)
+    const carried = (await all('failed_jobs')).at(-1)
+    assert.equal((await all('failed_jobs')).length, failedBefore + 1)
+    assert.deepEqual([carried.attempts, carried.max_attempts], [2, 2])
+
+    // With nowhere to record it, an exhausted job goes back on the queue with
+    // its last try still to come, and its batch does not end.
+    await db.unsafe(`CREATE TABLE job_batches (id TEXT PRIMARY KEY, name TEXT, total_jobs INTEGER, pending_jobs INTEGER, failed_jobs INTEGER, failed_job_ids TEXT, options TEXT, cancelled_at TEXT, created_at TEXT, finished_at TEXT, then_handler TEXT, catch_handler TEXT, finally_handler TEXT)`).execute()
+    await db.unsafe(`INSERT INTO job_batches (id, name, total_jobs, pending_jobs, failed_jobs, failed_job_ids, options, created_at) VALUES ('b1', 'b1', 2, 2, 0, '[]', '{}', '2026-01-01 00:00:00')`).execute()
+    await db.unsafe('ALTER TABLE failed_jobs RENAME TO failed_jobs_away').execute()
+    requeued.length = 0
+    const member = { ...envelope, payload: { id: 1, _batchId: 'b1' } }
+    await run(member, 1)
+    assert.equal(requeued.length, 1)
+    assert.deepEqual([requeued[0].attemptsMade, requeued[0].maxAttempts], [1, 2])
+    assert.ok(requeued[0].delaySeconds > 0)
+    const batch = async (): Promise<any> => (await all('job_batches'))[0]
+    assert.equal((await batch()).failed_jobs, 0)
+    // Redis refusing it as well leaves it to bun-queue's failed set.
+    refuse = true
+    await assert.rejects(run(member, 1), /no luck/)
+    refuse = false
+    await db.unsafe('ALTER TABLE failed_jobs_away RENAME TO failed_jobs').execute()
+    await assert.rejects(run(member, 1), /no luck/)
+    assert.equal((await batch()).failed_jobs, 1)
     await stopProcessor({ graceMs: 500 })
     await worker
   }
 
   assert.equal((await all('jobs')).length, 0, 'nothing was left in the SQL table, which no worker here reads')
   console.log('requeue connection OK')
+}
+catch (error) {
+  // A running worker keeps the process alive, so without this a failed
+  // assertion shows up as a timeout.
+  console.error(error)
+  process.exit(1)
 }
 finally {
   resetDatabaseConnection()
