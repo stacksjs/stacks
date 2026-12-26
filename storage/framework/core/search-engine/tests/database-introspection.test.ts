@@ -39,7 +39,7 @@ for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
                 DB_PORT: url.port || (dialect === 'mysql' ? '3306' : '5432'),
                 DB_USERNAME: decodeURIComponent(url.username),
                 DB_PASSWORD: decodeURIComponent(url.password),
-                DB_SSL: 'false',
+                DB_SSL: url.searchParams.get('ssl') === 'true' ? 'true' : 'false',
               }
             : {}),
         },

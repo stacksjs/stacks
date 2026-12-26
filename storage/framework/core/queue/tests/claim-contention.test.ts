@@ -24,7 +24,7 @@ test.skipIf(!mysql)('mysql: no worker leaves empty-handed while jobs are waiting
   try {
     await admin.unsafe(`CREATE DATABASE ${name}`)
     assertIsolatedOk(await runIsolated(fixture, {
-      env: { APP_ENV: 'test', DB_CONNECTION: 'mysql', DB_DATABASE: name, DB_HOST: url.hostname, DB_PORT: url.port || '3306', DB_USERNAME: decodeURIComponent(url.username), DB_PASSWORD: decodeURIComponent(url.password) },
+      env: { APP_ENV: 'test', DB_CONNECTION: 'mysql', DB_DATABASE: name, DB_HOST: url.hostname, DB_PORT: url.port || '3306', DB_USERNAME: decodeURIComponent(url.username), DB_PASSWORD: decodeURIComponent(url.password), DB_SSL: url.searchParams.get('ssl') === 'true' ? 'true' : 'false' },
       envFile: false,
       preload: [],
       timeoutMs: 20_000,
