@@ -33,6 +33,16 @@ import process from 'node:process'
 
 const S3_MIN_PART_SIZE = 5 * 1024 * 1024
 const S3_MAX_PART_SIZE = 5 * 1024 * 1024 * 1024
+/** The most keys one DeleteObjects request may name; S3 refuses the whole request past it. */
+const S3_MAX_DELETE_KEYS = 1000
+
+/** S3 answered that there is no such object, as opposed to not answering. */
+function isMissingObject(error: unknown): boolean {
+  const { statusCode, code, message } = (error ?? {}) as { statusCode?: number, code?: string, message?: string }
+  if (statusCode !== undefined)
+    return statusCode === 404
+  return ['NoSuchKey', 'NotFound'].some(name => code === name || message?.includes(name))
+}
 
 function clampPartSize(requested: number): number {
   if (!Number.isFinite(requested)) return S3_MIN_PART_SIZE
@@ -676,11 +686,9 @@ export class S3StorageAdapter implements StorageAdapter {
     const objects = await (await this.getClient()).listAllObjects({ bucket: this.bucket, prefix: normalizedPrefix })
     const keys = (objects as Array<{ Key?: string }>).map(obj => obj.Key).filter((k): k is string => typeof k === 'string')
 
-    if (keys.length === 0) {
-      return
-    }
-
-    await (await this.getClient()).deleteObjects(this.bucket, keys)
+    const client = await this.getClient()
+    for (let start = 0; start < keys.length; start += S3_MAX_DELETE_KEYS)
+      await client.deleteObjects(this.bucket, keys.slice(start, start + S3_MAX_DELETE_KEYS))
   }
 
   async createDirectory(_path: string): Promise<void> {
@@ -847,15 +855,18 @@ export class S3StorageAdapter implements StorageAdapter {
   async fileExists(path: string): Promise<boolean> {
     const key = this.prefixPath(path)
     try {
-      const result = await (await this.getClient()).headObject(this.bucket, key)
-      return !!result
+      return !!await (await this.getClient()).headObject(this.bucket, key)
     }
-    catch (error: any) {
-      // Expected for non-existent files (404/NoSuchKey)
-      if (!error.message?.includes('404') && !error.message?.includes('NoSuchKey') && !error.message?.includes('NotFound')) {
-        console.debug(`[s3] Unexpected error checking file existence for ${path}: ${error.message}`)
-      }
-      return false
+    catch (error) {
+      if (isMissingObject(error))
+        return false
+      // Not an answer. Read as "no", it has `put` overwrite a file it was told
+      // to keep, and a gallery drop its pictures for as long as S3 is away.
+      const refused = (error as { statusCode?: number }).statusCode === 403
+      throw new Error(
+        `Could not check whether ${path} exists: ${error instanceof Error ? error.message : String(error)}${refused ? ' (S3 also answers 403 for a file that is not there when the credentials lack s3:ListBucket.)' : ''}`,
+        { cause: error },
+      )
     }
   }
 
