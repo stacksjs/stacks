@@ -379,8 +379,9 @@ repeats its request. The confirmation lasts three hours
 one route) and covers only the session or token that made it, so confirming on
 one device does not open the page on another.
 
-Confirmations are kept in the memory of the process. An app that runs several
-passes a shared store to `setPasswordConfirmationStore()`.
+Confirmations are kept in the application's cache, so every process sees them,
+unless the cache driver is `memory`, when each process keeps its own. Pass
+another store to `setPasswordConfirmationStore()` to keep them elsewhere.
 
 ## Verify email addresses
 

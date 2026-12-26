@@ -67,7 +67,7 @@ export default new Middleware({
     const rawRememberCookie = request.cookie?.(REMEMBER_COOKIE_NAME)
       ?? extractRememberCookie(request as unknown as Request)
     if (rawRememberCookie) {
-      const verified = await verifyRememberCookie(rawRememberCookie, getDefaultRememberTokenStore(), { rotate: false }).catch(() => null)
+      const verified = await verifyRememberCookie(rawRememberCookie, getDefaultRememberTokenStore(), { rotate: false, ownerType: 'users' }).catch(() => null)
       if (verified?.valid && verified.userId !== undefined) {
         rejectAuthenticated(request)
       }

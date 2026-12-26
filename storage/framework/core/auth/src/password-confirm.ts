@@ -175,16 +175,61 @@ export class MemoryPasswordConfirmationStore implements PasswordConfirmationStor
   }
 }
 
-let defaultStore: PasswordConfirmationStore = new MemoryPasswordConfirmationStore()
+/**
+ * Confirmations in the application's cache, so every process and server that
+ * shares it sees them.
+ */
+export class CachePasswordConfirmationStore implements PasswordConfirmationStore {
+  private entry(key: string): string {
+    return `password-confirmed:${createHash('sha256').update(key).digest('hex')}`
+  }
+
+  async get(key: string): Promise<number | null> {
+    const { cache } = await import('@stacksjs/cache')
+    const confirmedAt = Number(await cache.get(this.entry(key)) ?? Number.NaN)
+    return Number.isFinite(confirmedAt) ? confirmedAt : null
+  }
+
+  async set(key: string, confirmedAtMs: number, ttlSeconds: number): Promise<void> {
+    if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0)
+      return this.delete(key)
+    const { cache } = await import('@stacksjs/cache')
+    if (!await cache.set(this.entry(key), confirmedAtMs, Math.ceil(ttlSeconds)))
+      throw new Error('[auth] The password confirmation could not be stored in the cache.')
+  }
+
+  async delete(key: string): Promise<void> {
+    const { cache } = await import('@stacksjs/cache')
+    await cache.del(this.entry(key))
+  }
+}
+
+let memoryStore = new MemoryPasswordConfirmationStore()
+const cacheStore = new CachePasswordConfirmationStore()
+let customStore: PasswordConfirmationStore | undefined
+
+/**
+ * Where confirmations are kept when nobody chose a store: the application's
+ * cache when its driver is shared, else this process's memory. In memory, an
+ * app with several processes asked for the password again whenever the next
+ * request reached another one.
+ */
+function defaultStore(): PasswordConfirmationStore {
+  if (customStore)
+    return customStore
+  const driver = config.cache?.driver ?? 'memory'
+  return driver === 'memory' || driver === 'lru' ? memoryStore : cacheStore
+}
 
 /** Replace the default password confirmation store (e.g., with a Redis or database-backed store). */
 export function setPasswordConfirmationStore(store: PasswordConfirmationStore): void {
-  defaultStore = store
+  customStore = store
 }
 
-/** Reset the default password confirmation store back to a fresh in-memory store. */
+/** Go back to the default store, forgetting what this process's memory held. */
 export function resetPasswordConfirmationStore(): void {
-  defaultStore = new MemoryPasswordConfirmationStore()
+  customStore = undefined
+  memoryStore = new MemoryPasswordConfirmationStore()
 }
 
 function configuredTimeoutSeconds(override?: number): number {
@@ -254,7 +299,7 @@ export async function confirmPassword(
     throw new Error('confirmPassword() requires a user id or explicit options.key')
   }
 
-  const store = options.store ?? defaultStore
+  const store = options.store ?? defaultStore()
   const nowMs = (options.now ?? Date.now)()
   const timeoutSeconds = configuredTimeoutSeconds(options.timeoutSeconds)
 
@@ -272,7 +317,7 @@ export async function getPasswordConfirmedAt(
 ): Promise<number | null> {
   const key = normalizeConfirmationKey(userIdOrSessionId)
   if (!key) return null
-  const store = options.store ?? defaultStore
+  const store = options.store ?? defaultStore()
   for (const candidate of lookupKeys(key)) {
     const confirmedAt = await store.get(candidate, options.now?.())
     if (confirmedAt !== null)
@@ -293,7 +338,7 @@ export async function hasConfirmedPassword(
   const key = normalizeConfirmationKey(userIdOrSessionId)
   if (!key) return false
 
-  const store = options.store ?? defaultStore
+  const store = options.store ?? defaultStore()
   const nowMs = (options.now ?? Date.now)()
   const windowMs = configuredTimeoutSeconds(timeoutSeconds) * 1000
   for (const candidate of lookupKeys(key)) {
@@ -316,7 +361,7 @@ export async function clearPasswordConfirmation(
 ): Promise<void> {
   const key = normalizeConfirmationKey(userIdOrSessionId)
   if (!key) return
-  const store = options.store ?? defaultStore
+  const store = options.store ?? defaultStore()
   for (const candidate of lookupKeys(key))
     await store.delete(candidate)
 }
@@ -331,7 +376,7 @@ export async function recordPasswordConfirmation(
   options: Pick<ConfirmPasswordOptions, 'timeoutSeconds' | 'store' | 'now'> = {},
 ): Promise<{ expiresIn: number }> {
   const expiresIn = configuredTimeoutSeconds(options.timeoutSeconds)
-  await (options.store ?? defaultStore).set(passwordConfirmationKey(request, userId), (options.now ?? Date.now)(), expiresIn)
+  await (options.store ?? defaultStore()).set(passwordConfirmationKey(request, userId), (options.now ?? Date.now)(), expiresIn)
   return { expiresIn }
 }
 

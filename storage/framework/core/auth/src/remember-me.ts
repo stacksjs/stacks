@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime, tableHasColumn } from '@stacksjs/database/runtime'
+import { log } from '@stacksjs/logging'
 import { shouldSecureAuthCookie } from './cookie'
 import { rememberMeAllowed } from './session-policy'
 
@@ -100,11 +101,18 @@ export interface VerifyRememberCookieOptions {
   secure?: boolean
   /** `SameSite` flag for rotated `Set-Cookie`. */
   sameSite?: 'Strict' | 'Lax' | 'None'
+  /**
+   * The table the token's owner lives in, asked for `password_changed_at` and
+   * `disabled_at`: a token issued before the password was last changed, or
+   * whose account is disabled, signs nobody in. `false` for a guard whose
+   * users are not in the database, or are checked elsewhere.
+   */
+  ownerType?: string | false
   /** Override current timestamp (ms) for deterministic testing. */
   now?: number
 }
 
-export type VerifyRememberCookieReason = 'malformed' | 'not_found' | 'expired' | 'mismatch' | 'disabled'
+export type VerifyRememberCookieReason = 'malformed' | 'not_found' | 'expired' | 'mismatch' | 'disabled' | 'revoked'
 
 export type VerifyRememberCookieResult =
   | {
@@ -120,6 +128,8 @@ export type VerifyRememberCookieResult =
     /**
      * Why the cookie signed nobody in. `'disabled'`: remember-me is off, as it
      * is under a compliance profile unless config/auth.ts turns it back on.
+     * `'revoked'`: the password was changed after it was issued, or the account
+     * is disabled.
      */
     reason: VerifyRememberCookieReason
     rotated?: undefined
@@ -345,7 +355,7 @@ export class DatabaseRememberTokenStore implements RememberTokenStore {
     await db.insertInto(this.tableName)
       .values({
         selector: record.selector,
-        user_id: record.userId,
+        user_id: String(record.userId),
         validator_hash: record.validatorHash,
         expires_at: sqlDateTime(record.expiresAt),
         created_at: sqlDateTime(record.createdAt),
@@ -407,12 +417,71 @@ export class DatabaseRememberTokenStore implements RememberTokenStore {
 
   async deleteAllForUser(userId: number | string): Promise<void> {
     await db.deleteFrom(this.tableName)
-      .where('user_id', '=', userId)
+      .where('user_id', '=', String(userId))
       .execute()
   }
 }
 
-let defaultRememberStore: RememberTokenStore = new MemoryRememberTokenStore()
+/**
+ * The store used when the application chose none: `remember_tokens` once
+ * `buddy migrate` has created it, else this process's memory.
+ *
+ * It was always the memory one, so "remember me" was forgotten by every deploy
+ * and restart, and a second process signed the person out.
+ */
+class DefaultRememberTokenStore implements RememberTokenStore {
+  private readonly memory = new MemoryRememberTokenStore()
+  private readonly database = new DatabaseRememberTokenStore()
+  private migrated = false
+  private missingUntil = 0
+  private warned = false
+
+  private async store(): Promise<RememberTokenStore> {
+    if (this.migrated)
+      return this.database
+    if (Date.now() < this.missingUntil)
+      return this.memory
+    // A column of ours, so an application table with the same name is not taken
+    // for it. An unreachable database throws: it does not mean "no table".
+    this.migrated = await tableHasColumn('remember_tokens', 'selector')
+    if (this.migrated)
+      return this.database
+    this.missingUntil = Date.now() + 60_000
+    return this.memory
+  }
+
+  async save(record: RememberTokenRecord): Promise<void> {
+    const store = await this.store()
+    if (store === this.memory && !this.warned) {
+      this.warned = true
+      log.warn('[auth] There is no remember_tokens table, so "remember me" lasts only until this process restarts. Run `buddy migrate`.')
+    }
+    await store.save(record)
+  }
+
+  async findBySelector(selector: string): Promise<RememberTokenRecord | null | undefined> {
+    const store = await this.store()
+    return store === this.memory ? this.memory.findBySelectorRaw(selector) : store.findBySelector(selector)
+  }
+
+  async deleteBySelector(selector: string): Promise<void> {
+    await (await this.store()).deleteBySelector(selector)
+  }
+
+  async deleteAllForUser(userId: number | string): Promise<void> {
+    await (await this.store()).deleteAllForUser(userId)
+  }
+
+  async consumeBySelector(selector: string, validatorHash: string): Promise<boolean> {
+    return (await this.store()).consumeBySelector!(selector, validatorHash)
+  }
+
+  async retireBySelector(selector: string, validatorHash: string, retiredAt: Date, expiresAt: Date): Promise<boolean> {
+    return (await this.store()).retireBySelector!(selector, validatorHash, retiredAt, expiresAt)
+  }
+}
+
+let defaultRememberStore: RememberTokenStore = new DefaultRememberTokenStore()
 
 export function getDefaultRememberTokenStore(): RememberTokenStore {
   return defaultRememberStore
@@ -420,6 +489,11 @@ export function getDefaultRememberTokenStore(): RememberTokenStore {
 
 export function setDefaultRememberTokenStore(store: RememberTokenStore): void {
   defaultRememberStore = store
+}
+
+/** Go back to the framework's default store. */
+export function resetDefaultRememberTokenStore(): void {
+  defaultRememberStore = new DefaultRememberTokenStore()
 }
 
 /**
@@ -685,6 +759,18 @@ export async function verifyRememberCookie(
     if (options.revokeAllOnMismatch !== false)
       await store.deleteAllForUser(record.userId)
     return { valid: false, reason: 'mismatch' }
+  }
+
+  if (options.ownerType !== undefined && options.ownerType !== false) {
+    // The sweep after a password change deletes these tokens. This is for the
+    // one it missed: written meanwhile by a rotation, or kept in the memory of
+    // another process.
+    const { getTokenOwnerCredentialState, isIssuedBeforePasswordChange } = await import('./tokens')
+    const owner = await getTokenOwnerCredentialState(record.userId, db.primary as never, options.ownerType)
+    if (owner.disabled || isIssuedBeforePasswordChange(record.createdAt, owner.passwordChangedAt)) {
+      await store.deleteBySelector(parsed.selector)
+      return { valid: false, reason: 'revoked' }
+    }
   }
 
   if (options.rotate === false || record.lastUsedAt)

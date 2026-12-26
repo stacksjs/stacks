@@ -288,6 +288,7 @@ export class Auth {
           return verified.user
         },
       },
+      ownerType: 'users',
       resolveRequestUser: async (req) => {
         const sessionId = req.cookie?.('session_id')
         if (!sessionId)
@@ -745,7 +746,7 @@ export class Auth {
       else if (currentRequest) {
         const rememberCookie = extractRememberCookie(currentRequest)
         if (rememberCookie) {
-          const verified = await verifyRememberCookie(rememberCookie, this.getRememberTokenStore(), { rotate: false })
+          const verified = await verifyRememberCookie(rememberCookie, this.getRememberTokenStore(), { rotate: false, ownerType: 'users' })
           if (verified.valid && verified.userId !== undefined)
             userId = verified.userId
         }
@@ -882,7 +883,7 @@ export class Auth {
     if (!bearerToken && !impersonating && currentRequest) {
       const rememberCookie = extractRememberCookie(currentRequest)
       if (rememberCookie) {
-        const verified = await verifyRememberCookie(rememberCookie, this.getRememberTokenStore(), { graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS })
+        const verified = await verifyRememberCookie(rememberCookie, this.getRememberTokenStore(), { graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS, ownerType: 'users' })
         if (verified.valid && verified.userId !== undefined) {
           const numericId = Number(verified.userId)
           user = Number.isFinite(numericId) ? (await this.findUserById(numericId)) ?? undefined : undefined

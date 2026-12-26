@@ -69,6 +69,11 @@ export interface StatefulGuardOptions<TUser = AuthenticatedUser> {
   rememberCookieName?: string
   /** Optional custom remember-me store (defaults to global default store). */
   rememberStore?: RememberTokenStore
+  /**
+   * The table this guard's users live in. A remember-me token issued before the
+   * password there was last changed then signs nobody in.
+   */
+  ownerType?: string
   /** Optional custom user resolver from an active request (e.g. session cookie lookup). */
   resolveRequestUser?: (request: EnhancedRequest) => Promise<TUser | undefined> | TUser | undefined
   /** Optional login hook called when logging in a user (e.g. persist session). */
@@ -167,7 +172,7 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser> implements AuthGuard<T
     const cookieName = this.options.rememberCookieName ?? REMEMBER_COOKIE_NAME
     const rememberCookie = extractRememberCookie(req, cookieName)
     if (rememberCookie) {
-      const result = await verifyRememberCookie(rememberCookie, this.rememberStore(), { cookieName, graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS })
+      const result = await verifyRememberCookie(rememberCookie, this.rememberStore(), { cookieName, graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS, ownerType: this.options.ownerType })
       if (result.valid && result.userId !== undefined) {
         const rememberedUser = await this.options.provider.retrieveById(result.userId)
         if (rememberedUser) {
@@ -349,6 +354,7 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser> implements AuthGuard<T
     const targetStore = store ?? this.rememberStore()
     const result = await verifyRememberCookie(cookieValue, targetStore, {
       cookieName: this.options.rememberCookieName ?? REMEMBER_COOKIE_NAME,
+      ownerType: this.options.ownerType,
     })
     if (!result.valid || result.userId === undefined)
       return null

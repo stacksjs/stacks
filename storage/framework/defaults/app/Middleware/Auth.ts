@@ -67,7 +67,7 @@ async function authenticateViaRememberMe(request: any): Promise<boolean> {
     return false
 
   const store = getDefaultRememberTokenStore()
-  const verified = await verifyRememberCookie(rawRememberCookie, store, { graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS })
+  const verified = await verifyRememberCookie(rawRememberCookie, store, { graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS, ownerType: 'users' })
   if (!verified.valid || verified.userId === undefined) {
     setResponseCookie(request, clearRememberCookie())
     throw new HttpError(401, 'Unauthorized. Invalid or expired remember token.')
