@@ -94,7 +94,7 @@ function freePort(): number {
 /** What a `/cart` response shows: the lines listed, and the header badge. */
 function readCart(html: string): { lines: number[], badge: number | null } {
   const lines = [...new Set([...html.matchAll(/Bowl number (\d+)/g)].map(match => Number(match[1])))]
-  const badge = /data-stx-cart-count[^>]*>\s*(\d+)\s*</.exec(html)
+  const badge = /data-stx-cart-count[^>]*>\s*<span[^>]*>\s*(\d+)\s*</.exec(html)
   return { lines, badge: badge ? Number(badge[1]) : null }
 }
 
