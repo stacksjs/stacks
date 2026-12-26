@@ -65,7 +65,7 @@
   },
   "dependencies": {
     "bun-plugin-stx": "^0.2.1088",
-    "ts-pantry": "^0.11.205"
+    "ts-pantry": "^0.11.239"
   },
   "peerDependencies": {
     "web-ext": ">=10.7.0"
@@ -76,6 +76,6 @@
     }
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

@@ -66,7 +66,7 @@
     "@stacksjs/database": "workspace:*",
     "@stacksjs/events": "workspace:*",
     "@stacksjs/logging": "workspace:*",
-    "@stacksjs/mail": "^0.3.11",
+    "@stacksjs/mail": "^0.3.26",
     "@stacksjs/malware": "workspace:*",
     "@stacksjs/path": "workspace:*",
     "@stacksjs/storage": "workspace:*",
@@ -79,7 +79,7 @@
     "@stacksjs/cli": "workspace:*",
     "@stacksjs/error-handling": "workspace:*",
     "@stacksjs/types": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   },
   "peerDependencies": {
     "@stacksjs/queue": "workspace:*"
